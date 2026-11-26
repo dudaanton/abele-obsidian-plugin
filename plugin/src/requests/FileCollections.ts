@@ -393,8 +393,18 @@ export class FileCollections {
 
     try {
       await this.port.writeSensitive(path, base, JSON.stringify(data, null, 2) + '\n')
-    } finally {
+    } catch (error) {
+      // Refresh the conflict view, but retain the write's failure and unknown outcome.
+      await this.refresh().catch(() => {})
+      throw error
+    }
+    try {
       await this.refresh()
+    } catch (cause) {
+      throw new Error(
+        `Secret move saved; refresh failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+        { cause }
+      )
     }
   }
 }

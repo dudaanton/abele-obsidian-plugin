@@ -1,4 +1,5 @@
 import { uiField, uiErrorMessage, uiMessage, UiError } from '@/i18n/streamBErrors'
+import { withRpcContext } from './rpcContext'
 
 import { computed, readonly, ref, shallowRef, markRaw } from 'vue'
 import type {
@@ -258,14 +259,21 @@ export class NodeDocumentSource implements CodeDocumentSource {
           }
         })
         await this.client.flush()
-      } else if ('worktree_id' in pending.params)
-        await this.client.repository.write(pending.params, pending.operationId)
-      else await this.client.writeFile(pending.params, pending.operationId)
+      } else if ('worktree_id' in pending.params) {
+        const params = pending.params
+        await withRpcContext('repository.v1.write', params.expected_content_id, () =>
+          this.client.repository.write(params, pending.operationId)
+        )
+      } else await this.client.writeFile(pending.params, pending.operationId)
     }
     let result: DraftReceipt | undefined, error: string | undefined
     try {
       result = this.repository
-        ? await this.client.repository.mutationResult(pending.operationId)
+        ? await withRpcContext(
+            'repository.v1.mutation_result',
+            pending.params.expected_content_id,
+            () => this.client.repository.mutationResult(pending.operationId)
+          )
         : await this.client.fileMutationResult(pending.operationId)
     } catch (e) {
       const receipt = await this.client.operationResult(pending.operationId)
@@ -373,18 +381,24 @@ export class NodeDocumentSource implements CodeDocumentSource {
   async read(path: string) {
     if (this.repository) {
       const target = { worktree_id: this.workspaceId }
-      const { revision } = await this.client.repository.observe(target)
-      const content = await this.client.repository.blob({ ...target, revision, path })
+      const { revision } = await withRpcContext('repository.v1.observe', undefined, () =>
+        this.client.repository.observe(target)
+      )
+      const content = await withRpcContext('repository.v1.blob', revision, () =>
+        this.client.repository.blob({ ...target, revision, path })
+      )
       return {
         text:
           content.content_id && !content.binary && !content.requires_larger_load
             ? await readNodeText(
                 (offset) =>
-                  this.client.repository.content({
-                    ...target,
-                    content_id: content.content_id!,
-                    offset,
-                  }),
+                  withRpcContext('repository.v1.content', revision, () =>
+                    this.client.repository.content({
+                      ...target,
+                      content_id: content.content_id!,
+                      offset,
+                    })
+                  ),
                 1024 * 1024
               )
             : undefined,

@@ -2,6 +2,7 @@ import { t } from '@/i18n'
 import { shallowRef } from 'vue'
 import type { NodeClient } from '@abele/node-client'
 import { NodeDocumentSource } from '@/node/NodeFilesModel'
+import { withRpcContext } from '@/node/rpcContext'
 import { NodePathClientPort, pathPages } from '@/node/NodePathClientPort'
 import { untilAborted } from './lifetime'
 import type { PathTarget } from '@/node/NodePathModel'
@@ -120,7 +121,7 @@ export class NodeRequestFiles implements RequestFilePort {
     const signal = controller.signal
     try {
       const target = await untilAborted(this.ready(), signal)
-      return await this.fresh(() => this.findFiles(target, signal))
+      return await this.findFiles(target, signal)
     } finally {
       window.clearTimeout(timer)
       controller.abort(new Error('Request file discovery finished'))
@@ -128,37 +129,49 @@ export class NodeRequestFiles implements RequestFilePort {
   }
   private async findFiles(target: PathTarget, signal: AbortSignal) {
     signal.throwIfAborted()
-    const revision =
-      target.kind === 'worktree'
-        ? (await untilAborted(this.client.repository.observe({ worktree_id: target.id }), signal))
-            .revision
-        : undefined
     // Filename searches run on the node; unrelated directories cost no client round trips.
     // Include collection markers and environment files as well as request sources.
     // Leave the node's bounded search workers available to other views.
     const pages = []
     for (const query of ['.http', '.rest', '.bru', 'bruno.json', 'http-client']) {
       pages.push(
-        await pathPages((cursor) => {
+        await this.fresh(async () => {
           signal.throwIfAborted()
-          const options = {
-            query,
-            mode: 'filename' as const,
-            case_sensitive: false,
-            limit: 100,
-            cursor,
-          }
-          return untilAborted(
+          // Each query gets a fresh observation; only its own pages restart on staleness.
+          const revision =
             target.kind === 'worktree'
-              ? this.client.repository.search({
-                  ...options,
-                  worktree_id: target.id,
-                  revision,
-                  scope: 'repository',
-                })
-              : this.client.nodePath.search({ ...options, workspace_id: target.id }),
-            signal
-          )
+              ? (
+                  await untilAborted(
+                    withRpcContext('repository.v1.observe', undefined, () =>
+                      this.client.repository.observe({ worktree_id: target.id })
+                    ),
+                    signal
+                  )
+                ).revision
+              : undefined
+          return pathPages((cursor) => {
+            signal.throwIfAborted()
+            const options = {
+              query,
+              mode: 'filename' as const,
+              case_sensitive: false,
+              limit: 100,
+              cursor,
+            }
+            return untilAborted(
+              target.kind === 'worktree'
+                ? withRpcContext('repository.v1.search', revision, () =>
+                    this.client.repository.search({
+                      ...options,
+                      worktree_id: target.id,
+                      revision,
+                      scope: 'repository',
+                    })
+                  )
+                : this.client.nodePath.search({ ...options, workspace_id: target.id }),
+              signal
+            )
+          })
         })
       )
     }

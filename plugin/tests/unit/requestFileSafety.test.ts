@@ -17,6 +17,135 @@ const base = {
 }
 const next = '{"dev":{"token":"${abele_key:sample-key}","password":"sample-password"}}'
 
+it('refreshes each discovery query independently after a stale revision', async () => {
+  const attempts = new Map<string, number>()
+  const search = vi.fn(async ({ query }: { query: string }) => {
+    const attempt = attempts.get(query) ?? 0
+    attempts.set(query, attempt + 1)
+    if (!attempt) throw Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+    return { entries: [], cursor: null }
+  })
+  const client = {
+    connected: true,
+    repository: {
+      worktrees: async () => ({ entries: [{ kind: 'root', worktree_id: 'sample-copy' }] }),
+      observe: async () => ({ revision: 'sample-revision' }),
+      search,
+    },
+  } as unknown as NodeClient
+  await expect(new NodeRequestFiles(client, identity, async () => {}).list()).resolves.toEqual([])
+  expect(search).toHaveBeenCalledTimes(10)
+})
+
+it('preserves a sensitive save failure when the following refresh also fails', async () => {
+  const { FileCollections } = await import('@/requests/FileCollections')
+  const failure = Object.assign(new Error('write outcome unknown'), { code: 'disconnected' })
+  const writeSensitive = vi.fn(async () => {
+    throw failure
+  })
+  const files = new FileCollections({
+    list: async () => ['sample.http', path],
+    read: async (file) =>
+      file === path ? base : { text: 'GET https://example.test', contentId: 'b'.repeat(64) },
+    write: async () => {},
+    writeSensitive,
+    watch: async () => () => {},
+  })
+  await files.refresh()
+  vi.spyOn(files, 'refresh').mockRejectedValue(new Error('stale_revision'))
+  await expect(
+    files.moveSecret(files.environments[0].id, 'token', async () => 'sample-key')
+  ).rejects.toBe(failure)
+  expect(writeSensitive).toHaveBeenCalledOnce()
+})
+
+it('identifies the failed repository read RPC and revision without including file contents', async () => {
+  const client = {
+    repository: {
+      observe: async () => ({ revision: 'sample-revision' }),
+      blob: async () => {
+        throw Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+      },
+    },
+  } as unknown as NodeClient
+  await expect(
+    new NodeDocumentSource(client, 'sample-copy', true).read(path)
+  ).rejects.toMatchObject({
+    code: 'stale_revision',
+    message: expect.stringMatching(/repository\.v1\.blob.*sample-revision.*stale_revision/),
+  })
+})
+
+it('reports an exhausted discovery read with its RPC and revision', async () => {
+  const search = vi.fn(async () => {
+    throw Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+  })
+  const client = {
+    connected: true,
+    repository: {
+      worktrees: async () => ({ entries: [{ kind: 'root', worktree_id: 'sample-copy' }] }),
+      observe: async () => ({ revision: 'sample-revision' }),
+      search,
+    },
+  } as unknown as NodeClient
+  await expect(new NodeRequestFiles(client, identity, async () => {}).list()).rejects.toMatchObject(
+    {
+      code: 'stale_revision',
+      message: expect.stringMatching(/repository\.v1\.search.*sample-revision.*stale_revision/),
+    }
+  )
+  expect(search).toHaveBeenCalledTimes(3)
+})
+
+it.each(['write', 'mutation_result'])(
+  'retains the sensitive operation identity after a stale %s RPC',
+  async (method) => {
+    const target = {
+      url: 'ws://127.0.0.1:7777/channel',
+      profile: 'local-token-v1' as const,
+      token: 'a'.repeat(64),
+    }
+    const durable = new NodeClient(target, new MemoryClientStore())
+    durable.repository.worktrees = vi.fn(async () => ({
+      entries: [{ kind: 'root', worktree_id: 'sample-copy' }],
+      cursor: null,
+    })) as typeof durable.repository.worktrees
+    const transient = new NodeClient(target, new MemoryClientStore())
+    transient.connect = vi.fn(async () => {})
+    transient.disconnect = vi.fn(async () => {})
+    const stale = () => {
+      throw Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+    }
+    const operationIds: string[] = []
+    transient.repository.write = vi.fn(async (_params, operationId) => {
+      operationIds.push(operationId!)
+      if (method === 'write') stale()
+      return { operation_id: operationId! }
+    })
+    transient.repository.mutationResult = vi.fn(async () => stale())
+    const files = new NodeRequestFiles(
+      durable,
+      identity,
+      async () => {},
+      undefined,
+      () => transient
+    )
+    const source = new NodeDocumentSource(transient, 'sample-copy', true)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(files.writeSensitive(path, base, next)).rejects.toMatchObject({
+        code: 'stale_revision',
+        message: expect.stringContaining(`repository.v1.${method}`),
+      })
+      expect((await source.draft(path))?.pending?.operationId).toBe(operationIds[0])
+    }
+    expect(new Set(operationIds).size).toBe(1)
+    expect(transient.disconnect).toHaveBeenCalledTimes(2)
+    expect(await durable.store.transaction((state) => JSON.stringify(state))).not.toContain(
+      'sample-token'
+    )
+  }
+)
+
 it.each(['pending', 'conflict', 'saved'])(
   'keeps every secret out of IndexedDB for a %s sensitive write',
   async (outcome) => {
