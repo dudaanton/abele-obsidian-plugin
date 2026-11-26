@@ -105,7 +105,8 @@ export async function revealSidebarView(app: App, viewType: string): Promise<voi
   if (!leaf) {
     leaf = workspace.getRightLeaf(false)
     if (!leaf) return
-    await leaf.setViewState({ type: viewType, active: true })
+    // Revealing a panel must preserve the current note's activation on first use too.
+    await leaf.setViewState({ type: viewType, active: false })
   }
 
   await workspace.revealLeaf(leaf)

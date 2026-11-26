@@ -21,11 +21,19 @@ function fakeApp(opts: { revealOpens: boolean; existing?: boolean; reveal?: Prom
   }
   const leftSplit = { collapsed: true, expand: vi.fn(() => (leftSplit.collapsed = false)) }
   const order: string[] = []
+  const note = { type: 'markdown' }
+  let activeLeaf: unknown = note
   const leaf = {
     getRoot: () => rightSplit,
-    setViewState: vi.fn(async () => void order.push('setViewState')),
+    setViewState: vi.fn(async (state: { active?: boolean }) => {
+      order.push('setViewState')
+      if (state.active) activeLeaf = leaf
+    }),
   }
   const workspace = {
+    get activeLeaf() {
+      return activeLeaf
+    },
     rightSplit,
     leftSplit,
     getLeavesOfType: () => (opts.existing ? [leaf] : []),
@@ -40,6 +48,15 @@ function fakeApp(opts: { revealOpens: boolean; existing?: boolean; reveal?: Prom
 }
 
 describe('revealing a sidebar panel', () => {
+  it('keeps the note active when creating the sidebar for the first time', async () => {
+    const f = fakeApp({ revealOpens: true })
+    const note = f.workspace.activeLeaf
+    await revealSidebarView(f.app, 'some-view')
+    expect(f.workspace.activeLeaf).toBe(note)
+    expect(f.workspace.revealLeaf).toHaveBeenCalledWith(f.leaf)
+    expect(f.rightSplit.collapsed).toBe(false)
+  })
+
   it('waits for the reveal before it resolves', async () => {
     const reveal = deferred()
     const f = fakeApp({ revealOpens: true, reveal: reveal.promise })
@@ -81,7 +98,7 @@ describe('revealing a sidebar panel', () => {
     f.workspace.getLeavesOfType = () => [mainLeaf] as never
     await revealSidebarView(f.app, 'some-view')
     expect(f.workspace.revealLeaf).toHaveBeenCalledWith(f.leaf)
-    expect(f.leaf.setViewState).toHaveBeenCalledWith({ type: 'some-view', active: true })
+    expect(f.leaf.setViewState).toHaveBeenCalledWith({ type: 'some-view', active: false })
     expect(mainLeaf.setViewState).not.toHaveBeenCalled()
   })
 
