@@ -7,7 +7,7 @@
  * The file changing on disk — another device's bookmarks arriving — is heard; the places file
  * set to another folder takes the bookmarks along.
  */
-import { Notice, normalizePath, TFile, type Plugin, type App } from 'obsidian'
+import { Notice, normalizePath, TFile, type Plugin, type App, type Events } from 'obsidian'
 import { watch } from 'vue'
 import { settingsSlice } from '@/composables/settingsSlice'
 import { BookBookmarks, type BookmarkStorage } from './bookmarks'
@@ -77,6 +77,12 @@ export function initBookBookmarks(plugin: Plugin): BookBookmarks {
   }
   plugin.registerEvent(vault.on('modify', heard))
   plugin.registerEvent(vault.on('create', heard))
+  // External writes to unindexed JSON files arrive by path, without a TFile event.
+  plugin.registerEvent(
+    (vault as Events).on('raw', (changed: unknown) => {
+      if (changed === path) void store.refresh()
+    })
+  )
 
   const move = async () => {
     const next = pathNow()
