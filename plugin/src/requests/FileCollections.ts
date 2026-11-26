@@ -109,6 +109,10 @@ export class FileCollections {
   }
   private async read() {
     const paths = await this.port.list()
+    // Build a complete snapshot before publishing any source or derived state.
+    const sources = new Map(this.sources)
+    const fileVars = new Map(this.fileVars)
+    const changedAnswers = new Set<string>()
     const resolutions = new Map<string, boolean>()
     for (const [id, edit] of this.edits) {
       if (!edit.conflicted) continue
@@ -129,7 +133,7 @@ export class FileCollections {
     )) {
       const source = await this.port.read(path)
       const parsed = parseRequestFile(path, source.text)
-      this.fileVars.set(
+      fileVars.set(
         path,
         Object.fromEntries(
           parsed.vars.filter((v) => v.value !== undefined).map((v) => [v.key, v.value])
@@ -138,9 +142,9 @@ export class FileCollections {
       for (const request of parsed.requests) {
         const old = this.get(request.id)
         if (old && JSON.stringify(old.doc) !== JSON.stringify(request.doc))
-          this.answers.delete(request.id)
+          changedAnswers.add(request.id)
       }
-      this.sources.set(path, source)
+      sources.set(path, source)
       entries.push(...parsed.requests)
       const root = /\.bru$/i.test(path)
         ? roots.filter((r) => !r || path.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0]
@@ -162,20 +166,12 @@ export class FileCollections {
       collection.requests.push(...parsed.requests)
       if (parsed.problems[0]) collection.file.problem ??= { ...parsed.problems[0], file: path }
     }
-    const ids = new Set(entries.map((r) => r.id))
-    for (const old of Object.values(this.state.entries))
-      if (!ids.has(old.id)) {
-        old.gone = true
-        this.answers.delete(old.id)
-      }
-    for (const entry of entries) this.state.entries[entry.id] = entry
     for (const collection of found)
       if (collection.file.kind === 'bruno')
         collection.requests.sort(
           (a, b) =>
             (a.sequence ?? 0) - (b.sequence ?? 0) || a.origin.file.localeCompare(b.origin.file)
         )
-    this.state.collections = found
     const environments: FileEnvironment[] = []
     for (const folder of new Set(entries.map((r) => folderOf(r.origin.file)))) {
       const values = new Map<string, FileEnvironment>()
@@ -186,7 +182,7 @@ export class FileCollections {
         const data: unknown = JSON.parse(source.text)
         if (!data || typeof data !== 'object' || Array.isArray(data))
           throw new Error(`Invalid environment file: ${path}`)
-        this.sources.set(path, source)
+        sources.set(path, source)
         for (const [name, vars] of Object.entries(data)) {
           if (!vars || typeof vars !== 'object' || Array.isArray(vars)) continue
           let environment = values.get(name)
@@ -223,6 +219,20 @@ export class FileCollections {
       }
       environments.push(...values.values())
     }
+    // No awaits below: sources, exposure information and request models advance together.
+    this.sources.clear()
+    for (const [path, source] of sources) this.sources.set(path, source)
+    this.fileVars.clear()
+    for (const [path, vars] of fileVars) this.fileVars.set(path, vars)
+    const ids = new Set(entries.map((r) => r.id))
+    for (const old of Object.values(this.state.entries))
+      if (!ids.has(old.id)) {
+        old.gone = true
+        changedAnswers.add(old.id)
+      }
+    for (const id of changedAnswers) this.answers.delete(id)
+    for (const entry of entries) this.state.entries[entry.id] = entry
+    this.state.collections = found
     for (const environment of environments) this.environmentIds.add(environment.id)
     this.state.environments = environments
   }

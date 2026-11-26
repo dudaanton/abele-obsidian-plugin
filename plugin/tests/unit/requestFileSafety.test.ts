@@ -17,6 +17,52 @@ const base = {
 }
 const next = '{"dev":{"token":"${abele_key:sample-key}","password":"sample-password"}}'
 
+it('keeps the complete previous snapshot when refresh fails after reading a moved secret', async () => {
+  const { FileCollections } = await import('@/requests/FileCollections')
+  let current = { ...base }
+  let failPrivate = false
+  const writeSensitive = vi.fn(async (_path, _base, text: string) => {
+    current = { text, contentId: 'b'.repeat(64) }
+    failPrivate = true
+  })
+  const files = new FileCollections({
+    list: async () => ['sample.http', path, 'http-client.private.env.json'],
+    read: async (file) => {
+      if (file === path) return { ...current }
+      if (file === 'http-client.private.env.json') {
+        if (failPrivate)
+          throw Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+        return { text: '{"dev":{"base":"https://example.test"}}', contentId: 'private-base' }
+      }
+      return {
+        text: failPrivate ? 'GET https://example.test/changed' : 'GET https://example.test',
+        contentId: failPrivate ? 'request-changed' : 'request-base',
+      }
+    },
+    write: async () => {},
+    writeSensitive,
+    watch: async () => () => {},
+  })
+  await files.refresh()
+  const environment = files.environments[0]
+  const collections = files.collections
+  const request = collections[0].requests[0]
+  const put = vi.fn(async () => 'sample-key')
+  await expect(files.moveSecret(environment.id, 'token', put)).rejects.toThrow(/refresh failed/)
+  expect(files.text(path)).toBe(base.text)
+  expect(files.text('sample.http')).toBe('GET https://example.test')
+  expect(files.collections).toBe(collections)
+  expect(files.get(request.id)).toBe(request)
+  expect(files.environments[0]).toBe(environment)
+  await expect(files.moveSecret(environment.id, 'token', put)).rejects.toThrow(/file changed/)
+  expect(put).toHaveBeenCalledExactlyOnceWith('token', 'sample-token')
+  expect(writeSensitive).toHaveBeenCalledOnce()
+  failPrivate = false
+  await files.refresh()
+  expect(files.text(path)).toBe(current.text)
+  expect(files.environments[0].exposed.some((entry) => entry.key === 'token')).toBe(false)
+})
+
 it('refreshes each discovery query independently after a stale revision', async () => {
   const attempts = new Map<string, number>()
   const search = vi.fn(async ({ query }: { query: string }) => {
