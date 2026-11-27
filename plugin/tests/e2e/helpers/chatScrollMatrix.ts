@@ -883,7 +883,8 @@ export const script = (
     await wait(500)
     row.bottomGap = box().scrollHeight - box().scrollTop - box().clientHeight
   } catch (e) { report.error = String(e?.stack || e) }
-  finally {${cpuFrames ? '\n    blocking.stop()\n    report.blockingCalls = blocking.calls' : ''}
+  finally {
+    try {${cpuFrames ? '\n    blocking.stop()\n    report.blockingCalls = blocking.calls' : ''}
     console.debug = realDebug
     window.removeEventListener('wheel', nativeInput, true)
     window.removeEventListener('touchmove', nativeInput, true)
@@ -911,8 +912,10 @@ export const script = (
     if (buttonDown) await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1, y: 1, button: 'left', clickCount: 1 })
     if (keyDown) await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35 })
     if (phone) await cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
-    if (metricsHeld) await releaseMetrics(debuggerApi)
-    if (!attached && debuggerApi.isAttached()) debuggerApi.detach()
+    } finally {
+      try { if (metricsHeld) await releaseMetrics(debuggerApi) }
+      finally { if (!attached && debuggerApi.isAttached()) debuggerApi.detach() }
+    }
   }
   return JSON.stringify(report)
 })()`

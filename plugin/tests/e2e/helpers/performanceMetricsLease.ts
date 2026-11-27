@@ -22,11 +22,12 @@ export async function acquirePerformanceMetrics(
     }
     host.__abeleMetricsLease = lease
   }
+  lease.readers++
   try {
     await lease.opening
-    lease.readers++
   } catch (error) {
-    if (host.__abeleMetricsLease === lease) delete host.__abeleMetricsLease
+    lease.readers--
+    if (!lease.readers && host.__abeleMetricsLease === lease) delete host.__abeleMetricsLease
     throw error
   }
 }

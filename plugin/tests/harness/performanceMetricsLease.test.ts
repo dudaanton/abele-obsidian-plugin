@@ -44,3 +44,20 @@ it('waits for a final disable before starting a new metrics reader', async () =>
   expect(calls).toEqual(['Performance.enable', 'Performance.disable', 'Performance.enable'])
   await releasePerformanceMetrics(api, host)
 })
+
+it('counts an acquire before its opening promise yields', async () => {
+  const calls: string[] = []
+  const api = {
+    sendCommand: async (method: string) => {
+      calls.push(method)
+    },
+  }
+  const host = {}
+  await acquirePerformanceMetrics(api, host)
+  const pending = acquirePerformanceMetrics(api, host)
+  await releasePerformanceMetrics(api, host)
+  await pending
+  expect(calls).toEqual(['Performance.enable'])
+  await releasePerformanceMetrics(api, host)
+  expect(calls).toEqual(['Performance.enable', 'Performance.disable'])
+})
