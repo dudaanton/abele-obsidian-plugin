@@ -145,12 +145,15 @@ it('resolves a page anchor after its host is replaced on a later tick', () => {
   }
   const old = row(120)
   anchors.captureAnchor()
+  // Native touch movement can arrive before the new page is patched. Its 70 px
+  // of travel must remain visible after the inserted history is compensated.
+  el.scrollTop = 30
   old.remove()
   anchors.holdAnchor()
   const replacement = row(300)
   anchors.holdAnchor()
-  expect(replacement.getBoundingClientRect().top).toBe(20)
-  expect(el.scrollTop).toBe(280)
+  expect(replacement.getBoundingClientRect().top).toBe(90)
+  expect(el.scrollTop).toBe(210)
 })
 
 it.each([

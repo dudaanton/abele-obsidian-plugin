@@ -53,6 +53,16 @@ describe('bounded chat window edges', () => {
     }
     scroll.fingerOn(touch('touchstart', 600))
     scroll.fingerOn(touch('touchmove', 620))
+    expect(scroll.visibleMessages.value[0]?.id).toBe(before)
+    box.scrollTop = 2300
+    scroll.fingerOn(touch('touchmove', 640))
+    expect(scroll.visibleMessages.value[0]?.id).not.toBe(before)
+  })
+  it('starts loading history before a two-step wheel gesture reaches the page edge', () => {
+    const { scroll, box } = open()
+    box.scrollTop = 2000
+    const before = scroll.visibleMessages.value[0]?.id
+    scroll.readerTakesOver(new WheelEvent('wheel', { deltaY: -600 }))
     expect(scroll.visibleMessages.value[0]?.id).not.toBe(before)
   })
   it.each([

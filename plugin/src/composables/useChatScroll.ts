@@ -33,17 +33,22 @@ export function useChatScroll(options: ChatScrollOptions) {
     composing,
   } = options
   const messageIndices = computed(() => new Map(messages.value.map((m, i) => [m.id, i])))
-  // A fast touch can travel six viewports before the next history page is laid out.
-  // Leave one extra viewport for the page patch and its asynchronous markdown.
-  const TOUCH_PAGE_LEAD_VIEWPORTS = 7
+  // Start mounting history before a fast touch reaches the temporary page edge.
+  // Keep this below a full six-viewport swipe so the gesture can cross a page load.
+  const TOUCH_PAGE_LEAD_VIEWPORTS = 3
+  const WHEEL_PAGE_LEAD_VIEWPORTS = 2
   let fingerDown = false
+  let wheelScrolling = false
+  let wheelPageLeadViewports = 1
   const retainedRows = () => {
     const el = messagesContainer.value
     if (!el || !el.clientHeight) return
     const viewport = el.getBoundingClientRect()
-    // Keep the same distance mounted that touch prefetch looks ahead. Otherwise
-    // trim evicts a freshly loaded page before the finger can reach it.
-    const overscan = el.clientHeight * (fingerDown ? TOUCH_PAGE_LEAD_VIEWPORTS : 1)
+    // Keep the same distance mounted that input prefetch looks ahead. Otherwise
+    // trim evicts a freshly loaded page before input can reach it.
+    const overscan =
+      el.clientHeight *
+      (fingerDown ? TOUCH_PAGE_LEAD_VIEWPORTS : wheelScrolling ? wheelPageLeadViewports : 1)
     let first = messages.value.length
     let last = 0
     for (const row of Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]'))) {
@@ -70,7 +75,6 @@ export function useChatScroll(options: ChatScrollOptions) {
   /** How close to the top counts as asking for the messages above. */
   const LOAD_OLDER_THRESHOLD_PX = 200
   let shouldAutoScroll = true
-  let wheelScrolling = false
   let nativeScrolling = false
   let touchY: number | null = null
   let readerDirection = 0
@@ -310,13 +314,15 @@ export function useChatScroll(options: ChatScrollOptions) {
     const el = messagesContainer.value
     const ahead =
       event?.type === 'wheel' ? Math.abs((event as WheelEvent).deltaY) : Math.abs(touchDelta)
+    if (wheelScrolling)
+      wheelPageLeadViewports = ahead >= (el?.clientHeight ?? 0) / 2 ? WHEEL_PAGE_LEAD_VIEWPORTS : 1
     // Compositor input can outrun/coalesce the scroll event that prefetches a
     // viewport ahead. Use that same lead here, before the next native step can
     // clamp at a virtual edge and discard the remaining finger travel.
     const lead = fingerDown
       ? Math.max(LOAD_OLDER_THRESHOLD_PX, (el?.clientHeight ?? 0) * TOUCH_PAGE_LEAD_VIEWPORTS)
       : wheelScrolling
-        ? Math.max(LOAD_OLDER_THRESHOLD_PX, el?.clientHeight ?? 0)
+        ? Math.max(LOAD_OLDER_THRESHOLD_PX, (el?.clientHeight ?? 0) * wheelPageLeadViewports)
         : LOAD_OLDER_THRESHOLD_PX
     if (up && el && el.scrollTop < lead + ahead) loadOlder(undefined, false, lead + ahead)
     else if (down && el) {

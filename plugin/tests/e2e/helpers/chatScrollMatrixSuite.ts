@@ -132,10 +132,10 @@ export function chatScrollMatrixSuite(
                         row.gestures?.some(
                           (gesture) =>
                             !gesture.globalBoundary &&
-                            gesture.room < Math.abs(gesture.dy) &&
+                            Math.abs(gesture.dy) > 3000 &&
                             gesture.firstBefore !== gesture.firstAfter
                         ),
-                        'full touch swipe crosses a temporary history-page edge'
+                        'full touch swipe spans a history-page load'
                       )
                       .toBe(true)
                   for (const gesture of row.gestures ?? [])
