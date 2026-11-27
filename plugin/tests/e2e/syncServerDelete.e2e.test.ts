@@ -142,7 +142,8 @@ async function confirmDone(
     await shot(a, state + '-done', '.token-sync-settings')
     return
   }
-  a.run(
+  await a.long(
+    'confirm server deletion',
     `await press(${dialog},'Delete from the server');await poll(()=>!svc.registry.records().some(one=>one.id===${JSON.stringify(id)})&&!(${dialog}));await poll(()=>inWindows('.notice-container')?.textContent.includes('Its files stay on this device.'));return true`
   )
   expect(a.rows().some((row) => row.id === id)).toBe(false)

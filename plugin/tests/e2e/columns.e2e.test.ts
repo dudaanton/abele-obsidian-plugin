@@ -19,6 +19,7 @@ import { onPhone, targets } from './helpers/target'
 import { screenshot, swipe, tap } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { enablePhoneColumnFlight } from './helpers/columnFlightEvidence'
+import { until } from './helpers/wait'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -63,6 +64,7 @@ const BODY = [
 ].join('\n')
 const PRELUDE = `
   const wait = ms => new Promise(r => setTimeout(r, ms));
+  const until = ${until.toString()};
   let leaf = app.workspace.getLeavesOfType('markdown').find(l => l.view.file?.path === ${JSON.stringify(NOTE)});
   let view = leaf?.view;
   const root = () => view.getMode() === 'preview' ? view.previewMode.containerEl : view.editor.cm.dom;
@@ -487,14 +489,27 @@ describe.skipIf(!available)('note columns foundation', () => {
   it('custom proportions use a native dialog and reject invalid weights', async () => {
     show('source')
     asyncEval(
-      `root().querySelector('.abele-columns-controls button').click();await wait(100);const item=[...document.querySelectorAll('.menu-item')].find(e=>e.querySelector('.menu-item-title')?.textContent==='Custom proportions…');item.click();await wait(100);return true`
+      `root().querySelector('.abele-columns-controls button').click();
+      const item=await until(()=>[...document.querySelectorAll('.menu-item')].find(e=>e.querySelector('.menu-item-title')?.textContent==='Custom proportions…'));
+      if(!item)throw Error('Custom proportions menu item did not appear');
+      item.click();return true`
+    )
+    asyncEval(
+      `
+      const input=await until(()=>[...document.querySelectorAll('.modal')].find(e=>e.querySelector('.modal-title')?.textContent==='Column proportions')?.querySelector('input'));
+      if(!input)throw Error('Column proportions input did not appear');
+      return true`
     )
     await shot('ratio-dialog')
     const saved = asyncEval<string>(`
-      const input=document.querySelector('.modal input');input.value='0:1';input.dispatchEvent(new Event('input',{bubbles:true}));
-      const apply=[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Apply');apply.click();await wait(100);
-      if(!document.querySelector('.modal input')||view.editor.getValue()!==${JSON.stringify(BODY)})throw Error('Invalid weights were accepted');
-      input.value='3:1';input.dispatchEvent(new Event('input',{bubbles:true}));apply.click();await wait(300);return view.editor.getValue();
+      const box=[...document.querySelectorAll('.modal')].find(e=>e.querySelector('.modal-title')?.textContent==='Column proportions');
+      const input=box.querySelector('input');input.value='0:1';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const apply=[...box.querySelectorAll('button')].find(b=>b.textContent==='Apply');apply.click();
+      if(!await until(()=>[...document.querySelectorAll('.notice')].some(e=>e.textContent.includes('Use one positive weight per column.'))))throw Error('Invalid weights notice did not appear');
+      if(!box.isConnected||view.editor.getValue()!==${JSON.stringify(BODY)})throw Error('Invalid weights were accepted');
+      input.value='3:1';input.dispatchEvent(new Event('input',{bubbles:true}));apply.click();
+      if(!await until(()=>view.editor.getValue().includes('ratio=3:1')))throw Error('Valid weights were not applied');
+      return view.editor.getValue();
     `)
     expect(saved).toContain('ratio=3:1')
     asyncEval(`view.editor.setValue(${JSON.stringify(BODY)});await view.save();return true`)
