@@ -71,7 +71,7 @@ export function scrollBlocking() {
         this.wrap(Atomics, 'wait')
         for (const key of ['alert', 'confirm', 'prompt']) this.wrap(globalThis, key)
         if (typeof XMLHttpRequest !== 'undefined')
-          this.wrap(XMLHttpRequest.prototype, 'open', (args) => args[2] === false)
+          this.wrap(XMLHttpRequest.prototype, 'open', (args: unknown[]) => args[2] === false)
         const ipc = requireModule('electron').ipcRenderer
         if (ipc) this.wrap(ipc, 'sendSync')
       } catch (error) {

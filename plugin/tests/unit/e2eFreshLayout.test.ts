@@ -5,15 +5,29 @@ const rectangle = (width: number) => ({ width, height: 900, left: 0, right: widt
 
 function fixture(width = 800) {
   const split = (size: number) => ({
-    size, collapsed: false,
-    collapse: vi.fn(function (this: { collapsed: boolean }) { this.collapsed = true }),
-    expand: vi.fn(function (this: { collapsed: boolean }) { this.collapsed = false }),
-    setSize: vi.fn(function (this: { size: number }, next: number) { this.size = next }),
+    size,
+    collapsed: false,
+    collapse: vi.fn(function (this: { collapsed: boolean }) {
+      this.collapsed = true
+    }),
+    expand: vi.fn(function (this: { collapsed: boolean }) {
+      this.collapsed = false
+    }),
+    setSize: vi.fn(function (this: { size: number }, next: number) {
+      this.size = next
+    }),
   })
-  const left = split(300), right = split(420)
+  const left = split(300),
+    right = split(420)
   const leaf = { containerEl: { getBoundingClientRect: () => rectangle(width) } }
-  const workspace = { leftSplit: left, rightSplit: right, activeLeaf: null as unknown,
-    setActiveLeaf: vi.fn(function (this: { activeLeaf: unknown }, next: unknown) { this.activeLeaf = next }) }
+  const workspace = {
+    leftSplit: left,
+    rightSplit: right,
+    activeLeaf: null as unknown,
+    setActiveLeaf: vi.fn(function (this: { activeLeaf: unknown }, next: unknown) {
+      this.activeLeaf = next
+    }),
+  }
   return { left, right, leaf, workspace }
 }
 
@@ -22,9 +36,14 @@ describe('fresh measured layout', () => {
     const f = fixture(420)
     await expect(
       prepareMeasuredLayout(f.workspace, {
-        mode: 'desktop', leaf: f.leaf, sidebar: 'right', width: 1500, tolerance: 50,
+        mode: 'desktop',
+        leaf: f.leaf,
+        sidebar: 'right',
+        width: 1500,
+        tolerance: 50,
         observe: () => ({ mobile: false, width: 2000, height: 1100 }),
-        pause: async () => {}, attempts: 2,
+        pause: async () => {},
+        attempts: 2,
       })
     ).rejects.toThrow(/420.*right.*1500/)
     expect(f.right.setSize).toHaveBeenCalledWith(1500)
@@ -36,7 +55,9 @@ describe('fresh measured layout', () => {
     const prior = { containerEl: { getBoundingClientRect: () => rectangle(700) } }
     f.workspace.activeLeaf = prior
     const restore = await prepareMeasuredLayout(f.workspace, {
-      mode: 'desktop', leaf: f.leaf, minWidth: 760,
+      mode: 'desktop',
+      leaf: f.leaf,
+      minWidth: 760,
       observe: () => ({ mobile: false, width: 1280, height: 900 }),
       pause: async () => {},
     })
@@ -51,14 +72,21 @@ describe('fresh measured layout', () => {
   it('restores the measured pane style after setting an exact width', async () => {
     const f = fixture(760)
     const values = new Map<string, string>([['width', 'auto']])
-    Object.assign(f.leaf.containerEl, { style: {
-      getPropertyValue: (name: string) => values.get(name) ?? '',
-      getPropertyPriority: () => '',
-      setProperty: (name: string, value: string) => { values.set(name, value) },
-    } })
+    Object.assign(f.leaf.containerEl, {
+      style: {
+        getPropertyValue: (name: string) => values.get(name) ?? '',
+        getPropertyPriority: () => '',
+        setProperty: (name: string, value: string) => {
+          values.set(name, value)
+        },
+      },
+    })
     const restore = await prepareMeasuredLayout(f.workspace, {
-      mode: 'desktop', leaf: f.leaf, width: 760,
-      observe: () => ({ mobile: false, width: 1280, height: 900 }), pause: async () => {},
+      mode: 'desktop',
+      leaf: f.leaf,
+      width: 760,
+      observe: () => ({ mobile: false, width: 1280, height: 900 }),
+      pause: async () => {},
     })
     expect(values.get('width')).toBe('760px')
     await restore()
@@ -67,20 +95,35 @@ describe('fresh measured layout', () => {
 
   it('rejects a desktop renderer when a phone layout is required', async () => {
     const f = fixture(390)
-    await expect(prepareMeasuredLayout(f.workspace, {
-      mode: 'phone', leaf: f.leaf, minWidth: 300,
-      observe: () => ({ mobile: false, width: 390, height: 844 }),
-      pause: async () => {}, attempts: 1,
-    })).rejects.toThrow(/phone.*mobile.*false/)
+    await expect(
+      prepareMeasuredLayout(f.workspace, {
+        mode: 'phone',
+        leaf: f.leaf,
+        minWidth: 300,
+        observe: () => ({ mobile: false, width: 390, height: 844 }),
+        pause: async () => {},
+        attempts: 1,
+      })
+    ).rejects.toThrow(/phone.*mobile.*false/)
   })
 
   it('rejects a phone pane that remains outside the screen', async () => {
     const f = fixture(390)
-    f.leaf.containerEl.getBoundingClientRect = () => ({ width: 390, height: 900, left: 390, right: 780 })
-    await expect(prepareMeasuredLayout(f.workspace, {
-      mode: 'phone', leaf: f.leaf, minWidth: 300,
-      observe: () => ({ mobile: true, width: 390, height: 844 }),
-      pause: async () => {}, attempts: 1,
-    })).rejects.toThrow(/"left":390,"right":780/)
+    f.leaf.containerEl.getBoundingClientRect = () => ({
+      width: 390,
+      height: 900,
+      left: 390,
+      right: 780,
+    })
+    await expect(
+      prepareMeasuredLayout(f.workspace, {
+        mode: 'phone',
+        leaf: f.leaf,
+        minWidth: 300,
+        observe: () => ({ mobile: true, width: 390, height: 844 }),
+        pause: async () => {},
+        attempts: 1,
+      })
+    ).rejects.toThrow(/"left":390,"right":780/)
   })
 })

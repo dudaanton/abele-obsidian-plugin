@@ -38,7 +38,11 @@ import { onPhone, targets } from './helpers/target'
 import { longPress as fingerHeld } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { prepareMeasuredLayout } from './helpers/freshLayout'
-import { assertNoLeakedSavedRootViews, snapshotSavedRootViews, type SavedRootViews } from './helpers/savedRootViews'
+import {
+  assertNoLeakedSavedRootViews,
+  snapshotSavedRootViews,
+  type SavedRootViews,
+} from './helpers/savedRootViews'
 
 targets('desktop', 'phone')
 
@@ -375,13 +379,20 @@ describe.skipIf(!available)('a pull request on a phone', () => {
       restoreGithub()
     } finally {
       try {
-        if (mobileLayout) await evalLong(`(async()=>{await app.workspace.changeLayout(${JSON.stringify(mobileLayout)});return 'restored'})()`, 30_000)
+        if (mobileLayout)
+          await evalLong(
+            `(async()=>{await app.workspace.changeLayout(${JSON.stringify(mobileLayout)});return 'restored'})()`,
+            30_000
+          )
         if (savedRoots) await assertNoLeakedSavedRootViews(savedRoots, 'githubPhone.e2e.test.ts')
       } catch (error) {
         leaked = error
       } finally {
         try {
-          await evalLong(`(async()=>{for(const leaf of app.workspace.getLeavesOfType('abele-github'))leaf.detach();await app.workspace.requestSaveLayout.run();return 'closed'})()`, 30_000)
+          await evalLong(
+            `(async()=>{for(const leaf of app.workspace.getLeavesOfType('abele-github'))leaf.detach();await app.workspace.requestSaveLayout.run();return 'closed'})()`,
+            30_000
+          )
         } finally {
           try {
             await gh?.stop()

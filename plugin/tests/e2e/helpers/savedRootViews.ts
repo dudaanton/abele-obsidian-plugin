@@ -30,7 +30,10 @@ export async function snapshotSavedRootViews(): Promise<SavedRootViews> {
   ) as SavedRootViews
 }
 
-export async function assertNoLeakedSavedRootViews(before: SavedRootViews, owner = 'unknown test'): Promise<void> {
+export async function assertNoLeakedSavedRootViews(
+  before: SavedRootViews,
+  owner = 'unknown test'
+): Promise<void> {
   const leaked = JSON.parse(
     await evalLong(
       `(async () => {

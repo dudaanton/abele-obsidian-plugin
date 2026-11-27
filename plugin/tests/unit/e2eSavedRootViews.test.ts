@@ -61,7 +61,9 @@ describe('saved root ownership after leaving phone emulation', () => {
     )
     group.currentTab = 3
     f.setMobile(layout)
-    await expect(assertNoLeakedSavedRootViews(before, 'sample-layout.test.ts')).rejects.toThrow('sample-layout.test.ts leaked plugin views in saved main areas: [{"layout":"workspace-mobile.json"')
+    await expect(assertNoLeakedSavedRootViews(before, 'sample-layout.test.ts')).rejects.toThrow(
+      'sample-layout.test.ts leaked plugin views in saved main areas: [{"layout":"workspace-mobile.json"'
+    )
     expect(f.mobile().main.children[0]).toMatchObject({
       currentTab: 1,
       children: [tab('mobile-note', 'markdown'), tab('retained-panel', 'abele-ai-sidebar-view')],

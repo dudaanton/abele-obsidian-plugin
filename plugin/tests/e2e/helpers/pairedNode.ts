@@ -139,8 +139,8 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
   const relay = (from: Socket, to: Socket, count: (n: number) => void) =>
     from.on('data', (chunk) => {
       count(chunk.length)
-      if (!latency) to.writable && to.write(chunk)
-      else setTimeout(() => to.writable && to.write(chunk), latency)
+      if (!latency) to.writable && to.write(Uint8Array.from(chunk))
+      else setTimeout(() => to.writable && to.write(Uint8Array.from(chunk)), latency)
     })
   await launch()
   const proxy: Server = createServer()
@@ -163,7 +163,7 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
       upstream.write(
         `GET /channel HTTP/1.1\r\n${headers.reduce((t, v, i) => t + (i % 2 ? v + '\r\n' : v + ': '), '')}\r\n`
       )
-      if (head.length) upstream.write(head)
+      if (head.length) upstream.write(Uint8Array.from(head))
       relay(socket, upstream, (n) => (traffic.up += n))
       relay(upstream, socket, (n) => (traffic.down += n))
       // A side that closes still has its last chunks on their way: close after them.
