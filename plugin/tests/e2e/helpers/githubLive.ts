@@ -295,7 +295,7 @@ export async function realDrag(
     evalRaw(
       `(() => {
       const target = document.elementFromPoint(${from.x}, ${from.y})
-      const view = target?.closest('.cm-editor')?.cmView?.view
+      const view = target?.closest('.cm-content')?.cmView?.view
       if (view) view.dispatch({ selection: { anchor: view.state.selection.main.head } })
       window.getSelection()?.removeAllRanges()
     })()`,

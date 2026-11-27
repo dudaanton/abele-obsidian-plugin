@@ -27,6 +27,63 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+it.each([false, true])(
+  'retires a destroyed audience before another audience inputs (destroy after reply: %s)',
+  async (afterReply) => {
+    const lock = join(dir, 'destroyed.lock')
+    let destroyed = false
+    const owner = new (await import('node:events')).EventEmitter()
+    const destroy = () => {
+      destroyed = true
+      owner.emit('destroyed')
+    }
+    const send = vi.fn(async (_method: string, params: { key?: string }) => {
+      if (!afterReply && params.key === 'Escape') destroy()
+    })
+    const api = {
+      sendCommand: send,
+      isAttached: () => {
+        if (destroyed) throw new Error('Object has been destroyed')
+        return true
+      },
+    }
+    const next = { sendCommand: vi.fn(async () => {}) }
+    const source = nativeInputSource(
+      `(async () => {
+    await nativeInputCommand(api, 'Input.insertText', { text: 'sample' })
+    await nativeInputCommand(api, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape' }, owner)
+    ${afterReply ? 'destroy()' : ''}
+    freed()
+    await nativeInputCommand(next, 'Input.insertText', { text: 'sample' })
+  })()`,
+      lock,
+      20
+    )
+    const execute = new Function(
+      'require',
+      'api',
+      'next',
+      'owner',
+      'freed',
+      'destroy',
+      `return ${source}`
+    )
+    await expect(
+      execute(
+        Module.createRequire(import.meta.url),
+        api,
+        next,
+        owner,
+        () => expect(existsSync(lock)).toBe(false),
+        destroy
+      )
+    ).resolves.toBeUndefined()
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(next.sendCommand).toHaveBeenCalledOnce()
+    expect(existsSync(lock)).toBe(false)
+  }
+)
+
 it.each([
   ['Input.dispatchMouseEvent', 'mousePressed', 'mouseReleased'],
   ['Input.dispatchTouchEvent', 'touchStart', 'touchEnd'],

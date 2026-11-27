@@ -148,13 +148,30 @@ function createInputDispatch(
   send: SendInput,
   acquire: () => Promise<() => void>,
   timeoutMs = 5_000,
-  persistent = false
+  persistent = false,
+  alive: () => boolean = () => true,
+  observe?: (retire: () => void) => () => void
 ) {
   let release: (() => void) | undefined
   let ending: [string, Record<string, unknown>] | undefined
   let gestures = 0
   let abandoned: ReturnType<typeof setTimeout> | undefined
   let abandonedError: Error | undefined
+  let stopObserving: (() => void) | undefined
+  const releaseLane = () => {
+    try {
+      stopObserving?.()
+    } finally {
+      stopObserving = undefined
+      release?.()
+      release = undefined
+    }
+  }
+  const retire = () => {
+    clearTimeout(abandoned)
+    ending = undefined
+    releaseLane()
+  }
   const bounded: SendInput = (method, params) =>
     new Promise((resolve, reject) => {
       const timer = setTimeout(
@@ -169,17 +186,32 @@ function createInputDispatch(
   const close = async () => {
     clearTimeout(abandoned)
     try {
-      if (ending) await bounded(...ending)
+      if (ending && alive()) await bounded(...ending)
     } finally {
       ending = undefined
-      release?.()
-      release = undefined
+      releaseLane()
     }
   }
   const dispatch: SendInput = async (method, params) => {
     if (!method.startsWith('Input.')) return send(method, params)
     if (abandonedError) throw abandonedError
-    if (!release) release = await acquire()
+    if (!alive()) {
+      retire()
+      throw new Error('native input target was destroyed or detached')
+    }
+    if (!release) {
+      release = await acquire()
+      try {
+        stopObserving = observe?.(retire)
+      } catch (error) {
+        releaseLane()
+        throw error
+      }
+    }
+    if (!alive()) {
+      retire()
+      throw new Error('native input target was destroyed or detached')
+    }
     clearTimeout(abandoned)
     const type = params.type
     if (type === 'keyDown' || type === 'rawKeyDown') ending = [method, { ...params, type: 'keyUp' }]
@@ -188,6 +220,7 @@ function createInputDispatch(
     else if (type === 'touchStart') ending = [method, { type: 'touchEnd', touchPoints: [] }]
     try {
       const result = await bounded(method, params)
+      if (!alive()) retire()
       if (
         type === 'keyUp' ||
         type === 'mouseReleased' ||
@@ -206,8 +239,7 @@ function createInputDispatch(
       throw error
     } finally {
       if (!ending && !gestures) {
-        release?.()
-        release = undefined
+        releaseLane()
       }
       if (persistent && ending)
         abandoned = setTimeout(() => {
@@ -258,8 +290,10 @@ export function nativeInputSource(
     const nativeInputClose = async () => {
       for (const port of ports.values()) await port.close()
     }
-    const nativeInputCommand = (api, method, params) => {
-      if (!ports.has(api)) ports.set(api, (${createInputDispatch.toString()})(
+    const nativeInputCommand = (api, method, params, owner) => {
+      if (!ports.has(api)) {
+        const target = { owner }
+        const port = (${createInputDispatch.toString()})(
         (method, params) => api.sendCommand(method, params),
         ${
           held
@@ -267,8 +301,29 @@ export function nativeInputSource(
             : `() => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
           { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })`
         },
-        ${timeoutMs}, ${persistent}
-      ))
+        ${timeoutMs}, ${persistent},
+        () => {
+          try { return target.owner?.isDestroyed?.() !== true && (api.isAttached?.() ?? true) }
+          catch (error) {
+            if (/destroyed|object has been released|missing remote object/i.test(String(error?.message || error))) return false
+            throw error
+          }
+        },
+        retire => {
+          const owner = target.owner
+          if (!owner?.once) return () => {}
+          owner.once('destroyed', retire)
+          return () => {
+            try { owner.removeListener('destroyed', retire) }
+            catch (error) {
+              if (!/destroyed|object has been released|missing remote object/i.test(String(error?.message || error))) throw error
+            }
+          }
+        }
+        )
+        port.setOwner = owner => { target.owner = owner }
+        ports.set(api, port)
+      } else if (owner) ports.get(api).setOwner(owner)
       return ports.get(api).dispatch(method, params)
     }
     try { return await (${wrapped}) }

@@ -176,7 +176,7 @@ describe.skipIf(!available)('shared presenter show', () => {
           await nativeInputCommand(acdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
           await nativeInputCommand(acdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
           // keydown closes the audience context, so keyUp cannot be sent through its proxy.
-          await nativeInputCommand(acdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27}).catch(()=>{})
+          await nativeInputCommand(acdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27},ad.defaultView.require('@electron/remote').getCurrentWebContents()).catch(()=>{})
           result.escape.push(await until(()=>session.ended && !reopened.view.presenter))
         }
         reopened.detach();reopened=null

@@ -45,7 +45,9 @@ beforeEach(() => {
     const document = {
       elementFromPoint: (x: number, y: number) => {
         expect({ x, y }).toEqual(from)
-        return { closest: () => ({ cmView: { view } }) }
+        return {
+          closest: (selector: string) => (selector === '.cm-content' ? { cmView: { view } } : {}),
+        }
       },
     }
     new Function('window', 'document', `return ${script}`)(
