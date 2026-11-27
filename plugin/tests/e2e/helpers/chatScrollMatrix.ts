@@ -8,7 +8,6 @@ import { nativeInputReceipt } from './nativeInputReceipt'
 import { scrollBlocking } from './scrollBlocking'
 import { inputFrameClock, sampleInputFrame } from './inputFrameClock'
 import { acquirePerformanceMetrics, releasePerformanceMetrics } from './performanceMetricsLease'
-import { topTouchTravel } from './topTouchTravel'
 
 export const states = ['idle', 'text', 'running-tool', 'finished-tool', 'finished-reply'] as const
 const shots = shotPath('abele-phone')
@@ -232,7 +231,14 @@ interface Row {
   lost: number
   rawReversals: number
   rebases: number
-  gestures?: { receivedInputs: number }[]
+  gestures?: {
+    receivedInputs: number
+    globalBoundary: boolean
+    room: number
+    dy: number
+    firstBefore: string | undefined
+    firstAfter: string | undefined
+  }[]
 }
 export interface Report {
   maxInputFrameMs: number
@@ -387,7 +393,6 @@ export const script = (
   const readFrame = ${sampleInputFrame.toString()}
   const acquireMetrics = ${acquirePerformanceMetrics.toString()}
   const releaseMetrics = ${releasePerformanceMetrics.toString()}
-  const topTravel = ${topTouchTravel.toString()}
   let metricsHeld = false
   const sample = () => {
     if (stop) return
@@ -739,9 +744,7 @@ export const script = (
     for (let n = 0; n < 220 && (!item('m0') || box().scrollTop > 2); n++) {
       const firstBefore = box().querySelector('[data-message-id]')?.dataset.messageId
       const desired = box().clientHeight * (phone ? 6 : 3)
-      const distance = phone && size === 'long' && !item('m0')
-        ? topTravel(box().scrollTop, desired) : desired
-      const progressed = await gesture(-distance, 2, true)
+      const progressed = await gesture(-desired, 2, true)
       if (phone && size === 'long' && !item('m0') && box().scrollTop < 200)
         await until(() => item('m0') || box().querySelector('[data-message-id]')?.dataset.messageId !== firstBefore)
       stalled = progressed ? 0 : stalled + 1

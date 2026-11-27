@@ -126,6 +126,18 @@ export function chatScrollMatrixSuite(
                 if (state !== 'idle') expect.soft(result.streamMs).toBeGreaterThanOrEqual(5000)
                 if (size === 'long') expect.soft(result.evicted).toBe(true)
                 for (const row of result.rows) {
+                  if (phone && size === 'long' && row.move === 'to top')
+                    expect
+                      .soft(
+                        row.gestures?.some(
+                          (gesture) =>
+                            !gesture.globalBoundary &&
+                            gesture.room < Math.abs(gesture.dy) &&
+                            gesture.firstBefore !== gesture.firstAfter
+                        ),
+                        'full touch swipe crosses a temporary history-page edge'
+                      )
+                      .toBe(true)
                   for (const gesture of row.gestures ?? [])
                     expect
                       .soft(gesture.receivedInputs, row.move + ' native input receipt')

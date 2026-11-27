@@ -42,6 +42,19 @@ function open(height = 4000) {
 }
 
 describe('bounded chat window edges', () => {
+  it('starts loading history early enough for a full touch swipe across the current page', () => {
+    const { scroll, box } = open()
+    box.scrollTop = 2500
+    const before = scroll.visibleMessages.value[0]?.id
+    const touch = (type: string, clientY: number) => {
+      const event = new Event(type)
+      Object.defineProperty(event, 'touches', { value: [{ clientY }] })
+      return event
+    }
+    scroll.fingerOn(touch('touchstart', 600))
+    scroll.fingerOn(touch('touchmove', 620))
+    expect(scroll.visibleMessages.value[0]?.id).not.toBe(before)
+  })
   it.each([
     ['touch', -1],
     ['touch', 1],

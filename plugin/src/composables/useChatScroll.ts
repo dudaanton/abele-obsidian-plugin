@@ -63,6 +63,9 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
   /** How close to the top counts as asking for the messages above. */
   const LOAD_OLDER_THRESHOLD_PX = 200
+  // A fast touch can travel six viewports before the next history page is laid out.
+  // Leave one extra viewport for the page patch and its asynchronous markdown.
+  const TOUCH_PAGE_LEAD_VIEWPORTS = 7
   let shouldAutoScroll = true
   let fingerDown = false
   let wheelScrolling = false
@@ -308,8 +311,9 @@ export function useChatScroll(options: ChatScrollOptions) {
     // Compositor input can outrun/coalesce the scroll event that prefetches a
     // viewport ahead. Use that same lead here, before the next native step can
     // clamp at a virtual edge and discard the remaining finger travel.
-    const lead =
-      fingerDown || wheelScrolling
+    const lead = fingerDown
+      ? Math.max(LOAD_OLDER_THRESHOLD_PX, (el?.clientHeight ?? 0) * TOUCH_PAGE_LEAD_VIEWPORTS)
+      : wheelScrolling
         ? Math.max(LOAD_OLDER_THRESHOLD_PX, el?.clientHeight ?? 0)
         : LOAD_OLDER_THRESHOLD_PX
     if (up && el && el.scrollTop < lead + ahead) loadOlder(undefined, false, lead + ahead)
