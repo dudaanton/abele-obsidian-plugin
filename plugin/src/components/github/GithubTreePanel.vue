@@ -137,6 +137,10 @@ const query = ref('')
 const comparisonIndex = shallowRef<ComparisonIndex | null>(null)
 const projectMode = ref('all')
 const countEpoch = ref(0)
+const treeRef = (version: { ref: string; sha: string }) =>
+  source.value.identity.provider === 'node' && version.ref === 'Working tree'
+    ? version.ref
+    : version.sha
 watch(
   () => props.retryCounts,
   () => {
@@ -196,7 +200,7 @@ const load = async () => {
     const index =
       props.comparison ??
       (props.baseSha ? await source.value.comparison(props.baseSha, v.sha, signal) : null)
-    const translationItem = index?.target ?? (await source.value.tree(v.sha))
+    const translationItem = index?.target ?? (await source.value.tree(treeRef(v)))
     if (mine !== generation) return
     version.value = index ? { ref: index.targetSha, sha: index.targetSha } : v
     comparisonIndex.value = index
@@ -220,7 +224,7 @@ const refreshInPlace = async () => {
   const shown = tree.value
   try {
     const v = await props.resolve()
-    const next = await source.value.tree(v.sha)
+    const next = await source.value.tree(treeRef(v))
     const read = async (paths: string[]) => {
       for (const path of paths.sort((a, b) => a.split('/').length - b.split('/').length)) {
         const node = findNode(next.root, path)
