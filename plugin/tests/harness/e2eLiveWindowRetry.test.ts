@@ -36,7 +36,7 @@ it('does not wrap an exhausted helper retry in another retry at the file boundar
     },
     './target': { onPhone: () => false },
     './phone': {},
-    './fixtureBoundary': { dismissBoundaryNotices: async () => [] },
+    './fixtureBoundary': { dismissBoundaryNotices: async (): Promise<unknown[]> => [] },
   }
   new Function('require', 'exports', code)((name: string) => imports[name], {})
   await expect(setup()).rejects.toThrow('3 attempts')
@@ -47,6 +47,7 @@ it('reports every cleanup failure while still checking current and saved root ow
   const source = readFileSync(join(__dirname, '../e2e/helpers/liveWindow.ts'), 'utf8')
   const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
   let setup!: () => Promise<void>, teardown!: () => Promise<void>
+  let beforeTest!: (context: { task: { file: { filepath: string }; name: string } }) => void
   const close = vi.fn()
   const current = vi.fn(() => {
     throw Error('current root leak')
@@ -63,10 +64,14 @@ it('reports every cleanup failure while still checking current and saved root ow
       afterAll: (fn: () => Promise<void>) => {
         teardown = fn
       },
-      beforeEach: noop,
+      beforeEach: (fn: typeof beforeTest) => {
+        beforeTest = fn
+      },
+      onTestFailed: noop,
     },
     './obsidianCli': {
       isObsidianRunning: () => true,
+      insideCoveredPhone: () => false,
       cliCost: () => ({}),
       closeStrayWindows: close,
       notesInEditor: noop,
@@ -79,8 +84,8 @@ it('reports every cleanup failure while still checking current and saved root ow
     },
     './target': { onPhone: () => false },
     './phone': {},
-    './fixtureBoundary': { dismissBoundaryNotices: async () => [] },
-    './rootViews': { snapshotRootViews: () => [], assertNoLeakedRootViews: current },
+    './fixtureBoundary': { dismissBoundaryNotices: async (): Promise<unknown[]> => [] },
+    './rootViews': { snapshotRootViews: (): unknown[] => [], assertNoLeakedRootViews: current },
     './savedRootViews': {
       snapshotSavedRootViews: async () => ({}),
       assertNoLeakedSavedRootViews: saved,
@@ -88,6 +93,7 @@ it('reports every cleanup failure while still checking current and saved root ow
   }
   new Function('require', 'exports', code)((name: string) => imports[name], {})
   await setup()
+  beforeTest({ task: { file: { filepath: '/sample/layout.e2e.test.ts' }, name: 'phone drawer' } })
   close.mockImplementation(() => {
     throw Error('window cleanup failure')
   })
@@ -99,4 +105,5 @@ it('reports every cleanup failure while still checking current and saved root ow
   ])
   expect(current).toHaveBeenCalledOnce()
   expect(saved).toHaveBeenCalledOnce()
+  expect(saved).toHaveBeenCalledWith({}, 'layout.e2e.test.ts > phone drawer')
 })

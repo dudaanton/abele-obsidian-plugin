@@ -8,6 +8,8 @@ import { PIXEL_PROBE } from '../e2e/helpers/stablePixels'
 import { openBasePicker, basePickerGeometry } from '../e2e/helpers/githubBasePicker'
 import { selectionDismissPoint } from '../e2e/helpers/selectionDismissPoint'
 import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
+import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
+import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
 
 const files = [
   'githubPhone',
@@ -40,6 +42,8 @@ it.each(files)('parses %s browser scripts after template emission', (file) => {
     basePickerGeometry,
     selectionDismissPoint,
     closeFixtureLeaves,
+    GITHUB_PRELUDE,
+    prepareMeasuredLayout,
     FOLDER: 'Sample probe',
     DIR: 'Sample books',
     BOOK: 'Sample books/sample.epub',
@@ -67,7 +71,7 @@ it.each(files)('parses %s browser scripts after template emission', (file) => {
     state: { size: [390, 844], layout: {} },
     method: 'sample',
     params: {},
-    observeSelectionDelivery: () => null,
+    observeSelectionDelivery: (): null => null,
     script: () => '(async function* () {})()',
   }
   const values = new Proxy(scope, {

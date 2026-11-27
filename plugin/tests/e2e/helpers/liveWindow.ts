@@ -9,7 +9,7 @@ import { noteColumnPhoneFailure } from './columnFlightEvidence'
  * Per file rather than once for the run: `emulateMobile` reloads the app, and a file that
  * crashes half way is exactly the one that leaves a settings window behind.
  */
-import { beforeAll, afterAll, beforeEach, expect, onTestFailed } from 'vitest'
+import { beforeAll, afterAll, beforeEach, onTestFailed } from 'vitest'
 import {
   assertWindowDrawn,
   cliCost,
@@ -40,6 +40,7 @@ const SKIPS = ['DesktopOnlyError', 'EmulationCoveredError']
 
 let rootViews: RootView[] | undefined
 let savedRootViews: SavedRootViews | undefined
+let lastTest = 'current e2e file'
 
 const cleanPhone = async () => {
   if (!onPhone()) return
@@ -97,11 +98,7 @@ afterAll(async () => {
     failures.push(error)
   }
   try {
-    if (savedRootViews)
-      await assertNoLeakedSavedRootViews(
-        savedRootViews,
-        expect.getState().testPath?.split('/').pop() ?? 'current e2e file'
-      )
+    if (savedRootViews) await assertNoLeakedSavedRootViews(savedRootViews, lastTest)
   } catch (error) {
     failures.push(error)
   }
@@ -120,6 +117,7 @@ afterAll(async () => {
  * (`insideCoveredPhone`): it was written for a layout this window never entered.
  */
 beforeEach((context) => {
+  lastTest = `${context.task.file.filepath.split('/').pop()} > ${context.task.name}`
   if (insideCoveredPhone()) {
     const reason = new EmulationCoveredError().message
     skipReason(context.task, reason)
