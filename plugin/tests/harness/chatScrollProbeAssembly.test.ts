@@ -2,11 +2,71 @@ import { expect, it, vi } from 'vitest'
 import { nativeInputProbe } from '../e2e/helpers/nativeInput'
 import { script, endScript, followScript, handoffScript } from '../e2e/helpers/chatScrollMatrix'
 import { wideScript } from '../e2e/helpers/chatScrollWide'
+import { inputFrameClock } from '../e2e/helpers/inputFrameClock'
 
 vi.mock('../e2e/helpers/shots', () => ({
   shotDir: () => '/sample-shots',
   shotPath: () => '/sample-shots',
 }))
+
+it('keeps requesting real animation frames while matrix CPU replies are delayed', async () => {
+  const source = script('short', 'idle', false)
+  const prefix = source.slice(
+    source.indexOf('  const readFrame ='),
+    source.indexOf('    const el = box()', source.indexOf('  const readFrame ='))
+  )
+  const clock = inputFrameClock()
+  const reads = new Set<Promise<void>>()
+  const replies: (() => void)[] = []
+  let next!: () => void
+  let now = 0
+  const run = new Function(
+    'frameClock',
+    'frameReads',
+    'performance',
+    'requestAnimationFrame',
+    'cdp',
+    `
+    let stop = false, frame, gestureActive = true
+    const report = {}
+    ${prefix}
+    }
+    sample()
+  `
+  )
+  run(
+    clock,
+    reads,
+    { now: () => now },
+    (callback: () => void) => {
+      next = callback
+      return 1
+    },
+    () => {
+      const timestamp = (now + 35) / 1000,
+        cpu = replies.length * 0.002
+      return new Promise((resolve) =>
+        replies.push(() =>
+          resolve({
+            metrics: [
+              { name: 'Timestamp', value: timestamp },
+              { name: 'ThreadTime', value: cpu },
+            ],
+          })
+        )
+      )
+    }
+  )
+  for (let n = 1; n <= 6; n++) {
+    now = (n * 1000) / 60
+    next()
+  }
+  expect(replies).toHaveLength(7)
+  expect(clock.fps).toBeCloseTo(60)
+  replies.forEach((resolve) => resolve())
+  await Promise.all(reads)
+  expect(clock.cpuMs).toBeCloseTo(2)
+})
 
 it('collects CPU frame evidence in every matrix without opt-in blocking guards', () => {
   for (const source of [

@@ -6,7 +6,7 @@ import { scrollCompletion } from './scrollCompletion'
 import { prepareScrollbarDrag, scrollbarDragPoint } from './scrollbarDragPoint'
 import { nativeInputReceipt } from './nativeInputReceipt'
 import { scrollBlocking } from './scrollBlocking'
-import { inputFrameClock } from './inputFrameClock'
+import { inputFrameClock, sampleInputFrame } from './inputFrameClock'
 
 export const states = ['idle', 'text', 'running-tool', 'finished-tool', 'finished-reply'] as const
 const shots = shotPath('abele-phone')
@@ -274,6 +274,7 @@ export const script = (
   const realFetch = window.fetch
   const report = { rows: [], streamMs: 0, evicted: false, initialPages: 0, maxInputFrameMs: 0 }
   const frameClock = (${inputFrameClock.toString()})()
+  const frameReads = new Set()
   ${cpuFrames ? `const blocking = (${scrollBlocking.toString()})()` : ''}
   const box = () => [...document.querySelectorAll('.abele-ai-chat__messages')].find(e => e.getClientRects().length)
   const item = id => (${renderedChatItem.toString()})(box(), id)
@@ -381,18 +382,24 @@ export const script = (
     toolStatus: 'approved', timestamp: 1700000400000 })
   const visibleAnchor = () => (${visibleChatAnchor.toString()})(box())
   const offset = e => e.getBoundingClientRect().top - box().getBoundingClientRect().top
-  const sample = async () => {
+  const readFrame = ${sampleInputFrame.toString()}
+  const sample = () => {
     if (stop) return
+    frame = requestAnimationFrame(sample)
     const now = performance.now()
     const active = gestureActive
-    try {
+    const reading = readFrame(frameClock, now, active, async () => {
       const { metrics } = await cdp('Performance.getMetrics', {})
+      return { wall: metrics.find(metric => metric.name === 'Timestamp')?.value * 1000,
+        cpu: metrics.find(metric => metric.name === 'ThreadTime')?.value }
+    }, error => { report.frameClockError = String(error?.message || error) }).then(() => {
       if (stop) return
-      frameClock.sample(now, metrics.find(metric => metric.name === 'ThreadTime')?.value, active && gestureActive)
       report.maxInputFrameMs = frameClock.wallMs
       report.maxInputFrameCpuMs = frameClock.cpuMs
       report.inputFps = frameClock.fps
-    } catch (error) { report.frameClockError = String(error?.message || error) }
+    })
+    frameReads.add(reading)
+    void reading.finally(() => frameReads.delete(reading))
     const el = box()
     if (el && row) {
       measureFollowingOrigin?.()
@@ -439,7 +446,6 @@ export const script = (
       previousOffset = previousAnchor ? offset(previousAnchor) : null
       row.samples++
     }
-    frame = requestAnimationFrame(sample)
   }
   const begin = move => {
     direction = 0; previous = undefined; previousAnchor = null
@@ -868,6 +874,10 @@ export const script = (
     dragTrace?.stop()
     dragCompletion?.stop()
     stop = true; finishInitial = true; finishTool?.(); cancelAnimationFrame(frame)
+    await Promise.all(frameReads)
+    report.maxInputFrameMs = frameClock.wallMs
+    report.maxInputFrameCpuMs = frameClock.cpuMs
+    report.inputFps = frameClock.fps
     require('fs').mkdirSync(${JSON.stringify(shots)}, { recursive: true })
     require('fs').writeFileSync(${JSON.stringify(shots + '/')} + (phone ? 'touch-' : 'wheel-') + size + '-' + state + '-frames.json', JSON.stringify(trace))
     window.fetch = realFetch

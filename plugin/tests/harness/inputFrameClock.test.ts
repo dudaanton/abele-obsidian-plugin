@@ -1,5 +1,41 @@
 import { expect, it } from 'vitest'
-import { inputFrameClock, assertInputFrameDelay } from '../e2e/helpers/inputFrameClock'
+import {
+  inputFrameClock,
+  assertInputFrameDelay,
+  sampleInputFrame,
+} from '../e2e/helpers/inputFrameClock'
+
+it('keeps CPU failures ahead of a low-FPS environment verdict', () => {
+  expect(() => assertInputFrameDelay(600, false, 90, 20)).toThrow('Gesture frame gap 600')
+  expect(() => assertInputFrameDelay(100, true, 90, 20)).toThrow('Gesture frame gap 100')
+})
+
+it('counts every animation frame while CPU replies take 35 ms', async () => {
+  const clock = inputFrameClock()
+  const pending: (() => void)[] = []
+  const errors: unknown[] = []
+  for (let n = 0; n <= 6; n++) {
+    sampleInputFrame(
+      clock,
+      (n * 1000) / 60,
+      true,
+      () =>
+        new Promise((resolve) => {
+          pending.push(() => resolve({ wall: (n * 1000) / 60 + 35, cpu: n * 0.002 }))
+        }),
+      (error) => errors.push(error)
+    )
+  }
+  expect(clock.fps).toBeCloseTo(60)
+  expect(clock.wallMs).toBeCloseTo(1000 / 60)
+  for (const resolve of pending) {
+    resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+  }
+  expect(clock.cpuMs).toBeCloseTo(2)
+  expect(errors).toEqual([])
+})
 
 it('allows busy frames by default but fails a single 500 ms gesture gap', () => {
   expect(() => assertInputFrameDelay(248)).not.toThrow()
