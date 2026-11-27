@@ -33,3 +33,14 @@ it('excludes idle and input queue time and requires CPU evidence', () => {
   expect(clock.cpuMs).toBeCloseTo(4)
   expect(() => clock.sample(1200, undefined, true)).toThrow('ThreadTime')
 })
+
+it('reports insufficient window fps separately from expensive CPU frames', () => {
+  const clock = inputFrameClock()
+  clock.sample(0, 0, true)
+  clock.sample(50, 0.004, true)
+  expect(clock.fps).toBe(20)
+  expect(() => assertInputFrameDelay(clock.cpuMs, false, 90, clock.fps)).toThrow(
+    'environment: window at 20 fps'
+  )
+  expect(() => assertInputFrameDelay(501, false, 90, 60)).toThrow('501')
+})

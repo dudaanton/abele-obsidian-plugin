@@ -8,7 +8,7 @@ vi.mock('../e2e/helpers/shots', () => ({
   shotPath: () => '/sample-shots',
 }))
 
-it('keeps all default matrix variants free of measurement setup and asynchronous teardown', () => {
+it('collects CPU frame evidence in every matrix without opt-in blocking guards', () => {
   for (const source of [
     script('long', 'idle', false),
     endScript('long', 'text', true),
@@ -21,10 +21,12 @@ it('keeps all default matrix variants free of measurement setup and asynchronous
       'blocking.',
       'cpuPending',
       'sampleCpu',
-      'Performance.getMetrics',
       'extendInputDeadline',
     ])
       expect(source.includes(marker), marker).toBe(false)
+    expect(source).toContain("cdp('Performance.getMetrics'")
+    expect(source).toContain('report.maxInputFrameCpuMs = frameClock.cpuMs')
+    expect(source).toContain('report.inputFps = frameClock.fps')
   }
   expect(nativeInputProbe(script('long', 'idle', false))).toContain(
     'const inputGesture = nativeDispatch.gesture'

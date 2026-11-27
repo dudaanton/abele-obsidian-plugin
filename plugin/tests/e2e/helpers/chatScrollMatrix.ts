@@ -6,6 +6,7 @@ import { scrollCompletion } from './scrollCompletion'
 import { prepareScrollbarDrag, scrollbarDragPoint } from './scrollbarDragPoint'
 import { nativeInputReceipt } from './nativeInputReceipt'
 import { scrollBlocking } from './scrollBlocking'
+import { inputFrameClock } from './inputFrameClock'
 
 export const states = ['idle', 'text', 'running-tool', 'finished-tool', 'finished-reply'] as const
 const shots = shotPath('abele-phone')
@@ -234,6 +235,8 @@ interface Row {
 export interface Report {
   maxInputFrameMs: number
   maxInputFrameCpuMs?: number
+  inputFps: number
+  frameClockError?: string
   inputCpuSamples?: number
   blockingCalls?: { operation: string; caller: string }[]
   idleLongTasks?: number[]
@@ -270,7 +273,8 @@ export const script = (
   const tabs = [...chats.tabOrder.value], active = chats.activeTabId.value
   const realFetch = window.fetch
   const report = { rows: [], streamMs: 0, evicted: false, initialPages: 0, maxInputFrameMs: 0 }
-  let previousInputFrame${cpuFrames ? `\n  const blocking = (${scrollBlocking.toString()})()` : ''}
+  const frameClock = (${inputFrameClock.toString()})()
+  ${cpuFrames ? `const blocking = (${scrollBlocking.toString()})()` : ''}
   const box = () => [...document.querySelectorAll('.abele-ai-chat__messages')].find(e => e.getClientRects().length)
   const item = id => (${renderedChatItem.toString()})(box(), id)
   const until = async fn => {
@@ -377,12 +381,18 @@ export const script = (
     toolStatus: 'approved', timestamp: 1700000400000 })
   const visibleAnchor = () => (${visibleChatAnchor.toString()})(box())
   const offset = e => e.getBoundingClientRect().top - box().getBoundingClientRect().top
-  const sample = () => {
+  const sample = async () => {
     if (stop) return
     const now = performance.now()
-    if (gestureActive && previousInputFrame !== undefined)
-      report.maxInputFrameMs = Math.max(report.maxInputFrameMs, now - previousInputFrame)
-    previousInputFrame = gestureActive ? now : undefined
+    const active = gestureActive
+    try {
+      const { metrics } = await cdp('Performance.getMetrics', {})
+      if (stop) return
+      frameClock.sample(now, metrics.find(metric => metric.name === 'ThreadTime')?.value, active && gestureActive)
+      report.maxInputFrameMs = frameClock.wallMs
+      report.maxInputFrameCpuMs = frameClock.cpuMs
+      report.inputFps = frameClock.fps
+    } catch (error) { report.frameClockError = String(error?.message || error) }
     const el = box()
     if (el && row) {
       measureFollowingOrigin?.()
@@ -582,6 +592,7 @@ export const script = (
     window.addEventListener('touchend', nativeInput, { capture: true, passive: true })
     window.addEventListener('touchcancel', nativeInput, { capture: true, passive: true })
     if (!attached) debuggerApi.attach('1.3')
+    await cdp('Performance.enable', { timeDomain: 'threadTicks' })
     if (phone) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true })
     if (app.vault.getAbstractFileByPath(path)) throw Error('Sample path occupied')
     file = await app.vault.create(path, [{ v: 2, k: 'meta', type: 'abele-chat', title: 'Sample scroll matrix',
@@ -871,6 +882,7 @@ export const script = (
     if (buttonDown) await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1, y: 1, button: 'left', clickCount: 1 })
     if (keyDown) await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35 })
     if (phone) await cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
+    await cdp('Performance.disable', {})
     if (!attached && debuggerApi.isAttached()) debuggerApi.detach()
   }
   return JSON.stringify(report)

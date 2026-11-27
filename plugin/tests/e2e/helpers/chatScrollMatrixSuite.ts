@@ -96,8 +96,16 @@ export function chatScrollMatrixSuite(
                   ).then((result) => JSON.parse(result) as Report)
                 const result = await probe()
                 console.log('scroll-matrix', JSON.stringify({ phone, size, state, ...result }))
+                expect.soft(result.frameClockError, 'renderer CPU clock evidence').toBeUndefined()
                 expect
-                  .soft(() => assertInputFrameDelay(result.maxInputFrameMs, measure, frameBudgetMs))
+                  .soft(() =>
+                    assertInputFrameDelay(
+                      result.maxInputFrameCpuMs!,
+                      measure,
+                      frameBudgetMs,
+                      result.inputFps
+                    )
+                  )
                   .not.toThrow()
                 if (measure && frameBudgetMs !== undefined) {
                   // Per-task plugin CPU is checked against the captured profile in
