@@ -1,6 +1,5 @@
 import { uiField, uiErrorMessage, uiMessage, UiError } from '@/i18n/streamBErrors'
 import { withRpcContext } from './rpcContext'
-
 import { computed, readonly, ref, shallowRef, markRaw } from 'vue'
 import type {
   NodeClient,
@@ -32,6 +31,7 @@ import type { DiffFile } from '@/github/api'
 import type { DiffSpan } from '@/github/permalinks'
 import { type FileDraft, type FileDraftSnapshot, type DraftReceipt } from './fileDrafts'
 import { plain } from './storeDraft'
+const REPOSITORY_CONTENT_RPC = 'repository.v1.content'
 const draftConflict =
   'Local draft changed in another view. Copy your visible text before reloading the shared draft.'
 const assertDraftRevision = (draft: FileDraft | undefined, revision: string | null) => {
@@ -392,7 +392,7 @@ export class NodeDocumentSource implements CodeDocumentSource {
           content.content_id && !content.binary && !content.requires_larger_load
             ? await readNodeText(
                 (offset) =>
-                  withRpcContext('repository.v1.content', revision, () =>
+                  withRpcContext(REPOSITORY_CONTENT_RPC, revision, () =>
                     this.client.repository.content({
                       ...target,
                       content_id: content.content_id!,
