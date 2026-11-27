@@ -415,21 +415,30 @@ export class NodeRepositorySource implements RepositorySource {
     // where it stands, so the tree can follow it instead of being read again at once.
     if (ref === WORKING_TREE || this.revisions.get(ref)?.kind === 'working')
       await this.streamSettled()
-    const sha = await this.resolve(ref),
-      revision = await this.at(sha)
+    let sha = await this.resolve(ref)
+    const revision = await this.at(sha)
     // Reactive, as GitHub's tree is: a folder read later appears in whatever shows the tree.
     const root: TreeNode = reactive({ name: '', path: '', kind: 'dir' })
     const liveRoots = () => this.liveRoots
     /** Reads one folder; at the files as they are now while the stream is followed. */
-    const read = async (node: TreeNode, fresh: boolean) => {
+    const read = async (node: TreeNode, fresh: boolean, retry = true): Promise<string> => {
       // The caller's observation may predate the stream; a fresh one knows where it stood.
       const key = fresh ? await this.resolve(WORKING_TREE) : sha
       const at = fresh ? await this.at(key) : revision
-      const page = await this.pages((cursor) =>
-        this.client.repository.tree({ ...this.target, revision: at, path: node.path, cursor })
-      )
-      node.children = sortNodes(page.entries.map(nodeTreeNode))
-      return key
+      try {
+        const page = await this.pages((cursor) =>
+          this.client.repository.tree({ ...this.target, revision: at, path: node.path, cursor })
+        )
+        node.children = sortNodes(page.entries.map(nodeTreeNode))
+        return key
+      } catch (error) {
+        if (ref !== WORKING_TREE || !retry || !isStale(error)) throw error
+        console.debug('[Abele] node repository: stale live tree; observing again', {
+          path: node.path,
+        })
+        this.aliases.delete(WORKING_TREE)
+        return read(node, true, false)
+      }
     }
     const expand = async (node: TreeNode) => {
       if (node.kind !== 'dir' || node.children) return
@@ -440,6 +449,7 @@ export class NodeRepositorySource implements RepositorySource {
       if (following && liveRoots().has(root)) this.catchUp(root, key)
     }
     const key = await read(root, revision.kind === 'working' && this.streaming)
+    if (ref === WORKING_TREE) sha = key
     if (revision.kind === 'working' && this.catchUp(root, key)) {
       this.liveRoots.add(root)
       this.liveTrees.add(new WeakRef(root))
@@ -470,11 +480,24 @@ export class NodeRepositorySource implements RepositorySource {
     }
   }
   async folder(ref: string, path: string) {
-    const sha = await this.resolve(ref),
-      revision = await this.at(sha)
-    const page = await this.pages((cursor) =>
-      this.client.repository.tree({ ...this.target, revision, path, cursor })
-    )
+    const read = async () => {
+      const sha = await this.resolve(ref),
+        revision = await this.at(sha)
+      const page = await this.pages((cursor) =>
+        this.client.repository.tree({ ...this.target, revision, path, cursor })
+      )
+      return { sha, page }
+    }
+    let result: Awaited<ReturnType<typeof read>>
+    try {
+      result = await read()
+    } catch (error) {
+      if (ref !== WORKING_TREE || !isStale(error)) throw error
+      console.debug('[Abele] node repository: stale live folder; observing again', { path })
+      this.aliases.delete(WORKING_TREE)
+      result = await read()
+    }
+    const { sha, page } = result
     return {
       ref: sha,
       path,

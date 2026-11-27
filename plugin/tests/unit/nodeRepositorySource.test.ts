@@ -37,6 +37,87 @@ const commitDetails = (commit: string) => ({
   message: 'Sample change',
 })
 describe('node repository source through the validated client contract', () => {
+  it('re-observes a stale folder read after a watch-driven reread so its file opens at the newest revision', async () => {
+    let stale = true
+    const f = nodeRepositoryFixture({
+      changes: true,
+      hold: (method) => {
+        if (method === 'repository.v1.tree' && stale) {
+          stale = false
+          return Promise.reject(new ChannelError('stale_revision'))
+        }
+      },
+    })
+    const source = new NodeRepositorySource(f.client, identity, {
+      node: 'Sample',
+      project: 'Sample',
+    })
+    try {
+      await source.startWatching()
+      f.change()
+      f.batch(2, { complete: true, entries: [], git: null })
+      const folder = await source.folder(WORKING_TREE, '')
+      const opened = await source.blob(WORKING_TREE, 'app.ts')
+      expect(folder.entries.map((entry) => entry.path)).toContain('app.ts')
+      expect(opened.text).toContain('84')
+      expect(folder.ref).toBe(opened.ref)
+      expect(f.calls.filter((call) => call.method.endsWith('.observe'))).toHaveLength(2)
+      expect(f.calls.filter((call) => call.method.endsWith('.tree'))).toHaveLength(2)
+      expect(f.calls.every((call) => !/\.(editing|save|write)$/.test(call.method))).toBe(true)
+    } finally {
+      source.dispose()
+    }
+  })
+  it('re-observes a stale live tree read once and keeps the resulting tree on the stream', async () => {
+    let stale = true
+    const f = nodeRepositoryFixture({
+      changes: true,
+      hold: (method) => {
+        if (method === 'repository.v1.tree' && stale) {
+          stale = false
+          return Promise.reject(new ChannelError('stale_revision'))
+        }
+      },
+    })
+    const source = new NodeRepositorySource(f.client, identity, {
+      node: 'Sample',
+      project: 'Sample',
+    })
+    try {
+      await source.startWatching()
+      const tree = await source.tree(WORKING_TREE)
+      expect(tree.root.children?.map((entry) => entry.path)).toContain('app.ts')
+      expect(tree.live).toBe(true)
+      expect(f.calls.filter((call) => call.method.endsWith('.observe'))).toHaveLength(2)
+      expect(f.calls.filter((call) => call.method.endsWith('.tree'))).toHaveLength(2)
+    } finally {
+      source.dispose()
+    }
+  })
+  it('bounds stale folder recovery and leaves retained revisions fixed', async () => {
+    const f = nodeRepositoryFixture({
+      hold: (method) =>
+        method === 'repository.v1.tree'
+          ? Promise.reject(new ChannelError('stale_revision'))
+          : undefined,
+    })
+    const source = new NodeRepositorySource(f.client, identity, {
+      node: 'Sample',
+      project: 'Sample',
+    })
+    try {
+      const frozen = await source.resolve(WORKING_TREE)
+      await expect(source.folder(frozen, '')).rejects.toMatchObject({ code: 'stale_revision' })
+      expect(f.calls.filter((call) => call.method.endsWith('.observe'))).toHaveLength(1)
+      await expect(source.folder(WORKING_TREE, '')).rejects.toMatchObject({
+        code: 'stale_revision',
+      })
+      expect(f.calls.filter((call) => call.method.endsWith('.observe'))).toHaveLength(2)
+      expect(f.calls.filter((call) => call.method.endsWith('.tree'))).toHaveLength(3)
+    } finally {
+      source.dispose()
+    }
+  })
   it('rereads a live file with a fresh observation when its cached observation expires', async () => {
     let rejectBlob = false
     const f = nodeRepositoryFixture({
