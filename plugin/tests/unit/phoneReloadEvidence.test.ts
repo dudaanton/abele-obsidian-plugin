@@ -25,7 +25,7 @@ it('includes the replacement page lifecycle packet in the reload failure', () =>
     )
     expect(command).toHaveBeenCalledTimes(2)
   } finally {
-    endPhoneCase()
+    expect(() => endPhoneCase()).toThrow('page reloaded during eval')
     command.mockReset()
   }
 })

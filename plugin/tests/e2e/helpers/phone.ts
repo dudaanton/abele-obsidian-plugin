@@ -65,10 +65,12 @@ export function phoneHome(): void {
 import { wasReloaded, type LoadIdentity as PhoneLoadIdentity } from './loadIdentity'
 let caseIdentity: PhoneLoadIdentity | undefined
 let recoveringPage = false
+let caseReload: Error | undefined
 const loadIdentity = `window.__abelePhoneLoadIdentity ||= {timeOrigin:performance.timeOrigin,loadId:Math.random().toString(36).slice(2)}`
 
 /** A case owns one WebView load. Explicit fixture cleanup ends this ownership. */
 export function beginPhoneCase(): void {
+  if (caseReload) throw caseReload
   caseIdentity = undefined
   caseIdentity = JSON.parse(
     rawPhoneEval(
@@ -80,14 +82,18 @@ export function beginPhoneCase(): void {
 }
 export function endPhoneCase(): void {
   caseIdentity = undefined
+  const verdict = caseReload
+  caseReload = undefined
+  if (verdict) throw verdict
 }
 
 export function phoneEval(
   code: string,
   timeoutMs: number,
-  options: { idempotent?: boolean; step?: string } = {}
+  options: { idempotent?: boolean; step?: string; deadline?: number } = {}
 ): string {
   if (!caseIdentity) return rawPhoneEval(code, timeoutMs)
+  const deadline = options.deadline ?? Date.now() + Math.min(timeoutMs, 45_000)
   const expected = caseIdentity
   const key = Math.random().toString(36).slice(2)
   // Cache the promise before running the action. A lost reply retries this same
@@ -111,9 +117,14 @@ export function phoneEval(
     | undefined
   let failure: unknown
   for (let attempt = 0; attempt < 2; attempt++) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
+      failure = new Error(`phone eval deadline expired during ${options.step ?? 'eval'}`)
+      break
+    }
     try {
       // Both synchronous attempts together stay below the worker heartbeat limit.
-      const raw = rawPhoneEval(wrapped, Math.min(timeoutMs, attempt ? 10000 : 30000), 5000)
+      const raw = rawPhoneEval(wrapped, Math.min(remaining, attempt ? 5_000 : 20_000), 0)
       if (!raw.startsWith('=> ')) throw new Error('phone driver transport: missing eval reply')
       packet = JSON.parse(raw.slice(3)) as typeof packet
       if (!packet?.identity) throw new Error('phone driver transport: missing load identity')
@@ -128,6 +139,11 @@ export function phoneEval(
     const evidence = packet
       ? { before: expected, after: packet.identity, lifecycle: packet.lifecycle }
       : { before: expected, transport: String(failure) }
+    const firstReload = !caseReload
+    if (packet && firstReload)
+      caseReload = new Error(
+        `page reloaded during ${options.step ?? 'eval'}: ${JSON.stringify(evidence)}`
+      )
     console.debug('[phone-webview]', {
       event: 'page-lost',
       step: options.step ?? 'eval',
@@ -139,12 +155,21 @@ export function phoneEval(
     // The replacement load may still be starting. Never send the action to it until
     // identity and the host bridge have both been established.
     if (process.env.ABELE_PHONE_HOST_PORT) {
-      const replacement = waitForReplacement(expected)
+      const replacement = waitForReplacement(expected, deadline)
       if (replacement) {
+        if (firstReload)
+          caseReload = new Error(
+            `page reloaded during ${options.step ?? 'eval'}: ${JSON.stringify({
+              before: expected,
+              after: replacement.identity,
+              lifecycle: replacement.lifecycle,
+              memory: replacement.memory,
+            })}`
+          )
         recoveringPage = true
         try {
           caseIdentity = replacement.identity
-          installPhoneHost()
+          installPhoneHost(deadline)
         } finally {
           recoveringPage = false
         }
@@ -157,15 +182,8 @@ export function phoneEval(
           memory: replacement.memory,
           at: Date.now(),
         })
-        if (options.idempotent) return phoneEval(code, timeoutMs, { step: options.step })
-        throw new Error(
-          `page reloaded during ${options.step ?? 'eval'}: ${JSON.stringify({
-            before: expected,
-            after: replacement.identity,
-            lifecycle: replacement.lifecycle,
-            memory: replacement.memory,
-          })}`
-        )
+        if (options.idempotent) return phoneEval(code, timeoutMs, { step: options.step, deadline })
+        throw caseReload
       }
     }
     if (!packet) throw failure
@@ -183,20 +201,25 @@ export function phoneEval(
     : `=> ${JSON.stringify(answer.value, null, 2)}`
 }
 
-function waitForReplacement(expected: PhoneLoadIdentity):
+function waitForReplacement(
+  expected: PhoneLoadIdentity,
+  overallDeadline: number
+):
   | {
       identity: PhoneLoadIdentity
       lifecycle?: unknown
       memory?: { usedJSHeapSize?: number; totalJSHeapSize?: number }
     }
   | undefined {
-  const deadline = Date.now() + 5_000
+  const deadline = Math.min(overallDeadline, Date.now() + 5_000)
   do {
     try {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) return undefined
       const raw = rawPhoneEval(
         `(()=>({identity:${loadIdentity},lifecycle:(${phoneLifecycle.toString()})(window).snapshot(),memory:performance.memory&&{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize}}))()`,
-        2_000,
-        1_000
+        Math.min(2_000, remaining),
+        0
       )
       if (raw.startsWith('=> ')) {
         const page = JSON.parse(raw.slice(3)) as ReturnType<typeof waitForReplacement> & {
@@ -207,7 +230,8 @@ function waitForReplacement(expected: PhoneLoadIdentity):
     } catch {
       // A new WebView has no eval endpoint until its page is ready.
     }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+    const pause = Math.min(200, deadline - Date.now())
+    if (pause > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause)
   } while (Date.now() < deadline)
   return undefined
 }
@@ -428,7 +452,7 @@ export async function waitForPhoneRoute(
  * reload takes it away, so `reloadApp` puts it back. Absent on the desktop, which is how a
  * probe tells the two apart.
  */
-export function installPhoneHost(): void {
+export function installPhoneHost(deadline?: number): void {
   const port = process.env.ABELE_PHONE_HOST_PORT
   if (!port)
     throw new Error('ABELE_PHONE_HOST_PORT is not set: the phone run did not start its host')
@@ -476,6 +500,14 @@ export function installPhoneHost(): void {
       }
       return 'ok'
     })()`
-  const result = recoveringPage ? rawPhoneEval(script, 5_000, 1_000) : phoneEval(script, 30_000)
+  if (recoveringPage && deadline !== undefined && Date.now() >= deadline)
+    throw new Error('phone host bridge installation exceeded the eval deadline')
+  const result = recoveringPage
+    ? rawPhoneEval(
+        script,
+        Math.min(5_000, Math.max(1, (deadline ?? Date.now() + 5_000) - Date.now())),
+        0
+      )
+    : phoneEval(script, 30_000)
   if (result !== '=> ok') throw new Error(`Phone host bridge installation failed: ${result}`)
 }

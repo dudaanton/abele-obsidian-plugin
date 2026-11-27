@@ -33,6 +33,12 @@ afterEach(() => {
 })
 
 describe('explicitly idempotent CLI calls', () => {
+  it('allows phone replay only for named read expressions', () => {
+    expect(cli.phoneReadOnlyAllowlist('typeof window.__abeleTest !== "undefined"')).toBe(true)
+    expect(cli.phoneReadOnlyAllowlist('(window.__e2eJobs || {})["job-1"] ?? null')).toBe(true)
+    expect(cli.phoneReadOnlyAllowlist('(() => { app.setting.close(); return 0 })()')).toBe(false)
+    expect(cli.phoneReadOnlyAllowlist('(() => { leaf.detach(); return [] })()')).toBe(false)
+  })
   it('isolates only the reload-lock directory while preserving CLI-discovery OS exports', async () => {
     const os = await import('node:os')
     expect(os.tmpdir()).toBe(join(process.cwd(), 'node_modules'))

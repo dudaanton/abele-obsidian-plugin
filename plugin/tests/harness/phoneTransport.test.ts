@@ -33,6 +33,7 @@ it('reports reload before executing an action in the replacement WebView', () =>
   )
   expect(() => phoneEval('mutate()', 1000)).toThrow('Obsidian was reloaded during the case')
   expect(exec).toHaveBeenCalledTimes(3)
+  expect(() => endPhoneCase()).toThrow('page reloaded during eval')
 })
 it('recovers a replacement page, restores the host, and replays only a read', () => {
   vi.stubEnv('ABELE_PHONE_HOST_PORT', '12345')
@@ -54,6 +55,7 @@ it('recovers a replacement page, restores the host, and replays only a read', ()
     expect(phoneEval('readValue()', 1000, { idempotent: true, step: 'read value' })).toBe('=> 7')
     expect(exec.mock.calls[3][1].at(-1)).toContain('__e2eHost')
     expect(exec.mock.calls[4][1].at(-1)).toContain('readValue()')
+    expect(() => endPhoneCase()).toThrow(/page reloaded during read value.*usedJSHeapSize/)
   } finally {
     endPhoneCase()
     vi.unstubAllEnvs()
@@ -76,6 +78,7 @@ it('restores the replacement page but never replays a mutation', () => {
     expect(
       exec.mock.calls.filter((call) => String(call[1].at(-1)).includes('mutate()'))
     ).toHaveLength(1)
+    expect(() => endPhoneCase()).toThrow('page reloaded during save note')
   } finally {
     endPhoneCase()
     vi.unstubAllEnvs()
@@ -98,8 +101,41 @@ it('waits for a page after two lost replies and retries only a read', () => {
     expect(phoneEval('readValue()', 1000, { idempotent: true, step: 'read value' })).toBe('=> 9')
     expect(exec.mock.calls[1][1]).toEqual(exec.mock.calls[2][1])
     expect(exec.mock.calls[5][1].at(-1)).toContain('readValue()')
+    expect(() => endPhoneCase()).toThrow('page reloaded during read value')
   } finally {
     endPhoneCase()
+    vi.unstubAllEnvs()
+  }
+})
+it('keeps the original deadline when a recovered read stalls', () => {
+  vi.stubEnv('ABELE_PHONE_HOST_PORT', '12345')
+  const now = vi.spyOn(Date, 'now')
+  let clock = 1000
+  now.mockImplementation(() => (clock += 100))
+  try {
+    exec.mockReturnValueOnce(envelope(identity))
+    beginPhoneCase()
+    const replacement = { timeOrigin: 456, loadId: 'new-load' }
+    exec
+      .mockImplementationOnce((_bin, _args, _options) => {
+        clock += 4_000
+        return envelope({ identity: replacement, lifecycle: {} })
+      })
+      .mockReturnValueOnce(envelope({ identity: replacement, lifecycle: {} }))
+      .mockReturnValueOnce(envelope('ok'))
+      .mockImplementation((_bin, _args, options) => {
+        expect(options.timeout).toBeLessThan(6_000)
+        clock += options.timeout
+        throw Object.assign(new Error('timeout'), { signal: 'SIGKILL' })
+      })
+    expect(() => phoneEval('readValue()', 6000, { idempotent: true, step: 'read value' })).toThrow()
+    expect(
+      exec.mock.calls.filter((call) => String(call[1].at(-1)).includes('readValue()'))
+    ).toHaveLength(2)
+    expect(() => endPhoneCase()).toThrow('page reloaded during read value')
+  } finally {
+    endPhoneCase()
+    now.mockRestore()
     vi.unstubAllEnvs()
   }
 })

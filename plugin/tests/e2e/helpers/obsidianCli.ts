@@ -533,7 +533,20 @@ export function evalJson<T>(expression: string, timeoutMs?: number): T {
 
 export function evalJsonIdempotent<T>(expression: string, timeoutMs?: number): T {
   const wrapped = `JSON.stringify((() => { return (${expression}) })())`
-  return parseEvalJson<T>(evalRawFramed(wrapped, timeoutMs, true, true))
+  return parseEvalJson<T>(
+    evalRawFramed(wrapped, timeoutMs, true, phoneReadOnlyAllowlist(expression))
+  )
+}
+
+/** Only these inspected expressions may run again after a new phone page loads. */
+export function phoneReadOnlyAllowlist(expression: string): boolean {
+  if (
+    expression === 'typeof window.__abeleTest !== "undefined"' ||
+    expression === 'app.isMobile' ||
+    expression === '[window.innerWidth, window.innerHeight]'
+  )
+    return true
+  return /^\(window\.__e2eJobs \|\| \{\}\)\["job[\w.-]+"\] \?\? null$/.test(expression)
 }
 
 function parseEvalJson<T>(raw: string): T {

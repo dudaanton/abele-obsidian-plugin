@@ -288,9 +288,15 @@ export class TokenSyncLive {
     }
   }
   private async closeOwned(): Promise<void> {
-    // Cleanup may inspect a replacement page after reporting the failed case.
-    if (onPhone()) endPhoneCase()
     const failures: unknown[] = []
+    // Keep the reload verdict while allowing all owned fixture cleanup to finish.
+    if (onPhone()) {
+      try {
+        endPhoneCase()
+      } catch (error) {
+        failures.push(error)
+      }
+    }
     for (const device of this.saved.keys()) device.retire()
     for (const [device, saved] of [...this.saved].reverse()) {
       let reset = false
