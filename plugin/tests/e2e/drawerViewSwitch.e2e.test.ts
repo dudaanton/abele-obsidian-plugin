@@ -11,6 +11,7 @@ import {
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 import { drawerLeaf } from './helpers/drawerLeaf'
+import { wait, waitFor } from './helpers/wait'
 
 targets('desktop')
 const shots = shotDir('abele-drawer-switch')
@@ -38,11 +39,9 @@ const probe = (type: string, phone: boolean) => `(async () => {
   const oldAi = config.ai.enabled
   const oldGithub = config.github.enabled
   const leaves = []
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const until = async fn => {
-    for (let i = 0; i < 160; i++) { if (fn()) return; await wait(50) }
-    throw Error('Drawer did not settle: ' + fn.toString())
-  }
+  const wait = ${wait.toString()}
+  const waitFor = ${waitFor.toString()}
+  const until = (fn) => waitFor(() => ({ready:!!fn(),drawerWidth:ws.rightSplit.containerEl.offsetWidth,collapsed:ws.rightSplit.collapsed,active:ws.rightSplit.containerEl.querySelector('.workspace-drawer-active-tab-content')?.textContent?.slice(0,100)}),s=>s.ready,'drawer '+fn.toString(),8000)
   const report = { geometry: [], switches: 0, rows: [], restored: [], overflow: [], shot: '', error: '' }
   try {
     config.ai.enabled = true
@@ -69,7 +68,14 @@ const probe = (type: string, phone: boolean) => `(async () => {
     const content = leaf.view.containerEl
     await until(() => content.querySelector(${JSON.stringify(phone ? '.abele-drawer-switch.is-shown' : 'span[hidden]')}))
     if (${phone}) await until(() => ws.rightSplit.containerEl.offsetWidth > 0)
-    await wait(${phone ? 600 : 200})
+    let previousGeometry = '', stableGeometry = 0
+    await waitFor(() => {
+      const rect = content.getBoundingClientRect()
+      const geometry = [rect.x,rect.y,rect.width,rect.height,ws.rightSplit.containerEl.offsetWidth].join(',')
+      stableGeometry = geometry === previousGeometry ? stableGeometry + 1 : 0
+      previousGeometry = geometry
+      return {geometry,stable:stableGeometry,active:!!content.closest('.workspace-drawer-active-tab-content')}
+    },s=>s.active&&s.stable>=3,'settled drawer geometry')
     const drawer = content.closest('.workspace-drawer')
     if (${phone} && !drawer) throw Error('The view is outside the phone drawer')
     report.switches = content.querySelectorAll('.abele-drawer-switch.is-shown').length
@@ -137,11 +143,11 @@ const probe = (type: string, phone: boolean) => `(async () => {
       await native.setViewState({ type: 'file-explorer', active: true })
       await ws.revealLeaf(native); ws.rightSplit.expand()
       await until(() => native.view.containerEl.closest('.workspace-drawer')?.querySelector('.workspace-drawer-tab-options'))
-      await wait(600)
+      await waitFor(() => ({active:!!native.view.containerEl.closest('.workspace-drawer-active-tab-content'),width:ws.rightSplit.containerEl.offsetWidth,tab:!!native.view.containerEl.closest('.workspace-drawer')?.querySelector('.workspace-drawer-tab-options')}),s=>s.active&&s.width>0&&s.tab,'native drawer ready')
       const nativeDrawer = native.view.containerEl.closest('.workspace-drawer')
       await ws.revealLeaf(leaf); ws.rightSplit.expand()
       await until(() => content.querySelector('.abele-drawer-switch.is-shown'))
-      await wait(300)
+      await waitFor(() => ({active:!!content.closest('.workspace-drawer-active-tab-content'),switch:!!content.querySelector('.abele-drawer-switch.is-shown'),width:ws.rightSplit.containerEl.offsetWidth}),s=>s.active&&s.switch&&s.width>0,'plugin drawer ready')
       content.querySelector('.abele-drawer-switch.is-shown').click()
       await until(() => document.querySelector('.menu .menu-item-title'))
       const drawerLeaves = []

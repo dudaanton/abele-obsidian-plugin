@@ -55,7 +55,7 @@ const SIZES: [number, number][] = [
   [1024, 700],
 ]
 
-const probe = `(async () => {
+const probe = (part: 'inApp' | 'popout') => `(async () => {
   ${WAIT_PRELUDE}
   const { remote } = require('electron')
   const fs = require('fs')
@@ -93,6 +93,7 @@ const probe = `(async () => {
   const report = { inApp: {}, popout: {}, mobile: {}, drawn: {} }
   try {
     await closeSettings()
+    if (${JSON.stringify(part)} === 'inApp') {
     app.vault.setConfig('settingsPopoutWindow', false)
     for (const [width, height] of ${JSON.stringify(SIZES)}) {
       const label = width + 'x' + height
@@ -118,7 +119,9 @@ const probe = `(async () => {
       }
       await closeSettings()
     }
+    }
 
+    if (${JSON.stringify(part)} === 'popout') {
     app.vault.setConfig('settingsPopoutWindow', true)
     const work = remote.screen.getDisplayMatching(bounds).workArea
     for (const [width, height] of ${JSON.stringify(SIZES)}) {
@@ -130,14 +133,14 @@ const probe = `(async () => {
         : { x: work.x + work.width - width, y: work.y + work.height - height, width, height }
       await place(at)
       report.drawn['window ' + label] = await openAbele()
-      const w = await until(settingsWindow, 5000)
-      if (!w) throw new Error('No settings window opened')
+      const w = await waitFor(() => ({window: settingsWindow(), titles: remote.BrowserWindow.getAllWindows().map((open) => open.getTitle())}), (seen) => !!seen.window, 'settings popout from ' + label, 20000).then((seen) => seen.window)
       report.popout[label] = {
         window: w.getBounds(),
         workArea: remote.screen.getDisplayMatching(w.getBounds()).workArea,
       }
       fs.writeFileSync(dir + '/window-from-' + label + '.png', (await w.webContents.capturePage()).toPNG())
       await closeSettings()
+    }
     }
   } finally {
     await closeSettings()
@@ -153,14 +156,22 @@ describe.skipIf(!available)("Obsidian's settings on a desktop", () => {
   let report: Report
 
   beforeAll(async () => {
-    report = JSON.parse(await evalLong(probe, 120_000)) as Report
+    report = JSON.parse(await evalLong(probe('inApp'), 120_000)) as Report
   }, 150_000)
+
+  const popout = async () => {
+    if (Object.keys(report.popout).length) return
+    const result = JSON.parse(await evalLong(probe('popout'), 120_000)) as Report
+    Object.assign(report.popout, result.popout)
+    Object.assign(report.drawn, result.drawn)
+  }
 
   describe('in their own window', () => {
     for (const [width, height] of SIZES) {
       const label = `${width}x${height}`
 
-      it(`opens up to 1280×1000 and as much of the screen as allows, from a ${label} main window`, () => {
+      it(`opens up to 1280×1000 and as much of the screen as allows, from a ${label} main window`, async () => {
+        await popout()
         const { window: w, workArea: a } = report.popout[label]
         const expected = [
           Math.min(a.width, Math.max(900, Math.min(1280, Math.floor(a.width * 0.9)))),
@@ -168,16 +179,17 @@ describe.skipIf(!available)("Obsidian's settings on a desktop", () => {
         ]
 
         expect([w.width, w.height]).toEqual(expected)
-      })
+      }, 150_000)
 
-      it(`stays on the screen, from a ${label} main window`, () => {
+      it(`stays on the screen, from a ${label} main window`, async () => {
+        await popout()
         const { window: w, workArea: a } = report.popout[label]
 
         expect(w.x).toBeGreaterThanOrEqual(a.x)
         expect(w.y).toBeGreaterThanOrEqual(a.y)
         expect(w.x + w.width).toBeLessThanOrEqual(a.x + a.width)
         expect(w.y + w.height).toBeLessThanOrEqual(a.y + a.height)
-      })
+      }, 150_000)
     }
   })
 

@@ -21,7 +21,7 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { keyboardReady } from './keyboardReady'
+import { keyboardReady, typeWithEcho } from './keyboardReady'
 import { phoneLifecycle } from './phoneLifecycle'
 
 export const DRIVER = process.env.ABELE_PHONE_DRIVER ?? 'iphone'
@@ -379,6 +379,7 @@ export function installPhoneHost(): void {
         }
       }
       const keyboardReady = ${keyboardReady.toString()}
+      const typeWithEcho = ${typeWithEcho.toString()}
       window.__e2eHost = {
         // Answers where the picture went: see SHOTS in phoneHost.ts. A picture that could not
         // be taken does not stop what is being measured: it answers why, in place of a path.
@@ -391,7 +392,7 @@ export function installPhoneHost(): void {
         type: async (text, options = {}) => {
           const via = await keyboardReady((probe, path) => call('type', { text: probe, via: path }),
             options.via ? [options.via] : [null, 'keys'])
-          return call('type', { text, via })
+          return typeWithEcho(text, (part) => call('type', { text: part, via }))
         },
         pinch: (scale) => call('pinch', { scale }),
         orientation: (value) => call('orientation', { value }),

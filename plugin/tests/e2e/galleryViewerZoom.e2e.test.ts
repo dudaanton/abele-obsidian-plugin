@@ -65,12 +65,11 @@ describe.skipIf(!available)('shared gallery viewer', () => {
         if (!picture) throw Error('No gallery picture')
         picture.scrollIntoView({ block: 'center' })
         await until(() => picture.complete && picture.naturalWidth)
+        const previous = [...document.querySelectorAll('.modal')]
         picture.click()
-        const image = await until(() => document.querySelector('.abele-gallery-viewer__image'))
-        if (!image) throw Error('No viewer')
-        await until(() => image.complete && image.naturalWidth)
-        const modal = image.closest('.modal')
-        if (!modal) throw Error('Viewer modal missing')
+        const modal = await waitFor(() => newModal(previous), Boolean, 'new gallery modal')
+        const image = await waitFor(() => modal.querySelector('.abele-gallery-viewer__image'), Boolean, 'new gallery image')
+        await waitFor(() => ({ complete: image.complete, width: image.naturalWidth }), (state) => state.complete && state.width > 0, 'gallery image load')
         await modalReady(modal)
         const frame = image.parentElement
         const box = frame.getBoundingClientRect()

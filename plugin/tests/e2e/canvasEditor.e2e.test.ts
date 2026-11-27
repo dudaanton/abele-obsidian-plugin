@@ -270,9 +270,12 @@ const takeCard = async () => {
     await press(slot)
   else {
     const more = `view().contentEl.querySelector('.abele-canvas-chrome__tools [aria-label="More tools"]')`
+    run("window.__oldCanvasMenus=new Set(document.querySelectorAll('.menu'));return true")
     await press(more)
-    await until(menuItem('Card'))
-    await press(menuItem('Card'))
+    const freshCard = `[...document.querySelectorAll('.menu .menu-item')].find(i=>!window.__oldCanvasMenus.has(i.closest('.menu'))&&i.querySelector('.menu-item-title')?.textContent.trim()==='Card'&&i.getBoundingClientRect().height>0)`
+    await until(freshCard)
+    await press(freshCard)
+    run('delete window.__oldCanvasMenus;return true')
   }
   await until("view().editor.controls.tool()==='card'")
 }

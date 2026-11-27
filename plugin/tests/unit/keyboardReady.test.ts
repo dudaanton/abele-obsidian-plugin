@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { keyboardReady } from '../e2e/helpers/keyboardReady'
+import { keyboardReady, typeWithEcho } from '../e2e/helpers/keyboardReady'
 
 /** The phone's typing into an input: the first `deaf` calls are lost, as on a keyboard not ready. */
 const keyboardInto = (input: HTMLInputElement, deaf: number) => {
@@ -40,6 +40,25 @@ afterEach(() => {
 })
 
 describe('keyboardReady', () => {
+  it('does not send the rest of a phrase until its first character is echoed', async () => {
+    const input = field('')
+    const sent: string[] = []
+    await typeWithEcho('sample', async (part) => {
+      sent.push(part)
+      if (part === 's') setTimeout(() => { input.value = 's' }, 100)
+      else input.value += part
+    }, 1000)
+    expect(sent).toEqual(['s', 'ample'])
+    expect(input.value).toBe('sample')
+  })
+
+  it('fails on a lost first character without sending the rest', async () => {
+    field('')
+    const sent: string[] = []
+    await expect(typeWithEcho('sample', async (part) => { sent.push(part) }, 20))
+      .rejects.toThrow(/first character.*echo/)
+    expect(sent).toEqual(['s'])
+  })
   it('waits for probe erasure to settle before admitting real text', async () => {
     vi.useFakeTimers()
     const input = field('')

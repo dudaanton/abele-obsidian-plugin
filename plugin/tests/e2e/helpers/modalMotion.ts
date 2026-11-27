@@ -30,6 +30,11 @@ export async function modalReady(modal: HTMLElement): Promise<void> {
   throw Error('Modal geometry did not settle: ' + modal.outerHTML.slice(0, 500))
 }
 
+/** Find the modal opened by this action, ignoring sheets still closing from an earlier action. */
+export function newModal(previous: Element[], root: ParentNode = document): HTMLElement | null {
+  return [...root.querySelectorAll<HTMLElement>('.modal')].find((modal) => !previous.includes(modal)) ?? null
+}
+
 /** Read layout and host transforms together when measuring a sheet's visible bounds. */
 export async function modalBounds(modal: HTMLElement): Promise<DOMRect> {
   await modalReady(modal)
@@ -56,6 +61,7 @@ export async function menuAction(menu: HTMLElement | null, label: string): Promi
 
 /** Injected into the app's document; descendants' looping status animations do not block it. */
 export const modalMotion = `
+  const newModal = ${newModal.toString()}
   const modalIsMoving = ${modalIsMoving.toString()}
   const modalReady = ${modalReady.toString()}
   const modalBounds = ${modalBounds.toString()}

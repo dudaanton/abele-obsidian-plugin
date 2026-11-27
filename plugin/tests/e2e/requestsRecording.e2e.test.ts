@@ -37,7 +37,7 @@ function inApp<T>(script: string): T {
 const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(fn,what,tries=300)=>{for(let i=0;i<tries;i++){const v=fn();if(v)return v;await wait(50)}throw Error('Did not converge: '+what+'; '+(document.querySelector('.workspace-leaf.mod-active')?.textContent??'').slice(0,400))};
 const api=window.__abeleTest,nodes=api.NodeService.getInstance(),chats=api.ChatService.getInstance(),requests=api.requests.service.instance();
 const shot=async name=>{await wait(300);if(/requests-filter|recorded-request/.test(name))for(const title of document.querySelectorAll('.abele-trace-run__step .abele-tree-item__text')){if(title.offsetParent&&/^(POST|GET) /.test(title.textContent)&&title.getBoundingClientRect().width<80)throw Error('Request title collapsed: '+title.textContent)}const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/'+name+'.png',image.toPNG())};
-const item=title=>[...document.querySelectorAll('.menu-item')].find(i=>i.querySelector('.menu-item-title')?.textContent.trim()===title);
+const item=(title,previous=[])=>[...document.querySelectorAll('.menu-item')].find(i=>!previous.includes(i.closest('.menu'))&&i.querySelector('.menu-item-title')?.textContent.trim()===title);
 const press=el=>{el.click()};
 const marginAt=(line,root)=>{const sel='button.abele-debug-source__point[aria-label^="Stop at line '+line+' "]';if(root)return root.querySelector(sel);return document.querySelector('.workspace-leaf.mod-active '+sel)??[...document.querySelectorAll(sel)].find(b=>b.offsetParent)};
 const recordPoint=async (line,takes,root)=>{
@@ -197,10 +197,11 @@ afterAll(async () => {
 
 const RUN = (program: string, shots = '', via = 'Run a program') => `
   const previousSession=api.DebuggerService.instance.active.value?.sessionId;
+  const previousMenus=[...document.querySelectorAll('.menu')];
   document.querySelector('.abele-node-chat [aria-label="More chat actions"]').click();
-  await until(()=>item(${JSON.stringify(via)}),${JSON.stringify(via + ' in the menu')});
+  await until(()=>{const choice=item(${JSON.stringify(via)},previousMenus);return choice&&choice.getBoundingClientRect().height>0},${JSON.stringify(via + ' in the new menu')});
   ${shots ? `await shot(${JSON.stringify(shots + '-menu')});` : ''}
-  press(item(${JSON.stringify(via)}));
+  press(item(${JSON.stringify(via)},previousMenus));
   const field=await until(()=>document.querySelector('.modal-container .prompt input.prompt-input'),'program asked');
   field.value=${JSON.stringify(program)};field.dispatchEvent(new Event('input',{bubbles:true}));
   ${shots ? `await shot(${JSON.stringify(shots + '-picker')});` : ''}

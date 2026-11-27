@@ -138,3 +138,29 @@ export async function keyboardReady<P>(
     throw new Error('The probe could not be erased: ' + evidence())
   return paths[at]
 }
+
+/** Send one character and require its echo before handing the rest to native typing. */
+export async function typeWithEcho(
+  text: string,
+  type: (part: string) => Promise<unknown>,
+  timeoutMs = 2000
+): Promise<unknown> {
+  if (!text || text === '\b' || text === '\n') return type(text)
+  const el = document.activeElement as HTMLElement | null
+  if (!el || !(el.matches('input,textarea') || el.isContentEditable))
+    throw new Error('No focused field for first-character echo')
+  const read = () =>
+    el.matches('input,textarea') ? (el as HTMLInputElement).value : (el.textContent ?? '')
+  const before = read()
+  await type(text[0])
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (document.activeElement !== el)
+      throw new Error('Field lost focus before first-character echo')
+    if (read() !== before) return text.length > 1 ? type(text.slice(1)) : undefined
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error(
+    `The first character did not echo: ${JSON.stringify({ character: text[0], before: before.slice(-40), after: read().slice(-40) })}`
+  )
+}
