@@ -14,13 +14,104 @@ import { join } from 'node:path'
 import Module from 'node:module'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { script } from '../e2e/helpers/chatScrollMatrix'
-import { withNativeInput, nativeInputProbe } from '../e2e/helpers/nativeInput'
+import {
+  withNativeInput,
+  nativeInputProbe,
+  nativeInputSource,
+  registerNativeInputCleanup,
+} from '../e2e/helpers/nativeInput'
 
 let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(process.cwd(), 'node_modules/native-input-test-'))
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+it.each([
+  ['Input.dispatchMouseEvent', 'mousePressed', 'mouseReleased'],
+  ['Input.dispatchTouchEvent', 'touchStart', 'touchEnd'],
+])('bounds a lost %s reply and its cleanup, then frees the lane', async (method, down, up) => {
+  const lock = join(dir, 'lost-reply.lock')
+  const events: string[] = []
+  const api = {
+    sendCommand: (_method: string, params: { type: string }) => {
+      expect(existsSync(lock)).toBe(true)
+      events.push(params.type)
+      return new Promise(() => {})
+    },
+  }
+  const source = nativeInputSource(
+    `(async () => {
+    await nativeInputCommand(api, '${method}', { type: '${down}' })
+  })()`,
+    lock,
+    10
+  )
+  const execute = new Function('require', 'api', `return ${source}`)
+  await expect(execute(Module.createRequire(import.meta.url), api)).rejects.toThrow(
+    `native input ${method} timed out after 10 ms`
+  )
+  expect(events).toEqual([down, up])
+  await withNativeInput(() => {}, lock, 0)
+})
+
+it('holds the lane during caller cleanup and releases it even when cleanup fails', async () => {
+  const lock = join(dir, 'caller-cleanup.lock')
+  await expect(
+    withNativeInput(() => {
+      registerNativeInputCleanup(() => {
+        expect(existsSync(lock)).toBe(true)
+        throw new Error('cleanup failed')
+      })
+    }, lock)
+  ).rejects.toThrow('cleanup failed')
+  await withNativeInput(() => {}, lock, 0)
+})
+
+it('retains CLI down/up state across evaluations and closes before detach', async () => {
+  const lock = join(dir, 'cli-pair.lock')
+  const events: string[] = []
+  const api = {
+    sendCommand: async (_method: string, params: { type: string }) => {
+      expect(existsSync(lock)).toBe(true)
+      events.push(params.type)
+    },
+    detach: () => {
+      expect(existsSync(lock)).toBe(false)
+      events.push('detach')
+    },
+  }
+  const window = {}
+  const nodeRequire = Module.createRequire(import.meta.url)
+  const run = (source: string) =>
+    new Function(
+      'require',
+      'window',
+      'api',
+      `return ${nativeInputSource(source, lock, 100, true)}`
+    )(nodeRequire, window, api)
+  await run(
+    `(async () => { await nativeInputCommand(api, 'Input.dispatchTouchEvent', { type: 'touchStart' }) })()`
+  )
+  expect(existsSync(lock)).toBe(true)
+  await run(`(async () => {
+    await nativeInputCommand(api, 'Input.dispatchTouchEvent', { type: 'touchMove' })
+    api.detach()
+  })()`)
+  expect(events).toEqual(['touchStart', 'touchMove', 'touchEnd', 'detach'])
+  expect(existsSync(lock)).toBe(false)
+})
+
+it('does not transform unrelated workspace detach methods or wrap a port twice', () => {
+  const source = nativeInputSource(`(async () => {
+    const closeLeaf = () => leaf.detach()
+    await nativeInputCommand(api, 'Input.insertText', { text: 'sample' })
+    closeLeaf()
+  })()`)
+  expect(source).toContain('const closeLeaf = () => leaf.detach()')
+  expect(nativeInputSource(source)).toBe(source)
+  expect(() => new Function(`return ${source}`)).not.toThrow()
+})
 
 it('serves an already waiting gesture before a newly arriving gesture', async () => {
   const lock = join(dir, 'fair.lock')

@@ -60,11 +60,11 @@ const PRELUDE = `
   }
   /** A key pressed as the keyboard presses it: to whatever holds the focus. */
   const press = async (key, code, keyCode) => {
-    await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
-    await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
     await wait(700)
   }
-  const touch = (type, points = []) => cdp.sendCommand('Input.dispatchTouchEvent', {
+  const touch = (type, points = []) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {
     type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })),
   })
   const toggle = () => app.commands.executeCommandById('abele:reader-toggle-eink')

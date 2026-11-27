@@ -4,7 +4,8 @@ import { expect, it, vi } from 'vitest'
 import { scriptButtonCommand, withScriptButtonInput } from '../e2e/helpers/scriptButtonInput'
 
 const lane = vi.hoisted(() => ({ held: false }))
-vi.mock('../e2e/helpers/nativeInput', () => ({
+vi.mock('../e2e/helpers/nativeInput', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../e2e/helpers/nativeInput')>()),
   withNativeInput: async (run: () => Promise<unknown>) => {
     expect(lane.held).toBe(false)
     lane.held = true

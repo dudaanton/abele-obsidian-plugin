@@ -57,11 +57,11 @@ async function input(points: number[][]) {
     run(`
     const points=${JSON.stringify(points)},cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
     try{
-      await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:points[0][0],y:points[0][1],button:'left',buttons:1,clickCount:1})
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:points[0][0],y:points[0][1],button:'left',buttons:1,clickCount:1})
       for(let j=1;j<points.length;j++)for(let i=1;i<=12;i++){
-        const a=points[j-1],b=points[j];await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:a[0]+(b[0]-a[0])*i/12,y:a[1]+(b[1]-a[1])*i/12,button:'left',buttons:1});await new Promise(r=>setTimeout(r,16))
+        const a=points[j-1],b=points[j];await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:a[0]+(b[0]-a[0])*i/12,y:a[1]+(b[1]-a[1])*i/12,button:'left',buttons:1});await new Promise(r=>setTimeout(r,16))
       }
-      const end=points.at(-1);await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:end[0],y:end[1],button:'left',buttons:0,clickCount:1})
+      const end=points.at(-1);await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:end[0],y:end[1],button:'left',buttons:0,clickCount:1})
     }finally{if(owned)cdp.detach()}return true
   `)
   )
@@ -73,8 +73,8 @@ async function enter() {
     run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
     try{
-      await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
-      await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+      await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+      await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
     }finally{if(owned)cdp.detach()}return true
   `)
   )
@@ -308,11 +308,11 @@ describe.skipIf(!available)('canvas eraser and lasso with real pointer input', (
       const [x,y]=${JSON.stringify(point(180, 120))},cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
       try{
         const a={id:1,x,y},b={id:2,x:x+40,y:y+30}
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[a]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x+10}]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...a,x:x+10},b]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x-20},{...b,x:x+60}]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[a]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x+10}]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...a,x:x+10},b]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x-20},{...b,x:x+60}]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
       }finally{if(owned)cdp.detach()}return true
     `)
       )
@@ -333,17 +333,17 @@ describe.skipIf(!available)('canvas eraser and lasso with real pointer input', (
         if(owned)cdp.attach('1.3')
         try {
           const start=${JSON.stringify(start)},end=${JSON.stringify(end)}
-          await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:start[0],y:start[1],button:'left',buttons:1,clickCount:1})
+          await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:start[0],y:start[1],button:'left',buttons:1,clickCount:1})
           const scope=new window.__abeleTest.ScopeResolver();scope.setFullVaultAccess(true)
           const ctx={scope,interactive:true},tools=Object.fromEntries(window.__abeleTest.createAgentTools().map(t=>[t.name,t]))
           const snapshot=JSON.parse((await tools.canvas_read.execute('read',{path},undefined,ctx)).content[0].text)
           let refused=false
           try {await tools.canvas_edit.execute('blocked',{path,revision:snapshot.revision,ops:[{op:'add_ink',stroke:{version:1,id:'blocked-ink',tool:'pen',points:[0,0,0.5]}}]},undefined,ctx)}catch(error){refused=/busy|pending/i.test(error.message)}
           const unchanged=before===await app.vault.read(app.vault.getAbstractFileByPath(path))
-          for(let i=1;i<=12;i++){await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:start[0]+(end[0]-start[0])*i/12,y:start[1]+(end[1]-start[1])*i/12,button:'left',buttons:1});await new Promise(r=>setTimeout(r,16))}
+          for(let i=1;i<=12;i++){await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:start[0]+(end[0]-start[0])*i/12,y:start[1]+(end[1]-start[1])*i/12,button:'left',buttons:1});await new Promise(r=>setTimeout(r,16))}
           return {busy:snapshot.state?.busy===true,refused,unchanged}
         } finally {
-          await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:${end[0]},y:${end[1]},button:'left',buttons:0,clickCount:1})
+          await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${end[0]},y:${end[1]},button:'left',buttons:0,clickCount:1})
           if(owned)cdp.detach()
         }
       `)

@@ -44,7 +44,7 @@ const gestures = async (list: number[][][]) => {
   await withNativeInput(() =>
     run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-    const mouse=(type,x,y,buttons)=>cdp.sendCommand('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons,clickCount:1})
+    const mouse=(type,x,y,buttons)=>nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type,x,y,button:'left',buttons,clickCount:1})
     try {
       for(const [[x0,y0],[x1,y1]] of ${JSON.stringify(list)}){
         await mouse('mousePressed',x0,y0,1)

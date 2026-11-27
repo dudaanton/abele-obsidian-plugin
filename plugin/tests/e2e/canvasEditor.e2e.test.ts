@@ -169,7 +169,7 @@ const press = async (expression: string, corner = false) => {
     await withNativeInput(() =>
       run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-    try {await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:${x},y:${y},button:'left',buttons:1,clickCount:1});await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:${x},y:${y},button:'left',buttons:0,clickCount:1})}
+    try {await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${x},y:${y},button:'left',buttons:1,clickCount:1});await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${x},y:${y},button:'left',buttons:0,clickCount:1})}
     finally {if(owned)cdp.detach()}return true
   `)
     )
@@ -181,7 +181,7 @@ const at = async ([x, y]: number[]) => {
     await withNativeInput(() =>
       run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-    try {await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:${x},y:${y},button:'left',buttons:1,clickCount:1});await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:${x},y:${y},button:'left',buttons:0,clickCount:1})}
+    try {await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${x},y:${y},button:'left',buttons:1,clickCount:1});await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${x},y:${y},button:'left',buttons:0,clickCount:1})}
     finally {if(owned)cdp.detach()}return true
   `)
     )
@@ -231,9 +231,9 @@ const type = async (text: string, verifyValue = true) => {
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
     try {
       if(${JSON.stringify(text)}==='\\b') {
-        await cdp.sendCommand('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8})
-        await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8})
-      } else await cdp.sendCommand('Input.insertText',{text:${JSON.stringify(text)}})
+        await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8})
+        await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8,nativeVirtualKeyCode:8})
+      } else await nativeInputCommand(cdp, 'Input.insertText',{text:${JSON.stringify(text)}})
     }finally {if(owned)cdp.detach()}return true
   `)
     )

@@ -62,9 +62,9 @@ const PRELUDE = `
   }
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
   const wheel = (x, y, deltaY) =>
-    cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, modifiers: 2 })
+    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, modifiers: 2 })
   const touches = (type, pts) =>
-    cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id })) })
+    nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id })) })
   /** Two fingers either side of a point, from one distance apart to another. */
   const pinch = async (cx, cy, d0, d1, dy = 0) => {
     const at = (d, k) => [{ id: 1, x: cx - d / 2, y: cy + dy * k }, { id: 2, x: cx + d / 2, y: cy + dy * k }]
@@ -76,7 +76,7 @@ const PRELUDE = `
     await touches('touchEnd', [])
   }
   const input = (type, x, y, pointerType, force, buttons) =>
-    cdp.sendCommand('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force })
+    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force })
   const draw = async (x0, y0, x1, y1) => {
     await input('mousePressed', x0, y0, 'pen', 0.5, 1)
     for (let i = 1; i <= 12; i++) { await input('mouseMoved', x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12, 'pen', 0.5, 1); await wait(8) }

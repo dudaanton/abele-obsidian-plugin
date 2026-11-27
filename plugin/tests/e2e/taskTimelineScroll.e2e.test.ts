@@ -303,14 +303,14 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
         const r = el.getBoundingClientRect()
         if (r.top < readTop() || r.bottom > scroller.getBoundingClientRect().bottom) continue
         const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
-        await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         const hit = document.elementFromPoint(x, y)
         if (!hit || !el.contains(hit)) (report.overlaps ??= []).push(state + ': hovered row covered by ' + hit?.className)
         intersections(state + ' hover')
         report.hoverChecked = (report.hoverChecked ?? 0) + 1
       }
-      await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
     }
     const row = (d, n = 1) => [...root.querySelectorAll('.abele-task-view')].find(x => x.dataset.abeleAnchor === 'task:' + folder + '/Sample item ' + d + ' ' + n + '.md')
     const chromeBottom = () => {
@@ -669,7 +669,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     } else {
       const cdp = require('@electron/remote').getCurrentWebContents().debugger
       if (app.isMobile) {
-        const touch = (type, at) => cdp.sendCommand('Input.dispatchTouchEvent', {
+        const touch = (type, at) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {
           type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at }],
         })
         await touch('touchStart', y)
@@ -679,7 +679,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
         }
         await wait(300)
         await touch('touchEnd')
-      } else await cdp.sendCommand('Input.dispatchMouseEvent', {
+      } else await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', {
         type: 'mouseWheel', x, y, deltaX: 0, deltaY: -80,
       })
     }

@@ -292,7 +292,15 @@ export async function realDrag(
   await withNativeInput(async () => {
     // Pressing inside an existing selection starts native drag-and-drop instead of selecting
     // text, which can leave a CDP mouse move waiting for that native drag to finish.
-    evalRaw('window.getSelection()?.removeAllRanges()', 30_000)
+    evalRaw(
+      `(() => {
+      const target = document.elementFromPoint(${from.x}, ${from.y})
+      const view = target?.closest('.cm-editor')?.cmView?.view
+      if (view) view.dispatch({ selection: { anchor: view.state.selection.main.head } })
+      window.getSelection()?.removeAllRanges()
+    })()`,
+      5_000
+    )
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...from, button: 'none' })
     try {
       await cdp('Input.dispatchMouseEvent', {

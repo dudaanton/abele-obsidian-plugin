@@ -105,7 +105,7 @@ const script = `(async () => {
       return
     }
     const mouse = (type, buttons) =>
-      cdp.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
+      nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
     await mouse('mouseMoved', 0)
     await mouse('mousePressed', 1)
     await wait(60)

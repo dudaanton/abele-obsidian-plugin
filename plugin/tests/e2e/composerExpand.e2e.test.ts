@@ -332,7 +332,7 @@ const probeLib = `(() => {
           })
           observer.observe(content, { subtree: true, childList: true, characterData: true, attributes: true })
           try {
-            await cdp.sendCommand('Input.insertText', { text: character })
+            await nativeInputCommand(cdp, 'Input.insertText', { text: character })
             await wait(120)
             steps.push({ character, before, after: snapshot(), transactions, mutations, selectionWrites, focusCalls, resizes,
               sameField: target ? target.liveView().dom === c.field : composer().field === c.field,
@@ -418,7 +418,7 @@ const probeLib = `(() => {
             const observer = new MutationObserver((records) => styles.push(...records.map((r) => r.oldValue)))
             observer.observe(field, { attributes: true, attributeFilter: ['style'], attributeOldValue: true })
             try {
-              await cdp.sendCommand('Input.insertText', { text: character })
+              await nativeInputCommand(cdp, 'Input.insertText', { text: character })
               await wait(120)
               steps.push({ character, before, after: snapshot(), styles, valueWrites, selectionWrites, focusCalls,
                 sameField: window.__abeleTest.composer(root).field === field && field.isConnected })

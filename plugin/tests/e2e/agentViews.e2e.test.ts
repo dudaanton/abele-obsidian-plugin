@@ -127,18 +127,18 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
             target.scrollIntoView({ block: 'center' }); await wait(150)
             const p = point(target)
             hitParent = document.elementFromPoint(p.x, p.y) === target
-            await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] })
-            await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] })
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           }
           const scroller = frame.closest('.abele-ai-chat__messages')
           scroller.scrollTop = 0; await wait(150)
           const before = scroller.scrollTop, start = point(compare)
-          await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
           for (let i = 1; i <= 8; i++) {
-            await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x, y: start.y - i * 10 }] })
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x, y: start.y - i * 10 }] })
             await wait(30)
           }
-          await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           await wait(250)
           swiped = scroller.scrollTop > before + 2 && asks === 0 && opened.length === 0
           await tap(web)
@@ -148,23 +148,23 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
           await wait(100) // Let the draft's requested composer focus settle before testing Tab/Enter's target.
           compare.focus()
           for (const modifiers of [0, 8]) {
-            await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers })
-            await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers })
+            await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers })
+            await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers })
           }
           await capture('parent-focus')
           compare.focus()
           if (document.activeElement !== compare) throw Error('Parent link target did not accept keyboard focus')
           const focused = getComputedStyle(compare)
           focusStyle = { background: focused.backgroundColor, shadow: focused.boxShadow, appearance: focused.appearance, tap: focused.webkitTapHighlightColor, offset: focused.outlineOffset, transition: focused.transitionDuration, animation: focused.animationName }
-          await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
-          await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 })
           await until(() => chats.getSession(tab).draft.value.text === 'Compare chairs\\nCompare chairs')
           await wait(150)
         } catch (error) {
           await capture('routing-error')
           throw error
         } finally {
-          await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }).catch(() => {})
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }).catch(() => {})
           window.open = originalOpen
           chat.removeEventListener('abele-view-ask', countAsk)
           if (ownedDebugger && cdp.isAttached()) cdp.detach()

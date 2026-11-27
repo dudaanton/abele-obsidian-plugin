@@ -43,7 +43,7 @@ const press = async (expression: string) => {
     await withNativeInput(() =>
       run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-    try{await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:${x},y:${y},button:'left',buttons:1,clickCount:1});await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:${x},y:${y},button:'left',buttons:0,clickCount:1});await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:innerHeight-1,buttons:0})}finally{if(owned)cdp.detach()}return true
+    try{await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${x},y:${y},button:'left',buttons:1,clickCount:1});await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${x},y:${y},button:'left',buttons:0,clickCount:1});await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:innerHeight-1,buttons:0})}finally{if(owned)cdp.detach()}return true
   `)
     )
 }
@@ -186,7 +186,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
     } else
       await withNativeInput(() =>
         run(
-          `const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3');try{await cdp.sendCommand('Input.insertText',{text:${JSON.stringify(TARGET)}})}finally{if(owned)cdp.detach()}return true`
+          `const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3');try{await nativeInputCommand(cdp, 'Input.insertText',{text:${JSON.stringify(TARGET)}})}finally{if(owned)cdp.detach()}return true`
         )
       )
     await press(

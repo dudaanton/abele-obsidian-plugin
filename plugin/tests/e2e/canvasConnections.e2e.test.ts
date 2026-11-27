@@ -51,9 +51,9 @@ const input = async (from: number[], to = from) => {
       run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
     try {
-      await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:${from[0]},y:${from[1]},button:'left',buttons:1,clickCount:1})
-      for(let i=1;i<=8;i++){await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/8,y:${from[1]}+(${to[1] - from[1]})*i/8,button:'left',buttons:1});await new Promise(r=>setTimeout(r,30))}
-      await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:${to[0]},y:${to[1]},button:'left',buttons:0,clickCount:1})
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${from[0]},y:${from[1]},button:'left',buttons:1,clickCount:1})
+      for(let i=1;i<=8;i++){await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/8,y:${from[1]}+(${to[1] - from[1]})*i/8,button:'left',buttons:1});await new Promise(r=>setTimeout(r,30))}
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${to[0]},y:${to[1]},button:'left',buttons:0,clickCount:1})
     } finally {if(owned)cdp.detach()}return true
   `)
     )
@@ -78,8 +78,8 @@ const double = async (at: number[]) => {
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
     try {
       for(const n of [1,2]){
-        await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:${at[0]},y:${at[1]},button:'left',buttons:1,clickCount:n})
-        await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:${at[0]},y:${at[1]},button:'left',buttons:0,clickCount:n})
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${at[0]},y:${at[1]},button:'left',buttons:1,clickCount:n})
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${at[0]},y:${at[1]},button:'left',buttons:0,clickCount:n})
         await new Promise(r=>setTimeout(r,60))}
     } finally {if(owned)cdp.detach()}return true
   `)
@@ -157,7 +157,7 @@ const type = async (text: string) => {
   } else
     await withNativeInput(() =>
       run(
-        `const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3');try{await cdp.sendCommand('Input.insertText',{text:${JSON.stringify(text)}})}finally{if(owned)cdp.detach()}return true`
+        `const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3');try{await nativeInputCommand(cdp, 'Input.insertText',{text:${JSON.stringify(text)}})}finally{if(owned)cdp.detach()}return true`
       )
     )
 }

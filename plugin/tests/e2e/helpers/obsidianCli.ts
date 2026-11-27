@@ -35,6 +35,7 @@ import {
   PHONE_VAULT,
 } from './phone'
 import { confirmReload, type ReloadWitness } from './reloadWitness'
+import { nativeInputSource, nativeInputCliCleanup, registerNativeInputCleanup } from './nativeInput'
 
 /**
  * Where the CLI is: `OBSIDIAN_CLI` when it is set, else the first of the places an install
@@ -331,7 +332,30 @@ export function vaultCli(name: string): VaultCli {
 }
 
 /** A CLI command with its arguments, as they are passed — `dev:cdp`, say. */
-export const runCli = (args: string[], timeoutMs?: number): string => run(args, timeoutMs)
+const cleanupNativeCli = () => {
+  evalRaw(nativeInputCliCleanup(), 15_000)
+}
+export const runCli = (args: string[], timeoutMs?: number): string => {
+  const method = args.find((arg) => arg.startsWith('method='))?.slice(7)
+  if (args[0] === 'dev:cdp' && method?.startsWith('Input.')) {
+    registerNativeInputCleanup(cleanupNativeCli)
+    const params = JSON.parse(args.find((arg) => arg.startsWith('params='))?.slice(7) ?? '{}')
+    return evalRaw(
+      nativeInputSource(
+        `(async () => {
+      const api = require('@electron/remote').getCurrentWebContents().debugger
+      if (!api.isAttached()) api.attach('1.3')
+      return await nativeInputCommand(api, ${JSON.stringify(method)}, ${JSON.stringify(params)})
+    })()`,
+        undefined,
+        5_000,
+        true
+      ),
+      timeoutMs
+    )
+  }
+  return run(args, timeoutMs)
+}
 
 /** True when the CLI exists and a vault is currently open. */
 export function isObsidianRunning(): boolean {
@@ -381,6 +405,7 @@ export function evalRawIdempotent(code: string, timeoutMs?: number): string {
 }
 
 function evalRawFramed(code: string, timeoutMs: number | undefined, idempotent: boolean): string {
+  code = nativeInputSource(code)
   const id = randomBytes(16).toString('hex')
   const wrapped = `(async () => {
     let value
@@ -414,6 +439,7 @@ export function answerOf(output: string): string {
  * plugin, took longer than that on the desktop too.
  */
 export async function evalLong(code: string, timeoutMs = 180_000): Promise<string> {
+  code = nativeInputSource(code)
   // Choose the ID before sending the launch. A lost reply can then retry the same job,
   // never the action it contains (a tap, a write, or an async generator's next step).
   const id = 'job' + Date.now() + Math.random().toString(36).slice(2)

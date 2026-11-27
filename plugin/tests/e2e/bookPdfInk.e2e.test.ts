@@ -96,7 +96,7 @@ const PRELUDE = `
   }
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
   const input = (type, x, y, pointerType, force, buttons) =>
-    cdp.sendCommand('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force })
+    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force })
   /** A line drawn by a pen or the mouse from one point to another, the pressure going from one value to another. */
   const draw = async (x0, y0, x1, y1, kind = 'pen', p0 = 0.5, p1 = 0.5) => {
     await input('mousePressed', x0, y0, kind, p0, 1)
@@ -106,7 +106,7 @@ const PRELUDE = `
     await wait(150)
   }
   const touch = (type, x, y) =>
-    cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }] })
+    nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }] })
   const drag = async (x0, y0, x1, y1) => {
     await touch('touchStart', x0, y0)
     for (let i = 1; i <= 10; i++) { await touch('touchMove', x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10); await wait(16) }

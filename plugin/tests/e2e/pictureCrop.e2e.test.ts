@@ -110,13 +110,13 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
         for (const type of dragTypes) document.addEventListener(type, recordDrag, true)
         try {
           if (${phone}) {
-            await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...start, id: 0 }] })
-            await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x - 24, y: start.y - 24, id: 0 }] })
-            await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...start, id: 0 }] })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x - 24, y: start.y - 24, id: 0 }] })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           } else {
-            await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1 })
-            await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: start.x - 24, y: start.y - 24, button: 'left', buttons: 1 })
-            await wc.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', x: start.x - 24, y: start.y - 24, button: 'left', buttons: 0, clickCount: 1 })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1 })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: start.x - 24, y: start.y - 24, button: 'left', buttons: 1 })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: start.x - 24, y: start.y - 24, button: 'left', buttons: 0, clickCount: 1 })
           }
         } finally {
           for (const type of dragTypes) document.removeEventListener(type, recordDrag, true)
@@ -130,9 +130,9 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
           const box = view.contentEl.querySelector('.abele-crop-frame').getBoundingClientRect()
           const mx = box.x + box.width / 2, my = box.y + box.height / 2
           const beforeZoom = view.model.zoom, beforeFrame = JSON.stringify(view.editor.crop.rect)
-          await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: mx - 30, y: my, id: 0 }, { x: mx + 30, y: my, id: 1 }] })
-          await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: mx - 50, y: my + 10, id: 0 }, { x: mx + 70, y: my + 10, id: 1 }] })
-          await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: mx - 30, y: my, id: 0 }, { x: mx + 30, y: my, id: 1 }] })
+          await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: mx - 50, y: my + 10, id: 0 }, { x: mx + 70, y: my + 10, id: 1 }] })
+          await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           await wait(100)
           if (view.model.zoom <= beforeZoom) throw Error('Two fingers did not zoom the picture')
           if (JSON.stringify(view.editor.crop.rect) !== beforeFrame) throw Error('Two fingers resized the crop frame')
@@ -219,9 +219,9 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
             if (![a, b].every(p => stageEl.contains(document.elementFromPoint(p.x, p.y)))) throw Error('Pinch contact is obscured outside the editor stage')
             if (document.elementFromPoint(b.x, b.y)?.closest('.abele-crop-frame')) throw Error('Pinch did not start across the background boundary')
             const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
-            await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a, b] })
-            await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [a, b].map(p => ({ x: mx + (p.x - mx) * scale, y: my + (p.y - my) * scale, id: p.id })) })
-            await wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a, b] })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [a, b].map(p => ({ x: mx + (p.x - mx) * scale, y: my + (p.y - my) * scale, id: p.id })) })
+            await nativeInputCommand(wc.debugger, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
             await wait(100)
           }
           await pinchAcrossBoundary(1.5)

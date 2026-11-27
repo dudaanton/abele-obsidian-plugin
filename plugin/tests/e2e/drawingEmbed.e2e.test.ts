@@ -39,7 +39,7 @@ const PRELUDE = `
   const wc = require('@electron/remote').getCurrentWebContents()
   const cdp = wc.debugger
   const input = (type, x, y, pointerType, buttons) =>
-    cdp.sendCommand('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force: 0.5 })
+    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force: 0.5 })
   const stroke = async (pts, kind = 'pen') => {
     await input('mousePressed', pts[0][0], pts[0][1], kind, 1)
     for (let i = 1; i < pts.length; i++) {
@@ -51,7 +51,7 @@ const PRELUDE = `
     await wait(150)
   }
   const touch = (type, points) =>
-    cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) })
+    nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) })
   const read = async (path) => { const f = app.vault.getAbstractFileByPath(path); return f ? app.vault.read(f) : null }
   const views = () => app.workspace.getLeavesOfType('abele-drawing').map((l) => l.view).filter(v => v.file?.path.startsWith(DIR + '/'))
   const shoot = async (name) => {
@@ -296,7 +296,7 @@ describe.skipIf(!available)('a drawing in a note', () => {
       await until(() => cb[1].classList.contains('abele-drawing-embed_adjusting'))
       const imageWidth = cb[1].querySelector('img').getBoundingClientRect().width
       const br = cb[1].getBoundingClientRect()
-      await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(br.left + br.width / 2), y: Math.round(br.top + br.height / 2), deltaX: 0, deltaY: -50, modifiers: 2 })
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(br.left + br.width / 2), y: Math.round(br.top + br.height / 2), deltaX: 0, deltaY: -50, modifiers: 2 })
       await until(() => cb[1].querySelector('img').getBoundingClientRect().width > imageWidth)
       cb[1].querySelector('.abele-drawing-embed__keep').click()
       const t2 = await until(async () => { const t = await read(cl.view.file.path); return t.includes('[!drawing|') && t }, 5000)
@@ -334,7 +334,7 @@ describe.skipIf(!available)('a drawing in a note', () => {
       two[1].querySelector('.abele-drawing-embed__adjust').click()
       await until(() => two[1].classList.contains('abele-drawing-embed_adjusting'))
       const br = two[1].getBoundingClientRect()
-      for (let i = 0; i < 4; i++) { await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(br.left + br.width / 2), y: Math.round(br.top + br.height / 2), deltaX: 0, deltaY: -50, modifiers: 2 }); await wait(60) }
+      for (let i = 0; i < 4; i++) { await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(br.left + br.width / 2), y: Math.round(br.top + br.height / 2), deltaX: 0, deltaY: -50, modifiers: 2 }); await wait(60) }
       two[1].querySelector('.abele-drawing-embed__keep').click()
       const text = await until(async () => { const t = await read(leaf.view.file.path); return t.includes('#part=') && t }, 5000)
       await until(() => !boxes(leaf)[1]?.classList.contains('abele-drawing-embed_adjusting'))
@@ -373,16 +373,16 @@ describe.skipIf(!available)('a drawing in a note', () => {
       const actions = b[0].querySelector('.abele-drawing-embed__actions')
       const br = b[0].getBoundingClientRect()
       // The mouse away from the drawing: nothing over it.
-      await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(br.right + 200), y: Math.round(br.bottom + 200) })
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(br.right + 200), y: Math.round(br.bottom + 200) })
       await until(() => getComputedStyle(actions).opacity === '0')
       const away = getComputedStyle(actions).opacity
-      await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(br.left + br.width / 2), y: Math.round(br.top + br.height / 2) })
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(br.left + br.width / 2), y: Math.round(br.top + br.height / 2) })
       await until(() => getComputedStyle(actions).opacity === '1')
       const over = getComputedStyle(actions).opacity
       await shoot('hover')
       // Pressed with the mouse where it shows.
       const g = b[0].querySelector('.abele-drawing-embed__go').getBoundingClientRect()
-      await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(g.left + g.width / 2), y: Math.round(g.top + g.height / 2) })
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(g.left + g.width / 2), y: Math.round(g.top + g.height / 2) })
       await input('mousePressed', g.left + g.width / 2, g.top + g.height / 2, 'mouse', 1)
       await input('mouseReleased', g.left + g.width / 2, g.top + g.height / 2, 'mouse', 0)
       const view = await until(() => views().find((v) => v.file?.path === file.path && v.contentEl.querySelector('img')), 8000)
@@ -424,7 +424,7 @@ describe.skipIf(!available)('a drawing in a note', () => {
       document.activeElement?.blur?.()
       const focused = () => !!leaf.view.containerEl.querySelector('.cm-content')?.contains(document.activeElement)
       const wasFocused = focused()
-      await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
       const actions = box.querySelector('.abele-drawing-embed__actions')
       await until(() => getComputedStyle(actions).opacity === '0')
       const before = getComputedStyle(actions).opacity

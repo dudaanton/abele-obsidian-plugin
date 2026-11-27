@@ -74,9 +74,9 @@ const PRELUDE = `
   // does not prove that a long press or a released selection cannot turn it later.
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
   const touch = (type, x, y) =>
-    cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }] })
+    nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }] })
   const mouse = (type, x, y, buttons = 1) =>
-    cdp.sendCommand('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 })
+    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: 1 })
   // A gesture that is expected to turn the page passes a done check and waits for the turn instead;
   // every other one keeps its window to show that nothing turns.
   const tap = async (x, y, hold = 60, done) => {

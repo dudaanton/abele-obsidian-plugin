@@ -44,7 +44,7 @@ const PRELUDE = `
   }
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
   const input = (type, x, y, pointerType, force, buttons, modifiers = 0) =>
-    cdp.sendCommand('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force, modifiers })
+    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', buttons, clickCount: 1, pointerType, force, modifiers })
   const draw = async (x0, y0, x1, y1, kind = 'pen', p0 = 0.5, p1 = 0.5) => {
     await input('mousePressed', x0, y0, kind, p0, 1)
     for (let i = 1; i <= 12; i++) { await input('mouseMoved', x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12, kind, p0 + (p1 - p0) * i / 12, 1); await wait(8) }
@@ -64,7 +64,7 @@ const PRELUDE = `
   }
   const tap = async (x, y, kind = 'pen') => { await input('mousePressed', x, y, kind, 0.5, 1); await input('mouseReleased', x, y, kind, 0, 0); await wait(200) }
   const touch = (type, points) =>
-    cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) })
+    nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) })
   const drag = async (x0, y0, x1, y1) => {
     await touch('touchStart', [[x0, y0]])
     for (let i = 1; i <= 10; i++) { await touch('touchMove', [[x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10]]); await wait(16) }
@@ -76,7 +76,7 @@ const PRELUDE = `
     await touch('touchEnd', []); await wait(300)
   }
   const wheel = (x, y, deltaY, modifiers = 0) =>
-    cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, modifiers })
+    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, modifiers })
   const views = () => app.workspace.getLeavesOfType('abele-image-ink').map((l) => l.view)
   const q = (view, sel) => view.contentEl.querySelector(sel)
   const click = (view, sel) => q(view, sel).click()

@@ -43,7 +43,7 @@ const cdp = (body: string) =>
   withNativeInput(() =>
     run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-    const send=(type,x,y,buttons)=>cdp.sendCommand('Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'&&!buttons?'none':'left',buttons,clickCount:type==='mouseMoved'?0:1,pointerType:'pen',force:buttons?0.6:0})
+    const send=(type,x,y,buttons)=>nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type,x,y,button:type==='mouseMoved'&&!buttons?'none':'left',buttons,clickCount:type==='mouseMoved'?0:1,pointerType:'pen',force:buttons?0.6:0})
     try{${body}}finally{if(owned)cdp.detach()}return true
   `)
   )

@@ -299,10 +299,10 @@ const probe = (label: string) => String.raw`(async () => {
     else {
       const cdp=require('@electron/remote').getCurrentWebContents().debugger
       if(app.isMobile) {
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:endY}]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
-      } else await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseWheel',x,y,deltaX:0,deltaY:-180})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:endY}]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      } else await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseWheel',x,y,deltaX:0,deltaY:-180})
     }
     // Input acknowledgement can precede DOM delivery (notably desktop wheel input).
     // Observe the one queued gesture before removing its listener; never resend it.

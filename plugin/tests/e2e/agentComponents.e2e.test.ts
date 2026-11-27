@@ -222,7 +222,7 @@ const probe = (label: string) => `(async () => {
     // Desktop controls intentionally appear on hover or focus-within. Establish the
     // no-interaction state explicitly, rather than inheriting the previous probe's pointer.
     document.activeElement?.blur()
-    await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {type:'mouseMoved',x:0,y:0})
+    await nativeInputCommand(win.webContents.debugger, 'Input.dispatchMouseEvent', {type:'mouseMoved',x:0,y:0})
     if (!await until(() => !el.querySelector('.abele-mermaid:hover, .abele-mermaid:focus-within'), 5000))
       throw Error('Diagram remained hovered or focused before measuring controls')
   }

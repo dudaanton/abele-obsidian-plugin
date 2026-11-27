@@ -52,7 +52,7 @@ const reload = async (how: string): Promise<void> => {
 const PRELUDE = `
   ${WAIT_PRELUDE}
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
-  const touch = (type, points = []) => cdp.sendCommand('Input.dispatchTouchEvent', {
+  const touch = (type, points = []) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {
     type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })),
   })
   // Keep the emulated-phone tap/menu dwell: menu items exist before dismissal is accepted.

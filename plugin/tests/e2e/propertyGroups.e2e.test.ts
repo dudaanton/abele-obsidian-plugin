@@ -73,15 +73,15 @@ const PRELUDE = `
     input.focus()
     if (!(await until(() => document.activeElement === input, 3000))) throw new Error('the list field took no focus')
     for (const part of text.split('|')) {
-      await cdp.sendCommand('Input.insertText', { text: part })
+      await nativeInputCommand(cdp, 'Input.insertText', { text: part })
       await wait(400)
     }
   }
   const enter = async () => {
     const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
-    await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
-    await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'char', ...key, text: '\\r' })
-    await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'char', ...key, text: '\\r' })
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key })
     await wait(400)
   }
   const suggestions = () => [...document.querySelectorAll('.suggestion-container .suggestion-item')]

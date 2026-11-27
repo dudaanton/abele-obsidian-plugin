@@ -10,6 +10,7 @@ vi.mock('../e2e/helpers/nativeInput', () => ({ withNativeInput: vi.fn() }))
 const from = { x: 20, y: 30 }
 const to = { x: 100, y: 70 }
 let selected: boolean
+let cmSelected: boolean
 let events: Record<string, unknown>[]
 let failType: string | undefined
 let inLane: boolean
@@ -17,6 +18,7 @@ let inLane: boolean
 beforeEach(() => {
   vi.resetAllMocks()
   selected = true
+  cmSelected = true
   events = []
   failType = undefined
   inLane = false
@@ -33,7 +35,24 @@ beforeEach(() => {
     const removeAllRanges = vi.fn(() => {
       selected = false
     })
-    new Function('window', `return ${script}`)({ getSelection: () => ({ removeAllRanges }) })
+    const view = {
+      state: { selection: { main: { head: 8 } } },
+      dispatch: vi.fn((transaction) => {
+        expect(transaction).toEqual({ selection: { anchor: 8 } })
+        cmSelected = false
+      }),
+    }
+    const document = {
+      elementFromPoint: (x: number, y: number) => {
+        expect({ x, y }).toEqual(from)
+        return { closest: () => ({ cmView: { view } }) }
+      },
+    }
+    new Function('window', 'document', `return ${script}`)(
+      { getSelection: () => ({ removeAllRanges }) },
+      document
+    )
+    expect(view.dispatch).toHaveBeenCalledOnce()
     expect(removeAllRanges).toHaveBeenCalledOnce()
     return ''
   })
@@ -42,9 +61,13 @@ beforeEach(() => {
     expect(args[1]).toBe('method=Input.dispatchMouseEvent')
     const event = JSON.parse(args[2].slice('params='.length))
     events.push(event)
-    if (event.type === 'mousePressed' && selected) throw new Error('native selection drag started')
+    if (event.type === 'mousePressed' && (selected || cmSelected))
+      throw new Error('native selection drag started')
     if (event.type === failType && event.buttons === 1) throw new Error('input response lost')
-    if (event.type === 'mouseReleased') selected = true
+    if (event.type === 'mouseReleased') {
+      selected = true
+      cmSelected = true
+    }
     return ''
   })
 })

@@ -78,7 +78,7 @@ const script = (screen: 'desktop' | 'phone') => `(async () => {
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
   const tap = async (el) => {
     const r = el.getBoundingClientRect()
-    const touch = (type) => cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }] })
+    const touch = (type) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }] })
     await touch('touchStart'); await wait(60); await touch('touchEnd')
   }
   const chats = window.__abeleTest.ChatService.getInstance()
@@ -109,7 +109,7 @@ const script = (screen: 'desktop' | 'phone') => `(async () => {
     const { md, r } = select(id, from, to)
     if (phone) {
       const end = r.getBoundingClientRect()
-      const touch = (type) => cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(end.left + 2), y: Math.round((end.top + end.bottom) / 2) }] })
+      const touch = (type) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(end.left + 2), y: Math.round((end.top + end.bottom) / 2) }] })
       await touch('touchStart'); await wait(400); select(id, from, to); await touch('touchEnd')
       const bar = await until(() => document.querySelector('.abele-chat-selection.abele-chat-selection_placed button[aria-label="Reply"]'), 4000)
       if (!bar) throw new Error('no Reply in the bar under the words')

@@ -72,15 +72,15 @@ const PRELUDE = `
   const visible=()=>getComputedStyle(v.toolbar).visibility==='visible' && !v.toolbar.inert
   const tap=async(x,y)=>{
     if(phone)await window.__e2eHost.tap(x,y)
-    else if(mobile){await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
-    else {await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})}
+    else if(mobile){await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
+    else {await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})}
   }
-  const move=async(x,y)=>{await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x,y})}
+  const move=async(x,y)=>{await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x,y})}
   const press=async(key,code,n)=>{
     native.focus()
     if(!await until(()=>document.hasFocus()))throw Error('keyboard target window did not gain focus')
-    await cdp.sendCommand('Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
-    await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
   }
   const picture=async(name)=>{
     await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),wait(3000).then(()=>{throw Error('window not drawing')})])
@@ -135,9 +135,9 @@ const probe = async (name: string) =>
       await tap(innerWidth-25,innerHeight/2);r.tapNext=await until(()=>v.index===1)
       const x1=innerWidth*.8,x2=innerWidth*.2,y=innerHeight/2
       if(phone)await window.__e2eHost.swipe(x1,y,x2,y)
-      else {await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x1,y,id:0}]});
-        for(let i=1;i<=5;i++){await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x1+(x2-x1)*i/5,y,id:0}]});await wait(30)}
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
+      else {await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x1,y,id:0}]});
+        for(let i=1;i<=5;i++){await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x1+(x2-x1)*i/5,y,id:0}]});await wait(30)}
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
       r.swipe=await until(()=>v.index===2)
       if(phone){
         await window.__e2eHost.orientation('landscape');if(!await until(()=>innerWidth>innerHeight))throw Error('phone did not turn')

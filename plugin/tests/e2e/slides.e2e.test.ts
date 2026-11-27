@@ -365,14 +365,14 @@ describe.skipIf(!available)('presentation notes in the running app', () => {
       result.shot=await picture('phone-title')
       const tap = async (x,y) => {
         if(window.__e2eHost) await window.__e2eHost.tap(x,y)
-        else { const cdp=require('@electron/remote').getCurrentWebContents().debugger; await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}) }
+        else { const cdp=require('@electron/remote').getCurrentWebContents().debugger; await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}) }
       }
       const swipe = async (x1,y1,x2,y2) => {
         if(window.__e2eHost) await window.__e2eHost.swipe(x1,y1,x2,y2)
         else { const cdp=require('@electron/remote').getCurrentWebContents().debugger;
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x1,y:y1,id:0}]});
-          for(let i=1;i<=5;i++) { await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x1+(x2-x1)*i/5,y:y1+(y2-y1)*i/5,id:0}]});await wait(30) }
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}) }
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x1,y:y1,id:0}]});
+          for(let i=1;i<=5;i++) { await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x1+(x2-x1)*i/5,y:y1+(y2-y1)*i/5,id:0}]});await wait(30) }
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}) }
       }
       // The listener belongs to viewport, not the full-screen overlay's edge.
       const gesture=viewer.viewport.getBoundingClientRect()

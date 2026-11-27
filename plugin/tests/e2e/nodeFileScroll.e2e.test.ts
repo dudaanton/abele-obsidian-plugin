@@ -71,17 +71,17 @@ function scrollProbe(shell: string, place: string, mode: string) {
           const r=root.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height*0.75);
           for(const delta of [480,37]) {
             const before=root.scrollTop;
-            await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseWheel',x,y,deltaX:0,deltaY:delta});
+            await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseWheel',x,y,deltaX:0,deltaY:delta});
             await until(()=>root.scrollTop>before,'Wheel/trackpad scroll moves long content');
           }
           root.scrollTop=0;await wait(100);
           await cdp.sendCommand('Emulation.setTouchEmulationEnabled',{enabled:true});
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});
           for(let step=1;step<=8;step++) {
-            await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-step*20,id:0}]});
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-step*20,id:0}]});
             await wait(25);
           }
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
           await until(()=>root.scrollTop>0,'Touch scroll moves long content');
           root.scrollTop=(root.scrollHeight-root.clientHeight)/2;await wait(200);
           if(${JSON.stringify(mode === 'file' && place === 'tab')}) {

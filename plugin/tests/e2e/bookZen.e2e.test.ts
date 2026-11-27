@@ -63,14 +63,14 @@ const PRELUDE = `
     return { leaf, view }
   }
   const press = async (key, code, keyCode) => {
-    await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
-    await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode })
   }
   const tap = async (x, y) => {
     const p = [{ x: Math.round(x), y: Math.round(y), id: 0 }]
-    await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: p })
+    await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: p })
     await wait(60) // Gesture duration, not a readiness delay.
-    await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
   const toggle = () => app.commands.executeCommandById('abele:reader-toggle-zen')
   const R = (view) => view.engine.renderer

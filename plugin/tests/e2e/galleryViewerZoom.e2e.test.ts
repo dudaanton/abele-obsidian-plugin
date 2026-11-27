@@ -87,9 +87,9 @@ describe.skipIf(!available)('shared gallery viewer', () => {
           const points = (spread) => [{ id: 1, x: cx - spread, y: cy }, { id: 2, x: cx + spread, y: cy }]
           pointerTypes.forEach(type => document.addEventListener(type, record, true))
           try {
-            await debug.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(35) })
-            await debug.sendCommand('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(70) })
-            await debug.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+            await nativeInputCommand(debug, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(35) })
+            await nativeInputCommand(debug, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(70) })
+            await nativeInputCommand(debug, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           } finally {
             pointerTypes.forEach(type => document.removeEventListener(type, record, true))
             if (own) debug.detach()

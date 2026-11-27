@@ -80,9 +80,9 @@ const press = (selector: string, dx = 0) =>
   const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached()
   if(owned)cdp.attach('1.3')
   try {
-    await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,x,y,clickCount:1})
-    for(let i=1;i<=6;i++) await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:x+${dx}*i/6,y})
-    await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:x+${dx},y,clickCount:1})
+    await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,x,y,clickCount:1})
+    for(let i=1;i<=6;i++) await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:x+${dx}*i/6,y})
+    await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,x:x+${dx},y,clickCount:1})
   } finally {if(owned)cdp.detach()}
   return true`)
   )

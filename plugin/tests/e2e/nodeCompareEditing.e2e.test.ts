@@ -119,17 +119,17 @@ function probe(device: string) {
         try {
           // Leave any previous hover first. CodeMirror measures estimated line heights after
           // scrolling; marker presence alone does not mean its screen coordinates are stable.
-          await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:20,y:20,button:'none'})
+          await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:20,y:20,button:'none'})
           const {element:mark,x,y} = await (${settledHoverTarget.toString()})(
             ()=>document.querySelector('.abele-change-overview__mark_changed')
           )
           const label = mark.getAttribute('aria-label')
           if(!label?.includes('Lines'))throw Error('Overview marker has no line-range information: '+label)
-          await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x,y,button:'none'})
+          await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x,y,button:'none'})
           await until(()=>mark.isConnected && [...document.querySelectorAll('.tooltip')].some(el=>el.textContent===label && el.getBoundingClientRect().width>0 && getComputedStyle(el).visibility==='visible'))
           await shot('overview-tooltip')
         } finally {
-          try { await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:20,y:20,button:'none'}) }
+          try { await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:20,y:20,button:'none'}) }
           finally {if(owned)cdp.detach()}
         }
       }

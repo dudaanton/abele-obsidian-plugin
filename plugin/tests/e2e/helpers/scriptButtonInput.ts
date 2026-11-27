@@ -1,4 +1,4 @@
-import { withNativeInput } from './nativeInput'
+import { withNativeInput, inputCommandDeadline } from './nativeInput'
 
 type Probe = <T>(body: string) => Promise<T>
 
@@ -11,7 +11,9 @@ export async function withScriptButtonInput<T>(probe: Probe, run: () => Promise<
       const api = require('@electron/remote').getCurrentWebContents().debugger
       const owned = !api.isAttached()
       if (owned) api.attach('1.3')
-      window.__abeleTest.scriptButtonInput = { owned, touching: false }
+      const bounded = ${inputCommandDeadline.toString()}
+      window.__abeleTest.scriptButtonInput = { owned, touching: false,
+        send: (method, params) => bounded((method, params) => api.sendCommand(method, params), method, params) }
       return true
     `)
     try {
@@ -23,7 +25,7 @@ export async function withScriptButtonInput<T>(probe: Probe, run: () => Promise<
         try {
           try {
             if (state.touching)
-              await api.sendCommand('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+              await state.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
           } finally {
             await api.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false })
           }
@@ -43,7 +45,7 @@ export async function scriptButtonCommand(probe: Probe, method: string, params: 
     const state = window.__abeleTest.scriptButtonInput
     const method = ${JSON.stringify(method)}, params = ${JSON.stringify(params)}
     if (params.type === 'touchStart') state.touching = true
-    await api.sendCommand(method, params)
+    await state.send(method, params)
     if (params.type === 'touchEnd' || params.type === 'touchCancel') state.touching = false
     return true
   `)

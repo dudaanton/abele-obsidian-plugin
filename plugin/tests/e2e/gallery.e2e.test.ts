@@ -230,7 +230,7 @@ describe.skipIf(!available)('the gallery', () => {
       if (owned) debuggerApi.attach('1.3')
       try {
         const bounds = root.getBoundingClientRect()
-        await debuggerApi.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel',
+        await nativeInputCommand(debuggerApi, 'Input.dispatchMouseEvent', { type: 'mouseWheel',
           x: bounds.left + bounds.width / 2, y: bounds.top + 60, deltaX: 0, deltaY: -root.scrollHeight })
         if (!await until(() => root.scrollTop < 1)) throw Error('Reading view did not return to the top: ' + root.scrollTop)
       } finally {

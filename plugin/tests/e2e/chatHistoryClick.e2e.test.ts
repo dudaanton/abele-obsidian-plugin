@@ -48,7 +48,7 @@ const script = (touch: boolean) => `(async () => {
     return scrollIntoView.apply(this, args)
   }
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
-  const send = (method, params) => cdp.sendCommand(method, params)
+  const send = (method, params) => nativeInputCommand(cdp, method, params)
   try {
     app.saveLocalStorage(KEY, 'last')
     if (app.vault.getAbstractFileByPath(dir)) throw new Error('scratch folder already exists')

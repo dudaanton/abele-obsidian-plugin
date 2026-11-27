@@ -351,13 +351,13 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
         const at = [{ x: Math.round(p.left + 20), y: Math.round(p.top + 20), id: 0 }]
         document.addEventListener('touchstart', recordTouch, { capture: true, once: true })
         try {
-          await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at })
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at })
           await wait(1300)
           touchProbe.menusAfter = document.querySelectorAll('.menu').length
         } finally {
           document.removeEventListener('touchstart', recordTouch, { capture: true })
         }
-        await cdp.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
         await wait(300)
         await shoot('long-press')
         if (await pickMenu('Draw on this picture')) pressed = (await opened())?.embed ?? 'no tab'

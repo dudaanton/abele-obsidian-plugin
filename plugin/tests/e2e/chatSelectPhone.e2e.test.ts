@@ -72,7 +72,7 @@ const script = `(async () => {
   }
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
   const touch = (type, x, y) =>
-    cdp.sendCommand('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }] })
+    nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }] })
   const shoot = async (name) => {
     const img = await Promise.race([require('@electron/remote').getCurrentWebContents().capturePage(), wait(8000).then(() => null)])
     if (img) { require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true }); require('fs').writeFileSync(${JSON.stringify(SHOTS)} + '/chat-select-' + name + '.png', img.toPNG()) }

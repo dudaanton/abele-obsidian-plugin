@@ -200,8 +200,8 @@ describe('real agents list on synthetic states', () => {
       const contents = require('@electron/remote').getCurrentWindow().webContents
       for (const key of ['Enter', ' ']) {
         button.focus()
-        await contents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key, text: key === 'Enter' ? '\\r' : ' ', code: key === 'Enter' ? 'Enter' : 'Space', windowsVirtualKeyCode: key === 'Enter' ? 13 : 32 })
-        await contents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key === 'Enter' ? 'Enter' : 'Space', windowsVirtualKeyCode: key === 'Enter' ? 13 : 32 })
+        await nativeInputCommand(contents.debugger, 'Input.dispatchKeyEvent', { type: 'keyDown', key, text: key === 'Enter' ? '\\r' : ' ', code: key === 'Enter' ? 'Enter' : 'Space', windowsVirtualKeyCode: key === 'Enter' ? 13 : 32 })
+        await nativeInputCommand(contents.debugger, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code: key === 'Enter' ? 'Enter' : 'Space', windowsVirtualKeyCode: key === 'Enter' ? 13 : 32 })
       }
       return JSON.stringify({ clicks, focused: document.activeElement === button })
     })()`)

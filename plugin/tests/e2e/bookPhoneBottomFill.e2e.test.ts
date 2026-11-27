@@ -90,9 +90,9 @@ describe.skipIf(!available)('phone reader bottom fill', () => {
           if (window.__e2eHost) await window.__e2eHost.tap(r.x + r.width / 2, r.y + r.height / 2)
           else {
             const cdp = require('@electron/remote').getCurrentWebContents().debugger
-            await cdp.sendCommand('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2,id:0}]})
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2,id:0}]})
             await wait(60)
-            await cdp.sendCommand('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]})
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]})
           }
           if (!await until(() => view.model.zenPeek)) throw Error('centre tap did not reveal chrome')
         }

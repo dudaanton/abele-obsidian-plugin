@@ -116,7 +116,7 @@ const press = async (selector: string, label: string) => {
           const steps=[]
           try{
             for(const type of ['mouseMoved','mousePressed','mouseReleased']){
-              await cdp.sendCommand('Input.dispatchMouseEvent',{type,x:${control.point.x},y:${control.point.y},
+              await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type,x:${control.point.x},y:${control.point.y},
                 button:type==='mouseMoved'?'none':'left',buttons:type==='mousePressed'?1:0,clickCount:1})
               steps.push(type)
             }

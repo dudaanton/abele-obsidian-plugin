@@ -42,12 +42,12 @@ export const inputProbe = (phone: boolean) => `(async () => {
     }
     await new Promise(r => setTimeout(r, 120))
     await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })`
-        : `await debuggerApi.sendCommand('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 120 })`
+        : `await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 120 })`
     }
     await new Promise(r => setTimeout(r, 400))
     const moved = el.scrollTop - 10000, beforeFast = el.scrollTop
     phase = 'fast-small'
-    await debuggerApi.sendCommand('Input.synthesizeScrollGesture', { x, y, yDistance: -600,
+    await cdp('Input.synthesizeScrollGesture', { x, y, yDistance: -600,
       speed: 6000, gestureSourceType: ${JSON.stringify(phone ? 'touch' : 'mouse')}, preventFling: true })
     await new Promise(r => setTimeout(r, 100))
     const fastMoved = el.scrollTop - beforeFast

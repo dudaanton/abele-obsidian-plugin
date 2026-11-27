@@ -224,10 +224,10 @@ const probeLib = `(() => {
       for (const part of text.split('\\n').flatMap((p, i) => (i ? ['\\n', p] : [p]))) {
         if (part === '\\n') {
           const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
-          await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
-          await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'char', ...key, text: '\\r' })
-          await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
-        } else if (part) await cdp.sendCommand('Input.insertText', { text: part })
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'char', ...key, text: '\\r' })
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+        } else if (part) await nativeInputCommand(cdp, 'Input.insertText', { text: part })
         await wait(120)
       }
       return 'typed'

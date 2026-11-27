@@ -50,8 +50,8 @@ const PRELUDE = `
   const viewer=leaf.view.viewer;await viewer.ready
   const cdp=require('@electron/remote').getCurrentWebContents().debugger
   const press=async(key,code,n)=>{
-    await cdp.sendCommand('Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
-    await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
   }
 `
 
@@ -118,8 +118,8 @@ describe.skipIf(!available)('single-screen desktop presentation', () => {
       const probe={before:isFullscreen()}
       const button=viewer.toolbar.querySelector('button[aria-label="Play"]')
       const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2
-      await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
-      await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
       // DOM fullscreen can stay pending in an embedded browser without changing the native window.
       const fullscreen=await until(()=>isFullscreen() && viewer.root.classList.contains('abele-deck-presenting'))
       await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),wait(3000).then(()=>{throw Error('window not drawing')})])

@@ -84,7 +84,7 @@ describe.skipIf(!available)('native Canvas compatibility', () => {
         evalAsync<Moved>(`(async () => {
         const p = window.__abeleTest.canvasProbe.dragTarget()
         const cdp = require('@electron/remote').getCurrentWebContents().debugger
-        const input = (type, x, y, buttons) => cdp.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
+        const input = (type, x, y, buttons) => nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
         await input('mousePressed', p.x, p.y, 1)
         for (let i = 1; i <= 10; i++) {
           await input('mouseMoved', p.x + p.dx * i / 10, p.y + p.dy * i / 10, 1)

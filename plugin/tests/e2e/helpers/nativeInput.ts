@@ -1,8 +1,14 @@
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { AsyncLocalStorage } from 'node:async_hooks'
 
 const INPUT_LOCK = join(tmpdir(), 'abele-e2e-native-input.lock')
+const inputContext = new AsyncLocalStorage<Set<() => void | Promise<void>>>()
+
+export function registerNativeInputCleanup(cleanup: () => void | Promise<void>) {
+  inputContext.getStore()?.add(cleanup)
+}
 
 /**
  * Native CDP input shares Electron's keyboard/mouse state across pool windows. Hold the lock
@@ -15,10 +21,15 @@ export async function withNativeInput<T>(
   timeoutMs = 60_000
 ): Promise<T> {
   const release = await acquireNativeInput(lock, timeoutMs, fs, process)
+  const cleanups = new Set<() => void | Promise<void>>()
   try {
-    return await sequence()
+    return await inputContext.run(cleanups, sequence)
   } finally {
-    release()
+    try {
+      for (const cleanup of cleanups) await cleanup()
+    } finally {
+      release()
+    }
   }
 }
 
@@ -31,6 +42,17 @@ async function acquireNativeInput(
 ): Promise<() => void> {
   const deadline = Date.now() + timeoutMs
   const ownerFile = lock + '/' + owner.pid
+  const lockTimeout = () => {
+    let holders: string[] = []
+    try {
+      holders = fileSystem.readdirSync(lock)
+    } catch {
+      /* Released while reporting. */
+    }
+    return new Error(
+      `native input lock was not released in time; holder: ${holders.join(', ') || 'none'}; lock: ${lock}`
+    )
+  }
   // A fresh wheel event must not repeatedly jump ahead of a waiting window between
   // its 50 ms polls. Queue whole gestures while retaining the live-owner lock rule.
   const queue = lock + '.queue'
@@ -60,7 +82,7 @@ async function acquireNativeInput(
         }
       }
       if (fileSystem.readdirSync(queue).sort()[0] !== ticket) {
-        if (Date.now() >= deadline) throw new Error('native input lock was not released in time')
+        if (Date.now() >= deadline) throw lockTimeout()
         await new Promise((resolve) => setTimeout(resolve, 50))
         continue
       }
@@ -87,7 +109,7 @@ async function acquireNativeInput(
         } catch {
           /* Released between attempts. */
         }
-        if (Date.now() >= deadline) throw new Error('native input lock was not released in time')
+        if (Date.now() >= deadline) throw lockTimeout()
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
     }
@@ -102,14 +124,52 @@ async function acquireNativeInput(
 
 type SendInput = (method: string, params: Record<string, unknown>) => Promise<unknown>
 
+/** Self-contained deadline for an explicitly locked renderer session. */
+export function inputCommandDeadline(
+  send: SendInput,
+  method: string,
+  params: Record<string, unknown>,
+  timeoutMs = 5_000
+) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`native input ${method} timed out after ${timeoutMs} ms`)),
+      timeoutMs
+    )
+    Promise.resolve()
+      .then(() => send(method, params))
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer))
+  })
+}
+
 /** Pair native downs and ups while leaving setup, idle waits and captures outside the lane. */
-function createInputDispatch(send: SendInput, acquire: () => Promise<() => void>) {
+function createInputDispatch(
+  send: SendInput,
+  acquire: () => Promise<() => void>,
+  timeoutMs = 5_000,
+  persistent = false
+) {
   let release: (() => void) | undefined
   let ending: [string, Record<string, unknown>] | undefined
   let gestures = 0
+  let abandoned: ReturnType<typeof setTimeout> | undefined
+  let abandonedError: Error | undefined
+  const bounded: SendInput = (method, params) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`native input ${method} timed out after ${timeoutMs} ms`)),
+        timeoutMs
+      )
+      Promise.resolve()
+        .then(() => send(method, params))
+        .then(resolve, reject)
+        .finally(() => clearTimeout(timer))
+    })
   const close = async () => {
+    clearTimeout(abandoned)
     try {
-      if (ending) await send(...ending)
+      if (ending) await bounded(...ending)
     } finally {
       ending = undefined
       release?.()
@@ -118,25 +178,47 @@ function createInputDispatch(send: SendInput, acquire: () => Promise<() => void>
   }
   const dispatch: SendInput = async (method, params) => {
     if (!method.startsWith('Input.')) return send(method, params)
+    if (abandonedError) throw abandonedError
     if (!release) release = await acquire()
+    clearTimeout(abandoned)
     const type = params.type
     if (type === 'keyDown' || type === 'rawKeyDown') ending = [method, { ...params, type: 'keyUp' }]
     else if (type === 'mousePressed')
       ending = [method, { ...params, type: 'mouseReleased', buttons: 0 }]
     else if (type === 'touchStart') ending = [method, { type: 'touchEnd', touchPoints: [] }]
     try {
-      const result = await send(method, params)
-      if (type === 'keyUp' || type === 'mouseReleased' || type === 'touchEnd') ending = undefined
+      const result = await bounded(method, params)
+      if (
+        type === 'keyUp' ||
+        type === 'mouseReleased' ||
+        type === 'touchEnd' ||
+        type === 'touchCancel'
+      )
+        ending = undefined
       return result
     } catch (error) {
       // A lost down response may still mean the event was delivered. Release its native state.
-      await close()
+      try {
+        await close()
+      } catch {
+        /* Preserve the failed command's diagnostic. */
+      }
       throw error
     } finally {
       if (!ending && !gestures) {
         release?.()
         release = undefined
       }
+      if (persistent && ending)
+        abandoned = setTimeout(() => {
+          abandonedError = new Error(
+            `native input gesture timed out after ${timeoutMs} ms without a follow-up event`
+          )
+          console.error(abandonedError.message)
+          void close().catch((error) =>
+            console.error('native input abandoned gesture cleanup:', error)
+          )
+        }, timeoutMs)
     }
   }
   const gesture = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -149,6 +231,59 @@ function createInputDispatch(send: SendInput, acquire: () => Promise<() => void>
     }
   }
   return { dispatch, close, gesture }
+}
+
+/** Renderer snippets use one explicit port, injected before evaluation by the CLI adapter. */
+export function nativeInputSource(
+  source: string,
+  lock = INPUT_LOCK,
+  timeoutMs = 5_000,
+  persistent = false
+): string {
+  if (!source.includes('nativeInputCommand(') || source.includes('/* native-input-wrapped */'))
+    return source
+  const held = !!inputContext.getStore()
+  let wrapped = source
+  const receivers = new Set(
+    [...source.matchAll(/nativeInputCommand\(([\w.]+),/g)].map((match) => match[1])
+  )
+  for (const receiver of receivers)
+    wrapped = wrapped.replaceAll(
+      `${receiver}.detach()`,
+      `void (await nativeInputClose(), ${receiver}.detach())`
+    )
+  return `/* native-input-wrapped */ (async () => {
+    const ports = ${persistent ? `(window.__abeleNativeInputPorts ??= new Map()).get(${JSON.stringify(lock + ':' + process.pid + ':' + held)}) ?? new Map()` : 'new Map()'}
+    ${persistent ? `window.__abeleNativeInputPorts.set(${JSON.stringify(lock + ':' + process.pid + ':' + held)}, ports)` : ''}
+    const nativeInputClose = async () => {
+      for (const port of ports.values()) await port.close()
+    }
+    const nativeInputCommand = (api, method, params) => {
+      if (!ports.has(api)) ports.set(api, (${createInputDispatch.toString()})(
+        (method, params) => api.sendCommand(method, params),
+        ${
+          held
+            ? 'async () => () => {}'
+            : `() => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
+          { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })`
+        },
+        ${timeoutMs}, ${persistent}
+      ))
+      return ports.get(api).dispatch(method, params)
+    }
+    try { return await (${wrapped}) }
+    ${persistent ? 'catch (error) { await nativeInputClose(); throw error }' : 'finally { await nativeInputClose() }'}
+  })()`
+}
+
+export function nativeInputCliCleanup(lock = INPUT_LOCK): string {
+  const key = JSON.stringify(lock + ':' + process.pid + ':true')
+  return `(async () => {
+    const ports = window.__abeleNativeInputPorts?.get(${key})
+    if (!ports) return
+    try { for (const port of ports.values()) await port.close() }
+    finally { window.__abeleNativeInputPorts.delete(${key}) }
+  })()`
 }
 
 /** Add gesture-scoped locking to a renderer probe's explicit CDP port. */

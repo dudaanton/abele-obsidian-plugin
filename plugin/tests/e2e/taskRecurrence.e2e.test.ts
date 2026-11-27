@@ -75,8 +75,8 @@ const probe = `(async () => {
     if (r.width <= 0 || r.height <= 0 || y < 0 || y >= innerHeight) throw new Error('Control is not visible')
     if (host) return host.tap(x, y)
     const cdp = win.webContents.debugger
-    await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
-    await cdp.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 })
+    await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
+    await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 })
   }
   const shoot = async label => {
     const path = ${JSON.stringify(SHOTS)} + '/' + (app.isMobile ? 'mobile-' : 'desktop-') + label + '.png'

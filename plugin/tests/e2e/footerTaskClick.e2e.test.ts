@@ -104,7 +104,7 @@ const script = `(async () => {
       return
     }
     const mouse = (type, buttons) =>
-      cdp.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
+      nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
     await mouse('mouseMoved', 0)
     await mouse('mousePressed', 1)
     await wait(60)
@@ -246,7 +246,7 @@ const script = `(async () => {
         if (!ready) throw new Error('the description never held still under the pointer')
         const y = Math.round(r.top + r.height / 2)
         const drag = (type, x, buttons) =>
-          cdp.sendCommand('Input.dispatchMouseEvent', { type, x: Math.round(x), y, button: 'left', buttons, clickCount: 1 })
+          nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(x), y, button: 'left', buttons, clickCount: 1 })
         await drag('mouseMoved', r.left + 1, 0)
         await drag('mousePressed', r.left + 1, 1)
         for (let i = 1; i <= 8; i++) { await drag('mouseMoved', r.left + 1 + ((r.width - 2) * i) / 8, 1); await wait(20) }

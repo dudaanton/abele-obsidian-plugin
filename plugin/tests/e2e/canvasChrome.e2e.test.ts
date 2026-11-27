@@ -49,7 +49,7 @@ const cdp = (body: string) =>
   withNativeInput(() =>
     run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-    const mouse=(o)=>cdp.sendCommand('Input.dispatchMouseEvent',{button:'left',...o})
+    const mouse=(o)=>nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{button:'left',...o})
     const wait=(ms)=>new Promise(r=>setTimeout(r,ms))
     try {${body}} finally {if(owned)cdp.detach()}return true`)
   )
@@ -87,7 +87,7 @@ const press = async (expression: string) => {
 }
 const type = async (text: string) => {
   if (onPhone()) typeText(text)
-  else await cdp(`await cdp.sendCommand('Input.insertText',{text:${JSON.stringify(text)}})`)
+  else await cdp(`await nativeInputCommand(cdp, 'Input.insertText',{text:${JSON.stringify(text)}})`)
 }
 const key = async (name: 'Enter' | 'Escape') => {
   if (onPhone()) {
@@ -96,8 +96,8 @@ const key = async (name: 'Enter' | 'Escape') => {
   }
   const code = name === 'Enter' ? 13 : 27
   await cdp(`
-    await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyDown',key:'${name}',code:'${name}',windowsVirtualKeyCode:${code}})
-    await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key:'${name}',code:'${name}',windowsVirtualKeyCode:${code}})`)
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyDown',key:'${name}',code:'${name}',windowsVirtualKeyCode:${code}})
+    await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyUp',key:'${name}',code:'${name}',windowsVirtualKeyCode:${code}})`)
 }
 const shot = (name: string) => {
   const path = `${SHOTS}/${name}-${onPhone() ? 'phone' : 'desktop'}.png`

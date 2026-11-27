@@ -60,15 +60,15 @@ const input = async (from: number[], to = from) => {
       const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
       const touch=${mobile},x=${from[0]},y=${from[1]},dx=${to[0] - from[0]},dy=${to[1] - from[1]}
       const send=(type,x,y)=>touch
-        ?cdp.sendCommand('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{id:1,x,y}]})
-        :cdp.sendCommand('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1})
+        ?nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{id:1,x,y}]})
+        :nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1})
       try{
         await send(touch?'touchStart':'mousePressed',x,y)
         if(dx||dy)for(let i=1;i<=12;i++){await send(touch?'touchMove':'mouseMoved',x+dx*i/12,y+dy*i/12);await new Promise(r=>setTimeout(r,16))}
         await send(touch?'touchEnd':'mouseReleased',x+dx,y+dy)
         if(touch)await new Promise(r=>setTimeout(r,350)) // Wait for the browser's compatibility click.
         // A notification can appear under the pointer and pause its dismissal while hovered.
-        if(!touch)await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:innerHeight-1,buttons:0})
+        if(!touch)await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:innerHeight-1,buttons:0})
       }finally{if(owned)cdp.detach()}return true
     `)
     )
@@ -140,7 +140,7 @@ const type = async (text: string, selector: string) => {
     await withNativeInput(() =>
       run(`
       const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-      try{await cdp.sendCommand('Input.insertText',{text:${JSON.stringify(text)}})}finally{if(owned)cdp.detach()}return true
+      try{await nativeInputCommand(cdp, 'Input.insertText',{text:${JSON.stringify(text)}})}finally{if(owned)cdp.detach()}return true
     `)
     )
 }

@@ -94,8 +94,8 @@ describe.skipIf(!available)('shared presenter show', () => {
           if(!await until(()=>doc.hasFocus()))throw Error('keyboard target window did not gain focus')
           const cdp=doc.defaultView.require('@electron/remote').getCurrentWebContents().debugger
           if(!cdp.isAttached()){cdp.attach('1.3');attached.push(doc.defaultView.require('@electron/remote').getCurrentWindow().id)}
-          await cdp.sendCommand('Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
-          await cdp.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
           await wait(100)
         }
         const native=doc.defaultView.require('@electron/remote').getCurrentWindow()
@@ -105,19 +105,19 @@ describe.skipIf(!available)('shared presenter show', () => {
         if(!cdp.isAttached()){cdp.attach('1.3');attached.push(doc.defaultView.require('@electron/remote').getCurrentWindow().id)}
         const clickContent=async()=>{
           const b=active().getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2
-          await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
-          await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
+          await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
+          await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
         }
         await clickContent()
         await press(doc,'ArrowRight','ArrowRight',39)
         result.windowedKey=show.index===0 && show.step===1
         await press(doc,'ArrowLeft','ArrowLeft',37)
         if(show.index!==0 || show.step!==0)throw Error('windowed audience did not navigate back')
-        await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:doc.defaultView.innerWidth/2,y:10})
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:doc.defaultView.innerWidth/2,y:10})
         if(!await until(()=>doc.defaultView.getComputedStyle(viewer.toolbar).visibility==='visible'))throw Error('audience controls did not reveal at the top strip')
         const box=fullscreen.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2
-        await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
-        await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
         if(!await until(()=>native.isFullScreen() || native.isSimpleFullScreen()))throw Error('audience did not enter fullscreen')
         const content=active().querySelector('.abele-slide-content')
         const style=doc.defaultView.getComputedStyle(content)
@@ -148,7 +148,7 @@ describe.skipIf(!available)('shared presenter show', () => {
         source.detach()
         await wait(350)
         result.presenterShot=await picture('desktop-presenter')
-        await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:doc.defaultView.innerWidth/2,y:doc.defaultView.innerHeight/2})
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:doc.defaultView.innerWidth/2,y:doc.defaultView.innerHeight/2})
         await wait(2800)
         result.audienceHidden=doc.defaultView.getComputedStyle(viewer.toolbar).visibility==='hidden'
         result.audienceShot=await picture('desktop-audience',doc)
@@ -173,10 +173,10 @@ describe.skipIf(!available)('shared presenter show', () => {
           if(!await until(()=>ad.hasFocus()))throw Error('audience window did not gain focus')
           if(!acdp.isAttached()){acdp.attach('1.3');attached.push(ad.defaultView.require('@electron/remote').getCurrentWindow().id)}
           const b=av.viewport.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2
-          await acdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
-          await acdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
+          await nativeInputCommand(acdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})
+          await nativeInputCommand(acdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})
           // keydown closes the audience context, so keyUp cannot be sent through its proxy.
-          await acdp.sendCommand('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27}).catch(()=>{})
+          await nativeInputCommand(acdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27}).catch(()=>{})
           result.escape.push(await until(()=>session.ended && !reopened.view.presenter))
         }
         reopened.detach();reopened=null
@@ -239,8 +239,8 @@ describe.skipIf(!available)('shared presenter show', () => {
         const hit=document.elementFromPoint(x,y)?.outerHTML
         if(window.__e2eHost)await window.__e2eHost.tap(x,y)
         else {const cdp=require('@electron/remote').getCurrentWebContents().debugger;
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
         return {box:b.toJSON(),hit,target:el.outerHTML}
       }
       await wait(350)
@@ -282,8 +282,8 @@ describe.skipIf(!available)('shared presenter show', () => {
         const vp=view.viewer.viewport.getBoundingClientRect(),x=vp.left+vp.width/2,y=vp.bottom-30
         if(window.__e2eHost)await window.__e2eHost.longPress(x,y)
         else {const cdp=require('@electron/remote').getCurrentWebContents().debugger;
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});await wait(800);
-          await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});await wait(800);
+          await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
         r.longPress=await until(()=>view.presenter)
         if(view.presenter) {r.longPressShot=await picture('phone-presenter-longpress');view.show.end()}
         return JSON.stringify(r)

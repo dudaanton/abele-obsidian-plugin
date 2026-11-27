@@ -42,9 +42,9 @@ const input = async (from: number[], to = from) => {
       run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
     try {
-      await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x:${from[0]},y:${from[1]},button:'left',buttons:1,clickCount:1})
-      for(let i=1;i<=12;i++){await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/12,y:${from[1]}+(${to[1] - from[1]})*i/12,button:'left',buttons:1});await new Promise(r=>setTimeout(r,16))}
-      await cdp.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x:${to[0]},y:${to[1]},button:'left',buttons:0,clickCount:1})
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${from[0]},y:${from[1]},button:'left',buttons:1,clickCount:1})
+      for(let i=1;i<=12;i++){await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/12,y:${from[1]}+(${to[1] - from[1]})*i/12,button:'left',buttons:1});await new Promise(r=>setTimeout(r,16))}
+      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${to[0]},y:${to[1]},button:'left',buttons:0,clickCount:1})
     }finally{if(owned)cdp.detach()}return true
   `)
     )
@@ -202,11 +202,11 @@ describe.skipIf(!available)('canvas pen with real mouse and finger input', () =>
       const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
       try{
         const a={id:1,x:x-30,y},b={id:2,x:x+30,y}
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[a]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x-35}]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...a,x:x-35},b]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x-60},{...b,x:x+60}]})
-        await cdp.sendCommand('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[a]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x-35}]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...a,x:x-35},b]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...a,x:x-60},{...b,x:x+60}]})
+        await nativeInputCommand(cdp, 'Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
       }finally{
         if(owned)cdp.detach()
         for(const type of ['pointerdown','pointerup','pointercancel'])v.stage.removeEventListener(type,record,true)

@@ -100,8 +100,8 @@ describe.skipIf(!available)('read-only walkthrough viewer and canvas note embeds
         const cdp = require('@electron/remote').getCurrentWebContents().debugger, owned = !cdp.isAttached()
         if (owned) cdp.attach('1.3')
         try {
-          await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
-          await cdp.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
+          await nativeInputCommand(cdp, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 })
         } finally { if (owned) cdp.detach() }
       }
       await wait(400)
@@ -144,11 +144,11 @@ describe.skipIf(!available)('read-only walkthrough viewer and canvas note embeds
         if (owned) cdp.attach('1.3')
         try {
           if (${mobile}) {
-            await cdp.sendCommand('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{x,y}] })
-            await cdp.sendCommand('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] })
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{x,y}] })
+            await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] })
           } else {
-            await cdp.sendCommand('Input.dispatchMouseEvent', {type:'mousePressed',x,y,button:'left',clickCount:1})
-            await cdp.sendCommand('Input.dispatchMouseEvent', {type:'mouseReleased',x,y,button:'left',clickCount:1})
+            await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', {type:'mousePressed',x,y,button:'left',clickCount:1})
+            await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', {type:'mouseReleased',x,y,button:'left',clickCount:1})
           }
           await wait(500)
           return { path: app.workspace.getActiveFile()?.path ?? '' }

@@ -123,7 +123,7 @@ const PRELUDE = `
   // one finger that stayed put is a tap, one that moved a swipe, two a pinch.
   let gesture = null
   const touch = async (type, points = []) => {
-    if (!host) return cdp.sendCommand('Input.dispatchTouchEvent', {
+    if (!host) return nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {
       type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })),
     })
     if (type === 'touchStart') { gesture = { start: points, last: points }; return }
