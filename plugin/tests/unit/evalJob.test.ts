@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { transformSync } from 'esbuild'
+import { nativeInputSource } from '../e2e/helpers/nativeInput'
 
 it.each(['reader failure', 'deadline'])(
   'does not retain a late large result after abandonment by %s',
@@ -21,11 +22,13 @@ it.each(['reader failure', 'deadline'])(
     const evaluate = (code: string) =>
       runInNewContext(code, { window: page, waiting, setTimeout: (fn: () => void) => fn() })
     const run = new Function(
+      'nativeInputSource',
       'evalRawIdempotent',
       'evalJsonIdempotent',
       'pauseAsync',
       compiled + '; return evalLong'
     )(
+      nativeInputSource,
       evaluate,
       () => {
         if (failure === 'deadline') return Object.values(page.__e2eJobs)[0]

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { transformSync } from 'esbuild'
 import { describe, expect, it } from 'vitest'
+import { nativeInputSource } from '../e2e/helpers/nativeInput'
 
 const source = readFileSync(resolve(__dirname, '../e2e/helpers/obsidianCli.ts'), 'utf8')
 const body = source.match(/export async function evalLong[\s\S]*?\n}\n/)![0].replace('export ', '')
@@ -38,12 +39,14 @@ function fixture(lost: 'launch' | 'result') {
     }
   }
   const run = new Function(
+    'nativeInputSource',
     'evalRawIdempotent',
     'evalJsonIdempotent',
     'pauseAsync',
     'assertPhoneTransport',
     compiled + '; return evalLong'
   )(
+    nativeInputSource,
     idempotent(evalRaw),
     idempotent(evalJson),
     () => new Promise((resolve) => setTimeout(resolve, 5)),
@@ -55,11 +58,13 @@ function fixture(lost: 'launch' | 'result') {
 describe('long eval jobs with a lost CLI reply', () => {
   it('preserves a page launch error instead of claiming the page reloaded', async () => {
     const run = new Function(
+      'nativeInputSource',
       'evalRawIdempotent',
       'evalJsonIdempotent',
       'pauseAsync',
       compiled + '; return evalLong'
     )(
+      nativeInputSource,
       () => 'Error: invalid sample script',
       () => null,
       async () => {}
