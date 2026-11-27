@@ -152,15 +152,35 @@ export async function typeWithEcho(
   const read = () =>
     el.matches('input,textarea') ? (el as HTMLInputElement).value : (el.textContent ?? '')
   const before = read()
-  await type(text[0])
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (document.activeElement !== el)
-      throw new Error('Field lost focus before first-character echo')
-    if (read() !== before) return text.length > 1 ? type(text.slice(1)) : undefined
-    await new Promise((resolve) => setTimeout(resolve, 25))
+  const [first] = text
+  const rest = text.slice(first.length)
+  const selection = el.matches('input,textarea')
+    ? [(el as HTMLInputElement).selectionStart, (el as HTMLInputElement).selectionEnd]
+    : null
+  let echoed = false
+  const onInput = (event: Event) => {
+    const input = event as InputEvent
+    if (input.data === first || (input.data == null && input.inputType?.startsWith('insert')))
+      echoed = true
+  }
+  el.addEventListener('input', onInput, true)
+  try {
+    await type(first)
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      if (document.activeElement !== el)
+        throw new Error('Field lost focus before first-character echo')
+      const replacedSelection =
+        selection &&
+        selection[0] !== selection[1] &&
+        (el as HTMLInputElement).selectionStart === (el as HTMLInputElement).selectionEnd
+      if (read() !== before || echoed || replacedSelection) return rest ? type(rest) : undefined
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+  } finally {
+    el.removeEventListener('input', onInput, true)
   }
   throw new Error(
-    `The first character did not echo: ${JSON.stringify({ character: text[0], before: before.slice(-40), after: read().slice(-40) })}`
+    `The first character did not echo: ${JSON.stringify({ character: first, before: before.slice(-40), after: read().slice(-40) })}`
   )
 }

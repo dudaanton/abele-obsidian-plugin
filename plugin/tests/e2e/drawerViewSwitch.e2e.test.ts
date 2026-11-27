@@ -12,6 +12,7 @@ import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 import { drawerLeaf } from './helpers/drawerLeaf'
 import { wait, waitFor } from './helpers/wait'
+import { drawerGeometryReady } from './helpers/drawerGeometry'
 
 targets('desktop')
 const shots = shotDir('abele-drawer-switch')
@@ -41,6 +42,7 @@ const probe = (type: string, phone: boolean) => `(async () => {
   const leaves = []
   const wait = ${wait.toString()}
   const waitFor = ${waitFor.toString()}
+  const drawerGeometryReady = ${drawerGeometryReady.toString()}
   const until = (fn) => waitFor(() => ({ready:!!fn(),drawerWidth:ws.rightSplit.containerEl.offsetWidth,collapsed:ws.rightSplit.collapsed,active:ws.rightSplit.containerEl.querySelector('.workspace-drawer-active-tab-content')?.textContent?.slice(0,100)}),s=>s.ready,'drawer '+fn.toString(),8000)
   const report = { geometry: [], switches: 0, rows: [], restored: [], overflow: [], shot: '', error: '' }
   try {
@@ -75,7 +77,7 @@ const probe = (type: string, phone: boolean) => `(async () => {
       stableGeometry = geometry === previousGeometry ? stableGeometry + 1 : 0
       previousGeometry = geometry
       return {geometry,stable:stableGeometry,active:!!content.closest('.workspace-drawer-active-tab-content')}
-    },s=>s.active&&s.stable>=3,'settled drawer geometry')
+    },s=>drawerGeometryReady(s,${phone}),'settled drawer geometry')
     const drawer = content.closest('.workspace-drawer')
     if (${phone} && !drawer) throw Error('The view is outside the phone drawer')
     report.switches = content.querySelectorAll('.abele-drawer-switch.is-shown').length

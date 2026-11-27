@@ -73,6 +73,55 @@ describe('keyboardReady', () => {
     ).rejects.toThrow(/first character.*echo/)
     expect(sent).toEqual(['s'])
   })
+
+  it('accepts a character that replaces a selection with identical text', async () => {
+    const input = field('s')
+    input.setSelectionRange(0, 1)
+    const sent: string[] = []
+    await typeWithEcho(
+      'sample',
+      async (part) => {
+        sent.push(part)
+        if (part === 's') {
+          input.value = 's'
+          input.setSelectionRange(1, 1)
+        } else input.value += part
+      },
+      50
+    )
+    expect(sent).toEqual(['s', 'ample'])
+    expect(input.value).toBe('sample')
+  })
+
+  it('accepts a matching input event when value and caret stay the same', async () => {
+    const input = field('s')
+    const sent: string[] = []
+    await typeWithEcho(
+      'sample',
+      async (part) => {
+        sent.push(part)
+        if (part === 's') input.dispatchEvent(new InputEvent('input', { data: 's', bubbles: true }))
+        else input.value += part
+      },
+      50
+    )
+    expect(sent).toEqual(['s', 'ample'])
+  })
+
+  it('sends the first Unicode code point as a complete character', async () => {
+    const input = field('')
+    const sent: string[] = []
+    await typeWithEcho(
+      '😀 sample',
+      async (part) => {
+        sent.push(part)
+        input.value += part
+      },
+      50
+    )
+    expect(sent).toEqual(['😀', ' sample'])
+    expect(input.value).toBe('😀 sample')
+  })
   it('waits for probe erasure to settle before admitting real text', async () => {
     vi.useFakeTimers()
     const input = field('')
