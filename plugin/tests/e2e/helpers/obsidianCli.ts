@@ -89,10 +89,11 @@ function run(
   timeoutMs = CALL_CEILING_MS,
   idempotent = false,
   vault = TARGET_VAULT,
-  reply?: string
+  reply?: string,
+  readOnly = false
 ): string {
   timeoutMs = Math.min(timeoutMs, CALL_CEILING_MS)
-  if (onPhone()) return runOnPhone(args, timeoutMs)
+  if (onPhone()) return runOnPhone(args, timeoutMs, readOnly)
   const attempts = idempotent ? 3 : 1
   for (let attempt = 1; attempt <= attempts; attempt++) {
     // Even all three lost answers must leave the synchronous worker below its 60 s ceiling.
@@ -230,7 +231,7 @@ function runOnceUntimed(args: string[], timeoutMs: number, vault: string, reply?
  * The CLI commands the tier uses, answered on a phone from inside its page; the ones that only
  * a desktop has — the DevTools protocol, the CLI's console capture — say so (`DesktopOnlyError`).
  */
-function runOnPhone(args: string[], timeoutMs: number): string {
+function runOnPhone(args: string[], timeoutMs: number, readOnly = false): string {
   const [command, ...rest] = args
   switch (command) {
     case 'vault': {
@@ -240,7 +241,10 @@ function runOnPhone(args: string[], timeoutMs: number): string {
       return `name\t${name.slice(3)}`
     }
     case 'eval':
-      return phoneEval(rest[0].replace(/^code=/, ''), timeoutMs)
+      return phoneEval(rest[0].replace(/^code=/, ''), timeoutMs, {
+        idempotent: readOnly,
+        step: readOnly ? 'read' : 'eval',
+      })
     case 'plugin:reload': {
       const id = (rest[0] ?? 'id=abele').replace(/^id=/, '')
       return phoneEval(
@@ -404,7 +408,12 @@ export function evalRawIdempotent(code: string, timeoutMs?: number): string {
   return evalRawFramed(code, timeoutMs, true)
 }
 
-function evalRawFramed(code: string, timeoutMs: number | undefined, idempotent: boolean): string {
+function evalRawFramed(
+  code: string,
+  timeoutMs: number | undefined,
+  idempotent: boolean,
+  readOnly = false
+): string {
   code = nativeInputSource(code)
   const id = randomBytes(16).toString('hex')
   const wrapped = `(async () => {
@@ -414,7 +423,7 @@ function evalRawFramed(code: string, timeoutMs: number | undefined, idempotent: 
     const rendered = value === undefined ? null : value === null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
     return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, hasValue: value !== undefined, value: rendered })
   })()`
-  const output = run(['eval', `code=${wrapped}`], timeoutMs, idempotent, TARGET_VAULT, id)
+  const output = run(['eval', `code=${wrapped}`], timeoutMs, idempotent, TARGET_VAULT, id, readOnly)
   const reply = evalReply<string>(output, id)
   if (!idempotent && reply.hasValue && /^Error:/.test(reply.value)) throw new Error(reply.value)
   return reply.hasValue ? reply.value : reply.logs || '(no output)'
@@ -476,7 +485,7 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
         30_000
       )
       // Gone with the page: something in the script reloaded it.
-      if (!job) throw new Error('the script was lost: the page reloaded while it ran')
+      if (!job) throw new Error('page reloaded during long script: the job was lost')
       if (job.done) {
         // Acknowledge only after the worker has the answer. Cleanup is idempotent, and a
         // lost cleanup reply is not a failed probe; the page already has its result.
@@ -524,7 +533,7 @@ export function evalJson<T>(expression: string, timeoutMs?: number): T {
 
 export function evalJsonIdempotent<T>(expression: string, timeoutMs?: number): T {
   const wrapped = `JSON.stringify((() => { return (${expression}) })())`
-  return parseEvalJson<T>(evalRawIdempotent(wrapped, timeoutMs))
+  return parseEvalJson<T>(evalRawFramed(wrapped, timeoutMs, true, true))
 }
 
 function parseEvalJson<T>(raw: string): T {

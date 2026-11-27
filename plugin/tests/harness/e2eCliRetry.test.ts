@@ -165,6 +165,24 @@ describe('explicitly idempotent CLI calls', () => {
     }
   })
 
+  it('reports a lost long job as a reloaded non-idempotent step', async () => {
+    vi.useFakeTimers()
+    try {
+      exec
+        .mockReturnValueOnce('=> sample-job')
+        .mockReturnValueOnce('=> null')
+        .mockReturnValueOnce('=> ok')
+      const result = cli.evalLong('createNotes()').catch((error) => error)
+      await vi.runAllTimersAsync()
+      expect((await result).message).toContain('page reloaded during long script')
+      expect(
+        exec.mock.calls.filter((call) => call[1].join(' ').includes('createNotes()'))
+      ).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['Wide fixture did not render', 'Phone host transport (swipe): connection lost'])(
     'reports a rejected long probe before any feature JSON parser: %s',
     async (message) => {

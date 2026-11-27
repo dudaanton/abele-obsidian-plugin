@@ -64,6 +64,7 @@ export function phoneHome(): void {
  */
 import { wasReloaded, type LoadIdentity as PhoneLoadIdentity } from './loadIdentity'
 let caseIdentity: PhoneLoadIdentity | undefined
+let recoveringPage = false
 const loadIdentity = `window.__abelePhoneLoadIdentity ||= {timeOrigin:performance.timeOrigin,loadId:Math.random().toString(36).slice(2)}`
 
 /** A case owns one WebView load. Explicit fixture cleanup ends this ownership. */
@@ -81,7 +82,11 @@ export function endPhoneCase(): void {
   caseIdentity = undefined
 }
 
-export function phoneEval(code: string, timeoutMs: number): string {
+export function phoneEval(
+  code: string,
+  timeoutMs: number,
+  options: { idempotent?: boolean; step?: string } = {}
+): string {
   if (!caseIdentity) return rawPhoneEval(code, timeoutMs)
   const expected = caseIdentity
   const key = Math.random().toString(36).slice(2)
@@ -104,6 +109,7 @@ export function phoneEval(code: string, timeoutMs: number): string {
         answer?: { type?: string; value?: unknown; thrown?: string }
       }
     | undefined
+  let failure: unknown
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       // Both synchronous attempts together stay below the worker heartbeat limit.
@@ -113,15 +119,58 @@ export function phoneEval(code: string, timeoutMs: number): string {
       if (!packet?.identity) throw new Error('phone driver transport: missing load identity')
       break
     } catch (error) {
-      if (attempt) throw error
+      failure = error
+      if (attempt) break
       console.debug('[phone-webview]', { event: 'eval-retry', ...expected, at: Date.now() })
     }
   }
-  if (wasReloaded(expected, packet!.identity))
-    throw new Error(
-      'Obsidian was reloaded during the case: ' +
-        JSON.stringify({ before: expected, after: packet!.identity, lifecycle: packet!.lifecycle })
-    )
+  if (!packet || wasReloaded(expected, packet.identity)) {
+    const evidence = packet
+      ? { before: expected, after: packet.identity, lifecycle: packet.lifecycle }
+      : { before: expected, transport: String(failure) }
+    console.debug('[phone-webview]', {
+      event: 'page-lost',
+      step: options.step ?? 'eval',
+      ...evidence,
+      at: Date.now(),
+    })
+    if (recoveringPage)
+      throw new Error(`page reloaded during host bridge installation: ${JSON.stringify(evidence)}`)
+    // The replacement load may still be starting. Never send the action to it until
+    // identity and the host bridge have both been established.
+    if (process.env.ABELE_PHONE_HOST_PORT) {
+      const replacement = waitForReplacement(expected)
+      if (replacement) {
+        recoveringPage = true
+        try {
+          caseIdentity = replacement.identity
+          installPhoneHost()
+        } finally {
+          recoveringPage = false
+        }
+        console.debug('[phone-webview]', {
+          event: 'page-recovered',
+          step: options.step ?? 'eval',
+          before: expected,
+          after: replacement.identity,
+          lifecycle: replacement.lifecycle,
+          memory: replacement.memory,
+          at: Date.now(),
+        })
+        if (options.idempotent) return phoneEval(code, timeoutMs, { step: options.step })
+        throw new Error(
+          `page reloaded during ${options.step ?? 'eval'}: ${JSON.stringify({
+            before: expected,
+            after: replacement.identity,
+            lifecycle: replacement.lifecycle,
+            memory: replacement.memory,
+          })}`
+        )
+      }
+    }
+    if (!packet) throw failure
+    throw new Error('Obsidian was reloaded during the case: ' + JSON.stringify(evidence))
+  }
   const answer = packet!.answer
   if (!answer) throw new Error('phone driver transport: missing eval answer')
   if (answer.thrown !== undefined) {
@@ -132,6 +181,35 @@ export function phoneEval(code: string, timeoutMs: number): string {
   return typeof answer.value === 'string'
     ? `=> ${answer.value}`
     : `=> ${JSON.stringify(answer.value, null, 2)}`
+}
+
+function waitForReplacement(expected: PhoneLoadIdentity):
+  | {
+      identity: PhoneLoadIdentity
+      lifecycle?: unknown
+      memory?: { usedJSHeapSize?: number; totalJSHeapSize?: number }
+    }
+  | undefined {
+  const deadline = Date.now() + 5_000
+  do {
+    try {
+      const raw = rawPhoneEval(
+        `(()=>({identity:${loadIdentity},lifecycle:(${phoneLifecycle.toString()})(window).snapshot(),memory:performance.memory&&{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize}}))()`,
+        2_000,
+        1_000
+      )
+      if (raw.startsWith('=> ')) {
+        const page = JSON.parse(raw.slice(3)) as ReturnType<typeof waitForReplacement> & {
+          identity: PhoneLoadIdentity
+        }
+        if (page.identity && wasReloaded(expected, page.identity)) return page
+      }
+    } catch {
+      // A new WebView has no eval endpoint until its page is ready.
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+  } while (Date.now() < deadline)
+  return undefined
 }
 
 function rawPhoneEval(code: string, timeoutMs: number, graceMs = 15000): string {
@@ -354,8 +432,7 @@ export function installPhoneHost(): void {
   const port = process.env.ABELE_PHONE_HOST_PORT
   if (!port)
     throw new Error('ABELE_PHONE_HOST_PORT is not set: the phone run did not start its host')
-  phoneEval(
-    `(() => {
+  const script = `(() => {
       // A request lost in the reversed port answers only when the phone gives up on it, after
       // 60 s — as long as a whole probe may take. Each is given its own deadline instead, so the
       // probe fails, or the picture is skipped, in time. The host logs what did arrive.
@@ -398,7 +475,7 @@ export function installPhoneHost(): void {
         orientation: (value) => call('orientation', { value }),
       }
       return 'ok'
-    })()`,
-    30_000
-  )
+    })()`
+  const result = recoveringPage ? rawPhoneEval(script, 5_000, 1_000) : phoneEval(script, 30_000)
+  if (result !== '=> ok') throw new Error(`Phone host bridge installation failed: ${result}`)
 }

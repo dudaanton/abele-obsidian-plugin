@@ -34,6 +34,75 @@ it('reports reload before executing an action in the replacement WebView', () =>
   expect(() => phoneEval('mutate()', 1000)).toThrow('Obsidian was reloaded during the case')
   expect(exec).toHaveBeenCalledTimes(3)
 })
+it('recovers a replacement page, restores the host, and replays only a read', () => {
+  vi.stubEnv('ABELE_PHONE_HOST_PORT', '12345')
+  try {
+    exec.mockReturnValueOnce(envelope(identity))
+    beginPhoneCase()
+    const replacement = { timeOrigin: 456, loadId: 'new-load' }
+    exec
+      .mockReturnValueOnce(
+        envelope({ identity: replacement, lifecycle: { previous: { action: 'sync-action' } } })
+      )
+      .mockReturnValueOnce(
+        envelope({ identity: replacement, lifecycle: {}, memory: { usedJSHeapSize: 42 } })
+      )
+      .mockReturnValueOnce(envelope('ok'))
+      .mockReturnValueOnce(
+        envelope({ identity: replacement, answer: { type: 'number', value: 7 } })
+      )
+    expect(phoneEval('readValue()', 1000, { idempotent: true, step: 'read value' })).toBe('=> 7')
+    expect(exec.mock.calls[3][1].at(-1)).toContain('__e2eHost')
+    expect(exec.mock.calls[4][1].at(-1)).toContain('readValue()')
+  } finally {
+    endPhoneCase()
+    vi.unstubAllEnvs()
+  }
+})
+
+it('restores the replacement page but never replays a mutation', () => {
+  vi.stubEnv('ABELE_PHONE_HOST_PORT', '12345')
+  try {
+    exec.mockReturnValueOnce(envelope(identity))
+    beginPhoneCase()
+    const replacement = { timeOrigin: 456, loadId: 'new-load' }
+    exec
+      .mockReturnValueOnce(envelope({ identity: replacement, lifecycle: {} }))
+      .mockReturnValueOnce(envelope({ identity: replacement, lifecycle: {} }))
+      .mockReturnValueOnce(envelope('ok'))
+    expect(() => phoneEval('mutate()', 1000, { step: 'save note' })).toThrow(
+      'page reloaded during save note'
+    )
+    expect(
+      exec.mock.calls.filter((call) => String(call[1].at(-1)).includes('mutate()'))
+    ).toHaveLength(1)
+  } finally {
+    endPhoneCase()
+    vi.unstubAllEnvs()
+  }
+})
+it('waits for a page after two lost replies and retries only a read', () => {
+  vi.stubEnv('ABELE_PHONE_HOST_PORT', '12345')
+  try {
+    exec.mockReturnValueOnce(envelope(identity))
+    beginPhoneCase()
+    const replacement = { timeOrigin: 456, loadId: 'new-load' }
+    exec
+      .mockReturnValueOnce('')
+      .mockReturnValueOnce('')
+      .mockReturnValueOnce(envelope({ identity: replacement, lifecycle: {} }))
+      .mockReturnValueOnce(envelope('ok'))
+      .mockReturnValueOnce(
+        envelope({ identity: replacement, answer: { type: 'number', value: 9 } })
+      )
+    expect(phoneEval('readValue()', 1000, { idempotent: true, step: 'read value' })).toBe('=> 9')
+    expect(exec.mock.calls[1][1]).toEqual(exec.mock.calls[2][1])
+    expect(exec.mock.calls[5][1].at(-1)).toContain('readValue()')
+  } finally {
+    endPhoneCase()
+    vi.unstubAllEnvs()
+  }
+})
 it('keeps a repeated driver failure distinct from a reload', () => {
   exec.mockReturnValueOnce(envelope(identity))
   beginPhoneCase()
