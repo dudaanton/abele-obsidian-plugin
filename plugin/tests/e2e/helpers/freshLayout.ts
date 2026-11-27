@@ -1,10 +1,17 @@
 /** Set the pane used by a geometry probe and verify the renderer actually drew it. */
 type Split = {
-  size: number
+  size?: number
   collapsed: boolean
-  setSize(size: number): void
+  setSize?(size: number): void
   collapse(): void
   expand(): void
+  containerEl?: { style?: PaneStyle }
+}
+
+type PaneStyle = {
+  getPropertyValue(name: string): string
+  getPropertyPriority(name: string): string
+  setProperty(name: string, value: string, priority?: string): void
 }
 
 type Workspace = {
@@ -17,11 +24,7 @@ type Workspace = {
 type Leaf = {
   containerEl: {
     getBoundingClientRect(): { width: number; height: number; left?: number; right?: number }
-    style?: {
-      getPropertyValue(name: string): string
-      getPropertyPriority(name: string): string
-      setProperty(name: string, value: string, priority?: string): void
-    }
+    style?: PaneStyle
   }
 }
 
@@ -50,14 +53,20 @@ export async function prepareMeasuredLayout(
     collapsed: split.collapsed,
   }))
   const prior = workspace.activeLeaf
-  const style = options.leaf.containerEl.style
   const properties = ['flex', 'width', 'min-width', 'max-width']
-  const originalStyle =
-    style &&
-    properties.map((name) => ({
-      name,
-      value: style.getPropertyValue(name),
-      priority: style.getPropertyPriority(name),
+  const originalStyles = [
+    options.leaf.containerEl.style,
+    left.containerEl?.style,
+    right.containerEl?.style,
+  ]
+    .filter((style): style is PaneStyle => !!style)
+    .map((style) => ({
+      style,
+      properties: properties.map((name) => ({
+        name,
+        value: style.getPropertyValue(name),
+        priority: style.getPropertyPriority(name),
+      })),
     }))
   const observe =
     options.observe ??
@@ -69,12 +78,17 @@ export async function prepareMeasuredLayout(
       height: window.innerHeight,
     }))
   const pause = options.pause ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
+  const setPaneWidth = (style: PaneStyle | undefined, width: number) => {
+    if (!style) return
+    for (const name of properties)
+      style.setProperty(name, name === 'flex' ? `0 0 ${width}px` : `${width}px`, 'important')
+  }
   const restore = async () => {
-    if (style && originalStyle)
-      for (const property of originalStyle)
-        style.setProperty(property.name, property.value, property.priority)
+    for (const item of originalStyles)
+      for (const property of item.properties)
+        item.style.setProperty(property.name, property.value, property.priority)
     for (const item of saved) {
-      item.split.setSize(item.size)
+      if (typeof item.size === 'number') item.split.setSize?.(item.size)
       if (item.collapsed) item.split.collapse()
       else item.split.expand()
     }
@@ -87,17 +101,17 @@ export async function prepareMeasuredLayout(
       const selected = options.sidebar === 'left' ? left : right
       if (options.mode === 'phone') selected.collapse()
       selected.expand()
-      if (options.width !== undefined) selected.setSize(options.width)
+      if (options.width !== undefined) {
+        if (selected.setSize) selected.setSize(options.width)
+        else {
+          setPaneWidth(selected.containerEl?.style, options.width)
+          setPaneWidth(options.leaf.containerEl.style, options.width)
+        }
+      }
     } else if (options.mode === 'desktop') {
       left.collapse()
       right.collapse()
-      if (options.width !== undefined && style)
-        for (const name of properties)
-          style.setProperty(
-            name,
-            name === 'flex' ? `0 0 ${options.width}px` : `${options.width}px`,
-            'important'
-          )
+      if (options.width !== undefined) setPaneWidth(options.leaf.containerEl.style, options.width)
     }
     workspace.setActiveLeaf(options.leaf, { focus: true })
     let seen = ''

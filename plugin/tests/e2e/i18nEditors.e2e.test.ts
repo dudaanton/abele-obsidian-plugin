@@ -47,7 +47,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
           if(app.vault.getAbstractFileByPath(dir))throw Error('Synthetic folder already exists')
           const layout=app.workspace.getLayout(), trust=app.loadLocalStorage('mermaid-vault-trust')
           const linter=api.LinterService.getInstance(), previousReport=linter.report.value
-          let restoreMeasuredLayout
+          let restoreMeasuredLayout,leaf
           const owned=[], before=new Map(), failures=[]
           const fs=require('fs'), win=require('@electron/remote').getCurrentWindow()
           fs.mkdirSync(${JSON.stringify(shots)},{recursive:true})
@@ -78,7 +78,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
             owned.push(await app.vault.createBinary(dir+'/sample.png',await blob.arrayBuffer()))
             for(const f of owned)before.set(f.path,Buffer.from(await app.vault.readBinary(f)).toString('base64'))
             const cases=[['sample.docx','abele-word','.abele-word-page'],['sample.xlsx','abele-workbook','.abele-workbook-grid'],['sample.svg','abele-drawing','.abele-legacy-drawing'],['sample.png','abele-image-ink','.abele-picture-editor'],['sample.md','abele-deck','.abele-deck'],['diagram.md','markdown','.abele-mermaid'],['sample.canvas','abele-canvas','.abele-canvas-chrome'],['','abele-linter','.abele-linter'],['','abele-debug-view','.abele-debug-view']]
-            const leaf=app.workspace.getLeaf('tab')
+            leaf=app.workspace.getLeaf('tab')
             restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
               mode:${JSON.stringify(phone ? 'phone' : 'desktop')},leaf,
               minWidth:${phone ? 300 : 760},minHeight:${phone ? 500 : 600}
@@ -128,13 +128,14 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
             return JSON.stringify({failures,unchanged:await Promise.all(owned.map(async f=>before.get(f.path)===Buffer.from(await app.vault.readBinary(f)).toString('base64')))})
           } finally {
             linter.report.value=previousReport
+            leaf?.detach()
             for(const type of ['abele-word','abele-workbook','abele-drawing','abele-image-ink','abele-deck','abele-canvas','markdown'])
               for(const leaf of app.workspace.getLeavesOfType(type))if((leaf.view.file?.path ?? leaf.view.getState().path ?? '').startsWith(dir+'/'))leaf.detach()
             const folder=app.vault.getAbstractFileByPath(dir);if(folder)await app.vault.delete(folder,true)
             app.saveLocalStorage('mermaid-vault-trust',trust ?? null)
             api.setTestLocale('en')
-            await restoreMeasuredLayout?.()
-            await app.workspace.changeLayout(layout)
+            try { await restoreMeasuredLayout?.() }
+            finally { await app.workspace.changeLayout(layout) }
           }
         })()`,
             120_000

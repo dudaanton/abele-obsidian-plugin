@@ -32,6 +32,75 @@ function fixture(width = 800) {
 }
 
 describe('fresh measured layout', () => {
+  it('restores a phone drawer whose workspace split has no size setter', async () => {
+    const f = fixture(390)
+    const mobileSplit = {
+      collapsed: true,
+      collapse: vi.fn(function (this: { collapsed: boolean }) {
+        this.collapsed = true
+      }),
+      expand: vi.fn(function (this: { collapsed: boolean }) {
+        this.collapsed = false
+      }),
+    }
+    const workspace = { ...f.workspace, rightSplit: mobileSplit }
+    const restore = await prepareMeasuredLayout(workspace, {
+      mode: 'phone',
+      leaf: f.leaf,
+      sidebar: 'right',
+      minWidth: 300,
+      observe: () => ({ mobile: true, width: 390, height: 844 }),
+      pause: async () => {},
+    })
+    expect(mobileSplit.collapsed).toBe(false)
+    await restore()
+    expect(mobileSplit.collapsed).toBe(true)
+  })
+
+  it('uses and restores pane flex basis when a split has no size setter', async () => {
+    const f = fixture(1500)
+    const values = new Map<string, string>([['flex', '1 1 auto']])
+    const splitValues = new Map<string, string>([['flex', '0 0 420px']])
+    const rightSplit = {
+      collapsed: false,
+      collapse: vi.fn(),
+      expand: vi.fn(),
+      containerEl: {
+        style: {
+          getPropertyValue: (name: string) => splitValues.get(name) ?? '',
+          getPropertyPriority: () => '',
+          setProperty: (name: string, value: string) => {
+            splitValues.set(name, value)
+          },
+        },
+      },
+    }
+    Object.assign(f.leaf.containerEl, {
+      style: {
+        getPropertyValue: (name: string) => values.get(name) ?? '',
+        getPropertyPriority: () => '',
+        setProperty: (name: string, value: string) => {
+          values.set(name, value)
+        },
+      },
+    })
+    const restore = await prepareMeasuredLayout(
+      { ...f.workspace, rightSplit },
+      {
+        mode: 'desktop',
+        leaf: f.leaf,
+        sidebar: 'right',
+        width: 1500,
+        observe: () => ({ mobile: false, width: 2000, height: 900 }),
+        pause: async () => {},
+      }
+    )
+    expect(values.get('flex')).toBe('0 0 1500px')
+    expect(splitValues.get('flex')).toBe('0 0 1500px')
+    await restore()
+    expect(values.get('flex')).toBe('1 1 auto')
+    expect(splitValues.get('flex')).toBe('0 0 420px')
+  })
   it('fails with observed geometry when a sidebar refuses the requested width', async () => {
     const f = fixture(420)
     await expect(
