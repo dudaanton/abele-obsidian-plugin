@@ -94,7 +94,9 @@ it('collects CPU frame evidence in every matrix without opt-in blocking guards',
   const touch = script('long', 'text', true)
   expect(touch).toContain('await acquireMetrics(debuggerApi); metricsHeld = true')
   expect(touch).toContain('if (metricsHeld) await releaseMetrics(debuggerApi)')
-  expect(touch).toContain('topTravel(box().scrollTop, desired)')
+  // The page-edge regression needs the whole swipe while history mounts.
+  expect(touch).toContain('await gesture(-desired, 2, true)')
+  expect(touch).not.toContain('topTravel(box().scrollTop, desired)')
   expect(touch).toContain('Math.abs(dy) <= 100 ? 1 : 12')
   expect(touch).toContain("await until(() => item('m0')")
 })
