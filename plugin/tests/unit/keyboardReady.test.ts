@@ -43,11 +43,18 @@ describe('keyboardReady', () => {
   it('does not send the rest of a phrase until its first character is echoed', async () => {
     const input = field('')
     const sent: string[] = []
-    await typeWithEcho('sample', async (part) => {
-      sent.push(part)
-      if (part === 's') setTimeout(() => { input.value = 's' }, 100)
-      else input.value += part
-    }, 1000)
+    await typeWithEcho(
+      'sample',
+      async (part) => {
+        sent.push(part)
+        if (part === 's')
+          setTimeout(() => {
+            input.value = 's'
+          }, 100)
+        else input.value += part
+      },
+      1000
+    )
     expect(sent).toEqual(['s', 'ample'])
     expect(input.value).toBe('sample')
   })
@@ -55,8 +62,15 @@ describe('keyboardReady', () => {
   it('fails on a lost first character without sending the rest', async () => {
     field('')
     const sent: string[] = []
-    await expect(typeWithEcho('sample', async (part) => { sent.push(part) }, 20))
-      .rejects.toThrow(/first character.*echo/)
+    await expect(
+      typeWithEcho(
+        'sample',
+        async (part) => {
+          sent.push(part)
+        },
+        20
+      )
+    ).rejects.toThrow(/first character.*echo/)
     expect(sent).toEqual(['s'])
   })
   it('waits for probe erasure to settle before admitting real text', async () => {

@@ -8,7 +8,7 @@ import { withNativeInput } from './helpers/nativeInput'
 import { shotDir } from './helpers/shots'
 import { CANVAS_TRACE_DUMP, CANVAS_TRACE_INSTALL } from './helpers/canvasTrace'
 import { dismissOwnNotices } from './helpers/ownNotices'
-import { canvasChrome, menuItem } from './helpers/canvasChrome'
+import { canvasChrome } from './helpers/canvasChrome'
 import {
   canvasCondition,
   canvasTypingState,

@@ -32,7 +32,10 @@ export async function modalReady(modal: HTMLElement): Promise<void> {
 
 /** Find the modal opened by this action, ignoring sheets still closing from an earlier action. */
 export function newModal(previous: Element[], root: ParentNode = document): HTMLElement | null {
-  return [...root.querySelectorAll<HTMLElement>('.modal')].find((modal) => !previous.includes(modal)) ?? null
+  return (
+    [...root.querySelectorAll<HTMLElement>('.modal')].find((modal) => !previous.includes(modal)) ??
+    null
+  )
 }
 
 /** Read layout and host transforms together when measuring a sheet's visible bounds. */

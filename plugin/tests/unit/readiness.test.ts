@@ -6,7 +6,13 @@ describe('readiness', () => {
   it('throws with the last observed state instead of returning an expired result', async () => {
     let count = 0
     await expect(
-      waitFor(() => ({ count: ++count }), (state) => state.count > 100, 'drawer', 5, 1)
+      waitFor(
+        () => ({ count: ++count }),
+        (state) => state.count > 100,
+        'drawer',
+        5,
+        1
+      )
     ).rejects.toThrow(/drawer.*count/)
   })
 
