@@ -15,7 +15,7 @@ type Workspace = {
 }
 
 type Leaf = { containerEl: {
-  getBoundingClientRect(): { width: number; height: number }
+  getBoundingClientRect(): { width: number; height: number; left?: number; right?: number }
   style?: { getPropertyValue(name: string): string; getPropertyPriority(name: string): string;
     setProperty(name: string, value: string, priority?: string): void }
 } }
@@ -80,7 +80,7 @@ export async function prepareMeasuredLayout(
       const rect = options.leaf.containerEl.getBoundingClientRect()
       const split = options.sidebar === 'left' ? left : right
       seen = JSON.stringify({ mode: options.mode, mobile: viewport.mobile, viewport,
-        pane: { width: Math.round(rect.width), height: Math.round(rect.height) },
+        pane: { width: Math.round(rect.width), height: Math.round(rect.height), left: rect.left, right: rect.right },
         sidebar: options.sidebar, sidebarSize: options.sidebar ? split.size : undefined,
         leftCollapsed: left.collapsed, rightCollapsed: right.collapsed })
       if (viewport.mobile === (options.mode === 'phone') &&
@@ -88,6 +88,8 @@ export async function prepareMeasuredLayout(
           (options.width === undefined || Math.abs(rect.width - options.width) <= (options.tolerance ?? 1)) &&
           (options.minWidth === undefined || rect.width >= options.minWidth) &&
           (options.minHeight === undefined || rect.height >= options.minHeight) &&
+          (options.mode !== 'phone' || rect.left === undefined || rect.right === undefined ||
+            (rect.left >= -1 && rect.right <= viewport.width + 1)) &&
           workspace.activeLeaf === options.leaf) return restore
       await pause()
     }

@@ -71,6 +71,9 @@ const script = `(async () => {
   const storage = T.ChatStorage.getInstance()
   const tabs = []
   let mainChat
+  const initialLayout = JSON.parse(JSON.stringify(app.workspace.getLayout()))
+  const initialPluginViews = new Set()
+  app.workspace.iterateAllLeaves(l => { if (l.view?.getViewType()?.startsWith('abele-')) initialPluginViews.add(l.id) })
 
   const cfg = T.AbeleConfig.getInstance().ai
   const base = cfg.chatFolder.replace(/\\/?\\{\\{.*$/, '').replace(/\\/$/, '')
@@ -259,18 +262,29 @@ const script = `(async () => {
   } catch (e) {
     report.error = String((e && e.message) || e)
   } finally {
-    await closeChats()
-    for (const l of tabs) l.detach()
-    mainChat?.detach()
-    for (const path of created) {
-      const f = app.vault.getAbstractFileByPath(path)
-      if (f) await app.vault.delete(f)
+    try {
+      await closeChats()
+      for (const l of tabs) l.detach()
+      mainChat?.detach()
+      for (const path of created) {
+        const f = app.vault.getAbstractFileByPath(path)
+        if (f) await app.vault.delete(f)
+      }
+      for (const d of createdDirs) {
+        const f = app.vault.getAbstractFileByPath(d)
+        if (f && f.children && !f.children.length) await app.vault.delete(f, true)
+      }
+      await storage.refreshHistory()
+    } finally {
+      await app.workspace.changeLayout(initialLayout)
+      const leaked = []
+      app.workspace.iterateAllLeaves(l => {
+        if (l.view?.getViewType()?.startsWith('abele-') && !initialPluginViews.has(l.id))
+          leaked.push({ id: l.id, type: l.view.getViewType() })
+      })
+      if (leaked.length) report.error = [report.error, 'chatFileOpen.e2e.test.ts leaked views: ' + JSON.stringify(leaked)].filter(Boolean).join('; ')
+      await app.workspace.requestSaveLayout.run()
     }
-    for (const d of createdDirs) {
-      const f = app.vault.getAbstractFileByPath(d)
-      if (f && f.children && !f.children.length) await app.vault.delete(f, true)
-    }
-    await storage.refreshHistory()
   }
   return report
 })()`

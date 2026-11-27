@@ -37,6 +37,8 @@ import { openBasePicker } from './helpers/githubBasePicker'
 import { onPhone, targets } from './helpers/target'
 import { longPress as fingerHeld } from './helpers/phone'
 import { shotDir } from './helpers/shots'
+import { prepareMeasuredLayout } from './helpers/freshLayout'
+import { assertNoLeakedSavedRootViews, snapshotSavedRootViews, type SavedRootViews } from './helpers/savedRootViews'
 
 targets('desktop', 'phone')
 
@@ -57,6 +59,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const PRELUDE = `
   ${GITHUB_PRELUDE}
+  const freshLayout = ${prepareMeasuredLayout.toString()}
   // Sample the geometry, not whether the overflow assertions will pass. The next
   // measurement must see the same mounted layout, including CodeMirror's own reflow.
   const settledLayout = async (root) => {
@@ -139,6 +142,7 @@ const measure = (
   evalAsync<Screen>(`(async () => {
     ${PRELUDE}
     const report = { phone: document.body.classList.contains('is-phone') }
+    let restoreMeasuredLayout
     try {
       // A phone's workspace may have no tab left to open another beside: the leaf in front then.
       const url = ${JSON.stringify(
@@ -180,6 +184,7 @@ const measure = (
               root.querySelector('.abele-github-home__lang-part')
             : root.querySelectorAll('.abele-github-file .cm-editor').length === 5), 20000)
       if (!ready) return { ...report, error: 'the pull request never showed' }
+      restoreMeasuredLayout = await freshLayout(app.workspace,{mode:'phone',leaf,minWidth:300,minHeight:500})
       await settledLayout(root)
 
       // The part of the tab that scrolls: the content beside the file tree panel.
@@ -225,6 +230,8 @@ const measure = (
       }
     } catch (e) {
       report.error = String((e && e.message) || e)
+    } finally {
+      await restoreMeasuredLayout?.()
     }
     return report
   })()`)
@@ -243,7 +250,11 @@ const measurePicker = (
     ${PRELUDE}
     const report = { phone: document.body.classList.contains('is-phone') }
     const picker = () => document.querySelector(${JSON.stringify(cls)})
+    let restoreMeasuredLayout
     try {
+      const leaf = githubLeaves()[0] ?? app.workspace.activeLeaf
+      if (!leaf) throw Error('Picker has no active workspace leaf')
+      restoreMeasuredLayout = await freshLayout(app.workspace,{mode:'phone',leaf,minWidth:300,minHeight:500})
       const config = window.__abeleTest.AbeleConfig.getInstance()
       config.github = { ...config.github, defaultRepo: 'acme/widgets' }
       app.commands.executeCommandById(${JSON.stringify(command)})
@@ -293,6 +304,7 @@ const measurePicker = (
     } catch (e) {
       report.error = String((e && e.message) || e)
     } finally {
+      await restoreMeasuredLayout?.()
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
       await until(() => !picker(), 3000)
     }
@@ -302,10 +314,12 @@ const measurePicker = (
 const measurePinned = (web: string) =>
   evalAsync<Screen>(`(async () => {
   ${PRELUDE}
+  let restoreMeasuredLayout
   try {
     ${openBasePicker(web)}
     prompt.querySelector('.suggestion-item').click()
     await leaf.setViewState({ type: 'abele-github', state: { url: ${JSON.stringify(web + '/blob/' + HEAD_SHA + '/src/long.ts#L399')} }, active: true })
+    restoreMeasuredLayout = await freshLayout(app.workspace,{mode:'phone',leaf,minWidth:300,minHeight:500})
     if (!(await until(() => [...root.querySelectorAll('.abele-github-code__line_target')].some(l => l.textContent.includes('setting399')), 20000))) throw Error('Pinned target context did not show')
     await settledLayout(root)
     const content = root.querySelector('.abele-github-layout__main'), edge = Math.min(content.getBoundingClientRect().right, innerWidth)
@@ -318,17 +332,22 @@ const measurePinned = (web: string) =>
     await until(() => root.querySelector('.abele-github-blob'), 20000)
     return report
   } catch (error) { return { error: String(error.message || error) } }
+  finally { await restoreMeasuredLayout?.() }
 })()`)
 
 describe.skipIf(!available)('a pull request on a phone', () => {
   let gh: FakeGithub
   let size: [number, number] = [0, 0]
+  let mobileLayout: unknown
+  let savedRoots: SavedRootViews | undefined
   const screens: Record<string, Screen> = {}
 
   beforeAll(async () => {
     gh = await startFakeGithub()
+    savedRoots = await snapshotSavedRootViews()
     size = windowSize()
     await reload(phoneEntry(PHONE.width, PHONE.height))
+    mobileLayout = evalJson('app.workspace.getLayout()')
     enableGithub(gh.origin, false)
     screens.conversation = measure(gh.web, 'conversation')
     screens.compare = measure(gh.web, 'compare')
@@ -351,22 +370,32 @@ describe.skipIf(!available)('a pull request on a phone', () => {
 
   afterAll(async () => {
     if (!available) return
+    let leaked: unknown
     try {
       restoreGithub()
     } finally {
-      await gh?.stop()
+      try {
+        if (mobileLayout) await evalLong(`(async()=>{await app.workspace.changeLayout(${JSON.stringify(mobileLayout)});return 'restored'})()`, 30_000)
+        if (savedRoots) await assertNoLeakedSavedRootViews(savedRoots, 'githubPhone.e2e.test.ts')
+      } catch (error) {
+        leaked = error
+      } finally {
+        try {
+          await evalLong(`(async()=>{for(const leaf of app.workspace.getLeavesOfType('abele-github'))leaf.detach();await app.workspace.requestSaveLayout.run();return 'closed'})()`, 30_000)
+        } finally {
+          try {
+            await gh?.stop()
+          } finally {
+            try {
+              if (size[0]) await setWindowSize(size[0], size[1])
+            } finally {
+              await reload('app.emulateMobile(false)')
+            }
+          }
+        }
+      }
     }
-    // The window first: leaving emulation reloads the app at whatever size the window is.
-    if (size[0]) await setWindowSize(size[0], size[1])
-    await evalLong(
-      `(async () => {
-      if (app.workspace.getLeavesOfType('abele-github').length) throw Error('GitHub leaves remained after cleanup')
-      await app.workspace.requestSaveLayout.run()
-      return 'saved'
-    })()`,
-      30_000
-    )
-    await reload('app.emulateMobile(false)')
+    if (leaked) throw leaked
   }, 180_000)
 
   it.each(['conversation', 'files', 'compare', 'markdown', 'home', 'list', 'pinned'])(

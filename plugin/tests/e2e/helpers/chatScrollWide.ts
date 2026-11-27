@@ -1,6 +1,7 @@
 import { script } from './chatScrollMatrix'
 import { scrollCompletion } from './scrollCompletion'
 import { wideWheelStep } from './wideWheelStep'
+import { prepareMeasuredLayout } from './freshLayout'
 
 /** Same matrix fixture/cleanup, with a wide pane and compact folded history. */
 export function wideScript() {
@@ -13,7 +14,7 @@ export function wideScript() {
   full = full.replace('i > 0 && i % 4 === 0', 'i % 4 !== 0 && i < count - 1')
   full = full.replace(
     '  const box = () =>',
-    '  let wideBox, wideSplit, originalSize; const box = () => wideBox ??'
+    '  let wideBox, restoreWideLayout; const box = () => wideBox ??'
   )
   full = full.replace(
     '    await until(() => item(tail))',
@@ -24,19 +25,21 @@ export function wideScript() {
       return wideBox
     })
     const leaf = app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(leaf => leaf.view.containerEl.contains(wideBox))
-    wideSplit = leaf?.getRoot()
+    const wideSplit = leaf?.getRoot()
     if (wideSplit !== app.workspace.rightSplit && wideSplit !== app.workspace.leftSplit)
       throw Error('Wide fixture is not in a sidebar leaf')
-    originalSize = wideSplit.size
-    wideSplit.setSize(1500)
-    await until(() => {
+    restoreWideLayout = await (${prepareMeasuredLayout.toString()})(app.workspace,{
+      mode:'desktop',leaf,sidebar:wideSplit===app.workspace.rightSplit?'right':'left',
+      width:1500,tolerance:50,minHeight:800
+    })
+    {
       const r = box().getBoundingClientRect()
       report.setup = { width: r.width, height: box().clientHeight, left: r.left, top: r.top,
         sidebar: wideSplit.containerEl.getBoundingClientRect().width, size: wideSplit.size,
         innerWidth, innerHeight, screenWidth: screen.availWidth, screenHeight: screen.availHeight,
         windowSize: require('@electron/remote').getCurrentWindow().getContentSize() }
-      return r.width >= 1450 && box().clientHeight >= 800
-    })
+      if(r.width<1450 || box().clientHeight<800)throw Error('Wide chat content did not fit verified pane: '+JSON.stringify(report.setup))
+    }
     box().scrollTop = box().scrollHeight
     box().dispatchEvent(new Event('scroll'))
   `
@@ -44,7 +47,7 @@ export function wideScript() {
   full = full.replace(
     '    stop = true;',
     `
-    if (wideSplit && originalSize !== undefined) wideSplit.setSize(originalSize)
+    await restoreWideLayout?.()
     stop = true;`
   )
   const start = full.indexOf("    begin('one screen up')")

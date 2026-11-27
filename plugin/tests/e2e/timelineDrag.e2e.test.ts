@@ -4,6 +4,7 @@ import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './h
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { closeFixtureLeaves } from './helpers/fixtureBoundary'
+import { prepareMeasuredLayout } from './helpers/freshLayout'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -25,7 +26,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
       require('fs').writeFileSync(path,image.toPNG())
     }
   }
-  let leaf,owned=false
+  let leaf,owned=false,restoreMeasuredLayout
   const previousLeaf=app.workspace.activeLeaf
   const cleanups=[]
   try {
@@ -44,7 +45,11 @@ const probe = (footer: boolean) => String.raw`(async () => {
     leaf = app.workspace.getLeaf('tab')
     await leaf.setViewState(${footer} ? { type:'markdown', state:{file:folder+'/Sample group.md',mode:'source',source:false},active:true } : {type:'abele-timeline-sidebar-view',active:true})
     await app.workspace.revealLeaf(leaf)
-    app.workspace.setActiveLeaf(leaf,{focus:true})
+    restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
+      mode:document.body.classList.contains('is-mobile')||document.body.classList.contains('is-phone')?'phone':'desktop',leaf,
+      minWidth:document.body.classList.contains('is-mobile')||document.body.classList.contains('is-phone')?300:760,
+      minHeight:document.body.classList.contains('is-mobile')||document.body.classList.contains('is-phone')?500:600
+    })
     if (${footer}) await until('group footer mount', () => { const s=leaf.view.containerEl.querySelector('.cm-scroller'); if(s) s.scrollTop=s.scrollHeight; return leaf.view.containerEl.querySelector('.abele-timeline') })
     const root = await until('timeline mount', () => leaf.view.containerEl.querySelector('.abele-timeline'))
     if (!${footer}) {
@@ -247,6 +252,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
     await attempt('dismiss gesture',()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})))
     // Flush cancellation and its layout rollback before removing the owned view.
     await attempt('settle gesture cleanup',()=>wait(0))
+    await attempt('restore measured pane',()=>restoreMeasuredLayout?.())
     if(leaf) {
       await attempt('close fixture view',()=>(${closeFixtureLeaves.toString()})([leaf]))
       // A failed save or empty transition must never leave the owned view mounted.

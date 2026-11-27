@@ -6,6 +6,7 @@ import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './h
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
+import { prepareMeasuredLayout } from './helpers/freshLayout'
 
 const shots = shotDir('i18n-editors')
 const dir = 'Sample localized editors'
@@ -46,6 +47,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
           if(app.vault.getAbstractFileByPath(dir))throw Error('Synthetic folder already exists')
           const layout=app.workspace.getLayout(), trust=app.loadLocalStorage('mermaid-vault-trust')
           const linter=api.LinterService.getInstance(), previousReport=linter.report.value
+          let restoreMeasuredLayout
           const owned=[], before=new Map(), failures=[]
           const fs=require('fs'), win=require('@electron/remote').getCurrentWindow()
           fs.mkdirSync(${JSON.stringify(shots)},{recursive:true})
@@ -77,6 +79,10 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
             for(const f of owned)before.set(f.path,Buffer.from(await app.vault.readBinary(f)).toString('base64'))
             const cases=[['sample.docx','abele-word','.abele-word-page'],['sample.xlsx','abele-workbook','.abele-workbook-grid'],['sample.svg','abele-drawing','.abele-legacy-drawing'],['sample.png','abele-image-ink','.abele-picture-editor'],['sample.md','abele-deck','.abele-deck'],['diagram.md','markdown','.abele-mermaid'],['sample.canvas','abele-canvas','.abele-canvas-chrome'],['','abele-linter','.abele-linter'],['','abele-debug-view','.abele-debug-view']]
             const leaf=app.workspace.getLeaf('tab')
+            restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
+              mode:${JSON.stringify(phone ? 'phone' : 'desktop')},leaf,
+              minWidth:${phone ? 300 : 760},minHeight:${phone ? 500 : 600}
+            })
             for(const [name,type,selector] of cases){
               const file=name ? app.vault.getAbstractFileByPath(dir+'/'+name) : null
                 await leaf.setViewState({type,state:file ? (type==='abele-image-ink' ? {path:file.path,crop:true} : {file:file.path,mode:'preview'}) : {},active:true});await app.workspace.revealLeaf(leaf)
@@ -127,6 +133,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
             const folder=app.vault.getAbstractFileByPath(dir);if(folder)await app.vault.delete(folder,true)
             app.saveLocalStorage('mermaid-vault-trust',trust ?? null)
             api.setTestLocale('en')
+            await restoreMeasuredLayout?.()
             await app.workspace.changeLayout(layout)
           }
         })()`,

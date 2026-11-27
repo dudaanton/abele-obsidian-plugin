@@ -7,6 +7,7 @@ import { evalLong, evalRaw } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
+import { prepareMeasuredLayout } from './helpers/freshLayout'
 
 targets('desktop')
 const cli = process.env.ABELE_NODE_CLI
@@ -17,17 +18,19 @@ const SHOTS = shotDir('abele-node-repository')
 // On a desktop both sidebars fold away first, so the home is wide enough for side-by-side columns.
 const homeFills = `const homeFills=async(root,shot,wide)=>{
   await until(()=>root.querySelector('.abele-github-folder__readme')?.textContent.includes('Sample repository'));
-  const splits=wide?[app.workspace.leftSplit,app.workspace.rightSplit].filter(s=>!s.collapsed):[];
+  const leaf=app.workspace.getLeavesOfType('abele-github').find(l=>l.view.containerEl.contains(root));
+  if(!leaf)throw Error('Repository home has no owning leaf');
+  const restore=await (${prepareMeasuredLayout.toString()})(app.workspace,{
+    mode:wide?'desktop':'phone',leaf,minWidth:wide?760:300
+  });
   try{
-    for(const split of splits)split.collapse();
-    if(wide)await until(()=>root.getBoundingClientRect().width>=760);
     await wait(300);
     const capture=await require('@electron/remote').getCurrentWebContents().capturePage();
     require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/'+shot,capture.toPNG());
     const width=root.getBoundingClientRect().width;
     for(const [name,el] of [['files',root.querySelector('.abele-github-folder__list')],['README',root.querySelector('.abele-github-folder__readme')]])
       if(Math.abs(el.getBoundingClientRect().width-width)>4)throw Error('Node home '+name+' does not fill the tab: '+el.getBoundingClientRect().width+' of '+width);
-  }finally{for(const split of splits)split.expand()}
+  }finally{await restore()}
 };`
 const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<200;i++){if(f())return;await wait(50)}throw Error('Repository UI did not settle: '+f.toString())};`
 const committedBlame = `const committedBlame=async (node,project,workspace,shot)=>{

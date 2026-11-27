@@ -5,6 +5,7 @@ import { shotDir } from './shots'
 import { startPairedNode } from './pairedNode'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { prepareMeasuredLayout } from './freshLayout'
 
 /** Synthetic saved calls and a synthetic node presenter; no provider is started. */
 export async function checkToolFileLinks(node: boolean, phone: boolean) {
@@ -27,7 +28,7 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
       const T=window.__abeleTest, chats=T.ChatService.getInstance(), prior=chats.activeTabId.value
       const wait=ms=>new Promise(r=>setTimeout(r,ms))
       const until=async fn=>{for(let i=0;i<120;i++){const v=fn();if(v)return v;await wait(50)}throw Error('File links did not render')}
-      const owned=app.workspace.getLeaf('split');let tab,session,chatFile
+      const owned=app.workspace.getLeaf('split');let tab,session,chatFile,restoreMeasuredLayout
       const node=${node}, paths=['Sample/read.md','Sample/written.md','Sample/created.md','Sample/'+('long-folder/').repeat(12)+'missing.md']
       const messages=paths.map((path,i)=>({id:'sample-file-'+i,role:'tool-call',timestamp:i+1,content:'',toolName:['read','write','create','read'][i],toolParams:{path,description:'A description instead of a path'},toolStatus:i===3?'rejected':'approved',toolResult:i===3?'File not found':'Sample raw result'}))
       messages.push({id:'sample-no-path',role:'tool-call',timestamp:6,content:'',toolName:'read',toolParams:{},toolStatus:'rejected',toolResult:'No path supplied'})
@@ -56,12 +57,10 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
       const links=()=>[...root().querySelectorAll('.abele-chat-tool-files [role="link"]')].filter(el=>el.getBoundingClientRect().width)
       const shot=async state=>{await wait(150);require('fs').writeFileSync(${JSON.stringify(shots + '/')}+(node?'node-':'chat-')+${JSON.stringify(phone ? 'phone-' : 'desktop-')}+state+'.png',(await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG())}
       try {
-        if(!${phone}){
-          // Same-line geometry requires a wide pane regardless of saved workspace splits.
-          const pane=owned.containerEl
-          for(const [key,value] of Object.entries({flex:'0 0 760px',width:'760px','min-width':'760px','max-width':'760px'}))pane.style.setProperty(key,value,'important')
-          await until(()=>Math.abs(pane.getBoundingClientRect().width-760)<1)
-        }
+        restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
+          mode:${JSON.stringify(phone ? 'phone' : 'desktop')},leaf:owned,
+          ${phone ? 'minWidth:300' : 'width:760,tolerance:1'}
+        })
         if(node){tab=presenter.id;chats.nodeSessions.set(tab,presenter);chats.tabOrder.value=[...chats.tabOrder.value,tab];chats.activeTabId.value=tab}
         else {tab=chats.createTab();session=chats.getSession(tab);await session.addUserNote('Sample file operations');for(const message of messages)session.appendChatMessage(message);session.updateVisibleMessages()}
         await owned.setViewState({type:'abele-ai-sidebar-view',active:true})
@@ -116,7 +115,7 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
       } finally {
         if(node)for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(leaf.view.getState().target?.registrationId===pairing.registration)leaf.detach()
         if(node){chats.nodeSessions.delete(tab);chats.tabOrder.value=chats.tabOrder.value.filter(id=>id!==tab)}else{if(tab)await chats.closeTab(tab);if(chatFile)await app.vault.delete(chatFile)}
-        chats.activeTabId.value=prior;owned.detach()
+        chats.activeTabId.value=prior;owned.detach();await restoreMeasuredLayout?.()
       }
     })()`)
       )

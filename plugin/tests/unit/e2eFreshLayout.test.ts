@@ -73,4 +73,14 @@ describe('fresh measured layout', () => {
       pause: async () => {}, attempts: 1,
     })).rejects.toThrow(/phone.*mobile.*false/)
   })
+
+  it('rejects a phone pane that remains outside the screen', async () => {
+    const f = fixture(390)
+    f.leaf.containerEl.getBoundingClientRect = () => ({ width: 390, height: 900, left: 390, right: 780 })
+    await expect(prepareMeasuredLayout(f.workspace, {
+      mode: 'phone', leaf: f.leaf, minWidth: 300,
+      observe: () => ({ mobile: true, width: 390, height: 844 }),
+      pause: async () => {}, attempts: 1,
+    })).rejects.toThrow(/"left":390,"right":780/)
+  })
 })
