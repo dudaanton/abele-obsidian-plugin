@@ -7,6 +7,8 @@ import { prepareScrollbarDrag, scrollbarDragPoint } from './scrollbarDragPoint'
 import { nativeInputReceipt } from './nativeInputReceipt'
 import { scrollBlocking } from './scrollBlocking'
 import { inputFrameClock, sampleInputFrame } from './inputFrameClock'
+import { acquirePerformanceMetrics, releasePerformanceMetrics } from './performanceMetricsLease'
+import { topTouchTravel } from './topTouchTravel'
 
 export const states = ['idle', 'text', 'running-tool', 'finished-tool', 'finished-reply'] as const
 const shots = shotPath('abele-phone')
@@ -383,6 +385,10 @@ export const script = (
   const visibleAnchor = () => (${visibleChatAnchor.toString()})(box())
   const offset = e => e.getBoundingClientRect().top - box().getBoundingClientRect().top
   const readFrame = ${sampleInputFrame.toString()}
+  const acquireMetrics = ${acquirePerformanceMetrics.toString()}
+  const releaseMetrics = ${releasePerformanceMetrics.toString()}
+  const topTravel = ${topTouchTravel.toString()}
+  let metricsHeld = false
   const sample = () => {
     if (stop) return
     frame = requestAnimationFrame(sample)
@@ -512,7 +518,7 @@ export const script = (
     }
     boundaryGeometry = null; gestureActive = true
     if (phone) {
-      const touchSteps = fast ? 12 : steps
+      const touchSteps = fast ? (Math.abs(dy) <= 100 ? 1 : 12) : steps
       await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
       touchDown = true
       for (let n = 1; n <= touchSteps; n++) {
@@ -605,7 +611,7 @@ export const script = (
     window.addEventListener('touchend', nativeInput, { capture: true, passive: true })
     window.addEventListener('touchcancel', nativeInput, { capture: true, passive: true })
     if (!attached) debuggerApi.attach('1.3')
-    await cdp('Performance.enable', { timeDomain: 'threadTicks' })
+    await acquireMetrics(debuggerApi); metricsHeld = true
     if (phone) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true })
     if (app.vault.getAbstractFileByPath(path)) throw Error('Sample path occupied')
     file = await app.vault.create(path, [{ v: 2, k: 'meta', type: 'abele-chat', title: 'Sample scroll matrix',
@@ -731,7 +737,13 @@ export const script = (
     begin('to top')
     stalled = 0
     for (let n = 0; n < 220 && (!item('m0') || box().scrollTop > 2); n++) {
-      const progressed = await gesture(-box().clientHeight * (phone ? 6 : 3), 2, true)
+      const firstBefore = box().querySelector('[data-message-id]')?.dataset.messageId
+      const desired = box().clientHeight * (phone ? 6 : 3)
+      const distance = phone && size === 'long' && !item('m0')
+        ? topTravel(box().scrollTop, desired) : desired
+      const progressed = await gesture(-distance, 2, true)
+      if (phone && size === 'long' && !item('m0') && box().scrollTop < 200)
+        await until(() => item('m0') || box().querySelector('[data-message-id]')?.dataset.messageId !== firstBefore)
       stalled = progressed ? 0 : stalled + 1
       if (stalled >= 3) break
     }
@@ -899,7 +911,7 @@ export const script = (
     if (buttonDown) await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1, y: 1, button: 'left', clickCount: 1 })
     if (keyDown) await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35 })
     if (phone) await cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
-    await cdp('Performance.disable', {})
+    if (metricsHeld) await releaseMetrics(debuggerApi)
     if (!attached && debuggerApi.isAttached()) debuggerApi.detach()
   }
   return JSON.stringify(report)

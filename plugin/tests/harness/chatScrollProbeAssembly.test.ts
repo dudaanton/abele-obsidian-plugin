@@ -91,6 +91,12 @@ it('collects CPU frame evidence in every matrix without opt-in blocking guards',
   expect(nativeInputProbe(script('long', 'idle', false))).toContain(
     'const inputGesture = nativeDispatch.gesture'
   )
+  const touch = script('long', 'text', true)
+  expect(touch).toContain('await acquireMetrics(debuggerApi); metricsHeld = true')
+  expect(touch).toContain('if (metricsHeld) await releaseMetrics(debuggerApi)')
+  expect(touch).toContain('topTravel(box().scrollTop, desired)')
+  expect(touch).toContain('Math.abs(dy) <= 100 ? 1 : 12')
+  expect(touch).toContain("await until(() => item('m0')")
 })
 
 it('emits direct blocking guards only for an explicitly measured matrix', () => {

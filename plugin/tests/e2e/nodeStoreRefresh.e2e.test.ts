@@ -7,6 +7,10 @@ import { largeMutationHistory } from '../fixtures/largeMutationHistory.mjs'
 import { shotDir } from './helpers/shots'
 import { stopScrollProfilers } from './helpers/stopScrollProfilers.mjs'
 import {
+  acquirePerformanceMetrics,
+  releasePerformanceMetrics,
+} from './helpers/performanceMetricsLease'
+import {
   scrollBlocking,
   ownScrollTaskCpu,
   boundedScrollStall,
@@ -95,7 +99,7 @@ beforeEach(async (context) => {
       includeObjectsCollectedByMajorGC: true,
       includeObjectsCollectedByMinorGC: true
     });
-    await debuggerApi.sendCommand('Performance.enable');
+    await (${acquirePerformanceMetrics.toString()})(debuggerApi);
     fixture.profileMetrics = await debuggerApi.sendCommand('Performance.getMetrics');
     fixture.heapWindows = [];
     fixture.heapObserver = new MutationObserver(records => {
@@ -147,6 +151,7 @@ afterEach(async (context) => {
     } finally {
       fixture.observer.disconnect();
       fixture.heapObserver.disconnect();
+      await (${releasePerformanceMetrics.toString()})(debuggerApi);
       if (!fixture.profileAttached) debuggerApi.detach();
     }
   })()`,
@@ -292,12 +297,13 @@ it('profiles eight seconds of large-history refresh without plugin stalls or met
     const debuggerApi = require('@electron/remote').getCurrentWebContents().debugger;
     const attached = debuggerApi.isAttached();
     const tasks = [];${measurementsEnabled ? `\n    const blocking = (${scrollBlocking.toString()})();` : ''}
+    let metricsHeld = false;
     const observer = new PerformanceObserver(list => {
       tasks.push(...list.getEntries().map(entry => ({ start: entry.startTime, duration: entry.duration })));
     });
     if (!attached) debuggerApi.attach('1.3');
     try {
-      await debuggerApi.sendCommand('Performance.enable');
+      await (${acquirePerformanceMetrics.toString()})(debuggerApi); metricsHeld = true;
       const { metrics } = await debuggerApi.sendCommand('Performance.getMetrics');
       const navigationStart = metrics.find(metric => metric.name === 'NavigationStart').value;
       await debuggerApi.sendCommand('Profiler.enable');
@@ -313,6 +319,7 @@ it('profiles eight seconds of large-history refresh without plugin stalls or met
     } finally {
       ${measurementsEnabled ? 'blocking.stop();' : ''}
       observer.disconnect();
+      if (metricsHeld) await (${releasePerformanceMetrics.toString()})(debuggerApi);
       if (!attached) debuggerApi.detach();
     }
   })()`,
