@@ -16,6 +16,97 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('mounts each history page once during a long upward touch', async () => {
+  useVault([])
+  const messages = ref(
+    Array.from({ length: 180 }, (_, i) => ({
+      id: `sample-${i}`,
+      role: 'assistant',
+    })) as ChatMessage[]
+  )
+  const box = ref<HTMLElement | null>(null)
+  const mounted = new Map<string, number>()
+  const seen = new WeakSet<HTMLElement>()
+  let scroll!: ReturnType<typeof useChatScroll>
+  wrapper = mount(
+    defineComponent({
+      setup() {
+        scroll = useChatScroll({
+          messagesContainer: box,
+          messages,
+          streamingContent: ref(''),
+          streamingThinking: ref(''),
+          isStreaming: ref(false),
+          composing: ref(false),
+        })
+        return () =>
+          h(
+            'div',
+            { ref: box },
+            scroll.visibleMessages.value.map((message) =>
+              h('div', {
+                key: message.id,
+                class: 'abele-chat-msg',
+                'data-message-id': message.id,
+                ref: (node: unknown) => {
+                  if (!(node instanceof HTMLElement)) return
+                  if (!seen.has(node)) {
+                    seen.add(node)
+                    mounted.set(message.id, (mounted.get(message.id) ?? 0) + 1)
+                  }
+                  node.getBoundingClientRect = () => {
+                    const top =
+                      Array.from(box.value!.children).indexOf(node) * 40 - box.value!.scrollTop
+                    return { top, bottom: top + 40 } as DOMRect
+                  }
+                  node.getClientRects = () =>
+                    [node.getBoundingClientRect()] as unknown as DOMRectList
+                },
+              })
+            )
+          )
+      },
+    }),
+    { attachTo: document.body }
+  )
+  const el = box.value!
+  Object.defineProperty(el, 'win', { value: window })
+  Object.defineProperties(el, {
+    clientHeight: { get: () => 600 },
+    scrollHeight: {
+      get: () =>
+        Math.max(
+          el.children.length * 40,
+          Number.parseFloat(el.style.getPropertyValue('--abele-chat-floor')) || 0
+        ),
+    },
+  })
+  el.getBoundingClientRect = () => ({ top: 0, bottom: 600 }) as DOMRect
+  scroll.showMessagesFrom(90)
+  await nextTick()
+  el.scrollTop = 1900
+  const touch = (type: string, clientY: number) => {
+    const event = new Event(type)
+    Object.defineProperty(event, 'touches', { value: [{ clientY }] })
+    return event
+  }
+  scroll.fingerOn(touch('touchstart', 200))
+  for (let y = 220; y <= 400; y += 20) {
+    scroll.fingerOn(touch('touchmove', y))
+    el.scrollTop -= 200
+    scroll.onMessagesScroll()
+    await nextTick()
+    await advance(80)
+  }
+  expect(Math.max(...mounted.values())).toBe(1)
+  scroll.fingerOff()
+  await advance(80)
+  expect(
+    scroll.visibleMessages.value.length,
+    'released touch headroom is reclaimed'
+  ).toBeLessThanOrEqual(90)
+})
+
 it('resolves a page anchor after its host is replaced on a later tick', () => {
   useVault([])
   const box = ref<HTMLElement | null>(null)
