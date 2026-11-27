@@ -30,7 +30,7 @@ export async function snapshotSavedRootViews(): Promise<SavedRootViews> {
   ) as SavedRootViews
 }
 
-export async function assertNoLeakedSavedRootViews(before: SavedRootViews): Promise<void> {
+export async function assertNoLeakedSavedRootViews(before: SavedRootViews, owner = 'unknown test'): Promise<void> {
   const leaked = JSON.parse(
     await evalLong(
       `(async () => {
@@ -63,5 +63,5 @@ export async function assertNoLeakedSavedRootViews(before: SavedRootViews): Prom
     )
   ) as Array<RootView & { layout: string }>
   if (leaked.length)
-    throw new Error(`Leaked plugin views in saved main areas: ${JSON.stringify(leaked)}`)
+    throw new Error(`${owner} leaked plugin views in saved main areas: ${JSON.stringify(leaked)}`)
 }
