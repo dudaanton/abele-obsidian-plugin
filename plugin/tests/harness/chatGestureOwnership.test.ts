@@ -43,6 +43,7 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
   expect(end).toBeGreaterThan(start)
   const lock = join(dir, 'input.lock')
   const events: string[] = []
+  const pendingFrames = new Set<Promise<void>>()
   let competing: Promise<void> | undefined
   const element = {
     get scrollTop() {
@@ -66,6 +67,15 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
   const held = (ms: number) => {
     expect(existsSync(lock)).toBe(true)
     events.push(`wait-${ms}`)
+    if (!pendingFrames.size)
+      pendingFrames.add(
+        new Promise((resolve) =>
+          setTimeout(() => {
+            events.push(existsSync(lock) ? 'cpu-ready' : 'cpu-without-lock')
+            resolve()
+          }, 30)
+        )
+      )
     competing ??= withNativeInput(() => {
       events.push('competitor')
     }, lock)
@@ -83,6 +93,7 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
   const program = `(async () => {
     const cdp = (method, params) => debuggerApi.sendCommand(method, params)
     const inputGesture = async run => run()
+    const frameReads = pendingFrames
     const box = () => element, visibleAnchor = () => null, offset = () => 0, item = () => null
     const phone = ${phone}, size = 'short', state = 'idle', session = { messages: { value: [] } }
     const row = { move: 'one screen up', moved: 0, requested: 0, lost: 0 }, trace = []
@@ -107,10 +118,11 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     'element',
     'held',
     'between',
+    'pendingFrames',
     `return ${nativeInputProbe(program, lock)}`
   )
   try {
-    const result = execute(requireProbe, debuggerApi, element, held, between)
+    const result = execute(requireProbe, debuggerApi, element, held, between, pendingFrames)
     if (fail) await expect(result).rejects.toThrow('receipt interrupted')
     else {
       await expect(result).resolves.toBe(1)
@@ -119,7 +131,9 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     }
   } finally {
     await competing
+    await Promise.all(pendingFrames)
   }
+  expect(events).toContain('cpu-ready')
   expect(events.at(-1)).toBe('competitor')
   if (phone) expect(events.filter((event) => event === 'touchEnd')).toHaveLength(1)
   expect(existsSync(lock)).toBe(false)

@@ -11,7 +11,6 @@ export function assertInputFrameDelay(gapMs: number, measure = false, budgetMs =
 
 /** Self-contained for injection into the renderer's animation-frame probe. */
 export function inputFrameClock() {
-  let previous: { wall: number; cpu: number } | undefined
   let previousFrame: number | undefined
   let explicitFrames = false
   let frameSamples = 0
@@ -22,6 +21,7 @@ export function inputFrameClock() {
     samples: 0,
     elapsedMs: 0,
     epoch: 0,
+    cpuInterval: { previous: undefined as { wall: number; cpu: number } | undefined },
     get fps() {
       return this.elapsedMs > 0
         ? ((explicitFrames ? frameSamples : this.samples) * 1000) / this.elapsedMs
@@ -31,7 +31,7 @@ export function inputFrameClock() {
       explicitFrames = true
       if (active !== wasActive) {
         this.epoch++
-        previous = undefined
+        this.cpuInterval = { previous: undefined }
       }
       wasActive = active
       if (active && previousFrame !== undefined) {
@@ -41,7 +41,8 @@ export function inputFrameClock() {
       }
       previousFrame = active ? wall : undefined
     },
-    sample(wall: number, cpu: number | undefined, active: boolean) {
+    sample(wall: number, cpu: number | undefined, active: boolean, interval = this.cpuInterval) {
+      const previous = interval.previous
       if (!Number.isFinite(cpu)) throw new Error('Missing Performance ThreadTime evidence')
       if (!Number.isFinite(wall)) throw new Error('Missing Performance Timestamp evidence')
       if (previous && wall <= previous.wall) return
@@ -53,7 +54,7 @@ export function inputFrameClock() {
         }
         this.cpuMs = Math.max(this.cpuMs, (cpu! - previous.cpu) * 1000)
       }
-      previous = active ? { wall, cpu: cpu! } : undefined
+      interval.previous = active ? { wall, cpu: cpu! } : undefined
     },
   }
 }
@@ -67,10 +68,11 @@ export function sampleInputFrame(
   onError: (error: unknown) => void
 ): Promise<void> {
   clock.frame(wall, active)
-  const epoch = clock.epoch
+  // Pending replies retain their gesture's baseline even after an inactive frame.
+  const interval = clock.cpuInterval
   return readCpu()
     .then((metric) => {
-      if (epoch === clock.epoch) clock.sample(metric.wall, metric.cpu, active)
+      clock.sample(metric.wall, metric.cpu, active, interval)
     })
     .catch(onError)
 }

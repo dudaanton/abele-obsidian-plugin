@@ -454,6 +454,7 @@ export const script = (
     report.rows.push(row)
   }
   const gesture = async (dy, steps = 12, fast = false) => inputGesture(async () => {
+    try {
     gestureIndex++
     const el = box(), rect = el.getBoundingClientRect()
     // The chat gutter avoids scrolling a code/output block's own nested viewport instead.
@@ -529,6 +530,7 @@ export const script = (
     }
     await wait(100)
     gestureActive = false; measureInputStart = null; measureFollowingOrigin = null; measureWheelReceipt = null
+    await Promise.all(frameReads)
     let moved = sign * (el.scrollTop - before)
     if (anchor?.isConnected && at !== null) moved = sign * (at - offset(anchor))
     const coveredInitialEnd = dy > 0 && endAtStart &&
@@ -565,7 +567,12 @@ export const script = (
     }
     direction = 0
     return moved > 1 || first !== el.querySelector('[data-message-id]')?.dataset.messageId
-  }).finally(() => { touchDown = false })
+    } finally {
+      gestureActive = false
+      await Promise.all(frameReads)
+      touchDown = false
+    }
+  })
   const hold = async () => {
     const anchor = visibleAnchor()
     if (!anchor) { row.drift = 9999; await wait(60); return }

@@ -5,6 +5,52 @@ import {
   sampleInputFrame,
 } from '../e2e/helpers/inputFrameClock'
 
+it('retains a delayed final CPU stall after the inactive frame and next gesture begin', async () => {
+  const clock = inputFrameClock()
+  const errors: unknown[] = []
+  for (let n = 0; n < 60; n++) {
+    await sampleInputFrame(
+      clock,
+      (n * 1000) / 60,
+      true,
+      async () => ({ wall: (n * 1000) / 60, cpu: n * 0.001 }),
+      (error) => errors.push(error)
+    )
+  }
+  let finish!: (metric: { wall: number; cpu: number }) => void
+  const pending = sampleInputFrame(
+    clock,
+    1600,
+    true,
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    (error) => errors.push(error)
+  )
+  await sampleInputFrame(
+    clock,
+    1616,
+    false,
+    async () => ({ wall: 1616, cpu: 0.66 }),
+    (error) => errors.push(error)
+  )
+  await sampleInputFrame(
+    clock,
+    1632,
+    true,
+    async () => ({ wall: 1632, cpu: 0.661 }),
+    (error) => errors.push(error)
+  )
+  finish({ wall: 1600, cpu: 0.659 })
+  await pending
+  expect(errors).toEqual([])
+  expect(clock.cpuMs).toBeCloseTo(600)
+  expect(() => assertInputFrameDelay(clock.cpuMs, false, 90, clock.fps)).toThrow(
+    'Gesture frame gap'
+  )
+})
+
 it('keeps CPU failures ahead of a low-FPS environment verdict', () => {
   expect(() => assertInputFrameDelay(600, false, 90, 20)).toThrow('Gesture frame gap 600')
   expect(() => assertInputFrameDelay(100, true, 90, 20)).toThrow('Gesture frame gap 100')
