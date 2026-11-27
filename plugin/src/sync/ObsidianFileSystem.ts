@@ -582,7 +582,8 @@ export class ObsidianFileSystem implements FileSystem {
         },
         items,
         work
-      )
+      ),
+      items.map((item) => item.path)
     )
     return batch
       .then(async (result) => {
@@ -2302,7 +2303,8 @@ export class ObsidianFileSystem implements FileSystem {
               return this.trackMutation(Promise.resolve(value.apply(target, args)))
             const count = key === 'archiveBackup' || key === 'rmdirEmpty' ? 1 : 2
             return this.withScanMutation(args.slice(0, count) as string[], () =>
-              value.apply(target, args)
+              value.apply(target, args),
+              key === 'installExclusive' ? [args[1] as string] : []
             )
           }
           methods.set(key, { source: value, wrapped })
@@ -2387,7 +2389,11 @@ export class ObsidianFileSystem implements FileSystem {
     this.scanMutationWork.add(pending)
     return pending
   }
-  private withScanMutation<T>(paths: readonly string[], work: () => Promise<T>): Promise<T> {
+  private withScanMutation<T>(
+    paths: readonly string[],
+    work: () => Promise<T>,
+    exactFiles: readonly string[] = []
+  ): Promise<T> {
     const visible = paths.some((path) => this.inventoryVisible(path) && this.withinFileScope(path))
     if (visible) this.scanWatchRevision++
     // The engine's own changes retire watcher proofs before and after they land.
@@ -2396,16 +2402,24 @@ export class ObsidianFileSystem implements FileSystem {
       if (visible) this.scanWatchRevision++
       for (const path of paths) this.noteWatchChange(path)
     }
-    return this.trackMutation(Promise.resolve(this.withScanCacheMutation(paths, work)), settled)
+    return this.trackMutation(
+      Promise.resolve(this.withScanCacheMutation(paths, work, exactFiles)),
+      settled
+    )
   }
-  private withScanCacheMutation<T>(paths: readonly string[], work: () => Promise<T>): Promise<T> {
+  private withScanCacheMutation<T>(
+    paths: readonly string[],
+    work: () => Promise<T>,
+    exactFiles: readonly string[]
+  ): Promise<T> {
     const local = storageOf(this.app)
     const host = local ? durableHostOf(local) : undefined
     const keys = paths
       .filter((path) => this.cacheableScanPath(path))
       // Retire a pre-normalization spelling as well as the current canonical key.
       .flatMap((path) => [this.pathKey(path), path])
-    return host && keys.length ? host.withScanMutation(keys, work) : work()
+    const exactKeys = new Set(exactFiles.flatMap((path) => [this.pathKey(path), path]))
+    return host && keys.length ? host.withScanMutation(keys, work, exactKeys) : work()
   }
 
   private cacheableScanPath(path: string): boolean {

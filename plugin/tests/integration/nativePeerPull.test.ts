@@ -170,6 +170,7 @@ for (const fault of [
       const durableDirectories = new Set<string>()
       let commits = 0,
         hostCommits = 0,
+        hostSubtreeScans = 0,
         maxCommitBytes = 0,
         entryCommits = 0
       const hostDb = Reflect.get(host, 'db') as IDBDatabase
@@ -177,6 +178,22 @@ for (const fault of [
       hostDb.transaction = ((...args: Parameters<typeof hostDb.transaction>) => {
         discardFinishedFakeTransactions(hostDb)
         const tx = hostTransaction(...args)
+        if (fault === 'none' && args[1] === 'readwrite') {
+          const objectStore = tx.objectStore.bind(tx)
+          const observed = new WeakSet<IDBObjectStore>()
+          tx.objectStore = ((name: string) => {
+            const store = objectStore(name)
+            if (name === 'host' && !observed.has(store)) {
+              observed.add(store)
+              const openKeyCursor = store.openKeyCursor.bind(store)
+              store.openKeyCursor = ((...values: Parameters<typeof store.openKeyCursor>) => {
+                hostSubtreeScans++
+                return openKeyCursor(...values)
+              }) as typeof store.openKeyCursor
+            }
+            return store
+          }) as typeof tx.objectStore
+        }
         if (args[1] === 'readwrite') tx.addEventListener('complete', () => hostCommits++)
         return tx
       }) as typeof hostDb.transaction
@@ -1320,6 +1337,7 @@ for (const fault of [
         if (fault === 'live-recovery') expect(recoveredLive).toBe(true)
         sample()
         if (fault === 'none') {
+          expect(hostSubtreeScans, 'fresh file installs need no subtree fingerprint scan').toBeLessThanOrEqual(32)
           console.log('[peer-pull-mutation-cost]', JSON.stringify(mutationCost))
           expect(mutations.size, 'finished pull retains no mutation promises').toBe(0)
           expect(mutationCost.removed).toBe(mutationCost.added)

@@ -94,7 +94,11 @@ export class HostScanCache {
       if (scopes.has(key)) return true
     return false
   }
-  async withScanMutation<T>(paths: readonly string[], work: () => Promise<T>): Promise<T> {
+  async withScanMutation<T>(
+    paths: readonly string[],
+    work: () => Promise<T>,
+    exactFiles: ReadonlySet<string> = new Set()
+  ): Promise<T> {
     const keys = [...new Set(paths)]
     this.invalidateScanInstallations(keys)
     const invalidated = keys.every((key) => this.scanMutationActive(key, this.scanInvalidations))
@@ -111,6 +115,9 @@ export class HostScanCache {
         const done = completion(tx, 'invalidate scan fingerprints')
         for (const key of keys) {
           tx.objectStore(STORE).delete([this.namespace, '!scan-fingerprint-v1:' + key])
+          // A fresh file can only own its exact path. Its parent is invalidated
+          // separately if this placement created one; no child can exist below it.
+          if (exactFiles.has(key)) continue
           // Seek just this subtree; directory moves never enumerate unrelated records.
           const prefix = '!scan-fingerprint-v1:' + key + '/'
           if (typeof IDBKeyRange !== 'undefined') {

@@ -29,6 +29,27 @@ it('invalidates a known file without opening subtree cursors', async () => {
   }
 })
 
+it('invalidates only a fresh file key while keeping unrelated scan fingerprints', async () => {
+  const host = await HostSyncStorage.open(new IDBFactory(), 'sample-fresh-file-invalidation', {
+    loadLocalStorage: () => null,
+    saveLocalStorage: () => {},
+  })
+  const fingerprint = { identity: 'sample-inode', size: 1, mtime: 1, ctime: 1, sha: 'a'.repeat(64) }
+  const cursors = vi.spyOn(IDBObjectStore.prototype, 'openKeyCursor')
+  try {
+    await host.writeScanFingerprint('Notes/new.md', fingerprint)
+    await host.writeScanFingerprint('Notes/other.md', fingerprint)
+    cursors.mockClear()
+    await host.withScanMutation(['Notes/new.md'], async () => {}, new Set(['Notes/new.md']))
+    expect(cursors).not.toHaveBeenCalled()
+    expect(await host.readScanFingerprint('Notes/new.md')).toBeUndefined()
+    expect(await host.readScanFingerprint('Notes/other.md')).toEqual(fingerprint)
+  } finally {
+    cursors.mockRestore()
+    host.close()
+  }
+})
+
 it.each([
   { paths: ['Notes'] },
   { paths: ['Notes/Sample.md'] },

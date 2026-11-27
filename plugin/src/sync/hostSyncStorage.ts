@@ -72,8 +72,12 @@ export class HostSyncStorage implements LocalStorage {
   scanFingerprintRevision(path: string): number {
     return this.scan.scanFingerprintRevision(path)
   }
-  withScanMutation<T>(paths: readonly string[], work: () => Promise<T>): Promise<T> {
-    return this.scan.withScanMutation(paths, work)
+  withScanMutation<T>(
+    paths: readonly string[],
+    work: () => Promise<T>,
+    exactFiles?: ReadonlySet<string>
+  ): Promise<T> {
+    return this.scan.withScanMutation(paths, work, exactFiles)
   }
   readScanFingerprint(path: string): Promise<ScanFingerprint | undefined> {
     return this.scan.readScanFingerprint(path)
