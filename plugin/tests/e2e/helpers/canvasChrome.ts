@@ -265,8 +265,8 @@ export function canvasChrome(d: CanvasChromeDriver) {
    * given as the point a finger presses on the screen: with the keyboard up a phone shows the
    * page moved by the visual viewport's offset.
    */
-  function emptySpotInSight(): number[] {
-    return d.run<number[]>(`
+  function emptySpotInSight(): number[] | null {
+    return d.run<number[] | null>(`
       const v=view().viewer,s=v.stage.getBoundingClientRect(),c=v.camera,g=v.graph
       const kb=parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height'))||0
       const vv=window.visualViewport,seen=Math.min(innerHeight-kb,vv?vv.offsetTop+vv.height:innerHeight)
@@ -279,9 +279,29 @@ export function canvasChrome(d: CanvasChromeDriver) {
         return [x-(vv?.offsetLeft??0),y-(vv?.offsetTop??0)]}
       return null`)
   }
+  /** Finish a frame name at a point the person can actually reach. */
+  async function verifiedEmptySpotInSight(): Promise<number[]> {
+    let spot = emptySpotInSight()
+    if (spot) return spot
+    d.run(`
+      const v=view().viewer,s=v.stage.getBoundingClientRect(),vv=window.visualViewport
+      const right=Math.max(0,...v.graph.nodes.map(n=>n.x+n.width))
+      const zoom=Math.min(0.8,s.width/400,Math.min(s.height,vv?.height??innerHeight)/300)
+      v.setCamera({x:right+100,y:0,zoom});return true`)
+    await d.until(
+      `(await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),true)`
+    )
+    spot = emptySpotInSight()
+    if (!spot)
+      throw new Error(
+        'No reachable canvas point to finish the frame name after panning and zooming'
+      )
+    return spot
+  }
   return {
     emptySpot,
     emptySpotInSight,
+    verifiedEmptySpotInSight,
     roomFor,
     verifiedRoom,
     take,

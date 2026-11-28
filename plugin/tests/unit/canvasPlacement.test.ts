@@ -48,3 +48,13 @@ it('fails clearly without sending a tap when the visible stage is covered', asyn
   await expect(chrome.put('Add text card')).rejects.toThrow('No verified free area')
   expect(at).not.toHaveBeenCalled()
 })
+it('pans to a verified visible point when a new frame fills the stage', async () => {
+  const { chrome, viewer } = fixture()
+  const spot = await chrome.verifiedEmptySpotInSight()
+  expect(viewer.camera.x).toBeGreaterThan(900)
+  expect(spot).toEqual(chrome.emptySpotInSight())
+})
+it('reports a covered stage before a naming gesture uses its coordinates', async () => {
+  const { chrome } = fixture(true)
+  await expect(chrome.verifiedEmptySpotInSight()).rejects.toThrow('No reachable canvas point')
+})

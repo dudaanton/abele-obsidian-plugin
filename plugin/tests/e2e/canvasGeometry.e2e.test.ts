@@ -175,7 +175,7 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
         .toBeGreaterThanOrEqual(4)
     }
     // This helper already returns a screen point above the keyboard.
-    const emptySpot = chrome.emptySpotInSight()
+    const emptySpot = await chrome.verifiedEmptySpotInSight()
     if (onPhone()) tap(emptySpot[0], emptySpot[1])
     else await input(emptySpot)
     // iOS keeps a contenteditable focused after a canvas touch. Finish the name

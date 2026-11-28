@@ -334,7 +334,7 @@ describe.skipIf(!available)('the canvas by hand', () => {
           { timeout: 15_000, interval: 250 }
         )
         .toBeGreaterThanOrEqual(4)
-      const spot = chrome.emptySpotInSight()
+      const spot = await chrome.verifiedEmptySpotInSight()
       run(`window.__canvasChrome.spot=${JSON.stringify(spot)};return true`)
       await input(spot)
     } else await key('Escape')
