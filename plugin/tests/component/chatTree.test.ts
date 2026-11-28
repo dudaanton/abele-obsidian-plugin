@@ -405,6 +405,8 @@ it.each([true, false])('keeps row actions and search focus appropriate for phone
 })
 
 it('opens the closed node chat menu from its phone action without opening the chat', async () => {
+  const dialogs = await import('@/components/obsidian/dialogs')
+  const confirm = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
   Platform.isPhone = true
   source.root.value = [
     { kind: 'chat', id: 'node:sample', title: 'Sample node', nested: 'node', open: false, at: 1 },
@@ -426,7 +428,13 @@ it('opens the closed node chat menu from its phone action without opening the ch
       'Delete',
     ])
     expect(source.open).not.toHaveBeenCalled()
+    const hide = vi.spyOn(menu, 'hide')
+    await menu.items.find((item) => item.title === 'Delete')!.handler!()
+    expect(hide).toHaveBeenCalledOnce()
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(source.delete).not.toHaveBeenCalled()
   } finally {
+    confirm.mockRestore()
     shown.mockRestore()
   }
 })

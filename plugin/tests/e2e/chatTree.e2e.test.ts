@@ -125,28 +125,39 @@ const probe = (label: string) => `(async () => {
     await wait(100)
     const closedBranch = document.querySelector('.abele-chat-tree__closed > .tree-item-self')
     if (closedBranch.getAttribute('aria-expanded') !== 'true') closedBranch.click()
+    let nodeMenuCount=0
+    const visibleMenu=menu=>{
+      const style=getComputedStyle(menu)
+      return style.display!=='none' && style.visibility!=='hidden' && style.opacity!=='0'
+    }
     const nodeMenu=async()=>{
+      const attempt=++nodeMenuCount
+      const before=new Set([...document.querySelectorAll('.menu')].filter(visibleMenu))
+      for(const menu of before)if(!menu.dataset.abeleTestMenuOwner)menu.dataset.abeleTestMenuOwner='preexisting before node menu '+attempt
       const nodeRow = await until(()=>document.querySelector('[data-chat="'+sampleNodeId+'"]'))
       const nodeMore = nodeRow.querySelector('[aria-label="Sample node conversation: more"]')
       if(nodeMore)clickAt(nodeMore)
       else nodeRow.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:nodeRow.getBoundingClientRect().left+20,clientY:nodeRow.getBoundingClientRect().top+10}))
       try {
-        await until(()=>document.querySelector('.menu-item'))
+        const opened=await until(()=>[...document.querySelectorAll('.menu')].find(menu=>!before.has(menu) && visibleMenu(menu) && menu.querySelector('.menu-item')))
+        opened.dataset.abeleTestMenuOwner='chat tree node row'
+        opened.dataset.abeleTestMenuOpened='attempt '+attempt+' at '+performance.now().toFixed(1)+'ms'
+        return opened
       } catch (error) {
         await shot('node-menu-failure')
         throw Error(String(error) + '; action=' + nodeMore?.outerHTML + '; row=' + nodeRow.getBoundingClientRect().toJSON().top + '; connected=' + nodeRow.isConnected + '; menus=' + [...document.querySelectorAll('[class*="menu"]')].map(el=>el.className).join(','))
       }
     }
-    await nodeMenu()
+    const deleteMenu=await nodeMenu()
     await shot('node-menu')
-    ;[...document.querySelectorAll('.menu-item')].find(item=>item.textContent.trim()==='Delete').click()
+    ;[...deleteMenu.querySelectorAll('.menu-item')].find(item=>item.textContent.trim()==='Delete').click()
     const deleteMessage=await until(()=>document.querySelector('.abele-confirm__message'))
     if(!deleteMessage.textContent.includes('Files in its folder stay as they are'))throw Error('Node deletion message does not explain file retention')
     await shot('node-delete-confirm')
     ;[...deleteMessage.closest('.modal').querySelectorAll('button')].find(button=>button.textContent.trim()==='Cancel').click()
     await until(()=>!deleteMessage.isConnected)
-    await nodeMenu()
-    ;[...document.querySelectorAll('.menu-item')].find(item=>item.textContent.includes('Rename…')).click()
+    const renameMenu=await nodeMenu()
+    ;[...renameMenu.querySelectorAll('.menu-item')].find(item=>item.textContent.includes('Rename…')).click()
     let renameField
     try {
       renameField=await until(()=>document.querySelector('[data-chat="'+sampleNodeId+'"] [contenteditable]'))
@@ -155,7 +166,7 @@ const probe = (label: string) => `(async () => {
       const sheet=row?.closest('.modal')
       const menus=[...document.querySelectorAll('.menu')].map(menu=>{
         const style=getComputedStyle(menu)
-        return {display:style.display,visibility:style.visibility,opacity:style.opacity,connected:menu.isConnected}
+        return {className:menu.className,items:[...menu.querySelectorAll('.menu-item-title')].map(item=>item.textContent.trim()),owner:menu.dataset.abeleTestMenuOwner || 'untracked',opened:menu.dataset.abeleTestMenuOpened || null,display:style.display,visibility:style.visibility,opacity:style.opacity,connected:menu.isConnected}
       })
       let gate
       try { gate=JSON.parse(row?.getAttribute('data-abele-rename-gate') || 'null') } catch { gate=row?.getAttribute('data-abele-rename-gate') }
@@ -170,8 +181,8 @@ const probe = (label: string) => `(async () => {
     await shot('node-rename')
     renameField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await until(()=>!renameField.isConnected)
-    await nodeMenu()
-    const moveNode=[...document.querySelectorAll('.menu-item')].find(item=>item.textContent.includes('Move to…'))
+    const moveMenu=await nodeMenu()
+    const moveNode=[...moveMenu.querySelectorAll('.menu-item')].find(item=>item.textContent.includes('Move to…'))
     if(!moveNode)throw Error('Node chat has no Move action')
     moveNode.click()
     await until(()=>document.querySelector('.suggestion-item'))

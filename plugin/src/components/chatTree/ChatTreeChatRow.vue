@@ -176,7 +176,11 @@ function menu(event: MouseEvent) {
     i
       .setTitle(open ? t('chatTree.close') : t('chatTree.open'))
       .setIcon(open ? 'x' : 'message-square')
-      .onClick(() => (open ? source.value.close(id) : choose()))
+      .onClick(() => {
+        m.hide()
+        if (open) source.value.close(id)
+        else choose()
+      })
   )
   if (props.chat.nested === 'helper') {
     m.showAtMouseEvent(event)
@@ -187,7 +191,10 @@ function menu(event: MouseEvent) {
       i
         .setTitle(t('chatTree.move'))
         .setIcon('folder-input')
-        .onClick(() => new FolderPick(id).open())
+        .onClick(() => {
+          m.hide()
+          new FolderPick(id).open()
+        })
     )
   m.addItem((i) =>
     i
@@ -206,6 +213,7 @@ function menu(event: MouseEvent) {
       .setIcon('trash-2')
       .setWarning(true)
       .onClick(async () => {
+        m.hide()
         if (
           await confirmDialog({
             title: t('chatTree.deleteTitle', { name: props.chat.title }),
