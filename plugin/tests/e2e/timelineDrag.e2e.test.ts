@@ -444,7 +444,7 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
         const edge = result.nativeEdgeGeometry
         expect(edge.productBefore.bounds.inset, JSON.stringify(edge)).toBeGreaterThan(0)
         expect(edge.point.endY, JSON.stringify(edge)).toBeGreaterThan(
-          edge.productProbe.bounds.bottom - 48
+          edge.productProbe.bounds.activationBottom - 48
         )
         expect(edge.point.endY, JSON.stringify(edge)).toBeLessThanOrEqual(
           edge.productProbe.bounds.bottom

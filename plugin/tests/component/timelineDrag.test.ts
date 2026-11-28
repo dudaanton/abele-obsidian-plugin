@@ -568,7 +568,8 @@ describe('timeline task dragging', () => {
         await vi.advanceTimersByTimeAsync(600)
         expect(owner.scrollTop).toBeGreaterThan(start)
         const during = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
-        expect(during.bounds.bottom).toBe(450)
+        expect(during.bounds.bottom).toBe(466)
+        expect(during.bounds.activationBottom).toBe(450)
         await touch('touchcancel', 80, 410)
       } finally {
         bar.remove()
@@ -577,6 +578,40 @@ describe('timeline task dragging', () => {
       }
     }
   )
+
+  it('keeps the original edge threshold while accepting newly exposed space after navigation retracts', async () => {
+    document.body.classList.add('is-phone')
+    document.body.style.setProperty('--safe-area-inset-bottom', '34px')
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(500)
+    owner.classList.add('cm-scroller')
+    const bar = document.createElement('div')
+    bar.className = 'mobile-navbar'
+    document.body.append(bar)
+    let barTop = 450
+    vi.spyOn(bar, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, barTop, 300, 50))
+    try {
+      await render([sample('sample-current', '2030-06-15')])
+      const blocks = view.get('.abele-timeline__blocks').element
+      blocks.setAttribute('data-abele-edge-probe', '')
+      useDragClock()
+      await touch('touchstart', 80, 190)
+      await vi.advanceTimersByTimeAsync(500)
+      await touch('touchmove', 80, 205)
+      barTop = 502
+      await touch('touchmove', 80, 460)
+      const start = owner.scrollTop
+      await vi.advanceTimersByTimeAsync(600)
+      expect(owner.scrollTop).toBeGreaterThan(start)
+      const during = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+      expect(during.bounds.bottom).toBe(466)
+      expect(during.bounds.activationBottom).toBe(450)
+      await touch('touchcancel', 80, 460)
+    } finally {
+      bar.remove()
+      document.body.style.removeProperty('--safe-area-inset-bottom')
+      document.body.classList.remove('is-phone')
+    }
+  })
 
   it('releases a sampled phone edge when an unarmed touch becomes a native pan', async () => {
     document.body.classList.add('is-phone')

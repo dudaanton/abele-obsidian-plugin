@@ -73,6 +73,7 @@ export function useTimelineDrag(
       let edgeBounds: {
         top: number
         bottom: number
+        activationBottom: number
         measuredBottom: number
         safeBottom: number
         inset: number
@@ -114,6 +115,7 @@ export function useTimelineDrag(
           bounds: edgeBounds && {
             top: edgeBounds.top,
             bottom: edgeBounds.bottom,
+            activationBottom: edgeBounds.activationBottom,
             measuredBottom: edgeBounds.measuredBottom,
             safeBottom: edgeBounds.safeBottom,
             inset: edgeBounds.inset,
@@ -186,16 +188,18 @@ export function useTimelineDrag(
               )
             )
           : safeBottom
-        // Navigation can retract during a phone drag. Keep the nearest usable
-        // boundary reached by this gesture so its edge does not jump away.
+        // Navigation can retract during a phone drag. Keep the nearest edge
+        // activation threshold reached by this gesture, while allowing the finger
+        // into space exposed by the retraction.
         if (doc.body.classList.contains('is-phone') && range.value)
           dragBottom = Math.min(dragBottom ?? measuredBottom, measuredBottom)
-        const bottom = dragBottom ?? measuredBottom
-        edgeBounds = { top, bottom, measuredBottom, safeBottom, inset, box }
+        const bottom = measuredBottom
+        const activationBottom = dragBottom ?? measuredBottom
+        edgeBounds = { top, bottom, activationBottom, measuredBottom, safeBottom, inset, box }
         if (x < box.left || x > box.right || y < box.top || y > bottom) return 0
         // A header measurement can extend over the note scroller. It bounds the upper
         // edge, but a drag already at the lower edge must still be able to scroll down.
-        if (y > bottom - EDGE) return 1
+        if (y > activationBottom - EDGE) return 1
         if (y < top) return 0
         if (y < top + EDGE) return -1
         return 0
