@@ -47,6 +47,49 @@ describe('tree row action isolation', () => {
       sheet.remove()
     }
   })
+  it('opens rename when a sheet settles at a nonzero transform without an end event', async () => {
+    const sheet = document.createElement('div')
+    sheet.className = 'modal'
+    sheet.style.transform = 'translateY(20px)'
+    document.body.append(sheet)
+    const view = mount(TreeItem, {
+      attachTo: sheet,
+      props: { text: 'Sample file', renaming: true },
+    })
+    try {
+      await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true), {
+        timeout: 1000,
+      })
+    } finally {
+      view.unmount()
+      sheet.remove()
+    }
+  })
+  it('waits for rendered motion when the transition end event is skipped', async () => {
+    const sheet = document.createElement('div')
+    sheet.className = 'modal'
+    sheet.style.transitionProperty = 'transform'
+    sheet.style.transitionDuration = '30ms'
+    sheet.style.transform = 'translateY(20px)'
+    let running = true
+    sheet.getAnimations = () => [{ playState: running ? 'running' : 'finished' } as Animation]
+    document.body.append(sheet)
+    const view = mount(TreeItem, {
+      attachTo: sheet,
+      props: { text: 'Sample file', renaming: true },
+    })
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      sheet.style.transform = 'translateY(0px)'
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(view.find('[contenteditable]').exists()).toBe(false)
+      running = false
+      await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true))
+    } finally {
+      view.unmount()
+      sheet.remove()
+    }
+  })
   it('keeps Enter on a child control native and does not navigate the row', async () => {
     const action = vi.fn()
     const view = mount(TreeItem, {

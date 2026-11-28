@@ -214,11 +214,14 @@ watch(
 )
 let menuObserver: MutationObserver | undefined
 let stopSheetTransition: (() => void) | undefined
+let sheetPoll: number | undefined
 const stopWaitingForMenu = () => {
   menuObserver?.disconnect()
   menuObserver = undefined
   stopSheetTransition?.()
   stopSheetTransition = undefined
+  window.clearInterval(sheetPoll)
+  sheetPoll = undefined
 }
 onBeforeUnmount(() => {
   detachRenameKey()
@@ -256,7 +259,23 @@ watch(
       return !/^translate(?:3d|[XY])?\(\s*0(?:px|%)?(?:\s*,\s*0(?:px|%)?)*\s*\)$/.test(transform)
     }
     let sawDisplacement = sheetDisplaced()
+    let sawRunningAnimation = false
     let transitionPending = false
+    let transitionFinished = false
+    let lastGeometry = ''
+    let stableGeometry = 0
+    const sheetSettled = () => {
+      if (!sheet) return true
+      if (sheet.getAnimations?.().some((animation) => animation.playState === 'running')) {
+        stableGeometry = 0
+        return false
+      }
+      const rect = sheet.getBoundingClientRect()
+      const geometry = `${rect.x},${rect.y},${rect.width},${rect.height}`
+      stableGeometry = geometry === lastGeometry ? stableGeometry + 1 : 0
+      lastGeometry = geometry
+      return stableGeometry >= 2
+    }
     const transitionMs = () => {
       if (!sheet) return 0
       const style = doc.defaultView.getComputedStyle(sheet)
@@ -296,7 +315,7 @@ watch(
         stopSheetTransition?.()
         stopSheetTransition = undefined
         transitionPending = false
-        sawDisplacement = false
+        transitionFinished = true
         void focusEditor()
       }
       sheet.addEventListener('transitionend', done)
@@ -312,14 +331,21 @@ watch(
       // Host menu actions run before the phone dismissal animation has finished.
       // Taking focus now can blur the editor again and commit an untouched name.
       const displaced = sheetDisplaced()
-      if (displaced) sawDisplacement = true
-      if (menuOpen() || displaced) return
+      const animating = sheet
+        ?.getAnimations?.()
+        .some((animation) => animation.playState === 'running')
+      if (displaced || animating) sawDisplacement = true
+      if (animating) sawRunningAnimation = true
+      else if (sawRunningAnimation) transitionFinished = true
+      if (menuOpen() || animating) return
       if (transitionPending) return
-      const remainingTransition = sawDisplacement ? transitionMs() : 0
+      const remainingTransition =
+        sawDisplacement && !displaced && !transitionFinished ? transitionMs() : 0
       if (remainingTransition > 0) {
         waitForTransition(remainingTransition)
         return
       }
+      if (sawDisplacement && !sheetSettled()) return
       stopWaitingForMenu()
       if (!props.renaming || renameFinished) return
       // Do not expose a textbox until menu dismissal allows it to take focus.
@@ -335,6 +361,7 @@ watch(
       selection?.removeAllRanges()
       selection?.addRange(range)
     }
+    sheetPoll = window.setInterval(() => void focusEditor(), 50)
     if (menuOpen() || sheetDisplaced()) {
       menuObserver = new MutationObserver(() => {
         void focusEditor()
