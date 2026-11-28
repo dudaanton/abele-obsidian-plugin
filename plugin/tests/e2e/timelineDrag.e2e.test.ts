@@ -243,6 +243,16 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.nativeStart=nativeStart
       report.nativeDrop=[nativeEnd,row()?.getBoundingClientRect().top]
       align(); await settle()
+      // A footer at the end of a short note can already be at its scroll limit when
+      // expansion inserts the preceding month. Leave room below this fixture for the
+      // edge gesture to prove scrolling rather than merely reaching the limit.
+      if (${footer}) {
+        const edgeRoom=document.createElement('div')
+        edgeRoom.style.height='400px'
+        edgeRoom.setAttribute('aria-hidden','true')
+        root.after(edgeRoom)
+        cleanups.push(()=>edgeRoom.remove())
+      }
       // The timeline chooses its nearest scrollable ancestor, which need not be the
       // editor scroller used above to position the fixture.
       let scrollOwner=root.parentElement
@@ -250,12 +260,16 @@ const probe = (footer: boolean) => String.raw`(async () => {
       scrollOwner??=root.parentElement
       const edgeY=usableBottom()-12, edgeBottom=usableBottom()
       const scrollTopBefore=scrollOwner.scrollTop
-      let edgeStart, edgePeak, dragInZone=0
+      let edgeStart, edgePeak, edgeRange, dragInZone=0
       const nearEdge=e=>{
         if(!document.querySelector('.abele-timeline__drag-card') || e.touches[0]?.clientY<=edgeBottom-48) return
         // Range expansion can move the owner before the finger reaches this zone.
         // Count only scrolling after the first in-zone sample of the active drag.
-        edgeStart??=scrollOwner.scrollTop
+        if(edgeStart===undefined){
+          edgeStart=scrollOwner.scrollTop
+          edgeRange={scrollHeight:scrollOwner.scrollHeight,clientHeight:scrollOwner.clientHeight,
+            maxScrollTop:Math.max(0,scrollOwner.scrollHeight-scrollOwner.clientHeight)}
+        }
         edgePeak=Math.max(edgePeak??edgeStart,scrollOwner.scrollTop)
         dragInZone++
       }
@@ -278,6 +292,8 @@ const probe = (footer: boolean) => String.raw`(async () => {
       document.removeEventListener('touchend',edgeEnd,true)
       report.nativeEdgeGeometry.scrollTopAfter=scrollOwner.scrollTop
       report.nativeEdgeGeometry.scrollTopAtEdge=edgeStart
+      report.nativeEdgeGeometry.rangeAtEdge=edgeRange
+      report.nativeEdgeGeometry.roomAtEdge=edgeRange ? edgeRange.maxScrollTop-edgeStart : 0
       report.nativeEdgeGeometry.scrollTopPeak=edgePeak
       report.nativeEdgeGeometry.dragInZone=dragInZone
       report.nativeEdgeScroll=edgeStart===undefined ? 0 : edgePeak-edgeStart
@@ -415,6 +431,10 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
           result.nativeEdgeGeometry.dragInZone,
           JSON.stringify(result.nativeEdgeGeometry)
         ).toBeGreaterThan(0)
+        expect(
+          result.nativeEdgeGeometry.roomAtEdge,
+          JSON.stringify(result.nativeEdgeGeometry)
+        ).toBeGreaterThan(50)
         expect(result.nativeEdgeScroll, JSON.stringify(result.nativeEdgeGeometry)).toBeGreaterThan(
           0
         )
