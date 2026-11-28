@@ -42,6 +42,17 @@ export async function phoneGestureDelivery<T>(
         focused: page.hasFocus(),
         active: page.activeElement?.tagName,
         hit: page.elementFromPoint(x, y)?.tagName,
+        keyboardHeight: Math.max(
+          0,
+          (page.defaultView?.innerHeight ?? 0) -
+            ((page.defaultView?.visualViewport?.offsetTop ?? 0) +
+              (page.defaultView?.visualViewport?.height ?? page.defaultView?.innerHeight ?? 0)),
+          parseFloat(
+            page.defaultView
+              ?.getComputedStyle?.(page.body)
+              ?.getPropertyValue('--keyboard-height') ?? '0'
+          ) || 0
+        ),
       })}`
     )
   } finally {

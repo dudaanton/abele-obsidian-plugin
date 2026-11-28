@@ -49,6 +49,23 @@ it('ignores synthetic events and reports undelivered input after one retry', asy
   expect(send).toHaveBeenCalledTimes(2)
 })
 
+it('reports the keyboard height when native input never reaches the page', async () => {
+  const { document } = page()
+  Object.defineProperty(document, 'defaultView', {
+    value: { innerHeight: 926, visualViewport: { offsetTop: 0, height: 510 } },
+  })
+  await expect(
+    phoneGestureDelivery(
+      'swipe',
+      214,
+      826,
+      async () => {},
+      document,
+      async () => {}
+    )
+  ).rejects.toThrow(/keyboardHeight":416/)
+})
+
 it('does not replay a gesture when its transport result is unknown', async () => {
   const { document } = page()
   const send = vi.fn(async () => {

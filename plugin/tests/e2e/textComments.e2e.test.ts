@@ -3,6 +3,7 @@ import { evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsi
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { visibleToolbarTarget, findToolbarScroller } from '../helpers/visibleToolbarTarget'
+import { phoneVisibleSwipe } from './helpers/phoneVisibleSwipe'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -20,6 +21,7 @@ const NATIVE_TOUCH = `
     await host.tap(x,y)
   }
   const keyboardHeight = () => Math.max(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height'))||0,window.innerHeight-(window.visualViewport?.height??window.innerHeight))
+  const phoneVisibleSwipe = ${phoneVisibleSwipe.toString()}
   const tapToolbar = async selector => {
     const toolbar = document.querySelector('.mobile-toolbar')
     const glyph = toolbar?.querySelector(selector)
@@ -362,7 +364,8 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
       const shots = [await host.shot(${JSON.stringify(SHOTS)} + '/text-comment-keyboard-open.png')]
       await host.type('Native second comment\\nwith another line')
       shots.push(await host.shot(${JSON.stringify(SHOTS)} + '/text-comment-keyboard.png'))
-      await host.swipe(window.innerWidth/2, window.innerHeight-keyboardHeight()-100, window.innerWidth/2, 160)
+      const {startY,endY}=phoneVisibleSwipe(window.innerHeight,window.visualViewport,keyboardHeight())
+      await host.swipe(window.innerWidth/2,startY,window.innerWidth/2,endY)
       await tap(send())
       await until(() => document.querySelectorAll('.abele-text-comments__entry').length === 2)
       const saved = document.querySelectorAll('.abele-text-comments__entry').length === 2
