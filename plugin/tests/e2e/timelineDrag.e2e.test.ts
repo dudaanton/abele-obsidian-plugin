@@ -249,27 +249,38 @@ const probe = (footer: boolean) => String.raw`(async () => {
       while(scrollOwner && !/auto|scroll/.test(getComputedStyle(scrollOwner).overflowY)) scrollOwner=scrollOwner.parentElement
       scrollOwner??=root.parentElement
       const edgeY=usableBottom()-12, edgeBottom=usableBottom()
-      const edgeStart=scrollOwner.scrollTop
-      let edgePeak=edgeStart, dragInZone=0
+      const scrollTopBefore=scrollOwner.scrollTop
+      let edgeStart, edgePeak, dragInZone=0
       const nearEdge=e=>{
-        edgePeak=Math.max(edgePeak,scrollOwner.scrollTop)
-        if(document.querySelector('.abele-timeline__drag-card') && e.touches[0]?.clientY>edgeBottom-48) dragInZone++
+        if(!document.querySelector('.abele-timeline__drag-card') || e.touches[0]?.clientY<=edgeBottom-48) return
+        // Range expansion can move the owner before the finger reaches this zone.
+        // Count only scrolling after the first in-zone sample of the active drag.
+        edgeStart??=scrollOwner.scrollTop
+        edgePeak=Math.max(edgePeak??edgeStart,scrollOwner.scrollTop)
+        dragInZone++
+      }
+      const edgeEnd=()=>{
+        if(edgeStart!==undefined && document.querySelector('.abele-timeline__drag-card'))
+          edgePeak=Math.max(edgePeak,scrollOwner.scrollTop)
       }
       document.addEventListener('touchmove',nearEdge,true)
+      document.addEventListener('touchend',edgeEnd,true)
       cleanups.push(()=>document.removeEventListener('touchmove',nearEdge,true))
+      cleanups.push(()=>document.removeEventListener('touchend',edgeEnd,true))
       report.phase='native edge drag';const near=await nativePoint()
       report.nativeEdgeGeometry={point:{x:near.x,startY:near.y,endY:edgeY},zone:{top:edgeBottom-48,bottom:edgeBottom},
         owner:{tag:scrollOwner.tagName,className:scrollOwner.className,box:scrollOwner.getBoundingClientRect().toJSON(),
           scrollHeight:scrollOwner.scrollHeight,clientHeight:scrollOwner.clientHeight},
         fixtureScroller:{tag:scroller.tagName,className:scroller.className,box:scroller.getBoundingClientRect().toJSON()},
-        sameScroller:scrollOwner===scroller,scrollTopBefore:edgeStart}
+        sameScroller:scrollOwner===scroller,scrollTopBefore}
       await window.__e2eHost.swipe(near.x,near.y,near.x,edgeY,{hold:0.65,velocity:60})
       document.removeEventListener('touchmove',nearEdge,true)
-      edgePeak=Math.max(edgePeak,scrollOwner.scrollTop)
+      document.removeEventListener('touchend',edgeEnd,true)
       report.nativeEdgeGeometry.scrollTopAfter=scrollOwner.scrollTop
+      report.nativeEdgeGeometry.scrollTopAtEdge=edgeStart
       report.nativeEdgeGeometry.scrollTopPeak=edgePeak
       report.nativeEdgeGeometry.dragInZone=dragInZone
-      report.nativeEdgeScroll=edgePeak-edgeStart
+      report.nativeEdgeScroll=edgeStart===undefined ? 0 : edgePeak-edgeStart
       await wait(1000)
       report.nativeEdgeEnded=!document.querySelector('.abele-timeline__drag-card')
       await window.__e2eHost.shot(${JSON.stringify(shots)}+'/'+(${footer}?'footer':'sidebar')+'.png')
