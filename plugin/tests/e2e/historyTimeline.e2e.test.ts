@@ -176,6 +176,7 @@ interface Phone {
   phone?: boolean
   over?: string[]
   canvas?: [number, number]
+  viewportWidth?: number
   picked?: string
   rows?: number
   ppy?: [number, number]
@@ -479,6 +480,7 @@ describe.skipIf(!available)('the history timeline of a base', () => {
           await frames(2)
           const c = canvasOf(root)
           report.canvas = [c.clientWidth, c.clientHeight]
+          report.viewportWidth = document.documentElement.clientWidth
           report.over = overEdge(root)
           report.shots.push(await picture('timeline-phone.png'))
           // Two fingers drawn apart zoom in: a real pinch in the middle of the screen on a phone.
@@ -552,7 +554,7 @@ describe.skipIf(!available)('the history timeline of a base', () => {
       if (onPhone()) expect(phone.tapAcknowledged).toBe(true)
       expect(phone.phone).toBe(true)
       expect(phone.over).toEqual([])
-      expect(phone.canvas?.[0] ?? Infinity).toBeLessThanOrEqual(PHONE.width)
+      expect(phone.canvas?.[0] ?? Infinity).toBeLessThanOrEqual(phone.viewportWidth ?? 0)
       expect(phone.picked).toBe(`${FOLDER}/Notes/Шекспир.md`)
       expect(phone.rows ?? 0).toBeGreaterThan(3)
       expect(phone.contemporaries).toEqual(
