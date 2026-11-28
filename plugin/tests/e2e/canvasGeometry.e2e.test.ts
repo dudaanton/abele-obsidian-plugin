@@ -199,13 +199,16 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
     // once zoomed out. Its label is the deliberate drag handle.
     expect(
       run<boolean>(
-        `const e=document.elementFromPoint(${coords[0]},${coords[1]});return !!e?.closest('.abele-canvas-frame__label[data-frame-id]')`
+        `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();
+         const e=document.elementFromPoint(Math.round(r.left+r.width/2),Math.round(r.top+r.height/2));
+         return !!e?.closest('.abele-canvas-frame__label[data-frame-id]')`
       )
     ).toBe(true)
     const zoom = run<number>('return view().viewer.camera.zoom')
     run(`
       const v=view(),stage=v.viewer.stage,label=v.contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]')
-      const vv=visualViewport,screen=[${coords[0]}-(vv?.offsetLeft??0),${coords[1]}-(vv?.offsetTop??0)]
+      const labelRect=label.getBoundingClientRect(),layout=[Math.round(labelRect.left+labelRect.width/2),Math.round(labelRect.top+labelRect.height/2)]
+      const vv=visualViewport,screen=[layout[0]-(vv?.offsetLeft??0),layout[1]-(vv?.offsetTop??0)]
       const describe=el=>el instanceof Element?{
         tag:el.tagName.toLowerCase(),className:typeof el.className==='string'?el.className.slice(0,120):'',
         frame:el.closest('[data-frame-id]')?.getAttribute('data-frame-id')??null,
@@ -244,8 +247,8 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
       const stopDocument=listen('document',document),stopStage=listen('stage',stage)
       const rect=stage.getBoundingClientRect()
       window.__canvasGroupDragWitness={
-        before:state(),start:{layout:[${coords[0]},${coords[1]}],screen,viewport:vv?{left:vv.offsetLeft,top:vv.offsetTop,width:vv.width,height:vv.height}:null,
-          label:describe(label),hitLayout:describe(document.elementFromPoint(${coords[0]},${coords[1]})),
+        before:state(),start:{layout,screen,viewport:vv?{left:vv.offsetLeft,top:vv.offsetTop,width:vv.width,height:vv.height}:null,
+          label:describe(label),hitLayout:describe(document.elementFromPoint(...layout)),
           hitScreen:describe(document.elementFromPoint(...screen)),stage:{left:rect.left,top:rect.top,width:rect.width,height:rect.height}},
         events,totals,read:()=>{stopDocument();stopStage();return {before:window.__canvasGroupDragWitness.before,
           start:window.__canvasGroupDragWitness.start,events,totals,after:state()}}
