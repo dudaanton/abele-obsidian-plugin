@@ -469,6 +469,40 @@ describe('timeline task dragging', () => {
     }
   })
 
+  it('scrolls a phone note footer at its lower edge even when overlapping header chrome extends below it', async () => {
+    document.body.classList.add('is-phone')
+    owner.classList.add('cm-scroller')
+    const header = document.createElement('div')
+    header.className = 'view-header'
+    const bar = document.createElement('div')
+    bar.className = 'mobile-navbar'
+    document.body.append(header, bar)
+    vi.spyOn(header, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 480))
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 450, 300, 50))
+    try {
+      await render([sample('sample-current', '2030-06-15')])
+      const blocks = view.get('.abele-timeline__blocks').element
+      blocks.setAttribute('data-abele-edge-probe', '')
+      useDragClock()
+      await touch('touchstart', 80, 190)
+      await vi.advanceTimersByTimeAsync(500)
+      await touch('touchmove', 80, 205)
+      await touch('touchmove', 80, 440)
+      const start = owner.scrollTop
+      await vi.advanceTimersByTimeAsync(600)
+      expect(owner.scrollTop).toBeGreaterThan(start)
+      const probe = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+      expect(probe.owner.className).toContain('cm-scroller')
+      expect(probe.starts).toBe(1)
+      expect(probe.frames).toBeGreaterThan(0)
+      await touch('touchcancel', 80, 440)
+    } finally {
+      header.remove()
+      bar.remove()
+      document.body.classList.remove('is-phone')
+    }
+  })
+
   it('starts gentle edge scrolling after a delay and stops when the pointer leaves the edge', async () => {
     await render([sample('sample-current', '2030-06-15')])
     useDragClock()

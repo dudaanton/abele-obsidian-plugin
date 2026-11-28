@@ -282,12 +282,16 @@ const probe = (footer: boolean) => String.raw`(async () => {
       cleanups.push(()=>document.removeEventListener('touchmove',nearEdge,true))
       cleanups.push(()=>document.removeEventListener('touchend',edgeEnd,true))
       report.phase='native edge drag';const near=await nativePoint()
+      const edgeBlocks=root.querySelector('.abele-timeline__blocks')
+      edgeBlocks?.setAttribute('data-abele-edge-probe','')
+      cleanups.push(()=>edgeBlocks?.removeAttribute('data-abele-edge-probe'))
       report.nativeEdgeGeometry={point:{x:near.x,startY:near.y,endY:edgeY},zone:{top:edgeBottom-48,bottom:edgeBottom},
         owner:{tag:scrollOwner.tagName,className:scrollOwner.className,box:scrollOwner.getBoundingClientRect().toJSON(),
           scrollHeight:scrollOwner.scrollHeight,clientHeight:scrollOwner.clientHeight},
         fixtureScroller:{tag:scroller.tagName,className:scroller.className,box:scroller.getBoundingClientRect().toJSON()},
         sameScroller:scrollOwner===scroller,scrollTopBefore}
       await window.__e2eHost.swipe(near.x,near.y,near.x,edgeY,{hold:0.65,velocity:60})
+      report.nativeEdgeGeometry.productProbe=JSON.parse(edgeBlocks?.getAttribute('data-abele-edge-result')||'null')
       document.removeEventListener('touchmove',nearEdge,true)
       document.removeEventListener('touchend',edgeEnd,true)
       report.nativeEdgeGeometry.scrollTopAfter=scrollOwner.scrollTop

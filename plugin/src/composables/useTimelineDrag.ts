@@ -66,6 +66,29 @@ export function useTimelineDrag(
       let direction = 0
       let lastFrame = 0
       let blockClickUntil = 0
+      let edgeFrames = 0
+      let edgeStarts = 0
+      let edgeBounds: { top: number; bottom: number; box: DOMRect } | null = null
+
+      const recordEdgeProbe = (phase: string) => {
+        if (!el.hasAttribute('data-abele-edge-probe')) return
+        el.dataset.abeleEdgeResult = JSON.stringify({
+          phase,
+          owner: { tag: owner.tagName, className: owner.className },
+          currentOwner: timelineScrollOwner(el).className,
+          bounds: edgeBounds && {
+            top: edgeBounds.top,
+            bottom: edgeBounds.bottom,
+            box: edgeBounds.box.toJSON(),
+          },
+          point: { x, y },
+          direction,
+          starts: edgeStarts,
+          frames: edgeFrames,
+          scrollTop: owner.scrollTop,
+          maxScrollTop: owner.scrollHeight - owner.clientHeight,
+        })
+      }
 
       const stopScroll = () => {
         win.clearTimeout(edgeTimer)
@@ -97,7 +120,7 @@ export function useTimelineDrag(
                       rect.width &&
                       rect.right > box.left &&
                       rect.left < box.right &&
-                      rect.top > top &&
+                      rect.top > box.top &&
                       rect.top < box.bottom
                       ? [rect.top]
                       : []
@@ -106,29 +129,39 @@ export function useTimelineDrag(
               )
             )
           : box.bottom
-        if (x < box.left || x > box.right || y < top || y > bottom) return 0
-        if (y < top + EDGE) return -1
+        edgeBounds = { top, bottom, box }
+        if (x < box.left || x > box.right || y < box.top || y > bottom) return 0
+        // A header measurement can extend over the note scroller. It bounds the upper
+        // edge, but a drag already at the lower edge must still be able to scroll down.
         if (y > bottom - EDGE) return 1
+        if (y < top) return 0
+        if (y < top + EDGE) return -1
         return 0
       }
       const scrollFrame = (at: number) => {
+        edgeFrames++
         if (!range.value || edgeDirection() !== direction) {
+          recordEdgeProbe('frame stopped')
           stopScroll()
           return
         }
         owner.scrollTop += (direction * SCROLL_SPEED * Math.min(50, at - lastFrame)) / 1000
         lastFrame = at
+        recordEdgeProbe('frame scrolled')
         hitDay()
         frame = win.requestAnimationFrame(scrollFrame)
       }
       const updateEdge = () => {
         const next = edgeDirection()
+        recordEdgeProbe('touch moved')
         if (next === direction) return
         stopScroll()
         direction = next
         if (next)
           edgeTimer = win.setTimeout(() => {
+            edgeStarts++
             lastFrame = win.performance.now()
+            recordEdgeProbe('timer fired')
             frame = win.requestAnimationFrame(scrollFrame)
           }, EDGE_DELAY)
       }
@@ -148,6 +181,7 @@ export function useTimelineDrag(
           candidate = null
           return
         }
+        recordEdgeProbe('drag ended')
         stopScroll()
         hitDay()
         const current = candidate
