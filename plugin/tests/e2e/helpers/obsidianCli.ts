@@ -304,7 +304,7 @@ export function vaultCli(name: string): VaultCli {
     evalRaw: (code, timeoutMs) => {
       const id = randomBytes(16).toString('hex')
       const wrapped = `(async () => {
-        const value = await window.eval(${JSON.stringify(code)})
+        const value = await window.eval(${JSON.stringify(nativeInputSource(code))})
         const rendered = value === undefined ? null : value === null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
         return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, hasValue: value !== undefined, value: rendered })
       })()`
@@ -323,7 +323,7 @@ export function vaultCli(name: string): VaultCli {
     evalAwait: <T>(expression: string, timeoutMs?: number): T => {
       const id = randomBytes(16).toString('hex')
       const wrapped = `(async () => {
-        const value = await (${expression})
+        const value = await (${nativeInputSource(expression)})
         return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, hasValue: value !== undefined, value })
       })()`
       const output = run(['eval', `code=${wrapped}`], timeoutMs, false, name, id)

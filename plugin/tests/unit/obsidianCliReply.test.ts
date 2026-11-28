@@ -110,6 +110,14 @@ describe('an Obsidian CLI reply independent of process exit', () => {
     })
   }, 180_000)
 
+  it('injects the native input port into both vault-pinned evaluator routes', async () => {
+    await withCli((cli) => {
+      const input = `(() => { const api = { sendCommand: async () => 42 }; return nativeInputCommand(api, 'Input.insertText', { text: 'sample' }) })()`
+      expect(cli.evalAwait<number>(input, IO_TIMEOUT)).toBe(42)
+      expect(cli.evalRaw(input, IO_TIMEOUT)).toBe('42')
+    })
+  }, 60_000)
+
   it('does not accept a log as a missing reply, and kills the child on the unchanged deadline', async () => {
     await withCli(async (cli) => {
       vi.useFakeTimers()

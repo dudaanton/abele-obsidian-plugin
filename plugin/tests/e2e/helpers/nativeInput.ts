@@ -305,7 +305,7 @@ export function nativeInputSource(
         () => {
           try { return target.owner?.isDestroyed?.() !== true && (api.isAttached?.() ?? true) }
           catch (error) {
-            if (/destroyed|object has been released|missing remote object/i.test(String(error?.message || error))) return false
+            if (/destroyed|object has been released|context was released|missing remote object/i.test(String(error?.message || error))) return false
             throw error
           }
         },
@@ -316,7 +316,7 @@ export function nativeInputSource(
           return () => {
             try { owner.removeListener('destroyed', retire) }
             catch (error) {
-              if (!/destroyed|object has been released|missing remote object/i.test(String(error?.message || error))) throw error
+              if (!/destroyed|object has been released|context was released|missing remote object/i.test(String(error?.message || error))) throw error
             }
           }
         }

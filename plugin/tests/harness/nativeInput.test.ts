@@ -84,6 +84,39 @@ it.each([false, true])(
   }
 )
 
+it('retires a port when its owner proxy reports a released context', async () => {
+  const lock = join(dir, 'released-context.lock')
+  let released = false
+  const owner = new (await import('node:events')).EventEmitter()
+  owner.removeListener = () => {
+    if (released) throw new Error('IPC method called after context was released')
+    return owner
+  }
+  const api = {
+    sendCommand: vi.fn(async () => {}),
+    isAttached: () => {
+      if (released) throw new Error('IPC method called after context was released')
+      return true
+    },
+  }
+  const source = nativeInputSource(
+    `(async () => {
+    await nativeInputCommand(api, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape' }, owner)
+    released()
+  })()`,
+    lock,
+    20
+  )
+  const execute = new Function('require', 'api', 'owner', 'released', `return ${source}`)
+  await expect(
+    execute(Module.createRequire(import.meta.url), api, owner, () => {
+      released = true
+    })
+  ).resolves.toBeUndefined()
+  expect(api.sendCommand).toHaveBeenCalledOnce()
+  expect(existsSync(lock)).toBe(false)
+})
+
 it.each([
   ['Input.dispatchMouseEvent', 'mousePressed', 'mouseReleased'],
   ['Input.dispatchTouchEvent', 'touchStart', 'touchEnd'],
