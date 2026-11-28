@@ -150,6 +150,22 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
     await saved()
     // A new frame asks for its name at once; a press on the canvas leaves it as it is.
     await until(`view().editor.controls.naming()`)
+    if (onPhone()) {
+      // The keyboard resizes the stage after naming starts. Choose the spot only once it settles.
+      let last = -1,
+        still = 0
+      await expect
+        .poll(
+          () => {
+            const height = run<number>('return Math.round(view().viewer.stage.clientHeight)')
+            still = height === last ? still + 1 : 0
+            last = height
+            return still
+          },
+          { timeout: 15_000, interval: 250 }
+        )
+        .toBeGreaterThanOrEqual(4)
+    }
     await chrome.at(chrome.emptySpotInSight())
     await until(`!view().editor.controls.naming()`)
     if (onPhone())
