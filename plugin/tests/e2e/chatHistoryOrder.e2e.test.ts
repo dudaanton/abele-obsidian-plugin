@@ -224,6 +224,7 @@ const script = `(async () => {
       cfg.enabled = aiEnabled
       app.plugins.plugins.abele.syncAiFeatures()
       report.aiReload = !aiEnabled
+      if (report.aiReload) await window.__abeleTest.AbeleConfig.getInstance().saveSettings()
       await closeHistory()
       app.vault.setConfig('nativeMenus', oldNative)
       app.saveLocalStorage(KEY, before ?? null)
@@ -251,7 +252,13 @@ describe.skipIf(!available)('the order of the chat history', () => {
     report = JSON.parse(await evalLong(script, 90_000))
     if (report.aiReload) {
       await reloadApp()
-      expect(evalJson<boolean>("!app.commands.commands['abele:search-all-chats']")).toBe(true)
+      await expect
+        .poll(() =>
+          evalJson<boolean>(
+            "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:search-all-chats']"
+          )
+        )
+        .toBe(true)
     }
     console.log(JSON.stringify(report))
   }, 120_000)

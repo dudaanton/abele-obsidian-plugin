@@ -53,8 +53,10 @@ afterAll(async () => {
     ${close}
     const reloadAi = window.__agentsListAiEnabled === false
     if (window.__agentsListAiEnabled !== undefined) {
-      window.__abeleTest.AbeleConfig.getInstance().ai.enabled = window.__agentsListAiEnabled
+      const config = window.__abeleTest.AbeleConfig.getInstance()
+      config.ai.enabled = window.__agentsListAiEnabled
       app.plugins.plugins.abele.syncAiFeatures()
+      if (reloadAi) await config.saveSettings()
       delete window.__agentsListAiEnabled
     }
     if (window.__agentsListLayout) {
@@ -68,7 +70,13 @@ afterAll(async () => {
   ) as boolean
   if (reloadAi) {
     await reloadApp()
-    expect(evalJson<boolean>("!app.commands.commands['abele:agents']")).toBe(true)
+    await expect
+      .poll(() =>
+        evalJson<boolean>(
+          "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']"
+        )
+      )
+      .toBe(true)
   }
 })
 

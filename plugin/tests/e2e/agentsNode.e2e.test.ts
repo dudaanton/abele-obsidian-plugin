@@ -30,8 +30,10 @@ afterAll(async () => {
       await evalLong(`(async () => {
       const reloadAi = window.__agentsNodeAiEnabled === false
       if (window.__agentsNodeAiEnabled !== undefined) {
-        window.__abeleTest.AbeleConfig.getInstance().ai.enabled = window.__agentsNodeAiEnabled
+        const config = window.__abeleTest.AbeleConfig.getInstance()
+        config.ai.enabled = window.__agentsNodeAiEnabled
         app.plugins.plugins.abele.syncAiFeatures()
+        if (reloadAi) await config.saveSettings()
         delete window.__agentsNodeAiEnabled
       }
       return JSON.stringify(reloadAi)
@@ -39,7 +41,13 @@ afterAll(async () => {
     ) as boolean
     if (reloadAi) {
       await reloadApp()
-      expect(evalJson<boolean>("!app.commands.commands['abele:agents']")).toBe(true)
+      await expect
+        .poll(() =>
+          evalJson<boolean>(
+            "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']"
+          )
+        )
+        .toBe(true)
     }
   }
 })
