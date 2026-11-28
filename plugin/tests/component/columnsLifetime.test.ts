@@ -36,6 +36,20 @@ function widget() {
   return { widget: result!, state }
 }
 describe('column widget render lifetime', () => {
+  it('opens source when the caret enters a rendered column', () => {
+    const { state } = widget()
+    const next = state.update({
+      selection: { anchor: state.doc.toString().indexOf('Sample body') },
+    }).state
+    let count = 0
+    for (const set of next.facet(EditorView.decorations)) {
+      if (typeof set !== 'function')
+        (set as DecorationSet).between(0, next.doc.length, () => {
+          count++
+        })
+    }
+    expect(count).toBe(0)
+  })
   it('unloads present and asynchronously arriving render children on replacement', async () => {
     const { widget: w, state } = widget()
     let finish!: () => void

@@ -226,7 +226,17 @@ describe.skipIf(!available)('column content compatibility', () => {
           }
           view.editor.focus();view.editor.setCursor({line:4,ch:6});
           for(const deadline=Date.now()+5000;Date.now()<deadline&&root.querySelector('.abele-columns');)await wait(50);
-          if(root.querySelector('.abele-columns'))throw Error('the source area did not open');
+          if(root.querySelector('.abele-columns')){
+            const selection=view.editor.cm.state.selection.main;
+            const widget=root.querySelector('.abele-columns');
+            throw Error('the source area did not open: '+JSON.stringify({
+              selection:{from:selection.from,to:selection.to,head:selection.head},
+              sourceAtCaret:view.editor.cm.state.doc.sliceString(Math.max(0,selection.head-12),selection.head+12),
+              widgetParent:widget.parentElement?.className,
+              widgetCount:root.querySelectorAll('.abele-columns').length,
+              editorFocused:root.contains(document.activeElement)
+            }));
+          }
           // MarkdownView keeps the inactive Reading render until its leaf closes.
           for(const leaf of app.workspace.getLeavesOfType('markdown'))if(leaf.view===view)leaf.detach();
           for(const deadline=Date.now()+5000;Date.now()<deadline&&(active.size||store.galleriesContainers.value.length!==baseline);)await wait(50);
