@@ -3,6 +3,40 @@ import { mount } from '@vue/test-utils'
 import TreeItem from '@/components/obsidian/TreeItem.vue'
 
 describe('tree row action isolation', () => {
+  it('opens rename after a phone sheet has settled with an inline transform', async () => {
+    const sheet = document.createElement('div')
+    sheet.className = 'modal'
+    sheet.style.transform = 'translateY(0px)'
+    document.body.append(sheet)
+    try {
+      const view = mount(TreeItem, {
+        attachTo: sheet,
+        props: { text: 'Sample file', renaming: true },
+      })
+      await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true))
+      view.unmount()
+    } finally {
+      sheet.remove()
+    }
+  })
+  it('waits for a moving phone sheet before opening rename', async () => {
+    const sheet = document.createElement('div')
+    sheet.className = 'modal'
+    sheet.style.transform = 'translateY(20px)'
+    document.body.append(sheet)
+    const view = mount(TreeItem, {
+      attachTo: sheet,
+      props: { text: 'Sample file', renaming: true },
+    })
+    try {
+      expect(view.find('[contenteditable]').exists()).toBe(false)
+      sheet.style.transform = 'translateY(0px)'
+      await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true))
+    } finally {
+      view.unmount()
+      sheet.remove()
+    }
+  })
   it('keeps Enter on a child control native and does not navigate the row', async () => {
     const action = vi.fn()
     const view = mount(TreeItem, {

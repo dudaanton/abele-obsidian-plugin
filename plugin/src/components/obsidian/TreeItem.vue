@@ -240,7 +240,17 @@ watch(
       })
     const sheetMoving = () => {
       const sheet = glyph.value?.closest<HTMLElement>('.modal')
-      return !!sheet?.style.transform && sheet.style.transform !== 'none'
+      const transform = sheet?.style.transform
+      if (!transform || transform === 'none') return false
+      // The host can leave its final zero translation inline after dismissing the menu.
+      if (typeof DOMMatrixReadOnly !== 'undefined') {
+        try {
+          return !new DOMMatrixReadOnly(transform).isIdentity
+        } catch {
+          /* Relative transforms need the inline fallback. */
+        }
+      }
+      return !/^translate(?:3d|[XY])?\(\s*0(?:px|%)?(?:\s*,\s*0(?:px|%)?)*\s*\)$/.test(transform)
     }
     const focusEditor = async () => {
       // Host menu actions run before the phone dismissal animation has finished.
