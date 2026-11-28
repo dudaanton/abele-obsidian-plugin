@@ -167,6 +167,12 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
         .toBeGreaterThanOrEqual(4)
     }
     await chrome.at(chrome.emptySpotInSight())
+    // iOS keeps a contenteditable focused after a canvas touch. Finish the name
+    // through the field's blur handler before measuring the next gesture.
+    if (run<boolean>('return !!view().editor.controls.naming()'))
+      run(
+        'view().contentEl.querySelector(".abele-canvas-frame__label[contenteditable=true]")?.blur();return true'
+      )
     await until(`!view().editor.controls.naming()`)
     if (onPhone())
       await until(
