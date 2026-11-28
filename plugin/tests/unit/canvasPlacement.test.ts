@@ -1,9 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { canvasChrome, type CanvasChromeDriver } from '../e2e/helpers/canvasChrome'
 
-function fixture(blocked = false) {
+function fixture(blocked = false, withFrameName = false) {
   const stage = document.createElement('div')
   document.body.append(stage)
+  let naming: string | null = withFrameName ? 'frame' : null
+  if (withFrameName) {
+    const label = document.createElement('div')
+    label.className = 'abele-canvas-frame__label'
+    label.setAttribute('contenteditable', 'true')
+    label.addEventListener('blur', () => {
+      naming = null
+    })
+    stage.append(label)
+    label.focus()
+  }
   stage.getBoundingClientRect = () =>
     ({ left: 0, top: 0, right: 390, bottom: 600, width: 390, height: 600 }) as DOMRect
   const viewer = {
@@ -12,6 +23,7 @@ function fixture(blocked = false) {
     graph: { nodes: [{ x: -100, y: -100, width: 1000, height: 1000 }] },
     setCamera(camera: { x: number; y: number; zoom: number }) {
       this.camera = camera
+      if (camera.x > 900) stage.querySelector('.abele-canvas-frame__label')?.remove()
     },
   }
   vi.stubGlobal('innerWidth', 390)
@@ -22,14 +34,15 @@ function fixture(blocked = false) {
     run: <T>(body: string): T =>
       new Function('view', body)(() => ({
         viewer,
-        editor: { controls: { tool: () => 'card' } },
+        editor: { controls: { tool: () => 'card', naming: () => naming } },
+        contentEl: stage,
       })),
     press: async () => {},
     at,
     until: async () => {},
     phone: true,
   }
-  return { chrome: canvasChrome(driver), viewer, at }
+  return { chrome: canvasChrome(driver), viewer, at, naming: () => naming }
 }
 afterEach(() => {
   vi.restoreAllMocks()
@@ -57,4 +70,9 @@ it('pans to a verified visible point when a new frame fills the stage', async ()
 it('reports a covered stage before a naming gesture uses its coordinates', async () => {
   const { chrome } = fixture(true)
   await expect(chrome.verifiedEmptySpotInSight()).rejects.toThrow('No reachable canvas point')
+})
+it('finishes a focused frame name before panning its label out of view', async () => {
+  const { chrome, naming } = fixture(false, true)
+  await chrome.verifiedEmptySpotInSight()
+  expect(naming()).toBeNull()
 })

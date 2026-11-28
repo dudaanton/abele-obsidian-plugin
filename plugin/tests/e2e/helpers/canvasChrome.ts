@@ -283,6 +283,19 @@ export function canvasChrome(d: CanvasChromeDriver) {
   async function verifiedEmptySpotInSight(): Promise<number[]> {
     let spot = emptySpotInSight()
     if (spot) return spot
+    // A frame label is removed when its frame leaves the visible-node list. A focused
+    // contenteditable removed from the DOM does not blur, so finish its name first.
+    if (d.run<string | null>(`return view().editor.controls.naming()`)) {
+      await d.until(
+        `!!view().contentEl.querySelector('.abele-canvas-frame__label[contenteditable="true"]')`
+      )
+      d.run(`
+        const label=view().contentEl.querySelector('.abele-canvas-frame__label[contenteditable="true"]')
+        if(!label)throw Error('The frame name field disappeared before it could be finished')
+        if(document.activeElement!==label)label.focus()
+        label.blur();return true`)
+      await d.until(`!view().editor.controls.naming()`)
+    }
     d.run(`
       const v=view().viewer,s=v.stage.getBoundingClientRect(),vv=window.visualViewport
       const right=Math.max(0,...v.graph.nodes.map(n=>n.x+n.width))
