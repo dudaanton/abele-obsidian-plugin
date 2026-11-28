@@ -73,11 +73,7 @@ it('opens this node chat tree for Rename after the header menu has closed', asyn
     rename,
     refresh: vi.fn().mockResolvedValue(undefined),
   } as unknown as ChatTreeSource
-  let menu: Menu | undefined
-  const show = vi.spyOn(Menu.prototype, 'showAtPosition').mockImplementation(function (this: Menu) {
-    menu = this
-    return this
-  })
+  const show = vi.spyOn(Menu.prototype, 'showAtPosition')
   const hide = vi.spyOn(Menu.prototype, 'hide')
   const wrapper = mount(NodeSidebarChat, {
     props: { presenter: presenter() as never },
@@ -85,7 +81,8 @@ it('opens this node chat tree for Rename after the header menu has closed', asyn
   })
   try {
     await wrapper.get('[aria-label="More chat actions"]').trigger('click')
-    const action = menu?.items.find((item) => item.title === 'Rename…')
+    const menu = show.mock.contexts.at(-1) as Menu
+    const action = menu.items.find((item) => item.title === 'Rename…')
     expect(action).toBeDefined()
     action!.handler?.()
     await flushPromises()
