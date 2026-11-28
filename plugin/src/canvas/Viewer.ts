@@ -544,6 +544,15 @@ export class CanvasViewer {
     this.stopAnimation()
     this.framedRegion = null
     if (e.pointerType === 'mouse') this.el.focus({ preventScroll: true })
+    // A new primary touch means the browser has no older finger down. Some hosts
+    // can finish a touch without delivering its pointerup to this stage; do not
+    // turn the next one-finger edit into a two-finger pan.
+    if (e.pointerType === 'touch' && e.isPrimary && this.pointers.size) {
+      this.input?.cancel()
+      this.pointers.clear()
+      this.gesture = null
+      this.panelPress = null
+    }
     // A pen landing while only fingers are down: those fingers are the hand resting on the
     // screen. They are let go of, the canvas goes back to where it was, and the pen draws.
     if (e.pointerType === 'pen' && this.gesture?.touch && !this.gesture.pen) {

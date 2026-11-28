@@ -228,7 +228,7 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
           if(where==='stage'&&e.type==='pointerdown')active.add(e.pointerId)
           const touch=e.changedTouches?.[0],item={
             where,type:e.type,trusted:e.isTrusted,target:describe(e.target),
-            pointerType:e.pointerType??null,id:e.pointerId??null,
+            pointerType:e.pointerType??null,id:e.pointerId??null,primary:e.isPrimary??null,
             pointers:active.size,touches:e.touches?.length??null,changed:e.changedTouches?.length??null,
             x:e.clientX??touch?.clientX??null,y:e.clientY??touch?.clientY??null,
             hit:describe(document.elementFromPoint(e.clientX??touch?.clientX??0,e.clientY??touch?.clientY??0)),
@@ -252,16 +252,24 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
       }
       return true
     `)
+    let trace: unknown
     try {
       await input(coords, [coords[0] + 24, coords[1] + 18])
     } finally {
-      const trace = run<unknown>(
+      trace = run<unknown>(
         'const result=window.__canvasGroupDragWitness.read();delete window.__canvasGroupDragWitness;return result'
       )
-      console.info('Canvas group drag witness', JSON.stringify(trace))
     }
     await saved()
     const moved = run<typeof before>('return (await read()).nodes')
+    if (
+      moved.some(
+        (n) =>
+          Math.abs(n.x - before.find((b) => b.id === n.id)!.x - 24 / zoom) > 0.5 ||
+          Math.abs(n.y - before.find((b) => b.id === n.id)!.y - 18 / zoom) > 0.5
+      )
+    )
+      console.info('Canvas group drag witness', JSON.stringify(trace))
     for (const n of moved) {
       expect(n.x - before.find((b) => b.id === n.id)!.x).toBeCloseTo(24 / zoom, 0)
       expect(n.y - before.find((b) => b.id === n.id)!.y).toBeCloseTo(18 / zoom, 0)

@@ -258,6 +258,39 @@ describe('canvas viewer controls and lifetime', () => {
     viewer.destroy()
     el.remove()
   })
+  it('starts a fresh primary touch after a previous finger lost its pointerup', () => {
+    const { viewer, el } = make()
+    const down = vi.fn(() => true),
+      move = vi.fn(),
+      up = vi.fn(),
+      cancel = vi.fn()
+    viewer.input = { down, move, up, cancel, paint: () => {} }
+    const pointer = (type: string, id: number, x: number) =>
+      viewer.stage.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: id,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: x,
+          clientY: 80,
+          bubbles: true,
+        })
+      )
+    try {
+      pointer('pointerdown', 1, 80)
+      // The host ended this touch without a pointerup or pointercancel.
+      pointer('pointerdown', 2, 120)
+      pointer('pointermove', 2, 150)
+      pointer('pointerup', 2, 150)
+      expect(cancel).toHaveBeenCalledOnce()
+      expect(down).toHaveBeenCalledTimes(2)
+      expect(move).toHaveBeenCalledOnce()
+      expect(up).toHaveBeenCalledOnce()
+    } finally {
+      viewer.destroy()
+      el.remove()
+    }
+  })
   it('retains an explicit node focus while the viewer is hidden until it has a size', () => {
     let resized: ResizeObserverCallback = () => {}
     const Original = globalThis.ResizeObserver
