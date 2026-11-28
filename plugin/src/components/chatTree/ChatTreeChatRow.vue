@@ -196,6 +196,7 @@ function menu(event: MouseEvent) {
       .onClick(() => {
         // The row waits for native menu dismissal before mounting its editor.
         source.value.rename(id)
+        m.hide()
       })
   )
   m.addSeparator()

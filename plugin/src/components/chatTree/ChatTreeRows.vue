@@ -296,9 +296,9 @@ function folderMenu(event: MouseEvent, folder: ChatTreeFolder) {
       .setTitle(t('chatTree.rename'))
       .setIcon('pencil')
       .onClick(() => {
-        // Native phone menus finish dismissing after their action runs. Start
-        // editing only once the host has released the menu and its focus.
-        menu.onHide(() => source.value.renameFolder(folder.path))
+        // The row waits for menu dismissal before mounting its editor.
+        source.value.renameFolder(folder.path)
+        menu.hide()
       })
   )
   menu.addSeparator()

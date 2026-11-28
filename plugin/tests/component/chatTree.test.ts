@@ -269,14 +269,18 @@ it.each(['folder', 'chat'] as const)(
       if (kind === 'folder') await view.get('[aria-label="Collection: more"]').trigger('click')
       else await view.get('[data-chat="nested"] > .tree-item-self').trigger('contextmenu')
       const menu = shown.mock.contexts.at(-1) as Menu
+      const hide = vi.spyOn(menu, 'hide')
       menu.items.find((item) => item.title === 'Rename…')!.handler!()
-      // Chat rename starts from the action itself: a missed native onHide must not lose it.
-      expect(source.renaming.value).toEqual(kind === 'chat' ? { kind: 'chat', id: 'nested' } : null)
+      expect(hide).toHaveBeenCalledOnce()
+      // The action starts editing even if native dismissal skips its onHide callback.
+      expect(source.renaming.value).toEqual({
+        kind,
+        id: kind === 'chat' ? 'nested' : 'Collection',
+      })
       expect(view.find('[contenteditable]').exists()).toBe(false)
-      // Dismissal restores the previous row; chat rename must survive a missing onHide callback.
+      // Dismissal restores the previous row; rename must survive a missing onHide callback.
       overlay.remove()
       child.focus()
-      if (kind === 'folder') menu.hide()
       await new Promise((resolve) => setTimeout(resolve, 0))
       const selector =
         kind === 'folder'
