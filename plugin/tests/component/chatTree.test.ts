@@ -237,7 +237,7 @@ it('renames chats and folders in the same row editor, including F2 and empty can
   expect(view.find('[contenteditable]').exists()).toBe(false)
 })
 it.each(['folder', 'chat'] as const)(
-  'starts %s menu rename after native dismissal and cancels a blank name',
+  'starts %s menu rename when dismissal allows focus and cancels a blank name',
   async (kind) => {
     Platform.isPhone = true
     source.renaming = shallowRef(null)
@@ -270,12 +270,13 @@ it.each(['folder', 'chat'] as const)(
       else await view.get('[data-chat="nested"] > .tree-item-self').trigger('contextmenu')
       const menu = shown.mock.contexts.at(-1) as Menu
       menu.items.find((item) => item.title === 'Rename…')!.handler!()
-      expect(source.renaming.value).toBe(null)
+      // Chat rename starts from the action itself: a missed native onHide must not lose it.
+      expect(source.renaming.value).toEqual(kind === 'chat' ? { kind: 'chat', id: 'nested' } : null)
       expect(view.find('[contenteditable]').exists()).toBe(false)
-      // Dismissal restores the previous row before delivering the native onHide callback.
+      // Dismissal restores the previous row; chat rename must survive a missing onHide callback.
       overlay.remove()
       child.focus()
-      menu.hide()
+      if (kind === 'folder') menu.hide()
       await new Promise((resolve) => setTimeout(resolve, 0))
       const selector =
         kind === 'folder'

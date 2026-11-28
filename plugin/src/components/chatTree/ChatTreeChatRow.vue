@@ -194,8 +194,8 @@ function menu(event: MouseEvent) {
       .setTitle(t('chatTree.rename'))
       .setIcon('pencil')
       .onClick(() => {
-        // Inline editing owns focus after native menu dismissal finishes.
-        m.onHide(() => source.value.rename(id))
+        // The row waits for native menu dismissal before mounting its editor.
+        source.value.rename(id)
       })
   )
   m.addSeparator()

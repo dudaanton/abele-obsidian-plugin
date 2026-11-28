@@ -3,6 +3,27 @@ import { mount } from '@vue/test-utils'
 import TreeItem from '@/components/obsidian/TreeItem.vue'
 
 describe('tree row action isolation', () => {
+  it('opens desktop rename after a dismissed menu fades out but remains mounted', async () => {
+    const menu = document.createElement('div')
+    menu.className = 'menu'
+    menu.style.opacity = '1'
+    document.body.append(menu)
+    const view = mount(TreeItem, {
+      attachTo: document.body,
+      props: { text: 'Sample file', renaming: true },
+    })
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(view.find('[contenteditable]').exists()).toBe(false)
+      menu.style.opacity = '0'
+      await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true), {
+        timeout: 1000,
+      })
+    } finally {
+      view.unmount()
+      menu.remove()
+    }
+  })
   it('opens rename after a phone sheet has settled with an inline transform', async () => {
     const sheet = document.createElement('div')
     sheet.className = 'modal'

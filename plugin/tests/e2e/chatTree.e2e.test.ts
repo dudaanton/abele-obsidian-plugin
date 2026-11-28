@@ -147,7 +147,26 @@ const probe = (label: string) => `(async () => {
     await until(()=>!deleteMessage.isConnected)
     await nodeMenu()
     ;[...document.querySelectorAll('.menu-item')].find(item=>item.textContent.includes('Rename…')).click()
-    const renameField=await until(()=>document.querySelector('[data-chat="'+sampleNodeId+'"] [contenteditable]'))
+    let renameField
+    try {
+      renameField=await until(()=>document.querySelector('[data-chat="'+sampleNodeId+'"] [contenteditable]'))
+    } catch {
+      const row=document.querySelector('[data-chat="'+sampleNodeId+'"]')
+      const sheet=row?.closest('.modal')
+      const menus=[...document.querySelectorAll('.menu')].map(menu=>{
+        const style=getComputedStyle(menu)
+        return {display:style.display,visibility:style.visibility,opacity:style.opacity,connected:menu.isConnected}
+      })
+      let gate
+      try { gate=JSON.parse(row?.getAttribute('data-abele-rename-gate') || 'null') } catch { gate=row?.getAttribute('data-abele-rename-gate') }
+      throw Error('Node chat rename field did not appear: '+JSON.stringify({
+        targetInDom:!!row,
+        renaming:service.tree.renaming?.value,
+        gate,
+        menus,
+        sheet:sheet && {className:sheet.className,inlineTransform:sheet.style.transform,computedTransform:getComputedStyle(sheet).transform,animations:sheet.getAnimations?.().map(animation=>({playState:animation.playState,id:animation.id}))},
+      }))
+    }
     await shot('node-rename')
     renameField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await until(()=>!renameField.isConnected)

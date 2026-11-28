@@ -244,7 +244,13 @@ watch(
     const menuOpen = () =>
       Array.from(doc.querySelectorAll('.menu')).some((menu) => {
         const style = doc.defaultView.getComputedStyle(menu)
-        return style.display !== 'none' && style.visibility !== 'hidden'
+        const opacity = Number.parseFloat(style.opacity)
+        return (
+          style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          menu.getAttribute('aria-hidden') !== 'true' &&
+          (!Number.isFinite(opacity) || opacity > 0)
+        )
       })
     const sheet = glyph.value?.closest<HTMLElement>('.modal')
     const sheetDisplaced = () => {
