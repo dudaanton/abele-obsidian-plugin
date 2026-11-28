@@ -59,6 +59,9 @@ describe.each(onPhone() ? ['phone'] : ['desktop', 'emulated-phone'])(
             await ws.revealLeaf(leaf)
             const root = () => leaf.view.containerEl.querySelector('.abele-finance-sidebar')
             // A single pinned currency is selected directly; the switcher is hidden.
+            await until(() => [...(root()?.querySelectorAll('.abele-finance-sidebar__card') ?? [])].some(card =>
+              card.checkVisibility() && card.querySelector('.abele-finance-sidebar__card-currency')?.textContent.trim() === currency
+            ), 'Fixture currency not selected')
             await until(() => root()?.querySelector('.abele-finance-sidebar__pie-empty'), 'Missing empty-period pie state')
             const captures = []
             for (const tab of ['expenses', 'income', 'calendar', 'networth']) {
