@@ -43,6 +43,7 @@ import {
   snapshotSavedRootViews,
   type SavedRootViews,
 } from './helpers/savedRootViews'
+import { restoreGithubPhoneWorkspace } from './helpers/githubPhoneCleanup'
 
 targets('desktop', 'phone')
 
@@ -379,11 +380,10 @@ describe.skipIf(!available)('a pull request on a phone', () => {
       restoreGithub()
     } finally {
       try {
-        if (mobileLayout)
-          await evalLong(
-            `(async()=>{await app.workspace.changeLayout(${JSON.stringify(mobileLayout)});return 'restored'})()`,
-            30_000
-          )
+        await evalLong(
+          `(async()=>{await (${restoreGithubPhoneWorkspace.toString()})(app.workspace, ${JSON.stringify(mobileLayout)});return 'restored'})()`,
+          30_000
+        )
         if (savedRoots) await assertNoLeakedSavedRootViews(savedRoots, 'githubPhone.e2e.test.ts')
       } catch (error) {
         leaked = error
