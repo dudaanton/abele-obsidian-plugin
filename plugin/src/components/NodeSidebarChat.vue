@@ -14,7 +14,7 @@
       ><DrawerViewSwitch icon="bot" :name="t('streamB.abeleAiChat.08f891')"
     /></template>
     <template #navigation
-      ><ChatSwitcher :title="presenter.label.value" :location="nodeLabel"
+      ><ChatSwitcher ref="chatSwitcher" :title="presenter.label.value" :location="nodeLabel"
     /></template>
   </NodeChatView>
 </template>
@@ -23,9 +23,8 @@
 import { nodeErrorNotice } from '@/node/errorNotice'
 import { t } from '@/i18n'
 import { useChatTreeSource } from '@/chats/chatTree'
-import { ChatService } from '@/ai/ChatService'
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import NodeChatView from './NodeChatView.vue'
 import ChatSwitcher from './chatTree/ChatSwitcher.vue'
 import type { NodeChatPresenter } from '@/node/NodeChatPresenter'
@@ -37,9 +36,10 @@ import type { AgentChoice } from '@/node/providers'
 
 const props = defineProps<{ presenter: NodeChatPresenter }>()
 const treeSource = useChatTreeSource()
+const chatSwitcher = ref<InstanceType<typeof ChatSwitcher>>()
 const renameInTree = () => {
   treeSource.value?.rename(props.presenter.id)
-  ChatService.getInstance().treeRequest.value++
+  chatSwitcher.value?.open()
 }
 const emit = defineEmits<{ (e: 'new-chat'): void }>()
 const nodeLabel = computed(() => {

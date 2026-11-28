@@ -723,7 +723,11 @@ const openMenu = (event: MouseEvent | KeyboardEvent) => {
     i
       .setTitle(t('streamB.rename.6fa62b'))
       .setIcon('pencil')
-      .onClick(() => (props.renameInTree ? props.renameInTree() : (renameOpen.value = true)))
+      .onClick(() => {
+        menu.hide()
+        if (props.renameInTree) props.renameInTree()
+        else renameOpen.value = true
+      })
   )
   if (live.value)
     menu.addItem((i) =>
@@ -732,7 +736,10 @@ const openMenu = (event: MouseEvent | KeyboardEvent) => {
         .setIcon('octagon-x')
         .setWarning(true)
         .setSection('danger')
-        .onClick(() => (stopOpen.value = true))
+        .onClick(() => {
+          menu.hide()
+          stopOpen.value = true
+        })
     )
   menu.addItem((i) =>
     i

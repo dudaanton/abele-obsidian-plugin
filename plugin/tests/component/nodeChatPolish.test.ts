@@ -1,6 +1,6 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
-import { h, ref } from 'vue'
+import { h, ref, shallowRef } from 'vue'
 import { Menu, MarkdownRenderer, Platform } from 'obsidian'
 import NodeChatView from '@/components/NodeChatView.vue'
 import NodeSidebarChat from '@/components/NodeSidebarChat.vue'
@@ -9,6 +9,7 @@ import AiChatMessage from '@/components/AiChatMessage.vue'
 import ChatToolRun from '@/components/ChatToolRun.vue'
 import { useVault } from '../helpers/testEnv'
 import { reduceTranscript } from '@/node/NodeTranscriptReducer'
+import { chatTreeSource, type ChatTreeSource } from '@/chats/chatTree'
 import type { JournalEvent } from '@abele/channel-protocol'
 const presenter = () => ({
   id: 'sample-node-tab',
@@ -59,6 +60,46 @@ it('keeps the phone drawer switch first in the node chat title row', () => {
     ;(Platform as { isPhone: boolean }).isPhone = prior
   }
 })
+it('opens this node chat tree for Rename after the header menu has closed', async () => {
+  useVault([])
+  const prior = Platform.isPhone
+  ;(Platform as { isPhone: boolean }).isPhone = true
+  const rename = vi.fn()
+  chatTreeSource.value = {
+    root: shallowRef([
+      { kind: 'chat', id: 'sample-node-tab', title: 'Sample coding task', open: true, at: 1 },
+    ]),
+    activeId: shallowRef('sample-node-tab'),
+    rename,
+    refresh: vi.fn().mockResolvedValue(undefined),
+  } as unknown as ChatTreeSource
+  let menu: Menu | undefined
+  const show = vi.spyOn(Menu.prototype, 'showAtPosition').mockImplementation(function (this: Menu) {
+    menu = this
+    return this
+  })
+  const hide = vi.spyOn(Menu.prototype, 'hide')
+  const wrapper = mount(NodeSidebarChat, {
+    props: { presenter: presenter() as never },
+    global: { stubs: { DrawerViewSwitch: true, AiChatInput: true } },
+  })
+  try {
+    await wrapper.get('[aria-label="More chat actions"]').trigger('click')
+    const action = menu?.items.find((item) => item.title === 'Rename…')
+    expect(action).toBeDefined()
+    action!.handler?.()
+    await flushPromises()
+    expect(hide).toHaveBeenCalledOnce()
+    expect(rename).toHaveBeenCalledWith('sample-node-tab')
+    expect(document.querySelector('.abele-chat-tree-modal')).not.toBeNull()
+  } finally {
+    wrapper.unmount()
+    show.mockRestore()
+    hide.mockRestore()
+    chatTreeSource.value = null
+    ;(Platform as { isPhone: boolean }).isPhone = prior
+  }
+})
 it('keeps the agent glyph accessible in the composer when navigation occupies the header', () => {
   useVault([])
   const wrapper = mount(NodeChatView, {
@@ -72,6 +113,32 @@ it('keeps the agent glyph accessible in the composer when navigation occupies th
     expect(picker.get('[data-icon="bot"]').exists()).toBe(true)
   } finally {
     wrapper.unmount()
+  }
+})
+
+it('dismisses the node action menu before showing Stop confirmation', async () => {
+  useVault([])
+  const p = presenter()
+  const stop = vi.fn()
+  Object.assign(p, { live: ref({ background: [], commands: [], stop }) })
+  const show = vi.spyOn(Menu.prototype, 'showAtPosition')
+  const hide = vi.spyOn(Menu.prototype, 'hide')
+  const wrapper = mount(NodeChatView, {
+    props: { presenter: p as never },
+    global: { stubs: { AiChatInput: true, Markdown: true } },
+  })
+  try {
+    await wrapper.get('[aria-label="More chat actions"]').trigger('click')
+    const menu = show.mock.contexts.at(-1) as Menu
+    menu.items.find((item) => item.title === 'Stop the session…')?.handler?.()
+    expect(hide).toHaveBeenCalledOnce()
+    await flushPromises()
+    expect(document.querySelector('.modal')).not.toBeNull()
+    expect(stop).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+    show.mockRestore()
+    hide.mockRestore()
   }
 })
 
