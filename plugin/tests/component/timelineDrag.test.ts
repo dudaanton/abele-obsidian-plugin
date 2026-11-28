@@ -535,6 +535,76 @@ describe('timeline task dragging', () => {
     }
   })
 
+  it.each([false, true])(
+    'keeps the visible navbar edge when the bar retracts before the first move=%s',
+    async (earlyRetraction) => {
+      document.body.classList.add('is-phone')
+      document.body.style.setProperty('--safe-area-inset-bottom', '34px')
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(500)
+      owner.classList.add('cm-scroller')
+      const bar = document.createElement('div')
+      bar.className = 'mobile-navbar'
+      document.body.append(bar)
+      let barTop = 450
+      vi.spyOn(bar, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, barTop, 300, 50)
+      )
+      try {
+        await render([sample('sample-current', '2030-06-15')])
+        const blocks = view.get('.abele-timeline__blocks').element
+        blocks.setAttribute('data-abele-edge-probe', '')
+        blocks.dispatchEvent(new Event('abele-edge-probe'))
+        const before = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+        expect(before.bounds.bottom).toBe(450)
+        expect(before.bounds.safeBottom).toBe(466)
+        useDragClock()
+        await touch('touchstart', 80, 190)
+        if (earlyRetraction) barTop = 502
+        await vi.advanceTimersByTimeAsync(500)
+        await touch('touchmove', 80, 205)
+        await touch('touchmove', 80, 410)
+        barTop = 502
+        const start = owner.scrollTop
+        await vi.advanceTimersByTimeAsync(600)
+        expect(owner.scrollTop).toBeGreaterThan(start)
+        const during = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+        expect(during.bounds.bottom).toBe(450)
+        await touch('touchcancel', 80, 410)
+      } finally {
+        bar.remove()
+        document.body.style.removeProperty('--safe-area-inset-bottom')
+        document.body.classList.remove('is-phone')
+      }
+    }
+  )
+
+  it('releases a sampled phone edge when an unarmed touch becomes a native pan', async () => {
+    document.body.classList.add('is-phone')
+    document.body.style.setProperty('--safe-area-inset-bottom', '34px')
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(500)
+    const bar = document.createElement('div')
+    bar.className = 'mobile-navbar'
+    document.body.append(bar)
+    let barTop = 450
+    vi.spyOn(bar, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, barTop, 300, 50))
+    try {
+      await render([sample('sample-current', '2030-06-15')])
+      const blocks = view.get('.abele-timeline__blocks').element
+      blocks.setAttribute('data-abele-edge-probe', '')
+      await touch('touchstart', 80, 190)
+      await touch('touchmove', 80, 230)
+      barTop = 502
+      blocks.dispatchEvent(new Event('abele-edge-probe'))
+      const probe = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+      expect(probe.bounds.bottom).toBe(466)
+      await touch('touchend', 80, 230)
+    } finally {
+      bar.remove()
+      document.body.style.removeProperty('--safe-area-inset-bottom')
+      document.body.classList.remove('is-phone')
+    }
+  })
+
   it('scrolls a phone note footer at its lower edge even when overlapping header chrome extends below it', async () => {
     document.body.classList.add('is-phone')
     owner.classList.add('cm-scroller')
@@ -571,6 +641,12 @@ describe('timeline task dragging', () => {
 
   it('starts gentle edge scrolling after a delay and stops when the pointer leaves the edge', async () => {
     await render([sample('sample-current', '2030-06-15')])
+    const blocks = view.get('.abele-timeline__blocks').element
+    blocks.setAttribute('data-abele-edge-probe', '')
+    blocks.dispatchEvent(new Event('abele-edge-probe'))
+    const initial = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+    expect(initial.bounds.bottom).toBe(500)
+    expect(initial.bounds.inset).toBe(0)
     useDragClock()
     await pointer('pointerdown', 80, 190, row().element)
     await pointer('pointermove', 80, 205)

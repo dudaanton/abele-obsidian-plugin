@@ -69,9 +69,11 @@ export function useTimelineDrag(
       let blockClickUntil = 0
       let edgeFrames = 0
       let edgeStarts = 0
+      let dragBottom: number | null = null
       let edgeBounds: {
         top: number
         bottom: number
+        measuredBottom: number
         safeBottom: number
         inset: number
         box: DOMRect
@@ -112,6 +114,7 @@ export function useTimelineDrag(
           bounds: edgeBounds && {
             top: edgeBounds.top,
             bottom: edgeBounds.bottom,
+            measuredBottom: edgeBounds.measuredBottom,
             safeBottom: edgeBounds.safeBottom,
             inset: edgeBounds.inset,
             box: edgeBounds.box.toJSON(),
@@ -154,7 +157,7 @@ export function useTimelineDrag(
           : box.bottom
         // Phone navigation floats over the scroll leaf; its top, not the obscured screen
         // bottom, is the edge a finger can use without pressing an app control.
-        const bottom = doc.body.classList.contains('is-phone')
+        const measuredBottom = doc.body.classList.contains('is-phone')
           ? Math.min(
               safeBottom,
               ...Array.from(doc.querySelectorAll('.mobile-navbar, .mobile-toolbar')).flatMap(
@@ -183,7 +186,12 @@ export function useTimelineDrag(
               )
             )
           : safeBottom
-        edgeBounds = { top, bottom, safeBottom, inset, box }
+        // Navigation can retract during a phone drag. Keep the nearest usable
+        // boundary reached by this gesture so its edge does not jump away.
+        if (doc.body.classList.contains('is-phone') && range.value)
+          dragBottom = Math.min(dragBottom ?? measuredBottom, measuredBottom)
+        const bottom = dragBottom ?? measuredBottom
+        edgeBounds = { top, bottom, measuredBottom, safeBottom, inset, box }
         if (x < box.left || x > box.right || y < box.top || y > bottom) return 0
         // A header measurement can extend over the note scroller. It bounds the upper
         // edge, but a drag already at the lower edge must still be able to scroll down.
@@ -226,6 +234,7 @@ export function useTimelineDrag(
       }
       const clearVisual = () => {
         stopScroll()
+        dragBottom = null
         win.clearTimeout(pressTimer)
         ghost?.remove()
         ghost = null
@@ -238,6 +247,7 @@ export function useTimelineDrag(
         win.clearTimeout(pressTimer)
         if (!range.value || !candidate) {
           candidate = null
+          dragBottom = null
           return
         }
         recordEdgeProbe('drag ended')
@@ -340,6 +350,12 @@ export function useTimelineDrag(
           ?.dataset.abeleAnchor?.slice(5)
         if (!task || !day) return
         candidate = { task, row, day, x: px, y: py, id, touch, armed: !touch }
+        if (doc.body.classList.contains('is-phone')) {
+          x = px
+          y = py
+          edgeDirection()
+          dragBottom = edgeBounds?.measuredBottom ?? null
+        }
         if (touch)
           pressTimer = win.setTimeout(() => {
             if (candidate) candidate.armed = true
@@ -358,6 +374,7 @@ export function useTimelineDrag(
           if (!candidate.armed) {
             win.clearTimeout(pressTimer)
             candidate = null // This is a native pan; a later pause cannot turn it into a drag.
+            dragBottom = null
             return
           }
           start()

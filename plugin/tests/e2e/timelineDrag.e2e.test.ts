@@ -144,7 +144,19 @@ const probe = (footer: boolean) => String.raw`(async () => {
     // The month brings the folded past back, but not what the completed switch hides.
     report.hiddenVisible=!root.querySelector('[data-abele-anchor="task:'+folder+'/Sample completed.md"]') && !!root.querySelector('[data-abele-anchor="task:'+folder+'/Sample past.md"]')
     const usableBottom=()=>Math.min(scroller.getBoundingClientRect().bottom,...[...document.querySelectorAll('.mobile-navbar,.mobile-toolbar')].flatMap(el=>{const r=el.getBoundingClientRect();return r.height && r.top>scroller.getBoundingClientRect().top && r.top<scroller.getBoundingClientRect().bottom?[r.top]:[]}))
-    const edge=usableBottom()-8
+    const edgeBlocks=root.querySelector('.abele-timeline__blocks')
+    if(!edgeBlocks)throw Error('timeline edge probe has no task blocks')
+    edgeBlocks.setAttribute('data-abele-edge-probe','')
+    cleanups.push(()=>edgeBlocks.removeAttribute('data-abele-edge-probe'))
+    const productBand=()=>{
+      edgeBlocks.dispatchEvent(new Event('abele-edge-probe'))
+      const product=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
+      if(!Number.isFinite(product?.bounds?.bottom))throw Error('timeline edge probe has no usable bottom: '+JSON.stringify(product))
+      return product
+    }
+    const syntheticBand=productBand()
+    const edge=syntheticBand.bounds.bottom-8
+    report.syntheticEdgeBand=syntheticBand.bounds
     pointer('pointermove',x,edge); const start=scroller.scrollTop
     await wait(100); report.edgeDelay=scroller.scrollTop-start
     await wait(500); report.edgeScroll=scroller.scrollTop-start
@@ -258,14 +270,8 @@ const probe = (footer: boolean) => String.raw`(async () => {
       let scrollOwner=root.parentElement
       while(scrollOwner && !/auto|scroll/.test(getComputedStyle(scrollOwner).overflowY)) scrollOwner=scrollOwner.parentElement
       scrollOwner??=root.parentElement
-      const edgeBlocks=root.querySelector('.abele-timeline__blocks')
-      if(!edgeBlocks)throw Error('timeline edge probe has no task blocks')
-      edgeBlocks.setAttribute('data-abele-edge-probe','')
-      cleanups.push(()=>edgeBlocks.removeAttribute('data-abele-edge-probe'))
-      edgeBlocks.dispatchEvent(new Event('abele-edge-probe'))
-      const productBefore=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
-      const edgeBottom=productBefore?.bounds?.safeBottom
-      if(!Number.isFinite(edgeBottom))throw Error('timeline edge probe has no safe bottom: '+JSON.stringify(productBefore))
+      const productBefore=productBand()
+      const edgeBottom=productBefore.bounds.bottom
       const edgeY=edgeBottom-12
       const scrollTopBefore=scrollOwner.scrollTop
       let edgeStart, edgePeak, edgeRange, dragInZone=0
