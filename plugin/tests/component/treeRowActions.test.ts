@@ -24,6 +24,53 @@ describe('tree row action isolation', () => {
       menu.remove()
     }
   })
+  it('does not count mutation bursts as settled sheet frames before return motion', async () => {
+    const sheet = document.createElement('div')
+    sheet.className = 'modal'
+    sheet.style.transform = 'translateY(20px)'
+    const menu = document.createElement('div')
+    menu.className = 'menu'
+    menu.style.opacity = '1'
+    const changed = document.createElement('div')
+    sheet.append(menu, changed)
+    document.body.append(sheet)
+    let y = 20
+    sheet.getBoundingClientRect = () => ({ x: 0, y, width: 320, height: 640 }) as DOMRect
+    const frames: FrameRequestCallback[] = []
+    const animationFrame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback)
+      return frames.length
+    })
+    const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+    const view = mount(TreeItem, {
+      attachTo: sheet,
+      props: { text: 'Sample file', renaming: true },
+    })
+    try {
+      await Promise.resolve()
+      menu.style.opacity = '0'
+      for (let index = 0; index < 3; index++) {
+        changed.style.width = `${index + 1}px`
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      expect(view.find('[contenteditable]').exists()).toBe(false)
+      for (let index = 0; index < 10; index++) {
+        const pending = frames.splice(0)
+        pending.forEach((callback) => callback(performance.now()))
+        if (index === 0) y = 10
+        if (index === 1) y = 0
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true), {
+        timeout: 1000,
+      })
+    } finally {
+      view.unmount()
+      animationFrame.mockRestore()
+      cancelFrame.mockRestore()
+      sheet.remove()
+    }
+  })
   it('opens rename after a phone sheet has settled with an inline transform', async () => {
     const sheet = document.createElement('div')
     sheet.className = 'modal'

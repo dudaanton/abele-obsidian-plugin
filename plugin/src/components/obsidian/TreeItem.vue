@@ -217,6 +217,7 @@ watch(
 let menuObserver: MutationObserver | undefined
 let stopSheetTransition: (() => void) | undefined
 let sheetPoll: number | undefined
+let sheetFrame: number | undefined
 const stopWaitingForMenu = () => {
   menuObserver?.disconnect()
   menuObserver = undefined
@@ -224,6 +225,8 @@ const stopWaitingForMenu = () => {
   stopSheetTransition = undefined
   window.clearInterval(sheetPoll)
   sheetPoll = undefined
+  if (sheetFrame !== undefined) window.cancelAnimationFrame(sheetFrame)
+  sheetFrame = undefined
 }
 onBeforeUnmount(() => {
   detachRenameKey()
@@ -274,6 +277,16 @@ watch(
     let lastGeometry: Geometry | undefined
     const geometrySamples: Geometry[] = []
     let stableGeometry = 0
+    let stableSince: number | undefined
+    let frame = 0
+    let frameTime = 0
+    let lastSettledFrame = 0
+    const resetGeometryStability = () => {
+      stableGeometry = 0
+      stableSince = undefined
+      lastGeometry = undefined
+      lastSettledFrame = frame
+    }
     const sampleGeometry = () => {
       if (!sheet) return undefined
       const rect = sheet.getBoundingClientRect()
@@ -284,20 +297,27 @@ watch(
     }
     const sheetSettled = (geometry: Geometry | undefined) => {
       if (!sheet || !geometry) return true
+      // Mutation deliveries can all observe one rendered frame. Only a frame callback
+      // may advance stability, and it must stay stable long enough for return motion to begin.
+      if (frame === lastSettledFrame) return false
+      lastSettledFrame = frame
       if (sheet.getAnimations?.().some((animation) => animation.playState === 'running')) {
-        stableGeometry = 0
-        lastGeometry = geometry
+        resetGeometryStability()
         return false
       }
       // Fractional layout rounding on the phone can change a settled rect by a fraction of a pixel.
       const previousGeometry = lastGeometry
-      stableGeometry =
+      if (
         previousGeometry &&
         geometry.every((value, index) => Math.abs(value - previousGeometry[index]) <= 0.75)
-          ? stableGeometry + 1
-          : 0
+      ) {
+        stableGeometry += 1
+      } else {
+        stableGeometry = 1
+        stableSince = frameTime
+      }
       lastGeometry = geometry
-      return stableGeometry >= 2
+      return stableGeometry >= 2 && stableSince !== undefined && frameTime - stableSince >= 100
     }
     const recordGate = (reason: string) => {
       rowRoot.value?.setAttribute(
@@ -310,6 +330,10 @@ watch(
           transitionPending,
           transitionFinished,
           stableGeometry,
+          stableSince,
+          frame,
+          frameTime,
+          lastSettledFrame,
           geometrySamples,
         })
       )
@@ -376,17 +400,21 @@ watch(
       if (displaced || animating) sawDisplacement = true
       if (animating) sawRunningAnimation = true
       else if (sawRunningAnimation) transitionFinished = true
-      if (menuOpen() || animating) {
-        recordGate(menuOpen() ? 'menu open' : 'animation running')
+      const visibleMenu = menuOpen()
+      if (visibleMenu || animating) {
+        resetGeometryStability()
+        recordGate(visibleMenu ? 'menu open' : 'animation running')
         return
       }
       if (transitionPending) {
+        resetGeometryStability()
         recordGate('transition pending')
         return
       }
       const remainingTransition =
         sawDisplacement && !displaced && !transitionFinished ? transitionMs() : 0
       if (remainingTransition > 0) {
+        resetGeometryStability()
         waitForTransition(remainingTransition)
         recordGate('transition started')
         return
@@ -415,6 +443,14 @@ watch(
       selection?.addRange(range)
     }
     sheetPoll = window.setInterval(() => void focusEditor(), 50)
+    const onFrame = (time: number) => {
+      sheetFrame = undefined
+      frame += 1
+      frameTime = time
+      void focusEditor()
+      if (props.renaming && !renameReady.value) sheetFrame = window.requestAnimationFrame(onFrame)
+    }
+    sheetFrame = window.requestAnimationFrame(onFrame)
     if (menuOpen() || sheetDisplaced()) {
       menuObserver = new MutationObserver(() => {
         void focusEditor()
