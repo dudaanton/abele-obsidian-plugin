@@ -175,6 +175,7 @@ watch(
 }
 .abele-canvas-frame__label.canvas-group-label {
   max-width: 100%;
+  pointer-events: auto;
   &:not([contenteditable='true']) {
     display: flex;
     align-items: baseline;

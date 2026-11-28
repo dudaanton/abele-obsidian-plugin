@@ -33,8 +33,16 @@ const point = (id: string, corner = false): number[] =>
 `)
 const input = async (from: number[], to = from) => {
   if (onPhone()) {
-    if (from[0] === to[0] && from[1] === to[1]) tap(from[0], from[1])
-    else swipe(from[0], from[1], to[0], to[1])
+    // The driver presses screen coordinates. After a keyboard closes, iOS can
+    // keep the visual viewport offset even though the layout coordinates are
+    // unchanged, so convert both ends of the gesture.
+    const [left, top] = run<number[]>(
+      'return [visualViewport?.offsetLeft ?? 0, visualViewport?.offsetTop ?? 0]'
+    )
+    const start = [from[0] - left, from[1] - top]
+    const end = [to[0] - left, to[1] - top]
+    if (from[0] === to[0] && from[1] === to[1]) tap(start[0], start[1])
+    else swipe(start[0], start[1], end[0], end[1])
   } else
     await withNativeInput(() =>
       run(`
@@ -166,7 +174,10 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
         )
         .toBeGreaterThanOrEqual(4)
     }
-    await chrome.at(chrome.emptySpotInSight())
+    // This helper already returns a screen point above the keyboard.
+    const emptySpot = chrome.emptySpotInSight()
+    if (onPhone()) tap(emptySpot[0], emptySpot[1])
+    else await input(emptySpot)
     // iOS keeps a contenteditable focused after a canvas touch. Finish the name
     // through the field's blur handler before measuring the next gesture.
     if (run<boolean>('return !!view().editor.controls.naming()'))
@@ -182,8 +193,15 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
     const group = before.find((n) => !['note', 'alpha', 'beta'].includes(n.id))!
     await fit()
     const coords = run<number[]>(
-      `const v=view(),n=v.viewer.graph.nodes.find(n=>n.type==='group'),c=v.viewer.camera,r=v.viewer.stage.getBoundingClientRect();return [Math.round(r.left+(n.x+n.width/2-c.x)*c.zoom),Math.round(r.top+(n.y+20-c.y)*c.zoom)]`
+      `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`
     )
+    // The frame's 40-unit padding is narrower than a touch connection target
+    // once zoomed out. Its label is the deliberate drag handle.
+    expect(
+      run<boolean>(
+        `const e=document.elementFromPoint(${coords[0]},${coords[1]});return !!e?.closest('.abele-canvas-frame__label[data-frame-id]')`
+      )
+    ).toBe(true)
     const zoom = run<number>('return view().viewer.camera.zoom')
     await input(coords, [coords[0] + 24, coords[1] + 18])
     await saved()
