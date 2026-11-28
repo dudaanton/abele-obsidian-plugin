@@ -351,7 +351,7 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
       const field = document.querySelector('.abele-text-comments .cm-content')
       field.blur(); await wait(200)
       await tap(field)
-      await until(() => keyboardHeight() > 100)
+      if (!await until(() => keyboardHeight() > 100)) throw new Error('Native comment keyboard did not open: '+JSON.stringify({active:document.activeElement?.className,keyboard:keyboardHeight()}))
       const keyboard = keyboardHeight() > 100
       await still(() => [keyboardHeight(), document.querySelector('.abele-text-comments')?.closest('.abele-modal__body')?.getBoundingClientRect().toJSON()], 500)
       const body = document.querySelector('.abele-text-comments').closest('.abele-modal__body')

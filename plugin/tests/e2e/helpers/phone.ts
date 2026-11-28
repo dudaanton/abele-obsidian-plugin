@@ -22,6 +22,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_pro
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { keyboardReady, typeWithEcho } from './keyboardReady'
+import { phoneGestureDelivery } from './phoneGestureDelivery'
 import { phoneLifecycle } from './phoneLifecycle'
 
 export const DRIVER = process.env.ABELE_PHONE_DRIVER ?? 'iphone'
@@ -481,13 +482,15 @@ export function installPhoneHost(deadline?: number): void {
       }
       const keyboardReady = ${keyboardReady.toString()}
       const typeWithEcho = ${typeWithEcho.toString()}
+      const phoneGestureDelivery = ${phoneGestureDelivery.toString()}
       window.__e2eHost = {
         // Answers where the picture went: see SHOTS in phoneHost.ts. A picture that could not
         // be taken does not stop what is being measured: it answers why, in place of a path.
         shot: (path) => call('shot', { path }).then((r) => r.path, (e) => 'no picture: ' + String(e && e.message)),
-        tap: (x, y) => call('tap', { x, y }),
-        swipe: (x1, y1, x2, y2, options = {}) => call('swipe', { x1, y1, x2, y2, velocity: options.velocity, hold: options.hold }),
-        longPress: (x, y) => call('longpress', { x, y }),
+        tap: (x, y) => phoneGestureDelivery('tap', x, y, () => call('tap', { x, y })),
+        swipe: (x1, y1, x2, y2, options = {}) => phoneGestureDelivery('swipe', x1, y1,
+          () => call('swipe', { x1, y1, x2, y2, velocity: options.velocity, hold: options.hold })),
+        longPress: (x, y) => phoneGestureDelivery('longpress', x, y, () => call('longpress', { x, y })),
         // Resolves to the way the probes got through: the driver's own choice (null) or 'keys'.
         ready: (via) => keyboardReady((text, path) => call('type', { text, via: path }), via ? [via] : [null, 'keys']),
         type: async (text, options = {}) => {

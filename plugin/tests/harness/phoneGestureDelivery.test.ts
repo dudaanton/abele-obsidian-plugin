@@ -1,0 +1,68 @@
+import { expect, it, vi } from 'vitest'
+import { phoneGestureDelivery } from '../e2e/helpers/phoneGestureDelivery'
+
+function page() {
+  const listeners = new Map<string, (event: Event) => void>()
+  const document = {
+    visibilityState: 'visible',
+    hasFocus: () => false,
+    activeElement: { tagName: 'BODY' },
+    elementFromPoint: () => ({ tagName: 'BUTTON' }),
+    addEventListener: (name: string, listener: (event: Event) => void) =>
+      listeners.set(name, listener),
+    removeEventListener: (name: string) => listeners.delete(name),
+  } as unknown as Document
+  const dispatch = (name: string, trusted: boolean) =>
+    listeners.get(name)?.({ isTrusted: trusted } as Event)
+  return { document, dispatch, listeners }
+}
+
+it('retries one acknowledged tap whose page received no trusted event', async () => {
+  const { document, dispatch, listeners } = page()
+  const send = vi.fn(async () => {
+    if (send.mock.calls.length === 2) dispatch('touchstart', true)
+  })
+  await phoneGestureDelivery('tap', 20, 30, send, document, async () => {})
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(listeners.size).toBe(0)
+})
+
+it('ignores synthetic events and reports undelivered input after one retry', async () => {
+  const { document, dispatch } = page()
+  const send = vi.fn(async () => dispatch('click', false))
+  await expect(phoneGestureDelivery('tap', 20, 30, send, document, async () => {})).rejects.toThrow(
+    /tap.*not delivered.*visible.*BODY.*BUTTON/
+  )
+  expect(send).toHaveBeenCalledTimes(2)
+})
+
+it('does not replay a gesture when its transport result is unknown', async () => {
+  const { document } = page()
+  const send = vi.fn(async () => {
+    throw new Error('lost reply')
+  })
+  await expect(phoneGestureDelivery('longpress', 20, 30, send, document)).rejects.toThrow(
+    'lost reply'
+  )
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('accepts trusted input delivered inside a same-origin reader frame', async () => {
+  const { document } = page()
+  const frame = window.document.createElement('iframe')
+  document.elementFromPoint = () => frame
+  let receive: ((event: Event) => void) | undefined
+  Object.defineProperty(frame, 'contentDocument', {
+    value: {
+      addEventListener: (name: string, listener: (event: Event) => void) => {
+        if (name === 'touchstart') receive = listener
+      },
+      removeEventListener: () => {},
+    },
+  })
+  const send = vi.fn(async () => {
+    receive?.({ isTrusted: true } as Event)
+  })
+  await phoneGestureDelivery('tap', 20, 30, send, document)
+  expect(send).toHaveBeenCalledOnce()
+})
