@@ -23,13 +23,16 @@ export async function phoneGestureDelivery<T>(
   }
   for (const doc of documents) for (const type of types) doc.addEventListener(type, record, true)
   try {
+    received = false
     for (let attempt = 0; attempt < 2; attempt++) {
-      received = false
       const answer = await send()
       // A native callback may precede WebKit's event dispatch by a frame.
       if (!received) await pause(150)
       if (received) return answer
-      if (!attempt) await pause(250)
+      if (!attempt) {
+        await pause(250)
+        if (received) return answer
+      }
     }
     throw new Error(
       `Phone ${gesture} not delivered to page after 2 acknowledged attempts: ${JSON.stringify({

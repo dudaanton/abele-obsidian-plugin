@@ -27,6 +27,19 @@ it('retries one acknowledged tap whose page received no trusted event', async ()
   expect(listeners.size).toBe(0)
 })
 
+it('does not replay a first tap delivered during the retry delay', async () => {
+  const { document, dispatch } = page()
+  const send = vi.fn(async () => ({ ok: true }))
+  const pause = vi.fn(async (ms: number) => {
+    if (ms === 250) dispatch('touchstart', true)
+  })
+  await expect(phoneGestureDelivery('tap', 20, 30, send, document, pause)).resolves.toEqual({
+    ok: true,
+  })
+  expect(send).toHaveBeenCalledOnce()
+  expect(pause).toHaveBeenCalledWith(250)
+})
+
 it('ignores synthetic events and reports undelivered input after one retry', async () => {
   const { document, dispatch } = page()
   const send = vi.fn(async () => dispatch('click', false))
