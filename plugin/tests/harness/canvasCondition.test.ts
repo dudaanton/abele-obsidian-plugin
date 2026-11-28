@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   canvasCondition,
+  canvasDesktopPress,
   canvasAttachmentNames,
   canvasWaitParts,
   CANVAS_RENAME_KEYBOARD,
@@ -14,6 +15,30 @@ const evaluate = (body: string, probe: () => unknown) =>
   new Function('probe', `return (async()=>{${body}})()`)(probe)
 
 describe('canvas condition evaluated inside the page', () => {
+  it('presses the current reachable point after the header moves', async () => {
+    const events: Array<{ x: number; y: number }> = []
+    let point = [10, 20]
+    let calls = 0
+    const debuggerApi = { isAttached: () => true }
+    const press = new Function(
+      'require',
+      'nativeInputCommand',
+      'coordinates',
+      `return (async()=>{${canvasDesktopPress('return coordinates()')}})()`
+    )
+    point = [30, 40]
+    await press(
+      () => ({ getCurrentWebContents: () => ({ debugger: debuggerApi }) }),
+      async (_cdp: unknown, _method: string, event: { x: number; y: number }) => {
+        events.push(event)
+      },
+      () => (++calls === 1 ? null : point)
+    )
+    expect(events.map(({ x, y }) => [x, y])).toEqual([
+      [30, 40],
+      [30, 40],
+    ])
+  })
   it('captures separate rename conditions, actual asset names and node paths on failure', async () => {
     const source = readFileSync(resolve(__dirname, '../e2e/canvasEditor.e2e.test.ts'), 'utf8')
     const body = source

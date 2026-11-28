@@ -12,6 +12,7 @@ import { canvasChrome } from './helpers/canvasChrome'
 import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 import {
   canvasCondition,
+  canvasDesktopPress,
   canvasTypingState,
   shortCanvasQuery,
   canvasAttachmentNames,
@@ -175,11 +176,7 @@ const press = async (expression: string, corner = false) => {
   if (onPhone()) measured('press', () => tap(x, y), `${expression} at ${x},${y}`)
   else
     await withNativeInput(() =>
-      run(`
-    const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
-    try {await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${x},y:${y},button:'left',buttons:1,clickCount:1});await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${x},y:${y},button:'left',buttons:0,clickCount:1})}
-    finally {if(owned)cdp.detach()}return true
-  `)
+      run(canvasDesktopPress(reach), 'press', `current geometry: ${expression}`)
     )
 }
 /** A tap or click at a point of the screen. */
@@ -712,9 +709,24 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
         view().containerEl.querySelector('[aria-label="Open in Obsidian Canvas"]')
           .addEventListener('click',()=>window.__humanCanvas.handoffClicks++,{once:true});return true`)
       await press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')')
-      await until("document.querySelector('.abele-canvas-choice')")
+      try {
+        await until("document.querySelector('.abele-canvas-choice')", 'native handoff choice')
+      } catch (error) {
+        throw new Error('Canvas native handoff stopped before the retain or discard choice', {
+          cause: error,
+        })
+      }
       await press(textButton('.abele-canvas-choice', 'Retain draft and open native'))
-      await until("app.workspace.getLeavesOfType('canvas').some(leaf=>leaf.view.file?.path===path)")
+      try {
+        await until(
+          "app.workspace.getLeavesOfType('canvas').some(leaf=>leaf.view.file?.path===path)",
+          'native leaf switch'
+        )
+      } catch (error) {
+        throw new Error('Canvas native handoff stopped before the native leaf opened', {
+          cause: error,
+        })
+      }
     } finally {
       restoreProcess()
     }

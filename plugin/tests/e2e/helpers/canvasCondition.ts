@@ -45,6 +45,21 @@ export const canvasCondition = (body: string, timeoutMs = 10_000): string => `
   return ready
 `
 
+/** Resolve the visible target again in the same page call that sends desktop input. */
+export const canvasDesktopPress = (geometry: string): string => `
+  let point
+  try {point=await (async()=>{${canvasCondition(geometry)}})()}
+  catch(error) {throw new Error('Canvas action was covered or moved before desktop input',{cause:error})}
+  const [x,y]=point
+  const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached()
+  if(owned)cdp.attach('1.3')
+  try {
+    await nativeInputCommand(cdp,'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1})
+    await nativeInputCommand(cdp,'Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1})
+  } finally {if(owned)cdp.detach()}
+  return true
+`
+
 /** Read selection only once the focused field and its native keyboard are ready. */
 export const canvasTypingState = (text: string): string =>
   canvasCondition(`
