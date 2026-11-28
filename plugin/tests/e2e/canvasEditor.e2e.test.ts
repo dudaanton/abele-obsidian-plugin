@@ -65,7 +65,6 @@ const phase = (name: string) => {
   timing.calls = timing.driverMs = 0
 }
 function reportWait(expression: string): void {
-  if (!timing) return
   try {
     const diagnostics = evalAsync(`(async () => { ${PRELUDE}
       const parts={}
@@ -81,7 +80,15 @@ function reportWait(expression: string): void {
           canvasPointsAtFile:!!view()?.viewer?.graph.nodes.some(n=>n.file===renamed)},
         assetFiles:app.vault.getFiles().filter(file=>file.path.startsWith(${JSON.stringify(DIR + '/sample-assets/')})).map(file=>file.path),
         nodeFilePaths:view()?.viewer?.graph.nodes.map(node=>node.file).filter(Boolean)??[],
-        activeValue:document.activeElement?.value??null})
+        activeValue:document.activeElement?.value??null,
+        handoff:{waiting:view()?.editor?.waiting??null,
+          headerClicks:window.__humanCanvas?.handoffClicks??null,
+          editing:view()?.editor?.editing??null,
+          dirty:view()?.documentLease?.document.session.dirty??null,
+          busy:view()?.documentLease?.document.session.busy??null,
+          writing:view()?.documentLease?.document.session.writing??null,
+          nativeLeaves:app.workspace.getLeavesOfType('canvas').filter(leaf=>leaf.view.file?.path===path).length,
+          notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent?.trim()).filter(Boolean)}})
     })()`)
     console.info('Canvas failed wait parts:', expression, JSON.stringify(diagnostics))
   } catch (error) {
@@ -701,6 +708,9 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     try {
       await addText('Retained human text', false)
       await until("button('Retry save')&&!button('Retry save').hidden")
+      run(`window.__humanCanvas.handoffClicks=0;
+        view().containerEl.querySelector('[aria-label="Open in Obsidian Canvas"]')
+          .addEventListener('click',()=>window.__humanCanvas.handoffClicks++,{once:true});return true`)
       await press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')')
       await until("document.querySelector('.abele-canvas-choice')")
       await press(textButton('.abele-canvas-choice', 'Retain draft and open native'))
