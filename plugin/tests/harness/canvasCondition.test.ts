@@ -49,9 +49,10 @@ describe('canvas condition evaluated inside the page', () => {
       await new Function('app', 'document', `return ${script}`)(
         {
           vault: { getAbstractFileByPath: () => null, getFiles: () => [{ path: actualPath }] },
+          workspace: { getLeavesOfType: () => [] },
           sampleView: { viewer: { graph: { nodes: [{ file: actualPath }] } } },
         },
-        { querySelector: () => null, activeElement: null }
+        { querySelector: () => null, querySelectorAll: () => [], activeElement: null }
       )
     )
     expect(result).toEqual({
@@ -60,6 +61,16 @@ describe('canvas condition evaluated inside the page', () => {
       assetFiles: [actualPath],
       nodeFilePaths: [actualPath],
       activeValue: null,
+      handoff: {
+        waiting: null,
+        headerClicks: null,
+        editing: null,
+        dirty: null,
+        busy: null,
+        writing: null,
+        nativeLeaves: 0,
+        notices: [],
+      },
     })
   })
 

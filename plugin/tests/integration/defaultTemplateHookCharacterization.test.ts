@@ -89,6 +89,8 @@ async function setup(workspaceEvents = false) {
   await plugin.onload()
   expect(on).not.toHaveBeenCalled()
   ready.forEach((fn) => fn())
+  // The deferred startup indexes use a timer even when their steps are disabled here.
+  await vi.runOnlyPendingTimersAsync()
   const callback = on.mock.calls.find(([name]) => name === 'create')![1] as (
     file: TAbstractFile
   ) => Promise<void>
