@@ -88,15 +88,20 @@ export function useTimelineDrag(
               box.bottom,
               ...Array.from(doc.querySelectorAll('.mobile-navbar, .mobile-toolbar')).flatMap(
                 (bar) => {
-                  const rect = bar.getBoundingClientRect()
-                  return rect.height &&
-                    rect.width &&
-                    rect.right > box.left &&
-                    rect.left < box.right &&
-                    rect.top > top &&
-                    rect.top < box.bottom
-                    ? [rect.top]
-                    : []
+                  const wrapper = bar.getBoundingClientRect()
+                  const visible =
+                    wrapper.width && wrapper.height ? [bar] : bar.querySelectorAll('*')
+                  return Array.from(visible).flatMap((element) => {
+                    const rect = element.getBoundingClientRect()
+                    return rect.height &&
+                      rect.width &&
+                      rect.right > box.left &&
+                      rect.left < box.right &&
+                      rect.top > top &&
+                      rect.top < box.bottom
+                      ? [rect.top]
+                      : []
+                  })
                 }
               )
             )

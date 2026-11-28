@@ -445,6 +445,30 @@ describe('timeline task dragging', () => {
     }
   })
 
+  it('uses visible navigation inside a zero-width wrapper as the phone edge', async () => {
+    document.body.classList.add('is-phone')
+    const bar = document.createElement('div')
+    bar.className = 'mobile-navbar'
+    const control = document.createElement('div')
+    bar.append(control)
+    document.body.append(bar)
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 450, 0, 50))
+    vi.spyOn(control, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 450, 200, 50))
+    try {
+      await render([sample('sample-current', '2030-06-15')])
+      useDragClock()
+      await pointer('pointerdown', 80, 190, row().element)
+      await pointer('pointermove', 80, 205)
+      await pointer('pointermove', 80, 440)
+      const start = owner.scrollTop
+      await vi.advanceTimersByTimeAsync(600)
+      expect(owner.scrollTop).toBeGreaterThan(start)
+    } finally {
+      bar.remove()
+      document.body.classList.remove('is-phone')
+    }
+  })
+
   it('starts gentle edge scrolling after a delay and stops when the pointer leaves the edge', async () => {
     await render([sample('sample-current', '2030-06-15')])
     useDragClock()
