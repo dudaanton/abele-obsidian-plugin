@@ -192,9 +192,17 @@ const probe = (footer: boolean) => String.raw`(async () => {
       if ((document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) ||
           document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)
         document.activeElement.blur()
-      await until('phone foreground and keyboard closed', () =>
-        document.visibilityState === 'visible' && document.hasFocus() &&
-        innerHeight - (visualViewport?.offsetTop ?? 0) - (visualViewport?.height ?? innerHeight) < 40)
+      await until('phone visible and keyboard closed', () => {
+        const nativeKeyboard=parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height'))||0
+        const visualKeyboard=visualViewport ? Math.max(0,innerHeight-visualViewport.height-visualViewport.offsetTop) : 0
+        const active=document.activeElement
+        const typing=!!active && (active.matches('input,textarea') || active.isContentEditable)
+        report.nativeReadiness={visibility:document.visibilityState,focused:document.hasFocus(),
+          activeLeaf:app.workspace.activeLeaf===leaf,activeTag:active?.tagName,
+          nativeKeyboard,visualKeyboard,typing}
+        // WebKit can report document focus as false while the app is visible and taking touches.
+        return document.visibilityState==='visible' && Math.max(nativeKeyboard,visualKeyboard)<=1 && !typing
+      })
       align(); await settle()
       const b=row().getBoundingClientRect(), bx=b.left+b.width/2, by=b.top+10
       let expanded=false, nativeStart, sourceBefore
