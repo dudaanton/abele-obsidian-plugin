@@ -258,11 +258,22 @@ const probe = (footer: boolean) => String.raw`(async () => {
       let scrollOwner=root.parentElement
       while(scrollOwner && !/auto|scroll/.test(getComputedStyle(scrollOwner).overflowY)) scrollOwner=scrollOwner.parentElement
       scrollOwner??=root.parentElement
-      const edgeY=usableBottom()-12, edgeBottom=usableBottom()
+      const edgeBlocks=root.querySelector('.abele-timeline__blocks')
+      if(!edgeBlocks)throw Error('timeline edge probe has no task blocks')
+      edgeBlocks.setAttribute('data-abele-edge-probe','')
+      cleanups.push(()=>edgeBlocks.removeAttribute('data-abele-edge-probe'))
+      edgeBlocks.dispatchEvent(new Event('abele-edge-probe'))
+      const productBefore=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
+      const edgeBottom=productBefore?.bounds?.safeBottom
+      if(!Number.isFinite(edgeBottom))throw Error('timeline edge probe has no safe bottom: '+JSON.stringify(productBefore))
+      const edgeY=edgeBottom-12
       const scrollTopBefore=scrollOwner.scrollTop
       let edgeStart, edgePeak, edgeRange, dragInZone=0
       const nearEdge=e=>{
-        if(!document.querySelector('.abele-timeline__drag-card') || e.touches[0]?.clientY<=edgeBottom-48) return
+        const product=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
+        const bottom=product?.bounds?.bottom??edgeBottom
+        const touchY=e.touches[0]?.clientY
+        if(!document.querySelector('.abele-timeline__drag-card') || touchY<=bottom-48 || touchY>bottom) return
         // Range expansion can move the owner before the finger reaches this zone.
         // Count only scrolling after the first in-zone sample of the active drag.
         if(edgeStart===undefined){
@@ -282,16 +293,14 @@ const probe = (footer: boolean) => String.raw`(async () => {
       cleanups.push(()=>document.removeEventListener('touchmove',nearEdge,true))
       cleanups.push(()=>document.removeEventListener('touchend',edgeEnd,true))
       report.phase='native edge drag';const near=await nativePoint()
-      const edgeBlocks=root.querySelector('.abele-timeline__blocks')
-      edgeBlocks?.setAttribute('data-abele-edge-probe','')
-      cleanups.push(()=>edgeBlocks?.removeAttribute('data-abele-edge-probe'))
       report.nativeEdgeGeometry={point:{x:near.x,startY:near.y,endY:edgeY},zone:{top:edgeBottom-48,bottom:edgeBottom},
+        productBefore,
         owner:{tag:scrollOwner.tagName,className:scrollOwner.className,box:scrollOwner.getBoundingClientRect().toJSON(),
           scrollHeight:scrollOwner.scrollHeight,clientHeight:scrollOwner.clientHeight},
         fixtureScroller:{tag:scroller.tagName,className:scroller.className,box:scroller.getBoundingClientRect().toJSON()},
         sameScroller:scrollOwner===scroller,scrollTopBefore}
       await window.__e2eHost.swipe(near.x,near.y,near.x,edgeY,{hold:0.65,velocity:60})
-      report.nativeEdgeGeometry.productProbe=JSON.parse(edgeBlocks?.getAttribute('data-abele-edge-result')||'null')
+      report.nativeEdgeGeometry.productProbe=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
       document.removeEventListener('touchmove',nearEdge,true)
       document.removeEventListener('touchend',edgeEnd,true)
       report.nativeEdgeGeometry.scrollTopAfter=scrollOwner.scrollTop
@@ -426,6 +435,14 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
       expect(Math.abs(result.dropAnchor[1] - result.dropAnchor[0])).toBeLessThanOrEqual(1)
       expect(result.extraGone).toBe(true)
       if (result.nativeSwipe !== undefined) {
+        const edge = result.nativeEdgeGeometry
+        expect(edge.productBefore.bounds.inset, JSON.stringify(edge)).toBeGreaterThan(0)
+        expect(edge.point.endY, JSON.stringify(edge)).toBeGreaterThan(
+          edge.productProbe.bounds.bottom - 48
+        )
+        expect(edge.point.endY, JSON.stringify(edge)).toBeLessThanOrEqual(
+          edge.productProbe.bounds.bottom
+        )
         expect(result.nativeSwipe).toBe(true)
         expect(result.nativeDrag).toBe(true)
         expect(result.nativeOverdueHidden).toBe(true)

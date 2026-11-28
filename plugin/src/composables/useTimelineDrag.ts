@@ -3,6 +3,7 @@ import dayjs from 'dayjs'
 import { Notice } from 'obsidian'
 import type { Task } from '@/entities/Task'
 import { DATE_FORMAT } from '@/constants/dates'
+import { safeAreaBottom } from '@/modal/keyboardLift'
 import { timelinePinnedTop, timelineScrollOwner, type TimelineAnchor } from './useTimelineScroll'
 
 const THRESHOLD = 8
@@ -68,7 +69,26 @@ export function useTimelineDrag(
       let blockClickUntil = 0
       let edgeFrames = 0
       let edgeStarts = 0
-      let edgeBounds: { top: number; bottom: number; box: DOMRect } | null = null
+      let edgeBounds: {
+        top: number
+        bottom: number
+        safeBottom: number
+        inset: number
+        box: DOMRect
+      } | null = null
+      let safeAreaCache: { width: number; height: number; inset: number } | null = null
+
+      const bottomInset = () => {
+        if (!doc.body.classList.contains('is-phone')) return 0
+        if (safeAreaCache?.width === win.innerWidth && safeAreaCache.height === win.innerHeight)
+          return safeAreaCache.inset
+        const hostInset =
+          parseFloat(win.getComputedStyle(doc.body).getPropertyValue('--safe-area-inset-bottom')) ||
+          0
+        const inset = Math.max(0, safeAreaBottom(doc), hostInset)
+        safeAreaCache = { width: win.innerWidth, height: win.innerHeight, inset }
+        return inset
+      }
 
       const recordEdgeProbe = (phase: string) => {
         if (!el.hasAttribute('data-abele-edge-probe')) return
@@ -92,6 +112,8 @@ export function useTimelineDrag(
           bounds: edgeBounds && {
             top: edgeBounds.top,
             bottom: edgeBounds.bottom,
+            safeBottom: edgeBounds.safeBottom,
+            inset: edgeBounds.inset,
             box: edgeBounds.box.toJSON(),
           },
           point: { x, y },
@@ -123,11 +145,18 @@ export function useTimelineDrag(
       const edgeDirection = () => {
         const box = owner.getBoundingClientRect()
         const top = timelinePinnedTop(owner)
+        const inset = bottomInset()
+        const viewportBottom = win.visualViewport
+          ? win.visualViewport.offsetTop + win.visualViewport.height
+          : win.innerHeight
+        const safeBottom = doc.body.classList.contains('is-phone')
+          ? Math.min(box.bottom, viewportBottom - inset)
+          : box.bottom
         // Phone navigation floats over the scroll leaf; its top, not the obscured screen
         // bottom, is the edge a finger can use without pressing an app control.
         const bottom = doc.body.classList.contains('is-phone')
           ? Math.min(
-              box.bottom,
+              safeBottom,
               ...Array.from(doc.querySelectorAll('.mobile-navbar, .mobile-toolbar')).flatMap(
                 (bar) => {
                   const wrapper = bar.getBoundingClientRect()
@@ -153,8 +182,8 @@ export function useTimelineDrag(
                 }
               )
             )
-          : box.bottom
-        edgeBounds = { top, bottom, box }
+          : safeBottom
+        edgeBounds = { top, bottom, safeBottom, inset, box }
         if (x < box.left || x > box.right || y < box.top || y > bottom) return 0
         // A header measurement can extend over the note scroller. It bounds the upper
         // edge, but a drag already at the lower edge must still be able to scroll down.
@@ -189,6 +218,11 @@ export function useTimelineDrag(
             recordEdgeProbe('timer fired')
             frame = win.requestAnimationFrame(scrollFrame)
           }, EDGE_DELAY)
+      }
+      const requestEdgeProbe = () => {
+        if (!el.hasAttribute('data-abele-edge-probe')) return
+        edgeDirection()
+        recordEdgeProbe('requested')
       }
       const clearVisual = () => {
         stopScroll()
@@ -414,6 +448,7 @@ export function useTimelineDrag(
       el.addEventListener('click', suppress, true)
       el.addEventListener('contextmenu', suppress, true)
       el.addEventListener('dragstart', suppress)
+      el.addEventListener('abele-edge-probe', requestEdgeProbe)
       win.addEventListener('blur', blur)
       win.addEventListener('pagehide', blur)
       doc.addEventListener('visibilitychange', visibility)
@@ -436,6 +471,7 @@ export function useTimelineDrag(
         el.removeEventListener('click', suppress, true)
         el.removeEventListener('contextmenu', suppress, true)
         el.removeEventListener('dragstart', suppress)
+        el.removeEventListener('abele-edge-probe', requestEdgeProbe)
         win.removeEventListener('blur', blur)
         win.removeEventListener('pagehide', blur)
         doc.removeEventListener('visibilitychange', visibility)

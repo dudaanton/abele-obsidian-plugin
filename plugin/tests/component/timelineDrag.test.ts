@@ -502,6 +502,39 @@ describe('timeline task dragging', () => {
     }
   })
 
+  it('starts a footer touch drag at the lower edge above the phone safe area', async () => {
+    document.body.classList.add('is-phone')
+    document.body.style.setProperty('--safe-area-inset-bottom', '34px')
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(500)
+    owner.classList.add('cm-scroller')
+    const bar = document.createElement('div')
+    bar.className = 'mobile-navbar'
+    document.body.append(bar)
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 502, 300, 50))
+    try {
+      await render([sample('sample-current', '2030-06-15')])
+      const blocks = view.get('.abele-timeline__blocks').element
+      blocks.setAttribute('data-abele-edge-probe', '')
+      blocks.dispatchEvent(new Event('abele-edge-probe'))
+      const initial = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+      expect(initial.bounds.safeBottom).toBe(466)
+      expect(initial.bounds.bottom).toBe(466)
+      useDragClock()
+      await touch('touchstart', 80, 190)
+      await vi.advanceTimersByTimeAsync(500)
+      await touch('touchmove', 80, 205)
+      await touch('touchmove', 80, 430)
+      const start = owner.scrollTop
+      await vi.advanceTimersByTimeAsync(600)
+      expect(owner.scrollTop).toBeGreaterThan(start)
+      await touch('touchcancel', 80, 430)
+    } finally {
+      bar.remove()
+      document.body.style.removeProperty('--safe-area-inset-bottom')
+      document.body.classList.remove('is-phone')
+    }
+  })
+
   it('scrolls a phone note footer at its lower edge even when overlapping header chrome extends below it', async () => {
     document.body.classList.add('is-phone')
     owner.classList.add('cm-scroller')
