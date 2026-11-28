@@ -469,6 +469,39 @@ describe('timeline task dragging', () => {
     }
   })
 
+  it('uses a zero-width navigation wrapper even when its child controls have no measurable width', async () => {
+    document.body.classList.add('is-phone')
+    owner.classList.add('cm-scroller')
+    const bar = document.createElement('div')
+    bar.className = 'mobile-navbar'
+    const control = document.createElement('div')
+    bar.append(control)
+    document.body.append(bar)
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 450, 0, 50))
+    vi.spyOn(control, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 480, 0, 20))
+    try {
+      await render([sample('sample-current', '2030-06-15')])
+      const blocks = view.get('.abele-timeline__blocks').element
+      blocks.setAttribute('data-abele-edge-probe', '')
+      useDragClock()
+      await touch('touchstart', 80, 190)
+      await vi.advanceTimersByTimeAsync(500)
+      await touch('touchmove', 80, 205)
+      await touch('touchmove', 80, 430)
+      const start = owner.scrollTop
+      await vi.advanceTimersByTimeAsync(600)
+      expect(owner.scrollTop).toBeGreaterThan(start)
+      const probe = JSON.parse(blocks.getAttribute('data-abele-edge-result') ?? '{}')
+      expect(probe.bounds.bottom).toBe(450)
+      expect(probe.navigation[0].box.top).toBe(450)
+      expect(probe.frames).toBeGreaterThan(0)
+      await touch('touchcancel', 80, 430)
+    } finally {
+      bar.remove()
+      document.body.classList.remove('is-phone')
+    }
+  })
+
   it('scrolls a phone note footer at its lower edge even when overlapping header chrome extends below it', async () => {
     document.body.classList.add('is-phone')
     owner.classList.add('cm-scroller')

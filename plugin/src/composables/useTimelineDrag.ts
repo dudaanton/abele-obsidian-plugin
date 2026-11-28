@@ -72,6 +72,19 @@ export function useTimelineDrag(
 
       const recordEdgeProbe = (phase: string) => {
         if (!el.hasAttribute('data-abele-edge-probe')) return
+        const navigation = Array.from(doc.querySelectorAll('.mobile-navbar, .mobile-toolbar')).map(
+          (bar) => ({
+            className: bar.className,
+            box: bar.getBoundingClientRect().toJSON(),
+            children: Array.from(bar.querySelectorAll('*'))
+              .slice(0, 12)
+              .map((child) => ({
+                className: child.className,
+                box: child.getBoundingClientRect().toJSON(),
+              })),
+          })
+        )
+        const coverY = Math.min(edgeBounds?.box.bottom ?? y, y + 24)
         el.dataset.abeleEdgeResult = JSON.stringify({
           phase,
           owner: { tag: owner.tagName, className: owner.className },
@@ -82,6 +95,12 @@ export function useTimelineDrag(
             box: edgeBounds.box.toJSON(),
           },
           point: { x, y },
+          coverY,
+          cover: doc
+            .elementsFromPoint?.(x, coverY)
+            .slice(0, 8)
+            .map((item) => item.className),
+          navigation,
           direction,
           starts: edgeStarts,
           frames: edgeFrames,
@@ -112,9 +131,7 @@ export function useTimelineDrag(
               ...Array.from(doc.querySelectorAll('.mobile-navbar, .mobile-toolbar')).flatMap(
                 (bar) => {
                   const wrapper = bar.getBoundingClientRect()
-                  const visible =
-                    wrapper.width && wrapper.height ? [bar] : bar.querySelectorAll('*')
-                  return Array.from(visible).flatMap((element) => {
+                  const children = Array.from(bar.querySelectorAll('*')).flatMap((element) => {
                     const rect = element.getBoundingClientRect()
                     return rect.height &&
                       rect.width &&
@@ -125,6 +142,14 @@ export function useTimelineDrag(
                       ? [rect.top]
                       : []
                   })
+                  const wrapperVisible =
+                    wrapper.height &&
+                    wrapper.top > box.top &&
+                    wrapper.top < box.bottom &&
+                    // Mobile navigation can be a zero-width wrapper with a real
+                    // height; the wrapper still marks where its covered area begins.
+                    (!wrapper.width || (wrapper.right > box.left && wrapper.left < box.right))
+                  return wrapperVisible ? [wrapper.top, ...children] : children
                 }
               )
             )
