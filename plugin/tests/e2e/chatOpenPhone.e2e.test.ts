@@ -84,7 +84,7 @@ const script = `(async () => {
     if (!window.__e2eHost) return el.click()
     const failures = []
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { await window.__e2eHost.tap(x, y); return } catch (e) {
+      try { await window.__e2eHost.tap(x, y, {receipt: name === 'attached' ? 'click' : undefined}); return } catch (e) {
         failures.push(String(e && e.message || e))
         if (!String(e && e.message).includes('connection was lost')) throw e
         await wait(1500)

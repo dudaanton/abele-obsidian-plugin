@@ -13,7 +13,7 @@ function page() {
     removeEventListener: (name: string) => listeners.delete(name),
   } as unknown as Document
   const dispatch = (name: string, trusted: boolean) =>
-    listeners.get(name)?.({ isTrusted: trusted } as Event)
+    listeners.get(name)?.({ isTrusted: trusted, type: name } as Event)
   return { document, dispatch, listeners }
 }
 
@@ -94,5 +94,39 @@ it('accepts trusted input delivered inside a same-origin reader frame', async ()
     receive?.({ isTrusted: true } as Event)
   })
   await phoneGestureDelivery('tap', 20, 30, send, document)
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('receives input in a reader document behind closed shadow roots', async () => {
+  const { document } = page()
+  const frame = page()
+  document.elementFromPoint = () =>
+    ({
+      tagName: 'FOLIATE-VIEW-TEST',
+      renderer: { getContents: () => [{ doc: frame.document }] },
+    }) as unknown as Element
+  const send = vi.fn(async () => frame.dispatch('touchstart', true))
+  await phoneGestureDelivery('tap', 20, 30, send, document)
+  expect(send).toHaveBeenCalledOnce()
+  expect(frame.listeners.size).toBe(0)
+})
+
+it('waits for a trusted click without replaying a delivered click-bound tap', async () => {
+  const { document, dispatch } = page()
+  const send = vi.fn(async () => dispatch('touchstart', true))
+  const pause = vi.fn(async () => {
+    dispatch('click', true)
+  })
+  await phoneGestureDelivery('tap', 20, 30, send, document, pause, 'click')
+  expect(send).toHaveBeenCalledOnce()
+  expect(pause).toHaveBeenCalled()
+})
+
+it('reports a missing click without replaying the delivered touch', async () => {
+  const { document, dispatch } = page()
+  const send = vi.fn(async () => dispatch('touchstart', true))
+  await expect(
+    phoneGestureDelivery('tap', 20, 30, send, document, async () => {}, 'click')
+  ).rejects.toThrow(/click not delivered/)
   expect(send).toHaveBeenCalledOnce()
 })

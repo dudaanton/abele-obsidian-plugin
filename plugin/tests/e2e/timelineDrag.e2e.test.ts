@@ -189,6 +189,12 @@ const probe = (footer: boolean) => String.raw`(async () => {
         document.addEventListener(type,recordTouch,true)
         cleanups.push(()=>document.removeEventListener(type,recordTouch,true))
       }
+      if ((document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) ||
+          document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)
+        document.activeElement.blur()
+      await until('phone foreground and keyboard closed', () =>
+        document.visibilityState === 'visible' && document.hasFocus() &&
+        innerHeight - (visualViewport?.offsetTop ?? 0) - (visualViewport?.height ?? innerHeight) < 40)
       align(); await settle()
       const b=row().getBoundingClientRect(), bx=b.left+b.width/2, by=b.top+10
       let expanded=false, nativeStart, sourceBefore
