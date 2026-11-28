@@ -124,6 +124,9 @@ it('keeps one outer widget when replacing nested columns with a rejected first i
     expect(render.mock.calls[0][1]).toBe(text.slice(0, text.indexOf('\n\nAfter.')))
     expect(view.contentDOM.querySelectorAll('.abele-columns-editor-widget')).toHaveLength(1)
     expect(view.contentDOM.querySelector('.sample-native-callout')).toBeNull()
+    view.dispatch({ selection: { anchor: 50 } })
+    expect(view.contentDOM.querySelector('.abele-columns-editor-widget')).toBeNull()
+    expect(view.contentDOM.querySelector('.sample-native-callout')).not.toBeNull()
   } finally {
     view.destroy()
     parent.remove()

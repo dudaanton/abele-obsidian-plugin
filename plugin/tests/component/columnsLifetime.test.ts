@@ -9,10 +9,10 @@ import {
   type Plugin,
 } from 'obsidian'
 import { registerColumnWidgets } from '@/columns/widget'
-import { columnContentNote } from '../fixtures/columns/content'
+import { COLUMN_CONTENT, columnContentNote } from '../fixtures/columns/content'
 
 afterEach(() => vi.restoreAllMocks())
-function widget() {
+function widget(doc = columnContentNote('Sample body')) {
   let extension: any
   registerColumnWidgets({
     app: {},
@@ -21,7 +21,7 @@ function widget() {
     },
   } as Plugin)
   const state = EditorState.create({
-    doc: columnContentNote('Sample body'),
+    doc,
     selection: { anchor: 0 },
     extensions: [editorLivePreviewField.init(() => true), editorInfoField, extension],
   })
@@ -50,6 +50,51 @@ describe('column widget render lifetime', () => {
     }
     expect(count).toBe(0)
   })
+  it.each(['gallery', 'diagrams', 'maps', 'charts'])(
+    'opens %s source after repeated replacement',
+    (name) => {
+      const sample = COLUMN_CONTENT.find((item) => item.name === name)!
+      const original = columnContentNote(sample.body)
+      let extension: unknown
+      registerColumnWidgets({
+        app: {},
+        registerEditorExtension: (value: unknown) => {
+          extension = value
+        },
+      } as Plugin)
+      vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (_app, _text, host) => {
+        const frame = document.createElement('div')
+        frame.className = 'abele-columns'
+        host.append(frame)
+      })
+      const parent = document.createElement('div')
+      document.body.append(parent)
+      const view = new EditorView({
+        parent,
+        state: EditorState.create({
+          doc: original,
+          selection: { anchor: original.length },
+          extensions: [editorLivePreviewField.init(() => true), editorInfoField, extension as any],
+        }),
+      })
+      try {
+        for (let index = 0; index < 3; index++) {
+          view.dispatch({
+            changes: {
+              from: 0,
+              to: view.state.doc.length,
+              insert: original + '\nSample revision ' + index,
+            },
+          })
+        }
+        view.dispatch({ selection: { anchor: view.state.doc.line(5).from + 6 } })
+        expect(view.contentDOM.querySelector('.abele-columns')).toBeNull()
+      } finally {
+        view.destroy()
+        parent.remove()
+      }
+    }
+  )
   it('unloads present and asynchronously arriving render children on replacement', async () => {
     const { widget: w, state } = widget()
     let finish!: () => void

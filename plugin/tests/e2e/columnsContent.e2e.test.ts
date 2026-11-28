@@ -206,6 +206,7 @@ describe.skipIf(!available)('column content compatibility', () => {
       expect(show(name, 'source', sample.selector)).toBe(true)
       const lifetime = probe<{ remaining: number; galleries: number }>(`
         ${ROOT}
+        if(!root.querySelector('.abele-columns-editor-widget'))throw Error('the plugin column widget was not rendered');
         const Native=window.ResizeObserver, active=new Map();
         const store=window.__abeleTest.GlobalStore.getInstance();
         const baseline=store.galleriesContainers.value.filter(g=>g.filePath!==view.file.path).length;
@@ -225,16 +226,19 @@ describe.skipIf(!available)('column content compatibility', () => {
             if(i===0)first=count;else if(count!==first)throw Error('gallery count grew on replacement');
           }
           view.editor.focus();view.editor.setCursor({line:4,ch:6});
-          for(const deadline=Date.now()+5000;Date.now()<deadline&&root.querySelector('.abele-columns');)await wait(50);
-          if(root.querySelector('.abele-columns')){
+          const expectedCaret=view.editor.cm.state.doc.line(5).from+6;
+          if(view.editor.cm.state.selection.main.head!==expectedCaret)throw Error('the caret did not enter column source');
+          const renderedWidget=()=>view.editor.cm.dom.querySelector('.abele-columns-editor-widget');
+          for(const deadline=Date.now()+5000;Date.now()<deadline&&renderedWidget();)await wait(50);
+          if(renderedWidget()){
             const selection=view.editor.cm.state.selection.main;
-            const widget=root.querySelector('.abele-columns');
+            const widget=renderedWidget();
             throw Error('the source area did not open: '+JSON.stringify({
               selection:{from:selection.from,to:selection.to,head:selection.head},
               sourceAtCaret:view.editor.cm.state.doc.sliceString(Math.max(0,selection.head-12),selection.head+12),
               widgetParent:widget.parentElement?.className,
-              widgetCount:root.querySelectorAll('.abele-columns').length,
-              editorFocused:root.contains(document.activeElement)
+              widgetCount:view.editor.cm.dom.querySelectorAll('.abele-columns-editor-widget').length,
+              editorFocused:view.editor.cm.dom.contains(document.activeElement)
             }));
           }
           // MarkdownView keeps the inactive Reading render until its leaf closes.
