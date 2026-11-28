@@ -13,6 +13,7 @@ import { evalJson, evalLong, evalRaw, hasTestApi, isObsidianRunning } from './he
 import { targets } from './helpers/target'
 import { buildProseEpub } from '../fixtures/books/proseBook'
 import { buildTinyFont } from '../helpers/tinyFont'
+import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
 targets('desktop', 'phone')
 
@@ -100,10 +101,12 @@ const onWords = (name: string, b: Boxes | undefined) => {
 }
 
 describe.skipIf(!available)('fonts from the vault in the reader', () => {
+  let restoreLinks: (() => void) | undefined
   let savedReader: unknown = null
   let size: [number, number] = [0, 0]
 
   beforeAll(() => {
+    restoreLinks = ownAlwaysUpdateLinks()
     savedReader = evalJson<unknown>('window.__abeleTest.AbeleConfig.getInstance().reader')
     size = evalJson<[number, number]>(`${WINDOW}?.getContentSize() ?? [0, 0]`)
     const data = Buffer.from(buildProseEpub()).toString('base64')
@@ -126,8 +129,9 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
   }, 90_000)
 
   afterAll(() => {
-    evalRaw(
-      `(async () => {
+    try {
+      evalRaw(
+        `(async () => {
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
         for (const leaf of app.workspace.getLeavesOfType('markdown'))
           if (leaf.view.file?.path?.startsWith(${JSON.stringify(DIR)})) leaf.detach()
@@ -141,8 +145,11 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
         if (${size[0]}) ${WINDOW}?.setContentSize(${size[0]}, ${size[1]})
         return 'ok'
       })()`,
-      60_000
-    )
+        60_000
+      )
+    } finally {
+      restoreLinks?.()
+    }
   }, 90_000)
 
   it('sets the text in a font from the folder, and follows files added, renamed and removed', async () => {

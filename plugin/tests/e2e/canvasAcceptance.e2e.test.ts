@@ -18,6 +18,7 @@ import { shotDir } from './helpers/shots'
 import { RESTORE_PHONE_SCRIPT } from './helpers/phoneState'
 import { canvasChrome } from './helpers/canvasChrome'
 import { typeField } from './helpers/typeField'
+import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -174,6 +175,7 @@ const exportWhole = async (format: string) => {
 }
 
 describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
+  let restoreLinks: (() => void) | undefined
   let size: number[] | null = null
   beforeAll(async () => {
     if (mobile && !onPhone()) {
@@ -181,16 +183,15 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       await reloadApp('app.emulateMobile(true)')
       evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390,844)`)
     } else if (!onPhone()) await reloadApp()
+    restoreLinks = ownAlwaysUpdateLinks()
     run(`
       if(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)}))throw Error('Synthetic folder already exists')
-      window.__canvasAcceptance={layout:app.workspace.getLayout(),preference:window.__abeleTest.AbeleConfig.getInstance().canvasViewer,location:app.vault.getConfig('newFileLocation'),newFolder:app.vault.getConfig('newFileFolderPath'),folder:app.vault.getConfig('attachmentFolderPath'),alwaysUpdateLinks:app.vault.getConfig('alwaysUpdateLinks')}
+      window.__canvasAcceptance={layout:app.workspace.getLayout(),preference:window.__abeleTest.AbeleConfig.getInstance().canvasViewer,location:app.vault.getConfig('newFileLocation'),newFolder:app.vault.getConfig('newFileFolderPath'),folder:app.vault.getConfig('attachmentFolderPath')}
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer=true
       await app.vault.createFolder(${JSON.stringify(DIR)});window.__canvasAcceptance.owned=true
       if(!${onPhone()}){app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()}
       // Own the host's creation parent even if modal focus changes its active file.
       app.vault.setConfig('newFileLocation','folder');app.vault.setConfig('newFileFolderPath',${JSON.stringify(DIR)});app.vault.setConfig('attachmentFolderPath',${JSON.stringify(DIR)})
-      app.vault.setConfig('alwaysUpdateLinks',true)
-      if(app.vault.getConfig('alwaysUpdateLinks')!==true)throw Error('Link-update preference did not apply')
       const note=await app.vault.create(${JSON.stringify(`${DIR}/${NOTE}.md`)},${JSON.stringify('# Linked concept\n\nA person starts; an agent continues.\n')})
       const leaf=app.workspace.getLeaf('tab');await leaf.openFile(note);app.workspace.setActiveLeaf(leaf,{focus:true});await app.workspace.revealLeaf(leaf);return true
     `)
@@ -219,16 +220,20 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
         const state=window.__canvasAcceptance,leaves=[];app.workspace.iterateAllLeaves(l=>{if(l.view.file?.path.startsWith(${JSON.stringify(DIR + '/')}))leaves.push(l)})
         for(const leaf of leaves){leaf.view.documentLease?.document.discardDraft();leaf.detach()}
         if(state?.owned){const dir=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(dir)await app.vault.delete(dir,true)}
-        if(state){window.__abeleTest.AbeleConfig.getInstance().canvasViewer=state.preference;app.vault.setConfig('newFileLocation',state.location);app.vault.setConfig('newFileFolderPath',state.newFolder);app.vault.setConfig('attachmentFolderPath',state.folder);app.vault.setConfig('alwaysUpdateLinks',state.alwaysUpdateLinks);await app.workspace.changeLayout(state.layout)}
+        if(state){window.__abeleTest.AbeleConfig.getInstance().canvasViewer=state.preference;app.vault.setConfig('newFileLocation',state.location);app.vault.setConfig('newFileFolderPath',state.newFolder);app.vault.setConfig('attachmentFolderPath',state.folder);await app.workspace.changeLayout(state.layout)}
         await app.workspace.requestSaveLayout.run()
         delete window.__canvasAcceptance;return true
       `)
     } finally {
-      if (size) {
-        await reloadApp('app.emulateMobile(false)')
-        evalRaw(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]},${size[1]})`
-        )
+      try {
+        if (size) {
+          await reloadApp('app.emulateMobile(false)')
+          evalRaw(
+            `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]},${size[1]})`
+          )
+        }
+      } finally {
+        restoreLinks?.()
       }
     }
   }, 120_000)

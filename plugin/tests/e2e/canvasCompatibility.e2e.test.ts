@@ -11,6 +11,7 @@ import {
   runCli,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
+import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
 // A spike against the host's own Canvas, not an implementation of a diagram editor.
 targets('desktop', 'phone')
@@ -49,6 +50,7 @@ const shoot = (name: string) => {
 }
 
 describe.skipIf(!available)('native Canvas compatibility', () => {
+  let restoreLinks: (() => void) | undefined
   let size: number[] | null = null
   beforeAll(async () => {
     if (mobile && !onPhone()) {
@@ -56,8 +58,9 @@ describe.skipIf(!available)('native Canvas compatibility', () => {
       evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390, 844)`)
       await reloadApp('app.emulateMobile(true)')
     }
+    restoreLinks = ownAlwaysUpdateLinks()
     evalRaw(
-      `window.__canvasProbePreference = window.__abeleTest.AbeleConfig.getInstance().canvasViewer; window.__canvasProbeAlwaysUpdateLinks = app.vault.getConfig('alwaysUpdateLinks'); window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false; app.vault.setConfig('alwaysUpdateLinks', true); if (app.vault.getConfig('alwaysUpdateLinks') !== true) throw Error('Link-update preference did not apply')`
+      `window.__canvasProbePreference = window.__abeleTest.AbeleConfig.getInstance().canvasViewer; window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false`
     )
     probe('setup')
   }, 120_000)
@@ -65,14 +68,18 @@ describe.skipIf(!available)('native Canvas compatibility', () => {
     try {
       probe('cleanup')
     } finally {
-      evalRaw(
-        `if (window.__canvasProbePreference !== undefined) window.__abeleTest.AbeleConfig.getInstance().canvasViewer = window.__canvasProbePreference; if (window.__canvasProbeAlwaysUpdateLinks !== undefined) app.vault.setConfig('alwaysUpdateLinks', window.__canvasProbeAlwaysUpdateLinks); delete window.__canvasProbePreference; delete window.__canvasProbeAlwaysUpdateLinks`
-      )
-      if (size) {
+      try {
         evalRaw(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`
+          `if (window.__canvasProbePreference !== undefined) window.__abeleTest.AbeleConfig.getInstance().canvasViewer = window.__canvasProbePreference; delete window.__canvasProbePreference`
         )
-        await reloadApp('app.emulateMobile(false)')
+        if (size) {
+          evalRaw(
+            `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`
+          )
+          await reloadApp('app.emulateMobile(false)')
+        }
+      } finally {
+        restoreLinks?.()
       }
     }
   }, 120_000)

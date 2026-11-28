@@ -9,6 +9,7 @@ import { shotDir } from './helpers/shots'
 import { CANVAS_TRACE_DUMP, CANVAS_TRACE_INSTALL } from './helpers/canvasTrace'
 import { dismissOwnNotices } from './helpers/ownNotices'
 import { canvasChrome } from './helpers/canvasChrome'
+import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 import {
   canvasCondition,
   canvasTypingState,
@@ -363,6 +364,7 @@ const discardPending = async () => {
 }
 
 describe.skipIf(!available)('human canvas creation and editing with real input', () => {
+  let restoreLinks: (() => void) | undefined
   let creationStarted = false
   let created = false
   beforeEach(({ task }) => {
@@ -373,6 +375,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     }
   })
   beforeAll(() => {
+    restoreLinks = ownAlwaysUpdateLinks()
     run(`
       if(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)}))throw Error('Synthetic folder already exists')
       window.__humanCanvas={layout:app.workspace.getLayout(),preference:window.__abeleTest.AbeleConfig.getInstance().canvasViewer,location:app.vault.getConfig('newFileLocation')}
@@ -385,7 +388,8 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     `)
   }, 120_000)
   afterAll(() => {
-    run(`
+    try {
+      run(`
       const fixture=window.__humanCanvas
       if(fixture?.process)app.vault.process=fixture.process
       document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
@@ -395,7 +399,10 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       if(fixture){window.__abeleTest.AbeleConfig.getInstance().canvasViewer=fixture.preference;app.vault.setConfig('newFileLocation',fixture.location);await app.workspace.changeLayout(fixture.layout)}
       delete window.__humanCanvas;return true
     `)
-    dismissOwnNotices('Canvas updated ')
+      dismissOwnNotices('Canvas updated ')
+    } finally {
+      restoreLinks?.()
+    }
   }, 120_000)
 
   it('creates an empty canvas from the palette and completes a card with keyboard input', async () => {

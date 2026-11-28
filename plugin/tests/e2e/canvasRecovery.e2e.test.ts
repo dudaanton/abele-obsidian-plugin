@@ -4,6 +4,7 @@ import { evalJson, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './h
 import { screenshot } from './helpers/phone'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -46,6 +47,7 @@ const shoot = (name: string) => {
 }
 
 describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
+  let restoreLinks: (() => void) | undefined
   let size: number[] | null = null
   beforeAll(async () => {
     if (mobile && !onPhone()) {
@@ -53,6 +55,7 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
       evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390, 844)`)
       await reloadApp('app.emulateMobile(true)')
     }
+    restoreLinks = ownAlwaysUpdateLinks()
     run(`
       if (app.vault.getAbstractFileByPath(dir)) throw new Error('Synthetic recovery folder already exists')
       window.__canvasRecoveryLayout = app.workspace.getLayout()
@@ -64,7 +67,8 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
     `)
   }, 120_000)
   afterAll(async () => {
-    run(`
+    try {
+      run(`
       for (const leaf of app.workspace.getLeavesOfType('abele-canvas')) if (leaf.view.file?.path.startsWith(dir + '/')) leaf.view.documentLease?.document.discardDraft()
       const leaves = []; app.workspace.iterateAllLeaves(leaf => { if (leaf.view.file?.path.startsWith(dir + '/')) leaves.push(leaf) }); leaves.forEach(leaf => leaf.detach())
       if (window.__canvasRecoveryOwned) { const folder = app.vault.getAbstractFileByPath(dir); if (folder) await app.vault.delete(folder, true) }
@@ -72,11 +76,14 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
       delete window.__canvasRecoveryLayout; delete window.__canvasRecoveryOwned
       return true
     `)
-    if (size) {
-      evalRaw(
-        `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`
-      )
-      await reloadApp('app.emulateMobile(false)')
+      if (size) {
+        evalRaw(
+          `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`
+        )
+        await reloadApp('app.emulateMobile(false)')
+      }
+    } finally {
+      restoreLinks?.()
     }
   }, 120_000)
 

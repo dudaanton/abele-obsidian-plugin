@@ -6,6 +6,7 @@ import { onPhone, targets } from './helpers/target'
 import { screenshot } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { dismissOwnNotices } from './helpers/ownNotices'
+import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -18,6 +19,7 @@ describe.skipIf(!available).each(mobile ? [true] : onPhone() ? [false] : [false,
   openingCases
 )
 function openingCases(mobile: boolean): void {
+  let restoreLinks: (() => void) | undefined
   const dir = `${DIR}-${mobile ? 'mobile' : 'desktop'}`
   let files: string[] = []
   let folderOwned = false
@@ -93,6 +95,7 @@ function openingCases(mobile: boolean): void {
       evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390, 844)`)
       await reloadApp('app.emulateMobile(true)')
     }
+    restoreLinks = ownAlwaysUpdateLinks()
     saved = run(
       `return { layout: app.workspace.getLayout(), preference: window.__abeleTest.AbeleConfig.getInstance().canvasViewer }`
     )
@@ -105,7 +108,12 @@ function openingCases(mobile: boolean): void {
         return true
       `)
     } catch (error) {
-      cleanup()
+      try {
+        cleanup()
+      } finally {
+        restoreLinks?.()
+        restoreLinks = undefined
+      }
       throw error
     }
   }, 120_000)
@@ -121,7 +129,11 @@ function openingCases(mobile: boolean): void {
           await reloadApp('app.emulateMobile(false)')
         }
       } finally {
-        dismissOwnNotices('Could not open diagram')
+        try {
+          dismissOwnNotices('Could not open diagram')
+        } finally {
+          restoreLinks?.()
+        }
       }
     }
   }, 120_000)

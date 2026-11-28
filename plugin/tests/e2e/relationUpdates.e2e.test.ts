@@ -10,6 +10,7 @@ import {
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { rootChatOwnerVisible } from './contracts/rootChatOwner'
+import { withAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -436,7 +437,7 @@ describe.skipIf(!available)('relation updates in an open footer', () => {
   })
 
   it('updates nested members, types, search text and renamed days without reopening', async () => {
-    await check(onPhone() ? 'phone' : 'desktop')
+    await withAlwaysUpdateLinks(() => check(onPhone() ? 'phone' : 'desktop'))
   }, 180_000)
 
   it.skipIf(onPhone())(
@@ -444,7 +445,7 @@ describe.skipIf(!available)('relation updates in an open footer', () => {
     async () => {
       emulated = true
       await enterPhone(390, 844)
-      await check('emulated')
+      await withAlwaysUpdateLinks(() => check('emulated'))
     },
     180_000
   )

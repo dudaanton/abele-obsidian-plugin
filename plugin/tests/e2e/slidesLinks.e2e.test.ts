@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { withAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -10,7 +11,8 @@ const SHOTS = shotDir('abele-slide-links')
 describe.skipIf(!available)('note links with a presentation tab active', () => {
   it('renames a deck through its header and native command and attaches it to the current chat', async () => {
     const r = JSON.parse(
-      await evalLong(`(async()=>{
+      await withAlwaysUpdateLinks(() =>
+        evalLong(`(async()=>{
       const wait=ms=>new Promise(r=>setTimeout(r,ms)),dir='sample-deck-actions'
       const layout=app.workspace.getLayout(),chats=window.__abeleTest.ChatService.getInstance()
       const previous=chats.activeTabId.value,cfg=window.__abeleTest.AbeleConfig.getInstance().ai,enabled=cfg.enabled
@@ -77,6 +79,7 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         await app.workspace.changeLayout(layout)
       }
     })()`)
+      )
     )
     expect(r).toEqual({ header: true, renamed: true, moved: true, attached: true, palette: true })
   }, 120_000)
