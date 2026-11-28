@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="rowRoot"
     class="tree-item abele-tree-item"
     :class="{
       'is-collapsed': collapsible && collapsed,
@@ -161,6 +162,7 @@ const emit = defineEmits<{
 }>()
 const editor = ref<HTMLElement>()
 const glyph = ref<HTMLElement>()
+const rowRoot = ref<HTMLElement>()
 const renameReady = ref(false)
 const renameText = ref(props.text)
 let renameFinished = false
@@ -262,19 +264,49 @@ watch(
     let sawRunningAnimation = false
     let transitionPending = false
     let transitionFinished = false
-    let lastGeometry = ''
+    type Geometry = [number, number, number, number]
+    let lastGeometry: Geometry | undefined
+    const geometrySamples: Geometry[] = []
     let stableGeometry = 0
-    const sheetSettled = () => {
-      if (!sheet) return true
+    const sampleGeometry = () => {
+      if (!sheet) return undefined
+      const rect = sheet.getBoundingClientRect()
+      const geometry: Geometry = [rect.x, rect.y, rect.width, rect.height]
+      geometrySamples.push(geometry)
+      if (geometrySamples.length > 8) geometrySamples.shift()
+      return geometry
+    }
+    const sheetSettled = (geometry: Geometry | undefined) => {
+      if (!sheet || !geometry) return true
       if (sheet.getAnimations?.().some((animation) => animation.playState === 'running')) {
         stableGeometry = 0
+        lastGeometry = geometry
         return false
       }
-      const rect = sheet.getBoundingClientRect()
-      const geometry = `${rect.x},${rect.y},${rect.width},${rect.height}`
-      stableGeometry = geometry === lastGeometry ? stableGeometry + 1 : 0
+      // Fractional layout rounding on the phone can change a settled rect by a fraction of a pixel.
+      const previousGeometry = lastGeometry
+      stableGeometry =
+        previousGeometry &&
+        geometry.every((value, index) => Math.abs(value - previousGeometry[index]) <= 0.75)
+          ? stableGeometry + 1
+          : 0
       lastGeometry = geometry
       return stableGeometry >= 2
+    }
+    const recordGate = (reason: string) => {
+      rowRoot.value?.setAttribute(
+        'data-abele-rename-gate',
+        JSON.stringify({
+          reason,
+          renameReady: renameReady.value,
+          sawDisplacement,
+          sawRunningAnimation,
+          transitionPending,
+          transitionFinished,
+          stableGeometry,
+          geometrySamples,
+        })
+      )
     }
     const transitionMs = () => {
       if (!sheet) return 0
@@ -330,6 +362,7 @@ watch(
     const focusEditor = async () => {
       // Host menu actions run before the phone dismissal animation has finished.
       // Taking focus now can blur the editor again and commit an untouched name.
+      const geometry = sampleGeometry()
       const displaced = sheetDisplaced()
       const animating = sheet
         ?.getAnimations?.()
@@ -337,20 +370,34 @@ watch(
       if (displaced || animating) sawDisplacement = true
       if (animating) sawRunningAnimation = true
       else if (sawRunningAnimation) transitionFinished = true
-      if (menuOpen() || animating) return
-      if (transitionPending) return
+      if (menuOpen() || animating) {
+        recordGate(menuOpen() ? 'menu open' : 'animation running')
+        return
+      }
+      if (transitionPending) {
+        recordGate('transition pending')
+        return
+      }
       const remainingTransition =
         sawDisplacement && !displaced && !transitionFinished ? transitionMs() : 0
       if (remainingTransition > 0) {
         waitForTransition(remainingTransition)
+        recordGate('transition started')
         return
       }
-      if (sawDisplacement && !sheetSettled()) return
+      if (sawDisplacement && !sheetSettled(geometry)) {
+        recordGate('geometry unsettled')
+        return
+      }
       stopWaitingForMenu()
-      if (!props.renaming || renameFinished) return
+      if (!props.renaming || renameFinished) {
+        recordGate('rename ended')
+        return
+      }
       // Do not expose a textbox until menu dismissal allows it to take focus.
       // Focus and selection then accompany the editor's first rendered tick.
       renameReady.value = true
+      recordGate('editor ready')
       await nextTick()
       const element = editor.value
       if (!element || !props.renaming || renameFinished) return

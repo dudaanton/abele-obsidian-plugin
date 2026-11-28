@@ -330,7 +330,32 @@ it('stops the whole session from ⋯ after saying what stops, and renames it', a
     root.querySelector('[aria-label="More chat actions"]').click();
     await until(() => document.querySelector('.menu'), 'The session menu');
     await pick('Rename…');
-    const input = await until(() => document.querySelector('.is-being-renamed [contenteditable]'), 'The tree rename field');
+    let input;
+    try {
+      input = await until(() => document.querySelector('.is-being-renamed [contenteditable]'), 'The tree rename field');
+    } catch {
+      const target = document.querySelector('.is-being-renamed');
+      const row = target?.closest('.abele-tree-item');
+      const sheet = row?.closest('.modal') || document.querySelector('.modal');
+      const style = sheet && getComputedStyle(sheet);
+      const animations = sheet?.getAnimations?.().map(animation => ({
+        playState: animation.playState,
+        id: animation.id,
+        type: animation.constructor?.name,
+      })) || [];
+      let gate;
+      try { gate = JSON.parse(row?.getAttribute('data-abele-rename-gate') || 'null') } catch { gate = row?.getAttribute('data-abele-rename-gate') }
+      throw Error('The tree rename field did not show: ' + JSON.stringify({
+        targetInDom: !!target,
+        targetConnected: target?.isConnected,
+        renameReady: gate?.renameReady,
+        gate,
+        sheet: sheet && { tag: sheet.tagName, className: sheet.className, connected: sheet.isConnected },
+        transform: sheet && { inline: sheet.style.transform, computed: style.transform },
+        animations,
+        viewport: window.visualViewport && { width: visualViewport.width, height: visualViewport.height, offsetTop: visualViewport.offsetTop },
+      }));
+    }
     input.textContent = 'Search by words and titles';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await wait(200);

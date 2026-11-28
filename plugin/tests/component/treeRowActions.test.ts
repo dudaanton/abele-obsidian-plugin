@@ -90,6 +90,29 @@ describe('tree row action isolation', () => {
       sheet.remove()
     }
   })
+  it('opens rename when a settled sheet has fractional geometry jitter', async () => {
+    const sheet = document.createElement('div')
+    sheet.className = 'modal'
+    sheet.style.transform = 'translateY(20px)'
+    let sample = 0
+    sheet.getBoundingClientRect = () => {
+      sample += 1
+      return { x: sample % 2 ? 20 : 20.25, y: 40, width: 320, height: 640 } as DOMRect
+    }
+    document.body.append(sheet)
+    const view = mount(TreeItem, {
+      attachTo: sheet,
+      props: { text: 'Sample file', renaming: true },
+    })
+    try {
+      await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true), {
+        timeout: 1000,
+      })
+    } finally {
+      view.unmount()
+      sheet.remove()
+    }
+  })
   it('keeps Enter on a child control native and does not navigate the row', async () => {
     const action = vi.fn()
     const view = mount(TreeItem, {
