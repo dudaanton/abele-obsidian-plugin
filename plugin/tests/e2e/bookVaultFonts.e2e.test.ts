@@ -34,6 +34,11 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
+  const need = async (fn, label, ms = 15000) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
   const cfg = window.__abeleTest.AbeleConfig.getInstance()
   const setReader = async (patch) => { cfg.reader = { ...cfg.reader, ...patch }; await cfg.saveSettings() }
   const fonts = () => window.__abeleTest.reader.fonts()
@@ -65,7 +70,8 @@ const PRELUDE = `
     let leaf
     try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
-    const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
+    const view = await need(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view, 'reader')
+    await need(() => contents(view)?.doc?.querySelector('p') && contents(view).doc, 'current chapter')
     if (view.model.panel) { view.model.panel = false; await wait(400) }
     return view
   }
@@ -166,21 +172,22 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
       checked?: boolean
     }>(`
       await put(${JSON.stringify(`${FONTS}/AbeleTinyWide-Regular.ttf`)}, ${JSON.stringify(REGULAR)})
-      await until(async () => { await fonts().ensure(); return fonts().families.value.length }, 5000)
+      await fonts().scan()
+      await need(() => fonts().families.value.some(f => f.name === ${JSON.stringify(FAMILY)}), 'current font family', 5000)
       const families = fonts().families.value.map((f) => f.name)
       const view = await openBook()
       await wait(800)
       const doc = contents(view).doc
       const serif = wordWidth(doc)
       await setReader({ font: ${JSON.stringify(`vault:${FAMILY}`)} })
-      await until(() => ours(doc).length === 1 && wordWidth(doc) > serif * 1.3, 8000)
-      const wide = wordWidth(doc)
+      await need(() => ours(contents(view).doc).length === 1 && wordWidth(contents(view).doc) > serif * 1.3, 'wide text', 8000)
+      const wide = wordWidth(contents(view).doc)
       const faces = () => ours(contents(view).doc).map((f) => [f.weight, f.style, f.status]).sort()
       const had = faces()
-      const checked = doc.fonts.check('16px "${FAMILY}"')
+      const checked = contents(view).doc.fonts.check('16px "${FAMILY}"')
 
       await put(${JSON.stringify(`${FONTS}/AbeleTinyWide-Bold.ttf`)}, ${JSON.stringify(BOLD)})
-      await until(() => faces().length === 2, 5000)
+      await need(() => faces().length === 2, 'bold face', 5000)
       const withBold = faces()
 
       const bold = app.vault.getAbstractFileByPath(${JSON.stringify(`${FONTS}/AbeleTinyWide-Bold.ttf`)})
@@ -189,11 +196,11 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
       const renamed = faces()
 
       await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(`${FONTS}/AbeleTinyWide-Regular.ttf`)}))
-      await until(() => faces().length === 1 && faces()[0][0] === '700', 5000)
+      await need(() => faces().length === 1 && faces()[0][0] === '700', 'bold-only face', 5000)
       const boldOnly = faces()
 
       await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(`${FONTS}/Bold face.ttf`)}))
-      await until(() => faces().length === 0 && wordWidth(contents(view).doc) < wide * 0.8, 5000)
+      await need(() => faces().length === 0 && wordWidth(contents(view).doc) < wide * 0.8, 'removed font', 5000)
       const gone = {
         families: fonts().families.value.map((f) => f.name),
         faces: faces().length,
@@ -230,7 +237,8 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
       await setReader({ font: 'serif' })
       await put(${JSON.stringify(`${FONTS}/AbeleTinyWide-Regular.ttf`)}, ${JSON.stringify(REGULAR)})
-      await until(async () => { await fonts().ensure(); return fonts().families.value.length }, 5000)
+      await fonts().scan()
+      await need(() => fonts().families.value.some(f => f.name === ${JSON.stringify(FAMILY)}), 'current font family', 5000)
       let view = await openBook()
       await wait(800)
       await view.engine.goTo(view.model.toc[0].href); await wait(600)
@@ -240,16 +248,16 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
       const range = doc.createRange()
       range.setStart(text, 5); range.setEnd(text, Math.min(120, text.length))
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need(() => view.model.selection, 'selected words', 3000)
       const cfi = view.model.selection.cfi
       await view.reading.highlight('yellow')
-      await until(() => contents(view).overlayer.element.querySelector('rect'), 5000)
+      await need(() => contents(view)?.overlayer?.element?.querySelector('rect'), 'initial highlight', 5000)
       await wait(500)
       const before = boxes(view, cfi)
 
       // Chosen while reading: the words grow wide, the highlight goes with them.
       await setReader({ font: ${JSON.stringify(`vault:${FAMILY}`)} })
-      await until(() => ours(doc).length === 1, 8000)
+      await need(() => ours(contents(view).doc).length === 1, 'chosen font in current chapter', 8000)
       await wait(1000)
       const changed = boxes(view, cfi)
       const moved = Math.abs(changed.words[changed.words.length - 1][0] - before.words[before.words.length - 1][0])
@@ -259,8 +267,8 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
       await wait(500)
       view = await openBook()
-      await until(() => contents(view)?.doc && ours(contents(view).doc).length === 1, 8000)
-      await until(() => contents(view).overlayer.element.querySelector('rect'), 8000)
+      await need(() => contents(view)?.doc && ours(contents(view).doc).length === 1, 'chosen font after reopening', 8000)
+      await need(() => contents(view)?.overlayer?.element?.querySelector('rect'), 'highlight after reopening', 8000)
       await wait(1500)
       const reopened = boxes(view, cfi)
       return { before, changed, reopened, moved }

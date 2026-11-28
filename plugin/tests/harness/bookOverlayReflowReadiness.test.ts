@@ -14,13 +14,15 @@ function probe() {
     getAttribute: () => fill,
     querySelectorAll: () => [{ getBoundingClientRect: () => drawn }],
   })
-  const contents = () => ({
-    overlayer: { element: { children: [group('none'), group('yellow')] } },
-  })
   const doc = {
     defaultView: { frameElement: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } },
+    getElementById: () => p,
   }
   const p = { getBoundingClientRect: () => box }
+  const contents = () => ({
+    doc,
+    overlayer: { element: { children: [group('none'), group('yellow')] } },
+  })
   const range = () => ({ getClientRects: () => [box] })
   const check = new Function(
     'contents',

@@ -110,10 +110,10 @@ describe.skipIf(!available)('book overlay reflow', () => {
       const v = await ready(() => leaf.view.model?.status === 'ready' && leaf.view.reading && leaf.view, 'reader ready')
       v.model.panel = false
       await v.engine.goTo(0)
-      const contents = () => v.engine.renderer.getContents()[0]
-      const doc = await ready(() => contents()?.doc?.getElementById('p1-0-0') && contents().doc, 'fixture chapter')
+      const contents = () => v.engine.renderer.getContents().find(c => c.index === 0)
+      let doc = await ready(() => contents()?.doc?.getElementById('p1-0-0') && contents().doc, 'fixture chapter')
       await doc.fonts.ready
-      const p = doc.getElementById('p1-0-0')
+      let p = doc.getElementById('p1-0-0')
       // Read the target directly from the fixture, not by resolving the place used to draw it.
       const range = (length) => { const r=doc.createRange(); r.setStart(p.firstChild,0); r.setEnd(p.firstChild,length); return r }
       const query = p.firstChild.data.split(' ').slice(0,2).join(' ')
@@ -137,11 +137,16 @@ describe.skipIf(!available)('book overlay reflow', () => {
         const result = await until(() => {
           // Old rectangles can agree perfectly before Vue applies the requested change.
           if (!applied()) return false
-          const c = contents(), frame = doc.defaultView.frameElement.getBoundingClientRect()
+          const c = contents()
+          if (!c?.doc?.getElementById('p1-0-0') || !c.overlayer?.element || c.overlayer.element.isConnected === false) return false
+          if (c.doc !== doc) { doc = c.doc; p = doc.getElementById('p1-0-0') }
+          const frame = doc.defaultView.frameElement.getBoundingClientRect()
           const words = r => [...r.getClientRects()].map(b => [b.left+frame.left,b.top+frame.top,b.width,b.height])
           // Measure the drawn SVG itself, not attributes plus an assumed origin.
           const groups = [...c.overlayer.element.children]
-          const search = [...groups.find(g => g.getAttribute('fill') === 'none').querySelectorAll('rect')].map(r => rect(r.getBoundingClientRect()))
+          const searchGroup = groups.find(g => g.getAttribute('fill') === 'none')
+          if (!searchGroup) return false
+          const search = [...searchGroup.querySelectorAll('rect')].map(r => rect(r.getBoundingClientRect()))
           const highlight = groups.filter(g => g.getAttribute('fill') !== 'none').flatMap(g => [...g.querySelectorAll('rect')].map(r => rect(r.getBoundingClientRect())))
           last = {name,search,highlight,words:words(range(query.length)),savedWords:words(range(65)),block:rect(p.getBoundingClientRect())}
           const matches = (actual, expected) => expected.length > 0 && actual.length === expected.length &&
@@ -190,7 +195,7 @@ describe.skipIf(!available)('book overlay reflow', () => {
       })
       await shot(${JSON.stringify(mobile ? 'phone-late' : 'desktop-late')})
       return JSON.stringify({checks,count:v.model.search.count})
-    } catch (e) { return JSON.stringify({error:String(e.stack || e)}) }
+    } catch (e) { return JSON.stringify({error:String(e) + '\\n' + String(e?.stack || '')}) }
   })()`,
         90000
       )

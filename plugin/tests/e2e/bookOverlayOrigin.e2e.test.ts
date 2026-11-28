@@ -102,6 +102,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         try{await need(()=>done,'reader paint')}finally{cancelAnimationFrame(frame)}
       }
       const fonts=window.__abeleTest.reader.fonts(), original=fonts.facesOf
+      let phase='opening reader'
       let release
       const gate=new Promise(resolve=>release=resolve)
       // Hold the real font-file path, not the document's rendering or observer callbacks.
@@ -117,8 +118,10 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         renderer=v.engine.renderer
         const current=()=>renderer.getContents().find(c=>c.index===0)
         const pageReady=async()=>{
-          await need(()=>current()?.doc?.readyState==='complete'&&current().doc.fonts.status==='loaded','chapter document')
+          phase='waiting for current chapter'
+          await need(()=>current()?.doc?.readyState==='complete'&&current().doc.fonts.status==='loaded'&&current().doc.getElementById('p1-2-0')&&current().overlayer?.element,'chapter document')
           await painted()
+          await need(()=>current()?.doc?.getElementById('p1-2-0')&&current().overlayer?.element,'chapter after paint')
         }
         const panel=()=>v.contentEl.querySelector('.abele-book-reader__panel')
         await need(()=>!panel(),'closed sidebar')
@@ -135,6 +138,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         if(!hit)throw Error('target search result missing')
         const rect=r=>[r.left,r.top,r.width,r.height]
         const check=name=>{
+          phase=name
           const c=current(),d=c.doc,f=d.defaultView.frameElement.getBoundingClientRect(),o=c.overlayer.element.getBoundingClientRect()
           const words=r=>[...r.getClientRects()].map(b=>[b.left+f.left,b.top+f.top,b.width,b.height])
           const groups=[...c.overlayer.element.children]
@@ -184,7 +188,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         await need(()=>renderer.scrolled,'scrolled layout')
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('scrolled returned')
         return JSON.stringify({checks,fontsBefore,fontsAfter})
-      }catch(e){return JSON.stringify({error:String(e.stack||e),checks})}
+      }catch(e){return JSON.stringify({error:phase+': '+String(e)+'\\n'+String(e?.stack||''),checks})}
       finally{release();fonts.facesOf=original;if(renderer&&attached)renderer.removeEventListener('create-overlayer',attached,{capture:true})}
     })()`,
         120000
