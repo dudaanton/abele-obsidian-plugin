@@ -642,15 +642,8 @@ export default class AbelePlugin extends Plugin {
         exposeTestApi(this)
       }
 
-      // Vault files and metadata cache are not fully available during onload().
-      // Deferring TasksList creation until layout is ready ensures getMarkdownFiles()
-      // and getFileCache() return complete data.
-      // One step each: an index that throws no longer keeps the ones after it from being built.
       this.app.workspace.onLayoutReady(() => {
         if (this.unloaded) return
-        startupStep('tasks index', () => GlobalStore.getInstance().initTasksList())
-        startupStep('finance index', () => GlobalStore.getInstance().initFinance())
-        startupStep('time tracking index', () => GlobalStore.getInstance().initTimeTracking())
         void startupStepAsync('css snippets', () => SnippetService.getInstance().init())
         startupStep('node mailboxes', () => NodeService.getInstance().resumeDelegations())
         // Restore saved presentations without enabling model execution or optional AI tools.
@@ -734,6 +727,20 @@ export default class AbelePlugin extends Plugin {
           if (this.unloaded) return
           this.starting = false
           markLoad('layoutEnd')
+        })
+      // The metadata cache is complete at layout-ready. Build the lists in the next task so a
+      // reload does not make the vault-sized scan part of Obsidian's awaited plugin onload.
+      // Their refs remain reactive: already mounted sidebars receive the populated lists.
+      if (!this.unloaded)
+        this.app.workspace.onLayoutReady(() => {
+          if (this.unloaded) return
+          window.setTimeout(() => {
+            if (this.unloaded) return
+            // One step each: a failed index does not prevent the others from being built.
+            startupStep('tasks index', () => GlobalStore.getInstance().initTasksList())
+            startupStep('finance index', () => GlobalStore.getInstance().initFinance())
+            startupStep('time tracking index', () => GlobalStore.getInstance().initTimeTracking())
+          }, 0)
         })
       markLoad('onloadEnd')
       if (!this.unloaded) this.workspaceUi?.start(this)

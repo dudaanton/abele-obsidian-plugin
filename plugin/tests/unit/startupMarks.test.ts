@@ -29,6 +29,7 @@ describe('startup mark boundaries', () => {
     for (const ready of [false, true]) {
       const events: string[] = ['evalStart', 'evalEnd']
       const callbacks: Array<() => void> = []
+      const timers: Array<() => void> = []
       const workspace = {
         onLayoutReady(fn: () => void) {
           ready ? fn() : callbacks.push(fn)
@@ -46,14 +47,22 @@ describe('startup mark boundaries', () => {
         updateLocale: {},
         dayOfYear: {},
         AbeleConfig: { getInstance: () => config },
-        window: {},
+        GlobalStore: {
+          getInstance: () => ({
+            initTasksList: () => events.push('built tasks'),
+            initFinance: () => events.push('built finance'),
+            initTimeTracking: () => events.push('built time tracking'),
+          }),
+        },
+        window: { setTimeout: (fn: () => void) => timers.push(fn) },
         document: { body: { classList: { add: noop } } },
         startupStepAsync: async (name: string) => {
           events.push(name)
         },
         startupStep: (name: string, run: () => void) => {
           events.push(name)
-          if (name === 'locale') run()
+          if (['locale', 'tasks index', 'finance index', 'time tracking index'].includes(name))
+            run()
         },
         initializeLocale: (locale: string) => events.push(`initializeLocale:${locale}`),
         hostLocale: () => ({ format: 'de' }),
@@ -79,6 +88,8 @@ describe('startup mark boundaries', () => {
       await load.call(instance)
       expect(events.at(-1)).toBe('onloadEnd')
       callbacks.forEach((fn) => fn())
+      expect(events).not.toContain('built tasks')
+      timers.forEach((fn) => fn())
       expect(instance.starting).toBe(false)
       // Saved local/node presentations are independent of model execution being enabled.
       expect(events.filter((event) => event === 'chat tabs')).toHaveLength(1)
@@ -115,7 +126,13 @@ describe('startup mark boundaries', () => {
       before('layoutStart', 'layoutEnd')
       before('sync:onload', 'sync:layout-ready')
       before('links', 'onloadEnd')
-      before('time tracking index', 'layoutEnd')
+      before('layoutEnd', 'tasks index')
+      before('onloadEnd', 'tasks index')
+      before('tasks index', 'finance index')
+      before('finance index', 'time tracking index')
+      before('tasks index', 'built tasks')
+      before('finance index', 'built finance')
+      before('time tracking index', 'built time tracking')
       before(ready ? 'layoutEnd' : 'onloadEnd', ready ? 'onloadEnd' : 'layoutStart')
     }
   })
