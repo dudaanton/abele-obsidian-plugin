@@ -261,11 +261,10 @@
 
     <!-- The tools, the kit's tool bar across the tab's top as over a drawing: one slot for each
          family, wearing the glyph of the member last used; with a pen in hand, its colours and
-         width in the same row. -->
+         width beside the tools when there is room. -->
     <ToolBar
       ref="toolsBar"
       class="abele-canvas-chrome__tools"
-      :class="{ 'abele-canvas-chrome__tools_one-row': !phone }"
       :label="t('streamC.65f9ce203b6351f1')"
     >
       <ToolBarGroup v-for="(group, g) in shownGroups" :key="g">
@@ -291,7 +290,7 @@
       <template v-if="penStrip">
         <ToolBarGroup class="abele-canvas-chrome__pen" :label="t('streamC.88f20221cac178c4')">
           <!-- Where the row has no room for every colour, the colour in hand stands for them and
-               offers the rest; a desktop keeps one row, so the zoom column stays where it is. -->
+               offers the rest. -->
           <ChromeIcon
             v-if="compactColours"
             icon="circle"
@@ -1002,11 +1001,7 @@ onBeforeUnmount(() => {
 
 // The tools' row across the tab's top, over the canvas as a drawing's is over its paper; the
 // column of zoom and undo stands under it.
-// A desktop keeps the tools in one row; a phone's narrow row may wrap.
-.abele-canvas-chrome__tools_one-row.abele-tool-bar {
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
+// The shared toolbar wraps when a desktop pane or phone screen is too narrow.
 .abele-canvas-chrome__tools {
   position: absolute;
   inset-inline: 0;
