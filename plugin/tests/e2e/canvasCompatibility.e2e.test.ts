@@ -57,7 +57,7 @@ describe.skipIf(!available)('native Canvas compatibility', () => {
       await reloadApp('app.emulateMobile(true)')
     }
     evalRaw(
-      `window.__canvasProbePreference = window.__abeleTest.AbeleConfig.getInstance().canvasViewer; window.__canvasProbeAutoUpdateLinks = app.vault.getConfig('autoUpdateLinks'); window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false; app.vault.setConfig('autoUpdateLinks', true)`
+      `window.__canvasProbePreference = window.__abeleTest.AbeleConfig.getInstance().canvasViewer; window.__canvasProbeAlwaysUpdateLinks = app.vault.getConfig('alwaysUpdateLinks'); window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false; app.vault.setConfig('alwaysUpdateLinks', true); if (app.vault.getConfig('alwaysUpdateLinks') !== true) throw Error('Link-update preference did not apply')`
     )
     probe('setup')
   }, 120_000)
@@ -66,7 +66,7 @@ describe.skipIf(!available)('native Canvas compatibility', () => {
       probe('cleanup')
     } finally {
       evalRaw(
-        `if (window.__canvasProbePreference !== undefined) window.__abeleTest.AbeleConfig.getInstance().canvasViewer = window.__canvasProbePreference; if (window.__canvasProbeAutoUpdateLinks !== undefined) app.vault.setConfig('autoUpdateLinks', window.__canvasProbeAutoUpdateLinks); delete window.__canvasProbePreference; delete window.__canvasProbeAutoUpdateLinks`
+        `if (window.__canvasProbePreference !== undefined) window.__abeleTest.AbeleConfig.getInstance().canvasViewer = window.__canvasProbePreference; if (window.__canvasProbeAlwaysUpdateLinks !== undefined) app.vault.setConfig('alwaysUpdateLinks', window.__canvasProbeAlwaysUpdateLinks); delete window.__canvasProbePreference; delete window.__canvasProbeAlwaysUpdateLinks`
       )
       if (size) {
         evalRaw(
