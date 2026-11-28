@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import TreeItem from '@/components/obsidian/TreeItem.vue'
 
 describe('independent tree disclosure', () => {
@@ -72,6 +73,28 @@ describe('independent tree disclosure', () => {
     }
   })
   it('waits for its containing sheet spring before exposing the rename editor', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const frames = new Map<number, FrameRequestCallback>()
+    let nextFrame = 0
+    const requestFrame = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        const id = ++nextFrame
+        frames.set(id, callback)
+        return id
+      })
+    const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id)
+    })
+    const frame = async (time: number) => {
+      const pending = frames.entries().next().value
+      if (!pending) throw new Error('No pending animation frame')
+      const [id, callback] = pending
+      frames.delete(id)
+      callback(time)
+      await nextTick()
+      await nextTick()
+    }
     const modal = document.createElement('div')
     modal.className = 'modal'
     modal.style.transform = 'translateY(500px)'
@@ -81,15 +104,23 @@ describe('independent tree disclosure', () => {
       props: { text: 'Sample name', renaming: true },
     })
     try {
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTick()
       expect(row.find('[contenteditable]').exists()).toBe(false)
       modal.style.transform = ''
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTick()
+      await frame(0)
+      expect(row.find('[contenteditable]').exists()).toBe(false)
+      await frame(50)
+      expect(row.find('[contenteditable]').exists()).toBe(false)
+      await frame(100)
       expect(document.activeElement).toBe(row.get('[contenteditable]').element)
       expect(row.emitted('rename')).toBeUndefined()
     } finally {
       row.unmount()
       modal.remove()
+      requestFrame.mockRestore()
+      cancelFrame.mockRestore()
+      vi.useRealTimers()
     }
   })
   it('starts renaming when a retained host menu becomes hidden', async () => {
