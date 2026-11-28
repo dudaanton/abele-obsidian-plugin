@@ -6,6 +6,8 @@ describe('tree row action isolation', () => {
   it('opens rename after a phone sheet has settled with an inline transform', async () => {
     const sheet = document.createElement('div')
     sheet.className = 'modal'
+    sheet.style.transitionProperty = 'transform'
+    sheet.style.transitionDuration = '300ms'
     sheet.style.transform = 'translateY(0px)'
     document.body.append(sheet)
     try {
@@ -22,6 +24,8 @@ describe('tree row action isolation', () => {
   it('waits for a moving phone sheet before opening rename', async () => {
     const sheet = document.createElement('div')
     sheet.className = 'modal'
+    sheet.style.transitionProperty = 'transform'
+    sheet.style.transitionDuration = '300ms'
     sheet.style.transform = 'translateY(20px)'
     document.body.append(sheet)
     const view = mount(TreeItem, {
@@ -29,8 +33,14 @@ describe('tree row action isolation', () => {
       props: { text: 'Sample file', renaming: true },
     })
     try {
+      await new Promise((resolve) => setTimeout(resolve, 30))
       expect(view.find('[contenteditable]').exists()).toBe(false)
       sheet.style.transform = 'translateY(0px)'
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(view.find('[contenteditable]').exists()).toBe(false)
+      const ended = new Event('transitionend', { bubbles: true })
+      Object.defineProperty(ended, 'propertyName', { value: 'transform' })
+      sheet.dispatchEvent(ended)
       await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true))
     } finally {
       view.unmount()

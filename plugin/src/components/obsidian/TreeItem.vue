@@ -213,9 +213,12 @@ watch(
   { flush: 'post' }
 )
 let menuObserver: MutationObserver | undefined
+let stopSheetTransition: (() => void) | undefined
 const stopWaitingForMenu = () => {
   menuObserver?.disconnect()
   menuObserver = undefined
+  stopSheetTransition?.()
+  stopSheetTransition = undefined
 }
 onBeforeUnmount(() => {
   detachRenameKey()
@@ -238,8 +241,8 @@ watch(
         const style = doc.defaultView.getComputedStyle(menu)
         return style.display !== 'none' && style.visibility !== 'hidden'
       })
-    const sheetMoving = () => {
-      const sheet = glyph.value?.closest<HTMLElement>('.modal')
+    const sheet = glyph.value?.closest<HTMLElement>('.modal')
+    const sheetDisplaced = () => {
       const transform = sheet?.style.transform
       if (!transform || transform === 'none') return false
       // The host can leave its final zero translation inline after dismissing the menu.
@@ -252,10 +255,71 @@ watch(
       }
       return !/^translate(?:3d|[XY])?\(\s*0(?:px|%)?(?:\s*,\s*0(?:px|%)?)*\s*\)$/.test(transform)
     }
+    let sawDisplacement = sheetDisplaced()
+    let transitionPending = false
+    const transitionMs = () => {
+      if (!sheet) return 0
+      const style = doc.defaultView.getComputedStyle(sheet)
+      const properties = (style.transitionProperty || sheet.style.transitionProperty)
+        .split(',')
+        .map((value) => value.trim())
+      const durations = (style.transitionDuration || sheet.style.transitionDuration || '0s').split(
+        ','
+      )
+      const delays = (style.transitionDelay || sheet.style.transitionDelay || '0s').split(',')
+      const milliseconds = (value: string) => {
+        const time = parseFloat(value)
+        return Number.isFinite(time) ? time * (value.trim().endsWith('ms') ? 1 : 1000) : 0
+      }
+      return Math.max(
+        0,
+        ...properties.map((property, index) =>
+          property === 'transform' || property === 'all'
+            ? milliseconds(durations[index % durations.length]) +
+              milliseconds(delays[index % delays.length])
+            : 0
+        )
+      )
+    }
+    const waitForTransition = (duration: number) => {
+      if (!sheet) return
+      transitionPending = true
+      let finished = false
+      const done = (event?: Event) => {
+        if (
+          event &&
+          (event.target !== sheet || (event as TransitionEvent).propertyName !== 'transform')
+        )
+          return
+        if (finished) return
+        finished = true
+        stopSheetTransition?.()
+        stopSheetTransition = undefined
+        transitionPending = false
+        sawDisplacement = false
+        void focusEditor()
+      }
+      sheet.addEventListener('transitionend', done)
+      sheet.addEventListener('transitioncancel', done)
+      const timer = window.setTimeout(() => done(), duration + 50)
+      stopSheetTransition = () => {
+        window.clearTimeout(timer)
+        sheet.removeEventListener('transitionend', done)
+        sheet.removeEventListener('transitioncancel', done)
+      }
+    }
     const focusEditor = async () => {
       // Host menu actions run before the phone dismissal animation has finished.
       // Taking focus now can blur the editor again and commit an untouched name.
-      if (menuOpen() || sheetMoving()) return
+      const displaced = sheetDisplaced()
+      if (displaced) sawDisplacement = true
+      if (menuOpen() || displaced) return
+      if (transitionPending) return
+      const remainingTransition = sawDisplacement ? transitionMs() : 0
+      if (remainingTransition > 0) {
+        waitForTransition(remainingTransition)
+        return
+      }
       stopWaitingForMenu()
       if (!props.renaming || renameFinished) return
       // Do not expose a textbox until menu dismissal allows it to take focus.
@@ -271,7 +335,7 @@ watch(
       selection?.removeAllRanges()
       selection?.addRange(range)
     }
-    if (menuOpen() || sheetMoving()) {
+    if (menuOpen() || sheetDisplaced()) {
       menuObserver = new MutationObserver(() => {
         void focusEditor()
       })
