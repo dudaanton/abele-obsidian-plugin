@@ -104,6 +104,7 @@ export class CanvasViewer {
   private pendingFocus: Rect | null = null
   private framedRegion: Rect | null = null
   private pointers = new Map<number, { x: number; y: number }>()
+  private latestTouchDown: PointerEvent | null = null
   private gesture: {
     x: number
     y: number
@@ -206,6 +207,34 @@ export class CanvasViewer {
       { capture: true }
     )
     this.listen(this.stage, 'pointerdown', (e) => this.down(e as PointerEvent))
+    this.listen(this.stage, 'touchstart', (event) => {
+      const e = event as TouchEvent
+      const latest = this.latestTouchDown
+      this.latestTouchDown = null
+      // The native touch list is authoritative. On some hosts the previous contact
+      // ends without a pointerup, and the next contact can still be non-primary.
+      if (
+        e.touches.length === 1 &&
+        this.pointers.size > 1 &&
+        latest &&
+        this.pointers.has(latest.pointerId)
+      ) {
+        this.input?.cancel()
+        this.pointers.clear()
+        this.gesture = null
+        this.panelPress = null
+        this.down(latest)
+      }
+    })
+    this.listen(this.stage, 'touchend', (event) => {
+      if ((event as TouchEvent).touches.length || !this.gesture?.touch || !this.pointers.size)
+        return
+      this.input?.cancel()
+      this.pointers.clear()
+      this.gesture = null
+      this.panelPress = null
+      this.latestTouchDown = null
+    })
     this.listen(this.stage, 'pointermove', (e) => this.move(e as PointerEvent))
     this.listen(this.stage, 'pointerup', (e) => this.up(e as PointerEvent, false))
     this.listen(this.stage, 'pointercancel', (e) => {
@@ -544,6 +573,7 @@ export class CanvasViewer {
     this.stopAnimation()
     this.framedRegion = null
     if (e.pointerType === 'mouse') this.el.focus({ preventScroll: true })
+    if (e.pointerType === 'touch') this.latestTouchDown = e
     // A new primary touch means the browser has no older finger down. Some hosts
     // can finish a touch without delivering its pointerup to this stage; do not
     // turn the next one-finger edit into a two-finger pan.

@@ -291,6 +291,45 @@ describe('canvas viewer controls and lifetime', () => {
       el.remove()
     }
   })
+  it('recovers a lone non-primary touch when the host lost the previous pointer release', () => {
+    const { viewer, el } = make()
+    const down = vi.fn(() => true),
+      move = vi.fn(),
+      up = vi.fn(),
+      cancel = vi.fn()
+    viewer.input = { down, move, up, cancel, paint: () => {} }
+    const pointer = (type: string, id: number, x: number, isPrimary: boolean) =>
+      viewer.stage.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: id,
+          pointerType: 'touch',
+          isPrimary,
+          clientX: x,
+          clientY: 80,
+          bubbles: true,
+        })
+      )
+    const touch = (type: string, count: number) => {
+      const event = new Event(type, { bubbles: true })
+      Object.defineProperty(event, 'touches', { value: Array(count).fill({}) })
+      viewer.stage.dispatchEvent(event)
+    }
+    try {
+      pointer('pointerdown', 1, 80, true)
+      pointer('pointerdown', 2, 120, false)
+      touch('touchstart', 1)
+      pointer('pointermove', 2, 150, false)
+      pointer('pointerup', 2, 150, false)
+      touch('touchend', 0)
+      expect(down).toHaveBeenCalledTimes(2)
+      expect(move).toHaveBeenCalledOnce()
+      expect(up).toHaveBeenCalledOnce()
+      expect(viewer.pointers.size).toBe(0)
+    } finally {
+      viewer.destroy()
+      el.remove()
+    }
+  })
   it('retains an explicit node focus while the viewer is hidden until it has a size', () => {
     let resized: ResizeObserverCallback = () => {}
     const Original = globalThis.ResizeObserver
