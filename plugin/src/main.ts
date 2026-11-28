@@ -630,8 +630,6 @@ export default class AbelePlugin extends Plugin {
 
       // External calendars: kept events at layout-ready, then read over the network on a timer.
       startupStep('calendars', () => startCalendars(this))
-      // Today's exchange rates: the kept table at layout-ready, a new one once a day.
-      startupStep('exchange rates', () => startExchangeRates(this))
 
       // Development and explicit test builds expose internals to the e2e suite, which drives
       // the app through `obsidian eval`. Vite inlines both flags, so a release folds this to
@@ -739,6 +737,8 @@ export default class AbelePlugin extends Plugin {
             // One step each: a failed index does not prevent the others from being built.
             startupStep('tasks index', () => GlobalStore.getInstance().initTasksList())
             startupStep('finance index', () => GlobalStore.getInstance().initFinance())
+            // Rate fallback needs the account currencies before its first daily fetch.
+            startupStep('exchange rates', () => startExchangeRates(this))
             startupStep('time tracking index', () => GlobalStore.getInstance().initTimeTracking())
           }, 0)
         })

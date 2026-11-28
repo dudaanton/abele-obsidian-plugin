@@ -30,9 +30,10 @@ describe('startup mark boundaries', () => {
       const events: string[] = ['evalStart', 'evalEnd']
       const callbacks: Array<() => void> = []
       const timers: Array<() => void> = []
+      let layoutReady = ready
       const workspace = {
         onLayoutReady(fn: () => void) {
-          ready ? fn() : callbacks.push(fn)
+          layoutReady ? fn() : callbacks.push(fn)
         },
       }
       const noop = () => {}
@@ -61,9 +62,21 @@ describe('startup mark boundaries', () => {
         },
         startupStep: (name: string, run: () => void) => {
           events.push(name)
-          if (['locale', 'tasks index', 'finance index', 'time tracking index'].includes(name))
+          if (
+            [
+              'locale',
+              'tasks index',
+              'finance index',
+              'time tracking index',
+              'exchange rates',
+            ].includes(name)
+          )
             run()
         },
+        startExchangeRates: (instance: { app: { workspace: typeof workspace } }) =>
+          instance.app.workspace.onLayoutReady(() =>
+            events.push(`rates saw finance:${events.includes('built finance')}`)
+          ),
         initializeLocale: (locale: string) => events.push(`initializeLocale:${locale}`),
         hostLocale: () => ({ format: 'de' }),
         createPluginSecrets: () => ({}),
@@ -87,6 +100,7 @@ describe('startup mark boundaries', () => {
       }
       await load.call(instance)
       expect(events.at(-1)).toBe('onloadEnd')
+      layoutReady = true
       callbacks.forEach((fn) => fn())
       expect(events).not.toContain('built tasks')
       timers.forEach((fn) => fn())
@@ -132,6 +146,7 @@ describe('startup mark boundaries', () => {
       before('finance index', 'time tracking index')
       before('tasks index', 'built tasks')
       before('finance index', 'built finance')
+      expect(events.filter((event) => event === 'rates saw finance:true')).toHaveLength(1)
       before('time tracking index', 'built time tracking')
       before(ready ? 'layoutEnd' : 'onloadEnd', ready ? 'onloadEnd' : 'layoutStart')
     }
