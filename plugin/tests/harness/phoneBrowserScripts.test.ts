@@ -10,6 +10,7 @@ import { selectionDismissPoint } from '../e2e/helpers/selectionDismissPoint'
 import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
 import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
 import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
+import { restoreGithubPhoneWorkspace } from '../e2e/helpers/githubPhoneCleanup'
 
 const files = [
   'githubPhone',
@@ -44,6 +45,7 @@ it.each(files)('parses %s browser scripts after template emission', (file) => {
     closeFixtureLeaves,
     GITHUB_PRELUDE,
     prepareMeasuredLayout,
+    restoreGithubPhoneWorkspace,
     FOLDER: 'Sample probe',
     DIR: 'Sample books',
     BOOK: 'Sample books/sample.epub',
