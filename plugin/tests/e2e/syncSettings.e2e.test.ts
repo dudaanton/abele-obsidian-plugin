@@ -205,21 +205,47 @@ liveCase(
       expect(b.read(path)).toBe(local)
       await s.put(path, incoming)
       await b.syncNow()
+      // Obsidian can save this settings file independently of the sync engine.
+      // Record its bytes immediately before the decision so a local save is visible.
+      const beforeApply = b.run<{ bytes: string; stat: { mtime: number; size: number } | null }>(
+        `return {bytes:await app.vault.adapter.read(${JSON.stringify(path)}),stat:await app.vault.adapter.stat(${JSON.stringify(path)})}`
+      )
+      expect(beforeApply.bytes).toBe(local)
       b.run(
         `host.presentReviews();await poll(()=>inWindows('.abele-staged-settings'));const root=inWindows('.abele-staged-settings');let button=[...root.querySelectorAll('button')].find(one=>/Reload now|Apply and reload/.test(textOf(one)));if(!button)throw new Error('Reload action unavailable');window.__abeleReviewBeforeReload=true;button.click();return true`
       )
+      let applyDecision = ''
       await waitFor(
-        'reviewed settings reload to finish',
+        () =>
+          'reviewed settings reload to finish; apply decision: ' +
+          (applyDecision || 'not observed') +
+          '; local before apply: ' +
+          JSON.stringify(beforeApply),
         () => {
+          let state: { ready: boolean; notices: string[]; bytes: string }
           try {
-            return b
-              .vault()
-              .evalAwait<boolean>(
-                `Boolean(!window.__abeleReviewBeforeReload&&window.__abeleTest&&app.plugins.plugins.abele?.tokenEngines)`
-              )
+            state = b.vault().evalAwait<{
+              ready: boolean
+              notices: string[]
+              bytes: string
+            }>(`(async()=>({ready:Boolean(!window.__abeleReviewBeforeReload&&window.__abeleTest&&app.plugins.plugins.abele?.tokenEngines),notices:[...new Set([app.setting.activeTab?.containerEl.ownerDocument,document].filter(Boolean))].flatMap(doc=>[...doc.querySelectorAll('.notice')].map(one=>one.textContent||'')),bytes:await app.vault.adapter.read(${JSON.stringify(path)})}))()`)
           } catch {
             return false
           }
+          applyDecision =
+            state.notices.find((notice) =>
+              /changed on this device since|Settings applied|no longer waiting/.test(notice)
+            ) || applyDecision
+          if (/changed on this device since/.test(applyDecision))
+            throw new Error(
+              'Settings apply guard skipped the file: ' +
+                applyDecision +
+                '; local before apply: ' +
+                JSON.stringify(beforeApply) +
+                '; local after apply: ' +
+                JSON.stringify(state.bytes)
+            )
+          return state.ready
         },
         60000
       )

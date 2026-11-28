@@ -168,9 +168,13 @@ describe.skipIf(!available)('shared presenter show', () => {
           const a=app.workspace.getLeavesOfType('abele-deck').find(l=>l!==reopened && l.view.show===session)
           const av=a.view.viewer,ad=av.root.ownerDocument
           if(fullscreen)await av.present(true)
+          await av.ready
+          const audienceWindow=ad.defaultView.require('@electron/remote').getCurrentWindow()
+          if(!await until(()=>!audienceWindow.isDestroyed()&&audienceWindow.isVisible()&&(!fullscreen||audienceWindow.isFullScreen()||audienceWindow.isSimpleFullScreen()),10000))throw Error('audience window did not become ready')
           const acdp=ad.defaultView.require('@electron/remote').getCurrentWebContents().debugger
-          ad.defaultView.require('@electron/remote').getCurrentWindow().focus()
-          if(!await until(()=>ad.hasFocus()))throw Error('audience window did not gain focus')
+          // The presenter takes focus back while its popout starts; reacquire it after
+          // the native show/fullscreen transition has finished.
+          if(!await until(()=>{if(ad.hasFocus())return true;audienceWindow.focus();return false},10000))throw Error('audience window did not gain focus after native readiness')
           if(!acdp.isAttached()){acdp.attach('1.3');attached.push(ad.defaultView.require('@electron/remote').getCurrentWindow().id)}
           const b=av.viewport.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2
           await nativeInputCommand(acdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1})

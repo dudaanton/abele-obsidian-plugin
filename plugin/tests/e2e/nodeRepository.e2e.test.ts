@@ -222,8 +222,16 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
         row(path).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:200}));
         const action=()=>[...document.querySelectorAll('.menu-item')].find(item=>!previousItems.has(item)&&item.querySelector('.menu-item-title')?.textContent.trim()===label);
         await until(action);
-        action().click();
-        await until(()=>document.querySelector('.modal.abele-modal')).catch(error=>{throw Error(String(error)+'; '+JSON.stringify({path,label,notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200))}))});
+        const selected=action();
+        selected.click();
+        let stage='menu dismissal';
+        try {
+          await until(()=>!selected.isConnected);
+          stage='pre-dialog action';
+          await until(()=>document.querySelector('.modal.abele-modal'));
+        } catch(error) {
+          throw Error(String(error)+'; '+JSON.stringify({path,label,stage,selectedConnected:selected.isConnected,notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
+        }
         const modal=document.querySelector('.modal.abele-modal');
         if(value!==undefined){const input=modal.querySelector('input');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));await wait(50)}
         if(preview&&label==='Delete…')return;
