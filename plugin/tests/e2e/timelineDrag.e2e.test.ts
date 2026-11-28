@@ -277,9 +277,10 @@ const probe = (footer: boolean) => String.raw`(async () => {
       let edgeStart, edgePeak, edgeRange, dragInZone=0
       const nearEdge=e=>{
         const product=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
+        const activationBottom=product?.bounds?.activationBottom??edgeBottom
         const bottom=product?.bounds?.bottom??edgeBottom
         const touchY=e.touches[0]?.clientY
-        if(!document.querySelector('.abele-timeline__drag-card') || touchY<=bottom-48 || touchY>bottom) return
+        if(!document.querySelector('.abele-timeline__drag-card') || touchY<=activationBottom-48 || touchY>bottom) return
         // Range expansion can move the owner before the finger reaches this zone.
         // Count only scrolling after the first in-zone sample of the active drag.
         if(edgeStart===undefined){
