@@ -117,6 +117,59 @@ it('retires a port when its owner proxy reports a released context', async () =>
   expect(existsSync(lock)).toBe(false)
 })
 
+it.each([false, true])(
+  'frees a closed audience gesture when its proxy never reports destruction (cleanup rejects: %s)',
+  async (cleanupRejects) => {
+    const lock = join(dir, 'silent-audience.lock')
+    let closed = false
+    const owner = new (await import('node:events')).EventEmitter()
+    const api = {
+      isAttached: () => true,
+      sendCommand: async () => {
+        if (closed && cleanupRejects)
+          throw new Error('IPC method called after context was released')
+        return closed ? 'closed' : 'open'
+      },
+    }
+    const next = { sendCommand: vi.fn(async () => {}) }
+    const source = nativeInputSource(
+      `(async () => {
+      await nativeInputCommand(api, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape' }, owner)
+      closed()
+      await new Promise(resolve => setTimeout(resolve, 60))
+      freed()
+      await nativeInputCommand(next, 'Input.insertText', { text: 'sample' })
+    })()`,
+      lock,
+      20
+    )
+    const execute = new Function(
+      'require',
+      'api',
+      'next',
+      'owner',
+      'closed',
+      'freed',
+      `return ${source}`
+    )
+    await expect(
+      execute(
+        Module.createRequire(import.meta.url),
+        api,
+        next,
+        owner,
+        () => {
+          closed = true
+        },
+        () => {
+          expect(existsSync(lock)).toBe(false)
+        }
+      )
+    ).resolves.toBeUndefined()
+    expect(next.sendCommand).toHaveBeenCalledOnce()
+  }
+)
+
 it.each([
   ['Input.dispatchMouseEvent', 'mousePressed', 'mouseReleased'],
   ['Input.dispatchTouchEvent', 'touchStart', 'touchEnd'],

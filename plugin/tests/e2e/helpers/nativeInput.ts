@@ -148,7 +148,6 @@ function createInputDispatch(
   send: SendInput,
   acquire: () => Promise<() => void>,
   timeoutMs = 5_000,
-  persistent = false,
   alive: () => boolean = () => true,
   observe?: (retire: () => void) => () => void
 ) {
@@ -186,7 +185,19 @@ function createInputDispatch(
   const close = async () => {
     clearTimeout(abandoned)
     try {
-      if (ending && alive()) await bounded(...ending)
+      if (ending && alive()) {
+        try {
+          await bounded(...ending)
+        } catch (error) {
+          // A window can close without its proxy reporting destruction first.
+          if (
+            !/destroyed|object has been released|context was released|missing remote object/i.test(
+              String((error as Error)?.message || error)
+            )
+          )
+            throw error
+        }
+      }
     } finally {
       ending = undefined
       releaseLane()
@@ -241,7 +252,9 @@ function createInputDispatch(
       if (!ending && !gestures) {
         releaseLane()
       }
-      if (persistent && ending)
+      // A nonpersistent long probe can open another window before its final cleanup.
+      // Bound an unmatched down even when that window never reports destruction.
+      if (ending && !gestures)
         abandoned = setTimeout(() => {
           abandonedError = new Error(
             `native input gesture timed out after ${timeoutMs} ms without a follow-up event`
@@ -301,7 +314,7 @@ export function nativeInputSource(
             : `() => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
           { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })`
         },
-        ${timeoutMs}, ${persistent},
+        ${timeoutMs},
         () => {
           try { return target.owner?.isDestroyed?.() !== true && (api.isAttached?.() ?? true) }
           catch (error) {
