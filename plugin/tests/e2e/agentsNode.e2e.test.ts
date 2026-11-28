@@ -4,7 +4,7 @@
  * an idle one stays out of the list. Pictured on a computer and a phone.
  */
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { evalLong } from './helpers/obsidianCli'
+import { evalJson, evalLong, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { PAIRED_PRELUDE, startPairedNode } from './helpers/pairedNode'
@@ -26,13 +26,21 @@ afterAll(async () => {
   try {
     await node?.close()
   } finally {
-    await evalLong(`(async () => {
+    const reloadAi = JSON.parse(
+      await evalLong(`(async () => {
+      const reloadAi = window.__agentsNodeAiEnabled === false
       if (window.__agentsNodeAiEnabled !== undefined) {
         window.__abeleTest.AbeleConfig.getInstance().ai.enabled = window.__agentsNodeAiEnabled
+        app.plugins.plugins.abele.syncAiFeatures()
         delete window.__agentsNodeAiEnabled
       }
-      return true
+      return JSON.stringify(reloadAi)
     })()`)
+    ) as boolean
+    if (reloadAi) {
+      await reloadApp()
+      expect(evalJson<boolean>("!app.commands.commands['abele:agents']")).toBe(true)
+    }
   }
 })
 

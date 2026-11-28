@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { evalJson, evalLong } from './helpers/obsidianCli'
+import { evalJson, evalLong, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { designCaptureExpression } from '../helpers/designCapture'
@@ -48,10 +48,13 @@ beforeAll(async () => {
   ).toBe('ready')
 })
 afterAll(async () => {
-  await evalLong(`(async () => {
+  const reloadAi = JSON.parse(
+    await evalLong(`(async () => {
     ${close}
+    const reloadAi = window.__agentsListAiEnabled === false
     if (window.__agentsListAiEnabled !== undefined) {
       window.__abeleTest.AbeleConfig.getInstance().ai.enabled = window.__agentsListAiEnabled
+      app.plugins.plugins.abele.syncAiFeatures()
       delete window.__agentsListAiEnabled
     }
     if (window.__agentsListLayout) {
@@ -60,8 +63,13 @@ afterAll(async () => {
       const root = app.vault.getAbstractFileByPath('AgentsListLayoutFixture')
       if (root) await app.vault.delete(root, true)
     }
-    return 'closed'
+    return JSON.stringify(reloadAi)
   })()`)
+  ) as boolean
+  if (reloadAi) {
+    await reloadApp()
+    expect(evalJson<boolean>("!app.commands.commands['abele:agents']")).toBe(true)
+  }
 })
 
 describe('real agents list on synthetic states', () => {

@@ -13,7 +13,7 @@
  * see docs/Testing.md.
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
+import { evalJson, evalLong, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { modalMotion } from './helpers/modalMotion'
@@ -31,6 +31,7 @@ interface Seen {
 
 interface Report {
   error?: string
+  aiReload?: boolean
   /** Whether the touched chat's file really was the newest of the three. */
   touchedNewest: boolean
   byLast: Seen | null
@@ -221,6 +222,8 @@ const script = `(async () => {
   } finally {
     try {
       cfg.enabled = aiEnabled
+      app.plugins.plugins.abele.syncAiFeatures()
+      report.aiReload = !aiEnabled
       await closeHistory()
       app.vault.setConfig('nativeMenus', oldNative)
       app.saveLocalStorage(KEY, before ?? null)
@@ -246,6 +249,10 @@ describe.skipIf(!available)('the order of the chat history', () => {
 
   beforeAll(async () => {
     report = JSON.parse(await evalLong(script, 90_000))
+    if (report.aiReload) {
+      await reloadApp()
+      expect(evalJson<boolean>("!app.commands.commands['abele:search-all-chats']")).toBe(true)
+    }
     console.log(JSON.stringify(report))
   }, 120_000)
 
