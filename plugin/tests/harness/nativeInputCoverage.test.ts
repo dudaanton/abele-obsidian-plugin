@@ -43,3 +43,29 @@ it('keeps dev:cdp input behind the same port rather than spawning a bare CLI com
     }
   }
 })
+
+it('injects native input for vault-pinned evaluation as well as the default evaluator', () => {
+  const adapter = readFileSync(join(__dirname, '../e2e/helpers/obsidianCli.ts'), 'utf8')
+  expect(adapter).toContain(
+    'const value = await window.eval(${JSON.stringify(nativeInputSource(code))})'
+  )
+  expect(adapter).toContain('const value = await (${nativeInputSource(expression)})')
+})
+
+it('keeps canvas drag inspection and release inside one input scope', () => {
+  const canvas = readFileSync(join(__dirname, '../e2e/canvasChrome.e2e.test.ts'), 'utf8')
+  expect(canvas).toContain('const heldDrag =')
+  expect(canvas).toContain("'connection-drawing'")
+  expect(canvas.match(/await heldDrag\(\s*`/g)).toHaveLength(2)
+})
+
+it('waits for the completed consent status before reading persisted removal', () => {
+  const consent = readFileSync(join(__dirname, '../e2e/basicKeyConsent.e2e.test.ts'), 'utf8')
+  const status = consent.indexOf(
+    "querySelector('[role=\"status\"]')?.textContent.includes('Removed')"
+  )
+  const read = consent.indexOf('const removed = await plugin.loadData()')
+  expect(status).toBeGreaterThan(0)
+  expect(read).toBeGreaterThan(status)
+  expect(consent).toContain('!!savedKey && !savedKey.allowedOrigins?.includes(origin)')
+})

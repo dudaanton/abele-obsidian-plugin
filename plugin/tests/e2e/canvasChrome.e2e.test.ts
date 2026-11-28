@@ -53,6 +53,13 @@ const cdp = (body: string) =>
     const wait=(ms)=>new Promise(r=>setTimeout(r,ms))
     try {${body}} finally {if(owned)cdp.detach()}return true`)
   )
+/** Keep a held drag, its intermediate check, and its release in one renderer input scope. */
+const heldDrag = (drag: string, visible: string, release: string, picture?: string) =>
+  cdp(`${drag}
+    for(let i=0;i<300&&!(${visible});i++)await wait(50)
+    if(!(${visible}))throw Error('Held canvas drag did not reach its intermediate state')
+    ${picture ? `require('fs').writeFileSync(${JSON.stringify(`${SHOTS}/${picture}-desktop.png`)},(await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG())` : ''}
+    ${release}`)
 /** A press, or a press dragged to another place, by mouse or by finger. */
 const input = async (from: number[], to = from) => {
   if (onPhone()) {
@@ -251,16 +258,15 @@ describe.skipIf(!available)('the canvas by hand', () => {
       to = screen(410, 275)
     if (onPhone()) swipe(from[0], from[1], to[0], to[1])
     else
-      await cdp(`
+      await heldDrag(
+        `
         await mouse({type:'mouseMoved',x:${from[0]},y:${from[1]},buttons:0})
         await mouse({type:'mousePressed',x:${from[0]},y:${from[1]},buttons:1,clickCount:1})
-        for(let i=1;i<=8;i++){await mouse({type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/8,y:${from[1]}+(${to[1] - from[1]})*i/8,buttons:1});await wait(30)}`)
-    if (!onPhone()) {
-      // Held over the target: the line in the accent, the target's nearest point lit.
-      await until(`view().contentEl.querySelector('.abele-canvas-connect-point.is-active')`)
-      shot('connection-drawing')
-      await cdp(`await mouse({type:'mouseReleased',x:${to[0]},y:${to[1]},buttons:0,clickCount:1})`)
-    }
+        for(let i=1;i<=8;i++){await mouse({type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/8,y:${from[1]}+(${to[1] - from[1]})*i/8,buttons:1});await wait(30)}`,
+        `view().contentEl.querySelector('.abele-canvas-connect-point.is-active')`,
+        `await mouse({type:'mouseReleased',x:${to[0]},y:${to[1]},buttons:0,clickCount:1})`,
+        'connection-drawing'
+      )
     await saved()
     await until(
       `(await read()).edges.some(e=>e.fromNode==='beta'&&e.toNode==='gamma'&&e.fromSide==='bottom'&&e.toSide==='top')`
@@ -486,12 +492,11 @@ describe.skipIf(!available)('the canvas by hand', () => {
     const name = `view().contentEl.querySelector('[data-frame-id="${frame.id}"]')`
     const before = run<number>(`return ${name}.getBoundingClientRect().left`)
     const start = screen(250, 135)
-    await cdp(`
+    await heldDrag(
+      `
       await mouse({type:'mousePressed',x:${start[0]},y:${start[1]},buttons:1,clickCount:1})
-      for(let i=1;i<=8;i++){await mouse({type:'mouseMoved',x:${start[0]}+i*8,y:${start[1]},buttons:1});await wait(30)}`)
-    // Held mid-carry: the name has gone along with the frame before it is let go.
-    await until(`${name}.getBoundingClientRect().left>${before}+40`)
-    await cdp(
+      for(let i=1;i<=8;i++){await mouse({type:'mouseMoved',x:${start[0]}+i*8,y:${start[1]},buttons:1});await wait(30)}`,
+      `${name}.getBoundingClientRect().left>${before}+40`,
       `await mouse({type:'mouseReleased',x:${start[0] + 64},y:${start[1]},buttons:0,clickCount:1})`
     )
     await saved()

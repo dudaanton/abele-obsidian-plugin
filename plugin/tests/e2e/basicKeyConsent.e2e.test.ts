@@ -90,9 +90,11 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())(
         out.actionableError = !modal.bodyEl.textContent.includes('fake-unused-collision-value') && store.get(id) === password
         out.errorShot = await shot('name-collision-error')
         ;[...modal.bodyEl.querySelectorAll('button')].find(b => b.textContent === 'Remove key permission').click()
-        await until(() => !modal.bodyEl.querySelector('[data-key-destination]'))
+        // The row follows in-memory settings; the status appears only after the save resolves.
+        await until(() => modal.bodyEl.querySelector('[role="status"]')?.textContent.includes('Removed'))
         const removed = await plugin.loadData()
-        out.removalPersisted = !removed.ai.secrets.find(s => s.keyId === id).allowedOrigins.includes(origin) && store.get(id) === password
+        const savedKey = removed.ai.secrets.find(s => s.keyId === id)
+        out.removalPersisted = !!savedKey && !savedKey.allowedOrigins?.includes(origin) && store.get(id) === password
         try { await retry(); out.blockedAfterRemoval = false } catch { out.blockedAfterRemoval = true }
         out.callsAfterRemoval = out.calls
       } finally {
