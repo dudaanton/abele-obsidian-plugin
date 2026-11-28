@@ -3,7 +3,7 @@
  * does not scroll under a pen; a touch on a control used to be cancelled too, and a cancelled
  * touch never becomes a tap, so on a phone or a tablet no tool, menu or undo could be pressed.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { TFile } from 'obsidian'
 import CanvasChrome from '@/components/canvas/CanvasChrome.vue'
@@ -17,6 +17,7 @@ import { streamCUI } from '@/i18n/streamCLabels'
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((fn) => fn()))
 afterEach(() => initializeLocale('en'))
+afterEach(() => vi.unstubAllGlobals())
 
 function canvas() {
   const el = document.createElement('div')
@@ -70,6 +71,43 @@ function canvas() {
 }
 
 describe('the canvas controls under a finger', () => {
+  it('keeps Pen reachable in a narrow desktop row with and without its colour strip', async () => {
+    let resized: ResizeObserverCallback = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resized = callback
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const { editor, wrapper } = canvas()
+    const bar = wrapper.element.querySelector<HTMLElement>('.abele-canvas-chrome__tools')!
+    Object.defineProperty(bar, 'clientWidth', { get: () => 260 })
+    Object.defineProperty(bar, 'scrollWidth', {
+      get() {
+        const tools = bar.querySelectorAll('.abele-canvas-chrome__tool').length
+        const extras = bar.querySelectorAll(
+          '.abele-canvas-chrome__swatch,.abele-canvas-chrome__width'
+        ).length
+        return 12 + (tools + extras) * 32
+      },
+    })
+    resized([], {} as ResizeObserver)
+    await vi.waitFor(() => expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth))
+    expect(bar.querySelector('[aria-label="More tools"]')).not.toBeNull()
+    const pen = wrapper.element.querySelector<HTMLElement>('[aria-label="Pen (P)"]')
+    expect(pen).not.toBeNull()
+    pen!.click()
+    expect(editor.controls.tool()).toBe('pen')
+    await vi.waitFor(() => expect(bar.querySelector('.abele-canvas-chrome__pen')).not.toBeNull())
+    await vi.waitFor(() => expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth))
+    expect(bar.querySelector('[aria-label="Pen (P)"]')).not.toBeNull()
+    expect(bar.classList.contains('abele-canvas-chrome__tools_one-row')).toBe(true)
+  })
+
   it('dispatches stable editor commands from translated tools', () => {
     for (const language of ['ru', 'lv', 'es', 'de']) {
       initializeLocale(language)

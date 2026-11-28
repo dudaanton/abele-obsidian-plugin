@@ -261,10 +261,11 @@
 
     <!-- The tools, the kit's tool bar across the tab's top as over a drawing: one slot for each
          family, wearing the glyph of the member last used; with a pen in hand, its colours and
-         width beside the tools when there is room. -->
+         width in the same row. -->
     <ToolBar
       ref="toolsBar"
       class="abele-canvas-chrome__tools"
+      :class="{ 'abele-canvas-chrome__tools_one-row': !phone }"
       :label="t('streamC.65f9ce203b6351f1')"
     >
       <ToolBarGroup v-for="(group, g) in shownGroups" :key="g">
@@ -290,7 +291,7 @@
       <template v-if="penStrip">
         <ToolBarGroup class="abele-canvas-chrome__pen" :label="t('streamC.88f20221cac178c4')">
           <!-- Where the row has no room for every colour, the colour in hand stands for them and
-               offers the rest. -->
+               offers the rest; a desktop keeps one row, so the zoom column stays where it is. -->
           <ChromeIcon
             v-if="compactColours"
             icon="circle"
@@ -483,17 +484,44 @@ function labelKey(e: KeyboardEvent) {
 }
 const barEl = ref<HTMLElement>()
 const drawing = computed(() => ['pen', 'marker', 'eraser', 'partial-eraser'].includes(tool.value))
-/** The tools' row: the column of zoom and undo stands under it, however tall it wraps. */
+/** The tools' row: the column of zoom and undo stands under it. */
 const toolsBar = ref<{ $el: HTMLElement }>()
-/** On a desktop the row stays one row: without room for every colour, one glyph stands for them. */
+/** On a desktop the row stays one row: colours and then lesser-used tools move into menus. */
 const compactColours = ref(false)
-let fullWidth = 0
-function fitColours(el: HTMLElement) {
+const hiddenDesktop = ref<string[]>([])
+const hideOrder = [
+  'frame',
+  'connect',
+  'shape',
+  'link',
+  'picture',
+  'note',
+  'card',
+  'lasso',
+  'eraser',
+  'pan',
+]
+let fitVersion = 0
+function fitTools(el: HTMLElement) {
   if (phone) return
-  if (!compactColours.value && el.scrollWidth > el.clientWidth + 1) {
-    fullWidth = el.scrollWidth
-    compactColours.value = true
-  } else if (compactColours.value && el.clientWidth >= fullWidth) compactColours.value = false
+  const version = ++fitVersion
+  // Start with the full row after a resize or tool change; measure the rendered result after
+  // each reduction. The More button and group separators also take space.
+  hiddenDesktop.value = []
+  compactColours.value = false
+  void (async () => {
+    for (let i = 0; i <= hideOrder.length + 1; i++) {
+      await nextTick()
+      if (version !== fitVersion || !el.isConnected || el.scrollWidth <= el.clientWidth + 1) return
+      if (penStrip.value && !compactColours.value) {
+        compactColours.value = true
+        continue
+      }
+      const next = hideOrder.find((id) => !hiddenDesktop.value.includes(id))
+      if (!next) return
+      hiddenDesktop.value = [...hiddenDesktop.value, next]
+    }
+  })()
 }
 /** The pen's colours, from the one glyph standing for them: Obsidian's menu under it. */
 function inkColourMenu(e: MouseEvent) {
@@ -514,7 +542,7 @@ onMounted(() => {
   const el = toolsBar.value?.$el
   if (!el || typeof ResizeObserver === 'undefined') return
   barSize = new ResizeObserver(() => {
-    fitColours(el)
+    fitTools(el)
     barHeight.value = el.offsetHeight
     // Fitting and revealing keep what they show clear of the row of tools.
     props.viewer.insetTop = el.offsetHeight
@@ -540,15 +568,11 @@ function widthMenu(e: MouseEvent) {
 }
 /** The pen's colours and width stand out while a pen or marker is in hand, Pencil or not. */
 const penStrip = computed(() => tool.value === 'pen' || tool.value === 'marker')
-// The colours come and go with the pen, inside a row whose own size stays the same.
-watch(
-  () => [penStrip.value, compactColours.value],
-  () =>
-    void nextTick(() => {
-      const el = toolsBar.value?.$el
-      if (el) fitColours(el)
-    })
-)
+// Taking a pen adds its colour strip; putting it down restores room for other tools.
+watch(penStrip, () => {
+  const el = toolsBar.value?.$el
+  if (el) fitTools(el)
+})
 const steps = computed(() => (tick.value, stepsOf(props.viewer.graph).length))
 const percent = computed(() => (tick.value, Math.round(props.viewer.camera.zoom * 100)))
 const state = (label: string) => (tick.value, c.state(label))
@@ -681,9 +705,17 @@ const saveState = computed(() => {
 
 const slots = SLOTS.flat()
 const shownGroups = computed(() =>
-  phone ? [PHONE_ORDER.map((id) => slots.find((s) => s.id === id))] : SLOTS
+  phone
+    ? [PHONE_ORDER.map((id) => slots.find((s) => s.id === id))]
+    : SLOTS.map((group) => group.filter((slot) => !hiddenDesktop.value.includes(slot.id))).filter(
+        (group) => group.length
+      )
 )
-const hidden = computed(() => (phone ? slots.filter((s) => !PHONE_ORDER.includes(s.id)) : []))
+const hidden = computed(() =>
+  phone
+    ? slots.filter((s) => !PHONE_ORDER.includes(s.id))
+    : slots.filter((s) => hiddenDesktop.value.includes(s.id))
+)
 const hiddenActive = computed(() => hidden.value.find((s) => slotActive(s)))
 
 const member = (slot: Slot) => slot.members[last.value[slot.id] ?? 0]
@@ -1001,7 +1033,11 @@ onBeforeUnmount(() => {
 
 // The tools' row across the tab's top, over the canvas as a drawing's is over its paper; the
 // column of zoom and undo stands under it.
-// The shared toolbar wraps when a desktop pane or phone screen is too narrow.
+// A desktop stays in one row; fitting moves low-priority slots into More before they clip.
+.abele-canvas-chrome__tools_one-row.abele-tool-bar {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
 .abele-canvas-chrome__tools {
   position: absolute;
   inset-inline: 0;
