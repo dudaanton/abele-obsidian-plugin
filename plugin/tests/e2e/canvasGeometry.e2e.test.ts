@@ -203,7 +203,63 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
       )
     ).toBe(true)
     const zoom = run<number>('return view().viewer.camera.zoom')
-    await input(coords, [coords[0] + 24, coords[1] + 18])
+    run(`
+      const v=view(),stage=v.viewer.stage,label=v.contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]')
+      const vv=visualViewport,screen=[${coords[0]}-(vv?.offsetLeft??0),${coords[1]}-(vv?.offsetTop??0)]
+      const describe=el=>el instanceof Element?{
+        tag:el.tagName.toLowerCase(),className:typeof el.className==='string'?el.className.slice(0,120):'',
+        frame:el.closest('[data-frame-id]')?.getAttribute('data-frame-id')??null,
+        card:el.closest('[data-node-id]')?.getAttribute('data-node-id')??null
+      }:null
+      const state=()=>{
+        const viewer=v.viewer,input=v.editor.inputAdapter,g=viewer.gesture,edit=input.gesture,connection=input.connection
+        return {
+          selection:[...viewer.selection],camera:{...viewer.camera},pointers:viewer.pointers.size,
+          viewer:g?{editing:g.editing,multi:g.multi,moved:g.moved,fingers:g.fingers,touch:g.touch}:null,
+          editor:edit?{node:edit.node,box:edit.box,active:edit.active,additive:edit.additive,ids:[...edit.ids],ops:edit.ops}:null,
+          connection:connection?{source:connection.source,id:connection.id,active:connection.active}:null,
+          marquee:!!input.marquee,framing:!!input.framing,placing:!!input.placing
+        }
+      }
+      const events=[],totals={},active=new Set(),types=['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel']
+      const listen=(where,target)=>{
+        const record=e=>{
+          totals[where+':'+e.type]=(totals[where+':'+e.type]??0)+1
+          if(where==='stage'&&e.type==='pointerdown')active.add(e.pointerId)
+          const touch=e.changedTouches?.[0],item={
+            where,type:e.type,trusted:e.isTrusted,target:describe(e.target),
+            pointerType:e.pointerType??null,id:e.pointerId??null,
+            pointers:active.size,touches:e.touches?.length??null,changed:e.changedTouches?.length??null,
+            x:e.clientX??touch?.clientX??null,y:e.clientY??touch?.clientY??null,
+            hit:describe(document.elementFromPoint(e.clientX??touch?.clientX??0,e.clientY??touch?.clientY??0)),
+            before:state()
+          }
+          if(events.length<160)events.push(item)
+          queueMicrotask(()=>{item.after=state()})
+          if(where==='stage'&&(e.type==='pointerup'||e.type==='pointercancel'))active.delete(e.pointerId)
+        }
+        for(const type of types)target.addEventListener(type,record,{capture:true,passive:true})
+        return ()=>{for(const type of types)target.removeEventListener(type,record,true)}
+      }
+      const stopDocument=listen('document',document),stopStage=listen('stage',stage)
+      const rect=stage.getBoundingClientRect()
+      window.__canvasGroupDragWitness={
+        before:state(),start:{layout:[${coords[0]},${coords[1]}],screen,viewport:vv?{left:vv.offsetLeft,top:vv.offsetTop,width:vv.width,height:vv.height}:null,
+          label:describe(label),hitLayout:describe(document.elementFromPoint(${coords[0]},${coords[1]})),
+          hitScreen:describe(document.elementFromPoint(...screen)),stage:{left:rect.left,top:rect.top,width:rect.width,height:rect.height}},
+        events,totals,read:()=>{stopDocument();stopStage();return {before:window.__canvasGroupDragWitness.before,
+          start:window.__canvasGroupDragWitness.start,events,totals,after:state()}}
+      }
+      return true
+    `)
+    try {
+      await input(coords, [coords[0] + 24, coords[1] + 18])
+    } finally {
+      const trace = run<unknown>(
+        'const result=window.__canvasGroupDragWitness.read();delete window.__canvasGroupDragWitness;return result'
+      )
+      console.info('Canvas group drag witness', JSON.stringify(trace))
+    }
     await saved()
     const moved = run<typeof before>('return (await read()).nodes')
     for (const n of moved) {
