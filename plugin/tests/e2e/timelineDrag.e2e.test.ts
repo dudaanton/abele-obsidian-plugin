@@ -243,15 +243,33 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.nativeStart=nativeStart
       report.nativeDrop=[nativeEnd,row()?.getBoundingClientRect().top]
       align(); await settle()
-      const edgeRow=row().getBoundingClientRect(), edgeY=usableBottom()-12
-      let edgeStart, edgeDistance=0
-      const nearEdge=e=>{ if(document.querySelector('.abele-timeline__drag-card') && e.touches[0]?.clientY>edgeY-35) { edgeStart??=scroller.scrollTop; edgeDistance=Math.max(edgeDistance,scroller.scrollTop-edgeStart) } }
+      // The timeline chooses its nearest scrollable ancestor, which need not be the
+      // editor scroller used above to position the fixture.
+      let scrollOwner=root.parentElement
+      while(scrollOwner && !/auto|scroll/.test(getComputedStyle(scrollOwner).overflowY)) scrollOwner=scrollOwner.parentElement
+      scrollOwner??=root.parentElement
+      const edgeY=usableBottom()-12, edgeBottom=usableBottom()
+      const edgeStart=scrollOwner.scrollTop
+      let edgePeak=edgeStart, dragInZone=0
+      const nearEdge=e=>{
+        edgePeak=Math.max(edgePeak,scrollOwner.scrollTop)
+        if(document.querySelector('.abele-timeline__drag-card') && e.touches[0]?.clientY>edgeBottom-48) dragInZone++
+      }
       document.addEventListener('touchmove',nearEdge,true)
       cleanups.push(()=>document.removeEventListener('touchmove',nearEdge,true))
       report.phase='native edge drag';const near=await nativePoint()
+      report.nativeEdgeGeometry={point:{x:near.x,startY:near.y,endY:edgeY},zone:{top:edgeBottom-48,bottom:edgeBottom},
+        owner:{tag:scrollOwner.tagName,className:scrollOwner.className,box:scrollOwner.getBoundingClientRect().toJSON(),
+          scrollHeight:scrollOwner.scrollHeight,clientHeight:scrollOwner.clientHeight},
+        fixtureScroller:{tag:scroller.tagName,className:scroller.className,box:scroller.getBoundingClientRect().toJSON()},
+        sameScroller:scrollOwner===scroller,scrollTopBefore:edgeStart}
       await window.__e2eHost.swipe(near.x,near.y,near.x,edgeY,{hold:0.65,velocity:60})
       document.removeEventListener('touchmove',nearEdge,true)
-      report.nativeEdgeScroll=edgeDistance
+      edgePeak=Math.max(edgePeak,scrollOwner.scrollTop)
+      report.nativeEdgeGeometry.scrollTopAfter=scrollOwner.scrollTop
+      report.nativeEdgeGeometry.scrollTopPeak=edgePeak
+      report.nativeEdgeGeometry.dragInZone=dragInZone
+      report.nativeEdgeScroll=edgePeak-edgeStart
       await wait(1000)
       report.nativeEdgeEnded=!document.querySelector('.abele-timeline__drag-card')
       await window.__e2eHost.shot(${JSON.stringify(shots)}+'/'+(${footer}?'footer':'sidebar')+'.png')
@@ -382,7 +400,13 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
         expect(result.nativeOverdueHidden).toBe(true)
         expect(result.nativeOverdueRestored).toBe(true)
         expect(result.nativeWritten).toBe(true)
-        expect(result.nativeEdgeScroll).toBeGreaterThan(0)
+        expect(
+          result.nativeEdgeGeometry.dragInZone,
+          JSON.stringify(result.nativeEdgeGeometry)
+        ).toBeGreaterThan(0)
+        expect(result.nativeEdgeScroll, JSON.stringify(result.nativeEdgeGeometry)).toBeGreaterThan(
+          0
+        )
         expect(result.nativeEdgeEnded).toBe(true)
         expect(Math.abs(result.nativeStart[1] - result.nativeStart[0])).toBeLessThanOrEqual(1)
         expect(Math.abs(result.nativeDrop[1] - result.nativeDrop[0])).toBeLessThanOrEqual(1)
