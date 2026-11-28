@@ -26,6 +26,11 @@ beforeAll(async () => {
   expect(
     await evalLong(`(async () => {
     ${close}
+    const config = window.__abeleTest.AbeleConfig.getInstance()
+    window.__agentsListAiEnabled = config.ai.enabled
+    config.ai.enabled = true
+    app.plugins.plugins.abele.syncAiFeatures()
+    if (!app.commands.commands['abele:agents']) throw new Error('Agents command was not registered')
     const root = 'AgentsListLayoutFixture'
     if (app.vault.getAbstractFileByPath(root)) throw new Error('Layout fixture already exists')
     window.__agentsListLayout = app.workspace.getLayout()
@@ -45,6 +50,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await evalLong(`(async () => {
     ${close}
+    if (window.__agentsListAiEnabled !== undefined) {
+      window.__abeleTest.AbeleConfig.getInstance().ai.enabled = window.__agentsListAiEnabled
+      delete window.__agentsListAiEnabled
+    }
     if (window.__agentsListLayout) {
       await app.workspace.changeLayout(window.__agentsListLayout)
       delete window.__agentsListLayout

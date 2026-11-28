@@ -73,6 +73,7 @@ const script = `(async () => {
   const beforeContent = app.loadLocalStorage(CONTENT_KEY)
   const createdDirs = []
   const oldNative = app.vault.getConfig('nativeMenus')
+  const aiEnabled = cfg.enabled
 
   const DAY = 86400000
   const noon = new Date(); noon.setHours(12, 0, 0, 0)
@@ -150,6 +151,9 @@ const script = `(async () => {
   const contentToggle = () => modal().querySelector('button.abele-chat-history__content')
 
   try {
+    cfg.enabled = true
+    app.plugins.plugins.abele.syncAiFeatures()
+    if (!app.commands.commands['abele:search-all-chats']) throw Error('Chat history command was not registered')
     app.vault.setConfig('nativeMenus', false)
     app.saveLocalStorage(KEY, null)
     app.saveLocalStorage(CONTENT_KEY, null)
@@ -216,6 +220,7 @@ const script = `(async () => {
     report.error = String((e && e.message) || e)
   } finally {
     try {
+      cfg.enabled = aiEnabled
       await closeHistory()
       app.vault.setConfig('nativeMenus', oldNative)
       app.saveLocalStorage(KEY, before ?? null)

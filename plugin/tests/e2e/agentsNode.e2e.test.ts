@@ -3,7 +3,7 @@
  * node is never listed as offline, a session at work shows under Working and opens its chat, and
  * an idle one stays out of the list. Pictured on a computer and a phone.
  */
-import { afterAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -12,7 +12,29 @@ import { PAIRED_PRELUDE, startPairedNode } from './helpers/pairedNode'
 targets('desktop', 'phone')
 const shots = shotDir('abele-agents-node')
 let node: Awaited<ReturnType<typeof startPairedNode>> | undefined
-afterAll(async () => node?.close())
+beforeAll(async () => {
+  await evalLong(`(async () => {
+    const config = window.__abeleTest.AbeleConfig.getInstance()
+    window.__agentsNodeAiEnabled = config.ai.enabled
+    config.ai.enabled = true
+    app.plugins.plugins.abele.syncAiFeatures()
+    if (!app.commands.commands['abele:agents']) throw Error('Agents command was not registered')
+    return true
+  })()`)
+})
+afterAll(async () => {
+  try {
+    await node?.close()
+  } finally {
+    await evalLong(`(async () => {
+      if (window.__agentsNodeAiEnabled !== undefined) {
+        window.__abeleTest.AbeleConfig.getInstance().ai.enabled = window.__agentsNodeAiEnabled
+        delete window.__agentsNodeAiEnabled
+      }
+      return true
+    })()`)
+  }
+})
 
 it('lists a connected node by what its sessions do, never as offline', async () => {
   node = await startPairedNode()
