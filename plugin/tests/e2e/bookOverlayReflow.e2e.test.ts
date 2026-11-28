@@ -179,9 +179,16 @@ describe.skipIf(!available)('book overlay reflow', () => {
       }`
           : ''
       }
-      const fontSize = () => parseFloat(doc.defaultView.getComputedStyle(p).fontSize)
+      const fontSize = () => {
+        const current = contents()?.doc
+        const paragraph = current?.getElementById('p1-0-0')
+        return paragraph ? parseFloat(current.defaultView.getComputedStyle(paragraph).fontSize) : null
+      }
       const originalSize = fontSize()
       cfg.reader={...cfg.reader,font:'sans',fontSize:120}; await cfg.saveSettings()
+      await waitFor(() => ({requested:cfg.reader.fontSize,actual:fontSize(),chapter:contents()?.index,overlayer:!!contents()?.overlayer?.element,search:!!contents()?.overlayer?.element?.querySelector('[fill="none"]')}),
+        s => s.requested===120 && s.actual!==null && s.actual>originalSize && s.chapter===0 && s.overlayer && s.search,
+        'reader font and overlay application',30000)
       await check('reader font changed', () => fontSize() > originalSize)
       cfg.reader={...cfg.reader,font:'serif',fontSize:100}; await cfg.saveSettings()
       // Outlive the startup font-repair timers: a later change must not depend on their luck.

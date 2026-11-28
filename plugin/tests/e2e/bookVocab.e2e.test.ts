@@ -516,8 +516,12 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       closeNotes()
       const editor = app.workspace.getLeaf('tab')
       await editor.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(TERMS_FIELD)}, mode: 'source', source: false }, active: true })
-      const mark = await until(() => editor.view.containerEl.querySelector('.cm-content .abele-forms-link'), 5000)
-      const field = !!mark && mark.textContent === 'mājas'
+      const markState = await waitFor(() => {
+        const mark = editor.view.containerEl.querySelector('.cm-content .abele-forms-link')
+        return {mark, text:mark?.textContent??null, template:config.reader.notesTemplate, editor:editor.view.getViewType()}
+      }, state => state.text === 'mājas', 'template-backed forms decoration', 30000)
+      const mark = markState.mark
+      const field = markState.text === 'mājas'
       if (mark) mark.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
       const again = await until(() => { const s = bookLeaf().view.model.search; return s.words?.join() === 'mājas' && !s.running ? s.count : null }, 15000)
       closeNotes(); backToBook()

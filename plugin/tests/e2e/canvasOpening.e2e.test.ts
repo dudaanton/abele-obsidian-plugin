@@ -40,7 +40,7 @@ function openingCases(mobile: boolean): void {
         const before = new Set(); app.workspace.iterateAllLeaves(leaf => { before.add(leaf.id) })
         let value, error
         try { value = await (async () => { ${body} })() }
-        catch (failure) { error = String(failure.stack || failure) }
+        catch (failure) { error = String(failure?.message || failure) + '\\n' + String(failure?.stack || '') }
         const leaves = []; app.workspace.iterateAllLeaves(leaf => { if (!before.has(leaf.id)) leaves.push(leaf.id) })
         return { value, error, files, leaves, folderOwned }
       })()`,
@@ -333,17 +333,25 @@ function openingCases(mobile: boolean): void {
       title.click(); title.focus(); title.textContent = 'sample-header-renamed'
       title.dispatchEvent(new Event('input', { bubbles: true }))
       title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      await wait(500)
+      const renamed = async (name) => {
+        const deadline = Date.now() + 15000
+        while (Date.now() < deadline) {
+          if (file.basename === name && view.getDisplayText() === name && title.textContent === name) return true
+          await wait(100)
+        }
+        throw new Error('Canvas rename did not settle: ' + JSON.stringify({expected:name,basename:file.basename,display:view.getDisplayText(),title:title.textContent}))
+      }
+      await renamed('sample-header-renamed')
       const header = file.basename === 'sample-header-renamed' && view.getDisplayText() === file.basename
       const commandAvailable = app.commands.executeCommandById('workspace:edit-file-title')
       await wait(100)
       const command = commandAvailable && title.ownerDocument.activeElement === title
       title.textContent = 'sample-command-renamed'
       title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      await wait(500)
+      await renamed('sample-command-renamed')
       if (file.basename !== 'sample-command-renamed') throw new Error('Rename command did not save the new title')
       await app.fileManager.renameFile(file, dir + '/sample-explorer-renamed.canvas')
-      await wait(200)
+      await renamed('sample-explorer-renamed')
       files.push(file.path)
       const moved = view.file === file && title.textContent === file.basename && view.getDisplayText() === file.basename
         && await app.vault.read(file) === bytes

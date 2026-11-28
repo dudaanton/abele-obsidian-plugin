@@ -185,7 +185,9 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('two columns returned')`
         }
         const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.reader={...cfg.reader,flow:'scrolled'};await cfg.saveSettings()
-        await need(()=>renderer.scrolled,'scrolled layout')
+        phase='waiting for scrolled reader layout'
+        const flowState=()=>({requested:'scrolled',current:cfg.reader.flow,attribute:renderer.getAttribute('flow'),scrolled:renderer.scrolled})
+        await waitFor(flowState,s=>s.requested==='scrolled'&&s.attribute==='scrolled'&&s.scrolled===true,'scrolled reader layout',30000)
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('scrolled returned')
         return JSON.stringify({checks,fontsBefore,fontsAfter})
       }catch(e){return JSON.stringify({error:phase+': '+String(e)+'\\n'+String(e?.stack||''),checks})}

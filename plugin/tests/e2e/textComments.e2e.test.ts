@@ -230,11 +230,12 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
       run<{
         edited: boolean
         visible: boolean
+        ownsScope: boolean
         dismissed: boolean
         unchanged: boolean
         closed: boolean
       }>(`
-      const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
+      const escape = target => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
       window.__abeleTest.openDialog('text-comment-edit')
       const edited = await until(() => document.querySelector('.abele-text-comments__entry.is-editing .cm-content'))
       const field = document.querySelector('.abele-text-comments__entry.is-editing .cm-content')
@@ -242,15 +243,26 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
       const line = field?.querySelector('.cm-line')?.getBoundingClientRect()
       const visible = !!line && line.top >= 0 && line.top < (window.visualViewport?.height ?? window.innerHeight)
       field?.focus()
-      escape()
+      const ownsScope = await until(() => document.activeElement === field && app.workspace.activeEditor?.editor?.cm?.hasFocus)
+      if (!ownsScope) throw Error('Embedded edit did not own focus before Escape: '+JSON.stringify({active:document.activeElement?.className,field:field?.className,editor:app.workspace.activeEditor?.editor?.cm?.hasFocus}))
+      escape(field)
       const dismissed = await until(() => document.querySelector('.abele-text-comments') && !document.querySelector('.abele-text-comments__entry.is-editing'))
       const unchanged = !!document.querySelector('.abele-text-comments__entry[data-entry-id="000001"]')?.textContent.includes('rain gauge')
       const reply = document.querySelector('.abele-text-comments .cm-content')
       reply?.focus()
-      escape()
-      return JSON.stringify({edited, visible, dismissed, unchanged, closed:await until(() => !document.querySelector('.abele-text-comments'))})
+      const replyFocused = await until(() => document.activeElement === reply && app.workspace.activeEditor?.editor?.cm?.hasFocus)
+      if (!replyFocused) throw Error('Embedded reply did not own focus before Escape: '+JSON.stringify({active:document.activeElement?.className,reply:reply?.className,editor:app.workspace.activeEditor?.editor?.cm?.hasFocus}))
+      escape(reply)
+      return JSON.stringify({edited, visible, ownsScope:!!ownsScope, dismissed, unchanged, closed:await until(() => !document.querySelector('.abele-text-comments'))})
     `)
-    ).toEqual({ edited: true, visible: true, dismissed: true, unchanged: true, closed: true })
+    ).toEqual({
+      edited: true,
+      visible: true,
+      ownsScope: true,
+      dismissed: true,
+      unchanged: true,
+      closed: true,
+    })
   })
   it('draws one outline round the focused comment field, not one round the editor inside it too', () => {
     // The note editor inside the reply drops its own border, ring and ground; only the field's
