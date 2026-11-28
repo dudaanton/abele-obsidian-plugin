@@ -150,8 +150,12 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
     await saved()
     // A new frame asks for its name at once; a press on the canvas leaves it as it is.
     await until(`view().editor.controls.naming()`)
-    await chrome.at(chrome.emptySpot())
+    await chrome.at(chrome.emptySpotInSight())
     await until(`!view().editor.controls.naming()`)
+    if (onPhone())
+      await until(
+        `!document.activeElement?.matches('input, textarea, [contenteditable]') && !(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) > 0)`
+      )
     const before = run<{ id: string; x: number; y: number }[]>('return (await read()).nodes')
     const group = before.find((n) => !['note', 'alpha', 'beta'].includes(n.id))!
     await fit()

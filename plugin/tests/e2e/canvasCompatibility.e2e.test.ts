@@ -57,20 +57,23 @@ describe.skipIf(!available)('native Canvas compatibility', () => {
       await reloadApp('app.emulateMobile(true)')
     }
     evalRaw(
-      `window.__canvasProbePreference = window.__abeleTest.AbeleConfig.getInstance().canvasViewer; window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false`
+      `window.__canvasProbePreference = window.__abeleTest.AbeleConfig.getInstance().canvasViewer; window.__canvasProbeAutoUpdateLinks = app.vault.getConfig('autoUpdateLinks'); window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false; app.vault.setConfig('autoUpdateLinks', true)`
     )
     probe('setup')
   }, 120_000)
   afterAll(async () => {
-    probe('cleanup')
-    evalRaw(
-      `if (window.__canvasProbePreference !== undefined) window.__abeleTest.AbeleConfig.getInstance().canvasViewer = window.__canvasProbePreference; delete window.__canvasProbePreference`
-    )
-    if (size) {
+    try {
+      probe('cleanup')
+    } finally {
       evalRaw(
-        `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`
+        `if (window.__canvasProbePreference !== undefined) window.__abeleTest.AbeleConfig.getInstance().canvasViewer = window.__canvasProbePreference; if (window.__canvasProbeAutoUpdateLinks !== undefined) app.vault.setConfig('autoUpdateLinks', window.__canvasProbeAutoUpdateLinks); delete window.__canvasProbePreference; delete window.__canvasProbeAutoUpdateLinks`
       )
-      await reloadApp('app.emulateMobile(false)')
+      if (size) {
+        evalRaw(
+          `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`
+        )
+        await reloadApp('app.emulateMobile(false)')
+      }
     }
   }, 120_000)
 
