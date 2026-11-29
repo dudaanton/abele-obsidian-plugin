@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import dayjs from 'dayjs'
 import { RecurrenceParser } from '@/helpers/RecurrenceParser'
+import { Task } from '@/entities/Task'
+import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 
 const parser = new RecurrenceParser()
 const stamp = (value: ReturnType<typeof parser.getNextDate>) =>
@@ -133,5 +135,25 @@ describe('next recurring task date', () => {
     const next = parser.getNextDate(base, 'every day')!
     expect(next.format('YYYY-MM-DD HH:mm Z')).toBe('2028-03-26 09:00 +02:00')
     expect(next.diff(base, 'hour')).toBe(23)
+  })
+})
+
+describe('recurring task creation failures', () => {
+  it('keeps the task incomplete when its next occurrence cannot be created', async () => {
+    const task = new Task({ wikilink: 'Sample recurring task.md', recurrence: 'every day', content: 'Sample task' })
+    vi.spyOn(task, 'createNewRecurrentTask').mockRejectedValue(new Error('creation failed'))
+
+    await expect(task.toggleCompletion()).rejects.toThrow('creation failed')
+    expect(task.completedAt).toBeNull()
+  })
+
+  it('reports a failed task note write to the caller', async () => {
+    const template = new TaskNoteTemplate({
+      vault: { getAbstractFileByPath: () => null },
+    } as never)
+    vi.spyOn(template as never, 'createFileWithPath').mockRejectedValue(new Error('creation failed'))
+
+    await expect(template.createNoteWithTemplate({ taskName: 'Sample task', taskFolder: 'Sample' }, false))
+      .rejects.toThrow('creation failed')
   })
 })

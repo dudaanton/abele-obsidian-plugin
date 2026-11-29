@@ -72,6 +72,7 @@ export abstract class GenericTemplate<T> {
       // in a console nobody has open, and the person is left thinking it worked.
       new Notice(`Could not create ${fullpath}: ${error instanceof Error ? error.message : error}`)
       console.error(`Error creating note ${fullpath}:`, error)
+      throw error
     }
   }
 

@@ -261,10 +261,15 @@ export class Task {
       this.completedAt = null
     } else {
       this.completedAt = dayjs()
-      if (!this.content) {
-        await this.loadContent()
+      try {
+        if (!this.content) {
+          await this.loadContent()
+        }
+        await this.createNewRecurrentTask()
+      } catch (error) {
+        this.completedAt = null
+        throw error
       }
-      await this.createNewRecurrentTask()
     }
   }
 
