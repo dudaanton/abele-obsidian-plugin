@@ -142,6 +142,47 @@ describe('next recurring task date', () => {
 })
 
 describe('recurring task creation failures', () => {
+  it.each([
+    {
+      caseName: 'an undated daily task with the same name',
+      path: 'Tasks/Water plants.md',
+      recurrence: 'every day',
+      due: null,
+      nextPath: 'Tasks/Water plants (1).md',
+      raw: '---\ntype: task\nrecurrence: every day\n---\nWater plants',
+    },
+    {
+      caseName: 'a dated task whose next title equals its own',
+      path: 'Tasks/Water plants 2028-01-03.md',
+      recurrence: 'every 0 days',
+      due: dayjs('2028-01-03 12:00'),
+      nextPath: 'Tasks/Water plants 2028-01-03 (1).md',
+      raw: "---\ntype: task\ndue: '2028-01-03'\nrecurrence: every 0 days\n---\nWater plants",
+    },
+  ])('does not adopt the source note for $caseName', async ({ path, recurrence, due, nextPath, raw }) => {
+    const app = buildFakeVault([{ path, raw }])
+    const store = GlobalStore.getInstance() as unknown as { _app: unknown }
+    const previousApp = store._app
+    store._app = app
+    const config = AbeleConfig.getInstance()
+    const previousFolder = config.tasksFolder
+    config.tasksFolder = 'Tasks'
+    try {
+      const task = new Task({
+        wikilink: `[[${path.slice(0, -3)}]]`,
+        content: 'Water plants',
+        recurrence,
+        due,
+      })
+      await task.toggleCompletion()
+      expect(task.completedAt).not.toBeNull()
+      expect(await app.vault.adapter.exists(nextPath)).toBe(true)
+    } finally {
+      config.tasksFolder = previousFolder
+      store._app = previousApp
+    }
+  })
+
   it.each(['free', 'different body', 'different due'])(
     'reuses an occurrence persisted before its write rejected (%s)',
     async (occupant) => {

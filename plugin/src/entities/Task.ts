@@ -288,6 +288,7 @@ export class Task {
       if (!folder || (await app.vault.adapter.exists(folder))) {
         const { files } = await app.vault.adapter.list(folder)
         for (const path of files) {
+          if (path === this.taskPath) continue
           const name = path.slice(slash + 1)
           if (
             name !== filename &&
