@@ -307,6 +307,23 @@ describe('the file in the vault', () => {
       page.stop()
     }
   })
+
+  it('updates an open book when the vault misses an external file event', async () => {
+    const path = 'abele-book-bookmarks.json'
+    const d = disk({ [path]: { k: { x: mark('x', PAGE_TWO, 1) } } })
+    const marks = initBookBookmarks(pluginOn(d))
+    const model = reactive(emptyBookModel())
+    const page = new PageBookmarks(marks, 'k', model, () => null)
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(model.bookmarks).toHaveLength(1)
+      d.data.set(path, JSON.stringify({ k: { x: mark('x', PAGE_TWO, 2, { deleted: true }) } }))
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(model.bookmarks).toEqual([])
+    } finally {
+      page.stop()
+    }
+  })
 })
 
 describe('the bookmarks of an open book', () => {

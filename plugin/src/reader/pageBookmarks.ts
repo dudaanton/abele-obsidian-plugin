@@ -58,6 +58,7 @@ export function textOf(range: Range): string {
 export class PageBookmarks {
   private stopChange: () => void
   private stopped = false
+  private readonly refreshTimer: number
 
   constructor(
     private readonly store: BookBookmarks,
@@ -71,6 +72,11 @@ export class PageBookmarks {
       if (keys.includes(key)) void this.load()
     })
     void this.load()
+    // File notifications can be missed during a long vault session. An open book checks the
+    // small shared bookmark file periodically so a remote removal still reaches its page.
+    this.refreshTimer = window.setInterval((): void => {
+      void store.refresh()
+    }, 2_000)
   }
 
   private async load(): Promise<void> {
@@ -121,6 +127,7 @@ export class PageBookmarks {
 
   stop(): void {
     this.stopped = true
+    window.clearInterval(this.refreshTimer)
     this.stopChange()
   }
 }
