@@ -118,7 +118,7 @@ export class StlFileView extends FileView {
     return STL_VIEW_TYPE
   }
   getDisplayText(): string {
-    return this.file?.name ?? 'STL model'
+    return this.file?.name ?? '3D model'
   }
   getIcon(): string {
     return 'box'
@@ -138,7 +138,9 @@ export class StlFileView extends FileView {
 function embeddedStl(app: App, embed: HTMLElement, sourcePath: string): TFile | null {
   const link = (embed.getAttribute('src') ?? '').split('#')[0].split('|')[0]
   const file = app.metadataCache.getFirstLinkpathDest(link, sourcePath)
-  return file instanceof TFile && file.extension.toLowerCase() === 'stl' ? file : null
+  return file instanceof TFile && ['stl', '3mf'].includes(file.extension.toLowerCase())
+    ? file
+    : null
 }
 
 export class StlEmbed extends MarkdownRenderChild {
@@ -238,7 +240,7 @@ function stlEmbedsInEditor(app: App, source: (view: EditorView) => string) {
 
 export function registerStl(plugin: Plugin): void {
   plugin.registerView(STL_VIEW_TYPE, (leaf) => new StlFileView(leaf))
-  plugin.registerExtensions(['stl'], STL_VIEW_TYPE)
+  plugin.registerExtensions(['stl', '3mf'], STL_VIEW_TYPE)
   plugin.registerMarkdownPostProcessor(stlEmbedProcessor(plugin.app))
   plugin.registerEditorExtension(
     ViewPlugin.define(

@@ -1,4 +1,5 @@
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   DirectionalLight,
@@ -15,9 +16,11 @@ import {
   WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { parseThreeMf } from './parse3mf'
 
 /** Initialized by the deferred bundle only when a model is shown. */
 const THREE = {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   DirectionalLight,
@@ -34,6 +37,10 @@ const THREE = {
   WebGLRenderer,
 }
 
-export function loadStlRuntime(): { THREE: typeof THREE; OrbitControls: typeof OrbitControls } {
-  return { THREE, OrbitControls }
+export function loadStlRuntime(): {
+  THREE: typeof THREE
+  OrbitControls: typeof OrbitControls
+  parseThreeMf: typeof parseThreeMf
+} {
+  return { THREE, OrbitControls, parseThreeMf }
 }

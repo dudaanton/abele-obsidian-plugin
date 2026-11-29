@@ -1,5 +1,5 @@
 import { setIcon, type App, type TFile } from 'obsidian'
-import type { Material } from 'three'
+import type { Material, Object3D } from 'three'
 import WorkerConstructor from './parse.worker?worker&inline'
 import { fitDistance } from './geometry'
 
@@ -16,13 +16,13 @@ export async function createStlViewer(
   status: HTMLElement,
   signal?: AbortSignal
 ): Promise<StlViewer> {
-  const worker = new WorkerConstructor()
+  let worker: Worker | null = null
   let stopped = false
   let stopRender = (): void => {}
   const result: StlViewer = {
     dispose: () => {
       stopped = true
-      worker.terminate()
+      worker?.terminate()
       stopRender()
     },
   }
@@ -34,43 +34,56 @@ export async function createStlViewer(
     const bytes = await app.vault.readBinary(file)
     if (stopped) return result
     status.setText('Parsing model…')
-    const parsed = await new Promise<{ position: Float32Array; normal: Float32Array }>(
-      (resolve, reject) => {
-        worker.onmessage = ({
-          data,
-        }: MessageEvent<{ position?: Float32Array; normal?: Float32Array; error?: string }>) => {
-          if (data.error) reject(new Error(data.error))
-          else if (data.position && data.normal)
-            resolve({ position: data.position, normal: data.normal })
-          else reject(new Error('Invalid STL geometry'))
+    let parsed: { position: Float32Array; normal: Float32Array } | null = null
+    if (file.extension.toLowerCase() === 'stl') {
+      worker = new WorkerConstructor()
+      parsed = await new Promise<{ position: Float32Array; normal: Float32Array }>(
+        (resolve, reject) => {
+          worker.onmessage = ({
+            data,
+          }: MessageEvent<{ position?: Float32Array; normal?: Float32Array; error?: string }>) => {
+            if (data.error) reject(new Error(data.error))
+            else if (data.position && data.normal)
+              resolve({ position: data.position, normal: data.normal })
+            else reject(new Error('Invalid STL geometry'))
+          }
+          worker.onerror = () => reject(new Error('Could not parse STL model'))
+          signal?.addEventListener('abort', () => reject(new Error('Model is no longer visible')), {
+            once: true,
+          })
+          worker.postMessage(bytes, [bytes])
         }
-        worker.onerror = () => reject(new Error('Could not parse STL model'))
-        signal?.addEventListener('abort', () => reject(new Error('Model is no longer visible')), {
-          once: true,
-        })
-        worker.postMessage(bytes, [bytes])
-      }
-    )
-    worker.terminate()
+      )
+      worker.terminate()
+      worker = null
+    }
     if (stopped) return result
     const { loadStlRuntime } = await import('virtual:stl-runtime')
-    const { THREE, OrbitControls } = loadStlRuntime()
+    const { THREE, OrbitControls, parseThreeMf } = loadStlRuntime()
     if (stopped) return result
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(parsed.position, 3))
-    geometry.setAttribute('normal', new THREE.BufferAttribute(parsed.normal, 3))
-    geometry.computeBoundingBox()
-    const box = geometry.boundingBox
-    if (box.isEmpty()) throw new Error('Invalid STL geometry')
+    let content: Object3D
+    if (parsed) {
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.BufferAttribute(parsed.position, 3))
+      geometry.setAttribute('normal', new THREE.BufferAttribute(parsed.normal, 3))
+      const material = new THREE.MeshStandardMaterial({
+        color: 0xb8bcc2,
+        roughness: 0.72,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      })
+      content = new THREE.Mesh(geometry, material)
+    } else {
+      // 3MF uses Z as up. The loader preserves build items, colours and transforms.
+      content = parseThreeMf(bytes)
+      content.rotation.x = -Math.PI / 2
+    }
+    content.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(content)
+    if (box.isEmpty()) throw new Error('Invalid model geometry')
     const center = box.getCenter(new THREE.Vector3())
     const diameter = box.getSize(new THREE.Vector3()).length()
-    geometry.translate(-center.x, -center.y, -center.z)
-    const material = new THREE.MeshStandardMaterial({
-      color: 0xb8bcc2,
-      roughness: 0.72,
-      metalness: 0.08,
-      side: THREE.DoubleSide,
-    })
+    content.position.sub(center)
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(45, 1, 0.01, Math.max(diameter * 100, 100))
     const renderer = new THREE.WebGLRenderer({
@@ -80,8 +93,7 @@ export async function createStlViewer(
     })
     renderer.setPixelRatio(Math.min(host.ownerDocument.defaultView?.devicePixelRatio ?? 1, 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    const mesh = new THREE.Mesh(geometry, material)
-    scene.add(mesh)
+    scene.add(content)
     scene.add(new THREE.HemisphereLight(0xffffff, 0x6c7480, 2.4))
     const light = new THREE.DirectionalLight(0xffffff, 2.2)
     light.position.set(1, 2, 3)
@@ -137,8 +149,16 @@ export async function createStlViewer(
       if (frame) host.ownerDocument.defaultView.cancelAnimationFrame(frame)
       observer.disconnect()
       controls.dispose()
-      geometry.dispose()
-      material.dispose()
+      const geometries = new Set<import('three').BufferGeometry>()
+      const materials = new Set<Material>()
+      content.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return
+        geometries.add(object.geometry)
+        for (const material of Array.isArray(object.material) ? object.material : [object.material])
+          materials.add(material)
+      })
+      for (const geometry of geometries) geometry.dispose()
+      for (const material of materials) material.dispose()
       grid.geometry.dispose()
       ;(grid.material as Material).dispose()
       renderer.dispose()
@@ -152,7 +172,7 @@ export async function createStlViewer(
       status.setText(
         `Could not show model: ${error instanceof Error ? error.message : String(error)}`
       )
-    worker.terminate()
+    worker?.terminate()
   }
   return result
 }
