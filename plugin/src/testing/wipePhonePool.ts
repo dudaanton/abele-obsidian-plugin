@@ -10,7 +10,7 @@ import {
 import { completion, wait } from '../sync/idbRequests'
 import { tokenOffloadsOf } from '../sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '../sync/pathCoordinator'
-import { eraseSyncPoolPrivateDirectory } from '../sync/vaultPathLinks'
+import { assertVaultPath, eraseSyncPoolPrivateDirectory, vaultDisk } from '../sync/vaultPathLinks'
 import {
   executePhonePoolWipe,
   executePoolWipe,
