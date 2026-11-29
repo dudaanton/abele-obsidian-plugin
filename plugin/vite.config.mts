@@ -114,6 +114,13 @@ export default defineConfig(async ({ mode }) => {
         target: BUILD_TARGET,
         minify: optimized,
       }),
+      deferredPackagePlugin({
+        source: 'virtual:stl-runtime',
+        entry: path.resolve(__dirname, 'src/stl/runtime.ts'),
+        exports: ['loadStlRuntime'],
+        target: BUILD_TARGET,
+        minify: optimized,
+      }),
       i18nAssetsPlugin(__dirname),
       syncPlacementPlugin(),
       syncSdkBrowserPlugin(),

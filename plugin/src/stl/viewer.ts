@@ -53,8 +53,8 @@ export async function createStlViewer(
     )
     worker.terminate()
     if (stopped) return result
-    const THREE = await import('three')
-    const { OrbitControls } = await import('three/addons/controls/OrbitControls.js')
+    const { loadStlRuntime } = await import('virtual:stl-runtime')
+    const { THREE, OrbitControls } = loadStlRuntime()
     if (stopped) return result
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(parsed.position, 3))
