@@ -22,6 +22,7 @@ import { currentReaderSettings } from './currentSettings'
 /** What of Obsidian's file adapter the places need. */
 export interface PlacesAdapter {
   exists(path: string): Promise<boolean>
+  stat?(path: string): Promise<{ mtime: number; size: number } | null>
   read(path: string): Promise<string>
   write(path: string, data: string): Promise<void>
   mkdir(path: string): Promise<void>

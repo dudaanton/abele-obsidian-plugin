@@ -51,6 +51,7 @@ export function bookmarkFiles(
       return work
     },
     read: (copy) => readIf(copy === 'backup' ? backup : path),
+    stat: adapter.stat ? () => adapter.stat(path) : undefined,
     write: async (data, copy) => {
       if (copy === 'backup') return adapter.write(backup, data)
       const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
@@ -77,7 +78,8 @@ export function initBookBookmarks(plugin: Plugin): BookBookmarks {
   }
   plugin.registerEvent(vault.on('modify', heard))
   plugin.registerEvent(vault.on('create', heard))
-  // External writes to unindexed JSON files arrive by path, without a TFile event.
+  // Some external writes to unindexed JSON arrive by path, without a TFile event. A direct
+  // disk replacement can deliver neither event; open books also check the file's stat.
   plugin.registerEvent(
     (vault as Events).on('raw', (changed: unknown) => {
       if (changed === path) void store.refresh()

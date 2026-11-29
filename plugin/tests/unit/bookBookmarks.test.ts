@@ -208,15 +208,25 @@ describe('the file in the vault', () => {
   function disk(files: Record<string, unknown> = {}) {
     const data = new Map(Object.entries(files).map(([k, v]) => [k, JSON.stringify(v)]))
     const folders = new Set<string>()
+    let reads = 0
+    let stats = 0
     const adapter: PlacesAdapter = {
       exists: async (p) => data.has(p) || folders.has(p),
-      read: async (p) => data.get(p) ?? '',
+      read: async (p) => {
+        reads++
+        return data.get(p) ?? ''
+      },
+      stat: async (p) => {
+        stats++
+        const text = data.get(p)
+        return text === undefined ? null : { ctime: 0, mtime: text.length, size: text.length }
+      },
       write: async (p, d) => void data.set(p, d),
       mkdir: async (p) => void folders.add(p),
       remove: async (p) => void data.delete(p),
     }
     const json = (p: string) => (data.has(p) ? JSON.parse(data.get(p)!) : null)
-    return { data, folders, adapter, json }
+    return { data, folders, adapter, json, counts: () => ({ reads, stats }) }
   }
   const pluginOn = (d: ReturnType<typeof disk>) =>
     ({
@@ -278,6 +288,13 @@ describe('the file in the vault', () => {
     await vi.advanceTimersByTimeAsync(MOVE_AFTER_MS + 50)
     expect(Object.keys(d.json('Books/abele-book-bookmarks.json').k).sort()).toEqual(['x', 'y'])
     expect(d.data.has('abele-book-bookmarks.json')).toBe(false)
+    const movedPath = 'Books/abele-book-bookmarks.json'
+    const moved = d.json(movedPath)
+    moved.k.x = mark('x', PAGE_TWO, 100, { deleted: true })
+    d.data.set(movedPath, JSON.stringify(moved))
+    handlers.raw?.(movedPath)
+    await vi.advanceTimersByTimeAsync(0)
+    expect((await marks.list('k')).map((entry) => entry.id)).toEqual(['y'])
   })
 
   it('updates an open book when an external JSON write arrives without an indexed file event', async () => {
@@ -295,7 +312,7 @@ describe('the file in the vault', () => {
       expect(model.bookmarksHere).toEqual(['x'])
 
       d.data.set(path, JSON.stringify({ k: { x: mark('x', PAGE_TWO, 2, { deleted: true }) } }))
-      // Unindexed JSON files are reported by path, without a TFile modify event.
+      // When the vault reports an unindexed JSON change, it provides the path.
       handlers.raw?.('unrelated.json')
       await vi.advanceTimersByTimeAsync(0)
       expect(model.bookmarks).toHaveLength(1)
@@ -321,6 +338,55 @@ describe('the file in the vault', () => {
       await vi.advanceTimersByTimeAsync(2_500)
       expect(model.bookmarks).toEqual([])
     } finally {
+      page.stop()
+    }
+  })
+
+  it('shares one stat-checked external watch across open books and stops with the last book', async () => {
+    const path = 'abele-book-bookmarks.json'
+    const d = disk({ [path]: { k: { x: mark('x', PAGE_TWO, 1) } } })
+    const marks = initBookBookmarks(pluginOn(d))
+    const models = Array.from({ length: 10 }, () => reactive(emptyBookModel()))
+    const pages = models.map((model) => new PageBookmarks(marks, 'k', model, () => null))
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      const before = d.counts()
+      expect(vi.getTimerCount()).toBe(1)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(d.counts().stats - before.stats).toBe(1)
+      const afterFirstCheck = d.counts()
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(d.counts().reads).toBe(afterFirstCheck.reads)
+      d.data.set(path, JSON.stringify({ k: { x: mark('x', PAGE_TWO, 2, { deleted: true }) } }))
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(d.counts().reads - afterFirstCheck.reads).toBe(1)
+      expect(models.every((model) => model.bookmarks.length === 0)).toBe(true)
+    } finally {
+      for (const page of pages) page.stop()
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not start another external stat check while one is pending', async () => {
+    const path = 'abele-book-bookmarks.json'
+    const d = disk({ [path]: {} })
+    const marks = initBookBookmarks(pluginOn(d))
+    const page = new PageBookmarks(marks, 'k', reactive(emptyBookModel()), () => null)
+    const originalStat = d.adapter.stat!
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const stat = vi.spyOn(d.adapter, 'stat').mockImplementation(async (file) => {
+      await gate
+      return originalStat(file)
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(6_000)
+      expect(stat).toHaveBeenCalledTimes(1)
+    } finally {
+      release()
+      await vi.advanceTimersByTimeAsync(0)
       page.stop()
     }
   })

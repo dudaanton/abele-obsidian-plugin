@@ -36,6 +36,7 @@ export interface BookmarkStorage {
   /** Shared by every writer of this file, covering read, merge, backup and main write. */
   withWriteLock?(write: () => Promise<void>): Promise<void>
   read(copy: 'main' | 'backup'): Promise<string | null>
+  stat?(): Promise<{ mtime: number; size: number } | null>
   write(data: string, copy: 'main' | 'backup'): Promise<void>
 }
 
@@ -142,6 +143,10 @@ export class BookBookmarks {
   private timer: number | null = null
   private pending: Promise<void> = Promise.resolve()
   private readonly listeners = new Set<(keys: string[]) => void>()
+  private externalWatchers = 0
+  private externalTimer: number | null = null
+  private externalCheck: Promise<void> | null = null
+  private externalVersion: string | null | undefined
 
   constructor(
     private storage: BookmarkStorage,
@@ -180,6 +185,44 @@ export class BookBookmarks {
   onChange(listener: (keys: string[]) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  /** One cheap check for all open books; vault file events still refresh immediately. */
+  watchExternal(): () => void {
+    if (!this.storage.stat) return () => {}
+    this.externalWatchers++
+    if (this.externalWatchers === 1)
+      this.externalTimer = window.setInterval((): void => void this.checkExternal(), 2_000)
+    let stopped = false
+    return () => {
+      if (stopped) return
+      stopped = true
+      if (--this.externalWatchers === 0 && this.externalTimer !== null) {
+        window.clearInterval(this.externalTimer)
+        this.externalTimer = null
+        this.externalVersion = undefined
+      }
+    }
+  }
+
+  private checkExternal(): Promise<void> {
+    if (this.externalCheck !== null) return this.externalCheck
+    const storage = this.storage
+    const check = async () => {
+      if (!storage.stat) return
+      const stat = await storage.stat()
+      if (!this.externalWatchers || storage !== this.storage) return
+      const version = stat ? `${stat.mtime}:${stat.size}` : null
+      if (version === this.externalVersion) return
+      this.externalVersion = version
+      await this.refresh()
+    }
+    this.externalCheck = check()
+      .catch((error: unknown) => console.debug('[Abele] Could not check book bookmarks', error))
+      .finally(() => {
+        this.externalCheck = null
+      })
+    return this.externalCheck
   }
 
   /** Hears what another device put in the file, once it has arrived. */
@@ -246,6 +289,7 @@ export class BookBookmarks {
     if (raw?.trim() && !there) return false
     this.tell(mergeBookmarks(this.books, there))
     this.storage = next
+    this.externalVersion = undefined
     this.dirty = true
     await this.write()
     return true
