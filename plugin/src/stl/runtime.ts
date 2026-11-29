@@ -1,5 +1,6 @@
 import {
   Box3,
+  Group,
   BufferAttribute,
   BufferGeometry,
   DirectionalLight,
@@ -21,6 +22,7 @@ import { parseThreeMf } from './parse3mf'
 /** Initialized by the deferred bundle only when a model is shown. */
 const THREE = {
   Box3,
+  Group,
   BufferAttribute,
   BufferGeometry,
   DirectionalLight,

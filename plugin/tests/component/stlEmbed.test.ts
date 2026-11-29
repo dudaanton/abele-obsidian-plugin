@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { StlSurface } from '@/stl/register'
+import { StlSurface, pendingStlSurfaces } from '@/stl/register'
 
 describe('STL embed lifetime', () => {
   it('creates only on view and disposes when scrolled away or closed', async () => {
@@ -58,5 +58,24 @@ describe('STL embed lifetime', () => {
     expect(surface.status.textContent).toContain('broken model')
     surface.dispose()
     host.remove()
+  })
+  it('removes hidden queued embeds and does not queue duplicates', async () => {
+    const create = vi.fn(async () => ({ dispose: vi.fn() }))
+    const surfaces = Array.from({ length: 9 }, () => {
+      const host = document.createElement('div')
+      return new StlSurface({} as never, {} as never, host, create as never)
+    })
+    try {
+      surfaces.forEach((surface) => surface.show(true))
+      expect(pendingStlSurfaces()).toBe(1)
+      surfaces[8].show(false)
+      expect(pendingStlSurfaces()).toBe(0)
+      surfaces[8].show(true)
+      expect(pendingStlSurfaces()).toBe(1)
+      surfaces[8].dispose()
+      expect(pendingStlSurfaces()).toBe(0)
+    } finally {
+      surfaces.forEach((surface) => surface.dispose())
+    }
   })
 })

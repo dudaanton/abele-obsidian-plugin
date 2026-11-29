@@ -1,7 +1,8 @@
 import { setIcon, type App, type TFile } from 'obsidian'
-import type { Material, Object3D } from 'three'
+import type { Material, Object3D, Texture } from 'three'
 import WorkerConstructor from './parse.worker?worker&inline'
 import { fitDistance } from './geometry'
+import type { CoreResult } from './parse3mfCore'
 
 export interface StlViewer {
   failed?: boolean
@@ -21,6 +22,7 @@ export async function createStlViewer(
   let stopRender = (): void => {}
   const result: StlViewer = {
     dispose: () => {
+      if (stopped) return
       stopped = true
       worker?.terminate()
       stopRender()
@@ -34,50 +36,52 @@ export async function createStlViewer(
     const bytes = await app.vault.readBinary(file)
     if (stopped) return result
     status.setText('Parsing model…')
-    let parsed: { position: Float32Array; normal: Float32Array } | null = null
-    if (file.extension.toLowerCase() === 'stl') {
-      worker = new WorkerConstructor()
-      parsed = await new Promise<{ position: Float32Array; normal: Float32Array }>(
-        (resolve, reject) => {
-          worker.onmessage = ({
-            data,
-          }: MessageEvent<{ position?: Float32Array; normal?: Float32Array; error?: string }>) => {
-            if (data.error) reject(new Error(data.error))
-            else if (data.position && data.normal)
-              resolve({ position: data.position, normal: data.normal })
-            else reject(new Error('Invalid STL geometry'))
-          }
-          worker.onerror = () => reject(new Error('Could not parse STL model'))
-          signal?.addEventListener('abort', () => reject(new Error('Model is no longer visible')), {
-            once: true,
-          })
-          worker.postMessage(bytes, [bytes])
-        }
-      )
-      worker.terminate()
-      worker = null
-    }
+    const format = file.extension.toLowerCase() === '3mf' ? '3mf' : 'stl'
+    worker = new WorkerConstructor()
+    const parsed = await new Promise<CoreResult>((resolve, reject) => {
+      worker.onmessage = ({ data }: MessageEvent<CoreResult & { error?: string }>) => {
+        if (data.error) reject(new Error(data.error))
+        else if (data.kind === 'meshes' || data.kind === 'fallback') resolve(data)
+        else reject(new Error('Invalid model geometry'))
+      }
+      worker.onerror = () => reject(new Error('Could not parse model'))
+      signal?.addEventListener('abort', () => reject(new Error('Model is no longer visible')), {
+        once: true,
+      })
+      const input = format === '3mf' ? bytes.slice(0) : bytes
+      worker.postMessage({ format, bytes: input }, [input])
+    })
+    worker.terminate()
+    worker = null
     if (stopped) return result
     const { loadStlRuntime } = await import('virtual:stl-runtime')
     const { THREE, OrbitControls, parseThreeMf } = loadStlRuntime()
     if (stopped) return result
     let content: Object3D
-    if (parsed) {
-      const geometry = new THREE.BufferGeometry()
-      geometry.setAttribute('position', new THREE.BufferAttribute(parsed.position, 3))
-      geometry.setAttribute('normal', new THREE.BufferAttribute(parsed.normal, 3))
-      const material = new THREE.MeshStandardMaterial({
-        color: 0xb8bcc2,
-        roughness: 0.72,
-        metalness: 0.08,
-        side: THREE.DoubleSide,
-      })
-      content = new THREE.Mesh(geometry, material)
+    let requestTextureDraw = () => {}
+    if (parsed.kind === 'meshes') {
+      const group = new THREE.Group()
+      for (const part of parsed.meshes) {
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(part.position, 3))
+        geometry.setAttribute('normal', new THREE.BufferAttribute(part.normal, 3))
+        if (part.colors) geometry.setAttribute('color', new THREE.BufferAttribute(part.colors, 3))
+        const material = new THREE.MeshStandardMaterial({
+          color: part.color,
+          vertexColors: Boolean(part.colors),
+          roughness: 0.72,
+          metalness: 0.08,
+          side: THREE.DoubleSide,
+        })
+        group.add(new THREE.Mesh(geometry, material))
+      }
+      content = group
     } else {
-      // 3MF uses Z as up. The loader preserves build items, colours and transforms.
-      content = parseThreeMf(bytes)
-      content.rotation.x = -Math.PI / 2
+      // Textures and richer materials require the full loader's DOM APIs.
+      status.setText('Loading detailed model…')
+      content = parseThreeMf(bytes, () => requestTextureDraw())
     }
+    if (format === '3mf') content.rotation.x = -Math.PI / 2
     content.updateMatrixWorld(true)
     const box = new THREE.Box3().setFromObject(content)
     if (box.isEmpty()) throw new Error('Invalid model geometry')
@@ -115,6 +119,7 @@ export async function createStlViewer(
         renderer.render(scene, camera)
       })
     }
+    requestTextureDraw = draw
     controls.addEventListener('change', draw)
     const resize = () => {
       const width = Math.max(host.clientWidth, 1)
@@ -146,11 +151,13 @@ export async function createStlViewer(
     draw()
     status.setText('')
     stopRender = () => {
+      requestTextureDraw = () => {}
       if (frame) host.ownerDocument.defaultView.cancelAnimationFrame(frame)
       observer.disconnect()
       controls.dispose()
       const geometries = new Set<import('three').BufferGeometry>()
       const materials = new Set<Material>()
+      const textures = new Set<Texture>()
       content.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return
         geometries.add(object.geometry)
@@ -158,7 +165,13 @@ export async function createStlViewer(
           materials.add(material)
       })
       for (const geometry of geometries) geometry.dispose()
-      for (const material of materials) material.dispose()
+      for (const material of materials) {
+        for (const value of Object.values(material))
+          if (value && typeof value === 'object' && 'isTexture' in value && value.isTexture)
+            textures.add(value as Texture)
+        material.dispose()
+      }
+      for (const texture of textures) texture.dispose()
       grid.geometry.dispose()
       ;(grid.material as Material).dispose()
       renderer.dispose()

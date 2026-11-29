@@ -26,6 +26,10 @@ const active = new Set<StlSurface>()
 const waiting: StlSurface[] = []
 const MAX_CONTEXTS = 8
 
+export function pendingStlSurfaces(): number {
+  return waiting.length
+}
+
 function startWaiting(): void {
   while (active.size < MAX_CONTEXTS && waiting.length) {
     const next = waiting.shift()
@@ -68,6 +72,8 @@ export class StlSurface {
     this.visible = visible
     const generation = ++this.generation
     if (!visible) {
+      const queued = waiting.indexOf(this)
+      if (queued !== -1) waiting.splice(queued, 1)
       this.abort?.abort()
       this.abort = null
       this.viewer?.dispose()
@@ -79,7 +85,7 @@ export class StlSurface {
     }
     if (active.size >= MAX_CONTEXTS) {
       this.status.setText('Waiting for a viewer…')
-      waiting.push(this)
+      if (!waiting.includes(this)) waiting.push(this)
       return
     }
     this.activate(generation)
