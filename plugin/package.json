@@ -54,6 +54,7 @@
     "@rollup/plugin-replace": "6.0.2",
     "@types/js-yaml": "4.0.9",
     "@types/prismjs": "1.26.6",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-vue": "5.2.4",
     "@vue/compiler-dom": "3.5.43",
     "@vue/compiler-sfc": "3.5.43",
@@ -112,6 +113,7 @@
     "pele": "1.7.0",
     "perfect-freehand": "1.2.0",
     "qrcode-generator": "2.0.4",
+    "three": "0.187.0",
     "vue": "3.5.43",
     "zod": "4.6.6",
     "zxing-wasm": "3.1.5"
