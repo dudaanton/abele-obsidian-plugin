@@ -283,6 +283,36 @@ describe('timeline scroll ownership', () => {
       expect(p.space.style.height).toBe('')
     }
   )
+  it.each(['cancel', 'drop'] as const)(
+    'keeps the row and pending room when another drag starts during drop settlement, then %s',
+    async (end) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const p = await pane(250, undefined, false, 250)
+      await p.patch(() => p.shift(-250))
+      p.space.style.height = '100px'
+      p.finishDragLayout()
+      await vi.advanceTimersByTimeAsync(800)
+      const topAtPointer = p.row.getBoundingClientRect().top
+      const restore = p.captureDragLayout()
+      expect(p.row.getBoundingClientRect().top).toBe(topAtPointer)
+      expect(parseFloat(p.root.style.paddingTop)).toBeGreaterThan(0)
+      expect(parseFloat(p.space.style.height)).toBeGreaterThan(0)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(p.row.getBoundingClientRect().top).toBe(topAtPointer)
+      await p.patch(() => p.shift(-20))
+      expect(p.row.getBoundingClientRect().top).toBe(topAtPointer)
+      if (end === 'cancel') {
+        await p.patch(() => p.shift(20))
+        await restore()
+        expect(p.row.getBoundingClientRect().top).toBe(topAtPointer)
+      } else {
+        p.finishDragLayout()
+      }
+      await vi.advanceTimersByTimeAsync(end === 'cancel' ? 200 : 1000)
+      expect(p.root.style.paddingTop).toBe('')
+      expect(p.space.style.height).toBe('')
+    }
+  )
   it('holds an explicit drag anchor in screen coordinates when native navigation moves the pane', async () => {
     const p = await pane(100, undefined, true, 100)
     await p.patch(() => {

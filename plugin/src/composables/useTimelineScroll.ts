@@ -79,8 +79,11 @@ export function useTimelineScroll(
   // Cancellation is a rollback, not a drop anchor. Snapshot only this scroll owner's
   // layout so a temporary month cannot leave leading/trailing compensation behind.
   const captureDragLayout = () => {
-    stopHolding()
-    finishSettling()
+    stopHolding(true)
+    // Freeze the current collapse so the next drag measures the row where it is visible.
+    const resumeSettlement = finishPending || settling
+    if (finishPending) settleDrop()
+    if (settling) cancelSettling()
     const root = items.value
     if (!root) return async () => {}
     const owner = timelineScrollOwner(root)
@@ -107,7 +110,7 @@ export function useTimelineScroll(
     return async () => {
       if (!ownsLayout()) return
       restoringDrag = generation
-      stopHolding()
+      stopHolding(true)
       try {
         await nextTick()
         // Disposal or a newer snapshot may have handed the editor back to its reader.
@@ -119,6 +122,7 @@ export function useTimelineScroll(
         releaseLeadingOnScroll = before.releaseLeading
         owner.scrollTop = before.top
         alignedScroll = { owner, top: owner.scrollTop }
+        if (resumeSettlement) settleDrop()
       } finally {
         if (restoringDrag === generation) restoringDrag = null
       }
