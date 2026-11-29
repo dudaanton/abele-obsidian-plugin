@@ -11,6 +11,10 @@ import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
 import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
 import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
 import { restoreGithubPhoneWorkspace } from '../e2e/helpers/githubPhoneCleanup'
+import {
+  isOwnedRecurrenceFixture,
+  recurrenceFixtureMarker,
+} from '../e2e/helpers/ownedPhoneFixtures'
 
 const files = [
   'githubPhone',
@@ -47,6 +51,8 @@ it.each(files)('parses %s browser scripts after template emission', (file) => {
     GITHUB_PRELUDE,
     prepareMeasuredLayout,
     restoreGithubPhoneWorkspace,
+    isOwnedRecurrenceFixture,
+    recurrenceFixtureMarker,
     FOLDER: 'Sample probe',
     DIR: 'Sample books',
     BOOK: 'Sample books/sample.epub',
