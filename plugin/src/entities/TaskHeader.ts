@@ -2,9 +2,14 @@ import { applyTimeToDate, parseDateOrNull, parseDateTimeOrNull } from '@/helpers
 import { FileWatcher } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, parseNoteContent } from '@/helpers/notesUtils'
 import {
+  findNextOccurrencePath,
+  matchesGeneratedPath,
   nextOccurrencePath,
   nextOccurrenceDates,
+  occurrenceFolder,
+  possiblePreviousOccurrence,
   previousOccurrencePath,
+  sameOccurrenceDay,
   type RecurringOccurrence,
 } from '@/helpers/recurringTaskPager'
 import { normalizePath, pathToWikilink } from '@/helpers/pathsHelpers'
@@ -99,19 +104,17 @@ export class TaskHeader {
       completedAt: this.completedAt,
     }
     const next = nextOccurrencePath(current)
-    const nextExists = next !== this.filePath && !!next && !!getFileByPath(next)
+    const nextDates = nextOccurrenceDates(current)
 
-    const folder = this.filePath.slice(0, this.filePath.lastIndexOf('/') + 1)
+    const folder = occurrenceFolder(this.filePath)
     const candidates: RecurringOccurrence[] = []
     for (const file of app.vault.getMarkdownFiles()) {
-      if (file.path === this.filePath || !file.path.startsWith(folder)) continue
+      if (file.path === this.filePath || occurrenceFolder(file.path) !== folder) continue
       const fm = getFrontmatterFromCache(file.path)
       if (fm?.recurrence !== this.recurrence) continue
       const due = parseDateOrNull(fm.due)
       const date = parseDateOrNull(fm.date)
       if (!due && !date) continue
-      if (due && this.due && !due.isBefore(this.due)) continue
-      if (date && this.date && !date.isBefore(this.date)) continue
       const candidate: RecurringOccurrence = {
         path: file.path,
         content: '',
@@ -120,11 +123,13 @@ export class TaskHeader {
         due: applyTimeToDate(due, parseDateTimeOrNull(fm.due, fm.dueTime)),
         completedAt: parseDateOrNull(fm.completed),
       }
-      const nextDates = nextOccurrenceDates(candidate)
-      const needsNameFallback =
-        candidate.recurrence?.toLowerCase().includes('from completion') && !candidate.completedAt
-      if (!needsNameFallback && nextDates?.date?.valueOf() !== this.date?.valueOf()) continue
-      if (!needsNameFallback && nextDates?.due?.valueOf() !== this.due?.valueOf()) continue
+      const possibleNext =
+        !!next &&
+        !!nextDates &&
+        matchesGeneratedPath(candidate.path, next) &&
+        sameOccurrenceDay(candidate.date, nextDates.date) &&
+        sameOccurrenceDay(candidate.due, nextDates.due)
+      if (!possibleNext && !possiblePreviousOccurrence(current, candidate)) continue
       let parsed: Awaited<ReturnType<typeof parseNoteContent>>
       try {
         parsed = await parseNoteContent(file, await app.vault.cachedRead(file))
@@ -135,7 +140,7 @@ export class TaskHeader {
       candidates.push({ ...candidate, content: parsed.content })
     }
     if (generation === this.pagerGeneration && !this.cleanedUp) {
-      this.nextOccurrence = nextExists ? next : null
+      this.nextOccurrence = findNextOccurrencePath(current, candidates)
       this.previousOccurrence = previousOccurrencePath(current, candidates)
     }
   }

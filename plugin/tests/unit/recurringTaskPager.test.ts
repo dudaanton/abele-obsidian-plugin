@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import dayjs from 'dayjs'
-import { nextOccurrencePath, previousOccurrencePath } from '@/helpers/recurringTaskPager'
+import {
+  findNextOccurrencePath,
+  nextOccurrencePath,
+  possiblePreviousOccurrence,
+  previousOccurrencePath,
+} from '@/helpers/recurringTaskPager'
 import { AbeleConfig } from '@/services/AbeleConfig'
 
 let previousFolder: string
@@ -106,5 +111,63 @@ describe('recurring task pager', () => {
       previousOccurrencePath(current, [occurrence('Sample/Sample task.md', '2028-01-03')])
     ).toBeNull()
     expect(previousOccurrencePath(current, [])).toBeNull()
+  })
+
+  it('finds a predecessor completed before its scheduled date', () => {
+    const previous = {
+      ...occurrence('Sample/Sample task.md', '2028-01-20', 'every 3 days from completion'),
+      completedAt: dayjs('2028-01-01'),
+    }
+    const current = occurrence(
+      'Sample/Sample task 2028-01-04.md',
+      '2028-01-04',
+      previous.recurrence
+    )
+    expect(possiblePreviousOccurrence(current, previous)).toBe(true)
+    expect(previousOccurrencePath(current, [previous])).toBe(previous.path)
+  })
+
+  it('matches a generated last-weekday date after frontmatter stores only its calendar day', () => {
+    const previous = occurrence('Sample/Sample task.md', '2027-12-31', 'every last Friday')
+    const current = occurrence(
+      'Sample/Sample task 2028-01-28.md',
+      '2028-01-28',
+      previous.recurrence
+    )
+    expect(previousOccurrencePath(current, [previous])).toBe(previous.path)
+  })
+
+  it('navigates the collision-suffixed occurrence and ignores an unrelated unsuffixed file', () => {
+    const first = occurrence('Sample/Sample task.md', '2028-01-04')
+    const unrelated = occurrence(
+      'Sample/Sample task 2028-01-05.md',
+      '2028-01-05',
+      'every week',
+      'Other task'
+    )
+    const generated = occurrence('Sample/Sample task 2028-01-05 (1).md', '2028-01-05')
+    expect(findNextOccurrencePath(first, [unrelated, generated])).toBe(generated.path)
+    expect(findNextOccurrencePath(first, [unrelated])).toBeNull()
+    expect(
+      findNextOccurrencePath(first, [{ ...unrelated, recurrence: first.recurrence }])
+    ).toBeNull()
+    expect(
+      findNextOccurrencePath(first, [
+        {
+          ...unrelated,
+          recurrence: first.recurrence,
+          content: first.content,
+          due: dayjs('2028-01-06'),
+        },
+      ])
+    ).toBeNull()
+    expect(previousOccurrencePath(generated, [first])).toBe(first.path)
+  })
+
+  it('keeps a root-level series separate from nested folders', () => {
+    const first = occurrence('Sample task.md', '2028-01-04')
+    const nested = occurrence('Archive/Sample task 2028-01-05.md', '2028-01-05')
+    expect(findNextOccurrencePath(first, [nested])).toBeNull()
+    expect(previousOccurrencePath(nested, [first])).toBeNull()
   })
 })
