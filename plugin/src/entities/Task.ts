@@ -5,18 +5,13 @@ import { applyTimeToDate, parseDateOrNull, parseDateTimeOrNull } from '@/helpers
 import { FileWatcher } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import {
-  cleanFileName,
   extractAliasOrNameFromWikilink,
   getNameFromPath,
   normalizePath,
   wikilinkToPath,
 } from '@/helpers/pathsHelpers'
 import { RecurrenceParser } from '@/helpers/RecurrenceParser'
-import {
-  createTaskLinkRegex,
-  getNewTaskPathFromString,
-  getRecurrentTaskTitle,
-} from '@/helpers/tasksUtils'
+import { createTaskLinkRegex, getRecurrentTaskTitle } from '@/helpers/tasksUtils'
 import {
   DEFAULT_LABEL_PROPERTY,
   parseLabels,
@@ -36,22 +31,6 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from '@/helpers/dateLibrary'
 import { debounce } from 'obsidian'
-import { dump as dumpYaml, load as loadYaml } from 'js-yaml'
-
-/** Compare persisted task data, ignoring only the creation day of a retried write. */
-function recurrenceNoteContents(text: string): string | null {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
-  if (!match) return null
-  try {
-    const props = loadYaml(match[1])
-    if (!props || typeof props !== 'object' || Array.isArray(props)) return null
-    const frontmatter = { ...(props as Record<string, unknown>) }
-    delete frontmatter.created
-    return dumpYaml(frontmatter, { sortKeys: true }) + text.slice(match[0].length)
-  } catch {
-    return null
-  }
-}
 
 export interface TaskCreateDTO {
   title?: string
@@ -243,7 +222,7 @@ export class Task {
     return file?.basename ?? this._taskName
   }
 
-  async createNewRecurrentTask() {
+  createNewRecurrentTask() {
     const recurrenceParser = new RecurrenceParser()
     if (this.recurrence && recurrenceParser.parse(this.recurrence)) {
       let newTaskDue: dayjs.Dayjs | null = null
@@ -261,47 +240,17 @@ export class Task {
 
       const cleanedContent = this.content?.replace(/- \[x\]/gi, '- [ ]') || ''
 
-      // A vault write may persist and then reject. Inspect the disk before asking the
-      // allocator for another name, including when the file index has not caught up.
-      const target = getNewTaskPathFromString(newTaskTitle)
-      const slash = target.lastIndexOf('/')
-      const folder = slash < 0 ? '' : target.slice(0, slash)
-      const filename = cleanFileName(target.slice(slash + 1))
-      const basename = filename.slice(0, -3)
-      // The allocator reserves " (999)" for a numbered path when the name is long.
-      const suffixBase = basename.slice(0, 250 - '.md'.length - ' (999)'.length).trimEnd()
-      const { app } = GlobalStore.getInstance()
-      const nextTask: TaskCreateDTO = {
-        ...this.toCreateDTO(),
-        title: newTaskTitle,
-        content: cleanedContent,
-        completedAt: null,
-        due: newTaskDue,
-        date: newTaskDate,
-      }
-      const expected = recurrenceNoteContents(
-        new TaskNoteTemplate(app).createTemplate({
-          ...nextTask,
-          createdAt: nextTask.createdAt ?? dayjs(),
-        })
+      return createTask(
+        {
+          ...this.toCreateDTO(),
+          title: newTaskTitle,
+          content: cleanedContent,
+          completedAt: null,
+          due: newTaskDue,
+          date: newTaskDate,
+        },
+        false
       )
-      if (!folder || (await app.vault.adapter.exists(folder))) {
-        const { files } = await app.vault.adapter.list(folder)
-        for (const path of files) {
-          if (path === this.taskPath) continue
-          const name = path.slice(slash + 1)
-          if (
-            name !== filename &&
-            (!name.startsWith(suffixBase) ||
-              !/^ \([1-9][0-9]*\)\.md$/.test(name.slice(suffixBase.length)))
-          )
-            continue
-          const text = await app.vault.adapter.read(path)
-          if (expected !== null && recurrenceNoteContents(text) === expected) return
-        }
-      }
-
-      return createTask(nextTask, false)
     }
   }
 

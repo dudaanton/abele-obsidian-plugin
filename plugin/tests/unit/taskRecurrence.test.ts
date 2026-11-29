@@ -142,112 +142,66 @@ describe('next recurring task date', () => {
 })
 
 describe('recurring task creation failures', () => {
-  it.each([
-    {
-      caseName: 'an undated daily task with the same name',
-      path: 'Tasks/Water plants.md',
-      recurrence: 'every day',
-      due: null,
-      nextPath: 'Tasks/Water plants (1).md',
-      raw: '---\ntype: task\nrecurrence: every day\n---\nWater plants',
-    },
-    {
-      caseName: 'a dated task whose next title equals its own',
-      path: 'Tasks/Water plants 2028-01-03.md',
-      recurrence: 'every 0 days',
-      due: dayjs('2028-01-03 12:00'),
-      nextPath: 'Tasks/Water plants 2028-01-03 (1).md',
-      raw: "---\ntype: task\ndue: '2028-01-03'\nrecurrence: every 0 days\n---\nWater plants",
-    },
-  ])('does not adopt the source note for $caseName', async ({ path, recurrence, due, nextPath, raw }) => {
-    const app = buildFakeVault([{ path, raw }])
+  it('creates a numbered occurrence after a persisted write rejects and completion is retried', async () => {
+    const app = buildFakeVault([
+      { path: 'Sample/original.md', content: 'Sample task' },
+      { path: 'Sample/Next/existing.md', content: 'Existing task' },
+    ])
     const store = GlobalStore.getInstance() as unknown as { _app: unknown }
     const previousApp = store._app
     store._app = app
     const config = AbeleConfig.getInstance()
     const previousFolder = config.tasksFolder
-    config.tasksFolder = 'Tasks'
-    try {
-      const task = new Task({
-        wikilink: `[[${path.slice(0, -3)}]]`,
-        content: 'Water plants',
-        recurrence,
-        due,
-      })
-      await task.toggleCompletion()
-      expect(task.completedAt).not.toBeNull()
-      expect(await app.vault.adapter.exists(nextPath)).toBe(true)
-    } finally {
-      config.tasksFolder = previousFolder
-      store._app = previousApp
+    config.tasksFolder = 'Sample/Next'
+    const task = new Task({
+      wikilink: '[[Sample/original]]',
+      content: 'Sample task',
+      due: dayjs('2028-01-03'),
+      recurrence: 'every day',
+    })
+    const create = app.vault.create.bind(app.vault)
+    let rejectAfterWrite = true
+    app.vault.create = async (path, content) => {
+      if (rejectAfterWrite) {
+        rejectAfterWrite = false
+        // The adapter has the bytes, but the vault index has not admitted the file.
+        await app.vault.adapter.writeBinary(path, new TextEncoder().encode(content).buffer)
+        throw new Error('reply lost after write')
+      }
+      return create(path, content)
     }
-  })
-
-  it.each(['free', 'different body', 'different due'])(
-    'reuses an occurrence persisted before its write rejected (%s)',
-    async (occupant) => {
-      const app = buildFakeVault([
-        { path: 'Sample/original.md', content: 'Sample task' },
-        { path: 'Sample/Next/existing.md', content: 'Existing task' },
-        ...(occupant !== 'free'
-          ? [
-              {
-                path: 'Sample/Next/Sample task 2028-01-04.md',
-                raw: `---\ntype: task\ndue: ${occupant === 'different due' ? '2028-01-05' : '2028-01-04'}\nrecurrence: every day\n---\n${occupant === 'different body' ? 'Other task' : 'Sample task'}`,
-              },
-            ]
-          : []),
-      ])
-      const store = GlobalStore.getInstance() as unknown as { _app: unknown }
-      const previousApp = store._app
-      store._app = app
-      const config = AbeleConfig.getInstance()
-      const previousFolder = config.tasksFolder
-      config.tasksFolder = 'Sample/Next'
-      const task = new Task({
+    try {
+      await expect(task.toggleCompletion()).rejects.toThrow('reply lost after write')
+      expect(task.completedAt).toBeNull()
+      const retried = new Task({
         wikilink: '[[Sample/original]]',
         content: 'Sample task',
         due: dayjs('2028-01-03'),
         recurrence: 'every day',
       })
-      const create = app.vault.create.bind(app.vault)
-      let rejectAfterWrite = true
-      app.vault.create = async (path, content) => {
-        if (rejectAfterWrite) {
-          rejectAfterWrite = false
-          // The adapter has the bytes, but the vault index has not admitted the file.
-          await app.vault.adapter.writeBinary(path, new TextEncoder().encode(content).buffer)
-          throw new Error('reply lost after write')
-        }
-        return create(path, content)
-      }
-      try {
-        await expect(task.toggleCompletion()).rejects.toThrow('reply lost after write')
-        expect(task.completedAt).toBeNull()
-        const retried = new Task({
-          wikilink: '[[Sample/original]]',
-          content: 'Sample task',
-          due: dayjs('2028-01-03'),
-          recurrence: 'every day',
-        })
-        await retried.toggleCompletion()
-        const occurrences = (await app.vault.adapter.list('Sample/Next')).files.filter((path) =>
-          path.startsWith('Sample/Next/Sample task 2028-01-04')
-        )
-        expect(occurrences).toHaveLength(occupant === 'free' ? 1 : 2)
-        const generated =
-          occupant !== 'free'
-            ? 'Sample/Next/Sample task 2028-01-04 (1).md'
-            : 'Sample/Next/Sample task 2028-01-04.md'
-        expect(occurrences).toContain(generated)
-        expect(await app.vault.adapter.read(generated)).not.toContain('abeleRecurrenceSource')
-        expect(retried.completedAt).not.toBeNull()
-      } finally {
-        config.tasksFolder = previousFolder
-        store._app = previousApp
-      }
+      await retried.toggleCompletion()
+      const occurrences = (await app.vault.adapter.list('Sample/Next')).files.filter((path) =>
+        path.startsWith('Sample/Next/Sample task 2028-01-04')
+      )
+      expect(occurrences).toEqual([
+        'Sample/Next/Sample task 2028-01-04.md',
+        'Sample/Next/Sample task 2028-01-04 (1).md',
+      ])
+      expect(await app.vault.adapter.read(occurrences[1])).toContain('recurrence: every day')
+      expect(retried.completedAt).not.toBeNull()
+      const successor = new Task({
+        wikilink: '[[Sample/Next/Sample task 2028-01-04 (1)]]',
+        content: 'Sample task',
+        due: dayjs('2028-01-04'),
+        recurrence: 'every day',
+      })
+      await successor.toggleCompletion()
+      expect(await app.vault.adapter.exists('Sample/Next/Sample task 2028-01-05.md')).toBe(true)
+    } finally {
+      config.tasksFolder = previousFolder
+      store._app = previousApp
     }
-  )
+  })
 
   it('keeps the task incomplete when its next occurrence cannot be created', async () => {
     const task = new Task({
