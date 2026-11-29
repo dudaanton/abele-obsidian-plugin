@@ -86,6 +86,7 @@ describe('timeline task dragging', () => {
       const current = sample('sample-current', '2030-06-15')
       vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
       await render([current])
+      useDragClock()
       const blocks = view.get('.abele-timeline__blocks').element as HTMLElement
       vi.spyOn(row().element, 'getBoundingClientRect').mockImplementation(
         () =>
@@ -104,6 +105,8 @@ describe('timeline task dragging', () => {
           view.get('[data-abele-anchor="date:2030-06-16"]').element
         )
         await pointer('pointerup', 80, 205)
+        expect(parseFloat(blocks.style.paddingTop)).toBeGreaterThan(0)
+        await vi.advanceTimersByTimeAsync(1100)
       } else if (ending === 'escape') {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
         await flushPromises()

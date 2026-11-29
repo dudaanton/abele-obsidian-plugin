@@ -220,6 +220,7 @@ describe('timeline scroll ownership', () => {
   it('corrects deferred native viewport restoration after a drop, but gives way to fresh reader input', async () => {
     const p = await pane(100, undefined, false, 100)
     await p.patch(() => {})
+    p.finishDragLayout()
     p.owner.scrollTop = 140
     p.owner.dispatchEvent(new Event('scroll'))
     expect(p.owner.scrollTop).toBe(100)
@@ -229,17 +230,26 @@ describe('timeline scroll ownership', () => {
     expect(p.owner.scrollTop).toBe(140)
   })
   it('releases leading drop room at completion after deferred native scroll events', async () => {
-    const p = await pane(100, undefined, false, 100)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const p = await pane(250, undefined, false, 250)
     await p.patch(() => p.shift(-250))
     expect(p.root.style.paddingTop).toBe('150px')
+    const heldTop = p.row.getBoundingClientRect().top
     p.owner.scrollTop = 160
     p.owner.dispatchEvent(new Event('scroll'))
     expect(p.root.style.paddingTop).toBe('150px')
     expect(p.owner.scrollTop).toBe(0)
     p.space.style.height = '200px'
     p.finishDragLayout()
+    expect(p.row.getBoundingClientRect().top).toBe(heldTop)
+    await vi.advanceTimersByTimeAsync(800)
+    expect(p.root.classList.contains('abele-timeline__settling-leading')).toBe(true)
+    await vi.advanceTimersByTimeAsync(200)
     expect(p.root.style.paddingTop).toBe('')
     expect(p.space.style.height).toBe('')
+    expect(p.row.getBoundingClientRect().top).toBeLessThan(heldTop)
+    expect(p.row.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+    expect(p.row.getBoundingClientRect().top).toBeLessThan(400)
     p.root.dispatchEvent(new Event('wheel', { bubbles: true }))
     p.owner.scrollTop = 160
     p.owner.dispatchEvent(new Event('scroll'))

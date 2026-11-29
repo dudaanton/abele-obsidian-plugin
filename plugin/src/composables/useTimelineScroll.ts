@@ -67,6 +67,9 @@ export function useTimelineScroll(
   let restoringDrag: number | null = null
   let layoutGeneration = 0
   let disposed = false
+  let finishPending = false
+  let settling = false
+  let finishSettling = () => {}
   const invalidateRestoration = () => {
     layoutGeneration++
     restoringDrag = null
@@ -76,6 +79,7 @@ export function useTimelineScroll(
   // layout so a temporary month cannot leave leading/trailing compensation behind.
   const captureDragLayout = () => {
     stopHolding()
+    finishSettling()
     const root = items.value
     if (!root) return async () => {}
     const owner = timelineScrollOwner(root)
@@ -120,22 +124,57 @@ export function useTimelineScroll(
     }
   }
   const releaseSpace = () => anchorSpace.value?.style.removeProperty('height')
-  const finishDragLayout = () => {
-    // The anchor may need room while the month collapses, but that room must not
-    // become an empty first section after the gesture has finished.
-    stopHolding()
+  const settleDrop = () => {
+    finishPending = false
+    finishSettling()
     const root = items.value
-    if (root && leadingSpace) {
-      const owner = timelineScrollOwner(root)
-      root.style.removeProperty('padding-top')
-      owner.scrollTop = Math.max(0, owner.scrollTop - leadingSpace)
+    const space = anchorSpace.value
+    if (!root) return
+    const owner = timelineScrollOwner(root)
+    const compensated = Math.min(owner.scrollTop, leadingSpace)
+    const remaining = leadingSpace - compensated
+    if (compensated) {
+      owner.scrollTop -= compensated
+      root.style.paddingTop = `${remaining}px`
       alignedScroll = { owner, top: owner.scrollTop }
     }
     leadingSpace = 0
     releaseLeadingOnScroll = false
-    releaseSpace()
+    const hasTrailing = !!space?.style.height
+    if (!remaining && !hasTrailing) {
+      root.style.removeProperty('padding-top')
+      return
+    }
+    let timer = 0
+    const cleanup = () => {
+      window.clearTimeout(timer)
+      settling = false
+      root.classList.remove('abele-timeline__settling-leading')
+      root.style.removeProperty('padding-top')
+      if (space) {
+        space.classList.remove('abele-timeline__settling-trailing')
+        space.style.removeProperty('height')
+      }
+      finishSettling = () => {}
+    }
+    finishSettling = cleanup
+    settling = true
+    // Establish the old dimensions before changing them; the browser then animates the
+    // portion native scrolling could not absorb instead of jumping the dropped row.
+    void root.offsetHeight
+    if (space) void space.offsetHeight
+    if (remaining) root.classList.add('abele-timeline__settling-leading')
+    if (hasTrailing && space) space.classList.add('abele-timeline__settling-trailing')
+    timer = window.setTimeout(cleanup, 200)
+  }
+  const finishDragLayout = () => {
+    // Keep the resize/native-restoration hold until its quiet timeout. It calls
+    // settleDrop when late title and viewport movement have stopped.
+    finishPending = true
+    if (!realignDrop) settleDrop()
   }
   const releaseUnusedSpace = (owner: HTMLElement) => {
+    if (finishPending || settling) return
     if (releaseLeadingOnScroll && !dragging() && leadingSpace && owner.scrollTop >= leadingSpace) {
       const top = owner.scrollTop - leadingSpace
       items.value?.style.removeProperty('padding-top')
@@ -352,6 +391,7 @@ export function useTimelineScroll(
       observer?.disconnect()
       window.cancelAnimationFrame(frame)
       window.clearTimeout(timeout)
+      if (finishPending) settleDrop()
     }
     realignDrop = requested ? align : null
     // A phone's browser can replay the clamp of the shortened list after the row was put in the
@@ -506,6 +546,8 @@ export function useTimelineScroll(
   )
   onScopeDispose(() => {
     disposed = true
+    finishPending = false
+    finishSettling()
     invalidateRestoration()
     disposeInput()
     stopHolding()

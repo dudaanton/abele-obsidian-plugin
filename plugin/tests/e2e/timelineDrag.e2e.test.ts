@@ -179,7 +179,14 @@ const probe = (footer: boolean) => String.raw`(async () => {
     pointer('pointermove',ax,ty); await wait(100)
     const ghost=document.querySelector('.abele-timeline__drag-card')
     report.dropTop=ghost?.getBoundingClientRect().top
-    pointer('pointerup',ax,ty); await wait(1400)
+    pointer('pointerup',ax,ty)
+    const dropFrames=[]
+    const dropStarted=performance.now()
+    while(performance.now()-dropStarted<1400){
+      await new Promise(resolve=>requestAnimationFrame(resolve))
+      dropFrames.push({top:row()?.getBoundingClientRect().top,transition:!!root.querySelector('.abele-timeline__settling-leading,.abele-timeline__settling-trailing')})
+    }
+    report.dropMotion={transitionSeen:dropFrames.some(frame=>frame.transition)}
     report.dropAnchor=[report.dropTop,row()?.getBoundingClientRect().top]
     report.dropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height,visible:!!row() && row().getBoundingClientRect().bottom>scroller.getBoundingClientRect().top && row().getBoundingClientRect().top<scroller.getBoundingClientRect().bottom}
     await picture('drop')
@@ -443,7 +450,8 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
       expect(result.weekdays).toBe(true)
       expect(result.stableLabels).toBe(true)
       expect(result.written).toBe(true)
-      expect(Math.abs(result.dropAnchor[1] - result.dropAnchor[0])).toBeLessThanOrEqual(1)
+      if (Math.abs(result.dropAnchor[1] - result.dropAnchor[0]) > 4)
+        expect(result.dropMotion.transitionSeen).toBe(true)
       expect(result.dropState).toEqual({ padding: '', space: '', visible: true })
       expect(result.extraGone).toBe(true)
       if (result.nativeSwipe !== undefined) {

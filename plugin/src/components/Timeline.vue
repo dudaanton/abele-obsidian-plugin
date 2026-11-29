@@ -491,6 +491,16 @@ const getDateWikilink = (dateStr: string) => {
   overflow-anchor: none !important;
 }
 
+.abele-timeline__settling-leading {
+  padding-top: 0 !important;
+  transition: padding-top 180ms ease-out;
+}
+
+.abele-timeline__settling-trailing {
+  height: 0 !important;
+  transition: height 180ms ease-out;
+}
+
 .abele-timeline {
   // What the pinned header stands on, so the days passing under it do not show through: a note,
   // or the side panel, which lays the same ground under its lists.
