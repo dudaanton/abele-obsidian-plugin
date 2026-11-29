@@ -92,7 +92,7 @@ const probe = `(async () => {
     const r = el.getBoundingClientRect()
     const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
     if (r.width <= 0 || r.height <= 0 || y < 0 || y >= innerHeight) throw new Error('Control is not visible')
-    if (host) return host.tap(x, y)
+    if (host) return host.tap(x, y, { receipt: 'click' })
     const cdp = win.webContents.debugger
     await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
     await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 })
@@ -137,8 +137,10 @@ const probe = `(async () => {
         const expected = { weekly: '2028-01-17', monthly: '2028-03-15', completion: completionDue }[rule]
         await press(control())
         const nextFiles = () => app.vault.getMarkdownFiles().filter(f => f.path.startsWith(folder + '/Next/' + title))
-        const next = await until(() => nextFiles()[0], 'next occurrence')
-        await until(async () => prop(await read(file), 'completed'), 'original saved as completed')
+        // Creation is awaited before the completion write. A completed original therefore
+        // proves that creation returned; a missing file after that is a product failure.
+        await until(async () => prop(await read(file), 'completed'), 'original saved as completed (' + surface + '/' + rule + ')')
+        const next = await until(() => nextFiles()[0], 'next occurrence after completion (' + surface + '/' + rule + ')')
         const nextText = await read(next)
         const result = {
           surface, rule, expected, due: prop(nextText, 'due'),

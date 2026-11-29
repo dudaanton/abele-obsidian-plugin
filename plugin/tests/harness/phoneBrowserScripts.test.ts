@@ -23,6 +23,7 @@ const files = [
   'calendarsPhone',
   'footerTaskClick',
   'taskDatePhone',
+  'taskRecurrence',
   'taskTimelineScroll',
   'timelineDrag',
 ]
