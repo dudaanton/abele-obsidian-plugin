@@ -25,10 +25,11 @@ export function isOwnedRecurrenceFixture(
       if (file.content !== 'abele-e2e-task-recurrence:v1') return false
       marked = true
     } else if (/^Card (weekly|monthly|completion)\.md$/.test(relative)) {
+      const rule = /^Card (weekly|monthly|completion)\.md$/.exec(relative)?.[1]
+      const expected = `[[${root}/Sample card ${rule} ${rule === 'monthly' ? '2028-01-15' : '2028-01-03'}]]`
       if (
-        !/^Sample card host\n\n- \[[ xX]\] \[\[Sample card (weekly|monthly|completion) /.test(
-          file.content
-        )
+        file.content !== `Sample card host\n\n- [ ] ${expected}\n\nEnd of sample.\n` &&
+        file.content !== `Sample card host\n\n- [x] ${expected}\n\nEnd of sample.\n`
       )
         return false
     } else if (
@@ -49,6 +50,5 @@ export function isOwnedRecurrenceFixture(
   return marked || (folders.includes(root + '/Next') && legacyTask)
 }
 
-export const textCommentsFixtureSource =
-  'A **sample passage** and another sentence.\n%%abele-e2e:text-comments%%'
+export const textCommentsFixtureSource = 'A **sample passage** and another sentence.'
 export const recurrenceFixtureMarker = 'abele-e2e-task-recurrence:v1'

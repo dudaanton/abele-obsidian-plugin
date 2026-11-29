@@ -2,9 +2,11 @@ import { expect, it } from 'vitest'
 import {
   isOwnedRecurrenceFixture,
   isOwnedTextCommentsSource,
+  textCommentsFixtureSource,
 } from '../e2e/helpers/ownedPhoneFixtures'
 
 it('recognizes a crashed text comment fixture from its source, including comment anchors', () => {
+  expect(textCommentsFixtureSource).toBe('A **sample passage** and another sentence.')
   expect(isOwnedTextCommentsSource('A **sample passage** and another sentence.')).toBe(true)
   expect(isOwnedTextCommentsSource('A **sample %%c:abc123%%passage** and another sentence.')).toBe(
     true
@@ -42,10 +44,18 @@ it('recognizes only the exact legacy recurrence fixture shape', () => {
     },
     {
       path: root + '/Card weekly.md',
-      content: 'Sample card host\n\n- [ ] [[Sample card weekly 2028-01-03]]',
+      content:
+        'Sample card host\n\n- [ ] [[Sample recurrence probe/Sample card weekly 2028-01-03]]\n\nEnd of sample.\n',
     },
   ]
   expect(isOwnedRecurrenceFixture(root, [root, root + '/Next'], files)).toBe(true)
+  expect(
+    isOwnedRecurrenceFixture(
+      root,
+      [root, root + '/Next'],
+      files.map((file) => ({ ...file, content: file.content.replace('- [ ] [[', '- [x] [[') }))
+    )
+  ).toBe(true)
   expect(
     isOwnedRecurrenceFixture(
       root,
