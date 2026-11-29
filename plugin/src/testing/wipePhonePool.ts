@@ -17,6 +17,7 @@ import {
   type PhoneWipeIdentity,
   type PhoneWipeRow,
 } from './phonePoolWipe'
+import { clearOwnedPhoneExternalFixtures } from './phoneExternalFixture'
 
 const shared = new Map([
   ['abele-sync-host-v1', ['host', 'host-records', 'host-records-v3']],
@@ -175,6 +176,26 @@ async function wipePoolInternal(plugin: Plugin, request: PhoneWipeIdentity, gene
       console.debug('[e2e sync wipe] database inventory', 'erase', eraseNames)
       if (JSON.stringify(observed) !== databaseInventory)
         throw new Error('Database inventory changed after stopped snapshot')
+      // Crashed external-file cases can leave public projection stubs. The private
+      // ledger wipe must never orphan them; remove only a complete, content-proved
+      // synthetic fixture before deleting its ownership records.
+      const clearedFixtures = generic
+        ? []
+        : await clearOwnedPhoneExternalFixtures({
+            list: (path) => app.vault.adapter.list(path),
+            read: async (path) => {
+              await assertVaultPath(vaultDisk(app.vault), path)
+              const stat = await app.vault.adapter.stat(path)
+              if (!stat || stat.type !== 'file' || stat.size > 128 * 1024)
+                throw new Error('External fixture file is unavailable or too large: ' + path)
+              return new Uint8Array(await app.vault.adapter.readBinary(path))
+            },
+            remove: async (path) => {
+              await assertVaultPath(vaultDisk(app.vault), path)
+              await app.vault.adapter.rmdir(path, true)
+            },
+          })
+      console.debug('[e2e sync wipe] cleared proved external fixtures', clearedFixtures)
       // A UUID reference alone is not permission to remove an unrelated database.
       // Inspect every candidate before any destructive namespace/file operation.
       const present: string[] = []
