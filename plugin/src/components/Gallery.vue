@@ -59,7 +59,7 @@
         <template #leading>
           <FileThumb
             :kind="image.url ? image.mediaType : 'other'"
-            :src="image.url ?? undefined"
+            :src="image.thumbnailUrl ?? undefined"
             :icon="image.url ? undefined : 'image-off'"
           />
         </template>
@@ -116,7 +116,7 @@
       >
         <video
           v-if="image.url && image.mediaType === 'video'"
-          :src="image.url"
+          :src="image.thumbnailUrl"
           class="abele-gallery__image"
           controls
           muted
@@ -128,6 +128,7 @@
           :alt="image.alt"
           class="abele-gallery__image"
           loading="lazy"
+          decoding="async"
           role="button"
           tabindex="0"
           :aria-label="`Open ${nameOf(image.path)}`"
@@ -163,7 +164,7 @@
         >
           <video
             v-if="image.url && image.mediaType === 'video'"
-            :src="image.url"
+            :src="image.thumbnailUrl"
             class="abele-gallery__image abele-gallery__image--contain"
             controls
             muted
@@ -175,6 +176,7 @@
             :alt="image.alt"
             class="abele-gallery__image abele-gallery__image--contain"
             loading="lazy"
+            decoding="async"
             role="button"
             tabindex="0"
             :aria-label="`Open ${nameOf(image.path)}`"
@@ -218,7 +220,7 @@
       >
         <video
           v-if="image.url && image.mediaType === 'video'"
-          :src="image.url"
+          :src="image.thumbnailUrl"
           class="abele-gallery__image"
           controls
           muted
@@ -230,6 +232,7 @@
           :alt="image.alt"
           class="abele-gallery__image"
           loading="lazy"
+          decoding="async"
           role="button"
           tabindex="0"
           :aria-label="`Open ${nameOf(image.path)}`"
@@ -293,6 +296,12 @@ import { setCoverFromMedia } from '@/commands/setCover'
 import { Choice, useMenu } from '@/composables/useMenu'
 import { reduceImageFile, formatBytes } from '@/helpers/reduceImage'
 import { isMediaPath } from '@/helpers/galleryUtils'
+import {
+  galleryThumbnail,
+  galleryThumbnailKey,
+  needsGalleryThumbnail,
+} from '@/helpers/galleryThumbnails'
+import { vaultUrl } from '@/helpers/vaultUrl'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 
 const props = defineProps<{
@@ -301,6 +310,7 @@ const props = defineProps<{
 
 const galleryEl = ref<HTMLElement | null>(null)
 const imageVersion = ref(0)
+const thumbnailUrls = ref<Record<string, string | null>>({})
 const downloadErrors = ref<Record<string, string>>({})
 let observer: IntersectionObserver | null = null
 const attempted = new Set<string>()
@@ -309,19 +319,34 @@ async function prepareImage(index: number, retry = false) {
   if (!image || image.type !== 'local') return
   const { app } = GlobalStore.getInstance()
   const path = externalLinkPath(app, image.path, props.gallery.filePath)
-  if (!path || (!retry && attempted.has(path))) return
-  attempted.add(path)
+  if (!path) return
   try {
-    await prepareExternalFile(app, path)
-    imageVersion.value++
+    if (retry || !attempted.has(path)) {
+      attempted.add(path)
+      await prepareExternalFile(app, path)
+      imageVersion.value++
+    }
+    const file = app.vault.getFileByPath(path)
+    if (!file || !needsGalleryThumbnail(file)) return
+    const key = galleryThumbnailKey(file)
+    if (Object.hasOwn(thumbnailUrls.value, key)) return
+    const url = await galleryThumbnail(file, () => app.vault.readBinary(file))
+    thumbnailUrls.value[key] = url
   } catch {
+    const file = app.vault.getFileByPath(path)
+    if (file && needsGalleryThumbnail(file)) thumbnailUrls.value[galleryThumbnailKey(file)] = null
     downloadErrors.value[image.path] = 'Unavailable offline or through current connections'
   }
 }
 async function observeImages() {
   await nextTick()
   observer?.disconnect()
-  if (typeof IntersectionObserver === 'undefined') return
+  if (typeof IntersectionObserver === 'undefined') {
+    props.gallery.images.forEach((_, index) => {
+      void prepareImage(index)
+    })
+    return
+  }
   observer = new IntersectionObserver((entries) => {
     for (const entry of entries)
       if (entry.isIntersecting) {
@@ -364,11 +389,23 @@ watch(editMode, (val) => {
 const vaultTick = ref(0)
 const unresolved = () => resolvedImages.value.some((image) => image.type === 'local' && !image.url)
 const onVaultChange = (file: unknown) => {
-  if (file instanceof TFile && isMediaPath(file.path) && unresolved()) vaultTick.value++
+  if (file instanceof TFile && isMediaPath(file.path) && unresolved()) {
+    vaultTick.value++
+    void observeImages()
+  }
 }
 {
   const { vault } = GlobalStore.getInstance().app
-  const refs = [vault.on('create', onVaultChange), vault.on('rename', onVaultChange)]
+  const refs = [
+    vault.on('create', onVaultChange),
+    vault.on('rename', onVaultChange),
+    vault.on('modify', (file) => {
+      if (file instanceof TFile && isMediaPath(file.path)) {
+        imageVersion.value++
+        void observeImages()
+      }
+    }),
+  ]
   onBeforeUnmount(() => refs.forEach((r) => vault.offref(r)))
 }
 
@@ -376,13 +413,24 @@ const resolvedImages = computed(() => {
   // A picture changed in place has a new address: this reads it again.
   void imageVersion.value
   void vaultTick.value
-  return props.gallery.images.map((image) => ({
-    url: props.gallery.resolveImageUrl(image),
-    alt: image.alt,
-    type: image.type,
-    path: image.path,
-    mediaType: image.mediaType || 'image',
-  }))
+  const { app } = GlobalStore.getInstance()
+  return props.gallery.images.map((image) => {
+    const file = props.gallery.resolveImageFile(image)
+    const url = image.type === 'remote' ? image.path : file ? vaultUrl(app, file) : null
+    const key = file && needsGalleryThumbnail(file) ? galleryThumbnailKey(file) : null
+    return {
+      url,
+      thumbnailUrl: key
+        ? Object.hasOwn(thumbnailUrls.value, key)
+          ? thumbnailUrls.value[key] || url
+          : undefined
+        : url,
+      alt: image.alt,
+      type: image.type,
+      path: image.path,
+      mediaType: image.mediaType || 'image',
+    }
+  })
 })
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)

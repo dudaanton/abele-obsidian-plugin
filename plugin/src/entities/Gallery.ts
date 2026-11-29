@@ -69,13 +69,19 @@ export class Gallery {
     }
 
     const { app } = GlobalStore.getInstance()
-    const path = externalLinkPath(app, image.path, this.filePath)
-    const file = path ? app.vault.getFileByPath(path) : null
+    const file = this.resolveImageFile(image)
     if (file) {
       return vaultUrl(app, file)
     }
 
     return null
+  }
+
+  resolveImageFile(image: GalleryImageEntry): TFile | null {
+    if (image.type !== 'local') return null
+    const { app } = GlobalStore.getInstance()
+    const path = externalLinkPath(app, image.path, this.filePath)
+    return path ? app.vault.getFileByPath(path) : null
   }
 
   private findBlockInText(lines: string[]): { headerLine: number; lastImageLine: number } | null {

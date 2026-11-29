@@ -91,7 +91,12 @@ describe.skipIf(!available)('large galleries', () => {
       for (let i = 0; i < 10; i++) {
         if (i === 5) lines.push('', 'Between galleries.', '', '::abele-gallery::')
         const path = ${JSON.stringify(DIR)} + '/sample-' + i + '.jpg'
-        await app.vault.createBinary(path, bytes)
+        const source = new Uint8Array(bytes)
+        const distinct = new Uint8Array(source.length + 6)
+        distinct.set(source.subarray(0, 2))
+        distinct.set([255, 254, 0, 4, i, 0], 2)
+        distinct.set(source.subarray(2), 8)
+        await app.vault.createBinary(path, distinct.buffer)
         lines.push('![[sample-' + i + '.jpg]]')
       }
       lines.push('', 'After the galleries.')
