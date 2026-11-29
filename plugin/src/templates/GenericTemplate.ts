@@ -34,8 +34,14 @@ export abstract class GenericTemplate<T> {
    * @param params Parameters needed for the template, defined by generic type T
    * @param focus Whether to focus/open the note after creation (default: true)
    * @param overwrite Whether to overwrite an existing note (default: false)
+   * @param options Whether to pass a failed creation back to the caller
    */
-  public async createNoteWithTemplate(params: T, focus = true, overwrite = false): Promise<void> {
+  public async createNoteWithTemplate(
+    params: T,
+    focus = true,
+    overwrite = false,
+    options: { rethrow?: boolean } = {}
+  ): Promise<void> {
     // Get the filename and path from the parameters
     const fullpath = this.getFullPath(params)
 
@@ -68,11 +74,9 @@ export abstract class GenericTemplate<T> {
         }
       }
     } catch (error) {
-      // A rejected write may already be on disk. Surface the failure so callers can
-      // reconcile that file before trying another path.
       new Notice(`Could not create ${fullpath}: ${error instanceof Error ? error.message : error}`)
       console.error(`Error creating note ${fullpath}:`, error)
-      throw error
+      if (options.rethrow) throw error
     }
   }
 

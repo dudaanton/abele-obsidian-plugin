@@ -249,7 +249,8 @@ export class Task {
           due: newTaskDue,
           date: newTaskDate,
         },
-        false
+        false,
+        { rethrowWriteError: true }
       )
     }
   }
@@ -279,9 +280,9 @@ export class Task {
     await completeTaskParents(this)
   }
 
-  async writeTaskToFile(focus = false, overwrite = true) {
+  async writeTaskToFile(focus = false, overwrite = true, options: { rethrow?: boolean } = {}) {
     const { app } = GlobalStore.getInstance()
-    return new TaskNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite)
+    return new TaskNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite, options)
   }
 
   removeOrphanedLink() {

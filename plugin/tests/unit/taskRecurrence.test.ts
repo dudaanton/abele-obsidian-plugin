@@ -6,6 +6,7 @@ import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { createTask } from '@/commands/createTask'
 
 const parser = new RecurrenceParser()
 const stamp = (value: ReturnType<typeof parser.getNextDate>) =>
@@ -224,7 +225,32 @@ describe('recurring task creation failures', () => {
     )
 
     await expect(
-      template.createNoteWithTemplate({ taskName: 'Sample task', taskFolder: 'Sample' }, false)
+      template.createNoteWithTemplate(
+        { taskName: 'Sample task', taskFolder: 'Sample' },
+        false,
+        false,
+        { rethrow: true }
+      )
     ).rejects.toThrow('creation failed')
+  })
+
+  it('keeps ordinary task creation non-rejecting when the destination write fails', async () => {
+    const app = buildFakeVault([{ path: 'Sample/existing.md', content: 'Existing task' }])
+    const store = GlobalStore.getInstance() as unknown as { _app: unknown }
+    const previousApp = store._app
+    store._app = app
+    const config = AbeleConfig.getInstance()
+    const previousFolder = config.tasksFolder
+    config.tasksFolder = 'Sample'
+    vi.spyOn(app.vault, 'create').mockRejectedValue(new Error('destination unavailable'))
+    try {
+      await expect(
+        createTask({ title: 'New task', content: 'New task' }, false)
+      ).resolves.toBeDefined()
+      expect(await app.vault.adapter.exists('Sample/New task.md')).toBe(false)
+    } finally {
+      config.tasksFolder = previousFolder
+      store._app = previousApp
+    }
   })
 })
