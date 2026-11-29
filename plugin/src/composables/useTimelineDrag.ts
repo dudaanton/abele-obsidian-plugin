@@ -27,7 +27,8 @@ interface Landing {
 export function useTimelineDrag(
   root: Ref<HTMLElement | null>,
   tasks: () => readonly Task[],
-  captureLayout?: () => () => Promise<void>
+  captureLayout?: () => () => Promise<void>,
+  finishLayout?: () => void
 ) {
   const range = shallowRef<DragRange | null>(null)
   const landing = shallowRef<Landing | null>(null)
@@ -297,6 +298,7 @@ export function useTimelineDrag(
           clearVisual()
           if (rollback && restoreLayout) await restoreLayout()
           else await nextTick()
+          if (!rollback) finishLayout?.()
           restoreLayout = null
           // The scroll composable has captured this one-shot anchor before the layout patch.
           anchor.value = null

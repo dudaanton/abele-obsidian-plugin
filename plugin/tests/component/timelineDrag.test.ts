@@ -80,6 +80,44 @@ afterEach(() => {
 })
 
 describe('timeline task dragging', () => {
+  it.each(['drop', 'escape', 'pointercancel', 'pagehide'])(
+    'removes expansion compensation after %s',
+    async (ending) => {
+      const current = sample('sample-current', '2030-06-15')
+      vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)
+      await render([current])
+      const blocks = view.get('.abele-timeline__blocks').element as HTMLElement
+      vi.spyOn(row().element, 'getBoundingClientRect').mockImplementation(
+        () =>
+          new DOMRect(
+            20,
+            180 - (days().length > 2 ? 280 : 0) + (parseFloat(blocks.style.paddingTop) || 0),
+            250,
+            40
+          )
+      )
+      await pointer('pointerdown', 80, 190, row().element)
+      await pointer('pointermove', 80, 205)
+      expect(parseFloat(blocks.style.paddingTop)).toBeGreaterThan(0)
+      if (ending === 'drop') {
+        vi.spyOn(document, 'elementFromPoint').mockReturnValue(
+          view.get('[data-abele-anchor="date:2030-06-16"]').element
+        )
+        await pointer('pointerup', 80, 205)
+      } else if (ending === 'escape') {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        await flushPromises()
+      } else if (ending === 'pagehide') {
+        window.dispatchEvent(new Event('pagehide'))
+        await flushPromises()
+      } else await pointer('pointercancel', 80, 205)
+      expect(blocks.style.paddingTop).toBe('')
+      expect(view.get('.abele-timeline__anchor-space').attributes('style') ?? '').not.toContain(
+        'height'
+      )
+      expect(row().element.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+    }
+  )
   it('consumes Escape during a drag before mobile navigation can close the pane', async () => {
     await render([sample('sample-current', '2030-06-15')])
     await pointer('pointerdown', 80, 190, row().element)

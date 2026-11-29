@@ -120,6 +120,21 @@ export function useTimelineScroll(
     }
   }
   const releaseSpace = () => anchorSpace.value?.style.removeProperty('height')
+  const finishDragLayout = () => {
+    // The anchor may need room while the month collapses, but that room must not
+    // become an empty first section after the gesture has finished.
+    stopHolding()
+    const root = items.value
+    if (root && leadingSpace) {
+      const owner = timelineScrollOwner(root)
+      root.style.removeProperty('padding-top')
+      owner.scrollTop = Math.max(0, owner.scrollTop - leadingSpace)
+      alignedScroll = { owner, top: owner.scrollTop }
+    }
+    leadingSpace = 0
+    releaseLeadingOnScroll = false
+    releaseSpace()
+  }
   const releaseUnusedSpace = (owner: HTMLElement) => {
     if (releaseLeadingOnScroll && !dragging() && leadingSpace && owner.scrollTop >= leadingSpace) {
       const top = owner.scrollTop - leadingSpace
@@ -497,5 +512,5 @@ export function useTimelineScroll(
     releaseSpace()
     items.value?.style.removeProperty('padding-top')
   })
-  return { captureDragLayout }
+  return { captureDragLayout, finishDragLayout }
 }

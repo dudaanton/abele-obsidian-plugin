@@ -86,6 +86,7 @@ async function pane(
     patch,
     shift: (amount: number) => (top += amount),
     captureDragLayout: () => scroll.captureDragLayout(),
+    finishDragLayout: () => scroll.finishDragLayout(),
     items,
     anchorSpace,
     dispose: () => scope.stop(),
@@ -200,7 +201,7 @@ describe('timeline scroll ownership', () => {
     expect(p.owner.scrollTop).toBe(130)
   })
 
-  it('preserves compensation that already belonged to an earlier successful drop', async () => {
+  it('preserves compensation already present when a later drag is cancelled', async () => {
     const p = await pane(100, undefined, true, 100)
     await p.patch(() => p.shift(-250))
     expect(p.root.style.paddingTop).toBe('150px')
@@ -227,7 +228,7 @@ describe('timeline scroll ownership', () => {
     p.owner.dispatchEvent(new Event('scroll'))
     expect(p.owner.scrollTop).toBe(140)
   })
-  it('keeps leading drop room across deferred native scroll events until fresh reader input', async () => {
+  it('releases leading drop room at completion after deferred native scroll events', async () => {
     const p = await pane(100, undefined, false, 100)
     await p.patch(() => p.shift(-250))
     expect(p.root.style.paddingTop).toBe('150px')
@@ -235,11 +236,15 @@ describe('timeline scroll ownership', () => {
     p.owner.dispatchEvent(new Event('scroll'))
     expect(p.root.style.paddingTop).toBe('150px')
     expect(p.owner.scrollTop).toBe(0)
+    p.space.style.height = '200px'
+    p.finishDragLayout()
+    expect(p.root.style.paddingTop).toBe('')
+    expect(p.space.style.height).toBe('')
     p.root.dispatchEvent(new Event('wheel', { bubbles: true }))
     p.owner.scrollTop = 160
     p.owner.dispatchEvent(new Event('scroll'))
     expect(p.root.style.paddingTop).toBe('')
-    expect(p.owner.scrollTop).toBe(10)
+    expect(p.owner.scrollTop).toBe(160)
   })
   it('holds an explicit drag anchor in screen coordinates when native navigation moves the pane', async () => {
     const p = await pane(100, undefined, true, 100)

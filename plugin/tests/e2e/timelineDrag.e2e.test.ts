@@ -181,6 +181,8 @@ const probe = (footer: boolean) => String.raw`(async () => {
     report.dropTop=ghost?.getBoundingClientRect().top
     pointer('pointerup',ax,ty); await wait(1400)
     report.dropAnchor=[report.dropTop,row()?.getBoundingClientRect().top]
+    report.dropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height,visible:!!row() && row().getBoundingClientRect().bottom>scroller.getBoundingClientRect().top && row().getBoundingClientRect().top<scroller.getBoundingClientRect().bottom}
+    await picture('drop')
     report.written=app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(folder+'/Sample moving.md'))?.frontmatter?.date===day(1)
     report.overdueDrop=overdueState()
     report.extraGone=dates().length===2 && !root.querySelector('[data-abele-anchor="task:'+folder+'/Sample completed.md"]') && !root.querySelector('[data-abele-anchor="task:'+folder+'/Sample past.md"]')
@@ -254,6 +256,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.nativeOverdueRestored=overdueState()?.visibility==='visible'
       report.nativeStart=nativeStart
       report.nativeDrop=[nativeEnd,row()?.getBoundingClientRect().top]
+      report.nativeDropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height}
       align(); await settle()
       // A footer at the end of a short note can already be at its scroll limit when
       // expansion inserts the preceding month. Leave room below this fixture for the
@@ -319,6 +322,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.nativeEdgeScroll=edgeStart===undefined ? 0 : edgePeak-edgeStart
       await wait(1000)
       report.nativeEdgeEnded=!document.querySelector('.abele-timeline__drag-card')
+      report.nativeEdgeState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height}
       await window.__e2eHost.shot(${JSON.stringify(shots)}+'/'+(${footer}?'footer':'sidebar')+'.png')
     }
     return JSON.stringify(report)
@@ -440,8 +444,11 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
       expect(result.stableLabels).toBe(true)
       expect(result.written).toBe(true)
       expect(Math.abs(result.dropAnchor[1] - result.dropAnchor[0])).toBeLessThanOrEqual(1)
+      expect(result.dropState).toEqual({ padding: '', space: '', visible: true })
       expect(result.extraGone).toBe(true)
       if (result.nativeSwipe !== undefined) {
+        expect(result.nativeDropState).toEqual({ padding: '', space: '' })
+        expect(result.nativeEdgeState).toEqual({ padding: '', space: '' })
         const edge = result.nativeEdgeGeometry
         expect(edge.productBefore.bounds.inset, JSON.stringify(edge)).toBeGreaterThan(0)
         expect(edge.point.endY, JSON.stringify(edge)).toBeGreaterThan(

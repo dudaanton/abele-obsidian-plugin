@@ -213,7 +213,8 @@ const itemsEl = ref<HTMLElement | null>(null)
 const drag = useTimelineDrag(
   itemsEl,
   () => props.tasks,
-  () => scroll.captureDragLayout()
+  () => scroll.captureDragLayout(),
+  () => scroll.finishDragLayout()
 )
 
 // Completed tasks follow the switch everywhere, past days included: hidden, they are nowhere.
