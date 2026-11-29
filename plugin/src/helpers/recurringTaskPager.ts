@@ -29,7 +29,8 @@ const titleStem = (content: string) =>
   content
     .split('\n')
     .find((line) => line.trim())
-    ?.trim() ?? ''
+    ?.replace(/- \[x\]/gi, '- [ ]')
+    .trim() ?? ''
 export const occurrenceFolder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 
 export function possiblePreviousOccurrence(
@@ -37,7 +38,6 @@ export function possiblePreviousOccurrence(
   candidate: RecurringOccurrence
 ): boolean {
   if (candidate.path === current.path || candidate.recurrence !== current.recurrence) return false
-  if (occurrenceFolder(candidate.path) !== occurrenceFolder(current.path)) return false
   const fromCompletion = !!parser.parse(candidate.recurrence || '')?.fromCompletion
   if (fromCompletion && !candidate.completedAt) {
     const currentDate = current.due || current.date
@@ -76,7 +76,7 @@ export function findNextOccurrencePath(
   const matches = candidates.filter(
     (candidate) =>
       candidate.path !== current.path &&
-      occurrenceFolder(candidate.path) === occurrenceFolder(current.path) &&
+      occurrenceFolder(candidate.path) === occurrenceFolder(generated) &&
       candidate.recurrence === current.recurrence &&
       titleStem(candidate.content) === titleStem(current.content) &&
       matchesGeneratedPath(candidate.path, generated) &&

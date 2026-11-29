@@ -6,7 +6,6 @@ import {
   matchesGeneratedPath,
   nextOccurrencePath,
   nextOccurrenceDates,
-  occurrenceFolder,
   possiblePreviousOccurrence,
   previousOccurrencePath,
   sameOccurrenceDay,
@@ -106,10 +105,9 @@ export class TaskHeader {
     const next = nextOccurrencePath(current)
     const nextDates = nextOccurrenceDates(current)
 
-    const folder = occurrenceFolder(this.filePath)
     const candidates: RecurringOccurrence[] = []
     for (const file of app.vault.getMarkdownFiles()) {
-      if (file.path === this.filePath || occurrenceFolder(file.path) !== folder) continue
+      if (file.path === this.filePath) continue
       const fm = getFrontmatterFromCache(file.path)
       if (fm?.recurrence !== this.recurrence) continue
       const due = parseDateOrNull(fm.due)

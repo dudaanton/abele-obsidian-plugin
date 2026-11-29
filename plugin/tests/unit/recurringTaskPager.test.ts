@@ -105,7 +105,9 @@ describe('recurring task pager', () => {
       previousOccurrencePath(current, [occurrence('Sample/Sample task.md', '2028-01-04')])
     ).toBe('Sample/Sample task.md')
     expect(
-      previousOccurrencePath(current, [occurrence('Elsewhere/Sample task.md', '2028-01-04')])
+      previousOccurrencePath(current, [
+        occurrence('Elsewhere/Sample task.md', '2028-01-04', 'every day', 'Other task'),
+      ])
     ).toBeNull()
     expect(
       previousOccurrencePath(current, [occurrence('Sample/Sample task.md', '2028-01-03')])
@@ -169,5 +171,26 @@ describe('recurring task pager', () => {
     const nested = occurrence('Archive/Sample task 2028-01-05.md', '2028-01-05')
     expect(findNextOccurrencePath(first, [nested])).toBeNull()
     expect(previousOccurrencePath(nested, [first])).toBeNull()
+  })
+
+  it('recognizes a generated successor after checked boxes are reset', () => {
+    const first = occurrence(
+      'Sample/Sample action.md',
+      '2028-01-04',
+      'every day',
+      '- [x] Sample action'
+    )
+    const path = nextOccurrencePath(first)!
+    const next = occurrence(path, '2028-01-05', 'every day', '- [ ] Sample action')
+    expect(findNextOccurrencePath(first, [next])).toBe(path)
+    expect(previousOccurrencePath(next, [first])).toBe(first.path)
+  })
+
+  it('finds a generated successor in the configured tasks folder', () => {
+    const first = occurrence('Projects/Sample task.md', '2028-01-04')
+    const next = occurrence('Sample/Sample task 2028-01-05.md', '2028-01-05')
+    expect(nextOccurrencePath(first)).toBe(next.path)
+    expect(findNextOccurrencePath(first, [next])).toBe(next.path)
+    expect(previousOccurrencePath(next, [first])).toBe(first.path)
   })
 })
