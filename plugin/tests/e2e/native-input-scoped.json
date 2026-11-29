@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "files": [
+    "tests/e2e/chatStreamScrollUp.e2e.test.ts",
+    "tests/e2e/chatScrollEnd.e2e.test.ts",
+    "tests/e2e/chatScrollFocused.e2e.test.ts",
+    "tests/e2e/nodeEndlessSession.e2e.test.ts",
+    "tests/e2e/phoneLayout.e2e.test.ts",
+    "tests/e2e/syncDevices.e2e.test.ts",
+    "tests/e2e/syncFirstFolder.e2e.test.ts",
+    "tests/e2e/nodeStoreIdle.e2e.test.ts",
+    "tests/e2e/taskTimelineScroll.e2e.test.ts"
+  ]
+}

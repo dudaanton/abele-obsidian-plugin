@@ -2,9 +2,96 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { Worker } from 'node:worker_threads'
+import { randomBytes } from 'node:crypto'
+import { request } from 'node:http'
 
 const INPUT_LOCK = join(tmpdir(), 'abele-e2e-native-input.lock')
 const inputContext = new AsyncLocalStorage<Set<() => void | Promise<void>>>()
+
+let gestureBroker: { port: number; secret: string; worker: Worker } | undefined
+
+function scopedGestureConfig() {
+  if (!process.env.ABELE_GESTURE_LEASE_FILE) return undefined
+  const {
+    ABELE_GESTURE_LEASE_PYTHON: python,
+    ABELE_GESTURE_LEASE_HELPER: helper,
+    ABELE_GESTURE_LEASE_BATCH: batch,
+    ABELE_GESTURE_LEASE_FILE: file,
+    ABELE_GESTURE_LEASE_MAX_SECONDS: maxSeconds,
+  } = process.env
+  if (!python || !helper || !batch || !file || !maxSeconds)
+    throw new Error('native gesture lease is not configured for this test file')
+  return { python, helper, batch, file, maxSeconds }
+}
+
+function broker() {
+  const config = scopedGestureConfig()
+  if (!config) return undefined
+  if (gestureBroker) return gestureBroker
+  const ready = new SharedArrayBuffer(8)
+  const state = new Int32Array(ready)
+  const secret = randomBytes(24).toString('hex')
+  const worker = new Worker(join(process.cwd(), 'tests/e2e/helpers/gestureLeaseBroker.mjs'), {
+    workerData: { ready, secret, ownerPid: process.pid, config },
+  })
+  worker.unref()
+  if (Atomics.wait(state, 0, 0, 10_000) !== 'ok' || Atomics.load(state, 0) !== 1) {
+    void worker.terminate()
+    throw new Error('native gesture lease broker did not start')
+  }
+  return (gestureBroker = { port: Atomics.load(state, 1), secret, worker })
+}
+
+/** Send one request without relying on a renderer's fetch or CORS policy. */
+function gestureLeaseRequest(
+  port: number,
+  secret: string,
+  path: string,
+  send: typeof request
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const req = send(
+      {
+        host: '127.0.0.1',
+        port,
+        path,
+        method: 'POST',
+        headers: { 'x-abele-gesture-secret': secret },
+      },
+      (response: {
+        statusCode?: number
+        on: (event: string, handler: (value?: string) => void) => void
+      }) => {
+        let body = ''
+        response.on('data', (part) => {
+          body += part
+        })
+        response.on('end', () =>
+          response.statusCode === 200
+            ? resolve(body)
+            : reject(new Error(body || 'gesture lease request failed'))
+        )
+      }
+    )
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+/** The broker runs in a worker thread so renderer requests work during synchronous CLI calls. */
+export async function withNativeGesture<T>(action: () => T | Promise<T>): Promise<T> {
+  const owner = broker()
+  if (!owner) return await action()
+  const { id } = JSON.parse(
+    await gestureLeaseRequest(owner.port, owner.secret, '/acquire', request)
+  ) as { id: string }
+  try {
+    return await action()
+  } finally {
+    await gestureLeaseRequest(owner.port, owner.secret, '/release/' + id, request)
+  }
+}
 
 export function registerNativeInputCleanup(cleanup: () => void | Promise<void>) {
   inputContext.getStore()?.add(cleanup)
@@ -20,6 +107,15 @@ export async function withNativeInput<T>(
   lock = INPUT_LOCK,
   timeoutMs = 60_000
 ): Promise<T> {
+  if (scopedGestureConfig())
+    return withNativeGesture(async () => {
+      const cleanups = new Set<() => void | Promise<void>>()
+      try {
+        return await inputContext.run(cleanups, sequence)
+      } finally {
+        for (const cleanup of cleanups) await cleanup()
+      }
+    })
   const release = await acquireNativeInput(lock, timeoutMs, fs, process)
   const cleanups = new Set<() => void | Promise<void>>()
   try {
@@ -154,30 +250,31 @@ export function inputCommandDeadline(
 /** Pair native downs and ups while leaving setup, idle waits and captures outside the lane. */
 function createInputDispatch(
   send: SendInput,
-  acquire: () => Promise<() => void>,
+  acquire: () => Promise<() => void | Promise<void>>,
   timeoutMs = 5_000,
   alive: () => boolean = () => true,
   observe?: (retire: () => void) => () => void
 ) {
-  let release: (() => void) | undefined
+  let release: (() => void | Promise<void>) | undefined
   let ending: [string, Record<string, unknown>] | undefined
   let gestures = 0
   let abandoned: ReturnType<typeof setTimeout> | undefined
   let abandonedError: Error | undefined
   let stopObserving: (() => void) | undefined
-  const releaseLane = () => {
+  const releaseLane = async () => {
+    const owner = release
+    release = undefined
     try {
       stopObserving?.()
     } finally {
       stopObserving = undefined
-      release?.()
-      release = undefined
+      await owner?.()
     }
   }
-  const retire = () => {
+  const retire = async () => {
     clearTimeout(abandoned)
     ending = undefined
-    releaseLane()
+    await releaseLane()
   }
   const bounded: SendInput = (method, params) =>
     new Promise((resolve, reject) => {
@@ -208,27 +305,29 @@ function createInputDispatch(
       }
     } finally {
       ending = undefined
-      releaseLane()
+      await releaseLane()
     }
   }
   const dispatch: SendInput = async (method, params) => {
     if (!method.startsWith('Input.')) return send(method, params)
     if (abandonedError) throw abandonedError
     if (!alive()) {
-      retire()
+      await retire()
       throw new Error('native input target was destroyed or detached')
     }
     if (!release) {
       release = await acquire()
       try {
-        stopObserving = observe?.(retire)
+        stopObserving = observe?.(() => {
+          void retire()
+        })
       } catch (error) {
-        releaseLane()
+        await releaseLane()
         throw error
       }
     }
     if (!alive()) {
-      retire()
+      await retire()
       throw new Error('native input target was destroyed or detached')
     }
     clearTimeout(abandoned)
@@ -239,7 +338,7 @@ function createInputDispatch(
     else if (type === 'touchStart') ending = [method, { type: 'touchEnd', touchPoints: [] }]
     try {
       const result = await bounded(method, params)
-      if (!alive()) retire()
+      if (!alive()) await retire()
       if (
         type === 'keyUp' ||
         type === 'mouseReleased' ||
@@ -258,7 +357,7 @@ function createInputDispatch(
       throw error
     } finally {
       if (!ending && !gestures) {
-        releaseLane()
+        await releaseLane()
       }
       // A nonpersistent long probe can open another window before its final cleanup.
       // Bound an unmatched down even when that window never reports destruction.
@@ -293,8 +392,20 @@ export function nativeInputSource(
   timeoutMs = 5_000,
   persistent = false
 ): string {
+  if (
+    process.env.ABELE_GESTURE_LEASE_FILE &&
+    !source.includes('/* native-input-probe */') &&
+    !source.includes('/* native-input-wrapped */')
+  ) {
+    for (const match of source.matchAll(/\.\s*sendCommand\s*\(\s*([^,)\n]+)/g)) {
+      const argument = match[1].trim()
+      if (/^['"`]Input\./.test(argument) || !/^['"`]/.test(argument))
+        throw new Error('native input outside helper in scoped test file')
+    }
+  }
   if (!source.includes('nativeInputCommand(') || source.includes('/* native-input-wrapped */'))
     return source
+  const scoped = broker()
   const held = !!inputContext.getStore()
   let wrapped = source
   const receivers = new Set(
@@ -306,6 +417,7 @@ export function nativeInputSource(
       `void (await nativeInputClose(), ${receiver}.detach())`
     )
   return `/* native-input-wrapped */ (async () => {
+    ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
     const ports = ${persistent ? `(window.__abeleNativeInputPorts ??= new Map()).get(${JSON.stringify(lock + ':' + process.pid + ':' + held)}) ?? new Map()` : 'new Map()'}
     ${persistent ? `window.__abeleNativeInputPorts.set(${JSON.stringify(lock + ':' + process.pid + ':' + held)}, ports)` : ''}
     const nativeInputClose = async () => {
@@ -317,9 +429,14 @@ export function nativeInputSource(
         const port = (${createInputDispatch.toString()})(
         (method, params) => api.sendCommand(method, params),
         ${
-          held
-            ? 'async () => () => {}'
-            : `() => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
+          scoped
+            ? `async () => {
+              const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
+              return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
+            }`
+            : held
+              ? 'async () => () => {}'
+              : `() => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
           { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })`
         },
         ${timeoutMs},
@@ -364,6 +481,7 @@ export function nativeInputCliCleanup(lock = INPUT_LOCK): string {
 
 /** Add gesture-scoped locking to a renderer probe's explicit CDP port. */
 export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
+  const scoped = broker()
   // The input lane owns queue time; matrix clocks exclude even an in-progress wait.
   // Freeze and pixel probes continue to use their original frame and geometry clocks.
   const timed = source.includes('Matrix case exceeded its input budget')
@@ -385,7 +503,8 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
       timed ? 'nativeInputNow() > deadline' : 'Date.now() > deadline'
     )
     .replaceAll('debuggerApi.detach()', '(await nativeDispatch.close(), debuggerApi.detach())')
-  return `(async () => {
+  return `/* native-input-probe */ (async () => {
+    ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
     const debuggerApiPort = require('@electron/remote').getCurrentWebContents().debugger${
       timed
         ? `
@@ -395,8 +514,18 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
     }
     const nativeDispatch = (${createInputDispatch.toString()})(
       (method, params) => debuggerApiPort.sendCommand(method, params),
-      ${timed ? 'async () => { nativeQueueStarted = Date.now(); try { return await' : '() =>'} (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
-        { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })${timed ? ' } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined } }' : ''}
+      ${
+        scoped
+          ? `async () => {
+          ${timed ? 'nativeQueueStarted = Date.now()' : ''}
+          try {
+            const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
+            return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
+          } finally { ${timed ? 'nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined' : ''} }
+        }`
+          : `${timed ? 'async () => { nativeQueueStarted = Date.now(); try { return await' : '() =>'} (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
+        { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })${timed ? ' } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined } }' : ''}`
+      }
     )
     try { return await (${wrapped}) }
     finally { await nativeDispatch.close() }

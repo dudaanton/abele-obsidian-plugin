@@ -9,7 +9,7 @@ import {
   isObsidianRunning,
   reloadApp,
 } from './obsidianCli'
-import { nativeInputProbe, withNativeInput } from './nativeInput'
+import { nativeInputProbe } from './nativeInput'
 import { fitSidebarInputWidths } from './sidebarInputViewport'
 import { assertInputFrameDelay } from './inputFrameClock'
 
@@ -49,13 +49,10 @@ export function chatScrollMatrixSuite(
               `JSON.stringify((${fitSidebarInputWidths.toString()})([app.workspace.leftSplit, app.workspace.rightSplit], innerWidth))`
             )
           }
-          const input = await withNativeInput(
-            async () =>
-              JSON.parse(await evalLong(inputProbe(phone), 15_000)) as {
-                moved: number
-                explicitLarge: { requested: number; moved: number }[]
-              }
-          )
+          const input = JSON.parse(await evalLong(nativeInputProbe(inputProbe(phone)), 15_000)) as {
+            moved: number
+            explicitLarge: { requested: number; moved: number }[]
+          }
           console.info('scroll-native-control', JSON.stringify({ phone, ...input }))
           expect(input.moved, 'native input must move an ordinary scroll box').toBeGreaterThan(50)
           for (const control of input.explicitLarge)
