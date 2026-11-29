@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const calls: string[] = []
 
 vi.mock('../e2e/helpers/target', () => ({ onPhone: () => true }))
-vi.mock('../e2e/helpers/phone', () => ({ driver: vi.fn() }))
+vi.mock('../e2e/helpers/phone', () => ({ driver: vi.fn(), PHONE_VAULT: 'sample-vault' }))
 vi.mock('../e2e/helpers/phoneHost', () => ({
   assertPhoneReady: vi.fn(),
   installBuild: vi.fn(),
@@ -19,10 +19,11 @@ vi.mock('../e2e/helpers/phoneHost', () => ({
 }))
 vi.mock('../e2e/helpers/obsidianCli', () => ({
   isObsidianRunning: () => (calls.push('isObsidianRunning'), true),
-  waitForTestApi: async () => {
+  waitForTestApi: vi.fn(async () => {
     calls.push('waitForTestApi')
     throw new Error('The e2e vault needs a development build with the test API.')
-  },
+  }),
+  evalLong: vi.fn(async () => JSON.stringify({ paths: ['.abele-sync'] })),
   closeStrayWindows: () => calls.push('closeStrayWindows'),
   evalJson: () => (calls.push('evalJson'), {}),
   evalRaw: () => (calls.push('evalRaw'), 'ok'),
@@ -41,6 +42,21 @@ describe('the e2e global teardown on a phone', () => {
     await expect(setup()).rejects.toThrow('development build')
     expect(calls).toContain('waitForTestApi')
     expect(calls[calls.length - 1]).toBe('dropPhone')
+  })
+
+  it('wipes the identified sync pool before opening the first phone file', async () => {
+    const cli = await import('../e2e/helpers/obsidianCli')
+    vi.mocked(cli.waitForTestApi).mockResolvedValueOnce(undefined)
+    vi.stubEnv('ABELE_PHONE_VAULT_ID', 'sample-app')
+    vi.stubEnv('IPHONE_LOCK_OWNER', 'sample-lock')
+    try {
+      const { setup } = await import('../e2e/helpers/globalSetup')
+      await setup()
+      expect(cli.evalLong).toHaveBeenCalledWith(expect.stringContaining('wipePhonePool'), 180_000)
+      expect(calls).toContain('restoreDesktopWindow')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('drops the phone after every other call', async () => {

@@ -7,6 +7,12 @@ import { SCRIPT_FIXTURE } from '../e2e/helpers/scriptFixture'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { findToolbarScroller, visibleToolbarTarget } from '../helpers/visibleToolbarTarget'
 import { phoneVisibleSwipe } from '../e2e/helpers/phoneVisibleSwipe'
+import {
+  isOwnedRecurrenceFixture,
+  isOwnedTextCommentsSource,
+  recurrenceFixtureMarker,
+  textCommentsFixtureSource,
+} from '../e2e/helpers/ownedPhoneFixtures'
 import * as chatProbeInteractions from '../helpers/chatProbeInteractions'
 
 const files = [
@@ -20,6 +26,7 @@ const files = [
   'rememberKeyApproval',
   'stopping',
   'textComments',
+  'taskRecurrence',
   'zip',
 ]
 
@@ -34,6 +41,10 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     findToolbarScroller,
     visibleToolbarTarget,
     phoneVisibleSwipe,
+    isOwnedRecurrenceFixture,
+    isOwnedTextCommentsSource,
+    recurrenceFixtureMarker,
+    textCommentsFixtureSource,
     ...chatProbeInteractions,
     DIR: 'Sample fixture',
     FILE: 'Sample fixture/sample.pdf',
@@ -76,7 +87,7 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     for (const declaration of statement.declarationList.declarations) {
       if (
         !declaration.initializer ||
-        !['SCRIPT', 'SOURCE', 'NATIVE_TOUCH', 'PRELUDE', 'CLOSE_PANELS', 'wait'].includes(
+        !['SCRIPT', 'SOURCE', 'NATIVE_TOUCH', 'PRELUDE', 'CLOSE_PANELS', 'wait', 'probe'].includes(
           declaration.name.getText(tree)
         )
       )

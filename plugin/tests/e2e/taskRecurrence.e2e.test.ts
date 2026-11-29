@@ -10,6 +10,7 @@ import {
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { isOwnedRecurrenceFixture, recurrenceFixtureMarker } from './helpers/ownedPhoneFixtures'
 
 targets('desktop', 'phone')
 const SHOTS = shotDir('task-recurrence')
@@ -40,7 +41,25 @@ const probe = `(async () => {
   }
   const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const folder = 'Sample recurrence probe'
-  if (app.vault.getAbstractFileByPath(folder)) throw new Error('Probe folder already exists')
+  const stale = app.vault.getAbstractFileByPath(folder)
+  if (stale) {
+    const folders = [], files = []
+    const collect = async entry => {
+      if (entry.children) {
+        folders.push(entry.path)
+        for (const child of entry.children) await collect(child)
+      } else files.push({path:entry.path,content:await app.vault.read(entry)})
+    }
+    await collect(stale)
+    if (!(${isOwnedRecurrenceFixture.toString()})(folder, folders, files))
+      throw new Error('Probe folder already exists but is not this fixture')
+    try {
+      for (const leaf of app.workspace.getLeavesOfType('markdown'))
+        if (leaf.view.file?.path.startsWith(folder + '/')) leaf.detach()
+    } finally {
+      await app.vault.delete(stale, true)
+    }
+  }
   const config = window.__abeleTest.AbeleConfig.getInstance()
   const oldFolder = config.tasksFolder
   const activeLeaf = app.workspace.activeLeaf
@@ -87,6 +106,7 @@ const probe = `(async () => {
     app.workspace.leftSplit.collapse()
     app.workspace.rightSplit.collapse()
     await app.vault.createFolder(folder)
+    await app.vault.create(folder + '/.abele-e2e-task-recurrence', ${JSON.stringify(recurrenceFixtureMarker)})
     await app.vault.createFolder(folder + '/Next')
     config.tasksFolder = folder + '/Next'
     for (const surface of ['header', 'card']) {

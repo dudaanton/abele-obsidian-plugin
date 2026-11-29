@@ -4,6 +4,7 @@ import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { visibleToolbarTarget, findToolbarScroller } from '../helpers/visibleToolbarTarget'
 import { phoneVisibleSwipe } from './helpers/phoneVisibleSwipe'
+import { isOwnedTextCommentsSource, textCommentsFixtureSource } from './helpers/ownedPhoneFixtures'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -144,9 +145,21 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
   )
   beforeAll(() =>
     run(`
-    if (note) throw Error('Synthetic note already exists')
+    if (note) {
+      const source = await app.vault.read(note)
+      if (!(${isOwnedTextCommentsSource.toString()})(source)) throw Error('Synthetic note already exists but is not this fixture')
+      try {
+        for(const match of source.matchAll(/%%c:([a-z0-9,]+)%%/g)) for(const id of match[1].split(',')) {
+          const file = app.vault.getAbstractFileByPath(window.__abeleTest.ChatStorage.commentsFolder() + '/' + id + '.abcomment')
+          if(file) await app.vault.delete(file)
+        }
+        for(const leaf of app.workspace.getLeavesOfType('markdown')) if(leaf.view.file?.path === note.path) leaf.detach()
+      } finally {
+        await app.vault.delete(note)
+      }
+    }
     window.__textCommentBaselineModals = new Set(document.querySelectorAll('.modal-container'))
-    await app.vault.create(${JSON.stringify(PATH)}, 'A **sample passage** and another sentence.')
+    await app.vault.create(${JSON.stringify(PATH)}, ${JSON.stringify(textCommentsFixtureSource)})
     window.__textCommentOwned = true
     const file = app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
     await app.workspace.getLeaf('tab').openFile(file)

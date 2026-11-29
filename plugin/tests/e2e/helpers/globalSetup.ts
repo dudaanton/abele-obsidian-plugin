@@ -12,6 +12,7 @@ import { saveColumnFlightAfterRecovery } from './columnFlightEvidence'
 import {
   closeStrayWindows,
   evalJson,
+  evalLong,
   evalRaw,
   isObsidianRunning,
   waitForTestApi,
@@ -28,7 +29,8 @@ import {
   stopHost,
   takePhone,
 } from './phoneHost'
-import { driver } from './phone'
+import { driver, PHONE_VAULT } from './phone'
+import { resetPhoneBatchSyncState } from './phoneBatchReset'
 
 const KEYS = ['file', 'files']
 let typesBefore: Record<string, string | null> | undefined
@@ -59,6 +61,14 @@ export async function setup(): Promise<void> {
     if (!isObsidianRunning())
       throw new Error('Obsidian is not running; an explicit e2e run requires the app.')
     await waitForTestApi()
+    if (onPhone()) {
+      await resetPhoneBatchSyncState(
+        PHONE_VAULT,
+        process.env.ABELE_PHONE_VAULT_ID,
+        process.env.IPHONE_LOCK_OWNER,
+        evalLong
+      )
+    }
     await restoreDesktopWindow()
   } catch (error) {
     if (onPhone()) {
