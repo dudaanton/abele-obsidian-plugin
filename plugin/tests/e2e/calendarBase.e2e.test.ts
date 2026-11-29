@@ -36,6 +36,16 @@ const plus = (n: number) => dayOf(new Date(now.getFullYear(), now.getMonth(), no
 const busyDay = Array.from({ length: 28 }, (_, i) =>
   dayOf(new Date(now.getFullYear(), now.getMonth(), i + 1))
 ).find((day) => ![today, plus(1), plus(2), plus(3), plus(4)].includes(day))!
+// Keep the drag probes in the middle rows, clear of the month grid's clipped last row.
+const dragDays = Array.from({ length: 12 }, (_, i) => i + 6)
+  .map((start) =>
+    Array.from({ length: 5 }, (_, i) =>
+      dayOf(new Date(now.getFullYear(), now.getMonth(), start + i))
+    )
+  )
+  .find((days) =>
+    days.every((day) => ![today, plus(1), plus(2), plus(3), plus(4), busyDay].includes(day))
+  )!
 
 const note = (fm: Record<string, string>) =>
   `---\ntype: task\n${Object.entries(fm)
@@ -49,6 +59,8 @@ const FILES: Record<string, string> = {
   'Only a deadline.md': note({ due: plus(1) }),
   'Done already.md': note({ date: today, completed: today }),
   'Undated.md': note({}),
+  'Deadline drag.md': note({ due: dragDays[1] }),
+  'Span drag.md': note({ date: dragDays[2], due: dragDays[4] }),
   ...Object.fromEntries(
     ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((n) => [
       `Busy ${n}.md`,
@@ -194,6 +206,7 @@ interface Desktop {
   panel?: { day?: string; items?: string[]; mode?: string }
   moves?: Record<string, unknown>
   dragErrors?: Record<string, string>
+  dragWitness?: Record<string, unknown>
 }
 
 interface Phone {
@@ -289,29 +302,39 @@ describe.skipIf(!available)('the calendar view of a base', () => {
         }, 'calendar mode persisted')
         await tab(root, 'Month')
 
-        // Dragging: a deadline onto today, a span a day back, keeping its length.
+        // Dragging: a deadline and a span one day back, keeping the span's length.
         report.moves = {}
         report.dragErrors = {}
+        report.dragWitness = {}
+        const describe = (el) => el ? { tag: el.tagName, className: typeof el.className === 'string' ? el.className : '', text: el.textContent?.trim().slice(0, 80) } : null
+        const endpoint = (el) => {
+          const rect = el.getBoundingClientRect(), [x, y] = center(el)
+          return { rect: rect.toJSON(), point: [x, y], top: document.elementsFromPoint(x, y).slice(0, 4).map(describe) }
+        }
         const dragDay = async (from, title, to, shot) => {
           const source = chipOf(cell(from), title), target = cell(to)
           if (!source || !target) throw Error('Missing calendar drag endpoint: ' + title + ' to ' + to)
           await scrollShown(source, 'center')
           await scrollShown(target, 'center')
+          const witness = { source: endpoint(source), target: endpoint(target), viewport: { width: innerWidth, height: innerHeight } }
+          report.dragWitness[title] = witness
           const [sx, sy] = center(source), [tx, ty] = center(target)
-          if (!source.contains(document.elementFromPoint(sx, sy))) throw Error('Calendar drag source is covered: ' + title)
-          if (!target.contains(document.elementFromPoint(tx, ty))) throw Error('Calendar drag target is covered: ' + to)
-          return drag(source, tx, ty, 'mouse', shot)
+          if (!source.contains(document.elementFromPoint(sx, sy))) throw Error('Calendar drag source is covered: ' + title + ' ' + JSON.stringify(witness))
+          if (!target.contains(document.elementFromPoint(tx, ty))) throw Error('Calendar drag target is covered: ' + to + ' ' + JSON.stringify(witness))
+          const over = await drag(source, tx, ty, 'mouse', shot)
+          if (over !== to) throw Error('Calendar drag missed ' + to + ': ' + over + ' ' + JSON.stringify(witness))
+          return over
         }
         try {
-          report.moves.deadlineOver = await dragDay(${JSON.stringify(plus(1))}, 'Only a deadline', ${JSON.stringify(today)}, 'calendar-base-desktop-drag.png')
-          report.moves.deadline = (await fm('Only a deadline', { due: ${JSON.stringify(today)} })).due
-        } catch (e) { report.dragErrors.deadline = String((e && e.message) || e) }
+          report.moves.deadlineOver = await dragDay(${JSON.stringify(dragDays[1])}, 'Deadline drag', ${JSON.stringify(dragDays[0])}, 'calendar-base-desktop-drag.png')
+          report.moves.deadline = (await fm('Deadline drag', { due: ${JSON.stringify(dragDays[0])} })).due
+        } catch (e) { report.dragErrors.deadline = String((e && e.message) || e) + ' ' + JSON.stringify(report.dragWitness['Deadline drag']) }
         try {
-          await dragDay(${JSON.stringify(plus(2))}, 'Trip', ${JSON.stringify(plus(1))})
-          const trip = await fm('Trip', { date: ${JSON.stringify(plus(1))}, due: ${JSON.stringify(plus(3))} })
+          report.moves.tripOver = await dragDay(${JSON.stringify(dragDays[2])}, 'Span drag', ${JSON.stringify(dragDays[1])})
+          const trip = await fm('Span drag', { date: ${JSON.stringify(dragDays[1])}, due: ${JSON.stringify(dragDays[3])} })
           report.moves.trip = [trip.date, trip.due]
           report.moves.opened = app.workspace.getActiveFile()?.path ?? null
-        } catch (e) { report.dragErrors.trip = String((e && e.message) || e) }
+        } catch (e) { report.dragErrors.trip = String((e && e.message) || e) + ' ' + JSON.stringify(report.dragWitness['Span drag']) }
 
         // On the week's hours: the standup to two in the afternoon.
         try {
@@ -455,9 +478,10 @@ describe.skipIf(!available)('the calendar view of a base', () => {
   it('moves a dragged note to its new day, a span keeping its length, nothing opened', () => {
     expect(desktop.dragErrors?.deadline).toBeUndefined()
     expect(desktop.dragErrors?.trip).toBeUndefined()
-    expect(desktop.moves?.deadlineOver).toBe(today)
-    expect(desktop.moves?.deadline).toBe(today)
-    expect(desktop.moves?.trip).toEqual([plus(1), plus(3)])
+    expect(desktop.moves?.deadlineOver).toBe(dragDays[0])
+    expect(desktop.moves?.deadline).toBe(dragDays[0])
+    expect(desktop.moves?.tripOver).toBe(dragDays[1])
+    expect(desktop.moves?.trip).toEqual([dragDays[1], dragDays[3]])
     expect(String(desktop.moves?.opened ?? '')).not.toMatch(/Tasks\//)
   })
 
