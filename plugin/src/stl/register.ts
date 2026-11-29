@@ -165,10 +165,12 @@ export class StlEmbed extends MarkdownRenderChild {
   onload(): void {
     this.embed.addClass('abele-stl-embed-source', 'is-loaded')
     const width = Number(
-      this.embed.getAttribute('width') || /\|(\d+)$/.exec(this.embed.getAttribute('src') ?? '')?.[1]
+      this.embed.getAttribute('width') ||
+        /\|(\d+)$/.exec(this.embed.getAttribute('src') ?? '')?.[1] ||
+        this.embed.getAttribute('alt')
     )
     if (Number.isFinite(width) && width > 0) this.box.style.width = `${Math.min(width, 2000)}px`
-    this.embed.append(this.box)
+    this.embed.replaceChildren(this.box)
     this.surface = new StlSurface(this.app, this.file, this.box)
     this.surface.start()
   }
@@ -246,14 +248,18 @@ function stlEmbedsInEditor(app: App, source: (view: EditorView) => string) {
 
 export function registerStl(plugin: Plugin): void {
   plugin.registerView(STL_VIEW_TYPE, (leaf) => new StlFileView(leaf))
-  plugin.registerExtensions(['stl', '3mf'], STL_VIEW_TYPE)
-  plugin.registerMarkdownPostProcessor(stlEmbedProcessor(plugin.app))
-  plugin.registerEditorExtension(
-    ViewPlugin.define(
-      stlEmbedsInEditor(
-        plugin.app,
-        (view) => view.state.field(editorInfoField, false)?.file?.path ?? ''
+  // Mapping extensions and installing processors refresh open files and editors.
+  const timer = window.setTimeout(() => {
+    plugin.registerExtensions(['stl', '3mf'], STL_VIEW_TYPE)
+    plugin.registerMarkdownPostProcessor(stlEmbedProcessor(plugin.app))
+    plugin.registerEditorExtension(
+      ViewPlugin.define(
+        stlEmbedsInEditor(
+          plugin.app,
+          (view) => view.state.field(editorInfoField, false)?.file?.path ?? ''
+        )
       )
     )
-  )
+  }, 1000)
+  plugin.register(() => window.clearTimeout(timer))
 }

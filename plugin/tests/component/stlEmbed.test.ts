@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { StlSurface, pendingStlSurfaces } from '@/stl/register'
+import { StlEmbed, StlSurface, pendingStlSurfaces, registerStl } from '@/stl/register'
 
 describe('STL embed lifetime', () => {
   it('creates only on view and disposes when scrolled away or closed', async () => {
@@ -76,6 +76,48 @@ describe('STL embed lifetime', () => {
       expect(pendingStlSurfaces()).toBe(0)
     } finally {
       surfaces.forEach((surface) => surface.dispose())
+    }
+  })
+  it('uses the numeric alias as width and removes the host fallback text', () => {
+    const start = vi.spyOn(StlSurface.prototype, 'start').mockImplementation(() => {})
+    const embed = document.createElement('span')
+    embed.setAttribute('src', 'sample-build.3mf')
+    embed.setAttribute('alt', '300')
+    embed.append('300')
+    const child = new StlEmbed({} as never, embed, {} as never)
+    try {
+      child.onload()
+      expect(embed.textContent).toBe('')
+      expect(embed.querySelector<HTMLElement>('.abele-stl-embed')?.style.width).toBe('300px')
+    } finally {
+      child.onunload()
+      start.mockRestore()
+    }
+  })
+  it('defers markdown processors and editor scanning until after startup', () => {
+    vi.useFakeTimers()
+    const registerMarkdownPostProcessor = vi.fn()
+    const registerEditorExtension = vi.fn()
+    const registerExtensions = vi.fn()
+    const plugin = {
+      app: {},
+      registerView: vi.fn(),
+      registerExtensions,
+      registerMarkdownPostProcessor,
+      registerEditorExtension,
+      register: vi.fn(),
+    }
+    try {
+      registerStl(plugin as never)
+      expect(registerExtensions).not.toHaveBeenCalled()
+      expect(registerMarkdownPostProcessor).not.toHaveBeenCalled()
+      expect(registerEditorExtension).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(registerExtensions).toHaveBeenCalledOnce()
+      expect(registerMarkdownPostProcessor).toHaveBeenCalledOnce()
+      expect(registerEditorExtension).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
     }
   })
 })
