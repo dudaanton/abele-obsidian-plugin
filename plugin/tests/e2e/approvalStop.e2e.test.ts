@@ -176,6 +176,8 @@ for (const device of ['desktop', 'phone'] as const) {
       gaps: number[]
       visible: boolean[]
       readingTop: number
+      dragGap: number
+      tapGap: number
     }>(`(async () => {
       ${probePrelude(shots)}
       const chats = window.__abeleTest.ChatService.getInstance(), previous = chats.activeTabId.value
@@ -183,8 +185,21 @@ for (const device of ['desktop', 'phone'] as const) {
       const calls = Array.from({length: 5}, (_, i) => ({type: 'toolCall', id: 'sample-scroll-' + i,
         name: 'sample_command', arguments: {command: 'printf sample-' + i}}))
       const gaps = [], visible = []
+      const phone = ${device === 'phone'}
       const box = () => document.querySelector('.abele-ai-chat__messages')
       const card = () => document.querySelector('.abele-tool-approval')
+      const touch = (type, y) => {
+        const event = new Event(type, {bubbles: true})
+        Object.defineProperty(event, 'touches', {value: type === 'touchend' ? [] : [{clientY: y}]})
+        return event
+      }
+      const press = button => {
+        if (phone) {
+          button.dispatchEvent(touch('touchstart', 400))
+          button.dispatchEvent(touch('touchend', 400))
+        } else button.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
+        button.click()
+      }
       const settle = () => {
         const current = session.pendingToolCalls.value[0]
         session.updateChatMessage(m => m.toolCallId === current.id, m => ({...m, toolStatus: 'approved'}))
@@ -215,18 +230,35 @@ for (const device of ['desktop', 'phone'] as const) {
         }
         scroller.scrollTop = scroller.scrollHeight
         await wait(150)
+        let dragGap = 0, tapGap = 0
+        if (phone) {
+          const button = [...card().querySelectorAll('.abele-tool-approval__actions button')]
+            .find(b => b.textContent.trim() === 'Allow')
+          if (!button) throw Error('Missing touch drag start')
+          button.dispatchEvent(touch('touchstart', 400))
+          button.dispatchEvent(touch('touchmove', 520))
+          scroller.scrollTop -= 220
+          scroller.dispatchEvent(new Event('scroll'))
+          button.dispatchEvent(touch('touchend', 520))
+          dragGap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+        }
         for (const label of ['Allow', 'Deny', 'Stop']) {
           const button = [...card().querySelectorAll('.abele-tool-approval__actions button')]
             .find(b => b.textContent.trim() === label)
           if (!button) throw Error('Missing ' + label)
-          button.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
-          button.click()
-          await until(() => session.pendingToolCalls.value[0]?.id !== 'sample-scroll-' + (gaps.length), 5000)
+          press(button)
+          if (!(await until(() => session.pendingToolCalls.value[0]?.id === 'sample-scroll-' + (gaps.length + 1), 5000)))
+            throw Error('Next approval did not appear after ' + label)
+          if (phone && label === 'Allow') {
+            await wait(150)
+            tapGap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+            scroller.scrollTop = scroller.scrollHeight
+            scroller.dispatchEvent(new Event('scroll'))
+          }
           await measure()
         }
         const more = card().querySelector('.abele-tool-approval__more')
-        more.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
-        more.click()
+        press(more)
         const edit = () => [...document.querySelectorAll('.menu .menu-item')]
           .find(item => item.textContent.includes('Edit before allowing'))
         if (!(await until(edit, 5000))) throw Error('Edit action did not open')
@@ -235,15 +267,20 @@ for (const device of ['desktop', 'phone'] as const) {
         const allow = [...card().querySelectorAll('.abele-tool-approval__actions button')]
           .find(b => b.textContent.trim().startsWith('Allow'))
         if (!allow) throw Error('Menu answer left no Allow action')
-        allow.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
-        allow.click()
+        press(allow)
+        if (!(await until(() => session.pendingToolCalls.value[0]?.id === 'sample-scroll-4', 5000)))
+          throw Error('Next approval did not appear after menu answer')
         await measure()
         scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 200)
         const readingTop = scroller.scrollTop
-        card().querySelector('.abele-tool-approval__more').dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
+        const lastMore = card().querySelector('.abele-tool-approval__more')
+        if (phone) {
+          lastMore.dispatchEvent(touch('touchstart', 400))
+          lastMore.dispatchEvent(touch('touchend', 400))
+        } else lastMore.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
         session.ensurePendingToolCallMessage({type: 'toolCall', id: 'sample-extra', name: 'sample_command', arguments: {command: 'printf extra'}})
         await wait(150)
-        return {gaps, visible, readingTop: scroller.scrollTop - readingTop}
+        return {gaps, visible, readingTop: scroller.scrollTop - readingTop, dragGap, tapGap}
       } finally {
         session.pendingToolCalls.value = []
         chats.dropTab(tab); session.destroy()
@@ -254,5 +291,9 @@ for (const device of ['desktop', 'phone'] as const) {
     expect(result.gaps.every((gap) => gap < 3)).toBe(true)
     expect(result.visible).toEqual([true, true, true, true])
     expect(result.readingTop).toBe(0)
+    if (device === 'phone') {
+      expect(result.dragGap).toBeGreaterThan(150)
+      expect(result.tapGap).toBeGreaterThan(150)
+    }
   })
 }

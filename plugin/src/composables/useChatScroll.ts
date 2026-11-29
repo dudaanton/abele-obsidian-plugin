@@ -6,6 +6,8 @@ import { offsetOf, useChatScrollAnchors, type ChatScrollGeometry } from './useCh
 export const AUTO_SCROLL_THRESHOLD_PX = 60
 // Integer layout metrics can put the native scroll limit one pixel below their end.
 const BOTTOM_EPSILON_PX = 2
+const APPROVAL_ACTION_SELECTOR =
+  '.abele-tool-approval__actions button, .abele-tool-approval__stop, .abele-tool-approval__more'
 
 export interface ReadingPlace {
   messageId: string
@@ -263,7 +265,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     // Answering a request changes the cards at the tail. A press on its action is
     // not a request to read history; a subsequent drag still arrives as touchmove.
     const approvalAction = (event?.target as HTMLElement | null)?.closest?.(
-      '.abele-tool-approval button'
+      APPROVAL_ACTION_SELECTOR
     )
     if (
       approvalAction &&
@@ -366,7 +368,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     if (isMarkerInput(event)) return
     if (
       event.type === 'touchstart' &&
-      (event.target as HTMLElement | null)?.closest?.('.abele-tool-approval button')
+      (event.target as HTMLElement | null)?.closest?.(APPROVAL_ACTION_SELECTOR)
     ) {
       readerTakesOver(event)
       return
