@@ -55,7 +55,15 @@ describe.skipIf(!available)('mixed live/painted card compositing', () => {
       const sample = async name => {
         view.viewer.setCamera({x:-30,y:-30,zoom:1}); await wait(500)
         const frame = view.contentEl.querySelector('[data-card-id="alpha"]').getBoundingClientRect()
-        const image = await require('@electron/remote').getCurrentWebContents().capturePage({ x:Math.round(frame.x+20),y:Math.round(frame.y+58),width:300,height:40 })
+        const chrome = [...view.contentEl.querySelectorAll('.abele-canvas-chrome > *')]
+          .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+        const y = Math.round(frame.y + 58), width = 120, height = 30
+        const rect = [20, 100, 180, 250].map(offset => ({ x: Math.round(frame.x + offset), y, width, height }))
+          .find(r => r.x >= 0 && r.y >= 0 && r.x + r.width <= innerWidth && r.y + r.height <= innerHeight &&
+            r.x + r.width <= frame.right - 8 && r.y + r.height <= frame.bottom - 8 &&
+            chrome.every(c => r.x + r.width <= c.left || r.x >= c.right || r.y + r.height <= c.top || r.y >= c.bottom))
+        if (!rect) throw Error('No unobscured canvas card sample: ' + JSON.stringify({ frame, chrome }))
+        const image = await require('@electron/remote').getCurrentWebContents().capturePage(rect)
         require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/'+name+'.png',image.toPNG())
         const pixels=image.getBitmap(), colors=new Set()
         for(let i=0;i<pixels.length;i+=4) colors.add(pixels[i]+','+pixels[i+1]+','+pixels[i+2]+','+pixels[i+3])
