@@ -1,0 +1,251 @@
+import {
+  FileView,
+  MarkdownRenderChild,
+  TFile,
+  type App,
+  type MarkdownPostProcessorContext,
+  type Plugin,
+} from 'obsidian'
+import { ViewPlugin, type EditorView } from '@codemirror/view'
+import { editorInfoField } from 'obsidian'
+import type { StlViewer } from './viewer'
+import './stl.css'
+
+export const STL_VIEW_TYPE = 'abele-stl'
+type ViewerFactory = (
+  app: App,
+  file: TFile,
+  host: HTMLElement,
+  status: HTMLElement,
+  signal?: AbortSignal
+) => Promise<StlViewer>
+const createStlViewer: ViewerFactory = async (...args) =>
+  (await import('./viewer')).createStlViewer(...args)
+const claimed = new WeakSet<HTMLElement>()
+const active = new Set<StlSurface>()
+const waiting: StlSurface[] = []
+const MAX_CONTEXTS = 8
+
+function startWaiting(): void {
+  while (active.size < MAX_CONTEXTS && waiting.length) {
+    const next = waiting.shift()
+    if (next.isVisible() && !active.has(next)) next.activate()
+  }
+}
+
+/** Visibility controls both creation and prompt disposal of the WebGL context. */
+export class StlSurface {
+  private observer: IntersectionObserver | null = null
+  private viewer: StlViewer | null = null
+  private generation = 0
+  private visible = false
+  private abort: AbortController | null = null
+  readonly status: HTMLElement
+  readonly stage: HTMLElement
+  constructor(
+    private readonly app: App,
+    private readonly file: TFile,
+    readonly host: HTMLElement,
+    private readonly create: ViewerFactory = createStlViewer
+  ) {
+    host.addClass('abele-stl')
+    this.stage = host.createDiv({ cls: 'abele-stl-stage' })
+    this.status = host.createDiv({ cls: 'abele-stl-status', attr: { role: 'status' } })
+  }
+  start(): void {
+    const Observer = this.host.ownerDocument.defaultView?.IntersectionObserver
+    if (!Observer) {
+      this.show(true)
+      return
+    }
+    this.observer = new Observer(([entry]) => this.show(Boolean(entry?.isIntersecting)), {
+      rootMargin: '100px',
+    })
+    this.observer.observe(this.host)
+  }
+  show(visible: boolean): void {
+    if (visible === this.visible) return
+    this.visible = visible
+    const generation = ++this.generation
+    if (!visible) {
+      this.abort?.abort()
+      this.abort = null
+      this.viewer?.dispose()
+      this.viewer = null
+      this.stage.empty()
+      this.status.setText('')
+      if (active.delete(this)) startWaiting()
+      return
+    }
+    if (active.size >= MAX_CONTEXTS) {
+      this.status.setText('Waiting for a viewer…')
+      waiting.push(this)
+      return
+    }
+    this.activate(generation)
+  }
+  isVisible(): boolean {
+    return this.visible
+  }
+  activate(generation = this.generation): void {
+    active.add(this)
+    this.abort = new AbortController()
+    void this.create(this.app, this.file, this.stage, this.status, this.abort.signal)
+      .then((viewer) => {
+        if (generation !== this.generation) viewer.dispose()
+        else if (viewer.failed) {
+          active.delete(this)
+          startWaiting()
+        } else this.viewer = viewer
+      })
+      .catch((error) => {
+        if (generation !== this.generation) return
+        this.status.setText(`Could not show model: ${String(error)}`)
+        active.delete(this)
+        startWaiting()
+      })
+  }
+  dispose(): void {
+    this.observer?.disconnect()
+    this.show(false)
+    this.host.empty()
+  }
+}
+
+export class StlFileView extends FileView {
+  private surface: StlSurface | null = null
+  getViewType(): string {
+    return STL_VIEW_TYPE
+  }
+  getDisplayText(): string {
+    return this.file?.name ?? 'STL model'
+  }
+  getIcon(): string {
+    return 'box'
+  }
+  async onLoadFile(file: TFile): Promise<void> {
+    this.surface?.dispose()
+    this.contentEl.empty()
+    this.surface = new StlSurface(this.app, file, this.contentEl)
+    this.surface.start()
+  }
+  async onUnloadFile(): Promise<void> {
+    this.surface?.dispose()
+    this.surface = null
+  }
+}
+
+function embeddedStl(app: App, embed: HTMLElement, sourcePath: string): TFile | null {
+  const link = (embed.getAttribute('src') ?? '').split('#')[0].split('|')[0]
+  const file = app.metadataCache.getFirstLinkpathDest(link, sourcePath)
+  return file instanceof TFile && file.extension.toLowerCase() === 'stl' ? file : null
+}
+
+export class StlEmbed extends MarkdownRenderChild {
+  private surface: StlSurface | null = null
+  private box: HTMLElement
+  constructor(
+    private readonly app: App,
+    private readonly embed: HTMLElement,
+    private readonly file: TFile
+  ) {
+    super(embed)
+    claimed.add(embed)
+    this.box = embed.ownerDocument.win.createDiv()
+    this.box.className = 'abele-stl-embed'
+  }
+  onload(): void {
+    this.embed.addClass('abele-stl-embed-source', 'is-loaded')
+    const width = Number(
+      this.embed.getAttribute('width') || /\|(\d+)$/.exec(this.embed.getAttribute('src') ?? '')?.[1]
+    )
+    if (Number.isFinite(width) && width > 0) this.box.style.width = `${Math.min(width, 2000)}px`
+    this.embed.append(this.box)
+    this.surface = new StlSurface(this.app, this.file, this.box)
+    this.surface.start()
+  }
+  onunload(): void {
+    this.surface?.dispose()
+    this.surface = null
+    this.box.remove()
+    this.embed.removeClass('abele-stl-embed-source')
+    claimed.delete(this.embed)
+  }
+}
+
+export function stlEmbedProcessor(app: App) {
+  return (el: HTMLElement, ctx: MarkdownPostProcessorContext): void => {
+    const embeds = el.matches('.internal-embed[src]')
+      ? [el]
+      : Array.from(el.querySelectorAll<HTMLElement>('.internal-embed[src]'))
+    for (const embed of embeds) {
+      if (claimed.has(embed)) continue
+      const file = embeddedStl(app, embed, ctx.sourcePath)
+      if (file) ctx.addChild(new StlEmbed(app, embed, file))
+    }
+  }
+}
+
+function stlEmbedsInEditor(app: App, source: (view: EditorView) => string) {
+  return (view: EditorView) => {
+    const shown = new Map<HTMLElement, StlEmbed>()
+    let frame = 0
+    const scan = () => {
+      frame = 0
+      for (const [el, embed] of shown) {
+        if (view.contentDOM.contains(el)) continue
+        embed.unload()
+        shown.delete(el)
+      }
+      for (const el of Array.from(
+        view.contentDOM.querySelectorAll<HTMLElement>('.internal-embed[src]')
+      )) {
+        if (
+          claimed.has(el) ||
+          shown.has(el) ||
+          el.parentElement?.closest('.cm-embed-block, .callout')
+        )
+          continue
+        const file = embeddedStl(app, el, source(view))
+        if (!file) continue
+        const embed = new StlEmbed(app, el, file)
+        embed.load()
+        shown.set(el, embed)
+      }
+    }
+    const schedule = () => {
+      if (!frame) frame = view.dom.win.requestAnimationFrame(scan)
+    }
+    const observer = new MutationObserver(schedule)
+    observer.observe(view.contentDOM, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['src'],
+    })
+    schedule()
+    return {
+      update: schedule,
+      destroy: () => {
+        observer.disconnect()
+        if (frame) view.dom.win.cancelAnimationFrame(frame)
+        for (const embed of shown.values()) embed.unload()
+        shown.clear()
+      },
+    }
+  }
+}
+
+export function registerStl(plugin: Plugin): void {
+  plugin.registerView(STL_VIEW_TYPE, (leaf) => new StlFileView(leaf))
+  plugin.registerExtensions(['stl'], STL_VIEW_TYPE)
+  plugin.registerMarkdownPostProcessor(stlEmbedProcessor(plugin.app))
+  plugin.registerEditorExtension(
+    ViewPlugin.define(
+      stlEmbedsInEditor(
+        plugin.app,
+        (view) => view.state.field(editorInfoField, false)?.file?.path ?? ''
+      )
+    )
+  )
+}

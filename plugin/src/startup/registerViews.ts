@@ -26,6 +26,7 @@ import { NodePathMainView } from '@/views/NodePathMainView'
 import { NodePathService } from '@/node/NodePathService'
 import { createNodePathObsidianActions } from '@/node/NodePathObsidianActions'
 import { installNodePathOwnerActions } from '@/node/NodePathOwnerActions'
+import { registerStl } from '@/stl/register'
 import {
   NODE_SIDEBAR_VIEW,
   NODE_FILE_VIEW,
@@ -36,6 +37,7 @@ import {
 
 /** Startup section; called at its original lifecycle position. */
 export function registerViews(plugin: Plugin) {
+  registerStl(plugin)
   registerDebugger(plugin)
   registerRequests(plugin)
   plugin.registerView(NODE_SIDEBAR_VIEW, (leaf) => new NodeSidebarView(leaf))
