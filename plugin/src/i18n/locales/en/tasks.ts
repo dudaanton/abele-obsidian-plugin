@@ -4,6 +4,8 @@ export const tasks = {
   'area.drawerTimeline': 'Abele timeline',
   'area.markUndone': 'Mark undone',
   'area.markNotDone': 'Mark not done',
+  'area.previousRecurringTask': 'Previous recurring task',
+  'area.nextRecurringTask': 'Next recurring task',
   'area.markDone': 'Mark done',
   'area.createMeetingNote': 'Create meeting note',
   'area.openTheEventLink': 'Open the event link',

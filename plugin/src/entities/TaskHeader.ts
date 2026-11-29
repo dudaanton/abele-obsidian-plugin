@@ -1,13 +1,19 @@
 import { applyTimeToDate, parseDateOrNull, parseDateTimeOrNull } from '@/helpers/datesHelper'
 import { FileWatcher } from '@/helpers/FileWatcher'
-import { parseNoteContent } from '@/helpers/notesUtils'
+import { getFrontmatterFromCache, parseNoteContent } from '@/helpers/notesUtils'
+import {
+  nextOccurrencePath,
+  nextOccurrenceDates,
+  previousOccurrencePath,
+  type RecurringOccurrence,
+} from '@/helpers/recurringTaskPager'
 import { normalizePath, pathToWikilink } from '@/helpers/pathsHelpers'
 import { getEditorForFile, getFileByPath } from '@/helpers/vaultUtils'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from 'dayjs'
-import { debounce } from 'obsidian'
+import { debounce, type EventRef } from 'obsidian'
 import { Task } from './Task'
 import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
 
@@ -22,6 +28,12 @@ export class TaskHeader {
   public due: dayjs.Dayjs | null = null
   public dueTime: dayjs.Dayjs | null = null
   public recurrence: string | null = null
+  public content = ''
+  public previousOccurrence: string | null = null
+  public nextOccurrence: string | null = null
+  private pagerRefs: EventRef[] = []
+  private pagerMetadataRefs: EventRef[] = []
+  private pagerGeneration = 0
 
   public oldProps: Record<string, any> = {}
 
@@ -52,6 +64,7 @@ export class TaskHeader {
       this.createdAt = parseDateOrNull(task.created)
       this.completedAt = parseDateOrNull(task.completed)
       this.recurrence = task.recurrence || null
+      this.content = task.content
       this.date = parseDateOrNull(task.date)
       this.dateTime = parseDateTimeOrNull(task.date, task.dateTime)
       this.date = applyTimeToDate(this.date, this.dateTime)
@@ -62,10 +75,69 @@ export class TaskHeader {
       this.oldProps = { ...task, content: undefined }
     } else {
       this.taskNotFound = true
+      this.recurrence = null
+      this.content = ''
     }
 
     this.loaded = true
     this.initWatcher()
+    await this.refreshPager()
+  }
+
+  private async refreshPager() {
+    const generation = ++this.pagerGeneration
+    this.previousOccurrence = null
+    this.nextOccurrence = null
+    if (!this.recurrence || (!this.date && !this.due)) return
+    const app = GlobalStore.getInstance().app
+    const current: RecurringOccurrence = {
+      path: this.filePath,
+      content: this.content,
+      recurrence: this.recurrence,
+      date: this.date,
+      due: this.due,
+      completedAt: this.completedAt,
+    }
+    const next = nextOccurrencePath(current)
+    const nextExists = next !== this.filePath && !!next && !!getFileByPath(next)
+
+    const folder = this.filePath.slice(0, this.filePath.lastIndexOf('/') + 1)
+    const candidates: RecurringOccurrence[] = []
+    for (const file of app.vault.getMarkdownFiles()) {
+      if (file.path === this.filePath || !file.path.startsWith(folder)) continue
+      const fm = getFrontmatterFromCache(file.path)
+      if (fm?.recurrence !== this.recurrence) continue
+      const due = parseDateOrNull(fm.due)
+      const date = parseDateOrNull(fm.date)
+      if (!due && !date) continue
+      if (due && this.due && !due.isBefore(this.due)) continue
+      if (date && this.date && !date.isBefore(this.date)) continue
+      const candidate: RecurringOccurrence = {
+        path: file.path,
+        content: '',
+        recurrence: fm.recurrence,
+        date: applyTimeToDate(date, parseDateTimeOrNull(fm.date, fm.dateTime)),
+        due: applyTimeToDate(due, parseDateTimeOrNull(fm.due, fm.dueTime)),
+        completedAt: parseDateOrNull(fm.completed),
+      }
+      const nextDates = nextOccurrenceDates(candidate)
+      const needsNameFallback =
+        candidate.recurrence?.toLowerCase().includes('from completion') && !candidate.completedAt
+      if (!needsNameFallback && nextDates?.date?.valueOf() !== this.date?.valueOf()) continue
+      if (!needsNameFallback && nextDates?.due?.valueOf() !== this.due?.valueOf()) continue
+      let parsed: Awaited<ReturnType<typeof parseNoteContent>>
+      try {
+        parsed = await parseNoteContent(file, await app.vault.cachedRead(file))
+      } catch (error) {
+        console.debug('Recurring task pager could not read a candidate', error)
+        continue
+      }
+      candidates.push({ ...candidate, content: parsed.content })
+    }
+    if (generation === this.pagerGeneration && !this.cleanedUp) {
+      this.nextOccurrence = nextExists ? next : null
+      this.previousOccurrence = previousOccurrencePath(current, candidates)
+    }
   }
 
   async toggle() {
@@ -241,6 +313,33 @@ export class TaskHeader {
       }
       reload()
     })
+    const vault = GlobalStore.getInstance().app.vault
+    const refresh = (file?: { path: string }) => {
+      if (file) {
+        const ownFolder = this.filePath.slice(0, this.filePath.lastIndexOf('/') + 1)
+        const destinationFolder = AbeleConfig.getInstance().tasksFolder
+        if (
+          !file.path.startsWith(ownFolder) &&
+          !(destinationFolder
+            ? file.path.startsWith(`${destinationFolder}/`)
+            : !file.path.includes('/'))
+        )
+          return
+      }
+      void this.refreshPager().catch((error) =>
+        console.debug('Recurring task pager refresh failed', error)
+      )
+    }
+    this.pagerRefs.push(
+      vault.on('create', refresh),
+      vault.on('delete', refresh),
+      vault.on('rename', refresh)
+    )
+    const metadataCache = GlobalStore.getInstance().app.metadataCache
+    this.pagerMetadataRefs.push(
+      metadataCache.on('changed', refresh),
+      metadataCache.on('resolved', refresh)
+    )
 
     this.watcherInitialized = true
   }
@@ -253,6 +352,9 @@ export class TaskHeader {
     this.due = null
     this.dueTime = null
     this.recurrence = null
+    this.content = ''
+    this.previousOccurrence = null
+    this.nextOccurrence = null
     this.loaded = false
     this.taskNotFound = false
     this.oldProps = {}
@@ -262,6 +364,12 @@ export class TaskHeader {
     this.cleanedUp = true
 
     this.fileWatcher?.cleanup()
+    ++this.pagerGeneration
+    for (const ref of this.pagerRefs) GlobalStore.getInstance().app.vault.offref(ref)
+    this.pagerRefs = []
+    for (const ref of this.pagerMetadataRefs)
+      GlobalStore.getInstance().app.metadataCache.offref(ref)
+    this.pagerMetadataRefs = []
     this.fileWatcher = null
     this.watcherInitialized = false
     this.cleanTaskData()

@@ -19,6 +19,26 @@
       "de"
     ]
   },
+  "area.previousRecurringTask": {
+    "englishHash": "66063d0406b9bf2182edf02bff657c92b96094255566df6da354c93dc5db05d0",
+    "context": "Navigation between existing recurring task notes",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "area.nextRecurringTask": {
+    "englishHash": "3b40d8eda8e9a0a068d0a1590879721b87322ad2f6270168f6af95fd5314ba9b",
+    "context": "Navigation between existing recurring task notes",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "area.markDone": {
     "englishHash": "9b6d6ae5c1f0fb8381292f060c9f4b0b86afaceb5f1eba0b1bd774d05fe8f183",
     "context": "Task, calendar, finance or property presentation; stored values stay unchanged",

@@ -13,8 +13,8 @@
   <div v-else-if="header.type === 'transaction'" class="abele-header-view abele-glyph-row">
     <Icon icon="copy-plus" text-right="Add next" @click="addNextTransaction" />
   </div>
-  <div v-else-if="header.journal" class="abele-header-view abele-header-view--spread">
-    <div class="abele-header-view__icons-set">
+  <NavigationPager v-else-if="header.journal">
+    <template #previous>
       <Icon
         icon="chevron-first"
         :disabled="doesPrevJournalNoteExist"
@@ -27,7 +27,7 @@
         :disabled="!closestPrevJournalNote"
         @click="goToClosestPrevJournalNote"
       />
-    </div>
+    </template>
     <Icon
       ref="switchJournalButton"
       :text-right="journalNameWithCounter"
@@ -36,7 +36,7 @@
       @click="handleJournalButtonClick"
     />
 
-    <div class="abele-header-view__icons-set">
+    <template #next>
       <Icon v-if="doesNextJournalNoteExist" icon="chevron-right" @click="goToNextJournalNote" />
       <Icon
         v-else
@@ -45,8 +45,8 @@
         @click="goToClosestNextJournalNote"
       />
       <Icon icon="chevron-last" :disabled="doesNextJournalNoteExist" @click="goToNextJournalNote" />
-    </div>
-  </div>
+    </template>
+  </NavigationPager>
   <!-- The note's own buttons and its timer are one row of actions, not a row each. -->
   <div v-if="scriptButtons.length || showTimerButton" class="abele-header-view abele-glyph-row">
     <Icon
@@ -74,6 +74,7 @@ import { sumConverted } from '@/finance/rates/convert'
 import { exchangeRates, ratesTable } from '@/finance/rates/exchangeRates'
 import { Header } from '@/entities/Header'
 import Icon from './obsidian/Icon.vue'
+import NavigationPager from './NavigationPager.vue'
 import { computed, onMounted, ref } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { Choice, useMenu } from '@/composables/useMenu'

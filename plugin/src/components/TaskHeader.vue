@@ -101,6 +101,24 @@
       @cancel="recurrencePickerOpen = false"
     />
   </div>
+  <NavigationPager v-if="task.loaded && (task.previousOccurrence || task.nextOccurrence)">
+    <template #previous>
+      <Icon
+        v-if="task.previousOccurrence"
+        icon="chevron-left"
+        :label="t('area.previousRecurringTask')"
+        @click="openOccurrence(task.previousOccurrence)"
+      />
+    </template>
+    <template #next>
+      <Icon
+        v-if="task.nextOccurrence"
+        icon="chevron-right"
+        :label="t('area.nextRecurringTask')"
+        @click="openOccurrence(task.nextOccurrence)"
+      />
+    </template>
+  </NavigationPager>
 </template>
 
 <script setup lang="ts">
@@ -114,12 +132,17 @@ import { TaskHeader } from '@/entities/TaskHeader'
 import { DISPLAY_DATE_FORMAT } from '@/constants/dates'
 import { areaCompactDate as compactDate } from '@/helpers/areaDateFormat'
 import Icon from './obsidian/Icon.vue'
+import NavigationPager from './NavigationPager.vue'
+import { openFile } from '@/helpers/vaultUtils'
 import DateTimePickerModal from './DateTimePickerModal.vue'
 import RecurrencePickerModal from './RecurrencePickerModal.vue'
 import { useTimerButton } from '@/composables/useTimerButton'
 import { useScriptButtons } from '@/composables/useScriptButtons'
 
 const props = defineProps<{ task: TaskHeader }>()
+const openOccurrence = (path: string) => {
+  void openFile(path)
+}
 const subtasks = computed(() =>
   subtasksOfPath(props.task.filePath, [
     ...(GlobalStore.getInstance().tasksList.value?.tasks.values() ?? []),

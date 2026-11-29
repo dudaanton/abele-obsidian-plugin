@@ -4,6 +4,8 @@ export const tasks = {
   'area.drawerTimeline': 'Abele Zeitleiste',
   'area.markUndone': 'Als unerledigt markieren',
   'area.markNotDone': 'Als unerledigt markieren',
+  'area.previousRecurringTask': 'Vorherige wiederkehrende Aufgabe',
+  'area.nextRecurringTask': 'Nächste wiederkehrende Aufgabe',
   'area.markDone': 'Als erledigt markieren',
   'area.createMeetingNote': 'Besprechungsnotiz erstellen',
   'area.openTheEventLink': 'Terminlink öffnen',

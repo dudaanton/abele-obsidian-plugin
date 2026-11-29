@@ -11,6 +11,9 @@ import { TaskHeader } from '@/entities/TaskHeader'
 import { parseNoteContent } from '@/helpers/notesUtils'
 import { VaultWatcherWrapper } from '@/helpers/VaultWatcherWrapper'
 import { taskHarness, TASK_PATH } from '../helpers/taskHarness'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import NavigationPager from '@/components/NavigationPager.vue'
+import * as vaultUtils from '@/helpers/vaultUtils'
 
 vi.mock('@/composables/useTimerButton', () => ({
   useTimerButton: () => ({
@@ -55,11 +58,82 @@ const button = (name: 'toggle' | 'date' | 'due' | 'recurrence' | 'clear') =>
 const labels = () => view.findAllComponents(Icon).map((icon) => icon.props('label'))
 
 describe('task header controls', () => {
+  it('omits the pager when neither computed occurrence exists', async () => {
+    env = taskHarness({ recurrence: 'every day', due: '2028-01-04' })
+    const config = AbeleConfig.getInstance()
+    const oldFolder = config.tasksFolder
+    config.tasksFolder = 'Tasks'
+    try {
+      await task.load()
+      expect(task.previousOccurrence).toBeNull()
+      expect(task.nextOccurrence).toBeNull()
+      await render()
+      expect(view.findComponent(NavigationPager).exists()).toBe(false)
+    } finally {
+      config.tasksFolder = oldFolder
+    }
+  })
+
+  it('discovers only notes whose dates and generated names match the current occurrence', async () => {
+    env = taskHarness({ recurrence: 'every day', due: '2028-01-04' }, [
+      {
+        path: 'Tasks/Water seedlings 2028-01-05.md',
+        frontmatter: { type: 'task', recurrence: 'every day', due: '2028-01-05' },
+        content: 'Water seedlings',
+      },
+      {
+        path: 'Tasks/Water seedlings 2028-01-03.md',
+        frontmatter: { type: 'task', recurrence: 'every day', due: '2028-01-03' },
+        content: 'Water seedlings',
+      },
+      {
+        path: 'Tasks/Unrelated.md',
+        frontmatter: { type: 'task', recurrence: 'every day', due: '2028-01-03' },
+        content: 'Unrelated',
+      },
+    ])
+    const config = AbeleConfig.getInstance()
+    const oldFolder = config.tasksFolder
+    config.tasksFolder = 'Tasks'
+    try {
+      await task.load()
+      expect(task.previousOccurrence).toBeNull()
+      expect(task.nextOccurrence).toBe('Tasks/Water seedlings 2028-01-05.md')
+    } finally {
+      config.tasksFolder = oldFolder
+    }
+  })
+
+  it.each([
+    [null, null, []],
+    ['Tasks/Previous.md', null, ['Previous recurring task']],
+    [null, 'Tasks/Next.md', ['Next recurring task']],
+    ['Tasks/Previous.md', 'Tasks/Next.md', ['Previous recurring task', 'Next recurring task']],
+  ] as const)(
+    'only shows existing occurrence controls and opens them',
+    async (previous, next, expected) => {
+      vi.spyOn(task, 'load').mockResolvedValue(undefined)
+      const open = vi.spyOn(vaultUtils, 'openFile').mockResolvedValue(undefined)
+      task.loaded = true
+      task.previousOccurrence = previous
+      task.nextOccurrence = next
+      view = mount(TaskHeaderView, { props: { task } })
+      await flushPromises()
+      expect(view.findComponent(NavigationPager).exists()).toBe(expected.length > 0)
+      const arrows = view
+        .findAllComponents(Icon)
+        .filter((icon) => expected.includes(icon.props('label') as never))
+      expect(arrows.map((icon) => icon.props('label'))).toEqual([...expected])
+      for (const arrow of arrows) await arrow.trigger('click')
+      expect(open.mock.calls.map(([path]) => path)).toEqual([previous, next].filter(Boolean))
+    }
+  )
+
   it('loads on mount and toggles completion/undo through the note editor', async () => {
     const load = vi.spyOn(task, 'load')
     await render()
     expect(load).toHaveBeenCalledOnce()
-    expect(view.classes()).toContain('abele-glyph-row')
+    expect(view.find('.abele-glyph-row').exists()).toBe(true)
     expect(button('toggle').props()).toMatchObject({ icon: 'square', label: 'Mark done' })
     expect(button('toggle').attributes('aria-checked')).toBe('false')
     await button('toggle').trigger('click')

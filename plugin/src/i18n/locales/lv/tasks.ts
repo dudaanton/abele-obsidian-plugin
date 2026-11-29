@@ -4,6 +4,8 @@ export const tasks = {
   'area.drawerTimeline': 'Abele laika skala',
   'area.markUndone': 'Atzīmēt kā nepabeigtu',
   'area.markNotDone': 'Atzīmēt kā nepabeigtu',
+  'area.previousRecurringTask': 'Iepriekšējais atkārtotais uzdevums',
+  'area.nextRecurringTask': 'Nākamais atkārtotais uzdevums',
   'area.markDone': 'Atzīmēt kā pabeigtu',
   'area.createMeetingNote': 'Izveidot sapulces piezīmi',
   'area.openTheEventLink': 'Atvērt notikuma saiti',
