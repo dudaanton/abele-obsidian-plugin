@@ -367,11 +367,10 @@ export class TokenEngines {
           : connectionJournalApp(this.app, id)
       const inspecting = this.startupCancels.has(id) && !ui.runtimes.has(id)
       const deleting = !!record?.state?.['abele-sync-token-state:server-delete']
-      if (id) {
-        // A detached item was already stopped and drained before copy inspection.
-        // Its revoked runtime cannot prepare effects again; the independent
-        // lifecycle checks below still inspect its durable recovery records.
-        if (!deleting && !this.drained.has(id)) await this.live.get(id)?.prepareConnectionChange()
+      // A drained runtime's offload port was prepared before it closed. Repeating
+      // that preparation would ask a revoked port to mutate durable recovery state.
+      if (id && !this.drained.has(id)) {
+        if (!deleting) await this.live.get(id)?.prepareConnectionChange()
         await this.offloadPorts.get(id)?.prepareDisconnect()
       }
       if (deleting || this.drained.has(id)) {

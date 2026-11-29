@@ -1000,6 +1000,29 @@ it('pauses sync before disconnect hydration needs its exclusive queue, keeping l
   }
 })
 
+it('does not prepare a closed offload port again during disconnect safety', async () => {
+  const f = inspectionFixture(false, 'Notes')
+  try {
+    f.release()
+    await f.ui.connect(f.encoded)
+    const id = f.registry.records()[0].id
+    await vi.waitFor(() => expect(f.ui.runtimes.has(id)).toBe(true))
+    const port = Reflect.get(f.host, 'offloadPorts').get(id)
+    const original = port.prepareDisconnect.bind(port)
+    const prepare = vi.spyOn(port, 'prepareDisconnect').mockImplementation(async () => {
+      if (prepare.mock.calls.length > 1)
+        throw new Error('Runtime ownership lost; recovery required')
+      await original()
+    })
+    await expect(f.ui.disconnect(id)).resolves.toBeUndefined()
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(f.registry.records()).toEqual([])
+  } finally {
+    f.release()
+    await f.host.close()
+  }
+})
+
 it('inspects kept copies through the host only after the live download is drained', async () => {
   const f = inspectionFixture(false, 'Notes')
   try {
