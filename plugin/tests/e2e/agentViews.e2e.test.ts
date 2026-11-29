@@ -53,7 +53,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
         const records = [
           { v: 2, k: 'meta', type: 'abele-chat', title: 'Sample chair comparison', created: '2024-01-01', activeLeafId: 'answer' },
           { k: 'msg', id: 'question', role: 'user', content: 'Compare three sample chairs', timestamp: 1704067200000 },
-          { k: 'msg', id: 'answer', parentId: 'question', role: 'assistant', content: ${JSON.stringify('```abele-view\n' + cards + '\n```\n\n```abele-view\n<script>parent.__agentViewExecuted = true</script>\n```')}, timestamp: 1704067201000 },
+          { k: 'msg', id: 'answer', parentId: 'question', role: 'assistant', content: ${JSON.stringify('```abele-view\n' + cards + '\n```\n\n```abele-view\n<script>parent.__agentViewExecuted = true</script>\n```\n\n' + Array.from({ length: 80 }, (_, i) => `Sample continuation ${i + 1}  \n`).join(''))}, timestamp: 1704067201000 },
         ]
         file = await app.vault.create(path, records.map(r => JSON.stringify(r)).join('\\n') + '\\n')
         tab = chats.createTab()
@@ -131,6 +131,8 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
             await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           }
           const scroller = frame.closest('.abele-ai-chat__messages')
+          const scrollRange = scroller.scrollHeight - scroller.clientHeight
+          if (scrollRange <= 2) throw Error('Desktop swipe fixture has no scroll range')
           scroller.scrollTop = 0; await wait(150)
           const before = scroller.scrollTop, start = point(compare)
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
