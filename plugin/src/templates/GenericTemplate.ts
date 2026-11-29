@@ -68,8 +68,8 @@ export abstract class GenericTemplate<T> {
         }
       }
     } catch (error) {
-      // The note does not exist afterwards either way; without this the only trace was a line
-      // in a console nobody has open, and the person is left thinking it worked.
+      // A rejected write may already be on disk. Surface the failure so callers can
+      // reconcile that file before trying another path.
       new Notice(`Could not create ${fullpath}: ${error instanceof Error ? error.message : error}`)
       console.error(`Error creating note ${fullpath}:`, error)
       throw error

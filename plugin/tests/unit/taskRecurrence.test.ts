@@ -142,17 +142,17 @@ describe('next recurring task date', () => {
 })
 
 describe('recurring task creation failures', () => {
-  it.each([false, true])(
-    'reuses an occurrence persisted before its write rejected (name occupied: %s)',
-    async (occupied) => {
+  it.each(['free', 'different body', 'different due'])(
+    'reuses an occurrence persisted before its write rejected (%s)',
+    async (occupant) => {
       const app = buildFakeVault([
         { path: 'Sample/original.md', content: 'Sample task' },
         { path: 'Sample/Next/existing.md', content: 'Existing task' },
-        ...(occupied
+        ...(occupant !== 'free'
           ? [
               {
                 path: 'Sample/Next/Sample task 2028-01-04.md',
-                raw: '---\ntype: task\ndue: 2028-01-04\nabeleRecurrenceSource: Sample/other.md\n---\nOther task',
+                raw: `---\ntype: task\ndue: ${occupant === 'different due' ? '2028-01-05' : '2028-01-04'}\nrecurrence: every day\n---\n${occupant === 'different body' ? 'Other task' : 'Sample task'}`,
               },
             ]
           : []),
@@ -193,14 +193,13 @@ describe('recurring task creation failures', () => {
         const occurrences = (await app.vault.adapter.list('Sample/Next')).files.filter((path) =>
           path.startsWith('Sample/Next/Sample task 2028-01-04')
         )
-        expect(occurrences).toHaveLength(occupied ? 2 : 1)
-        const generated = occupied
-          ? 'Sample/Next/Sample task 2028-01-04 (1).md'
-          : 'Sample/Next/Sample task 2028-01-04.md'
+        expect(occurrences).toHaveLength(occupant === 'free' ? 1 : 2)
+        const generated =
+          occupant !== 'free'
+            ? 'Sample/Next/Sample task 2028-01-04 (1).md'
+            : 'Sample/Next/Sample task 2028-01-04.md'
         expect(occurrences).toContain(generated)
-        expect(await app.vault.adapter.read(generated)).toContain(
-          'abeleRecurrenceSource: Sample/original.md'
-        )
+        expect(await app.vault.adapter.read(generated)).not.toContain('abeleRecurrenceSource')
         expect(retried.completedAt).not.toBeNull()
       } finally {
         config.tasksFolder = previousFolder

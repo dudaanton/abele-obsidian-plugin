@@ -5,6 +5,7 @@ import { applyTimeToDate, parseDateOrNull, parseDateTimeOrNull } from '@/helpers
 import { FileWatcher } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import {
+  cleanFileName,
   extractAliasOrNameFromWikilink,
   getNameFromPath,
   normalizePath,
@@ -35,9 +36,22 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from '@/helpers/dateLibrary'
 import { debounce } from 'obsidian'
-import { load as loadYaml } from 'js-yaml'
+import { dump as dumpYaml, load as loadYaml } from 'js-yaml'
 
-const RECURRENCE_SOURCE = 'abeleRecurrenceSource'
+/** Compare persisted task data, ignoring only the creation day of a retried write. */
+function recurrenceNoteContents(text: string): string | null {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
+  if (!match) return null
+  try {
+    const props = loadYaml(match[1])
+    if (!props || typeof props !== 'object' || Array.isArray(props)) return null
+    const frontmatter = { ...(props as Record<string, unknown>) }
+    delete frontmatter.created
+    return dumpYaml(frontmatter, { sortKeys: true }) + text.slice(match[0].length)
+  } catch {
+    return null
+  }
+}
 
 export interface TaskCreateDTO {
   title?: string
@@ -252,49 +266,41 @@ export class Task {
       const target = getNewTaskPathFromString(newTaskTitle)
       const slash = target.lastIndexOf('/')
       const folder = slash < 0 ? '' : target.slice(0, slash)
-      const basename = target.slice(slash + 1, -3)
-      const expectedDue = newTaskDue?.format(DATE_FORMAT) ?? null
-      const expectedDate = newTaskDate?.format(DATE_FORMAT) ?? null
+      const filename = cleanFileName(target.slice(slash + 1))
+      const basename = filename.slice(0, -3)
+      // The allocator reserves " (999)" for a numbered path when the name is long.
+      const suffixBase = basename.slice(0, 250 - '.md'.length - ' (999)'.length).trimEnd()
       const { app } = GlobalStore.getInstance()
+      const nextTask: TaskCreateDTO = {
+        ...this.toCreateDTO(),
+        title: newTaskTitle,
+        content: cleanedContent,
+        completedAt: null,
+        due: newTaskDue,
+        date: newTaskDate,
+      }
+      const expected = recurrenceNoteContents(
+        new TaskNoteTemplate(app).createTemplate({
+          ...nextTask,
+          createdAt: nextTask.createdAt ?? dayjs(),
+        })
+      )
       if (!folder || (await app.vault.adapter.exists(folder))) {
         const { files } = await app.vault.adapter.list(folder)
         for (const path of files) {
           const name = path.slice(slash + 1)
-          if (!name.startsWith(basename)) continue
-          const suffix = name.slice(basename.length)
-          if (suffix !== '.md' && !/^ \([1-9][0-9]*\)\.md$/.test(suffix)) continue
-          const text = await app.vault.adapter.read(path)
-          const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
-          if (!match) continue
-          let props: unknown
-          try {
-            props = loadYaml(match[1])
-          } catch {
-            continue
-          }
-          if (!props || typeof props !== 'object' || Array.isArray(props)) continue
-          const found = props as Record<string, unknown>
           if (
-            found[RECURRENCE_SOURCE] === this.taskPath &&
-            (found.due ?? null) === expectedDue &&
-            (found.date ?? null) === expectedDate
+            name !== filename &&
+            (!name.startsWith(suffixBase) ||
+              !/^ \([1-9][0-9]*\)\.md$/.test(name.slice(suffixBase.length)))
           )
-            return
+            continue
+          const text = await app.vault.adapter.read(path)
+          if (expected !== null && recurrenceNoteContents(text) === expected) return
         }
       }
 
-      return createTask(
-        {
-          ...this.toCreateDTO(),
-          title: newTaskTitle,
-          content: cleanedContent,
-          completedAt: null,
-          due: newTaskDue,
-          date: newTaskDate,
-          oldProps: { ...this.oldProps, [RECURRENCE_SOURCE]: this.taskPath },
-        },
-        false
-      )
+      return createTask(nextTask, false)
     }
   }
 
