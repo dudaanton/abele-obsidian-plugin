@@ -131,6 +131,34 @@ it('reads conversation time from a legacy index entry instead of a move timestam
   expect(chatsOf(service.tree.root.value).find((entry) => entry.id === path)?.at).toBe(1234)
 })
 
+it('discovers a nested discussion when its live tab closes before history indexes it', async () => {
+  const app = GlobalStore.getInstance().app
+  Object.assign(app.workspace, { iterateAllLeaves: () => {} })
+  const parentId = service.createTab()
+  const parent = service.getSession(parentId)!
+  await parent.createInDirectory(service.folders.path(''))
+  const parentPath = parent.currentChatFile.value!.path
+  const childId = service.createTab()
+  const child = service.getSession(childId)!
+  child.anchor.value = { note: parentPath, message: 'sample-message', quote: 'Sample text' }
+  await child.createInDirectory(service.folders.path(''))
+  const childPath = child.currentChatFile.value!.path
+  const tree = service.tree
+  AbeleConfig.getInstance().ai.chatHistory = AbeleConfig.getInstance().ai.chatHistory.filter(
+    (entry) => entry.path !== childPath
+  )
+  await service.closeTab(childId)
+  expect(service.getSession(childId)).toBeNull()
+  await vi.waitFor(() => {
+    const root = tree.root.value
+    const parentRow = chatsOf(root).find((entry) => entry.id === parentId)
+    expect(
+      parentRow?.children?.some((entry) => entry.kind === 'chat' && entry.id === childPath)
+    ).toBe(true)
+  })
+  expect(app.vault.getAbstractFileByPath(childPath)).toBeInstanceOf(TFile)
+})
+
 let service: ChatService
 it('adds a space-number suffix on a title clash and retains the manual title on reopening', async () => {
   const app = GlobalStore.getInstance().app

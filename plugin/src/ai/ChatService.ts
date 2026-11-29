@@ -852,6 +852,14 @@ export class ChatService {
       session.destroy()
       this.dropTabNow(tabId)
     })
+    // A tab can close before its file reaches the history index. Replace the live tree entry
+    // with the saved file now, including its persisted discussion parent.
+    if (this.chatTree)
+      void this.chatTree
+        .refresh()
+        .catch((error: unknown) =>
+          console.debug('[Abele] Could not refresh chat navigation after closing a tab', error)
+        )
   }
 
   /** The chats whose tabs were closed, the latest last: what Cmd+Shift+T brings back. */
