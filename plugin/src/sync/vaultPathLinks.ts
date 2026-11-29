@@ -77,6 +77,24 @@ export async function eraseSyncPoolPrivateDirectory(vault: Vault): Promise<void>
   if (await vault.adapter.exists('.abele-sync')) await vault.adapter.rmdir('.abele-sync', true)
 }
 
+/** Test-pool fixture access stays behind the same guarded vault boundary. */
+export function phonePoolExternalFixturePort(vault: Vault) {
+  return {
+    list: (path: string) => vault.adapter.list(path),
+    read: async (path: string): Promise<Uint8Array> => {
+      await assertVaultPath(vaultDisk(vault), path)
+      const stat = await vault.adapter.stat(path)
+      if (!stat || stat.type !== 'file' || stat.size > 128 * 1024)
+        throw new Error('External fixture file is unavailable or too large: ' + path)
+      return new Uint8Array(await vault.adapter.readBinary(path))
+    },
+    remove: async (path: string): Promise<void> => {
+      await assertVaultPath(vaultDisk(vault), path)
+      await vault.adapter.rmdir(path, true)
+    },
+  }
+}
+
 const namePolicies = new WeakMap<DataAdapter, (path: string) => string>()
 
 /** A name policy belongs to the vault volume, not the desktop operating system. */

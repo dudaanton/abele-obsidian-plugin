@@ -10,7 +10,7 @@ import {
 import { completion, wait } from '../sync/idbRequests'
 import { tokenOffloadsOf } from '../sync/tokenOffloadCoordinator'
 import { pathCoordinatorOf } from '../sync/pathCoordinator'
-import { assertVaultPath, eraseSyncPoolPrivateDirectory, vaultDisk } from '../sync/vaultPathLinks'
+import { eraseSyncPoolPrivateDirectory, phonePoolExternalFixturePort } from '../sync/vaultPathLinks'
 import {
   executePhonePoolWipe,
   executePoolWipe,
@@ -181,20 +181,7 @@ async function wipePoolInternal(plugin: Plugin, request: PhoneWipeIdentity, gene
       // synthetic fixture before deleting its ownership records.
       const clearedFixtures = generic
         ? []
-        : await clearOwnedPhoneExternalFixtures({
-            list: (path) => app.vault.adapter.list(path),
-            read: async (path) => {
-              await assertVaultPath(vaultDisk(app.vault), path)
-              const stat = await app.vault.adapter.stat(path)
-              if (!stat || stat.type !== 'file' || stat.size > 128 * 1024)
-                throw new Error('External fixture file is unavailable or too large: ' + path)
-              return new Uint8Array(await app.vault.adapter.readBinary(path))
-            },
-            remove: async (path) => {
-              await assertVaultPath(vaultDisk(app.vault), path)
-              await app.vault.adapter.rmdir(path, true)
-            },
-          })
+        : await clearOwnedPhoneExternalFixtures(phonePoolExternalFixturePort(app.vault))
       console.debug('[e2e sync wipe] cleared proved external fixtures', clearedFixtures)
       // A UUID reference alone is not permission to remove an unrelated database.
       // Inspect every candidate before any destructive namespace/file operation.
