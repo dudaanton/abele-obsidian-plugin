@@ -124,7 +124,7 @@
         />
         <img
           v-else-if="image.url"
-          :src="image.url"
+          :src="image.thumbnailUrl"
           :alt="image.alt"
           class="abele-gallery__image"
           loading="lazy"
@@ -172,7 +172,7 @@
           />
           <img
             v-else-if="image.url"
-            :src="image.url"
+            :src="image.thumbnailUrl"
             :alt="image.alt"
             class="abele-gallery__image abele-gallery__image--contain"
             loading="lazy"
@@ -228,7 +228,7 @@
         />
         <img
           v-else-if="image.url"
-          :src="image.url"
+          :src="image.thumbnailUrl"
           :alt="image.alt"
           class="abele-gallery__image"
           loading="lazy"
@@ -300,6 +300,7 @@ import {
   galleryThumbnail,
   galleryThumbnailKey,
   needsGalleryThumbnail,
+  releaseGalleryThumbnail,
 } from '@/helpers/galleryThumbnails'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import { confirmDialog } from '@/components/obsidian/dialogs'
@@ -314,6 +315,7 @@ const thumbnailUrls = ref<Record<string, string | null>>({})
 const downloadErrors = ref<Record<string, string>>({})
 let observer: IntersectionObserver | null = null
 const attempted = new Set<string>()
+const retainedThumbnails = new Set<string>()
 async function prepareImage(index: number, retry = false) {
   const image = props.gallery.images[index]
   if (!image || image.type !== 'local') return
@@ -329,8 +331,16 @@ async function prepareImage(index: number, retry = false) {
     const file = app.vault.getFileByPath(path)
     if (!file || !needsGalleryThumbnail(file)) return
     const key = galleryThumbnailKey(file)
-    if (Object.hasOwn(thumbnailUrls.value, key)) return
-    const url = await galleryThumbnail(file, () => app.vault.readBinary(file))
+    if (Object.hasOwn(thumbnailUrls.value, key) || retainedThumbnails.has(key)) return
+    for (const oldKey of retainedThumbnails) {
+      if (oldKey.startsWith(`${file.path}\0`) && oldKey !== key) {
+        releaseGalleryThumbnail(oldKey)
+        retainedThumbnails.delete(oldKey)
+        delete thumbnailUrls.value[oldKey]
+      }
+    }
+    retainedThumbnails.add(key)
+    const url = await galleryThumbnail(file, () => app.vault.readBinary(file), undefined, true)
     thumbnailUrls.value[key] = url
   } catch {
     const file = app.vault.getFileByPath(path)
@@ -358,7 +368,10 @@ async function observeImages() {
 }
 onMounted(observeImages)
 watch(() => props.gallery.images, observeImages, { deep: true })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  for (const key of retainedThumbnails) releaseGalleryThumbnail(key)
+})
 const editMode = ref(editModeFiles.has(props.gallery.filePath))
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const gridEl = ref<HTMLElement | null>(null)
@@ -379,6 +392,7 @@ const {
 watch(editMode, (val) => {
   if (val) editModeFiles.add(props.gallery.filePath)
   else editModeFiles.delete(props.gallery.filePath)
+  void observeImages()
 })
 
 /**
@@ -418,13 +432,10 @@ const resolvedImages = computed(() => {
     const file = props.gallery.resolveImageFile(image)
     const url = image.type === 'remote' ? image.path : file ? vaultUrl(app, file) : null
     const key = file && needsGalleryThumbnail(file) ? galleryThumbnailKey(file) : null
+    const thumbnail = key ? thumbnailUrls.value[key] : undefined
     return {
       url,
-      thumbnailUrl: key
-        ? Object.hasOwn(thumbnailUrls.value, key)
-          ? thumbnailUrls.value[key] || url
-          : undefined
-        : url,
+      thumbnailUrl: key ? (thumbnail === null ? url : thumbnail) : url,
       alt: image.alt,
       type: image.type,
       path: image.path,

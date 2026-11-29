@@ -2,7 +2,8 @@
 type PhotoFile = { path: string; stat: { mtime: number; size: number } }
 type Resize = (bytes: ArrayBuffer) => Promise<string | null>
 
-const cache = new Map<string, Promise<string | null>>()
+type Entry = { preview: Promise<string | null>; refs: number }
+const cache = new Map<string, Entry>()
 const MAX_ENTRIES = 96
 const MIN_BYTES = 512_000
 const jobs: Array<() => void> = []
@@ -33,34 +34,46 @@ export function galleryThumbnailKey(file: PhotoFile): string {
 }
 
 export function clearGalleryThumbnails(): void {
-  for (const pending of cache.values())
-    void pending.then((url): void => {
+  for (const entry of cache.values())
+    void entry.preview.then((url): void => {
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
     })
   cache.clear()
 }
 
+function prune(): void {
+  for (const [key, entry] of cache) {
+    if (cache.size <= MAX_ENTRIES) break
+    if (entry.refs > 0) continue
+    cache.delete(key)
+    void entry.preview.then((url): void => {
+      if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+    })
+  }
+}
+
+export function releaseGalleryThumbnail(key: string): void {
+  const entry = cache.get(key)
+  if (!entry) return
+  entry.refs = Math.max(0, entry.refs - 1)
+  prune()
+}
+
 export function galleryThumbnail(
   file: PhotoFile,
   read: () => Promise<ArrayBuffer>,
-  resize: Resize = (bytes) => resizeGalleryPhoto(bytes, file.path)
+  resize: Resize = (bytes) => resizeGalleryPhoto(bytes, file.path),
+  retain = false
 ): Promise<string | null> {
   const key = galleryThumbnailKey(file)
   const hit = cache.get(key)
-  if (hit !== undefined) return hit
-  const pending = schedule(() => read().then(resize))
-  cache.set(key, pending)
-  if (cache.size > MAX_ENTRIES) {
-    const oldest = cache.keys().next().value
-    if (oldest) {
-      const previous = cache.get(oldest)
-      cache.delete(oldest)
-      // Revocation is delayed so a current image can finish displaying before eviction.
-      void previous?.then((url): void => {
-        if (url?.startsWith('blob:')) window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
-      })
-    }
+  if (hit !== undefined) {
+    if (retain) hit.refs++
+    return hit.preview
   }
+  const pending = schedule(() => read().then(resize))
+  cache.set(key, { preview: pending, refs: retain ? 1 : 0 })
+  prune()
   return pending
 }
 

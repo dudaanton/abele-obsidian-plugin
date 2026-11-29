@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { Menu } from 'obsidian'
+import GalleryView from '@/components/Gallery.vue'
+import ObsidianIcon from '@/components/obsidian/Icon.vue'
+import { Gallery } from '@/entities/Gallery'
+import { parseImageLine } from '@/helpers/galleryUtils'
+import { galleryThumbnail, releaseGalleryThumbnail } from '@/helpers/galleryThumbnails'
+import { useVault } from '../helpers/testEnv'
+
+vi.mock('@/sync/external/fileAccess', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/sync/external/fileAccess')>()),
+  prepareExternalFile: vi.fn(async (_app: unknown, path: string) => path),
+}))
+vi.mock('@/helpers/galleryThumbnails', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/helpers/galleryThumbnails')>()),
+  galleryThumbnail: vi.fn(async () => 'blob:reduced'),
+  releaseGalleryThumbnail: vi.fn(),
+}))
+
+type Seen = { target: Element; isIntersecting: boolean }
+const observers: Array<{ observed: Element[]; emit: (target: Element) => void }> = []
+
+function fixture(layout: string, count = 1): Gallery {
+  const files = Array.from({ length: count }, (_, i) => ({
+    path: `Photos/sample-${i}.jpg`,
+    content: 'photo',
+  }))
+  const app = useVault([{ path: 'Notes/Sample.md', content: '' }, ...files])
+  ;(
+    app.vault as unknown as { getResourcePath: (file: { path: string }) => string }
+  ).getResourcePath = (file) => `app://vault/${file.path}`
+  for (const file of files) {
+    const found = app.vault.getFileByPath(file.path)!
+    found.stat.size = 4_000_000
+  }
+  return new Gallery({
+    file: null,
+    sourcePath: 'Notes/Sample.md',
+    images: files.map((_, i) => parseImageLine(`![[sample-${i}.jpg]]`)!),
+    layout,
+    height: 300,
+    bg: true,
+  })
+}
+
+beforeEach(() => {
+  Object.defineProperty(Menu.prototype, 'unload', { configurable: true, value: () => {} })
+  observers.length = 0
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observed: Element[] = []
+      private callback: (entries: Seen[]) => void
+      constructor(callback: (entries: Seen[]) => void) {
+        this.callback = callback
+        observers.push(this)
+      }
+      observe(target: Element) {
+        this.observed.push(target)
+      }
+      unobserve(target: Element) {
+        this.observed = this.observed.filter((el) => el !== target)
+      }
+      disconnect() {
+        this.observed = []
+      }
+      emit(target: Element) {
+        this.callback([{ target, isIntersecting: true }])
+      }
+    }
+  )
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(function (
+    this: HTMLImageElement
+  ) {
+    return this.getAttribute('src') === 'blob:reduced' ? 768 : 4032
+  })
+})
+afterEach(() => {
+  delete (Menu.prototype as { unload?: () => void }).unload
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('large gallery photos', () => {
+  it('starts one preview when visibility callbacks overlap', async () => {
+    const preview = vi.mocked(galleryThumbnail)
+    preview.mockClear()
+    const wrapper = mount(GalleryView, { props: { gallery: fixture('grid') } })
+    await flushPromises()
+    const item = observers.at(-1)!.observed[0]
+    observers.at(-1)!.emit(item)
+    observers.at(-1)!.emit(item)
+    await flushPromises()
+    expect(preview).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it.each(['grid', 'masonry', 'slider'])('renders a reduced %s preview', async (layout) => {
+    const wrapper = mount(GalleryView, { props: { gallery: fixture(layout) } })
+    await flushPromises()
+    const item = observers.at(-1)!.observed[0]
+    observers.at(-1)!.emit(item)
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(galleryThumbnail).toHaveBeenCalled()
+    const image = wrapper.get('img.abele-gallery__image').element as HTMLImageElement
+    expect(image.getAttribute('src')).toBe('blob:reduced')
+    expect(image.naturalWidth).toBeLessThanOrEqual(1024)
+    wrapper.unmount()
+    expect(releaseGalleryThumbnail).toHaveBeenCalled()
+  })
+
+  it('observes replacement rows when edit mode opens', async () => {
+    const wrapper = mount(GalleryView, { props: { gallery: fixture('grid', 2) } })
+    await flushPromises()
+    const first = observers.at(-1)!.observed[0]
+    observers.at(-1)!.emit(first)
+    await flushPromises()
+    const edit = wrapper
+      .findAllComponents(ObsidianIcon)
+      .find((icon) => icon.props('icon') === 'pencil')!
+    await edit.trigger('click')
+    await flushPromises()
+    const second = wrapper.get('[data-gallery-index="1"]').element
+    expect(observers.at(-1)!.observed).toContain(second)
+    observers.at(-1)!.emit(second)
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(
+      wrapper.findAll('.abele-gallery__edit-item .abele-file-thumb img')[1]?.attributes('src')
+    ).toBe('blob:reduced')
+    wrapper.unmount()
+  })
+})

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearGalleryThumbnails, galleryThumbnail } from '@/helpers/galleryThumbnails'
+import {
+  clearGalleryThumbnails,
+  galleryThumbnail,
+  galleryThumbnailKey,
+  releaseGalleryThumbnail,
+} from '@/helpers/galleryThumbnails'
 
 describe('gallery thumbnails', () => {
   beforeEach(() => clearGalleryThumbnails())
@@ -33,5 +38,29 @@ describe('gallery thumbnails', () => {
         async () => null
       )
     ).toBeNull()
+  })
+
+  it('does not revoke a preview held by a mounted gallery during eviction', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const read = async () => new ArrayBuffer(1)
+    const resize = async () => 'blob:pinned'
+    const pinned = { path: 'Photos/pinned.jpg', stat: { mtime: 1, size: 4_000_000 } }
+    await galleryThumbnail(pinned, read, resize, true)
+    for (let i = 0; i < 97; i++) {
+      await galleryThumbnail(
+        { path: `Photos/other-${i}.jpg`, stat: { mtime: 1, size: 4_000_000 } },
+        read,
+        async () => `blob:other-${i}`
+      )
+    }
+    expect(revoke).not.toHaveBeenCalledWith('blob:pinned')
+    releaseGalleryThumbnail(galleryThumbnailKey(pinned))
+    await galleryThumbnail(
+      { path: 'Photos/final.jpg', stat: { mtime: 1, size: 4_000_000 } },
+      read,
+      async () => 'blob:final'
+    )
+    expect(revoke).toHaveBeenCalledWith('blob:pinned')
+    revoke.mockRestore()
   })
 })
