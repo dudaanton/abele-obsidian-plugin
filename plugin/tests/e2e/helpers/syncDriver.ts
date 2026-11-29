@@ -329,7 +329,7 @@ export class SyncDriver {
   }
   async disconnect(id: string): Promise<void> {
     this.run(
-      `for(const doc of new Set([document,settingsDoc()]))for(const button of [...doc.querySelectorAll('.modal-close-button, .modal-header-button:has(svg.lucide-x)')].reverse())button.click(); const root=await openSyncTab(); icon(connectionRow(root,${JSON.stringify(id)}),'unlink'); await poll(()=>modal('Disconnect?')); await press(modal('Disconnect?'),'Disconnect'); await poll(()=>!svc.rows.value.some(one=>one.id===${JSON.stringify(id)})); await closeSettings(); return true`
+      `const originalDisconnect=svc.disconnect;let disconnectFailure=null;svc.disconnect=async function(...args){try{return await originalDisconnect.apply(this,args)}catch(cause){disconnectFailure={name:cause?.name,message:cause?.message,code:cause?.code,substep:cause?.recoverySubstep,record:cause?.recoveryRecord};throw cause}};try{for(const doc of new Set([document,settingsDoc()]))for(const button of [...doc.querySelectorAll('.modal-close-button, .modal-header-button:has(svg.lucide-x)')].reverse())button.click(); const root=await openSyncTab(); icon(connectionRow(root,${JSON.stringify(id)}),'unlink'); await poll(()=>modal('Disconnect?')); await press(modal('Disconnect?'),'Disconnect'); await poll(()=>{if(disconnectFailure)throw new Error('Disconnect refused: '+JSON.stringify(disconnectFailure));return !svc.rows.value.some(one=>one.id===${JSON.stringify(id)})}); await closeSettings(); return true}finally{svc.disconnect=originalDisconnect}`
     )
   }
   async resetTokenState(): Promise<void> {
