@@ -80,6 +80,27 @@ afterEach(() => {
 })
 
 describe('timeline task dragging', () => {
+  it('consumes Escape during a drag before mobile navigation can close the pane', async () => {
+    await render([sample('sample-current', '2030-06-15')])
+    await pointer('pointerdown', 80, 190, row().element)
+    await pointer('pointermove', 80, 205)
+    const host = vi.fn()
+    document.addEventListener('keydown', host)
+    try {
+      const escape = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      })
+      document.dispatchEvent(escape)
+      await flushPromises()
+      expect(escape.defaultPrevented).toBe(true)
+      expect(host).not.toHaveBeenCalled()
+      expect(document.querySelector('.abele-timeline__drag-card')).toBeNull()
+    } finally {
+      document.removeEventListener('keydown', host)
+    }
+  })
   it.each(['lostpointercapture', 'pagehide', 'blur', 'visibilitychange'])(
     'cancels edge scrolling and restores the list on %s',
     async (ending) => {

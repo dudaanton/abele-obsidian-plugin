@@ -437,6 +437,7 @@ export function useTimelineDrag(
       const keydown = (event: KeyboardEvent) => {
         if (event.key === 'Escape' && candidate) {
           event.preventDefault()
+          event.stopImmediatePropagation()
           void end(true)
         }
       }
@@ -465,7 +466,7 @@ export function useTimelineDrag(
       doc.addEventListener('touchmove', touchMove, { passive: false })
       doc.addEventListener('touchend', touchEnd, { passive: false })
       doc.addEventListener('touchcancel', touchEnd)
-      doc.addEventListener('keydown', keydown)
+      doc.addEventListener('keydown', keydown, true)
       el.addEventListener('click', suppress, true)
       el.addEventListener('contextmenu', suppress, true)
       el.addEventListener('dragstart', suppress)
@@ -488,7 +489,7 @@ export function useTimelineDrag(
         doc.removeEventListener('touchmove', touchMove)
         doc.removeEventListener('touchend', touchEnd)
         doc.removeEventListener('touchcancel', touchEnd)
-        doc.removeEventListener('keydown', keydown)
+        doc.removeEventListener('keydown', keydown, true)
         el.removeEventListener('click', suppress, true)
         el.removeEventListener('contextmenu', suppress, true)
         el.removeEventListener('dragstart', suppress)
