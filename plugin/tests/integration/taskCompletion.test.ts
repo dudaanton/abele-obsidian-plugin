@@ -191,12 +191,12 @@ describe('task completion in a card and in the note header', () => {
       const entered = gate()
       const original = TaskNoteTemplate.prototype.createNoteWithTemplate
       vi.spyOn(TaskNoteTemplate.prototype, 'createNoteWithTemplate').mockImplementation(
-        async function (next, focus, overwrite) {
+        async function (next, focus, overwrite, options) {
           if (next.taskPath !== TASK_PATH) {
             entered.release()
             await pending.promise
           }
-          return original.call(this, next, focus, overwrite)
+          return original.call(this, next, focus, overwrite, options)
         }
       )
       let finished = false
@@ -260,14 +260,14 @@ describe('task completion in a card and in the note header', () => {
     expect(env.app.stats.modify).toBe(0)
   })
 
-  it('passes focus and overwrite through the file-writing surface', async () => {
+  it('passes focus and overwrite without requesting write failures to rethrow', async () => {
     taskHarness()
     const write = vi.spyOn(TaskNoteTemplate.prototype, 'createNoteWithTemplate').mockResolvedValue()
     const task = card()
     await task.writeTaskToFile()
-    expect(write).toHaveBeenLastCalledWith(task, false, true)
+    expect(write).toHaveBeenLastCalledWith(task, false, true, { rethrow: undefined })
     await task.writeTaskToFile(true, false)
-    expect(write).toHaveBeenLastCalledWith(task, true, false)
+    expect(write).toHaveBeenLastCalledWith(task, true, false, { rethrow: undefined })
   })
 
   // BUG: writeTaskToFile starts createNoteWithTemplate without returning/awaiting it.
