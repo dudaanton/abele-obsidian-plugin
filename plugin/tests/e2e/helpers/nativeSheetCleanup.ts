@@ -1,5 +1,25 @@
 export type NativeSheetDriver = (args: string[]) => string
 const pauseFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+const dismissButton = (buttons: string[] = []): string | undefined =>
+  buttons.find((one) => /^(close|cancel|done|not now|later|remind me later)$/i.test(one))
+
+/** A known iOS setup prompt can cover the page without appearing in WebView hit tests. */
+export function dismissObstructingSystemAlert(run: NativeSheetDriver): boolean {
+  const state = JSON.parse(run(['alert'])) as {
+    alert?: unknown
+    text?: string[]
+    buttons?: string[]
+  }
+  if (state.alert === null) return false
+  const description = [state.alert, ...(state.text ?? [])].join(' ')
+  if (!/finish setting up iphone/i.test(description)) return false
+  const button = state.buttons?.find((one) =>
+    /^(close|cancel|not now|later|remind me later)$/i.test(one)
+  )
+  if (!button) throw new Error('System alert has no dismiss button: ' + JSON.stringify(state))
+  run(['alert', button])
+  return true
+}
 
 /** Screenshot precondition: report an obstructing native sheet without interacting with it. */
 export async function assertNoNativeSheet(run: NativeSheetDriver, pause = pauseFor): Promise<void> {
@@ -24,7 +44,7 @@ export async function dismissNativeSheet(run: NativeSheetDriver, pause = pauseFo
     } else {
       empty = 0
       if (!requested) {
-        const button = last?.buttons?.find((one) => /^(close|cancel|done)$/i.test(one))
+        const button = dismissButton(last?.buttons)
         if (!button) throw new Error('Native sheet has no dismiss button: ' + JSON.stringify(last))
         run(['alert', button])
         requested = true

@@ -24,6 +24,7 @@ import { dirname } from 'node:path'
 import { keyboardReady, typeWithEcho } from './keyboardReady'
 import { phoneGestureDelivery } from './phoneGestureDelivery'
 import { phoneLifecycle } from './phoneLifecycle'
+import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
 
 export const DRIVER = process.env.ABELE_PHONE_DRIVER ?? 'iphone'
 
@@ -31,6 +32,15 @@ export const DRIVER = process.env.ABELE_PHONE_DRIVER ?? 'iphone'
 export const PHONE_VAULT = process.env.ABELE_PHONE_VAULT ?? 'abele-e2e'
 
 export function driver(args: string[], timeoutMs = 60_000): string {
+  if (
+    ['tap', 'longpress', 'swipe', 'pinch'].includes(args[0] ?? '') ||
+    (args[0] === 'call' && args[1] === '/swipe')
+  )
+    dismissObstructingSystemAlert((alertArgs) => rawDriver(alertArgs, 10_000))
+  return rawDriver(args, timeoutMs)
+}
+
+function rawDriver(args: string[], timeoutMs: number): string {
   return execFileSync(DRIVER, args, {
     encoding: 'utf8',
     timeout: timeoutMs,
@@ -488,10 +498,13 @@ export function installPhoneHost(deadline?: number): void {
         // be taken does not stop what is being measured: it answers why, in place of a path.
         shot: (path) => call('shot', { path }).then((r) => r.path, (e) => 'no picture: ' + String(e && e.message)),
         tap: (x, y, options = {}) => phoneGestureDelivery('tap', x, y,
-          () => call('tap', { x, y }), document, undefined, options.receipt === 'click' ? 'click' : undefined),
+          () => call('tap', { x, y }), document, undefined, options.receipt === 'click' ? 'click' : undefined,
+          () => call('alert-check', {})),
         swipe: (x1, y1, x2, y2, options = {}) => phoneGestureDelivery('swipe', x1, y1,
-          () => call('swipe', { x1, y1, x2, y2, velocity: options.velocity, hold: options.hold })),
-        longPress: (x, y) => phoneGestureDelivery('longpress', x, y, () => call('longpress', { x, y })),
+          () => call('swipe', { x1, y1, x2, y2, velocity: options.velocity, hold: options.hold }),
+          document, undefined, undefined, () => call('alert-check', {})),
+        longPress: (x, y) => phoneGestureDelivery('longpress', x, y, () => call('longpress', { x, y }),
+          document, undefined, undefined, () => call('alert-check', {})),
         // Resolves to the way the probes got through: the driver's own choice (null) or 'keys'.
         ready: (via) => keyboardReady((text, path) => call('type', { text, via: path }), via ? [via] : [null, 'keys']),
         type: async (text, options = {}) => {
@@ -499,7 +512,9 @@ export function installPhoneHost(deadline?: number): void {
             options.via ? [options.via] : [null, 'keys'])
           return typeWithEcho(text, (part) => call('type', { text: part, via }))
         },
-        pinch: (scale) => call('pinch', { scale }),
+        pinch: (scale) => phoneGestureDelivery('pinch', innerWidth / 2, innerHeight / 2,
+          () => call('pinch', { scale }), document, undefined, undefined,
+          () => call('alert-check', {})),
         orientation: (value) => call('orientation', { value }),
       }
       return 'ok'

@@ -1,12 +1,13 @@
 /** Page-side receipt for a driver-acknowledged physical gesture. */
 export async function phoneGestureDelivery<T>(
-  gesture: 'tap' | 'swipe' | 'longpress',
+  gesture: 'tap' | 'swipe' | 'longpress' | 'pinch',
   x: number,
   y: number,
   send: () => Promise<T>,
   page: Document = document,
   pause: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
-  requiredEvent?: 'click'
+  requiredEvent?: 'click',
+  checkAlert?: () => Promise<unknown>
 ): Promise<T> {
   const types = ['touchstart', 'pointerdown', 'mousedown', 'wheel', 'click']
   let received = false
@@ -45,6 +46,7 @@ export async function phoneGestureDelivery<T>(
       if (!attempt) {
         await pause(250)
         if (received && (requiredEvent !== 'click' || clicked)) return answer
+        if (!received) await checkAlert?.()
       }
       // A touch whose click was lost may already have changed UI state.
       if (received) break

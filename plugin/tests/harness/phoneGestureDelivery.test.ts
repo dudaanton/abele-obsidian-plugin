@@ -27,6 +27,31 @@ it('retries one acknowledged tap whose page received no trusted event', async ()
   expect(listeners.size).toBe(0)
 })
 
+it('checks for a native alert before retrying a touch with no page receipt', async () => {
+  const { document, dispatch } = page()
+  const actions: string[] = []
+  const send = vi.fn(async () => {
+    actions.push('send')
+    if (send.mock.calls.length === 2) dispatch('touchstart', true)
+  })
+  const check = vi.fn(async () => {
+    actions.push('alert')
+  })
+  await phoneGestureDelivery('tap', 20, 30, send, document, async () => {}, undefined, check)
+  expect(actions).toEqual(['send', 'alert', 'send'])
+})
+
+it('requires pointer receipt for a pinch and checks the alert before replay', async () => {
+  const { document, dispatch } = page()
+  const send = vi.fn(async () => {
+    if (send.mock.calls.length === 2) dispatch('pointerdown', true)
+  })
+  const check = vi.fn(async () => {})
+  await phoneGestureDelivery('pinch', 20, 30, send, document, async () => {}, undefined, check)
+  expect(check).toHaveBeenCalledOnce()
+  expect(send).toHaveBeenCalledTimes(2)
+})
+
 it('does not replay a first tap delivered during the retry delay', async () => {
   const { document, dispatch } = page()
   const send = vi.fn(async () => ({ ok: true }))

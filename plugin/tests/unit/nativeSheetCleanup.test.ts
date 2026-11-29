@@ -3,6 +3,7 @@ import {
   assertNoNativeSheet,
   dismissNativeSheet,
   withNativeSheetCleanup,
+  dismissObstructingSystemAlert,
 } from '../e2e/helpers/nativeSheetCleanup'
 
 const absent = JSON.stringify({ alert: null })
@@ -79,6 +80,29 @@ it('never selects a sharing action when no dismiss button is available', async (
   const run = vi.fn((_args: string[]) => JSON.stringify({ buttons: ['Copy', 'Save to Files'] }))
   await expect(dismissNativeSheet(run, pause)).rejects.toThrow('dismiss button')
   expect(run.mock.calls).toEqual([[['alert']]])
+})
+
+it.each(['Not Now', 'Later', 'Remind Me Later'])('dismisses a setup alert with %s', (button) => {
+  const run = vi.fn((args: string[]) =>
+    args.length > 1
+      ? 'dismissed'
+      : JSON.stringify({ alert: 'Finish Setting Up iPhone', buttons: [button, 'OK'] })
+  )
+  expect(dismissObstructingSystemAlert(run)).toBe(true)
+  expect(run).toHaveBeenCalledWith(['alert', button])
+})
+
+it('does not dismiss a settings action or an ordinary app dialog before input', () => {
+  const setting = vi.fn(() =>
+    JSON.stringify({ alert: 'Finish Setting Up iPhone', buttons: ['OK', 'Open Settings'] })
+  )
+  expect(() => dismissObstructingSystemAlert(setting)).toThrow('no dismiss button')
+  expect(setting).toHaveBeenCalledTimes(1)
+  const ordinary = vi.fn(() =>
+    JSON.stringify({ alert: 'Delete item?', buttons: ['Cancel', 'Delete'] })
+  )
+  expect(dismissObstructingSystemAlert(ordinary)).toBe(false)
+  expect(ordinary).toHaveBeenCalledTimes(1)
 })
 
 it('does not treat an invalid driver reply as a dismissed sheet', async () => {

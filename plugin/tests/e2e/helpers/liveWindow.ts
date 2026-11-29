@@ -24,7 +24,9 @@ import {
   waitForLinkIndex,
 } from './obsidianCli'
 import { EmulationCoveredError, onPhone, skipReason } from './target'
-import { installPhoneHost } from './phone'
+import { driver, installPhoneHost, PHONE_VAULT } from './phone'
+import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
+import { phoneSyncNeedsReset } from './phoneSyncBoundary'
 import { RESTORE_PHONE_SCRIPT } from './phoneState'
 import { assertNoLeakedRootViews, snapshotRootViews, type RootView } from './rootViews'
 import { dismissBoundaryNotices } from './fixtureBoundary'
@@ -44,9 +46,28 @@ let lastTest = 'current e2e file'
 
 const cleanPhone = async () => {
   if (!onPhone()) return
+  dismissObstructingSystemAlert((args) => driver(args, 10_000))
   const raw = await evalLong(RESTORE_PHONE_SCRIPT, 30_000)
   if (raw.startsWith('Error:')) throw new Error(raw)
   console.info('Phone boundary:', JSON.parse(raw))
+}
+
+const cleanLeakedPhoneSync = async () => {
+  if (!onPhone()) return
+  dismissObstructingSystemAlert((args) => driver(args, 10_000))
+  const raw = await evalLong(
+    `(async()=>{const registry=app.loadLocalStorage('abele-sync-connections-v2');
+      const journal=app.loadLocalStorage('abele-sync-test-pool-ledgers-v1');
+      const svc=app.plugins.plugins.abele?.tokenEngines?.ui;
+      const needsReset=(${phoneSyncNeedsReset.toString()})({records:registry?.records,
+        cleanup:registry?.cleanup,liveRecords:svc?.registry.records(),rows:svc?.rows.value,
+        candidates:svc?.candidates.value,questions:svc?.questions.value,journal});
+      if(needsReset)await window.__abeleTest.resetSyncTokenState({vault:${JSON.stringify(PHONE_VAULT)},confirm:'reset-sync-token-state'});
+      return JSON.stringify({reset:needsReset})})()`,
+    90_000
+  )
+  if (raw.startsWith('Error:')) throw new Error(raw)
+  console.info('Phone sync boundary:', raw)
 }
 
 const available = isObsidianRunning()
@@ -55,6 +76,7 @@ beforeAll(async () => {
   if (!available) return
   // The page side of the phone harness: the file before may have reloaded it away.
   if (onPhone()) installPhoneHost()
+  await cleanLeakedPhoneSync()
   // Each helper owns its bounded idempotent retry. An outer retry would multiply attempts
   // and could block the worker past its reporting ceiling after a helper exhausted its budget.
   closeStrayWindows()
@@ -107,8 +129,13 @@ afterAll(async () => {
   } catch (error) {
     failures.push(error)
   }
+  try {
+    await cleanLeakedPhoneSync()
+  } catch (error) {
+    failures.push(error)
+  }
   if (failures.length) throw new AggregateError(failures, failures.map(String).join('\n'))
-}, 90_000)
+}, 150_000)
 
 /**
  * A test that failed only because it asked for something a phone does not have (see

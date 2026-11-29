@@ -12,6 +12,7 @@ import { confirmReload, type ReloadWitness } from './reloadWitness'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
+import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
 import { shotPath } from './shots'
 import {
   DRIVER,
@@ -308,12 +309,22 @@ const hostLog = (line: string): void => {
   }
 }
 
-const run = (args: string[]): Promise<string> =>
-  new Promise((done, fail) =>
+const run = (args: string[]): Promise<string> => {
+  try {
+    if (
+      ['tap', 'longpress', 'swipe', 'pinch'].includes(args[0] ?? '') ||
+      (args[0] === 'call' && args[1] === '/swipe')
+    )
+      dismissObstructingSystemAlert((alertArgs) => driver(alertArgs, 10_000))
+  } catch (error) {
+    return Promise.reject(error)
+  }
+  return new Promise((done, fail) =>
     execFile(DRIVER, args, { timeout: 60_000 }, (err, stdout, stderr) =>
       err ? fail(new Error(String(stderr || err.message))) : done(stdout)
     )
   )
+}
 
 /** The server the page's `__e2eHost` talks to; see `installPhoneHost`. */
 export async function startHost(): Promise<void> {
@@ -326,6 +337,19 @@ export async function startHost(): Promise<void> {
       const what = (req.url ?? '').slice(1)
       let args: string[]
       let answer = '{"ok":true}'
+      if (what === 'alert-check') {
+        try {
+          answer = JSON.stringify({
+            dismissed: dismissObstructingSystemAlert((args) => driver(args, 10_000)),
+          })
+          res
+            .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
+            .end(answer)
+        } catch (error) {
+          res.writeHead(500, { Connection: 'close' }).end(String(error))
+        }
+        return
+      }
       if (what === 'shot') {
         // Beside the desktop's pictures, not among them: both tiers name theirs alike.
         const path = join(SHOTS, basename(String(b.path)))

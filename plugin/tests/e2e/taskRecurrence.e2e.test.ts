@@ -149,12 +149,15 @@ const probe = `(async () => {
     return JSON.stringify(report)
   } finally {
     config.tasksFolder = oldFolder
-    leaf.detach()
-    if (activeLeaf) app.workspace.setActiveLeaf(activeLeaf, { focus: false })
-    if (!left) app.workspace.leftSplit.expand()
-    if (!right) app.workspace.rightSplit.expand()
-    const created = app.vault.getAbstractFileByPath(folder)
-    if (created) await app.vault.delete(created, true)
+    try {
+      leaf.detach()
+      if (activeLeaf) app.workspace.setActiveLeaf(activeLeaf, { focus: false })
+      if (!left) app.workspace.leftSplit.expand()
+      if (!right) app.workspace.rightSplit.expand()
+    } finally {
+      const created = app.vault.getAbstractFileByPath(folder)
+      if (created) await app.vault.delete(created, true)
+    }
   }
 })()`
 
