@@ -193,6 +193,7 @@ interface Desktop {
   sorted?: string[]
   panel?: { day?: string; items?: string[]; mode?: string }
   moves?: Record<string, unknown>
+  dragErrors?: Record<string, string>
 }
 
 interface Phone {
@@ -290,15 +291,30 @@ describe.skipIf(!available)('the calendar view of a base', () => {
 
         // Dragging: a deadline onto today, a span a day back, keeping its length.
         report.moves = {}
-        const cellCenter = (d) => center(cell(d))
-        report.moves.deadlineOver = await drag(chipOf(cell(${JSON.stringify(plus(1))}), 'Only a deadline'), ...cellCenter(${JSON.stringify(today)}), 'mouse', 'calendar-base-desktop-drag.png')
-        report.moves.deadline = (await fm('Only a deadline', { due: ${JSON.stringify(today)} })).due
-        await drag(chipOf(cell(${JSON.stringify(plus(2))}), 'Trip'), ...cellCenter(${JSON.stringify(plus(1))}), 'mouse')
-        const trip = await fm('Trip', { date: ${JSON.stringify(plus(1))}, due: ${JSON.stringify(plus(3))} })
-        report.moves.trip = [trip.date, trip.due]
-        report.moves.opened = app.workspace.getActiveFile()?.path ?? null
+        report.dragErrors = {}
+        const dragDay = async (from, title, to, shot) => {
+          const source = chipOf(cell(from), title), target = cell(to)
+          if (!source || !target) throw Error('Missing calendar drag endpoint: ' + title + ' to ' + to)
+          await scrollShown(source, 'center')
+          await scrollShown(target, 'center')
+          const [sx, sy] = center(source), [tx, ty] = center(target)
+          if (!source.contains(document.elementFromPoint(sx, sy))) throw Error('Calendar drag source is covered: ' + title)
+          if (!target.contains(document.elementFromPoint(tx, ty))) throw Error('Calendar drag target is covered: ' + to)
+          return drag(source, tx, ty, 'mouse', shot)
+        }
+        try {
+          report.moves.deadlineOver = await dragDay(${JSON.stringify(plus(1))}, 'Only a deadline', ${JSON.stringify(today)}, 'calendar-base-desktop-drag.png')
+          report.moves.deadline = (await fm('Only a deadline', { due: ${JSON.stringify(today)} })).due
+        } catch (e) { report.dragErrors.deadline = String((e && e.message) || e) }
+        try {
+          await dragDay(${JSON.stringify(plus(2))}, 'Trip', ${JSON.stringify(plus(1))})
+          const trip = await fm('Trip', { date: ${JSON.stringify(plus(1))}, due: ${JSON.stringify(plus(3))} })
+          report.moves.trip = [trip.date, trip.due]
+          report.moves.opened = app.workspace.getActiveFile()?.path ?? null
+        } catch (e) { report.dragErrors.trip = String((e && e.message) || e) }
 
         // On the week's hours: the standup to two in the afternoon.
+        try {
         await tab(root, 'Week')
         const column = root.querySelector('.abele-calendar-week__column[data-day="' + ${JSON.stringify(today)} + '"]')
         const hours = root.querySelector('.abele-calendar-week__hours')
@@ -315,6 +331,7 @@ describe.skipIf(!available)('the calendar view of a base', () => {
         report.moves.standup = [moved.date, moved.dateTime]
         report.moves.created = app.vault.getFiles().filter((f) => f.path.startsWith(${JSON.stringify(`${FOLDER}/`)}) && f.path.includes('Untitled')).length
         await tab(root, 'Month')
+        } catch (e) { report.dragErrors.week = String((e && e.message) || e) }
       } catch (e) {
         report.error = String((e && e.message) || e)
       }
@@ -436,6 +453,8 @@ describe.skipIf(!available)('the calendar view of a base', () => {
   })
 
   it('moves a dragged note to its new day, a span keeping its length, nothing opened', () => {
+    expect(desktop.dragErrors?.deadline).toBeUndefined()
+    expect(desktop.dragErrors?.trip).toBeUndefined()
     expect(desktop.moves?.deadlineOver).toBe(today)
     expect(desktop.moves?.deadline).toBe(today)
     expect(desktop.moves?.trip).toEqual([plus(1), plus(3)])
@@ -443,6 +462,7 @@ describe.skipIf(!available)('the calendar view of a base', () => {
   })
 
   it('moves a note dragged on the hours of the week to that hour', () => {
+    expect(desktop.dragErrors?.week).toBeUndefined()
     expect(desktop.moves?.standupOver).toBe(today)
     expect(desktop.moves?.standup).toEqual([today, '14:00'])
     expect(desktop.moves?.created).toBe(0)
