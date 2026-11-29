@@ -53,7 +53,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
         const records = [
           { v: 2, k: 'meta', type: 'abele-chat', title: 'Sample chair comparison', created: '2024-01-01', activeLeafId: 'answer' },
           { k: 'msg', id: 'question', role: 'user', content: 'Compare three sample chairs', timestamp: 1704067200000 },
-          { k: 'msg', id: 'answer', parentId: 'question', role: 'assistant', content: ${JSON.stringify('```abele-view\n' + cards + '\n```\n\n```abele-view\n<script>parent.__agentViewExecuted = true</script>\n```\n\n' + Array.from({ length: 80 }, (_, i) => `Sample continuation ${i + 1}  \n`).join(''))}, timestamp: 1704067201000 },
+          { k: 'msg', id: 'answer', parentId: 'question', role: 'assistant', content: ${JSON.stringify('```abele-view\n' + cards + '\n```\n\n```abele-view\n<script>parent.__agentViewExecuted = true</script>\n```')}, timestamp: 1704067201000 },
         ]
         file = await app.vault.create(path, records.map(r => JSON.stringify(r)).join('\\n') + '\\n')
         tab = chats.createTab()
@@ -62,8 +62,14 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
         originalSend = session.sendMessage
         session.sendMessage = async () => { unexpectedSends++; throw Error('A view link must never send a message') }
         await chats.revealSidebar({ focus: false })
-        const frame = await until(() => [...document.querySelectorAll('.abele-agent-view iframe')].find(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility === 'visible' && el.contentDocument?.querySelectorAll('.card').length === 3 }))
-        await until(() => frame.getBoundingClientRect().height > 40)
+        const frame = await until(() => [...document.querySelectorAll('.abele-agent-view iframe')].find(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility === 'visible' && el.contentDocument?.querySelectorAll('.card').length === 3 }), 'visible three-card frame', () => ({
+          stage: 'waiting for a visible frame with three cards',
+          chatCount: document.querySelectorAll('.abele-ai-chat').length,
+          viewCount: document.querySelectorAll('.abele-agent-view').length,
+          frames: [...document.querySelectorAll('.abele-agent-view iframe')].map(el => { const r = el.getBoundingClientRect(); return { cards: el.contentDocument?.querySelectorAll('.card').length ?? null, width: r.width, height: r.height, top: r.top, bottom: r.bottom, visibility: getComputedStyle(el).visibility } }),
+          rendererErrors: rendererErrors.slice(0, 5),
+        }))
+        await until(() => frame.getBoundingClientRect().height > 40, 'frame height', () => ({ height: frame.getBoundingClientRect().height, rendererErrors: rendererErrors.slice(0, 5) }))
         frame.scrollIntoView({ block: 'center' })
         await capture('chairs')
         const doc = frame.contentDocument
@@ -115,6 +121,8 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
         const ownedDebugger = !cdp.isAttached()
         if (ownedDebugger) cdp.attach('1.3')
         let swiped = false, hitParent = false, focusStyle
+        const scroller = frame.closest('.abele-ai-chat__messages')
+        const originalPaddingBottom = scroller.style.paddingBottom
         try {
           window.open = (...args) => { opened.push(args); return null }
           const web = targets.find(link => link.dataset.abeleHref.startsWith('https:'))
@@ -130,9 +138,9 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
             await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] })
             await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           }
-          const scroller = frame.closest('.abele-ai-chat__messages')
+          scroller.style.paddingBottom = Math.max(scroller.clientHeight, innerHeight) + 120 + 'px'
           const scrollRange = scroller.scrollHeight - scroller.clientHeight
-          if (scrollRange <= 2) throw Error('Desktop swipe fixture has no scroll range')
+          if (scrollRange <= 2) throw Error('Swipe fixture has no scroll range: ' + JSON.stringify({ scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight, paddingBottom: scroller.style.paddingBottom }))
           scroller.scrollTop = 0; await wait(150)
           const before = scroller.scrollTop, start = point(compare)
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
@@ -166,6 +174,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
           await capture('routing-error')
           throw error
         } finally {
+          scroller.style.paddingBottom = originalPaddingBottom
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }).catch(() => {})
           window.open = originalOpen
           chat.removeEventListener('abele-view-ask', countAsk)
