@@ -29,6 +29,24 @@ const SHOTS = shotDir('chat-selection-bindings')
 const nativeChrome = {
   nativeSelector: '.mobile-navbar-action, .workspace-tab-header-inner, .view-header-title',
 }
+const revealNativeChrome = async () => {
+  const result = await evalLong(
+    `(async()=>{
+    const leaf=app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(leaf=>leaf.view.containerEl.querySelector('.abele-chat-bindings'))
+    if(!leaf)throw Error('Binding chat leaf is missing')
+    await app.workspace.revealLeaf(leaf)
+    const selector=${JSON.stringify(nativeChrome.nativeSelector)}
+    const visible=el=>{const r=el.getBoundingClientRect(),style=getComputedStyle(el);return r.width>0&&r.height>0&&style.visibility!=='hidden'&&style.display!=='none'}
+    for(let i=0;i<50;i++){
+      if([...document.querySelectorAll(selector)].some(visible))return 'visible'
+      await new Promise(resolve=>setTimeout(resolve,100))
+    }
+    throw Error('Native chrome did not become visible beside binding chat')
+  })()`,
+    10000
+  )
+  expect(result).toBe('visible')
+}
 const run = async <T>(code: string): Promise<T> =>
   JSON.parse(
     await evalLong(
@@ -119,6 +137,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       await run<any>(
         `const choice=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Copy source link');choice.click();await wait(400);return JSON.stringify({closed:true})`
       )
+      await revealNativeChrome()
       const stateDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-applied`,
@@ -154,6 +173,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
         return JSON.stringify({content:owner.allMessages.value[0].content,card:!!app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)})})`)
       expect(removed.error).toBeUndefined()
       expect(removed).toMatchObject({ content: 'echo **echo**', card: true })
+      await revealNativeChrome()
       const undoneDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-undone`,
@@ -193,6 +213,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       expect(report.error).toBeUndefined()
       expect(report.missing).toBe(true)
       expect(report.notice).toContain('unavailable')
+      await revealNativeChrome()
       const design = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-missing`,
@@ -237,6 +258,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       )
       expect(failed.error).toBeUndefined()
       expect(failed.status).toBe('known-not-written')
+      await revealNativeChrome()
       const failureDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-recovery`,
@@ -265,6 +287,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       await run<any>(
         `document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));await wait(400);return JSON.stringify({closed:true})`
       )
+      await revealNativeChrome()
       const uncertainDesign = await measureDesign(
         '.abele-chat-bindings',
         `${SHOTS}/${layout}-uncertain`,

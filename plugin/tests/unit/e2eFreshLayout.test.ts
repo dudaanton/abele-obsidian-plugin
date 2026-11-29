@@ -119,6 +119,35 @@ describe('fresh measured layout', () => {
     expect(f.right.setSize).toHaveBeenLastCalledWith(420)
   })
 
+  it('recovers when setSize reports the requested size but the pane stays narrow', async () => {
+    const f = fixture(420)
+    const values = new Map<string, string>()
+    const style = {
+      getPropertyValue: (name: string) => values.get(name) ?? '',
+      getPropertyPriority: () => '',
+      setProperty: (name: string, value: string) => {
+        values.set(name, value)
+      },
+    }
+    Object.assign(f.leaf.containerEl, {
+      style,
+      getBoundingClientRect: () => rectangle(values.get('width') === '1500px' ? 1500 : 420),
+    })
+    Object.assign(f.right, { containerEl: { style } })
+    const restore = await prepareMeasuredLayout(f.workspace, {
+      mode: 'desktop',
+      leaf: f.leaf,
+      sidebar: 'right',
+      width: 1500,
+      observe: () => ({ mobile: false, width: 2000, height: 1100 }),
+      pause: async () => {},
+      attempts: 6,
+    })
+    expect(values.get('width')).toBe('1500px')
+    await restore()
+    expect(values.get('width')).toBe('')
+  })
+
   it('restores sidebars and focus after a verified desktop measurement', async () => {
     const f = fixture()
     const prior = { containerEl: { getBoundingClientRect: () => rectangle(700) } }

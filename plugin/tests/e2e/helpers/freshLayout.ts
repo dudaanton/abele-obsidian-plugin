@@ -148,6 +148,17 @@ export async function prepareMeasuredLayout(
         workspace.activeLeaf === options.leaf
       )
         return restore
+      // Some workspace layouts accept setSize() but keep the rendered leaf at its old width.
+      // Recover from the measured pane, then continue to require the requested geometry.
+      if (
+        i === 4 &&
+        options.sidebar &&
+        options.width !== undefined &&
+        Math.abs(rect.width - options.width) > (options.tolerance ?? 1)
+      ) {
+        setPaneWidth(split.containerEl?.style, options.width)
+        setPaneWidth(options.leaf.containerEl.style, options.width)
+      }
       await pause()
     }
     throw new Error(

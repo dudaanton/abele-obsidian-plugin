@@ -244,13 +244,28 @@ const script = `(async () => {
         watch.disconnect()
         if (!text) throw new Error('no description to select')
         if (!ready) throw new Error('the description never held still under the pointer')
-        const y = Math.round(r.top + r.height / 2)
-        const drag = (type, x, buttons) =>
-          nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(x), y, button: 'left', buttons, clickCount: 1 })
-        await drag('mouseMoved', r.left + 1, 0)
-        await drag('mousePressed', r.left + 1, 1)
-        for (let i = 1; i <= 8; i++) { await drag('mouseMoved', r.left + 1 + ((r.width - 2) * i) / 8, 1); await wait(20) }
-        await drag('mouseReleased', r.right - 1, 0)
+        const content = document.createRange()
+        content.selectNodeContents(text)
+        const lines = [...content.getClientRects()].filter(rect => rect.width && rect.height)
+        if (!lines.length) throw new Error('description has no painted text lines')
+        const first = lines[0], lastLine = lines[lines.length - 1]
+        const start = { x: first.left + 1, y: first.top + first.height / 2 }
+        const end = { x: lastLine.right - 1, y: lastLine.top + lastLine.height / 2 }
+        const startHit = document.elementFromPoint(Math.round(start.x), Math.round(start.y))
+        const endHit = document.elementFromPoint(Math.round(end.x), Math.round(end.y))
+        out.selectionGesture = { lines: lines.map(rect => [rect.left, rect.top, rect.width, rect.height]), start, end,
+          startHit: !!startHit && text.contains(startHit), endHit: !!endHit && text.contains(endHit) }
+        if (!out.selectionGesture.startHit || !out.selectionGesture.endHit)
+          throw new Error('description text moved out from under selection endpoints')
+        const drag = (type, point, buttons) =>
+          nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x: Math.round(point.x), y: Math.round(point.y), button: 'left', buttons, clickCount: 1 })
+        await drag('mouseMoved', start, 0)
+        await drag('mousePressed', start, 1)
+        for (let i = 1; i <= 8; i++) {
+          await drag('mouseMoved', { x: start.x + (end.x - start.x) * i / 8, y: start.y + (end.y - start.y) * i / 8 }, 1)
+          await wait(20)
+        }
+        await drag('mouseReleased', end, 0)
         await wait(500)
         out.selected = window.getSelection().toString()
         out.selectFocus = leaf.view.editor.hasFocus()
