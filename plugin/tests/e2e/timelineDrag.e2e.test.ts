@@ -186,7 +186,9 @@ const probe = (footer: boolean) => String.raw`(async () => {
       await new Promise(resolve=>requestAnimationFrame(resolve))
       dropFrames.push({top:row()?.getBoundingClientRect().top,transition:!!root.querySelector('.abele-timeline__settling-leading,.abele-timeline__settling-trailing')})
     }
-    report.dropMotion={transitionSeen:dropFrames.some(frame=>frame.transition)}
+    const positions=[report.dropTop,...dropFrames.map(frame=>frame.top)].filter(Number.isFinite)
+    const steps=positions.slice(1).map((top,index)=>Math.abs(top-positions[index]))
+    report.dropMotion={transitionSeen:dropFrames.some(frame=>frame.transition),maxFrameJump:Math.max(0,...steps),totalTravel:steps.reduce((total,step)=>total+step,0),frames:dropFrames.length}
     report.dropAnchor=[report.dropTop,row()?.getBoundingClientRect().top]
     report.dropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height,visible:!!row() && row().getBoundingClientRect().bottom>scroller.getBoundingClientRect().top && row().getBoundingClientRect().top<scroller.getBoundingClientRect().bottom}
     await picture('drop')
@@ -450,8 +452,14 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
       expect(result.weekdays).toBe(true)
       expect(result.stableLabels).toBe(true)
       expect(result.written).toBe(true)
+      expect(result.dropMotion.frames).toBeGreaterThan(10)
       if (Math.abs(result.dropAnchor[1] - result.dropAnchor[0]) > 4)
         expect(result.dropMotion.transitionSeen).toBe(true)
+      // A single-frame displacement must remain a small part of the full collapse;
+      // merely observing the transition class also passes when the row has jumped.
+      expect(result.dropMotion.maxFrameJump).toBeLessThanOrEqual(
+        Math.max(16, result.dropMotion.totalTravel * 0.25)
+      )
       expect(result.dropState).toEqual({ padding: '', space: '', visible: true })
       expect(result.extraGone).toBe(true)
       if (result.nativeSwipe !== undefined) {

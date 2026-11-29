@@ -56,7 +56,7 @@ export function useTimelineScroll(
   requestedAnchor?: () => TimelineAnchor | null,
   dragging: () => boolean = () => false
 ) {
-  let stopHolding = () => {}
+  let stopHolding: (replacement?: boolean) => void = () => {}
   let realignDrop: (() => void) | null = null
   let replayedClamp: (() => boolean) | null = null
   let disposeInput = () => {}
@@ -70,6 +70,7 @@ export function useTimelineScroll(
   let finishPending = false
   let settling = false
   let finishSettling = () => {}
+  let cancelSettling = () => {}
   const invalidateRestoration = () => {
     layoutGeneration++
     restoringDrag = null
@@ -156,8 +157,26 @@ export function useTimelineScroll(
         space.style.removeProperty('height')
       }
       finishSettling = () => {}
+      cancelSettling = () => {}
+    }
+    const cancel = () => {
+      window.clearTimeout(timer)
+      const currentLeading = remaining ? parseFloat(getComputedStyle(root).paddingTop) || 0 : 0
+      const currentTrailing =
+        hasTrailing && space ? parseFloat(getComputedStyle(space).height) || 0 : 0
+      root.classList.remove('abele-timeline__settling-leading')
+      if (remaining) root.style.paddingTop = `${currentLeading}px`
+      if (space) {
+        space.classList.remove('abele-timeline__settling-trailing')
+        if (hasTrailing) space.style.height = `${currentTrailing}px`
+      }
+      leadingSpace = currentLeading
+      settling = false
+      finishSettling = () => {}
+      cancelSettling = () => {}
     }
     finishSettling = cleanup
+    cancelSettling = cancel
     settling = true
     // Establish the old dimensions before changing them; the browser then animates the
     // portion native scrolling could not absorb instead of jumping the dropped row.
@@ -221,9 +240,16 @@ export function useTimelineScroll(
   }
 
   const hold = () => {
-    stopHolding()
+    if (settling) {
+      cancelSettling()
+      finishPending = true
+    }
+    stopHolding(true)
     const root = items.value
-    if (!root) return () => {}
+    if (!root) {
+      if (finishPending) settleDrop()
+      return () => {}
+    }
     const owner = timelineScrollOwner(root)
     const viewport = owner.getBoundingClientRect()
     const top = timelinePinnedTop(owner) + (history.value?.getBoundingClientRect().height ?? 0)
@@ -267,6 +293,7 @@ export function useTimelineScroll(
           undefined
         ))
     if (!row && !requested) {
+      if (finishPending) settleDrop()
       console.debug('[Abele timeline] no row to hold', {
         read: !!read,
         top,
@@ -374,7 +401,7 @@ export function useTimelineScroll(
     if (requested) observer?.observe(owner)
     const frame = window.requestAnimationFrame(align)
     extend()
-    stopHolding = () => {
+    stopHolding = (replacement = false) => {
       if (!live) return
       live = false
       if (realignDrop === align) realignDrop = null
@@ -391,7 +418,7 @@ export function useTimelineScroll(
       observer?.disconnect()
       window.cancelAnimationFrame(frame)
       window.clearTimeout(timeout)
-      if (finishPending) settleDrop()
+      if (finishPending && !replacement) settleDrop()
     }
     realignDrop = requested ? align : null
     // A phone's browser can replay the clamp of the shortened list after the row was put in the

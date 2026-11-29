@@ -256,6 +256,33 @@ describe('timeline scroll ownership', () => {
     expect(p.root.style.paddingTop).toBe('')
     expect(p.owner.scrollTop).toBe(160)
   })
+  it.each(['before', 'during'] as const)(
+    'lets a replacement hold own padding %s settlement',
+    async (when) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const p = await pane(250, undefined, false, 250)
+      await p.patch(() => p.shift(-250))
+      p.finishDragLayout()
+      if (when === 'during') {
+        await vi.advanceTimersByTimeAsync(800)
+        expect(p.root.classList.contains('abele-timeline__settling-leading')).toBe(true)
+      }
+      await p.patch(() => p.shift(-30))
+      expect(p.root.classList.contains('abele-timeline__settling-leading')).toBe(false)
+      const padding = p.root.style.paddingTop
+      expect(parseFloat(padding)).toBeGreaterThan(0)
+      // A short list can also reserve trailing room during the replacement hold.
+      p.space.style.height = '321px'
+      await vi.advanceTimersByTimeAsync(200)
+      expect(p.root.style.paddingTop).toBe(padding)
+      expect(p.space.style.height).toBe('321px')
+      expect(p.row.getBoundingClientRect().top).toBe(250)
+      await vi.advanceTimersByTimeAsync(800)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(p.root.style.paddingTop).toBe('')
+      expect(p.space.style.height).toBe('')
+    }
+  )
   it('holds an explicit drag anchor in screen coordinates when native navigation moves the pane', async () => {
     const p = await pane(100, undefined, true, 100)
     await p.patch(() => {
