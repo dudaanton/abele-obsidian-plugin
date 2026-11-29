@@ -29,6 +29,7 @@ const files = [
   'footerTaskClick',
   'taskDatePhone',
   'taskRecurrence',
+  'recurrencePager',
   'taskTimelineScroll',
   'timelineDrag',
   'approvalStop',
