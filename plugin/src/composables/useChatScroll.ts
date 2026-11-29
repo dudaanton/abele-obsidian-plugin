@@ -260,6 +260,26 @@ export function useChatScroll(options: ChatScrollOptions) {
    * being taken hold of says what the scroll event cannot.
    */
   const readerTakesOver = (event?: Event) => {
+    // Answering a request changes the cards at the tail. A press on its action is
+    // not a request to read history; a subsequent drag still arrives as touchmove.
+    const approvalAction = (event?.target as HTMLElement | null)?.closest?.(
+      '.abele-tool-approval button'
+    )
+    if (
+      approvalAction &&
+      (event?.type === 'mousedown' ||
+        event?.type === 'touchstart' ||
+        (event?.type === 'keydown' && ['Enter', ' '].includes((event as KeyboardEvent).key)))
+    ) {
+      const el = messagesContainer.value
+      if (
+        el &&
+        !hasNewer.value &&
+        el.scrollHeight - el.scrollTop - el.clientHeight <= AUTO_SCROLL_THRESHOLD_PX
+      )
+        shouldAutoScroll = true
+      return
+    }
     const field = (event?.target as HTMLElement | null)?.closest?.(
       'input, textarea, [contenteditable="true"]'
     )
@@ -344,6 +364,13 @@ export function useChatScroll(options: ChatScrollOptions) {
    */
   const fingerOn = (event: Event) => {
     if (isMarkerInput(event)) return
+    if (
+      event.type === 'touchstart' &&
+      (event.target as HTMLElement | null)?.closest?.('.abele-tool-approval button')
+    ) {
+      readerTakesOver(event)
+      return
+    }
     fingerDown = true
     readerTakesOver(event)
   }

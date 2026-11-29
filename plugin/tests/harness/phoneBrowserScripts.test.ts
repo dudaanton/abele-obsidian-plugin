@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
+import { probePrelude } from '../e2e/helpers/layoutProbe'
 import { TIMELINE_FIXTURE_PROBE } from '../e2e/helpers/timelineFixture'
 import { TIMELINE_READY_PROBE } from '../e2e/helpers/timelineReady'
 import { TIMELINE_POSITION_PROBE } from '../e2e/helpers/timelinePosition'
@@ -30,6 +31,7 @@ const files = [
   'taskRecurrence',
   'taskTimelineScroll',
   'timelineDrag',
+  'approvalStop',
 ]
 
 it.each(files)('parses %s browser scripts after template emission', (file) => {
@@ -81,6 +83,7 @@ it.each(files)('parses %s browser scripts after template emission', (file) => {
     method: 'sample',
     params: {},
     observeSelectionDelivery: (): null => null,
+    probePrelude,
     script: () => '(async function* () {})()',
   }
   const values = new Proxy(scope, {

@@ -170,4 +170,88 @@ for (const device of ['desktop', 'phone'] as const) {
     await as(device)
     await nodeRows(device)
   })
+  it(`${device} keeps the next approval actions above the composer after each answer`, async () => {
+    await as(device)
+    const result = vault.evalAwait<{
+      gaps: number[]
+      visible: boolean[]
+      readingTop: number
+    }>(`(async () => {
+      ${probePrelude(shots)}
+      const chats = window.__abeleTest.ChatService.getInstance(), previous = chats.activeTabId.value
+      const tab = chats.createTab(), session = chats.getSession(tab)
+      const calls = Array.from({length: 5}, (_, i) => ({type: 'toolCall', id: 'sample-scroll-' + i,
+        name: 'sample_command', arguments: {command: 'printf sample-' + i}}))
+      const gaps = [], visible = []
+      const box = () => document.querySelector('.abele-ai-chat__messages')
+      const card = () => document.querySelector('.abele-tool-approval')
+      const settle = () => {
+        const current = session.pendingToolCalls.value[0]
+        session.updateChatMessage(m => m.toolCallId === current.id, m => ({...m, toolStatus: 'approved'}))
+        session.pendingToolCalls.value = session.pendingToolCalls.value.slice(1)
+        if (session.pendingToolCalls.value[0]) session.ensurePendingToolCallMessage(session.pendingToolCalls.value[0])
+      }
+      try {
+        session.save = async () => {}; session.flush = async () => {}
+        session.approveToolCall = async () => settle()
+        session.rejectToolCall = async () => settle()
+        session.stopFromApproval = () => settle()
+        session.pendingToolCalls.value = calls
+        for (let i = 0; i < 18; i++) session.appendChatMessage({id: 'sample-history-' + i,
+          role: 'assistant', content: ('Sample chat history ' + i + '. ').repeat(30), timestamp: i})
+        session.ensurePendingToolCallMessage(calls[0])
+        await chats.revealSidebar({focus: false})
+        if (!(await until(() => card(), 5000))) throw Error('Approval did not render')
+        const scroller = box()
+        const measure = async () => {
+          await wait(150)
+          const next = card(), actions = [...next.querySelectorAll('.abele-tool-approval__actions button')]
+          gaps.push(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
+          visible.push(actions.length === 3 && actions.every(button => {
+            const r = button.getBoundingClientRect(), viewport = scroller.getBoundingClientRect()
+            return r.top >= viewport.top - 1 && r.bottom <= viewport.bottom + 1
+          }))
+        }
+        scroller.scrollTop = scroller.scrollHeight
+        await wait(150)
+        for (const label of ['Allow', 'Deny', 'Stop']) {
+          const button = [...card().querySelectorAll('.abele-tool-approval__actions button')]
+            .find(b => b.textContent.trim() === label)
+          if (!button) throw Error('Missing ' + label)
+          button.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
+          button.click()
+          await until(() => session.pendingToolCalls.value[0]?.id !== 'sample-scroll-' + (gaps.length), 5000)
+          await measure()
+        }
+        const more = card().querySelector('.abele-tool-approval__more')
+        more.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
+        more.click()
+        const edit = () => [...document.querySelectorAll('.menu .menu-item')]
+          .find(item => item.textContent.includes('Edit before allowing'))
+        if (!(await until(edit, 5000))) throw Error('Edit action did not open')
+        edit().click()
+        await wait(100)
+        const allow = [...card().querySelectorAll('.abele-tool-approval__actions button')]
+          .find(b => b.textContent.trim().startsWith('Allow'))
+        if (!allow) throw Error('Menu answer left no Allow action')
+        allow.dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
+        allow.click()
+        await measure()
+        scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 200)
+        const readingTop = scroller.scrollTop
+        card().querySelector('.abele-tool-approval__more').dispatchEvent(new MouseEvent('mousedown', {bubbles: true}))
+        session.ensurePendingToolCallMessage({type: 'toolCall', id: 'sample-extra', name: 'sample_command', arguments: {command: 'printf extra'}})
+        await wait(150)
+        return {gaps, visible, readingTop: scroller.scrollTop - readingTop}
+      } finally {
+        session.pendingToolCalls.value = []
+        chats.dropTab(tab); session.destroy()
+        if (previous) chats.switchTab(previous)
+      }
+    })()`)
+    expect(result.gaps).toHaveLength(4)
+    expect(result.gaps.every((gap) => gap < 3)).toBe(true)
+    expect(result.visible).toEqual([true, true, true, true])
+    expect(result.readingTop).toBe(0)
+  })
 }
