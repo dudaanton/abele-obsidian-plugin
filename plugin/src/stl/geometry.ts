@@ -19,5 +19,5 @@ export function validateStl(bytes: ArrayBuffer): 'binary' | 'ascii' {
 export function fitDistance(diameter: number, fieldOfView: number, aspect: number): number {
   const radians = (fieldOfView * Math.PI) / 180
   const halfAngle = Math.atan(Math.tan(radians / 2) * Math.max(0.1, Math.min(aspect, 1)))
-  return (Math.max(diameter, 0.01) / 2 / Math.sin(halfAngle)) * 1.35
+  return (Math.max(diameter, 0.01) / 2 / Math.sin(halfAngle)) * 1.12
 }

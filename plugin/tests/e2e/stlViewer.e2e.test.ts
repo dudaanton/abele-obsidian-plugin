@@ -26,11 +26,21 @@ const capture = `
 describe.skipIf(!available)('3D model tab and embed', () => {
   beforeAll(async () => {
     await evalAsync(`(async () => {
-      const bytes = new ArrayBuffer(84 + 50)
+      const vertices = [[0, 0, 0], [8, 0, 0], [0, 8, 0], [0, 0, 8]]
+      const faces = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]
+      const bytes = new ArrayBuffer(84 + faces.length * 50)
       const view = new DataView(bytes)
-      view.setUint32(80, 1, true)
-      view.setFloat32(84 + 12 + 12, 1, true)
-      view.setFloat32(84 + 12 + 24 + 4, 1, true)
+      view.setUint32(80, faces.length, true)
+      faces.forEach((face, index) => {
+        const [a, b, c] = face.map((vertex) => vertices[vertex])
+        const u = b.map((value, axis) => value - a[axis])
+        const v = c.map((value, axis) => value - a[axis])
+        const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        const length = Math.hypot(...normal)
+        const offset = 84 + index * 50
+        normal.forEach((value, axis) => view.setFloat32(offset + axis * 4, value / length, true))
+        ;[a, b, c].forEach((vertex, corner) => vertex.forEach((value, axis) => view.setFloat32(offset + 12 + corner * 12 + axis * 4, value, true)))
+      })
       const oldModel = app.vault.getAbstractFileByPath(${JSON.stringify(MODEL)})
       if (oldModel) await app.vault.delete(oldModel)
       const oldNote = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)})
@@ -40,9 +50,9 @@ describe.skipIf(!available)('3D model tab and embed', () => {
         if (old) await app.vault.delete(old)
       }
       await app.vault.createBinary(${JSON.stringify(MODEL)}, bytes)
-      await app.vault.create(${JSON.stringify(NOTE)}, '# Sample model\\n\\n![[${MODEL}|300]]')
+      await app.vault.create(${JSON.stringify(NOTE)}, '![[${MODEL}|300]]')
       await app.vault.createBinary(${JSON.stringify(MODEL_3MF)}, Uint8Array.from(${JSON.stringify(Array.from(new Uint8Array(twoObject3mf())))}).buffer)
-      await app.vault.create(${JSON.stringify(NOTE_3MF)}, '# Sample build\\n\\n![[${MODEL_3MF}|300]]')
+      await app.vault.create(${JSON.stringify(NOTE_3MF)}, '![[${MODEL_3MF}|300]]')
       return true
     })()`)
   })
@@ -60,7 +70,12 @@ describe.skipIf(!available)('3D model tab and embed', () => {
   for (const format of ['stl', '3mf'] as const)
     for (const state of ['tab', 'embed']) {
       it(`renders the ${format} ${state} and saves a screenshot`, async () => {
-        const result = await evalAsync<{ canvas: boolean; width?: number; shot?: string }>(
+        const result = await evalAsync<{
+          canvas: boolean
+          width?: number
+          shot?: string
+          strayText?: string
+        }>(
           `(async () => {
         const state = ${JSON.stringify(state)}
         const format = ${JSON.stringify(format)}
@@ -75,14 +90,17 @@ describe.skipIf(!available)('3D model tab and embed', () => {
         if (!canvas) return { canvas: false }
         await new Promise((resolve) => setTimeout(resolve, 500))
         const width = canvas.getBoundingClientRect().width
+        const embed = state === 'embed' ? leaf.view.containerEl.querySelector('.abele-stl-embed-source') : null
+        const strayText = embed ? [...embed.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent?.trim() ?? '').join('') : ''
         const shot = await (async () => { ${capture} })()
-        return { canvas: true, width, shot }
+        return { canvas: true, width, shot, strayText }
       })()`,
           45_000
         )
         expect(result.canvas).toBe(true)
         expect(result.width).toBeGreaterThan(0)
         if (state === 'embed') expect(result.width).toBeLessThanOrEqual(300)
+        if (state === 'embed') expect(result.strayText).toBe('')
         expect(result.shot).toMatch(/\.png$/)
       }, 90_000)
     }

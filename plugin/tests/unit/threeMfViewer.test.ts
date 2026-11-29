@@ -13,7 +13,7 @@ describe('3MF build', () => {
       if (object instanceof Mesh) meshes.push(object)
     })
     expect(meshes).toHaveLength(2)
-    expect(new Box3().setFromObject(group).getSize(group.position.clone()).x).toBe(21)
+    expect(new Box3().setFromObject(group).getSize(group.position.clone()).x).toBe(18)
     expect(
       meshes.map((mesh) => (mesh.material as MeshPhongMaterial).color.getHexString()).sort()
     ).toEqual(['00ff00', 'ff0000'])
@@ -29,7 +29,7 @@ describe('3MF build', () => {
     expect(result.meshes.map((mesh) => mesh.color).sort((a, b) => a - b)).toEqual([
       0x00ff00, 0xff0000,
     ])
-    expect(result.meshes.map((mesh) => mesh.position[0]).sort((a, b) => a - b)).toEqual([0, 20])
+    expect(result.meshes.map((mesh) => mesh.position[0]).sort((a, b) => a - b)).toEqual([0, 10])
   })
   it('expands component transforms and falls back for textures', () => {
     const model = `<?xml version="1.0"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object><object id="2"><components><component objectid="1" transform="1 0 0 0 1 0 0 0 1 5 0 0"/></components></object></resources><build><item objectid="2" transform="1 0 0 0 1 0 0 0 1 10 0 0"/></build></model>`

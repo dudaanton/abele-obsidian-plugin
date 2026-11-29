@@ -32,5 +32,7 @@ describe('STL geometry', () => {
     expect(fitDistance(10, 45, 1)).toBeGreaterThan(12)
     expect(fitDistance(10, 45, 0.5)).toBeGreaterThan(fitDistance(10, 45, 1))
     expect(fitDistance(0, 45, 1)).toBeGreaterThan(0)
+    const visibleHeight = 2 * fitDistance(10, 45, 1) * Math.tan((45 * Math.PI) / 360)
+    expect(10 / visibleHeight).toBeGreaterThan(0.75)
   })
 })
