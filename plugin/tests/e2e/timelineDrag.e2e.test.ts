@@ -147,7 +147,8 @@ const probe = (footer: boolean) => String.raw`(async () => {
     const edgeBlocks=root.querySelector('.abele-timeline__blocks')
     if(!edgeBlocks)throw Error('timeline edge probe has no task blocks')
     edgeBlocks.setAttribute('data-abele-edge-probe','')
-    cleanups.push(()=>edgeBlocks.removeAttribute('data-abele-edge-probe'))
+    edgeBlocks.setAttribute('data-abele-settle-probe','')
+    cleanups.push(()=>{edgeBlocks.removeAttribute('data-abele-edge-probe');edgeBlocks.removeAttribute('data-abele-settle-probe')})
     const productBand=()=>{
       edgeBlocks.dispatchEvent(new Event('abele-edge-probe'))
       const product=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
@@ -189,6 +190,8 @@ const probe = (footer: boolean) => String.raw`(async () => {
     const positions=[report.dropTop,...dropFrames.map(frame=>frame.top)].filter(Number.isFinite)
     const steps=positions.slice(1).map((top,index)=>Math.abs(top-positions[index]))
     report.dropMotion={transitionSeen:dropFrames.some(frame=>frame.transition),maxFrameJump:Math.max(0,...steps),totalTravel:steps.reduce((total,step)=>total+step,0),frames:dropFrames.length}
+    report.dropSettle=JSON.parse(edgeBlocks.getAttribute('data-abele-settle-result')||'null')
+    if(report.dropSettle)report.dropSettle.lastResizeAgo=performance.now()-report.dropSettle.lastResizeAt
     report.dropAnchor=[report.dropTop,row()?.getBoundingClientRect().top]
     report.dropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height,visible:!!row() && row().getBoundingClientRect().bottom>scroller.getBoundingClientRect().top && row().getBoundingClientRect().top<scroller.getBoundingClientRect().bottom}
     await picture('drop')
@@ -460,7 +463,11 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
       expect(result.dropMotion.maxFrameJump).toBeLessThanOrEqual(
         Math.max(16, result.dropMotion.totalTravel * 0.25)
       )
-      expect(result.dropState).toEqual({ padding: '', space: '', visible: true })
+      expect(result.dropState, JSON.stringify(result.dropSettle)).toEqual({
+        padding: '',
+        space: '',
+        visible: true,
+      })
       expect(result.extraGone).toBe(true)
       if (result.nativeSwipe !== undefined) {
         expect(result.nativeDropState).toEqual({ padding: '', space: '' })

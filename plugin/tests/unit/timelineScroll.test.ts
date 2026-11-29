@@ -256,11 +256,38 @@ describe('timeline scroll ownership', () => {
     expect(p.root.style.paddingTop).toBe('')
     expect(p.owner.scrollTop).toBe(160)
   })
+  it.each(['unchanged', 'resizing'] as const)(
+    'settles a drop despite %s resize callbacks with no row movement',
+    async (geometry) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const resize = lateResize()
+      const p = await pane(250, undefined, false, 250)
+      let height = 400
+      vi.spyOn(p.root, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, 0, 300, height)
+      )
+      await p.patch(() => p.shift(-250))
+      expect(p.root.style.paddingTop).toBe('150px')
+      p.finishDragLayout()
+      for (let elapsed = 0; elapsed < 1400; elapsed += 100) {
+        if (geometry === 'resizing') height++
+        resize()
+        await vi.advanceTimersByTimeAsync(100)
+      }
+      expect(p.root.style.paddingTop).toBe('')
+      expect(p.root.classList.contains('abele-timeline__settling-leading')).toBe(false)
+    }
+  )
   it.each(['before', 'during'] as const)(
     'lets a replacement hold own padding %s settlement',
     async (when) => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const resize = lateResize()
       const p = await pane(250, undefined, false, 250)
+      let height = 400
+      vi.spyOn(p.root, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, 0, 300, height)
+      )
       await p.patch(() => p.shift(-250))
       p.finishDragLayout()
       if (when === 'during') {
@@ -277,7 +304,13 @@ describe('timeline scroll ownership', () => {
       expect(p.root.style.paddingTop).toBe(padding)
       expect(p.space.style.height).toBe('321px')
       expect(p.row.getBoundingClientRect().top).toBe(250)
-      await vi.advanceTimersByTimeAsync(800)
+      if (when === 'during') {
+        for (let elapsed = 0; elapsed < 800; elapsed += 100) {
+          height++
+          resize()
+          await vi.advanceTimersByTimeAsync(100)
+        }
+      } else await vi.advanceTimersByTimeAsync(800)
       await vi.advanceTimersByTimeAsync(200)
       expect(p.root.style.paddingTop).toBe('')
       expect(p.space.style.height).toBe('')

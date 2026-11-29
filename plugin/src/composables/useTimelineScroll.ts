@@ -69,8 +69,41 @@ export function useTimelineScroll(
   let disposed = false
   let finishPending = false
   let settling = false
+  let finishDeadline = 0
+  let resizeCallbacks = 0
+  let lastResizeAt = 0
   let finishSettling = () => {}
   let cancelSettling = () => {}
+  const clearFinishDeadline = () => {
+    window.clearTimeout(finishDeadline)
+    finishDeadline = 0
+  }
+  const armFinishDeadline = () => {
+    clearFinishDeadline()
+    finishDeadline = window.setTimeout(() => stopHolding(), 800)
+  }
+  const recordSettleProbe = (phase: string) => {
+    const root = items.value
+    if (!root?.hasAttribute('data-abele-settle-probe')) return
+    const owner = timelineScrollOwner(root)
+    root.dataset.abeleSettleResult = JSON.stringify({
+      phase,
+      finishPending,
+      settling,
+      deadlineArmed: !!finishDeadline,
+      anchored: !!realignDrop,
+      leadingSpace,
+      resizeCallbacks,
+      lastResizeAt,
+      at: performance.now(),
+      scrollTop: owner.scrollTop,
+      scrollHeight: owner.scrollHeight,
+      clientHeight: owner.clientHeight,
+      rootHeight: root.getBoundingClientRect().height,
+      padding: root.style.paddingTop,
+      space: anchorSpace.value?.style.height ?? '',
+    })
+  }
   const invalidateRestoration = () => {
     layoutGeneration++
     restoringDrag = null
@@ -80,6 +113,7 @@ export function useTimelineScroll(
   // layout so a temporary month cannot leave leading/trailing compensation behind.
   const captureDragLayout = () => {
     stopHolding(true)
+    clearFinishDeadline()
     // Freeze the current collapse so the next drag measures the row where it is visible.
     const resumeSettlement = finishPending || settling
     if (finishPending) settleDrop()
@@ -131,6 +165,7 @@ export function useTimelineScroll(
   const releaseSpace = () => anchorSpace.value?.style.removeProperty('height')
   const settleDrop = () => {
     finishPending = false
+    clearFinishDeadline()
     finishSettling()
     const root = items.value
     const space = anchorSpace.value
@@ -148,6 +183,7 @@ export function useTimelineScroll(
     const hasTrailing = !!space?.style.height
     if (!remaining && !hasTrailing) {
       root.style.removeProperty('padding-top')
+      recordSettleProbe('settled')
       return
     }
     let timer = 0
@@ -162,6 +198,7 @@ export function useTimelineScroll(
       }
       finishSettling = () => {}
       cancelSettling = () => {}
+      recordSettleProbe('settled')
     }
     const cancel = () => {
       window.clearTimeout(timer)
@@ -189,11 +226,17 @@ export function useTimelineScroll(
     if (remaining) root.classList.add('abele-timeline__settling-leading')
     if (hasTrailing && space) space.classList.add('abele-timeline__settling-trailing')
     timer = window.setTimeout(cleanup, 200)
+    recordSettleProbe('settling')
   }
   const finishDragLayout = () => {
     // Keep the resize/native-restoration hold until its quiet timeout. It calls
     // settleDrop when late title and viewport movement have stopped.
     finishPending = true
+    clearFinishDeadline()
+    // A pane can keep reporting size changes while the row stays anchored. Bound the
+    // hold so temporary room cannot remain visible indefinitely after a completed drop.
+    if (realignDrop) armFinishDeadline()
+    recordSettleProbe('finish requested')
     if (!realignDrop) settleDrop()
   }
   const releaseUnusedSpace = (owner: HTMLElement) => {
@@ -247,9 +290,12 @@ export function useTimelineScroll(
     if (settling) {
       cancelSettling()
       finishPending = true
+      armFinishDeadline()
     }
     stopHolding(true)
     const root = items.value
+    resizeCallbacks = 0
+    lastResizeAt = 0
     if (!root) {
       if (finishPending) settleDrop()
       return () => {}
@@ -320,6 +366,8 @@ export function useTimelineScroll(
     owner.classList.add('abele-timeline__scroll-hold')
     let heldTop = owner.scrollTop
     let heldHeight = owner.scrollHeight
+    let rootHeight = root.getBoundingClientRect().height
+    let ownerHeight = viewport.height
     // An editor at its end can restore the same distance from the bottom after a
     // title grows. Reader input releases the hold separately; this is layout movement.
     const editorRestored = () =>
@@ -366,7 +414,14 @@ export function useTimelineScroll(
         stopHolding()
         return
       }
-      extend()
+      const nextRootHeight = items.value.getBoundingClientRect().height
+      const nextOwnerHeight = owner.getBoundingClientRect().height
+      const resized =
+        Math.abs(nextRootHeight - rootHeight) > 0.5 ||
+        Math.abs(nextOwnerHeight - ownerHeight) > 0.5 ||
+        owner.scrollHeight !== heldHeight
+      rootHeight = nextRootHeight
+      ownerHeight = nextOwnerHeight
       const target = Array.from(
         items.value.querySelectorAll<HTMLElement>('[data-timeline-item]')
       ).find((el) => el.dataset.timelineItem === key && dayOf(el) === day)
@@ -374,6 +429,7 @@ export function useTimelineScroll(
         const shift =
           target.getBoundingClientRect().top -
           (requested ? requested.top : owner.getBoundingClientRect().top + offset)
+        if (resized || Math.abs(shift) > 0.5 || editorRestored()) extend()
         if (patchSpace || Math.abs(shift) > 0.5) {
           patchSpace = false
           placeScroll(owner, owner.scrollTop + shift, !!requested)
@@ -400,7 +456,15 @@ export function useTimelineScroll(
       }
     }
     // Markdown titles load after the Vue patch. Correct their layout before it is painted too.
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(align)
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            resizeCallbacks++
+            lastResizeAt = performance.now()
+            align()
+            recordSettleProbe('resize')
+          })
     observer?.observe(root)
     if (requested) observer?.observe(owner)
     const frame = window.requestAnimationFrame(align)
@@ -423,6 +487,7 @@ export function useTimelineScroll(
       window.cancelAnimationFrame(frame)
       window.clearTimeout(timeout)
       if (finishPending && !replacement) settleDrop()
+      recordSettleProbe('hold stopped')
     }
     realignDrop = requested ? align : null
     // A phone's browser can replay the clamp of the shortened list after the row was put in the
@@ -578,6 +643,7 @@ export function useTimelineScroll(
   onScopeDispose(() => {
     disposed = true
     finishPending = false
+    clearFinishDeadline()
     finishSettling()
     invalidateRestoration()
     disposeInput()
