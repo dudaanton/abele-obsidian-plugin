@@ -11,8 +11,23 @@ const inputContext = new AsyncLocalStorage<Set<() => void | Promise<void>>>()
 
 let gestureBroker: { port: number; secret: string; worker: Worker } | undefined
 
+const GESTURE_KEYS = [
+  'ABELE_GESTURE_LEASE_PYTHON',
+  'ABELE_GESTURE_LEASE_HELPER',
+  'ABELE_GESTURE_LEASE_BATCH',
+  'ABELE_GESTURE_LEASE_FILE',
+  'ABELE_GESTURE_LEASE_MAX_SECONDS',
+] as const
+
+export function nativeInputLeaseMode(): 'gesture' | 'whole-file' {
+  const count = GESTURE_KEYS.filter((key) => Boolean(process.env[key])).length
+  if (count === 0) return 'whole-file'
+  if (count === GESTURE_KEYS.length) return 'gesture'
+  throw new Error('native gesture lease environment is incomplete')
+}
+
 function scopedGestureConfig() {
-  if (!process.env.ABELE_GESTURE_LEASE_FILE) return undefined
+  if (nativeInputLeaseMode() === 'whole-file') return undefined
   const {
     ABELE_GESTURE_LEASE_PYTHON: python,
     ABELE_GESTURE_LEASE_HELPER: helper,
@@ -20,9 +35,7 @@ function scopedGestureConfig() {
     ABELE_GESTURE_LEASE_FILE: file,
     ABELE_GESTURE_LEASE_MAX_SECONDS: maxSeconds,
   } = process.env
-  if (!python || !helper || !batch || !file || !maxSeconds)
-    throw new Error('native gesture lease is not configured for this test file')
-  return { python, helper, batch, file, maxSeconds }
+  return { python: python!, helper: helper!, batch: batch!, file: file!, maxSeconds: maxSeconds! }
 }
 
 function broker() {
@@ -393,7 +406,7 @@ export function nativeInputSource(
   persistent = false
 ): string {
   if (
-    process.env.ABELE_GESTURE_LEASE_FILE &&
+    nativeInputLeaseMode() === 'gesture' &&
     !source.includes('/* native-input-probe */') &&
     !source.includes('/* native-input-wrapped */')
   ) {

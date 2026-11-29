@@ -20,16 +20,17 @@ function startLease() {
     let acquired = false
     let releasing = false
     let settled = false
+    const stopAfterLeaseLoss = () => {
+      if (acquired && !releasing) process.kill(ownerPid, 'SIGKILL')
+    }
     const done = new Promise((finish) => {
       child.once('exit', (code, signal) => {
-        if (acquired && !releasing) {
-          // The action could still be running after the lock disappeared.
-          process.kill(ownerPid, 'SIGTERM')
-        }
+        stopAfterLeaseLoss()
         finish({ code, signal })
       })
     })
     child.once('error', (error) => {
+      stopAfterLeaseLoss()
       if (!settled) {
         settled = true
         reject(error)
@@ -41,6 +42,7 @@ function startLease() {
         const message = JSON.parse(line)
         if (message.status !== 'acquired') throw Error('gesture lease was not acquired')
         acquired = true
+        if (child.exitCode !== null || child.signalCode !== null) stopAfterLeaseLoss()
         settled = true
         resolve(async () => {
           releasing = true

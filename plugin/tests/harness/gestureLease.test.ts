@@ -2,7 +2,14 @@ import { afterEach, expect, it } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import Module from 'node:module'
-import { withNativeGesture, nativeInputProbe, nativeInputSource } from '../e2e/helpers/nativeInput'
+import { spawnSync } from 'node:child_process'
+import { buildSync } from 'esbuild'
+import {
+  withNativeGesture,
+  nativeInputLeaseMode,
+  nativeInputProbe,
+  nativeInputSource,
+} from '../e2e/helpers/nativeInput'
 
 const saved = { ...process.env }
 afterEach(() => {
@@ -12,7 +19,68 @@ afterEach(() => {
 })
 
 it('passes through when no gesture lease is configured', async () => {
+  for (const key of Object.keys(process.env))
+    if (key.startsWith('ABELE_GESTURE_LEASE_')) delete process.env[key]
+  expect(nativeInputLeaseMode()).toBe('whole-file')
   expect(await withNativeGesture(async () => 42)).toBe(42)
+})
+
+it('rejects a partially configured lease before running input', async () => {
+  process.env.ABELE_GESTURE_LEASE_PYTHON = process.execPath
+  expect(() => nativeInputLeaseMode()).toThrow('native gesture lease environment is incomplete')
+  let called = false
+  await expect(
+    withNativeGesture(() => {
+      called = true
+    })
+  ).rejects.toThrow('native gesture lease environment is incomplete')
+  expect(called).toBe(false)
+})
+
+it('kills the test process if an admitted lease disappears during input', () => {
+  const dir = mkdtempSync(join(process.cwd(), 'node_modules/gesture-loss-'))
+  const helper = join(dir, 'vanishing-helper.cjs')
+  const bundle = join(dir, 'nativeInput.mjs')
+  const child = join(dir, 'action.mjs')
+  try {
+    writeFileSync(
+      helper,
+      `process.stdout.write(JSON.stringify({status:'acquired',max_seconds:15})+'\\n');
+setTimeout(() => process.exit(0), 50)`
+    )
+    buildSync({
+      entryPoints: [join(process.cwd(), 'tests/e2e/helpers/nativeInput.ts')],
+      outfile: bundle,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+    })
+    writeFileSync(
+      child,
+      `import { withNativeGesture } from './nativeInput.mjs'
+process.on('SIGTERM', () => {})
+setInterval(() => {}, 1000)
+await withNativeGesture(() => new Promise(() => {}))`
+    )
+    const started = Date.now()
+    const result = spawnSync(process.execPath, [child], {
+      cwd: process.cwd(),
+      timeout: 5_000,
+      killSignal: 'SIGKILL',
+      env: {
+        ...process.env,
+        ABELE_GESTURE_LEASE_PYTHON: process.execPath,
+        ABELE_GESTURE_LEASE_HELPER: helper,
+        ABELE_GESTURE_LEASE_BATCH: join(dir, 'batch'),
+        ABELE_GESTURE_LEASE_FILE: 'tests/e2e/sample.e2e.test.ts',
+        ABELE_GESTURE_LEASE_MAX_SECONDS: '15',
+      },
+    })
+    expect(result.signal, String(result.stderr)).toBe('SIGKILL')
+    expect(Date.now() - started).toBeLessThan(4_000)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 it('acquires before input and releases after success and failure', async () => {
@@ -34,6 +102,7 @@ process.stdin.on('data', data => { if(data.toString() !== 'release\\n') process.
     ABELE_GESTURE_LEASE_MAX_SECONDS: '15',
   })
   try {
+    expect(nativeInputLeaseMode()).toBe('gesture')
     expect(
       await withNativeGesture(async () => {
         expect(readFileSync(log, 'utf8')).toBe('acquire\n')
@@ -76,7 +145,13 @@ process.stdin.on('data', data => { if(data.toString() !== 'release\\n') process.
 })
 
 it('rejects a direct native command in a scoped renderer script', () => {
-  process.env.ABELE_GESTURE_LEASE_FILE = 'tests/e2e/sample.e2e.test.ts'
+  Object.assign(process.env, {
+    ABELE_GESTURE_LEASE_PYTHON: process.execPath,
+    ABELE_GESTURE_LEASE_HELPER: 'sample-helper',
+    ABELE_GESTURE_LEASE_BATCH: 'sample-batch',
+    ABELE_GESTURE_LEASE_FILE: 'tests/e2e/sample.e2e.test.ts',
+    ABELE_GESTURE_LEASE_MAX_SECONDS: '15',
+  })
   const direct = ['api.sendCommand(', "'Input.dispatchMouseEvent'", ', {})'].join('')
   expect(() => nativeInputSource(direct)).toThrow('native input outside helper')
   expect(() => nativeInputSource('api.sendCommand(method, {})')).toThrow(
