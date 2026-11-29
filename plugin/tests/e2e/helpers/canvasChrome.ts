@@ -348,6 +348,13 @@ export function canvasChrome(d: CanvasChromeDriver) {
             ? picked(PICKED[label])
             : `${picked(PICKED[label])}&&!${picked(PICKED[label])}.disabled`
         )
+        if (label === 'Ungroup selected group') {
+          const hit = d.run<{ target: string | null; hit: string | null; same: boolean }>(`
+            const button=${picked(PICKED[label])},r=button.getBoundingClientRect()
+            const under=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)
+            return {target:button.getAttribute('aria-label'),hit:under?.getAttribute('aria-label')??under?.className??null,same:button===under||button.contains(under)}`)
+          if (!hit.same) throw Error('Ungroup control is covered: ' + JSON.stringify(hit))
+        }
         return d.press(picked(PICKED[label]))
       }
       if (label === 'Fit diagram' && d.phone) {

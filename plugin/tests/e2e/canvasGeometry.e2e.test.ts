@@ -279,6 +279,9 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
     }
     shot('moved-group')
     await click('Ungroup selected group')
+    await until(
+      `(await read()).nodes.length===3&&!(await read()).nodes.some(n=>n.id===${JSON.stringify(group.id)})`
+    )
     await saved()
     expect(run<number>('return (await read()).nodes.length')).toBe(3)
     run(`
