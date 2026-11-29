@@ -11,7 +11,11 @@ import {
   wikilinkToPath,
 } from '@/helpers/pathsHelpers'
 import { RecurrenceParser } from '@/helpers/RecurrenceParser'
-import { createTaskLinkRegex, getRecurrentTaskTitle } from '@/helpers/tasksUtils'
+import {
+  createTaskLinkRegex,
+  getNewTaskPathFromString,
+  getRecurrentTaskTitle,
+} from '@/helpers/tasksUtils'
 import {
   DEFAULT_LABEL_PROPERTY,
   parseLabels,
@@ -31,6 +35,9 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from '@/helpers/dateLibrary'
 import { debounce } from 'obsidian'
+import { load as loadYaml } from 'js-yaml'
+
+const RECURRENCE_SOURCE = 'abeleRecurrenceSource'
 
 export interface TaskCreateDTO {
   title?: string
@@ -222,7 +229,7 @@ export class Task {
     return file?.basename ?? this._taskName
   }
 
-  createNewRecurrentTask() {
+  async createNewRecurrentTask() {
     const recurrenceParser = new RecurrenceParser()
     if (this.recurrence && recurrenceParser.parse(this.recurrence)) {
       let newTaskDue: dayjs.Dayjs | null = null
@@ -240,6 +247,42 @@ export class Task {
 
       const cleanedContent = this.content?.replace(/- \[x\]/gi, '- [ ]') || ''
 
+      // A vault write may persist and then reject. Inspect the disk before asking the
+      // allocator for another name, including when the file index has not caught up.
+      const target = getNewTaskPathFromString(newTaskTitle)
+      const slash = target.lastIndexOf('/')
+      const folder = slash < 0 ? '' : target.slice(0, slash)
+      const basename = target.slice(slash + 1, -3)
+      const expectedDue = newTaskDue?.format(DATE_FORMAT) ?? null
+      const expectedDate = newTaskDate?.format(DATE_FORMAT) ?? null
+      const { app } = GlobalStore.getInstance()
+      if (!folder || (await app.vault.adapter.exists(folder))) {
+        const { files } = await app.vault.adapter.list(folder)
+        for (const path of files) {
+          const name = path.slice(slash + 1)
+          if (!name.startsWith(basename)) continue
+          const suffix = name.slice(basename.length)
+          if (suffix !== '.md' && !/^ \([1-9][0-9]*\)\.md$/.test(suffix)) continue
+          const text = await app.vault.adapter.read(path)
+          const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
+          if (!match) continue
+          let props: unknown
+          try {
+            props = loadYaml(match[1])
+          } catch {
+            continue
+          }
+          if (!props || typeof props !== 'object' || Array.isArray(props)) continue
+          const found = props as Record<string, unknown>
+          if (
+            found[RECURRENCE_SOURCE] === this.taskPath &&
+            (found.due ?? null) === expectedDue &&
+            (found.date ?? null) === expectedDate
+          )
+            return
+        }
+      }
+
       return createTask(
         {
           ...this.toCreateDTO(),
@@ -248,6 +291,7 @@ export class Task {
           completedAt: null,
           due: newTaskDue,
           date: newTaskDate,
+          oldProps: { ...this.oldProps, [RECURRENCE_SOURCE]: this.taskPath },
         },
         false
       )

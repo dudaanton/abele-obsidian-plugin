@@ -93,6 +93,7 @@ export interface FakeFileCache {
 /** The slice of Obsidian's `DataAdapter` the fake models — the raw disk under the index. */
 export interface FakeAdapter {
   exists(path: string, sensitive?: boolean): Promise<boolean>
+  read(path: string): Promise<string>
   stat(
     path: string
   ): Promise<{ type: 'file' | 'folder'; ctime: number; mtime: number; size: number } | null>

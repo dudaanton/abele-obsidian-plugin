@@ -1523,6 +1523,9 @@ advance each existing `date` and `due` by `recurrence`, or calculate them from t
 completion when the rule says `from completion`. Missing endpoints remain absent. The copy
 has no `completed` property; existing subtasks keep their completion state and group links.
 Undoing completion creates no copy.
+Each generated occurrence stores `abeleRecurrenceSource`, the path of the task it follows.
+If a write persists but reports an error, retry checks the source and next date on disk and
+uses that occurrence instead of creating a numbered duplicate.
 Counted rules skip inactive periods: `every 2 weeks on Monday` advances two weeks, and
 `every 2 months on 15` advances two months after the current month's 15th.
 

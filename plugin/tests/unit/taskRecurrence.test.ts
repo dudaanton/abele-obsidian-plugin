@@ -3,6 +3,9 @@ import dayjs from 'dayjs'
 import { RecurrenceParser } from '@/helpers/RecurrenceParser'
 import { Task } from '@/entities/Task'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
+import { buildFakeVault } from '../helpers/fakeVault'
+import { GlobalStore } from '@/stores/GlobalStore'
+import { AbeleConfig } from '@/services/AbeleConfig'
 
 const parser = new RecurrenceParser()
 const stamp = (value: ReturnType<typeof parser.getNextDate>) =>
@@ -139,8 +142,79 @@ describe('next recurring task date', () => {
 })
 
 describe('recurring task creation failures', () => {
+  it.each([false, true])(
+    'reuses an occurrence persisted before its write rejected (name occupied: %s)',
+    async (occupied) => {
+      const app = buildFakeVault([
+        { path: 'Sample/original.md', content: 'Sample task' },
+        { path: 'Sample/Next/existing.md', content: 'Existing task' },
+        ...(occupied
+          ? [
+              {
+                path: 'Sample/Next/Sample task 2028-01-04.md',
+                raw: '---\ntype: task\ndue: 2028-01-04\nabeleRecurrenceSource: Sample/other.md\n---\nOther task',
+              },
+            ]
+          : []),
+      ])
+      const store = GlobalStore.getInstance() as unknown as { _app: unknown }
+      const previousApp = store._app
+      store._app = app
+      const config = AbeleConfig.getInstance()
+      const previousFolder = config.tasksFolder
+      config.tasksFolder = 'Sample/Next'
+      const task = new Task({
+        wikilink: '[[Sample/original]]',
+        content: 'Sample task',
+        due: dayjs('2028-01-03'),
+        recurrence: 'every day',
+      })
+      const create = app.vault.create.bind(app.vault)
+      let rejectAfterWrite = true
+      app.vault.create = async (path, content) => {
+        if (rejectAfterWrite) {
+          rejectAfterWrite = false
+          // The adapter has the bytes, but the vault index has not admitted the file.
+          await app.vault.adapter.writeBinary(path, new TextEncoder().encode(content).buffer)
+          throw new Error('reply lost after write')
+        }
+        return create(path, content)
+      }
+      try {
+        await expect(task.toggleCompletion()).rejects.toThrow('reply lost after write')
+        expect(task.completedAt).toBeNull()
+        const retried = new Task({
+          wikilink: '[[Sample/original]]',
+          content: 'Sample task',
+          due: dayjs('2028-01-03'),
+          recurrence: 'every day',
+        })
+        await retried.toggleCompletion()
+        const occurrences = (await app.vault.adapter.list('Sample/Next')).files.filter((path) =>
+          path.startsWith('Sample/Next/Sample task 2028-01-04')
+        )
+        expect(occurrences).toHaveLength(occupied ? 2 : 1)
+        const generated = occupied
+          ? 'Sample/Next/Sample task 2028-01-04 (1).md'
+          : 'Sample/Next/Sample task 2028-01-04.md'
+        expect(occurrences).toContain(generated)
+        expect(await app.vault.adapter.read(generated)).toContain(
+          'abeleRecurrenceSource: Sample/original.md'
+        )
+        expect(retried.completedAt).not.toBeNull()
+      } finally {
+        config.tasksFolder = previousFolder
+        store._app = previousApp
+      }
+    }
+  )
+
   it('keeps the task incomplete when its next occurrence cannot be created', async () => {
-    const task = new Task({ wikilink: 'Sample recurring task.md', recurrence: 'every day', content: 'Sample task' })
+    const task = new Task({
+      wikilink: 'Sample recurring task.md',
+      recurrence: 'every day',
+      content: 'Sample task',
+    })
     vi.spyOn(task, 'createNewRecurrentTask').mockRejectedValue(new Error('creation failed'))
 
     await expect(task.toggleCompletion()).rejects.toThrow('creation failed')
@@ -151,9 +225,12 @@ describe('recurring task creation failures', () => {
     const template = new TaskNoteTemplate({
       vault: { getAbstractFileByPath: () => null },
     } as never)
-    vi.spyOn(template as never, 'createFileWithPath').mockRejectedValue(new Error('creation failed'))
+    vi.spyOn(template as never, 'createFileWithPath').mockRejectedValue(
+      new Error('creation failed')
+    )
 
-    await expect(template.createNoteWithTemplate({ taskName: 'Sample task', taskFolder: 'Sample' }, false))
-      .rejects.toThrow('creation failed')
+    await expect(
+      template.createNoteWithTemplate({ taskName: 'Sample task', taskFolder: 'Sample' }, false)
+    ).rejects.toThrow('creation failed')
   })
 })
