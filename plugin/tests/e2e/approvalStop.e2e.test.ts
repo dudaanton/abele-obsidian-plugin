@@ -211,6 +211,7 @@ for (const device of ['desktop', 'phone'] as const) {
             const r = button.getBoundingClientRect(), viewport = scroller.getBoundingClientRect()
             return r.top >= viewport.top - 1 && r.bottom <= viewport.bottom + 1
           }))
+          await shoot(${JSON.stringify(device)} + '-scroll-' + gaps.length)
         }
         scroller.scrollTop = scroller.scrollHeight
         await wait(150)
