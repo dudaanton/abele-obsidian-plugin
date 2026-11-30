@@ -212,6 +212,33 @@ describe('large gallery photos', () => {
     wrapper.unmount()
   })
 
+  it('keeps a hidden duplicate from decoding while the visible gallery prepares', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element
+    ) {
+      const hidden = !!this.closest('[data-hidden-gallery]')
+      return { top: 10, bottom: hidden ? 10 : 110, width: hidden ? 0 : 100 } as DOMRect
+    })
+    vi.mocked(galleryThumbnail).mockClear()
+    const gallery = fixture('grid')
+    const hiddenHost = document.createElement('div')
+    hiddenHost.dataset.hiddenGallery = ''
+    const visibleHost = document.createElement('div')
+    document.body.append(hiddenHost, visibleHost)
+    const hidden = mount(GalleryView, { attachTo: hiddenHost, props: { gallery } })
+    const visible = mount(GalleryView, { attachTo: visibleHost, props: { gallery } })
+    await visible.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(galleryThumbnail).toHaveBeenCalledTimes(1)
+    expect(hidden.get('img.abele-gallery__image').attributes('src')).toBeUndefined()
+    expect(visible.get('img.abele-gallery__image').attributes('src')).toBe('blob:reduced')
+    hidden.unmount()
+    visible.unmount()
+    hiddenHost.remove()
+    visibleHost.remove()
+  })
+
   it.each(['grid', 'masonry', 'slider'])('renders a reduced %s preview', async (layout) => {
     const wrapper = mount(GalleryView, { props: { gallery: fixture(layout) } })
     await flushPromises()

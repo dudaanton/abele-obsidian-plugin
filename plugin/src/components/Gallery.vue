@@ -375,6 +375,8 @@ async function prepareImage(index: number, retry = false) {
 function rescueVisibleImages() {
   const root = galleryEl.value
   if (disposed || !root?.isConnected) return
+  const rootBounds = root.getBoundingClientRect()
+  if (rootBounds.width <= 0) return
   const height = root.ownerDocument.defaultView?.innerHeight ?? 0
   root.querySelectorAll<HTMLElement>('[data-gallery-index]').forEach((element) => {
     const index = Number(element.dataset.galleryIndex)

@@ -13,6 +13,8 @@ type Result = {
   decodeMs: number
   heapMB: number
   pictures: number
+  mountedPictures: number
+  hiddenDecoded: number
   largestNaturalWidth: number
 }
 
@@ -30,15 +32,26 @@ const measure = (): Result =>
   const leaf = app.workspace.getLeaf(false)
   await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'preview', source: false }, active: true })
   app.workspace.revealLeaf(leaf)
+  // A leaf can retain both editor and reading renders; the hidden copy has no layout box.
+  const allGalleries = () => Array.from(leaf.view.containerEl.querySelectorAll('.abele-gallery'))
+  const isVisible = el => {
+    const rect = el.getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0
+  }
+  let galleries = []
   let pictures = []
   for (const deadline = Date.now() + 15000; Date.now() < deadline;) {
-    pictures = Array.from(leaf.view.containerEl.querySelectorAll('.abele-gallery img.abele-gallery__image'))
-    if (pictures.length === 10) break
+    galleries = allGalleries().filter(isVisible)
+    pictures = galleries.flatMap(gallery => Array.from(gallery.querySelectorAll('img.abele-gallery__image')))
+    if (galleries.length === 2 && pictures.length === 10) break
     await wait(50)
   }
-  if (pictures.length !== 10) throw Error('Expected ten gallery pictures, saw ' + pictures.length)
+  if (galleries.length !== 2 || pictures.length !== 10)
+    throw Error('Expected two visible galleries with ten pictures; saw ' + galleries.length
+      + ' galleries and ' + pictures.length + ' pictures of '
+      + allGalleries().length + ' mounted galleries')
   let decodeMs = 0
-  for (const gallery of leaf.view.containerEl.querySelectorAll('.abele-gallery')) {
+  for (const gallery of galleries) {
     const local = Array.from(gallery.querySelectorAll('img.abele-gallery__image'))
     for (const img of local) {
       img.scrollIntoView({ block: 'center' })
@@ -60,6 +73,8 @@ const measure = (): Result =>
   }
   const interactiveMs = performance.now() - start
   await wait(100)
+  const hiddenPictures = allGalleries().filter(gallery => !isVisible(gallery))
+    .flatMap(gallery => Array.from(gallery.querySelectorAll('img.abele-gallery__image')))
   observer.disconnect()
   return {
     longTaskMs: Math.round(tasks.reduce((sum, ms) => sum + ms, 0)),
@@ -67,6 +82,8 @@ const measure = (): Result =>
     decodeMs: Math.round(decodeMs),
     heapMB: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576),
     pictures: pictures.length,
+    mountedPictures: allGalleries().flatMap(gallery => Array.from(gallery.querySelectorAll('img.abele-gallery__image'))).length,
+    hiddenDecoded: hiddenPictures.filter(img => img.currentSrc && img.naturalWidth > 0).length,
     largestNaturalWidth: Math.max(...pictures.map(img => img.naturalWidth)),
   }
 })()`,
@@ -142,6 +159,7 @@ describe.skipIf(!available)('large galleries', () => {
     const result = measure()
     console.info('gallery performance desktop', result)
     expect(result.pictures).toBe(10)
+    expect(result.hiddenDecoded).toBe(0)
     expect(result.largestNaturalWidth).toBeLessThanOrEqual(1024)
     expect(result.longTaskMs).toBeLessThan(800)
   }, 90_000)
