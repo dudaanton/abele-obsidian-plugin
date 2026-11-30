@@ -19,7 +19,7 @@ afterEach(() => cleanups.splice(0).forEach((fn) => fn()))
 afterEach(() => initializeLocale('en'))
 afterEach(() => vi.unstubAllGlobals())
 
-function canvas() {
+function canvas(connection = false) {
   const el = document.createElement('div')
   document.body.append(el)
   const viewer = new CanvasViewer(el, {
@@ -40,7 +40,16 @@ function canvas() {
     openNode: () => {},
   })
   const file = Object.assign(new TFile(), { path: 'sample.canvas' })
-  const snapshot = { graph: emptyCanvas(), revision: 'initial' }
+  const graph = emptyCanvas()
+  if (connection) {
+    graph.nodes.push(
+      { id: 'alpha', type: 'text', text: 'Start', x: 0, y: 0, width: 100, height: 100 },
+      { id: 'beta', type: 'text', text: 'End', x: 200, y: 0, width: 100, height: 100 }
+    )
+    graph.edges.push({ id: 'link', fromNode: 'alpha', toNode: 'beta' })
+  }
+  const snapshot = { graph, revision: 'initial' }
+  viewer.load(graph)
   const doc = new CanvasDocument(
     file,
     snapshot,
@@ -67,10 +76,25 @@ function canvas() {
     viewer.destroy()
     el.remove()
   })
-  return { viewer, editor, wrapper }
+  return { viewer, editor, wrapper, doc }
 }
 
 describe('the canvas controls under a finger', () => {
+  it('leaves a focused connection label when a cancelled canvas touch lands outside it', async () => {
+    const { viewer, editor, wrapper, doc } = canvas(true)
+    editor.controls.editLabel('link')
+    await vi.waitFor(() => expect(wrapper.find('.abele-canvas-chrome__label').exists()).toBe(true))
+    const label = wrapper.get('.abele-canvas-chrome__label').element as HTMLElement
+    label.innerText = 'Next step'
+    label.focus()
+    expect(document.activeElement).toBe(label)
+    const start = new TouchEvent('touchstart', { bubbles: true, cancelable: true })
+    viewer.stage.dispatchEvent(start)
+    expect(start.defaultPrevented).toBe(true)
+    expect(document.activeElement).not.toBe(label)
+    await vi.waitFor(() => expect(editor.controls.labelling()).toBeNull())
+    expect(doc.session.graph.edges.find((edge) => edge.id === 'link')?.label).toBe('Next step')
+  })
   it('keeps Pen reachable in a narrow desktop row with and without its colour strip', async () => {
     let resized: ResizeObserverCallback = () => {}
     vi.stubGlobal(

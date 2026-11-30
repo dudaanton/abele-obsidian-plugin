@@ -26,6 +26,11 @@ const until = async (expression: string) => {
       .poll(() => run<boolean>(`return !!(${expression})`), { timeout: 15_000 })
       .toBe(true)
   } catch (error) {
+    console.info('Canvas label failure state:', run(`return {
+      keyboard:getComputedStyle(document.body).getPropertyValue('--keyboard-height'),
+      focused:document.activeElement?.outerHTML?.slice(0,300),
+      labelling:view()?.editor.controls.labelling(),edges:(await read()).edges
+    }`))
     console.info('Canvas trace at a failed wait:', expression, JSON.stringify(traced()))
     throw error
   }

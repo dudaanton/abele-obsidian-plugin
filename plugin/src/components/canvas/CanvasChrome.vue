@@ -539,6 +539,9 @@ function inkColourMenu(e: MouseEvent) {
 const barHeight = ref(0)
 let barSize: ResizeObserver | undefined
 onMounted(() => {
+  // Capture before the canvas consumes native touches and suppresses their default blur.
+  props.viewer.el.addEventListener('pointerdown', leaveFields, true)
+  props.viewer.el.addEventListener('touchstart', leaveFields, true)
   const el = toolsBar.value?.$el
   if (!el || typeof ResizeObserver === 'undefined') return
   barSize = new ResizeObserver(() => {
@@ -550,6 +553,8 @@ onMounted(() => {
   barSize.observe(el)
 })
 onBeforeUnmount(() => {
+  props.viewer.el.removeEventListener('pointerdown', leaveFields, true)
+  props.viewer.el.removeEventListener('touchstart', leaveFields, true)
   barSize?.disconnect()
   props.viewer.insetTop = 0
 })

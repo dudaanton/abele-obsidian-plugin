@@ -389,7 +389,16 @@ export function canvasChrome(d: CanvasChromeDriver) {
         return d.press(menuItem(item))
       }
       if (label === 'Save text') {
-        await d.at(await verifiedEmptySpotInSight())
+        const point = await verifiedEmptySpotInSight()
+        console.info('Canvas finish text tap:', {
+          point,
+          state: d.run(`const vv=window.visualViewport,x=${point[0]}+(vv?.offsetLeft??0),y=${point[1]}+(vv?.offsetTop??0)
+            return {keyboard:getComputedStyle(document.body).getPropertyValue('--keyboard-height'),
+              viewport:vv?{top:vv.offsetTop,height:vv.height}:null,
+              hit:document.elementFromPoint(x,y)?.outerHTML?.slice(0,200),
+              focused:document.activeElement?.outerHTML?.slice(0,200)}`),
+        })
+        await d.at(point)
         await d.until(`!document.activeElement?.matches('.abele-canvas-chrome__label')`)
         return
       }
