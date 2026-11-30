@@ -20,7 +20,7 @@
     ]
   },
   "area.previousRecurringTask": {
-    "englishHash": "66063d0406b9bf2182edf02bff657c92b96094255566df6da354c93dc5db05d0",
+    "englishHash": "a989deb3eafa8b60c011cd79880fed7536c0dfb58412868e47ef3d62b4bcdf2c",
     "context": "Navigation between existing recurring task notes",
     "reviewedLocales": [
       "ru",
@@ -30,7 +30,7 @@
     ]
   },
   "area.nextRecurringTask": {
-    "englishHash": "3b40d8eda8e9a0a068d0a1590879721b87322ad2f6270168f6af95fd5314ba9b",
+    "englishHash": "732696880846a6875ccb2411c61195662f54fd2c60626d000946475b408eb8f9",
     "context": "Navigation between existing recurring task notes",
     "reviewedLocales": [
       "ru",

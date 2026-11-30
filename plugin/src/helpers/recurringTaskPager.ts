@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { AbeleConfig } from '@/services/AbeleConfig'
 import { RecurrenceParser } from './RecurrenceParser'
 import { getNewTaskPathFromString, getRecurrentTaskTitle } from './tasksUtils'
 
@@ -60,6 +61,8 @@ export function nextOccurrenceDates(task: RecurringOccurrence) {
 
 /** The same date and name that completing this note passes to createTask. */
 export function nextOccurrencePath(task: RecurringOccurrence): string | null {
+  if (typeof AbeleConfig.getInstance().tasksFolder !== 'string' || !task.content?.trim())
+    return null
   const next = nextOccurrenceDates(task)
   if (!next) return null
   return getNewTaskPathFromString(getRecurrentTaskTitle(task.content, next.due || next.date))
@@ -96,6 +99,8 @@ export function previousOccurrencePath(
   current: RecurringOccurrence,
   candidates: RecurringOccurrence[]
 ): string | null {
+  if (typeof AbeleConfig.getInstance().tasksFolder !== 'string' || !current.content?.trim())
+    return null
   let nearestUndatedCompletion: RecurringOccurrence | null = null
   for (const candidate of candidates) {
     if (!possiblePreviousOccurrence(current, candidate)) continue

@@ -33,6 +33,17 @@ const occurrence = (
 })
 
 describe('recurring task pager', () => {
+  it('omits navigation when its folder or title is unavailable', () => {
+    const first = occurrence('Sample/Sample task.md', '2028-01-04')
+    const next = occurrence('Sample/Sample task 2028-01-05.md', '2028-01-05')
+    AbeleConfig.getInstance().tasksFolder = undefined as unknown as string
+    expect(nextOccurrencePath(first)).toBeNull()
+    expect(findNextOccurrencePath(first, [next])).toBeNull()
+    expect(previousOccurrencePath(next, [first])).toBeNull()
+    AbeleConfig.getInstance().tasksFolder = 'Sample'
+    expect(nextOccurrencePath({ ...first, content: '' })).toBeNull()
+  })
+
   it.each([
     ['every day', '2028-01-04', '2028-01-05'],
     ['every 2 days', '2028-01-04', '2028-01-06'],

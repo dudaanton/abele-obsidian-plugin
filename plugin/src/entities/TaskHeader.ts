@@ -92,7 +92,13 @@ export class TaskHeader {
     const generation = ++this.pagerGeneration
     this.previousOccurrence = null
     this.nextOccurrence = null
-    if (!this.recurrence || (!this.date && !this.due)) return
+    if (
+      !this.recurrence ||
+      (!this.date && !this.due) ||
+      typeof AbeleConfig.getInstance().tasksFolder !== 'string' ||
+      !this.content?.trim()
+    )
+      return
     const app = GlobalStore.getInstance().app
     const current: RecurringOccurrence = {
       path: this.filePath,
@@ -339,10 +345,11 @@ export class TaskHeader {
       vault.on('rename', refresh)
     )
     const metadataCache = GlobalStore.getInstance().app.metadataCache
-    this.pagerMetadataRefs.push(
-      metadataCache.on('changed', refresh),
-      metadataCache.on('resolved', refresh)
-    )
+    if (typeof metadataCache.on === 'function')
+      this.pagerMetadataRefs.push(
+        metadataCache.on('changed', refresh),
+        metadataCache.on('resolved', refresh)
+      )
 
     this.watcherInitialized = true
   }
