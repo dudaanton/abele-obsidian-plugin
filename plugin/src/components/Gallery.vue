@@ -126,6 +126,7 @@
           v-else-if="image.url"
           :src="image.thumbnailUrl"
           :alt="image.alt"
+          :data-gallery-stage="image.stage"
           class="abele-gallery__image"
           loading="lazy"
           decoding="async"
@@ -174,6 +175,7 @@
             v-else-if="image.url"
             :src="image.thumbnailUrl"
             :alt="image.alt"
+            :data-gallery-stage="image.stage"
             class="abele-gallery__image abele-gallery__image--contain"
             loading="lazy"
             decoding="async"
@@ -230,6 +232,7 @@
           v-else-if="image.url"
           :src="image.thumbnailUrl"
           :alt="image.alt"
+          :data-gallery-stage="image.stage"
           class="abele-gallery__image"
           loading="lazy"
           decoding="async"
@@ -312,18 +315,27 @@ const props = defineProps<{
 const galleryEl = ref<HTMLElement | null>(null)
 const imageVersion = ref(0)
 const thumbnailUrls = ref<Record<string, string | null>>({})
+const originalFallbacks = ref<Record<string, boolean>>({})
+const imageStages = ref<Record<number, string>>({})
 const downloadErrors = ref<Record<string, string>>({})
 let observer: IntersectionObserver | null = null
+let rescueTimer: number | null = null
 const attempted = new Set<string>()
 const retainedThumbnails = new Set<string>()
+const preparing = new Set<number>()
+const visibleSince = new Map<number, number>()
+const rescuedByTimer = new Set<number>()
 let disposed = false
 async function prepareImage(index: number, retry = false) {
   if (disposed) return
+  if (preparing.has(index)) return
   const image = props.gallery.images[index]
   if (!image || image.type !== 'local') return
   const { app } = GlobalStore.getInstance()
   const path = externalLinkPath(app, image.path, props.gallery.filePath)
   if (!path) return
+  preparing.add(index)
+  imageStages.value[index] = 'preparing'
   try {
     if (retry || !attempted.has(path)) {
       attempted.add(path)
@@ -332,7 +344,10 @@ async function prepareImage(index: number, retry = false) {
       imageVersion.value++
     }
     const file = app.vault.getFileByPath(path)
-    if (!file || !needsGalleryThumbnail(file)) return
+    if (!file || !needsGalleryThumbnail(file)) {
+      imageStages.value[index] = file ? 'original' : 'missing'
+      return
+    }
     const key = galleryThumbnailKey(file)
     if (Object.hasOwn(thumbnailUrls.value, key) || retainedThumbnails.has(key)) return
     for (const oldKey of retainedThumbnails) {
@@ -346,12 +361,41 @@ async function prepareImage(index: number, retry = false) {
     const url = await galleryThumbnail(file, () => app.vault.readBinary(file), undefined, true)
     if (disposed) return
     thumbnailUrls.value[key] = url
+    imageStages.value[index] = url ? 'preview' : 'original'
   } catch {
     if (disposed) return
     const file = app.vault.getFileByPath(path)
     if (file && needsGalleryThumbnail(file)) thumbnailUrls.value[galleryThumbnailKey(file)] = null
     downloadErrors.value[image.path] = 'Unavailable offline or through current connections'
+    imageStages.value[index] = 'error-original'
+  } finally {
+    preparing.delete(index)
   }
+}
+function rescueVisibleImages() {
+  const root = galleryEl.value
+  if (disposed || !root?.isConnected) return
+  const height = root.ownerDocument.defaultView?.innerHeight ?? 0
+  root.querySelectorAll<HTMLElement>('[data-gallery-index]').forEach((element) => {
+    const index = Number(element.dataset.galleryIndex)
+    const image = resolvedImages.value[index]
+    if (!image?.url || !image.key || image.thumbnailUrl) return
+    const rect = element.getBoundingClientRect()
+    if (rect.width <= 0 || rect.top >= height || rect.bottom < 0) return
+    if (!visibleSince.has(index)) visibleSince.set(index, Date.now())
+    if (!preparing.has(index) && !retainedThumbnails.has(image.key)) {
+      if (!rescuedByTimer.has(index)) {
+        rescuedByTimer.add(index)
+        console.debug('Gallery preview observer missed a visible image', image.path)
+      }
+      void prepareImage(index)
+    }
+    const visibleFor = Date.now() - (visibleSince.get(index) ?? Date.now())
+    if (visibleFor >= 1500 && !originalFallbacks.value[image.key]) {
+      originalFallbacks.value[image.key] = true
+      imageStages.value[index] = 'timeout-original'
+    }
+  })
 }
 async function observeImages() {
   await nextTick()
@@ -370,13 +414,21 @@ async function observeImages() {
         void prepareImage(Number((entry.target as HTMLElement).dataset.galleryIndex))
       }
   })
-  galleryEl.value?.querySelectorAll('[data-gallery-index]').forEach((el) => observer?.observe(el))
+  galleryEl.value?.querySelectorAll('[data-gallery-index]').forEach((el) => {
+    const index = Number((el as HTMLElement).dataset.galleryIndex)
+    if (!imageStages.value[index]) imageStages.value[index] = 'observed'
+    observer?.observe(el)
+  })
 }
-onMounted(observeImages)
+onMounted(() => {
+  void observeImages()
+  rescueTimer = window.setInterval(rescueVisibleImages, 500)
+})
 watch(() => props.gallery.images, observeImages, { deep: true })
 onBeforeUnmount(() => {
   disposed = true
   observer?.disconnect()
+  if (rescueTimer !== null) window.clearInterval(rescueTimer)
   for (const key of retainedThumbnails) releaseGalleryThumbnail(key)
 })
 const editMode = ref(editModeFiles.has(props.gallery.filePath))
@@ -435,14 +487,21 @@ const resolvedImages = computed(() => {
   void imageVersion.value
   void vaultTick.value
   const { app } = GlobalStore.getInstance()
-  return props.gallery.images.map((image) => {
+  return props.gallery.images.map((image, index) => {
     const file = props.gallery.resolveImageFile(image)
     const url = image.type === 'remote' ? image.path : file ? vaultUrl(app, file) : null
     const key = file && needsGalleryThumbnail(file) ? galleryThumbnailKey(file) : null
     const thumbnail = key ? thumbnailUrls.value[key] : undefined
+    let thumbnailUrl: string | null | undefined = url
+    if (key) {
+      if (thumbnail === undefined) thumbnailUrl = originalFallbacks.value[key] ? url : undefined
+      else thumbnailUrl = thumbnail ?? url
+    }
     return {
       url,
-      thumbnailUrl: key ? (thumbnail === null ? url : thumbnail) : url,
+      key,
+      thumbnailUrl,
+      stage: imageStages.value[index] ?? (key ? 'unobserved' : 'original'),
       alt: image.alt,
       type: image.type,
       path: image.path,

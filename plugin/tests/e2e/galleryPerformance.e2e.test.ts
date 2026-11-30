@@ -47,7 +47,11 @@ const measure = (): Result =>
         await wait(50)
       }
       if (!img.currentSrc || !img.naturalWidth)
-        throw Error('Gallery image did not load: ' + img.getAttribute('src'))
+        throw Error('Gallery image did not load: src=' + img.getAttribute('src')
+          + ', stage=' + img.dataset.galleryStage
+          + ', index=' + img.closest('[data-gallery-index]')?.getAttribute('data-gallery-index')
+          + ', connected=' + img.isConnected
+          + ', bounds=' + ['x', 'y', 'width', 'height'].map(key => img.getBoundingClientRect()[key]).join(','))
       const decodeStart = performance.now()
       await img.decode()
       decodeMs += performance.now() - decodeStart

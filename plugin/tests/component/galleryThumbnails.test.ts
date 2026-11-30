@@ -78,6 +78,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.useRealTimers()
   delete (Menu.prototype as { unload?: () => void }).unload
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -124,6 +125,90 @@ describe('large gallery photos', () => {
     await flushPromises()
     const image = wrapper.get('img.abele-gallery__image')
     expect(image.attributes('src')).toMatch(/^app:\/\/vault\/Photos\/sample-0\.jpg\?/)
+    wrapper.unmount()
+  })
+
+  it.each(['grid', 'masonry', 'slider'])(
+    'rescues a visible %s tile when the intersection observer stays silent',
+    async (layout) => {
+      vi.useFakeTimers()
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        top: 10,
+        bottom: 110,
+        left: 10,
+        right: 110,
+        width: 100,
+        height: 100,
+      } as DOMRect)
+      vi.mocked(galleryThumbnail).mockClear()
+      const wrapper = mount(GalleryView, {
+        attachTo: document.body,
+        props: { gallery: fixture(layout) },
+      })
+      await wrapper.vm.$nextTick()
+      await vi.advanceTimersByTimeAsync(600)
+      expect(galleryThumbnail).toHaveBeenCalledTimes(1)
+      expect(wrapper.get('img.abele-gallery__image').attributes('src')).toBe('blob:reduced')
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  )
+
+  it('gives a visible tile its original URL if preparation stalls', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 10,
+      bottom: 110,
+      left: 10,
+      right: 110,
+      width: 100,
+      height: 100,
+    } as DOMRect)
+    vi.mocked(prepareExternalFile).mockImplementationOnce(() => new Promise(() => {}))
+    const wrapper = mount(GalleryView, {
+      attachTo: document.body,
+      props: { gallery: fixture('grid') },
+    })
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(2200)
+    const image = wrapper.get('img.abele-gallery__image')
+    expect(image.attributes('src')).toMatch(/^app:\/\/vault\/Photos\/sample-0\.jpg\?/)
+    expect(image.attributes('data-gallery-stage')).toBe('timeout-original')
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+
+  it('replaces a timed original fallback when the reduced preview arrives', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 10,
+      bottom: 110,
+      left: 10,
+      right: 110,
+      width: 100,
+      height: 100,
+    } as DOMRect)
+    let finishPreview!: (url: string) => void
+    vi.mocked(galleryThumbnail).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finishPreview = resolve
+        })
+    )
+    const wrapper = mount(GalleryView, {
+      attachTo: document.body,
+      props: { gallery: fixture('grid') },
+    })
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(2200)
+    const image = wrapper.get('img.abele-gallery__image')
+    expect(image.attributes('data-gallery-stage')).toBe('timeout-original')
+    finishPreview('blob:reduced')
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+    await wrapper.vm.$nextTick()
+    expect(image.attributes('src')).toBe('blob:reduced')
+    expect(image.attributes('data-gallery-stage')).toBe('preview')
     wrapper.unmount()
   })
 
