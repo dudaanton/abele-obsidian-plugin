@@ -272,6 +272,35 @@ describe('timeline scroll ownership', () => {
     expect(p.root.style.paddingTop).toBe('')
     expect(p.row.getBoundingClientRect().top).toBeCloseTo(250, 3)
   })
+  it('keeps the drop anchor for a native scroll event during gap collapse', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const p = await pane(250, undefined, false, 250)
+    await p.patch(() => p.shift(43.625))
+    p.space.style.height = '80px'
+    p.finishDragLayout()
+    await vi.advanceTimersByTimeAsync(800)
+    p.owner.scrollTop = 100
+    p.owner.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(200)
+    expect(p.space.style.height).toBe('')
+    expect(p.root.style.paddingTop).toBe('')
+    expect(p.row.getBoundingClientRect().top).toBeCloseTo(250, 3)
+  })
+  it('lets reader input release the drop anchor during gap collapse', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const p = await pane(250, undefined, false, 250)
+    await p.patch(() => p.shift(43.625))
+    p.space.style.height = '80px'
+    p.finishDragLayout()
+    await vi.advanceTimersByTimeAsync(800)
+    p.root.dispatchEvent(new Event('wheel', { bubbles: true }))
+    p.owner.scrollTop = 100
+    p.owner.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(200)
+    expect(p.space.style.height).toBe('')
+    expect(p.owner.scrollTop).toBe(100)
+    expect(p.row.getBoundingClientRect().top).toBe(293.625)
+  })
   it.each(['unchanged', 'resizing'] as const)(
     'settles a drop despite %s resize callbacks with no row movement',
     async (geometry) => {

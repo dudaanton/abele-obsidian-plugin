@@ -639,13 +639,16 @@ export function useTimelineScroll(
           // During dragging, real scrolling (including edge scrolling) still wins.
           if (realignDrop && !dragging()) realignDrop()
           else if (!replayedClamp?.()) {
-            dropAnchor = null
-            if (owner.classList.contains('abele-timeline__scroll-hold'))
-              console.debug('[Abele timeline] hold released: a scroll it did not write', {
-                scrollTop: owner.scrollTop,
-                scrollHeight: owner.scrollHeight,
-              })
-            stopHolding()
+            if (settling && dropAnchor) alignSettledDrop()
+            else {
+              dropAnchor = null
+              if (owner.classList.contains('abele-timeline__scroll-hold'))
+                console.debug('[Abele timeline] hold released: a scroll it did not write', {
+                  scrollTop: owner.scrollTop,
+                  scrollHeight: owner.scrollHeight,
+                })
+              stopHolding()
+            }
           }
         }
         followChrome()
