@@ -57,11 +57,15 @@ const measure = (): Result =>
       img.scrollIntoView({ block: 'center' })
       for (const deadline = Date.now() + 15000; Date.now() < deadline;) {
         if (img.currentSrc && img.complete && img.naturalWidth > 0) break
+        const bounds = img.getBoundingClientRect()
+        if (bounds.bottom <= 0 || bounds.top >= window.innerHeight)
+          img.scrollIntoView({ block: 'center' })
         await wait(50)
       }
       if (!img.currentSrc || !img.naturalWidth)
         throw Error('Gallery image did not load: src=' + img.getAttribute('src')
           + ', stage=' + img.dataset.galleryStage
+          + ', complete=' + img.complete
           + ', index=' + img.closest('[data-gallery-index]')?.getAttribute('data-gallery-index')
           + ', connected=' + img.isConnected
           + ', bounds=' + ['x', 'y', 'width', 'height'].map(key => img.getBoundingClientRect()[key]).join(','))

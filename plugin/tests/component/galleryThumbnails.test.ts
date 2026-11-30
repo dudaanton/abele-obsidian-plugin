@@ -128,6 +128,32 @@ describe('large gallery photos', () => {
     wrapper.unmount()
   })
 
+  it('recovers when a retained preview fails after a layout switch', async () => {
+    const gallery = fixture('grid')
+    const wrapper = mount(GalleryView, { props: { gallery } })
+    await flushPromises()
+    observers.at(-1)!.emit(observers.at(-1)!.observed[0])
+    await flushPromises()
+    expect(wrapper.get('img.abele-gallery__image').attributes('src')).toBe('blob:reduced')
+    const changedLayout = new Gallery({
+      file: null,
+      sourcePath: gallery.filePath,
+      images: gallery.images,
+      layout: 'masonry',
+      height: gallery.height,
+      bg: gallery.bg,
+    })
+    await wrapper.setProps({ gallery: changedLayout })
+    const image = wrapper.get('img.abele-gallery__image')
+    expect(image.attributes('src')).toBe('blob:reduced')
+    await image.trigger('error')
+    expect(image.attributes('src')).toMatch(/^app:\/\/vault\/Photos\/sample-0\.jpg\?/)
+    expect(image.attributes('data-gallery-stage')).toBe('error-original')
+    await image.trigger('error')
+    expect(image.attributes('src')).toMatch(/^app:\/\/vault\/Photos\/sample-0\.jpg\?/)
+    wrapper.unmount()
+  })
+
   it.each(['grid', 'masonry', 'slider'])(
     'rescues a visible %s tile when the intersection observer stays silent',
     async (layout) => {

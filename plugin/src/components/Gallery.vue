@@ -133,6 +133,7 @@
           role="button"
           tabindex="0"
           :aria-label="`Open ${nameOf(image.path)}`"
+          @error="onPreviewError(index)"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
         />
@@ -182,6 +183,7 @@
             role="button"
             tabindex="0"
             :aria-label="`Open ${nameOf(image.path)}`"
+            @error="onPreviewError(index)"
             @click.stop.prevent="openViewer(index)"
             @keydown.enter.prevent="openViewer(index)"
           />
@@ -239,6 +241,7 @@
           role="button"
           tabindex="0"
           :aria-label="`Open ${nameOf(image.path)}`"
+          @error="onPreviewError(index)"
           @click.stop.prevent="openViewer(index)"
           @keydown.enter.prevent="openViewer(index)"
         />
@@ -316,6 +319,7 @@ const galleryEl = ref<HTMLElement | null>(null)
 const imageVersion = ref(0)
 const thumbnailUrls = ref<Record<string, string | null>>({})
 const originalFallbacks = ref<Record<string, boolean>>({})
+const brokenPreviews = ref<Record<string, boolean>>({})
 const imageStages = ref<Record<number, string>>({})
 const downloadErrors = ref<Record<string, string>>({})
 let observer: IntersectionObserver | null = null
@@ -326,6 +330,14 @@ const preparing = new Set<number>()
 const visibleSince = new Map<number, number>()
 const rescuedByTimer = new Set<number>()
 let disposed = false
+function onPreviewError(index: number) {
+  const image = resolvedImages.value[index]
+  if (!image?.key || !image.thumbnailUrl?.startsWith('blob:') || brokenPreviews.value[image.key])
+    return
+  console.debug('Gallery preview failed to load; using original image', image.path)
+  brokenPreviews.value[image.key] = true
+  imageStages.value[index] = 'error-original'
+}
 async function prepareImage(index: number, retry = false) {
   if (disposed) return
   if (preparing.has(index)) return
@@ -496,7 +508,9 @@ const resolvedImages = computed(() => {
     const thumbnail = key ? thumbnailUrls.value[key] : undefined
     let thumbnailUrl: string | null | undefined = url
     if (key) {
-      if (thumbnail === undefined) thumbnailUrl = originalFallbacks.value[key] ? url : undefined
+      if (brokenPreviews.value[key]) thumbnailUrl = url
+      else if (thumbnail === undefined)
+        thumbnailUrl = originalFallbacks.value[key] ? url : undefined
       else thumbnailUrl = thumbnail ?? url
     }
     return {
