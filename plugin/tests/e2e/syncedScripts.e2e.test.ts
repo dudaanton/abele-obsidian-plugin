@@ -15,7 +15,7 @@
  *
  * The device's own record, the settings and the folder are put back afterwards.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw, evalJson, reloadApp } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
@@ -58,15 +58,12 @@ const run = <T>(body: string, timeout = 90_000): T =>
     timeout
   )
 
-// Keep the CLI free between samples: its eval command has a shorter deadline
-// than the complete watcher observation. Never synthesize a vault event here.
-async function onDisk(text: string): Promise<void> {
-  const started = Date.now()
-  let sample: unknown
-  try {
-    expect(
-      run<{ error?: string }>(
-        `
+// The write and the later launch are separate short evals. A missing watcher
+// event must not prevent the execution-time check from opening review.
+function onDisk(text: string): void {
+  expect(
+    run<{ error?: string }>(
+      `
     const probe = { events: [], refs: [], started: Date.now() }
     window.__abeleSyncedScriptsProbe = probe
     for (const type of ['modify', 'create', 'delete', 'rename', 'raw']) {
@@ -79,57 +76,39 @@ async function onDisk(text: string): Promise<void> {
     require('fs').writeFileSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}), ${JSON.stringify(text)})
     return {}
   `,
-        10_000
-      ).error
-    ).toBeUndefined()
-    while (Date.now() - started < 60_000) {
-      const state = run<{ error?: string; sourceMatches: boolean }>(
-        `
-        const file = app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
-        const disk = require('fs').statSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}))
-        return {
-          sourceMatches: ours()?.source === ${JSON.stringify(text)},
-          events: window.__abeleSyncedScriptsProbe.events,
-          indexed: !!ours(), fileIndexed: !!file,
-          hostStat: file?.stat, diskStat: { size: disk.size, mtime: disk.mtimeMs },
-          folderMatches: config.ai.scriptsFolder === ${JSON.stringify(SCRIPTS)},
-          initialized: scripts.initialized, disposed: scripts.disposed,
-          discovering: !!scripts.discovering
-        }
-      `,
-        10_000
-      )
-      expect(state.error).toBeUndefined()
-      sample = state
-      if (state.sourceMatches) {
-        console.info('[synced scripts] disk change reached script index', {
-          ms: Date.now() - started,
-          state,
-        })
-        return
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    }
-    throw new Error(
-      'Disk change -> script index timed out after 60000ms: ' + JSON.stringify(sample)
-    )
-  } finally {
-    run(
-      `
-      window.__abeleSyncedScriptsProbe?.refs.forEach((ref) => app.vault.offref(ref))
-      delete window.__abeleSyncedScriptsProbe
-      return {}
-    `,
       10_000
-    )
-  }
+    ).error
+  ).toBeUndefined()
 }
 
 describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () => {
   let fixture: ScriptFixtureSnapshot | undefined
+  let dismissedNotices: unknown
   let size: [number, number] = [0, 0]
 
+  afterEach(() => {
+    const diagnostic = run(
+      `
+      const probe = window.__abeleSyncedScriptsProbe
+      if (!probe) return null
+      try {
+        const file = app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
+        const disk = require('fs').statSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}))
+        return { events: probe.events, ms: Date.now() - probe.started,
+          hostStat: file?.stat, diskStat: { size: disk.size, mtime: disk.mtimeMs },
+          indexed: !!ours(), verdict: ours() ? scripts.verdict(ours()) : null }
+      } finally {
+        probe.refs.forEach((ref) => app.vault.offref(ref))
+        delete window.__abeleSyncedScriptsProbe
+      }
+    `,
+      10_000
+    )
+    if (diagnostic) console.info('[synced scripts] launch diagnostics', diagnostic)
+  })
+
   beforeAll(() => {
+    dismissedNotices = evalJson(`app.loadLocalStorage('abele-script-notice-dismissed') ?? null`)
     size = evalJson<[number, number]>(
       `require('@electron/remote').getCurrentWindow().getContentSize()`
     )
@@ -140,6 +119,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       evalRaw(
         `(async () => {
         ${SCRIPT_FIXTURE}
+        app.saveLocalStorage('abele-script-notice-dismissed', null)
         const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
         if (old) await app.vault.delete(old, true)
         for (const f of [${JSON.stringify(DIR)}, ${JSON.stringify(SCRIPTS)}]) await app.vault.createFolder(f)
@@ -185,7 +165,10 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
         const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
         if (dir) await app.vault.delete(dir, true)
         return 'ok'
-        } finally { await restoreScriptFixture(${JSON.stringify(fixture)}) }
+        } finally {
+          app.saveLocalStorage('abele-script-notice-dismissed', ${JSON.stringify(dismissedNotices)})
+          await restoreScriptFixture(${JSON.stringify(fixture)})
+        }
       })()`,
         60_000
       )
@@ -206,7 +189,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
   })
 
   it('holds back the file changed on disk: its button opens the review instead of running it', async () => {
-    await onDisk(SCRIPT('second'))
+    onDisk(SCRIPT('second'))
     const r = run<{
       error?: string
       verdict?: string
@@ -216,12 +199,13 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       stillWaiting?: string
       automation?: string
     }>(`
-      const verdict = scripts.verdict(ours())
-      const notice = !!(await until(() => [...document.querySelectorAll('.notice')].some((n) => n.textContent.includes('E2E synced script'))))
-      if (!notice) throw new Error('Updated script index -> waiting notice timed out after 8000ms; verdict=' + verdict)
       const before = lastRun()?.id
       ribbonButton().click()
       const box = await until(() => dialog())
+      if (!box) throw new Error('Disk change -> launch review timed out after 8000ms')
+      const verdict = scripts.verdict(ours())
+      const notice = !!(await until(() => [...document.querySelectorAll('.notice')].some((n) => n.textContent.includes('E2E synced script'))))
+      if (!notice) throw new Error('Updated script index -> waiting notice timed out after 8000ms; verdict=' + verdict)
       const shown = box?.querySelector('.abele-script-review__code')?.textContent ?? ''
       press('Not now')
       await until(() => !dialog())
@@ -281,7 +265,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       `(() => { require('@electron/remote').getCurrentWindow().setContentSize(390, 844); return 'ok' })()`
     )
     await reloadApp('app.emulateMobile(true)')
-    await onDisk(SCRIPT('from the phone test'))
+    onDisk(SCRIPT('from the phone test'))
 
     const r = run<{
       error?: string
@@ -291,10 +275,10 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       buttons?: string[]
     }>(`
       await until(() => ours(), 15000)
-      await until(() => scripts.verdict(ours()) === 'waiting')
       document.querySelectorAll('.notice').forEach((n) => n.remove())
-      const answer = scripts.review(ours())
+      ribbonButton().click()
       const box = await until(() => dialog())
+      if (!box) throw new Error('Disk change -> phone launch review timed out after 8000ms')
       await wait(500)
       const rect = box.getBoundingClientRect()
       const inView = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= window.innerWidth + 0.5 && b.top >= 0 && b.bottom <= window.innerHeight + 0.5 }
@@ -303,7 +287,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
       require('fs').writeFileSync(${JSON.stringify(SHOTS)} + '/script-review.png', img.toPNG())
       press('Not now')
-      await answer
+      await until(() => !dialog())
       return {
         mobile: app.isMobile,
         sheet: box.classList.contains('mod-lg'),

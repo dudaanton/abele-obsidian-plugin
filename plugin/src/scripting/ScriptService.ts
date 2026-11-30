@@ -25,6 +25,7 @@ import { ref } from 'vue'
 import { scriptForExecution } from './trust/scriptExecutionGate'
 import { showScriptApproval } from './trust/scriptApprovalPrompt'
 import { agentScriptWaiting, confirmAgentScript } from './trust/agentScriptWrites'
+import { vaultDisk } from '@/sync/vaultPathLinks'
 
 /**
  * Who asks for a run with a person right there, having just chosen the script: a script from
@@ -492,8 +493,19 @@ export class ScriptService {
   ): Promise<ParsedScript> {
     for (;;) {
       signal?.throwIfAborted()
-      const script = this.scripts.get(path)
+      let script = this.scripts.get(path)
       if (!script) throw new Error(`Script not found: ${path}`)
+      // A disk write can arrive without a host event. Never authorize cached bytes
+      // and then execute a different version read by the execution gate.
+      const current = await vaultDisk(GlobalStore.getInstance().app.vault).read(path)
+      signal?.throwIfAborted()
+      if (current !== script.source) {
+        console.debug('[ScriptService] Disk source changed before admission:', path)
+        await this.refreshForReview()
+        script = this.scripts.get(path)
+        if (!script || script.source !== current)
+          throw new Error(`Script changed during admission; run it again: ${path}`)
+      }
       const verdict = this.verdict(script)
       if (verdict === 'confirmed') return script
       if (!ASKS_A_PERSON.has(source)) throw new ScriptWaitingError(script.meta.name, verdict)

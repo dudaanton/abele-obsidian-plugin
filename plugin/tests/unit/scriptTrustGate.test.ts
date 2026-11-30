@@ -67,6 +67,29 @@ beforeEach(async () => {
 })
 
 describe('scripts from elsewhere', () => {
+  it('refuses changed disk bytes without a vault event and refreshes the waiting index', async () => {
+    const app = GlobalStore.getInstance().app
+    const source = SCRIPT('One', "return 'unreviewed'")
+    await app.vault.adapter.write('Scripts/one.js', source)
+    expect(one().source).not.toBe(source)
+    await expect(
+      service.execute('Scripts/one.js', {}, { source: 'automation' })
+    ).rejects.toBeInstanceOf(ScriptWaitingError)
+    expect(one().source).toBe(source)
+    expect(service.verdict(one())).toBe('waiting')
+    expect(review).not.toHaveBeenCalled()
+  })
+
+  it('reviews actual disk bytes from the button when no vault event arrived', async () => {
+    const source = SCRIPT('One', "return 'unreviewed'")
+    await GlobalStore.getInstance().app.vault.adapter.write('Scripts/one.js', source)
+    review.mockResolvedValue(false)
+    await service.executeFromCommand('Scripts/one.js')
+    expect(review).toHaveBeenCalledOnce()
+    expect((review.mock.calls[0][1] as { script: { source: string } }).script.source).toBe(source)
+    expect(service.verdict(one())).toBe('waiting')
+  })
+
   it('runs everything as before while the setting is off', async () => {
     await setup(false)
     await arrive('Scripts/one.js', SCRIPT('One', "return 'changed'"))
