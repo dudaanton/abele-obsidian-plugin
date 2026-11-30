@@ -33,10 +33,10 @@
  * opening. Those are reported, not compared: an app start also indexes the vault and loads
  * every other plugin, and that noise would make a gate on them fail for nothing.
  *
- * Numbers go to `/tmp/abele-load-time.json`. The baseline is kept per build — a development
+ * Numbers go to `/tmp/abele-load-time.json`. The baseline is kept per app version and build — a development
  * build carries the test hook and an inline source map Obsidian strips before evaluating, so
- * its numbers are not the shipped ones. `ABELE_LOAD_BASELINE=update` rewrites the baseline for
- * the build installed in the vault instead of comparing against it.
+ * its numbers are not the shipped ones. An unknown app version records a candidate without
+ * gating. `ABELE_LOAD_BASELINE=update` accepts it for the app version and build being measured.
  *
  * Requires Obsidian running with the plugin installed — see docs/Testing.md.
  */
@@ -54,30 +54,25 @@ import {
   reloadApp,
 } from './helpers/obsidianCli'
 import { LOAD_MARKS } from '@/helpers/loadMarks'
+import {
+  compareLoadTime,
+  recordLoadTime,
+  type Build,
+  type LoadSample as Sample,
+  type LoadTimeBaseline as Baseline,
+  type Phase,
+  type Scenario,
+} from './helpers/loadTimeBaseline'
 
 const RUNS = Number(process.env.ABELE_LOAD_RUNS ?? 7)
 const BASELINE_FILE = path.join(__dirname, 'loadTime.baseline.json')
 const UPDATE = process.env.ABELE_LOAD_BASELINE === 'update'
 const COLD_RUNS = process.env.ABELE_LOAD_COLD ? Number(process.env.ABELE_LOAD_COLD_RUNS ?? 3) : 0
 
-/** Phases, in milliseconds from the moment `enablePlugin` was called. */
-interface Sample {
-  readCompileMs: number
-  modulesMs: number
-  onloadMs: number
-  layoutMs: number
-  enableMs: number
-  firstFrameMs: number
-  settledMs: number
-}
-
 /** A sample as the probe takes it: the phases, and the yardstick timed just before them. */
 type Taken = Sample & { yardstickMs: number; steps: Record<string, number> }
 
-type Phase = keyof Sample
-type Build = 'development' | 'production'
 const SCENARIOS = ['bare', 'workspace'] as const
-type Scenario = (typeof SCENARIOS)[number]
 
 interface ScenarioResult {
   /** The note opened in the main area, empty when the vault has none to offer. */
@@ -91,28 +86,9 @@ interface ProbeResult {
   build: Build
   mainJsBytes: number
   version: string
+  appVersion: string
   scenarios: Record<Scenario, ScenarioResult>
   error?: string
-}
-
-/** The fastest of this many reloads may be this much slower than the baseline before failing. */
-interface Tolerance {
-  /** Allowed ratio over the baseline. */
-  factor: number
-  /** Allowed absolute slack, so a 3 ms phase does not fail on a 5 ms reading. */
-  slackMs: number
-}
-
-type Recorded = {
-  recorded: string
-  mainJsBytes: number
-  /** The yardstick's fastest when the baseline was recorded; see `slowdown`. */
-  yardstickMs?: number
-} & Partial<Record<Scenario, Sample>>
-
-interface Baseline {
-  tolerance: Partial<Record<Phase, Tolerance>>
-  builds: Partial<Record<Build, Recorded>>
 }
 
 const available = isObsidianRunning()
@@ -263,6 +239,7 @@ function probeSource(runs: number): string {
           build: typeof window.__abeleTest === 'undefined' ? 'production' : 'development',
           mainJsBytes: stat ? stat.size : 0,
           version: app.plugins.manifests[id].version,
+          appVersion: require('@electron/remote').app.getVersion(),
           scenarios,
         }
       } catch (e) {
@@ -335,10 +312,11 @@ describe.skipIf(!available)('plugin load time', () => {
     // Checked before the run and again after it: a window hidden half way — the screen locked —
     // has its timers held back, and "settled" then reads a second for every build alike.
     assertWindowDrawn()
-    const was = baseline.builds[result.build]
+    if (!result.appVersion) throw new Error('The load-time probe did not report the app version')
+    const was = baseline.builds[result.build]?.[result.appVersion]
     const lines = [
       '',
-      `  ${result.build} build ${result.version}, main.js ${(result.mainJsBytes / 1024).toFixed(0)} KB, fastest of ${RUNS} reloads`,
+      `  Obsidian ${result.appVersion}, ${result.build} build ${result.version}, main.js ${(result.mainJsBytes / 1024).toFixed(0)} KB, fastest of ${RUNS} reloads`,
     ]
     for (const name of SCENARIOS) {
       const { samples, note, views } = result.scenarios[name]
@@ -379,14 +357,22 @@ describe.skipIf(!available)('plugin load time', () => {
       JSON.stringify({ vault: activeVaultName(), ...result, best }, null, 2)
     )
 
-    if (UPDATE) {
-      baseline.builds[result.build] = {
-        recorded: new Date().toISOString().slice(0, 10),
-        mainJsBytes: result.mainJsBytes,
+    if (UPDATE || !was) {
+      const next = recordLoadTime(
+        baseline,
+        result.build,
+        result.appVersion,
+        result.mainJsBytes,
         yardstickMs,
-        ...best,
-      }
-      writeFileSync(BASELINE_FILE, JSON.stringify(baseline, null, 2) + '\n')
+        best,
+        UPDATE,
+        new Date().toISOString().slice(0, 10)
+      )
+      writeFileSync(BASELINE_FILE, JSON.stringify(next, null, 2) + '\n')
+      if (!UPDATE)
+        console.info(
+          `  Candidate baseline recorded for Obsidian ${result.appVersion} (${result.build}).`
+        )
     }
   }, 11 * 60_000)
 
@@ -416,32 +402,17 @@ describe.skipIf(!available)('plugin load time', () => {
     ])
   })
 
-  it('loads no slower than the baseline for this build, within its tolerance', () => {
-    const was = baseline.builds[result.build]
+  it('loads no slower than the baseline for this app version and build, within its tolerance', () => {
+    const was = baseline.builds[result.build]?.[result.appVersion]
     if (!was) {
-      console.warn(`No ${result.build} baseline yet — run with ABELE_LOAD_BASELINE=update.`)
+      console.info(
+        `No ${result.build} baseline for Obsidian ${result.appVersion} yet — candidate recorded.`
+      )
       return
     }
-    // How much slower this machine is now than when the baseline was recorded, by the yardstick:
-    // other windows running their own tests take the same share of a load as of the yardstick.
-    // Never below 1 — a quiet machine does not tighten the limits.
-    const slowdown = was.yardstickMs ? Math.max(1, yardstickMs / was.yardstickMs) : 1
-    const over: string[] = []
-    for (const name of SCENARIOS) {
-      const before = was[name]
-      if (!before) continue
-      for (const [phase, tolerance] of Object.entries(baseline.tolerance) as Array<
-        [Phase, Tolerance]
-      >) {
-        const limit =
-          Math.max(before[phase] * tolerance.factor, before[phase] + tolerance.slackMs) * slowdown
-        if (best[name][phase] > limit)
-          over.push(
-            `${name} ${phase}: ${best[name][phase]} ms, limit ${limit.toFixed(1)} ms (baseline ${before[phase]}, machine ×${slowdown.toFixed(2)})`
-          )
-      }
-    }
-    expect(over).toEqual([])
+    expect(compareLoadTime(baseline, result.build, result.appVersion, yardstickMs, best)).toEqual(
+      []
+    )
   })
 })
 
