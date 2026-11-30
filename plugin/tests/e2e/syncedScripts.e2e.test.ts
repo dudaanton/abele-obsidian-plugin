@@ -273,10 +273,16 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       sheet?: boolean
       inside?: boolean
       buttons?: string[]
+      ran?: boolean
+      verdict?: string
     }>(`
       await until(() => ours(), 15000)
       document.querySelectorAll('.notice').forEach((n) => n.remove())
-      ribbonButton().click()
+      const before = lastRun()?.id
+      // The phone toolbar invokes a command; script ribbon buttons exist only on desktop.
+      const command = config.plugin.manifest.id + ':' + ours().commandId
+      if (!app.commands.executeCommandById(command))
+        throw new Error('Phone toolbar command is not registered: ' + command)
       const box = await until(() => dialog())
       if (!box) throw new Error('Disk change -> phone launch review timed out after 8000ms')
       await wait(500)
@@ -293,6 +299,8 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
         sheet: box.classList.contains('mod-lg'),
         inside: rect.left >= 0 && rect.right <= window.innerWidth + 0.5 && rect.bottom <= window.innerHeight + 0.5,
         buttons,
+        ran: lastRun()?.id !== before,
+        verdict: scripts.verdict(ours()),
       }
     `)
     expect(r.error).toBeUndefined()
@@ -300,5 +308,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
     expect(r.sheet).toBe(true)
     expect(r.inside).toBe(true)
     expect(r.buttons).toEqual(['Not now', 'Confirm'])
+    expect(r.ran).toBe(false)
+    expect(r.verdict).toBe('waiting')
   }, 180_000)
 })
