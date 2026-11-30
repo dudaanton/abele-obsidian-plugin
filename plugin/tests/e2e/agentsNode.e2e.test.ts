@@ -4,7 +4,8 @@
  * an idle one stays out of the list. Pictured on a computer and a phone.
  */
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { evalJson, evalLong, reloadApp } from './helpers/obsidianCli'
+import { evalLong, reloadApp } from './helpers/obsidianCli'
+import { waitForEval } from './helpers/waitForEval'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { PAIRED_PRELUDE, startPairedNode } from './helpers/pairedNode'
@@ -41,13 +42,7 @@ afterAll(async () => {
     ) as boolean
     if (reloadAi) {
       await reloadApp()
-      await expect
-        .poll(() =>
-          evalJson<boolean>(
-            "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']"
-          )
-        )
-        .toBe(true)
+      await waitForEval("!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']")
     }
   }
 })

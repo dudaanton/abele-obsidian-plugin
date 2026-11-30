@@ -388,7 +388,11 @@ export function canvasChrome(d: CanvasChromeDriver) {
         )
         return d.press(menuItem(item))
       }
-      if (label === 'Save text') return d.at(emptySpot())
+      if (label === 'Save text') {
+        await d.at(await verifiedEmptySpotInSight())
+        await d.until(`!document.activeElement?.matches('.abele-canvas-chrome__label')`)
+        return
+      }
       throw new Error(`No control on the canvas does "${label}"`)
     },
   }

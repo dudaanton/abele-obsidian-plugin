@@ -363,7 +363,14 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.nativeEdgeGeometry.scrollTopPeak=edgePeak
       report.nativeEdgeGeometry.dragInZone=dragInZone
       report.nativeEdgeScroll=edgeStart===undefined ? 0 : edgePeak-edgeStart
-      await wait(1000)
+      // Persistence can finish after the native gesture. Observe the completed settlement,
+      // including its bounded hold and animation, instead of sampling at a fixed instant.
+      await until('native edge-drop settlement', () => {
+        const blocks=root.querySelector('.abele-timeline__blocks')
+        const space=root.querySelector('.abele-timeline__anchor-space')
+        return !document.querySelector('.abele-timeline__drag-card') &&
+          !blocks.style.paddingTop && !space.style.height
+      })
       report.nativeEdgeEnded=!document.querySelector('.abele-timeline__drag-card')
       report.nativeEdgeState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height}
       await window.__e2eHost.shot(${JSON.stringify(shots)}+'/'+(${footer}?'footer':'sidebar')+'.png')

@@ -13,7 +13,8 @@
  * see docs/Testing.md.
  */
 import { describe, it, expect, beforeAll } from 'vitest'
-import { evalJson, evalLong, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
+import { evalLong, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
+import { waitForEval } from './helpers/waitForEval'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { modalMotion } from './helpers/modalMotion'
@@ -252,13 +253,7 @@ describe.skipIf(!available)('the order of the chat history', () => {
     report = JSON.parse(await evalLong(script, 90_000))
     if (report.aiReload) {
       await reloadApp()
-      await expect
-        .poll(() =>
-          evalJson<boolean>(
-            "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:search-all-chats']"
-          )
-        )
-        .toBe(true)
+      await waitForEval("!app.plugins.plugins.abele.starting && !app.commands.commands['abele:search-all-chats']")
     }
     console.log(JSON.stringify(report))
   }, 120_000)

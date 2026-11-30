@@ -146,8 +146,8 @@ const trace = () => run<boolean>(CANVAS_TRACE_INSTALL)
 // prompt closes. No touch is retried. Desktop down/up still hold the shared native-input lock.
 const press = async (expression: string, corner = false) => {
   const geometry = `const el=${expression};if(!el)return null;const r=el.getBoundingClientRect();
-    if(!r.width||!r.height||r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight)return null;
     const x=Math.round(r.left+${corner ? '10' : 'r.width/2'}),y=Math.round(r.top+${corner ? '10' : 'r.height/2'}),hit=document.elementFromPoint(x,y);
+    if(!r.width||!r.height||x<0||y<0||x>=innerWidth||y>=innerHeight)return null;
     // Notices cover the mobile header after a failed save. Wait for a genuinely reachable
     // action rather than tapping the Notice. Card frames intentionally pass input to the stage.
     if(!el.contains(hit)&&!(el.matches('.abele-canvas-card-frame')&&el.closest('.abele-canvas-stage')?.contains(hit)))return null;
@@ -200,7 +200,7 @@ const click = async (label: string, allowDisabled = false) => {
   const started = performance.now()
   clickLabel = label
   try {
-    if (label === 'Save text') await at(chrome.emptySpotInSight() ?? chrome.emptySpot())
+    if (label === 'Save text') await at(await chrome.verifiedEmptySpotInSight())
     else await chrome.click(label, allowDisabled)
   } finally {
     if (timing)
@@ -332,7 +332,7 @@ const leaveText = async (text?: string, written = true) => {
   if (!written)
     await until("view().editor.editing && button('Retry save') && !button('Retry save').hidden")
   // A press on empty canvas in sight leaves the card, as a person taps beside it.
-  await at(chrome.emptySpotInSight() ?? chrome.emptySpot())
+  await at(await chrome.verifiedEmptySpotInSight())
   await until('!view().editor.editing')
 }
 const addText = async (text: string, written = true) => {
@@ -371,12 +371,17 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
   let restoreLinks: (() => void) | undefined
   let creationStarted = false
   let created = false
-  beforeEach(({ task }) => {
+  let cardHistoryStarted = false
+  let cardHistoryReady = false
+  beforeEach((context) => {
+    const { task } = context
     if (creationStarted && !created) {
       // Only the native-handoff guarantee is expected to fail, not a missing fixture.
       task.fails = false
       expect(created, 'Canvas creation failed; dependent edits cannot run').toBe(true)
     }
+    if (cardHistoryStarted && !cardHistoryReady)
+      context.skip('Card deletion or history failed; dependent edits cannot run')
   })
   beforeAll(() => {
     restoreLinks = ownAlwaysUpdateLinks()
@@ -460,6 +465,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
   }, 120_000)
 
   it('inserts a note through the native picker, selects a card by pointer, and deletes/undoes/redoes', async () => {
+    cardHistoryStarted = true
     await click('Add note or attachment')
     await press('document.querySelector(".prompt-input")')
     await type('sample-note')
@@ -477,17 +483,21 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     const selected = run<boolean>(
       "return !button('Open selected card').disabled && button('Edit card text').disabled"
     )
+    expect(selected, 'The inserted card must be selected before deletion').toBe(true)
     await click('Delete selected card')
     await saved()
     const deleted = run<boolean>('return (await read()).nodes.length===1')
+    expect(deleted, 'Deleting the selected card must save before undo').toBe(true)
     await click('Undo canvas change')
     await saved()
     const restored = run<boolean>(
       `return (await read()).nodes.some(node=>node.file===${JSON.stringify(note)})`
     )
+    expect(restored, 'Undo must restore the card before redo').toBe(true)
     await click('Redo canvas change')
     await saved()
     const redone = run<boolean>('return (await read()).nodes.length===1')
+    expect(redone, 'Redo must delete the card before the next undo').toBe(true)
     await click('Undo canvas change')
     await saved()
     shot('cards-history')
@@ -498,6 +508,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       restored: true,
       redone: true,
     })
+    cardHistoryReady = true
   }, 120_000)
 
   it('leaves unchanged text without writing and keeps redo available', async () => {

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { evalJson, evalLong, reloadApp } from './helpers/obsidianCli'
+import { evalLong, reloadApp } from './helpers/obsidianCli'
+import { waitForEval } from './helpers/waitForEval'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { designCaptureExpression } from '../helpers/designCapture'
@@ -70,13 +71,7 @@ afterAll(async () => {
   ) as boolean
   if (reloadAi) {
     await reloadApp()
-    await expect
-      .poll(() =>
-        evalJson<boolean>(
-          "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']"
-        )
-      )
-      .toBe(true)
+    await waitForEval("!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']")
   }
 })
 
