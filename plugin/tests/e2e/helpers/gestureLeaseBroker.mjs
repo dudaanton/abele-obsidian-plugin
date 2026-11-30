@@ -7,64 +7,134 @@ import { workerData } from 'node:worker_threads'
 const { ready, secret, ownerPid, config } = workerData
 const state = new Int32Array(ready)
 const leases = new Map()
+let session
+let turn = Promise.resolve()
 
-function startLease() {
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      config.python,
-      [config.helper, 'gesture-lease', config.batch, config.file, config.maxSeconds],
-      { stdio: ['pipe', 'pipe', 'inherit'] }
-    )
-    child.stdin.on('error', () => {})
-    const lines = createInterface({ input: child.stdout })
-    let acquired = false
-    let releasing = false
-    let settled = false
-    const stopAfterLeaseLoss = () => {
-      if (acquired && !releasing) process.kill(ownerPid, 'SIGKILL')
+function startSession() {
+  const child = spawn(
+    config.python,
+    [config.helper, 'gesture-lease-session', config.batch, config.file, config.maxSeconds],
+    { stdio: ['pipe', 'pipe', 'inherit'] }
+  )
+  const lines = createInterface({ input: child.stdout })
+  const messages = []
+  let pending
+  let dead = false
+  let active = false
+  const lost = (reason) => {
+    if (dead) return
+    dead = true
+    if (active) process.kill(ownerPid, 'SIGKILL')
+    if (pending) {
+      pending.reject(reason)
+      pending = undefined
     }
-    const done = new Promise((finish) => {
-      child.once('exit', (code, signal) => {
-        stopAfterLeaseLoss()
-        finish({ code, signal })
-      })
-    })
-    child.once('error', (error) => {
-      stopAfterLeaseLoss()
-      if (!settled) {
-        settled = true
-        reject(error)
-      }
-    })
-    lines.once('line', (line) => {
-      if (settled) return
-      try {
-        const message = JSON.parse(line)
-        if (message.status !== 'acquired') throw Error('gesture lease was not acquired')
-        acquired = true
-        if (child.exitCode !== null || child.signalCode !== null) stopAfterLeaseLoss()
-        settled = true
-        resolve(async () => {
-          releasing = true
-          child.stdin.end('release\n')
-          const result = await done
-          lines.close()
-          if (result.code !== 0)
-            throw Error(`gesture lease helper failed: ${result.signal ?? result.code}`)
-        })
-      } catch (error) {
-        settled = true
-        child.kill('SIGTERM')
-        reject(error)
-      }
-    })
-    done.then(() => {
-      if (!settled) {
-        settled = true
-        reject(Error('gesture lease helper exited before admission'))
-      }
-    })
+    lines.close()
+  }
+  child.stdin.on('error', lost)
+  child.once('error', lost)
+  child.once('exit', (code, signal) =>
+    lost(Error(`gesture lease helper exited: ${signal ?? code}`))
+  )
+  lines.on('line', (line) => {
+    try {
+      const message = JSON.parse(line)
+      if (pending) {
+        pending.resolve(message)
+        pending = undefined
+      } else messages.push(message)
+    } catch (error) {
+      lost(error)
+      child.kill('SIGKILL')
+    }
   })
+  const ref = () => {
+    child.ref()
+    child.stdin.ref()
+    child.stdout.ref()
+  }
+  const unref = () => {
+    child.unref()
+    child.stdin.unref()
+    child.stdout.unref()
+  }
+  unref()
+  process.once('exit', () => {
+    if (!dead) child.kill('SIGKILL')
+  })
+  const expectStatus = async (status) => {
+    if (dead) throw Error('gesture lease helper is unavailable')
+    const message = messages.length
+      ? messages.shift()
+      : await new Promise((resolve, reject) => {
+          pending = { resolve, reject }
+        })
+    if (message.status !== status) {
+      const error = Error(`expected gesture lease ${status}`)
+      lost(error)
+      child.kill('SIGKILL')
+      throw error
+    }
+    return message
+  }
+  return {
+    get dead() {
+      return dead
+    },
+    async acquire() {
+      ref()
+      try {
+        child.stdin.write('acquire\n')
+        await expectStatus('acquired')
+        active = true
+        if (dead || child.exitCode !== null || child.signalCode !== null)
+          process.kill(ownerPid, 'SIGKILL')
+      } catch (error) {
+        if (!dead) unref()
+        throw error
+      }
+    },
+    async release() {
+      active = false
+      try {
+        child.stdin.write('release\n')
+        await expectStatus('released')
+      } finally {
+        if (!dead) unref()
+      }
+    },
+  }
+}
+
+async function acquireLease() {
+  let unlock
+  const released = new Promise((resolve) => {
+    unlock = resolve
+  })
+  const previous = turn
+  turn = released
+  await previous
+  try {
+    if (!session || session.dead) session = startSession()
+    await session.acquire()
+    const id = randomUUID()
+    leases.set(id, { session, unlock })
+    return id
+  } catch (error) {
+    unlock()
+    throw error
+  }
+}
+
+async function releaseLease(id) {
+  const lease = leases.get(id)
+  if (!lease) throw Error('unknown gesture lease')
+  leases.delete(id)
+  try {
+    await lease.session.release()
+  } finally {
+    lease.unlock()
+  }
 }
 
 const server = createServer(async (request, response) => {
@@ -74,16 +144,10 @@ const server = createServer(async (request, response) => {
   }
   try {
     if (request.url === '/acquire') {
-      const release = await startLease()
-      const id = randomUUID()
-      leases.set(id, release)
+      const id = await acquireLease()
       response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id }))
     } else if (request.url?.startsWith('/release/')) {
-      const id = request.url.slice('/release/'.length)
-      const release = leases.get(id)
-      if (!release) throw Error('unknown gesture lease')
-      leases.delete(id)
-      await release()
+      await releaseLease(request.url.slice('/release/'.length))
       response.writeHead(200).end('ok')
     } else response.writeHead(404).end()
   } catch (error) {

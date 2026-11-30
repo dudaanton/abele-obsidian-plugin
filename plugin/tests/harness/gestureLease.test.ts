@@ -45,8 +45,13 @@ it('kills the test process if an admitted lease disappears during input', () => 
   try {
     writeFileSync(
       helper,
-      `process.stdout.write(JSON.stringify({status:'acquired',max_seconds:15})+'\\n');
-setTimeout(() => process.exit(0), 50)`
+      `const readline = require('node:readline');
+if (process.argv[2] !== 'gesture-lease-session') process.exit(2);
+readline.createInterface({ input: process.stdin }).once('line', line => {
+  if (line !== 'acquire') process.exit(2);
+  process.stdout.write(JSON.stringify({status:'acquired',max_seconds:15})+'\\n');
+  setTimeout(() => process.exit(0), 50);
+})`
     )
     buildSync({
       entryPoints: [join(process.cwd(), 'tests/e2e/helpers/nativeInput.ts')],
@@ -89,10 +94,20 @@ it('acquires before input and releases after success and failure', async () => {
   const helper = join(dir, 'fake-helper.cjs')
   writeFileSync(
     helper,
-    `const fs = require('fs'); fs.appendFileSync(${JSON.stringify(log)}, 'acquire\\n');
-process.stdout.write(JSON.stringify({status:'acquired',max_seconds:15})+'\\n');
-process.stdin.on('data', data => { if(data.toString() !== 'release\\n') process.exit(2);
- fs.appendFileSync(${JSON.stringify(log)}, 'release\\n'); process.exit(0) })`
+    `const fs = require('node:fs');
+const readline = require('node:readline');
+if (process.argv[2] !== 'gesture-lease-session') process.exit(2);
+fs.appendFileSync(${JSON.stringify(log)}, 'spawn\\n');
+let held = false;
+readline.createInterface({ input: process.stdin }).on('line', line => {
+ if (line === 'acquire' && !held) {
+   held = true; fs.appendFileSync(${JSON.stringify(log)}, 'acquire\\n');
+   process.stdout.write(JSON.stringify({status:'acquired',max_seconds:15})+'\\n');
+ } else if (line === 'release' && held) {
+   held = false; fs.appendFileSync(${JSON.stringify(log)}, 'release\\n');
+   process.stdout.write(JSON.stringify({status:'released'})+'\\n');
+ } else process.exit(2);
+})`
   )
   Object.assign(process.env, {
     ABELE_GESTURE_LEASE_PYTHON: process.execPath,
@@ -105,7 +120,7 @@ process.stdin.on('data', data => { if(data.toString() !== 'release\\n') process.
     expect(nativeInputLeaseMode()).toBe('gesture')
     expect(
       await withNativeGesture(async () => {
-        expect(readFileSync(log, 'utf8')).toBe('acquire\n')
+        expect(readFileSync(log, 'utf8')).toBe('spawn\nacquire\n')
         return 7
       })
     ).toBe(7)
@@ -114,10 +129,12 @@ process.stdin.on('data', data => { if(data.toString() !== 'release\\n') process.
         throw Error('action failed')
       })
     ).rejects.toThrow('action failed')
-    expect(readFileSync(log, 'utf8')).toBe('acquire\nrelease\nacquire\nrelease\n')
+    expect(readFileSync(log, 'utf8')).toBe('spawn\nacquire\nrelease\nacquire\nrelease\n')
     const api = {
       sendCommand: async () => {
-        expect(readFileSync(log, 'utf8')).toContain('acquire\nrelease\nacquire\nrelease\nacquire\n')
+        expect(readFileSync(log, 'utf8')).toContain(
+          'spawn\nacquire\nrelease\nacquire\nrelease\nacquire\n'
+        )
       },
     }
     const source = nativeInputSource(
@@ -127,7 +144,9 @@ process.stdin.on('data', data => { if(data.toString() !== 'release\\n') process.
       Module.createRequire(import.meta.url),
       api
     )
-    expect(readFileSync(log, 'utf8')).toBe('acquire\nrelease\nacquire\nrelease\nacquire\nrelease\n')
+    expect(readFileSync(log, 'utf8')).toBe(
+      'spawn\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\n'
+    )
     const probe = nativeInputProbe(`(async () => {
       const cdp = (method, params) => debuggerApi.sendCommand(method, params)
       return cdp('Input.insertText', { text: 'sample' })
@@ -137,8 +156,26 @@ process.stdin.on('data', data => { if(data.toString() !== 'release\\n') process.
     const probeRequire = (id: string) => (id === '@electron/remote' ? remote : nodeRequire(id))
     await new Function('require', `return ${probe}`)(probeRequire)
     expect(readFileSync(log, 'utf8')).toBe(
-      'acquire\nrelease\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\n'
+      'spawn\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\nacquire\nrelease\n'
     )
+    let firstStarted!: () => void
+    let finishFirst!: () => void
+    const started = new Promise<void>((resolve) => (firstStarted = resolve))
+    const hold = new Promise<void>((resolve) => (finishFirst = resolve))
+    const first = withNativeGesture(async () => {
+      firstStarted()
+      await hold
+    })
+    await started
+    let secondStarted = false
+    const second = withNativeGesture(async () => {
+      secondStarted = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(secondStarted).toBe(false)
+    finishFirst()
+    await Promise.all([first, second])
+    expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(6))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
