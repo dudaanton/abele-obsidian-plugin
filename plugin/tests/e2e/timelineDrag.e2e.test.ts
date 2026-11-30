@@ -257,10 +257,39 @@ const probe = (footer: boolean) => String.raw`(async () => {
       const record=()=> { const g=document.querySelector('.abele-timeline__drag-card'); if(g) nativeEnd=g.getBoundingClientRect().top }
       document.addEventListener('touchend',record,true)
       cleanups.push(()=>document.removeEventListener('touchend',record,true))
+      const nativeTrace={frames:[],paths:[]}
+      let traceStarted=0,traceDone=Promise.resolve()
+      const tracePath=event=>{
+        if(traceStarted)nativeTrace.paths.push({t:performance.now()-traceStarted,...event.detail})
+      }
+      edgeBlocks.addEventListener('abele-settle-trace',tracePath)
+      cleanups.push(()=>edgeBlocks.removeEventListener('abele-settle-trace',tracePath))
+      const startTrace=()=>{
+        if(report.phase!=='native held drag' || traceStarted || !document.querySelector('.abele-timeline__drag-card'))return
+        traceStarted=performance.now()
+        traceDone=new Promise(resolve=>{
+          const frame=()=>{
+            const space=root.querySelector('.abele-timeline__anchor-space')
+            const task=row(),blocks=root.querySelector('.abele-timeline__blocks')
+            const state=JSON.parse(blocks?.getAttribute('data-abele-settle-result')||'null')
+            nativeTrace.frames.push({t:performance.now()-traceStarted,scrollTop:scroller.scrollTop,scrollHeight:scroller.scrollHeight,clientHeight:scroller.clientHeight,
+              padding:blocks?.style.paddingTop,computedPadding:blocks?getComputedStyle(blocks).paddingTop:null,
+              space:space?.style.height,computedSpace:space?getComputedStyle(space).height:null,
+              rowTop:task?.getBoundingClientRect().top,ghostTop:document.querySelector('.abele-timeline__drag-card')?.getBoundingClientRect().top,
+              phase:state?.phase,finishPending:state?.finishPending,settling:state?.settling,anchored:state?.anchored,leadingSpace:state?.leadingSpace})
+            if(performance.now()-traceStarted<1500)requestAnimationFrame(frame)
+            else resolve()
+          }
+          requestAnimationFrame(frame)
+        })
+      }
+      document.addEventListener('touchend',startTrace,true)
+      cleanups.push(()=>document.removeEventListener('touchend',startTrace,true))
       expanded=false
       report.phase='native held drag';const held=await nativePoint()
       await window.__e2eHost.swipe(held.x,held.y,held.x,nativeTarget.top+15,{hold:0.65,velocity:100})
-      document.removeEventListener('touchend',record,true); document.removeEventListener('touchmove',beforeMove,true); observer.disconnect(); await wait(1200)
+      document.removeEventListener('touchend',record,true); document.removeEventListener('touchend',startTrace,true); document.removeEventListener('touchmove',beforeMove,true); observer.disconnect(); await wait(1200); await traceDone
+      report.nativeDropTrace=nativeTrace
       report.nativeWritten=app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(folder+'/Sample moving.md'))?.frontmatter?.date===day(2)
       report.nativeDrag=expanded
       if(!expanded)report.nativeLayout=layoutState()
@@ -498,7 +527,7 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
         )
         expect(result.nativeEdgeEnded).toBe(true)
         expect(Math.abs(result.nativeStart[1] - result.nativeStart[0])).toBeLessThanOrEqual(1)
-        expect(Math.abs(result.nativeDrop[1] - result.nativeDrop[0])).toBeLessThanOrEqual(1)
+        expect(Math.abs(result.nativeDrop[1] - result.nativeDrop[0]), JSON.stringify(result.nativeDropTrace)).toBeLessThanOrEqual(1)
       }
     },
     180_000

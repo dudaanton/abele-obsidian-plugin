@@ -103,6 +103,7 @@ export function useTimelineScroll(
     // only what this scroll owner can take; at its top the remaining gap must collapse.
     anchor.owner.scrollTop = Math.max(0, anchor.owner.scrollTop + shift)
     alignedScroll = { owner: anchor.owner, top: anchor.owner.scrollTop }
+    recordSettleProbe('write: align settled drop')
   }
   const clearFinishDeadline = () => {
     window.clearTimeout(finishDeadline)
@@ -116,7 +117,7 @@ export function useTimelineScroll(
     const root = items.value
     if (!root?.hasAttribute('data-abele-settle-probe')) return
     const owner = timelineScrollOwner(root)
-    root.dataset.abeleSettleResult = JSON.stringify({
+    const state = {
       phase,
       finishPending,
       settling,
@@ -132,7 +133,9 @@ export function useTimelineScroll(
       rootHeight: root.getBoundingClientRect().height,
       padding: root.style.paddingTop,
       space: anchorSpace.value?.style.height ?? '',
-    })
+    }
+    root.dataset.abeleSettleResult = JSON.stringify(state)
+    root.dispatchEvent(new CustomEvent('abele-settle-trace', { detail: state }))
   }
   const invalidateRestoration = () => {
     layoutGeneration++
@@ -186,13 +189,17 @@ export function useTimelineScroll(
         releaseLeadingOnScroll = before.releaseLeading
         owner.scrollTop = before.top
         alignedScroll = { owner, top: owner.scrollTop }
+        recordSettleProbe('write: restore drag layout')
         if (resumeSettlement) settleDrop()
       } finally {
         if (restoringDrag === generation) restoringDrag = null
       }
     }
   }
-  const releaseSpace = () => anchorSpace.value?.style.removeProperty('height')
+  const releaseSpace = () => {
+    anchorSpace.value?.style.removeProperty('height')
+    recordSettleProbe('write: release trailing space')
+  }
   const settleDrop = () => {
     finishPending = false
     clearFinishDeadline()
@@ -210,6 +217,7 @@ export function useTimelineScroll(
       owner.scrollTop -= compensated
       root.style.paddingTop = `${remaining}px`
       alignedScroll = { owner, top: owner.scrollTop }
+      recordSettleProbe('write: compensate leading space')
     }
     leadingSpace = 0
     releaseLeadingOnScroll = false
@@ -250,6 +258,7 @@ export function useTimelineScroll(
       }
       leadingSpace = currentLeading
       settling = false
+      recordSettleProbe('write: cancel settlement')
       finishSettling = () => {}
       cancelSettling = () => {}
     }
@@ -285,6 +294,7 @@ export function useTimelineScroll(
       leadingSpace = 0
       owner.scrollTop = top
       alignedScroll = { owner, top: owner.scrollTop }
+      recordSettleProbe('write: release leading space on scroll')
     }
     const space = anchorSpace.value
     if (!space?.style.height) return
@@ -322,6 +332,7 @@ export function useTimelineScroll(
     // final position we actually wrote belongs to this hold, not a later reader movement.
     if (owner.scrollTop !== before || clamped !== before)
       alignedScroll = { owner, top: owner.scrollTop }
+    recordSettleProbe('write: place scroll')
   }
 
   const hold = () => {
@@ -424,6 +435,7 @@ export function useTimelineScroll(
     let patchSpace = !!space
     if (space)
       space.style.height = `${Math.max(space.offsetHeight, owner.clientHeight + heldTop)}px`
+    if (space) recordSettleProbe('write: reserve patch space')
     let live = true
     let timeout = 0
     const extend = () => {
@@ -518,6 +530,7 @@ export function useTimelineScroll(
         if (previousSpace) space.style.height = previousSpace
         else space.style.removeProperty('height')
         patchSpace = false
+        recordSettleProbe('write: restore patch space')
       }
       if (!alreadyHeld) owner.classList.remove('abele-timeline__scroll-hold')
       if (browserAnchor)
@@ -626,6 +639,7 @@ export function useTimelineScroll(
         resize?.observe(header)
       chrome?.addEventListener('transitionend', followChrome)
       const scroll = () => {
+        recordSettleProbe('event: owner scroll')
         // Match align's inclusive tolerance: an editor can round our write by exactly
         // half a pixel before this event, while late titles still need the same hold.
         const own =
@@ -660,6 +674,7 @@ export function useTimelineScroll(
         // Owned drag movement is not a native pan. Keep the expansion's layout hold;
         // actual scroll events (including edge auto-scroll) still release it normally.
         if (dragging()) return
+        recordSettleProbe('event: reader input')
         dropAnchor = null
         releaseLeadingOnScroll = true
         alignedScroll = null
