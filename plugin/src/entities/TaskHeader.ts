@@ -12,7 +12,7 @@ import {
   type RecurringOccurrence,
 } from '@/helpers/recurringTaskPager'
 import { normalizePath, pathToWikilink } from '@/helpers/pathsHelpers'
-import { getEditorForFile, getFileByPath } from '@/helpers/vaultUtils'
+import { getEditorForFile, getFileByPath, readCachedFileContent } from '@/helpers/vaultUtils'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
@@ -136,7 +136,9 @@ export class TaskHeader {
       if (!possibleNext && !possiblePreviousOccurrence(current, candidate)) continue
       let parsed: Awaited<ReturnType<typeof parseNoteContent>>
       try {
-        parsed = await parseNoteContent(file, await app.vault.cachedRead(file))
+        const content = await readCachedFileContent(file.path)
+        if (content === null) continue
+        parsed = await parseNoteContent(file, content)
       } catch (error) {
         console.debug('Recurring task pager could not read a candidate', error)
         continue
