@@ -12,7 +12,7 @@ async function pane(
   rowTop: number,
   survives?: (key: string, day: string | null) => boolean,
   dragging = false,
-  requestedTop?: number
+  requestedTop?: number | (() => number | undefined)
 ) {
   const owner = document.createElement('div')
   owner.style.overflowY = 'auto'
@@ -52,10 +52,10 @@ async function pane(
       anchorSpace,
       () => source.value,
       survives,
-      () =>
-        requestedTop === undefined
-          ? null
-          : { key: 'sample-task', day: '2030-06-15', top: requestedTop },
+      () => {
+        const top = typeof requestedTop === 'function' ? requestedTop() : requestedTop
+        return top === undefined ? null : { key: 'sample-task', day: '2030-06-15', top }
+      },
       () => dragging
     )
   })
@@ -315,9 +315,57 @@ describe('timeline scroll ownership', () => {
     naturalHeight = 1100
     resize()
     expect(p.space.style.height).toBe('')
-    p.space.style.height = '43.625px'
-    p.root.dispatchEvent(new Event('wheel', { bubbles: true }))
-    expect(p.space.style.height).toBe('')
+  })
+  it.each([['overdue', 'touchstart'], ['day fold', 'pointerdown']] as const)(
+    'keeps the %s under a %s and releases drop room before its click handler',
+    async (_fold, press) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const p = await pane(250, undefined, false, 250)
+      await p.patch(() => p.shift(43.625))
+      p.space.style.height = '43.625px'
+      Object.defineProperty(p.owner, 'clientHeight', { get: () => 827 })
+      Object.defineProperty(p.owner, 'scrollHeight', {
+        get: () => 927 + (parseFloat(p.space.style.height) || 0),
+      })
+      p.finishDragLayout()
+      await vi.advanceTimersByTimeAsync(1000)
+      const fold = document.createElement('div')
+      fold.setAttribute('role', 'button')
+      fold.textContent = 'Fold'
+      p.root.append(fold)
+      let spaceAtClick = 'unread'
+      fold.addEventListener('click', () => { spaceAtClick = p.space.style.height })
+      fold.dispatchEvent(new Event(press, { bubbles: true }))
+      expect(p.space.style.height).toBe('43.625px')
+      fold.click()
+      expect(spaceAtClick).toBe('')
+    }
+  )
+  it('settles a pending drop before the next fold click measures its row', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const p = await pane(250, undefined, false, 250)
+    await p.patch(() => p.shift(-250))
+    p.finishDragLayout()
+    const fold = document.createElement('button')
+    p.root.append(fold)
+    let paddingAtClick = 'unread'
+    fold.addEventListener('click', () => { paddingAtClick = p.root.style.paddingTop })
+    fold.click()
+    expect(paddingAtClick).toBe('')
+    expect(p.root.style.paddingTop).toBe('')
+  })
+  it('finishes a pending drop after its explicit anchor is replaced', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let requestedTop: number | undefined = 250
+    const p = await pane(250, undefined, false, () => requestedTop)
+    p.root.setAttribute('data-abele-settle-probe', '')
+    await p.patch(() => p.shift(-250))
+    p.finishDragLayout()
+    requestedTop = undefined
+    await p.patch(() => {})
+    expect(JSON.parse(p.root.dataset.abeleSettleResult!).anchored).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(p.root.style.paddingTop).toBe('')
   })
   it('collapses the leading gap when trailing room is removable', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

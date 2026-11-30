@@ -69,6 +69,7 @@ export function useTimelineScroll(
   let disposed = false
   let finishPending = false
   let settling = false
+  let retainedDropSpace = false
   let finishDeadline = 0
   let resizeCallbacks = 0
   let lastResizeAt = 0
@@ -111,7 +112,10 @@ export function useTimelineScroll(
   }
   const armFinishDeadline = () => {
     clearFinishDeadline()
-    finishDeadline = window.setTimeout(() => stopHolding(), 800)
+    finishDeadline = window.setTimeout(() => {
+      stopHolding()
+      if (finishPending) settleDrop()
+    }, 800)
   }
   const recordSettleProbe = (phase: string) => {
     const root = items.value
@@ -197,6 +201,7 @@ export function useTimelineScroll(
     }
   }
   const releaseSpace = () => {
+    retainedDropSpace = false
     anchorSpace.value?.style.removeProperty('height')
     recordSettleProbe('write: release trailing space')
   }
@@ -248,6 +253,7 @@ export function useTimelineScroll(
         space.classList.remove('abele-timeline__settling-trailing')
         if (!retainTrailing) space.style.removeProperty('height')
       }
+      retainedDropSpace = retainTrailing
       alignSettledDrop()
       dropAnchor = null
       finishSettling = () => {}
@@ -365,7 +371,11 @@ export function useTimelineScroll(
     const owner = timelineScrollOwner(root)
     const viewport = owner.getBoundingClientRect()
     const top = timelinePinnedTop(owner) + (history.value?.getBoundingClientRect().height ?? 0)
-    const requested = requestedAnchor?.()
+    const requested =
+      requestedAnchor?.() ??
+      (finishPending && dropAnchor?.root === root && dropAnchor.owner === owner
+        ? { key: dropAnchor.key, day: dropAnchor.day.slice('date:'.length), top: dropAnchor.top }
+        : null)
     // Prefer an unfinished row: it survives both directions of the completed toggle.
     const candidates = Array.from(root.querySelectorAll<HTMLElement>('[data-timeline-item]'))
     const dayOf = (el: HTMLElement) =>
@@ -685,22 +695,33 @@ export function useTimelineScroll(
       }
       // Input only releases a pending layout hold. No gesture ownership, prevention,
       // history reveal, synthetic displacement or extra scroll room on any input path.
-      const releaseHold = () => {
+      const releaseHold = (event: Event) => {
         // Owned drag movement is not a native pan. Keep the expansion's layout hold;
         // actual scroll events (including edge auto-scroll) still release it normally.
         if (dragging()) return
+        const target = event.target
+        if (
+          (event.type === 'touchstart' || event.type === 'pointerdown') &&
+          target instanceof Element &&
+          root.contains(target) &&
+          target.closest('button, [role="button"], [role="switch"], a, input')
+        )
+          return
         recordSettleProbe('event: reader input')
         dropAnchor = null
         releaseLeadingOnScroll = true
         alignedScroll = null
         stopHolding()
-        releaseSpace()
+        if (finishPending) settleDrop()
+        if (settling) finishSettling()
+        if (retainedDropSpace) releaseSpace()
       }
       owner.addEventListener('wheel', releaseHold, { passive: true })
       owner.addEventListener('touchstart', releaseHold, { passive: true })
       owner.addEventListener('touchmove', releaseHold, { passive: true })
       owner.addEventListener('keydown', releaseHold)
       owner.addEventListener('pointerdown', releaseHold, { passive: true })
+      owner.addEventListener('click', releaseHold, { capture: true })
       owner.addEventListener('scroll', scroll, { passive: true })
       disposeInput = () => {
         resize?.disconnect()
@@ -711,6 +732,7 @@ export function useTimelineScroll(
         owner.removeEventListener('touchmove', releaseHold)
         owner.removeEventListener('keydown', releaseHold)
         owner.removeEventListener('pointerdown', releaseHold)
+        owner.removeEventListener('click', releaseHold, { capture: true })
         owner.removeEventListener('scroll', scroll)
       }
     },
