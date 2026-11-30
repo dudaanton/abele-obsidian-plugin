@@ -25,6 +25,7 @@ import {
 } from './obsidianCli'
 import { EmulationCoveredError, onPhone, skipReason } from './target'
 import { driver, installPhoneHost, PHONE_VAULT } from './phone'
+import { assertPhoneHostTransport } from './phoneHost'
 import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
 import { phoneSyncNeedsReset } from './phoneSyncBoundary'
 import { RESTORE_PHONE_SCRIPT } from './phoneState'
@@ -75,7 +76,10 @@ const available = isObsidianRunning()
 beforeAll(async () => {
   if (!available) return
   // The page side of the phone harness: the file before may have reloaded it away.
-  if (onPhone()) installPhoneHost()
+  if (onPhone()) {
+    await assertPhoneHostTransport()
+    installPhoneHost()
+  }
   await cleanLeakedPhoneSync()
   // Each helper owns its bounded idempotent retry. An outer retry would multiply attempts
   // and could block the worker past its reporting ceiling after a helper exhausted its budget.

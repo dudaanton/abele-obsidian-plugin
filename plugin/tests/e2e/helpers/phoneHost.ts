@@ -18,6 +18,7 @@ import {
   DRIVER,
   PHONE_VAULT,
   driver,
+  driverAsync,
   exposeToPhone,
   installPhoneHost,
   phoneEval,
@@ -295,6 +296,32 @@ export const SHOTS = process.env.ABELE_PHONE_SHOTS ?? shotPath('abele-iphone')
 let server: Server | undefined
 let unexpose: (() => Promise<void>) | undefined
 
+/** Check the actual page-to-host path; reverse status only counts parked Mac connections. */
+export async function assertPhoneHostTransport(): Promise<void> {
+  const port = process.env.ABELE_PHONE_HOST_PORT
+  if (!port) throw new Error('Phone host infrastructure: host port is missing')
+  // The HTTP listener lives in this process. A synchronous eval would block it
+  // while the page waits for its response, making every healthy port time out.
+  const result = await driverAsync(
+    [
+      'eval',
+      '--envelope',
+      '--timeout',
+      '5',
+      `(async () => { try {
+      const r = await requestUrl({url:'http://127.0.0.1:${port}/health', throw:false});
+      return r.status === 200 && r.json?.ok === true ? 'ready' : 'unreachable'
+    } catch { return 'unreachable' } })()`,
+    ],
+    10_000
+  )
+  const envelope = JSON.parse(result) as { type?: string; value?: unknown }
+  if (envelope.type !== 'string' || envelope.value !== 'ready')
+    throw new Error(
+      'Phone host infrastructure: page cannot reach the host through its reverse port'
+    )
+}
+
 /**
  * Every request the page makes of the host, when it arrived and how the driver answered, one
  * line each: a picture or a touch that never came back can then be told apart — never arrived
@@ -328,79 +355,100 @@ const run = (args: string[]): Promise<string> => {
 
 /** The server the page's `__e2eHost` talks to; see `installPhoneHost`. */
 export async function startHost(): Promise<void> {
-  server = createServer((req, res) => {
-    let body = ''
-    req.on('data', (c: Buffer) => (body += c.toString()))
-    req.on('end', () => {
-      const b = (body ? JSON.parse(body) : {}) as Record<string, string | number>
-      const n = (k: string) => String(Math.round(Number(b[k])))
-      const what = (req.url ?? '').slice(1)
-      let args: string[]
-      let answer = '{"ok":true}'
-      if (what === 'alert-check') {
-        try {
-          answer = JSON.stringify({
-            dismissed: dismissObstructingSystemAlert((args) => driver(args, 10_000)),
-          })
-          res
-            .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
-            .end(answer)
-        } catch (error) {
-          res.writeHead(500, { Connection: 'close' }).end(String(error))
-        }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    server = createServer((req, res) => {
+      if (req.url === '/health') {
+        res
+          .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
+          .end('{"ok":true}')
         return
       }
-      if (what === 'shot') {
-        // Beside the desktop's pictures, not among them: both tiers name theirs alike.
-        const path = join(SHOTS, basename(String(b.path)))
-        mkdirSync(SHOTS, { recursive: true })
-        args = ['shot', path]
-        answer = JSON.stringify({ path })
-      } else if (what === 'tap') args = ['tap', n('x'), n('y')]
-      else if (what === 'longpress') args = ['longpress', n('x'), n('y')]
-      else if (what === 'swipe')
-        args = swipeDriverArgs(
-          Number(n('x1')),
-          Number(n('y1')),
-          Number(n('x2')),
-          Number(n('y2')),
-          b.velocity === undefined ? undefined : Number(b.velocity),
-          b.hold === undefined ? undefined : Number(b.hold)
+      let body = ''
+      req.on('data', (c: Buffer) => (body += c.toString()))
+      req.on('end', () => {
+        const b = (body ? JSON.parse(body) : {}) as Record<string, string | number>
+        const n = (k: string) => String(Math.round(Number(b[k])))
+        const what = (req.url ?? '').slice(1)
+        let args: string[]
+        let answer = '{"ok":true}'
+        if (what === 'alert-check') {
+          try {
+            answer = JSON.stringify({
+              dismissed: dismissObstructingSystemAlert((args) => driver(args, 10_000)),
+            })
+            res
+              .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
+              .end(answer)
+          } catch (error) {
+            res.writeHead(500, { Connection: 'close' }).end(String(error))
+          }
+          return
+        }
+        if (what === 'shot') {
+          // Beside the desktop's pictures, not among them: both tiers name theirs alike.
+          const path = join(SHOTS, basename(String(b.path)))
+          mkdirSync(SHOTS, { recursive: true })
+          args = ['shot', path]
+          answer = JSON.stringify({ path })
+        } else if (what === 'tap') args = ['tap', n('x'), n('y')]
+        else if (what === 'longpress') args = ['longpress', n('x'), n('y')]
+        else if (what === 'swipe')
+          args = swipeDriverArgs(
+            Number(n('x1')),
+            Number(n('y1')),
+            Number(n('x2')),
+            Number(n('y2')),
+            b.velocity === undefined ? undefined : Number(b.velocity),
+            b.hold === undefined ? undefined : Number(b.hold)
+          )
+        else if (what === 'type')
+          args = ['type', String(b.text), ...(b.via ? ['--via', String(b.via)] : [])]
+        else if (what === 'pinch') args = ['pinch', String(Number(b.scale))]
+        else if (what === 'orientation') args = ['orientation', String(b.value)]
+        else {
+          res.writeHead(404, { Connection: 'close' }).end('unknown')
+          return
+        }
+        const started = Date.now()
+        hostLog(`${what} arrived`)
+        run(args).then(
+          // No keep-alive: a connection the phone kept for its next request was one the reversed
+          // port had already closed, and that request timed out.
+          (out) => {
+            hostLog(
+              `${what} ok ${Date.now() - started} ms${what === 'type' ? ' ' + out.trim() : ''}`
+            )
+            res
+              .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
+              .end(answer)
+          },
+          (e: Error) => {
+            hostLog(`${what} failed ${Date.now() - started} ms: ${e.message.split('\n')[0]}`)
+            res.writeHead(500, { Connection: 'close' }).end(e.message)
+          }
         )
-      else if (what === 'type')
-        args = ['type', String(b.text), ...(b.via ? ['--via', String(b.via)] : [])]
-      else if (what === 'pinch') args = ['pinch', String(Number(b.scale))]
-      else if (what === 'orientation') args = ['orientation', String(b.value)]
-      else {
-        res.writeHead(404, { Connection: 'close' }).end('unknown')
-        return
-      }
-      const started = Date.now()
-      hostLog(`${what} arrived`)
-      run(args).then(
-        // No keep-alive: a connection the phone kept for its next request was one the reversed
-        // port had already closed, and that request timed out.
-        (out) => {
-          hostLog(`${what} ok ${Date.now() - started} ms${what === 'type' ? ' ' + out.trim() : ''}`)
-          res
-            .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
-            .end(answer)
-        },
-        (e: Error) => {
-          hostLog(`${what} failed ${Date.now() - started} ms: ${e.message.split('\n')[0]}`)
-          res.writeHead(500, { Connection: 'close' }).end(e.message)
-        }
-      )
+      })
     })
-  })
-  await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done))
-  const port = (server.address() as AddressInfo).port
-  process.env.ABELE_PHONE_HOST_PORT = String(port)
-  unexpose = await exposeToPhone(port)
-  installPhoneHost()
+    try {
+      await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done))
+      const port = (server.address() as AddressInfo).port
+      process.env.ABELE_PHONE_HOST_PORT = String(port)
+      unexpose = await exposeToPhone(port)
+      await assertPhoneHostTransport()
+      installPhoneHost()
+      return
+    } catch {
+      hostLog(`host port attempt ${attempt + 1} failed`)
+      await stopHost()
+    }
+  }
+  throw new Error('Phone host infrastructure: no reachable host port after three attempts')
 }
 
 export async function stopHost(): Promise<void> {
   await unexpose?.()
-  server?.close()
+  unexpose = undefined
+  if (server) await new Promise<void>((done) => server!.close(() => done()))
+  server = undefined
+  delete process.env.ABELE_PHONE_HOST_PORT
 }
