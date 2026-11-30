@@ -297,7 +297,9 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.nativeOverdueRestored=overdueState()?.visibility==='visible'
       report.nativeStart=nativeStart
       report.nativeDrop=[nativeEnd,row()?.getBoundingClientRect().top]
-      report.nativeDropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height}
+      const nativeSpace=root.querySelector('.abele-timeline__anchor-space')
+      report.nativeDropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:nativeSpace.style.height,
+        scrollTop:scroller.scrollTop,naturalEnd:Math.max(0,scroller.scrollHeight-scroller.clientHeight-nativeSpace.getBoundingClientRect().height)}
       align(); await settle()
       // A footer at the end of a short note can already be at its scroll limit when
       // expansion inserts the preceding month. Leave room below this fixture for the
@@ -492,14 +494,15 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
       expect(result.dropMotion.maxFrameJump).toBeLessThanOrEqual(
         Math.max(16, result.dropMotion.totalTravel * 0.25)
       )
-      expect(result.dropState, JSON.stringify(result.dropSettle)).toEqual({
+      expect(result.dropState, JSON.stringify(result.dropSettle)).toMatchObject({
         padding: '',
-        space: '',
         visible: true,
       })
       expect(result.extraGone).toBe(true)
       if (result.nativeSwipe !== undefined) {
-        expect(result.nativeDropState).toEqual({ padding: '', space: '' })
+        expect(result.nativeDropState.padding).toBe('')
+        if (result.nativeDropState.space)
+          expect(result.nativeDropState.scrollTop).toBeGreaterThan(result.nativeDropState.naturalEnd)
         expect(result.nativeEdgeState).toEqual({ padding: '', space: '' })
         const edge = result.nativeEdgeGeometry
         expect(edge.productBefore.bounds.inset, JSON.stringify(edge)).toBeGreaterThan(0)

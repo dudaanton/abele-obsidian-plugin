@@ -263,6 +263,8 @@ describe('timeline scroll ownership', () => {
     expect(p.owner.scrollTop).toBe(143.625)
     expect(p.row.getBoundingClientRect().top).toBe(250)
     p.space.style.height = '80px'
+    Object.defineProperty(p.owner, 'scrollHeight', { get: () => 1000 })
+    Object.defineProperty(p.owner, 'clientHeight', { get: () => 400 })
     p.finishDragLayout()
     // Native restoration may change scrollTop without delivering its scroll event before
     // the bounded drop hold expires. The row still has scroll range to stay at the drop.
@@ -277,6 +279,8 @@ describe('timeline scroll ownership', () => {
     const p = await pane(250, undefined, false, 250)
     await p.patch(() => p.shift(43.625))
     p.space.style.height = '80px'
+    Object.defineProperty(p.owner, 'scrollHeight', { get: () => 1000 })
+    Object.defineProperty(p.owner, 'clientHeight', { get: () => 400 })
     p.finishDragLayout()
     await vi.advanceTimersByTimeAsync(800)
     p.owner.scrollTop = 100
@@ -285,6 +289,50 @@ describe('timeline scroll ownership', () => {
     expect(p.space.style.height).toBe('')
     expect(p.root.style.paddingTop).toBe('')
     expect(p.row.getBoundingClientRect().top).toBeCloseTo(250, 3)
+  })
+  it('keeps trailing room when removing it would clamp the dropped row', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const resize = lateResize()
+    const p = await pane(250, undefined, false, 250)
+    await p.patch(() => p.shift(43.625))
+    expect(p.owner.scrollTop).toBe(143.625)
+    p.space.style.height = '43.625px'
+    let scrollTop = p.owner.scrollTop
+    Object.defineProperty(p.owner, 'clientHeight', { get: () => 827 })
+    let naturalHeight = 927
+    Object.defineProperty(p.owner, 'scrollHeight', {
+      get: () => naturalHeight + (parseFloat(p.space.style.height) || 0),
+    })
+    Object.defineProperty(p.owner, 'scrollTop', {
+      get: () => scrollTop,
+      set: (value: number) => { scrollTop = Math.min(value, p.owner.scrollHeight - p.owner.clientHeight) },
+    })
+    p.finishDragLayout()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(p.root.style.paddingTop).toBe('')
+    expect(p.space.style.height).toBe('43.625px')
+    expect(p.row.getBoundingClientRect().top).toBeCloseTo(250, 3)
+    naturalHeight = 1100
+    resize()
+    expect(p.space.style.height).toBe('')
+    p.space.style.height = '43.625px'
+    p.root.dispatchEvent(new Event('wheel', { bubbles: true }))
+    expect(p.space.style.height).toBe('')
+  })
+  it('collapses the leading gap when trailing room is removable', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const p = await pane(250, undefined, false, 250)
+    await p.patch(() => p.shift(-250))
+    expect(p.root.style.paddingTop).toBe('150px')
+    p.space.style.height = '43px'
+    Object.defineProperty(p.owner, 'clientHeight', { get: () => 827 })
+    Object.defineProperty(p.owner, 'scrollHeight', {
+      get: () => 827 + (parseFloat(p.space.style.height) || 0),
+    })
+    p.finishDragLayout()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(p.root.style.paddingTop).toBe('')
+    expect(p.space.style.height).toBe('')
   })
   it('lets reader input release the drop anchor during gap collapse', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

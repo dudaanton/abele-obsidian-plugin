@@ -222,6 +222,15 @@ export function useTimelineScroll(
     leadingSpace = 0
     releaseLeadingOnScroll = false
     const hasTrailing = !!space?.style.height
+    // Removing trailing room at the end of a short pane would lower its maximum
+    // scrollTop and make the dropped row move. Keep that room until there is enough
+    // natural range, or until the reader starts a new scroll.
+    const trailingHeight = space ? parseFloat(getComputedStyle(space).height) || 0 : 0
+    const naturalEnd = Math.max(
+      0,
+      owner.scrollHeight - owner.clientHeight - trailingHeight - remaining
+    )
+    const retainTrailing = hasTrailing && owner.scrollTop > naturalEnd + 0.5
     if (!remaining && !hasTrailing) {
       root.style.removeProperty('padding-top')
       alignSettledDrop()
@@ -237,7 +246,7 @@ export function useTimelineScroll(
       root.style.removeProperty('padding-top')
       if (space) {
         space.classList.remove('abele-timeline__settling-trailing')
-        space.style.removeProperty('height')
+        if (!retainTrailing) space.style.removeProperty('height')
       }
       alignSettledDrop()
       dropAnchor = null
@@ -270,7 +279,8 @@ export function useTimelineScroll(
     void root.offsetHeight
     if (space) void space.offsetHeight
     if (remaining) root.classList.add('abele-timeline__settling-leading')
-    if (hasTrailing && space) space.classList.add('abele-timeline__settling-trailing')
+    if (hasTrailing && space && !retainTrailing)
+      space.classList.add('abele-timeline__settling-trailing')
     timer = window.setTimeout(cleanup, 200)
     alignSettledDrop()
     recordSettleProbe('settling')
@@ -298,7 +308,10 @@ export function useTimelineScroll(
     }
     const space = anchorSpace.value
     if (!space?.style.height) return
-    const naturalEnd = Math.max(0, owner.scrollHeight - owner.clientHeight - space.offsetHeight)
+    const naturalEnd = Math.max(
+      0,
+      owner.scrollHeight - owner.clientHeight - (parseFloat(getComputedStyle(space).height) || 0)
+    )
     // This room is only for a short list's completed toggle or insertion, never for input.
     // Give it back as soon as the reader returns to the natural scroll range.
     if (owner.scrollTop <= naturalEnd + 0.5) releaseSpace()
@@ -625,6 +638,7 @@ export function useTimelineScroll(
           performance.now() < followUntil ? window.requestAnimationFrame(followFrame) : 0
       }
       const followChrome = () => {
+        releaseUnusedSpace(owner)
         if (!strip) return
         positionStrip()
         // Native navigation also moves via JS transforms, without resize/transitionend.
@@ -634,6 +648,7 @@ export function useTimelineScroll(
       }
       const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(followChrome)
       resize?.observe(owner)
+      resize?.observe(root)
       const chrome = owner.closest('.workspace-leaf')
       for (const header of Array.from(owner.ownerDocument.querySelectorAll('.view-header')))
         resize?.observe(header)
@@ -679,6 +694,7 @@ export function useTimelineScroll(
         releaseLeadingOnScroll = true
         alignedScroll = null
         stopHolding()
+        releaseSpace()
       }
       owner.addEventListener('wheel', releaseHold, { passive: true })
       owner.addEventListener('touchstart', releaseHold, { passive: true })
