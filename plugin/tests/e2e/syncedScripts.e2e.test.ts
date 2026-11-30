@@ -48,30 +48,6 @@ const PRELUDE = `
   const lastRun = () => T.ScriptRuns.getInstance().runs.value[0]
   const dialog = () => document.querySelector('.modal.abele-script-review')
   const press = (text) => [...(dialog()?.querySelectorAll('.abele-modal__footer button') ?? [])].find((b) => b.textContent === text)?.click()
-  // As a sync app writes it: straight to disk. Only the host's real watcher may
-  // notify the plugin; do not trigger events or force discovery from this probe.
-  const onDisk = async (text) => {
-    const started = Date.now()
-    const events = []
-    const refs = ['modify', 'create', 'delete', 'rename'].map((type) =>
-      app.vault.on(type, (file, oldPath) => {
-        if (file.path === ${JSON.stringify(PATH)} || oldPath === ${JSON.stringify(PATH)})
-          events.push({ type, ms: Date.now() - started })
-      })
-    )
-    try {
-      require('fs').writeFileSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}), text)
-      const seen = await until(() => ours()?.source === text, 60000)
-      if (!seen) throw new Error('Disk change -> script index timed out after 60000ms: ' + JSON.stringify({
-        events, indexed: !!ours(), sourceMatches: ours()?.source === text,
-        fileIndexed: !!app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
-      }))
-      console.info('[synced scripts] disk change reached script index', JSON.stringify({ ms: Date.now() - started, events }))
-      return seen
-    } finally {
-      refs.forEach((ref) => app.vault.offref(ref))
-    }
-  }
 `
 
 const run = <T>(body: string, timeout = 90_000): T =>
@@ -81,6 +57,73 @@ const run = <T>(body: string, timeout = 90_000): T =>
     })()`,
     timeout
   )
+
+// Keep the CLI free between samples: its eval command has a shorter deadline
+// than the complete watcher observation. Never synthesize a vault event here.
+async function onDisk(text: string): Promise<void> {
+  const started = Date.now()
+  let sample: unknown
+  try {
+    expect(
+      run<{ error?: string }>(
+        `
+    const probe = { events: [], refs: [], started: Date.now() }
+    window.__abeleSyncedScriptsProbe = probe
+    for (const type of ['modify', 'create', 'delete', 'rename', 'raw']) {
+      probe.refs.push(app.vault.on(type, (file, oldPath) => {
+        const path = typeof file === 'string' ? file : file.path
+        if (path === ${JSON.stringify(PATH)} || oldPath === ${JSON.stringify(PATH)})
+          probe.events.push({ type, ms: Date.now() - probe.started })
+      }))
+    }
+    require('fs').writeFileSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}), ${JSON.stringify(text)})
+    return {}
+  `,
+        10_000
+      ).error
+    ).toBeUndefined()
+    while (Date.now() - started < 60_000) {
+      const state = run<{ error?: string; sourceMatches: boolean }>(
+        `
+        const file = app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
+        const disk = require('fs').statSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}))
+        return {
+          sourceMatches: ours()?.source === ${JSON.stringify(text)},
+          events: window.__abeleSyncedScriptsProbe.events,
+          indexed: !!ours(), fileIndexed: !!file,
+          hostStat: file?.stat, diskStat: { size: disk.size, mtime: disk.mtimeMs },
+          folderMatches: config.ai.scriptsFolder === ${JSON.stringify(SCRIPTS)},
+          initialized: scripts.initialized, disposed: scripts.disposed,
+          discovering: !!scripts.discovering
+        }
+      `,
+        10_000
+      )
+      expect(state.error).toBeUndefined()
+      sample = state
+      if (state.sourceMatches) {
+        console.info('[synced scripts] disk change reached script index', {
+          ms: Date.now() - started,
+          state,
+        })
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    throw new Error(
+      'Disk change -> script index timed out after 60000ms: ' + JSON.stringify(sample)
+    )
+  } finally {
+    run(
+      `
+      window.__abeleSyncedScriptsProbe?.refs.forEach((ref) => app.vault.offref(ref))
+      delete window.__abeleSyncedScriptsProbe
+      return {}
+    `,
+      10_000
+    )
+  }
+}
 
 describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () => {
   let fixture: ScriptFixtureSnapshot | undefined
@@ -162,10 +205,10 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
     expect(r.result).toBe('first')
   })
 
-  it('holds back the file changed on disk: its button opens the review instead of running it', () => {
+  it('holds back the file changed on disk: its button opens the review instead of running it', async () => {
+    await onDisk(SCRIPT('second'))
     const r = run<{
       error?: string
-      seen?: boolean
       verdict?: string
       notice?: boolean
       ran?: boolean
@@ -173,7 +216,6 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       stillWaiting?: string
       automation?: string
     }>(`
-      const seen = !!(await onDisk(${JSON.stringify(SCRIPT('second'))}))
       const verdict = scripts.verdict(ours())
       const notice = !!(await until(() => [...document.querySelectorAll('.notice')].some((n) => n.textContent.includes('E2E synced script'))))
       if (!notice) throw new Error('Updated script index -> waiting notice timed out after 8000ms; verdict=' + verdict)
@@ -188,10 +230,9 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       let automation = ''
       try { await scripts.execute(${JSON.stringify(PATH)}, {}, { source: 'automation' }) }
       catch (e) { automation = e.name }
-      return { seen, verdict, notice, ran, shown, stillWaiting: scripts.verdict(ours()), automation }
+      return { verdict, notice, ran, shown, stillWaiting: scripts.verdict(ours()), automation }
     `)
     expect(r.error).toBeUndefined()
-    expect(r.seen).toBe(true)
     expect(r.verdict).toBe('waiting')
     expect(r.notice).toBe(true)
     expect(r.ran).toBe(false)
@@ -240,6 +281,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       `(() => { require('@electron/remote').getCurrentWindow().setContentSize(390, 844); return 'ok' })()`
     )
     await reloadApp('app.emulateMobile(true)')
+    await onDisk(SCRIPT('from the phone test'))
 
     const r = run<{
       error?: string
@@ -249,7 +291,6 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       buttons?: string[]
     }>(`
       await until(() => ours(), 15000)
-      await onDisk(${JSON.stringify(SCRIPT('from the phone test'))})
       await until(() => scripts.verdict(ours()) === 'waiting')
       document.querySelectorAll('.notice').forEach((n) => n.remove())
       const answer = scripts.review(ours())
