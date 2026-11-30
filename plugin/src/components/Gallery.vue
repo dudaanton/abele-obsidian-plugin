@@ -289,6 +289,7 @@ const editModeFiles = new Set<string>()
 import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from 'vue'
 import { Notice, TFile } from 'obsidian'
 import { externalLinkPath, prepareExternalFile } from '@/sync/external/fileAccess'
+import { vaultDisk } from '@/sync/vaultPathLinks'
 import { Gallery } from '@/entities/Gallery'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { useGalleryImports } from '@/composables/useGalleryImports'
@@ -370,7 +371,12 @@ async function prepareImage(index: number, retry = false) {
       }
     }
     retainedThumbnails.add(key)
-    const url = await galleryThumbnail(file, () => app.vault.readBinary(file), undefined, true)
+    const url = await galleryThumbnail(
+      file,
+      () => vaultDisk(app.vault).readBinary(file.path),
+      undefined,
+      true
+    )
     if (disposed) return
     thumbnailUrls.value[key] = url
     imageStages.value[index] = url ? 'preview' : 'original'
