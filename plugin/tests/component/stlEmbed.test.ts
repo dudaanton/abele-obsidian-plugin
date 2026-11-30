@@ -120,4 +120,62 @@ describe('STL embed lifetime', () => {
       vi.useRealTimers()
     }
   })
+  it('registers the view type before a saved model tab is restored', () => {
+    vi.useFakeTimers()
+    const registerView = vi.fn()
+    const plugin = {
+      app: {},
+      registerView,
+      registerExtensions: vi.fn(),
+      registerMarkdownPostProcessor: vi.fn(),
+      registerEditorExtension: vi.fn(),
+      register: vi.fn(),
+    }
+    try {
+      registerStl(plugin as never)
+      expect(registerView).toHaveBeenCalledOnce()
+      expect(registerView.mock.calls[0][0]).toBe('abele-stl')
+      expect(plugin.registerExtensions).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('does not install deferred integrations in an incomplete host', () => {
+    vi.useFakeTimers()
+    const plugin = {
+      app: {},
+      registerView: vi.fn(),
+      registerExtensions: vi.fn(),
+      registerEditorExtension: vi.fn(),
+      register: vi.fn(),
+    }
+    try {
+      registerStl(plugin as never)
+      expect(() => vi.advanceTimersByTime(1000)).not.toThrow()
+      expect(plugin.registerExtensions).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('cancels deferred integrations on unload', () => {
+    vi.useFakeTimers()
+    const plugin = {
+      app: {},
+      registerView: vi.fn(),
+      registerExtensions: vi.fn(),
+      registerMarkdownPostProcessor: vi.fn(),
+      registerEditorExtension: vi.fn(),
+      register: vi.fn(),
+    }
+    try {
+      registerStl(plugin as never)
+      plugin.register.mock.calls[0][0]()
+      vi.advanceTimersByTime(1000)
+      expect(plugin.registerExtensions).not.toHaveBeenCalled()
+      expect(plugin.registerMarkdownPostProcessor).not.toHaveBeenCalled()
+      expect(plugin.registerEditorExtension).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

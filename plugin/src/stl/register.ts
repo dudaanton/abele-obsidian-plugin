@@ -250,6 +250,12 @@ export function registerStl(plugin: Plugin): void {
   plugin.registerView(STL_VIEW_TYPE, (leaf) => new StlFileView(leaf))
   // Mapping extensions and installing processors refresh open files and editors.
   const timer = window.setTimeout(() => {
+    if (
+      typeof plugin.registerExtensions !== 'function' ||
+      typeof plugin.registerMarkdownPostProcessor !== 'function' ||
+      typeof plugin.registerEditorExtension !== 'function'
+    )
+      return
     plugin.registerExtensions(['stl', '3mf'], STL_VIEW_TYPE)
     plugin.registerMarkdownPostProcessor(stlEmbedProcessor(plugin.app))
     plugin.registerEditorExtension(

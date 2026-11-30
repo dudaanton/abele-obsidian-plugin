@@ -3,6 +3,7 @@ import type { Material, Object3D, Texture } from 'three'
 import WorkerConstructor from './parse.worker?worker&inline'
 import { fitDistance } from './geometry'
 import type { CoreResult } from './parse3mfCore'
+import { vaultDisk } from '@/sync/vaultPathLinks'
 
 export interface StlViewer {
   failed?: boolean
@@ -33,7 +34,7 @@ export async function createStlViewer(
   try {
     if (stopped) return result
     status.setText('Loading model…')
-    const bytes = await app.vault.readBinary(file)
+    const bytes = await vaultDisk(app.vault).readBinary(file.path)
     if (stopped) return result
     status.setText('Parsing model…')
     const format = file.extension.toLowerCase() === '3mf' ? '3mf' : 'stl'
