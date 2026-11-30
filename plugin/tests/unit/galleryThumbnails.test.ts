@@ -88,6 +88,52 @@ describe('gallery thumbnails', () => {
     ).toBeNull()
   })
 
+  it('falls back after a decoder error and logs it once per photo', async () => {
+    const decode = vi.fn(async () => {
+      throw new Error('decode failed')
+    })
+    const log = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    vi.stubGlobal('createImageBitmap', decode)
+    const file = { path: 'Photos/sample.jpg', stat: { mtime: 1, size: 4_000_000 } }
+    const read = async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer
+    expect(await galleryThumbnail(file, read)).toBeNull()
+    file.stat.mtime++
+    expect(await galleryThumbnail(file, read)).toBeNull()
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(decode).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'image/jpeg' }),
+      expect.anything()
+    )
+    vi.unstubAllGlobals()
+    log.mockRestore()
+  })
+
+  it('retries JPEG preview decoding without resize options', async () => {
+    const bitmap = { width: 4032, height: 3024, close: vi.fn() }
+    const decode = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('resize options unsupported'))
+      .mockResolvedValueOnce(bitmap)
+    vi.stubGlobal('createImageBitmap', decode)
+    vi.stubGlobal('createEl', () => document.createElement('canvas'))
+    const drawImage = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) =>
+      callback(new Blob(['small']))
+    )
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:small-jpeg')
+    const file = { path: 'Photos/sample.jpg', stat: { mtime: 1, size: 4_000_000 } }
+    expect(await galleryThumbnail(file, async () => new Uint8Array([0xff, 0xd8]).buffer)).toBe(
+      'blob:small-jpeg'
+    )
+    expect(decode).toHaveBeenCalledTimes(2)
+    expect((decode.mock.calls[1] as unknown[]).length).toBe(1)
+    expect(drawImage).toHaveBeenCalled()
+    expect(bitmap.close).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
   it('does not revoke a preview held by a mounted gallery during eviction', async () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const read = async () => new ArrayBuffer(1)

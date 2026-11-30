@@ -116,6 +116,17 @@ describe('large gallery photos', () => {
     wrapper.unmount()
   })
 
+  it('uses the original address when preview creation fails', async () => {
+    vi.mocked(galleryThumbnail).mockResolvedValueOnce(null)
+    const wrapper = mount(GalleryView, { props: { gallery: fixture('grid') } })
+    await flushPromises()
+    observers.at(-1)!.emit(observers.at(-1)!.observed[0])
+    await flushPromises()
+    const image = wrapper.get('img.abele-gallery__image')
+    expect(image.attributes('src')).toMatch(/^app:\/\/vault\/Photos\/sample-0\.jpg\?/)
+    wrapper.unmount()
+  })
+
   it.each(['grid', 'masonry', 'slider'])('renders a reduced %s preview', async (layout) => {
     const wrapper = mount(GalleryView, { props: { gallery: fixture(layout) } })
     await flushPromises()

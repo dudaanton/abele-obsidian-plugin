@@ -39,16 +39,20 @@ const measure = (): Result =>
   if (pictures.length !== 10) throw Error('Expected ten gallery pictures, saw ' + pictures.length)
   let decodeMs = 0
   for (const gallery of leaf.view.containerEl.querySelectorAll('.abele-gallery')) {
-    gallery.scrollIntoView({ block: 'center' })
     const local = Array.from(gallery.querySelectorAll('img.abele-gallery__image'))
-    for (const deadline = Date.now() + 15000; Date.now() < deadline;) {
-      if (local.every(img => img.complete && img.naturalWidth > 0)) break
+    for (const img of local) {
+      img.scrollIntoView({ block: 'center' })
+      for (const deadline = Date.now() + 15000; Date.now() < deadline;) {
+        if (img.currentSrc && img.complete && img.naturalWidth > 0) break
+        await wait(50)
+      }
+      if (!img.currentSrc || !img.naturalWidth)
+        throw Error('Gallery image did not load: ' + img.getAttribute('src'))
+      const decodeStart = performance.now()
+      await img.decode()
+      decodeMs += performance.now() - decodeStart
       await wait(50)
     }
-    const decodeStart = performance.now()
-    await Promise.all(local.map(img => img.decode()))
-    decodeMs += performance.now() - decodeStart
-    await wait(100)
   }
   const interactiveMs = performance.now() - start
   await wait(100)
@@ -87,6 +91,7 @@ describe.skipIf(!available)('large galleries', () => {
       }
       context.putImageData(pixels, 0, 0)
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.55))
+      if (!blob || blob.type !== 'image/jpeg') throw Error('JPEG fixture encoding failed')
       const bytes = await blob.arrayBuffer()
       for (let i = 0; i < 10; i++) {
         if (i === 5) lines.push('', 'Between galleries.', '', '::abele-gallery::')
@@ -96,6 +101,18 @@ describe.skipIf(!available)('large galleries', () => {
         distinct.set(source.subarray(0, 2))
         distinct.set([255, 254, 0, 4, i, 0], 2)
         distinct.set(source.subarray(2), 8)
+        if (i === 0) {
+          const image = new Image()
+          const address = URL.createObjectURL(new Blob([distinct], { type: 'image/jpeg' }))
+          try {
+            image.src = address
+            await image.decode()
+            if (image.naturalWidth !== 4032 || image.naturalHeight !== 3024)
+              throw Error('JPEG fixture dimensions changed')
+          } finally {
+            URL.revokeObjectURL(address)
+          }
+        }
         await app.vault.createBinary(path, distinct.buffer)
         lines.push('![[sample-' + i + '.jpg]]')
       }

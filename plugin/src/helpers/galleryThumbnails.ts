@@ -9,6 +9,13 @@ const MIN_BYTES = 512_000
 const jobs: Array<() => void> = []
 let active = 0
 const HEADER_SCAN_LIMIT = 64 * 1024
+const failedPreviewPaths = new Set<string>()
+
+function logPreviewFailure(path: string, error: unknown): void {
+  if (failedPreviewPaths.has(path)) return
+  failedPreviewPaths.add(path)
+  console.debug('Gallery preview unavailable; using original image', path, error)
+}
 
 function matches(bytes: Uint8Array, offset: number, signature: string): boolean {
   if (offset + signature.length > bytes.length) return false
@@ -88,6 +95,7 @@ export function clearGalleryThumbnails(): void {
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
     })
   cache.clear()
+  failedPreviewPaths.clear()
 }
 
 function prune(): void {
@@ -120,34 +128,56 @@ export function galleryThumbnail(
     if (retain) hit.refs++
     return hit.preview
   }
-  const pending = schedule(() =>
-    read().then((bytes) => (isAnimatedGalleryImage(bytes, file.path) ? null : resize(bytes)))
-  )
+  const pending = schedule(async () => {
+    try {
+      const bytes = await read()
+      return isAnimatedGalleryImage(bytes, file.path) ? null : await resize(bytes)
+    } catch (error) {
+      logPreviewFailure(file.path, error)
+      return null
+    }
+  })
   cache.set(key, { preview: pending, refs: retain ? 1 : 0 })
   prune()
   return pending
 }
 
 async function resizeGalleryPhoto(bytes: ArrayBuffer, path: string): Promise<string | null> {
-  if (typeof createImageBitmap !== 'function') return null
+  if (typeof createImageBitmap !== 'function') throw new Error('Image bitmap decoding unavailable')
   let bitmap: ImageBitmap | null = null
   try {
-    bitmap = await createImageBitmap(new Blob([bytes]), { resizeWidth: 768, resizeQuality: 'high' })
+    const type = /\.png$/i.test(path)
+      ? 'image/png'
+      : /\.webp$/i.test(path)
+        ? 'image/webp'
+        : /\.avif$/i.test(path)
+          ? 'image/avif'
+          : /\.heif$/i.test(path)
+            ? 'image/heif'
+            : /\.heic$/i.test(path)
+              ? 'image/heic'
+              : 'image/jpeg'
+    const source = new Blob([bytes], { type })
+    try {
+      bitmap = await createImageBitmap(source, { resizeWidth: 768, resizeQuality: 'high' })
+    } catch {
+      bitmap = await createImageBitmap(source)
+    }
     const canvas = createEl('canvas')
-    canvas.width = bitmap.width
-    canvas.height = bitmap.height
+    const scale = Math.min(1, 768 / Math.max(bitmap.width, bitmap.height))
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const context = canvas.getContext('2d')
-    if (!context) return null
-    context.drawImage(bitmap, 0, 0)
+    if (!context) throw new Error('Canvas context unavailable')
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     const format = /\.png$/i.test(path)
       ? 'image/png'
       : /\.(webp|avif)$/i.test(path)
         ? 'image/webp'
         : 'image/jpeg'
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, format, 0.82))
-    return blob ? URL.createObjectURL(blob) : null
-  } catch {
-    return null
+    if (!blob) throw new Error('Preview encoding unavailable')
+    return URL.createObjectURL(blob)
   } finally {
     bitmap?.close()
   }
