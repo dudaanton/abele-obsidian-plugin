@@ -316,7 +316,9 @@ const downloadErrors = ref<Record<string, string>>({})
 let observer: IntersectionObserver | null = null
 const attempted = new Set<string>()
 const retainedThumbnails = new Set<string>()
+let disposed = false
 async function prepareImage(index: number, retry = false) {
+  if (disposed) return
   const image = props.gallery.images[index]
   if (!image || image.type !== 'local') return
   const { app } = GlobalStore.getInstance()
@@ -326,6 +328,7 @@ async function prepareImage(index: number, retry = false) {
     if (retry || !attempted.has(path)) {
       attempted.add(path)
       await prepareExternalFile(app, path)
+      if (disposed) return
       imageVersion.value++
     }
     const file = app.vault.getFileByPath(path)
@@ -341,8 +344,10 @@ async function prepareImage(index: number, retry = false) {
     }
     retainedThumbnails.add(key)
     const url = await galleryThumbnail(file, () => app.vault.readBinary(file), undefined, true)
+    if (disposed) return
     thumbnailUrls.value[key] = url
   } catch {
+    if (disposed) return
     const file = app.vault.getFileByPath(path)
     if (file && needsGalleryThumbnail(file)) thumbnailUrls.value[galleryThumbnailKey(file)] = null
     downloadErrors.value[image.path] = 'Unavailable offline or through current connections'
@@ -350,6 +355,7 @@ async function prepareImage(index: number, retry = false) {
 }
 async function observeImages() {
   await nextTick()
+  if (disposed) return
   observer?.disconnect()
   if (typeof IntersectionObserver === 'undefined') {
     props.gallery.images.forEach((_, index) => {
@@ -369,6 +375,7 @@ async function observeImages() {
 onMounted(observeImages)
 watch(() => props.gallery.images, observeImages, { deep: true })
 onBeforeUnmount(() => {
+  disposed = true
   observer?.disconnect()
   for (const key of retainedThumbnails) releaseGalleryThumbnail(key)
 })

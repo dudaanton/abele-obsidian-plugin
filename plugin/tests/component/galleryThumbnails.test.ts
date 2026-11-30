@@ -6,6 +6,7 @@ import ObsidianIcon from '@/components/obsidian/Icon.vue'
 import { Gallery } from '@/entities/Gallery'
 import { parseImageLine } from '@/helpers/galleryUtils'
 import { galleryThumbnail, releaseGalleryThumbnail } from '@/helpers/galleryThumbnails'
+import { prepareExternalFile } from '@/sync/external/fileAccess'
 import { useVault } from '../helpers/testEnv'
 
 vi.mock('@/sync/external/fileAccess', async (importOriginal) => ({
@@ -83,6 +84,25 @@ afterEach(() => {
 })
 
 describe('large gallery photos', () => {
+  it('does not retain a preview when preparation finishes after unmount', async () => {
+    let finishPreparation!: (path: string) => void
+    vi.mocked(prepareExternalFile).mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finishPreparation = resolve
+        })
+    )
+    vi.mocked(galleryThumbnail).mockClear()
+    const wrapper = mount(GalleryView, { props: { gallery: fixture('grid') } })
+    await flushPromises()
+    observers.at(-1)!.emit(observers.at(-1)!.observed[0])
+    expect(prepareExternalFile).toHaveBeenCalled()
+    wrapper.unmount()
+    finishPreparation('Photos/sample-0.jpg')
+    await flushPromises()
+    expect(galleryThumbnail).not.toHaveBeenCalled()
+  })
+
   it('starts one preview when visibility callbacks overlap', async () => {
     const preview = vi.mocked(galleryThumbnail)
     preview.mockClear()
