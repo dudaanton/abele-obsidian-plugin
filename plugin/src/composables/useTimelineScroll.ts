@@ -74,6 +74,36 @@ export function useTimelineScroll(
   let lastResizeAt = 0
   let finishSettling = () => {}
   let cancelSettling = () => {}
+  let dropAnchor: {
+    owner: HTMLElement
+    root: HTMLElement
+    key: string
+    day: string
+    top: number
+  } | null = null
+  const alignSettledDrop = () => {
+    const anchor = dropAnchor
+    if (
+      !anchor ||
+      items.value !== anchor.root ||
+      !anchor.root.isConnected ||
+      !anchor.owner.isConnected ||
+      timelineScrollOwner(anchor.root) !== anchor.owner
+    )
+      return
+    const row = Array.from(anchor.root.querySelectorAll<HTMLElement>('[data-timeline-item]')).find(
+      (el) =>
+        el.dataset.timelineItem === anchor.key &&
+        el.closest('.abele-timeline__date-block')?.getAttribute('data-abele-anchor') === anchor.day
+    )
+    if (!row) return
+    const shift = row.getBoundingClientRect().top - anchor.top
+    if (Math.abs(shift) <= 0.5) return
+    // A native viewport restoration may arrive after the last resize callback. Absorb
+    // only what this scroll owner can take; at its top the remaining gap must collapse.
+    anchor.owner.scrollTop = Math.max(0, anchor.owner.scrollTop + shift)
+    alignedScroll = { owner: anchor.owner, top: anchor.owner.scrollTop }
+  }
   const clearFinishDeadline = () => {
     window.clearTimeout(finishDeadline)
     finishDeadline = 0
@@ -169,7 +199,10 @@ export function useTimelineScroll(
     finishSettling()
     const root = items.value
     const space = anchorSpace.value
-    if (!root) return
+    if (!root) {
+      dropAnchor = null
+      return
+    }
     const owner = timelineScrollOwner(root)
     const compensated = Math.min(owner.scrollTop, leadingSpace)
     const remaining = leadingSpace - compensated
@@ -183,6 +216,8 @@ export function useTimelineScroll(
     const hasTrailing = !!space?.style.height
     if (!remaining && !hasTrailing) {
       root.style.removeProperty('padding-top')
+      alignSettledDrop()
+      dropAnchor = null
       recordSettleProbe('settled')
       return
     }
@@ -196,6 +231,8 @@ export function useTimelineScroll(
         space.classList.remove('abele-timeline__settling-trailing')
         space.style.removeProperty('height')
       }
+      alignSettledDrop()
+      dropAnchor = null
       finishSettling = () => {}
       cancelSettling = () => {}
       recordSettleProbe('settled')
@@ -226,6 +263,7 @@ export function useTimelineScroll(
     if (remaining) root.classList.add('abele-timeline__settling-leading')
     if (hasTrailing && space) space.classList.add('abele-timeline__settling-trailing')
     timer = window.setTimeout(cleanup, 200)
+    alignSettledDrop()
     recordSettleProbe('settling')
   }
   const finishDragLayout = () => {
@@ -353,6 +391,8 @@ export function useTimelineScroll(
     }
     const key = requested?.key ?? row.dataset.timelineItem
     const day = requested ? 'date:' + requested.day : dayOf(row)
+    if (requested) dropAnchor = { owner, root, key, day, top: requested.top }
+    else if (!finishPending) dropAnchor = null
     const offset = requested
       ? requested.top - viewport.top
       : (visibleRetained ? row.getBoundingClientRect().top : readTop!) - viewport.top
@@ -599,6 +639,7 @@ export function useTimelineScroll(
           // During dragging, real scrolling (including edge scrolling) still wins.
           if (realignDrop && !dragging()) realignDrop()
           else if (!replayedClamp?.()) {
+            dropAnchor = null
             if (owner.classList.contains('abele-timeline__scroll-hold'))
               console.debug('[Abele timeline] hold released: a scroll it did not write', {
                 scrollTop: owner.scrollTop,
@@ -616,6 +657,7 @@ export function useTimelineScroll(
         // Owned drag movement is not a native pan. Keep the expansion's layout hold;
         // actual scroll events (including edge auto-scroll) still release it normally.
         if (dragging()) return
+        dropAnchor = null
         releaseLeadingOnScroll = true
         alignedScroll = null
         stopHolding()
@@ -642,6 +684,7 @@ export function useTimelineScroll(
   )
   onScopeDispose(() => {
     disposed = true
+    dropAnchor = null
     finishPending = false
     clearFinishDeadline()
     finishSettling()

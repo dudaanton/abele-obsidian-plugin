@@ -256,6 +256,22 @@ describe('timeline scroll ownership', () => {
     expect(p.root.style.paddingTop).toBe('')
     expect(p.owner.scrollTop).toBe(160)
   })
+  it('absorbs a late native scroll restoration while removing drop room', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const p = await pane(250, undefined, false, 250)
+    await p.patch(() => p.shift(43.625))
+    expect(p.owner.scrollTop).toBe(143.625)
+    expect(p.row.getBoundingClientRect().top).toBe(250)
+    p.space.style.height = '80px'
+    p.finishDragLayout()
+    // Native restoration may change scrollTop without delivering its scroll event before
+    // the bounded drop hold expires. The row still has scroll range to stay at the drop.
+    p.owner.scrollTop = 100
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(p.space.style.height).toBe('')
+    expect(p.root.style.paddingTop).toBe('')
+    expect(p.row.getBoundingClientRect().top).toBeCloseTo(250, 3)
+  })
   it.each(['unchanged', 'resizing'] as const)(
     'settles a drop despite %s resize callbacks with no row movement',
     async (geometry) => {
