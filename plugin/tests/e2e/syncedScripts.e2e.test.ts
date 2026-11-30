@@ -48,10 +48,29 @@ const PRELUDE = `
   const lastRun = () => T.ScriptRuns.getInstance().runs.value[0]
   const dialog = () => document.querySelector('.modal.abele-script-review')
   const press = (text) => [...(dialog()?.querySelectorAll('.abele-modal__footer button') ?? [])].find((b) => b.textContent === text)?.click()
-  // As a sync app writes it: straight to the disk, nothing in Obsidian told.
+  // As a sync app writes it: straight to disk. Only the host's real watcher may
+  // notify the plugin; do not trigger events or force discovery from this probe.
   const onDisk = async (text) => {
-    require('fs').writeFileSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}), text)
-    return until(() => ours()?.source === text, 15000)
+    const started = Date.now()
+    const events = []
+    const refs = ['modify', 'create', 'delete', 'rename'].map((type) =>
+      app.vault.on(type, (file, oldPath) => {
+        if (file.path === ${JSON.stringify(PATH)} || oldPath === ${JSON.stringify(PATH)})
+          events.push({ type, ms: Date.now() - started })
+      })
+    )
+    try {
+      require('fs').writeFileSync(app.vault.adapter.getFullPath(${JSON.stringify(PATH)}), text)
+      const seen = await until(() => ours()?.source === text, 60000)
+      if (!seen) throw new Error('Disk change -> script index timed out after 60000ms: ' + JSON.stringify({
+        events, indexed: !!ours(), sourceMatches: ours()?.source === text,
+        fileIndexed: !!app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
+      }))
+      console.info('[synced scripts] disk change reached script index', JSON.stringify({ ms: Date.now() - started, events }))
+      return seen
+    } finally {
+      refs.forEach((ref) => app.vault.offref(ref))
+    }
   }
 `
 
@@ -157,6 +176,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
       const seen = !!(await onDisk(${JSON.stringify(SCRIPT('second'))}))
       const verdict = scripts.verdict(ours())
       const notice = !!(await until(() => [...document.querySelectorAll('.notice')].some((n) => n.textContent.includes('E2E synced script'))))
+      if (!notice) throw new Error('Updated script index -> waiting notice timed out after 8000ms; verdict=' + verdict)
       const before = lastRun()?.id
       ribbonButton().click()
       const box = await until(() => dialog())
