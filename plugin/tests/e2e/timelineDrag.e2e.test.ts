@@ -352,6 +352,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
           scrollHeight:scrollOwner.scrollHeight,clientHeight:scrollOwner.clientHeight},
         fixtureScroller:{tag:scroller.tagName,className:scroller.className,box:scroller.getBoundingClientRect().toJSON()},
         sameScroller:scrollOwner===scroller,scrollTopBefore}
+      const nativeEdgeStarted=performance.now()
       await window.__e2eHost.swipe(near.x,near.y,near.x,edgeY,{hold:0.65,velocity:60})
       report.nativeEdgeGeometry.productProbe=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
       document.removeEventListener('touchmove',nearEdge,true)
@@ -368,7 +369,9 @@ const probe = (footer: boolean) => String.raw`(async () => {
       await until('native edge-drop settlement', () => {
         const blocks=root.querySelector('.abele-timeline__blocks')
         const space=root.querySelector('.abele-timeline__anchor-space')
-        return !document.querySelector('.abele-timeline__drag-card') &&
+        const settled=JSON.parse(edgeBlocks.getAttribute('data-abele-settle-result')||'null')
+        return settled?.phase==='settled' && settled.at>=nativeEdgeStarted &&
+          !document.querySelector('.abele-timeline__drag-card') &&
           !blocks.style.paddingTop && !space.style.height
       })
       report.nativeEdgeEnded=!document.querySelector('.abele-timeline__drag-card')
