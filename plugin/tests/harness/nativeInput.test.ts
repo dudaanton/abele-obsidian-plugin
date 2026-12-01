@@ -277,6 +277,34 @@ it('serves an already waiting gesture before a newly arriving gesture', async ()
   expect(events).toEqual(['waiting', 'newcomer'])
 })
 
+it('keeps waiting while earlier gestures continue to leave the queue', async () => {
+  const lock = join(dir, 'moving-queue.lock')
+  const events: string[] = []
+  let releaseFirst!: () => void
+  const firstHeld = new Promise<void>((resolve) => {
+    releaseFirst = resolve
+  })
+  const first = withNativeInput(() => firstHeld, lock)
+  const second = withNativeInput(async () => {
+    events.push('second')
+    await new Promise((resolve) => setTimeout(resolve, 180))
+  }, lock)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const third = withNativeInput(
+    () => {
+      events.push('third')
+    },
+    lock,
+    300
+  )
+  const all = Promise.all([first, second, third])
+  await new Promise((resolve) => setTimeout(resolve, 180))
+  releaseFirst()
+  await all
+  expect(events).toEqual(['second', 'third'])
+  expect(readdirSync(lock + '.queue')).toEqual([])
+})
+
 it('keeps complete input sequences together, not individual events', async () => {
   const events: string[] = []
   const lock = join(dir, 'input.lock')
@@ -312,6 +340,7 @@ it('releases a failed sequence without retrying its events', async () => {
     calls++
   }, lock)
   expect(calls).toBe(2)
+  expect(readdirSync(lock + '.queue')).toEqual([])
 })
 
 it('serializes sequences in independent worker processes', async () => {
@@ -363,7 +392,9 @@ it('never steals an old lock held by a live worker', async () => {
   mkdirSync(lock)
   writeFileSync(join(lock, String(process.pid)), '')
   utimesSync(lock, new Date(0), new Date(0))
-  await expect(withNativeInput(() => {}, lock, 0)).rejects.toThrow('native input lock')
+  await expect(withNativeInput(() => {}, lock, 0)).rejects.toThrow(
+    `native input lock was not released in time; holder: ${process.pid}`
+  )
   expect(readdirSync(lock + '.queue')).toEqual([])
 })
 

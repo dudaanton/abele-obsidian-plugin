@@ -40,7 +40,8 @@ async function acquireNativeInput(
   fileSystem: typeof fs,
   owner: Pick<NodeJS.Process, 'pid' | 'kill'>
 ): Promise<() => void> {
-  const deadline = Date.now() + timeoutMs
+  let deadline = Date.now() + timeoutMs
+  let front: string | undefined
   const ownerFile = lock + '/' + owner.pid
   const lockTimeout = () => {
     let holders: string[] = []
@@ -81,7 +82,14 @@ async function acquireNativeInput(
           }
         }
       }
-      if (fileSystem.readdirSync(queue).sort()[0] !== ticket) {
+      const currentFront = fileSystem.readdirSync(queue).sort()[0]
+      if (currentFront !== front) {
+        // Each earlier gesture gets its own bounded turn. Time spent behind gestures that
+        // already finished must not exhaust the next holder's diagnostic deadline.
+        front = currentFront
+        deadline = Date.now() + timeoutMs
+      }
+      if (currentFront !== ticket) {
         if (Date.now() >= deadline) throw lockTimeout()
         await new Promise((resolve) => setTimeout(resolve, 50))
         continue
