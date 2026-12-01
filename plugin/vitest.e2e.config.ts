@@ -9,6 +9,8 @@ import { declaredTargets } from './tests/e2e/helpers/target'
  * on a real phone and takes only the files that name it.
  */
 const target = process.env.E2E_TARGET === 'phone' ? 'phone' : 'desktop'
+// Collection must fail when a requested live target is unavailable, never skip every case.
+process.env.ABELE_E2E_EXPLICIT = '1'
 const e2eDir = path.resolve(__dirname, 'tests/e2e')
 const notForThisTarget = readdirSync(e2eDir)
   .filter((f) => f.endsWith('.test.ts'))

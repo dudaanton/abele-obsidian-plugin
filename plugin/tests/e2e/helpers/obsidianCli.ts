@@ -361,9 +361,19 @@ export const runCli = (args: string[], timeoutMs?: number): string => {
   return run(args, timeoutMs)
 }
 
-/** True when the CLI exists and a vault is currently open. */
+/** True when the CLI exists and a vault is currently open. Explicit runs wait or fail. */
 export function isObsidianRunning(): boolean {
-  return obsidianUnavailableReason() === null
+  if (process.env.ABELE_E2E_EXPLICIT !== '1') return obsidianUnavailableReason() === null
+  const deadline = Date.now() + 20_000
+  let reason: string | null
+  do {
+    reason = obsidianUnavailableReason()
+    if (reason === null) return true
+    if (reason.startsWith('Obsidian CLI not found')) break
+    if (Date.now() >= deadline) break
+    sleepSync(Math.min(500, deadline - Date.now()))
+  } while (Date.now() < deadline)
+  throw new Error(`Obsidian did not become available for the explicit e2e run: ${reason}`)
 }
 
 /**
@@ -560,6 +570,22 @@ function parseEvalJson<T>(raw: string): T {
 
 /** True when the development build's test API is present in the running app. */
 export function hasTestApi(): boolean {
+  if (process.env.ABELE_E2E_EXPLICIT === '1') {
+    const deadline = Date.now() + 20_000
+    let last = 'API absent'
+    do {
+      try {
+        if (evalJsonIdempotent<boolean>('typeof window.__abeleTest !== "undefined"', 5_000))
+          return true
+        last = 'API absent'
+      } catch (error) {
+        last = error instanceof Error ? error.message : String(error)
+      }
+      if (Date.now() >= deadline) break
+      sleepSync(Math.min(500, deadline - Date.now()))
+    } while (Date.now() < deadline)
+    throw new Error(`The e2e test API did not become available for the explicit run: ${last}`)
+  }
   try {
     return evalJsonIdempotent<boolean>('typeof window.__abeleTest !== "undefined"', 30_000)
   } catch {
