@@ -615,6 +615,16 @@ export function syncPlacementPlugin() {
       } else if (file.endsWith('/pullRun.js')) {
         code = replaceOnce(
           code,
+          '        if (this.isDirty(change, entry) && !coveredMove && !splitTrackedMove) {',
+          `        if (this.isDirty(change, entry) && !coveredMove && !splitTrackedMove) {
+            this.opts.log?.('pull: local guard ' + JSON.stringify({
+              reason: 'dirty', path: change.path, versionId: change.version_id, base: entry,
+              dirty: [entry?.wirePath, change.path, change.prev_path]
+                .filter(path => path !== undefined && path !== null && this.opts.dirty.has(path))
+            }));`
+        )
+        code = replaceOnce(
+          code,
           '    async changeRefusal(change) {',
           `    async changeRefusal(change) {
         if (change.op !== 'delete' && this.fs.pathKey) {
@@ -1232,6 +1242,29 @@ async function scanWithUploads(fs, state, filter, opts = {}) {`
           'const children = candidates ?? (await (indexed ? fs.listChildren(parent) : inventoryChildren(fs, parent, path)));'
         )
       } else if (file.endsWith('/pullPlace.js')) {
+        code = replaceOnce(
+          code,
+          `        if (have.size !== entry.size || have.mtime !== entry.mtime)
+            return true;`,
+          `        if (have.size !== entry.size || have.mtime !== entry.mtime) {
+            this.opts.log?.('pull: local guard ' + JSON.stringify({
+              reason: 'metadata', path, base: entry, local: have
+            }));
+            return true;
+        }`
+        )
+        code = replaceOnce(
+          code,
+          `            if ((await pullFingerprintFile(this.fs, path, entry, this.hash)).sha !== entry.sha)
+                return true;`,
+          `            const fingerprint = await pullFingerprintFile(this.fs, path, entry, this.hash);
+            if (fingerprint.sha !== entry.sha) {
+                this.opts.log?.('pull: local guard ' + JSON.stringify({
+                  reason: 'content', path, base: entry, local: have, sha: fingerprint.sha
+                }));
+                return true;
+            }`
+        )
         code = replaceOnce(
           code,
           '    async refusal(change, entry) {',
