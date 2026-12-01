@@ -139,6 +139,20 @@ export function syncPlacementPlugin() {
       if (file.endsWith('/engine.js')) {
         code = replaceOnce(
           code,
+          '        return this.occupy(this.beginRun());',
+          `        // Status listeners and subscription callbacks may synchronously request
+        // another pass. Reserve ownership before beginRun can notify either one.
+        const job = deferred();
+        this.occupy(job.promise);
+        try {
+          this.beginRun().then(job.resolve, job.reject);
+        } catch (error) {
+          job.reject(error);
+        }
+        return job.promise;`
+        )
+        code = replaceOnce(
+          code,
           '            const report = await this.cycle.cycle();',
           `            const report = await this.cycle.cycle();
             const inventoryClock = this.opts.fs[Symbol.for('abele.sync.local-scan-revision-v1')];

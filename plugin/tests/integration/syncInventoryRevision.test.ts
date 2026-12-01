@@ -12,6 +12,64 @@ import { scanSnapshot } from '../../node_modules/@abele/sync-sdk/dist/internal/c
 
 const revisionKey = Symbol.for('abele.sync.local-scan-revision-v1')
 
+it('reserves the exchange before a status listener queues a local change', async () => {
+  const s = await fixture()
+  let queued: Promise<unknown> | undefined
+  let requested = false
+  const stop = s.engine.onStatus((status) => {
+    if (status.state === 'syncing' && !requested) {
+      requested = true
+      queued = s.engine.sync()
+    }
+  })
+  let active = 0
+  let peak = 0
+  const read = s.client.state
+  s.client.state = async () => {
+    peak = Math.max(peak, ++active)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    active--
+    return read()
+  }
+  try {
+    await s.engine.sync()
+    await queued
+    expect(peak).toBe(1)
+    expect(s.commits).toHaveLength(1)
+    expect(s.engine.status.state).toBe('idle')
+  } finally {
+    stop()
+    await s.engine.stop()
+  }
+})
+
+it('cancels a reentrant queued exchange on pause and resumes its local work', async () => {
+  const s = await fixture()
+  let queued: Promise<unknown> | undefined
+  let requested = false
+  const stop = s.engine.onStatus((status) => {
+    if (status.state === 'syncing' && !requested) {
+      requested = true
+      queued = s.engine.sync().catch((error: unknown) => error)
+      s.engine.pause()
+    }
+  })
+  try {
+    await expect(s.engine.sync()).rejects.toThrow()
+    expect(await queued).toBeInstanceOf(Error)
+    expect(s.commits).toEqual([])
+    expect(s.engine.status.state).toBe('paused')
+    stop()
+    s.engine.resume()
+    await vi.waitFor(() => expect(s.engine.status.state).toBe('idle'))
+    expect(s.commits).toHaveLength(1)
+    expect(await s.fs.read('sample.md')).toEqual(new TextEncoder().encode('sample'))
+  } finally {
+    stop()
+    await s.engine.stop()
+  }
+})
+
 it.each(['size mismatch', 'read error'])(
   'retries a tracked edit skipped by a %s without an inventory change',
   async (failure) => {
