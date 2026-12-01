@@ -194,18 +194,28 @@ it('names malformed driver output as transport instead of throwing a JSON syntax
 
 it('preserves the host operation on reversed-port failure and never retries a gesture', async () => {
   vi.stubEnv('ABELE_PHONE_HOST_PORT', '12345')
+  vi.useFakeTimers()
+  const target = document.createElement('button')
+  document.body.append(target)
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(target)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   try {
     exec.mockReturnValue(JSON.stringify({ type: 'string', value: 'ok' }))
     installPhoneHost()
     const code = exec.mock.calls[0][1].at(-1)
     const page: { __e2eHost?: { swipe: (...args: number[]) => Promise<unknown> } } = {}
     const request = vi.fn().mockRejectedValue(new Error('connection lost'))
-    new Function('window', 'requestUrl', 'setTimeout', code)(page, request, () => 0)
-    await expect(page.__e2eHost!.swipe(1, 2, 3, 4)).rejects.toThrow(
+    new Function('window', 'requestUrl', 'setTimeout', code)(page, request, setTimeout)
+    const result = expect(page.__e2eHost!.swipe(1, 2, 3, 4)).rejects.toThrow(
       /Phone host transport \(swipe\).*connection lost/
     )
+    await vi.advanceTimersByTimeAsync(150)
+    await result
     expect(request).toHaveBeenCalledOnce()
   } finally {
+    target.remove()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
     vi.unstubAllEnvs()
   }
 })
