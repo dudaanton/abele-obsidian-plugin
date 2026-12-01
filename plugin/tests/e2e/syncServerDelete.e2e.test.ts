@@ -16,6 +16,7 @@ import { assertNoNativeSheet, dismissNativeSheet } from './helpers/nativeSheetCl
 import { clickSyncMenu } from './helpers/syncMenuClick'
 import { preserveCleanupError } from './helpers/preserveCleanupError'
 import { reloadAs, setWindowSize, windowSize } from './helpers/phoneWindow'
+import { waitFor } from './helpers/syncVault'
 
 targets('desktop', 'phone')
 const fixture = liveSuite(false)
@@ -128,11 +129,16 @@ async function confirmDone(
   state: string,
   path: string,
   content: string,
+  deletedOnServer: () => Promise<boolean>,
   retainIssuer = false
 ): Promise<void> {
   if (retainIssuer) {
-    a.run(
-      `await press(${dialog},'Delete from the server');await poll(()=>!(${dialog}));return true`
+    await a.runObserved(
+      `await press(${dialog},'Delete from the server');await poll(()=>!(${dialog}));return true`,
+      async () => {
+        await waitFor('confirmed server deletion after page reload', deletedOnServer, a.timeoutMs)
+        return true
+      }
     )
     expect(a.rows().some((row) => row.id === id)).toBe(true)
     expect(a.read(path)).toBe(content)
@@ -177,7 +183,9 @@ it('shows whole-vault facts and explicitly deletes only after confirmation, keep
       )
       await shot(a, 'vault-confirmation', factsSelector)
       expect((await s.items()).some((one) => one.path === path)).toBe(true)
-      await confirmDone(a, id, 'vault', path, content)
+      await confirmDone(a, id, 'vault', path, content, async () =>
+        !(await s.items()).some((one) => one.path === path)
+      )
       await expect(
         AccessClient.fromToken(reader, { fetch: fixtureFetch }).connection()
       ).rejects.toMatchObject({ code: 'scope_deleted' })
@@ -223,7 +231,15 @@ it.each([
           Buffer.byteLength(content)
         )
         await shot(a, state + '-confirmation', factsSelector)
-        await confirmDone(a, id, state, path, content, true)
+        await confirmDone(
+          a,
+          id,
+          state,
+          path,
+          content,
+          async () => !(await s.items()).some((one) => one.path === path),
+          true
+        )
         const items = await s.items()
         expect(items.some((one) => one.path === path)).toBe(false)
         expect(items.some((one) => one.path === sibling)).toBe(true)

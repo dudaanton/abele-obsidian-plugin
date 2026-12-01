@@ -99,6 +99,22 @@ export class SyncDriver {
       this.phaseMemory('inline sync action', 'after')
     }
   }
+  /** After a page replacement, inspect the effect of a mutation in the new page or server.
+   * The original action is never sent again: it may already have committed before the reload. */
+  async runObserved<T>(body: string, observeAfterReload: () => Promise<T>): Promise<T> {
+    try {
+      return this.run<T>(body)
+    } catch (error) {
+      const cause = (error as Error).cause
+      if (
+        !/^Error: (?:page reloaded during eval|Obsidian was reloaded during the case)(?::|$)/.test(
+          String(cause)
+        )
+      )
+        throw error
+      return observeAfterReload()
+    }
+  }
   failure(label: string, error: unknown): Error {
     let observed: string
     try {
