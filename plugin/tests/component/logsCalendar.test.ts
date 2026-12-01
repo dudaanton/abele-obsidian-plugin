@@ -75,24 +75,31 @@ describe('the logs under a note as a calendar', () => {
   })
 
   it('marks a ticked day, a day left open and a day of words apart', async () => {
-    app.saveLocalStorage(FOOTER_VIEW_KEY, { [NOTE]: { logsCalendar: true } })
-    resetFooterView()
-    const wrapper = footer([
-      log(0, '- [x] [[Water the tomatoes]]'),
-      log(1, '- [ ] [[Water the tomatoes]]'),
-      log(2, 'Watered twice, it was hot.'),
-    ])
-    await new Promise((r) => setTimeout(r))
-    const marks = wrapper.findAll('.abele-calendar__day-log').map((m) => m.classes())
-    expect(marks.some((c) => c.includes('abele-calendar__day-log_done'))).toBe(true)
-    expect(marks.some((c) => c.includes('abele-calendar__day-log_open'))).toBe(true)
-    expect(
-      marks.some(
-        (c) =>
-          !c.includes('abele-calendar__day-log_done') && !c.includes('abele-calendar__day-log_open')
-      )
-    ).toBe(true)
-    wrapper.unmount()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2030, 4, 15, 12))
+    try {
+      app.saveLocalStorage(FOOTER_VIEW_KEY, { [NOTE]: { logsCalendar: true } })
+      resetFooterView()
+      const wrapper = footer([
+        log(0, '- [x] [[Water the tomatoes]]'),
+        log(1, '- [ ] [[Water the tomatoes]]'),
+        log(2, 'Watered twice, it was hot.'),
+      ])
+      await vi.advanceTimersByTimeAsync(0)
+      const marks = wrapper.findAll('.abele-calendar__day-log').map((m) => m.classes())
+      expect(marks.some((c) => c.includes('abele-calendar__day-log_done'))).toBe(true)
+      expect(marks.some((c) => c.includes('abele-calendar__day-log_open'))).toBe(true)
+      expect(
+        marks.some(
+          (c) =>
+            !c.includes('abele-calendar__day-log_done') &&
+            !c.includes('abele-calendar__day-log_open')
+        )
+      ).toBe(true)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('names each day by its date and mark and lets the keyboard reach it', async () => {
