@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { evalLong, reloadApp } from './helpers/obsidianCli'
+import { evalJson, evalLong, reloadApp } from './helpers/obsidianCli'
 import { waitForEval } from './helpers/waitForEval'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
