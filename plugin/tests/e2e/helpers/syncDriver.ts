@@ -30,6 +30,7 @@ export const SYNC_PRELUDE = `
  const poll = async (fn, ms = actionTimeoutMs, label = 'expected live state') => { const until=Math.min(actionDeadline,Date.now()+ms);window.__abeleSyncWaiting=label;console.debug('[sync wait]',label,{timeoutMs:Math.max(0,until-Date.now())}); while(Date.now()<until) { (${assertSyncJob.toString()})(window,typeof jobKey==='undefined'?undefined:jobKey); if(await fn()) return true; await sleep(100) } throw new Error('Live sync condition did not complete: '+label+'; observed '+JSON.stringify(syncSnapshot())) }
  const buttonIn = (root,text) => [...root.querySelectorAll('button')].find(el=>textOf(el)===text)
  const press = async (root,text) => { let button; await poll(()=> {const container=typeof root==='function'?root():root;button=container&&buttonIn(container,text); return button&&!button.disabled},actionTimeoutMs,'enabled '+text+' button'); button.click(); await sleep(100) }
+ const clickSelector = async selector => { await poll(()=>{const target=document.querySelector(selector);if(!target?.checkVisibility())return false;target.click();return true},actionTimeoutMs,'visible '+selector+' target') }
  const typeInto = (input,text) => { if(!input) throw new Error('Input unavailable'); input.value=text; input.dispatchEvent(new input.ownerDocument.defaultView.Event('input',{bubbles:true})) }
  const settingsDoc = () => app.setting.activeTab?.containerEl.ownerDocument || document
  const inWindows = selector => [...new Set([settingsDoc(),document])].map(doc=>doc.querySelector(selector)).find(Boolean)

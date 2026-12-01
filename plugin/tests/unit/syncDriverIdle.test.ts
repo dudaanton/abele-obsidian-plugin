@@ -110,6 +110,29 @@ it.each([true, false])(
 )
 
 describe('waiting for a real sync state snapshot', () => {
+  it('clicks the current target when an earlier embed has been replaced', async () => {
+    let queries = 0
+    const click = vi.fn()
+    const document = {
+      querySelector: () => (++queries === 1 ? null : { click, checkVisibility: () => true }),
+    }
+    const action = new Function(
+      'app',
+      'document',
+      'window',
+      'console',
+      SYNC_PRELUDE + ';return clickSelector'
+    )(
+      { plugins: { plugins: { abele: { tokenEngines: { ui: {} } } } } },
+      document,
+      {},
+      { debug: () => {} }
+    )
+    await action('.sample-embed')
+    expect(queries).toBe(2)
+    expect(click).toHaveBeenCalledOnce()
+  })
+
   it('observes a mutation after page reload without sending it a second time', async () => {
     const evalAwait = vi.fn(() => {
       throw new Error('page reloaded during eval: replacement page is ready')

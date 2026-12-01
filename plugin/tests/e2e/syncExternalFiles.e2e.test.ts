@@ -111,12 +111,12 @@ it('offloads real synced attachments and opens cards separately from downloading
   a.run(`await poll(()=>document.querySelector(${JSON.stringify(embed + ' img')}));return true`)
   await shot(a, 'embed-reading', embed)
   const before = a.run(`return app.workspace.getActiveFile()?.path`)
-  a.run(`document.querySelector(${JSON.stringify(embed + ' img')}).click();return true`)
+  a.run(`await clickSelector(${JSON.stringify(embed + ' img')});return true`)
   expect(a.run(`return app.workspace.getActiveFile()?.path`)).toBe(before)
   expect(a.exists(image)).toBe(false)
   // The ordinary row opens its card; the preview remains inert.
   a.run(
-    `document.querySelector(${JSON.stringify(embed + '_card')}).click();await poll(()=>document.querySelector(${JSON.stringify(card)}));return true`
+    `await clickSelector(${JSON.stringify(embed + '_card')});await poll(()=>document.querySelector(${JSON.stringify(card)}));return true`
   )
   expect(a.exists(other)).toBe(false)
   await shot(a, 'card-from-embed', card)
@@ -127,7 +127,7 @@ it('offloads real synced attachments and opens cards separately from downloading
   s.server.suspend()
   try {
     a.run(
-      `document.querySelector(${JSON.stringify(embed + '__plate')}).click();await poll(()=>document.querySelector(${JSON.stringify(embed + '__bar')}));return true`
+      `await clickSelector(${JSON.stringify(embed + '__plate')});await poll(()=>document.querySelector(${JSON.stringify(embed + '__bar')}));return true`
     )
     await shot(a, 'embed-downloading', embed)
     expect(a.exists(image)).toBe(false)
@@ -147,7 +147,7 @@ it('offloads real synced attachments and opens cards separately from downloading
     s.server.suspend()
     try {
       a.run(
-        `await press(document.querySelector(${JSON.stringify(card)}),'Download');await poll(()=>document.querySelector(${JSON.stringify(card + '__progress')}));return true`
+        `await press(()=>document.querySelector(${JSON.stringify(card)}),'Download');await poll(()=>document.querySelector(${JSON.stringify(card + '__progress')}));return true`
       )
       await shot(a, 'card-downloading', card)
       expect(a.exists(other)).toBe(false)
@@ -215,7 +215,7 @@ it('retains offloaded stubs when the real server is offline and shows a newer se
   await shot(a, 'card-newer', card)
   expect(a.exists(path)).toBe(false)
   await openingStep(async () => {
-    a.run(`await press(document.querySelector(${JSON.stringify(card)}),'Download');return true`)
+    a.run(`await press(()=>document.querySelector(${JSON.stringify(card)}),'Download');return true`)
     await a.long(
       'download newer version',
       `await poll(()=>!!app.vault.getFileByPath(${JSON.stringify(path)}));return true`
