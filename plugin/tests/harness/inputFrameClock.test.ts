@@ -3,7 +3,24 @@ import {
   inputFrameClock,
   assertInputFrameDelay,
   sampleInputFrame,
+  synchronousThreadCpuMs,
 } from '../e2e/helpers/inputFrameClock'
+
+it('measures executing thread time inside a synchronous input call', () => {
+  const reads = [
+    { user: 1000, system: 500 },
+    { user: 10000, system: 1500 },
+  ]
+  let called = false
+  const cpuMs = synchronousThreadCpuMs(
+    () => {
+      called = true
+    },
+    () => reads.shift()!
+  )
+  expect(called).toBe(true)
+  expect(cpuMs).toBe(10)
+})
 
 it('retains a delayed final CPU stall after the inactive frame and next gesture begin', async () => {
   const clock = inputFrameClock()

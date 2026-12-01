@@ -6,6 +6,7 @@ import { driver, tap, screenshot, swipeDriverArgs, typeText } from './helpers/ph
 import { withNativeInput } from './helpers/nativeInput'
 import { shotDir } from './helpers/shots'
 import { canvasChrome } from './helpers/canvasChrome'
+import { synchronousThreadCpuMs } from './helpers/inputFrameClock'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -450,6 +451,7 @@ describe.skipIf(!available)('canvas eraser and lasso with real pointer input', (
       const result = run<{
         total: number
         max: number
+        wallMax: number
         inkFrames: number
         cardFrames: number
         longTasks: number | null
@@ -468,7 +470,8 @@ describe.skipIf(!available)('canvas eraser and lasso with real pointer input', (
         const tasks=[],supported=typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask')
         const observer=supported?new PerformanceObserver(list=>tasks.push(...list.getEntries())):null
         observer?.observe({entryTypes:['longtask']})
-        const times=[]
+        const times=[],wallTimes=[]
+        const measureThreadCpu=${synchronousThreadCpuMs.toString()}
         try{
           edit.down(event(0,80))
           // Draft status and its ResizeObserver may schedule a full paint on entry. Start the
@@ -483,11 +486,14 @@ describe.skipIf(!available)('canvas eraser and lasso with real pointer input', (
           inkFrames=0;cardFrames=0
           for(let i=0;i<120;i++){
             const e={...event(i*2,80),getCoalescedEvents:()=>[event(i*2-1,80)]}
-            const start=performance.now();edit.move(e);times.push(performance.now()-start)
+            const start=performance.now()
+            times.push(measureThreadCpu(()=>edit.move(e),()=>process.threadCpuUsage()))
+            wallTimes.push(performance.now()-start)
             if(i%4===3)await frame()
           }
           await frame()
-          const result={total:times.reduce((a,b)=>a+b,0),max:Math.max(...times),inkFrames,cardFrames,
+          const result={total:times.reduce((a,b)=>a+b,0),max:Math.max(...times),
+            wallMax:Math.max(...wallTimes),inkFrames,cardFrames,
             longTasks:supported?tasks.length+observer.takeRecords().length:null}
           edit.up(event(240,80));return result
         }finally{observer?.disconnect();v.paintInk=ink;v.paint=paint;edit.cancel()}

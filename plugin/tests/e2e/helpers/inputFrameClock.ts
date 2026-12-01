@@ -9,6 +9,19 @@ export function assertInputFrameDelay(gapMs: number, measure = false, budgetMs =
     )
 }
 
+/** Execute one synchronous input sample on the current thread's CPU clock. */
+export function synchronousThreadCpuMs(
+  run: () => void,
+  readCpu: () => { user: number; system: number }
+): number {
+  const before = readCpu()
+  run()
+  const after = readCpu()
+  const elapsed = (after.user - before.user + after.system - before.system) / 1000
+  if (!Number.isFinite(elapsed) || elapsed < 0) throw new Error('Missing input thread CPU evidence')
+  return elapsed
+}
+
 /** Self-contained for injection into the renderer's animation-frame probe. */
 export function inputFrameClock() {
   let previousFrame: number | undefined
