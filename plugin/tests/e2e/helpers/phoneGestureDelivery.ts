@@ -17,8 +17,19 @@ export async function phoneGestureDelivery<T>(
     received = true
     if (event.type === 'click') clicked = true
   }
+  // The host can acknowledge a touch while the page is still moving or covered.
+  // Resolve a stable hit before the one native action; a missing receipt must fail.
+  let hit: Element | null = null
+  let stable = 0
+  for (let attempt = 0; attempt < 40 && stable < 3; attempt++) {
+    const current = page.visibilityState === 'visible' ? page.elementFromPoint(x, y) : null
+    stable = current && current === hit ? stable + 1 : 0
+    hit = current
+    if (stable < 3) await pause(50)
+  }
+  if (!hit || stable < 3)
+    throw new Error(`Phone ${gesture} has no settled visible hit target at ${x},${y}`)
   const documents = [page]
-  const hit = page.elementFromPoint(x, y)
   if (hit instanceof HTMLIFrameElement) {
     try {
       if (hit.contentDocument) documents.push(hit.contentDocument)
@@ -38,21 +49,16 @@ export async function phoneGestureDelivery<T>(
   }
   for (const doc of documents) for (const type of types) doc.addEventListener(type, record, true)
   try {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const answer = await send()
-      // A native callback may precede WebKit's event dispatch by a frame.
-      if (!received || (requiredEvent === 'click' && !clicked)) await pause(150)
-      if (received && (requiredEvent !== 'click' || clicked)) return answer
-      if (!attempt) {
-        await pause(250)
-        if (received && (requiredEvent !== 'click' || clicked)) return answer
-        if (!received) await checkAlert?.()
-      }
-      // A touch whose click was lost may already have changed UI state.
-      if (received) break
-    }
+    if (page.elementFromPoint(x, y) !== hit || page.visibilityState !== 'visible')
+      throw new Error(`Phone ${gesture} hit target moved before native input at ${x},${y}`)
+    const answer = await send()
+    // A native callback may precede WebKit's event dispatch by several frames.
+    if (!received || (requiredEvent === 'click' && !clicked)) await pause(150)
+    if (!received || (requiredEvent === 'click' && !clicked)) await pause(250)
+    if (received && (requiredEvent !== 'click' || clicked)) return answer
+    if (!received) await checkAlert?.()
     throw new Error(
-      `Phone ${gesture} ${requiredEvent === 'click' && received ? 'click not delivered' : 'not delivered to page'} after ${received ? 1 : 2} acknowledged attempt${received ? '' : 's'}: ${JSON.stringify(
+      `Phone ${gesture} ${requiredEvent === 'click' && received ? 'click not delivered' : 'not delivered to page'} after 1 acknowledged attempt: ${JSON.stringify(
         {
           x,
           y,

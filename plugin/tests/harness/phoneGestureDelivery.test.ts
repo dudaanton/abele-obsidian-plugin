@@ -3,11 +3,12 @@ import { phoneGestureDelivery } from '../e2e/helpers/phoneGestureDelivery'
 
 function page() {
   const listeners = new Map<string, (event: Event) => void>()
+  const hit = { tagName: 'BUTTON' }
   const document = {
     visibilityState: 'visible',
     hasFocus: () => false,
     activeElement: { tagName: 'BODY' },
-    elementFromPoint: () => ({ tagName: 'BUTTON' }),
+    elementFromPoint: () => hit,
     addEventListener: (name: string, listener: (event: Event) => void) =>
       listeners.set(name, listener),
     removeEventListener: (name: string) => listeners.delete(name),
@@ -17,42 +18,43 @@ function page() {
   return { document, dispatch, listeners }
 }
 
-it('retries one acknowledged tap whose page received no trusted event', async () => {
+it('fails one acknowledged tap whose page received no trusted event', async () => {
   const { document, dispatch, listeners } = page()
-  const send = vi.fn(async () => {
-    if (send.mock.calls.length === 2) dispatch('touchstart', true)
-  })
-  await phoneGestureDelivery('tap', 20, 30, send, document, async () => {})
-  expect(send).toHaveBeenCalledTimes(2)
+  const send = vi.fn(async () => dispatch('touchstart', false))
+  await expect(phoneGestureDelivery('tap', 20, 30, send, document, async () => {})).rejects.toThrow(
+    /not delivered/
+  )
+  expect(send).toHaveBeenCalledOnce()
   expect(listeners.size).toBe(0)
 })
 
-it('checks for a native alert before retrying a touch with no page receipt', async () => {
-  const { document, dispatch } = page()
+it('checks for a native alert after one touch with no page receipt', async () => {
+  const { document } = page()
   const actions: string[] = []
   const send = vi.fn(async () => {
     actions.push('send')
-    if (send.mock.calls.length === 2) dispatch('touchstart', true)
   })
   const check = vi.fn(async () => {
     actions.push('alert')
   })
-  await phoneGestureDelivery('tap', 20, 30, send, document, async () => {}, undefined, check)
-  expect(actions).toEqual(['send', 'alert', 'send'])
+  await expect(
+    phoneGestureDelivery('tap', 20, 30, send, document, async () => {}, undefined, check)
+  ).rejects.toThrow(/not delivered/)
+  expect(actions).toEqual(['send', 'alert'])
 })
 
-it('requires pointer receipt for a pinch and checks the alert before replay', async () => {
-  const { document, dispatch } = page()
-  const send = vi.fn(async () => {
-    if (send.mock.calls.length === 2) dispatch('pointerdown', true)
-  })
+it('requires pointer receipt for a pinch and checks the alert without replay', async () => {
+  const { document } = page()
+  const send = vi.fn(async () => {})
   const check = vi.fn(async () => {})
-  await phoneGestureDelivery('pinch', 20, 30, send, document, async () => {}, undefined, check)
+  await expect(
+    phoneGestureDelivery('pinch', 20, 30, send, document, async () => {}, undefined, check)
+  ).rejects.toThrow(/not delivered/)
   expect(check).toHaveBeenCalledOnce()
-  expect(send).toHaveBeenCalledTimes(2)
+  expect(send).toHaveBeenCalledOnce()
 })
 
-it('does not replay a first tap delivered during the retry delay', async () => {
+it('does not replay a first tap delivered after the driver reply', async () => {
   const { document, dispatch } = page()
   const send = vi.fn(async () => ({ ok: true }))
   const pause = vi.fn(async (ms: number) => {
@@ -65,13 +67,13 @@ it('does not replay a first tap delivered during the retry delay', async () => {
   expect(pause).toHaveBeenCalledWith(250)
 })
 
-it('ignores synthetic events and reports undelivered input after one retry', async () => {
+it('ignores synthetic events and reports undelivered input without replay', async () => {
   const { document, dispatch } = page()
   const send = vi.fn(async () => dispatch('click', false))
   await expect(phoneGestureDelivery('tap', 20, 30, send, document, async () => {})).rejects.toThrow(
     /tap.*not delivered.*visible.*BODY.*BUTTON/
   )
-  expect(send).toHaveBeenCalledTimes(2)
+  expect(send).toHaveBeenCalledOnce()
 })
 
 it('reports the keyboard height when native input never reaches the page', async () => {
@@ -125,11 +127,11 @@ it('accepts trusted input delivered inside a same-origin reader frame', async ()
 it('receives input in a reader document behind closed shadow roots', async () => {
   const { document } = page()
   const frame = page()
-  document.elementFromPoint = () =>
-    ({
-      tagName: 'FOLIATE-VIEW-TEST',
-      renderer: { getContents: () => [{ doc: frame.document }] },
-    }) as unknown as Element
+  const view = {
+    tagName: 'FOLIATE-VIEW-TEST',
+    renderer: { getContents: () => [{ doc: frame.document }] },
+  } as unknown as Element
+  document.elementFromPoint = () => view
   const send = vi.fn(async () => frame.dispatch('touchstart', true))
   await phoneGestureDelivery('tap', 20, 30, send, document)
   expect(send).toHaveBeenCalledOnce()
@@ -153,5 +155,24 @@ it('reports a missing click without replaying the delivered touch', async () => 
   await expect(
     phoneGestureDelivery('tap', 20, 30, send, document, async () => {}, 'click')
   ).rejects.toThrow(/click not delivered/)
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('waits for a stable hit target and sends an undelivered gesture only once', async () => {
+  const { document } = page()
+  const first = { tagName: 'BUTTON' }
+  const second = { tagName: 'BUTTON' }
+  let hit = first
+  document.elementFromPoint = () => hit as Element
+  const send = vi.fn(async () => {})
+  let waits = 0
+  const pause = vi.fn(async () => {
+    waits++
+    if (waits === 1) hit = second
+  })
+  await expect(phoneGestureDelivery('tap', 20, 30, send, document, pause)).rejects.toThrow(
+    /not delivered/
+  )
+  expect(waits).toBeGreaterThanOrEqual(3)
   expect(send).toHaveBeenCalledOnce()
 })

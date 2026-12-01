@@ -38,8 +38,9 @@ it.each(['focus', 'covered', 'closed', 'miss'])(
       expect(tap).toHaveBeenCalledOnce()
       expect(waits).toBeGreaterThanOrEqual(4)
     } else {
-      await expect(result).rejects.toThrow(/Share input|Share input has|Share input closed/)
+      await expect(result).rejects.toThrow(/Share input|Native tap/)
       if (mode === 'covered') expect(tap).not.toHaveBeenCalled()
+      if (mode === 'miss') expect(tap).toHaveBeenCalledOnce()
     }
   }
 )
