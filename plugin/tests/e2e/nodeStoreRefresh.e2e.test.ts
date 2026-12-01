@@ -166,7 +166,7 @@ afterEach(async (context) => {
   ).value
   expect(evidence.profile.samples?.length, 'CPU profile must contain evidence').toBeGreaterThan(0)
   expect(
-    ownScrollTaskCpu(evidence.profile, evidence.tasks, navigationStart, 0.5, measurementsEnabled),
+    ownScrollTaskCpu(evidence.profile, evidence.tasks, navigationStart),
     'sampled executing plugin work per task'
   ).toBeLessThanOrEqual(90)
 })
@@ -352,9 +352,7 @@ it('profiles eight seconds of large-history refresh without plugin stalls or met
         timeDeltas: report.timeDeltas,
       },
       report.tasks,
-      report.navigationStart,
-      0.5,
-      measurementsEnabled
+      report.navigationStart
     )
   ).toBeLessThanOrEqual(50)
   if (measurementsEnabled) expect(report.blockingCalls).toEqual([])

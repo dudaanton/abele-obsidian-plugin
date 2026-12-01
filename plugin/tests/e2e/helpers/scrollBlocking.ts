@@ -126,8 +126,7 @@ export function ownScrollTaskCpu(
   },
   tasks: { start: number; duration: number }[],
   navigationStart: number,
-  intervalMs = 0.5,
-  requireSamples = false
+  intervalMs = 0.5
 ) {
   const nodes = new Map(profile.nodes.map((node) => [node.id, node]))
   const parents = new Map<number, number>()
@@ -150,7 +149,7 @@ export function ownScrollTaskCpu(
     for (let t = 0; t < tasks.length; t++)
       if (at >= tasks[t].start && at <= tasks[t].start + tasks[t].duration) totals[t] += intervalMs
   }
-  if (requireSamples && sampled.some((value) => !value))
+  if (sampled.some((value) => !value))
     throw new Error('Unknown scroll task: no profile samples within the task')
   return Math.max(0, ...totals)
 }

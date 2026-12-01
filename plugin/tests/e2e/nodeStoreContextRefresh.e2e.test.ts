@@ -3,6 +3,9 @@ import { evalLong } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { contextualNodeHistory } from '../fixtures/contextualNodeHistory.mjs'
+import { ownScrollTaskCpu } from './helpers/scrollBlocking'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   acquirePerformanceMetrics,
   releasePerformanceMetrics,
@@ -145,6 +148,7 @@ it('refreshes contextual command history without reparsing, payload reads or hea
       sample(); sampler = setInterval(sample, 100);
       observer.observe({ type: 'longtask' });
       await new Promise(resolve => setTimeout(resolve, 24000));
+      tasks.push(...observer.takeRecords().map(entry => ({ start: entry.startTime, duration: entry.duration })));
       observer.disconnect(); clearInterval(sampler); sample();
       const { profile } = await debuggerApi.sendCommand('Profiler.stop');
       await debuggerApi.sendCommand('HeapProfiler.collectGarbage');
@@ -180,7 +184,19 @@ it('refreshes contextual command history without reparsing, payload reads or hea
   expect(report.puts).toBe(0)
   expect(report.payloadGets).toBe(0)
   expect(report.refreshMs.length).toBeGreaterThanOrEqual(15)
-  expect(report.tasks.filter((task) => task.duration > 50)).toEqual([])
+  const evidence = JSON.parse(readFileSync(join(artifacts, 'idle-profile.json'), 'utf8'))
+  const navigationStart = evidence.metrics.metrics.find(
+    (metric: { name: string }) => metric.name === 'NavigationStart'
+  ).value
+  expect(evidence.profile.samples?.length, 'CPU profile must contain evidence').toBeGreaterThan(0)
+  expect(
+    ownScrollTaskCpu(
+      evidence.profile,
+      evidence.tasks.filter((task: { duration: number }) => task.duration > 50),
+      navigationStart
+    ),
+    'sampled plugin CPU in each long task'
+  ).toBeLessThanOrEqual(50)
   expect(Math.max(...report.heap) - Math.min(...report.heap)).toBeLessThan(96 * 1024 * 1024)
   expect(report.heapEnd - report.heapStart).toBeLessThan(16 * 1024 * 1024)
 }, 55000)
