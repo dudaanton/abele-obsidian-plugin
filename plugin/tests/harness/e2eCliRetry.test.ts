@@ -4,9 +4,16 @@ import { join } from 'node:path'
 import * as cli from '../e2e/helpers/obsidianCli'
 
 const exec = vi.hoisted(() => vi.fn())
+const diagnostics = vi.hoisted(() => vi.fn())
 vi.mock('node:child_process', async () => {
   const { framedSpawn } = await import('../helpers/cliProtocolMock')
-  const methods = { execFileSync: exec, spawnSync: framedSpawn(exec) }
+  const methods = {
+    execFileSync: (...args: unknown[]) =>
+      (args[1] as string[]).some((arg) => arg.startsWith('code=JSON.stringify({window:'))
+        ? diagnostics(...args)
+        : exec(...args),
+    spawnSync: framedSpawn(exec),
+  }
   return { ...methods, default: methods }
 })
 vi.mock('../e2e/helpers/target', () => ({ onPhone: () => false }))
@@ -22,6 +29,11 @@ const noAnswer = () => Object.assign(new Error('timeout'), { code: 'ETIMEDOUT', 
 
 beforeEach(() => {
   exec.mockReset()
+  diagnostics
+    .mockReset()
+    .mockReturnValue(
+      '=> {"window":"Sample window","readyState":"complete","modals":[],"errors":[]}'
+    )
   vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out')
 })
 afterEach(() => {
@@ -55,6 +67,7 @@ describe('explicitly idempotent CLI calls', () => {
       .mockReturnValueOnce('=> [1280,800]')
     expect(cli.evalJsonIdempotent('getSize()')).toEqual([1280, 800])
     expect(exec).toHaveBeenCalledTimes(2)
+    expect(diagnostics).toHaveBeenCalledTimes(1)
     expect(exec.mock.calls[1][1]).toEqual(exec.mock.calls[0][1])
   })
 
@@ -64,7 +77,11 @@ describe('explicitly idempotent CLI calls', () => {
     })
     expect(() => cli.evalRawIdempotent('setSize()')).toThrow(/no answer.*3 attempts/)
     expect(exec).toHaveBeenCalledTimes(3)
-    const blocked = exec.mock.calls.reduce((ms, call) => ms + call[2].timeout, 0)
+    expect(diagnostics).toHaveBeenCalledTimes(3)
+    const blocked = [...exec.mock.calls, ...diagnostics.mock.calls].reduce(
+      (ms, call) => ms + call[2].timeout,
+      0
+    )
     expect(blocked).toBeLessThan(60_000)
   })
 
@@ -74,11 +91,14 @@ describe('explicitly idempotent CLI calls', () => {
       () => cli.reloadPlugin(),
       () => cli.runCli(['dev:cdp', 'method=Input.dispatchKeyEvent']),
     ]) {
+      diagnostics.mockClear()
       exec.mockReset().mockImplementation(() => {
         throw noAnswer()
       })
       expect(call).toThrow(/no answer.*1 attempt/)
       expect(exec).toHaveBeenCalledOnce()
+      expect(diagnostics).toHaveBeenCalledOnce()
+      expect(diagnostics.mock.calls[0][1].join(' ')).not.toContain('createNote()')
     }
   })
 
@@ -161,6 +181,7 @@ describe('explicitly idempotent CLI calls', () => {
       await vi.runAllTimersAsync()
       await expect(result).resolves.toBe('completed')
       expect(exec).toHaveBeenCalledTimes(4)
+      expect(diagnostics).toHaveBeenCalledTimes(1)
       expect(exec.mock.calls[0][1].join(' ')).toContain('createNotes()')
       const poll = exec.mock.calls[1][1].join(' ')
       expect(poll).not.toContain('delete')

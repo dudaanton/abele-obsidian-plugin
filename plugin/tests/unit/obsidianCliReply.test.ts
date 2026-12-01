@@ -7,11 +7,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 let defaultCli: typeof import('../e2e/helpers/obsidianCli') | undefined
-const processes = vi.hoisted(() => ({ spawnSync: vi.fn() }))
+const processes = vi.hoisted(() => ({ spawnSync: vi.fn(), execFileSync: vi.fn() }))
 vi.mock('node:child_process', async (original) => {
   const actual = await original<typeof import('node:child_process')>()
   processes.spawnSync.mockImplementation(actual.spawnSync)
-  return { ...actual, spawnSync: processes.spawnSync }
+  processes.execFileSync.mockImplementation(actual.execFileSync)
+  return { ...actual, spawnSync: processes.spawnSync, execFileSync: processes.execFileSync }
 })
 
 // These cases test framing and reaping, not how quickly two Node processes can start.
@@ -36,6 +37,9 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${startupDelay})
 require('fs').writeFileSync(${JSON.stringify(pid)}, String(process.pid))
 global.window = globalThis
 global.require = require
+global.document = { title: 'Sample window', readyState: 'complete', visibilityState: 'visible', querySelectorAll: () => [] }
+global.addEventListener = () => {}
+global.removeEventListener = () => {}
 setInterval(() => {}, 1000)
 const code = process.argv.find((arg) => arg.startsWith('code='))?.slice(5) || ''
 process.stdout.write('=> ' + JSON.stringify({__abeleReply: 'not-this-request', hasValue: true, value: 'wrong'}) + '\\n')
@@ -166,13 +170,21 @@ describe('an Obsidian CLI reply independent of process exit', () => {
         stdout: output.stdout,
         stderr: output.stderr,
       })
+      processes.execFileSync.mockReturnValueOnce(
+        '=> {"window":"Sample window","readyState":"complete","modals":[],"errors":[]}'
+      )
       expect(() => cli.evalAwait('new Promise(() => {})', 1000)).toThrow(
-        /gave no answer in 1000 ms and was killed/
+        /gave no answer in 1000 ms and was killed.*Sample window.*readyState/
       )
       expect(processes.spawnSync).toHaveBeenLastCalledWith(
         process.execPath,
         expect.any(Array),
         expect.objectContaining({ timeout: 1000, killSignal: 'SIGKILL' })
+      )
+      expect(processes.execFileSync).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.arrayContaining(['vault=sample-vault', 'eval']),
+        expect.objectContaining({ timeout: 1500, killSignal: 'SIGKILL' })
       )
     })
   }, 60_000)
@@ -203,6 +215,54 @@ describe('an Obsidian CLI reply independent of process exit', () => {
   it('still rejects an undefined JSON result rather than silently passing an empty probe', async () => {
     await withCli((cli) => {
       expect(() => cli.evalAwait('undefined', IO_TIMEOUT)).toThrow(/undefined/)
+    })
+  }, 60_000)
+
+  it('rejects a pending eval inside the page without replay and includes window evidence', async () => {
+    await withCli((cli, _pid, effects) => {
+      expect(() =>
+        cli.evalAwait(
+          `(() => {
+        require('fs').appendFileSync(process.argv[1] + '.effects', 'once\\n')
+        return new Promise(() => {})
+      })()`,
+          5_000
+        )
+      ).toThrow(/Renderer stage eval timed out.*Sample window.*readyState/s)
+      expect(effects()).toBe(1)
+    })
+  }, 60_000)
+
+  it('reloads once and identifies the pending disable stage', async () => {
+    await withCli(() => {
+      processes.spawnSync.mockImplementationOnce((_executable, command) => {
+        const code = (command as string[]).find((arg) => arg.startsWith('code='))!
+        expect(code).toContain('plugin reload: disable')
+        expect(code).toContain('plugin reload: enable')
+        const id = /__abeleReply: "([a-f0-9]+)"/.exec(code)![1]
+        return {
+          pid: 0,
+          status: 0,
+          stdout: '=> ' + JSON.stringify({ __abeleReply: id, hasValue: true, value: 'ok' }),
+          stderr: '',
+        }
+      })
+      defaultCli!.reloadPlugin()
+      expect(processes.spawnSync).toHaveBeenCalledTimes(1)
+    })
+  }, 60_000)
+
+  it('reports an unavailable diagnostic read without retrying the pending eval', async () => {
+    await withCli((cli) => {
+      processes.spawnSync.mockReturnValueOnce({ pid: 0, status: 124, stdout: '', stderr: '' })
+      processes.execFileSync.mockImplementationOnce(() => {
+        throw Error('diagnostic read timed out')
+      })
+      expect(() => cli.evalAwait('new Promise(() => {})', 1000)).toThrow(
+        /renderer diagnostics unavailable within 1500 ms/
+      )
+      expect(processes.spawnSync).toHaveBeenCalledTimes(1)
+      expect(processes.execFileSync).toHaveBeenCalledTimes(1)
     })
   }, 60_000)
 })

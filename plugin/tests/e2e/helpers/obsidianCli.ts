@@ -36,6 +36,7 @@ import {
 } from './phone'
 import { confirmReload, type ReloadWitness } from './reloadWitness'
 import { nativeInputSource, nativeInputCliCleanup, registerNativeInputCleanup } from './nativeInput'
+import { rendererEvalDeadline } from './rendererEvalDeadline'
 
 /**
  * Where the CLI is: `OBSIDIAN_CLI` when it is set, else the first of the places an install
@@ -154,7 +155,18 @@ function runOnceUntimed(args: string[], timeoutMs: number, vault: string, reply?
   // `vault=` MUST precede the command. Passed after it the CLI ignores it without an error
   // and runs against whichever window is frontmost, so the tests would silently measure
   // whatever vault the user happened to be looking at.
-  const fullArgs = vault ? [`vault=${vault}`, ...args] : args
+  const fullArgs = vault ? [`vault=${vault}`, ...args] : [...args]
+  if (reply !== undefined) {
+    // The page must reject an unresolved await before the transport kills the CLI. This
+    // wraps the existing request once; a timeout never starts the action a second time.
+    const index = fullArgs.findIndex((arg) => arg.startsWith('code='))
+    const expression = fullArgs[index]?.slice(5)
+    const pageTimeout = Math.max(1, timeoutMs - Math.min(1_500, timeoutMs / 5))
+    const pageDeadline = Date.now() + pageTimeout
+    if (expression !== undefined)
+      fullArgs[index] =
+        `code=(${rendererEvalDeadline.toString()})(() => (${expression}), Math.max(1, ${pageDeadline} - Date.now()), 'eval').catch(error => JSON.stringify({ __abeleReply: ${JSON.stringify(reply)}, __abeleError: String(error) }))`
+  }
   try {
     // SIGKILL, not the default SIGTERM: a CLI call that never gets its answer from the app
     // ignores SIGTERM, and the timeout then stopped nothing — the whole run hung on it.
@@ -219,11 +231,36 @@ function runOnceUntimed(args: string[], timeoutMs: number, vault: string, reply?
         responsePrinted: stdout.includes('=>'),
       })
       throw new CliNoAnswerError(
-        `obsidian ${args[0]} gave no answer in ${timeoutMs} ms and was killed; ${diagnostics}`
+        `obsidian ${args[0]} gave no answer in ${timeoutMs} ms and was killed; ${diagnostics}; ${rendererDiagnostics(vault)}`
       )
     }
     const detail = (err.stderr || err.stdout || err.message || '').toString().trim()
     throw new Error(`obsidian ${fullArgs.join(' ')} failed: ${detail}`)
+  }
+}
+
+/** A separate bounded read after a lost reply. Never resend the original expression. */
+function rendererDiagnostics(vault: string): string {
+  const code = `JSON.stringify({window: document.title, readyState: document.readyState,
+    visibility: document.visibilityState,
+    modals: [...document.querySelectorAll('.modal')].map(m => ({title: m.querySelector('.modal-title')?.textContent?.slice(0,100) ?? '', classes: m.className})),
+    errors: window.__abeleEvalErrors ?? []})`
+  try {
+    const output = execFileSync(
+      CLI,
+      [...(vault ? [`vault=${vault}`] : []), 'eval', `code=${code}`],
+      {
+        encoding: 'utf8',
+        timeout: 1_500,
+        killSignal: 'SIGKILL',
+        maxBuffer: 64 * 1024,
+      }
+    )
+    // Include only a parsed diagnostic response, never incidental output from the CLI.
+    const evidence = JSON.parse(answerOf(output)) as Record<string, unknown>
+    return `renderer diagnostics: ${JSON.stringify(evidence)}`
+  } catch {
+    return 'renderer diagnostics unavailable within 1500 ms (renderer or CLI unresponsive)'
   }
 }
 
@@ -259,15 +296,16 @@ function runOnPhone(args: string[], timeoutMs: number, readOnly = false): string
 
 function evalReply<T>(output: string, id: string): { value: T; hasValue: boolean; logs: string } {
   for (const match of output.matchAll(/(?:^|\n)=> /g)) {
+    let reply: { __abeleReply?: string; __abeleError?: string; hasValue: boolean; value: T }
     try {
-      const reply = JSON.parse(output.slice(match.index! + match[0].length).trim()) as {
-        __abeleReply?: string
-        hasValue: boolean
-        value: T
-      }
-      if (reply.__abeleReply === id) return { ...reply, logs: output.slice(0, match.index).trim() }
+      reply = JSON.parse(output.slice(match.index! + match[0].length).trim())
     } catch {
       /* only a completed reply with the nonce is a result */
+      continue
+    }
+    if (reply?.__abeleReply === id) {
+      if (reply.__abeleError) throw new Error(reply.__abeleError)
+      return { ...reply, logs: output.slice(0, match.index).trim() }
     }
   }
   throw new Error(`Could not parse eval result as JSON: ${output.slice(0, 400)}`)
@@ -346,11 +384,11 @@ export const runCli = (args: string[], timeoutMs?: number): string => {
     const params = JSON.parse(args.find((arg) => arg.startsWith('params='))?.slice(7) ?? '{}')
     return evalRaw(
       nativeInputSource(
-        `(async () => {
+        `(${rendererEvalDeadline.toString()})(async () => {
       const api = require('@electron/remote').getCurrentWebContents().debugger
       if (!api.isAttached()) api.attach('1.3')
       return await nativeInputCommand(api, ${JSON.stringify(method)}, ${JSON.stringify(params)})
-    })()`,
+    }, 7_000, ${JSON.stringify(`${method} ${String(params.type ?? '')}`)})`,
         undefined,
         5_000,
         true
@@ -615,7 +653,15 @@ export async function waitForTestApi(timeoutMs = 60_000): Promise<void> {
 }
 
 export function reloadPlugin(id = 'abele'): void {
-  run(['plugin:reload', `id=${id}`], 60_000)
+  evalRaw(
+    `(async () => {
+    const bounded = (${rendererEvalDeadline.toString()})
+    await bounded(() => app.plugins.disablePlugin(${JSON.stringify(id)}), 15_000, 'plugin reload: disable')
+    await bounded(() => app.plugins.enablePlugin(${JSON.stringify(id)}), 20_000, 'plugin reload: enable')
+    return 'ok'
+  })()`,
+    CALL_CEILING_MS
+  )
 }
 
 export function enableDebugCapture(): void {
