@@ -778,6 +778,36 @@ export function closeStrayWindows(): number {
   )
 }
 
+/** Resolve a settings popout after its old BrowserWindow has been destroyed. This function is
+ * also injected into browser scripts, so it only uses its arguments and standard globals.
+ */
+export async function waitForLiveWindow<T extends { isDestroyed(): boolean; getTitle(): string }>(
+  windows: () => T[],
+  vault: string,
+  timeoutMs = 5_000,
+  pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs
+  do {
+    let main: T | undefined
+    for (const window of windows()) {
+      if (window.isDestroyed()) continue
+      try {
+        const title = window.getTitle()
+        if (title.startsWith(`Settings - ${vault} - `) && !window.isDestroyed()) return window
+        if ((title === vault || title.startsWith(`${vault} - `)) && !window.isDestroyed())
+          main = window
+      } catch (error) {
+        if (!window.isDestroyed()) throw error
+      }
+    }
+    if (main) return main
+    if (Date.now() >= deadline) break
+    await pause(Math.min(100, deadline - Date.now()))
+  } while (Date.now() < deadline)
+  throw new Error(`No live Settings window for ${vault} appeared within ${timeoutMs} ms`)
+}
+
 /**
  * Puts every note tab of the driven window, pop-outs included, back in the editor (live
  * preview), at the note it shows. A tab keeps the mode it was left in, and the lists under a note

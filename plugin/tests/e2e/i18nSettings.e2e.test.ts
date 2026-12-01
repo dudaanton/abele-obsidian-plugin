@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { evalLong, evalRaw, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
+import {
+  evalLong,
+  evalRaw,
+  isObsidianRunning,
+  reloadApp,
+  waitForLiveWindow,
+} from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
@@ -46,7 +52,7 @@ const probe = (locale: string, phone: boolean) => `(async () => {
   const fs = require('fs')
   fs.mkdirSync(${JSON.stringify(shotDir('i18n-settings'))}, { recursive: true })
   const shoot = async suffix => {
-    const w = remote.BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('Settings - ' + app.vault.getName() + ' - ')) || remote.getCurrentWindow()
+    const w = await (${waitForLiveWindow.toString()})(() => remote.BrowserWindow.getAllWindows(), app.vault.getName())
     fs.writeFileSync(${JSON.stringify(shotDir('i18n-settings'))} + '/' + ${JSON.stringify(locale + (phone ? '-phone' : '-desktop'))} + suffix + '.png', (await w.webContents.capturePage()).toPNG())
   }
   await shoot('-top')
