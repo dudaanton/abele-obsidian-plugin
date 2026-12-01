@@ -9,7 +9,8 @@ import { Task } from '@/entities/Task'
 import { configureAbele, useVault } from '../helpers/testEnv'
 import { installFakeIntersectionObserver } from '../helpers/fakeIntersectionObserver'
 
-vi.mock('@/composables/useDate', () => ({ useDate: () => ({ now: ref(dayjs('2030-06-15')) }) }))
+let currentDay = '2030-06-15'
+vi.mock('@/composables/useDate', () => ({ useDate: () => ({ now: ref(dayjs(currentDay)) }) }))
 let view: VueWrapper
 let owner: HTMLElement
 const sample = (name: string, date: string, completed = false) => {
@@ -63,6 +64,7 @@ const render = async (tasks: Task[]) => {
   vi.spyOn(row().element, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 180, 250, 40))
 }
 beforeEach(() => {
+  currentDay = '2030-06-15'
   useVault([])
   configureAbele()
   installFakeIntersectionObserver()
@@ -80,6 +82,45 @@ afterEach(() => {
 })
 
 describe('timeline task dragging', () => {
+  it('holds the grabbed row on the first of a month when native scroll moves during expansion', async () => {
+    currentDay = '2030-07-01'
+    await render([sample('sample-current', '2030-07-01'), sample('sample-past', '2030-06-30')])
+    vi.mocked(row().element.getBoundingClientRect).mockRestore()
+    const blocks = view.get('.abele-timeline__blocks').element as HTMLElement
+    let scrollTop = 0
+    let nativeShiftApplied = false
+    Object.defineProperty(owner, 'scrollTop', {
+      configurable: true,
+      get: () => {
+        if (!nativeShiftApplied && days().length > 2) {
+          scrollTop += 20
+          nativeShiftApplied = true
+          owner.dispatchEvent(new Event('scroll'))
+        }
+        return scrollTop
+      },
+      set: (value: number) => {
+        scrollTop = value
+      },
+    })
+    const nativeRect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this === blocks) return new DOMRect(0, 0, 300, days().length > 2 ? 240 : 200)
+      if (this.classList.contains('abele-timeline__task'))
+        return new DOMRect(20, 180 + (days().length > 2 ? 40 : 0) - scrollTop, 250, 40)
+      return nativeRect.call(this)
+    })
+    await pointer('pointerdown', 80, 190, row().element)
+    await pointer('pointermove', 80, 205)
+    expect(nativeShiftApplied).toBe(true)
+    expect(owner.classList.contains('abele-timeline__scroll-hold')).toBe(true)
+    expect(row().element.getBoundingClientRect().top).toBe(180)
+    owner.scrollTop += 10
+    owner.dispatchEvent(new Event('scroll'))
+    expect(owner.classList.contains('abele-timeline__scroll-hold')).toBe(false)
+  })
   it.each(['drop', 'escape', 'pointercancel', 'pagehide'])(
     'removes expansion compensation after %s',
     async (ending) => {

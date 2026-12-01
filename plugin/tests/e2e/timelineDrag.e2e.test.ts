@@ -34,13 +34,14 @@ const probe = (footer: boolean) => String.raw`(async () => {
     await app.vault.createFolder(folder);owned=true
     const write = async (name, text) => { const f = app.vault.getAbstractFileByPath(folder+'/'+name+'.md'); if (f) await app.vault.modify(f,text); else await app.vault.create(folder+'/'+name+'.md',text) }
     await write('Sample group','Sample group\n')
-    const fixture=[['Sample moving',0,false],['Sample past',-1,false],['Sample completed',-2,true],['Sample future',2,false]]
-    for (const [name, offset, done] of fixture)
-      await write(name,'---\ntype: task\ndate: '+day(offset)+'\n'+(done?'completed: '+day(offset)+'\n':'')+'labels:\n  - '+label+'\ngroups:\n  - "[['+folder+'/Sample group]]"\n---\n'+name+'\n')
+    // Keep an overdue task across a month boundary on every run, including mid-month.
+    const fixture=[['Sample moving',day(0),false],['Sample past',day(-new Date().getDate()),false],['Sample completed',day(-2),true],['Sample future',day(2),false]]
+    for (const [name, date, done] of fixture)
+      await write(name,'---\ntype: task\ndate: '+date+'\n'+(done?'completed: '+date+'\n':'')+'labels:\n  - '+label+'\ngroups:\n  - "[['+folder+'/Sample group]]"\n---\n'+name+'\n')
     // Every written task is in the store with its date, completion, label and group.
-    await until('fixture task metadata', () => fixture.every(([name, offset, done]) => {
+    await until('fixture task metadata', () => fixture.every(([name, date, done]) => {
       const task=window.__abeleTest.GlobalStore.getInstance().tasksList.value?.tasks.get(folder+'/'+name+'.md')
-      return task?.loaded && task.date?.format('YYYY-MM-DD')===day(offset) && !!task.completedAt===done && task.labels.includes(label) && task.groups.length
+      return task?.loaded && task.date?.format('YYYY-MM-DD')===date && !!task.completedAt===done && task.labels.includes(label) && task.groups.length
     }))
     leaf = app.workspace.getLeaf('tab')
     await leaf.setViewState(${footer} ? { type:'markdown', state:{file:folder+'/Sample group.md',mode:'source',source:false},active:true } : {type:'abele-timeline-sidebar-view',active:true})

@@ -467,6 +467,12 @@ export function useTimelineScroll(
     }
     const align = () => {
       if (!live || !items.value) return
+      const nextRootHeight = items.value.getBoundingClientRect().height
+      const nextOwnerHeight = owner.getBoundingClientRect().height
+      const resized =
+        Math.abs(nextRootHeight - rootHeight) > 0.5 ||
+        Math.abs(nextOwnerHeight - ownerHeight) > 0.5 ||
+        owner.scrollHeight !== heldHeight
       // Native scrolling can move before its scroll event is delivered. A resize callback
       // or queued nextTick must not mistake that movement for a layout insertion.
       // A shorter list clamps scrollTop during the patch (an editor gets no room reserved for
@@ -478,6 +484,7 @@ export function useTimelineScroll(
         Math.abs(owner.scrollTop - heldTop) > 0.5 &&
         !clamped &&
         !editorRestored() &&
+        !(requested && resized) &&
         (!requested || dragging())
       ) {
         console.debug('[Abele timeline] hold released: the pane moved', {
@@ -489,12 +496,6 @@ export function useTimelineScroll(
         stopHolding()
         return
       }
-      const nextRootHeight = items.value.getBoundingClientRect().height
-      const nextOwnerHeight = owner.getBoundingClientRect().height
-      const resized =
-        Math.abs(nextRootHeight - rootHeight) > 0.5 ||
-        Math.abs(nextOwnerHeight - ownerHeight) > 0.5 ||
-        owner.scrollHeight !== heldHeight
       rootHeight = nextRootHeight
       ownerHeight = nextOwnerHeight
       const target = Array.from(
@@ -673,10 +674,10 @@ export function useTimelineScroll(
         // ownership until the position changes or fresh reader input releases it.
         if (!own) {
           alignedScroll = null
-          // WebKit can restore its pre-collapse scroll asynchronously after touchend.
-          // An explicit drop anchor wins until new reader input releases the short hold.
-          // During dragging, real scrolling (including edge scrolling) still wins.
-          if (realignDrop && !dragging()) realignDrop()
+          // A layout patch can trigger a native scroll event before nextTick aligns
+          // the grabbed row. The hold checks whether the list changed size; an edge
+          // scroll with no resize still releases it.
+          if (realignDrop) realignDrop()
           else if (!replayedClamp?.()) {
             if (settling && dropAnchor) alignSettledDrop()
             else {
