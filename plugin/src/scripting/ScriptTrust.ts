@@ -51,12 +51,14 @@ export async function sha256(text: string): Promise<string> {
 export class ScriptWaitingError extends Error {
   constructor(
     readonly scriptName: string,
-    readonly verdict: Exclude<TrustVerdict, 'confirmed'> = 'waiting'
+    readonly verdict: Exclude<TrustVerdict, 'confirmed'> = 'waiting',
+    message?: string
   ) {
     super(
-      verdict === 'refused'
-        ? `Script "${scriptName}" was not run: the place it arrived from is not allowed to bring scripts to this device`
-        : `Script "${scriptName}" was not run: it changed without being written on this device, and waits to be confirmed here`
+      message ??
+        (verdict === 'refused'
+          ? `Script "${scriptName}" was not run: the place it arrived from is not allowed to bring scripts to this device`
+          : `Script "${scriptName}" was not run: it changed without being written on this device, and waits to be confirmed here`)
     )
     this.name = 'ScriptWaitingError'
   }

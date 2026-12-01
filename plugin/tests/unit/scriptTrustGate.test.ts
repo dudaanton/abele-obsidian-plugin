@@ -90,6 +90,19 @@ describe('scripts from elsewhere', () => {
     expect(service.verdict(one())).toBe('waiting')
   })
 
+  it('publishes the guarded disk snapshot even when vault discovery would return stale text', async () => {
+    const app = GlobalStore.getInstance().app
+    const old = one().source!
+    const source = SCRIPT('One', "return 'disk version'")
+    await app.vault.adapter.write('Scripts/one.js', source)
+    vi.spyOn(app.vault, 'read').mockResolvedValue(old)
+    await expect(
+      service.execute('Scripts/one.js', {}, { source: 'automation' })
+    ).rejects.toBeInstanceOf(ScriptWaitingError)
+    expect(one().source).toBe(source)
+    expect(service.verdict(one())).toBe('waiting')
+  })
+
   it('runs everything as before while the setting is off', async () => {
     await setup(false)
     await arrive('Scripts/one.js', SCRIPT('One', "return 'changed'"))

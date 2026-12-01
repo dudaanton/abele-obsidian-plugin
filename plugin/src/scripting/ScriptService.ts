@@ -326,7 +326,6 @@ export class ScriptService {
     if (!folder) return
 
     const { app } = GlobalStore.getInstance()
-    const plugin = config.plugin
 
     // Every .js file under the folder — under it, not beside it: `Scripts-old/` is not `Scripts/`.
     const files = app.vault.getFiles().filter((f) => isScriptPath(f.path))
@@ -354,6 +353,11 @@ export class ScriptService {
       }
     }
 
+    this.publish(next)
+  }
+
+  private publish(next: Map<string, ParsedScript>): void {
+    const plugin = AbeleConfig.getInstance().plugin
     // A disabled service's outstanding reads must never recreate its commands.
     if (this.disposed) return
     // Everything read: the swap itself is synchronous, so nothing observes the gap.
@@ -499,16 +503,39 @@ export class ScriptService {
       // and then execute a different version read by the execution gate.
       const current = await vaultDisk(GlobalStore.getInstance().app.vault).read(path)
       signal?.throwIfAborted()
-      if (current !== script.source) {
+      const changed =
+        script.source === undefined
+          ? extractScriptBody(current) !== script.code
+          : current !== script.source
+      if (changed) {
         console.debug('[ScriptService] Disk source changed before admission:', path)
-        await this.refreshForReview()
-        script = this.scripts.get(path)
-        if (!script || script.source !== current)
-          throw new Error(`Script changed during admission; run it again: ${path}`)
+        const meta = parseScriptHeader(current)
+        if (!meta) throw new Error(`Current script has no name header: ${path}`)
+        const hash = await sha256(current)
+        signal?.throwIfAborted()
+        script = {
+          path,
+          meta,
+          source: current,
+          code: extractScriptBody(current),
+          hash,
+          commandId: `abele:script-${scriptSlug(meta.name)}`,
+        }
+        const next = new Map(this.scripts)
+        next.set(path, script)
+        this.publish(next)
       }
       const verdict = this.verdict(script)
       if (verdict === 'confirmed') return script
-      if (!ASKS_A_PERSON.has(source)) throw new ScriptWaitingError(script.meta.name, verdict)
+      if (!ASKS_A_PERSON.has(source)) {
+        if (agentScriptWaiting(GlobalStore.getInstance().app, path, script.hash))
+          throw new ScriptWaitingError(
+            script.meta.name,
+            verdict,
+            'This exact script version needs device-local approval'
+          )
+        throw new ScriptWaitingError(script.meta.name, verdict)
+      }
       const confirmed = await this.review(script, signal)
       signal?.throwIfAborted()
       if (!confirmed) throw new ScriptWaitingError(script.meta.name, verdict)
