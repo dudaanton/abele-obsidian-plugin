@@ -9,6 +9,15 @@ export function assertInputFrameDelay(gapMs: number, measure = false, budgetMs =
     )
 }
 
+/** Self-contained clock selection for Electron and browser-only renderers. */
+export function inputTimingClock(runtime?: {
+  threadCpuUsage?: () => { user: number; system: number }
+}) {
+  const readCpu =
+    typeof runtime?.threadCpuUsage === 'function' ? runtime.threadCpuUsage.bind(runtime) : undefined
+  return { measure: readCpu ? 'thread-cpu' : 'wall', readCpu }
+}
+
 /** Execute one synchronous input sample on the current thread's CPU clock. */
 export function synchronousThreadCpuMs(
   run: () => void,

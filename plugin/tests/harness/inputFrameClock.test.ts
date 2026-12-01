@@ -4,7 +4,25 @@ import {
   assertInputFrameDelay,
   sampleInputFrame,
   synchronousThreadCpuMs,
+  inputTimingClock,
 } from '../e2e/helpers/inputFrameClock'
+
+it('uses wall time when the renderer has no thread CPU API', () => {
+  expect(inputTimingClock(undefined)).toEqual({ measure: 'wall', readCpu: undefined })
+  expect(inputTimingClock({})).toEqual({ measure: 'wall', readCpu: undefined })
+})
+
+it('keeps the thread CPU reader bound to the desktop process', () => {
+  const runtime = {
+    threadCpuUsage() {
+      expect(this).toBe(runtime)
+      return { user: 1000, system: 500 }
+    },
+  }
+  const clock = inputTimingClock(runtime)
+  expect(clock.measure).toBe('thread-cpu')
+  expect(clock.readCpu?.()).toEqual({ user: 1000, system: 500 })
+})
 
 it('measures executing thread time inside a synchronous input call', () => {
   const reads = [
