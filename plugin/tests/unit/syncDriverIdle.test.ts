@@ -134,18 +134,21 @@ describe('waiting for a real sync state snapshot', () => {
   })
 
   it('observes a mutation after page reload without sending it a second time', async () => {
-    const evalAwait = vi.fn(() => {
+    const evalAwait = vi.fn((_expression: string) => {
       throw new Error('page reloaded during eval: replacement page is ready')
     })
     const driver = new SyncDriver(() => ({ evalAwait }) as never)
     const observed = vi.fn(async () => 'saved')
     await expect(driver.runObserved('performMutation()', observed)).resolves.toBe('saved')
-    expect(evalAwait).toHaveBeenCalledOnce()
+    // Failure capture also evaluates read-only diagnostics in the vault.
+    expect(
+      evalAwait.mock.calls.filter(([expression]) => expression.includes('performMutation()'))
+    ).toHaveLength(1)
     expect(observed).toHaveBeenCalledOnce()
   })
 
   it('does not turn a product error into an observed success', async () => {
-    const evalAwait = vi.fn(() => {
+    const evalAwait = vi.fn((_expression: string) => {
       throw new Error('Delete refused by server')
     })
     const driver = new SyncDriver(() => ({ evalAwait }) as never)
@@ -153,12 +156,14 @@ describe('waiting for a real sync state snapshot', () => {
     await expect(driver.runObserved('performMutation()', observed)).rejects.toThrow(
       'Delete refused by server'
     )
-    expect(evalAwait).toHaveBeenCalledOnce()
+    expect(
+      evalAwait.mock.calls.filter(([expression]) => expression.includes('performMutation()'))
+    ).toHaveLength(1)
     expect(observed).not.toHaveBeenCalled()
   })
 
   it('keeps an unobserved reload failure red', async () => {
-    const evalAwait = vi.fn(() => {
+    const evalAwait = vi.fn((_expression: string) => {
       throw new Error('page reloaded during eval')
     })
     const driver = new SyncDriver(() => ({ evalAwait }) as never)
@@ -168,7 +173,9 @@ describe('waiting for a real sync state snapshot', () => {
     await expect(driver.runObserved('performMutation()', observed)).rejects.toThrow(
       'Server still has the file'
     )
-    expect(evalAwait).toHaveBeenCalledOnce()
+    expect(
+      evalAwait.mock.calls.filter(([expression]) => expression.includes('performMutation()'))
+    ).toHaveLength(1)
   })
 
   it('resumes a read-only idle wait after reload without syncing again', async () => {
