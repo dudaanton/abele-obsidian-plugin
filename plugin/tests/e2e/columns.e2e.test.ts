@@ -494,19 +494,18 @@ describe.skipIf(!available)('note columns foundation', () => {
       if(!item)throw Error('Custom proportions menu item did not appear');
       item.click();return true`
     )
-    asyncEval(
-      `
-      const input=await until(()=>[...document.querySelectorAll('.modal')].find(e=>e.querySelector('.modal-title')?.textContent==='Column proportions')?.querySelector('input'));
-      if(!input)throw Error('Column proportions input did not appear');
-      return true`
-    )
+    // This wait frames the screenshot; the action below resolves the input again.
+    asyncEval(`if(!await until(()=>[...document.querySelectorAll('.modal')].some(e=>e.querySelector('.modal-title')?.textContent==='Column proportions'&&e.querySelector('input'))))throw Error('Column proportions dialog did not appear');return true`)
     await shot('ratio-dialog')
     const saved = asyncEval<string>(`
-      const box=[...document.querySelectorAll('.modal')].find(e=>e.querySelector('.modal-title')?.textContent==='Column proportions');
-      const input=box.querySelector('input');input.value='0:1';input.dispatchEvent(new Event('input',{bubbles:true}));
-      const apply=[...box.querySelectorAll('button')].find(b=>b.textContent==='Apply');apply.click();
+      const input=await until(()=>[...document.querySelectorAll('.modal')].find(e=>e.querySelector('.modal-title')?.textContent==='Column proportions')?.querySelector('input'));
+      if(!input)throw Error('Column proportions input did not appear');
+      const box=input.closest('.modal');
+      input.value='0:1';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const apply=[...box.querySelectorAll('button')].find(b=>b.textContent==='Apply');if(!apply)throw Error('Apply button did not appear');apply.click();
       if(!await until(()=>[...document.querySelectorAll('.notice')].some(e=>e.textContent.includes('Use one positive weight per column.'))))throw Error('Invalid weights notice did not appear');
       if(!box.isConnected||view.editor.getValue()!==${JSON.stringify(BODY)})throw Error('Invalid weights were accepted');
+      if(!input.isConnected||!apply.isConnected)throw Error('Column proportions dialog disappeared');
       input.value='3:1';input.dispatchEvent(new Event('input',{bubbles:true}));apply.click();
       if(!await until(()=>view.editor.getValue().includes('ratio=3:1')))throw Error('Valid weights were not applied');
       return view.editor.getValue();

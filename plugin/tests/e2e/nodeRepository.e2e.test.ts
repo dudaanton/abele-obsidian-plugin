@@ -32,7 +32,7 @@ const homeFills = `const homeFills=async(root,shot,wide)=>{
       if(Math.abs(el.getBoundingClientRect().width-width)>4)throw Error('Node home '+name+' does not fill the tab: '+el.getBoundingClientRect().width+' of '+width);
   }finally{await restore()}
 };`
-const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<200;i++){if(f())return;await wait(50)}throw Error('Repository UI did not settle: '+f.toString())};`
+const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<200;i++){const value=f();if(value)return value;await wait(50)}throw Error('Repository UI did not settle: '+f.toString())};`
 const committedBlame = `const committedBlame=async (node,project,workspace,shot)=>{
   const open=path=>api.openNodeRepository(node,project,workspace,{path});
   await open('history.ts');
@@ -191,14 +191,14 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       await until(()=>paths('Changes').includes('app.ts')&&paths('Changes').includes('new.txt')&&paths('Staged').includes('app.ts'));
       if(paths('Staged').includes('new.txt'))throw Error('An untracked file is shown as staged');
       panel().querySelector('.abele-node-place > .abele-obsidian-icon').click();
-      await until(()=>[...document.querySelectorAll('.menu-item')].some(el=>el.querySelector('.menu-item-title')?.textContent.trim()==='Attach a worktree'&&!el.classList.contains('is-disabled')));
-      [...document.querySelectorAll('.menu-item')].find(el=>el.querySelector('.menu-item-title')?.textContent.trim()==='Attach a worktree').click();
-      await until(()=>document.querySelector('.modal.abele-modal')?.textContent.includes('Agent execution still needs separate approval'));
+      (await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.querySelector('.menu-item-title')?.textContent.trim()==='Attach a worktree'&&!el.classList.contains('is-disabled')))).click();
+      const approval=await until(()=>{const modal=document.querySelector('.modal.abele-modal');return modal?.textContent.includes('Agent execution still needs separate approval')&&modal});
       require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/attach-permission-desktop.png',(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
-      [...document.querySelectorAll('.modal.abele-modal button')].find(button=>button.textContent.trim()==='Allow editing').click();
-      await until(()=>[...document.querySelectorAll('.prompt .suggestion-item')].some(el=>el.querySelector('.suggestion-title')?.textContent==='feature'&&el.querySelector('.suggestion-note')?.textContent.includes('external-worktree')));
+      const allow=approval.querySelector('button')&&[...approval.querySelectorAll('button')].find(button=>button.textContent.trim()==='Allow editing');
+      if(!allow||!approval.isConnected)throw Error('Editing approval disappeared');allow.click();
+      const suggestion=await until(()=>[...document.querySelectorAll('.prompt .suggestion-item')].find(el=>el.querySelector('.suggestion-title')?.textContent==='feature'&&el.querySelector('.suggestion-note')?.textContent.includes('external-worktree')));
       require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/attach-picker-desktop.png',(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
-      [...document.querySelectorAll('.prompt .suggestion-item')].find(el=>el.querySelector('.suggestion-title')?.textContent==='feature').click();
+      if(!suggestion.isConnected)throw Error('Worktree suggestion disappeared');suggestion.click();
       await until(()=>!document.querySelector('.prompt'));
       await until(()=>panel().querySelector('.abele-node-place__name')?.textContent.trim()==='feature');
       const connection=nodes.connection(window.__sampleRepositoryNode);
@@ -216,27 +216,31 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       const row=path=>panel().querySelector('[data-path="'+path+'"]');
       const files=panel().querySelector('.abele-node-modes [role="tab"][aria-label^="Files"]');files.click();
       await until(()=>row('README.md'));
-      const expand=async path=>{await until(()=>row(path));if(row(path).getAttribute('aria-expanded')==='false')row(path).click();await until(()=>row(path)?.getAttribute('aria-expanded')==='true')};
+      const expand=async path=>{const target=await until(()=>row(path));if(target.getAttribute('aria-expanded')==='false')target.click();await until(()=>row(path)?.getAttribute('aria-expanded')==='true')};
       const operate=async(path,label,value,preview=false)=>{
         const previousItems=new Set(document.querySelectorAll('.menu-item'));
         row(path).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:200}));
         const action=()=>[...document.querySelectorAll('.menu-item')].find(item=>!previousItems.has(item)&&item.querySelector('.menu-item-title')?.textContent.trim()===label);
-        await until(action);
-        const selected=action();
+        const selected=await until(action);
         selected.click();
         let stage='menu dismissal';
+        let modal;
         try {
           await until(()=>!selected.isConnected);
           stage='pre-dialog action';
-          await until(()=>document.querySelector('.modal.abele-modal'));
+          modal=await until(()=>document.querySelector('.modal.abele-modal'));
         } catch(error) {
           throw Error(String(error)+'; '+JSON.stringify({path,label,stage,selectedConnected:selected.isConnected,notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
         }
-        const modal=document.querySelector('.modal.abele-modal');
-        if(value!==undefined){const input=modal.querySelector('input');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));await wait(50)}
+        if(!modal.isConnected)throw Error('Action modal disappeared before input');
+        if(value!==undefined){const input=modal.querySelector('input');if(!input)throw Error('Action input disappeared');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));await wait(50)}
         if(preview&&label==='Delete…')return;
         const submit=label.startsWith('New ')?'Create':label.replace(/…$/, '');
-        [...modal.querySelectorAll('button')].find(button=>button.textContent.trim()===submit).click();
+        const current=document.querySelector('.modal.abele-modal');
+        if(current!==modal)throw Error('Action modal was replaced before submit');
+        const button=[...(current?.querySelectorAll('button')??[])].find(button=>button.textContent.trim()===submit);
+        if(!button)throw Error('Action modal lost '+submit+' button');
+        button.click();
         if(!preview)await until(()=>!document.querySelector('.modal.abele-modal'));
       };
       await operate('README.md','New folder…','sample-created');
@@ -256,12 +260,16 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       if(advertised.includes('repository.v1.file.directory')){
         const folderAction=async(path,label,destination)=>{
           await operate(path,label,destination,true);
-          await until(()=>document.querySelector('.modal.abele-modal [aria-expanded="false"]'));
-          document.querySelector('.modal.abele-modal [aria-expanded="false"]').click();
+          const disclosure=await until(()=>document.querySelector('.modal.abele-modal [aria-expanded="false"]'));
+          disclosure.click();
           await until(()=>document.querySelector('.modal.abele-modal')?.textContent.includes('renamed.ts'));
           const modal=document.querySelector('.modal.abele-modal');
+          if(!modal)throw Error('Folder action modal disappeared');
           require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/folder-'+label.replace(/…$/,'').toLowerCase()+'.png',(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
-          [...modal.querySelectorAll('button')].find(button=>button.textContent.trim()===label.replace(/…$/,'')).click();
+          if(document.querySelector('.modal.abele-modal')!==modal)throw Error('Folder action modal was replaced');
+          const submit=[...(document.querySelector('.modal.abele-modal')?.querySelectorAll('button')??[])].find(button=>button.textContent.trim()===label.replace(/…$/,''));
+          if(!submit)throw Error('Folder action modal lost its button');
+          submit.click();
           await until(()=>!document.querySelector('.modal.abele-modal'));
         };
         await folderAction('sample-created','Rename…','sample-renamed');
@@ -300,10 +308,9 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       document.querySelector('[aria-label="Toggle line blame"]').click();await until(()=>document.querySelector('.abele-github-blame-range')?.textContent.includes('Uncommitted'));
       ${committedBlame}await committedBlame(window.__sampleRepositoryNode,window.__sampleRepositoryProject,window.__sampleRepositoryWorkspace,'blame-committed-desktop.png');
       document.querySelector('[aria-label="Repository actions"]').click();
-      await until(()=>[...document.querySelectorAll('.menu-item')].some(el=>el.textContent.trim()==='File history'));
-      [...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='File history').click();await until(()=>document.querySelector('.abele-github-commits')?.textContent.includes('Add sample files'));
+      (await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='File history'))).click();await until(()=>document.querySelector('.abele-github-commits')?.textContent.includes('Add sample files'));
       const search=[...document.querySelectorAll('.abele-github-header .abele-obsidian-icon')].find(el=>el.getAttribute('aria-label')?.startsWith('Search the code'));if(!search)throw Error('Search action missing: '+[...document.querySelectorAll('.abele-github-header .abele-obsidian-icon')].map(el=>el.outerHTML).join('|'));search.click();
-      await until(()=>document.querySelector('.abele-github-search input'));const input=document.querySelector('.abele-github-search input');input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}));
+      const input=await until(()=>document.querySelector('.abele-github-search input'));input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}));
       await until(()=>document.querySelector('.abele-github-search__results')?.textContent.includes('app.ts'));
       {const capture=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/search-live-desktop.png',capture.toPNG())}
       return JSON.stringify(state);
@@ -436,7 +443,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
         const live=app.workspace.getLeavesOfType('abele-github').find(l=>l.view.model?.sourceTarget?.source.workspace===${JSON.stringify(ids.workspace)}&&l.view.contentEl.getBoundingClientRect().width)?.view.contentEl;
         if(!live)throw Error('Phone repository view is missing');
         const search=[...live.querySelectorAll('.abele-github-header .abele-obsidian-icon')].find(el=>el.getAttribute('aria-label')?.startsWith('Search the code'));search.click();
-        await until(()=>live.querySelector('.abele-github-search input'));const input=live.querySelector('.abele-github-search input');input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}));
+        const input=await until(()=>live.querySelector('.abele-github-search input'));input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}));
         await until(()=>live.querySelector('.abele-github-search__results')?.textContent.includes('app.ts'));
         {const capture=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/search-live-phone.png',capture.toPNG())}
         return 'phone home fills';

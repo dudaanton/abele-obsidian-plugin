@@ -134,10 +134,24 @@ describe('canvas condition evaluated inside the page', () => {
 describe('canvas picker input', () => {
   it('disables host keyboard corrections before typing the native rename', () => {
     const field = document.createElement('textarea')
-    new Function('document', CANVAS_RENAME_KEYBOARD)({ querySelector: () => field })
+    new Function('document', CANVAS_RENAME_KEYBOARD)({
+      querySelector: () => field,
+      activeElement: field,
+    })
     for (const key of ['autocorrect', 'autocapitalize', 'autocomplete'])
       expect(field.getAttribute(key)).toBe('off')
     expect(field.spellcheck).toBe(false)
+  })
+  it('does not prepare a native rename field that lost focus', () => {
+    const field = document.createElement('textarea')
+    const other = document.createElement('input')
+    expect(
+      new Function('document', CANVAS_RENAME_KEYBOARD)({
+        querySelector: () => field,
+        activeElement: other,
+      })
+    ).toBeNull()
+    expect(field.getAttribute('autocorrect')).toBeNull()
   })
   it('types a native rename once and leaves verification to the persisted end state', async () => {
     const source = readFileSync(resolve(__dirname, '../e2e/canvasEditor.e2e.test.ts'), 'utf8')
@@ -255,5 +269,30 @@ describe('canvas picker input', () => {
         800
       )
     ).toEqual({ expected: 'sxle' })
+  })
+
+  it('does not type into a different focused field after the canvas editor loses focus', async () => {
+    const textarea = { value: 'sample', selectionStart: 6, selectionEnd: 6, matches: () => true }
+    const other = { value: 'other', selectionStart: 5, selectionEnd: 5, matches: () => true }
+    const page = new Function(
+      'document',
+      'window',
+      'getComputedStyle',
+      'innerHeight',
+      'view',
+      `return (async()=>{${canvasTypingState('x', 'view().contentEl.querySelector("textarea")')}})()`
+    )
+    const document = { activeElement: other, body: {} }
+    const pending = page(
+      document,
+      {},
+      () => ({ getPropertyValue: () => '300' }),
+      800,
+      () => ({ contentEl: { querySelector: () => textarea } })
+    )
+    setTimeout(() => {
+      document.activeElement = textarea
+    }, 25)
+    await expect(pending).resolves.toEqual({ expected: 'samplex' })
   })
 })

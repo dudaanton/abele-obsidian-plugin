@@ -214,13 +214,13 @@ const click = async (label: string, allowDisabled = false) => {
 }
 /** How far down the page a person sees: above a phone's keyboard when it is up. */
 const SEEN = `Math.min(innerHeight-(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height'))||0),window.visualViewport?visualViewport.offsetTop+visualViewport.height:innerHeight)`
-const type = async (text: string, verifyValue = true) => {
+const type = async (text: string, verifyValue = true, target = 'document.activeElement') => {
   if (onPhone()) {
     // DOM focus precedes the native keyboard. Wait for it, then use its keys directly:
     // a failed XCUITest focused-field attempt can partially type before falling back.
     // `typeText` itself waits until the keyboard takes input.
     const { expected } = run<{ expected: string }>(
-      canvasTypingState(text),
+      canvasTypingState(text, target),
       'type',
       `keyboard readiness and selection for ${JSON.stringify(text)}`
     )
@@ -228,11 +228,15 @@ const type = async (text: string, verifyValue = true) => {
     else {
       measured('type', () => typeText(text, 'keys'), JSON.stringify(text))
       if (verifyValue)
-        await until(`document.activeElement?.value===${JSON.stringify(expected)}`, 'type')
+        await until(
+          `${target !== 'document.activeElement' ? `document.activeElement===(${target}) && ` : ''}document.activeElement?.value===${JSON.stringify(expected)}`,
+          'type'
+        )
     }
   } else
     await withNativeInput(() =>
       run(`
+    if(document.activeElement!==(${target}))throw Error('Intended field lost focus before typing')
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
     try {
       if(${JSON.stringify(text)}==='\\b') {
@@ -302,8 +306,13 @@ const pressField = async () => {
     const l=Math.max(r.left,0),t=Math.max(r.top,0),rr=Math.min(r.right,innerWidth),b=Math.min(r.bottom,${SEEN})
     if(rr-l<20||b-t<20)return null
     const x=Math.round((l+rr)/2),y=Math.round((t+b)/2);return el.contains(document.elementFromPoint(x,y))?[x,y]:null`
-  await expect.poll(() => run<number[] | null>(geometry), { timeout: 10_000 }).not.toBeNull()
-  await at(run<number[]>(geometry))
+  if (onPhone()) {
+    const point = run<number[]>(canvasCondition(geometry), 'press', 'canvas text field')
+    await at(point)
+  } else
+    await withNativeInput(() =>
+      run(canvasDesktopPress(geometry), 'press', 'current canvas text field')
+    )
 }
 const beginText = async () => {
   await takeCard()
@@ -338,7 +347,7 @@ const leaveText = async (text?: string, written = true) => {
 const addText = async (text: string, written = true) => {
   await beginText()
   await pressField()
-  await type(text)
+  await type(text, true, 'view()?.contentEl.querySelector("textarea")')
   await leaveText(text, written)
 }
 const reopen = async () => {
@@ -443,7 +452,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       'return document.activeElement===view().contentEl.querySelector("textarea")'
     )
     await pressField()
-    await type('Human concept')
+    await type('Human concept', true, 'view()?.contentEl.querySelector("textarea")')
     shot('text-keyboard')
     expect(run<boolean>('return !button("Save text") && !button("Keep text draft")')).toBe(true)
     await leaveText('Human concept')
@@ -551,7 +560,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     )
     await click('Edit card text')
     await pressField()
-    await type(' revised')
+    await type(' revised', true, 'view()?.contentEl.querySelector("textarea")')
     await leaveText(' revised')
     await saved()
     const text = run<string>("return (await read()).nodes.find(node=>node.type==='text').text")
@@ -809,10 +818,13 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       run(
         `app.fileManager.promptForFileRename(app.vault.getAbstractFileByPath(${JSON.stringify(DIR + '/sample-assets/' + ATTACHMENTS.image)}));return true`
       )
-      await untilFromHost('document.activeElement?.matches(".rename-textarea")')
       // Test-side keyboard settings keep the host rename input literal on the phone.
-      run(CANVAS_RENAME_KEYBOARD)
-      await type(RENAMED_ATTACHMENT, false)
+      run(canvasCondition(CANVAS_RENAME_KEYBOARD), 'rename', 'focused native rename field')
+      await type(
+        RENAMED_ATTACHMENT,
+        false,
+        'document.querySelector(".mod-file-rename .rename-textarea")'
+      )
       await press('document.querySelector(".mod-file-rename button.mod-cta")')
       await untilFromHost(
         `!document.querySelector('.mod-file-rename') && !!app.vault.getAbstractFileByPath(${JSON.stringify(DIR + '/sample-assets/' + RENAMED_ATTACHMENT + '.svg')})`

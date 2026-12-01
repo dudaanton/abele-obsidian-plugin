@@ -3,6 +3,7 @@ import { WAIT_PRELUDE } from './wait'
 export const CANVAS_RENAME_KEYBOARD = `
   const field = document.querySelector('.mod-file-rename .rename-textarea')
   if (!field) throw new Error('Native rename textarea is missing')
+  if (document.activeElement !== field) return null
   for (const key of ['autocorrect', 'autocapitalize', 'autocomplete']) field.setAttribute(key, 'off')
   field.spellcheck = false
   return true
@@ -61,10 +62,10 @@ export const canvasDesktopPress = (geometry: string): string => `
 `
 
 /** Read selection only once the focused field and its native keyboard are ready. */
-export const canvasTypingState = (text: string): string =>
+export const canvasTypingState = (text: string, target = 'document.activeElement'): string =>
   canvasCondition(`
   const field = document.activeElement
-  if (!field?.matches('input,textarea') || !(
+  if (!field?.matches('input,textarea') || field !== (${target}) || !(
     parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) > 1 ||
     innerHeight - (window.visualViewport?.height ?? innerHeight) > 1)) return null
   return {expected: field.value.slice(0,field.selectionStart) + ${JSON.stringify(text)} + field.value.slice(field.selectionEnd)}
