@@ -126,6 +126,22 @@ const probe = (footer: boolean) => String.raw`(async () => {
     report.fitsWidth=[...root.querySelectorAll('.timeline__date')].every(el=>el.scrollWidth<=el.clientWidth+1)
     const initialScroll=scroller.scrollTop
     const initialSource=await app.vault.read(app.vault.getAbstractFileByPath(folder+'/Sample moving.md'))
+    const edgeBlocks=root.querySelector('.abele-timeline__blocks')
+    if(!edgeBlocks)throw Error('timeline edge probe has no task blocks')
+    edgeBlocks.setAttribute('data-abele-edge-probe','')
+    edgeBlocks.setAttribute('data-abele-settle-probe','')
+    cleanups.push(()=>{edgeBlocks.removeAttribute('data-abele-edge-probe');edgeBlocks.removeAttribute('data-abele-settle-probe')})
+    const startFrames=[]
+    const startAt=performance.now()
+    const startGeometry=phase=>{
+      const box=el=>{const r=el.getBoundingClientRect();return {class:el.className,anchor:el.dataset.abeleAnchor,top:r.top,height:r.height}}
+      const moving=row(), movingTop=moving.getBoundingClientRect().top
+      return {phase,at:performance.now()-startAt,scrollTop:scroller.scrollTop,scrollHeight:scroller.scrollHeight,clientHeight:scroller.clientHeight,row:box(moving),owner:box(scroller),padding:edgeBlocks.style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height,held:scroller.classList.contains('abele-timeline__scroll-hold'),above:[...root.querySelectorAll('.abele-timeline__pinned,.abele-timeline__fold,.abele-timeline__date-block,.timeline__date')].filter(el=>el.getBoundingClientRect().top<=movingTop).map(box),edge:JSON.parse(edgeBlocks.dataset.abeleEdgeResult||'null')}
+    }
+    const startWrites=[]
+    const traceStart=event=>startWrites.push({geometry:startGeometry('layout write'),write:event.detail})
+    edgeBlocks.addEventListener('abele-settle-trace',traceStart)
+    cleanups.push(()=>edgeBlocks.removeEventListener('abele-settle-trace',traceStart))
     await picture('before')
     const r=row().getBoundingClientRect(), x=r.left+r.width/2, y=r.top+10
     const pointer=(type,px,py,target=document)=>target.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,clientX:px,clientY:py}))
@@ -133,8 +149,15 @@ const probe = (footer: boolean) => String.raw`(async () => {
     report.threshold=JSON.stringify(dates())===JSON.stringify(initial)
     pointer('pointerup',x+2,y+2)
     const before=row().getBoundingClientRect().top
+    startFrames.push(startGeometry('before'))
     pointer('pointerdown',x,y,row()); pointer('pointermove',x,y+12)
-    await wait(1000)
+    startFrames.push(startGeometry('dispatched'))
+    const startEnd=performance.now()+1000
+    while(performance.now()<startEnd){await new Promise(r=>requestAnimationFrame(r));startFrames.push(startGeometry('frame'))}
+    edgeBlocks.removeEventListener('abele-settle-trace',traceStart)
+    report.startFrames=startFrames
+    report.startWrites=startWrites
+    report.startPointer={x,y:y+12}
     report.range=dates()
     report.overdueDrag=overdueState()
     report.startAnchor=[before,row().getBoundingClientRect().top]
@@ -145,11 +168,6 @@ const probe = (footer: boolean) => String.raw`(async () => {
     // The month brings the folded past back, but not what the completed switch hides.
     report.hiddenVisible=!root.querySelector('[data-abele-anchor="task:'+folder+'/Sample completed.md"]') && !!root.querySelector('[data-abele-anchor="task:'+folder+'/Sample past.md"]')
     const usableBottom=()=>Math.min(scroller.getBoundingClientRect().bottom,...[...document.querySelectorAll('.mobile-navbar,.mobile-toolbar')].flatMap(el=>{const r=el.getBoundingClientRect();return r.height && r.top>scroller.getBoundingClientRect().top && r.top<scroller.getBoundingClientRect().bottom?[r.top]:[]}))
-    const edgeBlocks=root.querySelector('.abele-timeline__blocks')
-    if(!edgeBlocks)throw Error('timeline edge probe has no task blocks')
-    edgeBlocks.setAttribute('data-abele-edge-probe','')
-    edgeBlocks.setAttribute('data-abele-settle-probe','')
-    cleanups.push(()=>{edgeBlocks.removeAttribute('data-abele-edge-probe');edgeBlocks.removeAttribute('data-abele-settle-probe')})
     const productBand=()=>{
       edgeBlocks.dispatchEvent(new Event('abele-edge-probe'))
       const product=JSON.parse(edgeBlocks.getAttribute('data-abele-edge-result')||'null')
