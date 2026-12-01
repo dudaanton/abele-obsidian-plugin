@@ -148,6 +148,36 @@ describe('waiting for a real sync state snapshot', () => {
     expect(evalAwait).toHaveBeenCalledOnce()
   })
 
+  it('resumes a read-only idle wait after reload without syncing again', async () => {
+    const driver = new SyncDriver(() => {
+      throw new Error('No live vault expected')
+    })
+    const long = vi.spyOn(driver, 'long')
+    long
+      .mockRejectedValueOnce(
+        new Error('page reloaded during eval', {
+          cause: new Error('page reloaded during eval'),
+        })
+      )
+      .mockResolvedValueOnce([
+        { id: 'sample', status: 'idle', paused: false, address: 'https://sync.example' },
+      ])
+    await expect(driver.waitIdle('sample')).resolves.toMatchObject([
+      { id: 'sample', status: 'idle' },
+    ])
+    expect(long).toHaveBeenCalledTimes(2)
+    expect(long.mock.calls.every((call) => call[0] === 'token connection to settle')).toBe(true)
+  })
+
+  it('does not resume a read-only wait after a sync error', async () => {
+    const driver = new SyncDriver(() => {
+      throw new Error('No live vault expected')
+    })
+    const long = vi.spyOn(driver, 'long').mockRejectedValue(new Error('Sync failed'))
+    await expect(driver.waitIdle('sample')).rejects.toThrow('Sync failed')
+    expect(long).toHaveBeenCalledOnce()
+  })
+
   it('waits for a queued file before treating idle as delivered', async () => {
     const driver = new SyncDriver(() => {
       throw new Error('No live vault expected')

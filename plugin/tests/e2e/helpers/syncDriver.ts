@@ -70,6 +70,13 @@ await tokenHostReady(()=>app.plugins.plugins.abele?.tokenEngines, window.__abele
 window.__abeleSyncWaiting='running sync action';
 ${SYNC_PRELUDE}`
 
+function pageReloaded(error: unknown): boolean {
+  const cause = (error as Error)?.cause
+  return /^Error: (?:page reloaded during eval|Obsidian was reloaded during the case)(?::|$)/.test(
+    String(cause)
+  )
+}
+
 export class SyncDriver {
   startupStallMs = 30000
   private retired = false
@@ -105,14 +112,18 @@ export class SyncDriver {
     try {
       return this.run<T>(body)
     } catch (error) {
-      const cause = (error as Error).cause
-      if (
-        !/^Error: (?:page reloaded during eval|Obsidian was reloaded during the case)(?::|$)/.test(
-          String(cause)
-        )
-      )
-        throw error
+      if (!pageReloaded(error)) throw error
       return observeAfterReload()
+    }
+  }
+  private async readOnlyLong<T>(what: string, body: string): Promise<T> {
+    const deadline = Date.now() + this.timeoutMs
+    for (;;) {
+      try {
+        return await this.long<T>(what, body, false, Math.max(1, deadline - Date.now()))
+      } catch (error) {
+        if (!pageReloaded(error) || Date.now() >= deadline) throw error
+      }
     }
   }
   failure(label: string, error: unknown): Error {
@@ -313,12 +324,12 @@ export class SyncDriver {
   }
   async waitIdle(id?: string): Promise<SyncStatus[]> {
     return this.settled(
-      await this.long<SyncStatus[]>('token connection to settle', settle(id, this.timeoutMs)),
+      await this.readOnlyLong<SyncStatus[]>('token connection to settle', settle(id, this.timeoutMs)),
       id
     )
   }
   async waitDelivered(id: string, paths: string[]): Promise<SyncStatus[]> {
-    const rows = await this.long<SyncStatus[]>(
+    const rows = await this.readOnlyLong<SyncStatus[]>(
       'wait for selected files to reach the server',
       `window.__abeleSyncDelivery=${JSON.stringify({ id, paths })};let seen;await poll(()=>{const row=svc.rows.value.find(one=>one.id===${JSON.stringify(id)});seen=row?[{id:row.id,status:row.status,paused:row.paused,address:row.address,error:svc.connectionActivity(row.id)?.error}]:[];if(row?.status==='error')return true;const members=svc.registry.records().filter(one=>one.id===${JSON.stringify(id)}||(svc.itemSets.store.get(${JSON.stringify(id)})?.items||[]).some(item=>item.recordId===one.id));return row?.status==='idle'&&members.length>0&&members.every(one=>{const status=host.live.get(one.id)?.engine.status;const placement=one.scopePlacement||(one.scope?.kind==='folder'?{local:one.localRoot??one.scope.path,server:one.serverRoot??one.scope.path}:null);const wirePath=path=>!placement?path:path===placement.local?placement.server:path.startsWith(placement.local+'/')?(placement.server==='/'?path.slice(placement.local.length+1):placement.server+path.slice(placement.local.length)):path;return status&&![...${JSON.stringify(paths)}].some(path=>status.waitingFiles?.some(waiting=>waiting.path===wirePath(path)))})},${this.timeoutMs},'selected files to be delivered');return seen`
     )
