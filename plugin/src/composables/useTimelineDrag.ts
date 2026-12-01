@@ -385,7 +385,10 @@ export function useTimelineDrag(
           }
           start()
           // Expansion is anchored at the original location; the first threshold-crossing
-          // sample does not displace the floating card either.
+          // sample must not arm edge scrolling under a stationary finger either.
+          // Further movement can request scrolling once the drag has started.
+          event.preventDefault()
+          return
         } else if (ghost && origin) {
           ghost.style.left = `${origin.left + x - candidate.x}px`
           ghost.style.top = `${origin.top + y - candidate.y}px`

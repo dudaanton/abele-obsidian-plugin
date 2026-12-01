@@ -82,6 +82,46 @@ afterEach(() => {
 })
 
 describe('timeline task dragging', () => {
+  it.each(['pointer', 'touch'])(
+    'keeps a %s drag started near the phone edge still until further movement',
+    async (input) => {
+      document.body.classList.add('is-phone')
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(852)
+      vi.spyOn(owner, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 111, 393, 741))
+      const navigation = document.createElement('div')
+      navigation.className = 'mobile-navbar'
+      document.body.append(navigation)
+      vi.spyOn(navigation, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 768, 393, 84))
+      try {
+        await render([sample('sample-current', '2030-06-15')])
+        const blocks = view.get('.abele-timeline__blocks').element
+        blocks.setAttribute('data-abele-edge-probe', '')
+        useDragClock()
+        const before = owner.scrollTop
+        if (input === 'touch') {
+          await touch('touchstart', 196, 750)
+          await vi.advanceTimersByTimeAsync(500)
+          await touch('touchmove', 196, 762)
+        } else {
+          await pointer('pointerdown', 196, 750, row().element)
+          await pointer('pointermove', 196, 762)
+        }
+        expect(document.querySelector('.abele-timeline__drag-card')).not.toBeNull()
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(owner.scrollTop).toBe(before)
+        if (input === 'touch') await touch('touchmove', 196, 764)
+        else await pointer('pointermove', 196, 764)
+        await vi.advanceTimersByTimeAsync(600)
+        expect(
+          owner.scrollTop,
+          blocks.getAttribute('data-abele-edge-result') ?? ''
+        ).toBeGreaterThan(before)
+      } finally {
+        navigation.remove()
+        document.body.classList.remove('is-phone')
+      }
+    }
+  )
   it('holds the grabbed row on the first of a month when native scroll moves during expansion', async () => {
     currentDay = '2030-07-01'
     await render([sample('sample-current', '2030-07-01'), sample('sample-past', '2030-06-30')])
