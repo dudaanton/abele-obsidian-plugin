@@ -52,7 +52,7 @@ const probe = (locale: string, phone: boolean) => `(async () => {
   const fs = require('fs')
   fs.mkdirSync(${JSON.stringify(shotDir('i18n-settings'))}, { recursive: true })
   const shoot = async suffix => {
-    const w = await (${waitForLiveWindow.toString()})(() => remote.BrowserWindow.getAllWindows(), app.vault.getName())
+    const w = await (${waitForLiveWindow.toString()})(() => remote.BrowserWindow.getAllWindows(), app.vault.getName(), 5000, undefined, () => remote.getCurrentWindow())
     fs.writeFileSync(${JSON.stringify(shotDir('i18n-settings'))} + '/' + ${JSON.stringify(locale + (phone ? '-phone' : '-desktop'))} + suffix + '.png', (await w.webContents.capturePage()).toPNG())
   }
   await shoot('-top')

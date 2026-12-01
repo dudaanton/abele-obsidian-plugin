@@ -57,4 +57,17 @@ describe('window selection while the renderer reloads', () => {
     }
     await expect(select(() => [wanted], 'sample-vault', 0)).resolves.toBe(wanted)
   })
+
+  it('uses the live current window when Settings is a dialog', async () => {
+    const current = { isDestroyed: () => false, getTitle: () => 'Sample note - Obsidian' }
+    await expect(
+      waitForLiveWindow(
+        () => [],
+        'sample-vault',
+        0,
+        async () => {},
+        () => current
+      )
+    ).resolves.toBe(current)
+  })
 })

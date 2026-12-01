@@ -785,23 +785,22 @@ export async function waitForLiveWindow<T extends { isDestroyed(): boolean; getT
   windows: () => T[],
   vault: string,
   timeoutMs = 5_000,
-  pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  pause: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  current?: () => T
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs
   do {
-    let main: T | undefined
     for (const window of windows()) {
       if (window.isDestroyed()) continue
       try {
         const title = window.getTitle()
         if (title.startsWith(`Settings - ${vault} - `) && !window.isDestroyed()) return window
-        if ((title === vault || title.startsWith(`${vault} - `)) && !window.isDestroyed())
-          main = window
       } catch (error) {
         if (!window.isDestroyed()) throw error
       }
     }
-    if (main) return main
+    const active = current?.()
+    if (active && !active.isDestroyed()) return active
     if (Date.now() >= deadline) break
     await pause(Math.min(100, deadline - Date.now()))
   } while (Date.now() < deadline)
