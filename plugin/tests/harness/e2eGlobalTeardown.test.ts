@@ -27,7 +27,13 @@ vi.mock('../e2e/helpers/obsidianCli', () => ({
     JSON.stringify(
       code.includes('wipePhonePool')
         ? { paths: ['.abele-sync'] }
-        : { vault: 'sample-vault', appId: 'sample-app', testBuild: true }
+        : {
+            vault: 'sample-vault',
+            appId: 'sample-app',
+            apiMatch: true,
+            installedGeneration: 42,
+            pageGeneration: 42,
+          }
     )
   ),
   closeStrayWindows: () => calls.push('closeStrayWindows'),
@@ -60,6 +66,10 @@ describe('the e2e global teardown on a phone', () => {
       await setup()
       expect(cli.evalLong).toHaveBeenCalledWith(expect.stringContaining('app.appId'), 30_000)
       expect(cli.evalLong).toHaveBeenCalledWith(expect.stringContaining('wipePhonePool'), 180_000)
+      expect(cli.evalLong).toHaveBeenCalledWith(
+        expect.stringContaining('"vault":"sample-vault","appId":"sample-app"'),
+        180_000
+      )
       expect(calls).toContain('restoreDesktopWindow')
     } finally {
       vi.unstubAllEnvs()
