@@ -183,8 +183,13 @@ it('shows whole-vault facts and explicitly deletes only after confirmation, keep
       )
       await shot(a, 'vault-confirmation', factsSelector)
       expect((await s.items()).some((one) => one.path === path)).toBe(true)
-      await confirmDone(a, id, 'vault', path, content, async () =>
-        !(await s.items()).some((one) => one.path === path)
+      await confirmDone(
+        a,
+        id,
+        'vault',
+        path,
+        content,
+        async () => !(await s.items()).some((one) => one.path === path)
       )
       await expect(
         AccessClient.fromToken(reader, { fetch: fixtureFetch }).connection()

@@ -325,7 +325,10 @@ export class SyncDriver {
   }
   async waitIdle(id?: string): Promise<SyncStatus[]> {
     return this.settled(
-      await this.readOnlyLong<SyncStatus[]>('token connection to settle', settle(id, this.timeoutMs)),
+      await this.readOnlyLong<SyncStatus[]>(
+        'token connection to settle',
+        settle(id, this.timeoutMs)
+      ),
       id
     )
   }

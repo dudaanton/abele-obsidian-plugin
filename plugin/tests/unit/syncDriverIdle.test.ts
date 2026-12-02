@@ -13,7 +13,7 @@ it('shares using the populated replacement select rather than the detached loadi
     return 'sample-token' as never
   })
   await driver.share('sample', 'Folder: Shared')
-  const old = { options: [] }
+  const old: { options: { textContent: string; value: string }[] } = { options: [] }
   const populated = {
     options: [{ textContent: 'Folder: Shared', value: '1' }],
     value: '',
@@ -77,7 +77,7 @@ it.each([true, false])(
       read = vi.fn()
     const app = {
       vault: {
-        getFileByPath: () => null,
+        getFileByPath: (): null => null,
         getAbstractFileByPath: () => ({}),
         adapter: { exists, read },
       },
@@ -219,7 +219,7 @@ describe('waiting for a real sync state snapshot', () => {
       },
       connectionActivity: () => ({}),
       registry: { records: () => [{ id: 'sample' }] },
-      itemSets: { store: { get: () => null } },
+      itemSets: { store: { get: (): null => null } },
     }
     const host = { live: new Map([['sample', { engine: { status: { waitingFiles } } }]]) }
     let polls = 0
@@ -254,7 +254,7 @@ describe('waiting for a real sync state snapshot', () => {
       rows: { value: [{ id: 'sample', status: 'idle', paused: false, address: '' }] },
       connectionActivity: () => ({}),
       registry: { records: () => [record] },
-      itemSets: { store: { get: () => null } },
+      itemSets: { store: { get: (): null => null } },
     }
     const host = { live: new Map([['sample', { engine: { status: { waitingFiles } } }]]) }
     let polls = 0
@@ -309,7 +309,7 @@ describe('waiting for a real sync state snapshot', () => {
                   transfer: { stage: 'Downloading', completed: 0, bytes: 0 },
                   engine: {
                     exchange: {
-                      scanProgress: { phase: 'complete', samples: [] },
+                      scanProgress: { phase: 'complete', samples: [] as never[] },
                       firstSync: {
                         stages: [
                           {
@@ -358,7 +358,12 @@ describe('waiting for a real sync state snapshot', () => {
     const capture = vi.spyOn(diagnostics, 'captureSyncFailure').mockReturnValue('sample snapshot')
     try {
       const driver = new SyncDriver(() => cli as never)
-      const error = await driver.long('issue sharing token', '', true).catch((error) => error)
+      const error: Error = await driver
+        .long<never>('issue sharing token', '', true)
+        .catch((error: unknown) => {
+          expect(error).toBeInstanceOf(Error)
+          return error as Error
+        })
       expect(error.message).toContain('waiting for enabled Create token button')
       expect(error.message).not.toContain('sample-secret-token')
     } finally {
@@ -407,7 +412,7 @@ describe('waiting for a real sync state snapshot', () => {
       totalBytes: 4096,
     }
     const app = {
-      setting: { activeTab: null },
+      setting: { activeTab: null as null },
       plugins: {
         plugins: {
           abele: {
@@ -415,7 +420,7 @@ describe('waiting for a real sync state snapshot', () => {
               ui: {
                 rows: { value: [{ id: 'sample', status: 'syncing' }] },
                 activity: { value: { sample: { transfer } } },
-                registry: { records: () => [] },
+                registry: { records: (): never[] => [] },
                 connectionActivity: () => ({ transfer }),
               },
             },
@@ -429,7 +434,12 @@ describe('waiting for a real sync state snapshot', () => {
       'window',
       'performance',
       diagnostics.SYNC_SNAPSHOT + ';return syncSnapshot()'
-    )(app, { querySelectorAll: () => [] }, {}, { timeOrigin: 0, getEntriesByName: () => [] })
+    )(
+      app,
+      { querySelectorAll: (): never[] => [] },
+      {},
+      { timeOrigin: 0, getEntriesByName: (): never[] => [] }
+    )
     expect(snapshot.connections[0].statusText).toBe('Downloading · 2 of 8 files · 1 of 4 KB')
     expect(snapshot.connections[0].transfer).toEqual(transfer)
   })
@@ -481,7 +491,7 @@ describe('waiting for a real sync state snapshot', () => {
     })
     const app = {
       vault: {
-        getAbstractFileByPath: () => null,
+        getAbstractFileByPath: (): null => null,
         adapter: { exists: async () => exists, stat: async () => ({ type: 'file' }), remove },
       },
     }
@@ -539,7 +549,7 @@ it('evaluates memory evidence as an expression accepted by the vault CLI', async
   const evalAwait = vi.fn((expression: string) =>
     new Function('window', 'document', 'return (' + expression + ')')(
       { performance: {} },
-      { getElementsByTagName: () => [] }
+      { getElementsByTagName: (): never[] => [] }
     )
   )
   const sample = new SyncDriver(() => ({ evalAwait }) as never)
