@@ -41,7 +41,10 @@ it('confirms a replaced folder and explains a real linked-worktree removal refus
         await until(()=>nodes.connection(registration.id).client.connected,'node connection');
         const client=nodes.connection(registration.id).client;
         const description=await client.describe();
-        if(!JSON.stringify(description).includes('0.4.84'))throw Error('Expected node 0.4.84');
+        const version=String(description.node_version??'').split('.');
+        const [major,minor,patch]=version.map(Number);
+        if(version.length!==3||!version.every(part=>/^(0|[1-9][0-9]*)$/.test(part))||![major,minor,patch].every(Number.isSafeInteger)||!(major>0||minor>4||(minor===4&&patch>=85)))
+          throw Error('Expected node 0.4.85 or newer; received '+String(description.node_version));
         const project=await client.nodePath.register({path:${JSON.stringify(repo)},trust:'untrusted',exact_root:true});
         window.__nodeFolderRecovery.project=project.project_id;
         await api.NodePathService.getInstance().ready(registration.id);
