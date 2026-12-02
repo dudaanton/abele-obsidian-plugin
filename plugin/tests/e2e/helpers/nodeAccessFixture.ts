@@ -10,7 +10,8 @@ export async function withNode(
     token: string
     repo: string
     stop: () => Promise<void>
-  }) => Promise<void>
+  }) => Promise<void>,
+  options: { isolatedHome?: boolean } = {}
 ) {
   const cli = process.env.ABELE_NODE_CLI
   if (!cli) throw new Error('Set ABELE_NODE_CLI to the built daemon CLI')
@@ -38,10 +39,11 @@ export async function withNode(
     'fixture'
   )
   const fake = resolve('tests/fixtures/nodeClaude.mjs')
+  const env = options.isolatedHome ? { ...process.env, HOME: dir } : process.env
   const token = spawnSync(
     process.execPath,
     [cli, 'token', 'create', 'fixture', '--state-dir', state, '--claude-path', fake, '--json'],
-    { encoding: 'utf8' }
+    { encoding: 'utf8', env }
   )
   expect(token.status, token.stderr).toBe(0)
   let child: ChildProcess | undefined
@@ -49,7 +51,7 @@ export async function withNode(
     child = spawn(
       process.execPath,
       [cli, 'start', '--state-dir', state, '--port', '0', '--claude-path', fake, '--json'],
-      { stdio: ['ignore', 'pipe', 'pipe'] }
+      { stdio: ['ignore', 'pipe', 'pipe'], env }
     )
     let output = '',
       errors = ''
