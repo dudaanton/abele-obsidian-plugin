@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ChannelError } from '@abele/channel-protocol'
-import { MemoryClientStore } from '@abele/node-client'
+import { MemoryClientStore, NodeClient } from '@abele/node-client'
 import { NodePathMutations } from '@/node/NodePathMutations'
 import {
   NodePathModel,
@@ -315,6 +315,84 @@ it('selects an unavailable registered folder without a workspace identity after 
   expect(port.inspect).not.toHaveBeenCalled()
   expect(port.watch).not.toHaveBeenCalled()
   model.destroy()
+})
+it('retains the identity-change state while selecting a stale folder', async () => {
+  const { model, port } = fixture()
+  port.catalogue.mockResolvedValue({
+    folders: [
+      {
+        ...rootFolder,
+        missing: true,
+        identityChanged: { path: rootFolder.path, trust: 'untrusted' },
+        copies: [],
+      },
+    ],
+    targets: [],
+    sessions: [],
+    capabilities: [],
+  } as never)
+  await model.refresh()
+  await model.select(rootFolder.id)
+  expect(model.unavailable.value).toBe(true)
+  expect(model.error.value).toBe('folder_identity_changed')
+  expect(nodeErrorWords(model.error.value)).toContain('folder on disk')
+  model.destroy()
+})
+it('confirms a changed folder with a fresh registration intent', async () => {
+  const register = vi.fn().mockResolvedValue({ project_id: 'new-project' })
+  const client = { store: new MemoryClientStore(), nodePath: { register } }
+  const project = await new NodePathMutations(client as never).confirmIdentity(
+    '/sample/repository',
+    'untrusted'
+  )
+  expect(project.project_id).toBe('new-project')
+  expect(register).toHaveBeenCalledWith(
+    { path: '/sample/repository', trust: 'untrusted', confirm_identity_change: true },
+    expect.any(String)
+  )
+})
+it('retains node error details through a durable registration refusal', async () => {
+  const store = new MemoryClientStore()
+  await store.transaction((state) => {
+    state.node_id = 'sample-node'
+  })
+  const client = new NodeClient(
+    { url: 'ws://127.0.0.1:7777/channel', profile: 'local-token-v1', token: 'sample-token' },
+    store
+  )
+  Object.assign(client, {
+    channel: {
+      request: async () => {
+        throw new ChannelError('stale_resource', 'stale_resource', {
+          reason: 'folder_identity_changed',
+          path: '/sample/repository',
+          recovery: 'confirm_re_registration',
+        })
+      },
+    },
+  })
+  await expect(
+    client.nodePath.register({ path: '/sample/repository', trust: 'untrusted' })
+  ).rejects.toMatchObject({
+    code: 'stale_resource',
+    details: { reason: 'folder_identity_changed', path: '/sample/repository' },
+  })
+})
+it('keeps refusal details in the persisted node store', async () => {
+  const store = new NodeClientStore('sample-folder-refusal', new IDBFactory())
+  try {
+    await store.transaction((state) => {
+      state.results['sample-operation'] = {
+        error: 'resource_busy',
+        details: { reason: 'workspace_leased', holders: [{ session_id: 'sample-chat' }] },
+      }
+    })
+    expect(await store.transaction((state) => state.results['sample-operation'])).toMatchObject({
+      details: { reason: 'workspace_leased', holders: [{ session_id: 'sample-chat' }] },
+    })
+  } finally {
+    store.close()
+  }
 })
 it('rebinds a restored root selection to the unique current identity and reads it afresh', async () => {
   const { model, port } = fixture()

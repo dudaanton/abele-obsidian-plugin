@@ -317,6 +317,26 @@ describe('the branch in the panel', () => {
     ).toBe(true)
     view.unmount()
   })
+  it('offers confirmation when the registered folder has a new identity', () => {
+    const model = branchModel()
+    model.unavailable.value = true
+    Object.assign(model.currentFolder.value, {
+      missing: true,
+      identityChanged: { path: '/sample', trust: 'untrusted' },
+    })
+    const view = mount(NodePathSidebar, {
+      props: {
+        model: model as never,
+        phase: 'ready',
+        node: { name: 'Sample node', status: 'connected' },
+      },
+    })
+    expect(view.get('[role="alert"]').text()).toContain('folder on disk')
+    expect(view.findAll('button').some((button) => button.text() === 'Confirm this folder')).toBe(
+      true
+    )
+    view.unmount()
+  })
   it('names the chosen base over the files and goes back to the default with its cross', async () => {
     const model = branchModel('refs/heads/other')
     const view = mount(NodePathSidebar, {

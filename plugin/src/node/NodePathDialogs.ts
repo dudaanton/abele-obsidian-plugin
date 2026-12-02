@@ -58,6 +58,7 @@ export async function openNodeFolderPicker(
   const listings = shallowRef<Record<string, Directory | { error: string }>>({})
   const pending = new Set<string>()
   const actionError = shallowRef(''),
+    confirmPath = shallowRef(''),
     busy = shallowRef(false)
   let closed = false
   let listingEpoch = 0
@@ -197,8 +198,23 @@ export async function openNodeFolderPicker(
       }
       let project
       try {
-        project = await mutations.register(path)
+        project =
+          confirmPath.value === path
+            ? await mutations.confirmIdentity(path, 'untrusted')
+            : await mutations.register(path)
+        confirmPath.value = ''
       } catch (error) {
+        if (
+          error instanceof ChannelError &&
+          error.code === 'stale_resource' &&
+          error.details?.reason === 'folder_identity_changed' &&
+          error.details.path === path &&
+          error.details.recovery === 'confirm_re_registration'
+        ) {
+          confirmPath.value = path
+          actionError.value = t('node.error.folderIdentityChanged')
+          return
+        }
         if (create)
           actionError.value = t('streamB.theFolderWasCreatedAtButCould.d1dea3', {
             v0: String(path),
@@ -244,6 +260,7 @@ export async function openNodeFolderPicker(
         h(FolderPicker, {
           browse,
           start: home.path + '/',
+          confirmPath: confirmPath.value,
           onOpen: (path: string) => {
             void opened(path, false, close)
           },

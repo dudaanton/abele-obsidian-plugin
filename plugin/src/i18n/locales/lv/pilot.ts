@@ -262,6 +262,15 @@ export const lv = {
   'node.error.stale': 'Dati ir mainījušies. Pirms atkārtota mēģinājuma atsvaidziniet tos.',
   'node.error.staleResource':
     'Mape vai darba kopija ir mainījusies. Atsvaidziniet sarakstu un izvēlieties to vēlreiz.',
+  'node.error.folderIdentityChanged':
+    'Diska mape vairs neatbilst mezgla saglabātajai identitātei. Apstipriniet mapi, lai to atkal lietotu.',
+  'node.folderConfirmIdentity': 'Apstiprināt mapi',
+  'node.files.holderWorktree': 'darba koks {name}',
+  'node.files.holderSession': 'sesija {title}',
+  'node.files.holderRun': 'aktīva palaišana {title}',
+  'node.files.holderDeletion': 'darba koka dzēšanas darbība',
+  'node.files.folderRemovalBusy':
+    'Mapi nevar noņemt, kamēr to izmanto: {holders}. Apturiet sesijas vai dzēsiet darba kokus un mēģiniet vēlreiz.',
   'node.error.folderUnavailable':
     'Šī mape mezglā vairs nav pieejama. Iespējams, tā ir noņemta vai vairs nav repozitorijs.',
   'node.folderRefreshed':

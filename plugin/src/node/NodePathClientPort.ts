@@ -275,22 +275,47 @@ export class NodePathClientPort implements NodePathPort {
     const folders: PathCatalogue['folders'] = []
     for (const project of projects) {
       let unavailable = false
+      let identityChanged = false
+      const captureUnavailable = (error: ChannelError) => {
+        unavailable = true
+        identityChanged ||=
+          error.code === 'stale_resource' &&
+          error.details?.reason === 'folder_identity_changed' &&
+          error.details.project_id === project.project_id &&
+          error.details.path === project.root_path &&
+          error.details.recovery === 'confirm_re_registration'
+      }
       const workspaces = await nodePages(
         (after) =>
           timed('listWorkspaces', () => this.client.listWorkspaces(project.project_id, after)),
         (w) => w.workspace_id
       ).catch((error: unknown) => {
         if (
-          !project.repository_path ||
           !(error instanceof ChannelError) ||
           !['repository_unavailable', 'stale_resource'].includes(error.code)
         )
           throw error
         console.debug('[Abele] node path: registered workspace unavailable', project.project_id)
-        unavailable = true
+        captureUnavailable(error)
         return this.workspaceCatalogues.get(project.project_id) ?? []
       })
       if (!unavailable) this.workspaceCatalogues.set(project.project_id, workspaces)
+      if (unavailable && !project.repository_path) {
+        const root = workspaces.find((w) => w.kind === 'root' && w.state !== 'removed')
+        if (root) targets.push(this.binding(project.project_id, 'workspace', root.workspace_id))
+        folders.push({
+          id: project.project_id,
+          name: project.root_path.split('/').pop() || project.root_path,
+          path: project.root_path,
+          git: false,
+          missing: true,
+          ...(identityChanged
+            ? { identityChanged: { path: project.root_path, trust: project.trust } }
+            : {}),
+          copies: [],
+        })
+        continue
+      }
       if (project.repository_path) {
         const rows = unavailable
           ? []
@@ -318,7 +343,7 @@ export class NodePathClientPort implements NodePathPort {
                 '[Abele] node path: registered repository unavailable',
                 project.project_id
               )
-              unavailable = true
+              captureUnavailable(error)
               return []
             })
         if (unavailable) {
@@ -330,6 +355,9 @@ export class NodePathClientPort implements NodePathPort {
             path: project.root_path,
             git: true,
             missing: true,
+            ...(identityChanged
+              ? { identityChanged: { path: project.root_path, trust: project.trust } }
+              : {}),
             copies: [],
           })
           continue

@@ -22,17 +22,48 @@ export function worktreeBusy(error: unknown, model: NodePathModel, target: PathT
   const holders = Array.isArray(details?.holders)
     ? details.holders.flatMap((holder: unknown) => {
         if (typeof holder === 'string') return [holder]
+        if (!holder || typeof holder !== 'object') return []
+        const row = holder as Record<string, unknown>
         if (
-          holder &&
-          typeof holder === 'object' &&
-          'label' in holder &&
-          typeof holder.label === 'string'
+          typeof row.session_id === 'string' &&
+          typeof row.title === 'string' &&
+          !sessions.some((session) => session.id === row.session_id)
         )
-          return [holder.label]
+          sessions.push({ id: row.session_id, title: row.title })
+        if (typeof row.label === 'string') return [row.label]
+        if (
+          row.reason === 'managed_workspaces' ||
+          row.reason === 'workspace_state' ||
+          row.reason === 'workspace_not_retirable'
+        )
+          return [t('node.files.holderWorktree', { name: String(row.name ?? row.path ?? '') })]
+        if (
+          row.reason === 'workspace_leased' ||
+          row.reason === 'session_busy' ||
+          row.reason === 'execution_leased'
+        )
+          return [
+            t('node.files.holderSession', { title: String(row.title ?? row.session_id ?? '') }),
+          ]
+        if (row.reason === 'active_run')
+          return [t('node.files.holderRun', { title: String(row.title ?? row.run_id ?? '') })]
+        if (row.reason === 'deletion_reserved' || row.reason === 'deletion_reservation_lost')
+          return [t('node.files.holderDeletion')]
+        if (row.reason === 'git_worktree_locked') return [t('node.files.gitLock')]
         return []
       })
     : details?.holder === 'git_lock'
       ? [t('node.files.gitLock')]
       : []
-  return { sessions, labels: [...new Set([...sessions.map((s) => s.title), ...holders])] }
+  return {
+    sessions,
+    labels: [
+      ...new Set([
+        ...sessions
+          .map((s) => s.title)
+          .filter((title) => !holders.some((label) => label.includes(title))),
+        ...holders,
+      ]),
+    ],
+  }
 }

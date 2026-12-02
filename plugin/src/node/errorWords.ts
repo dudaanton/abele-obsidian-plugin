@@ -32,6 +32,7 @@ const groups: readonly [NodeErrorKey, readonly string[]][] = [
   ['node.error.providerMissing', ['provider_unavailable']],
   ['node.error.runMissing', ['trace_run_not_found']],
   ['node.error.staleResource', ['stale_resource']],
+  ['node.error.folderIdentityChanged', ['folder_identity_changed']],
   ['node.error.folderUnavailable', ['repository_unavailable']],
   ['node.error.unknownOutcome', ['outcome_unknown', 'delivery_unknown', 'idempotency_mismatch']],
   [

@@ -761,7 +761,13 @@ export class NodePathModel {
         await this.selectTargetOnce(replacement)
       } else if (this.currentFolder.value?.missing || this.currentCopy.value?.missing) {
         if (this.current.value) this.discardTarget(this.current.value)
-        this.report(new ChannelError('repository_unavailable'))
+        this.report(
+          new ChannelError(
+            this.currentFolder.value?.identityChanged
+              ? 'folder_identity_changed'
+              : 'repository_unavailable'
+          )
+        )
       } else if (removedSelected) this.report(new ChannelError('stale_resource'))
     } catch (error) {
       if (generation === this.catalogueGeneration) this.report(error)
@@ -778,7 +784,13 @@ export class NodePathModel {
       this.stopWatch?.()
       this.stopWatch = undefined
       this.selected.value = id
-      this.report(new ChannelError('repository_unavailable'))
+      this.report(
+        new ChannelError(
+          this.currentFolder.value?.identityChanged
+            ? 'folder_identity_changed'
+            : 'repository_unavailable'
+        )
+      )
       return
     }
     return this.selectTarget(this.target(id))
@@ -809,7 +821,13 @@ export class NodePathModel {
     this.selected.value = next
     if (this.currentFolder.value?.missing || this.currentCopy.value?.missing) {
       this.discardTarget(target)
-      this.report(new ChannelError('repository_unavailable'))
+      this.report(
+        new ChannelError(
+          this.currentFolder.value?.identityChanged
+            ? 'folder_identity_changed'
+            : 'repository_unavailable'
+        )
+      )
       return
     }
     const previousWatch = this.stopWatch

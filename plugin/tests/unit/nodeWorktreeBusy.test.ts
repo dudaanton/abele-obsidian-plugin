@@ -46,3 +46,40 @@ it('identifies the sessions and other holders of the selected worktree only', ()
     labels: ['Sample chat', 'Build chat'],
   })
 })
+it('explains structured node blockers and offers their sessions', () => {
+  const target = { id: 'tree', projectId: 'project' }
+  const model = { sessions: { value: [] } }
+  const busy = worktreeBusy(
+    new ChannelError('resource_busy', 'resource_busy', {
+      reason: 'workspace_leased',
+      holders: [
+        {
+          reason: 'managed_workspaces',
+          workspace_id: 'workspace',
+          name: 'feature/sample',
+          path: '/sample/worktree',
+          state: 'ready',
+        },
+        {
+          reason: 'workspace_leased',
+          workspace_id: 'workspace',
+          session_id: 'chat',
+          title: 'Sample chat',
+          path: '/sample/worktree',
+        },
+        {
+          reason: 'deletion_reserved',
+          worktree_id: 'tree',
+          operation_id: 'delete',
+          path: '/sample/worktree',
+        },
+      ],
+    }),
+    model as never,
+    target as never
+  )
+  expect(busy?.sessions).toEqual([{ id: 'chat', title: 'Sample chat' }])
+  expect(busy?.labels.join(' ')).toContain('feature/sample')
+  expect(busy?.labels.join(' ')).toContain('Sample chat')
+  expect(busy?.labels.join(' ')).toContain('deletion')
+})

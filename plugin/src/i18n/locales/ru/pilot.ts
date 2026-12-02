@@ -271,6 +271,15 @@ export const ru = {
   'node.error.stale': 'Данные изменились. Обновите их перед повторной попыткой.',
   'node.error.staleResource':
     'Папка или рабочая копия изменилась. Обновите список и выберите её снова.',
+  'node.error.folderIdentityChanged':
+    'Папка на диске больше не совпадает с той, которую запомнила нода. Подтвердите её, чтобы снова работать с ней.',
+  'node.folderConfirmIdentity': 'Подтвердить папку',
+  'node.files.holderWorktree': 'рабочее дерево {name}',
+  'node.files.holderSession': 'сессия {title}',
+  'node.files.holderRun': 'активный запуск {title}',
+  'node.files.holderDeletion': 'операция удаления рабочего дерева',
+  'node.files.folderRemovalBusy':
+    'Папку нельзя удалить с ноды, пока её используют: {holders}. Остановите сессии или удалите рабочие деревья и попробуйте снова.',
   'node.error.folderUnavailable':
     'Эта папка больше недоступна на узле. Возможно, её удалили или она больше не является репозиторием.',
   'node.folderRefreshed':

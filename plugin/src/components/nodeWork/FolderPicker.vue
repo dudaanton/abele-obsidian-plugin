@@ -84,7 +84,9 @@
       />
       <Button
         v-if="target?.open"
-        :text="t('streamB.show.0df6f1')"
+        :text="
+          confirmPath === target.path ? t('node.folderConfirmIdentity') : t('streamB.show.0df6f1')
+        "
         accent
         :tooltip="t('streamB.showThisFolderInTheNodePanel.956b62')"
         @click="emit('show', target.path)"
@@ -98,7 +100,9 @@
       />
       <Button
         v-else
-        :text="t('streamB.open.ed077f')"
+        :text="
+          confirmPath === target?.path ? t('node.folderConfirmIdentity') : t('streamB.open.ed077f')
+        "
         accent
         :disabled="!target || !!listing.error"
         :tooltip="t('streamB.openThisFolderInAbele.ffbcdf')"
@@ -131,8 +135,9 @@ const props = withDefaults(
     ) => { entries: NodeDirectory[]; error?: undefined } | { entries?: undefined; error: string }
     /** Where the dialog starts. */
     start?: string
+    confirmPath?: string
   }>(),
-  { start: '~/' }
+  { start: '~/', confirmPath: '' }
 )
 
 const emit = defineEmits<{

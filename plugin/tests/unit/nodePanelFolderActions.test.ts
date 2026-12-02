@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { Menu } from 'obsidian'
+import { ChannelError } from '@abele/channel-protocol'
 import {
   newNodePathChat,
   pickNodePathPlace,
@@ -89,6 +90,7 @@ function model(selected = 'sample-root') {
       },
     ]),
     targets: ref(targets),
+    sessions: ref([]),
     target: (id: string) => targets.find((t) => t.id === id)!,
     selected: ref(selected),
     current: ref(targets.find((t) => t.id === selected)),
@@ -149,6 +151,35 @@ describe('the node panel instead of the workspaces window', () => {
         message: expect.stringContaining('stays on disk'),
       })
     )
+  })
+  it('explains a refused folder removal and offers to stop blocking sessions', async () => {
+    const stopSession = vi.fn(async () => ({}))
+    client({
+      stopSession,
+      removeProject: vi.fn().mockRejectedValue(
+        new ChannelError('resource_busy', 'resource_busy', {
+          reason: 'workspace_leased',
+          holders: [
+            {
+              reason: 'workspace_leased',
+              session_id: 'sample-chat',
+              title: 'Sample chat',
+              path: '/sample/app',
+            },
+          ],
+        })
+      ),
+    })
+    const m = model()
+    await removeNodePathFolder(m as never, m.folders.value[0] as never)
+    expect(f.confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('Sample chat'),
+        confirmText: 'Stop these sessions',
+      })
+    )
+    expect(stopSession).toHaveBeenCalledWith('sample-chat')
+    expect(m.refresh).not.toHaveBeenCalled()
   })
   it('reads bounded pages until empty, never mistakes a short page for the end', async () => {
     const read = vi.fn(async (after?: string) => (after ? [] : [{ id: 'p' }]))

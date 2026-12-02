@@ -296,6 +296,38 @@ describe('validated node path reads', () => {
       })
     }
   )
+  it('keeps the identity-change recovery from a stale catalogue response', async () => {
+    const { client, port } = fake()
+    vi.spyOn(client.repository, 'worktrees').mockRejectedValueOnce(
+      new ChannelError('stale_resource', 'stale_resource', {
+        reason: 'folder_identity_changed',
+        project_id: project.project_id,
+        path: project.root_path,
+        recovery: 'confirm_re_registration',
+      })
+    )
+    expect((await port.catalogue()).folders[0]).toMatchObject({
+      missing: true,
+      identityChanged: { path: project.root_path, trust: 'untrusted' },
+    })
+  })
+  it('keeps identity-change recovery for a plain folder', async () => {
+    const { client, port } = fake()
+    client.listProjects.mockResolvedValueOnce([{ ...project, repository_path: null }])
+    client.listWorkspaces.mockRejectedValueOnce(
+      new ChannelError('stale_resource', 'stale_resource', {
+        reason: 'folder_identity_changed',
+        project_id: project.project_id,
+        path: project.root_path,
+        recovery: 'confirm_re_registration',
+      })
+    )
+    expect((await port.catalogue()).folders[0]).toMatchObject({
+      git: false,
+      missing: true,
+      identityChanged: { path: project.root_path },
+    })
+  })
   it('retains an unavailable repository when listing its workspaces fails before worktree enumeration', async () => {
     const { client, port } = fake()
     await port.catalogue()

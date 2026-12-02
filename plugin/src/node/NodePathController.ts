@@ -480,12 +480,52 @@ export async function removeNodePathFolder(
   )
     return
   const connection = NodeService.getInstance().connection(model.registrationId)
-  await connection.client.removeProject(projectId)
+  try {
+    await connection.client.removeProject(projectId)
+  } catch (error) {
+    const busy = worktreeBusy(error, model, {
+      id: projectId,
+      projectId,
+      nodeId: model.nodeId,
+      registrationId: model.registrationId,
+      kind: 'workspace',
+    })
+    if (!busy) throw error
+    const holders = busy.labels.join(', ') || t('node.files.unknownHolder')
+    if (!busy.sessions.length) new Notice(t('node.files.folderRemovalBusy', { holders }))
+    else if (
+      await confirmDialog({
+        title: t('node.files.worktreeBusyTitle'),
+        message: t('node.files.folderRemovalBusy', { holders }),
+        confirmText: t('node.files.stopSessions'),
+      })
+    ) {
+      for (const session of busy.sessions) await connection.client.stopSession(session.id)
+      new Notice(t('node.files.sessionsStopped'))
+    }
+    return
+  }
   const wasSelected = model.currentFolder.value?.id === projectId
   if (wasSelected) model.selected.value = ''
   await model.refresh()
   const next = model.targets.value[0]
   if (wasSelected && next) await model.select(next.id)
+}
+export async function confirmNodePathFolderIdentity(
+  model: NodePathModel,
+  folder: FolderSummary
+): Promise<void> {
+  const identity = folder.identityChanged
+  if (!identity) return
+  const connection = NodeService.getInstance().connection(model.registrationId)
+  const project = await new NodePathMutations(connection.client).confirmIdentity(
+    identity.path,
+    identity.trust
+  )
+  await model.refresh()
+  const target = model.targets.value.find((entry) => entry.projectId === project.project_id)
+  if (target) await model.select(target.id)
+  else throw new ChannelError('stale_resource')
 }
 export function showNodePathNodeMenu(model: NodePathModel, event: MouseEvent): void {
   const at = position(event)

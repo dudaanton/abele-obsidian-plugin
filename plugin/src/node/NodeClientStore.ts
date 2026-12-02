@@ -41,6 +41,7 @@ export interface NodeClientState extends ClientState {
     {
       result?: unknown
       error?: string
+      details?: Record<string, unknown>
       request?: { method: string; params: unknown }
       /** Retry provenance retained after the detailed manager history is evicted. */
       managerParent?: string
@@ -112,6 +113,7 @@ const StateSchema = z
       z.object({
         result: z.unknown().optional(),
         error: z.string().optional(),
+        details: z.record(z.string(), z.unknown()).optional(),
         request: z.object({ method: z.string(), params: z.unknown() }).optional(),
         managerParent: z.string().optional(),
         answer: z

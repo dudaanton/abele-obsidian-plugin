@@ -28903,5 +28903,75 @@
     "englishHash": "57be950148ff91266f32152877b04609e0cd43c63b6ede106438ad76a057852a",
     "context": "Sync waiting presentation; English fallback pending translation review",
     "reviewedLocales": []
+  },
+  "node.error.folderIdentityChanged": {
+    "englishHash": "83624a5b19ecf15d05a23d31fa6c0674421ec115f27ac3215e48579ade0f721d",
+    "context": "Node folder identity recovery and structured removal blockers",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "node.folderConfirmIdentity": {
+    "englishHash": "7f03b777658c87a897cf920c805d8783dbf4c0f0d0aa16ff59a5541e25dc68eb",
+    "context": "Node folder identity recovery and structured removal blockers",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "node.files.holderWorktree": {
+    "englishHash": "b286f8e49e8cc53980926790732e441fb8a11abee91efb20b9884d349c8c9a63",
+    "context": "Node folder identity recovery and structured removal blockers",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "node.files.holderSession": {
+    "englishHash": "bf3064c5e8207e58d45d14475d8c57296d0a6a4e740c8357c1deef5e51a00808",
+    "context": "Node folder identity recovery and structured removal blockers",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "node.files.holderRun": {
+    "englishHash": "b74cd7fc2558f01e998b8381be3c438891e714dad981d9c4006cc25fb962f8b5",
+    "context": "Node folder identity recovery and structured removal blockers",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "node.files.holderDeletion": {
+    "englishHash": "774cb7a983a9fd8813922961e5d805e624ba136391c5feaf448d6176839e2405",
+    "context": "Node folder identity recovery and structured removal blockers",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "node.files.folderRemovalBusy": {
+    "englishHash": "34c2ca5ed374931dbf02834e7115b66d77033f14f777b4a15deb6057e05cd8f5",
+    "context": "Registered node folder removal blockers and available cleanup actions",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
   }
 }

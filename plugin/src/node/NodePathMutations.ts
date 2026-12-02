@@ -128,6 +128,12 @@ export class NodePathMutations {
     })
     return project
   }
+  async confirmIdentity(path: string, trust: 'trusted' | 'untrusted'): Promise<Project> {
+    const params = { path, trust, confirm_identity_change: true }
+    return this.intent('project.register', params, (id, retained) =>
+      this.client.nodePath.register(ResourceMethodSchemas['project.register'].parse(retained), id)
+    )
+  }
   init(project_id: string, initial_branch: string): Promise<Project> {
     const params = { project_id, initial_branch }
     return this.intent('project.git_init', params, (id) => this.client.nodePath.gitInit(params, id))

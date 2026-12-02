@@ -279,6 +279,15 @@ export const es = {
   'node.error.stale': 'Los datos han cambiado. Actualiza antes de reintentar.',
   'node.error.staleResource':
     'La carpeta o copia de trabajo ha cambiado. Actualiza y vuelve a seleccionarla.',
+  'node.error.folderIdentityChanged':
+    'La carpeta del disco ya no coincide con la identidad guardada en el nodo. Confírmala para volver a usarla.',
+  'node.folderConfirmIdentity': 'Confirmar carpeta',
+  'node.files.holderWorktree': 'árbol de trabajo {name}',
+  'node.files.holderSession': 'sesión {title}',
+  'node.files.holderRun': 'ejecución activa {title}',
+  'node.files.holderDeletion': 'una operación de eliminación del árbol de trabajo',
+  'node.files.folderRemovalBusy':
+    'No se puede quitar la carpeta mientras la usan: {holders}. Detén las sesiones o elimina los árboles de trabajo y vuelve a intentarlo.',
   'node.error.folderUnavailable':
     'Esta carpeta ya no está disponible en el nodo. Puede haberse eliminado o haber dejado de ser un repositorio.',
   'node.folderRefreshed':

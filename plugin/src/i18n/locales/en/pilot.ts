@@ -259,6 +259,15 @@ export const en = {
   'node.error.staleResource': 'The folder or worktree has changed. Refresh and choose it again.',
   'node.error.folderUnavailable':
     'This folder is no longer available on the node. It may have been removed or may no longer be a repository.',
+  'node.error.folderIdentityChanged':
+    'The folder on disk no longer matches the node’s saved identity. Confirm this folder to use it again.',
+  'node.folderConfirmIdentity': 'Confirm this folder',
+  'node.files.holderWorktree': 'worktree {name}',
+  'node.files.holderSession': 'session {title}',
+  'node.files.holderRun': 'active run {title}',
+  'node.files.holderDeletion': 'a worktree deletion operation',
+  'node.files.folderRemovalBusy':
+    'This folder cannot be removed while it is used by: {holders}. Stop its sessions or delete its worktrees, then try again.',
   'node.folderRefreshed':
     'The folder was refreshed. Press Create again to create the requested folder.',
   'node.error.trust': 'This folder is not trusted. Review its trust settings before continuing.',
@@ -3743,7 +3752,7 @@ export const en = {
   },
   'sync.notSynced.title': 'Not synced · {count}',
   'sync.notSynced.titleBare': 'Not synced',
-  'sync.notSynced.unreadable': "Could not read the list of files that are not synced.",
+  'sync.notSynced.unreadable': 'Could not read the list of files that are not synced.',
   'sync.notSynced.out': 'On this device, not sent',
   'sync.notSynced.in': 'On your other devices, not placed here',
   'sync.notSynced.reveal': 'Show in system explorer',

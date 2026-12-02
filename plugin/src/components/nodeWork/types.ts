@@ -63,6 +63,8 @@ export interface FolderSummary {
   /** A git repository; a plain folder has no copies and no git state. */
   git: boolean
   missing?: boolean
+  /** The registered path now identifies a different folder on disk. */
+  identityChanged?: { path: string; trust: 'trusted' | 'untrusted' }
   /** Chats bound to the root workspace of a plain folder. */
   chats?: ChatSummary[]
   copies: CopySummary[]

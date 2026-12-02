@@ -263,6 +263,36 @@ it('keeps Show refusals visible with words and the protocol code', async () => {
   expect(message).not.toBe('permission_denied')
   expect(document.querySelector('.abele-folder-picker')).not.toBeNull()
 })
+it('confirms a stale registration after an explicit second folder action', async () => {
+  const f = showFixture()
+  trustChoice.mockResolvedValueOnce(false)
+  f.register
+    .mockRejectedValueOnce(
+      new ChannelError('stale_resource', 'stale_resource', {
+        reason: 'folder_identity_changed',
+        path: '/sample/repo',
+        recovery: 'confirm_re_registration',
+      })
+    )
+    .mockResolvedValueOnce({
+      project_id: 'fresh-project',
+      root_path: '/sample/repo',
+      trust: 'untrusted',
+    })
+  f.model.refresh.mockImplementation(async () => {
+    f.model.targets.value = [{ id: 'fresh-root', projectId: 'fresh-project' }] as never
+  })
+  await openNodeFolderPicker(f.model as never, f.connection as never)
+  await typeChild('repo')
+  await press('Show')
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('folder on disk')
+  await press('Confirm this folder')
+  expect(f.register.mock.calls[1][0]).toMatchObject({
+    path: '/sample/repo',
+    confirm_identity_change: true,
+  })
+  expect(f.model.select).toHaveBeenCalledWith('fresh-root')
+})
 it('refreshes before selecting a newly registered Show project', async () => {
   const f = showFixture()
   f.model.refresh.mockImplementation(async () => {

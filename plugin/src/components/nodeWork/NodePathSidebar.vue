@@ -16,7 +16,9 @@
     "
     :error="
       model?.unavailable.value
-        ? 'repository_unavailable'
+        ? model.currentFolder.value?.identityChanged
+          ? 'folder_identity_changed'
+          : 'repository_unavailable'
         : (error ?? (model ? presentUiField(model.error, 'value') : undefined))
     "
     @connect="emit('connect')"
@@ -59,7 +61,13 @@
     </template>
     <template #error-action>
       <Button
-        v-if="
+        v-if="model?.currentFolder.value?.identityChanged"
+        :text="t('node.folderConfirmIdentity')"
+        :disabled="offline"
+        @click="act(() => confirmNodePathFolderIdentity(model!, model!.currentFolder.value!))"
+      />
+      <Button
+        v-else-if="
           model?.unavailable.value &&
           model.currentFolder.value &&
           (model.currentFolder.value.missing ||
@@ -275,7 +283,7 @@ import type { TabCode } from '@/github/search/tabCode'
 // search of all of them, and the place's files, changes, history or pull requests under it.
 import { computed, watch, ref, onUnmounted } from 'vue'
 import type { NodePathModel, PathFileStage } from '@/node/NodePathModel'
-import { removeNodePathFolder } from '@/node/NodePathController'
+import { removeNodePathFolder, confirmNodePathFolderIdentity } from '@/node/NodePathController'
 import { codexProjectNetwork } from '@/node/codexNetwork'
 import NodePanel from './NodePanel.vue'
 import NodePlace from './NodePlace.vue'
