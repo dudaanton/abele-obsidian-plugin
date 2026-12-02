@@ -28,6 +28,7 @@ import {
 } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
+import { buildJustifiedEpub } from '../fixtures/books/justifiedBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
 import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
@@ -147,6 +148,7 @@ describe.skipIf(!available)('discussions in books', () => {
   beforeAll(() => {
     const files = {
       'rich.epub': Buffer.from(buildRichEpub()).toString('base64'),
+      'justified.epub': Buffer.from(buildJustifiedEpub()).toString('base64'),
       'plain.pdf': Buffer.from(buildPlainPdf()).toString('base64'),
     }
     size = evalJson<[number, number]>(
@@ -213,6 +215,46 @@ describe.skipIf(!available)('discussions in books', () => {
       60_000
     )
   }, 180_000)
+
+  it('keeps bubbles clear of glyphs in justified text at phone and desktop widths', async () => {
+    for (const width of [390, 1280]) {
+      await setWindowSize(width, 844)
+      await reload(`app.emulateMobile(${width === 390})`)
+      const report = run<{ error?: string; overlaps: number; bubbles: number }>(`
+        const { view } = await open(${JSON.stringify(`${DIR}/justified.epub`)})
+        const doc = docOf(view)
+        const p = doc.querySelector('p')
+        p.style.textAlign = 'justify'
+        const range = doc.createRange()
+        range.setStart(p.firstChild, 0); range.setEnd(p.firstChild, 20)
+        const cfi = view.engine.getCFI(0, range)
+        view.reading.marks.set([{ cfi, text: String(range), color: 'purple', plain: true, discussion: 'sample', comment: '', label: '' }])
+        const overlay = view.engine.renderer.getContents()[0].overlayer.element
+        await until(() => overlay.querySelector('.abele-discussion-bubble'))
+        const bubbles = [...overlay.querySelectorAll('.abele-discussion-bubble')]
+        const frame = doc.defaultView.frameElement.getBoundingClientRect()
+        let overlaps = 0
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+        while (walker.nextNode()) {
+          const node = walker.currentNode
+          for (let i = 0; i < node.length; i++) {
+            if (!node.data[i].trim()) continue
+            const glyph = doc.createRange(); glyph.setStart(node,i); glyph.setEnd(node,i+1)
+            for (const r of glyph.getClientRects()) for (const bubble of bubbles) {
+              const b = bubble.getBoundingClientRect()
+              if (b.left < r.right + frame.left && b.right > r.left + frame.left &&
+                  b.top < r.bottom + frame.top && b.bottom > r.top + frame.top) overlaps++
+            }
+          }
+        }
+        await shoot('glyph-clearance-${width}')
+        return { overlaps, bubbles: bubbles.length }
+      `)
+      expect(report.error).toBeUndefined()
+      expect(report.bubbles).toBeGreaterThan(0)
+      expect(report.overlaps).toBe(0)
+    }
+  })
 
   it('Ask here on words starts a discussion: shown, listed in the note with its chat, marked with a bubble', () => {
     first = run<{

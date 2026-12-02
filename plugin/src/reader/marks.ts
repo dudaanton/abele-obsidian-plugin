@@ -7,7 +7,7 @@
  * again every time the page is (a new size redraws the text), and a tap is tested against them.
  *
  * A discussion — words asked about with "Ask here" — is marked apart from a highlight: a small
- * speech bubble at the end of the words, over their highlight if they have one, or over an
+ * speech bubble beside the words, over their highlight if they have one, or over an
  * underline in the theme's accent if they were only asked about.
  */
 import { Overlayer } from '@/vendor/foliate-js/overlayer.js'
@@ -52,11 +52,39 @@ const SVG = 'http://www.w3.org/2000/svg'
 const BUBBLE =
   'M1.5 0h7A1.5 1.5 0 0 1 10 1.5v4A1.5 1.5 0 0 1 8.5 7H4L1.5 9V7A1.5 1.5 0 0 1 0 5.5v-4A1.5 1.5 0 0 1 1.5 0z'
 
+/** Use the margin of the anchor's column, never the gap above its last word. That gap can
+ * contain the preceding line's glyphs. Fragment rectangles keep paginated columns separate. */
+function discussionPosition(range: Range, last: DOMRect): { left: number; top: number } {
+  const end = range.endContainer
+  const element = end.nodeType === 1 ? (end as Element) : end.parentElement
+  const block = element?.closest('p, li, blockquote, h1, h2, h3, h4, h5, h6, div') ?? element
+  const column = Array.from(block?.getClientRects() ?? []).find(
+    (r) =>
+      r.left <= last.left &&
+      r.right >= last.right - 1 &&
+      r.top <= last.top &&
+      r.bottom >= last.bottom - 1
+  )
+  // Fixed-page text layers span the whole page, including its margins. Use the actual line's
+  // text extent so the bubble stays inside that page, and exclude other paginated columns.
+  const text = range.cloneRange()
+  if (block) text.selectNodeContents(block)
+  const line = Array.from(text.getClientRects()).filter(
+    (r) =>
+      r.width > 0 &&
+      r.bottom > last.top &&
+      r.top < last.bottom &&
+      (!column || (r.left >= column.left - 1 && r.right <= column.right + 1))
+  )
+  const right = line.length ? Math.max(...line.map((r) => r.right)) : (column?.right ?? last.right)
+  return { left: Math.max(right, last.right) + 2, top: last.top }
+}
+
 /**
- * The engine's drawing of a discussion: its words underlined or highlighted, and the bubble over
- * the end of the last line, where a tap on it still lands on the words and opens the chat.
+ * The engine's drawing of a discussion: its words underlined or highlighted, with the bubble
+ * in the column margin. The marked words remain the tap target that opens the chat.
  */
-export function discussionMark(plain: boolean, shape?: EinkShape) {
+export function discussionMark(plain: boolean, shape: EinkShape | undefined, range: Range) {
   return (rects: DOMRect[], options: { color?: string } = {}): SVGGElement => {
     const color = options.color ?? 'currentColor'
     const words = plain
@@ -71,8 +99,9 @@ export function discussionMark(plain: boolean, shape?: EinkShape) {
       const bubble = document.createElementNS(SVG, 'path')
       bubble.setAttribute('d', BUBBLE)
       bubble.setAttribute('fill', color)
+      const position = discussionPosition(range, last)
       // Half as large again as drawn: a speech bubble a phone's reader can make out.
-      bubble.setAttribute('transform', `translate(${last.right - 13} ${last.top - 10}) scale(1.4)`)
+      bubble.setAttribute('transform', `translate(${position.left} ${position.top}) scale(1.4)`)
       bubble.setAttribute('class', 'abele-discussion-bubble')
       g.append(bubble)
     }
@@ -141,6 +170,7 @@ export function drawBoxes(doc: Document, layerClass: string, items: Box[], opaci
     }
     const last = rects[rects.length - 1]
     if (item.discussion && last) {
+      const position = discussionPosition(item.range, last)
       const bubble = doc.createElementNS(SVG, 'svg')
       bubble.setAttribute('class', `${layerClass}__bubble`)
       bubble.setAttribute('viewBox', '0 0 10 9')
@@ -150,8 +180,8 @@ export function drawBoxes(doc: Document, layerClass: string, items: Box[], opaci
       bubble.append(path)
       for (const [k, v] of Object.entries({
         position: 'absolute',
-        left: `${(last.right - base.left - 13) * scale}px`,
-        top: `${(last.top - base.top - 10) * scale}px`,
+        left: `${(position.left - base.left) * scale}px`,
+        top: `${(position.top - base.top) * scale}px`,
         width: `${14 * scale}px`,
         height: `${12.6 * scale}px`,
       }))
@@ -243,11 +273,12 @@ export class BookMarks {
       if (!h) return
       // On e-ink, lines in the ink whose shape says the colour, over words left black.
       const shape = eink().on ? einkShape(h.color) : undefined
-      if (h.discussion)
-        draw(discussionMark(!!h.plain, shape), {
+      if (h.discussion) {
+        const { range } = (e as CustomEvent).detail as { range: Range }
+        draw(discussionMark(!!h.plain, shape, range), {
           color: shape ? EINK_INK : h.plain ? this.accent() : markColor(this.themeEl, h.color),
         })
-      else if (shape) draw(einkMark(shape), { color: EINK_INK })
+      } else if (shape) draw(einkMark(shape), { color: EINK_INK })
       else draw(Overlayer.highlight, { color: markColor(this.themeEl, h.color) })
     })
     // A chapter's page is made anew on every visit: its highlights go back on.
