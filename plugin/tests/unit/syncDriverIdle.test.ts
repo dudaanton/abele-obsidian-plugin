@@ -1,7 +1,30 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { SyncDriver, SYNC_PRELUDE } from '../e2e/helpers/syncDriver'
 import * as diagnostics from '../e2e/helpers/syncDiagnostics'
+
+let evidenceDirectory: string
+beforeEach(() => {
+  evidenceDirectory = mkdtempSync(join(tmpdir(), 'sync-driver-idle-'))
+  vi.stubEnv('ABELE_SCENARIO_EVIDENCE', evidenceDirectory)
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(evidenceDirectory, { recursive: true, force: true })
+})
+
+it('keeps failure and progress diagnostics in the temporary fixture directory', () => {
+  const cli = { evalAwait: () => ({}) }
+  const driver = new SyncDriver(() => cli as never)
+  const failure = driver.failure('sample failure', new Error('Sample sync error'))
+  const evidence = JSON.parse((failure as Error & { syncDiagnostic: string }).syncDiagnostic)
+  expect(dirname(evidence.evidence)).toBe(evidenceDirectory)
+  diagnostics.captureSyncProgress(cli as never, 'sample progress')
+  expect(readdirSync(evidenceDirectory).filter((name) => name.endsWith('.json'))).toHaveLength(2)
+})
 
 it('shares using the populated replacement select rather than the detached loading select', async () => {
   const driver = new SyncDriver(() => {
