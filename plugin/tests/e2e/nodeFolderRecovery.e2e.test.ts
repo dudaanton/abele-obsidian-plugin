@@ -29,14 +29,13 @@ async function capture(name: string) {
 }
 
 it('confirms a replaced folder and explains a real linked-worktree removal refusal', async () => {
-  await withNode(
-    async ({ repo, port, token }) => {
-      const git = (...args: string[]) => {
-        const result = spawnSync('/usr/bin/git', args, { cwd: repo, encoding: 'utf8' })
-        expect(result.status, result.stderr).toBe(0)
-      }
-      try {
-        await evalLong(`(async()=>{${prelude}
+  await withNode(async ({ repo, port, token }) => {
+    const git = (...args: string[]) => {
+      const result = spawnSync('/usr/bin/git', args, { cwd: repo, encoding: 'utf8' })
+      expect(result.status, result.stderr).toBe(0)
+    }
+    try {
+      await evalLong(`(async()=>{${prelude}
         const registration=await nodes.add('Sample recovery node','http://127.0.0.1:${port}',${JSON.stringify(token)});
         window.__nodeFolderRecovery={registration:registration.id};
         await until(()=>nodes.connection(registration.id).client.connected,'node connection');
@@ -57,42 +56,42 @@ it('confirms a replaced folder and explains a real linked-worktree removal refus
         return 'registered';
       })()`)
 
-        // Keep the old directory alive so the filesystem cannot reuse its identity.
-        renameSync(repo, repo + '-previous')
-        mkdirSync(repo)
-        writeFileSync(resolve(repo, 'replacement.txt'), 'Replacement fixture contents\n')
-        git('init', '-b', 'main')
-        git('add', '.')
-        git(
-          '-c',
-          'user.name=Fixture',
-          '-c',
-          'user.email=fixture@example.invalid',
-          '-c',
-          'commit.gpgsign=false',
-          'commit',
-          '-m',
-          'replacement fixture'
-        )
+      // Keep the old directory alive so the filesystem cannot reuse its identity.
+      renameSync(repo, repo + '-previous')
+      mkdirSync(repo)
+      writeFileSync(resolve(repo, 'replacement.txt'), 'Replacement fixture contents\n')
+      git('init', '-b', 'main')
+      git('add', '.')
+      git(
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-m',
+        'replacement fixture'
+      )
 
-        await evalLong(`(async()=>{${prelude}
+      await evalLong(`(async()=>{${prelude}
         await model().refresh();
         await until(()=>visible('.abele-node-panel [role="alert"]')?.textContent.includes('folder on disk'),'identity explanation');
         if(!button(visible('.abele-node-panel'),'Confirm this folder'))throw Error('Missing identity confirmation');
         if(visible('.abele-file-tree'))throw Error('Stale folder files remain visible');
         return 'identity changed';
       })()`)
-        await capture('desktop-identity-changed')
-        await evalLong(`(async()=>{${prelude}
+      await capture('desktop-identity-changed')
+      await evalLong(`(async()=>{${prelude}
         button(visible('.abele-node-panel'),'Confirm this folder').click();
         await until(()=>model().current.value?.projectId!==state.project&&visible('.abele-file-tree')?.textContent.includes('replacement.txt'),'replacement folder opened');
         if(model().unavailable.value)throw Error('Confirmed folder remains unavailable');
         state.project=model().current.value.projectId;
         return 'confirmed';
       })()`)
-        await capture('desktop-confirmed-folder')
+      await capture('desktop-confirmed-folder')
 
-        await evalLong(`(async()=>{${prelude}
+      await evalLong(`(async()=>{${prelude}
         const client=nodes.connection(state.registration).client;
         const reservation=await client.nodePath.createWorkspace({project_id:state.project,branch:'sample-topic',base_ref:'HEAD'});
         let job;
@@ -111,9 +110,9 @@ it('confirms a replaced folder and explains a real linked-worktree removal refus
         if(!(await client.listProjects()).some(project=>project.project_id===state.project))throw Error('Busy project was removed');
         return 'removal blocked';
       })()`)
-        await capture('desktop-removal-blocked')
-      } finally {
-        await evalLong(`(async()=>{${prelude}
+      await capture('desktop-removal-blocked')
+    } finally {
+      await evalLong(`(async()=>{${prelude}
         for(const close of [...document.querySelectorAll('.modal-container .modal-close-button,.modal-container .modal-header-button')].reverse())close.click();
         if(state?.registration){
           for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))if(leaf.view.getState().registrationId===state.registration)leaf.detach();
@@ -122,8 +121,6 @@ it('confirms a replaced folder and explains a real linked-worktree removal refus
         delete window.__nodeFolderRecovery;
         return 'cleaned';
       })()`)
-      }
-    },
-    { isolatedHome: true }
-  )
+    }
+  })
 }, 180000)
