@@ -9,6 +9,7 @@ import { PIXEL_PROBE } from '../e2e/helpers/stablePixels'
 import { openBasePicker, basePickerGeometry } from '../e2e/helpers/githubBasePicker'
 import { selectionDismissPoint } from '../e2e/helpers/selectionDismissPoint'
 import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
+import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
 import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
 import { restoreGithubPhoneWorkspace } from '../e2e/helpers/githubPhoneCleanup'
@@ -23,6 +24,7 @@ const files = [
   'githubNotifications',
   'githubPinnedBase',
   'bookPhone',
+  'bookCommentMarkerPlacement',
   'bookSelectionPlace',
   'calendarCompletion',
   'calendarsPhone',
@@ -36,14 +38,22 @@ const files = [
   'stlViewer',
 ]
 
-it.each(files)('parses %s browser scripts after template emission', (file) => {
+const cases = files.flatMap((file) =>
+  file === 'bookCommentMarkerPlacement' || file === 'stlViewer'
+    ? [
+        { file, phone: false },
+        { file, phone: true },
+      ]
+    : [{ file, phone: false }]
+)
+
+it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     JSON,
     Array,
     Uint8Array,
-    onPhone: () => true,
     twoObject3mf: () => new ArrayBuffer(0),
     MODEL: 'sample-model.stl',
     MODEL_3MF: 'sample-build.3mf',
@@ -51,6 +61,10 @@ it.each(files)('parses %s browser scripts after template emission', (file) => {
     NOTE_3MF: 'sample-build-viewer.md',
     format: 'stl',
     capture: '',
+    WAIT_PRELUDE,
+    onPhone: () => phone,
+    EPUB: '',
+    backup: {},
     String,
     Math,
     Date,
