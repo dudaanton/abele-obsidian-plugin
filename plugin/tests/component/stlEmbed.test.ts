@@ -2,6 +2,34 @@ import { describe, expect, it, vi } from 'vitest'
 import { StlEmbed, StlSurface, pendingStlSurfaces, registerStl } from '@/stl/register'
 
 describe('STL embed lifetime', () => {
+  it.each(['mouse', 'touch'])('contains %s gestures without blocking the viewer', (pointerType) => {
+    const start = vi.spyOn(StlSurface.prototype, 'start').mockImplementation(() => {})
+    const embed = document.createElement('span')
+    const open = vi.fn()
+    const edit = vi.fn()
+    embed.addEventListener('click', open)
+    embed.addEventListener('mousedown', edit)
+    const child = new StlEmbed({} as never, embed, {} as never)
+    try {
+      child.onload()
+      const canvas = document.createElement('canvas')
+      embed.querySelector('.abele-stl-stage')!.append(canvas)
+      const rotate = vi.fn()
+      canvas.addEventListener('pointermove', rotate)
+      for (const type of ['pointerdown', 'pointermove', 'pointerup'])
+        canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType }))
+      canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      expect(rotate).toHaveBeenCalledOnce()
+      expect(edit).not.toHaveBeenCalled()
+      expect(open).not.toHaveBeenCalled()
+      embed.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      expect(open).toHaveBeenCalledOnce()
+    } finally {
+      child.onunload()
+      start.mockRestore()
+    }
+  })
   it('creates only on view and disposes when scrolled away or closed', async () => {
     const host = document.createElement('div')
     document.body.append(host)

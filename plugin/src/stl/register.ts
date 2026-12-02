@@ -161,6 +161,13 @@ export class StlEmbed extends MarkdownRenderChild {
     claimed.add(embed)
     this.box = embed.ownerDocument.win.createDiv()
     this.box.className = 'abele-stl-embed'
+    // Let controls handle input first, then keep it out of the embed's link and editor.
+    for (const type of ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick']) {
+      this.box.addEventListener(type, (event) => {
+        event.stopPropagation()
+        if (type === 'click' || type === 'dblclick') event.preventDefault()
+      })
+    }
   }
   onload(): void {
     this.embed.addClass('abele-stl-embed-source', 'is-loaded')

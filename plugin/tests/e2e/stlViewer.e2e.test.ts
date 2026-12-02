@@ -50,9 +50,9 @@ describe.skipIf(!available)('3D model tab and embed', () => {
         if (old) await app.vault.delete(old)
       }
       await app.vault.createBinary(${JSON.stringify(MODEL)}, bytes)
-      await app.vault.create(${JSON.stringify(NOTE)}, '![[${MODEL}|300]]')
+      await app.vault.create(${JSON.stringify(NOTE)}, '# Sample model\\n\\n![[${MODEL}|300]]\\n')
       await app.vault.createBinary(${JSON.stringify(MODEL_3MF)}, Uint8Array.from(${JSON.stringify(Array.from(new Uint8Array(twoObject3mf())))}).buffer)
-      await app.vault.create(${JSON.stringify(NOTE_3MF)}, '![[${MODEL_3MF}|300]]')
+      await app.vault.create(${JSON.stringify(NOTE_3MF)}, '# Sample build\\n\\n![[${MODEL_3MF}|300]]\\n')
       return true
     })()`)
   })
@@ -68,13 +68,15 @@ describe.skipIf(!available)('3D model tab and embed', () => {
     })()`)
   })
   for (const format of ['stl', '3mf'] as const)
-    for (const state of ['tab', 'embed']) {
+    for (const state of ['tab', 'embed', 'live-preview']) {
       it(`renders the ${format} ${state} and saves a screenshot`, async () => {
         const result = await evalAsync<{
           canvas: boolean
           width?: number
           shot?: string
           strayText?: string
+          stayedInNote?: boolean
+          rotated?: boolean
         }>(
           `(async () => {
         const state = ${JSON.stringify(state)}
@@ -82,7 +84,8 @@ describe.skipIf(!available)('3D model tab and embed', () => {
         const file = app.vault.getAbstractFileByPath(state === 'tab' ? (format === 'stl' ? ${JSON.stringify(MODEL)} : ${JSON.stringify(MODEL_3MF)}) : (format === 'stl' ? ${JSON.stringify(NOTE)} : ${JSON.stringify(NOTE_3MF)}))
         const leaf = app.workspace.getLeaf(true)
         await leaf.openFile(file)
-        if (state === 'embed') await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'preview', source: false }, active: true })
+        if (state !== 'tab') await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: state === 'live-preview' ? 'source' : 'preview', source: false }, active: true })
+        if (state === 'live-preview') leaf.view.editor?.setCursor({ line: 0, ch: 0 })
         app.workspace.revealLeaf(leaf)
         const until = Date.now() + 20000
         let canvas
@@ -90,17 +93,51 @@ describe.skipIf(!available)('3D model tab and embed', () => {
         if (!canvas) return { canvas: false }
         await new Promise((resolve) => setTimeout(resolve, 500))
         const width = canvas.getBoundingClientRect().width
-        const embed = state === 'embed' ? leaf.view.containerEl.querySelector('.abele-stl-embed-source') : null
+        const embed = state !== 'tab' ? leaf.view.containerEl.querySelector('.abele-stl-embed-source') : null
         const strayText = embed ? [...embed.childNodes].filter((node) => node.nodeType === 3).map((node) => node.textContent?.trim() ?? '').join('') : ''
+        let stayedInNote = true
+        let rotated = true
+        if (embed) {
+          const pixels = () => new Promise((resolve) => requestAnimationFrame(() => resolve(canvas.toDataURL())))
+          leaf.view.containerEl.querySelector('.abele-stl-reset').click()
+          const before = await pixels()
+          const rect = canvas.getBoundingClientRect()
+          const pointerType = ${JSON.stringify(onPhone() ? 'touch' : 'mouse')}
+          const send = (type, x, buttons) => canvas.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType, isPrimary: true,
+            button: 0, buttons, clientX: rect.left + x, clientY: rect.top + rect.height / 2,
+          }))
+          // Synthetic pointers cannot acquire browser pointer capture.
+          const originalCapture = canvas.setPointerCapture
+          const originalRelease = canvas.releasePointerCapture
+          canvas.setPointerCapture = () => {}
+          canvas.releasePointerCapture = () => {}
+          try {
+            send('pointerdown', rect.width / 2, 1)
+            canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+            send('pointermove', rect.width / 2 + 60, 1)
+            const after = await pixels()
+            rotated = before !== after
+            send('pointerup', rect.width / 2 + 60, 0)
+            canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+            await new Promise((resolve) => setTimeout(resolve, 200))
+            stayedInNote = app.workspace.getActiveFile()?.path === file.path && leaf.view.file?.path === file.path
+          } finally {
+            canvas.setPointerCapture = originalCapture
+            canvas.releasePointerCapture = originalRelease
+          }
+        }
         const shot = await (async () => { ${capture} })()
-        return { canvas: true, width, shot, strayText }
+        return { canvas: true, width, shot, strayText, stayedInNote, rotated }
       })()`,
           45_000
         )
         expect(result.canvas).toBe(true)
         expect(result.width).toBeGreaterThan(0)
-        if (state === 'embed') expect(result.width).toBeLessThanOrEqual(300)
-        if (state === 'embed') expect(result.strayText).toBe('')
+        if (state !== 'tab') expect(result.width).toBeLessThanOrEqual(300)
+        if (state !== 'tab') expect(result.strayText).toBe('')
+        if (state !== 'tab') expect(result.stayedInNote).toBe(true)
+        if (state !== 'tab') expect(result.rotated).toBe(true)
         expect(result.shot).toMatch(/\.png$/)
       }, 90_000)
     }

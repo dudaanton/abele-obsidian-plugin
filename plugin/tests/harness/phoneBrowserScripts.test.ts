@@ -33,6 +33,7 @@ const files = [
   'taskTimelineScroll',
   'timelineDrag',
   'approvalStop',
+  'stlViewer',
 ]
 
 it.each(files)('parses %s browser scripts after template emission', (file) => {
@@ -40,6 +41,16 @@ it.each(files)('parses %s browser scripts after template emission', (file) => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     JSON,
+    Array,
+    Uint8Array,
+    onPhone: () => true,
+    twoObject3mf: () => new ArrayBuffer(0),
+    MODEL: 'sample-model.stl',
+    MODEL_3MF: 'sample-build.3mf',
+    NOTE: 'sample-model-viewer.md',
+    NOTE_3MF: 'sample-build-viewer.md',
+    format: 'stl',
+    capture: '',
     String,
     Math,
     Date,
