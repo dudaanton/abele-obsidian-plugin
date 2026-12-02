@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import Module from 'node:module'
 import { spawnSync } from 'node:child_process'
 import { buildSync } from 'esbuild'
+import { stopScrollProfilers } from '../e2e/helpers/stopScrollProfilers.mjs'
 import {
   withNativeGesture,
   nativeInputLeaseMode,
@@ -223,4 +224,19 @@ it('rejects a direct native command in a scoped renderer script', () => {
   expect(nativeInputSource("api.sendCommand('Page.captureScreenshot', {})")).toContain(
     'Page.captureScreenshot'
   )
+})
+
+it('allows profiler cleanup in a scoped renderer script', () => {
+  Object.assign(process.env, {
+    ABELE_GESTURE_LEASE_PYTHON: process.execPath,
+    ABELE_GESTURE_LEASE_HELPER: 'sample-helper',
+    ABELE_GESTURE_LEASE_BATCH: 'sample-batch',
+    ABELE_GESTURE_LEASE_FILE: 'tests/e2e/sample.e2e.test.ts',
+    ABELE_GESTURE_LEASE_MAX_SECONDS: '15',
+  })
+  const source = `(async () => {
+    const debuggerApi = require('@electron/remote').getCurrentWebContents().debugger;
+    return (${stopScrollProfilers.toString()})(debuggerApi, false);
+  })()`
+  expect(() => nativeInputSource(source)).not.toThrow()
 })
