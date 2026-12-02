@@ -2,6 +2,61 @@ import { describe, expect, it, vi } from 'vitest'
 import { StlEmbed, StlSurface, pendingStlSurfaces, registerStl } from '@/stl/register'
 
 describe('STL embed lifetime', () => {
+  it.each([{ metaKey: true }, { ctrlKey: true }, { button: 1 }])(
+    'allows deliberate opening through the canvas: %j',
+    (input) => {
+      const start = vi.spyOn(StlSurface.prototype, 'start').mockImplementation(() => {})
+      const embed = document.createElement('span')
+      const open = vi.fn()
+      const type = input.button === 1 ? 'auxclick' : 'click'
+      embed.addEventListener(type, open)
+      const child = new StlEmbed({} as never, embed, {} as never)
+      try {
+        child.onload()
+        const canvas = document.createElement('canvas')
+        embed.querySelector('.abele-stl-stage')!.append(canvas)
+        const gesture = (distance: number) => {
+          canvas.dispatchEvent(
+            new PointerEvent('pointerdown', {
+              bubbles: true,
+              pointerId: 1,
+              clientX: 10,
+              clientY: 10,
+              ...input,
+            })
+          )
+          canvas.dispatchEvent(
+            new PointerEvent('pointermove', {
+              bubbles: true,
+              pointerId: 1,
+              clientX: 10 + distance,
+              clientY: 10,
+              ...input,
+            })
+          )
+          canvas.dispatchEvent(
+            new PointerEvent('pointerup', {
+              bubbles: true,
+              pointerId: 1,
+              clientX: 10 + distance,
+              clientY: 10,
+              ...input,
+            })
+          )
+          const click = new MouseEvent(type, { bubbles: true, cancelable: true, ...input })
+          canvas.dispatchEvent(click)
+          return click
+        }
+        expect(gesture(30).defaultPrevented).toBe(true)
+        expect(open).not.toHaveBeenCalled()
+        expect(gesture(2).defaultPrevented).toBe(false)
+        expect(open).toHaveBeenCalledOnce()
+      } finally {
+        child.onunload()
+        start.mockRestore()
+      }
+    }
+  )
   it.each(['mouse', 'touch'])('contains %s gestures without blocking the viewer', (pointerType) => {
     const start = vi.spyOn(StlSurface.prototype, 'start').mockImplementation(() => {})
     const embed = document.createElement('span')
@@ -23,7 +78,7 @@ describe('STL embed lifetime', () => {
       expect(rotate).toHaveBeenCalledOnce()
       expect(edit).not.toHaveBeenCalled()
       expect(open).not.toHaveBeenCalled()
-      embed.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
       expect(open).toHaveBeenCalledOnce()
     } finally {
       child.onunload()

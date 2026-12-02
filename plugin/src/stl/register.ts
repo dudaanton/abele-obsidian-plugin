@@ -161,11 +161,49 @@ export class StlEmbed extends MarkdownRenderChild {
     claimed.add(embed)
     this.box = embed.ownerDocument.win.createDiv()
     this.box.className = 'abele-stl-embed'
+    const pointers = new Map<number, { x: number; y: number }>()
+    let dragged = false
+    this.box.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!pointers.size) dragged = false
+        else dragged = true
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      },
+      true
+    )
+    const track = (event: PointerEvent) => {
+      const start = pointers.get(event.pointerId)
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) dragged = true
+    }
+    this.box.addEventListener('pointermove', track, true)
+    this.box.addEventListener(
+      'pointerup',
+      (event) => {
+        track(event)
+        pointers.delete(event.pointerId)
+      },
+      true
+    )
+    this.box.addEventListener(
+      'pointercancel',
+      (event) => {
+        dragged = true
+        pointers.delete(event.pointerId)
+      },
+      true
+    )
     // Let controls handle input first, then keep it out of the embed's link and editor.
-    for (const type of ['pointerdown', 'mousedown', 'touchstart', 'click', 'dblclick']) {
+    for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
+      this.box.addEventListener(type, (event) => event.stopPropagation())
+    }
+    for (const type of ['click', 'auxclick', 'dblclick'] as const) {
       this.box.addEventListener(type, (event) => {
+        const opening = event.metaKey || event.ctrlKey || event.button === 1
+        const control = (event.target as Element).closest('button')
+        if (type !== 'dblclick' && opening && !dragged && !control) return
         event.stopPropagation()
-        if (type === 'click' || type === 'dblclick') event.preventDefault()
+        event.preventDefault()
       })
     }
   }
