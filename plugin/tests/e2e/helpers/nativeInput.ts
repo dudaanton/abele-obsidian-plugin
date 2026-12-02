@@ -405,11 +405,15 @@ export function nativeInputSource(
   timeoutMs = 5_000,
   persistent = false
 ): string {
+  const held = !!inputContext.getStore()
   if (
     nativeInputLeaseMode() === 'gesture' &&
+    !held &&
     !source.includes('/* native-input-probe */') &&
     !source.includes('/* native-input-wrapped */')
   ) {
+    if (/\.\s*sendInputEvent\s*\(/.test(source))
+      throw new Error('native input outside helper in scoped test file')
     for (const match of source.matchAll(/\.\s*sendCommand\s*\(\s*([^,)\n]+)/g)) {
       const argument = match[1].trim()
       if (/^['"`]Input\./.test(argument) || !/^['"`]/.test(argument))
@@ -419,7 +423,6 @@ export function nativeInputSource(
   if (!source.includes('nativeInputCommand(') || source.includes('/* native-input-wrapped */'))
     return source
   const scoped = broker()
-  const held = !!inputContext.getStore()
   let wrapped = source
   const receivers = new Set(
     [...source.matchAll(/nativeInputCommand\(([\w.]+),/g)].map((match) => match[1])
@@ -442,13 +445,13 @@ export function nativeInputSource(
         const port = (${createInputDispatch.toString()})(
         (method, params) => api.sendCommand(method, params),
         ${
-          scoped
-            ? `async () => {
+          held
+            ? 'async () => () => {}'
+            : scoped
+              ? `async () => {
               const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
               return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
             }`
-            : held
-              ? 'async () => () => {}'
               : `() => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
           { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })`
         },
@@ -495,6 +498,7 @@ export function nativeInputCliCleanup(lock = INPUT_LOCK): string {
 /** Add gesture-scoped locking to a renderer probe's explicit CDP port. */
 export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
   const scoped = broker()
+  const held = !!inputContext.getStore()
   // The input lane owns queue time; matrix clocks exclude even an in-progress wait.
   // Freeze and pixel probes continue to use their original frame and geometry clocks.
   const timed = source.includes('Matrix case exceeded its input budget')
@@ -528,15 +532,17 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
     const nativeDispatch = (${createInputDispatch.toString()})(
       (method, params) => debuggerApiPort.sendCommand(method, params),
       ${
-        scoped
-          ? `async () => {
+        held
+          ? 'async () => () => {}'
+          : scoped
+            ? `async () => {
           ${timed ? 'nativeQueueStarted = Date.now()' : ''}
           try {
             const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
             return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
           } finally { ${timed ? 'nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined' : ''} }
         }`
-          : `${timed ? 'async () => { nativeQueueStarted = Date.now(); try { return await' : '() =>'} (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
+            : `${timed ? 'async () => { nativeQueueStarted = Date.now(); try { return await' : '() =>'} (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
         { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })${timed ? ' } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined } }' : ''}`
       }
     )

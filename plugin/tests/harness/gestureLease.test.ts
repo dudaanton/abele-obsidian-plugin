@@ -9,6 +9,7 @@ import {
   nativeInputLeaseMode,
   nativeInputProbe,
   nativeInputSource,
+  withNativeInput,
 } from '../e2e/helpers/nativeInput'
 
 const saved = { ...process.env }
@@ -176,6 +177,28 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     finishFirst()
     await Promise.all([first, second])
     expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(6))
+    await withNativeInput(async () => {
+      const source = nativeInputSource(
+        "(async () => nativeInputCommand(api, 'Input.insertText', { text: 'sample' }))()"
+      )
+      await new Function('require', 'api', `return ${source}`)(
+        Module.createRequire(import.meta.url),
+        { sendCommand: async () => {} }
+      )
+    })
+    expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(7))
+    await withNativeInput(async () => {
+      const source = nativeInputProbe(`(async () => {
+        const cdp = (method, params) => debuggerApi.sendCommand(method, params)
+        return cdp('Input.insertText', { text: 'sample' })
+      })()`)
+      await new Function('require', `return ${source}`)(probeRequire)
+      expect(() => nativeInputSource('api.sendCommand(method, params)')).not.toThrow()
+    })
+    expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(8))
+    const pure = "document.querySelector('.sample')?.click()"
+    expect(nativeInputSource(pure)).toBe(pure)
+    expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(8))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -192,6 +215,9 @@ it('rejects a direct native command in a scoped renderer script', () => {
   const direct = ['api.sendCommand(', "'Input.dispatchMouseEvent'", ', {})'].join('')
   expect(() => nativeInputSource(direct)).toThrow('native input outside helper')
   expect(() => nativeInputSource('api.sendCommand(method, {})')).toThrow(
+    'native input outside helper'
+  )
+  expect(() => nativeInputSource("web.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 })")).toThrow(
     'native input outside helper'
   )
   expect(nativeInputSource("api.sendCommand('Page.captureScreenshot', {})")).toContain(
