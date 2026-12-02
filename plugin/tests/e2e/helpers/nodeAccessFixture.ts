@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { isolatedNodeRuntime } from './isolatedNodeRuntime'
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+import { nodeStartup } from './nodeStartup'
 /** A git folder on a node the app is connected to, and nothing in this vault that reaches it. */
 export async function withNode(
   work: (node: {
@@ -66,12 +66,18 @@ export async function withNode(
     )
     let output = '',
       errors = ''
+    let spawnFailed = false
     child.stdout!.on('data', (b) => (output += b))
     child.stderr!.on('data', (b) => (errors += b))
-    for (let i = 0; !output.includes('"listening"'); i++) {
-      if (i > 500 || child.exitCode !== null) throw Error(errors || 'Daemon startup deadline')
-      await wait(20)
-    }
+    child.on('error', (error) => {
+      errors += error.message
+      spawnFailed = true
+    })
+    await nodeStartup(() => ({
+      output,
+      errors,
+      exited: spawnFailed || child!.exitCode !== null || child!.signalCode !== null,
+    }))
     const { port } = JSON.parse(output.split('\n').find((l) => l.includes('"listening"'))!) as {
       port: number
     }
@@ -83,7 +89,7 @@ export async function withNode(
     }
     await work({ port, token: (JSON.parse(token.stdout) as { token: string }).token, repo, stop })
   } finally {
-    if (child && child.exitCode === null && child.signalCode === null) {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const stopped = new Promise<void>((r) => child!.once('exit', () => r()))
       child.kill('SIGTERM')
       await stopped

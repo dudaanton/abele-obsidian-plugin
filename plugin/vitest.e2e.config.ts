@@ -39,7 +39,7 @@ export default defineConfig({
     setupFiles: ['tests/e2e/helpers/liveWindow.ts'],
     // A file whose setup failed is not run on against an app in an unknown state.
     runner: './tests/e2e/helpers/failFastRunner.ts',
-    globalSetup: ['tests/e2e/helpers/globalSetup.ts'],
+    globalSetup: ['tests/e2e/helpers/globalSetup.ts', 'tests/e2e/helpers/nodeRuntimeCacheSetup.ts'],
     testTimeout: 180_000,
     hookTimeout: 180_000,
     pool: 'forks',
