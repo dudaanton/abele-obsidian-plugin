@@ -10,22 +10,38 @@ export async function resetPhoneBatchSyncState(
   if (!lease) throw new Error('Phone batch reset requires the phone lease')
   const identityRaw = await run(
     `(() => JSON.stringify({vault:app.vault.getName(),appId:app.appId,
-      testBuild:window.__e2eInstalledBuild?.api===window.__abeleTest &&
-        window.__e2eInstalledBuild?.generation===performance.timeOrigin}))()`,
+      apiMatch:!!window.__abeleTest && window.__e2eInstalledBuild?.api===window.__abeleTest,
+      installedGeneration:window.__e2eInstalledBuild?.generation ?? null,
+      pageGeneration:performance.timeOrigin}))()`,
     30_000
   )
   if (identityRaw.startsWith('Error:')) throw new Error(identityRaw)
   const identity = JSON.parse(identityRaw) as {
     vault?: unknown
     appId?: unknown
-    testBuild?: boolean
+    apiMatch?: boolean
+    installedGeneration?: unknown
+    pageGeneration?: unknown
   }
+  const value = (actual: unknown) => JSON.stringify(actual) ?? 'undefined'
+  const failures: string[] = []
+  if (identity.vault !== vault)
+    failures.push(`vault: expected ${value(vault)}, actual ${value(identity.vault)}`)
+  if (!validPoolAppId(identity.appId, true))
+    failures.push(
+      `appId: expected 1-128 characters matching [A-Za-z0-9_-]+ or documents/[A-Za-z0-9_-]+, actual ${value(identity.appId)}`
+    )
+  if (identity.apiMatch !== true)
+    failures.push(`build API: expected true, actual ${value(identity.apiMatch)}`)
   if (
-    identity.vault !== vault ||
-    !validPoolAppId(identity.appId, true) ||
-    identity.testBuild !== true
+    typeof identity.pageGeneration !== 'number' ||
+    identity.installedGeneration !== identity.pageGeneration
   )
-    throw new Error('Phone batch reset refused the loaded vault identity or test build')
+    failures.push(
+      `build generation: expected ${value(identity.pageGeneration)}, actual ${value(identity.installedGeneration)}`
+    )
+  if (failures.length)
+    throw new Error(`Phone batch reset refused the loaded identity: ${failures.join('; ')}`)
   const appId = identity.appId
   const request = { vault, appId, confirm: 'wipe-sync-phone-pool' }
   const raw = await run(

@@ -6,19 +6,39 @@ it('requires a lease and refuses a loaded vault other than the phone pool', asyn
   await expect(resetPhoneBatchSyncState('sample-vault', '', run)).rejects.toThrow('lease')
   expect(run).not.toHaveBeenCalled()
   const wrong = vi.fn(async () =>
-    JSON.stringify({ vault: 'other-vault', appId: 'sample-app', testBuild: true })
+    JSON.stringify({
+      vault: 'other-vault',
+      appId: 'sample-app',
+      apiMatch: true,
+      installedGeneration: 42,
+      pageGeneration: 42,
+    })
   )
   await expect(resetPhoneBatchSyncState('sample-vault', 'sample-lock', wrong)).rejects.toThrow(
-    'vault identity'
+    'vault: expected "sample-vault", actual "other-vault"'
   )
   expect(wrong).toHaveBeenCalledOnce()
   for (const identity of [
-    { vault: 'sample-vault', appId: 'sample-app', testBuild: false },
-    { vault: 'sample-vault', appId: 'documents/../other', testBuild: true },
+    {
+      vault: 'sample-vault',
+      appId: 'sample-app',
+      apiMatch: false,
+      installedGeneration: 42,
+      pageGeneration: 42,
+    },
+    {
+      vault: 'sample-vault',
+      appId: 'documents/../other',
+      apiMatch: true,
+      installedGeneration: 42,
+      pageGeneration: 42,
+    },
   ]) {
     const unsafe = vi.fn(async () => JSON.stringify(identity))
     await expect(resetPhoneBatchSyncState('sample-vault', 'sample-lock', unsafe)).rejects.toThrow(
-      'vault identity'
+      identity.apiMatch
+        ? 'appId: expected 1-128 characters'
+        : 'build API: expected true, actual false'
     )
     expect(unsafe).toHaveBeenCalledOnce()
   }
@@ -28,7 +48,13 @@ it('runs the guarded phone-pool wipe before files and checks its private-root re
   const run = vi.fn(async (code: string) =>
     code.includes('wipePhonePool')
       ? JSON.stringify({ paths: ['.abele-sync'] })
-      : JSON.stringify({ vault: 'sample-vault', appId: 'sample-app', testBuild: true })
+      : JSON.stringify({
+          vault: 'sample-vault',
+          appId: 'sample-app',
+          apiMatch: true,
+          installedGeneration: 42,
+          pageGeneration: 42,
+        })
   )
   await resetPhoneBatchSyncState('sample-vault', 'sample-lock', run)
   expect(run).toHaveBeenCalledTimes(2)
@@ -39,8 +65,43 @@ it('runs the guarded phone-pool wipe before files and checks its private-root re
       JSON.stringify(
         code.includes('wipePhonePool')
           ? { paths: [] }
-          : { vault: 'sample-vault', appId: 'sample-app', testBuild: true }
+          : {
+              vault: 'sample-vault',
+              appId: 'sample-app',
+              apiMatch: true,
+              installedGeneration: 42,
+              pageGeneration: 42,
+            }
       )
     )
   ).rejects.toThrow('private root')
+})
+
+it('reports every failed identity predicate with expected and actual values', async () => {
+  const identity = {
+    vault: 'other-vault',
+    appId: 'documents/../other',
+    apiMatch: false,
+    installedGeneration: 41,
+    pageGeneration: 42,
+  }
+  const run = vi.fn(async () => JSON.stringify(identity))
+  const error = await resetPhoneBatchSyncState('sample-vault', 'sample-lock', run).catch(String)
+  expect(error).toContain('vault: expected "sample-vault", actual "other-vault"')
+  expect(error).toContain(
+    'appId: expected 1-128 characters matching [A-Za-z0-9_-]+ or documents/[A-Za-z0-9_-]+, actual "documents/../other"'
+  )
+  expect(error).toContain('build API: expected true, actual false')
+  expect(error).toContain('build generation: expected 42, actual 41')
+  expect(run).toHaveBeenCalledOnce()
+})
+
+it('refuses a missing build generation even when both generation fields are absent', async () => {
+  const run = vi.fn(async () =>
+    JSON.stringify({ vault: 'sample-vault', appId: 'sample-app', apiMatch: true })
+  )
+  await expect(resetPhoneBatchSyncState('sample-vault', 'sample-lock', run)).rejects.toThrow(
+    'build generation: expected undefined, actual undefined'
+  )
+  expect(run).toHaveBeenCalledOnce()
 })
