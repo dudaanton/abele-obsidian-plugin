@@ -112,10 +112,10 @@
     "id": "@abele/node-protocol@0.0.0",
     "name": "@abele/node-protocol",
     "version": "0.0.0",
-    "size": 115477,
-    "unpackedSize": 858409,
-    "shasum": "9e68a05707d44d9e186efc8f246b64ba7377be6d",
-    "integrity": "sha512-eZ8JLEVdcPDO7JdmuTWNagqIRa7kRGXPyvM87ipTJCiyI+1gCKdq/d1UQrlg6nx7IbTHLDl3xSFIAQwL/8n22g==",
+    "size": 115537,
+    "unpackedSize": 858582,
+    "shasum": "5afead0a88b602838afbdf81f9ecec58869fd654",
+    "integrity": "sha512-GzSIxcMPV11mmOC6Hi2bGEy3THaRiym7A66vn+AMQAb4bjgAKorgI89ZXNpBUKOrsjntEIVDWLbmMW9jyI08uw==",
     "filename": "abele-node-protocol-0.0.0.tgz",
     "files": [
       {
@@ -235,7 +235,7 @@
       },
       {
         "path": "dist/resources.js",
-        "size": 4686,
+        "size": 4735,
         "mode": 420
       },
       {
@@ -530,12 +530,12 @@
       },
       {
         "path": "dist/resources.d.ts",
-        "size": 5682,
+        "size": 5744,
         "mode": 420
       },
       {
         "path": "dist/schemas.d.ts",
-        "size": 60928,
+        "size": 60990,
         "mode": 420
       },
       {
@@ -600,10 +600,10 @@
     "id": "@abele/node-client@0.0.0",
     "name": "@abele/node-client",
     "version": "0.0.0",
-    "size": 52345,
-    "unpackedSize": 303535,
-    "shasum": "a80b13548d2c105defeb10473e793359b4422838",
-    "integrity": "sha512-Sp7RDgsZjn9WpQtCpC+H4lVSZXWPxGRaHYa/lkp8hRdiKrLHuXKCZZALaeZ3RuyhKdPazn2How8wkahS1VNLTg==",
+    "size": 52420,
+    "unpackedSize": 303840,
+    "shasum": "1e8cd1c5c8cda2a2548f834bdc2359fa43601008",
+    "integrity": "sha512-zlrWNwHWdGHC0YZEujszRAQle9jCvzoEHQpVGCDge1/z6sQIG2MDLtAo5UHBgG0VaCjL+uhwp0W6Dcw653ju7A==",
     "filename": "abele-node-client-0.0.0.tgz",
     "files": [
       {
@@ -638,12 +638,12 @@
       },
       {
         "path": "dist/index.d.ts",
-        "size": 35055,
+        "size": 35141,
         "mode": 420
       },
       {
         "path": "dist/index.js",
-        "size": 33264,
+        "size": 33483,
         "mode": 420
       },
       {
