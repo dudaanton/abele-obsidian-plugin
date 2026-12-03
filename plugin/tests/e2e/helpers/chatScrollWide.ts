@@ -70,9 +70,6 @@ export function wideScript() {
     begin('wide compact upward wheel')
     const wheelStep = ${wideWheelStep.toString()}
     const completeScroll = ${scrollCompletion.toString()}
-    // Queue once for the complete matrix, so six sweeps cannot each spend a
-    // minute waiting for another window. Setup and captures leave the lane free.
-    await inputGesture(async () => {
     for (let pass = 0; pass < 3; pass++) {
     for (const delta of [-40, 40]) {
     let reachedEdge = false
@@ -82,11 +79,12 @@ export function wideScript() {
       await wait(0)
       report.wideProgress = { pass, delta, step: n, scrollTop: el.scrollTop,
         scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, receivedInputs }
+      if (delta < 0 && !el.querySelector('.abele-ai-chat__older') && el.scrollTop < 40) { reachedEdge = true; break }
+      if (delta > 0 && item(tail) && el.scrollHeight - el.scrollTop - el.clientHeight < 40) { reachedEdge = true; break }
+      await inputGesture(async () => {
       const visible = [...el.querySelectorAll('.abele-chat-msg, .abele-chat-run.is-collapsed')]
         .filter(e => { const r = e.getBoundingClientRect(); return r.top >= bounds.top + 80 && r.bottom <= bounds.bottom - 80 })
         .map(e => ({ e, top: e.getBoundingClientRect().top }))
-      if (delta < 0 && !el.querySelector('.abele-ai-chat__older') && el.scrollTop < 40) { reachedEdge = true; break }
-      if (delta > 0 && item(tail) && el.scrollHeight - el.scrollTop - el.clientHeight < 40) { reachedEdge = true; break }
       await wheelStep(el, () => cdp('Input.dispatchMouseEvent', {
         type: 'mouseWheel', x: bounds.left + 100, y: bounds.top + 400,
         deltaX: 0, deltaY: delta * wheelScale
@@ -96,11 +94,11 @@ export function wideScript() {
         else report.wideDrift = Math.max(report.wideDrift, Math.abs(e.getBoundingClientRect().top - top + delta))
       }
       report.wideSteps.push({ pass, delta, step: n })
+      })
     }
     if (!reachedEdge) throw Error('Wide wheel sweep exceeded 250 steps: ' + JSON.stringify(report.wideProgress))
     }
     }
-    })
     await capture('wide-compact-multiple-passes')
   ` +
     full.slice(end)

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { transformSync } from 'esbuild'
 import { expect, it, vi } from 'vitest'
+import { desktopWindowStateScript } from '../e2e/helpers/desktopWindowState'
 
 it('does not wrap an exhausted helper retry in another retry at the file boundary', async () => {
   const source = readFileSync(join(__dirname, '../e2e/helpers/liveWindow.ts'), 'utf8')
@@ -10,6 +11,7 @@ it('does not wrap an exhausted helper retry in another retry at the file boundar
   const focus = vi.fn(() => {
     throw new Error('obsidian dev:cdp gave no answer (3 attempts; idempotent retry exhausted)')
   })
+  const evalLong = vi.fn(() => '[]')
   const cli = Object.fromEntries(
     [
       'assertWindowDrawn',
@@ -30,16 +32,18 @@ it('does not wrap an exhausted helper retry in another retry at the file boundar
     },
     './obsidianCli': {
       ...cli,
-      evalLong: vi.fn(() => '[]'),
+      evalLong,
       isObsidianRunning: () => true,
       setFocusEmulation: focus,
     },
     './target': { onPhone: () => false },
     './phone': {},
     './fixtureBoundary': { dismissBoundaryNotices: async (): Promise<unknown[]> => [] },
+    './desktopWindowState': { desktopWindowStateScript },
   }
   new Function('require', 'exports', code)((name: string) => imports[name], {})
   await expect(setup()).rejects.toThrow('3 attempts')
+  expect(evalLong).toHaveBeenNthCalledWith(1, desktopWindowStateScript('restore'), 30_000)
   expect(focus).toHaveBeenCalledOnce()
 })
 
@@ -85,6 +89,7 @@ it('reports every cleanup failure while still checking current and saved root ow
     './target': { onPhone: () => false },
     './phone': {},
     './fixtureBoundary': { dismissBoundaryNotices: async (): Promise<unknown[]> => [] },
+    './desktopWindowState': { desktopWindowStateScript },
     './rootViews': { snapshotRootViews: (): unknown[] => [], assertNoLeakedRootViews: current },
     './savedRootViews': {
       snapshotSavedRootViews: async () => ({}),

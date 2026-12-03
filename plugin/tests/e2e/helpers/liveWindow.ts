@@ -31,6 +31,7 @@ import { phoneSyncNeedsReset } from './phoneSyncBoundary'
 import { RESTORE_PHONE_SCRIPT } from './phoneState'
 import { assertNoLeakedRootViews, snapshotRootViews, type RootView } from './rootViews'
 import { dismissBoundaryNotices } from './fixtureBoundary'
+import { desktopWindowStateScript } from './desktopWindowState'
 
 import {
   assertNoLeakedSavedRootViews,
@@ -75,6 +76,12 @@ const available = isObsidianRunning()
 
 beforeAll(async () => {
   if (!available) return
+  // The preceding worker may have been killed while holding a native gesture lease.
+  // Its finally cannot run, but the renderer still holds the saved window geometry.
+  if (!onPhone()) {
+    const restored = await evalLong(desktopWindowStateScript('restore'), 30_000)
+    if (restored.startsWith('Error:')) throw new Error(restored)
+  }
   // The page side of the phone harness: the file before may have reloaded it away.
   if (onPhone()) {
     await assertPhoneHostTransport()
