@@ -6,6 +6,10 @@ import {
   beginLocalNodeDiscoveryIsolation,
   endLocalNodeDiscoveryIsolation,
 } from './localNodeDiscoveryBoundary'
+import {
+  nodeFixtureRegistrationGuard,
+  removeNodeFixtureRegistrationGuard,
+} from './nodePathRegistry'
 
 /**
  * Once for the whole tier: background throttling and focus emulation go back to normal when the
@@ -78,6 +82,7 @@ export async function setup(): Promise<void> {
           `JSON.stringify((${beginLocalNodeDiscoveryIsolation.toString()})(app,${JSON.stringify(localNodeFixtureDir)}))`
         )
       )
+      evalRaw(nodeFixtureRegistrationGuard())
     }
     if (onPhone()) {
       await resetPhoneBatchSyncState(PHONE_VAULT, process.env.IPHONE_LOCK_OWNER, evalLong)
@@ -110,7 +115,11 @@ export async function teardown(): Promise<void> {
           `(${endLocalNodeDiscoveryIsolation.toString()})(app,${JSON.stringify(previousLocalNodeDiscovery)});'restored'`
         )
     } finally {
-      if (localNodeFixtureDir) rmSync(localNodeFixtureDir, { recursive: true, force: true })
+      try {
+        if (!onPhone() && isObsidianRunning()) evalRaw(removeNodeFixtureRegistrationGuard())
+      } finally {
+        if (localNodeFixtureDir) rmSync(localNodeFixtureDir, { recursive: true, force: true })
+      }
     }
     // Last: on a phone every call above goes to the phone, and one made after the drop would
     // take it again under this run's name, a lock nobody would give back.

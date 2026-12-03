@@ -37,6 +37,7 @@ import {
 import { confirmReload, type ReloadWitness } from './reloadWitness'
 import { nativeInputSource, nativeInputCliCleanup, registerNativeInputCleanup } from './nativeInput'
 import { rendererEvalDeadline } from './rendererEvalDeadline'
+import { nodeFixtureRegistrationGuard } from './nodePathRegistry'
 
 /**
  * Where the CLI is: `OBSIDIAN_CLI` when it is set, else the first of the places an install
@@ -1272,6 +1273,7 @@ async function reloadWindow(
       reloadMs: Math.round(performance.now() - locked),
     }
     console.info('[abele e2e] reload witness', JSON.stringify({ before, ...outcome, timing }))
+    if (!onPhone()) evalRaw(nodeFixtureRegistrationGuard())
   } catch (error) {
     failure = error
     throw error

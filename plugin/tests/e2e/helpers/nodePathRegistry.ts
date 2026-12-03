@@ -1,5 +1,5 @@
 // Exact labels used by node e2e fixtures. An unknown registration still fails a clean-vault guard.
-const fixtureLabels = [
+export const fixtureLabels = [
   'Attach fixture',
   'Editing fixture',
   'Program fixture',
@@ -18,6 +18,42 @@ const fixtureLabels = [
   'Sample workstation',
   'Trace fixture',
 ]
+
+/** Refuse an accidental Connect on a host installation in the shared e2e window. */
+export function installNodeFixtureRegistrationGuard(
+  service: { add: (label: string, ...args: any[]) => Promise<unknown> },
+  labels: string[]
+): void {
+  if (
+    (service.add as typeof service.add & { __abeleNodeFixtureGuard?: boolean })
+      .__abeleNodeFixtureGuard
+  )
+    return
+  const allowed = new Set(labels)
+  const original = service.add.bind(service)
+  const guarded = async (label: string, ...args: any[]) => {
+    if (!allowed.has(label)) throw new Error('Node e2e refused a non-fixture registration')
+    return original(label, ...args)
+  }
+  Object.assign(guarded, { __abeleNodeFixtureGuard: true, __abeleOriginalAdd: service.add })
+  service.add = guarded
+}
+
+export function uninstallNodeFixtureRegistrationGuard(service: {
+  add: (label: string, ...args: any[]) => Promise<unknown>
+}): void {
+  const guarded = service.add as typeof service.add & { __abeleOriginalAdd?: typeof service.add }
+  if (guarded.__abeleOriginalAdd) service.add = guarded.__abeleOriginalAdd
+}
+
+/** Reinstall after an app reload, which creates a fresh NodeService instance. */
+export function nodeFixtureRegistrationGuard(): string {
+  return `(()=>{(${installNodeFixtureRegistrationGuard.toString()})(window.__abeleTest.NodeService.getInstance(),${JSON.stringify(fixtureLabels)});return 'node fixture registration guarded'})()`
+}
+
+export function removeNodeFixtureRegistrationGuard(): string {
+  return `(()=>{(${uninstallNodeFixtureRegistrationGuard.toString()})(window.__abeleTest.NodeService.getInstance());return 'node fixture registration guard removed'})()`
+}
 
 /** Remove only registrations created by this fixture, including one whose id was not returned. */
 export function nodeFixtureRegistryCleanup(labels: string[], ids: string[] = []): string {

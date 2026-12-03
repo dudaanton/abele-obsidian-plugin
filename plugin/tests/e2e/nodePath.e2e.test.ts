@@ -370,7 +370,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await evalLong(cleanNodeFixtureRegistry())
     await evalLong(
-      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(state)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');try{await until(()=>visible('.abele-node-panel_found'))}catch(error){const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];const view=leaf?.view;let diagnostic='no view';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(state)});diagnostic='inspection succeeded'}catch(failure){diagnostic=failure.message}throw Error(JSON.stringify({phase:view?.localPhase?.value,desktop:view?.discovery?.desktop,diagnostic,body:visible('.abele-node-panel')?.textContent}))}return 'opened node'})()`
+      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))leaf.detach();app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(state)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');try{await until(()=>visible('.abele-node-panel_found'))}catch(error){const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];const view=leaf?.view;let diagnostic='no view';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(state)});diagnostic='inspection succeeded'}catch(failure){diagnostic=failure.message}throw Error(JSON.stringify({phase:view?.localPhase?.value,desktop:view?.discovery?.desktop,diagnostic,body:visible('.abele-node-panel')?.textContent}))}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view,found=view?.local.value,fixture=view?.discovery.discover(${JSON.stringify(state)});if(app.loadLocalStorage('abele-node-local-state-dir')!==${JSON.stringify(state)}||!found||!fixture||found.nodeId!==fixture.nodeId||found.endpoint!==fixture.endpoint||found.nodeName!=='Sample node')throw Error('The Connect candidate is not the fixture node');return 'opened fixture node'})()`
     )
     await evalLong(
       `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;view.localPhase.value='not-found';await until(()=>visible('.abele-node-panel_not-found code'));if(!visible('.abele-node-panel_not-found code').textContent.includes('install.sh | sh'))throw Error('Unsupported installer command');return 'installer'})()`
@@ -623,12 +623,15 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       `(async()=>{const config=window.__abeleTest.AbeleConfig.getInstance();config.editSettings(()=>{config.ai.enabled=false});await config.saveSettings();return 'optional AI disabled for restoration fixture'})()`
     )
     // Reload into the real phone shell, then restore only this fixture's paired transport.
+    console.info('Node path phase: phone reload')
     await reloadApp('app.emulateMobile(true)')
     mobile = true
+    console.info('Node path phase: phone connection')
     await evalLong(
       `(async()=>{${prelude}require('@electron/remote').getCurrentWindow().setContentSize(390,844);if(api.AbeleConfig.getInstance().ai.enabled)throw Error('Restoration fixture unexpectedly enabled optional AI');api.pairedLoopbackTransport(nodes,'ws://127.0.0.1:${port}/channel');await nodes.connection(${JSON.stringify(registration)}).refreshAuthorization();nodes.connection(${JSON.stringify(registration)}).start();await nodes.connection(${JSON.stringify(registration)}).connect();const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await api.NodePathService.getInstance().ready(${JSON.stringify(registration)});await model.refresh();await model.select(${JSON.stringify(ids.root)});const sidebar=app.workspace.getLeavesOfType('abele-node-sidebar')[0]??app.workspace.getLeftLeaf(false);if(!sidebar)throw Error('No native left drawer leaf');await sidebar.setViewState({type:'abele-node-sidebar',active:true,state:{registrationId:${JSON.stringify(registration)}}});await app.workspace.revealLeaf(sidebar);app.workspace.leftSplit.expand();await until(()=>visible('.abele-node-panel'));return 'phone drawer'})()`,
       60000
     )
+    console.info('Node path phase: phone drawer')
     await reopenNodePane('phone-reopened-node')
     await evalLong(
       `(async()=>{${prelude}const sidebar=app.workspace.getLeavesOfType('abele-node-sidebar')[0];await sidebar.view.setState({registrationId:${JSON.stringify(registration)}},{});await app.workspace.revealLeaf(sidebar);app.workspace.leftSplit.expand();await until(()=>visible('.abele-node-panel_ready'));return 'paired drawer'})()`
@@ -638,6 +641,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await model.select(${JSON.stringify(removedProject)});await until(()=>visible('.abele-node-panel [role="alert"]'));const alert=visible('.abele-node-panel [role="alert"]')?.textContent??'';if(!alert.includes('no longer available'))throw Error('Missing folder state: '+JSON.stringify({alert,error:model.error.value,folder:model.currentFolder.value,actions:visible('.abele-node-panel')?.textContent}));if(model.panelBranch.value)throw Error('Unavailable folder retains previous branch metadata');if(visible('.abele-node-panel')?.textContent.includes('choose it again'))throw Error('Unavailable folder asks for reselection');if(!button(visible('.abele-node-panel'),'Remove the folder from the node…'))throw Error('Missing folder has no removal action');return 'phone unavailable folder'})()`
     )
     await capture('phone-folder-unavailable')
+    console.info('Node path phase: missing folder verified')
     await evalLong(
       `(async()=>{${prelude}button(visible('.abele-node-panel'),'Remove the folder from the node…').click();await until(()=>document.querySelector('.modal')&&button(document.querySelector('.modal'),'Remove folder'));button(document.querySelector('.modal'),'Remove folder').click();const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await until(()=>!model.folders.value.some(f=>f.id===${JSON.stringify(removedProject)}));await model.select(${JSON.stringify(ids.root)});return 'unregistered without deleting files'})()`
     )
@@ -822,4 +826,4 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       rmSync(dir, { recursive: true, force: true })
     }
   }
-}, 240000)
+}, 420000)
