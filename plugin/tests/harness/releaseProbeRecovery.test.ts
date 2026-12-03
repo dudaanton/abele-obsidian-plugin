@@ -15,7 +15,8 @@ it('authorizes the disposable chat daemon by runtime identity before adding it',
   expect(text.indexOf('nodes.add.__abeleAllowFixture(')).toBeLessThan(
     text.indexOf("fill('Node label'")
   )
-  expect(text).toContain('.abele-node-settings-local-dialog [role=status]')
+  expect(text).toContain("nodeForm?.querySelector('[role=status]')?.textContent ?? null")
+  expect(text).toContain('app.setting?.activeTab?.containerEl?.ownerDocument')
 })
 
 it('waits for native title editing and delayed filename, display and title convergence', async () => {
@@ -66,5 +67,52 @@ it('waits for native title editing and delayed filename, display and title conve
     }
   } finally {
     title.remove()
+  }
+})
+
+it('uses a native phone tap to activate the title before choosing its editor', () => {
+  const text = source('slidesLinks')
+  expect(text).toContain('await window.__e2eHost.tap(')
+  expect(text).toContain('if(title.isContentEditable)return title')
+  expect(text).toContain('input.value===file.basename')
+})
+
+it('commits through a native rename input when the phone header stays read only', async () => {
+  const text = source('slidesLinks')
+  const start = text.indexOf('        const renameTitle=')
+  const helper = text.slice(
+    start,
+    text.indexOf("        await renameTitle('sample-header-renamed'", start)
+  )
+  const title = document.createElement('div')
+  const modal = document.createElement('div')
+  const input = document.createElement('input')
+  modal.className = 'modal'
+  input.value = 'sample-deck'
+  input.getClientRects = () => [{ width: 100 }] as unknown as DOMRectList
+  modal.append(input)
+  document.body.append(title, modal)
+  const file = { basename: 'sample-deck', name: 'sample-deck.md' }
+  let ticks = 0
+  const wait = async () => {
+    if (++ticks === 3) {
+      file.basename = 'sample-renamed'
+      title.textContent = file.basename
+    }
+  }
+  const run = new Function(
+    'title',
+    'file',
+    'view',
+    'wait',
+    `return (async()=>{${helper};await renameTitle('sample-renamed',()=>{});})()`
+  )
+  try {
+    await run(title, file, { getDisplayText: () => file.basename }, wait)
+    expect(input.value).toBe('sample-renamed')
+    expect(ticks).toBe(3)
+  } finally {
+    title.remove()
+    modal.remove()
   }
 })

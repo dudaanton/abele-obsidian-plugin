@@ -177,3 +177,29 @@ it('blocks the host identity and permits an exact local fixture regardless of it
   ).rejects.toThrow('Node e2e refused a non-fixture registration')
   expect(add).toHaveBeenCalledOnce()
 })
+
+it('binds a three-argument settings registration to its authorized runtime identity', async () => {
+  const add = vi.fn(
+    async (_label: string, _url: string, _token: string, expectedNodeId?: string) => {
+      if (expectedNodeId !== 'fixture-node') throw Error('runtime identity was not checked')
+      return 'registered'
+    }
+  )
+  const service = { add }
+  installNodeFixtureRegistrationGuard(service, fixtureLabels, { nodeId: 'host-node', port: '4567' })
+  ;(
+    service.add as typeof add & { __abeleAllowFixture: (id: string, url: string) => void }
+  ).__abeleAllowFixture('fixture-node', 'http://127.0.0.1:4321')
+  await expect(
+    service.add('Sample acceptance node', 'http://127.0.0.1:4321', 'token')
+  ).resolves.toBe('registered')
+  expect(add).toHaveBeenCalledWith(
+    'Sample acceptance node',
+    'http://127.0.0.1:4321',
+    'token',
+    'fixture-node'
+  )
+  await expect(
+    service.add('Sample acceptance node', 'http://127.0.0.1:4567', 'token')
+  ).rejects.toThrow('Node e2e refused a non-fixture registration')
+})

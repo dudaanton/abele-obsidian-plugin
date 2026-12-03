@@ -44,14 +44,20 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         const view=leaf.view,title=view.containerEl.querySelector('.view-header-title')
         if(!title)throw Error('Deck header missing')
         const renameTitle=async(name,activate)=>{
-          activate()
+          await activate()
+          const currentEditor=()=>{
+            if(title.isContentEditable)return title
+            const input=[...document.querySelectorAll('.modal input')].find(input=>input.getClientRects().length && (input.value===file.basename || input.value===file.name))
+            return input||null
+          }
           const editingDeadline=Date.now()+15000
-          while(Date.now()<editingDeadline && !(title.isContentEditable && title.ownerDocument.activeElement===title))await wait(100)
-          if(!(title.isContentEditable && title.ownerDocument.activeElement===title))throw Error('Deck title did not enter edit mode: '+JSON.stringify({name,editable:title.isContentEditable,focused:title.ownerDocument.activeElement===title}))
-          title.textContent=name
-          title.dispatchEvent(new Event('input',{bubbles:true}))
-          title.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
-          title.blur()
+          while(Date.now()<editingDeadline && !currentEditor())await wait(100)
+          const editor=currentEditor()
+          if(!editor)throw Error('Deck title did not enter edit mode: '+JSON.stringify({name,editable:title.isContentEditable,focused:title.ownerDocument.activeElement===title,title:title.outerHTML,modals:[...document.querySelectorAll('.modal')].map(el=>el.textContent?.slice(0,120))}))
+          if(editor===title){title.textContent=name;title.dispatchEvent(new Event('input',{bubbles:true}))}
+          else{editor.value=name;editor.dispatchEvent(new Event('input',{bubbles:true}));editor.dispatchEvent(new Event('change',{bubbles:true}))}
+          editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+          editor.blur()
           const deadline=Date.now()+15000
           while(Date.now()<deadline){
             if(file.basename===name && view.getDisplayText()===name && title.textContent===name)return
@@ -59,7 +65,10 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
           }
           throw Error('Deck rename did not settle: '+JSON.stringify({expected:name,basename:file.basename,display:view.getDisplayText(),title:title.textContent}))
         }
-        await renameTitle('sample-header-renamed',()=>{title.click();title.focus()})
+        await renameTitle('sample-header-renamed',async()=>{
+          if(window.__e2eHost){const box=title.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2,hit=document.elementFromPoint(x,y);if(hit!==title&&!title.contains(hit))throw Error('Deck title is covered before native tap');await window.__e2eHost.tap(x,y)}
+          else{title.click();title.focus()}
+        })
         const header=file.basename==='sample-header-renamed'&&view.getDisplayText()===file.basename
         let command=false
         await renameTitle('sample-command-renamed',()=>{command=app.commands.executeCommandById('workspace:edit-file-title');if(!command)throw Error('Native rename command unavailable')})

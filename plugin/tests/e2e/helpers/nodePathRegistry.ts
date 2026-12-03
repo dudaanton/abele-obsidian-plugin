@@ -59,7 +59,7 @@ export function installNodeFixtureRegistrationGuard(
   )
     return
   const allowed = new Set(labels)
-  const fixtures = new Set<string>()
+  const fixtures = new Map<string, string>()
   const original = owner.add
   const guarded = async function (this: typeof service, label: string, ...args: any[]) {
     let port = ''
@@ -69,12 +69,21 @@ export function installNodeFixtureRegistrationGuard(
       // An invalid endpoint is still refused unless it belongs to a named synthetic fixture.
     }
     const nodeId = typeof args[2] === 'string' ? args[2] : ''
+    const fixtureNodeId = fixtures.get(port)
     if (
       (blocked.port && port === blocked.port) ||
       (blocked.nodeId && nodeId === blocked.nodeId) ||
-      (!allowed.has(label) && !fixtures.has(`${nodeId}:${port}`))
+      (fixtureNodeId && nodeId && nodeId !== fixtureNodeId) ||
+      (!allowed.has(label) && !fixtureNodeId)
     )
       throw new Error('Node e2e refused a non-fixture registration')
+    // The local settings form supplies label, URL and token. Pin the already authorized
+    // fixture identity as NodeService's fourth argument so its handshake verifies it.
+    if (fixtureNodeId && !nodeId) {
+      const pinned = [...args]
+      pinned[2] = fixtureNodeId
+      return original.call(this, label, ...pinned)
+    }
     return original.call(this, label, ...args)
   }
   Object.assign(guarded, {
@@ -84,7 +93,7 @@ export function installNodeFixtureRegistrationGuard(
       const port = new URL(url).port
       if (!nodeId || !port || nodeId === blocked.nodeId || port === blocked.port)
         throw new Error('Node e2e refused a non-fixture registration')
-      fixtures.add(`${nodeId}:${port}`)
+      fixtures.set(port, nodeId)
     },
   })
   owner.add = guarded
