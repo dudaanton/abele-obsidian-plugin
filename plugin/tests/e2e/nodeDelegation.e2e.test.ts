@@ -38,6 +38,7 @@ it('a normal plugin agent delegates through node chips to both fake providers, s
   if (!cli) throw new Error('Set ABELE_NODE_CLI to a built daemon CLI for delegation acceptance')
   mkdirSync('../.scratch', { recursive: true })
   const dir = mkdtempSync(resolve('../.scratch/d-'))
+  const state = resolve(dir, 'state')
   const fake = resolve(dir, 'claude.mjs')
   copyFileSync(resolve('tests/fixtures/nodeDelegationClaude.mjs'), fake)
   chmodSync(fake, 0o700)
@@ -71,7 +72,7 @@ it('a normal plugin agent delegates through node chips to both fake providers, s
   const enroll = (label: string) => {
     const r = spawnSync(
       process.execPath,
-      [cli, 'token', 'create', label, '--json', '--state-dir', dir],
+      [cli, 'token', 'create', label, '--json', '--state-dir', state],
       {
         encoding: 'utf8',
         env,
@@ -98,7 +99,7 @@ it('a normal plugin agent delegates through node chips to both fake providers, s
         '--node-name',
         'Sample delegation node',
         '--state-dir',
-        dir,
+        state,
         '--port',
         '0',
         '--claude-profile',

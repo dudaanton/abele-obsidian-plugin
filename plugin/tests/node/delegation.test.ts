@@ -21,6 +21,7 @@ for (const provider of ['claude', 'pi'] as const)
     if (!cli) throw new Error('Set ABELE_NODE_CLI to the built daemon CLI')
     mkdirSync('../.scratch', { recursive: true })
     const dir = mkdtempSync(resolve('../.scratch/d-'))
+    const state = resolve(dir, 'state')
     const repo = resolve(dir, 'repo')
     mkdirSync(repo)
     const fake = resolve(dir, 'claude.mjs')
@@ -52,7 +53,7 @@ for (const provider of ['claude', 'pi'] as const)
     const token = (label: string) => {
       const r = spawnSync(
         process.execPath,
-        [cli, 'token', 'create', label, '--state-dir', dir, '--json'],
+        [cli, 'token', 'create', label, '--state-dir', state, '--json'],
         {
           encoding: 'utf8',
           env,
@@ -70,7 +71,7 @@ for (const provider of ['claude', 'pi'] as const)
     const start = async () => {
       daemon = spawn(
         process.execPath,
-        [cli, 'start', '--state-dir', dir, '--port', '0', '--pi-profile', 'isolated', '--json'],
+        [cli, 'start', '--state-dir', state, '--port', '0', '--pi-profile', 'isolated', '--json'],
         { stdio: ['ignore', 'pipe', 'pipe'], env }
       )
       let output = '',
@@ -125,6 +126,14 @@ for (const provider of ['claude', 'pi'] as const)
         return
       }
       const child = await controller.create('parent-chat', request)
+      const second = provider === 'claude'
+        ? await controller.create('parent-chat', {
+            ...request,
+            task_key: 'sample-pi-task',
+            provider: 'pi',
+            title: 'Sample pi task',
+          })
+        : undefined
       await parent.disconnect()
       human = client(port, humanToken, 'human')
       await human.connect()
@@ -143,6 +152,19 @@ for (const provider of ['claude', 'pi'] as const)
         if (failed) throw new Error(JSON.stringify(history))
         return history.some((e) => e.type === 'run.completed')
       })
+      if (second) {
+        await human.subscribe(second.session_id)
+        await until(async () => {
+          const history = await human!.history(second.session_id)
+          const failed = history.find((e) =>
+            ['run.failed', 'run.interrupted', 'input.failed', 'input.delivery_unknown'].includes(
+              e.type
+            )
+          )
+          if (failed) throw new Error(JSON.stringify(history))
+          return history.some((e) => e.type === 'run.completed')
+        })
+      }
       await human.disconnect()
       await stop()
       port = await start()
