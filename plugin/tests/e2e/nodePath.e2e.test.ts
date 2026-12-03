@@ -19,7 +19,7 @@ import { targets } from './helpers/target'
 import { checkNodeFileMenuGeometry } from '../helpers/nodeFileMenuGeometry'
 import { checkNodeChatGeometry } from '../helpers/nodeChatGeometry'
 import { nodeStartup } from './helpers/nodeStartup'
-import { nodePathRegistryCleanup } from './helpers/nodePathRegistry'
+import { cleanNodeFixtureRegistry, nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 
 targets('desktop')
 const cli = process.env.ABELE_NODE_CLI
@@ -368,9 +368,9 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     savedPreferences = evalRaw(
       `JSON.stringify({directory:app.loadLocalStorage('abele-node-local-state-dir')??null,device:app.loadLocalStorage('abele-node-device-name')??null,aiEnabled:window.__abeleTest.AbeleConfig.getInstance().ai.enabled})`
     )
-    await evalLong(nodePathRegistryCleanup([]))
+    await evalLong(cleanNodeFixtureRegistry())
     await evalLong(
-      `(async()=>{${prelude}if(nodes.nodes.value.length)throw Error('Use a clean node registry fixture');app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(state)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');try{await until(()=>visible('.abele-node-panel_found'))}catch(error){const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];const view=leaf?.view;let diagnostic='no view';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(state)});diagnostic='inspection succeeded'}catch(failure){diagnostic=failure.message}throw Error(JSON.stringify({phase:view?.localPhase?.value,desktop:view?.discovery?.desktop,diagnostic,body:visible('.abele-node-panel')?.textContent}))}return 'opened node'})()`
+      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(state)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');try{await until(()=>visible('.abele-node-panel_found'))}catch(error){const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];const view=leaf?.view;let diagnostic='no view';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(state)});diagnostic='inspection succeeded'}catch(failure){diagnostic=failure.message}throw Error(JSON.stringify({phase:view?.localPhase?.value,desktop:view?.discovery?.desktop,diagnostic,body:visible('.abele-node-panel')?.textContent}))}return 'opened node'})()`
     )
     await evalLong(
       `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;view.localPhase.value='not-found';await until(()=>visible('.abele-node-panel_not-found code'));if(!visible('.abele-node-panel_not-found code').textContent.includes('install.sh | sh'))throw Error('Unsupported installer command');return 'installer'})()`
@@ -781,7 +781,12 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     await capture('phone-offline')
   } finally {
     try {
-      await evalLong(nodePathRegistryCleanup([registration, localRegistration].filter(Boolean)))
+      await evalLong(
+        nodeFixtureRegistryCleanup(
+          ['Sample node'],
+          [registration, localRegistration].filter(Boolean)
+        )
+      )
       await evalLong(
         `(async()=>{${prelude}for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();const old=${savedPreferences || '{}'};app.saveLocalStorage('abele-node-local-state-dir',old.directory);app.saveLocalStorage('abele-node-device-name',old.device);if(typeof old.aiEnabled==='boolean'){const config=api.AbeleConfig.getInstance();config.editSettings(()=>{config.ai.enabled=old.aiEnabled});await config.saveSettings()}app.workspace.requestSaveLayout();await wait(1000);return 'cleaned'})()`
       )
@@ -796,7 +801,12 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     }
     try {
       if (mobile) await reloadApp('app.emulateMobile(false)')
-      await evalLong(nodePathRegistryCleanup([registration, localRegistration].filter(Boolean)))
+      await evalLong(
+        nodeFixtureRegistryCleanup(
+          ['Sample node'],
+          [registration, localRegistration].filter(Boolean)
+        )
+      )
       await evalLong(
         `(async()=>{for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();app.workspace.requestSaveLayout();await new Promise(r=>setTimeout(r,1000));return 'desktop roots cleared'})()`
       )

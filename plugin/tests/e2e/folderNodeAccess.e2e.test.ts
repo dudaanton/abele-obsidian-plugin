@@ -5,6 +5,7 @@ import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { withNode } from './helpers/nodeAccessFixture'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
+import { nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 
 targets('desktop')
 const shots = shotDir('folder-node-access')
@@ -111,20 +112,24 @@ async function review(form: 'desktop' | 'phone') {
         )
       ).toBe(true)
     } finally {
-      await evalLong(
-        `(async()=>{const T=window.__abeleTest,chats=T.ChatService.getInstance(),nodes=T.NodeService.getInstance(),state=window.__folderNodeReview;
+      try {
+        await evalLong(
+          `(async()=>{const T=window.__abeleTest,chats=T.ChatService.getInstance(),nodes=T.NodeService.getInstance(),state=window.__folderNodeReview;
+        try{
         for(const close of [...document.querySelectorAll('.modal-container .modal-close-button,.modal-container .modal-header-button')].reverse())close.click();
         if(state?.chat&&chats.getSession(state.chat))await chats.closeTab(state.chat);
         if(state?.path&&app.vault.getAbstractFileByPath(state.path))await T.ChatStorage.getInstance().deleteChat(state.path);
         if(chats.folders.paths.includes('Sample node collection'))await chats.folders.remove('Sample node collection');
         if(state?.registration&&nodes.registry.list().some(node=>node.id===state.registration))await nodes.remove(state.registration);
-        if(state?.inventory)nodes.nodes.value=state.inventory;
         if(state?.prior)chats.switchTab(state.prior);
-        delete window.__folderNodeReview;
         return JSON.stringify(true);
-      })()`,
-        30000
-      )
+        }finally{if(state?.inventory)nodes.nodes.value=nodes.registry.list();delete window.__folderNodeReview}
+          })()`,
+          30000
+        )
+      } finally {
+        await evalLong(nodeFixtureRegistryCleanup(['Sample node']))
+      }
     }
   })
 }

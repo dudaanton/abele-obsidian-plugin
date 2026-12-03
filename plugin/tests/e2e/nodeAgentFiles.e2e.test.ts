@@ -4,7 +4,8 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { evalAsync } from './helpers/githubLive'
-import { enterPhone, evalRaw, reloadApp } from './helpers/obsidianCli'
+import { enterPhone, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
+import { nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 import { columnShot } from './helpers/columnShots'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
@@ -172,20 +173,29 @@ async function exercise(label: string) {
     )
     columnShot(`${shotDir('abele-node-agent-files')}/${label}.png`)
   } finally {
-    evalRaw(`(async()=>{
+    try {
+      evalRaw(`(async()=>{
       const T=window.__abeleTest,chats=T.ChatService.getInstance(),s=chats.getSessionByFile(${JSON.stringify(chat)});
       if(s){s.abort();await chats.closeTab(s.id)}
       if(app.vault.getAbstractFileByPath(${JSON.stringify(chat)}))await T.ChatStorage.getInstance().deleteChat(${JSON.stringify(chat)});
       if(${JSON.stringify(agentId)})T.AgentRegistry.getInstance().remove(${JSON.stringify(agentId)});
       if(${JSON.stringify(registration)})T.NodeService.getInstance().remove(${JSON.stringify(registration)});
       return true
-    })()`)
-    if (child && child.exitCode === null && child.signalCode === null) {
-      const stopped = new Promise<void>((r) => child!.once('exit', () => r()))
-      child.kill('SIGTERM')
-      await stopped
+      })()`)
+    } finally {
+      try {
+        await evalLong(
+          nodeFixtureRegistryCleanup(['Sample files node'], [registration].filter(Boolean))
+        )
+      } finally {
+        if (child && child.exitCode === null && child.signalCode === null) {
+          const stopped = new Promise<void>((r) => child!.once('exit', () => r()))
+          child.kill('SIGTERM')
+          await stopped
+        }
+        rmSync(dir, { recursive: true, force: true })
+      }
     }
-    rmSync(dir, { recursive: true, force: true })
   }
 }
 

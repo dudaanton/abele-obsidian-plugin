@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
+import { nodeFixtureRegistryCleanup } from '../e2e/helpers/nodePathRegistry'
 
 it('parses every emitted folder recovery browser script', () => {
   const source = readFileSync('tests/e2e/nodeFolderRecovery.e2e.test.ts', 'utf8')
@@ -13,6 +14,7 @@ it('parses every emitted folder recovery browser script', () => {
     repo: '/sample/repository',
     port: 12345,
     token: 'sample-token',
+    nodeFixtureRegistryCleanup,
   }
   let count = 0
   const emit = (code: string) =>
@@ -49,5 +51,5 @@ it('parses every emitted folder recovery browser script', () => {
     ts.forEachChild(node, visit)
   }
   visit(tree)
-  expect(count).toBe(6)
+  expect(count).toBe(7)
 })

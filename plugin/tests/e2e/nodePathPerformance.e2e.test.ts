@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { evalLong } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
+import { cleanNodeFixtureRegistry, nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 
 targets('desktop')
 
@@ -89,8 +90,9 @@ it('opens files and history independently of a large recursive tree refresh agai
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
     if (!output.includes('"listening"')) throw new Error('Fixture node did not start')
+    await evalLong(cleanNodeFixtureRegistry())
     registration = await evalLong(
-      `(async()=>{${prelude}if(nodes.nodes.value.length)throw Error('Use a clean node registry fixture');app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const discovery=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view.discovery;const found=discovery.discover(${JSON.stringify(state)});if(!found)throw Error('Fixture local node was not discovered');const node=await discovery.connect(found,'Sample device',{add:(_label,endpoint,token,id)=>nodes.add('Sample node','http://127.0.0.1:'+new URL(endpoint).port,token,id)});return node.id})()`
+      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const discovery=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view.discovery;const found=discovery.discover(${JSON.stringify(state)});if(!found)throw Error('Fixture local node was not discovered');const node=await discovery.connect(found,'Sample device',{add:(_label,endpoint,token,id)=>nodes.add('Sample node','http://127.0.0.1:'+new URL(endpoint).port,token,id)});return node.id})()`
     )
     const setup = JSON.parse(
       await evalLong(
@@ -153,11 +155,15 @@ it('opens files and history independently of a large recursive tree refresh agai
         `(async()=>{${prelude}for(const type of ['abele-node-file','abele-node-history','abele-node-sidebar'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});delete window.__nodePathFixtureTree;app.workspace.requestSaveLayout();return 'fixture closed'})()`
       )
     } finally {
-      if (child && child.exitCode === null) {
-        child.kill('SIGTERM')
-        await new Promise<void>((resolve) => child!.once('exit', () => resolve()))
+      try {
+        await evalLong(nodeFixtureRegistryCleanup(['Sample node'], [registration].filter(Boolean)))
+      } finally {
+        if (child && child.exitCode === null) {
+          child.kill('SIGTERM')
+          await new Promise<void>((resolve) => child!.once('exit', () => resolve()))
+        }
+        rmSync(dir, { recursive: true, force: true })
       }
-      rmSync(dir, { recursive: true, force: true })
     }
   }
 }, 180000)

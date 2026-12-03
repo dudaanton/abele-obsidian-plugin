@@ -6,6 +6,7 @@ import { evalLong } from './helpers/obsidianCli'
 import { withNode } from './helpers/nodeAccessFixture'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
+import { nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 
 targets('desktop')
 const shots = shotDir('node-folder-recovery')
@@ -115,15 +116,19 @@ it('confirms a replaced folder and explains a real linked-worktree removal refus
       })()`)
       await capture('desktop-removal-blocked')
     } finally {
-      await evalLong(`(async()=>{${prelude}
-        for(const close of [...document.querySelectorAll('.modal-container .modal-close-button,.modal-container .modal-header-button')].reverse())close.click();
-        if(state?.registration){
-          for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))if(leaf.view.getState().registrationId===state.registration)leaf.detach();
-          await nodes.remove(state.registration);
-        }
-        delete window.__nodeFolderRecovery;
-        return 'cleaned';
-      })()`)
+      try {
+        await evalLong(`(async()=>{${prelude}
+          for(const close of [...document.querySelectorAll('.modal-container .modal-close-button,.modal-container .modal-header-button')].reverse())close.click();
+          if(state?.registration){
+            for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))if(leaf.view.getState().registrationId===state.registration)leaf.detach();
+            await nodes.remove(state.registration);
+          }
+          delete window.__nodeFolderRecovery;
+          return 'cleaned';
+        })()`)
+      } finally {
+        await evalLong(nodeFixtureRegistryCleanup(['Sample recovery node']))
+      }
     }
   })
 }, 180000)

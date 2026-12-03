@@ -2,11 +2,12 @@ import { expect, it } from 'vitest'
 import { resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { evalAsync } from './helpers/githubLive'
-import { evalRaw } from './helpers/obsidianCli'
+import { evalLong, evalRaw } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 import { withNode } from './helpers/nodeAccessFixture'
+import { nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 
 // The node daemon runs beside the app under test, so the phone is its emulated layout here.
 targets('desktop')
@@ -291,7 +292,8 @@ async function refusalToGrant(form: 'desktop' | 'phone') {
         `(async()=>{${prelude}for(const b of [...document.querySelectorAll('.modal .modal-close-button, .modal .modal-header-button')].reverse())b.click();await until(()=>!visible('.abele-agent-editor'),'tools closed');return JSON.stringify(true)})()`
       )
     } finally {
-      evalRaw(`(async()=>{
+      try {
+        evalRaw(`(async()=>{
         const T=window.__abeleTest,chats=T.ChatService.getInstance(),s=chats.getSessionByFile(${JSON.stringify(chat)});
         const saved=window.__scopeCatalogueRestore;if(saved){saved.client.listProjects=saved.projects;saved.client.repository.worktrees=saved.worktrees;delete window.__scopeCatalogueRestore}
         for(const b of [...document.querySelectorAll('.modal .modal-close-button, .modal .modal-header-button')].reverse())b.click();
@@ -302,7 +304,12 @@ async function refusalToGrant(form: 'desktop' | 'phone') {
         if(${JSON.stringify(agentId)})T.AgentRegistry.getInstance().remove(${JSON.stringify(agentId)});
         if(${JSON.stringify(registration)})T.NodeService.getInstance().remove(${JSON.stringify(registration)});
         return true
-      })()`)
+        })()`)
+      } finally {
+        await evalLong(
+          nodeFixtureRegistryCleanup(['Sample workstation'], [registration].filter(Boolean))
+        )
+      }
     }
   })
 }

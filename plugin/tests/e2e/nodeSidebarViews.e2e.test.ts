@@ -9,6 +9,7 @@ import { connect, type Socket } from 'node:net'
 import { evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { cleanNodeFixtureRegistry, nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 
 // The node side panel's own views, in the desktop and phone shells: the place row and its search
 // over every worktree, one gone from disk among them; the header's modes, with a repository's
@@ -177,8 +178,9 @@ it('shows changed files, a missing worktree, the external worktree switch and a 
     await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r))
     const port = (proxy.address() as { port: number }).port
     const invite = await command('pair', 'invite', 'sample-device')
+    await evalLong(cleanNodeFixtureRegistry())
     registration = await evalLong(
-      `(async()=>{${prelude}if(nodes.nodes.value.length)throw Error('Use a clean node registry fixture');api.pairedLoopbackTransport(nodes,'ws://127.0.0.1:${port}/channel');const node=await nodes.pair('Sample node',${JSON.stringify(invite)});return node.id})()`,
+      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');api.pairedLoopbackTransport(nodes,'ws://127.0.0.1:${port}/channel');const node=await nodes.pair('Sample node',${JSON.stringify(invite)});return node.id})()`,
       60000
     )
     const pending = (await command('pair', 'list')).find(
@@ -354,6 +356,11 @@ it('shows changed files, a missing worktree, the external worktree switch and a 
     } catch {
       /* The daemon and proxy must still stop after a failed shell probe. */
     }
+    try {
+      await evalLong(nodeFixtureRegistryCleanup(['Sample node'], [registration].filter(Boolean)))
+    } catch {
+      /* Retry after restoring the desktop shell, while still stopping the fixture daemon. */
+    }
     for (const socket of sockets) socket.destroy()
     await new Promise<void>((r) => proxy.close(() => r()))
     if (child && child.exitCode === null) {
@@ -361,6 +368,7 @@ it('shows changed files, a missing worktree, the external worktree switch and a 
       await new Promise<void>((r) => child!.once('exit', () => r()))
     }
     if (mobile) await reloadApp('app.emulateMobile(false)')
+    await evalLong(nodeFixtureRegistryCleanup(['Sample node'], [registration].filter(Boolean)))
     evalRaw(
       `require('@electron/remote').getCurrentWindow().setContentSize(${oldSize[0]},${oldSize[1]});'restored'`
     )
