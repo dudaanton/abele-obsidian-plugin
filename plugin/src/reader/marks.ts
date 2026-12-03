@@ -21,6 +21,8 @@ import { aroundOf, ownWords, quoteKey } from './bookQuote'
 import type { HighlightRepairCandidate } from './highlightRepair'
 import { PdfVocabMarks } from './vocab/pdfVocabMarks'
 import type { VocabRule } from './vocab/rules'
+import { DiscussionSpaces } from './discussionSpace'
+import { wordsIn } from './pageWords'
 
 /** The engine's key for a search result's mark, which a tap never opens. */
 const SEARCH_KEY = 'foliate-search:'
@@ -82,7 +84,7 @@ function discussionPosition(range: Range, last: DOMRect): { left: number; top: n
 
 /**
  * The engine's drawing of a discussion: its words underlined or highlighted, with the bubble
- * in the column margin. The marked words remain the tap target that opens the chat.
+ * in reserved inline space. The marked words remain a tap target that opens the chat.
  */
 export function discussionMark(plain: boolean, shape: EinkShape | undefined, range: Range) {
   return (rects: DOMRect[], options: { color?: string } = {}): SVGGElement => {
@@ -94,14 +96,17 @@ export function discussionMark(plain: boolean, shape: EinkShape | undefined, ran
         : (Overlayer.highlight(rects, { color }) as SVGGElement)
     const g = document.createElementNS(SVG, 'g')
     g.append(words)
-    const last = rects[rects.length - 1]
+    // Selection gestures may include trailing whitespace, stretched by justification. Its
+    // rectangle is not the anchor's final glyph and is not where the inline space was reserved.
+    const word = wordsIn(range).at(-1)
+    const glyphs = Array.from(word?.getClientRects() ?? []).filter((r) => r.width > 0)
+    const last = glyphs[glyphs.length - 1] ?? rects[rects.length - 1]
     if (last) {
       const bubble = document.createElementNS(SVG, 'path')
       bubble.setAttribute('d', BUBBLE)
       bubble.setAttribute('fill', color)
-      const position = discussionPosition(range, last)
       // Half as large again as drawn: a speech bubble a phone's reader can make out.
-      bubble.setAttribute('transform', `translate(${position.left} ${position.top}) scale(1.4)`)
+      bubble.setAttribute('transform', `translate(${last.right + 2} ${last.top}) scale(1.4)`)
       bubble.setAttribute('class', 'abele-discussion-bubble')
       g.append(bubble)
     }
@@ -203,6 +208,12 @@ export function markColor(el: HTMLElement, color: HighlightColor): string {
 }
 
 export class BookMarks {
+  private readonly discussionSpaces = new DiscussionSpaces()
+
+  private redrawOverlays(): void {
+    for (const content of this.engine.renderer.getContents())
+      (content.overlayer as { redraw?: () => void } | undefined)?.redraw?.()
+  }
   private list: Highlight[] = []
   private drawn = new Set<string>()
   private candidates = new Map<string, HighlightRepairCandidate>()
@@ -275,11 +286,16 @@ export class BookMarks {
       const shape = eink().on ? einkShape(h.color) : undefined
       if (h.discussion) {
         const { range } = (e as CustomEvent).detail as { range: Range }
+        if (this.discussionSpaces.reserve(h.cfi, range, () => this.onTap(h))) this.redrawOverlays()
         draw(discussionMark(!!h.plain, shape, range), {
           color: shape ? EINK_INK : h.plain ? this.accent() : markColor(this.themeEl, h.color),
         })
-      } else if (shape) draw(einkMark(shape), { color: EINK_INK })
-      else draw(Overlayer.highlight, { color: markColor(this.themeEl, h.color) })
+      } else {
+        const { range } = (e as CustomEvent).detail as { range: Range }
+        if (this.discussionSpaces.remove(h.cfi, range)) this.redrawOverlays()
+        if (shape) draw(einkMark(shape), { color: EINK_INK })
+        else draw(Overlayer.highlight, { color: markColor(this.themeEl, h.color) })
+      }
     })
     // A chapter's page is made anew on every visit: its highlights go back on.
     engine.addEventListener('create-overlay', (e) => {
@@ -355,6 +371,10 @@ export class BookMarks {
   }
 
   private removeEpub(cfi: string, keepRepair = false): void {
+    // Remove the ink before releasing its layout space; engine deletion also runs asynchronously.
+    for (const content of this.engine.renderer.getContents())
+      (content.overlayer as { remove?: (key: string) => void } | undefined)?.remove?.(cfi)
+    if (this.discussionSpaces.remove(cfi)) this.redrawOverlays()
     this.drawn.delete(cfi)
     this.generation.set(cfi, (this.generation.get(cfi) ?? 0) + 1)
     if (!keepRepair) this.publish(cfi)
@@ -457,6 +477,7 @@ export class BookMarks {
   }
 
   destroy(): void {
+    this.discussionSpaces.destroy()
     this.vocab?.stop()
     this.pdfDocs.clear()
   }

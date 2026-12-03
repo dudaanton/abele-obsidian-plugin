@@ -285,7 +285,15 @@ const nodeToParts = (node, offset, filter) => {
         .filter(x => x.index !== -1)
 }
 
-export const fromRange = (range, filter) => {
+// Reader layout nodes do not change the stored book's element paths or text offsets.
+const readerFilter = node => {
+    if (node.nodeType !== 1) return NodeFilter.FILTER_ACCEPT
+    if (node.hasAttribute('data-abele-reader-space')) return NodeFilter.FILTER_REJECT
+    if (node.hasAttribute('data-abele-reader-word')) return NodeFilter.FILTER_SKIP
+    return NodeFilter.FILTER_ACCEPT
+}
+
+export const fromRange = (range, filter = readerFilter) => {
     const { startContainer, startOffset, endContainer, endOffset } = range
     const start = nodeToParts(startContainer, startOffset, filter)
     if (range.collapsed) return toString([start])
@@ -293,7 +301,7 @@ export const fromRange = (range, filter) => {
     return buildRange([start], [end])
 }
 
-export const toRange = (doc, parts, filter) => {
+export const toRange = (doc, parts, filter = readerFilter) => {
     const startParts = collapse(parts)
     const endParts = collapse(parts, true)
 

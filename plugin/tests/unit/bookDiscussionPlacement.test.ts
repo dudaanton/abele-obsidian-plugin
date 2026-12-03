@@ -1,8 +1,31 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { discussionMark, drawBoxes } from '@/reader/marks'
 
 describe('book discussion glyph clearance', () => {
-  it('places the SVG bubble outside the text column', () => {
+  it('places the bubble after the final glyph even when a selection includes trailing spaces', () => {
+    const p = document.createElement('p')
+    p.textContent = 'Early birds   cross'
+    document.body.append(p)
+    const range = document.createRange()
+    range.setStart(p.firstChild!, 6)
+    range.setEnd(p.firstChild!, 14)
+    const spy = vi
+      .spyOn(Object.getPrototypeOf(range), 'getClientRects')
+      .mockImplementation(function (this: Range) {
+        return this.toString() === 'birds' ? [new DOMRect(80, 40, 40, 24)] : []
+      })
+    try {
+      const mark = discussionMark(true, undefined, range)([new DOMRect(80, 40, 100, 24)])
+      expect(mark.querySelector('path')?.getAttribute('transform')).toBe(
+        'translate(122 40) scale(1.4)'
+      )
+    } finally {
+      spy.mockRestore()
+      p.remove()
+    }
+  })
+
+  it('places the SVG bubble immediately after its anchor', () => {
     const p = document.createElement('p')
     p.textContent = 'Sample words'
     document.body.append(p)
@@ -12,7 +35,7 @@ describe('book discussion glyph clearance', () => {
     range.selectNodeContents(p)
     const mark = discussionMark(true, undefined, range)([rect])
     expect(mark.querySelector('path')?.getAttribute('transform')).toBe(
-      'translate(302 40) scale(1.4)'
+      'translate(122 40) scale(1.4)'
     )
     p.remove()
   })
@@ -31,7 +54,7 @@ describe('book discussion glyph clearance', () => {
     p.remove()
   })
 
-  it('uses text extents when the text layer includes the page margin', () => {
+  it('keeps a flowing marker at its anchor even inside a wide text layer', () => {
     const layer = document.createElement('div')
     layer.textContent = 'Sample words'
     document.body.append(layer)
@@ -43,7 +66,7 @@ describe('book discussion glyph clearance', () => {
     range.cloneRange = () => line
     const mark = discussionMark(true, undefined, range)([new DOMRect(20, 40, 100, 24)])
     expect(mark.querySelector('path')?.getAttribute('transform')).toBe(
-      'translate(302 40) scale(1.4)'
+      'translate(122 40) scale(1.4)'
     )
     layer.remove()
   })

@@ -1,3 +1,5 @@
+import { fromRange, parse, toRange } from './epubcfi.js'
+
 const createSVGElement = tag =>
     document.createElementNS('http://www.w3.org/2000/svg', tag)
 
@@ -20,7 +22,7 @@ export class Overlayer {
         const rects = range.getClientRects()
         const element = draw(rects, options)
         this.#svg.append(element)
-        this.#map.set(key, { range, draw, options, element, rects })
+        this.#map.set(key, { range, cfi: range.startContainer ? fromRange(range) : null, draw, options, element, rects })
     }
     remove(key) {
         if (!this.#map.has(key)) return
@@ -29,7 +31,12 @@ export class Overlayer {
     }
     redraw() {
         for (const obj of this.#map.values()) {
-            const { range, draw, options, element } = obj
+            const { range, cfi, draw, options, element } = obj
+            if (cfi) {
+                const restored = toRange(range.startContainer.ownerDocument, parse(cfi))
+                range.setStart(restored.startContainer, restored.startOffset)
+                range.setEnd(restored.endContainer, restored.endOffset)
+            }
             this.#svg.removeChild(element)
             const rects = range.getClientRects()
             const el = draw(rects, options)
@@ -172,4 +179,3 @@ export class Overlayer {
         return image
     }
 }
-

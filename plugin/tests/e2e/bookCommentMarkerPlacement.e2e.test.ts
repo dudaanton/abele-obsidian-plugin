@@ -46,6 +46,7 @@ type Box = {
 type Placement = {
   name: string
   text: string
+  expectedText: string
   marker: Box
   anchor: Box
   column: Box
@@ -54,6 +55,7 @@ type Placement = {
   hit: string
   cfi: string
   followingOnLine: boolean
+  initialFollowingOnLine: boolean
   initialLine: number
   lines: number
   fontSize: number
@@ -180,22 +182,35 @@ describe.skipIf(!available)('book comment marker placement', () => {
             {name:'line-end',word:words.find(w => w.to-1 === lines[0].chars.at(-1)),line:0},
             {name:'paragraph-end',word:words.at(-1),line:lines.length-1},
           ]
-          const placements = []
+          // Keep logical locations before layout-only wrappers split text nodes. Resolve these
+          // independently again after reflow, as a saved discussion is resolved on reopening.
           for (const entry of cases) {
             if (!entry.word) throw Error('Could not locate whole word at ' + entry.name)
-            const range = makeRange(entry.word.from,entry.word.to)
-            const cfi = v.engine.getCFI(content.index, range)
+            entry.cfi = v.engine.getCFI(content.index,makeRange(entry.word.from,entry.word.to))
+            entry.expectedText = makeRange(entry.word.from,entry.word.to).toString()
+            const following = words.find(w => w.from > entry.word.to)
+            entry.followingCfi = following && v.engine.getCFI(content.index,makeRange(following.from,following.to))
+            entry.initialFollowingOnLine = !!following && Math.abs(makeRange(following.from,following.to).getBoundingClientRect().top-lines[entry.line].top)<1
+          }
+          const placements = []
+          for (const entry of cases) {
+            const cfi = entry.cfi
+            const resolve = cfi => v.engine.resolveNavigation(cfi).anchor(doc)
+            const currentRange = () => resolve(cfi)
+            let range = currentRange()
             // The production annotation path, with an invented discussion id; no provider runs.
             v.reading.marks.set([{ cfi, text:String(range), color:'purple', plain:true,
               discussion:'sample', comment:'', label:entry.name }])
             const overlay = content.overlayer.element
             await ready(() => {
+              range = currentRange()
               const r = [...range.getClientRects()].at(-1)
               return overlay.querySelectorAll('.abele-discussion-bubble').length === 1 &&
                 content.overlayer.hitTest({x:(r.left+r.right)/2,y:(r.top+r.bottom)/2})[0] === cfi
             }, entry.name+' bubble')
             let previous = ''
             await ready(() => {
+              range = currentRange()
               const geometry = JSON.stringify([box(overlay.querySelector('.abele-discussion-bubble').getBoundingClientRect()),
                 box(range.getBoundingClientRect())])
               const stable = geometry === previous; previous = geometry; return stable
@@ -218,10 +233,9 @@ describe.skipIf(!available)('book comment marker placement', () => {
             }
             const localAnchor = [...range.getClientRects()].at(-1)
             const hit = content.overlayer.hitTest({x:(localAnchor.left+localAnchor.right)/2,y:(localAnchor.top+localAnchor.bottom)/2})[0]
-            const following = words.find(w => w.from > entry.word.to)
-            const followingOnLine = !!following && Math.abs(makeRange(following.from,following.to).getBoundingClientRect().top-localAnchor.top)<1
-            placements.push({name:entry.name,text:String(range),marker,anchor,column,frame,overlaps,hit,cfi,
-              followingOnLine,initialLine:entry.line,lines:lines.length,fontSize:parseFloat(doc.defaultView.getComputedStyle(p).fontSize)})
+            const followingOnLine = !!entry.followingCfi && Math.abs(resolve(entry.followingCfi).getBoundingClientRect().top-localAnchor.top)<1
+            placements.push({name:entry.name,text:String(range),expectedText:entry.expectedText,marker,anchor,column,frame,overlaps,hit,cfi,
+              followingOnLine,initialFollowingOnLine:entry.initialFollowingOnLine,initialLine:entry.line,lines:lines.length,fontSize:parseFloat(doc.defaultView.getComputedStyle(p).fontSize)})
             ${onPhone() ? `await window.__e2eHost.shot(${JSON.stringify(SHOTS)} + '/' + entry.name + '-phone.png')` : `const image = await require('@electron/remote').getCurrentWebContents().capturePage(); require('fs').writeFileSync(${JSON.stringify(SHOTS)} + '/' + entry.name + '-phone-size.png', image.toPNG())`}
           }
           return JSON.stringify({width:innerWidth,justified:doc.defaultView.getComputedStyle(p).textAlign==='justify',placements})
@@ -249,13 +263,16 @@ describe.skipIf(!available)('book comment marker placement', () => {
         expect(marker.bottom, detail).toBeLessThanOrEqual(bounds.bottom)
       }
       expect(placement.hit, detail).toBe(placement.cfi)
+      expect(placement.text, detail).toBe(placement.expectedText)
       expect(marker.bottom, detail).toBeLessThanOrEqual(anchor.bottom)
       expect(marker.bottom, detail).toBeGreaterThanOrEqual(anchor.top - placement.fontSize)
-      expect(marker.left, detail).toBeLessThanOrEqual(anchor.right + placement.fontSize)
-      expect(marker.right, detail).toBeGreaterThanOrEqual(anchor.right - placement.fontSize)
+      expect(marker.left - anchor.right, detail).toBeGreaterThanOrEqual(0)
+      expect(marker.left - anchor.right, detail).toBeLessThanOrEqual(4)
+      expect(Math.abs(marker.top - anchor.top), detail).toBeLessThanOrEqual(1)
     }
     expect(report.placements[0].followingOnLine).toBe(true)
-    expect(report.placements[1].followingOnLine).toBe(false)
+    // Reserving space may move the last word together with its marker to the following line.
+    expect(report.placements[1].initialFollowingOnLine).toBe(false)
     expect(report.placements[2].initialLine).toBe(report.placements[2].lines - 1)
   }, 120000)
 })

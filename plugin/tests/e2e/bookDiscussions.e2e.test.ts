@@ -98,7 +98,17 @@ const PRELUDE = `
     await chapterStart(view, chapter)
     const doc = docOf(view)
     const p = [...doc.querySelectorAll('p')].find((x) => x.textContent.length > 40)
-    const range = doc.createRange(); range.setStart(p.firstChild, from); range.setEnd(p.firstChild, to)
+    // Layout-only discussion wrappers split text nodes without changing the paragraph's text.
+    const point = offset => {
+      const walker = doc.createTreeWalker(p, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        if (offset <= node.length) return [node, offset]
+        offset -= node.length
+      }
+      throw Error('Selection offset exceeds the paragraph')
+    }
+    const range = doc.createRange(); range.setStart(...point(from)); range.setEnd(...point(to))
     doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
     // Selecting an existing mark offers that mark's bar instead of a new selection.
     // Both bars stay hidden while the words are being selected.
