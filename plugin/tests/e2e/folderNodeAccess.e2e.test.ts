@@ -95,6 +95,10 @@ async function review(form: 'desktop' | 'phone') {
         await shot('folder-disconnected');
         await chats.folders.setNodeScope('Sample node collection',[]);
         await nodes.remove(window.__folderNodeReview.registration);
+        // Other registrations can belong to the batch vault. Hide only their
+        // displayed inventory for this state; keep their registry and connections intact.
+        window.__folderNodeReview.inventory=nodes.nodes.value;
+        nodes.nodes.value=[];
         editor().querySelector('[aria-label="Refresh nodes"]').click();
         await until(()=>editor().textContent.includes('No nodes connected here'),'empty');
         if(editor().querySelector('[role=listitem]')||editor().querySelector('.abele-status-dot_orange'))throw Error('Empty section retains grant state');
@@ -114,6 +118,7 @@ async function review(form: 'desktop' | 'phone') {
         if(state?.path&&app.vault.getAbstractFileByPath(state.path))await T.ChatStorage.getInstance().deleteChat(state.path);
         if(chats.folders.paths.includes('Sample node collection'))await chats.folders.remove('Sample node collection');
         if(state?.registration&&nodes.registry.list().some(node=>node.id===state.registration))await nodes.remove(state.registration);
+        if(state?.inventory)nodes.nodes.value=state.inventory;
         if(state?.prior)chats.switchTab(state.prior);
         delete window.__folderNodeReview;
         return JSON.stringify(true);
