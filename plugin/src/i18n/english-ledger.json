@@ -28760,7 +28760,7 @@
     "reviewedLocales": []
   },
   "sync.notSynced.unreadable": {
-    "englishHash": "e2373d2fee573b5b9c575069775908a89eafc05428e36051ec61f20fc0113b44",
+    "englishHash": "8dacbc66f9820d3caff6cda8352d98ba6015cdbe5c20ff746017c5bd97b7bd4e",
     "context": "Sync not-synced list; English fallback pending translation review",
     "reviewedLocales": []
   },
@@ -28905,7 +28905,7 @@
     "reviewedLocales": []
   },
   "node.error.folderIdentityChanged": {
-    "englishHash": "83624a5b19ecf15d05a23d31fa6c0674421ec115f27ac3215e48579ade0f721d",
+    "englishHash": "61314e0ec8e72b10eba6361abd95a07b43553a9ca28a142d4c19c141c773d447",
     "context": "Node folder identity recovery and structured removal blockers",
     "reviewedLocales": [
       "ru",
@@ -28915,7 +28915,7 @@
     ]
   },
   "node.folderConfirmIdentity": {
-    "englishHash": "7f03b777658c87a897cf920c805d8783dbf4c0f0d0aa16ff59a5541e25dc68eb",
+    "englishHash": "9ca64a828f2d857b04d65a088c4df8868cd94b3762df9ff5da145cda44db73a1",
     "context": "Node folder identity recovery and structured removal blockers",
     "reviewedLocales": [
       "ru",
@@ -28925,7 +28925,7 @@
     ]
   },
   "node.files.holderWorktree": {
-    "englishHash": "b286f8e49e8cc53980926790732e441fb8a11abee91efb20b9884d349c8c9a63",
+    "englishHash": "ca46235c9f4478a65f75ef91d44518e701e01797516f05938436e91306830df8",
     "context": "Node folder identity recovery and structured removal blockers",
     "reviewedLocales": [
       "ru",
@@ -28935,7 +28935,7 @@
     ]
   },
   "node.files.holderSession": {
-    "englishHash": "bf3064c5e8207e58d45d14475d8c57296d0a6a4e740c8357c1deef5e51a00808",
+    "englishHash": "295dd21b188b634a24c667081a30ffb9d3553b7c8c40aaed20609ba2144ff33d",
     "context": "Node folder identity recovery and structured removal blockers",
     "reviewedLocales": [
       "ru",
@@ -28945,7 +28945,7 @@
     ]
   },
   "node.files.holderRun": {
-    "englishHash": "b74cd7fc2558f01e998b8381be3c438891e714dad981d9c4006cc25fb962f8b5",
+    "englishHash": "a0b3709540361980e1d6b00b7b2416d0fda9aa92bf352bf25a57055457c7694a",
     "context": "Node folder identity recovery and structured removal blockers",
     "reviewedLocales": [
       "ru",
@@ -28955,7 +28955,7 @@
     ]
   },
   "node.files.holderDeletion": {
-    "englishHash": "774cb7a983a9fd8813922961e5d805e624ba136391c5feaf448d6176839e2405",
+    "englishHash": "0b8ab1d8bac33396454a4d6d69161410e6d2abf9ad55014badaed4683e3bd48f",
     "context": "Node folder identity recovery and structured removal blockers",
     "reviewedLocales": [
       "ru",
@@ -28965,7 +28965,7 @@
     ]
   },
   "node.files.folderRemovalBusy": {
-    "englishHash": "34c2ca5ed374931dbf02834e7115b66d77033f14f777b4a15deb6057e05cd8f5",
+    "englishHash": "70d12700ee954f8067b3008ead2056dcbd80b99da742e04cd228dff53bcc7f44",
     "context": "Registered node folder removal blockers and available cleanup actions",
     "reviewedLocales": [
       "ru",

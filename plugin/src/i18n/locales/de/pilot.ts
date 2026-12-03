@@ -270,6 +270,8 @@ export const de = {
   'node.error.stale': 'Die Daten haben sich geändert. Vor einem erneuten Versuch aktualisieren.',
   'node.error.staleResource':
     'Der Ordner oder die Arbeitskopie hat sich geändert. Aktualisieren und erneut auswählen.',
+  'node.error.folderUnavailable':
+    'Dieser Ordner ist auf dem Knoten nicht mehr verfügbar. Er wurde möglicherweise entfernt oder ist kein Repository mehr.',
   'node.error.folderIdentityChanged':
     'Der Ordner auf dem Datenträger entspricht nicht mehr der gespeicherten Identität des Nodes. Bestätige ihn, um ihn wieder zu verwenden.',
   'node.folderConfirmIdentity': 'Ordner bestätigen',
@@ -279,8 +281,6 @@ export const de = {
   'node.files.holderDeletion': 'ein Vorgang zum Löschen eines Worktrees',
   'node.files.folderRemovalBusy':
     'Der Ordner kann nicht entfernt werden, solange ihn Folgendes verwendet: {holders}. Stoppe die Sitzungen oder lösche die Worktrees und versuche es erneut.',
-  'node.error.folderUnavailable':
-    'Dieser Ordner ist auf dem Knoten nicht mehr verfügbar. Er wurde möglicherweise entfernt oder ist kein Repository mehr.',
   'node.folderRefreshed':
     'Der Ordner wurde aktualisiert. Erneut auf Erstellen klicken, um den angegebenen Ordner zu erstellen.',
   'node.error.trust':
