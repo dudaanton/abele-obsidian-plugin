@@ -101,6 +101,54 @@ it('installs and removes the guard through self-contained browser scripts', asyn
   await expect(service.add('Installed local node')).resolves.toBe('registered')
 })
 
+it('keeps the registration guard when the service singleton is replaced', async () => {
+  const add = vi.fn(async (_label: string) => 'registered')
+  class Service {
+    static current = new Service()
+    static getInstance(): Service {
+      return this.current
+    }
+    add(label: string): Promise<string> {
+      return add(label)
+    }
+  }
+  const browser = { __abeleTest: { NodeService: Service } }
+  const run = (script: string) => Function('window', `return ${script}`)(browser)
+
+  run(nodeFixtureRegistrationGuard({ nodeId: 'host-node', port: '4567' }))
+  Service.current = new Service()
+  expect(
+    typeof (
+      Service.getInstance().add as typeof Service.prototype.add & {
+        __abeleAllowFixture?: (id: string, url: string) => void
+      }
+    ).__abeleAllowFixture
+  ).toBe('function')
+  await expect(Service.getInstance().add('Installed local node')).rejects.toThrow(
+    'Node e2e refused a non-fixture registration'
+  )
+  expect(add).not.toHaveBeenCalled()
+  run(removeNodeFixtureRegistrationGuard())
+  await expect(Service.getInstance().add('Installed local node')).resolves.toBe('registered')
+
+  // A window reload creates a new class, and the reload hook installs the guard again.
+  class ReloadedService {
+    static current = new ReloadedService()
+    static getInstance(): ReloadedService {
+      return this.current
+    }
+    add(label: string): Promise<string> {
+      return add(label)
+    }
+  }
+  browser.__abeleTest.NodeService = ReloadedService as unknown as typeof Service
+  run(nodeFixtureRegistrationGuard({ nodeId: 'host-node', port: '4567' }))
+  await expect(ReloadedService.getInstance().add('Installed local node')).rejects.toThrow(
+    'Node e2e refused a non-fixture registration'
+  )
+  run(removeNodeFixtureRegistrationGuard())
+})
+
 it('blocks the host identity and permits an exact local fixture regardless of its label', async () => {
   const add = vi.fn(
     async (_label: string, _url?: string, _token?: string, _nodeId?: string) => 'registered'

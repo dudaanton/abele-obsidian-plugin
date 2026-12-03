@@ -48,15 +48,20 @@ export function installNodeFixtureRegistrationGuard(
   labels: string[],
   blocked: LocalIdentity = {}
 ): void {
+  // NodeService can replace its singleton without reloading the window. Guard its method
+  // owner so each new instance remains subject to the same fixture boundary.
+  const owner = Object.prototype.hasOwnProperty.call(service, 'add')
+    ? service
+    : (Object.getPrototypeOf(service) as typeof service)
   if (
-    (service.add as typeof service.add & { __abeleNodeFixtureGuard?: boolean })
+    (owner.add as typeof service.add & { __abeleNodeFixtureGuard?: boolean })
       .__abeleNodeFixtureGuard
   )
     return
   const allowed = new Set(labels)
   const fixtures = new Set<string>()
-  const original = service.add.bind(service)
-  const guarded = async (label: string, ...args: any[]) => {
+  const original = owner.add
+  const guarded = async function (this: typeof service, label: string, ...args: any[]) {
     let port = ''
     try {
       port = new URL(String(args[0])).port
@@ -70,11 +75,11 @@ export function installNodeFixtureRegistrationGuard(
       (!allowed.has(label) && !fixtures.has(`${nodeId}:${port}`))
     )
       throw new Error('Node e2e refused a non-fixture registration')
-    return original(label, ...args)
+    return original.call(this, label, ...args)
   }
   Object.assign(guarded, {
     __abeleNodeFixtureGuard: true,
-    __abeleOriginalAdd: service.add,
+    __abeleOriginalAdd: original,
     __abeleAllowFixture: (nodeId: string, url: string) => {
       const port = new URL(url).port
       if (!nodeId || !port || nodeId === blocked.nodeId || port === blocked.port)
@@ -82,14 +87,17 @@ export function installNodeFixtureRegistrationGuard(
       fixtures.add(`${nodeId}:${port}`)
     },
   })
-  service.add = guarded
+  owner.add = guarded
 }
 
 export function uninstallNodeFixtureRegistrationGuard(service: {
   add: (label: string, ...args: any[]) => Promise<unknown>
 }): void {
-  const guarded = service.add as typeof service.add & { __abeleOriginalAdd?: typeof service.add }
-  if (guarded.__abeleOriginalAdd) service.add = guarded.__abeleOriginalAdd
+  const owner = Object.prototype.hasOwnProperty.call(service, 'add')
+    ? service
+    : (Object.getPrototypeOf(service) as typeof service)
+  const guarded = owner.add as typeof service.add & { __abeleOriginalAdd?: typeof service.add }
+  if (guarded.__abeleOriginalAdd) owner.add = guarded.__abeleOriginalAdd
 }
 
 /** Reinstall after an app reload, which creates a fresh NodeService instance. */

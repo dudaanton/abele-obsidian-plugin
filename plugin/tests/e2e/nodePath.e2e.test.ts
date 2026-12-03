@@ -20,7 +20,11 @@ import { targets } from './helpers/target'
 import { checkNodeFileMenuGeometry } from '../helpers/nodeFileMenuGeometry'
 import { checkNodeChatGeometry } from '../helpers/nodeChatGeometry'
 import { nodeStartup } from './helpers/nodeStartup'
-import { cleanNodeFixtureRegistry, nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
+import {
+  cleanNodeFixtureRegistry,
+  nodeFixtureRegistrationGuard,
+  nodeFixtureRegistryCleanup,
+} from './helpers/nodePathRegistry'
 
 targets('desktop')
 const cli = process.env.ABELE_NODE_CLI
@@ -419,6 +423,8 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     savedPreferences = evalRaw(
       `JSON.stringify({directory:app.loadLocalStorage('abele-node-local-state-dir')??null,device:app.loadLocalStorage('abele-node-device-name')??null,aiEnabled:window.__abeleTest.AbeleConfig.getInstance().ai.enabled})`
     )
+    // The test window may have recreated NodeService since global setup installed its guard.
+    evalRaw(nodeFixtureRegistrationGuard())
     await evalLong(cleanNodeFixtureRegistry())
     await evalLong(
       `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))await leaf.detach();await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar').length===0);app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(localState)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;let fixture;try{await until(()=>!!(fixture=view.discovery.discover(${JSON.stringify(localState)})))}catch{}if(!fixture){let reason='inspect returned without a fixture';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(localState)})}catch(error){reason=String(error)}const fs=require('fs');throw Error('Fixture local node was not discovered: '+JSON.stringify({reason,lockExists:fs.existsSync(${JSON.stringify(resolve(localState, 'daemon.lock'))}),stateExists:fs.existsSync(${JSON.stringify(localState)})}))}const port=new URL(fixture.endpoint).port;if(fixture.nodeId!==${JSON.stringify(localRuntime.node_id)}||port!==${JSON.stringify(String(localRuntime.port))})throw Error('Fixture local node identity changed');if(typeof nodes.add.__abeleAllowFixture!=='function')throw Error('Fixture registration guard is missing');nodes.add.__abeleAllowFixture(fixture.nodeId,fixture.endpoint);app.saveLocalStorage('abele-e2e-local-node-fixture',{nodeId:fixture.nodeId,port});view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));if(app.loadLocalStorage('abele-node-local-state-dir')!==${JSON.stringify(localState)})throw Error('Fixture local discovery preference changed');return 'opened fixture node'})()`
