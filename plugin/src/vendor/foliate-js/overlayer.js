@@ -19,10 +19,13 @@ export class Overlayer {
     add(key, range, draw, options) {
         if (this.#map.has(key)) this.remove(key)
         if (typeof range === 'function') range = range(this.#svg.getRootNode())
+        // A document-rooted range is a drawing placeholder, not a CFI location.
+        const cfi = range.startContainer.nodeType === Node.DOCUMENT_NODE
+            ? null : fromRange(range)
         const rects = range.getClientRects()
         const element = draw(rects, options)
         this.#svg.append(element)
-        this.#map.set(key, { range, cfi: range.startContainer ? fromRange(range) : null, draw, options, element, rects })
+        this.#map.set(key, { range, cfi, draw, options, element, rects })
     }
     remove(key) {
         if (!this.#map.has(key)) return
