@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
-import { evalLong } from './helpers/obsidianCli'
+import { evalLong, evalRaw } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { cleanNodeFixtureRegistry, nodeFixtureRegistryCleanup } from './helpers/nodePathRegistry'
 
@@ -56,7 +56,8 @@ it('opens files and history independently of a large recursive tree refresh agai
   for (let i = 0; i < 23; i++) await git('commit', '--allow-empty', '-m', `Sample history ${i}`)
   await git('worktree', 'add', '-b', 'topic', resolve(home, 'external-copy'))
   let child: ChildProcess | undefined,
-    registration = ''
+    registration = '',
+    savedDiscovery = ''
   try {
     child = spawn(
       process.execPath,
@@ -91,8 +92,11 @@ it('opens files and history independently of a large recursive tree refresh agai
     }
     if (!output.includes('"listening"')) throw new Error('Fixture node did not start')
     await evalLong(cleanNodeFixtureRegistry())
+    savedDiscovery = evalRaw(
+      `JSON.stringify(app.loadLocalStorage('abele-node-local-state-dir')??null)`
+    )
     registration = await evalLong(
-      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const discovery=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view.discovery;const found=discovery.discover(${JSON.stringify(state)});if(!found)throw Error('Fixture local node was not discovered');const node=await discovery.connect(found,'Sample device',{add:(_label,endpoint,token,id)=>nodes.add('Sample node','http://127.0.0.1:'+new URL(endpoint).port,token,id)});return node.id})()`
+      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(state)});app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const discovery=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view.discovery;const found=discovery.discover(${JSON.stringify(state)});if(!found)throw Error('Fixture local node was not discovered');const node=await discovery.connect(found,'Sample device',{add:(_label,endpoint,token,id)=>nodes.add('Sample node','http://127.0.0.1:'+new URL(endpoint).port,token,id)});return node.id})()`
     )
     const setup = JSON.parse(
       await evalLong(
@@ -158,11 +162,18 @@ it('opens files and history independently of a large recursive tree refresh agai
       try {
         await evalLong(nodeFixtureRegistryCleanup(['Sample node'], [registration].filter(Boolean)))
       } finally {
-        if (child && child.exitCode === null) {
-          child.kill('SIGTERM')
-          await new Promise<void>((resolve) => child!.once('exit', () => resolve()))
+        try {
+          if (savedDiscovery)
+            evalRaw(
+              `app.saveLocalStorage('abele-node-local-state-dir',${savedDiscovery});'restored'`
+            )
+        } finally {
+          if (child && child.exitCode === null) {
+            child.kill('SIGTERM')
+            await new Promise<void>((resolve) => child!.once('exit', () => resolve()))
+          }
+          rmSync(dir, { recursive: true, force: true })
         }
-        rmSync(dir, { recursive: true, force: true })
       }
     }
   }

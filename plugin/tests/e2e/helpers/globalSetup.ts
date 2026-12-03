@@ -1,4 +1,12 @@
 import { saveColumnFlightAfterRecovery } from './columnFlightEvidence'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  beginLocalNodeDiscoveryIsolation,
+  endLocalNodeDiscoveryIsolation,
+} from './localNodeDiscoveryBoundary'
+
 /**
  * Once for the whole tier: background throttling and focus emulation go back to normal when the
  * run is over, whatever the files in between did. See `setBackgroundThrottling`. The window is
@@ -34,6 +42,8 @@ import { resetPhoneBatchSyncState } from './phoneBatchReset'
 
 const KEYS = ['file', 'files']
 let typesBefore: Record<string, string | null> | undefined
+let localNodeFixtureDir: string | undefined
+let previousLocalNodeDiscovery: { value: unknown } | undefined
 
 export async function setup(): Promise<void> {
   if (onPhone()) {
@@ -61,6 +71,14 @@ export async function setup(): Promise<void> {
     if (!isObsidianRunning())
       throw new Error('Obsidian is not running; an explicit e2e run requires the app.')
     await waitForTestApi()
+    if (!onPhone()) {
+      localNodeFixtureDir = mkdtempSync(join(tmpdir(), 'abele-e2e-local-node-'))
+      previousLocalNodeDiscovery = JSON.parse(
+        evalRaw(
+          `JSON.stringify((${beginLocalNodeDiscoveryIsolation.toString()})(app,${JSON.stringify(localNodeFixtureDir)}))`
+        )
+      )
+    }
     if (onPhone()) {
       await resetPhoneBatchSyncState(PHONE_VAULT, process.env.IPHONE_LOCK_OWNER, evalLong)
     }
@@ -86,6 +104,14 @@ export async function teardown(): Promise<void> {
   try {
     await putAppBack()
   } finally {
+    try {
+      if (previousLocalNodeDiscovery && isObsidianRunning())
+        evalRaw(
+          `(${endLocalNodeDiscoveryIsolation.toString()})(app,${JSON.stringify(previousLocalNodeDiscovery)});'restored'`
+        )
+    } finally {
+      if (localNodeFixtureDir) rmSync(localNodeFixtureDir, { recursive: true, force: true })
+    }
     // Last: on a phone every call above goes to the phone, and one made after the drop would
     // take it again under this run's name, a lock nobody would give back.
     if (onPhone()) {
