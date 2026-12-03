@@ -9,8 +9,10 @@ it('isolates the empty panel inventory without removing existing registrations',
   )
   const end = source.indexOf("await shot('folder-empty');", start)
   const existing = { id: 'existing-node' }
+  const registered = [existing]
   const nodes = {
-    nodes: { value: [existing] },
+    nodes: { value: registered },
+    registry: { list: () => registered },
     remove: async (id: string) => {
       expect(id).toBe('fixture-node')
     },
@@ -41,7 +43,8 @@ it('isolates the empty panel inventory without removing existing registrations',
   expect(nodes.nodes.value).toEqual([])
   const cleanupStart = source.indexOf('if(state?.inventory)')
   expect(cleanupStart).toBeGreaterThan(-1)
-  const cleanupEnd = source.indexOf('\n', cleanupStart)
+  const cleanupEnd = source.indexOf(';', cleanupStart) + 1
+  expect(cleanupEnd).toBeGreaterThan(cleanupStart)
   new Function('nodes', 'state', source.slice(cleanupStart, cleanupEnd))(nodes, state)
   expect(nodes.nodes.value).toEqual([existing])
 })
