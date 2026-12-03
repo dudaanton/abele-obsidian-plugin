@@ -43,13 +43,26 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         await app.workspace.revealLeaf(leaf);await wait(300)
         const view=leaf.view,title=view.containerEl.querySelector('.view-header-title')
         if(!title)throw Error('Deck header missing')
-        title.click();title.focus();title.textContent='sample-header-renamed'
-        title.dispatchEvent(new Event('input',{bubbles:true}))
-        title.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait(500)
+        const renameTitle=async(name,activate)=>{
+          activate()
+          const editingDeadline=Date.now()+15000
+          while(Date.now()<editingDeadline && !(title.isContentEditable && title.ownerDocument.activeElement===title))await wait(100)
+          if(!(title.isContentEditable && title.ownerDocument.activeElement===title))throw Error('Deck title did not enter edit mode: '+JSON.stringify({name,editable:title.isContentEditable,focused:title.ownerDocument.activeElement===title}))
+          title.textContent=name
+          title.dispatchEvent(new Event('input',{bubbles:true}))
+          title.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+          title.blur()
+          const deadline=Date.now()+15000
+          while(Date.now()<deadline){
+            if(file.basename===name && view.getDisplayText()===name && title.textContent===name)return
+            await wait(100)
+          }
+          throw Error('Deck rename did not settle: '+JSON.stringify({expected:name,basename:file.basename,display:view.getDisplayText(),title:title.textContent}))
+        }
+        await renameTitle('sample-header-renamed',()=>{title.click();title.focus()})
         const header=file.basename==='sample-header-renamed'&&view.getDisplayText()===file.basename
-        const command=app.commands.executeCommandById('workspace:edit-file-title')
-        await wait(100);title.textContent='sample-command-renamed'
-        title.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait(500)
+        let command=false
+        await renameTitle('sample-command-renamed',()=>{command=app.commands.executeCommandById('workspace:edit-file-title');if(!command)throw Error('Native rename command unavailable')})
         const renamed=command&&file.basename==='sample-command-renamed'
         await app.fileManager.renameFile(file,dir+'/sample-explorer-renamed.md');await wait(200)
         const moved=title.textContent===file.basename&&view.getDisplayText()===file.basename&&await app.vault.read(file)===bytes

@@ -21,7 +21,7 @@ const probe = (label: string) => String.raw`(async () => {
   const api = window.__abeleTest
   const store = api.GlobalStore.getInstance()
   const config = api.AbeleConfig.getInstance()
-  const folder = 'Sample relation updates'
+  const folder = 'Sample relation updates ' + crypto.randomUUID()
   if (app.vault.getAbstractFileByPath(folder)) throw Error('scratch folder already exists')
   const previousLeaf = app.workspace.activeLeaf
   const previousView = previousLeaf?.getViewState()

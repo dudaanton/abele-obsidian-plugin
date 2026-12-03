@@ -9,6 +9,7 @@ import { probePrelude } from '../e2e/helpers/layoutProbe'
 import { RESTORE_PHONE_SCRIPT } from '../e2e/helpers/phoneState'
 import { checkNodeFileMenuGeometry } from '../helpers/nodeFileMenuGeometry'
 import { checkNodeChatGeometry } from '../helpers/nodeChatGeometry'
+import { rootChatOwnerVisible } from '../e2e/contracts/rootChatOwner'
 
 it('opens the node chat fixture form with its real poller and settings document', async () => {
   const prelude = source('nodeChat').match(/const PRELUDE = (`[\s\S]*?`)\n/)![1]
@@ -70,6 +71,8 @@ it.each(['agentRights', 'interceptorScriptReplyOnly'])(
 
 it.each([
   'nodeChat',
+  'relationUpdates',
+  'slidesLinks',
   'nodePaired',
   'nodePath',
   'bookScripts',
@@ -92,6 +95,7 @@ it.each([
     probePrelude,
     checkNodeFileMenuGeometry,
     checkNodeChatGeometry,
+    rootChatOwnerVisible,
     shotDir: () => 'sample-shots',
     shotPath: () => 'sample-shots',
     DIR: 'Sample fixture',
@@ -106,6 +110,7 @@ it.each([
     modes: ['silent', 'closed'],
     failing: (one: string) => one === 'closed',
     place: 'migrate-dataview',
+    runtime: { node_id: 'sample-node' },
     port: 1234,
     token: 'sample-token',
     registrationId: 'sample-registration',

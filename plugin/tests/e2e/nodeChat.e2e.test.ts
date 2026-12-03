@@ -36,7 +36,7 @@ const captureDraft = (label: string) =>
 })()`)
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const PRELUDE = `const wait = ms => new Promise(r => setTimeout(r, ms));
-const until = async fn => { for (let i=0; i<200; i++) { const value = fn(); if (value) return value; await wait(50) } const dialog = document.querySelector('.abele-worktree-dialog'); throw new Error('Node UI did not converge: ' + JSON.stringify({ error: dialog?.parentElement?.querySelector('[role=alert]')?.textContent, busy: dialog?.parentElement?.getAttribute('aria-busy'), fields: dialog ? [...dialog.querySelectorAll('input')].map(el=>el.value) : [], notices: [...document.querySelectorAll('.notice')].map(el=>el.textContent), menu: [...document.querySelectorAll('.menu-item-title')].map(el=>el.textContent.trim()), predicate: fn.toString() })) };
+const until = async fn => { for (let i=0; i<200; i++) { const value = fn(); if (value) return value; await wait(50) } const dialog = document.querySelector('.abele-worktree-dialog'); throw new Error('Node UI did not converge: ' + JSON.stringify({ registrationError: document.querySelector('.abele-node-settings-local-dialog [role=status]')?.textContent, error: dialog?.parentElement?.querySelector('[role=alert]')?.textContent, busy: dialog?.parentElement?.getAttribute('aria-busy'), fields: dialog ? [...dialog.querySelectorAll('input')].map(el=>el.value) : [], notices: [...document.querySelectorAll('.notice')].map(el=>el.textContent), menu: [...document.querySelectorAll('.menu-item-title')].map(el=>el.textContent.trim()), predicate: fn.toString() })) };
 const chats = window.__abeleTest.ChatService.getInstance();
 const nodes = window.__abeleTest.NodeService.getInstance();
 const nodeMenu = async title => {
@@ -136,6 +136,7 @@ it('restores unsent offline drafts without auto-sending, then sends explicitly a
     expect(credential.status, credential.stderr).toBe(0)
     const { token } = JSON.parse(credential.stdout)
     await start()
+    const runtime = JSON.parse(readFileSync(resolve(dir, 'daemon.lock'), 'utf8'))
 
     // Measure a real browser WebSocket Origin without intercepting shared Electron listeners.
     // No authentication or token is ever sent to this one-request observer.
@@ -166,6 +167,8 @@ it('restores unsent offline drafts without auto-sending, then sends explicitly a
 
     registrationId = evalAsync<string>(`(async () => {
       ${PRELUDE}
+      if (typeof nodes.add.__abeleAllowFixture !== 'function') throw Error('Fixture registration guard is missing');
+      nodes.add.__abeleAllowFixture(${JSON.stringify(runtime.node_id)}, 'http://127.0.0.1:${port}');
       app.setting.open(); app.setting.openTabById('abele');
       const settingsDoc = app.setting.activeTab.containerEl.ownerDocument;
       await until(() => settingsDoc.querySelector('.abele-settings__nav .abele-tabs__tab'));
