@@ -1,6 +1,16 @@
 import { expect, it } from 'vitest'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, copyFileSync, chmodSync, writeFileSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  copyFileSync,
+  chmodSync,
+  writeFileSync,
+  rmSync,
+  lstatSync,
+  realpathSync,
+} from 'node:fs'
+import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { NodeClient, MemoryClientStore } from '@abele/node-client'
 import { evalAsync } from './helpers/githubLive'
@@ -31,6 +41,58 @@ function reloadDelegationPlugin() {
     delete window.__sampleDelegationPreviousApi;
     throw Error('Replacement plugin API did not load');
   })()`)
+}
+
+// Capture only the synthetic daemon's folder pins before fixture cleanup removes them.
+// An inactive, still-matching target distinguishes catalogue retirement from replacement.
+async function delegationIdentityEvidence(state: string) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(resolve(state, 'node.sqlite'), { readOnly: true })
+  const observed = (paths: (string | null)[]) => {
+    try {
+      const stamps = paths.map((path) => {
+        if (path === null) return null
+        const stat = lstatSync(path)
+        return JSON.stringify([realpathSync(path), stat.ino, stat.birthtimeMs])
+      })
+      return {
+        stamps,
+        fingerprint: 'v2:' + createHash('sha256').update(JSON.stringify(stamps)).digest('hex'),
+      }
+    } catch (error) {
+      return { error: String(error) }
+    }
+  }
+  try {
+    db.exec('BEGIN')
+    const projects = db
+      .prepare(
+        'SELECT p.body,r.fingerprint FROM projects p JOIN repository_projects r USING(project_id)'
+      )
+      .all()
+      .map((row) => {
+        const project = JSON.parse(String(row.body))
+        return {
+          project: project.project_id,
+          paths: [project.root_path, project.git_common_dir],
+          pinned: row.fingerprint,
+          observed: observed([project.root_path, project.git_common_dir]),
+        }
+      })
+    const targets = db
+      .prepare(
+        `SELECT t.*,w.state AS workspace_state FROM repository_targets t
+       LEFT JOIN workspaces w ON w.workspace_id=t.workspace_id ORDER BY t.rowid`
+      )
+      .all()
+      .map((row) => ({
+        ...row,
+        observed: observed([String(row.path), resolve(String(row.path), '.git')]),
+      }))
+    return { projects, targets }
+  } finally {
+    db.close()
+  }
 }
 
 it('a normal plugin agent delegates through node chips to both fake providers, survives offline completion and opens the child normally', async () => {
@@ -129,7 +191,11 @@ it('a normal plugin agent delegates through node chips to both fake providers, s
     )
     await human.connect()
     const project = await human.registerProject(repo, 'trusted')
-    const setup = evalAsync<{ registration: string; parent: string; agent: string }>(`(async () => {
+    const setup = evalAsync<{
+      registration: string
+      parent: string
+      agent: string
+    }>(`(async () => {
       ${PRELUDE}
       if(app.vault.getAbstractFileByPath(${JSON.stringify(path)}))throw Error('Synthetic chat already exists');
       const agent = T.AgentRegistry.getInstance().create({ toolDiscovery: 'all-at-once', name: 'Sample node parent', toolModes: { delegate: 'auto', node_delegations: 'auto', node_delegate: 'auto', node_delegation_send: 'auto', node_delegation_status: 'auto', node_delegation_cancel: 'auto' } });
@@ -203,8 +269,17 @@ it('a normal plugin agent delegates through node chips to both fake providers, s
         histories.some((h) =>
           h.some((e) => ['run.failed', 'input.failed', 'input.delivery_unknown'].includes(e.type))
         )
-      )
+      ) {
+        try {
+          console.error(
+            'Delegation identity evidence: ' +
+              JSON.stringify(await delegationIdentityEvidence(state))
+          )
+        } catch (error) {
+          console.error('Delegation identity evidence unavailable: ' + String(error))
+        }
         throw Error('Offline delegated tasks did not complete: ' + JSON.stringify(histories))
+      }
       await wait(25)
     }
     reloadDelegationPlugin()
