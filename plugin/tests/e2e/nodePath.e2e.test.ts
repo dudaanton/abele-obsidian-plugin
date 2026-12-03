@@ -193,14 +193,20 @@ async function checkFileLineMenu(shell: 'desktop' | 'phone') {
 
 it('pairs and opens target-bound node files history editor and fake chats in the desktop and phone shells', async () => {
   if (!cli) throw new Error('Set ABELE_NODE_CLI to a built node CLI')
-  const fixtureRoot = resolve(process.env.ABELE_NODE_PATH_FIXTURE_DIR || realpathSync(tmpdir()))
-  mkdirSync(fixtureRoot, { recursive: true, mode: 0o700 })
+  const fixtureBase = resolve(process.env.ABELE_NODE_PATH_FIXTURE_DIR || tmpdir())
+  mkdirSync(fixtureBase, { recursive: true, mode: 0o700 })
+  // Local discovery rejects symlink ancestors, including a symlink in the runner's temp path.
+  const fixtureRoot = realpathSync(fixtureBase)
   const dir = mkdtempSync(resolve(fixtureRoot, 'node-path-')),
     state = resolve(dir, 'state'),
+    localState = resolve(dir, 'local-state'),
+    localHome = resolve(dir, 'local-home'),
     home = resolve(dir, 'home'),
     repo = resolve(home, 'sample-repository'),
     plain = resolve(home, 'plain-folder')
   mkdirSync(repo, { recursive: true })
+  mkdirSync(localHome)
+  mkdirSync(localState, { mode: 0o700 })
   mkdirSync(plain)
   writeFileSync(resolve(plain, 'sample.txt'), 'Plain folder content\n')
   const git = (...args: string[]) =>
@@ -293,6 +299,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
   const proxy = createServer(),
     sockets = new Set<Socket>()
   let child: ChildProcess | undefined,
+    localChild: ChildProcess | undefined,
     registration = '',
     localRegistration = '',
     mobile = false
@@ -337,6 +344,39 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       exited: spawnFailed || child!.exitCode !== null || child!.signalCode !== null,
     }))
     const ready = JSON.parse(startup.split('\n').find((line) => line.includes('"listening"'))!)
+    localChild = spawn(
+      process.execPath,
+      [
+        cli,
+        'start',
+        '--port',
+        '0',
+        '--node-name',
+        'Sample node',
+        '--state-dir',
+        localState,
+        '--json',
+      ],
+      { env: { ...env, HOME: localHome }, stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+    let localOutput = '',
+      localErrors = '',
+      localSpawnFailed = false
+    localChild.stdout!.on('data', (data) => {
+      localOutput += data
+    })
+    localChild.stderr!.on('data', (data) => {
+      localErrors += data
+    })
+    localChild.on('error', (error) => {
+      localErrors += error.message
+      localSpawnFailed = true
+    })
+    await nodeStartup(() => ({
+      output: localOutput,
+      errors: localErrors,
+      exited: localSpawnFailed || localChild!.exitCode !== null || localChild!.signalCode !== null,
+    }))
     proxy.on('upgrade', (request, socket: Socket, head) => {
       if (request.url !== '/channel') {
         socket.destroy()
@@ -370,7 +410,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await evalLong(cleanNodeFixtureRegistry())
     await evalLong(
-      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))await leaf.detach();await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar').length===0);app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(state)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view,fixture=view.discovery.discover(${JSON.stringify(state)});if(!fixture||fixture.nodeName!=='Sample node')throw Error('Fixture local node was not discovered');view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));if(app.loadLocalStorage('abele-node-local-state-dir')!==${JSON.stringify(state)})throw Error('Fixture local discovery preference changed');return 'opened fixture node'})()`
+      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))await leaf.detach();await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar').length===0);app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(localState)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;let fixture;try{await until(()=>!!(fixture=view.discovery.discover(${JSON.stringify(localState)})))}catch{}if(!fixture||fixture.nodeName!=='Sample node'){let reason='inspect returned without a fixture';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(localState)})}catch(error){reason=String(error)}const fs=require('fs');throw Error('Fixture local node was not discovered: '+JSON.stringify({reason,foundName:fixture?.nodeName??null,lockExists:fs.existsSync(${JSON.stringify(resolve(localState, 'daemon.lock'))}),stateExists:fs.existsSync(${JSON.stringify(localState)})}))}view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));if(app.loadLocalStorage('abele-node-local-state-dir')!==${JSON.stringify(localState)})throw Error('Fixture local discovery preference changed');return 'opened fixture node'})()`
     )
     await evalLong(
       `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;view.localPhase.value='not-found';await until(()=>visible('.abele-node-panel_not-found code'));if(!visible('.abele-node-panel_not-found code').textContent.includes('install.sh | sh'))throw Error('Unsupported installer command');return 'installer'})()`
@@ -381,7 +421,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('desktop-found')
     localRegistration = await evalLong(
-      `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view,fixture=view?.discovery.discover(${JSON.stringify(state)});if(!fixture||fixture.nodeName!=='Sample node')throw Error('Fixture local node was not discovered before Connect');view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));button(visible('.abele-node-panel'),'Connect').click();await until(()=>nodes.nodes.value.length===1&&visible('.abele-node-panel_ready'));return nodes.nodes.value[0].id})()`
+      `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view,fixture=view?.discovery.discover(${JSON.stringify(localState)});if(!fixture||fixture.nodeName!=='Sample node')throw Error('Fixture local node was not discovered before Connect');view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));button(visible('.abele-node-panel'),'Connect').click();await until(()=>nodes.nodes.value.length===1&&visible('.abele-node-panel_ready'));return nodes.nodes.value[0].id})()`
     )
     await capture('desktop-empty')
     const invitation = await command('pair', '--node-name', 'Sample node')
@@ -612,6 +652,11 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       `(()=>{window.__abeleTest.NodeService.getInstance().remove(${JSON.stringify(localRegistration)});return 'desktop registration removed'})()`
     )
     localRegistration = ''
+    if (localChild?.pid && localChild.exitCode === null && localChild.signalCode === null) {
+      localChild.kill('SIGTERM')
+      await new Promise<void>((resolve) => localChild!.once('exit', () => resolve()))
+    }
+    localChild = undefined
     const scopeBeforeReload = JSON.parse(
       await evalLong(
         `(async()=>{${prelude}const chats=api.ChatService.getInstance();const chat=chats.getAllSessions().find(s=>s.overrides.value.nodeScope?.some(scope=>scope.node_id===${JSON.stringify(rootTarget.nodeId)}));if(!chat)throw Error('Scoped chat missing before reload');const file=chat.currentChatFile.value;return JSON.stringify({path:file?.path??null,scope:chat.overrides.value.nodeScope,tabs:app.loadLocalStorage('abele-agent-tabs'),stored:file?(await app.vault.read(file)).split(String.fromCharCode(10)).flatMap(line=>{try{const record=JSON.parse(line);return record.k==='meta'?[record]:[]}catch{return[]}}).at(-1)?.overrides?.nodeScope:null})})()`
@@ -802,6 +847,10 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM')
       await new Promise<void>((resolve) => child!.once('exit', () => resolve()))
+    }
+    if (localChild?.pid && localChild.exitCode === null && localChild.signalCode === null) {
+      localChild.kill('SIGTERM')
+      await new Promise<void>((resolve) => localChild!.once('exit', () => resolve()))
     }
     try {
       if (mobile) await reloadApp('app.emulateMobile(false)')
