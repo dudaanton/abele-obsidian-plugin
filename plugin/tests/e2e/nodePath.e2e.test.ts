@@ -9,6 +9,7 @@ import {
   realpathSync,
   readFileSync,
   renameSync,
+  existsSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
@@ -377,6 +378,16 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       errors: localErrors,
       exited: localSpawnFailed || localChild!.exitCode !== null || localChild!.signalCode !== null,
     }))
+    const localLock = resolve(localState, 'daemon.lock')
+    for (let attempt = 0; attempt < 40 && !existsSync(localLock); attempt++)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    if (!existsSync(localLock)) throw new Error('Fixture local runtime lock was not written')
+    const localRuntime = JSON.parse(readFileSync(localLock, 'utf8')) as {
+      node_id: string
+      port: number
+    }
+    if (!localRuntime.node_id || !Number.isInteger(localRuntime.port))
+      throw new Error('Fixture local runtime identity is incomplete')
     proxy.on('upgrade', (request, socket: Socket, head) => {
       if (request.url !== '/channel') {
         socket.destroy()
@@ -410,7 +421,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await evalLong(cleanNodeFixtureRegistry())
     await evalLong(
-      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))await leaf.detach();await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar').length===0);app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(localState)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;let fixture;try{await until(()=>!!(fixture=view.discovery.discover(${JSON.stringify(localState)})))}catch{}if(!fixture||fixture.nodeName!=='Sample node'){let reason='inspect returned without a fixture';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(localState)})}catch(error){reason=String(error)}const fs=require('fs');throw Error('Fixture local node was not discovered: '+JSON.stringify({reason,foundName:fixture?.nodeName??null,lockExists:fs.existsSync(${JSON.stringify(resolve(localState, 'daemon.lock'))}),stateExists:fs.existsSync(${JSON.stringify(localState)})}))}view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));if(app.loadLocalStorage('abele-node-local-state-dir')!==${JSON.stringify(localState)})throw Error('Fixture local discovery preference changed');return 'opened fixture node'})()`
+      `(async()=>{${prelude}if(nodes.registry.list().length)throw Error('Use a clean node registry fixture');for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))await leaf.detach();await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar').length===0);app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(localState)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');await until(()=>app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view.discovery);const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;let fixture;try{await until(()=>!!(fixture=view.discovery.discover(${JSON.stringify(localState)})))}catch{}if(!fixture){let reason='inspect returned without a fixture';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(localState)})}catch(error){reason=String(error)}const fs=require('fs');throw Error('Fixture local node was not discovered: '+JSON.stringify({reason,lockExists:fs.existsSync(${JSON.stringify(resolve(localState, 'daemon.lock'))}),stateExists:fs.existsSync(${JSON.stringify(localState)})}))}const port=new URL(fixture.endpoint).port;if(fixture.nodeId!==${JSON.stringify(localRuntime.node_id)}||port!==${JSON.stringify(String(localRuntime.port))})throw Error('Fixture local node identity changed');if(typeof nodes.add.__abeleAllowFixture!=='function')throw Error('Fixture registration guard is missing');nodes.add.__abeleAllowFixture(fixture.nodeId,fixture.endpoint);app.saveLocalStorage('abele-e2e-local-node-fixture',{nodeId:fixture.nodeId,port});view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));if(app.loadLocalStorage('abele-node-local-state-dir')!==${JSON.stringify(localState)})throw Error('Fixture local discovery preference changed');return 'opened fixture node'})()`
     )
     await evalLong(
       `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0].view;view.localPhase.value='not-found';await until(()=>visible('.abele-node-panel_not-found code'));if(!visible('.abele-node-panel_not-found code').textContent.includes('install.sh | sh'))throw Error('Unsupported installer command');return 'installer'})()`
@@ -421,7 +432,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('desktop-found')
     localRegistration = await evalLong(
-      `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view,fixture=view?.discovery.discover(${JSON.stringify(localState)});if(!fixture||fixture.nodeName!=='Sample node')throw Error('Fixture local node was not discovered before Connect');view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));button(visible('.abele-node-panel'),'Connect').click();await until(()=>nodes.nodes.value.length===1&&visible('.abele-node-panel_ready'));return nodes.nodes.value[0].id})()`
+      `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view,fixture=view?.discovery.discover(${JSON.stringify(localState)});if(!fixture||fixture.nodeId!==${JSON.stringify(localRuntime.node_id)}||new URL(fixture.endpoint).port!==${JSON.stringify(String(localRuntime.port))})throw Error('Fixture local node identity changed before Connect');view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));button(visible('.abele-node-panel'),'Connect').click();await until(()=>nodes.nodes.value.length===1&&visible('.abele-node-panel_ready'));return nodes.nodes.value[0].id})()`
     )
     await capture('desktop-empty')
     const invitation = await command('pair', '--node-name', 'Sample node')
