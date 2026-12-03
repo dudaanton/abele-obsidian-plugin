@@ -18,11 +18,12 @@ import { evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { checkNodeFileMenuGeometry } from '../helpers/nodeFileMenuGeometry'
 import { checkNodeChatGeometry } from '../helpers/nodeChatGeometry'
+import { nodeStartup } from './helpers/nodeStartup'
+import { nodePathRegistryCleanup } from './helpers/nodePathRegistry'
 
 targets('desktop')
 const cli = process.env.ABELE_NODE_CLI
 const shots = process.env.ABELE_NODE_PATH_SCREENSHOTS ?? process.env.ABELE_E2E_SHOTS
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<400;i++){if(f())return;await wait(50)}throw Error('Node path did not settle: '+f.toString())};const visible=selector=>[...document.querySelectorAll(selector)].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('.workspace-leaf.mod-hidden')); const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===text);const tab=m=>visible('.abele-node-modes [role="tab"][aria-label^="'+m+'"]');const shownMode=m=>tab(m)?.getAttribute('aria-selected')==='true';const nodeControls=async()=>{if(visible('.abele-node-panel_ready')&&(!app.isMobile||app.workspace.leftSplit.collapsed===false))return;const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];if(!leaf)throw Error('Node drawer leaf missing');await leaf.setViewState({type:'abele-node-sidebar',active:true,state:leaf.view.getState()});await app.workspace.revealLeaf(leaf);app.workspace.setActiveLeaf(leaf,{focus:true});app.workspace.leftSplit.expand();await until(()=>visible('.abele-node-panel_ready'))};const pickMode=async m=>{await nodeControls();await until(()=>tab(m));if(!shownMode(m))tab(m).click();await until(()=>shownMode(m))};const menuItem=t=>[...document.querySelectorAll('.menu-item')].find(i=>i.textContent.includes(t));const placeMenu=async t=>{await nodeControls();visible('.abele-node-place > .abele-obsidian-icon').click();await until(()=>menuItem(t));return menuItem(t)};const nodeMenu=async t=>{await nodeControls();const own=visible('.abele-node-panel__node-menu');if(own)own.click();else visible('.abele-node-place > .abele-obsidian-icon').click();await until(()=>menuItem(t));return menuItem(t)};const closePrompt=async()=>{const input=document.querySelector('.prompt-input');input?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));await wait(150);if(document.querySelector('.prompt'))document.querySelector('.modal-container .modal-bg')?.click();await until(()=>!document.querySelector('.prompt'))};`
 async function capture(name: string) {
   if (!shots) return
@@ -325,11 +326,17 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     child.stderr!.on('data', (data) => {
       errors += data
     })
-    for (let i = 0; i < 400 && !output.includes('"listening"'); i++) {
-      if (child.exitCode !== null) throw new Error(errors)
-      await wait(20)
-    }
-    const ready = JSON.parse(output.split('\n').find((line) => line.includes('"listening"'))!)
+    let spawnFailed = false
+    child.on('error', (error) => {
+      errors += error.message
+      spawnFailed = true
+    })
+    const startup = await nodeStartup(() => ({
+      output,
+      errors,
+      exited: spawnFailed || child!.exitCode !== null || child!.signalCode !== null,
+    }))
+    const ready = JSON.parse(startup.split('\n').find((line) => line.includes('"listening"'))!)
     proxy.on('upgrade', (request, socket: Socket, head) => {
       if (request.url !== '/channel') {
         socket.destroy()
@@ -361,6 +368,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     savedPreferences = evalRaw(
       `JSON.stringify({directory:app.loadLocalStorage('abele-node-local-state-dir')??null,device:app.loadLocalStorage('abele-node-device-name')??null,aiEnabled:window.__abeleTest.AbeleConfig.getInstance().ai.enabled})`
     )
+    await evalLong(nodePathRegistryCleanup([]))
     await evalLong(
       `(async()=>{${prelude}if(nodes.nodes.value.length)throw Error('Use a clean node registry fixture');app.saveLocalStorage('abele-node-local-state-dir',${JSON.stringify(state)});app.saveLocalStorage('abele-node-device-name','Sample device');require('@electron/remote').getCurrentWindow().setContentSize(1200,850);app.commands.executeCommandById('abele:open-node');try{await until(()=>visible('.abele-node-panel_found'))}catch(error){const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];const view=leaf?.view;let diagnostic='no view';try{view.discovery.inspect(view.discovery.load(),${JSON.stringify(state)});diagnostic='inspection succeeded'}catch(failure){diagnostic=failure.message}throw Error(JSON.stringify({phase:view?.localPhase?.value,desktop:view?.discovery?.desktop,diagnostic,body:visible('.abele-node-panel')?.textContent}))}return 'opened node'})()`
     )
@@ -773,30 +781,35 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     await capture('phone-offline')
   } finally {
     try {
+      await evalLong(nodePathRegistryCleanup([registration, localRegistration].filter(Boolean)))
       await evalLong(
-        `(async()=>{${prelude}for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();for(const id of ${JSON.stringify([registration, localRegistration].filter(Boolean))})nodes.remove(id);const old=${savedPreferences || '{}'};app.saveLocalStorage('abele-node-local-state-dir',old.directory);app.saveLocalStorage('abele-node-device-name',old.device);if(typeof old.aiEnabled==='boolean'){const config=api.AbeleConfig.getInstance();config.editSettings(()=>{config.ai.enabled=old.aiEnabled});await config.saveSettings()}app.workspace.requestSaveLayout();await wait(1000);return 'cleaned'})()`
+        `(async()=>{${prelude}for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();const old=${savedPreferences || '{}'};app.saveLocalStorage('abele-node-local-state-dir',old.directory);app.saveLocalStorage('abele-node-device-name',old.device);if(typeof old.aiEnabled==='boolean'){const config=api.AbeleConfig.getInstance();config.editSettings(()=>{config.ai.enabled=old.aiEnabled});await config.saveSettings()}app.workspace.requestSaveLayout();await wait(1000);return 'cleaned'})()`
       )
     } catch {
       /* The daemon and proxy must still stop after a failed shell probe. */
     }
     for (const socket of sockets) socket.destroy()
     await new Promise<void>((resolve) => proxy.close(() => resolve()))
-    if (child && child.exitCode === null) {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM')
       await new Promise<void>((resolve) => child!.once('exit', () => resolve()))
     }
-    if (mobile) await reloadApp('app.emulateMobile(false)')
-    await evalLong(
-      `(async()=>{for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();app.workspace.requestSaveLayout();await new Promise(r=>setTimeout(r,1000));return 'desktop roots cleared'})()`
-    )
-    // The chat this file opened to give access from the row menu, so later files find the tabs
-    // the vault started with.
-    evalRaw(
-      `(async()=>{const chats=window.__abeleTest.ChatService.getInstance();for(const s of chats.getAllSessions())if(String(s.chatTitle.value).startsWith('Sample Obsidian chat '))await chats.closeTab(s.id);return 'chat closed'})()`
-    )
-    evalRaw(
-      `require('@electron/remote').getCurrentWindow().setContentSize(${oldSize[0]},${oldSize[1]});'restored'`
-    )
-    rmSync(dir, { recursive: true, force: true })
+    try {
+      if (mobile) await reloadApp('app.emulateMobile(false)')
+      await evalLong(nodePathRegistryCleanup([registration, localRegistration].filter(Boolean)))
+      await evalLong(
+        `(async()=>{for(const type of ['abele-node-sidebar','abele-node-file','abele-node-history','abele-node-chat','abele-node-editor'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();app.workspace.requestSaveLayout();await new Promise(r=>setTimeout(r,1000));return 'desktop roots cleared'})()`
+      )
+      // The chat this file opened to give access from the row menu, so later files find the tabs
+      // the vault started with.
+      evalRaw(
+        `(async()=>{const chats=window.__abeleTest.ChatService.getInstance();for(const s of chats.getAllSessions())if(String(s.chatTitle.value).startsWith('Sample Obsidian chat '))await chats.closeTab(s.id);return 'chat closed'})()`
+      )
+      evalRaw(
+        `require('@electron/remote').getCurrentWindow().setContentSize(${oldSize[0]},${oldSize[1]});'restored'`
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
 }, 240000)
