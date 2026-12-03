@@ -298,6 +298,15 @@ describe('validated node path reads', () => {
   )
   it('keeps the identity-change recovery from a stale catalogue response', async () => {
     const { client, port } = fake()
+    vi.spyOn(client.nodePath, 'directories').mockResolvedValue({
+      directory_id: 'sample-parent',
+      path: '/sample',
+      parent_path: '/',
+      entries: [{ name: 'repo', path: project.root_path }],
+      cursor: null,
+      incomplete: false,
+      omissions: [],
+    })
     vi.spyOn(client.repository, 'worktrees').mockRejectedValueOnce(
       new ChannelError('stale_resource', 'stale_resource', {
         reason: 'folder_identity_changed',
@@ -310,6 +319,32 @@ describe('validated node path reads', () => {
       missing: true,
       identityChanged: { path: project.root_path, trust: 'untrusted' },
     })
+  })
+  it('offers removal when a registered folder is absent from its parent directory', async () => {
+    const { client, port } = fake()
+    vi.spyOn(client.nodePath, 'directories').mockResolvedValue({
+      directory_id: 'sample-parent',
+      path: '/sample',
+      parent_path: '/',
+      entries: [],
+      cursor: null,
+      incomplete: false,
+      omissions: [],
+    })
+    vi.spyOn(client.repository, 'worktrees').mockRejectedValueOnce(
+      new ChannelError('stale_resource', 'stale_resource', {
+        reason: 'folder_identity_changed',
+        project_id: project.project_id,
+        path: project.root_path,
+        recovery: 'confirm_re_registration',
+      })
+    )
+    const catalogue = await port.catalogue()
+    expect(catalogue.folders[0]).toMatchObject({
+      missing: true,
+      path: project.root_path,
+    })
+    expect(catalogue.folders[0].identityChanged).toBeUndefined()
   })
   it('keeps identity-change recovery for a plain folder', async () => {
     const { client, port } = fake()

@@ -227,6 +227,21 @@ export class NodePathClientPort implements NodePathPort {
   protected binding(projectId: string, kind: PathTarget['kind'], id: string): PathTarget {
     return { ...this.identity, projectId, kind, id }
   }
+  private async folderAbsent(path: string): Promise<boolean> {
+    const root = path.replace(/\/+$/, '') || '/'
+    const parent = root.slice(0, root.lastIndexOf('/')) || '/'
+    if (parent === root) return false
+    try {
+      const entries = await pathPages((cursor) =>
+        this.client.nodePath.directories({ path: parent, ...(cursor ? { cursor } : {}) })
+      )
+      return !entries.some((entry) => entry.path.replace(/\/+$/, '') === root)
+    } catch (error) {
+      // An unreadable parent cannot prove the folder is gone; retain confirmation recovery.
+      console.debug('[Abele] node path: parent directory check unavailable', error)
+      return false
+    }
+  }
   private describe(refresh = false): ReturnType<ReadClient['describe']> {
     if (refresh) this.description = undefined
     return (this.description ??= this.client
@@ -301,6 +316,7 @@ export class NodePathClientPort implements NodePathPort {
       })
       if (!unavailable) this.workspaceCatalogues.set(project.project_id, workspaces)
       if (unavailable && !project.repository_path) {
+        const confirmIdentity = identityChanged && !(await this.folderAbsent(project.root_path))
         const root = workspaces.find((w) => w.kind === 'root' && w.state !== 'removed')
         if (root) targets.push(this.binding(project.project_id, 'workspace', root.workspace_id))
         folders.push({
@@ -309,7 +325,7 @@ export class NodePathClientPort implements NodePathPort {
           path: project.root_path,
           git: false,
           missing: true,
-          ...(identityChanged
+          ...(confirmIdentity
             ? { identityChanged: { path: project.root_path, trust: project.trust } }
             : {}),
           copies: [],
@@ -347,6 +363,7 @@ export class NodePathClientPort implements NodePathPort {
               return []
             })
         if (unavailable) {
+          const confirmIdentity = identityChanged && !(await this.folderAbsent(project.root_path))
           const root = workspaces.find((w) => w.kind === 'root' && w.state !== 'removed')
           if (root) targets.push(this.binding(project.project_id, 'workspace', root.workspace_id))
           folders.push({
@@ -355,7 +372,7 @@ export class NodePathClientPort implements NodePathPort {
             path: project.root_path,
             git: true,
             missing: true,
-            ...(identityChanged
+            ...(confirmIdentity
               ? { identityChanged: { path: project.root_path, trust: project.trust } }
               : {}),
             copies: [],
