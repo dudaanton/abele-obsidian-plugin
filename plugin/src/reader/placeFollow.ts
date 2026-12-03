@@ -32,6 +32,8 @@ export class PlaceFollow {
   private said = false
   /** Going to another device's place: the relocations that makes are not this device's. */
   private moving = false
+  /** The followed navigation may relocate after go() has resolved. */
+  private followedCfi: string | null = null
   /** The page on screen, as the engine last said. */
   private at: string | undefined
   private readonly stopHearing: () => void
@@ -62,9 +64,11 @@ export class PlaceFollow {
   private async follow(cfi: string): Promise<void> {
     this.waiting = null
     this.moving = true
+    this.followedCfi = cfi
     try {
       await this.go(cfi)
     } catch (e) {
+      if (this.followedCfi === cfi) this.followedCfi = null
       console.warn('[Abele] could not go where another device left the book', e)
       return
     } finally {
@@ -87,7 +91,12 @@ export class PlaceFollow {
       this.at = cfi
       return false
     }
+    if (cfi === this.followedCfi) {
+      this.at = cfi
+      return false
+    }
     if (cfi === this.at) return true
+    this.followedCfi = null
     this.at = cfi
     if (this.waiting && !this.reading()) {
       void this.follow(this.waiting)

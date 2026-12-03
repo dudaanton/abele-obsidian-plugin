@@ -68,6 +68,22 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('an open book another device reads on', () => {
+  it('follows the next arrival when the first navigation relocates after go resolves', async () => {
+    const d = device()
+    let here = 'mine-1'
+    const go = vi.fn(async (cfi: string) => void (here = cfi))
+    const follow = new PlaceFollow(d.store, KEY, () => here, go)
+    await d.elsewhere('theirs-1')
+    expect(Notice.shown).toHaveLength(1)
+    // The engine reports navigation after its go promise and the follow notice.
+    expect(follow.turned('theirs-1')).toBe(false)
+    await d.elsewhere('theirs-2')
+    expect(here).toBe('theirs-2')
+    expect(go).toHaveBeenCalledTimes(2)
+    expect(Notice.shown).toHaveLength(1)
+    follow.stop()
+  })
+
   it('follows it while nobody reads here, and says so once, not at every page', async () => {
     const d = device()
     const t = tab(d.store)
