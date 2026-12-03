@@ -1,7 +1,15 @@
 import { expect, it } from 'vitest'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync, readFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  realpathSync,
+  readFileSync,
+  renameSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { createServer } from 'node:http'
@@ -522,7 +530,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       `(async()=>{${prelude}const leaf=app.workspace.getLeavesOfType('abele-node-file').find(l=>l.view.getState().path==='src/sample.ts'&&!l.view.getState().debug);await app.workspace.revealLeaf(leaf);if(leaf.containerEl.querySelector('[aria-label="Open in code editor"]'))throw Error('The code editor action is back');const action=leaf.containerEl.querySelector('.view-action[aria-label="Edit the file"]');if(!action)throw Error('Edit action missing');action.click();await until(()=>visible('.abele-node-main .cm-content')?.contentEditable==='true');if(leaf.view.getState().edit!==true||app.workspace.getLeavesOfType('abele-node-editor').length)throw Error('The file is not edited in its own tab');return 'editor action'})()`
     )
     await evalLong(
-      `(async()=>{${prelude}await until(()=>visible('.abele-node-main .cm-content')?.contentEditable==='true');const editor=api.codeView(visible('.abele-node-main .cm-content'));editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:${JSON.stringify('export const value = 4\n')}}});const leaf=app.workspace.getLeavesOfType('abele-node-file').find(l=>l.view.getState().edit===true);const save=()=>leaf.containerEl.querySelector('.view-action[aria-label="Save to the node · ⌘ S"]');await until(save);save().click();await until(()=>visible('.abele-node-save')?.textContent.includes('Saved ·'));return 'saved'})()`
+      `(async()=>{${prelude}await until(()=>visible('.abele-node-main .cm-content')?.contentEditable==='true');const editor=api.codeView(visible('.abele-node-main .cm-content'));editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:${JSON.stringify('export const value = 4\n')}}});const leaf=app.workspace.getLeavesOfType('abele-node-file').find(l=>l.view.getState().edit===true);const save=()=>leaf.containerEl.querySelector('.view-action[aria-label="Save to the node · ⌘ S"]');const model=leaf.view.editing.editor.value;try{await until(()=>model.draftText.value===editor.state.doc.toString()&&model.draft.value?.text===model.draftText.value&&model.draftDirty.value&&!model.saving.value&&!model.draftError.value&&save()?.classList.contains('is-active')&&save()?.getAttribute('aria-disabled')!=='true');save().click();await until(()=>model.draft.value?.status==='saved'&&!model.saving.value&&visible('.abele-node-save')?.textContent.includes('Saved ·'))}catch(error){throw Error(String(error)+' save diagnostics '+JSON.stringify({draft:model.draft.value,draftText:model.draftText.value,dirty:model.draftDirty.value,saving:model.saving.value,error:model.draftError.value,action:save()?.outerHTML,status:visible('.abele-node-save')?.textContent}))};return 'saved'})()`
     )
     await checkCodeGeometry()
     await capture('desktop-editor')
@@ -585,9 +593,12 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     rmSync(resolve(removedRepo, '.git'), { recursive: true })
     await evalLong(
-      `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});try{await model.refresh()}catch(error){const client=nodes.connection(model.registrationId).client,checks={};for(const [name,read] of [['projects',()=>client.listProjects()],['sessions',()=>client.listSessions()],['workspaces',()=>client.listWorkspaces(${JSON.stringify(removedProject)})],['worktrees',()=>client.repository.worktrees({project_id:${JSON.stringify(removedProject)}})]]){try{await read();checks[name]='ok'}catch(failure){checks[name]=String(failure)}}throw Error(String(error)+' catalogue diagnostics '+JSON.stringify(checks))};await until(()=>visible('.abele-node-panel [role="alert"]')?.textContent.includes('no longer available'));if(visible('.abele-node-panel')?.textContent.includes('choose it again'))throw Error('Unavailable folder asks for reselection');if(visible('.abele-file-tree'))throw Error('Unavailable folder retains a file tree');if(visible('.abele-node-place__name')?.textContent==='trunk')throw Error('Unavailable folder still looks like a branch');if(!button(visible('.abele-node-panel'),'Remove the folder from the node…'))throw Error('No unregister action');return 'unavailable folder'})()`
+      `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});try{await model.refresh()}catch(error){const client=nodes.connection(model.registrationId).client,checks={};for(const [name,read] of [['projects',()=>client.listProjects()],['sessions',()=>client.listSessions()],['workspaces',()=>client.listWorkspaces(${JSON.stringify(removedProject)})],['worktrees',()=>client.repository.worktrees({project_id:${JSON.stringify(removedProject)}})]]){try{await read();checks[name]='ok'}catch(failure){checks[name]=String(failure)}}throw Error(String(error)+' catalogue diagnostics '+JSON.stringify(checks))};await until(()=>visible('.abele-node-panel [role="alert"]')?.textContent.includes('no longer matches the node’s saved identity'));if(visible('.abele-node-panel')?.textContent.includes('choose it again'))throw Error('Unavailable folder asks for reselection');if(visible('.abele-file-tree'))throw Error('Unavailable folder retains a file tree');if(visible('.abele-node-place__name')?.textContent==='trunk')throw Error('Unavailable folder still looks like a branch');if(!button(visible('.abele-node-panel'),'Confirm this folder'))throw Error('No identity confirmation action');return 'changed folder identity'})()`
     )
-    await capture('desktop-folder-unavailable')
+    await capture('desktop-folder-identity-changed')
+    // Keep unavailable-folder removal coverage separate from an identity change.
+    const retainedRepo = resolve(home, 'retained-repository')
+    renameSync(removedRepo, retainedRepo)
     // A phone registry contains paired nodes, not a desktop-only loopback registration.
     await evalLong(
       `(()=>{window.__abeleTest.NodeService.getInstance().remove(${JSON.stringify(localRegistration)});return 'desktop registration removed'})()`
@@ -622,7 +633,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     await evalLong(
       `(async()=>{${prelude}button(visible('.abele-node-panel'),'Remove the folder from the node…').click();await until(()=>document.querySelector('.modal')&&button(document.querySelector('.modal'),'Remove folder'));button(document.querySelector('.modal'),'Remove folder').click();const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await until(()=>!model.folders.value.some(f=>f.id===${JSON.stringify(removedProject)}));await model.select(${JSON.stringify(ids.root)});return 'unregistered without deleting files'})()`
     )
-    expect(readFileSync(resolve(removedRepo, '.abele/retained.txt'), 'utf8')).toBe(
+    expect(readFileSync(resolve(retainedRepo, '.abele/retained.txt'), 'utf8')).toBe(
       'Retained local data\n'
     )
     await checkFileLookup('phone')
