@@ -5,6 +5,11 @@ import {
   nodeFixtureRegistryCleanup,
 } from '../e2e/helpers/nodePathRegistry'
 
+const app = {
+  loadLocalStorage: (_key: string) => null,
+  saveLocalStorage: (_key: string, _value: unknown) => {},
+}
+
 it('removes fixture registrations even when the caller did not receive their ids', () => {
   const nodes = {
     nodes: {
@@ -22,9 +27,10 @@ it('removes fixture registrations even when the caller did not receive their ids
   }
   const run = new Function(
     'window',
+    'app',
     `return ${nodeFixtureRegistryCleanup(['Sample node'], ['known'])}`
   )
-  expect(run({ __abeleTest: { NodeService: { getInstance: () => nodes } } })).toBe(
+  expect(run({ __abeleTest: { NodeService: { getInstance: () => nodes } } }, app)).toBe(
     'fixture registrations removed'
   )
   expect(nodes.nodes.value).toEqual([{ id: 'unrelated', label: 'Other node' }])
@@ -44,8 +50,8 @@ it('clears only known fixture labels and rejects an unknown registration', () =>
       this.nodes.value = this.nodes.value.filter((node) => node.id !== id)
     },
   }
-  const run = new Function('window', `return ${cleanNodeFixtureRegistry()}`)
-  expect(() => run({ __abeleTest: { NodeService: { getInstance: () => nodes } } })).toThrow(
+  const run = new Function('window', 'app', `return ${cleanNodeFixtureRegistry()}`)
+  expect(() => run({ __abeleTest: { NodeService: { getInstance: () => nodes } } }, app)).toThrow(
     'Use a clean node registry fixture: Other node'
   )
   expect(nodes.nodes.value).toEqual([{ id: 'unrelated', label: 'Other node' }])
@@ -63,8 +69,8 @@ it('cleans the stored registry when a fixture has hidden its displayed inventory
       )
     },
   }
-  const run = new Function('window', `return ${nodeFixtureRegistryCleanup(['Sample node'])}`)
-  expect(run({ __abeleTest: { NodeService: { getInstance: () => nodes } } })).toBe(
+  const run = new Function('window', 'app', `return ${nodeFixtureRegistryCleanup(['Sample node'])}`)
+  expect(run({ __abeleTest: { NodeService: { getInstance: () => nodes } } }, app)).toBe(
     'fixture registrations removed'
   )
   expect(stored).toEqual([])
