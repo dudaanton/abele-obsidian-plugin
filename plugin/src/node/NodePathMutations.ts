@@ -129,7 +129,7 @@ export class NodePathMutations {
     return project
   }
   async confirmIdentity(path: string, trust: 'trusted' | 'untrusted'): Promise<Project> {
-    const params = { path, trust, confirm_identity_change: true }
+    const params = { path, trust, exact_root: true, confirm_identity_change: true }
     return this.intent('project.register', params, (id, retained) =>
       this.client.nodePath.register(ResourceMethodSchemas['project.register'].parse(retained), id)
     )

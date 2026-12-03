@@ -347,9 +347,48 @@ it('confirms a changed folder with a fresh registration intent', async () => {
   )
   expect(project.project_id).toBe('new-project')
   expect(register).toHaveBeenCalledWith(
-    { path: '/sample/repository', trust: 'untrusted', confirm_identity_change: true },
+    {
+      path: '/sample/repository',
+      trust: 'untrusted',
+      exact_root: true,
+      confirm_identity_change: true,
+    },
     expect.any(String)
   )
+})
+it('keeps recovery inside a parent repository pinned to the replaced subfolder', async () => {
+  const path = '/sample/repo/subfolder'
+  let replaced = false
+  const register = vi.fn(
+    async (params: { path: string; exact_root?: boolean; confirm_identity_change?: boolean }) => {
+      if (replaced && !params.confirm_identity_change)
+        throw new ChannelError('stale_resource', 'stale_resource', {
+          reason: 'folder_identity_changed',
+          path,
+          recovery: 'confirm_re_registration',
+        })
+      return {
+        project_id: replaced ? 'replacement-subfolder' : 'original-subfolder',
+        root_path: params.exact_root ? params.path : '/sample/repo',
+      }
+    }
+  )
+  const mutations = new NodePathMutations({
+    store: new MemoryClientStore(),
+    nodePath: { register },
+  } as never)
+  expect((await mutations.register(path)).root_path).toBe(path)
+  replaced = true
+  await expect(mutations.register(path)).rejects.toMatchObject({
+    details: { reason: 'folder_identity_changed' },
+  })
+  const recovered = await mutations.confirmIdentity(path, 'untrusted')
+  expect(recovered.root_path).toBe(path)
+  expect(register.mock.calls.at(-1)?.[0]).toMatchObject({
+    path,
+    exact_root: true,
+    confirm_identity_change: true,
+  })
 })
 it('retains node error details through a durable registration refusal', async () => {
   const store = new MemoryClientStore()
