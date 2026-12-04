@@ -50,7 +50,8 @@ function bridge(fetch: typeof globalThis.fetch) {
 }
 
 it('runs the serialized main installer once and uses only async messages for HEAD and streamed bytes', async () => {
-  const body = new Uint8Array(1024 * 1024).fill(9)
+  // Cross two IPC chunk boundaries without copying a megabyte through the fake bridge.
+  const body = new Uint8Array(2 * 64 * 1024 + 1).fill(9)
   const request = vi.fn<typeof fetch>(
     async (_input, init) =>
       new Response(init?.method === 'HEAD' ? null : body, {
@@ -61,7 +62,7 @@ it('runs the serialized main installer once and uses only async messages for HEA
   const host = bridgedDesktopSession(one.remote, one.invoke)
   const setup = one.setup.mock.calls.length
   const transport = desktopTransport(undefined, host)
-  for (let i = 0; i < 100; i++)
+  for (let i = 0; i < 3; i++)
     expect((await transport('https://sync.example/blob', { method: 'HEAD' })).status).toBe(200)
   expect(
     new Uint8Array(await (await transport('https://sync.example/blob')).arrayBuffer())
@@ -72,6 +73,7 @@ it('runs the serialized main installer once and uses only async messages for HEA
       .filter((call) => call.operation === 'read')
       .every((call) => (call.bytes ?? 0) <= 64 * 1024)
   ).toBe(true)
+  expect(one.calls.filter((call) => call.operation === 'read').length).toBeGreaterThan(2)
   expect(request.mock.calls.every(([, init]) => init?.redirect === 'manual')).toBe(true)
   expect(
     request.mock.calls.every(

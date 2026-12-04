@@ -217,7 +217,8 @@ describe('complete settings migration', () => {
       'components/reader/BookScriptsSettings.vue',
     ])
       expect(policy.files, path).toContain(path)
-    for (const path of files(join(root, 'components/settings'))) {
+    const settingsFiles = files(join(root, 'components/settings'))
+    for (const path of settingsFiles) {
       expect(policy.files, relative(root, path)).toContain(relative(root, path))
       if (path.endsWith('.vue')) {
         const { descriptor, errors } = parse(readFileSync(path, 'utf8'))
@@ -226,7 +227,13 @@ describe('complete settings migration', () => {
           expect(() => compileScript(descriptor, { id: path })).not.toThrow()
       }
     }
-    expect(checkMigrated()).toEqual([])
+    // The full repository migration guard runs in i18nGuard.test.ts; check this area's
+    // candidates here so this test stays bounded by the settings inventory.
+    expect(
+      checkMigrated(
+        settingsFiles.flatMap((path) => extract(relative(root, path), readFileSync(path, 'utf8')))
+      )
+    ).toEqual([])
     expect(validateCatalogs(catalogs)).toEqual([])
   })
 
