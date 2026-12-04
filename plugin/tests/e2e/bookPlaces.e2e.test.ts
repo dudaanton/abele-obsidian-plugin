@@ -86,7 +86,7 @@ const OBSERVATION = `
       const follow = view.follow
       diagnostics.events.push({ path: state.path, reason: detail.reason ?? null, cfi: detail.cfi, status: view.model.status,
         follow: follow && { moving: follow.moving, waiting: follow.waiting, turnedAt: follow.turnedAt,
-          followedCfi: follow.followedCfi, at: follow.at } })
+          at: follow.at } })
       if (view.model.status === 'ready' && detail.reason !== 'anchor' && detail.cfi) {
         state.readingCfi = detail.cfi; state.readingReason = detail.reason ?? null
       }
@@ -314,12 +314,14 @@ describe.skipIf(!available)('where a book was left, across a restart', () => {
       // debounce, with no public completion signal. The turns below must happen afterwards.
       await wait(800)
       const key = 'id:' + ${JSON.stringify(BOOK_ID)}
-      const full = require('path').join(app.vault.adapter.getBasePath(), placesFile)
-      // Another device's place arriving as a sync writes it: on disk, beside the app.
+      // Deliver the incoming file through the vault. A raw filesystem write can wait for
+      // the host watcher longer than the follow deadline, before the reader hears anything.
       const arrive = async (cfi) => {
         const places = await saved()
         places[key] = { ...places[key], cfi, at: Date.now() }
-        require('fs').writeFileSync(full, JSON.stringify(places))
+        const file = app.vault.getAbstractFileByPath(placesFile)
+        if (!file) throw new Error('places file is absent')
+        await app.vault.modify(file, JSON.stringify(places))
       }
       // Each notice once: it can be heard both as itself and inside its container.
       const told = new Set()
@@ -359,8 +361,7 @@ describe.skipIf(!available)('where a book was left, across a restart', () => {
       const stopNewer = book.follow.store.onNewer(keys => newer.push({ at: Date.now(), keys }))
       const followState = async () => ({ at: Date.now(), current: book.engine.lastLocation?.cfi,
         stored: (await book.follow.store.get(key))?.cfi, moving: book.follow.moving,
-        waiting: book.follow.waiting, turnedAt: book.follow.turnedAt,
-        followedCfi: book.follow.followedCfi })
+        waiting: book.follow.waiting, turnedAt: book.follow.turnedAt })
       const beforeSecond = await followState()
       let afterSecond, finalSecond, next
       try {
