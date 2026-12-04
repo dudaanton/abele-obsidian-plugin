@@ -4,21 +4,26 @@ import ts from 'typescript'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
+import policy from '../../src/i18n/migrated.json'
 
 it('checks actual TypeScript key and placeholder errors', () => {
-  const program = ts.createProgram([resolve('tests/fixtures/i18nTypes.ts')], {
+  const fixture = resolve('tests/fixtures/i18nTypes.ts')
+  const program = ts.createProgram([fixture], {
     noEmit: true,
     strict: true,
     skipLibCheck: true,
     target: ts.ScriptTarget.ESNext,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
-    types: ['node'],
+    types: [],
   })
+  // The fixture imports the real translation types. Only its diagnostics are relevant:
+  // checking every imported source and library makes this a full project typecheck.
+  const source = program.getSourceFile(fixture)!
   expect(
-    ts
-      .getPreEmitDiagnostics(program)
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
+    [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)].map(
+      (d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')
+    )
   ).toEqual([])
 })
 
@@ -69,9 +74,16 @@ it('detects prose, attributes, defaults, bindings and imperative UI sinks', () =
   expect(areaFor('components/settings/Settings.vue')).toBe('settings')
 })
 
-it('keeps migrated surfaces free of untranslated presentation literals', () => {
-  expect(checkMigrated()).toEqual([])
-})
+// Every policy file is scanned once across these cases, keeping each scan below the
+// per-test deadline even when CI runs other workers at the same time.
+for (let part = 0; part < 4; part++) {
+  it(`keeps migrated surfaces free of untranslated presentation literals (${part + 1}/4)`, () => {
+    const candidates = policy.files
+      .filter((_path, index) => index % 4 === part)
+      .flatMap((path) => extract(path, readFileSync(resolve('src', path), 'utf8')))
+    expect(checkMigrated(candidates)).toEqual([])
+  })
+}
 
 // Enable the full all-areas ratchet at stage 8, once every area is migrated.
 // Until then, the manifest reports legacy prose without gating unrelated changes.

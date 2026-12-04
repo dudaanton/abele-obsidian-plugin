@@ -6,11 +6,11 @@ import baseline from '../fixtures/i18nCommands.json'
 import { catalogs, validateCatalogs } from '../../src/i18n/catalogs'
 import { createTranslator } from '../../src/i18n/core'
 import { defaultCommandLabel } from '../../src/i18n/commandLabels'
-import { checkCommandLabels, checkMigrated, extract } from '../../scripts/i18n-manifest.mjs'
+import { checkCommandLabels, extract } from '../../scripts/i18n-manifest.mjs'
 
-it('keeps all five catalogs complete and migrated settings free of presentation literals', () => {
+it('keeps all five catalogs complete', () => {
+  // i18nGuard.test.ts scans every migrated source file once.
   expect(validateCatalogs(catalogs)).toEqual([])
-  expect(checkMigrated()).toEqual([])
 })
 
 it('keeps persisted default button labels independent of translated command names', () => {
