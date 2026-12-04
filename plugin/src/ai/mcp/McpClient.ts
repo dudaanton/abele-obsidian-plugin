@@ -24,6 +24,9 @@ export interface McpHttpRequest {
   method: 'POST'
   headers: Record<string, string>
   body: string
+  /** Zero leaves a tool call open until its answer or cancellation. */
+  timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export interface McpHttpResponse {
@@ -65,8 +68,8 @@ export class McpError extends Error {
 }
 
 /** Obsidian's `requestUrl`: no CORS, on every platform. It throws only when nothing answered. */
-export const obsidianRequest: McpRequest = ({ url, method, headers, body }) =>
-  requestText({ url, method, headers, body }, true)
+export const obsidianRequest: McpRequest = ({ url, method, headers, body, timeoutMs, signal }) =>
+  requestText({ url, method, headers, body, timeoutMs, signal }, true)
 
 export interface McpClientOptions {
   url: string
@@ -243,7 +246,7 @@ export class McpClient {
   private async legacy(method: string, params: Record<string, unknown>, signal?: AbortSignal) {
     const id = this.nextId++
     const response = await this.withStop(
-      () => this.post({ jsonrpc: '2.0', id, method, params }, this.legacyHeaders()),
+      () => this.post({ jsonrpc: '2.0', id, method, params }, this.legacyHeaders(), method, signal),
       signal,
       () => {
         // The legacy way to say it: a notification, answered or not.
@@ -292,13 +295,17 @@ export class McpClient {
         },
       },
     }
-    // Modern servers take the end of the stream as the cancellation; `requestUrl` cannot end
-    // one, so a stopped call is simply no longer waited for.
-    const response = await this.withStop(() => this.post(body, headers), signal)
+    // Modern servers take the end of the stream as cancellation where the transport supports it.
+    const response = await this.withStop(() => this.post(body, headers, method, signal), signal)
     return readResult(response, id)
   }
 
-  private async post(message: JsonRpcMessage, extra: Record<string, string>) {
+  private async post(
+    message: JsonRpcMessage,
+    extra: Record<string, string>,
+    method?: string,
+    signal?: AbortSignal
+  ) {
     try {
       return await this.request({
         url: this.url,
@@ -310,6 +317,8 @@ export class McpClient {
           ...extra,
         },
         body: JSON.stringify(message),
+        timeoutMs: method === 'tools/call' ? 0 : undefined,
+        signal,
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
@@ -318,7 +327,11 @@ export class McpClient {
   }
 
   /** The request, or a rejection the moment Stop is pressed — whichever comes first. */
-  private withStop<T>(work: () => Promise<T>, signal?: AbortSignal, onStop?: () => void): Promise<T> {
+  private withStop<T>(
+    work: () => Promise<T>,
+    signal?: AbortSignal,
+    onStop?: () => void
+  ): Promise<T> {
     if (signal?.aborted) return Promise.reject(stopped())
     if (!signal) return work()
     return new Promise<T>((resolve, reject) => {
