@@ -83,7 +83,10 @@ const OBSERVATION = `
     const state = { path: view.file.path, readingCfi: null, readingReason: null }
     const handler = event => {
       const detail = event.detail
-      diagnostics.events.push({ path: state.path, reason: detail.reason ?? null, cfi: detail.cfi, status: view.model.status })
+      const follow = view.follow
+      diagnostics.events.push({ path: state.path, reason: detail.reason ?? null, cfi: detail.cfi, status: view.model.status,
+        follow: follow && { moving: follow.moving, waiting: follow.waiting, turnedAt: follow.turnedAt,
+          followedCfi: follow.followedCfi, at: follow.at } })
       if (view.model.status === 'ready' && detail.reason !== 'anchor' && detail.cfi) {
         state.readingCfi = detail.cfi; state.readingReason = detail.reason ?? null
       }
@@ -333,6 +336,7 @@ describe.skipIf(!available)('where a book was left, across a restart', () => {
       await chapterAt(book, 1)
       const second = book.engine.lastLocation.cfi
       const nextWant = book.model.chapter
+      diagnostics.targetCfis = { first, second }
       // Read here just now: what arrives waits, and nothing is said.
       await chapterAt(book, 2)
       await written(book, savedKey => savedKey === key)
@@ -348,9 +352,24 @@ describe.skipIf(!available)('where a book was left, across a restart', () => {
       // The follow operation announces completion after navigating, not just relocating.
       if (!await until(() => told.size === 1)) throw new Error('follow notice did not appear')
       // Not read here since: the next place follows at once, without another notice.
+      const changes = []
+      const onModify = file => { if (file.path === placesFile) changes.push({ at: Date.now(), cfi: book.engine.lastLocation?.cfi }) }
+      const modifyRef = app.vault.on('modify', onModify)
+      const newer = []
+      const stopNewer = book.follow.store.onNewer(keys => newer.push({ at: Date.now(), keys }))
+      const followState = async () => ({ at: Date.now(), current: book.engine.lastLocation?.cfi,
+        stored: (await book.follow.store.get(key))?.cfi, moving: book.follow.moving,
+        waiting: book.follow.waiting, turnedAt: book.follow.turnedAt,
+        followedCfi: book.follow.followedCfi })
+      const beforeSecond = await followState()
       await arrive(second)
+      const afterSecond = await followState()
       await until(() => book.model.chapter === nextWant, 15000)
       const next = book.model.chapter
+      const finalSecond = await followState()
+      modifyRef.off()
+      stopNewer()
+      diagnostics.secondArrival = { beforeSecond, afterSecond, finalSecond, changes, newer }
       // Observation window: no duplicate notice or debounced echo of the followed place.
       await wait(2500)
       seen.disconnect()
