@@ -6,6 +6,7 @@ import {
   followScript,
   handoffScript,
   failureScript,
+  nodeFailureScript,
 } from '../e2e/helpers/chatScrollMatrix'
 import { wideScript } from '../e2e/helpers/chatScrollWide'
 import { inputFrameClock } from '../e2e/helpers/inputFrameClock'
@@ -115,6 +116,12 @@ it('assembles the provider failure probe for desktop and phone', () => {
       expect(source).toContain('Sample provider failure')
       expect(source).toContain('report.failureGap')
     }
+})
+
+it('assembles the node failure geometry probe', () => {
+  const source = nodeFailureScript()
+  expect(() => new Function(source)).not.toThrow()
+  for (const kind of ['run', 'connection', 'rejected']) expect(source).toContain(`'${kind}'`)
 })
 
 it('emits direct blocking guards only for an explicitly measured matrix', () => {

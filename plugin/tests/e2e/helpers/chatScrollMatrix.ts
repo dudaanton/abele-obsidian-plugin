@@ -219,6 +219,67 @@ export function failureScript(phone: boolean, readingHistory: boolean): string {
     full.slice(cleanup)
   ).replace("'-frames.json'", "'-failure-frames.json'")
 }
+
+/** Exercise the node tab's banner and tail rows in the same live chat geometry. */
+export function nodeFailureScript(): string {
+  return `(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+    const chats = window.__abeleTest.ChatService.getInstance()
+    const active = chats.activeTabId.value
+    const results = []
+    let presenter, original
+    try {
+      await window.__abeleTest.openNodeSessionFixture('empty')
+      presenter = chats.getNodeSession(chats.activeTabId.value)
+      original = { projection: presenter.projection.value, error: presenter.error.value,
+        connectionError: presenter.connection.error.value, rejected: presenter.rejected.value }
+      presenter.projection.value = { ...original.projection, messages: Array.from({ length: 48 }, (_, n) =>
+        ({ id: 'sample-scroll-' + n, role: 'assistant', content: 'Sample conversation line. '.repeat(8), timestamp: n + 1 })) }
+      const box = document.querySelector('.abele-node-chat .abele-ai-chat__messages')
+      if (!box) throw Error('Node conversation is missing')
+      await wait(300)
+      if (box.scrollHeight <= box.clientHeight + 200) throw Error('Node failure fixture does not scroll')
+      const change = (kind, shown) => {
+        if (kind === 'run') presenter.error.value = shown ? 'Sample run failed' : original.error
+        if (kind === 'connection') presenter.connection.error.value = shown ? 'Sample connection failed' : original.connectionError
+        if (kind === 'rejected') presenter.rejected.value = shown
+          ? [{ id: 'sample-rejected', text: 'Sample input', error: 'Sample input failed' }]
+          : original.rejected
+      }
+      for (const kind of ['run', 'connection', 'rejected'])
+        for (const reading of [false, true]) {
+          box.scrollTop = box.scrollHeight
+          box.dispatchEvent(new Event('scroll'))
+          await wait(100)
+          if (reading) {
+            box.scrollTop -= 180
+            box.dispatchEvent(new Event('scroll'))
+            await wait(100)
+          }
+          const before = box.scrollTop
+          change(kind, true)
+          await wait(250)
+          const gap = box.scrollHeight - box.scrollTop - box.clientHeight
+          results.push({ kind, reading, gap, movement: box.scrollTop - before,
+            visible: kind === 'rejected'
+              ? !!box.querySelector('.abele-ai-chat__error')
+              : !!document.querySelector('.abele-node-chat > .abele-ai-chat__error') })
+          change(kind, false)
+          await wait(150)
+        }
+      return JSON.stringify(results)
+    } finally {
+      if (presenter && original) {
+        presenter.projection.value = original.projection
+        presenter.error.value = original.error
+        presenter.connection.error.value = original.connectionError
+        presenter.rejected.value = original.rejected
+      }
+      await window.__abeleTest.closeNodeSessionFixture()
+      chats.activeTabId.value = active
+    }
+  })()`
+}
 /** Returning to the tail must follow later line wraps, not merely reach today's end. */
 export function followScript(phone: boolean): string {
   const full = script('long', 'text', phone)

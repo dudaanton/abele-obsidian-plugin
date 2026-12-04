@@ -8,7 +8,7 @@ import {
   isObsidianRunning,
   reloadApp,
 } from './helpers/obsidianCli'
-import { failureScript, type Report } from './helpers/chatScrollMatrix'
+import { failureScript, nodeFailureScript, type Report } from './helpers/chatScrollMatrix'
 import { nativeInputProbe } from './helpers/nativeInput'
 import { targets } from './helpers/target'
 
@@ -50,6 +50,23 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat follows a failed reply
         },
         150_000
       )
+      it('keeps node failure banners and rejected sends in view only while following', async () => {
+        const results = JSON.parse(await evalLong(nodeFailureScript(), 30_000)) as {
+          kind: string
+          reading: boolean
+          gap: number
+          movement: number
+          visible: boolean
+        }[]
+        expect(results).toHaveLength(6)
+        for (const result of results) {
+          expect.soft(result.visible, result.kind).toBe(true)
+          if (result.reading) {
+            expect.soft(Math.abs(result.movement), result.kind).toBeLessThan(2)
+            expect.soft(result.gap, result.kind).toBeGreaterThan(20)
+          } else expect.soft(result.gap, result.kind).toBeLessThan(2)
+        }
+      }, 45_000)
     })
   }
 })
