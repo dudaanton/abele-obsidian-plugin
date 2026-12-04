@@ -207,7 +207,13 @@ export function failureScript(phone: boolean, readingHistory: boolean): string {
     const beforeFailureTop = box().scrollTop
     finishInitial = true
     await initialTurn.catch(() => undefined)
-    await until(() => box().querySelector('.abele-ai-chat__error'))
+    report.providerFailure = session.error.value
+    if (!report.providerFailure?.includes('Sample provider failure'))
+      throw Error('Expected provider failure was not recorded: ' + report.providerFailure)
+    for (let n = 0; n < 100 && !box().querySelector('.abele-ai-chat__error'); n++)
+      await wait(30)
+    if (!box().querySelector('.abele-ai-chat__error'))
+      throw Error('Provider failure card did not render')
     await wait(300)
     report.failureVisible = !!box().querySelector('.abele-ai-chat__error')
     report.failureGap = box().scrollHeight - box().scrollTop - box().clientHeight
@@ -346,6 +352,7 @@ export interface Report {
   fullWindow?: boolean
   readingStream?: boolean
   keptReading?: boolean
+  providerFailure?: string
   failureVisible?: boolean
   failureGap?: number
   readingTop?: number

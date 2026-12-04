@@ -42,6 +42,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat follows a failed reply
             await evalLong(nativeInputProbe(failureScript(phone, readingHistory)), 120_000)
           ) as Report
           expect.soft(report.error).toBeUndefined()
+          expect.soft(report.providerFailure).toContain('Sample provider failure')
           expect.soft(report.failureVisible).toBe(true)
           if (readingHistory) {
             expect.soft(Math.abs(report.readingTop! - report.beforeFailureTop!)).toBeLessThan(2)

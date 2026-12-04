@@ -115,6 +115,12 @@ it('assembles the provider failure probe for desktop and phone', () => {
       expect(() => new Function(source)).not.toThrow()
       expect(source).toContain('Sample provider failure')
       expect(source).toContain('report.failureGap')
+      const failureCheck = source.slice(
+        source.indexOf('    finishInitial = true', source.indexOf("begin('fail while following')")),
+        source.indexOf("await capture('provider-failure')")
+      )
+      expect(failureCheck).not.toContain('await until(')
+      expect(failureCheck).toContain('session.error.value')
     }
 })
 
