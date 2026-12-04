@@ -362,14 +362,18 @@ describe.skipIf(!available)('where a book was left, across a restart', () => {
         waiting: book.follow.waiting, turnedAt: book.follow.turnedAt,
         followedCfi: book.follow.followedCfi })
       const beforeSecond = await followState()
-      await arrive(second)
-      const afterSecond = await followState()
-      await until(() => book.model.chapter === nextWant, 15000)
-      const next = book.model.chapter
-      const finalSecond = await followState()
-      modifyRef.off()
-      stopNewer()
-      diagnostics.secondArrival = { beforeSecond, afterSecond, finalSecond, changes, newer }
+      let afterSecond, finalSecond, next
+      try {
+        await arrive(second)
+        afterSecond = await followState()
+        await until(() => book.model.chapter === nextWant, 15000)
+        next = book.model.chapter
+        finalSecond = await followState()
+      } finally {
+        app.vault.offref(modifyRef)
+        stopNewer()
+        diagnostics.secondArrival = { beforeSecond, afterSecond, finalSecond, changes, newer }
+      }
       // Observation window: no duplicate notice or debounced echo of the followed place.
       await wait(2500)
       seen.disconnect()
