@@ -1,6 +1,12 @@
 import { expect, it, vi } from 'vitest'
 import { nativeInputProbe } from '../e2e/helpers/nativeInput'
-import { script, endScript, followScript, handoffScript } from '../e2e/helpers/chatScrollMatrix'
+import {
+  script,
+  endScript,
+  followScript,
+  handoffScript,
+  failureScript,
+} from '../e2e/helpers/chatScrollMatrix'
 import { wideScript } from '../e2e/helpers/chatScrollWide'
 import { inputFrameClock } from '../e2e/helpers/inputFrameClock'
 
@@ -99,6 +105,16 @@ it('collects CPU frame evidence in every matrix without opt-in blocking guards',
   expect(touch).not.toContain('topTravel(box().scrollTop, desired)')
   expect(touch).toContain('Math.abs(dy) <= 100 ? 1 : 12')
   expect(touch).toContain("await until(() => item('m0')")
+})
+
+it('assembles the provider failure probe for desktop and phone', () => {
+  for (const phone of [false, true])
+    for (const readingHistory of [false, true]) {
+      const source = failureScript(phone, readingHistory)
+      expect(() => new Function(source)).not.toThrow()
+      expect(source).toContain('Sample provider failure')
+      expect(source).toContain('report.failureGap')
+    }
 })
 
 it('emits direct blocking guards only for an explicitly measured matrix', () => {

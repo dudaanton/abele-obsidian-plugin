@@ -190,6 +190,35 @@ export function handoffScript(phone: boolean): string {
     full.slice(cleanup)
   ).replace("'-frames.json'", "'-handoff-frames.json'")
 }
+
+/** Fail the same fake provider after streaming while the reader follows or reads history. */
+export function failureScript(phone: boolean, readingHistory: boolean): string {
+  const full = script('medium', 'text', phone).replace(
+    "          emit({}, 'stop')",
+    "          if (phase === 'initial') { controller.error(new Error('Sample provider failure')); return }\n          emit({}, 'stop')"
+  )
+  const reading = full.indexOf("    begin('one screen up')")
+  const cleanup = full.indexOf('  } catch (e) { report.error')
+  if (reading < 0 || cleanup < reading) throw new Error('Matrix phase boundaries changed')
+  return (
+    full.slice(0, reading) +
+    `
+    ${readingHistory ? "begin('read before failure'); await gesture(-box().clientHeight * 0.6); await hold()" : "begin('fail while following')"}
+    const beforeFailureTop = box().scrollTop
+    finishInitial = true
+    await initialTurn.catch(() => undefined)
+    await until(() => box().querySelector('.abele-ai-chat__error'))
+    await wait(300)
+    report.failureVisible = !!box().querySelector('.abele-ai-chat__error')
+    report.failureGap = box().scrollHeight - box().scrollTop - box().clientHeight
+    report.readingTop = box().scrollTop
+    report.beforeFailureTop = beforeFailureTop
+    row.bottomGap = ${readingHistory ? 'null' : 'report.failureGap'}
+    await capture('provider-failure')
+` +
+    full.slice(cleanup)
+  ).replace("'-frames.json'", "'-failure-frames.json'")
+}
 /** Returning to the tail must follow later line wraps, not merely reach today's end. */
 export function followScript(phone: boolean): string {
   const full = script('long', 'text', phone)
@@ -256,6 +285,10 @@ export interface Report {
   fullWindow?: boolean
   readingStream?: boolean
   keptReading?: boolean
+  failureVisible?: boolean
+  failureGap?: number
+  readingTop?: number
+  beforeFailureTop?: number
 }
 
 // A scripted SSE provider and an inert, controllable tool exercise the ordinary session path.

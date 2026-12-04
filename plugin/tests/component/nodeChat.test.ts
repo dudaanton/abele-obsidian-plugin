@@ -490,6 +490,92 @@ it('uses the shared composer and renderer, labels offline queue and never offers
   wrapper.unmount()
 })
 
+it.each(['run failure', 'connection failure', 'rejected send'])(
+  'keeps the node conversation at its end after a %s, but leaves a reader alone',
+  async (failure) => {
+    useVault([])
+    const observers: { callback: () => void; targets: Set<Element> }[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private entry: (typeof observers)[number]
+        constructor(callback: () => void) {
+          this.entry = { callback, targets: new Set() }
+          observers.push(this.entry)
+        }
+        observe(el: Element) {
+          this.entry.targets.add(el)
+        }
+        unobserve(el: Element) {
+          this.entry.targets.delete(el)
+        }
+        disconnect() {
+          this.entry.targets.clear()
+        }
+      }
+    )
+    const presenter = {
+      id: 'sample',
+      label: ref('Sample session'),
+      messages: ref([{ id: 'i', role: 'user', content: 'Sample input', timestamp: 0 }]),
+      projection: ref({ messages: [], prompts: [], artifacts: [], unknown: [], state: 'idle' }),
+      state: ref('idle'),
+      queued: ref([]),
+      rejected: ref([]),
+      error: ref(''),
+      draft: ref({ text: '', attachments: [] }),
+      connection: { state: ref('connected'), error: ref('') },
+      send: vi.fn(),
+      openResource: vi.fn(),
+    }
+    const wrapper = mount(NodeChatView, {
+      props: { presenter: presenter as never },
+      global: { stubs: { AiChatInput: true } },
+    })
+    try {
+      await flushPromises()
+      const box = wrapper.get('.abele-ai-chat__messages').element as HTMLElement
+      let top = 600,
+        height = 400,
+        content = 1000
+      Object.defineProperties(box, {
+        scrollTop: {
+          get: () => top,
+          set: (value: number) => {
+            top = Math.min(value, content - height)
+          },
+        },
+        clientHeight: { get: () => height },
+        scrollHeight: { get: () => content },
+      })
+      // Start at the end, then make failure content change the available geometry.
+      box.dispatchEvent(new Event('scroll'))
+      if (failure === 'run failure') presenter.error.value = 'Sample run failed'
+      if (failure === 'connection failure')
+        presenter.connection.error.value = 'Sample connection lost'
+      if (failure === 'rejected send')
+        presenter.rejected.value = [
+          { id: 'r', text: 'Sample input', error: 'Sample rejected' },
+        ] as never
+      await flushPromises()
+      if (failure === 'rejected send') content += 120
+      else height -= 120
+      for (const observer of observers) if (observer.targets.has(box)) observer.callback()
+      expect(top).toBe(content - height)
+      box.scrollTop -= 180
+      box.dispatchEvent(new Event('scroll'))
+      const readingTop = top
+      if (failure === 'rejected send') content += 40
+      else height -= 40
+      for (const observer of observers) if (observer.targets.has(box)) observer.callback()
+      expect(top).toBe(readingTop)
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  }
+)
+
 it('restores exact Claude permission cards and nested work without fake controls', async () => {
   useVault([])
   const prompt = {

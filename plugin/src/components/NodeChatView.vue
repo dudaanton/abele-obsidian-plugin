@@ -905,17 +905,26 @@ const settle = new ResizeObserver(() => {
 })
 onUnmounted(() => settle.disconnect())
 watch(
-  () => props.presenter.messages.value,
+  () => [
+    props.presenter.messages.value,
+    props.presenter.rejected.value,
+    props.presenter.error.value,
+    props.presenter.connection.error.value,
+  ],
   async () => {
-    const el = scroller.value
     await nextTick()
+    const el = scroller.value
     if (!el) return
     settle.disconnect()
+    // A failure banner above the list changes its viewport without changing any
+    // message. Later wraps in a failure row also need to reach the current end.
+    settle.observe(el)
     for (const child of el.children) settle.observe(child)
     if (keepFromBottom !== null) return
     if (stickToEnd) followEnd(el)
     if (el.scrollHeight <= el.clientHeight && props.presenter.hasOlder?.value) void loadOlder()
-  }
+  },
+  { immediate: true }
 )
 </script>
 <style lang="scss">
