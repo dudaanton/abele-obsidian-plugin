@@ -74,6 +74,24 @@ function probe(device: string) {
         if(style.boxShadow==='none')throw Error('Comparison line has no coloured edge')
       }
       await until(()=>root().querySelector('.abele-diff'))
+      const foldedDiff = root().querySelector('.abele-diff')
+      await until(()=>document.querySelector('.abele-change-overview__mark_changed'))
+      const overviewPosition = () => {
+        const mark = document.querySelector('.abele-change-overview__mark_changed')
+        const line = foldedDiff.querySelector('.abele-diff__line_added')
+        const actual = (line.getBoundingClientRect().top - foldedDiff.getBoundingClientRect().top) / foldedDiff.getBoundingClientRect().height
+        const marked = parseFloat(mark.style.top) / 100
+        if(Math.abs(actual-marked)>0.025)throw Error('Overview mark missed rendered change: '+actual+' vs '+marked)
+      }
+      await until(()=>foldedDiff.querySelector('.abele-diff__fold'))
+      overviewPosition()
+      await shot('folded-overview')
+      const folds = foldedDiff.querySelectorAll('.abele-diff__fold').length
+      foldedDiff.querySelector('.abele-diff__fold').click()
+      await until(()=>foldedDiff.querySelectorAll('.abele-diff__fold').length<folds)
+      await wait(100)
+      overviewPosition()
+      await shot('expanded-overview')
       if(${JSON.stringify(device)} === 'desktop') {
         await until(()=>action('Edit the file'))
         action('Edit the file').click()

@@ -34,11 +34,11 @@
         class="abele-change-overview__mark"
         :class="`abele-change-overview__mark_${change.kind}`"
         :style="{
-          top: `${((change.from - 1) / totalLines) * 100}%`,
+          top: `${(markPositions[index]?.top ?? (change.from - 1) / totalLines) * 100}%`,
           height:
             change.kind === 'removed'
               ? 'var(--size-2-1)'
-              : `max(var(--size-2-1), ${((change.to - change.from + 1) / totalLines) * 100}%)`,
+              : `max(var(--size-2-1), ${(markPositions[index]?.height ?? (change.to - change.from + 1) / totalLines) * 100}%)`,
         }"
       />
     </div>
@@ -51,11 +51,22 @@ import { useResizeObserver } from '@vueuse/core'
 import { setTooltip } from 'obsidian'
 import { t } from '@/i18n'
 import { scrollParent } from '@/github/scrollTo'
-import { overviewLine, type OverviewChange } from '../diffOverviewModel'
+import {
+  overviewLine,
+  overviewMarkPosition,
+  type OverviewChange,
+  type OverviewRow,
+} from '../diffOverviewModel'
 
-const props = defineProps<{ root?: HTMLElement; changes: OverviewChange[]; totalLines: number }>()
+const props = defineProps<{
+  root?: HTMLElement
+  changes: OverviewChange[]
+  totalLines: number
+  layoutVersion?: string
+}>()
 const emit = defineEmits<{ navigate: [line: number] }>()
 const strip = ref<HTMLElement>()
+const markPositions = ref<Array<{ top: number; height: number } | undefined>>([])
 const geometry = ref<{
   top: number
   left: number
@@ -66,12 +77,52 @@ const geometry = ref<{
 let frame = 0
 let win: Window | undefined
 let dragging: number | undefined
+let measured:
+  | {
+      root: HTMLElement
+      changes: OverviewChange[]
+      layoutVersion?: string
+      width: number
+      height: number
+    }
+  | undefined
 
 function measure() {
   frame = 0
   const root = props.root
   if (!root) return
   const box = root.getBoundingClientRect()
+  if (
+    !measured ||
+    measured.root !== root ||
+    measured.changes !== props.changes ||
+    measured.layoutVersion !== props.layoutVersion ||
+    measured.width !== box.width ||
+    measured.height !== box.height
+  ) {
+    const rows: OverviewRow[] = Array.from(
+      root.querySelectorAll<HTMLElement>('.abele-diff__line_added, .abele-diff__line_removed')
+    ).map((row) => {
+      const bounds = row.getBoundingClientRect()
+      return {
+        kind: row.classList.contains('abele-diff__line_removed') ? 'removed' : 'added',
+        lineA: Number(row.dataset.lineA),
+        lineB: Number(row.dataset.lineB),
+        top: bounds.top - box.top,
+        bottom: bounds.bottom - box.top,
+      }
+    })
+    markPositions.value = props.changes.map((change) =>
+      overviewMarkPosition(change, rows, box.height)
+    )
+    measured = {
+      root,
+      changes: props.changes,
+      layoutVersion: props.layoutVersion,
+      width: box.width,
+      height: box.height,
+    }
+  }
   const scroll = scrollParent(root)?.getBoundingClientRect()
   const top = Math.max(box.top, scroll?.top ?? 0, 0)
   const viewportHeight = root.ownerDocument.defaultView.innerHeight
@@ -98,6 +149,7 @@ function bind() {
   win?.removeEventListener('resize', schedule)
   if (frame) win?.cancelAnimationFrame(frame)
   frame = 0
+  measured = undefined
   win = props.root?.ownerDocument.defaultView ?? undefined
   win?.addEventListener('scroll', schedule, true)
   win?.addEventListener('resize', schedule)
@@ -151,7 +203,9 @@ function tooltip(el: HTMLElement | null, change: OverviewChange) {
   el.setAttribute('aria-label', text)
 }
 useResizeObserver(() => props.root, schedule)
-watch(() => [props.root, props.changes, props.totalLines], schedule, { flush: 'post' })
+watch(() => [props.root, props.changes, props.totalLines, props.layoutVersion], schedule, {
+  flush: 'post',
+})
 watch(() => props.root, bind, { flush: 'post' })
 onMounted(bind)
 onBeforeUnmount(() => {

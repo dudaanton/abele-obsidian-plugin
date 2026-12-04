@@ -122,3 +122,64 @@ it('keeps the strip for a short file without a viewport band', async () => {
     root.remove()
   }
 })
+
+it.each(['unified', 'split'] as const)(
+  'aligns %s overview marks with rendered changes after a fold opens and closes',
+  async (layout) => {
+    const scroll = document.createElement('div')
+    scroll.style.overflowY = 'auto'
+    document.body.append(scroll)
+    const original = Array.from({ length: 30 }, (_, index) => `sample ${index + 1}`).join('\n')
+    const working = original.replace('sample 20', 'changed 20')
+    const view = mount(Diff, {
+      attachTo: scroll,
+      props: { textLeft: original, textRight: working, context: 1, layout, overview: true },
+    })
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === scroll) return bounds(0, 500) as DOMRect
+        const root = view.element as HTMLElement
+        const rows = [...root.querySelectorAll<HTMLElement>('.abele-diff__line, .abele-diff__fold')]
+        const visible =
+          layout === 'split'
+            ? rows.filter((row) => !row.classList.contains('abele-diff__line_right'))
+            : rows
+        if (this === root) return bounds(0, visible.length * 20) as DOMRect
+        const index = visible.indexOf(this)
+        if (index >= 0) return bounds(index * 20, 20) as DOMRect
+        if (layout === 'split' && this.classList.contains('abele-diff__line_right'))
+          return bounds(
+            visible.indexOf(this.previousElementSibling as HTMLElement) * 20,
+            20
+          ) as DOMRect
+        return bounds(0, 500) as DOMRect
+      })
+    const check = () => {
+      const root = view.element as HTMLElement
+      const mark = document.body.querySelector<HTMLElement>('.abele-change-overview__mark')!
+      const change = root.querySelector<HTMLElement>('.abele-diff__line_added')!
+      const expected =
+        (change.getBoundingClientRect().top / root.getBoundingClientRect().height) * 100
+      expect(parseFloat(mark.style.top)).toBeCloseTo(expected, 1)
+    }
+    try {
+      await flushPromises()
+      check()
+      await view.get('.abele-diff__fold').trigger('click')
+      await flushPromises()
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+      check()
+      await view.get('button[aria-label="Show all lines"]').trigger('click')
+      await flushPromises()
+      await view.get('button[aria-label="Collapse unchanged lines"]').trigger('click')
+      await flushPromises()
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+      check()
+    } finally {
+      rect.mockRestore()
+      view.unmount()
+      scroll.remove()
+    }
+  }
+)

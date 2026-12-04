@@ -13,6 +13,7 @@
       :root="root"
       :changes="overviewMarks"
       :total-lines="textRight.split('\n').length"
+      :layout-version="`${shown}:${rows.length}`"
       @navigate="navigateOverview"
     />
     <div v-if="title || $slots.title || changed" class="abele-diff__header">
