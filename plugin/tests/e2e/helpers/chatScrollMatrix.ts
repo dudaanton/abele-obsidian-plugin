@@ -415,7 +415,7 @@ export const script = (
   // Do not read layout in the logging hook: that would change the race being observed.
   const realDebug = console.debug
   console.debug = (...args) => {
-    if (phone && size === 'long' && row?.move === 'to top' &&
+    if (phone && (size === 'long' && row?.move === 'to top' || row?.move === 'navigation') &&
       typeof args[0] === 'string' && args[0].startsWith('[chat-scroll]'))
       trace.push({ at: performance.now(), gestureIndex, product: args })
     realDebug.apply(console, args)
