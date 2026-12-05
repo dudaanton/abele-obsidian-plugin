@@ -15,15 +15,20 @@ import { assertInputFrameDelay } from './inputFrameClock'
 
 const available = isObsidianRunning() && hasTestApi()
 import { inputProbe, script, states, type Report } from './chatScrollMatrix'
+export function releaseScrollMatrixSuite(partition: string) {
+  chatScrollMatrixSuite(process.env.ABELE_SCROLL_MATRIX_FILTER, undefined, 0, false, partition)
+}
 // Optional focused reruns keep the unfiltered matrix as the final qualification.
 export function chatScrollMatrixSuite(
   filter?: string,
   frameBudgetMs?: number,
   idleMs = 0,
-  measure = false
+  measure = false,
+  partition?: string
 ) {
   const selected = (phone: boolean, size: string, state: string) =>
-    !filter || new RegExp(filter).test(`${phone ? 'touch' : 'wheel'}/${size}/${state}`)
+    (!filter || new RegExp(filter).test(`${phone ? 'touch' : 'wheel'}/${size}/${state}`)) &&
+    (!partition || new RegExp(partition).test(`${phone ? 'touch' : 'wheel'}/${size}/${state}`))
 
   describe.runIf(available)('continuous chat scrolling matrix', () => {
     for (const phone of [false, true]) {

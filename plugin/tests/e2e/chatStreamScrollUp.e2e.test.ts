@@ -1,6 +1,7 @@
 /** Full native-input regression matrix, including emulated phone touch input. */
 import { targets } from './helpers/target'
-import { chatScrollMatrixSuite } from './helpers/chatScrollMatrixSuite'
+import { releaseScrollMatrixSuite } from './helpers/chatScrollMatrixSuite'
+import { scrollMatrixPartitions } from './helpers/chatScrollMatrixPartitions'
 
 targets('desktop')
-chatScrollMatrixSuite(process.env.ABELE_SCROLL_MATRIX_FILTER)
+releaseScrollMatrixSuite(scrollMatrixPartitions[0])
