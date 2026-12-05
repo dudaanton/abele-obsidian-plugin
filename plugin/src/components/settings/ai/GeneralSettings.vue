@@ -64,7 +64,7 @@
         >
           <Checkbox
             :is-enabled="retry.attempts < 0"
-            @toggle="setRetry('attempts', $event ? -1 : 3)"
+            @toggle="setRetry('attempts', retry.attempts < 0 ? 3 : -1)"
           />
         </Setting>
 
@@ -88,7 +88,7 @@
         >
           <Checkbox
             :is-enabled="retry.increaseWait !== false"
-            @toggle="setRetry('increaseWait', $event)"
+            @toggle="setRetry('increaseWait', retry.increaseWait === false)"
           />
         </Setting>
         <Setting
@@ -1065,8 +1065,9 @@ watch(config.version, () => {
   }
   pendingRemoval.value = null
   prompts.value = JSON.parse(JSON.stringify(config.ai.prompts || {}))
-  retry.value = { ...DEFAULT_RETRY, ...(config.ai.autoRetry ?? {}) }
-  patternInput.value = retry.value.patterns ?? ''
+  const incomingRetry = { ...DEFAULT_RETRY, ...(config.ai.autoRetry ?? {}) }
+  if (incomingRetry.patterns !== retry.value.patterns) patternInput.value = incomingRetry.patterns
+  retry.value = incomingRetry
   voice.value = { ...DEFAULT_VOICE_SETTINGS, ...(config.ai.voice ?? {}) }
 })
 

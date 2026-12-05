@@ -135,3 +135,58 @@ it('does not overwrite incoming providers and keys on the next edit of an open A
     config.destroy()
   }
 })
+
+it('updates retry limit and wait mode when their switches are clicked', async () => {
+  useVault([])
+  const disk = new FakeSettings()
+  const config = AbeleConfig.getInstance()
+  config.init(disk as never)
+  await config.loadSettings()
+  config.ai.enabled = true
+  config.ai.autoRetry = { attempts: 3, firstDelayMs: 2000, increaseWait: true, patterns: '' }
+  const screen = mount(GeneralSettings, {
+    props: { page: 'general' },
+    global: { stubs: { Dropdown: true, Search: true } },
+  })
+  const retry = screen.get('[data-testid="settings-auto-retry"]')
+  const row = (name: string) =>
+    retry.findAll('.setting-item').find((item) => item.find('.setting-item-name').text() === name)!
+  try {
+    await row('No limit').get('[role="checkbox"]').trigger('click')
+    expect(config.ai.autoRetry.attempts).toBe(-1)
+    expect(row('No limit').get('[role="checkbox"]').attributes('aria-checked')).toBe('true')
+    await row('Increase the wait each time').get('[role="checkbox"]').trigger('click')
+    expect(config.ai.autoRetry.increaseWait).toBe(false)
+    expect(
+      row('Increase the wait each time').get('[role="checkbox"]').attributes('aria-checked')
+    ).toBe('false')
+  } finally {
+    screen.unmount()
+    config.destroy()
+  }
+})
+
+it('keeps an invalid retry pattern visible after saving the valid lines', async () => {
+  useVault([])
+  const disk = new FakeSettings()
+  const config = AbeleConfig.getInstance()
+  config.init(disk as never)
+  await config.loadSettings()
+  config.ai.enabled = true
+  config.ai.autoRetry = { attempts: 3, firstDelayMs: 2000, increaseWait: true, patterns: '' }
+  const screen = mount(GeneralSettings, {
+    props: { page: 'general' },
+    global: { stubs: { Dropdown: true, Search: true } },
+  })
+  try {
+    const field = screen.get('[data-testid="settings-auto-retry"] textarea')
+    await field.setValue('(unclosed\nquota|busy')
+    expect(config.ai.autoRetry.patterns).toBe('quota|busy')
+    await flushPromises()
+    expect(field.element).toHaveProperty('value', '(unclosed\nquota|busy')
+    expect(field.attributes('aria-invalid')).toBe('true')
+  } finally {
+    screen.unmount()
+    config.destroy()
+  }
+})
