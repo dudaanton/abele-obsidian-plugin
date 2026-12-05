@@ -1831,6 +1831,21 @@ export const en = {
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Run auxiliary tasks after the main model finishes. Enable for local models with limited throughput.',
   'settings.ai.GeneralSettings.when_a_request_fails.8adc1690': 'When a request fails',
+  'settings.ai.GeneralSettings.retry_builtin_and_patterns':
+    'Retry temporary failures and errors whose text matches a pattern.',
+  'settings.ai.GeneralSettings.retry_no_limit': 'No limit',
+  'settings.ai.GeneralSettings.retry_no_limit_desc':
+    'Keep trying until you stop the request or send another message.',
+  'settings.ai.GeneralSettings.retry_wait_seconds':
+    'Seconds before another try. Zero retries immediately.',
+  'settings.ai.GeneralSettings.retry_increase_wait': 'Increase the wait each time',
+  'settings.ai.GeneralSettings.retry_increase_wait_desc':
+    'Double the wait after each try, up to 60 seconds.',
+  'settings.ai.GeneralSettings.retry_patterns': 'Error text patterns',
+  'settings.ai.GeneralSettings.retry_patterns_desc':
+    'One regular expression per line, ignoring case. Leave empty to retry only temporary failures.',
+  'settings.ai.GeneralSettings.retry_invalid_line':
+    'Line {line} is not a valid regular expression. Other lines still work.',
   'settings.ai.GeneralSettings.only_failures_that_pass_on.40e2ce33':
     'Only failures that pass on their own are repeated — a rate limit, an overloaded provider, a dropped connection. A rejected key or a bad request is not tried again.',
   'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7': 'Try again automatically',

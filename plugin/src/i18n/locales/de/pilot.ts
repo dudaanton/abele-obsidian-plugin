@@ -1900,6 +1900,21 @@ export const de = {
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Führen Sie Hilfsaufgaben aus, nachdem das Hauptmodell abgeschlossen ist. Aktivieren Sie diese Option für lokale Modelle mit begrenztem Durchsatz.',
   'settings.ai.GeneralSettings.when_a_request_fails.8adc1690': 'Wenn eine Anfrage fehlschlägt',
+  'settings.ai.GeneralSettings.retry_builtin_and_patterns':
+    'Vorübergehende Fehler und Fehler mit passendem Textmuster erneut versuchen.',
+  'settings.ai.GeneralSettings.retry_no_limit': 'Unbegrenzt',
+  'settings.ai.GeneralSettings.retry_no_limit_desc':
+    'Weiter versuchen, bis du die Anfrage stoppst oder eine weitere Nachricht sendest.',
+  'settings.ai.GeneralSettings.retry_wait_seconds':
+    'Sekunden bis zum nächsten Versuch. Null bedeutet sofort.',
+  'settings.ai.GeneralSettings.retry_increase_wait': 'Wartezeit jedes Mal erhöhen',
+  'settings.ai.GeneralSettings.retry_increase_wait_desc':
+    'Wartezeit nach jedem Versuch verdoppeln, bis zu 60 Sekunden.',
+  'settings.ai.GeneralSettings.retry_patterns': 'Fehlertextmuster',
+  'settings.ai.GeneralSettings.retry_patterns_desc':
+    'Ein regulärer Ausdruck pro Zeile, ohne Groß- und Kleinschreibung. Leer bedeutet nur vorübergehende Fehler.',
+  'settings.ai.GeneralSettings.retry_invalid_line':
+    'Zeile {line} enthält keinen gültigen regulären Ausdruck. Andere Zeilen funktionieren weiter.',
   'settings.ai.GeneralSettings.only_failures_that_pass_on.40e2ce33':
     'Nur Fehler, die von selbst verschwinden, werden wiederholt – eine Ratenbegrenzung, ein überlasteter Anbieter, ein Verbindungsabbruch. Ein abgelehnter Schlüssel oder eine fehlerhafte Anfrage wird nicht erneut versucht.',
   'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7':

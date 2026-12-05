@@ -1857,6 +1857,21 @@ export const lv = {
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Palaidiet palīguzdevumus pēc galvenā modeļa pabeigšanas. Iespējot vietējiem modeļiem ar ierobežotu caurlaidspēju.',
   'settings.ai.GeneralSettings.when_a_request_fails.8adc1690': 'Kad pieprasījums neizdodas',
+  'settings.ai.GeneralSettings.retry_builtin_and_patterns':
+    'Atkārtot īslaicīgas kļūdas un kļūdas, kuru teksts atbilst paraugam.',
+  'settings.ai.GeneralSettings.retry_no_limit': 'Bez ierobežojuma',
+  'settings.ai.GeneralSettings.retry_no_limit_desc':
+    'Turpināt mēģināt, līdz apturat pieprasījumu vai nosūtāt citu ziņu.',
+  'settings.ai.GeneralSettings.retry_wait_seconds':
+    'Sekundes pirms nākamā mēģinājuma. Nulle nozīmē uzreiz.',
+  'settings.ai.GeneralSettings.retry_increase_wait': 'Katru reizi palielināt gaidīšanas laiku',
+  'settings.ai.GeneralSettings.retry_increase_wait_desc':
+    'Dubultot gaidīšanas laiku pēc katra mēģinājuma, ne vairāk kā 60 sekundes.',
+  'settings.ai.GeneralSettings.retry_patterns': 'Kļūdas teksta paraugi',
+  'settings.ai.GeneralSettings.retry_patterns_desc':
+    'Pa vienai regulārajai izteiksmei katrā rindā, neņemot vērā reģistru. Tukšs lauks — tikai īslaicīgas kļūdas.',
+  'settings.ai.GeneralSettings.retry_invalid_line':
+    '{line}. rindā ir nederīga regulārā izteiksme. Pārējās rindas darbojas.',
   'settings.ai.GeneralSettings.only_failures_that_pass_on.40e2ce33':
     'Atkārtojas tikai kļūdas, kas pāriet pašas no sevis — ātruma ierobežojums, pārslogots pakalpojumu sniedzējs, pārtraukts savienojums. Noraidīta atslēga vai slikts pieprasījums netiek mēģināts vēlreiz.',
   'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7': 'Mēģiniet vēlreiz automātiski',

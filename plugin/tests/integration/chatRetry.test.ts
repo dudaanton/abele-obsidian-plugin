@@ -402,6 +402,114 @@ describe('trying again on its own', () => {
     await done
   })
 
+  it('uses a matching error line for an otherwise permanent failure', async () => {
+    setRetry(1, 0)
+    AbeleConfig.getInstance().ai.autoRetry!.patterns = '(unclosed\nquota reached'
+    loopThat([failed('Quota reached for this model'), answered('here you go')])
+
+    const done = session.sendMessage('summarise these notes')
+    for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(1)
+    await done
+
+    expect(sent).toHaveLength(2)
+  })
+
+  it('honours a fractional fixed wait without rounding up to a second', async () => {
+    setRetry(2, 500)
+    AbeleConfig.getInstance().ai.autoRetry!.increaseWait = false
+    loopThat([
+      failed('HTTP 503: overloaded'),
+      failed('HTTP 503: overloaded'),
+      answered('here you go'),
+    ])
+
+    const done = session.sendMessage('summarise these notes')
+    await vi.advanceTimersByTimeAsync(499)
+    expect(sent).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(sent).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(500)
+    await done
+    expect(sent).toHaveLength(3)
+  })
+
+  it('allows unlimited retries with no wait until a response succeeds', async () => {
+    setRetry(-1, 0)
+    AbeleConfig.getInstance().ai.autoRetry!.increaseWait = false
+    loopThat([
+      failed('HTTP 503: overloaded'),
+      failed('HTTP 503: overloaded'),
+      answered('here you go'),
+    ])
+
+    const done = session.sendMessage('summarise these notes')
+    for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(1)
+    await done
+
+    expect(sent).toHaveLength(3)
+    expect(session.retrying.value).toBeNull()
+  })
+
+  it('stops an unlimited zero-wait retry before another attempt', async () => {
+    setRetry(-1, 0)
+    loopThat([failed('HTTP 503: overloaded')])
+    const done = session.sendMessage('first question')
+    for (let i = 0; i < 50 && !session.retrying.value; i++) await Promise.resolve()
+    expect(session.retrying.value).toMatchObject({ attempt: 1 })
+    session.abort()
+    await vi.advanceTimersByTimeAsync(1)
+    await done
+    expect(sent).toHaveLength(1)
+    expect(session.retrying.value).toBeNull()
+  })
+
+  it('ends an unlimited zero-wait retry when another message is sent', async () => {
+    setRetry(-1, 0)
+    loopThat([failed('HTTP 503: overloaded'), answered('second answer')])
+    const first = session.sendMessage('first question')
+    for (let i = 0; i < 50 && !session.retrying.value; i++) await Promise.resolve()
+    expect(session.retrying.value).toMatchObject({ attempt: 1 })
+    await session.sendMessage('second question')
+    await vi.advanceTimersByTimeAsync(1)
+    await first
+    expect(sent).toHaveLength(2)
+    expect(
+      sent[1].some((message) => message.role === 'user' && message.content === 'second question')
+    ).toBe(true)
+  })
+
+  it('ends retrying when another message arrives during a retry request', async () => {
+    setRetry(-1, 0)
+    let finishRetry: (() => void) | undefined
+    let calls = 0
+    vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async function (this: AgentLoop, opts) {
+      sent.push([...opts.messages])
+      if (++calls === 2)
+        await new Promise<void>((resolve) => {
+          finishRetry = resolve
+        })
+      const turn = calls <= 2 ? failed('HTTP 503: overloaded') : answered('second answer')
+      const emit = (this as unknown as { emit: (event: unknown) => void }).emit.bind(this)
+      emit({ type: 'message_end', message: turn })
+      return {
+        messages: turn.stopReason === 'error' ? [...opts.messages] : [...opts.messages, turn],
+      }
+    })
+
+    const first = session.sendMessage('first question')
+    await vi.advanceTimersByTimeAsync(1)
+    for (let i = 0; i < 50 && !finishRetry; i++) await Promise.resolve()
+    expect(finishRetry).toBeDefined()
+    await session.sendMessage('second question')
+    finishRetry!()
+    await vi.advanceTimersByTimeAsync(1)
+    await first
+    expect(sent).toHaveLength(3)
+    expect(
+      sent[2].some((message) => message.role === 'user' && message.content === 'second question')
+    ).toBe(true)
+  })
+
   it('says what it is waiting for while it waits', async () => {
     setRetry(2, 3000)
     loopThat([failed('HTTP 503: overloaded')])

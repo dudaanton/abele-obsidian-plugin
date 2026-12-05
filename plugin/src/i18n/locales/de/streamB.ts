@@ -297,6 +297,9 @@ export const streamB = {
   'streamB.reconnecting.27b803': 'Verbindung wird wiederhergestellt…',
   'streamB.tryingAgainInSAttemptOf.76e164':
     'Versuchen Sie es erneut in {v0}s, versuchen Sie {v1} von {v2}',
+  'streamB.retryImmediate': 'Erneuter Versuch… · Versuch {attempt}',
+  'streamB.retryUnlimited': 'Erneuter Versuch · Versuch {attempt} in {seconds} s',
+  'streamB.retryLimited': 'Versuch {attempt} von {of} in {seconds} s',
   'streamB.s.c2d3f0': 's ·',
   'streamB.stopTrying.859edf': 'Hören Sie auf, es zu versuchen',
   'streamB.retryOn.47fd64': 'Wiederholen Sie den Vorgang am {v0}',

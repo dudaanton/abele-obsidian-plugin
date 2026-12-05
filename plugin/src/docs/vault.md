@@ -2395,10 +2395,14 @@ their own limits.
 Chat turns automatically retry timeouts and transport failures (including `Failed to fetch`)
 before any model output, with two retries and waits of 2 and 4 seconds by default. The existing
 retry countdown shows progress; exhaustion keeps the error and manual Retry action. Explicit
-`ai.autoRetry` settings can increase the retry count or change the delay; other transient
-provider failures still require those settings. Receiving text, reasoning or tool-call output,
-or starting a tool, prevents automatic replay of that loop attempt. Stopping or closing the
-chat cancels a pending retry.
+`ai.autoRetry` stores the retry count (`attempts`, with `-1` for no limit), first wait in
+milliseconds (`firstDelayMs`, including zero), whether waits double up to 60 seconds
+(`increaseWait`), and newline-separated, case-insensitive regular expressions (`patterns`).
+Valid patterns add error text matches to the built-in transient rules; invalid lines are
+ignored. A zero wait still yields between attempts. Other transient provider failures require
+explicit retries. Receiving text, reasoning or tool-call output, or starting a tool, prevents
+automatic replay of that loop attempt. Stopping, closing the chat, or sending another message
+cancels a pending retry.
 
 ## Background model settings
 

@@ -6,7 +6,13 @@
  * provider, a connection that dropped.
  */
 import { describe, it, expect } from 'vitest'
-import { isTransient, backoffDelay, DEFAULT_RETRY, providerErrorPresentation } from '@/ai/retry'
+import {
+  isTransient,
+  backoffDelay,
+  DEFAULT_RETRY,
+  providerErrorPresentation,
+  matchingRetryPattern,
+} from '@/ai/retry'
 import { presentUiMessage } from '@/i18n/streamBErrors'
 
 it('shows provider details alongside the plain-language hint', () => {
@@ -109,5 +115,26 @@ describe('how long to wait', () => {
 describe('by default', () => {
   it('does nothing without being asked', () => {
     expect(DEFAULT_RETRY.attempts).toBe(0)
+  })
+})
+
+describe('error text patterns', () => {
+  it('matches each line without case sensitivity and leaves invalid lines inactive', () => {
+    expect(
+      matchingRetryPattern('Provider is OVERLOADED', '(unclosed\noverloaded|try again later')
+    ).toBe(true)
+    expect(matchingRetryPattern('Unknown refusal', '(unclosed\noverloaded|try again later')).toBe(
+      false
+    )
+  })
+
+  it('keeps an empty pattern list from adding a retry', () => {
+    expect(matchingRetryPattern('overloaded', '')).toBe(false)
+  })
+
+  it('allows zero wait', () => {
+    expect(backoffDelay(1, 0)).toBe(0)
+    expect(backoffDelay(10, 0)).toBe(0)
+    expect(backoffDelay(1200, 0)).toBe(0)
   })
 })

@@ -1879,6 +1879,20 @@ export const ru = {
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Запускайте вспомогательные задачи после завершения основной модели. Включите для локальных моделей с ограниченной пропускной способностью.',
   'settings.ai.GeneralSettings.when_a_request_fails.8adc1690': 'Когда запрос терпит неудачу',
+  'settings.ai.GeneralSettings.retry_builtin_and_patterns':
+    'Повторять временные ошибки и ошибки, текст которых совпадает с шаблоном.',
+  'settings.ai.GeneralSettings.retry_no_limit': 'Без ограничения',
+  'settings.ai.GeneralSettings.retry_no_limit_desc':
+    'Повторять, пока вы не остановите запрос или не отправите другое сообщение.',
+  'settings.ai.GeneralSettings.retry_wait_seconds': 'Секунды до следующей попытки. Ноль — сразу.',
+  'settings.ai.GeneralSettings.retry_increase_wait': 'Увеличивать ожидание каждый раз',
+  'settings.ai.GeneralSettings.retry_increase_wait_desc':
+    'Удваивать ожидание после каждой попытки, максимум 60 секунд.',
+  'settings.ai.GeneralSettings.retry_patterns': 'Шаблоны текста ошибки',
+  'settings.ai.GeneralSettings.retry_patterns_desc':
+    'По одному регулярному выражению на строку, без учёта регистра. Пустое поле — только временные ошибки.',
+  'settings.ai.GeneralSettings.retry_invalid_line':
+    'Строка {line}: неверное регулярное выражение. Остальные строки работают.',
   'settings.ai.GeneralSettings.only_failures_that_pass_on.40e2ce33':
     'Повторяются только сбои, которые проходят сами — ограничение скорости, перегруженный провайдер, обрыв соединения. Отклоненный ключ или неправильный запрос не повторяется.',
   'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7': 'Повторите попытку автоматически',

@@ -238,6 +238,8 @@ export interface VoiceSettings {
 export interface RetrySettings {
   attempts: number
   firstDelayMs: number
+  increaseWait?: boolean
+  patterns?: string
 }
 
 export interface AiSettings {

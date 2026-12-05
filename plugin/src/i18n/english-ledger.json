@@ -28973,5 +28973,32 @@
       "es",
       "de"
     ]
+  },
+  "settings.ai.GeneralSettings.retry_builtin_and_patterns": {
+    "englishHash": "8573aa952172e8eeadb33cdfb2ac9a47ae8ad57af85e8bdf4d2036504b1d8ebf"
+  },
+  "settings.ai.GeneralSettings.retry_no_limit": {
+    "englishHash": "6362c713def573ca9a0c16a72a3649d63eb167ee81c0c4bac52704996a9c4ca9"
+  },
+  "settings.ai.GeneralSettings.retry_no_limit_desc": {
+    "englishHash": "7912243212f2f9e8dbb2041ab61c1b83a6f3747ee11eeb39d124088c5ac46034"
+  },
+  "settings.ai.GeneralSettings.retry_wait_seconds": {
+    "englishHash": "22555b97af2b918eab8ff59b260abaf3776dfcab71d08820a4a2cb65674e29de"
+  },
+  "settings.ai.GeneralSettings.retry_increase_wait": {
+    "englishHash": "d335115a41f0190125c491d5e7d50f37434057a1e434814802d2b8ec8abe26b6"
+  },
+  "settings.ai.GeneralSettings.retry_increase_wait_desc": {
+    "englishHash": "87c6d7671d3c2d121ef8f62c8b3da09d9ccdf1b049b1aa868365fe275974fc62"
+  },
+  "settings.ai.GeneralSettings.retry_patterns": {
+    "englishHash": "fd8885be68dfa4e0dfe366ce9ca40e507f1374b4d1a53e532e9b3050e7c33ff7"
+  },
+  "settings.ai.GeneralSettings.retry_patterns_desc": {
+    "englishHash": "c1a9a3e49f667e6e189868ce5cb722e485540fda86f589759b9b31836f5d5703"
+  },
+  "settings.ai.GeneralSettings.retry_invalid_line": {
+    "englishHash": "102f472ebd0f007c8956ae3465ae065ef852746218dd22b3e787a14c26121de4"
   }
 }

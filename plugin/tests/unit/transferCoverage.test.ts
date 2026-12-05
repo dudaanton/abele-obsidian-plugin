@@ -162,10 +162,15 @@ it('round-trips distinct legacy saved keys without collapsing them into one reco
 it('round-trips the chat auto-retry configuration in AI general settings', () => {
   const source = {
     refreshDelay: 500,
-    ai: { ...DEFAULT_AI_SETTINGS, autoRetry: { attempts: 4, firstDelayMs: 1200 } },
+    ai: {
+      ...DEFAULT_AI_SETTINGS,
+      autoRetry: { attempts: -1, firstDelayMs: 500, increaseWait: false, patterns: 'quota|busy' },
+    },
   } as AbeleSettings
   const entry = collectEntries(source).find((item) => item.section === 'ai-general')!
-  expect(entry.data).toMatchObject({ autoRetry: { attempts: 4, firstDelayMs: 1200 } })
+  expect(entry.data).toMatchObject({
+    autoRetry: { attempts: -1, firstDelayMs: 500, increaseWait: false, patterns: 'quota|busy' },
+  })
   const target = {
     refreshDelay: 500,
     ai: { ...DEFAULT_AI_SETTINGS, autoRetry: { attempts: 0, firstDelayMs: 100 } },

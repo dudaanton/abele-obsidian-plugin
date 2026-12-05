@@ -355,34 +355,21 @@
               aria-hidden="true"
             />
             <span class="abele-ai-chat__error-text">{{ presentUiError(error) }}</span>
-            <span
-              v-if="retrying"
-              class="abele-ai-chat__error-retry"
-              :aria-label="
-                t('streamB.tryingAgainInSAttemptOf.76e164', {
-                  v0: String(retrying.secondsLeft),
-                  v1: String(retrying.attempt),
-                  v2: String(retrying.of),
-                })
-              "
-              >{{
-                t('streamBMeta.2272da57df', {
-                  p0: String(retrying.secondsLeft),
-                  p1: String(retrying.attempt),
-                  p2: String(retrying.of),
-                })
-              }}</span
-            >
+            <span v-if="retrying" class="abele-ai-chat__error-retry" role="status">{{
+              retryNotice
+            }}</span>
           </div>
           <div class="abele-ai-chat__error-actions">
             <Button
               v-if="retrying"
               :text="t('streamB.stopTrying.859edf')"
+              quiet
               @click="session?.cancelAutoRetry()"
             />
             <Button
               v-if="hasFallbackModel"
               :text="t('streamB.retryOn.47fd64', { v0: String(fallbackModelName) })"
+              quiet
               @click="onRetryWithFallback"
             />
             <Button
@@ -2383,6 +2370,22 @@ const hasFallbackModel = computed(() => session.value?.hasFallbackModel ?? false
 
 /** The countdown to an automatic retry, when one is running. */
 const retrying = computed(() => session.value?.retrying.value ?? null)
+const retryNotice = computed(() => {
+  const state = retrying.value
+  if (!state) return ''
+  if (state.secondsLeft === 0)
+    return t('streamB.retryImmediate', { attempt: String(state.attempt) })
+  if (state.of < 0)
+    return t('streamB.retryUnlimited', {
+      attempt: String(state.attempt),
+      seconds: String(state.secondsLeft),
+    })
+  return t('streamB.retryLimited', {
+    attempt: String(state.attempt),
+    of: String(state.of),
+    seconds: String(state.secondsLeft),
+  })
+})
 const reconnecting = computed(() => session.value?.reconnecting?.value ?? null)
 const fallbackModelName = computed(
   () => session.value?.resolveModel({ fallback: true })?.name ?? ''
@@ -2937,13 +2940,17 @@ body:not(.is-mobile) .abele-ai-chat__queued-item:not(:hover):not(:focus-within) 
 }
 
 .abele-ai-chat__error-line {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--size-4-2);
+  display: grid;
+  grid-template-columns: var(--size-4-2) minmax(0, 1fr);
+  column-gap: var(--size-4-2);
+  row-gap: var(--size-4-1);
+  align-items: start;
   min-width: 0;
 }
 
 .abele-ai-chat__error-dot {
+  grid-column: 1;
+  grid-row: 1;
   flex: none;
   width: var(--size-4-2);
   height: var(--size-4-2);
@@ -2958,13 +2965,14 @@ body:not(.is-mobile) .abele-ai-chat__queued-item:not(:hover):not(:focus-within) 
 }
 
 .abele-ai-chat__error-text {
-  flex: 1 1 auto;
+  grid-column: 2;
+  grid-row: 1;
   min-width: 0;
 }
 
 .abele-ai-chat__error-retry {
-  flex: none;
-  white-space: nowrap;
+  grid-column: 2;
+  grid-row: 2;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;

@@ -39,6 +39,74 @@
           @click="reviewKeyDestinations"
         />
       </Setting>
+      <Section
+        data-testid="settings-auto-retry"
+        :title="t('settings.ai.GeneralSettings.when_a_request_fails.8adc1690')"
+        :desc="t('settings.ai.GeneralSettings.retry_builtin_and_patterns')"
+      >
+        <Setting
+          :name="t('settings.ai.GeneralSettings.try_again_automatically.84c6a3e7')"
+          :desc="t('settings.ai.GeneralSettings.how_many_further_tries_after.21ca31fd')"
+        >
+          <Input
+            :model-value="String(retry.attempts < 0 ? 3 : retry.attempts)"
+            type="number"
+            min="0"
+            step="1"
+            :disabled="retry.attempts < 0"
+            @update:model-value="setRetry('attempts', Math.max(0, Math.floor(Number($event) || 0)))"
+          />
+        </Setting>
+        <Setting
+          v-if="retry.attempts !== 0"
+          :name="t('settings.ai.GeneralSettings.retry_no_limit')"
+          :desc="t('settings.ai.GeneralSettings.retry_no_limit_desc')"
+        >
+          <Checkbox
+            :is-enabled="retry.attempts < 0"
+            @toggle="setRetry('attempts', $event ? -1 : 3)"
+          />
+        </Setting>
+
+        <Setting
+          v-if="retry.attempts !== 0"
+          :name="t('settings.ai.GeneralSettings.first_wait.548b0480')"
+          :desc="t('settings.ai.GeneralSettings.retry_wait_seconds')"
+        >
+          <Input
+            :model-value="String(retry.firstDelayMs / 1000)"
+            type="number"
+            min="0"
+            step="0.1"
+            @update:model-value="setRetry('firstDelayMs', Math.max(0, Number($event) || 0) * 1000)"
+          />
+        </Setting>
+        <Setting
+          v-if="retry.attempts !== 0"
+          :name="t('settings.ai.GeneralSettings.retry_increase_wait')"
+          :desc="t('settings.ai.GeneralSettings.retry_increase_wait_desc')"
+        >
+          <Checkbox
+            :is-enabled="retry.increaseWait !== false"
+            @toggle="setRetry('increaseWait', $event)"
+          />
+        </Setting>
+        <Setting
+          v-if="retry.attempts !== 0"
+          :name="t('settings.ai.GeneralSettings.retry_patterns')"
+          :desc="t('settings.ai.GeneralSettings.retry_patterns_desc')"
+          :error="patternError"
+        >
+          <Input
+            :model-value="patternInput"
+            as-text-area
+            :rows="Math.max(4, Math.min(9, patternInput.split(/\r?\n/).length + 1))"
+            :invalid="!!patternError"
+            spellcheck="false"
+            @update:model-value="setRetryPatterns"
+          />
+        </Setting>
+      </Section>
       <Section :title="t('settings.ai.GeneralSettings.chat_storage.b1ad73cf')">
         <Setting
           :name="t('settings.ai.GeneralSettings.chat_path_template.306fa23b')"
@@ -395,38 +463,6 @@
         </Setting>
       </Section>
 
-      <Section
-        :title="t('settings.ai.GeneralSettings.when_a_request_fails.8adc1690')"
-        :desc="t('settings.ai.GeneralSettings.only_failures_that_pass_on.40e2ce33')"
-      >
-        <Setting
-          :name="t('settings.ai.GeneralSettings.try_again_automatically.84c6a3e7')"
-          :desc="t('settings.ai.GeneralSettings.how_many_further_tries_after.21ca31fd')"
-        >
-          <Dropdown
-            :model-value="String(retry.attempts)"
-            :options="[
-              { value: '0', display: t('settings.ai.GeneralSettings.off.ca7981b4') },
-              { value: '1', display: t('settings.ai.GeneralSettings.once.d88f6d83') },
-              { value: '2', display: t('settings.ai.GeneralSettings.twice.cc1b4c8d') },
-              { value: '3', display: t('settings.ai.GeneralSettings.three_times.13b6376c') },
-              { value: '5', display: t('settings.ai.GeneralSettings.five_times.ee32f27e') },
-            ]"
-            @update:model-value="setRetry('attempts', Number($event))"
-          />
-        </Setting>
-
-        <Setting
-          v-if="retry.attempts > 0"
-          :name="t('settings.ai.GeneralSettings.first_wait.548b0480')"
-          :desc="t('settings.ai.GeneralSettings.seconds_before_the_first_retry.60ee00fb')"
-        >
-          <Input
-            :model-value="String(Math.round(retry.firstDelayMs / 1000))"
-            @update:model-value="setRetry('firstDelayMs', Math.max(1, Number($event) || 1) * 1000)"
-          />
-        </Setting>
-      </Section>
       <Setting
         :name="t('settings.ai.GeneralSettings.request_timeout_seconds.1b1b1d08')"
         :desc="t('settings.ai.GeneralSettings.wait_for_the_model_to.230c11b5')"
@@ -1030,6 +1066,7 @@ watch(config.version, () => {
   pendingRemoval.value = null
   prompts.value = JSON.parse(JSON.stringify(config.ai.prompts || {}))
   retry.value = { ...DEFAULT_RETRY, ...(config.ai.autoRetry ?? {}) }
+  patternInput.value = retry.value.patterns ?? ''
   voice.value = { ...DEFAULT_VOICE_SETTINGS, ...(config.ai.voice ?? {}) }
 })
 
@@ -1103,7 +1140,41 @@ const applyBraveSecret = () => {
 
 const retry = ref<RetrySettings>({ ...DEFAULT_RETRY, ...(config.ai.autoRetry ?? {}) })
 
-const setRetry = (key: keyof RetrySettings, value: number) => {
+const patternInput = ref(retry.value.patterns ?? '')
+const patternError = computed(() => {
+  const index = patternInput.value.split(/\r?\n/).findIndex((line) => {
+    if (!line.trim()) return false
+    try {
+      new RegExp(line.trim(), 'i')
+      return false
+    } catch {
+      return true
+    }
+  })
+  return index < 0
+    ? ''
+    : t('settings.ai.GeneralSettings.retry_invalid_line', { line: String(index + 1) })
+})
+const setRetryPatterns = (value: string) => {
+  patternInput.value = value
+  retry.value = {
+    ...retry.value,
+    patterns: value
+      .split(/\r?\n/)
+      .filter((line) => {
+        if (!line.trim()) return false
+        try {
+          new RegExp(line.trim(), 'i')
+          return true
+        } catch {
+          return false
+        }
+      })
+      .join('\n'),
+  }
+  save()
+}
+const setRetry = <K extends keyof RetrySettings>(key: K, value: RetrySettings[K]) => {
   retry.value = { ...retry.value, [key]: value }
   save()
 }

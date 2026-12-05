@@ -1,10 +1,8 @@
 /**
  * Trying a failed request again, on its own.
  *
- * Two rules. Only failures that pass by themselves are repeated — a rate limit, an overloaded
- * provider, a connection that dropped — because retrying a rejected key just spends the time
- * five times over. And the wait doubles, so a provider that is having a bad minute is not
- * hammered while it recovers.
+ * Temporary failures have built-in detection. Saved patterns add matches against the error
+ * text. The wait may stay fixed or double between attempts, depending on the chat setting.
  */
 
 import type { RetrySettings } from './types'
@@ -27,6 +25,20 @@ export function providerErrorPresentation(error: string): UiMessage | null {
 export const DEFAULT_RETRY: RetrySettings = {
   attempts: 0,
   firstDelayMs: 2000,
+  increaseWait: true,
+  patterns: '',
+}
+
+/** Invalid patterns are ignored individually, so a valid line still applies. */
+export function matchingRetryPattern(error: string, lines = ''): boolean {
+  return lines.split(/\r?\n/).some((line) => {
+    if (!line.trim()) return false
+    try {
+      return new RegExp(line.trim(), 'i').test(error)
+    } catch {
+      return false
+    }
+  })
 }
 
 /** Nobody waits this long for a chat message to go out. */
@@ -73,5 +85,6 @@ export function isTransient(error: string): boolean {
 
 /** @param attempt which retry this is, counting from one */
 export function backoffDelay(attempt: number, firstDelayMs: number): number {
+  if (firstDelayMs <= 0) return 0
   return Math.min(MAX_DELAY_MS, firstDelayMs * 2 ** (attempt - 1))
 }

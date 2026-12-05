@@ -5589,5 +5589,14 @@
   },
   "streamB.invalidNodeCodeLink": {
     "englishHash": "16c1060b9a35f9399d0c3cc96d1fa6f030593c8f728a95d82d2c7fb29a091532"
+  },
+  "streamB.retryImmediate": {
+    "englishHash": "1f2a73a450d34660dc10e2da5e4cfe253665f2a6015c2ea9bddb1f8a499b925e"
+  },
+  "streamB.retryUnlimited": {
+    "englishHash": "289d985a31d7b4280396f5c09a2c81406a7c7a5b7c52780c1a24004d4ae7070d"
+  },
+  "streamB.retryLimited": {
+    "englishHash": "2d441f5daf2f81c2b1a78f89db62db4fb7d06a690aa5ec41b21c3d3f135cb23d"
   }
 }

@@ -42,6 +42,7 @@ import {
   backoffDelay,
   isTransient,
   isTransportFailure,
+  matchingRetryPattern,
   providerErrorPresentation,
 } from './retry'
 import { AgentLoop, failedToolResult } from './client/AgentLoop'
@@ -305,6 +306,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private readonly activeAgentTurns = ref(0)
   private retryTimer: number | null = null
   private retryCancel: (() => void) | null = null
+  private autoRetryInProgress = false
+  private retryStoppedByMessage = false
   private retryHasOutput = false
   private requestRetryHandled = false
   private allChatMessages: ChatMessage[] = []
@@ -2074,10 +2077,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
     try {
       const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
+      this.retryStoppedByMessage = false
       for (let attempt = 0; ; attempt++) {
         this.retryHasOutput = false
         this.requestRetryHandled = false
+        this.autoRetryInProgress = attempt > 0
         await this.runAgentLoopOnce()
+        this.autoRetryInProgress = false
 
         const failure = this.error.value
         if (
@@ -2099,10 +2105,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           }
         }
         const attempts =
-          failure && isTransportFailure(failure)
+          failure && isTransportFailure(failure) && settings.attempts >= 0
             ? Math.max(2, settings.attempts)
             : settings.attempts
-        if (!failure || attempt >= attempts || !isTransient(failure)) return
+        if (
+          !failure ||
+          this.retryStoppedByMessage ||
+          (attempts >= 0 && attempt >= attempts) ||
+          (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns))
+        )
+          return
         // The reader is in charge: a pending tool call or a stopped turn is not retried behind
         // their back.
         if (
@@ -2122,13 +2134,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         })
 
         const carryOn = await this.waitBeforeRetry(
-          backoffDelay(attempt + 1, settings.firstDelayMs),
+          settings.increaseWait === false
+            ? settings.firstDelayMs
+            : backoffDelay(attempt + 1, settings.firstDelayMs),
           attempt + 1,
           attempts
         )
         if (!carryOn || this.turnAborted || this.destroyed || generation !== this.generation) return
       }
     } finally {
+      this.autoRetryInProgress = false
       this.activeAgentTurns.value--
       endBackgroundTurn()
       if (this.error.value && !this.destroyed && !this.turnAborted)
@@ -2139,6 +2154,24 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   /** Counts down out loud, so a chat that looks stuck says what it is waiting for. */
   private waitBeforeRetry(ms: number, attempt: number, of: number): Promise<boolean> {
     return new Promise((resolve) => {
+      const deadline = Date.now() + ms
+      if (ms <= 0) {
+        this.retrying.value = { attempt, of, secondsLeft: 0 }
+        this.retryCancel = () => {
+          if (this.retryTimer !== null) window.clearTimeout(this.retryTimer)
+          this.retryTimer = null
+          this.retryCancel = null
+          this.retrying.value = null
+          resolve(false)
+        }
+        this.retryTimer = window.setTimeout(() => {
+          this.retryTimer = null
+          this.retryCancel = null
+          this.retrying.value = null
+          resolve(true)
+        }, 0)
+        return
+      }
       let left = Math.ceil(ms / 1000)
       this.retrying.value = { attempt, of, secondsLeft: left }
 
@@ -2151,14 +2184,15 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       }
 
       const tick = () => {
-        left -= 1
-        if (left <= 0) return finish(true)
+        const remaining = Math.max(0, deadline - Date.now())
+        left = Math.ceil(remaining / 1000)
+        if (remaining <= 0) return finish(true)
         this.retrying.value = { attempt, of, secondsLeft: left }
-        this.retryTimer = window.setTimeout(tick, 1000)
+        this.retryTimer = window.setTimeout(tick, Math.min(1000, remaining))
       }
 
       this.retryCancel = () => finish(false)
-      this.retryTimer = window.setTimeout(tick, 1000)
+      this.retryTimer = window.setTimeout(tick, Math.min(1000, ms))
     })
   }
 
@@ -2245,12 +2279,14 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           // AgentLoop owns the request boundary; never restart the whole turn afterwards.
           this.requestRetryHandled = true
           const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
-          const attempts = isTransportFailure(failure)
-            ? Math.max(2, settings.attempts)
-            : settings.attempts
+          const attempts =
+            isTransportFailure(failure) && settings.attempts >= 0
+              ? Math.max(2, settings.attempts)
+              : settings.attempts
           if (
-            attempt >= attempts ||
-            !isTransient(failure) ||
+            this.retryStoppedByMessage ||
+            (attempts >= 0 && attempt >= attempts) ||
+            (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns)) ||
             controller.signal.aborted ||
             this.turnAborted ||
             this.destroyed ||
@@ -2264,12 +2300,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             failure,
           })
           const carryOn = await this.waitBeforeRetry(
-            backoffDelay(attempt + 1, settings.firstDelayMs),
+            settings.increaseWait === false
+              ? settings.firstDelayMs
+              : backoffDelay(attempt + 1, settings.firstDelayMs),
             attempt + 1,
             attempts
           )
+          if (carryOn) this.autoRetryInProgress = true
           return (
             carryOn &&
+            !this.retryStoppedByMessage &&
             !controller.signal.aborted &&
             !this.turnAborted &&
             !this.destroyed &&
@@ -2844,6 +2884,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // hands it to the loop that is already running, at its next iteration; `drainQueue` gives
     // it a turn of its own when the one it waited behind ends without another iteration.
     if (this.isBusy) {
+      const wasRetrying = this.retrying.value !== null || this.autoRetryInProgress
       this.queuedMessages.value = [
         ...this.queuedMessages.value,
         {
@@ -2854,6 +2895,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           ...(delegationWake ? { delegationWake: { ...delegationWake } } : {}),
         },
       ]
+      // The new message owns the next turn. Settle the wait before any further retry fires.
+      if (wasRetrying) {
+        this.retryStoppedByMessage = true
+        this.cancelAutoRetry()
+        if (this.autoRetryInProgress) this.agentLoop?.abort()
+      }
       await this.save()
       return
     }

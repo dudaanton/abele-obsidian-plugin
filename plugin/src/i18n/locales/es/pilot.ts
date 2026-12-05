@@ -1895,6 +1895,21 @@ export const es = {
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Ejecute tareas auxiliares una vez finalizado el modelo principal. Habilitar para modelos locales con rendimiento limitado.',
   'settings.ai.GeneralSettings.when_a_request_fails.8adc1690': 'Cuando una solicitud falla',
+  'settings.ai.GeneralSettings.retry_builtin_and_patterns':
+    'Reintentar errores temporales y errores cuyo texto coincida con un patrón.',
+  'settings.ai.GeneralSettings.retry_no_limit': 'Sin límite',
+  'settings.ai.GeneralSettings.retry_no_limit_desc':
+    'Seguir intentando hasta que detengas la solicitud o envíes otro mensaje.',
+  'settings.ai.GeneralSettings.retry_wait_seconds':
+    'Segundos antes de otro intento. Cero reintenta de inmediato.',
+  'settings.ai.GeneralSettings.retry_increase_wait': 'Aumentar la espera cada vez',
+  'settings.ai.GeneralSettings.retry_increase_wait_desc':
+    'Duplicar la espera tras cada intento, hasta 60 segundos.',
+  'settings.ai.GeneralSettings.retry_patterns': 'Patrones del texto de error',
+  'settings.ai.GeneralSettings.retry_patterns_desc':
+    'Una expresión regular por línea, sin distinguir mayúsculas. Vacío: solo errores temporales.',
+  'settings.ai.GeneralSettings.retry_invalid_line':
+    'La línea {line} no es una expresión regular válida. Las demás líneas siguen funcionando.',
   'settings.ai.GeneralSettings.only_failures_that_pass_on.40e2ce33':
     'Sólo se repiten los fallos que pasan por sí solos: un límite de velocidad, un proveedor sobrecargado, una conexión caída. Una clave rechazada o una solicitud incorrecta no se vuelve a intentar.',
   'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7':
