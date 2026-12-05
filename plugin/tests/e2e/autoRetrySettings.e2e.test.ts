@@ -1,4 +1,5 @@
 import { afterAll, expect, it } from 'vitest'
+import { boundedCapture } from './helpers/boundedCapture'
 import {
   evalJson,
   evalLong,
@@ -27,8 +28,8 @@ it.skipIf(!available).each([
   evalRaw(
     `require('@electron/remote').getCurrentWindow().setContentSize(${size.width}, ${size.height})`
   )
-  const raw = await evalLong(
-    `(async () => {
+  await evalLong(
+    `(() => { window.__abeleAutoRetryProbe = (async function* () {
     const api = window.__abeleTest
     const config = api.AbeleConfig.getInstance()
     const chats = api.ChatService.getInstance()
@@ -45,7 +46,17 @@ it.skipIf(!available).each([
     const remote = require('@electron/remote')
     const capture = async (name, win) => {
       await wait(250)
-      const image = await win.webContents.capturePage()
+      let image
+      // Capture may stall while the mobile settings window settles under load.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          image = await (${boundedCapture.toString()})(() => win.webContents.capturePage(), 5000)
+          break
+        } catch (error) {
+          if (attempt === 1) throw error
+          await wait(100)
+        }
+      }
       const path = ${JSON.stringify(shots + '/' + size.name + '-')} + name + '.png'
       require('fs').writeFileSync(path, image.toPNG())
       report.shots.push(name)
@@ -80,17 +91,20 @@ it.skipIf(!available).each([
       if (!section().textContent.includes('Try again automatically')) throw Error('Retry section missing from General')
       row('Try again automatically').scrollIntoView({ block: 'center' })
       await capture('settings-off', settingsWindow)
+      yield 'settings-off'
 
       enter(row('Try again automatically').querySelector('input'), '3')
       await until(() => row('Error text patterns') && config.ai.autoRetry.attempts === 3)
       row('Error text patterns').scrollIntoView({ block: 'center' })
       await capture('settings-defaults', settingsWindow)
+      yield 'settings-defaults'
       const pattern = row('Error text patterns').querySelector('textarea')
       if (!pattern) throw Error('Pattern field missing')
       enter(pattern, '(unclosed\\nquota|busy')
       await until(() => section().textContent.includes('Line 1') && config.ai.autoRetry.patterns === 'quota|busy')
       report.invalid = section().textContent.includes('Line 1')
       await capture('settings-invalid', settingsWindow)
+      yield 'settings-invalid'
       row('No limit').querySelector('[role="checkbox"]').click()
       await until(() => config.ai.autoRetry.attempts === -1 && row('No limit').querySelector('[role="checkbox"]').getAttribute('aria-checked') === 'true')
       enter(row('First wait').querySelector('input'), '0')
@@ -98,6 +112,7 @@ it.skipIf(!available).each([
       enter(row('Error text patterns').querySelector('textarea'), 'quota|busy')
       await until(() => config.ai.autoRetry.firstDelayMs === 0 && config.ai.autoRetry.increaseWait === false && config.ai.autoRetry.patterns === 'quota|busy')
       await capture('settings-unlimited', settingsWindow)
+      yield 'settings-unlimited'
       app.setting.close()
 
       tab = chats.createTab()
@@ -117,12 +132,16 @@ it.skipIf(!available).each([
         await capture(name, remote.getCurrentWindow())
       }
       await chatShot('chat-counting', { attempt: 2, of: 3, secondsLeft: 3 }, '2 of 3')
+      yield 'chat-counting'
       await chatShot('chat-unlimited', { attempt: 7, of: -1, secondsLeft: 3 }, 'attempt 7')
+      yield 'chat-unlimited'
       await chatShot('chat-immediate', { attempt: 7, of: -1, secondsLeft: 0 }, 'attempt 7')
+      yield 'chat-immediate'
       session.retrying.value = null
       await until(() => !notice())
       await capture('chat-exhausted', remote.getCurrentWindow())
-      return JSON.stringify(report)
+      yield 'chat-exhausted'
+      return report
     } finally {
       app.setting.close()
       if (tab) chats.dropTab(tab)
@@ -130,12 +149,10 @@ it.skipIf(!available).each([
       config.editSettings(() => { config.ai = previous })
       await config.saveSettings()
     }
-  })()`,
-    150_000
+  })(); return 'ready' })()`,
+    10_000
   )
-  const report = JSON.parse(raw)
-  expect(report.invalid).toBe(true)
-  expect(report.shots).toEqual([
+  const expectedShots = [
     'settings-off',
     'settings-defaults',
     'settings-invalid',
@@ -144,5 +161,34 @@ it.skipIf(!available).each([
     'chat-unlimited',
     'chat-immediate',
     'chat-exhausted',
-  ])
+  ]
+  let report: { invalid: boolean; shots: string[] } | undefined
+  try {
+    for (const name of expectedShots) {
+      try {
+        const result = JSON.parse(
+          await evalLong('window.__abeleAutoRetryProbe.next()', 25_000)
+        ) as {
+          value: string
+          done: boolean
+        }
+        expect(result).toEqual({ value: name, done: false })
+      } catch (error) {
+        throw new Error(`Auto retry ${size.name} ${name}: ${String(error)}`)
+      }
+    }
+    const result = JSON.parse(await evalLong('window.__abeleAutoRetryProbe.next()', 15_000)) as {
+      value: { invalid: boolean; shots: string[] }
+      done: boolean
+    }
+    expect(result.done).toBe(true)
+    report = result.value
+  } finally {
+    // Closing a suspended generator runs its page-side finally block.
+    await evalLong('window.__abeleAutoRetryProbe.return()', 15_000)
+    evalRaw('delete window.__abeleAutoRetryProbe')
+  }
+  expect(report).toBeDefined()
+  expect(report!.invalid).toBe(true)
+  expect(report!.shots).toEqual(expectedShots)
 })

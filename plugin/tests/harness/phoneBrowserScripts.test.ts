@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import { boundedCapture } from '../e2e/helpers/boundedCapture'
+import { waitForLiveWindow } from '../e2e/helpers/obsidianCli'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
 import { probePrelude } from '../e2e/helpers/layoutProbe'
@@ -36,6 +38,7 @@ const files = [
   'timelineDrag',
   'approvalStop',
   'stlViewer',
+  'autoRetrySettings',
 ]
 
 const cases = files.flatMap((file) =>
@@ -110,6 +113,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     params: {},
     observeSelectionDelivery: (): null => null,
     probePrelude,
+    boundedCapture,
+    waitForLiveWindow,
     script: () => '(async function* () {})()',
   }
   const values = new Proxy(scope, {
