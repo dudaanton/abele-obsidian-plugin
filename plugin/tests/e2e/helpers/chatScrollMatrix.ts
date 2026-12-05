@@ -8,6 +8,7 @@ import { nativeInputReceipt } from './nativeInputReceipt'
 import { scrollBlocking } from './scrollBlocking'
 import { inputFrameClock, sampleInputFrame } from './inputFrameClock'
 import { acquirePerformanceMetrics, releasePerformanceMetrics } from './performanceMetricsLease'
+import { matrixPhaseBudget } from './chatScrollPhaseBudget'
 
 export const states = ['idle', 'text', 'running-tool', 'finished-tool', 'finished-reply'] as const
 const shots = shotPath('abele-phone')
@@ -372,12 +373,16 @@ export const script = (
   // Hundreds of native gestures include deliberate settle waits; this is a harness
   // budget, independent of the pixel and direction invariants checked below.
   const deadline = Date.now() + ${phone && size === 'long' && state === 'text' ? 360000 : 270000}
+  let phaseBudget
   const wait = async ms => {
+    phaseBudget?.check()
     if (Date.now() > deadline) throw Error('Matrix case exceeded its input budget')
     await new Promise(r => setTimeout(r, ms))
+    phaseBudget?.check()
     if (Date.now() > deadline) throw Error('Matrix case exceeded its input budget')
   }
   const chats = window.__abeleTest.ChatService.getInstance()
+  phaseBudget = (${matrixPhaseBudget.toString()})(() => nativeInputNow(), 90000)
   const path = 'sample-scroll-matrix-' + crypto.randomUUID() + '.abchat'
   const tabs = [...chats.tabOrder.value], active = chats.activeTabId.value
   const realFetch = window.fetch
@@ -560,6 +565,7 @@ export const script = (
     }
   }
   const begin = move => {
+    phaseBudget.begin(move)
     direction = 0; previous = undefined; previousAnchor = null
     row = { move, samples: 0, drift: null, blank: 0, bottomGap: null,
       destination: null, reversals: 0, rawReversals: 0, rebases: 0, requested: 0, moved: 0, lost: 0 }
@@ -871,7 +877,9 @@ export const script = (
       if (size === 'long') {
         stalled = 0
         for (let n = 0; n < 180 && item(tail); n++) {
-          const progressed = await gesture(-box().clientHeight * (phone ? 0.4 : 0.6), 3)
+          const progressed = phone
+            ? await gesture(-box().clientHeight * 6, 2, true)
+            : await gesture(-box().clientHeight * 0.6, 3)
           stalled = progressed ? 0 : stalled + 1
           if (stalled >= 3) break
         }
