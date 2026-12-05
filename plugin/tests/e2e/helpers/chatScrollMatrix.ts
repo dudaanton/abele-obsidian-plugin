@@ -706,7 +706,7 @@ export const script = (
     for (let n = 0; n < 180; n++) {
       const el = box()
       if (item(tail) && el.scrollHeight - el.scrollTop - el.clientHeight < 2) break
-      const progressed = await gesture(el.clientHeight * (phone ? (fast ? 6 : 0.4) : (fast ? 2 : 0.6)), fast ? 2 : 6, fast)
+      const progressed = await gesture(el.clientHeight * (phone ? (fast ? 6 : 0.8) : (fast ? 2 : 0.6)), fast ? 2 : 6, fast)
       stalled = progressed ? 0 : stalled + 1
       if (stalled >= 3) break
     }
@@ -784,7 +784,9 @@ export const script = (
           const toolReply = phase === 'initial' && ['running-tool', 'finished-tool'].includes(state)
           if (toolReply) emit({ content: 'Sample tool result acknowledged.' })
           while (!cancelled && (phase === 'initial' ? !finishInitial : n < 60)) {
-            await wait(phase === 'initial' ? 80 : 100)
+            // Provider output runs concurrently with foreground scrolling. Its timer must
+            // never trip the reader's phase budget and replace the reply with an error card.
+            await new Promise(r => setTimeout(r, phase === 'initial' ? 80 : 100))
             if (cancelled) return
             n++
             const words = size === 'short' ? (n <= 240 ? 'Sample leaf. '[(n - 1) % 13] : '') :
