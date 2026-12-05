@@ -6,6 +6,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  waitForLiveWindow,
 } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
@@ -36,7 +37,8 @@ it.skipIf(!available).each([
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
     const until = async fn => {
       const end = Date.now() + 8000
-      while (!fn()) { if (Date.now() > end) throw Error('Auto retry state did not render'); await wait(50) }
+      while (Date.now() < end) { const value = fn(); if (value) return value; await wait(50) }
+      throw Error('Auto retry state did not render')
     }
     const report = { shots: [], labels: [], invalid: false }
     let tab = null
@@ -52,18 +54,21 @@ it.skipIf(!available).each([
       config.editSettings(() => { config.ai.enabled = true; config.ai.autoRetry = { attempts: 0, firstDelayMs: 2000, increaseWait: true, patterns: '' } })
       app.setting.open()
       app.setting.openTabById('abele')
-      await wait(500)
+      if (app.setting.activeTab?.id === 'abele') app.setting.activeTab.display()
+      await until(() => app.setting.activeTab?.id === 'abele' && app.setting.activeTab.containerEl.querySelector('.abele-settings__nav .abele-tabs__tab'))
       const doc = app.setting.activeTab.containerEl.ownerDocument
-      const settingsWindow = remote.BrowserWindow.getAllWindows().find(win => win.getTitle().startsWith('Settings - ' + app.vault.getName() + ' - '))
-      if (!settingsWindow) throw Error('Settings window missing')
+      const settingsWindow = await (${waitForLiveWindow.toString()})(
+        () => remote.BrowserWindow.getAllWindows(), app.vault.getName(), 5000, wait,
+        () => doc === document ? remote.getCurrentWindow() : undefined
+      )
       settingsWindow.setContentSize(${size.mobile ? 390 : 900}, ${size.mobile ? 844 : 800})
-      const press = (selector, label) => {
-        const el = [...doc.querySelectorAll(selector)].find(node => node.textContent.trim() === label)
-        if (!el) throw Error('Missing tab ' + label)
+      const press = async (selector, label) => {
+        const el = await until(() => [...doc.querySelectorAll(selector)].find(node => node.textContent.trim() === label))
         el.click()
+        await wait(250)
       }
-      press('.abele-settings__nav .abele-tabs__tab', 'AI Agent')
-      press('.abele-ai-settings__tabs .abele-tabs__tab', 'General')
+      await press('.abele-settings__nav .abele-tabs__tab', 'AI Agent')
+      await press('.abele-ai-settings__tabs .abele-tabs__tab', 'General')
       const section = () => doc.querySelector('[data-testid="settings-auto-retry"]')
       await until(section)
       report.labels.push(section().textContent)
