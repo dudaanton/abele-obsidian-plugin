@@ -1,7 +1,7 @@
 import { genid } from '@/helpers/vueUtils'
 import {
   GalleryImageEntry,
-  parseGalleryHeader,
+  findGalleryBlocks,
   parseImageLine,
   buildImageLine,
 } from '@/helpers/galleryUtils'
@@ -33,6 +33,7 @@ export class Gallery {
    * rather than sitting there and doing nothing.
    */
   public readonly readonly: boolean
+  private readonly resolveHeaderLine?: () => number | null
 
   /** Current file path (follows renames via TFile reference) */
   get filePath(): string {
@@ -49,8 +50,10 @@ export class Gallery {
     bg: boolean
     readonly?: boolean
     mountEl?: HTMLElement | null
+    resolveHeaderLine?: () => number | null
   }) {
     this.id = data.id || genid()
+    this.resolveHeaderLine = data.resolveHeaderLine
     this.readonly = data.readonly ?? false
     this.sourcePath = data.sourcePath ?? data.file?.path ?? ''
     this.mountEl = data.mountEl ?? null
@@ -85,31 +88,29 @@ export class Gallery {
   }
 
   private findBlockInText(lines: string[]): { headerLine: number; lastImageLine: number } | null {
-    for (let i = 0; i < lines.length; i++) {
-      if (!parseGalleryHeader(lines[i])) continue
-
-      if (this.images.length === 0) {
-        return { headerLine: i, lastImageLine: i }
-      }
-
-      let imageIdx = 0
-      let lastImageLine = i
-      for (let j = i + 1; j < lines.length && imageIdx < this.images.length; j++) {
-        if (lines[j].trim() === '') continue
-        const img = parseImageLine(lines[j])
-        if (img && img.raw === this.images[imageIdx].raw) {
-          imageIdx++
-          lastImageLine = j
-        } else {
-          break
-        }
-      }
-
-      if (imageIdx === this.images.length) {
-        return { headerLine: i, lastImageLine }
-      }
+    const blocks = findGalleryBlocks(lines)
+    if (this.resolveHeaderLine) {
+      const line = this.resolveHeaderLine()
+      const block = blocks.find((candidate) => candidate.headerLine === line)
+      return block ? { headerLine: block.headerLine, lastImageLine: block.lastLine } : null
     }
-    return null
+
+    // A settings write leaves the entity's options unchanged until it is rendered again.
+    // Unique complete image content still identifies that block across header edits.
+    const contentMatches = blocks.filter(
+      (block) =>
+        block.images.length === this.images.length &&
+        block.images.every((image, index) => image.raw === this.images[index].raw)
+    )
+    const matches =
+      contentMatches.length === 1
+        ? contentMatches
+        : contentMatches.filter(
+            (block) =>
+              block.layout === this.layout && block.height === this.height && block.bg === this.bg
+          )
+    const block = matches.length === 1 ? matches[0] : null
+    return block ? { headerLine: block.headerLine, lastImageLine: block.lastLine } : null
   }
 
   /** Collect actual line numbers for each image (skipping empty lines) */

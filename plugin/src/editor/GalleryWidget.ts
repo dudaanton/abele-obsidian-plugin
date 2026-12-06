@@ -1,4 +1,4 @@
-import { WidgetType } from '@codemirror/view'
+import { EditorView, WidgetType } from '@codemirror/view'
 import { Gallery } from '@/entities/Gallery'
 import { GalleryImageEntry } from '@/helpers/galleryUtils'
 import { genid } from '@/helpers/vueUtils'
@@ -28,7 +28,7 @@ export class GalleryWidget extends WidgetType {
     this.bg = bg
   }
 
-  toDOM() {
+  toDOM(view: EditorView) {
     // A fresh id each time: the same widget can be drawn again after its element is gone.
     const id = genid()
     const container = createDiv()
@@ -47,6 +47,12 @@ export class GalleryWidget extends WidgetType {
       layout: this.layout,
       height: this.height,
       bg: this.bg,
+      resolveHeaderLine: () => {
+        if (!view.dom.contains(container)) return null
+        // Read the current decoration position, including edits above this widget.
+        // Both the whole-block and focused-header decorations start on the header line.
+        return view.state.doc.lineAt(view.posAtDOM(container)).number - 1
+      },
     })
     // Before the store hears of it: the component is drawn into this element, not looked for.
     // Not `mountEl`, which also tells the orphan sweep to leave the gallery alone.

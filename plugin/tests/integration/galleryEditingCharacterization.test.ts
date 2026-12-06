@@ -7,7 +7,8 @@ const first = '![[Media/one.png]]'
 const second = '![old](https://example.invalid/two.png)'
 function setup(
   text = `Before\n::abele-gallery::\n${first}\n\n${second}\nAfter`,
-  imageLines = [first, second]
+  imageLines = [first, second],
+  resolveHeaderLine?: () => number | null
 ) {
   const env = templateHarness([{ path: 'Notes/sample.md' }, { path: 'Media/one.png' }])
   const file = env.app.vault.getFileByPath('Notes/sample.md')!
@@ -34,6 +35,7 @@ function setup(
     layout: 'grid',
     height: 400,
     bg: true,
+    resolveHeaderLine,
   })
   return { ...env, file, editor, gallery, text: () => value }
 }
@@ -159,10 +161,28 @@ describe('Gallery editing against the current editor buffer', () => {
     }
   })
 
-  it('pins empty addImages as a newline and identical blocks as first-match selection', () => {
-    const env = setup(`::abele-gallery::\n${first}\ntext\n::abele-gallery::\n${first}`, [first])
+  it('keeps empty addImages as a newline for a uniquely identified gallery', () => {
+    const env = setup(`::abele-gallery::\n${first}\ntext`, [first])
     env.gallery.addImages([])
-    expect(env.text()).toBe(`::abele-gallery::\n${first}\n\ntext\n::abele-gallery::\n${first}`)
+    expect(env.text()).toBe(`::abele-gallery::\n${first}\n\ntext`)
+  })
+
+  it('adds to the positioned second identical block, leaving the first untouched', () => {
+    const text = `::abele-gallery::\n${first}\ntext\n::abele-gallery::\n${first}`
+    const env = setup(text, [first], () => 3)
+    env.gallery.addImages([])
+    expect(env.text()).toBe(`${text}\n`)
+    env.gallery.addImages(['Media/three.png'])
+    expect(env.text()).toBe(`${text}\n![[Media/three.png]]\n`)
+  })
+
+  it('leaves identical blocks unchanged when no position identifies the intended gallery', () => {
+    const text = `::abele-gallery::\n${first}\ntext\n::abele-gallery::\n${first}`
+    const env = setup(text, [first])
+    env.gallery.addImages([])
+    env.gallery.addImage('Media/three.png')
+    expect(env.text()).toBe(text)
+    expect(env.editor.replaceRange).not.toHaveBeenCalled()
   })
 
   // BUG: removeBlock consumes both the preceding newline and the following one. Deleting

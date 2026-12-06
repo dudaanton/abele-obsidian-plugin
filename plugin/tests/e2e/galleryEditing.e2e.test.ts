@@ -173,4 +173,46 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
     )
     expectShown(step('close split', `panes()[1].detach()`), 1)
   })
+
+  for (const populated of [false, true]) {
+    it(`drops files into the second ${populated ? 'populated' : 'empty'} gallery only`, () => {
+      const result = evalAsync<{
+        first: string
+        second: string
+        expectedFirst: string
+      }>(`(async () => {
+        ${PRELUDE}
+        const first = '::abele-gallery::\\n![[' + ${JSON.stringify(IMG)} + ']]'
+        const second = ${populated} ? first : '::abele-gallery::'
+        const original = first + '\\n\\nBetween\\n\\n' + second + '\\n\\nEnd'
+        const existing = new Set(app.vault.getFiles().map((f) => f.path))
+        try {
+          ed().setValue(original)
+          ed().setCursor({ line: ed().lineCount() - 1, ch: 0 })
+          let galleries
+          const deadline = Date.now() + 5000
+          do {
+            await wait(100)
+            galleries = leaf().view.containerEl.querySelectorAll('.cm-content .abele-gallery')
+          } while (galleries.length !== 2 && Date.now() < deadline)
+          if (galleries.length !== 2) throw new Error('Expected two gallery widgets')
+          const bytes = await app.vault.readBinary(app.vault.getFileByPath(${JSON.stringify(IMG)}))
+          const transfer = new DataTransfer()
+          transfer.items.add(new File([bytes], 'sample-gallery-drop.png', { type: 'image/png' }))
+          galleries[1].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+          const end = Date.now() + 5000
+          while (!ed().getValue().includes('sample-gallery-drop') && Date.now() < end) await wait(100)
+          const text = ed().getValue()
+          return { first: text.split('\\n\\nBetween')[0], second: text.split('Between\\n\\n')[1], expectedFirst: first }
+        } finally {
+          ed().setValue(original)
+          for (const f of app.vault.getFiles()) {
+            if (!existing.has(f.path) && f.basename.startsWith('sample-gallery-drop')) await app.vault.delete(f, true)
+          }
+        }
+      })()`)
+      expect(result.first).toBe(result.expectedFirst)
+      expect(result.second).toContain('sample-gallery-drop')
+    })
+  }
 })

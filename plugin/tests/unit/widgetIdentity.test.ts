@@ -74,9 +74,7 @@ describe('a gallery inserted over a picture already in the note', () => {
     const shown = mounted(view)
     expect(shown).toHaveLength(1)
     expect(shown[0].entry).not.toBeNull()
-    expect(shown[0].entry!.images.map((i) => i.path)).toEqual([
-      'Attachments/sample-image.png',
-    ])
+    expect(shown[0].entry!.images.map((i) => i.path)).toEqual(['Attachments/sample-image.png'])
     // And nothing left behind for an element that is gone.
     expect(store().galleriesContainers.value).toHaveLength(1)
 
@@ -106,9 +104,10 @@ describe('comparing two widgets', () => {
     const file = noteFile()
     const old = new GalleryWidget(file, [], 'grid', 400, true)
     const next = new GalleryWidget(file, [], 'grid', 400, true)
-    const oldDom = old.toDOM()
+    const view = new EditorView({ parent: document.body })
+    const oldDom = old.toDOM(view)
     old.eq(next)
-    const nextDom = next.toDOM()
+    const nextDom = next.toDOM(view)
 
     old.destroy(oldDom)
 
@@ -116,5 +115,7 @@ describe('comparing two widgets', () => {
     expect(widgetMount(store().galleriesContainers.value[0])).toBe(
       nextDom.querySelector('[data-gallery-id]')
     )
+    next.destroy(nextDom)
+    view.destroy()
   })
 })
