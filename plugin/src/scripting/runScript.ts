@@ -58,6 +58,9 @@ export async function runScriptByName(
   label = 'Abele',
   source: RunSource = 'note'
 ): Promise<void> {
+  // A cold-start link can arrive before layout and the first script discovery.
+  const service = ScriptService.getInstance()
+  await service.ready
   const script = findScriptByName(name)
   if (!script) {
     new Notice(t('streamC.0e8d28f7870e3c2e', { v1: String(label), v2: String(name) }))
@@ -65,15 +68,11 @@ export async function runScriptByName(
   }
 
   try {
-    const result = await ScriptService.getInstance().execute(
-      script.path,
-      scriptParams(script, supplied),
-      {
-        source,
-        formHandler: showFormModal,
-        allowApprovalPrompt: source === 'note' || source === 'link' || source === 'command',
-      }
-    )
+    const result = await service.execute(script.path, scriptParams(script, supplied), {
+      source,
+      formHandler: showFormModal,
+      allowApprovalPrompt: source === 'note' || source === 'link' || source === 'command',
+    })
     if (result?.trim()) {
       new Notice(result.length > 500 ? result.slice(0, 500) + '...' : result, 10000)
     }

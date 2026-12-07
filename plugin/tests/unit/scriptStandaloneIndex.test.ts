@@ -3,6 +3,8 @@ import { ScriptService } from '@/scripting/ScriptService'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
+import { handleLinkAction } from '@/helpers/linkHandler'
+import { Notice } from 'obsidian'
 
 afterEach(() => {
   ScriptService.destroy()
@@ -33,6 +35,22 @@ describe('a direct script consumer after layout readiness', () => {
     ScriptService.destroy()
     const service = ScriptService.getInstance()
     const discover = vi.spyOn(service, 'discover')
+    const execute = vi.spyOn(service, 'execute').mockResolvedValue('')
+    AbeleConfig.getInstance().links = [
+      {
+        id: 'sample-link',
+        name: 'sample-link',
+        type: 'script',
+        scriptName: 'Sample',
+        commandId: '',
+        waitForSync: false,
+      },
+    ]
+    Notice.shown.length = 0
+    const link = handleLinkAction(app, { name: 'sample-link' })
+    await Promise.resolve()
+    expect(Notice.shown).toEqual([])
+    expect(execute).not.toHaveBeenCalled()
     let ready = false
     void service.ready.then(() => {
       ready = true
@@ -43,6 +61,9 @@ describe('a direct script consumer after layout readiness', () => {
     workspace.layoutReady = true
     callbacks.forEach((callback) => callback())
     await vi.waitFor(() => expect(ready).toBe(true), { timeout: 200 })
+    await link
+    expect(execute).toHaveBeenCalledOnce()
+    expect(execute.mock.calls[0][0]).toBe('Scripts/sample.js')
     expect(workspace.onLayoutReady).toHaveBeenCalledOnce()
     expect(discover).toHaveBeenCalledOnce()
     expect(service.getAll().map((s) => s.path)).toEqual(['Scripts/sample.js'])

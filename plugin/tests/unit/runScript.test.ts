@@ -38,6 +38,7 @@ beforeEach(() => {
   Notice.shown.length = 0
   execute = vi.fn().mockResolvedValue('')
   const service = ScriptService.getInstance()
+  service.ready = Promise.resolve()
   vi.spyOn(service, 'getAll').mockReturnValue([fetchDetails])
   vi.spyOn(service, 'execute').mockImplementation(execute as never)
 })
@@ -83,6 +84,30 @@ describe('deciding what to pass a script', () => {
 })
 
 describe('running one', () => {
+  it.each([true, false])(
+    'waits for the first index before a link lookup (exists: %s)',
+    async (exists) => {
+      const service = ScriptService.getInstance()
+      let release!: () => void
+      service.ready = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      vi.mocked(service.getAll).mockReturnValue([])
+
+      const run = runScriptByName('Fetch', {}, 'Abele link', 'link')
+      await Promise.resolve()
+      expect(Notice.shown).toEqual([])
+      expect(execute).not.toHaveBeenCalled()
+      expect(service.getAll).not.toHaveBeenCalled()
+
+      vi.mocked(service.getAll).mockReturnValue(exists ? [fetchDetails] : [])
+      release()
+      await run
+      expect(execute).toHaveBeenCalledTimes(exists ? 1 : 0)
+      expect(Notice.shown).toEqual(exists ? [] : ['Abele link: script "Fetch" not found'])
+    }
+  )
+
   it('executes it at its own path, with the parameters decided above', async () => {
     await runScriptByName('Fetch', { query: 'The Third Man' })
 
