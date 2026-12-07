@@ -825,8 +825,9 @@ export function closeStrayWindows(): number {
   )
 }
 
-/** Resolve a settings popout after its old BrowserWindow has been destroyed. This function is
+/** Resolve the known document owner, or a settings popout while it is being recreated. This function is
  * also injected into browser scripts, so it only uses its arguments and standard globals.
+ * Supply `current` only when the settings document belongs to that window.
  */
 export async function waitForLiveWindow<T extends { isDestroyed(): boolean; getTitle(): string }>(
   windows: () => T[],
@@ -837,6 +838,10 @@ export async function waitForLiveWindow<T extends { isDestroyed(): boolean; getT
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs
   do {
+    // Mobile Settings lives in the main document. A surviving desktop popout can still
+    // have a matching title without painting that document, so its title must not win.
+    const active = current?.()
+    if (active && !active.isDestroyed()) return active
     for (const window of windows()) {
       if (window.isDestroyed()) continue
       try {
@@ -846,8 +851,6 @@ export async function waitForLiveWindow<T extends { isDestroyed(): boolean; getT
         if (!window.isDestroyed()) throw error
       }
     }
-    const active = current?.()
-    if (active && !active.isDestroyed()) return active
     if (Date.now() >= deadline) break
     await pause(Math.min(100, deadline - Date.now()))
   } while (Date.now() < deadline)

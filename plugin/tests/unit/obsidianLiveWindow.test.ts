@@ -3,6 +3,23 @@ import { describe, expect, it, vi } from 'vitest'
 import { waitForLiveWindow } from '../e2e/helpers/obsidianCli'
 
 describe('window selection while the renderer reloads', () => {
+  it('captures the document owner instead of a surviving desktop Settings window', async () => {
+    const current = { isDestroyed: () => false, getTitle: () => 'Sample note - Obsidian' }
+    const desktopSettings = {
+      isDestroyed: () => false,
+      getTitle: () => 'Settings - sample-vault - Obsidian',
+    }
+    await expect(
+      waitForLiveWindow(
+        () => [desktopSettings, current],
+        'sample-vault',
+        0,
+        async () => {},
+        () => current
+      )
+    ).resolves.toBe(current)
+  })
+
   it('waits past a destroyed window and selects the live window for the requested vault', async () => {
     const stale = {
       isDestroyed: () => true,
@@ -21,6 +38,23 @@ describe('window selection while the renderer reloads', () => {
       wanted
     )
     expect(windows).toHaveBeenCalledTimes(2)
+  })
+
+  it('still finds the popout when the known owner has been destroyed', async () => {
+    const current = { isDestroyed: () => true, getTitle: () => '' }
+    const popout = {
+      isDestroyed: () => false,
+      getTitle: () => 'Settings - sample-vault - Obsidian',
+    }
+    await expect(
+      waitForLiveWindow(
+        () => [popout],
+        'sample-vault',
+        0,
+        undefined,
+        () => current
+      )
+    ).resolves.toBe(popout)
   })
 
   it('fails with a clear bounded error when no matching live window appears', async () => {

@@ -46,6 +46,11 @@ it.skipIf(!available).each([
     const remote = require('@electron/remote')
     const capture = async (name, win) => {
       await wait(250)
+      console.log('Auto retry capture', JSON.stringify({
+        name, windowId: win.id, title: win.getTitle(),
+        visible: win.isVisible(), minimized: win.isMinimized(),
+        current: win.id === remote.getCurrentWindow().id,
+      }))
       // Give a busy compositor time to finish; retrying leaves the first capture pending.
       const image = await (${boundedCapture.toString()})(() => win.webContents.capturePage(), 30_000)
       const path = ${JSON.stringify(shots + '/' + size.name + '-')} + name + '.png'
