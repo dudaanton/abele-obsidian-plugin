@@ -1,6 +1,12 @@
 import { beforeEach, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
+// Compile the lazy chrome modules during collection, outside the render assertions'
+// timeout. The runtime still exercises printNoteChrome's imports and real components.
+import '@/entities/Header'
+import '@/entities/Footer'
+import '@/components/Header.vue'
+import '@/components/Footer.vue'
 import type { MarkdownPostProcessorContext } from 'obsidian'
 import { printNoteChrome } from '@/markdown/printNoteChrome'
 import { PRINT_MODE } from '@/markdown/printMode'
