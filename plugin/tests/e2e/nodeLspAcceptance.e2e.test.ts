@@ -7,6 +7,7 @@ import { startPairedNode, PAIRED_PRELUDE } from './helpers/pairedNode'
 import { evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
+import { waitForPairedConnection } from './helpers/waitForPairedConnection'
 
 targets('desktop')
 const shots = shotDir('abele-node-lsp-hover')
@@ -249,7 +250,7 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
             `(async()=>{
           ${PAIRED_PRELUDE}
           const connection=nodes.connection(${JSON.stringify(node.registration)});
-          await connection.connect();
+          await (${waitForPairedConnection.toString()})(connection);
           const mobile=${mobile};
           const inputChecks=[];
           const web=require('@electron/remote').getCurrentWebContents();
