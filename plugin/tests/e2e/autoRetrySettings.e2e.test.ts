@@ -46,17 +46,8 @@ it.skipIf(!available).each([
     const remote = require('@electron/remote')
     const capture = async (name, win) => {
       await wait(250)
-      let image
-      // Capture may stall while the mobile settings window settles under load.
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          image = await (${boundedCapture.toString()})(() => win.webContents.capturePage(), 5000)
-          break
-        } catch (error) {
-          if (attempt === 1) throw error
-          await wait(100)
-        }
-      }
+      // Give a busy compositor time to finish; retrying leaves the first capture pending.
+      const image = await (${boundedCapture.toString()})(() => win.webContents.capturePage(), 30_000)
       const path = ${JSON.stringify(shots + '/' + size.name + '-')} + name + '.png'
       require('fs').writeFileSync(path, image.toPNG())
       report.shots.push(name)
@@ -167,7 +158,7 @@ it.skipIf(!available).each([
     for (const name of expectedShots) {
       try {
         const result = JSON.parse(
-          await evalLong('window.__abeleAutoRetryProbe.next()', 25_000)
+          await evalLong('window.__abeleAutoRetryProbe.next()', 45_000)
         ) as {
           value: string
           done: boolean
