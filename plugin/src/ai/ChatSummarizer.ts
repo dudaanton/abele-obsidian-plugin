@@ -52,6 +52,7 @@ export interface SummarizerHost {
   auxiliaryModel(): ModelConfig
   /** The chat's own model, for compaction and its context window. */
   activeModel(): ModelConfig | null
+  retryCompaction?(failure: string, attempt: number, signal: AbortSignal): Promise<boolean>
 }
 
 /**
@@ -80,6 +81,11 @@ export class ChatSummarizer {
 
   /** The notes named in the last recap this asked for, so the same work is not resummarised. */
   private lastRecapNotes = ''
+  private failedCompaction = false
+
+  get hasFailedCompaction(): boolean {
+    return this.failedCompaction && !!this.host.error.value?.startsWith('Compact failed: ')
+  }
 
   constructor(private readonly host: SummarizerHost) {}
 
@@ -92,6 +98,7 @@ export class ChatSummarizer {
    */
   forgetRecap(): void {
     this.lastRecapNotes = ''
+    this.failedCompaction = false
   }
 
   /**
@@ -237,6 +244,7 @@ export class ChatSummarizer {
     }
 
     this.host.isCompacting.value = true
+    this.failedCompaction = false
     this.host.error.value = null
 
     try {
@@ -271,22 +279,37 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       let summary = ''
       const background = this.host.backgroundSignal()
       const signal = turnSignal ? AbortSignal.any([background, turnSignal]) : background
-      for await (const event of client.stream(
-        model,
-        context.systemPrompt,
-        compactMessages,
-        this.host.toolDefs(),
-        { signal, promptCacheKey: context.promptCacheKey, reasoningEffort: model.reasoningEffort }
-      )) {
-        if (event.type === 'error') throw new Error(event.error)
-        // Never execute a tool or accept an incomplete tool-using summary.
-        if (
-          event.type === 'tool_call_start' ||
-          event.type === 'tool_call_end' ||
-          (event.type === 'done' && event.message.content.some((part) => part.type === 'toolCall'))
-        )
-          throw new Error('Compaction must not call tools')
-        if (event.type === 'text_delta') summary += event.delta
+      for (let attempt = 0; ; attempt++) {
+        summary = ''
+        try {
+          for await (const event of client.stream(
+            model,
+            context.systemPrompt,
+            compactMessages,
+            this.host.toolDefs(),
+            {
+              signal,
+              promptCacheKey: context.promptCacheKey,
+              reasoningEffort: model.reasoningEffort,
+            }
+          )) {
+            if (event.type === 'error') throw new Error(event.error)
+            // Never execute a tool or accept an incomplete tool-using summary.
+            if (
+              event.type === 'tool_call_start' ||
+              event.type === 'tool_call_end' ||
+              (event.type === 'done' &&
+                event.message.content.some((part) => part.type === 'toolCall'))
+            )
+              throw new Error('Compaction must not call tools')
+            if (event.type === 'text_delta') summary += event.delta
+          }
+          break
+        } catch (error) {
+          const failure = error instanceof Error ? error.message : String(error)
+          if (signal.aborted || !(await this.host.retryCompaction?.(failure, attempt, signal)))
+            throw error
+        }
       }
       if (signal.aborted) return
 
@@ -300,6 +323,7 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       if (turnSignal?.aborted) return
       console.error('[Abele] compact error:', err)
       const msg = err instanceof Error ? err.message : String(err)
+      this.failedCompaction = true
       this.host.error.value = `Compact failed: ${msg}`
     } finally {
       this.host.isCompacting.value = false

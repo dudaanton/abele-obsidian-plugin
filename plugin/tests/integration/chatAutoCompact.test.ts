@@ -216,6 +216,70 @@ afterEach(() => {
 })
 
 describe('automatic compaction inside a tool loop', () => {
+  it('retries a failed manual compaction without starting an ordinary turn', async () => {
+    helperError = true
+    await session.compact()
+    expect(session.error.value).toContain('Compact failed')
+    helperError = false
+    await session.retryRequest()
+    expect(helpers).toHaveLength(2)
+    expect(requests).toHaveLength(0)
+    expect(helpers[1].map((m) => m.content)).toEqual(helpers[0].map((m) => m.content))
+    expect(session.error.value).toBeNull()
+    expect(JSON.stringify(session.messagesForModel())).toContain('[Conversation compacted]')
+  })
+
+  it.each(['manual', 'automatic'] as const)(
+    'automatically retries %s compaction with the configured policy',
+    async (kind) => {
+      AbeleConfig.getInstance().ai.autoRetry = {
+        attempts: 1,
+        firstDelayMs: 0,
+        increaseWait: false,
+        patterns: 'Sample summary failure',
+      }
+      helperError = true
+      const stream = vi.mocked(OpenAIClient.prototype.stream).getMockImplementation()!
+      vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(async function* (...args) {
+        try {
+          yield* stream.apply(this, args)
+        } finally {
+          if (String(args[2].at(-1)?.content).includes('Do not call tools')) helperError = false
+        }
+      })
+      if (kind === 'manual') await session.compact()
+      else await session.sendMessage('Complete the sample request')
+      expect(helpers).toHaveLength(2)
+      expect(requests).toHaveLength(kind === 'manual' ? 0 : 2)
+      expect(session.error.value).toBeNull()
+    }
+  )
+
+  it('gives input queued during compaction its turn after the retry succeeds', async () => {
+    helperError = true
+    await session.compact()
+    helperError = false
+    usage = 50
+    const stream = vi.mocked(OpenAIClient.prototype.stream).getMockImplementation()!
+    let queued = false
+    vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(async function* (...args) {
+      if (!queued) {
+        queued = true
+        await session.sendMessage('New sample task')
+      }
+      yield* stream.apply(this, args)
+    })
+    await session.retryRequest()
+    expect(helpers).toHaveLength(2)
+    // The compaction watcher starts the queued turn independently of the Retry promise.
+    await vi.waitFor(() => {
+      expect(requests).toHaveLength(2)
+      expect(session.isStreaming.value).toBe(false)
+    })
+    expect(requests[0].filter((m) => m.role === 'user').at(-1)?.content).toBe('New sample task')
+    expect(session.queuedMessages.value).toEqual([])
+  })
+
   it.each(['projected', 'stored'] as const)(
     'ignores a %s correction when retaining the unread tool batch, images and queued input',
     async (kind) => {

@@ -1319,12 +1319,17 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   async retryRequest(): Promise<void> {
     // Pressing it during a countdown means now, not in eight seconds.
     this.cancelAutoRetry()
-    if (this.isStreaming.value || this.isExecutingTool.value) return
+    if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
     if (this.allInternalMessages.length === 0) return
 
+    const retryCompaction = this.summarizer.hasFailedCompaction
     this.errorPresentation.value = null
     this.error.value = null
     try {
+      if (retryCompaction) {
+        await this.compact()
+        return
+      }
       await this.runAgentLoop()
       // A turn just ended: a natural point to be sure the disk has it.
       await this.save()
@@ -1366,7 +1371,47 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Summarizes the conversation so far and continues from the summary. */
   async compact(): Promise<void> {
+    if (this.isBusy) return
+    this.retryStoppedByMessage = false
+    this.errorPresentation.value = null
     return this.summarizer.compact()
+  }
+
+  /** Compaction retries stay at their own request boundary, never replaying a chat turn. */
+  async retryCompaction(failure: string, attempt: number, signal: AbortSignal): Promise<boolean> {
+    const generation = this.generation
+    const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
+    const attempts =
+      isTransportFailure(failure) && settings.attempts >= 0
+        ? Math.max(2, settings.attempts)
+        : settings.attempts
+    if (
+      signal.aborted ||
+      this.destroyed ||
+      this.retryStoppedByMessage ||
+      (attempts >= 0 && attempt >= attempts) ||
+      (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns))
+    )
+      return false
+    console.debug('[Abele compact] retrying request', {
+      attempt: attempt + 1,
+      of: attempts,
+      failure,
+    })
+    const cancel = () => this.cancelAutoRetry()
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      const carryOn = await this.waitBeforeRetry(
+        settings.increaseWait === false
+          ? settings.firstDelayMs
+          : backoffDelay(attempt + 1, settings.firstDelayMs),
+        attempt + 1,
+        attempts
+      )
+      return carryOn && !signal.aborted && !this.destroyed && generation === this.generation
+    } finally {
+      signal.removeEventListener('abort', cancel)
+    }
   }
 
   getToolPermissionKey(toolName: string, toolCallId?: string): string {
