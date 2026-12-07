@@ -38,6 +38,7 @@ const fetchDetails: ParsedScript = {
 
 let execute: ReturnType<typeof vi.fn>
 let vault: ReturnType<typeof useVault>
+let restoreReady: () => void
 
 function configureButtons(buttons: Partial<HeaderButtonDefinition>[]) {
   AbeleConfig.getInstance().headerButtons = buttons.map((b, i) => ({
@@ -78,11 +79,19 @@ beforeEach(() => {
   config.headerButtons = []
   execute = vi.fn().mockResolvedValue('')
   const service = ScriptService.getInstance()
+  // The fake app has no layout lifecycle. This fixture supplies an already indexed
+  // script, so its readiness must describe the same running-app state.
+  const ready = service.ready
+  service.ready = Promise.resolve()
+  restoreReady = () => {
+    service.ready = ready
+  }
   vi.spyOn(service, 'getAll').mockReturnValue([fetchDetails])
   vi.spyOn(service, 'execute').mockImplementation(execute as never)
 })
 
 afterEach(() => {
+  restoreReady()
   vi.restoreAllMocks()
 })
 
