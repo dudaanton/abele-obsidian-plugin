@@ -5,18 +5,32 @@ import { shotDir } from './helpers/shots'
 import { visibleToolbarTarget, findToolbarScroller } from '../helpers/visibleToolbarTarget'
 import { phoneVisibleSwipe } from './helpers/phoneVisibleSwipe'
 import { isOwnedTextCommentsSource, textCommentsFixtureSource } from './helpers/ownedPhoneFixtures'
+import { modalMotion } from './helpers/modalMotion'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
 const PATH = 'Text comment sample.md'
 const SHOTS = shotDir('abele-phone')
 const NATIVE_TOUCH = `
+  ${modalMotion}
   const host = window.__e2eHost
   const tap = async (el, options = {}) => {
+    // A stationary child can belong to a sheet still moving through a host spring.
+    // Never send an uncertain touch while that sheet is opening or closing.
+    const modal = el.closest('.modal')
+    if (modal) await modalReady(modal)
     const target = el.matches('.cm-content') ? el.querySelector('.cm-line') ?? el : el
     if(!target.closest('.abele-modal__footer')) target.scrollIntoView({block:'center'})
-    let r=target.getBoundingClientRect(), settled=0
-    for(let i=0;i<30;i++) { await wait(150); const next=target.getBoundingClientRect(); const stable=next.top===r.top&&next.left===r.left; r=next; settled=stable?settled+1:0; if(settled>=4) break }
+    let r=target.getBoundingClientRect(), settled=0, previous=''
+    for(let i=0;i<30;i++) {
+      await wait(150)
+      r=target.getBoundingClientRect()
+      const state=JSON.stringify([r.top,r.left,r.width,r.height,keyboardHeight(),window.visualViewport?.height])
+      settled=state===previous&&(!modal||!modalIsMoving(modal))?settled+1:0
+      previous=state
+      if(settled>=4) break
+    }
+    if(settled<4) throw Error('Comment action geometry or keyboard did not settle')
     const x=r.left+r.width/2,y=r.top+r.height/2,under=document.elementFromPoint(x,y)
     if(under!==el&&!el.contains(under)) throw new Error('Comment action covered by '+(under?.className??'nothing')+': '+JSON.stringify({target:target.className,rect:r.toJSON(),viewport:[innerWidth,innerHeight,window.visualViewport?.height],keyboard:keyboardHeight(),under:under?.getBoundingClientRect().toJSON(),row:[...(target.closest('.abele-text-comments__reply')?.children??[])].map(n=>n.className+':'+Math.round(n.getBoundingClientRect().width)),editing:!!document.querySelector('.abele-text-comments__entry.is-editing'),entries:document.querySelectorAll('.abele-text-comments__entry').length,chain:(()=>{const out=[];for(let n=target;n&&!n.matches('.modal');n=n.parentElement)out.push(n.className.split(' ')[0]+':'+Math.round(n.getBoundingClientRect().width)+'/'+getComputedStyle(n).display);return out})()}))
     await host.tap(x,y,options)

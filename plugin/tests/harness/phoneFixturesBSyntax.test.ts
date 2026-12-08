@@ -7,6 +7,7 @@ import { SCRIPT_FIXTURE } from '../e2e/helpers/scriptFixture'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { findToolbarScroller, visibleToolbarTarget } from '../helpers/visibleToolbarTarget'
 import { phoneVisibleSwipe } from '../e2e/helpers/phoneVisibleSwipe'
+import { modalMotion } from '../e2e/helpers/modalMotion'
 import {
   isOwnedRecurrenceFixture,
   isOwnedTextCommentsSource,
@@ -41,6 +42,7 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     findToolbarScroller,
     visibleToolbarTarget,
     phoneVisibleSwipe,
+    modalMotion,
     isOwnedRecurrenceFixture,
     isOwnedTextCommentsSource,
     recurrenceFixtureMarker,
