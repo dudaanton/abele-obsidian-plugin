@@ -26,6 +26,10 @@ export function scrollCompletion(el: HTMLElement) {
   el.addEventListener('scroll', onScroll)
   el.addEventListener('scrollend', onEnd)
   return {
+    starting() {
+      // A prior wheel step may have ended before the next CDP command arrives.
+      ended = false
+    },
     get movedUp() {
       return movedUp
     },

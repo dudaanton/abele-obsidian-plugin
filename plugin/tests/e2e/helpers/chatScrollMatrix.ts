@@ -572,6 +572,7 @@ export const script = (
     report.rows.push(row)
   }
   const gesture = async (dy, steps = 12, fast = false) => inputGesture(async () => {
+    const completion = (${scrollCompletion.toString()})(box())
     try {
     gestureIndex++
     const el = box(), rect = el.getBoundingClientRect()
@@ -634,6 +635,7 @@ export const script = (
       await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
       touchDown = true
       for (let n = 1; n <= touchSteps; n++) {
+        completion.starting()
         await cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy * n / touchSteps }] })
         await wait(24)
       }
@@ -642,11 +644,18 @@ export const script = (
       touchDown = false
     } else {
       for (let n = 0; n < steps; n++) {
+        completion.starting()
         await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy / steps })
         await wait(24)
       }
     }
-    await wait(100)
+    completion.releasing()
+    // CDP acknowledgement precedes compositor completion under load. A no-op at
+    // a real conversation boundary has no scrollend; a virtual page edge must finish.
+    const atBoundary = dy < 0 ? !!item('m0') && el.scrollTop < 1 :
+      !!item(session.messages.value.at(-1)?.id) && el.scrollHeight - el.scrollTop - el.clientHeight < 2
+    if (room > 0 && !atBoundary) await completion.wait()
+    await wait(0)
     gestureActive = false; measureInputStart = null; measureFollowingOrigin = null; measureWheelReceipt = null
     await Promise.all(frameReads)
     let moved = sign * (el.scrollTop - before)
@@ -686,6 +695,7 @@ export const script = (
     direction = 0
     return moved > 1 || first !== el.querySelector('[data-message-id]')?.dataset.messageId
     } finally {
+      completion.stop()
       gestureActive = false
       await Promise.all(frameReads)
       touchDown = false
