@@ -117,7 +117,7 @@ async function scenario(shell: string) {
       // switching, otherwise the read can replace file mode with the added file's comparison.
       await evalLong(`(async()=>{${PAIRED_PRELUDE}
         const leaf=app.workspace.getLeavesOfType('abele-node-file').find(l=>l.view.getState().path==='long.ts');
-        await until(()=>!leaf.view.file.busy.value,'File load');
+        await until(()=>leaf.view.file?.busy.value===false,'File load');
         if(leaf.view.file.error.value)throw Error('File load: '+leaf.view.file.error.value);
         if(!leaf.view.file.document.value?.text.includes('const row399 = 399'))throw Error('Long fixture missing: '+leaf.view.contentEl.textContent);
         leaf.view.file.mode.value=${JSON.stringify(mode)};
