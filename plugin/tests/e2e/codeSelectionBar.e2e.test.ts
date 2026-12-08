@@ -29,6 +29,7 @@ import {
   readSelectionBar,
   selectionCleanup,
   selectionMenu,
+  selectionMenuStart,
   selectionSetup,
   selectionShot,
   wordCoordinates,
@@ -143,11 +144,13 @@ for (const layout of ['desktop', 'emulateMobile'] as const) {
         expect(shot.saved).toBe(true)
         if (layout === 'emulateMobile') expect([shot.width, shot.height]).toEqual([390, 844])
 
+        await run(selectionMenuStart)
         await rightClick({
           x: Math.round((selection.from.x + selection.to.x) / 2),
           y: selection.from.y,
         })
-        const menu = await run<{ items: string[] }>(selectionMenu)
+        const menu = await run<{ items: string[]; delivered: boolean }>(selectionMenu)
+        expect(menu.delivered).toBe(true)
         for (const label of menu.items)
           expect(label).not.toMatch(
             /ask (here|the agent)|add to (the )?(open )?chat|insert.*note|copy.*link.*lines/i

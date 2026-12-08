@@ -66,6 +66,8 @@ export const selectionSetup = (directory: string) =>
 export const selectionCleanup = codeSelectionScript(String.raw`
   if(!state)return JSON.stringify({clean:true});
   state.extension?.destroy();window.getSelection()?.removeAllRanges();
+  state.menuRoot?.removeEventListener('contextmenu',state.menuHandler,true);
+  state.menuObserver?.disconnect();
   document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
   try {
     for(const id of state.ownedChats){const session=chats.getSession(id);if(!session)continue;
@@ -90,14 +92,16 @@ export const selectionCleanup = codeSelectionScript(String.raw`
 export const openSelectionSource = (surface: 'debugger' | 'node-or-local' | 'github', url = '') =>
   codeSelectionScript(String.raw`
   state.extension?.destroy();state.extension=null;window.getSelection()?.removeAllRanges();
-  // Each independently timed scenario owns only its current pair of tabs.
+  state.menuRoot?.removeEventListener('contextmenu',state.menuHandler,true);
+  state.menuObserver?.disconnect();
+  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  // Keep the owned tab group alive even when these are its only two leaves.
   await state.note?.view.save?.();
-  state.source?.detach();state.note?.detach();state.source=null;state.note=null;
   state.surface=${JSON.stringify(surface)};
-  const note=app.workspace.getLeaf('tab');
+  const note=state.note??app.workspace.getLeaf('tab');
   await note.setViewState({type:'markdown',state:{file:state.directory+'/destination.md',mode:'source'},active:true});
   state.note=note;
-  let leaf=app.workspace.getLeaf('tab');state.word='sampleValue';state.node=false;
+  let leaf=state.source??app.workspace.getLeaf('tab');state.word='sampleValue';state.node=false;
   if(state.surface==='github'){
     await leaf.setViewState({type:'abele-github',state:{url:${JSON.stringify(url)}},active:true});state.word='formatValue';
   }else if(state.surface==='debugger'){
@@ -199,12 +203,46 @@ export const actionCoordinates = (action: string) =>
   const box=button.getBoundingClientRect();return JSON.stringify({x:Math.round(box.left+box.width/2),y:Math.round(box.top+box.height/2)});
 `)
 
+export const selectionMenuStart = codeSelectionScript(String.raw`
+  state.menuRoot?.removeEventListener('contextmenu',state.menuHandler,true);
+  state.menuObserver?.disconnect();
+  state.contextMenuEvent=null;
+  state.menuRoot=state.source.view.containerEl;
+  const captureItems=()=>{
+    const receipt=state.contextMenuEvent;
+    if(!receipt?.trusted||!receipt.inCode)return;
+    const items=[...document.querySelectorAll('.menu-item')].map(el=>el.textContent.trim());
+    if(items.length)receipt.items=items;
+  };
+  state.menuHandler=event=>{
+    state.contextMenuEvent={trusted:event.isTrusted,inCode:!!event.target?.closest?.('.cm-content'),items:[]};
+    // Sample after the host's handlers, before another native gesture can dismiss
+    // its menu by activating a different window after our input lease is released.
+    queueMicrotask(captureItems);
+  };
+  state.menuObserver=new MutationObserver(captureItems);
+  state.menuObserver.observe(document.body,{childList:true,subtree:true});
+  state.menuRoot.addEventListener('contextmenu',state.menuHandler,{capture:true,once:true});
+  return JSON.stringify({ready:true});
+`)
+
 export const selectionMenu = codeSelectionScript(String.raw`
-  const items=await until(()=>{const items=[...document.querySelectorAll('.menu-item')].map(el=>el.textContent.trim());return items.length?items:null},5000);
+  try {
+  const receipt=await until(()=>state.contextMenuEvent,5000);
+  if(!receipt?.trusted||!receipt.inCode)throw Error('Trusted code contextmenu was not delivered');
+  // Debugger and local code leave selected-text menus to the browser. Only
+  // GitHub supplies a DOM navigation menu; requiring DOM items elsewhere was invalid.
+  const items=state.surface==='github'
+    ?await until(()=>receipt.items?.length?receipt.items:null,5000)
+    :receipt.items??[];
   if(!items)throw Error('Ordinary context menu did not open');
   document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
   document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
-  return JSON.stringify({items});
+  return JSON.stringify({items,delivered:true});
+  } finally {
+    state.menuRoot?.removeEventListener('contextmenu',state.menuHandler,true);
+    state.menuObserver?.disconnect();
+  }
 `)
 
 export const prepareSelectionAction = (action: 'ask' | 'add' | 'note' | 'code') =>
