@@ -5,18 +5,23 @@ export function scrollCompletion(el: HTMLElement) {
   let released = false
   let ended = false
   let moved = false
+  let awaitingMovement = false
   let movedUp = false
   let previousTop = el.scrollTop
   let resolve: (() => void) | undefined
   let timer: number | undefined
   const onScroll = () => {
     const top = el.scrollTop
-    if (top !== previousTop) moved = true
+    if (top !== previousTop) {
+      moved = true
+      awaitingMovement = false
+    }
     if (top < previousTop) movedUp = true
     previousTop = top
     ended = false
   }
   const onEnd = () => {
+    if (awaitingMovement) return
     // The last native movement can finish while the mouse is still held. A
     // later movement invalidates it; release itself need not cause a new event.
     if (!released && !moved) return
@@ -29,6 +34,7 @@ export function scrollCompletion(el: HTMLElement) {
     starting() {
       // A prior wheel step may have ended before the next CDP command arrives.
       ended = false
+      awaitingMovement = true
     },
     get movedUp() {
       return movedUp

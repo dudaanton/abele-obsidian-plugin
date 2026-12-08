@@ -44,6 +44,8 @@ it.each([1, 3])(
       }
       if (receivedInputs === ${steps}) setTimeout(move, 300)
       else move()
+      // An already queued scrollend from an earlier step is not the final step.
+      if (receivedInputs > 1) el.dispatchEvent(new Event('scrollend'))
     }
     ${gesture}
     await gesture(-120, ${steps})
