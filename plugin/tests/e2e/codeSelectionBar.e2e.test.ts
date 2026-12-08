@@ -54,7 +54,7 @@ const selectWords = async () => {
 // Native input, including a right-click, travels through the real page listeners.
 const rightClick = async (point: Point) =>
   withNativeInput(async () => {
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+    const send = (type: string) =>
       runCli(
         [
           'dev:cdp',
@@ -63,6 +63,12 @@ const rightClick = async (point: Point) =>
         ],
         30_000
       )
+    send('mouseMoved')
+    try {
+      send('mousePressed')
+    } finally {
+      send('mouseReleased')
+    }
   })
 
 for (const layout of ['desktop', 'emulateMobile'] as const) {
@@ -107,7 +113,7 @@ for (const layout of ['desktop', 'emulateMobile'] as const) {
     }, 90_000)
 
     for (const surface of ['debugger', 'node-or-local', 'github'] as const) {
-      it(`${surface}: glyphs, ordinary context menu and real draft/note destinations`, async () => {
+      it(`${surface}: glyphs and ordinary context menu`, async () => {
         const source = await run<{ surface: string; node: boolean }>(
           openSelectionSource(surface, `${github!.web}/blob/main/src/app.ts`)
         )
@@ -146,12 +152,17 @@ for (const layout of ['desktop', 'emulateMobile'] as const) {
           expect(label).not.toMatch(
             /ask (here|the agent)|add to (the )?(open )?chat|insert.*note|copy.*link.*lines/i
           )
+      }, 120_000)
 
-        for (const action of (surface === 'github'
-          ? ['ask', 'add', 'note', 'code']
-          : ['ask', 'add', 'note']) as ('ask' | 'add' | 'note' | 'code')[]) {
+      // Bound each destination separately: input admission for one action must not
+      // consume the allowance of all later actions in a loaded batch.
+      for (const action of (surface === 'github'
+        ? ['ask', 'add', 'note', 'code']
+        : ['ask', 'add', 'note']) as ('ask' | 'add' | 'note' | 'code')[]) {
+        it(`${surface}: ${action} reaches its real destination`, async () => {
+          await run(openSelectionSource(surface, `${github!.web}/blob/main/src/app.ts`))
           await run(prepareSelectionAction(action))
-          await selectWords()
+          const selection = await selectWords()
           await run(readSelectionBar)
           const point = await run<Point>(actionCoordinates(action))
           await realClick(point.x, point.y)
@@ -165,8 +176,8 @@ for (const layout of ['desktop', 'emulateMobile'] as const) {
             expect(destination.text).toContain('Existing draft')
             expect(destination.tabId).toBe(destination.addId)
           }
-        }
-      }, 120_000)
+        }, 120_000)
+      }
     }
   })
 }

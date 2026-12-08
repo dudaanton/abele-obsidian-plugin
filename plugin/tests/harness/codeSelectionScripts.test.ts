@@ -15,7 +15,24 @@ import {
   selectionSetup,
   selectionShot,
   wordCoordinates,
+  selectionWordRange,
 } from '../e2e/helpers/codeSelectionProbe'
+
+it('locates the complete identifier across syntax and occurrence spans', () => {
+  const content = document.createElement('div')
+  const first = document.createElement('span')
+  const last = document.createElement('span')
+  first.textContent = 'sample'
+  last.textContent = 'Value'
+  content.append('const ', first, last, ' = sampleValue')
+  const range = selectionWordRange(content, 'sampleValue')!
+  expect(range.toString()).toBe('sampleValue')
+  expect(range.startContainer).toBe(content.children[0].firstChild)
+  expect(range.startOffset).toBe(0)
+  expect(range.endContainer).toBe(content.children[1].firstChild)
+  expect(range.endOffset).toBe(5)
+  expect(selectionWordRange(content, 'missingValue')).toBeNull()
+})
 
 const scripts = [
   selectionSetup('Sample selection "quoted" directory'),

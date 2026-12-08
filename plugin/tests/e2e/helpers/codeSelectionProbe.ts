@@ -1,5 +1,27 @@
 import { WAIT_PRELUDE } from './wait'
 
+/** Resolve the identifier in the rendered code, including syntax and occurrence spans. */
+export function selectionWordRange(content: HTMLElement, word: string): Range | null {
+  const doc = content.ownerDocument
+  const start = content.textContent?.indexOf(word) ?? -1
+  if (!word || start < 0) return null
+  const end = start + word.length
+  const walker = doc.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+  const range = doc.createRange()
+  let text: Text | null
+  let offset = 0
+  while ((text = walker.nextNode() as Text | null)) {
+    const next = offset + text.length
+    if (start >= offset && start < next) range.setStart(text, start - offset)
+    if (end > offset && end <= next) {
+      range.setEnd(text, end - offset)
+      return range
+    }
+    offset = next
+  }
+  return null
+}
+
 /** Kept separate so every emitted browser program can be parsed without driving the app. */
 export const codeSelectionScript = (body: string): string => `(async()=>{
   ${WAIT_PRELUDE}
@@ -67,7 +89,11 @@ export const selectionCleanup = codeSelectionScript(String.raw`
 
 export const openSelectionSource = (surface: 'debugger' | 'node-or-local' | 'github', url = '') =>
   codeSelectionScript(String.raw`
-  state.extension?.destroy();state.extension=null;state.surface=${JSON.stringify(surface)};
+  state.extension?.destroy();state.extension=null;window.getSelection()?.removeAllRanges();
+  // Each independently timed scenario owns only its current pair of tabs.
+  await state.note?.view.save?.();
+  state.source?.detach();state.note?.detach();state.source=null;state.note=null;
+  state.surface=${JSON.stringify(surface)};
   const note=app.workspace.getLeaf('tab');
   await note.setViewState({type:'markdown',state:{file:state.directory+'/destination.md',mode:'source'},active:true});
   state.note=note;
@@ -127,13 +153,18 @@ export const wordCoordinates = codeSelectionScript(String.raw`
   }
   content=shown();
   if(!content)throw Error('No code content on screen: '+JSON.stringify({box:root.querySelector('.cm-content')?.getBoundingClientRect(),active:app.workspace.activeLeaf===state.source}));
-  const walker=document.createTreeWalker(content,NodeFilter.SHOW_TEXT);let text;
-  while(text=walker.nextNode()){if(text.data.includes(state.word))break}
-  if(!text)throw Error('Sample word missing from code');
-  text.parentElement.scrollIntoView({block:'center'});await wait(150);
-  const start=text.data.indexOf(state.word),end=start+state.word.length;
-  const box=index=>{const range=document.createRange();range.setStart(text,index);range.setEnd(text,index+1);return range.getBoundingClientRect()};
-  const first=box(start),last=box(end-1);
+  const wordRange=${selectionWordRange.toString()};
+  let range=wordRange(content,state.word);
+  if(!range)throw Error('Sample word missing from code');
+  range.startContainer.parentElement.scrollIntoView({block:'center'});await wait(150);
+  // Clearing an old selection can remove occurrence spans during the scroll wait.
+  // Resolve the current nodes again before measuring; detached ranges have zero boxes.
+  range=wordRange(content,state.word);
+  if(!range)throw Error('Sample word disappeared from code');
+  const leading=range.cloneRange(),trailing=range.cloneRange();
+  leading.setEnd(range.startContainer,range.startOffset+1);
+  trailing.setStart(range.endContainer,range.endOffset-1);
+  const first=leading.getBoundingClientRect(),last=trailing.getBoundingClientRect();
   return JSON.stringify({word:state.word,from:{x:Math.round(first.left+1),y:Math.round(first.top+first.height/2)},
     to:{x:Math.round(last.right-1),y:Math.round(last.top+last.height/2)}});
 `)
@@ -169,8 +200,8 @@ export const actionCoordinates = (action: string) =>
 `)
 
 export const selectionMenu = codeSelectionScript(String.raw`
-  await wait(400);
-  const items=[...document.querySelectorAll('.menu-item')].map(el=>el.textContent.trim());
+  const items=await until(()=>{const items=[...document.querySelectorAll('.menu-item')].map(el=>el.textContent.trim());return items.length?items:null},5000);
+  if(!items)throw Error('Ordinary context menu did not open');
   document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
   document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
   return JSON.stringify({items});
