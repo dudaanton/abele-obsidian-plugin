@@ -29,13 +29,15 @@ function inApp<T>(script: string): T {
 const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(fn,what,tries=300)=>{for(let i=0;i<tries;i++){const v=fn();if(v)return v;await wait(50)}throw Error('Did not converge: '+what+'; '+(document.querySelector('.workspace-leaf.mod-active')?.textContent??'').slice(0,400))};
 const api=window.__abeleTest,nodes=api.NodeService.getInstance(),chats=api.ChatService.getInstance();
 const shot=async name=>{await wait(300);const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/'+name+'.png',image.toPNG())};
-const item=title=>[...document.querySelectorAll('.menu-item')].find(i=>i.querySelector('.menu-item-title')?.textContent.trim()===title);
+const item=(title,previous=[])=>[...document.querySelectorAll('.menu-item')].find(i=>!previous.includes(i.closest('.menu'))&&i.querySelector('.menu-item-title')?.textContent.trim()===title);
 const press=el=>{if(!el)throw Error('Missing control: '+new Error().stack);el.click()};
 const marginAt=(line,root)=>{const sel='button.abele-debug-source__point[aria-label^="Stop at line '+line+' "]';if(root)return root.querySelector(sel);return document.querySelector('.workspace-leaf.mod-active '+sel)??[...document.querySelectorAll(sel)].find(b=>b.offsetParent)};
 const recordPoint=async (line,takes,root)=>{
   const mark=await until(()=>marginAt(line,root),'margin of line '+line).catch(()=>{throw Error('no margin on line '+line+': '+JSON.stringify(app.workspace.getLeavesOfType('abele-node-file').map(l=>{const st=l.view.getState();return [st.path,!!st.debug,st.debug?.sourceId,l.containerEl.querySelectorAll('button.abele-debug-source__point').length]}))+' '+debugState())});
+  // Menus from an earlier action can remain mounted while their close animation finishes.
+  const previousMenus=[...document.querySelectorAll('.menu')];
   mark.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:200}));
-  press(await until(()=>item('Add record point'),'Add record point'));
+  press(await until(()=>item('Add record point',previousMenus),'Add record point'));
   const input=await until(()=>document.querySelector('.abele-trace-point .multi-select-input'),'point editor');
   for(const t of takes){
     const offered=document.querySelector('.abele-trace-point [aria-label="Take '+t+'"]');
@@ -48,10 +50,12 @@ const recordPoint=async (line,takes,root)=>{
   await until(()=>takes.every(t=>pills().includes(t)),'takes listed').catch(()=>{throw Error('takes not listed: '+JSON.stringify({pills:pills(),editors:document.querySelectorAll('.abele-trace-point').length,inputKept:input.isConnected,typed:input.value,offered:[...document.querySelectorAll('.abele-trace-point__offer')].map(b=>b.textContent.trim())})+' '+debugState())});
   press(document.querySelector('.abele-trace-point [aria-label="Keep (Enter)"]'));
   // The first record point of a project asks once where its runs go: the offered folder.
-  for(let i=0;i<40;i++){const keep=[...document.querySelectorAll('.modal-container .modal button')].find(b=>b.textContent.trim()==='Keep them here');if(keep){press(keep);break}if(document.querySelector('.abele-breakpoint-mark_record'))break;await wait(50)}
-  await until(()=>!document.querySelector('.abele-trace-point'),'point saved');
+  // Consent can arrive after a slow project RPC; keep observing it until the save finishes.
+  let confirmedFolder=false;
+  const confirmFolder=()=>{const keep=[...document.querySelectorAll('.modal-container .modal button')].find(b=>b.textContent.trim()==='Keep them here');if(keep&&!confirmedFolder){confirmedFolder=true;press(keep)}};
+  await until(()=>{confirmFolder();return !document.querySelector('.abele-trace-point')},'record point consent and save');
   const said=()=>[...document.querySelectorAll('button.abele-debug-source__point')].map(b=>b.getAttribute('aria-label')).filter(l=>l&&!l.startsWith('Stop at line')).join(' | ');
-  await until(()=>said().startsWith('Record point ·'),'record point confirmed: '+said(),400).catch(()=>{throw Error('record point not confirmed: '+debugState())});
+  await until(()=>{confirmFolder();return said().startsWith('Record point ·')},'record point confirmed: '+said(),400).catch(()=>{throw Error('record point not confirmed: '+debugState())});
 };
 window.__dbgLog=[];if(!console.__wrapped){const d=console.debug.bind(console);console.debug=(...a)=>{if(/^\\[(debugger|trace|Abele node)\\]/.test(String(a[0])))window.__dbgLog.push(a.map(x=>x instanceof Error?x.message+' '+(x.code??''):typeof x==='string'?x:JSON.stringify(x)?.slice(0,300)).join(' '));d(...a)};console.__wrapped=true}
 const debugState=()=>JSON.stringify({log:window.__dbgLog.slice(-10),notices:[...document.querySelectorAll('.notice')].map(n=>n.textContent)})+' '+debugState0();

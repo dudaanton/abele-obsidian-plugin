@@ -17,7 +17,7 @@ import {
 import { join, resolve } from 'node:path'
 import { evalAsync } from './helpers/githubLive'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
-import { evalRaw } from './helpers/obsidianCli'
+import { evalLong, evalRaw } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 targets('desktop')
@@ -25,9 +25,10 @@ targets('desktop')
 const SHOTS = shotDir('abele-requests')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** What the app answered, or why not, with what the node said on its way out. */
-function inApp<T>(script: string): T {
+// A paused request deliberately waits over 30 seconds; poll it as a long renderer job.
+async function inApp<T>(script: string): Promise<T> {
   try {
-    return evalAsync<T>(script)
+    return JSON.parse(await evalLong(script, 150_000)) as T
   } catch (e) {
     throw new Error(
       `node: ${daemonExit || 'running'}\n${daemonErrors.slice(-1200)}\n${e instanceof Error ? e.message : String(e)}`
@@ -42,8 +43,10 @@ const press=el=>{el.click()};
 const marginAt=(line,root)=>{const sel='button.abele-debug-source__point[aria-label^="Stop at line '+line+' "]';if(root)return root.querySelector(sel);return document.querySelector('.workspace-leaf.mod-active '+sel)??[...document.querySelectorAll(sel)].find(b=>b.offsetParent)};
 const recordPoint=async (line,takes,root)=>{
   const mark=await until(()=>marginAt(line,root),'margin of line '+line).catch(()=>{throw Error('no margin on line '+line+': '+JSON.stringify(app.workspace.getLeavesOfType('abele-node-file').map(l=>{const st=l.view.getState();return [st.path,!!st.debug,st.debug?.sourceId,l.containerEl.querySelectorAll('button.abele-debug-source__point').length]}))+' '+debugState())});
+  // Menus from an earlier action can remain mounted while their close animation finishes.
+  const previousMenus=[...document.querySelectorAll('.menu')];
   mark.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:200}));
-  press(await until(()=>item('Add record point'),'Add record point'));
+  press(await until(()=>item('Add record point',previousMenus),'Add record point'));
   const input=await until(()=>document.querySelector('.abele-trace-point .multi-select-input'),'point editor');
   for(const t of takes){
     const offered=document.querySelector('.abele-trace-point [aria-label="Take '+t+'"]');
@@ -54,10 +57,12 @@ const recordPoint=async (line,takes,root)=>{
   await until(()=>takes.every(t=>[...document.querySelectorAll('.abele-trace-point .multi-select-pill-content')].some(p=>p.textContent.trim()===t)),'takes listed');
   press(document.querySelector('.abele-trace-point [aria-label="Keep (Enter)"]'));
   // The first record point of a project asks once where its runs go: the offered folder.
-  for(let i=0;i<40;i++){const keep=[...document.querySelectorAll('.modal-container .modal button')].find(b=>b.textContent.trim()==='Keep them here');if(keep){press(keep);break}if(document.querySelector('.abele-breakpoint-mark_record'))break;await wait(50)}
-  await until(()=>!document.querySelector('.abele-trace-point'),'point saved');
+  // Consent can arrive after a slow project RPC; keep observing it until the save finishes.
+  let confirmedFolder=false;
+  const confirmFolder=()=>{const keep=[...document.querySelectorAll('.modal-container .modal button')].find(b=>b.textContent.trim()==='Keep them here');if(keep&&!confirmedFolder){confirmedFolder=true;press(keep)}};
+  await until(()=>{confirmFolder();return !document.querySelector('.abele-trace-point')},'record point consent and save');
   const said=()=>[...document.querySelectorAll('button.abele-debug-source__point')].map(b=>b.getAttribute('aria-label')).filter(l=>l&&!l.startsWith('Stop at line')).join(' | ');
-  await until(()=>said().startsWith('Record point ·'),'record point confirmed: '+said(),400).catch(()=>{throw Error('record point not confirmed: '+debugState())});
+  await until(()=>{confirmFolder();return said().startsWith('Record point ·')},'record point confirmed: '+said(),400).catch(()=>{throw Error('record point not confirmed: '+debugState())});
 };
 window.__dbgLog=[];if(!console.__wrapped){const d=console.debug.bind(console);console.debug=(...a)=>{if(/^\\[(debugger|trace|Abele node)\\]/.test(String(a[0])))window.__dbgLog.push(a.map(x=>x instanceof Error?x.message+' '+(x.code??''):typeof x==='string'?x:JSON.stringify(x)?.slice(0,300)).join(' '));d(...a)};console.__wrapped=true}
 const debugState=()=>JSON.stringify({notices:[...document.querySelectorAll('.notice')].map(n=>n.textContent),leaves:app.workspace.getLeavesOfType('abele-node-file').length,debug:app.workspace.getLeavesOfType('abele-debug-view').length})+' '+debugState0()+' '+JSON.stringify(window.__dbgLog.slice(-30));
@@ -348,7 +353,7 @@ const STOP = `
   if(stop){press(stop);await until(()=>api.DebuggerService.instance.active.value?.controller.session.status==='exited','program stopped',600)}`
 
 it('sends a saved request into the recording of a running service and opens its run with the code steps under it', async () => {
-  const started = inApp<{ ok: boolean }>(`(async()=>{${prelude}
+  const started = await inApp<{ ok: boolean }>(`(async()=>{${prelude}
     ${RUN('src/server.js')}
     await recordPoint(9,['order']);
     await goOn();
@@ -356,7 +361,7 @@ it('sends a saved request into the recording of a running service and opens its 
   })()`)
   expect(started.ok).toBe(true)
   await serviceListening()
-  const seen = inApp<{
+  const seen = await inApp<{
     recording: string
     steps: string
     top: string[]
@@ -377,7 +382,7 @@ it('sends a saved request into the recording of a running service and opens its 
 async function pausedRequestScene(phone: boolean) {
   openChat()
   rmSync(join(repo, 'src/port.txt'), { force: true })
-  inApp(`(async()=>{${prelude}
+  await inApp(`(async()=>{${prelude}
     ${RUN('src/server.js')}
     await recordPoint(9,['order']);
     await goOn();
@@ -385,7 +390,7 @@ async function pausedRequestScene(phone: boolean) {
   })()`)
   await serviceListening()
   try {
-    inApp(`(async()=>{${prelude}
+    await inApp(`(async()=>{${prelude}
       ${SEND_INTO(phone ? 'http-paused-phone' : 'http-paused-desktop', true)}
       ${STOP}
       return {ok:true}
@@ -412,7 +417,7 @@ it('on a phone: the recording said in the drawer, the switch beside Send, the st
   await withEmulatedPhone(async () => {
     openChat()
     rmSync(join(repo, 'src/port.txt'), { force: true })
-    inApp<{ ok: boolean }>(`(async()=>{${prelude}
+    await inApp<{ ok: boolean }>(`(async()=>{${prelude}
       try{
         ${RUN('src/server.js')}
         await recordPoint(9,['order']);
@@ -426,7 +431,7 @@ it('on a phone: the recording said in the drawer, the switch beside Send, the st
       }
     })()`)
     await serviceListening()
-    const seen = inApp<{ steps: string; top: string[] }>(`(async()=>{${prelude}
+    const seen = await inApp<{ steps: string; top: string[] }>(`(async()=>{${prelude}
       try{
         ${SEND_INTO('2026-10-15-http-phone')}
         ${STOP}
