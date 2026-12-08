@@ -12,6 +12,11 @@ targets('desktop')
 
 const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<2400;i++){if(f())return;await wait(50)}throw Error('Node fixture did not settle')};`
 
+// Host wall time includes competing vaults. Hold a real tree refresh instead: file and
+// history views must make progress before it is released, even on a slow renderer.
+const holdTree = `const port=model.port,original=port.tree;let release,entered=false,settled=false;const held=new Promise(r=>release=r);port.tree=async function(...args){entered=true;await held;return original.apply(this,args)};const refresh=model.refresh().finally(()=>settled=true);window.__nodePathTreeBarrier={get settled(){return settled},close:async()=>{port.tree=original;release();await refresh}};await until(()=>entered);`
+const releaseTree = `(async()=>{const barrier=window.__nodePathTreeBarrier;delete window.__nodePathTreeBarrier;if(barrier)await barrier.close();return 'tree released'})()`
+
 it('opens files and history independently of a large recursive tree refresh against the vendored client', async () => {
   const cli = process.env.ABELE_NODE_CLI
   if (!cli) throw new Error('Set ABELE_NODE_CLI to a built node CLI')
@@ -105,7 +110,7 @@ it('opens files and history independently of a large recursive tree refresh agai
     )
     // Selection itself reads only the root. Opening a nested file may then reveal its ancestors.
     await evalLong(
-      `(async()=>{${prelude}const service=api.NodePathService.getInstance(),model=service.model(${JSON.stringify(registration)});await service.ready(${JSON.stringify(registration)});await window.__nodePathFixtureTree;if(model.entries.value.length!==2||model.entries.value.find(e=>e.path==='packages')?.children!==undefined)throw Error('Selection descended beyond its root page');window.__nodePathFixtureTree=model.refresh();return 'root only'})()`
+      `(async()=>{${prelude}const service=api.NodePathService.getInstance(),model=service.model(${JSON.stringify(registration)});await service.ready(${JSON.stringify(registration)});await window.__nodePathFixtureTree;if(model.entries.value.length!==2||model.entries.value.find(e=>e.path==='packages')?.children!==undefined)throw Error('Selection descended beyond its root page');${holdTree}return 'root only, refresh held'})()`
     )
     const measurement = JSON.parse(
       await evalLong(
@@ -113,11 +118,14 @@ it('opens files and history independently of a large recursive tree refresh agai
       )
     )
     console.info('Large node repository cold file timing', JSON.stringify(measurement))
-    expect(measurement.shellMs).toBeLessThan(500)
-    expect(measurement.totalMs).toBeLessThan(10000)
+    expect(await evalLong('window.__nodePathTreeBarrier.settled')).toBe('false')
+    await evalLong(releaseTree)
     await evalLong(
       `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await api.NodePathService.getInstance().ready(${JSON.stringify(registration)});await window.__nodePathFixtureTree;const expand=async entries=>{for(const entry of entries){if(entry.kind!=='folder')continue;await model.loadFolder(entry.path);while(model.treeCursors.value[entry.path])await model.loadMore(entry.path);const find=list=>list.flatMap(e=>e.path===entry.path?[e]:find(e.children??[]));await expand(find(model.entries.value)[0].children??[])}};await expand(model.entries.value);const walk=entries=>entries.reduce((count,e)=>count+(e.kind==='file'?1:walk(e.children??[])),0);await until(()=>walk(model.entries.value)===2001);if(!model.entries.value.find(e=>e.path==='packages')?.children.find(e=>e.path==='packages/module-0')?.children.find(e=>e.path==='packages/module-0/src')?.children.some(e=>e.path==='packages/module-0/src/sample-0.ts'))throw Error('Nested file missing');return 'complete tree'})()`,
       150000
+    )
+    await evalLong(
+      `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});${holdTree}return 'recursive tree held'})()`
     )
     const warm = JSON.parse(
       await evalLong(
@@ -125,36 +133,60 @@ it('opens files and history independently of a large recursive tree refresh agai
       )
     )
     console.info('Large node repository warm file timing', JSON.stringify(warm))
-    expect(warm.shellMs).toBeLessThan(500)
-    expect(warm.totalMs).toBeLessThan(10000)
+    expect(await evalLong('window.__nodePathTreeBarrier.settled')).toBe('false')
     const history = JSON.parse(
       await evalLong(
         `(async()=>{${prelude}const start=performance.now(),leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-history',active:true,state:${JSON.stringify({ kind: 'history', target: setup })}});const shellMs=Math.round(performance.now()-start);await until(()=>leaf.view.history?.commits.value.length===25);await until(()=>leaf.containerEl.querySelector('.abele-history__row'));return JSON.stringify({shellMs,totalMs:Math.round(performance.now()-start)})})()`
       )
     )
     console.info('Large node repository history timing', JSON.stringify(history))
-    expect(history.shellMs).toBeLessThan(500)
+    expect(await evalLong('window.__nodePathTreeBarrier.settled')).toBe('false')
+    await evalLong(releaseTree)
     // A commit page opens on its file list, then fills the diffs in; a big commit lists at once too.
     const openCommit = async (subject: string) =>
       JSON.parse(
         await evalLong(
-          `(async()=>{${prelude}const leaf=app.workspace.getLeavesOfType('abele-node-history').at(-1),history=leaf.view.history;history.back();await until(()=>leaf.containerEl.querySelector('.abele-history__row'));const row=[...leaf.containerEl.querySelectorAll('.abele-history__row')].find(r=>r.textContent.includes(${JSON.stringify(subject)}));const start=performance.now();row.click();await until(()=>leaf.containerEl.querySelector('.abele-history__commit-head'));const listMs=Math.round(performance.now()-start);const frame=performance.now();await new Promise(r=>requestAnimationFrame(()=>r()));const frameMs=Math.round(performance.now()-frame);const files=()=>history.commits.value.find(c=>c.hash===history.openCommit.value).files;const count=files().length;const pending=files().filter(f=>f.pending).length;if(count<=10)await until(()=>!files().some(f=>f.pending)&&leaf.containerEl.querySelectorAll('.abele-diff').length===count);const loadedMs=Math.round(performance.now()-start);if(history.error.value)throw Error(history.error.value);history.back();return JSON.stringify({count,pending,listMs,frameMs,loadedMs})})()`,
+          `(async()=>{${prelude}
+            const leaf=app.workspace.getLeavesOfType('abele-node-history').at(-1),history=leaf.view.history;
+            history.back();await until(()=>leaf.containerEl.querySelector('.abele-history__row'));
+            const row=[...leaf.containerEl.querySelectorAll('.abele-history__row')].find(r=>r.textContent.includes(${JSON.stringify(subject)}));
+            if(!row)throw Error('Commit row missing');
+            const port=history.port,original=port.commitFile;let release,started=0;
+            const held=new Promise(r=>release=r),reads=[];
+            port.commitFile=function(...args){started++;const read=held.then(()=>original.apply(this,args));reads.push(read);return read};
+            const start=performance.now();
+            try {
+              row.click();
+              await until(()=>leaf.containerEl.querySelector('.abele-history__commit-head'));
+              await until(()=>started>0);
+              const listMs=Math.round(performance.now()-start);
+              const files=()=>history.commits.value.find(c=>c.hash===history.openCommit.value).files;
+              const count=files().length,pending=files().filter(f=>f.pending).length;
+              // A paint while every diff read is held proves the list never awaits the diffs.
+              await new Promise(r=>requestAnimationFrame(()=>r()));
+              if(pending!==count)throw Error('A diff completed through the read barrier');
+              if(count<=10){release();await until(()=>!files().some(f=>f.pending)&&leaf.containerEl.querySelectorAll('.abele-diff').length===count)}
+              if(history.error.value)throw Error(history.error.value);
+              return JSON.stringify({count,pending,listMs,loadedMs:Math.round(performance.now()-start)});
+            } finally {
+              // Invalidate queued work before releasing in-flight reads of a big commit.
+              history.back();port.commitFile=original;release();await Promise.all(reads);
+            }
+          })()`,
           150000
         )
       )
     const typical = await openCommit('Change sample modules')
     console.info('Large node repository typical commit timing', JSON.stringify(typical))
     expect(typical.count).toBe(5)
-    expect(typical.listMs).toBeLessThan(1000)
-    expect(typical.loadedMs).toBeLessThan(5000)
+    expect(typical.pending).toBe(5)
     const big = await openCommit('Add sample modules')
     console.info('Large node repository big commit timing', JSON.stringify(big))
     expect(big.count).toBe(2001)
-    expect(big.pending).toBeGreaterThan(1900)
-    expect(big.listMs).toBeLessThan(10000)
-    expect(big.frameMs).toBeLessThan(1000)
+    expect(big.pending).toBe(2001)
   } finally {
     try {
+      await evalLong(releaseTree)
       await evalLong(
         `(async()=>{${prelude}for(const type of ['abele-node-file','abele-node-history','abele-node-sidebar'])for(const leaf of app.workspace.getLeavesOfType(type))leaf.detach();if(${JSON.stringify(registration)})nodes.remove(${JSON.stringify(registration)});delete window.__nodePathFixtureTree;app.workspace.requestSaveLayout();return 'fixture closed'})()`
       )
