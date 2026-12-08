@@ -29,6 +29,32 @@ export interface LoadTimeBaseline {
   candidates?: Partial<Record<Build, Record<string, Recorded>>>
 }
 
+/** Pair calibration with the load it preceded, rather than a different, quieter round. */
+export function calibratedLoadTime(
+  samples: Array<LoadSample & { yardstickMs: number }>,
+  baselineYardstickMs: number
+): LoadSample {
+  const phases: Phase[] = [
+    'readCompileMs',
+    'modulesMs',
+    'onloadMs',
+    'layoutMs',
+    'enableMs',
+    'firstFrameMs',
+    'settledMs',
+  ]
+  return Object.fromEntries(
+    phases.map((phase) => [
+      phase,
+      Math.min(
+        ...samples.map(
+          (sample) => sample[phase] / Math.max(1, sample.yardstickMs / baselineYardstickMs)
+        )
+      ),
+    ])
+  ) as unknown as LoadSample
+}
+
 export function compareLoadTime(
   baseline: LoadTimeBaseline,
   build: Build,

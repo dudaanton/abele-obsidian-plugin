@@ -56,6 +56,7 @@ import {
 import { LOAD_MARKS } from '@/helpers/loadMarks'
 import {
   compareLoadTime,
+  calibratedLoadTime,
   recordLoadTime,
   type Build,
   type LoadSample as Sample,
@@ -410,9 +411,23 @@ describe.skipIf(!available)('plugin load time', () => {
       )
       return
     }
-    expect(compareLoadTime(baseline, result.build, result.appVersion, yardstickMs, best)).toEqual(
-      []
+    // Independent minima paired a busy load with an unrelated quiet yardstick. Calibrate
+    // each round first; unchanged CPU work under host contention is not a load regression.
+    const calibrated = Object.fromEntries(
+      SCENARIOS.map((name) => [
+        name,
+        calibratedLoadTime(result.scenarios[name].samples, was.yardstickMs ?? yardstickMs),
+      ])
     )
+    expect(
+      compareLoadTime(
+        baseline,
+        result.build,
+        result.appVersion,
+        was.yardstickMs ?? yardstickMs,
+        calibrated
+      )
+    ).toEqual([])
   })
 })
 
