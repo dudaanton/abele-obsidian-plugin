@@ -26,11 +26,14 @@ const until = async (expression: string) => {
       .poll(() => run<boolean>(`return !!(${expression})`), { timeout: 15_000 })
       .toBe(true)
   } catch (error) {
-    console.info('Canvas label failure state:', run(`return {
+    console.info(
+      'Canvas label failure state:',
+      run(`return {
       keyboard:getComputedStyle(document.body).getPropertyValue('--keyboard-height'),
       focused:document.activeElement?.outerHTML?.slice(0,300),
       labelling:view()?.editor.controls.labelling(),edges:(await read()).edges
-    }`))
+    }`)
+    )
     console.info('Canvas trace at a failed wait:', expression, JSON.stringify(traced()))
     throw error
   }
@@ -107,7 +110,22 @@ const endpoint = (end: 'from' | 'to') =>
   )
 const fit = async () => {
   await click('Fit diagram')
-  await new Promise((r) => setTimeout(r, 350))
+  // The first sweep can race the new tab's initial layout. A resize refits the camera and
+  // cancels the active gesture, so wait for the viewer's actual fit and two stable frames.
+  await expect
+    .poll(
+      () =>
+        run<boolean>(`
+    const v=view()?.viewer
+    if(!v||v.animation||v.pendingFocus||!v.fitted||!v.stage.clientWidth||!v.stage.clientHeight)return false
+    const w=v.stage.clientWidth,h=v.stage.clientHeight,c={...v.camera}
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+    return !v.animation&&!v.pendingFocus&&v.stage.clientWidth===w&&v.stage.clientHeight===h&&
+      v.camera.x===c.x&&v.camera.y===c.y&&v.camera.zoom===c.zoom
+  `),
+      { timeout: 20_000 }
+    )
+    .toBe(true)
 }
 const type = async (text: string) => {
   if (onPhone()) {
