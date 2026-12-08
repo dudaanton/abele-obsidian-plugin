@@ -1,4 +1,5 @@
 import { testComponent } from './componentAccess'
+import { measureSynchronousCpuWork } from './synchronousCpuWork'
 /**
  * Exposes internals to end-to-end tests driving the app through `obsidian eval`.
  *
@@ -226,6 +227,8 @@ export interface ResponsivenessSample {
   longestStallMs: number
   /** Milliseconds the measured operation itself occupied the main thread. */
   operationMs: number
+  /** Renderer CPU consumed during the synchronous operation, excluding scheduler wait. */
+  operationCpuMs: number
   /** Timer ticks observed during the sampling window. */
   ticks: number
   /** Paths the operation resolved to, for context. */
@@ -483,7 +486,7 @@ interface AbeleTestApi {
   /** Sorted member paths computed independently from the precomputed link index. */
   groupPathsViaLinkIndex(groupPath: string): string[]
   /** Starts a responsiveness probe; poll `responsivenessResult` for the outcome. */
-  startResponsivenessProbe(groupPath: string): void
+  startResponsivenessProbe(groupPath: string, cpuNow: () => number): void
   responsivenessResult: ResponsivenessSample | null
   /** Builds a note's relation set once, with instrumentation. */
   measureNoteRelations(notePath: string): NoteRelationsMeasurement
@@ -763,7 +766,7 @@ function groupPathsViaLinkIndex(groupPath: string): string[] {
  * being returned, so the CLI can start the probe and poll for the outcome without needing
  * to await a promise across the eval boundary.
  */
-function startResponsivenessProbe(groupPath: string): void {
+function startResponsivenessProbe(groupPath: string, cpuNow: () => number): void {
   window.__abeleTest.responsivenessResult = null
 
   const gaps: number[] = []
@@ -784,12 +787,15 @@ function startResponsivenessProbe(groupPath: string): void {
     scope.addGroup(groupPath)
 
     const {
-      value: { resolved, operationMs },
+      value: { resolved, operationMs, operationCpuMs },
       counts,
     } = countingVaultCalls(() => {
       const startedAt = performance.now()
-      const resolved = scope.resolve()
-      return { resolved, operationMs: performance.now() - startedAt }
+      const { value: resolved, cpuMs: operationCpuMs } = measureSynchronousCpuWork(
+        () => scope.resolve(),
+        cpuNow
+      )
+      return { resolved, operationMs: performance.now() - startedAt, operationCpuMs }
     })
 
     window.setTimeout(() => {
@@ -797,6 +803,7 @@ function startResponsivenessProbe(groupPath: string): void {
       window.__abeleTest.responsivenessResult = {
         longestStallMs: gaps.length ? Math.max(...gaps) : 0,
         operationMs,
+        operationCpuMs,
         ticks,
         resolved: resolved.size,
         counts,
