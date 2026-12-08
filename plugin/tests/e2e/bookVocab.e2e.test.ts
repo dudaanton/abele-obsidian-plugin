@@ -23,6 +23,7 @@ import { hasTestApi, isObsidianRunning, evalRaw, evalLong } from './helpers/obsi
 import { evalAsync } from './helpers/githubLive'
 import { interimRun, onPhone, targets } from './helpers/target'
 import { swipe, tap } from './helpers/phone'
+import { readerTapPoint } from './helpers/readerTapPoint'
 import { MADE_UP, VOCAB_COUNTS, buildVocabEpub } from '../fixtures/books/vocabBook'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { SCRIPT_FIXTURE, type ScriptFixtureSnapshot } from './helpers/scriptFixture'
@@ -59,6 +60,7 @@ const RULES = 1000
 const SHOTS = process.env.ABELE_PHONE_SHOTS ?? '/tmp/abele-iphone'
 const PRELUDE = `
   ${WAIT_PRELUDE}
+  const readerTapPoint = ${readerTapPoint.toString()}
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
   const ready = async (fn, label, ms = 8000) => {
     const value = await until(fn, ms)
@@ -129,7 +131,7 @@ const PRELUDE = `
 const run = <T>(body: string, timeout = 120_000): T =>
   evalAsync<T>(
     `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
     timeout
   )
@@ -139,7 +141,7 @@ const runLong = async <T>(body: string, timeout: number): Promise<T> =>
   JSON.parse(
     await evalLong(
       `(async () => { ${PRELUDE}
-        try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+        try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
       })()`,
       timeout
     )
@@ -257,10 +259,16 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       await ready(() => drawn(view).length, 'underlined words', 5000)
       const doc = docOf(view)
       const link = doc.getElementById('to-two')
-      const d = drawn(view).find((d) => !link.contains(doc.elementFromPoint(d.rect.left + 1, d.rect.top + 1)))
-      const frame = doc.defaultView.frameElement.getBoundingClientRect()
       await window.__e2eHost?.shot(${JSON.stringify(`${SHOTS}/book-vocab-lines.png`)})
-      return { x: Math.round(frame.left + d.rect.left + d.rect.width / 2), y: Math.round(frame.top + d.rect.top + d.rect.height / 2), word: d.text }
+      // Marks include buffered text on neighbouring pages. Tap only a visible, uncovered word.
+      return await ready(() => {
+        for (const d of drawn(view)) {
+          const point = readerTapPoint(doc, d.rect)
+          if (point && !link.contains(doc.elementFromPoint(d.rect.left + d.rect.width / 2, d.rect.top + d.rect.height / 2)))
+            return { ...point, word: d.text }
+        }
+        return null
+      }, 'visible vocabulary tap target')
     `,
         120_000
       )
