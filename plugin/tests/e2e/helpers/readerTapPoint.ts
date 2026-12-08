@@ -19,6 +19,13 @@ export function readerTapPoint(
     return null
   const box = frame.getBoundingClientRect()
   const point = { x: Math.round(box.left + x), y: Math.round(box.top + y) }
-  if (frame.ownerDocument.elementFromPoint(point.x, point.y) !== frame) return null
+  // Document hit tests retarget closed shadow trees to their host, as native taps do.
+  let target: Element = frame
+  for (;;) {
+    const root = target.getRootNode() as ShadowRoot
+    if (!root.host) break
+    target = root.host
+  }
+  if (frame.ownerDocument.elementFromPoint(point.x, point.y) !== target) return null
   return point
 }
