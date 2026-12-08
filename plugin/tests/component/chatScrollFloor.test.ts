@@ -56,6 +56,49 @@ function conversation(messages: number) {
 }
 
 describe('the floor under a changing conversation', () => {
+  it('releases the previous conversation range before a short chat mounts', async () => {
+    const container = document.createElement('div')
+    const message = document.createElement('div')
+    message.className = 'abele-chat-msg'
+    message.getBoundingClientRect = () => ({ top: 0, bottom: 100 }) as DOMRect
+    container.append(message)
+    document.body.append(container)
+    Object.defineProperties(container, {
+      scrollHeight: { get: () => 10000 },
+      clientHeight: { get: () => 400 },
+    })
+    let scroll!: ReturnType<typeof useChatScroll>
+    wrapper = mount(
+      defineComponent({
+        setup() {
+          scroll = useChatScroll({
+            messagesContainer: ref(container),
+            messages: ref(
+              Array.from({ length: 100 }, (_, i) => ({ id: `sample-${i}` })) as ChatMessage[]
+            ),
+            streamingContent: ref(''),
+            streamingThinking: ref(''),
+            isStreaming: ref(false),
+            composing: ref(false),
+          })
+          return () => h('div')
+        },
+      })
+    )
+    scroll.shouldAutoScroll = false
+    scroll.loadOlder()
+    expect(container.classList.contains(FLOOR)).toBe(true)
+    // The tab watcher clears the outgoing hold before resetting the incoming window.
+    scroll.clearAnchor()
+    scroll.resetWindow()
+    container.replaceChildren()
+    expect(container.classList.contains(FLOOR)).toBe(false)
+    expect(container.style.getPropertyValue('--abele-chat-floor')).toBe('')
+    await nextTick()
+    await advance(60)
+    expect(container.classList.contains(FLOOR)).toBe(false)
+  })
+
   it.each([-15, 15])('preserves native input flushed by the anchor rectangle read: %s', (delta) => {
     const { container, anchors } = conversation(1)
     const message = container.children[0] as HTMLElement

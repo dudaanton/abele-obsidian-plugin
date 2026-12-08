@@ -1082,7 +1082,7 @@ export function useChatScroll(options: ChatScrollOptions) {
     places,
     nextFrame: anchors.nextFrame,
     clearAnchor: () => {
-      anchors.anchor = null
+      anchors.clearConversation()
     },
     get shouldAutoScroll() {
       return shouldAutoScroll

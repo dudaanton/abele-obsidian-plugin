@@ -571,6 +571,16 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
   }
 
   return {
+    clearConversation: () => {
+      // The next tab reuses the container, but owns neither the previous page
+      // patch nor its temporary range. A pending patch must not retain that floor.
+      anchor = null
+      pageChangePending = false
+      pageChangePatched = false
+      const container = messagesContainer.value
+      endSteady(container)
+      if (container) releaseFloor(container)
+    },
     beginPageChange: () => {
       captureAnchor()
       pageChangePending = true
