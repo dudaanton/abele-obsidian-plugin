@@ -119,7 +119,7 @@ describe.skipIf(!available)('code indentation guides', () => {
           state = { raw: app.vault.getConfig('showIndentGuide'), gates, viewPlugin: instance?.guideDiagnostics(), rows, paintedRows }
           if (state.raw === enabled && gates.length && gates.every((g) => g.gateReturn === enabled) &&
               (${JSON.stringify(mode)} !== 'source' || state.viewPlugin?.internalEnabled === enabled) &&
-              (${JSON.stringify(mode)} !== 'preview' || (enabled ? paintedRows > 0 : paintedRows === 0))) return state
+              (${JSON.stringify(mode)} !== 'preview' || (leaf.view.containerEl.querySelector('pre > code')?.textContent === ${JSON.stringify(CODE)} && (enabled ? paintedRows > 0 : paintedRows === 0)))) return state
           await wait(100)
         } while (Date.now() < deadline)
         // Put the paint facts first: CLI error envelopes can truncate the full gate history.
@@ -144,6 +144,7 @@ describe.skipIf(!available)('code indentation guides', () => {
         const rows = []
         const contentBounds = ${codeGuideContentBounds.toString()}
         let blockBounds
+        let restoreWrapping = () => {}
         const add = (line, text, row, box) => {
           if (!box || !text.trim()) return
           const win = row.ownerDocument.defaultView
@@ -155,9 +156,17 @@ describe.skipIf(!available)('code indentation guides', () => {
           rows.push({ line, x: box.left, indent: text.search(/\\S/), right: bounds.right,
             guides: Array.from({ length: depth }, (_, i) => start + i * step) })
         }
+        try {
         if (${JSON.stringify(mode)} === 'preview') {
           const code = leaf.view.containerEl.querySelector('pre > code')
-          blockBounds = contentBounds(code.parentElement)
+          // Compare source indentation without soft wrapping: at a narrow width the
+          // native token may wrap to the next row while a hanging indent retains it.
+          // Wrapped behavior is checked separately against a fresh guides-off render.
+          const pre = code.parentElement
+          const preStyle = pre.style.whiteSpace, codeStyle = code.style.whiteSpace
+          pre.style.whiteSpace = code.style.whiteSpace = 'pre'
+          restoreWrapping = () => { pre.style.whiteSpace = preStyle; code.style.whiteSpace = codeStyle }
+          blockBounds = contentBounds(pre)
           const nodes = [], walker = code.ownerDocument.createTreeWalker(code, NodeFilter.SHOW_TEXT)
           let node, offset = 0
           while ((node = walker.nextNode())) { nodes.push({ node, from: offset }); offset += node.textContent.length }
@@ -182,6 +191,7 @@ describe.skipIf(!available)('code indentation guides', () => {
           }
         }
         return { rows, ...blockBounds }
+        } finally { restoreWrapping() }
       }
       const wrappedReadingStarts = (root) => {
         const code = root.querySelector('pre > code')
@@ -406,16 +416,19 @@ describe.skipIf(!available)('code indentation guides', () => {
         const code = leaf.view.containerEl.querySelector('pre > code')
         const retained = !!readingRowBeforeOff && code.querySelector('.abele-code-line[style*="--abele-guide-depth"]') === readingRowBeforeOff
         const offWrapped = wrappedReadingStarts(leaf.view.containerEl)
-        const fresh = app.workspace.getLeaf('tab')
-        let freshWrapped
-        try {
-          await fresh.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))
-          await fresh.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(NOTE)}, mode: 'preview' }, active: true })
-          await settle()
-          const deadline = Date.now() + 10000
-          while (!fresh.view.containerEl.querySelector('pre > code') && Date.now() < deadline) await wait(100)
-          freshWrapped = wrappedReadingStarts(fresh.view.containerEl)
-        } finally { fresh.detach(); app.workspace.setActiveLeaf(leaf, { focus: true }) }
+        // Re-render in the same pane: a new tab can have a different width or screen
+        // origin, which changes wrapping even when disabling guides is correct.
+        await leaf.view.previewMode.rerender(true)
+        const deadline = Date.now() + 10000
+        while (Date.now() < deadline) {
+          const fresh = leaf.view.containerEl.querySelector('pre > code')
+          if (fresh && fresh !== code && fresh.textContent === ${JSON.stringify(CODE)}) break
+          await wait(100)
+        }
+        if (leaf.view.containerEl.querySelector('pre > code') === code) throw Error('Guides-off reference did not re-render')
+        await waitGuideState(false)
+        await settle()
+        const freshWrapped = wrappedReadingStarts(leaf.view.containerEl)
         app.vault.setConfig('showIndentGuide', true)
         await app.vault.requestSaveConfig?.run()
         const restored = await waitGuideState(true)
