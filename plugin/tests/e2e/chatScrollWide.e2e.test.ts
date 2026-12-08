@@ -41,5 +41,6 @@ it.runIf(isObsidianRunning() && hasTestApi())(
       evalRaw(desktopWindowStateScript('restore'))
     }
   },
-  450_000
+  // The wall watchdog includes eight windows' input queue; active budgets stay fixed.
+  450_000 * 8
 )

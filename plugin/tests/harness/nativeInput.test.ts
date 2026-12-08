@@ -528,11 +528,20 @@ it.each([false, true])(
   })()`
     const nodeRequire = Module.createRequire(import.meta.url)
     const api = { sendCommand: async () => {} }
-    const execute = new Function('require', `return ${nativeInputProbe(source, lock)}`)
-    const pending = execute((name: string) =>
-      name === '@electron/remote'
-        ? { getCurrentWebContents: () => ({ debugger: api }) }
-        : nodeRequire(name)
+    let readQueueTime: (() => number) | undefined
+    const execute = new Function(
+      'require',
+      'setLongScriptQueueTime',
+      `return ${nativeInputProbe(source, lock)}`
+    )
+    const pending = execute(
+      (name: string) =>
+        name === '@electron/remote'
+          ? { getCurrentWebContents: () => ({ debugger: api }) }
+          : nodeRequire(name),
+      (read: () => number) => {
+        readQueueTime = read
+      }
     )
     // Keep a live owner in front of the probe's queued gesture.
     await new Promise((resolve) => setTimeout(resolve, 160))
@@ -540,6 +549,7 @@ it.each([false, true])(
     await held
     const result = await pending
     expect(result.queued).toBeGreaterThanOrEqual(150)
+    expect(readQueueTime?.()).toBeGreaterThanOrEqual(150)
     expect(result.backgroundPassed).toBe(true)
     expect(result.expired).toBe(true)
   }

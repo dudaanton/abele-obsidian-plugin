@@ -510,6 +510,11 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       const jobs = (window.__e2eJobs = window.__e2eJobs || {})
       if (jobs[id]) return id
       jobs[id] = { done: false }
+      // Native probes report only time queued behind another window's input.
+      // Keep it live during an acquire, rather than charging the whole wait at release.
+      const setLongScriptQueueTime = (read) => Object.defineProperty(jobs[id], 'queuedMs', {
+        enumerable: true, get: read
+      })
       // Started from a timer, after this call has answered: begun in a microtask it could run
       // on before the answer went out, and the call waited for the script it was only to start.
       new Promise((ready) => setTimeout(ready, 0))
@@ -529,7 +534,7 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       await pauseAsync(pollMs)
       pollMs = Math.min(1000, pollMs * 2)
       // Reading must not delete the result: the reply itself may be lost.
-      const job = evalJsonIdempotent<{ done: boolean; out?: string } | null>(
+      const job = evalJsonIdempotent<{ done: boolean; out?: string; queuedMs?: number } | null>(
         `(window.__e2eJobs || {})[${JSON.stringify(id)}] ?? null`,
         30_000
       )
@@ -552,7 +557,11 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
         if (out.startsWith('Error: ')) throw new Error(out.slice(7))
         return out.startsWith('=> ') ? out.slice(3) : out
       }
-      if (Date.now() > deadline) throw new Error(`the script did not finish in ${timeoutMs} ms`)
+      const queuedMs = job.queuedMs ?? 0
+      if (!Number.isFinite(queuedMs) || queuedMs < 0)
+        throw new Error('Invalid native input queue time')
+      if (Date.now() - queuedMs > deadline)
+        throw new Error(`the script did not finish in ${timeoutMs} ms`)
     }
   } finally {
     if (!cleanupAttempted) {

@@ -9,7 +9,7 @@ const body = source.match(/export async function evalLong[\s\S]*?\n}\n/)![0].rep
 const compiled = transformSync(body, { loader: 'ts', target: 'es2022' }).code
 
 function fixture(lost: 'launch' | 'result') {
-  const page = { starts: 0, __e2eJobs: {} }
+  const page = { starts: 0, queueReads: 0, __e2eJobs: {} }
   let launchLost = false,
     resultLost = false
   const evaluate = (code: string) => new Function('window', `return (${code})`)(page)
@@ -56,6 +56,18 @@ function fixture(lost: 'launch' | 'result') {
 }
 
 describe('long eval jobs with a lost CLI reply', () => {
+  it('reads live native queue evidence from the running job', async () => {
+    const f = fixture('launch')
+    await expect(
+      f.run(`(async () => {
+      setLongScriptQueueTime(() => { window.queueReads++; return 0 })
+      await new Promise(resolve => setTimeout(resolve, 30))
+      return 'finished'
+    })()`)
+    ).resolves.toBe('finished')
+    expect(f.page.queueReads).toBeGreaterThan(0)
+    expect(Object.keys(f.page.__e2eJobs)).toHaveLength(0)
+  })
   it('preserves a page launch error instead of claiming the page reloaded', async () => {
     const run = new Function(
       'nativeInputSource',

@@ -522,13 +522,11 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
     .replaceAll('debuggerApi.detach()', '(await nativeDispatch.close(), debuggerApi.detach())')
   return `/* native-input-probe */ (async () => {
     ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
-    const debuggerApiPort = require('@electron/remote').getCurrentWebContents().debugger${
-      timed
-        ? `
+    const debuggerApiPort = require('@electron/remote').getCurrentWebContents().debugger
     let nativeQueuedMs = 0, nativeQueueStarted
-    const nativeInputNow = () => (nativeQueueStarted ?? Date.now()) - nativeQueuedMs`
-        : ''
-    }
+    const nativeInputNow = () => (nativeQueueStarted ?? Date.now()) - nativeQueuedMs
+    if (typeof setLongScriptQueueTime === 'function')
+      setLongScriptQueueTime(() => Date.now() - nativeInputNow())
     const nativeDispatch = (${createInputDispatch.toString()})(
       (method, params) => debuggerApiPort.sendCommand(method, params),
       ${
@@ -536,14 +534,14 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
           ? 'async () => () => {}'
           : scoped
             ? `async () => {
-          ${timed ? 'nativeQueueStarted = Date.now()' : ''}
+          nativeQueueStarted = Date.now()
           try {
             const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
             return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
-          } finally { ${timed ? 'nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined' : ''} }
+          } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined }
         }`
-            : `${timed ? 'async () => { nativeQueueStarted = Date.now(); try { return await' : '() =>'} (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
-        { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })${timed ? ' } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined } }' : ''}`
+            : `async () => { nativeQueueStarted = Date.now(); try { return await (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
+        { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }) } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined } }`
       }
     )
     try { return await (${wrapped}) }

@@ -157,7 +157,9 @@ export function chatScrollMatrixSuite(
                     .toBeLessThanOrEqual(phone ? 24 : 2)
                 }
               },
-              measure ? 930_000 : longTouchText ? 420_000 : 360_000
+              // Eight pool windows share native input. Only the outer wall watchdog
+              // includes their queue; renderer and eval budgets still bound active work.
+              (measure ? 930_000 : longTouchText ? 420_000 : 360_000) * 8
             )
           }
         }

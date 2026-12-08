@@ -260,6 +260,28 @@ describe('explicitly idempotent CLI calls', () => {
     }
   })
 
+  it('excludes reported native-input queue time but still expires the active script budget', async () => {
+    vi.useFakeTimers()
+    try {
+      const started = Date.now()
+      exec.mockImplementation(
+        () =>
+          '=> ' + JSON.stringify({ done: false, queuedMs: Math.min(Date.now() - started, 5000) })
+      )
+      let failed = false
+      const result = cli.evalLong('probe()', 2000).catch((error) => {
+        failed = true
+        return error
+      })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(failed, 'waiting for another window is not script execution').toBe(false)
+      await vi.advanceTimersByTimeAsync(4000)
+      expect((await result).message).toContain('did not finish in 2000 ms')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('waits for a settled test API instead of classifying one false probe as a missing build', async () => {
     vi.useFakeTimers()
     try {

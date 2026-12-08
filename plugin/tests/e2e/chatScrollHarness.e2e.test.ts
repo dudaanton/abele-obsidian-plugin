@@ -30,7 +30,8 @@ describe.runIf(isObsidianRunning() && hasTestApi())(
         if (phone) await withEmulatedPhone(probe)
         else await probe()
       },
-      240_000
+      // The wall watchdog includes eight windows' input queue; active budgets stay fixed.
+      240_000 * 8
     )
   }
 )

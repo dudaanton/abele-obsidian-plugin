@@ -63,7 +63,8 @@ describe.runIf(isObsidianRunning() && hasTestApi())('End from earlier chat histo
               expect.soft(row.blank, row.move).toBeLessThanOrEqual(2)
             }
           },
-          120_000
+          // Allow the eight-window input queue; evalLong retains its active budget.
+          960_000
         )
       it('follows later streamed lines after returning to the tail', async () => {
         const report = JSON.parse(
@@ -81,7 +82,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('End from earlier chat histo
           expect.soft(row.reversals, row.move).toBe(0)
           expect.soft(row.lost, row.move).toBeLessThanOrEqual(phone ? 24 : 2)
         }
-      }, 180_000)
+      }, 1_440_000)
       it('keeps a full-window reply readable across completion', async () => {
         const report = JSON.parse(
           await evalLong(nativeInputProbe(handoffScript(phone)), 60_000)
@@ -98,6 +99,6 @@ describe.runIf(isObsidianRunning() && hasTestApi())('End from earlier chat histo
           expect.soft(row.samples, row.move).toBeGreaterThan(0)
           expect.soft(row.blank, row.move).toBeLessThanOrEqual(2)
         }
-      }, 120_000)
+      }, 960_000)
     })
 })
