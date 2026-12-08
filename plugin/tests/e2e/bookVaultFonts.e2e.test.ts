@@ -81,7 +81,7 @@ const PRELUDE = `
 const run = async <T>(body: string): Promise<T> => {
   const out = await evalLong(
     `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
     120_000
   )

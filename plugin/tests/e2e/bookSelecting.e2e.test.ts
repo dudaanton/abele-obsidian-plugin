@@ -18,6 +18,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
@@ -172,13 +173,16 @@ const PRELUDE = `
   }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+// Poll long gesture probes: their total duration can exceed one renderer-call ceiling.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
-    120_000
-  )
+      120_000
+    )
+  ) as T
 
 describe.skipIf(!available)('selecting words on pages turned one at a time', () => {
   let savedReader: unknown = null
@@ -252,8 +256,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       )
     })
 
-    it('a click at the edge turns the page; with words selected only one on the very edge moves it, by a column', () => {
-      const r = run<{
+    it('a click at the edge turns the page; with words selected only one on the very edge moves it, by a column', async () => {
+      const r = await run<{
         error?: string
         clicked?: number[]
         withSelection?: number[]
@@ -309,8 +313,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.still).toBe(true)
     })
 
-    it('a selection dragged to the edge moves the pages on by a column, grows onto what comes, and is highlighted as one', () => {
-      const r = run<{
+    it('a selection dragged to the edge moves the pages on by a column, grows onto what comes, and is highlighted as one', async () => {
+      const r = await run<{
         error?: string
         pages?: number[]
         spans?: boolean
@@ -366,8 +370,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.note!.replace(/\s+/g, ' ')).toContain(r.text!.split('\n').pop()!.trim().slice(-30))
     })
 
-    it('letting go of the mouse at the edge after selecting words leaves the page where it is', () => {
-      const r = run<{
+    it('letting go of the mouse at the edge after selecting words leaves the page where it is', async () => {
+      const r = await run<{
         error?: string
         before?: unknown
         after?: unknown
@@ -399,8 +403,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.after).toEqual(r.before)
     })
 
-    it('in a chapter scrolled by the reader’s own choice, words selected move it half a screen', () => {
-      const r = run<{ error?: string; step?: number; size?: number; still?: boolean }>(`
+    it('in a chapter scrolled by the reader’s own choice, words selected move it half a screen', async () => {
+      const r = await run<{ error?: string; step?: number; size?: number; still?: boolean }>(`
         const cfg = window.__abeleTest.AbeleConfig.getInstance()
         cfg.reader = { ...cfg.reader, flow: 'scrolled' }
         await cfg.saveSettings()
@@ -442,8 +446,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.still).toBe(true)
     })
 
-    it('stays on its page of a PDF, and says why', () => {
-      const r = run<{ error?: string; pages?: number[]; told?: string[] }>(`
+    it('stays on its page of a PDF, and says why', async () => {
+      const r = await run<{ error?: string; pages?: number[]; told?: string[] }>(`
         const { leaf, view } = await open(${JSON.stringify(PDF)})
         // The contents panel, which the desktop remembers open, would stand over the page.
         if (view.model.panel) view.model.panel = false
@@ -487,8 +491,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       await reload(phoneEntry(PHONE.width, PHONE.height))
     }, 180_000)
 
-    it('a clean tap at either edge, or a swipe, turns the page', () => {
-      const r = run<{ error?: string; right?: number[]; left?: number[]; swipe?: number[] }>(`
+    it('a clean tap at either edge, or a swipe, turns the page', async () => {
+      const r = await run<{ error?: string; right?: number[]; left?: number[]; swipe?: number[] }>(`
         const { leaf, view } = await open(${JSON.stringify(BOOK)})
         await fresh(view)
         const s = box(view), y = s.top + s.height / 2
@@ -508,8 +512,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.swipe![1]).toBe(r.swipe![0] + 1)
     })
 
-    it('a long press, a finger held and then moved, and a swipe over a selection turn nothing', () => {
-      const r = run<{ error?: string; pages?: number[] }>(`
+    it('a long press, a finger held and then moved, and a swipe over a selection turn nothing', async () => {
+      const r = await run<{ error?: string; pages?: number[] }>(`
         const { leaf, view } = await open(${JSON.stringify(BOOK)})
         await fresh(view)
         const s = box(view), y = s.top + s.height / 2
@@ -530,8 +534,13 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.pages![1]).toBe(r.pages![0])
     })
 
-    it('taps while words are selected, on the selection and on its bar turn nothing', () => {
-      const r = run<{ error?: string; pages?: number[]; bar?: boolean; madeHighlight?: boolean }>(`
+    it('taps while words are selected, on the selection and on its bar turn nothing', async () => {
+      const r = await run<{
+        error?: string
+        pages?: number[]
+        bar?: boolean
+        madeHighlight?: boolean
+      }>(`
         const { leaf, view } = await open(${JSON.stringify(BOOK)})
         await fresh(view)
         const s = box(view), y = s.top + s.height / 2
@@ -564,8 +573,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.pages![1]).toBe(r.pages![0])
     })
 
-    it('a tap on a highlight opens its bar, its buttons and a tap beside it turn nothing, and the next tap does', () => {
-      const r = run<{
+    it('a tap on a highlight opens its bar, its buttons and a tap beside it turn nothing, and the next tap does', async () => {
+      const r = await run<{
         error?: string
         opened?: boolean
         afterButton?: boolean
@@ -609,8 +618,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.turned).toBe(r.pages![0] + 1)
     })
 
-    it('a selection’s end dragged to the edge moves the page on by half, and grows onto what comes', () => {
-      const r = run<{
+    it('a selection’s end dragged to the edge moves the page on by half, and grows onto what comes', async () => {
+      const r = await run<{
         error?: string
         moved?: boolean
         still?: boolean
@@ -682,8 +691,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.text!.startsWith(r.first!)).toBe(true)
     })
 
-    it('while words are being selected their bar is hidden, and comes back once they have rested', () => {
-      const r = run<{ error?: string; during?: boolean[]; after?: boolean }>(`
+    it('while words are being selected their bar is hidden, and comes back once they have rested', async () => {
+      const r = await run<{ error?: string; during?: boolean[]; after?: boolean }>(`
         const { leaf, view } = await open(${JSON.stringify(BOOK)})
         await fresh(view)
         const list = words(view)
@@ -709,8 +718,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.after).toBe(true)
     })
 
-    it('with words selected, a tap on the very edge moves the page on by half, and back', () => {
-      const r = run<{
+    it('with words selected, a tap on the very edge moves the page on by half, and back', async () => {
+      const r = await run<{
         error?: string
         moved?: boolean
         step?: number
@@ -758,8 +767,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.kept).toBe(true)
     })
 
-    it('with no finger to follow, as under iOS’s handles, an end brought to the foot and held moves the page on by half, the top left free', () => {
-      const r = run<{
+    it('with no finger to follow, as under iOS’s handles, an end brought to the foot and held moves the page on by half, the top left free', async () => {
+      const r = await run<{
         error?: string
         moved?: boolean
         still?: boolean
@@ -802,8 +811,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.grown).toBe(true)
     })
 
-    it('the bar takes the place of the line with the slider: no word covered, the page not laid out anew', () => {
-      const r = run<{
+    it('the bar takes the place of the line with the slider: no word covered, the page not laid out anew', async () => {
+      const r = await run<{
         error?: string
         stage?: number[]
         withBar?: number[]
@@ -847,8 +856,8 @@ describe.skipIf(!available)('selecting words on pages turned one at a time', () 
       expect(r.speech).toEqual(r.footer)
     })
 
-    it('stops at the end of the chapter, and says so', () => {
-      const r = run<{
+    it('stops at the end of the chapter, and says so', async () => {
+      const r = await run<{
         error?: string
         before?: [number, string]
         after?: [number, string]

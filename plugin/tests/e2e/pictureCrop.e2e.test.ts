@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { enterPhone, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
+import {
+  enterPhone,
+  evalLong,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+} from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 
@@ -10,6 +16,17 @@ const shots = shotDir('picture-crop')
 const heic = readFileSync(
   new URL('../fixtures/images/sample-gradient.heic', import.meta.url)
 ).toString('base64')
+
+// Poll image decode/save and gesture work rather than holding one renderer call open.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => {
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
+    })()`,
+      120_000
+    )
+  ) as T
 
 describe.skipIf(!available)('picture crop from the viewer', () => {
   const cleanup = () =>
@@ -34,8 +51,8 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
   for (const phone of [false, true])
     it(`crops and saves full resolution (${phone ? 'phone' : 'desktop'})`, async () => {
       if (phone) await enterPhone()
-      const result = evalAsync<{ size: number[]; original: number[]; error?: string }>(
-        `(async () => {
+      const result = await run<{ size: number[]; original: number[]; error?: string }>(
+        `
       const wait = (ms) => new Promise(r => setTimeout(r, ms))
       const until = async (fn) => { for (let i = 0; i < 160; i++) { const result = fn(); if (result) return result; await wait(50) } throw Error('Timed out') }
       const dir = ${JSON.stringify(directory)}
@@ -281,8 +298,7 @@ describe.skipIf(!available)('picture crop from the viewer', () => {
         }
         return { size, original: originalSize }
       } catch (error) { return { error: String(error.stack || error) } }
-    })()`,
-        120000
+    `
       )
       expect(result.error).toBeUndefined()
       expect(result.size).toEqual([300, 400])

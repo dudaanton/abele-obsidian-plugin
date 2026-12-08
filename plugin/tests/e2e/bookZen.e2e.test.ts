@@ -15,13 +15,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   runCli,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { buildProseEpub } from '../fixtures/books/proseBook'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -235,13 +235,16 @@ const PRELUDE = `
   }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+// Poll long gesture probes: their total duration can exceed one renderer-call ceiling.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
-    110_000
-  )
+      110_000
+    )
+  ) as T
 
 type Boxes = { drawn: number[][]; words: number[][] }
 type Last = {
@@ -342,8 +345,8 @@ describe.skipIf(!available)('zen mode', () => {
     }
   }, 120_000)
 
-  it('on the desktop, gives the page the room of the header and the row under it, and Esc puts them back', () => {
-    const r = run<{
+  it('on the desktop, gives the page the room of the header and the row under it, and Esc puts them back', async () => {
+    const r = await run<{
       error?: string
       before?: { height: number; header: boolean; foot: boolean; boxes: Boxes }
       zen?: { height: number; header: boolean; foot: boolean; boxes: Boxes; cls: boolean }
@@ -437,7 +440,7 @@ describe.skipIf(!available)('zen mode', () => {
     // Obsidian chooses phone vs tablet during startup. The first reload still had the desktop
     // width; reload at the confirmed phone size, as the other phone reader probes do.
     await reload('location.reload()')
-    const r = run<{
+    const r = await run<{
       error?: string
       phone?: boolean
       before?: { height: number; nav: boolean; boxes: Boxes }

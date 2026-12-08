@@ -17,6 +17,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
@@ -24,7 +25,6 @@ import {
   reloadApp,
   runCli,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
 import { shotDir } from './helpers/shots'
 import { until, WAIT_PRELUDE } from './helpers/wait'
@@ -180,13 +180,16 @@ const PRELUDE = `
   }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+// Poll long gesture probes: their total duration can exceed one renderer-call ceiling.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
-    120_000
-  )
+      120_000
+    )
+  ) as T
 
 describe.skipIf(!available)('drawing on the pages of a PDF', () => {
   let savedReader: unknown = null
@@ -235,8 +238,8 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
     }
   }, 180_000)
 
-  it('draws with the pen where it goes, wider where it presses, and keeps the stroke in the vault and the note', () => {
-    const r = run<{
+  it('draws with the pen where it goes, wider where it presses, and keeps the stroke in the vault and the note', async () => {
+    const r = await run<{
       error?: string
       overlay?: boolean
       bar?: boolean
@@ -278,8 +281,8 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
     expect(r.note).toContain(`> ![[${INK}]]`)
   })
 
-  it('erases a stroke, and undoes and redoes; the file and the callout follow', () => {
-    const r = run<{
+  it('erases a stroke, and undoes and redoes; the file and the callout follow', async () => {
+    const r = await run<{
       error?: string
       afterUndo?: number
       afterRedo?: number
@@ -328,8 +331,8 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
     expect(r.withMouse).toBe(2)
   })
 
-  it('fills the line right to the pen while it is drawn, and draws as thick as chosen under the page', () => {
-    const r = run<{
+  it('fills the line right to the pen while it is drawn, and draws as thick as chosen under the page', async () => {
+    const r = await run<{
       error?: string
       tip?: number
       behind?: number
@@ -419,8 +422,8 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
     expect(r.after).toBe(0)
   })
 
-  it('lets a finger move the pages without drawing, and hands everything back when drawing stops', () => {
-    const r = run<{
+  it('lets a finger move the pages without drawing, and hands everything back when drawing stops', async () => {
+    const r = await run<{
       error?: string
       moved?: number
       paths?: number
@@ -460,8 +463,8 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
     expect(r.footer).toBe(true)
   })
 
-  it('shows the ink when the book is opened again, and ink another device wrote when it arrives', () => {
-    const r = run<{ error?: string; reopened?: number; arrived?: number }>(`
+  it('shows the ink when the book is opened again, and ink another device wrote when it arrives', async () => {
+    const r = await run<{ error?: string; reopened?: number; arrived?: number }>(`
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
       const { view } = await open(${JSON.stringify(PDF)})
       await go(view, 0)
@@ -480,8 +483,8 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
     expect(r.arrived).toBe(4)
   })
 
-  it('draws on pages turned one at a time too, and a finger turns them', () => {
-    const r = run<{
+  it('draws on pages turned one at a time too, and a finger turns them', async () => {
+    const r = await run<{
       error?: string
       paths?: number
       before?: number
@@ -522,7 +525,7 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
 
   it('fits its bar on a phone, where a finger draws, and on a tablet, where it moves the pages', async () => {
     await reload(phoneEntry(390, 844))
-    const phone = run<{
+    const phone = await run<{
       error?: string
       line?: {
         foot: DOMRect
@@ -587,7 +590,7 @@ describe.skipIf(!available)('drawing on the pages of a PDF', () => {
 
     await setWindowSize(820, 1180)
     await reload('location.reload()')
-    const tablet = run<{ error?: string; finger?: boolean; paths?: number; moved?: number }>(`
+    const tablet = await run<{ error?: string; finger?: boolean; paths?: number; moved?: number }>(`
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
       const { view } = await open(${JSON.stringify(PDF)})
       await go(view, 2)
