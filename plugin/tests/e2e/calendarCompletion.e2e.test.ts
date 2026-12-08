@@ -1,16 +1,18 @@
 /** One owner checkbox, not a series edit, in the live timeline and calendar on both devices. */
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { startCalendarProcess, type CalendarProcess } from './helpers/calendarProcess'
 import { LINK_TOKEN } from '../helpers/fakeCalendarServer'
 import { shotDir } from './helpers/shots'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
 const SHOTS = shotDir('abele-phone')
 const FOLDER = 'SampleCalendarCompletionE2E'
-const KEY = 'sample-calendar-completion-key'
+const KEY = 'sample-calendar-completion-key' + '-' + randomUUID()
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const exec = <T>(code: string): T => {
   const result = evalRaw(code, 120_000)
@@ -87,7 +89,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         )
         await pause(700)
       }
-      const link = `${server.origin}/secret/${LINK_TOKEN}.ics`
+      const link = `${server.origin}/secret/${LINK_TOKEN}.ics?fixture=${KEY}`
       try {
         const result = exec<{
           timeline: boolean[]
@@ -114,6 +116,11 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         config.calendars = { refreshMinutes: 30, feeds: [{ id: 'sample-feed', name: 'Sample calendar', color: 'blue', enabled: true, source: 'ics', keyId: ${JSON.stringify(KEY)}, server: '', username: '', calendarUrl: '' }] }
         config.version.value++
         await service.refresh()
+        const staleFixture = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
+        const fixtureLeaves = () => ['markdown', 'bases'].flatMap(type => app.workspace.getLeavesOfType(type))
+          .filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')}))
+        await (${closeFixtureLeaves.toString()})(fixtureLeaves())
+        if (staleFixture) await app.vault.delete(staleFixture, true)
         const events = service.state.events['sample-feed']
         if (events.length !== 3) throw Error('Expected three recurring instances, got ' + events.length)
         const done = () => service.state.events['sample-feed'].map((e) => service.isDone(e))
@@ -170,7 +177,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         await until(() => !daily.querySelector(pastSelector), 'past hidden again with done things')
         service.state.events['sample-feed'] = events
         service.state.version++
-        dailyLeaf.detach()
+        await (${closeFixtureLeaves.toString()})([dailyLeaf])
         await t.plugin.activateView('abele-timeline-sidebar-view')
         // Read the sidebar leaf's current root each time: a phone can re-render it while revealing.
         const sidebarLeaf = app.workspace.getLeavesOfType('abele-timeline-sidebar-view')[0]
@@ -254,6 +261,8 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         app.secretStorage.getSecret = saved.secret
         config.version.value++
         await window.__abeleTest.calendars().refreshChanged()
+        await (${closeFixtureLeaves.toString()})(['markdown', 'bases'].flatMap(type => app.workspace.getLeavesOfType(type))
+          .filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})))
         await app.workspace.changeLayout(saved.layout)
         const fixture = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
         if (fixture) await app.vault.delete(fixture, true)

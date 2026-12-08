@@ -9,6 +9,7 @@
  * Both are put back afterwards, and the cache file the read writes is removed if it was not there
  * before. `emulateMobile` reloads the app, so the calendar is set up after the reloads.
  */
+import { randomUUID } from 'node:crypto'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalRaw,
@@ -26,7 +27,7 @@ targets('desktop', 'phone')
 
 const PHONE = { width: 390, height: 844 }
 const SHOTS = shotDir('abele-phone')
-const KEY_ID = 'abele-e2e-calendar'
+const KEY_ID = 'abele-e2e-calendar' + '-' + randomUUID()
 const available = isObsidianRunning() && hasTestApi()
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -163,7 +164,7 @@ describe.skipIf(!available)('calendars on a phone', () => {
     size = windowSize()
     await reload(phoneEntry(PHONE.width, PHONE.height))
 
-    const link = `${server.origin}/secret/${LINK_TOKEN}.ics`
+    const link = `${server.origin}/secret/${LINK_TOKEN}.ics?fixture=${KEY_ID}`
     screens.read = evalAsync<Screen>(`(async () => {
       const t = window.__abeleTest
       const config = t.AbeleConfig.getInstance()

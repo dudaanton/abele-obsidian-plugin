@@ -14,6 +14,7 @@
  * `calendarsPhone.e2e.test.ts`. The task note is created for the run and removed afterwards,
  * with the sidebar's width, the window's size and the calendar cache put back.
  */
+import { randomUUID } from 'node:crypto'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   enterPhone,
@@ -27,6 +28,7 @@ import { LINK_TOKEN } from '../helpers/fakeCalendarServer'
 import { targets } from './helpers/target'
 import { startCalendarProcess, type CalendarProcess } from './helpers/calendarProcess'
 import { shotDir } from './helpers/shots'
+import { prepareMeasuredLayout } from './helpers/freshLayout'
 
 targets('desktop')
 
@@ -34,7 +36,7 @@ const PHONE = { width: 390, height: 844 }
 /** As narrow as Obsidian lets a sidebar get, so a long run cannot fit by luck. */
 const SIDEBAR_WIDTH = 300
 const SHOTS = shotDir('abele-phone')
-const KEY_ID = 'abele-e2e-wide-calendar'
+const KEY_ID = 'abele-e2e-wide-calendar' + '-' + randomUUID()
 const TASK_PATH = 'ScaleTest/Tasks/Sample wide task.md'
 const available = isObsidianRunning() && hasTestApi()
 
@@ -186,19 +188,21 @@ const probe = (tag: string, sidebarWidth: number | null): Promise<Screen> =>
       return 'no picture'
     }
     const report = { phone: document.body.classList.contains('is-phone') }
+    let restorePane
     try {
       await window.__abeleTest.plugin.activateView('abele-timeline-sidebar-view')
-      const root = await until(() => document.querySelector('.abele-timeline-sidebar'), 10000)
+      const leaf = app.workspace.getLeavesOfType('abele-timeline-sidebar-view')[0]
+      const root = await until(() => leaf?.view.containerEl.querySelector('.abele-timeline-sidebar'), 10000)
       if (!root) return { ...report, error: 'no timeline' }
       ${
         sidebarWidth
           ? `// Whichever sidebar holds the timeline: the plugin opens it where it was last left.
-      const split = app.workspace.getLeavesOfType('abele-timeline-sidebar-view')[0]?.getRoot()
+      const split = leaf.getRoot()
       if (split !== app.workspace.leftSplit && split !== app.workspace.rightSplit) return { ...report, error: 'the timeline is not in a sidebar' }
       window.__abeleWideE2E.sidebar = window.__abeleWideE2E.sidebar ?? { left: split === app.workspace.leftSplit, size: split.size, collapsed: split.collapsed }
-      split.expand()
-      split.setSize(${sidebarWidth})
-      await wait(600)`
+      restorePane = await (${prepareMeasuredLayout.toString()})(app.workspace, {
+        mode: 'desktop', leaf, sidebar: split === app.workspace.leftSplit ? 'left' : 'right', width: ${sidebarWidth}, minHeight: 100,
+      })`
           : ''
       }
       report.width = Math.round(root.getBoundingClientRect().width)
@@ -246,6 +250,8 @@ const probe = (tag: string, sidebarWidth: number | null): Promise<Screen> =>
       for (const t of toggles) t.click()
     } catch (e) {
       report.error = String((e && e.message) || e)
+    } finally {
+      await restorePane?.()
     }
     return report
   })()`)
@@ -259,7 +265,7 @@ describe.skipIf(!available)('a wide entry in the sidebar timeline', () => {
 
   beforeAll(async () => {
     server = await startCalendarProcess(wideCalendar())
-    link = `${server.origin}/secret/${LINK_TOKEN}.ics`
+    link = `${server.origin}/secret/${LINK_TOKEN}.ics?fixture=${KEY_ID}`
     size = windowSize()
     await evalAsync<string>(`(async () => {
       const text = ${JSON.stringify(`---\ntype: task\ndate: ${today()}\n---\n${TASK_TITLE}\n\n${TASK_TEXT}\n`)}

@@ -31,6 +31,7 @@ import {
   reloadApp,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 targets('desktop', 'phone')
 
@@ -62,6 +63,7 @@ interface Report {
 }
 
 const script = `(async () => {
+  const closeFixtureLeaves = ${closeFixtureLeaves.toString()}
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const until = async (fn, ms = 10000) => {
     const deadline = Date.now() + ms
@@ -78,6 +80,7 @@ const script = `(async () => {
   const targetPath = folder + '/Sample link target.md'
   const otherPath = folder + '/Sample other target.md'
   const report = { mobile: !!app.isMobile }
+  const layout = app.workspace.getLayout()
 
   // A real press where the point is: a finger on a phone, the mouse through DevTools elsewhere.
   const cdp = window.__e2eHost ? null : require('@electron/remote').getCurrentWebContents().debugger
@@ -128,10 +131,10 @@ const script = `(async () => {
   if (shell) shell.openExternal = async (url) => { opened(url) }
 
   const shows = (path) => app.workspace.getLeavesOfType('markdown').some((l) => l.view.file?.path === path)
-  const closeOurs = () => {
-    for (const l of app.workspace.getLeavesOfType('markdown'))
-      if (l.view.file?.path?.startsWith(folder + '/')) l.detach()
-    for (const l of app.workspace.getLeavesOfType('abele-timeline-sidebar-view')) if (l.__linkProbe) l.detach()
+  const closeOurs = async () => {
+    const markdown = app.workspace.getLeavesOfType('markdown').filter(l => l.view.file?.path?.startsWith(folder + '/'))
+    const timelines = app.workspace.getLeavesOfType('abele-timeline-sidebar-view').filter(l => l.__linkProbe)
+    await closeFixtureLeaves([...markdown, ...timelines])
   }
 
   const places = {
@@ -155,7 +158,7 @@ const script = `(async () => {
 
   // Opens the place afresh, brings the row into view drawn, folded or unfolded as asked.
   const showRow = async (place, unfolded) => {
-    closeOurs()
+    await closeOurs()
     await wait(300)
     const row = await places[place]()
     if (!row) throw new Error(place + ': the task row never appeared')
@@ -246,9 +249,10 @@ const script = `(async () => {
     window.removeEventListener('click', atWindow)
     window.open = realOpen
     if (shell) shell.openExternal = realExternal
-    closeOurs()
+    await closeOurs()
     const f = app.vault.getAbstractFileByPath(folder)
     if (f) await app.vault.delete(f, true)
+    await app.workspace.changeLayout(layout)
   }
   return JSON.stringify(report)
 })()`

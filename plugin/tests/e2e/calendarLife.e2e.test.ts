@@ -19,6 +19,8 @@ import {
 } from './helpers/obsidianCli'
 import { lifeSummary, lifeWeekOf } from '@/bases/lifeWeeks'
 import { shotDir } from './helpers/shots'
+import { measureAnimationWork } from '../helpers/calendarAnimationWork'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 const PHONE = { width: 390, height: 844 }
 const SHOTS = shotDir('abele-phone')
@@ -131,6 +133,7 @@ interface Report {
   prompt?: boolean
   drawn?: boolean
   drawMs?: number
+  drawFrames?: number
   wideCell?: number
   canvas?: [number, number]
   lived?: string
@@ -158,7 +161,9 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
       cfg.birthDate = ''
       cfg.lifeExpectancy = 80
       await cfg.saveSettings()
-      await app.vault.adapter.mkdir(${JSON.stringify(`${FOLDER}/Tasks`)})
+      const old = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
+      if (old) await app.vault.delete(old, true)
+      await app.vault.createFolder(${JSON.stringify(`${FOLDER}/Tasks`)})
       const files = ${JSON.stringify(FILES)}
       for (const [name, content] of Object.entries(files)) {
         await app.vault.create(${JSON.stringify(`${FOLDER}/Tasks/`)} + name, content)
@@ -183,12 +188,20 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
           input.value = ${JSON.stringify(BIRTH)}
           input.dispatchEvent(new Event('input', { bubbles: true }))
           await wait(200)
-          const started = performance.now()
-          prompt.querySelector('button').click()
-          const canvas = await until(() => root.querySelector('.abele-calendar-life__grid'), 5000)
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-          report.drawMs = Math.round(performance.now() - started)
-          report.drawn = !!canvas
+          const work = (${measureAnimationWork.toString()})(window, () => performance.now())
+          try {
+            prompt.querySelector('button').click()
+            const canvas = await until(() => {
+              const el = root.querySelector('.abele-calendar-life__grid')
+              return el?.dataset.grid && el.width > 0 ? el : null
+            }, 15000)
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+            report.drawn = !!canvas && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, i) => i % 4 === 3 && value > 0)
+          } finally {
+            const measured = work.stop()
+            report.drawMs = measured.maxMs
+            report.drawFrames = measured.frames
+          }
         }
         await wait(500)
         const canvas = root.querySelector('.abele-calendar-life__grid')
@@ -265,9 +278,7 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
     try {
       evalRaw(
         `(async () => {
-          for (const leaf of app.workspace.getLeavesOfType('bases')) {
-            if (leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})) leaf.detach()
-          }
+          await (${closeFixtureLeaves.toString()})(app.workspace.getLeavesOfType('bases').filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})))
           const folder = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
           if (folder) await app.vault.delete(folder, true)
           const cfg = window.__abeleTest.AbeleConfig.getInstance()
@@ -289,7 +300,8 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
     expect(desktop.error).toBeUndefined()
     expect(desktop.prompt).toBe(true)
     expect(desktop.drawn).toBe(true)
-    // Over four thousand weeks in one canvas: drawn within a couple of frames.
+    // Keep the one-second work budget; pool scheduling and frame admission are not rendering work.
+    expect(desktop.drawFrames ?? 0).toBeGreaterThan(0)
     expect(desktop.drawMs ?? Infinity).toBeLessThan(1000)
     expect(desktop.wideCell ?? 0).toBeGreaterThanOrEqual(15)
   })

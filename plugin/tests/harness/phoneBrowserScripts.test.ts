@@ -14,6 +14,7 @@ import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
 import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
+import { measureAnimationWork } from '../helpers/calendarAnimationWork'
 import { restoreGithubPhoneWorkspace } from '../e2e/helpers/githubPhoneCleanup'
 import {
   isOwnedRecurrenceFixture,
@@ -29,7 +30,10 @@ const files = [
   'bookCommentMarkerPlacement',
   'bookSelectionPlace',
   'calendarCompletion',
+  'calendarLife',
+  'calendarWide',
   'calendarsPhone',
+  'taskLinkClick',
   'footerTaskClick',
   'taskDatePhone',
   'taskRecurrence',
@@ -81,6 +85,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     closeFixtureLeaves,
     GITHUB_PRELUDE,
     prepareMeasuredLayout,
+    measureAnimationWork,
     restoreGithubPhoneWorkspace,
     isOwnedRecurrenceFixture,
     recurrenceFixtureMarker,
@@ -97,6 +102,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     height: 844,
     TASKS: 20,
     PHONE: { width: 390, height: 844 },
+    today: file === 'calendarWide' ? () => '2026-01-02' : '2026-01-02',
+    sidebarWidth: 300,
     KEYBOARD: 336,
     ROOM: 508,
     gh: { web: 'https://example.test/sample/repo' },
