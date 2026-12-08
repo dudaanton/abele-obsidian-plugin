@@ -7,6 +7,7 @@
  * Obsidian's `requestUrl`.
  */
 import { createServer, request as httpRequest, type Server } from 'node:http'
+import { createHash } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import type { Requester } from '@/calendars/http'
 
@@ -61,7 +62,11 @@ export function caldavEvents(): string[] {
 
 export async function startFakeCalendarServer(initialIcs: string): Promise<FakeCalendarServer> {
   const log: string[] = []
-  const ics = { text: initialIcs, etag: '"v1"' }
+  // Ports are reused between live files; different fixture bodies must not validate each other.
+  const ics = {
+    text: initialIcs,
+    etag: `"${createHash('sha256').update(initialIcs).digest('hex')}"`,
+  }
   const expectedAuth = `Basic ${Buffer.from(`${CALDAV_USER}:${CALDAV_PASSWORD}`).toString('base64')}`
 
   const server: Server = createServer((req, res) => {

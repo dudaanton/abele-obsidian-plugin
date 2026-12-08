@@ -53,6 +53,23 @@ const caldavFeed = (calendarUrl = ''): CalendarFeed => ({
 })
 
 describe('a calendar by its secret link', () => {
+  it('does not validate another fixture calendar with a previous server version tag', async () => {
+    const other = await startFakeCalendarServer(ICS.replace('Holiday', 'Sample replacement'))
+    try {
+      const read = await readFeed(
+        linkFeed(),
+        `${other.origin}/secret/${LINK_TOKEN}.ics`,
+        WINDOW,
+        nodeRequester,
+        server.ics.etag
+      )
+      expect(read.unchanged).not.toBe(true)
+      expect(read.events.some((event) => event.title === 'Sample replacement')).toBe(true)
+    } finally {
+      await other.stop()
+    }
+  })
+
   it('reads the events and the version tag', async () => {
     const read = await readFeed(
       linkFeed(),
@@ -61,7 +78,8 @@ describe('a calendar by its secret link', () => {
       nodeRequester
     )
     expect(read.events.map((e) => e.title).sort()).toEqual(["Anna's birthday", 'Holiday', 'Trip'])
-    expect(read.etag).toBe('"v1"')
+    // The validator belongs to this fixture's bytes, rather than a constant shared by all servers.
+    expect(read.etag).toBe(server.ics.etag)
   })
 
   it('takes a webcal link as the https one it means', async () => {
@@ -80,7 +98,7 @@ describe('a calendar by its secret link', () => {
       `${server.origin}/secret/${LINK_TOKEN}.ics`,
       WINDOW,
       nodeRequester,
-      '"v1"'
+      server.ics.etag
     )
     expect(read.unchanged).toBe(true)
   })
