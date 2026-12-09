@@ -33,6 +33,7 @@ import {
 import { onPhone } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { SCRIPT_FIXTURE } from './helpers/scriptFixture'
+import { withNativeInput } from './helpers/nativeInput'
 
 const SHOTS = shotDir('abele-agent-components')
 const PHONE = { width: 390, height: 844 }
@@ -126,13 +127,15 @@ interface Report {
 }
 
 /** Runs in the app. `label` names the pictures: `desktop` or `phone`. */
-const probe = (label: string) => `(async () => {
+const probe = (label: string) => `(async function* () {
   ${SCRIPT_FIXTURE}
+  const step = name => { window.__agentComponentsPhase = name }
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   const until = async (fn, ms) => {
+    step('waiting for ' + fn.toString())
     const deadline = Date.now() + ms
     while (Date.now() < deadline) { checkSession(); if (fn()) return true; await wait(100) }
-    return false
+    throw Error('Agent components readiness timed out: ' + fn.toString())
   }
   const fs = require('fs')
   const t = window.__abeleTest
@@ -145,6 +148,7 @@ const probe = (label: string) => `(async () => {
   const createdDirs = []
   const realFetch = window.fetch
   const scriptLeaves = new Set(app.workspace.getLeavesOfType('abele-script-view'))
+  step('snapshot script fixture')
   const scriptSnapshot = await saveScriptFixture()
   const win = require('@electron/remote').getCurrentWindow()
   const sidebarSize = app.workspace.rightSplit.size
@@ -157,6 +161,7 @@ const probe = (label: string) => `(async () => {
     if (box) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 8
   }
   const shoot = async (name, el) => {
+    step('screenshot ' + name)
     if (el) reveal(el)
     await wait(400)
     let img
@@ -216,14 +221,17 @@ const probe = (label: string) => `(async () => {
     return d.galleryPictures === 3 && d.chart > 0 && d.map > 0
   }
   // A diagram is drawn when it first comes into view, as in a note: bring it there and wait.
-  const diagramDrawn = async (el) => {
+  const diagramDrawn = async function* (el) {
     reveal(el.querySelector('.abele-mermaid'))
     if (!await until(() => drawn(el).diagram > 0, 10000))
       throw Error('Diagram did not render after entering its scroll viewport')
     // Desktop controls intentionally appear on hover or focus-within. Establish the
     // no-interaction state explicitly, rather than inheriting the previous probe's pointer.
+    // Admission may queue behind another file for minutes. Yield to the runner so
+    // only the native move, not that queue, consumes this renderer probe's budget.
+    step('diagram pointer admission')
+    yield 'diagram pointer admission'
     document.activeElement?.blur()
-    await nativeInputCommand(win.webContents.debugger, 'Input.dispatchMouseEvent', {type:'mouseMoved',x:0,y:0})
     if (!await until(() => !el.querySelector('.abele-mermaid:hover, .abele-mermaid:focus-within'), 5000))
       throw Error('Diagram remained hovered or focused before measuring controls')
   }
@@ -238,6 +246,7 @@ const probe = (label: string) => `(async () => {
   let session = null
   const checkSession = () => { if (session?.error.value) throw new Error(session.error.value) }
   try {
+    step('create component fixtures')
     if (get(DIR)) await app.vault.delete(get(DIR), true)
     await app.vault.createFolder(DIR)
     for (const [name, colour] of [['ace-red', '#d9534f'], ['ace-blue', '#3b7dd8'], ['ace-green', '#3fa66b']])
@@ -261,6 +270,7 @@ const probe = (label: string) => `(async () => {
     for (const d of ['AI', 'AI/Chats']) if (!get(d)) { await app.vault.createFolder(d); createdDirs.unshift(d) }
     if (get(CHAT)) await app.vault.delete(get(CHAT))
     const meta = { v: 2, k: 'meta', type: 'abele-chat', title: 'Agent components', providerId: '', modelId: '', created: '2026-09-27' }
+    step('open chat')
     await chats.openChatFile(await app.vault.create(CHAT, JSON.stringify(meta) + '\\n'))
     await chats.revealSidebar()
     if (!app.isMobile) app.workspace.rightSplit.setSize(420)
@@ -268,6 +278,7 @@ const probe = (label: string) => `(async () => {
     if (!session) throw new Error('the chat did not open')
     session.resolveModel = () => ({ id: 'fake', name: 'Fake', baseUrl: FAKE, apiKey: 'none', contextWindow: 100000, maxTokens: 1000, supportsReasoning: false })
     for (const k of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded']) session.summarizer[k] = async () => undefined
+    step('send synthetic reply')
     await session.sendMessage('show me what you have')
     checkSession()
     await until(() => !session.isStreaming.value, 10000)
@@ -278,7 +289,7 @@ const probe = (label: string) => `(async () => {
     if (!el) throw new Error('no reply on screen')
     if (!await until(() => { const width = measure(el).galleryWidth; return width > 0 && width <= 480 }, 5000))
       throw Error('The narrow-chat fixture did not reach its gallery width: ' + measure(el).galleryWidth)
-    await diagramDrawn(el)
+    yield* diagramDrawn(el)
     await wait(800)
     report.chat = drawn(el)
     await shoot('chat-top', el.querySelector('.abele-gallery-widget-container') || el)
@@ -294,6 +305,7 @@ const probe = (label: string) => `(async () => {
       if (leaf.view.file?.path === DIR + '/ACE Note.md') leaf.detach()
 
     session.abort()
+    step('delete chat')
     await chats.deleteChat(session.id)
     session = null
     await wait(500)
@@ -301,20 +313,24 @@ const probe = (label: string) => `(async () => {
 
     // ── the script view ──
     const folder = DIR + '/Scripts'
+    step('enable script fixture')
     await enableScriptFixture(folder)
     const path = folder + '/' + ${JSON.stringify(SCRIPT_NAME)} + '.js'
     if (!get(folder)) { await app.vault.createFolder(folder); createdDirs.unshift(folder) }
     if (get(path)) await app.vault.delete(get(path))
     await app.vault.create(path, ${JSON.stringify(SCRIPT)})
+    step('discover script')
     await t.ScriptService.getInstance().discover()
     const script = t.ScriptService.getInstance().getAll().find((s) => s.meta.name === ${JSON.stringify(SCRIPT_NAME)})
     if (!script) throw new Error('the script was not discovered')
+    step('approve script')
     await approveScriptFixture(path, ${JSON.stringify(SCRIPT)})
+    step('execute script')
     await t.ScriptService.getInstance().execute(script.path, {}, { source: 'command' })
     const live = () => document.querySelector('.abele-script-view_live')
     await until(() => live() && settled(live()), 20000)
     if (!live()) throw new Error('the script view did not open')
-    await diagramDrawn(live())
+    yield* diagramDrawn(live())
     await wait(800)
     report.view = drawn(live())
     await shoot('view-top', live().querySelector('.abele-gallery-widget-container'))
@@ -324,16 +340,18 @@ const probe = (label: string) => `(async () => {
     report.leftAfterView = document.querySelectorAll('.abele-chart-container, .abele-map').length
     await app.vault.delete(get(path))
   } catch (e) {
-    report.error = String((e && e.stack) || e)
+    report.error = 'Agent components ' + window.__agentComponentsPhase + ': ' + String((e && e.stack) || e)
   } finally {
     window.fetch = realFetch
     // Rendering or a screenshot can fail after opening the script. Close only this
     // probe's leaves and persist that removal before changing emulation (which reloads).
     try {
+      step('close script views and save layout')
       for (const leaf of app.workspace.getLeavesOfType('abele-script-view')) if (!scriptLeaves.has(leaf)) leaf.detach()
       await app.workspace.requestSaveLayout.run()
     } catch (error) { report.error = report.error || 'script view cleanup: ' + String(error) }
     try {
+      step('delete component fixtures')
       if (session) { session.abort(); await chats.deleteChat(session.id) }
       if (get(CHAT)) await app.vault.delete(get(CHAT))
       if (get(DIR)) await app.vault.delete(get(DIR), true)
@@ -344,12 +362,85 @@ const probe = (label: string) => `(async () => {
     } catch (e) {
       report.error = report.error || 'cleanup: ' + String((e && e.message) || e)
     }
-    try { await restoreScriptFixture(scriptSnapshot) }
+    try { step('restore script fixture'); await restoreScriptFixture(scriptSnapshot) }
     catch (error) { report.error = report.error || 'script fixture restoration: ' + String(error) }
     if (!app.isMobile && typeof sidebarSize === 'number') app.workspace.rightSplit.setSize(sidebarSize)
   }
   return JSON.stringify(report)
 })()`
+
+/** Native admission belongs to the runner; keep the existing total renderer-work budget. */
+async function runProbe(label: string, budgetMs: number): Promise<Report> {
+  let remainingMs = budgetMs
+  let suspended = false
+  let completed = false
+  const evaluate = async (code: string, limit = remainingMs) => {
+    const started = Date.now()
+    try {
+      if (remainingMs <= 0) throw Error('renderer work budget exhausted')
+      return await evalLong(code, Math.min(remainingMs, limit))
+    } finally {
+      remainingMs -= Date.now() - started
+    }
+  }
+  evalRaw(
+    `(() => { window.__agentComponentsPhase = 'start'; window.__agentComponentsProbe = ${probe(label)}; return 'ready' })()`
+  )
+  try {
+    for (;;) {
+      suspended = false
+      const result = JSON.parse(await evaluate('window.__agentComponentsProbe.next()')) as {
+        done: boolean
+        value: string
+      }
+      if (result.done) {
+        completed = true
+        return JSON.parse(result.value) as Report
+      }
+      suspended = true
+      if (result.value !== 'diagram pointer admission')
+        throw Error('Unknown probe step: ' + result.value)
+      console.info('Agent components:', label, result.value)
+      // Acquire outside evalLong. Holding the lease here also prevents a nested
+      // renderer acquisition; release it immediately after the single native move.
+      await withNativeInput(() =>
+        evaluate(
+          `(async () => {
+        const api = require('@electron/remote').getCurrentWebContents().debugger
+        const owned = !api.isAttached()
+        if (owned) api.attach('1.3')
+        try { await nativeInputCommand(api, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 }) }
+        finally { if (owned && api.isAttached()) api.detach() }
+        return 'pointer parked'
+      })()`,
+          5_000
+        )
+      )
+    }
+  } catch (error) {
+    let phase = 'phase readback unavailable'
+    try {
+      phase = evalJson<string>('window.__agentComponentsPhase')
+    } catch (readbackError) {
+      console.warn('Agent components phase readback:', readbackError)
+    }
+    // At a yield no renderer work is outstanding, so returning the iterator safely
+    // runs its finally. Never enqueue cleanup behind an unacknowledged timed-out next().
+    if (suspended) {
+      try {
+        await evalLong('window.__agentComponentsProbe.return()', 30_000)
+      } catch (cleanupError) {
+        console.warn('Agent components iterator cleanup:', cleanupError)
+      }
+    }
+    throw Error(`Agent components ${label} at ${phase}: ${String(error)}`)
+  } finally {
+    if (suspended || completed)
+      evalRaw(
+        "(() => { delete window.__agentComponentsProbe; delete window.__agentComponentsPhase; return 'cleared' })()"
+      )
+  }
+}
 
 const windowSize = (): [number, number] =>
   evalJson<[number, number]>(
@@ -431,7 +522,7 @@ describe.skipIf(!available)('what a note shows, in an agent reply and a script v
     let report: Report
 
     beforeAll(async () => {
-      report = JSON.parse(await evalLong(probe('desktop'), 120_000)) as Report
+      report = await runProbe('desktop', 120_000)
       console.info(
         `\n  vault ...................... ${activeVaultName()}\n  ${report.shots.join('\n  ')}\n  ${JSON.stringify({ ...report, shots: undefined })}\n`
       )
@@ -448,7 +539,7 @@ describe.skipIf(!available)('what a note shows, in an agent reply and a script v
       size = windowSize()
       await reloadApp('app.emulateMobile(true)')
       await setWindowSize(PHONE.width, PHONE.height)
-      report = JSON.parse(await evalLong(probe('phone'), 150_000)) as Report
+      report = await runProbe('phone', 150_000)
       console.info(
         `\n  ${report.shots.join('\n  ')}\n  ${JSON.stringify({ ...report, shots: undefined })}\n`
       )
