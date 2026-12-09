@@ -7,13 +7,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
   phoneEntry,
   reloadApp,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { buildLongPdf, buildPlainPdf } from '../fixtures/books/pdfFixture'
 import { shotDir } from './helpers/shots'
 import { until, WAIT_PRELUDE } from './helpers/wait'
@@ -66,13 +66,16 @@ const PRELUDE = `
   }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+// Poll the probe so native-input admission and rendering do not share one eval deadline.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
-    44_000
-  )
+      44_000
+    )
+  ) as T
 
 describe.skipIf(!available)('a PDF as one continuous scroll', () => {
   let saved: unknown = null
@@ -117,8 +120,8 @@ describe.skipIf(!available)('a PDF as one continuous scroll', () => {
     )
   }, 60_000)
 
-  it('lays the pages under each other and draws only those near the screen', () => {
-    const r = run<{
+  it('lays the pages under each other and draws only those near the screen', async () => {
+    const r = await run<{
       error?: string
       tag?: string
       slots?: number
@@ -159,8 +162,13 @@ describe.skipIf(!available)('a PDF as one continuous scroll', () => {
     expect(r.afterScroll!.drawn.length).toBeLessThan(10)
   })
 
-  it('follows links and the outline, and opens again on the page it was left on', () => {
-    const r = run<{ error?: string; afterLink?: number; afterToc?: number; reopened?: number }>(`
+  it('follows links and the outline, and opens again on the page it was left on', async () => {
+    const r = await run<{
+      error?: string
+      afterLink?: number
+      afterToc?: number
+      reopened?: number
+    }>(`
       let { leaf, view } = await open(${JSON.stringify(PLAIN)})
       await view.engine.goTo(0)
       const doc = await until(() => view.engine.renderer.getContents().find((c) => c.index === 0 && c.doc.querySelector('.annotationLayer a[href^="["]'))?.doc, 8000)
@@ -186,8 +194,8 @@ describe.skipIf(!available)('a PDF as one continuous scroll', () => {
     expect(r.reopened).toBe(2)
   })
 
-  it('zooms by keys and by a pinch, keeping the page being read, and back to the setting', () => {
-    const r = run<{
+  it('zooms by keys and by a pinch, keeping the page being read, and back to the setting', async () => {
+    const r = await run<{
       error?: string
       before?: number
       afterIn?: number
@@ -226,8 +234,8 @@ describe.skipIf(!available)('a PDF as one continuous scroll', () => {
     expect(r.same).toBe(true)
   })
 
-  it('switches to pages and back at the same page', () => {
-    const r = run<{
+  it('switches to pages and back at the same page', async () => {
+    const r = await run<{
       error?: string
       paged?: string
       pagedIndex?: number
@@ -289,8 +297,8 @@ describe.skipIf(!available)('a PDF as one continuous scroll', () => {
       await reload('app.emulateMobile(false)')
     }, 180_000)
 
-    it('fits the page to the screen’s width, keeps clear of the bars, and scrolls', () => {
-      const r = run<{
+    it('fits the page to the screen’s width, keeps clear of the bars, and scrolls', async () => {
+      const r = await run<{
         error?: string
         phone?: boolean
         pageWidth?: number

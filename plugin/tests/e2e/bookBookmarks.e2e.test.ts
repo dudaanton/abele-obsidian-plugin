@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
@@ -18,7 +19,6 @@ import {
   reloadApp,
   runCli,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
 import { shotDir } from './helpers/shots'
@@ -81,13 +81,16 @@ const PRELUDE = `
   }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+// Poll the probe so native-input admission and rendering do not share one eval deadline.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
-    120_000
-  )
+      120_000
+    )
+  ) as T
 
 const setWindowSize = async (width: number, height: number): Promise<void> => {
   evalRaw(
@@ -163,8 +166,8 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
     )
   }, 60_000)
 
-  it('marks a page, lists it, goes back to it, keeps it through a bigger text, and a removal from another device takes it away', () => {
-    const r = run<{
+  it('marks a page, lists it, goes back to it, keeps it through a bigger text, and a removal from another device takes it away', async () => {
+    const r = await run<{
       error?: string
       before?: boolean | null
       after?: boolean | null
@@ -242,8 +245,8 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
     expect(r.unfilled).toBe(false)
   })
 
-  it('marks a PDF page with its words, and knows it again', () => {
-    const r = run<{
+  it('marks a PDF page with its words, and knows it again', async () => {
+    const r = await run<{
       error?: string
       label?: string
       text?: string
@@ -290,8 +293,8 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
       await reload('app.emulateMobile(false)')
     }, 180_000)
 
-    it('the bookmark sits in the line under the page, and the list fits the drawer', () => {
-      const r = run<{
+    it('the bookmark sits in the line under the page, and the list fits the drawer', async () => {
+      const r = await run<{
         error?: string
         phone?: boolean
         button?: { left: number; right: number; top: number; bottom: number }

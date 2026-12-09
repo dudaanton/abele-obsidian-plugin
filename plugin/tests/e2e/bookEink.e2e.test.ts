@@ -15,8 +15,14 @@
  * desktop, when the file ends.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { evalRaw, hasTestApi, isObsidianRunning, reloadApp, runCli } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
+import {
+  evalLong,
+  evalRaw,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+  runCli,
+} from './helpers/obsidianCli'
 import { buildProseEpub } from '../fixtures/books/proseBook'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
@@ -72,13 +78,16 @@ const PRELUDE = `
   const where = (view) => view.engine.lastLocation?.cfi ?? ''
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+// Poll the probe so native-input admission and rendering do not share one eval deadline.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e) + '\\n' + String((e && e.stack) || '') } }
     })()`,
-    44_000
-  )
+      44_000
+    )
+  ) as T
 
 describe.skipIf(!available)('e-ink mode', () => {
   beforeAll(async () => {
@@ -120,8 +129,8 @@ describe.skipIf(!available)('e-ink mode', () => {
     if (evalRaw(`String(app.isMobile)`) === 'true') await reload('app.emulateMobile(false)')
   }, 120_000)
 
-  it('computes no transition anywhere in the tab or on the page once it is on', () => {
-    const r = run<{
+  it('computes no transition anywhere in the tab or on the page once it is on', async () => {
+    const r = await run<{
       error?: string
       before?: string
       on?: boolean
@@ -162,8 +171,8 @@ describe.skipIf(!available)('e-ink mode', () => {
     expect(r.flow).toBe('paginated')
   })
 
-  it('takes the focus as a book opens, and turns its page on Page Down', () => {
-    const r = run<{
+  it('takes the focus as a book opens, and turns its page on Page Down', async () => {
+    const r = await run<{
       error?: string
       focused?: boolean
       before?: string
@@ -191,8 +200,8 @@ describe.skipIf(!available)('e-ink mode', () => {
     expect(r.back).toBe(r.before)
   })
 
-  it('draws a highlight as lines, not a fill, and as before once it is off', () => {
-    const r = run<{
+  it('draws a highlight as lines, not a fill, and as before once it is off', async () => {
+    const r = await run<{
       error?: string
       lines?: number
       fills?: number
@@ -233,8 +242,8 @@ describe.skipIf(!available)('e-ink mode', () => {
     expect(r.offFills).toBeGreaterThan(0)
   })
 
-  it('lays a PDF out a page at a time, and turns it on Page Down', () => {
-    const r = run<{
+  it('lays a PDF out a page at a time, and turns it on Page Down', async () => {
+    const r = await run<{
       error?: string
       renderer?: string
       before?: string
@@ -258,9 +267,9 @@ describe.skipIf(!available)('e-ink mode', () => {
   })
 
   it('on a phone, stays on after a reload, turns on a tap in the right third, and swipes still', async () => {
-    run(`api.eink.set({ on: true }); return {}`)
+    await run(`api.eink.set({ on: true }); return {}`)
     await reload('app.emulateMobile(true)')
-    const r = run<{
+    const r = await run<{
       error?: string
       mobile?: boolean
       kept?: boolean
@@ -299,7 +308,9 @@ describe.skipIf(!available)('e-ink mode', () => {
     expect(r.during).toBe(true)
     expect(r.lifted).toBe(true)
     // Close the phone's reader while its own saved layout is still active.
-    run(`for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach(); return {}`)
+    await run(
+      `for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach(); return {}`
+    )
     await reload('app.emulateMobile(false)')
   }, 180_000)
 })
