@@ -1055,6 +1055,11 @@ export function useChatScroll(options: ChatScrollOptions) {
     const box = messagesContainer.value
     if (!box) return
     shouldAutoScroll = false
+    // An explicit destination replaces the old stationary reading position.
+    // Otherwise its queued layout hold can undo navigation on a later frame.
+    nativeScrolling = false
+    endSteady(box)
+    console.debug('[chat-scroll] destination anchor', { messageId: el.dataset.messageId, offset })
     anchors.anchor = { el, offset }
     anchors.holdLayout(({ scrollHeight, scrollTop, clientHeight }) => {
       bottomGap = scrollHeight - scrollTop - clientHeight
