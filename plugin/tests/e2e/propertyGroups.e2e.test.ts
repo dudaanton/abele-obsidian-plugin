@@ -15,10 +15,10 @@ import {
   isObsidianRunning,
   evalRaw,
   evalJson,
+  evalLong,
   reloadApp,
   setFocusEmulation,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { onPhone } from './helpers/target'
 import { shotDir } from './helpers/shots'
 
@@ -89,13 +89,17 @@ const PRELUDE = `
   const titles = (items) => (items ?? []).map((i) => i.querySelector('.suggestion-title')?.textContent ?? i.textContent)
 `
 
-const run = <T>(body: string, timeout = 60_000): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
+// Native input admission can outlast the renderer's single-eval deadline under a loaded pool.
+// Launch once and poll the long job, so queue time never abandons a still-running gesture.
+const run = async <T>(body: string, timeout = 120_000): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
       try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
     })()`,
-    timeout
-  )
+      timeout
+    )
+  ) as T
 
 interface Saved {
   widgets: boolean
@@ -188,8 +192,8 @@ describe.skipIf(!available)('groups properties', () => {
     )
   }, 90_000)
 
-  it('takes [[ links typed into Obsidian’s own list, any note or none, and the button’s groups', () => {
-    const r = run<{
+  it('takes [[ links typed into Obsidian’s own list, any note or none, and the button’s groups', async () => {
+    const r = await run<{
       error?: string
       linkList: (string | null)[]
       offered: (string | null)[]
@@ -276,8 +280,8 @@ describe.skipIf(!available)('groups properties', () => {
       await reloadApp('app.emulateMobile(false)')
     }, 180_000)
 
-    it('wraps its pills inside the cell, the button beside them opening its list', () => {
-      const r = run<{
+    it('wraps its pills inside the cell, the button beside them opening its list', async () => {
+      const r = await run<{
         error?: string
         mobile: boolean
         rows: number
