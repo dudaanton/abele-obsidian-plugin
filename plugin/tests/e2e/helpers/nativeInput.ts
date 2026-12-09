@@ -147,7 +147,8 @@ async function acquireNativeInput(
   lock: string,
   timeoutMs: number,
   fileSystem: typeof fs,
-  owner: Pick<NodeJS.Process, 'pid' | 'kill'>
+  owner: Pick<NodeJS.Process, 'pid' | 'kill'>,
+  signal?: AbortSignal
 ): Promise<() => void> {
   let deadline = Date.now() + timeoutMs
   let front: string | undefined
@@ -177,6 +178,7 @@ async function acquireNativeInput(
   fileSystem.writeFileSync(ticketFile, '')
   try {
     for (;;) {
+      signal?.throwIfAborted()
       const waiting = fileSystem.readdirSync(queue).sort()
       for (const candidate of waiting) {
         try {
@@ -240,6 +242,43 @@ async function acquireNativeInput(
 }
 
 type SendInput = (method: string, params: Record<string, unknown>) => Promise<unknown>
+
+/** Synchronous eval cannot poll while queued. Fail admission before its transport
+ * deadline; long-job probes instead account for their queue outside active work.
+ * One second leaves room for the 5 s command inside the 7 s CDP wrapper.
+ * An acquire which cannot abort must return its late lease without running input.
+ */
+export function inputQueueAdmission(
+  acquire: (signal: AbortSignal) => Promise<() => void | Promise<void>>,
+  timeoutMs = 1000
+): Promise<() => void | Promise<void>> {
+  return new Promise((resolve, reject) => {
+    const controller = new AbortController()
+    let expired = false
+    const timer = setTimeout(() => {
+      expired = true
+      const error = new Error(
+        `input queue busy after ${timeoutMs} ms; native action not sent (infrastructure admission)`
+      )
+      controller.abort(error)
+      reject(error)
+    }, timeoutMs)
+    Promise.resolve()
+      .then(() => acquire(controller.signal))
+      .then(
+        async (release) => {
+          clearTimeout(timer)
+          if (expired) await release()
+          else resolve(release)
+        },
+        (error) => {
+          clearTimeout(timer)
+          reject(error)
+        }
+      )
+      .catch((error) => console.error('Late input queue lease cleanup failed:', error))
+  })
+}
 
 /** Self-contained deadline for an explicitly locked renderer session. */
 export function inputCommandDeadline(
@@ -443,6 +482,7 @@ export function nativeInputSource(
     )
   return `/* native-input-wrapped */ (async () => {
     ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
+    const inputQueueAdmission = (${inputQueueAdmission.toString()})
     const ports = ${persistent ? `(window.__abeleNativeInputPorts ??= new Map()).get(${JSON.stringify(lock + ':' + process.pid + ':' + held)}) ?? new Map()` : 'new Map()'}
     ${persistent ? `window.__abeleNativeInputPorts.set(${JSON.stringify(lock + ':' + process.pid + ':' + held)}, ports)` : ''}
     const nativeInputClose = async () => {
@@ -457,12 +497,12 @@ export function nativeInputSource(
           held
             ? 'async () => () => {}'
             : scoped
-              ? `async () => {
+              ? `() => inputQueueAdmission(async () => {
               const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
               return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
-            }`
-              : `() => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
-          { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) })`
+            })`
+              : `() => inputQueueAdmission(signal => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
+          { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }, signal))`
         },
         ${timeoutMs},
         () => {

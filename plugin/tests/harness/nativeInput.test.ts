@@ -19,13 +19,77 @@ import {
   nativeInputProbe,
   nativeInputSource,
   registerNativeInputCleanup,
+  inputQueueAdmission,
 } from '../e2e/helpers/nativeInput'
 
 let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(process.cwd(), 'node_modules/native-input-test-'))
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+it('returns a late broker lease exactly once after admission expired without replaying acquisition', async () => {
+  vi.useFakeTimers()
+  const release = vi.fn(async () => {})
+  let admit!: (release: () => Promise<void>) => void
+  const acquire = vi.fn(
+    () =>
+      new Promise<() => Promise<void>>((resolve) => {
+        admit = resolve
+      })
+  )
+  const failed = expect(inputQueueAdmission(acquire)).rejects.toThrow(/input queue busy/)
+  await vi.advanceTimersByTimeAsync(1000)
+  await failed
+  admit(release)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(acquire).toHaveBeenCalledOnce()
+  expect(release).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('preserves an immediate admission failure and clears its timer', async () => {
+  vi.useFakeTimers()
+  const error = new Error('sample broker disconnected')
+  await expect(
+    inputQueueAdmission(async () => {
+      throw error
+    })
+  ).rejects.toBe(error)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('reports synchronous input queue busy before its transport expires and never sends late input', async () => {
+  vi.useFakeTimers()
+  const lock = join(dir, 'busy.lock')
+  mkdirSync(lock)
+  writeFileSync(join(lock, String(process.pid)), '')
+  const send = vi.fn(async () => {})
+  const source = nativeInputSource(
+    `nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`,
+    lock
+  )
+  const execute = new Function('require', 'api', `return (${source})`)
+  let outcome: unknown
+  const pending = execute(Module.createRequire(import.meta.url), { sendCommand: send }).catch(
+    (error: unknown) => {
+      outcome = error
+    }
+  )
+  await vi.advanceTimersByTimeAsync(1000)
+  const deadlineOutcome = outcome
+  // Release the fake holder so even the old implementation leaves no pending work.
+  rmSync(lock, { recursive: true })
+  await vi.advanceTimersByTimeAsync(100)
+  await pending
+  expect(String(deadlineOutcome)).toMatch(/input queue busy.*1000 ms.*not sent/i)
+  expect(send).not.toHaveBeenCalled()
+  expect(existsSync(lock)).toBe(false)
+  expect(readdirSync(lock + '.queue')).toEqual([])
+})
 
 it('does not deliver input from a fenced renderer', async () => {
   const lock = join(dir, 'fenced.lock')
