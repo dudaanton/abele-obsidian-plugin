@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
 
-it('reveals the link before choosing the swipe origin', async () => {
+function emittedProbe() {
   const source = readFileSync('tests/e2e/agentViews.e2e.test.ts', 'utf8')
   const tree = ts.createSourceFile('views.ts', source, ts.ScriptTarget.Latest, true)
   let template = ''
@@ -16,6 +16,85 @@ it('reveals the link before choosing the swipe origin', async () => {
   const script = new Function('cards', 'SHOTS', 'layout', `return ${template}`)('', '', 'desktop')
   expect(() => new Function(script)).not.toThrow()
   const emitted = ts.createSourceFile('emitted.js', script, ts.ScriptTarget.Latest, true)
+  return emitted
+}
+
+it('reports the pending condition and render state when readiness times out', async () => {
+  const emitted = emittedProbe()
+  let until = ''
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(emitted) === 'until')
+      until = node.initializer!.getText(emitted)
+    ts.forEachChild(node, visit)
+  }
+  visit(emitted)
+  const state = { frames: [{ cards: 3, rect: { top: -2000 } }], messages: 2 }
+  const run = new Function('wait', 'renderState', `return ${until}`)(
+    async () => {},
+    () => state
+  )
+  await expect(run(() => false, 'cards viewport')).rejects.toThrow(
+    'cards viewport timed out: ' + JSON.stringify({ condition: '() => false', state })
+  )
+})
+
+it('reveals a rendered frame above the initial bottom scroll position before requiring visibility', async () => {
+  const emitted = emittedProbe()
+  let preparation = ''
+  const visit = (node: ts.Node) => {
+    if (ts.isBlock(node)) {
+      const start = node.statements.findIndex((s) =>
+        s.getText(emitted).startsWith('const frame = await until')
+      )
+      if (start >= 0) {
+        const statements = node.statements.slice(start)
+        const end = statements.findIndex((s) =>
+          s.getText(emitted).startsWith("await capture('chairs')")
+        )
+        preparation = statements
+          .slice(0, end)
+          .map((s) => s.getText(emitted))
+          .join('\n')
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(emitted)
+  expect(preparation).not.toBe('')
+  let revealed = false
+  const frame = {
+    contentDocument: { querySelectorAll: () => Array(3) },
+    getBoundingClientRect: () => ({
+      width: 300,
+      height: 200,
+      left: 0,
+      right: 300,
+      top: revealed ? 100 : -2000,
+      bottom: revealed ? 300 : -1800,
+    }),
+    scrollIntoView: () => {
+      revealed = true
+    },
+  }
+  const scope = {
+    document: { querySelectorAll: () => [frame] },
+    innerWidth: 800,
+    innerHeight: 600,
+    getComputedStyle: () => ({ visibility: 'visible' }),
+    until: async (fn: () => unknown) => {
+      const result = fn()
+      expect(result, 'readiness must allow revealing an offscreen rendered frame').toBeTruthy()
+      return result
+    },
+  }
+  await new Function(...Object.keys(scope), `return (async () => { ${preparation} })()`)(
+    ...Object.values(scope)
+  )
+  expect(revealed).toBe(true)
+})
+
+it('reveals the link before choosing the swipe origin', async () => {
+  const emitted = emittedProbe()
   let preparation = ''
   const findGesture = (node: ts.Node) => {
     if (ts.isBlock(node)) {

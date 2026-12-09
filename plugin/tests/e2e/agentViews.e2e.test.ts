@@ -31,7 +31,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
           await evalLong(
             `(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms))
-      const until = async (fn, label = 'render', details = () => ({})) => { for (let i = 0; i < 100; i++) { const value = fn(); if (value) return value; await wait(100) } throw Error('Agent view ' + label + ' timed out: ' + JSON.stringify(await details())) }
+      const until = async (fn, label = 'render', details) => { for (let i = 0; i < 100; i++) { const value = fn(); if (value) return value; await wait(100) } throw Error('Agent view ' + label + ' timed out: ' + JSON.stringify({ condition: fn.toString(), state: renderState(), details: await details?.() })) }
       const chats = window.__abeleTest.ChatService.getInstance()
       const previous = chats.activeTabId.value
       const previousLeaf = app.workspace.activeLeaf
@@ -42,6 +42,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
       let unexpectedSends = 0
       const originalConsoleError = console.error
       const rendererErrors = []
+      const renderState = () => ({ activeTab: chats.activeTabId.value, fixtureTab: tab, messages: session?.messages.value.length, errors: rendererErrors.slice(0, 5), viewport: { width: innerWidth, height: innerHeight }, frames: [...document.querySelectorAll('.abele-agent-view iframe')].map(el => ({ rect: el.getBoundingClientRect().toJSON(), visibility: getComputedStyle(el).visibility, cards: el.contentDocument?.querySelectorAll('.card').length ?? null })), broken: document.querySelectorAll('.abele-agent-view__broken').length })
       console.error = (...args) => { rendererErrors.push(args.map(value => value?.stack || String(value))); originalConsoleError.apply(console, args) }
       const panes = new Set(app.workspace.getLeavesOfType('abele-ai-sidebar-view'))
       const capture = async name => {
@@ -64,9 +65,11 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
         originalSend = session.sendMessage
         session.sendMessage = async () => { unexpectedSends++; throw Error('A view link must never send a message') }
         await chats.revealSidebar({ focus: false })
-        const frame = await until(() => [...document.querySelectorAll('.abele-agent-view iframe')].find(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility === 'visible' && el.contentDocument?.querySelectorAll('.card').length === 3 }))
-        await until(() => frame.getBoundingClientRect().height > 40)
+        // Opening a long answer parks the chat at its end. Find the rendered cards
+        // before requiring them on screen, then reveal them as a person scrolling up would.
+        const frame = await until(() => [...document.querySelectorAll('.abele-agent-view iframe')].find(el => el.contentDocument?.querySelectorAll('.card').length === 3), 'cards document')
         frame.scrollIntoView({ block: 'center' })
+        await until(() => { const r = frame.getBoundingClientRect(); return r.width > 0 && r.height > 40 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && getComputedStyle(frame).visibility === 'visible' }, 'cards viewport')
         await capture('chairs')
         const doc = frame.contentDocument
         const cardCount = doc.querySelectorAll('.card').length
@@ -81,7 +84,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
           hostFont: getComputedStyle(document.body).getPropertyValue('--font-interface'),
           hostShadow: getComputedStyle(document.body).getPropertyValue('--shadow-s'),
         }
-        const broken = await until(() => document.querySelector('.abele-agent-view__broken'))
+        const broken = await until(() => document.querySelector('.abele-agent-view__broken'), 'broken source')
         broken.scrollIntoView({ block: 'center' })
         await capture('broken')
         const links = [...doc.querySelectorAll('a')]
