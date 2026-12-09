@@ -39,7 +39,7 @@ interface Slot {
   known: boolean
   frame: HTMLIFrameElement | null
   doc: Document | null
-  loading: boolean
+  loading: symbol | null
 }
 
 /** The space between pages, and around them. */
@@ -150,7 +150,7 @@ export class PdfScroll extends HTMLElement {
       el.className = 'slot'
       el.setAttribute('part', 'page')
       this.#column.append(el)
-      return { el, width: 612, height: 792, known: false, frame: null, doc: null, loading: false }
+      return { el, width: 612, height: 792, known: false, frame: null, doc: null, loading: null }
     })
     void this.#readSizes()
   }
@@ -308,7 +308,7 @@ export class PdfScroll extends HTMLElement {
     this.#slots.forEach((slot, i) => {
       const near = tops[i] + heights[i] >= top && tops[i] <= bottom
       if (near && !slot.frame && !slot.loading) void this.#load(i)
-      else if (!near && slot.frame) this.#unload(i)
+      else if (!near && (slot.frame || slot.loading)) this.#unload(i)
     })
     const changed = at.index !== this.#index || Math.abs(at.fraction - this.#fraction) > 0.001
     this.#index = at.index
@@ -328,10 +328,13 @@ export class PdfScroll extends HTMLElement {
     const slot = this.#slots[i]
     const section = this.#book?.sections[i]
     if (!section) return
-    slot.loading = true
+    const loading = Symbol('page load')
+    slot.loading = loading
     try {
       const source = (await section.load()) as PageSource
-      if (slot.frame || !slot.loading) {
+      // Scrolling away cancels ownership even if this section is still loading. A later
+      // visit owns a different load; the old completion must not mount or clear that one.
+      if (slot.frame || slot.loading !== loading) {
         source.onUnload?.()
         return
       }
@@ -359,7 +362,7 @@ export class PdfScroll extends HTMLElement {
       frame.src = source.src
       slot.el.append(frame)
     } finally {
-      slot.loading = false
+      if (slot.loading === loading) slot.loading = null
     }
   }
 
@@ -370,7 +373,7 @@ export class PdfScroll extends HTMLElement {
     slot.frame?.remove()
     slot.frame = null
     slot.doc = null
-    slot.loading = false
+    slot.loading = null
   }
 
   async goTo(
