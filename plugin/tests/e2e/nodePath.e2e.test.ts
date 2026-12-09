@@ -1,3 +1,4 @@
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { expect, it } from 'vitest'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -29,7 +30,7 @@ import {
 targets('desktop')
 const cli = process.env.ABELE_NODE_CLI
 const shots = process.env.ABELE_NODE_PATH_SCREENSHOTS ?? process.env.ABELE_E2E_SHOTS
-const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<400;i++){if(f())return;await wait(50)}throw Error('Node path did not settle: '+f.toString())};const visible=selector=>[...document.querySelectorAll(selector)].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('.workspace-leaf.mod-hidden')); const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===text);const tab=m=>visible('.abele-node-modes [role="tab"][aria-label^="'+m+'"]');const shownMode=m=>tab(m)?.getAttribute('aria-selected')==='true';const nodeControls=async()=>{if(visible('.abele-node-panel_ready')&&(!app.isMobile||app.workspace.leftSplit.collapsed===false))return;const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];if(!leaf)throw Error('Node drawer leaf missing');await leaf.setViewState({type:'abele-node-sidebar',active:true,state:leaf.view.getState()});await app.workspace.revealLeaf(leaf);app.workspace.setActiveLeaf(leaf,{focus:true});app.workspace.leftSplit.expand();await until(()=>visible('.abele-node-panel_ready'))};const pickMode=async m=>{await nodeControls();await until(()=>tab(m));if(!shownMode(m))tab(m).click();await until(()=>shownMode(m))};const menuItem=t=>[...document.querySelectorAll('.menu-item')].find(i=>i.textContent.includes(t));const placeMenu=async t=>{await nodeControls();visible('.abele-node-place > .abele-obsidian-icon').click();await until(()=>menuItem(t));return menuItem(t)};const nodeMenu=async t=>{await nodeControls();const own=visible('.abele-node-panel__node-menu');if(own)own.click();else visible('.abele-node-place > .abele-obsidian-icon').click();await until(()=>menuItem(t));return menuItem(t)};const closePrompt=async()=>{const input=document.querySelector('.prompt-input');input?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));await wait(150);if(document.querySelector('.prompt'))document.querySelector('.modal-container .modal-bg')?.click();await until(()=>!document.querySelector('.prompt'))};`
+const prelude = `${NODE_UI_PROBE}const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<400;i++){if(f())return;await wait(50)}throw Error('Node path did not settle: '+f.toString())};const visible=selector=>[...document.querySelectorAll(selector)].find(el=>el.getBoundingClientRect().width>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('.workspace-leaf.mod-hidden')); const button=(root,text)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===text);const tab=m=>visible('.abele-node-modes [role="tab"][aria-label^="'+m+'"]');const shownMode=m=>tab(m)?.getAttribute('aria-selected')==='true';const nodeControls=async()=>{if(visible('.abele-node-panel_ready')&&(!app.isMobile||app.workspace.leftSplit.collapsed===false))return;const leaf=app.workspace.getLeavesOfType('abele-node-sidebar')[0];if(!leaf)throw Error('Node drawer leaf missing');await leaf.setViewState({type:'abele-node-sidebar',active:true,state:leaf.view.getState()});await app.workspace.revealLeaf(leaf);app.workspace.setActiveLeaf(leaf,{focus:true});app.workspace.leftSplit.expand();await until(()=>visible('.abele-node-panel_ready'))};const pickMode=async m=>{await nodeControls();await until(()=>tab(m));if(!shownMode(m))tab(m).click();await until(()=>shownMode(m))};const menuItem=t=>[...document.querySelectorAll('.menu-item')].find(i=>i.textContent.includes(t));const placeMenu=async(t,use)=>{await nodeControls();return menuUi(()=>visible('.abele-node-place > .abele-obsidian-icon'),t,use)};const nodeMenu=async(t,use)=>{await nodeControls();return menuUi(()=>visible('.abele-node-panel__node-menu')??visible('.abele-node-place > .abele-obsidian-icon'),t,use)};const closePrompt=async()=>{const input=document.querySelector('.prompt-input');input?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));await wait(150);if(document.querySelector('.prompt'))document.querySelector('.modal-container .modal-bg')?.click();await until(()=>!document.querySelector('.prompt'))};`
 async function capture(name: string) {
   if (!shots) return
   await evalLong(
@@ -99,7 +100,7 @@ async function checkFileLookup(prefix: 'desktop' | 'phone') {
   )
   await capture(prefix + '-lookup-missing')
   await evalLong(
-    `(async()=>{${prelude}const input=visible('.abele-file-tree input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));await until(()=>[...visible('.abele-file-tree').querySelectorAll('.tree-item-self')].some(row=>row.querySelector('.abele-tree-item__text')?.textContent==='sample.ts'));[...visible('.abele-file-tree').querySelectorAll('.tree-item-self')].find(row=>row.querySelector('.abele-tree-item__text')?.textContent==='sample.ts').click();await until(()=>visible('.abele-file-view'));return 'opened from file tree'})()`
+    `(async()=>{${prelude}const input=visible('.abele-file-tree input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));await until(()=>[...visible('.abele-file-tree').querySelectorAll('.tree-item-self')].some(row=>row.querySelector('.abele-tree-item__text')?.textContent==='sample.ts'));await clickUi(()=>[...visible('.abele-file-tree').querySelectorAll('.tree-item-self')].find(row=>row.querySelector('.abele-tree-item__text')?.textContent==='sample.ts'));await until(()=>visible('.abele-file-view'));return 'opened from file tree'})()`
   )
   await checkFileSearch(prefix, 'tree')
   await evalLong(
@@ -438,12 +439,12 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('desktop-found')
     localRegistration = await evalLong(
-      `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view,fixture=view?.discovery.discover(${JSON.stringify(localState)});if(!fixture||fixture.nodeId!==${JSON.stringify(localRuntime.node_id)}||new URL(fixture.endpoint).port!==${JSON.stringify(String(localRuntime.port))})throw Error('Fixture local node identity changed before Connect');view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));button(visible('.abele-node-panel'),'Connect').click();await until(()=>nodes.nodes.value.length===1&&visible('.abele-node-panel_ready'));return nodes.nodes.value[0].id})()`
+      `(async()=>{${prelude}const view=app.workspace.getLeavesOfType('abele-node-sidebar')[0]?.view,fixture=view?.discovery.discover(${JSON.stringify(localState)});if(!fixture||fixture.nodeId!==${JSON.stringify(localRuntime.node_id)}||new URL(fixture.endpoint).port!==${JSON.stringify(String(localRuntime.port))})throw Error('Fixture local node identity changed before Connect');view.local.value=fixture;view.localPhase.value='found';await until(()=>visible('.abele-node-panel_found'));await clickUi(()=>button(visible('.abele-node-panel'),'Connect'));await until(()=>nodes.nodes.value.length===1&&visible('.abele-node-panel_ready'));return nodes.nodes.value[0].id})()`
     )
     await capture('desktop-empty')
     const invitation = await command('pair', '--node-name', 'Sample node')
     await evalLong(
-      `(async()=>{${prelude}api.pairedLoopbackTransport(nodes,'ws://127.0.0.1:${port}/channel');(await nodeMenu('Connect another node')).click();await until(()=>visible('.abele-pair'));return 'pair open'})()`
+      `(async()=>{${prelude}api.pairedLoopbackTransport(nodes,'ws://127.0.0.1:${port}/channel');await nodeMenu('Connect another node',item=>item.click());await until(()=>visible('.abele-pair'));return 'pair open'})()`
     )
     await capture('desktop-pair-empty')
     await evalLong(
@@ -451,18 +452,19 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('desktop-pair-decoded')
     await evalLong(
-      `(async()=>{${prelude}const address=visible('.abele-pair input[aria-label="Address"]');address.value='invalid host name';address.dispatchEvent(new Event('input',{bubbles:true}));await wait(50);button(visible('.abele-pair'),'Connect').click();await until(()=>visible('.abele-pair .setting-item.is-invalid'));if(!visible('.abele-pair .setting-item.is-invalid').textContent.includes('Address'))throw Error('Pairing error was not on Address');return 'address error'})()`
+      `(async()=>{${prelude}const address=visible('.abele-pair input[aria-label="Address"]');address.value='invalid host name';address.dispatchEvent(new Event('input',{bubbles:true}));await wait(50);await clickUi(()=>button(visible('.abele-pair'),'Connect'));await until(()=>visible('.abele-pair .setting-item.is-invalid'));if(!visible('.abele-pair .setting-item.is-invalid').textContent.includes('Address'))throw Error('Pairing error was not on Address');return 'address error'})()`
     )
     await capture('desktop-pair-address-error')
     await evalLong(
       `(async()=>{${prelude}const address=visible('.abele-pair input[aria-label="Address"]');address.value='sample.example.ts.net';address.dispatchEvent(new Event('input',{bubbles:true}));return 'address restored'})()`
     )
+    // Assert the applied validation state instead of guessing when its Vue update ran.
     await evalLong(
-      `(async()=>{${prelude}const field=visible('.abele-pair input[aria-label="Port"]');field.value='1e2';field.dispatchEvent(new Event('input',{bubbles:true}));await wait(100);if(!button(visible('.abele-pair'),'Connect').disabled)throw Error('Invalid port admitted');return 'invalid port'})()`
+      `(async()=>{${prelude}const field=visible('.abele-pair input[aria-label="Port"]');field.value='1e2';field.dispatchEvent(new Event('input',{bubbles:true}));await until(()=>button(visible('.abele-pair'),'Connect')?.disabled);return 'invalid port'})()`
     )
     await capture('desktop-pair-error')
     await evalLong(
-      `(async()=>{${prelude}const field=visible('.abele-pair input[aria-label="Port"]');field.value='8443';field.dispatchEvent(new Event('input',{bubbles:true}));await wait(50);button(visible('.abele-pair'),'Connect').click();await until(()=>visible('.abele-pair_waiting'));if(nodes.nodes.value.length!==1)throw Error('Pending claim became a registration');return 'waiting'})()`
+      `(async()=>{${prelude}const field=visible('.abele-pair input[aria-label="Port"]');field.value='8443';field.dispatchEvent(new Event('input',{bubbles:true}));await wait(50);await clickUi(()=>button(visible('.abele-pair'),'Connect'));await until(()=>visible('.abele-pair_waiting'));if(nodes.nodes.value.length!==1)throw Error('Pending claim became a registration');return 'waiting'})()`
     )
     await capture('desktop-pair-waiting')
     const pending = await command('approve-pair', '--list')
@@ -518,7 +520,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     await capture('desktop-changes')
     await checkFileLookup('desktop')
     await evalLong(
-      `(async()=>{${prelude}const chats=api.ChatService.getInstance();const id=await chats.newTab();const chat=chats.getAllSessions().find(s=>s.id===id);if(!chat)throw Error('Chat was not created');chat.chatTitle.value='Sample Obsidian chat '+id;window.__nodePathScopeChat=id;if(visible('.abele-node-place__name')?.textContent!=='trunk')throw Error('The place shown is not the root worktree');(await placeMenu('Give a chat access')).click();await until(()=>[...document.querySelectorAll('.suggestion-item')].some(i=>i.textContent.includes(id)));[...document.querySelectorAll('.suggestion-item')].find(i=>i.textContent.includes(id)).click();await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Give access'));[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Give access').click();await until(()=>chat.overrides.value.nodeScope?.length===1&&!visible('.modal'));await chats.revealSidebar({focus:false});try{await until(()=>visible('.abele-ai-chat .abele-chat-input__scope')?.getAttribute('aria-label')?.includes('worktree trunk'))}catch(e){throw Error(e.message+' label: '+visible('.abele-ai-chat .abele-chat-input__scope')?.getAttribute('aria-label'))}return 'scope granted by place menu'})()`
+      `(async()=>{${prelude}const chats=api.ChatService.getInstance();const id=await chats.newTab();const chat=chats.getAllSessions().find(s=>s.id===id);if(!chat)throw Error('Chat was not created');chat.chatTitle.value='Sample Obsidian chat '+id;window.__nodePathScopeChat=id;if(visible('.abele-node-place__name')?.textContent!=='trunk')throw Error('The place shown is not the root worktree');await placeMenu('Give a chat access',item=>item.click());await until(()=>[...document.querySelectorAll('.suggestion-item')].some(i=>i.textContent.includes(id)));await clickUi(()=>[...document.querySelectorAll('.suggestion-item')].find(i=>i.textContent.includes(id)));await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Give access'));await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Give access'));await until(()=>chat.overrides.value.nodeScope?.length===1&&!visible('.modal'));await chats.revealSidebar({focus:false});try{await until(()=>visible('.abele-ai-chat .abele-chat-input__scope')?.getAttribute('aria-label')?.includes('worktree trunk'))}catch(e){throw Error(e.message+' label: '+visible('.abele-ai-chat .abele-chat-input__scope')?.getAttribute('aria-label'))}return 'scope granted by place menu'})()`
     )
     await capture('desktop-chat-scope-header')
     await evalLong(
@@ -546,11 +548,11 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     await clearSelection()
     await selectText('.abele-file-view .cm-line')
     await evalLong(
-      `(async()=>{${prelude}visible('.abele-selection-bar_placed').querySelector('[data-action=ask]').click();await until(()=>[...document.querySelectorAll('.suggestion-item')].some(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent'));[...document.querySelectorAll('.suggestion-item')].find(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent').click();await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Trust folder'));return 'trust ready'})()`
+      `(async()=>{${prelude}visible('.abele-selection-bar_placed').querySelector('[data-action=ask]').click();await until(()=>[...document.querySelectorAll('.suggestion-item')].some(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent'));await clickUi(()=>[...document.querySelectorAll('.suggestion-item')].find(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent'));await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Trust folder'));return 'trust ready'})()`
     )
     await capture('desktop-folder-trust')
     await evalLong(
-      `(async()=>{${prelude}[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Trust folder').click();const chats=api.ChatService.getInstance();await until(()=>chats.getNodeSession(chats.activeTabId.value)?.draft.value.text.includes('src/sample.ts:1')&&(visible('.abele-node-chat .abele-chat-input__textarea')?.value??visible('.abele-node-chat .abele-chat-input__editor .cm-content')?.textContent)?.includes('src/sample.ts:1'));const presenter=chats.getNodeSession(chats.activeTabId.value);await until(()=>presenter.binding.value);if(presenter.binding.value?.target.worktree_id!==${JSON.stringify(ids.root)}||presenter.isStreaming.value)throw Error('Selected quote was sent or followed the drawer target');if(!presenter.draft.value.text.includes('> export const value = 3')||/"(?:node_context|node_id|content_id)"/.test(presenter.draft.value.text))throw Error('Node draft is not a readable excerpt');return 'quoted to target-bound node draft'})()`
+      `(async()=>{${prelude}await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Trust folder'));const chats=api.ChatService.getInstance();await until(()=>chats.getNodeSession(chats.activeTabId.value)?.draft.value.text.includes('src/sample.ts:1')&&(visible('.abele-node-chat .abele-chat-input__textarea')?.value??visible('.abele-node-chat .abele-chat-input__editor .cm-content')?.textContent)?.includes('src/sample.ts:1'));const presenter=chats.getNodeSession(chats.activeTabId.value);await until(()=>presenter.binding.value);if(presenter.binding.value?.target.worktree_id!==${JSON.stringify(ids.root)}||presenter.isStreaming.value)throw Error('Selected quote was sent or followed the drawer target');if(!presenter.draft.value.text.includes('> export const value = 3')||/"(?:node_context|node_id|content_id)"/.test(presenter.draft.value.text))throw Error('Node draft is not a readable excerpt');return 'quoted to target-bound node draft'})()`
     )
     await clearSelection()
     await capture('desktop-node-selection-context')
@@ -602,7 +604,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     await checkCodeGeometry()
     await capture('desktop-editor')
     await evalLong(
-      `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await model.select(${JSON.stringify(ids.root)});if(visible('.abele-node-panel [aria-label="Open folder"]'))throw Error('The header glyphs stand beside the modes');(await placeMenu('Open a folder…')).click();await until(()=>visible('.abele-folder-picker'));return 'picker'})()`
+      `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await model.select(${JSON.stringify(ids.root)});if(visible('.abele-node-panel [aria-label="Open folder"]'))throw Error('The header glyphs stand beside the modes');await placeMenu('Open a folder…',item=>item.click());await until(()=>visible('.abele-folder-picker'));return 'picker'})()`
     )
     await capture('desktop-folder-picker')
     await evalLong(
@@ -610,11 +612,11 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('desktop-new-folder')
     await evalLong(
-      `(async()=>{${prelude}button(visible('.abele-folder-picker'),'Create').click();await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Trust folder'));[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Trust folder').click();await until(()=>!visible('.abele-folder-picker'));const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});if(!model.folders.value.some(f=>f.name==='created-folder'))throw Error('Created folder was not registered');try{await model.select(${JSON.stringify(ids.root)})}catch(error){throw Error('Selecting root after folder creation: '+String(error))};await until(()=>visible('.abele-node-place__name')?.textContent==='trunk');(await placeMenu('New worktree')).click();await until(()=>visible('.abele-worktree-dialog'));const branch=visible('.abele-worktree-dialog input');branch.value='created-topic';branch.dispatchEvent(new Event('input',{bubbles:true}));await wait(100);return 'named worktree'})()`
+      `(async()=>{${prelude}await clickUi(()=>button(visible('.abele-folder-picker'),'Create'));await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Trust folder'));await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Trust folder'));await until(()=>!visible('.abele-folder-picker'));const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await until(()=>model.folders.value.some(f=>f.name==='created-folder'));try{await model.select(${JSON.stringify(ids.root)})}catch(error){throw Error('Selecting root after folder creation: '+String(error))};await until(()=>visible('.abele-node-place__name')?.textContent==='trunk');await placeMenu('New worktree',item=>item.click());await until(()=>visible('.abele-worktree-dialog'));const branch=visible('.abele-worktree-dialog input');branch.value='created-topic';branch.dispatchEvent(new Event('input',{bubbles:true}));await wait(100);return 'named worktree'})()`
     )
     await capture('desktop-new-worktree')
     await evalLong(
-      `(async()=>{${prelude}button(visible('.abele-worktree-dialog'),'Create').click();await until(()=>!visible('.abele-worktree-dialog'));const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});for(let i=0;i<100&&!model.folders.value.flatMap(f=>f.copies).some(c=>c.branch==='created-topic');i++){await model.refresh();await wait(50)}if(!model.folders.value.flatMap(f=>f.copies).some(c=>c.branch==='created-topic'))throw Error('Named worktree never became ready');return 'created named worktree'})()`
+      `(async()=>{${prelude}await clickUi(()=>button(visible('.abele-worktree-dialog'),'Create'));await until(()=>!visible('.abele-worktree-dialog'));const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});for(let i=0;i<100&&!model.folders.value.flatMap(f=>f.copies).some(c=>c.branch==='created-topic');i++){await model.refresh();await wait(50)}if(!model.folders.value.flatMap(f=>f.copies).some(c=>c.branch==='created-topic'))throw Error('Named worktree never became ready');return 'created named worktree'})()`
     )
     const sessionId = await evalLong(
       `(async()=>{${prelude}const client=nodes.connection(${JSON.stringify(registration)}).client;await client.nodePath.trust({project_id:${JSON.stringify(ids.project)},trust:'trusted'});await client.nodePath.execution({project_id:${JSON.stringify(ids.project)},target:{kind:'worktree',worktree_id:${JSON.stringify(ids.root)}},enabled:true});await client.nodePath.execution({project_id:${JSON.stringify(ids.project)},target:{kind:'worktree',worktree_id:${JSON.stringify(ids.external)}},enabled:true});const session=await client.nodePath.createSession({title:'Sample fake chat',provider:'fake',target:{kind:'worktree',worktree_id:${JSON.stringify(ids.root)}}});await api.NodePathService.getInstance().model(${JSON.stringify(registration)}).refresh();return session.session_id})()`
@@ -707,7 +709,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     await capture('phone-folder-unavailable')
     console.info('Node path phase: missing folder verified')
     await evalLong(
-      `(async()=>{${prelude}button(visible('.abele-node-panel'),'Remove the folder from the node…').click();await until(()=>document.querySelector('.modal')&&button(document.querySelector('.modal'),'Remove folder'));button(document.querySelector('.modal'),'Remove folder').click();const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await until(()=>!model.folders.value.some(f=>f.id===${JSON.stringify(removedProject)}));await model.select(${JSON.stringify(ids.root)});return 'unregistered without deleting files'})()`
+      `(async()=>{${prelude}await clickUi(()=>button(visible('.abele-node-panel'),'Remove the folder from the node…'));await until(()=>document.querySelector('.modal')&&button(document.querySelector('.modal'),'Remove folder'));button(document.querySelector('.modal'),'Remove folder').click();const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await until(()=>!model.folders.value.some(f=>f.id===${JSON.stringify(removedProject)}));await model.select(${JSON.stringify(ids.root)});return 'unregistered without deleting files'})()`
     )
     expect(readFileSync(resolve(retainedRepo, '.abele/retained.txt'), 'utf8')).toBe(
       'Retained local data\n'
@@ -723,7 +725,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       `(async()=>{${prelude}await api.NodePathService.getInstance().model(${JSON.stringify(registration)}).select(${JSON.stringify(ids.root)});return 'root'})()`
     )
     await evalLong(
-      `(async()=>{${prelude}(await nodeMenu('Connect another node')).click();await until(()=>visible('.abele-pair'));return 'phone pair'})()`
+      `(async()=>{${prelude}await nodeMenu('Connect another node',item=>item.click());await until(()=>visible('.abele-pair'));return 'phone pair'})()`
     )
     await capture('phone-pair-empty')
     await evalLong(
@@ -731,7 +733,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('phone-pair-decoded')
     await evalLong(
-      `(async()=>{${prelude}const address=visible('.abele-pair input[aria-label="Address"]');address.value='invalid host name';address.dispatchEvent(new Event('input',{bubbles:true}));await wait(50);button(visible('.abele-pair'),'Connect').click();await until(()=>visible('.abele-pair .setting-item.is-invalid'));return 'phone address error'})()`
+      `(async()=>{${prelude}const address=visible('.abele-pair input[aria-label="Address"]');address.value='invalid host name';address.dispatchEvent(new Event('input',{bubbles:true}));await wait(50);await clickUi(()=>button(visible('.abele-pair'),'Connect'));await until(()=>visible('.abele-pair .setting-item.is-invalid'));return 'phone address error'})()`
     )
     await capture('phone-pair-address-error')
     await evalLong(
@@ -739,14 +741,14 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('phone-pair-error')
     await evalLong(
-      `(async()=>{${prelude}const modal=visible('.abele-pair').closest('.modal');const close=modal.closest('.modal-container').querySelector('.modal-close-button, .modal-close, .modal-header-button, [aria-label="Close"]');if(!close)throw Error('Native modal dismiss control missing: '+[...modal.closest('.modal-container').querySelectorAll('button,.clickable-icon')].map(el=>el.className+' '+el.getAttribute('aria-label')).join('|'));close.click();await until(()=>!visible('.abele-pair'));(await placeMenu('Open a folder…')).click();await until(()=>visible('.abele-folder-picker'));return 'phone folder picker'})()`
+      `(async()=>{${prelude}const modal=visible('.abele-pair').closest('.modal');const close=modal.closest('.modal-container').querySelector('.modal-close-button, .modal-close, .modal-header-button, [aria-label="Close"]');if(!close)throw Error('Native modal dismiss control missing: '+[...modal.closest('.modal-container').querySelectorAll('button,.clickable-icon')].map(el=>el.className+' '+el.getAttribute('aria-label')).join('|'));close.click();await until(()=>!visible('.abele-pair'));await placeMenu('Open a folder…',item=>item.click());await until(()=>visible('.abele-folder-picker'));return 'phone folder picker'})()`
     )
     await capture('phone-folder-picker')
     await evalLong(
-      `(async()=>{${prelude}button(visible('.abele-folder-picker'),'Cancel').click();await until(()=>!visible('.abele-folder-picker'));return 'picker closed'})()`
+      `(async()=>{${prelude}await clickUi(()=>button(visible('.abele-folder-picker'),'Cancel'));await until(()=>!visible('.abele-folder-picker'));return 'picker closed'})()`
     )
     await evalLong(
-      `(async()=>{${prelude}const panel=visible('.abele-node-panel');[...panel.querySelectorAll('.tree-item-self')].find(r=>r.textContent.includes('sample.ts')).click();await until(()=>visible('.abele-file-view'));if(app.workspace.leftSplit.collapsed===false)throw Error('File did not close the drawer');return JSON.stringify({width:innerWidth,height:innerHeight})})()`
+      `(async()=>{${prelude}const panel=visible('.abele-node-panel');await clickUi(()=>[...panel.querySelectorAll('.tree-item-self')].find(r=>r.textContent.includes('sample.ts')));await until(()=>visible('.abele-file-view'));if(app.workspace.leftSplit.collapsed===false)throw Error('File did not close the drawer');return JSON.stringify({width:innerWidth,height:innerHeight})})()`
     )
     await capture('phone-diff')
     await checkDiffColours()
@@ -768,17 +770,17 @@ it('pairs and opens target-bound node files history editor and fake chats in the
       `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});window.__selectionTrustPlace=model.selected.value;await model.select(${JSON.stringify(ids.plain)});app.workspace.leftSplit.expand();await until(()=>visible('.abele-node-place__name')?.textContent==='plain-folder');return 'plain folder for trust'})()`
     )
     await evalLong(
-      `(async()=>{${prelude}(await placeMenu('New chat here')).click();await until(()=>[...document.querySelectorAll('.suggestion-item')].some(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent'));[...document.querySelectorAll('.suggestion-item')].find(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent').click();await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Trust folder'));return 'phone trust prompt'})()`
+      `(async()=>{${prelude}await placeMenu('New chat here',item=>item.click());await until(()=>[...document.querySelectorAll('.suggestion-item')].some(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent'));await clickUi(()=>[...document.querySelectorAll('.suggestion-item')].find(i=>i.querySelector('.suggestion-title')?.textContent.trim()==='Test agent'));await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Trust folder'));return 'phone trust prompt'})()`
     )
     await capture('phone-folder-trust')
     await evalLong(
-      `(async()=>{${prelude}[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Cancel').click();await until(()=>!document.querySelector('.modal button.mod-warning'));return 'trust cancelled'})()`
+      `(async()=>{${prelude}await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Cancel'));await until(()=>!document.querySelector('.modal button.mod-warning'));return 'trust cancelled'})()`
     )
     await evalLong(
       `(async()=>{${prelude}await api.NodePathService.getInstance().model(${JSON.stringify(registration)}).select(window.__selectionTrustPlace);delete window.__selectionTrustPlace;app.workspace.leftSplit.collapse();return 'original folder restored'})()`
     )
     await evalLong(
-      `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await model.select(${JSON.stringify(ids.root)});const previousChat=api.ChatService.getInstance().activeTabId.value;app.workspace.leftSplit.expand();(await placeMenu('New chat here')).click();await until(()=>[...document.querySelectorAll('.suggestion-title')].some(el=>el.textContent.trim()==='Test agent'));[...document.querySelectorAll('.suggestion-item')].find(el=>el.querySelector('.suggestion-title')?.textContent.trim()==='Test agent').click();await until(()=>api.ChatService.getInstance().activeTabId.value!==previousChat&&app.workspace.leftSplit.collapsed&&visible('.abele-node-chat'));const chats=api.ChatService.getInstance(),presenter=chats.getNodeSession(chats.activeTabId.value);await until(()=>presenter?.binding.value?.target.worktree_id===${JSON.stringify(ids.root)});return 'new chat revealed from phone folder'})()`
+      `(async()=>{${prelude}const model=api.NodePathService.getInstance().model(${JSON.stringify(registration)});await model.select(${JSON.stringify(ids.root)});const previousChat=api.ChatService.getInstance().activeTabId.value;app.workspace.leftSplit.expand();await placeMenu('New chat here',item=>item.click());await until(()=>[...document.querySelectorAll('.suggestion-title')].some(el=>el.textContent.trim()==='Test agent'));await clickUi(()=>[...document.querySelectorAll('.suggestion-item')].find(el=>el.querySelector('.suggestion-title')?.textContent.trim()==='Test agent'));await until(()=>api.ChatService.getInstance().activeTabId.value!==previousChat&&app.workspace.leftSplit.collapsed&&visible('.abele-node-chat'));const chats=api.ChatService.getInstance(),presenter=chats.getNodeSession(chats.activeTabId.value);await until(()=>presenter?.binding.value?.target.worktree_id===${JSON.stringify(ids.root)});return 'new chat revealed from phone folder'})()`
     )
     await capture('phone-new-chat-here')
     await open('file', {

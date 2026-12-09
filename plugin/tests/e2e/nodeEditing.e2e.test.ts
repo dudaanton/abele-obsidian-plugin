@@ -1,3 +1,4 @@
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { expect, it } from 'vitest'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, rmSync } from 'node:fs'
@@ -7,10 +8,10 @@ import { reloadPlugin, evalRaw } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 targets('desktop')
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{for(let i=0;i<200;i++){if(fn())return;await wait(50)}throw Error('File editor did not converge: '+fn.toString()+'; '+document.querySelector('.abele-node-files')?.textContent.slice(0,1000))};
+const prelude = `${NODE_UI_PROBE}const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{for(let i=0;i<200;i++){if(fn())return;await wait(50)}throw Error('File editor did not converge: '+fn.toString()+'; '+document.querySelector('.abele-node-files')?.textContent.slice(0,1000))};
 const nodes=window.__abeleTest.NodeService.getInstance(),chats=window.__abeleTest.ChatService.getInstance();
-const press=text=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()===text).click();
-const enter=async text=>{const editable=()=>document.querySelector('.abele-node-files [contenteditable="true"]');await until(editable);const editor=editable();editor.focus();document.execCommand('selectAll');document.execCommand('insertText',false,text);await wait(300)};
+const press=text=>clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()===text));
+const enter=async text=>{const editable=()=>document.querySelector('.abele-node-files [contenteditable="true"]');await useUi(editable,editor=>{editor.focus();document.execCommand('selectAll');document.execCommand('insertText',false,text)});await wait(300)};
 const close=async()=>{const button=[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Close');if(button)button.click();else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));await until(()=>!document.querySelector('.modal'))};`
 it('edits from the node code view, restores local drafts, and checks a lost save without overwriting an external edit', async () => {
   const cli = process.env.ABELE_NODE_CLI
@@ -75,7 +76,7 @@ it('edits from the node code view, restores local drafts, and checks a lost save
       for(let i=0;i<200;i++){const state=await client.getJob(job.job_id);if(state.state==='succeeded')break;if(state.state==='needs_attention')throw Error('Provisioning failed');await wait(50)}
       const workspace=await client.getWorkspace(job.workspace_id),session=await client.createSession('Editing fixture',workspace.workspace_id);
       await chats.openNodeSession({kind:'node-session',registrationId:node.id,nodeId:node.expectedNodeId,sessionId:session.session_id,title:session.title});await chats.revealSidebar({focus:false});await until(()=>document.querySelector('.abele-node-chat')?.dataset.sessionTitle==='Editing fixture' && chats.getNodeSession(chats.activeTabId.value)?.workspaceId.value);
-      chats.getNodeSession(chats.activeTabId.value).openResource('sample.txt');await until(()=>document.querySelector('.abele-node-files .cm-content'));press('Edit file');await until(()=>document.querySelector('.abele-node-files [contenteditable="true"]'));
+      chats.getNodeSession(chats.activeTabId.value).openResource('sample.txt');await until(()=>document.querySelector('.abele-node-files .cm-content'));await press('Edit file');await until(()=>document.querySelector('.abele-node-files [contenteditable="true"]'));
       await enter('local draft');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Unsent edit'));await close();return {registration:node.id,path:workspace.path}
       } catch(e) {for(const id of chats.tabOrder.value.filter(id=>id.startsWith('node:'+node.id+':')))chats.closeTab(id);nodes.remove(node.id);await close();throw e}
     })()`)
@@ -84,20 +85,20 @@ it('edits from the node code view, restores local drafts, and checks a lost save
     reloadPlugin()
     evalAsync(`(async()=>{${prelude}
       await until(()=>chats.getNodeSession(chats.activeTabId.value)?.workspaceId.value && document.querySelector('.abele-node-chat')?.dataset.sessionTitle==='Editing fixture');chats.getNodeSession(chats.activeTabId.value).openResource('sample.txt');await until(()=>document.querySelector('.abele-node-files [contenteditable="true"]'));
-      await until(()=>document.querySelector('.abele-node-files .cm-content').textContent==='local draft');await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Save file'&&!b.disabled));press('Save file');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Saved ·'));await enter('competing draft');return true
+      await until(()=>document.querySelector('.abele-node-files .cm-content').textContent==='local draft');await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Save file'&&!b.disabled));await press('Save file');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Saved ·'));await enter('competing draft');return true
     })()`)
     expect(readFileSync(resolve(workspacePath, 'sample.txt'), 'utf8')).toBe('local draft')
     writeFileSync(resolve(workspacePath, 'sample.txt'), 'external')
-    evalAsync(`(async()=>{${prelude}press('Save file');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Conflict ·'));await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent==='Keep mine'&&!b.disabled));press('Keep mine');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Unsent edit'));await enter('lost draft');
+    evalAsync(`(async()=>{${prelude}await press('Save file');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Conflict ·'));await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent==='Keep mine'&&!b.disabled));await press('Keep mine');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Unsent edit'));await enter('lost draft');
       const store=nodes.connection(${JSON.stringify(registration)}).store,original=store.transaction.bind(store);let dropped=false;
       store.transaction=work=>original(async state=>{const result=await work(state);if(!dropped&&Object.values(state.results).some(r=>r.result?.state==='saved'&&r.request?.params?.text==='lost draft')){dropped=true;throw Error('Dropped local receipt commit')}return result});
-      press('Save file');await until(()=>document.querySelector('.abele-node-files').textContent.includes('outcome unknown'));await until(()=>dropped);await close();return true
+      await press('Save file');await until(()=>document.querySelector('.abele-node-files').textContent.includes('outcome unknown'));await until(()=>dropped);await close();return true
     })()`)
     expect(readFileSync(resolve(workspacePath, 'sample.txt'), 'utf8')).toBe('lost draft')
     writeFileSync(resolve(workspacePath, 'sample.txt'), 'later external')
     reloadPlugin()
     evalAsync(`(async()=>{${prelude}
-      await until(()=>chats.getNodeSession(chats.activeTabId.value)?.workspaceId.value && document.querySelector('.abele-node-chat')?.dataset.sessionTitle==='Editing fixture');chats.getNodeSession(chats.activeTabId.value).openResource('sample.txt');await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent==='Check save'&&!b.disabled));press('Check save');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Saved ·'));await close();return true
+      await until(()=>chats.getNodeSession(chats.activeTabId.value)?.workspaceId.value && document.querySelector('.abele-node-chat')?.dataset.sessionTitle==='Editing fixture');chats.getNodeSession(chats.activeTabId.value).openResource('sample.txt');await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent==='Check save'&&!b.disabled));await press('Check save');await until(()=>document.querySelector('.abele-node-files').textContent.includes('Saved ·'));await close();return true
     })()`)
     expect(readFileSync(resolve(workspacePath, 'sample.txt'), 'utf8')).toBe('later external')
   } finally {

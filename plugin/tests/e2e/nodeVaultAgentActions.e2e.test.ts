@@ -1,3 +1,4 @@
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { openChatSetup } from '../helpers/chatProbeInteractions'
 import { expect, it } from 'vitest'
 import { mkdirSync } from 'node:fs'
@@ -16,7 +17,7 @@ async function exercise(label: string, plain: boolean) {
   const node = await startPairedNode()
   const plainPath = join(dirname(node.state), 'sample-plain')
   const chat = `Sample node actions ${Date.now()}.abchat`
-  const setup = `const T=window.__abeleTest,chats=T.ChatService.getInstance(),session=chats.getSessionByFile(${JSON.stringify(chat)}),connection=T.NodeService.getInstance().connection(${JSON.stringify(node.registration)}),client=connection.client;`
+  const setup = `const until=async f=>{for(let i=0;i<300;i++){if(f())return;await new Promise(r=>setTimeout(r,50))}throw Error('Node action UI did not settle')};${NODE_UI_PROBE}const T=window.__abeleTest,chats=T.ChatService.getInstance(),session=chats.getSessionByFile(${JSON.stringify(chat)}),connection=T.NodeService.getInstance().connection(${JSON.stringify(node.registration)}),client=connection.client;`
   const turn = async (steps: string, phase = 'model turn') => {
     console.info('[node vault actions]', label, phase, 'started')
     const result = JSON.parse(await evalLong(nodeAgentTurn(chat, steps), 90000)) as NodeAgentTurn
@@ -107,7 +108,7 @@ async function exercise(label: string, plain: boolean) {
       )
     ).toBe('false')
     await evalLong(
-      `(()=>{const allow=[...document.querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow');if(!allow)throw Error('Allow action missing');allow.click()})()`
+      `(async()=>{${setup}await clickUi(()=>[...document.querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow'))})()`
     )
     const approved = JSON.parse(
       await evalLong('window.__sampleNodeActionTurn', 90000)
@@ -135,7 +136,7 @@ async function exercise(label: string, plain: boolean) {
     expect(pendingCommand).toMatchObject({ state: 'pending_approval', stdout: '' })
     columnShot(`${shots}/${label}-command-ask.png`)
     await evalLong(
-      `(()=>{const allow=[...document.querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow');if(!allow)throw Error('Command Allow missing');allow.click()})()`
+      `(async()=>{${setup}await clickUi(()=>[...document.querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow'))})()`
     )
     console.info('[node vault actions]', label, 'command approval clicked')
     const approvedCommand = JSON.parse(
@@ -189,7 +190,7 @@ it('shows each node access state on desktop and phone geometry', async () => {
     const node = await startPairedNode({ allowBypass: false })
     const chat = `Sample access setup ${Date.now()}.abchat`
     const label = phone ? 'phone' : 'desktop'
-    const setup = `const T=window.__abeleTest,chats=T.ChatService.getInstance(),session=chats.getSessionByFile(${JSON.stringify(chat)}),wait=ms=>new Promise(r=>setTimeout(r,ms));`
+    const setup = `const until=async f=>{for(let i=0;i<300;i++){if(f())return;await new Promise(r=>setTimeout(r,50))}throw Error('Node action UI did not settle')};${NODE_UI_PROBE}const T=window.__abeleTest,chats=T.ChatService.getInstance(),session=chats.getSessionByFile(${JSON.stringify(chat)}),wait=ms=>new Promise(r=>setTimeout(r,ms));`
     let agentId = ''
     try {
       agentId = JSON.parse(
@@ -202,8 +203,8 @@ it('shows each node access state on desktop and phone geometry', async () => {
       )
       await evalLong(`(async()=>{${setup}
         const root=[...document.querySelectorAll('.abele-ai-chat')].find(e=>e.getBoundingClientRect().width>0);
-        const until=async(fn,ms)=>{const end=Date.now()+ms;while(Date.now()<end){if(fn())return true;await wait(50)}return false};
-        await (${openChatSetup.toString()})(root,until);await wait(500);
+        const setupUntil=async(fn,ms)=>{const end=Date.now()+ms;while(Date.now()<end){if(fn())return true;await wait(50)}return false};
+        await (${openChatSetup.toString()})(root,setupUntil);await wait(500);
       })()`)
       columnShot(`${shots}/${label}-access-none.png`)
       for (const access of ['read', 'edit', 'run']) {
@@ -226,14 +227,14 @@ it('shows each node access state on desktop and phone geometry', async () => {
       )
       expect(refused).toContain('still asks')
       await evalLong(
-        `(async()=>{${setup}const footer=document.querySelector('.abele-chat-setup').closest('.modal');const save=[...footer.querySelectorAll('button')].find(b=>b.textContent.includes('Save as'));if(!save)throw Error('Save as action missing');save.click();for(let i=0;i<300;i++){if(footer.querySelector('.abele-chat-setup__saved')?.textContent.includes('Saved as'))return;await wait(50)}throw Error('Saved confirmation did not render')})()`
+        `(async()=>{${setup}const footer=()=>document.querySelector('.abele-chat-setup')?.closest('.modal');await clickUi(()=>[...footer().querySelectorAll('button')].find(b=>b.textContent.includes('Save as')));for(let i=0;i<300;i++){if(footer()?.querySelector('.abele-chat-setup__saved')?.textContent.includes('Saved as'))return;await wait(50)}throw Error('Saved confirmation did not render')})()`
       )
       expect(
         await evalLong(`document.querySelector('.abele-chat-setup__saved')?.textContent ?? ''`)
       ).toContain('Saved as')
       columnShot(`${shots}/${label}-access-saved.png`)
       await evalLong(
-        `(async()=>{${setup}const add=document.querySelector('.abele-node-scope-editor__add');if(!add)throw Error('Add node folder action missing');add.click();for(let i=0;i<300;i++){if([...document.querySelectorAll('.abele-node-folder-choice')].some(el=>el.getBoundingClientRect().width>0))return;await wait(50)}throw Error('Node folder picker did not render')})()`
+        `(async()=>{${setup}await clickUi(()=>document.querySelector('.abele-node-scope-editor__add'));for(let i=0;i<300;i++){if([...document.querySelectorAll('.abele-node-folder-choice')].some(el=>el.getBoundingClientRect().width>0))return;await wait(50)}throw Error('Node folder picker did not render')})()`
       )
       columnShot(`${shots}/${label}-access-picker.png`)
     } finally {

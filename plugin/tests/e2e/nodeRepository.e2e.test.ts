@@ -1,3 +1,4 @@
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { expect, it } from 'vitest'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -32,7 +33,7 @@ const homeFills = `const homeFills=async(root,shot,wide)=>{
       if(Math.abs(el.getBoundingClientRect().width-width)>4)throw Error('Node home '+name+' does not fill the tab: '+el.getBoundingClientRect().width+' of '+width);
   }finally{await restore()}
 };`
-const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<200;i++){const value=f();if(value)return value;await wait(50)}throw Error('Repository UI did not settle: '+f.toString())};`
+const prelude = `${NODE_UI_PROBE}const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<200;i++){const value=f();if(value)return value;await wait(50)}throw Error('Repository UI did not settle: '+f.toString())};`
 const committedBlame = `const committedBlame=async (node,project,workspace,shot)=>{
   const open=path=>api.openNodeRepository(node,project,workspace,{path});
   await open('history.ts');
@@ -190,15 +191,13 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       const paths=title=>[...(group(title)?.querySelectorAll('.tree-item-self[data-path]')??[])].map(r=>r.dataset.path);
       await until(()=>paths('Changes').includes('app.ts')&&paths('Changes').includes('new.txt')&&paths('Staged').includes('app.ts'));
       if(paths('Staged').includes('new.txt'))throw Error('An untracked file is shown as staged');
-      panel().querySelector('.abele-node-place > .abele-obsidian-icon').click();
-      (await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.querySelector('.menu-item-title')?.textContent.trim()==='Attach a worktree'&&!el.classList.contains('is-disabled')))).click();
-      const approval=await until(()=>{const modal=document.querySelector('.modal.abele-modal');return modal?.textContent.includes('Agent execution still needs separate approval')&&modal});
+      await menuUi(()=>panel().querySelector('.abele-node-place > .abele-obsidian-icon'),'Attach a worktree',item=>item.click());
+      await until(()=>{const modal=document.querySelector('.modal.abele-modal');return modal?.textContent.includes('Agent execution still needs separate approval')&&modal});
       require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/attach-permission-desktop.png',(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
-      const allow=approval.querySelector('button')&&[...approval.querySelectorAll('button')].find(button=>button.textContent.trim()==='Allow editing');
-      if(!allow||!approval.isConnected)throw Error('Editing approval disappeared');allow.click();
-      const suggestion=await until(()=>[...document.querySelectorAll('.prompt .suggestion-item')].find(el=>el.querySelector('.suggestion-title')?.textContent==='feature'&&el.querySelector('.suggestion-note')?.textContent.includes('external-worktree')));
+      await clickUi(()=>[...document.querySelectorAll('.modal.abele-modal button')].find(button=>button.textContent.trim()==='Allow editing'));
+      await until(()=>[...document.querySelectorAll('.prompt .suggestion-item')].find(el=>el.querySelector('.suggestion-title')?.textContent==='feature'&&el.querySelector('.suggestion-note')?.textContent.includes('external-worktree')));
       require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/attach-picker-desktop.png',(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
-      if(!suggestion.isConnected)throw Error('Worktree suggestion disappeared');suggestion.click();
+      await clickUi(()=>[...document.querySelectorAll('.prompt .suggestion-item')].find(el=>el.querySelector('.suggestion-title')?.textContent==='feature'&&el.querySelector('.suggestion-note')?.textContent.includes('external-worktree')));
       await until(()=>!document.querySelector('.prompt'));
       await until(()=>panel().querySelector('.abele-node-place__name')?.textContent.trim()==='feature');
       const connection=nodes.connection(window.__sampleRepositoryNode);
@@ -216,7 +215,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       const row=path=>panel().querySelector('[data-path="'+path+'"]');
       const files=panel().querySelector('.abele-node-modes [role="tab"][aria-label^="Files"]');files.click();
       await until(()=>row('README.md'));
-      const expand=async path=>{const target=await until(()=>row(path));if(target.getAttribute('aria-expanded')==='false')target.click();await until(()=>row(path)?.getAttribute('aria-expanded')==='true')};
+      const expand=async path=>{await useUi(()=>row(path),target=>{if(target.getAttribute('aria-expanded')==='false')target.click()});await until(()=>row(path)?.getAttribute('aria-expanded')==='true')};
       const operate=async(path,label,value,preview=false)=>{
         const previousItems=new Set(document.querySelectorAll('.menu-item'));
         // Resolve and dispatch in the same turn; a refresh may replace rows between polls.
@@ -226,24 +225,19 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
         // Do not retain a menu item across an await: Obsidian may replace it before the click.
         await until(()=>{const item=action();if(!item?.isConnected||item.classList.contains('is-disabled'))return false;selected=item;menuConnectedAtClick=item.isConnected;item.click();return true});
         let stage='menu dismissal';
-        let modal;
         try {
           await until(()=>!selected.isConnected);
           stage='pre-dialog action';
-          modal=await until(()=>document.querySelector('.modal.abele-modal'));
+          await until(()=>document.querySelector('.modal.abele-modal'));
         } catch(error) {
           throw Error(String(error)+'; '+JSON.stringify({path,label,stage,menuConnectedAtClick,menuConnectedAfterDismissal:selected.isConnected,currentRowConnected:row(path)?.isConnected,currentRowSelected:row(path)?.getAttribute('aria-current'),notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
         }
-        if(!modal.isConnected)throw Error('Action modal disappeared before input');
-        if(value!==undefined){const input=modal.querySelector('input');if(!input)throw Error('Action input disappeared');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));await wait(50)}
-        if(preview&&label==='Delete…')return;
+        if(value!==undefined)await useUi(()=>document.querySelector('.modal.abele-modal input'),input=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))});
+        // Preview callers expand and capture the dialog, then explicitly submit it themselves.
+        if(preview)return;
         const submit=label.startsWith('New ')?'Create':label.replace(/…$/, '');
-        const current=document.querySelector('.modal.abele-modal');
-        if(current!==modal)throw Error('Action modal was replaced before submit');
-        const button=[...(current?.querySelectorAll('button')??[])].find(button=>button.textContent.trim()===submit);
-        if(!button)throw Error('Action modal lost '+submit+' button');
-        button.click();
-        if(!preview)await until(()=>!document.querySelector('.modal.abele-modal'));
+        await clickUi(()=>[...document.querySelectorAll('.modal.abele-modal button')].find(button=>button.textContent.trim()===submit));
+        await until(()=>!document.querySelector('.modal.abele-modal'));
       };
       await operate('README.md','New folder…','sample-created');
       await until(()=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-created'));
@@ -262,16 +256,12 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       if(advertised.includes('repository.v1.file.directory')){
         const folderAction=async(path,label,destination)=>{
           await operate(path,label,destination,true);
-          const disclosure=await until(()=>document.querySelector('.modal.abele-modal [aria-expanded="false"]'));
-          disclosure.click();
+          await clickUi(()=>document.querySelector('.modal.abele-modal [aria-expanded="false"]'));
           await until(()=>document.querySelector('.modal.abele-modal')?.textContent.includes('renamed.ts'));
-          const modal=document.querySelector('.modal.abele-modal');
-          if(!modal)throw Error('Folder action modal disappeared');
+          // Capturing yields; resolve the live preview again before submitting.
           require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/folder-'+label.replace(/…$/,'').toLowerCase()+'.png',(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
-          if(document.querySelector('.modal.abele-modal')!==modal)throw Error('Folder action modal was replaced');
-          const submit=[...(document.querySelector('.modal.abele-modal')?.querySelectorAll('button')??[])].find(button=>button.textContent.trim()===label.replace(/…$/,''));
-          if(!submit)throw Error('Folder action modal lost its button');
-          submit.click();
+          await until(()=>document.querySelector('.modal.abele-modal')?.textContent.includes('renamed.ts'));
+          await clickUi(()=>[...document.querySelectorAll('.modal.abele-modal button')].find(button=>button.textContent.trim()===label.replace(/…$/,'')));
           await until(()=>!document.querySelector('.modal.abele-modal'));
         };
         await folderAction('sample-created','Rename…','sample-renamed');
@@ -309,10 +299,9 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       await until(()=>document.querySelector('.abele-github-blob')?.textContent.includes('value = 3'));
       document.querySelector('[aria-label="Toggle line blame"]').click();await until(()=>document.querySelector('.abele-github-blame-range')?.textContent.includes('Uncommitted'));
       ${committedBlame}await committedBlame(window.__sampleRepositoryNode,window.__sampleRepositoryProject,window.__sampleRepositoryWorkspace,'blame-committed-desktop.png');
-      document.querySelector('[aria-label="Repository actions"]').click();
-      (await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='File history'))).click();await until(()=>document.querySelector('.abele-github-commits')?.textContent.includes('Add sample files'));
+      await menuUi(()=>document.querySelector('[aria-label="Repository actions"]'),'File history',item=>item.click());await until(()=>document.querySelector('.abele-github-commits')?.textContent.includes('Add sample files'));
       const search=[...document.querySelectorAll('.abele-github-header .abele-obsidian-icon')].find(el=>el.getAttribute('aria-label')?.startsWith('Search the code'));if(!search)throw Error('Search action missing: '+[...document.querySelectorAll('.abele-github-header .abele-obsidian-icon')].map(el=>el.outerHTML).join('|'));search.click();
-      const input=await until(()=>document.querySelector('.abele-github-search input'));input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}));
+      await useUi(()=>document.querySelector('.abele-github-search input'),input=>{input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}))});
       await until(()=>document.querySelector('.abele-github-search__results')?.textContent.includes('app.ts'));
       {const capture=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/search-live-desktop.png',capture.toPNG())}
       return JSON.stringify(state);
@@ -351,7 +340,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       if(document.querySelector('.abele-node-save').textContent.includes('Use loaded version as base'))throw Error('Duplicate reconciliation action');
       const choices=[...document.querySelectorAll('.abele-node-save__state button')].map(b=>b.textContent.trim());
       if(JSON.stringify(choices)!==JSON.stringify(['Reload','Keep mine']))throw Error('Unexpected reconciliation choices: '+choices);
-      [...document.querySelectorAll('.abele-node-save__state button')].find(b=>b.textContent.trim()==='Keep mine').click();
+      await clickUi(()=>[...document.querySelectorAll('.abele-node-save__state button')].find(b=>b.textContent.trim()==='Keep mine'));
       await until(()=>!document.querySelector('.abele-node-save__state')&&[...document.querySelectorAll('.abele-node-save button')].some(b=>b.textContent.trim()==='Save file'&&!b.disabled));
       return 'new disk base adopted without saving';
     })()`)
@@ -360,15 +349,15 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
     await evalLong(`(async()=>{${prelude}
       // Write and click in one renderer turn so the watcher cannot refresh first.
       require('fs').writeFileSync(${JSON.stringify(resolve(projectPath, 'app.ts'))},'export const value = 9\\n');
-      [...document.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file').click();
+      await clickUi(()=>[...document.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file'));
       await until(()=>document.querySelector('.abele-node-save')?.textContent.includes('Conflict ·'));
       return 'conflict retained';
     })()`)
     expect(readFileSync(resolve(projectPath, 'app.ts'), 'utf8')).toBe('export const value = 9\n')
     await evalLong(`(async()=>{${prelude}
-      [...document.querySelectorAll('.abele-node-save__state button')].find(b=>b.textContent.trim()==='Keep mine').click();
+      await clickUi(()=>[...document.querySelectorAll('.abele-node-save__state button')].find(b=>b.textContent.trim()==='Keep mine'));
       await until(()=>!document.querySelector('.abele-node-save__state')&&[...document.querySelectorAll('.abele-node-save button')].some(b=>b.textContent.trim()==='Save file'&&!b.disabled));
-      [...document.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file').click();
+      await clickUi(()=>[...document.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file'));
       await until(()=>document.querySelector('.abele-node-save')?.textContent.includes('Saved ·'));
       await api.openNodeRepository(window.__sampleRepositoryNode,window.__sampleRepositoryProject,window.__sampleRepositoryExternal,{path:'app.ts'});
       const external=app.workspace.getLeavesOfType('abele-github').find(l=>l.view.model?.sourceTarget?.source.workspace===window.__sampleRepositoryExternal).view.contentEl;
@@ -377,16 +366,16 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       if(external.querySelector('.abele-github-blob > .abele-github-code .cm-content').contentEditable!=='false')throw Error('External editing was enabled without approval');
       external.querySelector('[aria-label="Allow external workspace editing"]').click();
       await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Allow editing'));
-      [...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Allow editing').click();
+      await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Allow editing'));
       await until(()=>external.querySelector('.abele-github-blob > .abele-github-code .cm-content')?.contentEditable==='true');
       const code=external.querySelector('.abele-github-blob > .abele-github-code .cm-content'),editor=api.codeView(code);
       editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:'export const value = 7\\n'}});
       await until(()=>[...external.querySelectorAll('.abele-node-save button')].some(b=>b.textContent.trim()==='Save file'&&!b.disabled));
-      [...external.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file').click();
+      await clickUi(()=>[...external.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file'));
       await until(()=>external.querySelector('.abele-node-save')?.textContent.includes('Saved ·'));
       external.querySelector('[aria-label="Allow external workspace editing"]').click();
       await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Turn off editing'));
-      [...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Turn off editing').click();
+      await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Turn off editing'));
       await until(()=>external.querySelector('.abele-github-blob > .abele-github-code .cm-content')?.contentEditable==='false');
       return 'external approval and revocation verified';
     })()`)
@@ -412,12 +401,12 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       const root=app.workspace.getLeavesOfType('abele-github').find(l=>l.view.model?.sourceTarget?.source.workspace===window.__sampleRepositoryWorkspace).view.contentEl;
       root.querySelector('.abele-node-save [aria-label="Reload current version"]').click();
       await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Cancel'));
-      [...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Cancel').click();
+      await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Cancel'));
       await until(()=>!document.querySelector('.modal')&&!root.querySelector('.abele-node-save [aria-label="Reload current version"]').disabled);
       if(!root.querySelector('.abele-github-blob > .abele-github-code').textContent.includes('value = 8'))throw Error('Cancel lost the draft');
       root.querySelector('.abele-node-save [aria-label="Reload current version"]').click();
       await until(()=>[...document.querySelectorAll('.modal button')].some(b=>b.textContent.trim()==='Reload'));
-      [...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Reload').click();
+      await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Reload'));
       await until(()=>root.querySelector('.abele-github-blob > .abele-github-code')?.textContent.includes('value = 5'));
       return 'reload confirmed from disk';
     })()`)
@@ -425,9 +414,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
     await evalLong(`(async()=>{${prelude}
       await api.openNodeRepository(window.__sampleRepositoryNode,window.__sampleRepositoryProject,window.__sampleRepositoryWorkspace,{location:{kind:'comparison',base:${JSON.stringify(head)},head:'Working tree',direct:true}});
       await until(()=>document.querySelector('.abele-github-compare')?.textContent.includes('value = 5'));
-      document.querySelector('[aria-label="Choose changes to review"]').click();
-      await until(()=>[...document.querySelectorAll('.menu-item')].some(el=>el.textContent.trim()==='Ready for commit'));
-      [...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Ready for commit').click();
+      await menuUi(()=>document.querySelector('[aria-label="Choose changes to review"]'),'Ready for commit',item=>item.click());
       await until(()=>document.querySelector('.abele-github-compare')?.textContent.includes('value = 2'));
       return 'compared';
     })()`)
@@ -445,7 +432,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
         const live=app.workspace.getLeavesOfType('abele-github').find(l=>l.view.model?.sourceTarget?.source.workspace===${JSON.stringify(ids.workspace)}&&l.view.contentEl.getBoundingClientRect().width)?.view.contentEl;
         if(!live)throw Error('Phone repository view is missing');
         const search=[...live.querySelectorAll('.abele-github-header .abele-obsidian-icon')].find(el=>el.getAttribute('aria-label')?.startsWith('Search the code'));search.click();
-        const input=await until(()=>live.querySelector('.abele-github-search input'));input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}));
+        await useUi(()=>live.querySelector('.abele-github-search input'),input=>{input.value='value';input.dispatchEvent(new Event('input',{bubbles:true}))});
         await until(()=>live.querySelector('.abele-github-search__results')?.textContent.includes('app.ts'));
         {const capture=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/search-live-phone.png',capture.toPNG())}
         return 'phone home fills';

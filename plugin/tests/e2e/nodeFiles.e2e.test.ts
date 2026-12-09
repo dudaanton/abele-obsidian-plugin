@@ -1,3 +1,4 @@
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { targets } from './helpers/target'
@@ -5,6 +6,7 @@ import { reloadApp, evalRaw, evalJson, evalLong } from './helpers/obsidianCli'
 import { outwardBoxShadowReach } from '../helpers/focusRingPaint'
 import { shotDir } from './helpers/shots'
 const SHOTS = shotDir('abele-phone')
+const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await wait(40)}throw Error('Node review control did not appear: '+fn.toString())};${NODE_UI_PROBE}`
 targets('desktop')
 it('keeps the review comment field and its focus ring on a phone-sized screen', async () => {
   const bounds = evalJson<number[]>(
@@ -16,8 +18,8 @@ it('keeps the review comment field and its focus ring on a phone-sized screen', 
     evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390,844)`)
     const result = JSON.parse(
       await evalLong(`(async()=>{
-      const wait=ms=>new Promise(r=>setTimeout(r,ms))
-      await window.__abeleTest.openDialog('node-review');await wait(500)
+      ${prelude}
+      await window.__abeleTest.openDialog('node-review');await until(()=>document.querySelector('.modal.abele-modal textarea[aria-label="Review comment"]'))
       const modal=document.querySelector('.modal.abele-modal'),query=()=>modal.querySelector('textarea[aria-label="Review comment"]')
       const before=!!query(),transitions=[],cuts=[]
       for(const field of modal.querySelectorAll('input,textarea,select,button,[tabindex="0"]')){
@@ -59,12 +61,12 @@ it('shows the shared editor and conflict/unknown notices within a phone-width fi
       'edit-shared',
     ]) {
       const result = evalAsync<{ text: string; editable: boolean; right: number }>(`(async()=>{
-        const wait=ms=>new Promise(r=>setTimeout(r,ms));await window.__abeleTest.openDialog('node-${state}');await wait(300);
+         ${prelude}await window.__abeleTest.openDialog('node-${state}');await until(()=>document.querySelector('.abele-node-files .cm-content')?.textContent.includes('local draft'));
         const root=document.querySelector('.abele-node-files');root.querySelector('h3').scrollIntoView({block:'start'});await wait(200);
         const code=root.querySelector('.cm-content'),box=code.getBoundingClientRect();
         require('fs').writeFileSync(${JSON.stringify(`${SHOTS}/node-${state}-body.png`)},(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
         const result={text:root.textContent,editable:code.contentEditable==='true',right:box.right};
-        [...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Close').click();await wait(50);return result
+        [...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Close').click();await until(()=>!document.querySelector('.abele-node-files'));return result
       })()`)
       expect(result.text).toContain('local draft')
       expect(result.editable).toBe(state !== 'edit-unknown')
@@ -84,28 +86,28 @@ it('shows the shared editor and conflict/unknown notices within a phone-width fi
 }, 60000)
 it('selects lines in the shared diff across files, adds comments, and queues exactly one review', () => {
   const result = evalAsync<{ comments: number; queued: boolean; secondSend: boolean }>(`(async()=>{
-    const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await wait(40)}throw Error('Node review control did not appear')}
+    ${prelude}
     const close=()=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
     close();await until(()=>!document.querySelector('.modal'))
     try {
       await window.__abeleTest.openDialog('node-diffs');await until(()=>document.querySelectorAll('.abele-node-files .abele-github-file').length===2);await wait(200)
-      const root=document.querySelector('.abele-node-files'),files=[...root.querySelectorAll('.abele-github-file')]
-      for(let i=0;i<files.length;i++) {
-        const numbers=[...files[i].querySelectorAll('.cm-gutterElement')].filter(e=>e.textContent.trim()===(i===0?'2':'1'))
+      const root=()=>document.querySelector('.abele-node-files'),files=()=>[...root().querySelectorAll('.abele-github-file')]
+      for(let i=0;i<files().length;i++) {
+        const numbers=[...files()[i].querySelectorAll('.cm-gutterElement')].filter(e=>e.textContent.trim()===(i===0?'2':'1'))
         const number=numbers.at(-1);if(!number)throw Error('Diff line number missing')
         number.scrollIntoView({block:'center'});await wait(100)
-        const b=number.getBoundingClientRect();number.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2}))
-        await until(()=>[...files[i].querySelectorAll('button')].some(b=>b.textContent.startsWith('Comment ·')))
-        ;[...files[i].querySelectorAll('button')].find(b=>b.textContent.startsWith('Comment ·')).click()
-        await until(()=>root.querySelector('textarea[aria-label="Review comment"]'))
-        const field=root.querySelector('textarea[aria-label="Review comment"]');field.value='Sample review '+(i+1);field.dispatchEvent(new Event('input',{bubbles:true}));await wait(50)
-        ;[...root.querySelectorAll('button')].find(b=>b.textContent==='Add to review').click();await until(()=>root.querySelector('details summary')?.textContent.includes((i+1)+' comments'))
+        await useUi(()=>[...files()[i].querySelectorAll('.cm-gutterElement')].filter(e=>e.textContent.trim()===(i===0?'2':'1')).at(-1),current=>{const b=current.getBoundingClientRect();current.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2}))})
+        await until(()=>[...files()[i].querySelectorAll('button')].some(b=>b.textContent.startsWith('Comment ·')))
+        ;await clickUi(()=>[...files()[i].querySelectorAll('button')].find(b=>b.textContent.startsWith('Comment ·')))
+        await until(()=>root().querySelector('textarea[aria-label="Review comment"]'))
+        await useUi(()=>root().querySelector('textarea[aria-label="Review comment"]'),field=>{field.value='Sample review '+(i+1);field.dispatchEvent(new Event('input',{bubbles:true}))})
+        ;await clickUi(()=>[...root().querySelectorAll('button')].find(b=>b.textContent==='Add to review'));await until(()=>root().querySelector('details summary')?.textContent.includes((i+1)+' comments'))
       }
-      const comments=root.querySelectorAll('details .abele-node-files__comment').length
-      const send=[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Send review (2)');send.click()
-      await until(()=>root.textContent.includes('waiting for confirmation'))
-      const check=[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Check queued review');check.click();await wait(100)
-      return {comments,queued:root.textContent.includes('Queued review'),secondSend:[...document.querySelectorAll('.modal button')].some(b=>b.textContent.startsWith('Send review'))}
+      const comments=root().querySelectorAll('details .abele-node-files__comment').length
+      await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Send review (2)'))
+      await until(()=>root().textContent.includes('waiting for confirmation'))
+      await clickUi(()=>[...document.querySelectorAll('.modal button')].find(b=>b.textContent==='Check queued review'));await until(()=>root()?.textContent.includes('Queued review'))
+      return {comments,queued:root().textContent.includes('Queued review'),secondSend:[...document.querySelectorAll('.modal button')].some(b=>b.textContent.startsWith('Send review'))}
     } finally {close();await until(()=>!document.querySelector('.modal'))}
   })()`)
   expect(result.comments).toBe(2)

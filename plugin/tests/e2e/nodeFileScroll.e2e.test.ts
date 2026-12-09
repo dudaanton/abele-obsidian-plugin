@@ -1,3 +1,4 @@
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -142,7 +143,7 @@ async function scenario(shell: string) {
     })
     await node.open(session, 'Scroll sample')
     for (const mode of ['file', 'diff']) {
-      await evalLong(`(async()=>{${PAIRED_PRELUDE}
+      await evalLong(`(async()=>{${PAIRED_PRELUDE}${NODE_UI_PROBE}
         const presenter=chats.getNodeSession('node:'+${JSON.stringify(node.registration)}+':'+${JSON.stringify(session)});
         await until(()=>presenter.workspaceId.value&&chat(),'Chat ready');
         presenter.openResource('long.ts');
@@ -151,7 +152,7 @@ async function scenario(shell: string) {
         if(${JSON.stringify(mode)}==='diff') {
           [...dialog.querySelectorAll('button')].find(b=>b.textContent.trim()==='Diffs').click();
           const snapshot=()=>[...dialog.querySelectorAll('button')].find(b=>b.textContent.trim()==='Open new snapshot'&&!b.disabled);
-          await until(snapshot,'Chat snapshot action');snapshot().click();
+          await clickUi(snapshot);
           await until(()=>dialog.querySelector('.abele-github-file .cm-line'),'Chat diff loaded');
         }
         const scrollRoot=()=>{

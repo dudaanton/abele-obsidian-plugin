@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 
-it.each([true, false])(
-  'uses connected rows and actions when the menu is replaced (row ready: %s)',
-  async (rowReady) => {
+it.each([
+  [true, false],
+  [false, false],
+  [true, true],
+] as const)(
+  'uses connected rows and actions when the menu is replaced (row ready: %s, preview: %s)',
+  async (rowReady, preview) => {
     const source = readFileSync('tests/e2e/nodeRepository.e2e.test.ts', 'utf8')
     const operate = source.match(/const operate=async[\s\S]*?\n {6}};/)?.[0]
     expect(operate).toBeTruthy()
@@ -23,7 +28,7 @@ it.each([true, false])(
       item.className = 'menu-item'
       const title = document.createElement('span')
       title.className = 'menu-item-title'
-      title.textContent = 'Delete…'
+      title.textContent = preview ? 'Move…' : 'Delete…'
       item.append(title)
       host.append(item)
       queueMicrotask(() => {
@@ -39,9 +44,10 @@ it.each([true, false])(
       const modal = document.createElement('div')
       modal.className = 'modal abele-modal'
       const button = document.createElement('button')
-      button.textContent = 'Delete'
+      button.textContent = preview ? 'Move' : 'Delete'
       button.onclick = () => modal.remove()
       modal.append(button)
+      if (preview) modal.append(document.createElement('input'))
       host.append(modal)
     }
     document.addEventListener('click', click)
@@ -59,7 +65,7 @@ it.each([true, false])(
         'until',
         'nodes',
         'wait',
-        `return (async()=>{${operate}await operate('sample-moved.ts','Delete…')})()`
+        `return (async()=>{${NODE_UI_PROBE}${operate}await operate('sample-moved.ts',${JSON.stringify(preview ? 'Move…' : 'Delete…')},${preview ? "'sample-folder'" : 'undefined'},${preview})})()`
       )(
         () => row,
         until,
@@ -68,7 +74,8 @@ it.each([true, false])(
       )
       expect(actions).toBe(1)
       expect(detachedDispatches).toBe(0)
-      expect(host.querySelector('.modal')).toBeNull()
+      if (preview) expect(host.querySelector('.modal')).not.toBeNull()
+      else expect(host.querySelector('.modal')).toBeNull()
     } finally {
       document.removeEventListener('click', click)
       host.remove()
