@@ -144,6 +144,7 @@ const probe = (label: string) => `(async () => {
   const report = { error: '', chat: null, opened: '', leftAfterChat: -1, view: null, leftAfterView: -1, shots: [] }
   const createdDirs = []
   const realFetch = window.fetch
+  const scriptLeaves = new Set(app.workspace.getLeavesOfType('abele-script-view'))
   const scriptSnapshot = await saveScriptFixture()
   const win = require('@electron/remote').getCurrentWindow()
   const sidebarSize = app.workspace.rightSplit.size
@@ -318,7 +319,7 @@ const probe = (label: string) => `(async () => {
     report.view = drawn(live())
     await shoot('view-top', live().querySelector('.abele-gallery-widget-container'))
     await shoot('view-bottom', live().querySelector('.block-language-abele-chart'))
-    for (const leaf of app.workspace.getLeavesOfType('abele-script-view')) leaf.detach()
+    for (const leaf of app.workspace.getLeavesOfType('abele-script-view')) if (!scriptLeaves.has(leaf)) leaf.detach()
     await wait(500)
     report.leftAfterView = document.querySelectorAll('.abele-chart-container, .abele-map').length
     await app.vault.delete(get(path))
@@ -326,6 +327,12 @@ const probe = (label: string) => `(async () => {
     report.error = String((e && e.stack) || e)
   } finally {
     window.fetch = realFetch
+    // Rendering or a screenshot can fail after opening the script. Close only this
+    // probe's leaves and persist that removal before changing emulation (which reloads).
+    try {
+      for (const leaf of app.workspace.getLeavesOfType('abele-script-view')) if (!scriptLeaves.has(leaf)) leaf.detach()
+      await app.workspace.requestSaveLayout.run()
+    } catch (error) { report.error = report.error || 'script view cleanup: ' + String(error) }
     try {
       if (session) { session.abort(); await chats.deleteChat(session.id) }
       if (get(CHAT)) await app.vault.delete(get(CHAT))
