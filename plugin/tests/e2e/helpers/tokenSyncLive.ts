@@ -282,7 +282,10 @@ export class TokenSyncLive {
       } catch (fallback) {
         throw new AggregateError(
           [error, fallback],
-          'Polite cleanup and guarded pool reset both failed'
+          'Polite cleanup and guarded pool reset both failed: ' +
+            cleanupReason(error) +
+            '; guarded reset: ' +
+            cleanupReason(fallback)
         )
       }
     }
