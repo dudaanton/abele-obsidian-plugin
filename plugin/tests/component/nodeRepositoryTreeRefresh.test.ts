@@ -29,6 +29,7 @@ it('keeps open folders, rows and scroll in the file tree across node refreshes',
   })
   await wrapper.find('[data-path="src"]').trigger('click')
   await flushPromises()
+  await wrapper.setProps({ selected: 'src/inner.ts' })
   expect(rows(wrapper)).toContain('src/inner.ts')
   const body = wrapper.find('.abele-file-tree__body').element as HTMLElement
   body.scrollTop = 40
@@ -38,9 +39,12 @@ it('keeps open folders, rows and scroll in the file tree across node refreshes',
   for (let i = 0; i < 3; i++) {
     await wrapper.setProps({ entries: read(['src/inner.ts'], ['app.ts', 'README.md']) })
     await flushPromises()
+    expect(wrapper.get('[data-path="src/inner.ts"]').attributes('aria-current')).toBe('true')
+    expect(wrapper.get('[data-path="src/inner.ts"]').element.isConnected).toBe(true)
   }
   expect(wrapper.text()).not.toContain('Reading the files')
   expect(wrapper.find('[data-path="src/inner.ts"]').element).toBe(row)
+  expect(wrapper.get('[data-path="src/inner.ts"]').attributes('aria-current')).toBe('true')
   expect(body.scrollTop).toBe(40)
   expect(wrapper.find('.abele-file-tree__body').element).toBe(body)
 
@@ -51,5 +55,6 @@ it('keeps open folders, rows and scroll in the file tree across node refreshes',
   expect(rows(wrapper)).toContain('src/inner.ts')
   expect(rows(wrapper)).not.toContain('README.md')
   expect(wrapper.find('[data-path="src/inner.ts"]').element).toBe(row)
+  expect(wrapper.get('[data-path="src/inner.ts"]').attributes('aria-current')).toBe('true')
   wrapper.unmount()
 })

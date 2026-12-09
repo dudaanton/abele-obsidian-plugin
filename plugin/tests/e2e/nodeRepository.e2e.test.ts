@@ -219,10 +219,12 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       const expand=async path=>{const target=await until(()=>row(path));if(target.getAttribute('aria-expanded')==='false')target.click();await until(()=>row(path)?.getAttribute('aria-expanded')==='true')};
       const operate=async(path,label,value,preview=false)=>{
         const previousItems=new Set(document.querySelectorAll('.menu-item'));
-        row(path).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:200}));
+        // Resolve and dispatch in the same turn; a refresh may replace rows between polls.
+        await until(()=>{const target=row(path);if(!target?.isConnected)return false;target.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:200}));return true});
         const action=()=>[...document.querySelectorAll('.menu-item')].find(item=>!previousItems.has(item)&&item.querySelector('.menu-item-title')?.textContent.trim()===label);
-        const selected=await until(action);
-        selected.click();
+        let selected,menuConnectedAtClick=false;
+        // Do not retain a menu item across an await: Obsidian may replace it before the click.
+        await until(()=>{const item=action();if(!item?.isConnected||item.classList.contains('is-disabled'))return false;selected=item;menuConnectedAtClick=item.isConnected;item.click();return true});
         let stage='menu dismissal';
         let modal;
         try {
@@ -230,7 +232,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
           stage='pre-dialog action';
           modal=await until(()=>document.querySelector('.modal.abele-modal'));
         } catch(error) {
-          throw Error(String(error)+'; '+JSON.stringify({path,label,stage,selectedConnected:selected.isConnected,notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
+          throw Error(String(error)+'; '+JSON.stringify({path,label,stage,menuConnectedAtClick,menuConnectedAfterDismissal:selected.isConnected,currentRowConnected:row(path)?.isConnected,currentRowSelected:row(path)?.getAttribute('aria-current'),notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
         }
         if(!modal.isConnected)throw Error('Action modal disappeared before input');
         if(value!==undefined){const input=modal.querySelector('input');if(!input)throw Error('Action input disappeared');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));await wait(50)}
