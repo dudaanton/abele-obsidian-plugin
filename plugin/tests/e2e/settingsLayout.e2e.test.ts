@@ -281,9 +281,11 @@ const available = isObsidianRunning()
 
 describe.skipIf(!available)('the settings pane', () => {
   const reports = new Map<string, Report>()
+  let setupError: Error | undefined
 
   const reportFor = (label: string): Report => {
     const report = reports.get(label)
+    if (!report && setupError) throw setupError
     if (!report) throw new Error(`No report was gathered at ${label}`)
     return report
   }
@@ -298,7 +300,10 @@ describe.skipIf(!available)('the settings pane', () => {
           cause,
         })
         console.error(error)
-        throw error
+        // Keep the original error in test results, where the batch reporter reads failures.
+        // Stop here: an unsuccessful setup must never replay its actions or probe later passes.
+        setupError = error
+        break
       }
     }
     console.info(`\n  vault ...................... ${activeVaultName()}\n`)

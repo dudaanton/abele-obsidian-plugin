@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { until, waitFor } from '../e2e/helpers/wait'
 import { settledGeometry } from '../helpers/settledGeometry'
+import ts from 'typescript'
 
 // Execute the actual emitted probe's settlement function without a running app.
 const source = readFileSync('tests/e2e/settingsLayout.e2e.test.ts', 'utf8')
@@ -16,6 +17,43 @@ const settlement = (document: unknown) =>
   ) as (ready?: () => boolean) => Promise<unknown>
 
 afterEach(() => vi.useRealTimers())
+
+it('reports a failed setup through the existing assertions without replaying the probe', async () => {
+  const start = source.indexOf('  const reports = new Map')
+  const end = source.indexOf('  afterAll(', start)
+  const code = ts.transpileModule(source.slice(start, end), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  let setup: () => Promise<void> = async () => {}
+  const probe = vi.fn(async () => {
+    throw Error('Sample missing modal close control')
+  })
+  const reportFor = new Function(
+    'beforeAll',
+    'PASSES',
+    'evalJson',
+    'resize',
+    'runProbe',
+    'activeVaultName',
+    'console',
+    code + '; return reportFor'
+  )(
+    (fn: () => Promise<void>) => {
+      setup = fn
+    },
+    [{ label: 'sample viewport', phone: false, width: 900 }],
+    () => 900,
+    () => '',
+    probe,
+    () => 'sample',
+    { info: vi.fn(), error: vi.fn() }
+  )
+  await setup()
+  expect(() => reportFor('sample viewport')).toThrow(
+    'Settings layout setup at sample viewport: Error: Sample missing modal close control'
+  )
+  expect(probe).toHaveBeenCalledOnce()
+})
 
 it.each(['modal-close-button', 'modal-header-button'])(
   'closes the MCP dialog through %s without closing its enclosing settings shell',
