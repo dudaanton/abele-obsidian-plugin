@@ -1,13 +1,25 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
+import { sampleRows, sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
 import { evalAsync } from './helpers/githubLive'
-import { evalJson, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
+import {
+  evalJson,
+  evalLong,
+  evalRaw,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+} from './helpers/obsidianCli'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 
 targets('desktop', 'phone')
 const PATH = 'sample-workbook-e2e.xlsx'
 const bytes = Buffer.from(sampleXlsx()).toString('base64')
+// Native panning needs real overflow regardless of the phone's current viewport width.
+const panBytes = Buffer.from(
+  sampleXlsx(sampleRows + '<row r="7"><c r="Z7"><v>1</v></c></row>')
+).toString('base64')
 const SHOTS = shotDir('abele-workbook')
 const LARGE = 'sample-workbook-large-e2e.xlsx'
 const large = Buffer.from(
@@ -97,16 +109,37 @@ describe.skipIf(!available)('workbook view', () => {
     expect(result.frames).toBeGreaterThan(1)
     expect(result.maxGap).toBeLessThan(500)
   })
-  it('supports real finger panning and local pinch zoom on the phone without editing the file', () => {
+  it('supports real finger panning and local pinch zoom on the phone without editing the file', async () => {
     if (!onPhone()) return
-    const result = evalAsync<{ pan: number; zoom: number }>(`(async()=>{
-      const view=app.workspace.getLeavesOfType('abele-workbook').find(l=>l.view.file?.path===${JSON.stringify(PATH)}).view;const root=view.contentEl;const v=root.querySelector('.abele-workbook-viewport');const r=v.getBoundingClientRect()
-      const y=Math.min(r.bottom-80,r.top+80);await window.__e2eHost.swipe(r.right-30,y,r.left+70,y,{velocity:180});await new Promise(r=>setTimeout(r,500));const pan=v.scrollLeft
-      await window.__e2eHost.pinch(1.4);await new Promise(r=>setTimeout(r,500));const zoom=Number(root.querySelector('.abele-workbook-grid').dataset.zoom)
+    const result = JSON.parse(
+      await evalLong(
+        `(async()=>{
+      ${WAIT_PRELUDE}
+      const path='sample-workbook-pan-e2e.xlsx'
+      const prior=app.vault.getAbstractFileByPath(path);if(prior)await app.vault.delete(prior)
+      const file=await app.vault.createBinary(path,Uint8Array.from(atob(${JSON.stringify(panBytes)}),c=>c.charCodeAt(0)).buffer)
+      const leaf=app.workspace.getLeaf('tab')
+      try {
+      await leaf.setViewState({type:'abele-workbook',state:{file:path},active:true});await app.workspace.revealLeaf(leaf)
+      const root=leaf.view.contentEl
+      const v=await until(()=>{const el=root.querySelector('.abele-workbook-viewport');return root.querySelector('[data-cell="C1"]')&&el?.scrollWidth>el?.clientWidth&&el.clientWidth>150&&el})
+      if(!v)throw Error('Pan sheet did not become visible with horizontal overflow')
+      v.scrollLeft=0
+      const r=v.getBoundingClientRect()
+      const y=Math.min(r.bottom-80,r.top+80);await window.__e2eHost.swipe(r.right-30,y,r.left+70,y,{velocity:180})
+      if(!await until(()=>v.scrollLeft>0))throw Error('Native swipe did not pan the workbook')
+      const pan=v.scrollLeft
+      await window.__e2eHost.pinch(1.4)
+      if(!await until(()=>Number(root.querySelector('.abele-workbook-grid').dataset.zoom)>1.05))throw Error('Native pinch did not zoom the workbook')
+      const zoom=Number(root.querySelector('.abele-workbook-grid').dataset.zoom)
       await window.__e2eHost.shot(${JSON.stringify(SHOTS)}+'/workbook-phone-zoomed.png')
       root.querySelector('[aria-label="Reset zoom"]').click();v.scrollLeft=0
       return {pan,zoom}
-    })()`)
+      }finally{leaf.detach();await app.vault.delete(file)}
+    })()`,
+        60_000
+      )
+    ) as { pan: number; zoom: number }
     expect(result.pan).toBeGreaterThan(0)
     expect(result.zoom).toBeGreaterThan(1.05)
     expect(result.zoom).toBeLessThanOrEqual(2.5)
