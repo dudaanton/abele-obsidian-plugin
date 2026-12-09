@@ -96,7 +96,6 @@ describe.skipIf(!available)('shared presenter show', () => {
           if(!cdp.isAttached()){cdp.attach('1.3');attached.push(doc.defaultView.require('@electron/remote').getCurrentWindow().id)}
           await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
           await nativeInputCommand(cdp, 'Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n,nativeVirtualKeyCode:n})
-          await wait(100)
         }
         const native=doc.defaultView.require('@electron/remote').getCurrentWindow()
         result.movable=!native.isFullScreen() && !native.isSimpleFullScreen()
@@ -110,9 +109,10 @@ describe.skipIf(!available)('shared presenter show', () => {
         }
         await clickContent()
         await press(doc,'ArrowRight','ArrowRight',39)
-        result.windowedKey=show.index===0 && show.step===1
+        // Key delivery can finish before the show handles it; await the actual outcome.
+        result.windowedKey=await until(()=>show.index===0 && show.step===1)
         await press(doc,'ArrowLeft','ArrowLeft',37)
-        if(show.index!==0 || show.step!==0)throw Error('windowed audience did not navigate back')
+        if(!await until(()=>show.index===0 && show.step===0))throw Error('windowed audience did not navigate back')
         await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:doc.defaultView.innerWidth/2,y:10})
         if(!await until(()=>doc.defaultView.getComputedStyle(viewer.toolbar).visibility==='visible'))throw Error('audience controls did not reveal at the top strip')
         const box=fullscreen.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2
@@ -129,15 +129,16 @@ describe.skipIf(!available)('shared presenter show', () => {
         } finally {await cdp.sendCommand('Emulation.setEmulatedMedia',{features:[]})}
         presenter.root.focus()
         await press(document,'ArrowRight','ArrowRight',39)
-        result.first=show.index===0 && show.step===1 && active().querySelectorAll('.abele-slide-fragment-hidden').length===1
+        result.first=await until(()=>show.index===0 && show.step===1 && active().querySelectorAll('.abele-slide-fragment-hidden').length===1)
         await clickContent()
         await press(doc,' ','Space',32)
-        result.second=show.index===0 && show.step===2
+        result.second=await until(()=>show.index===0 && show.step===2)
         await press(doc,'PageDown','PageDown',34)
+        if(!await until(()=>show.index===1))throw Error('PageDown did not advance show')
         await presenter.ready;await viewer.ready
         result.paged=show.index===1 && presenter.current.index===1 && viewer.index===1 && presenter.notes.textContent.includes('Second cue')
         await press(doc,'PageUp','PageUp',33)
-        result.reverse=show.index===0 && show.step===2
+        result.reverse=await until(()=>show.index===0 && show.step===2)
         const source=app.workspace.createLeafBySplit(leaf,'vertical')
         await source.openFile(view.file,{state:{abeleDeckSource:true,mode:'source'}})
         source.view.editor.setValue(source.view.editor.getValue().replace('Private cue','Edited cue').replace('# First','# Edited'))
@@ -149,8 +150,8 @@ describe.skipIf(!available)('shared presenter show', () => {
         await wait(350)
         result.presenterShot=await picture('desktop-presenter')
         await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:doc.defaultView.innerWidth/2,y:doc.defaultView.innerHeight/2})
-        await wait(2800)
-        result.audienceHidden=doc.defaultView.getComputedStyle(viewer.toolbar).visibility==='hidden'
+        // Wait for timer settlement instead of sampling one frame after a fixed delay.
+        result.audienceHidden=await until(()=>doc.defaultView.getComputedStyle(viewer.toolbar).visibility==='hidden')
         result.audienceShot=await picture('desktop-audience',doc)
         result.fullscreen=doc.defaultView.require('@electron/remote').getCurrentWindow().isSimpleFullScreen() || doc.defaultView.require('@electron/remote').getCurrentWindow().isFullScreen()
         doc.defaultView.require('@electron/remote').getCurrentWindow().close()

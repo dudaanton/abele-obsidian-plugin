@@ -112,7 +112,8 @@ describe.skipIf(!available)('live slide lifecycle', () => {
       await viewer.go(2)
       const stopped=!button?.isConnected
       await viewer.go(3)
-      const rebuilt=await until(()=>viewer.viewport.querySelector('.abele-slide:not([hidden]) .abele-script-view_live button')!==button)
+      // Absence is not a rebuilt control: require the new mount to exist.
+      const rebuilt=await until(()=>{const next=viewer.viewport.querySelector('.abele-slide:not([hidden]) .abele-script-view_live button');return !!next && next!==button})
       return JSON.stringify({ready,updated,markdown,stopped,rebuilt,slideText:viewer.viewport.querySelector('.abele-slide:not([hidden])')?.textContent})
     })()`)
     ) as Record<string, boolean>

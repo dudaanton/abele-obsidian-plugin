@@ -23,6 +23,12 @@ beforeAll(async () => {
     await evalLong(`(async () => {
     if(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))throw Error('sample fixture already exists')
     const file=await app.vault.create(${JSON.stringify(PATH)},'---\\ntype: presentation\\n---\\n# First\\n---\\n# Second\\n---\\n# Third')
+    // Admit the native window before opening; do not click or focus the deck root.
+    const win=require('@electron/remote').getCurrentWindow()
+    win.show();win.focus()
+    const deadline=Date.now()+5000
+    while(!document.hasFocus() && Date.now()<deadline)await new Promise(r=>setTimeout(r,50))
+    if(!document.hasFocus())throw Error('deck window did not gain focus before opening')
     const leaf=app.workspace.getLeaf('tab');await leaf.openFile(file)
     return leaf.view.getViewType()
   })()`)
