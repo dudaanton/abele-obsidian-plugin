@@ -81,10 +81,13 @@ export const approvalScript = (screen: string) => `(async () => {
     item.click()
   }
   const start = async (name, calls) => {
+    // Tool completion precedes the model continuation and answer checks. Replacing
+    // plan while that turn is busy can feed the next scenario to the previous one.
+    await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card())
     stage = name; plan = calls; requested = false
     await session.sendMessage('Run the ' + name + ' sample')
     if (session.error.value) throw Error(session.error.value)
-    await wait(100)
+    await until(() => !session.isBusy && (session.pendingToolCalls.value.length ? !!card() : !card()))
   }
   try {
     if (store.get(keyId)) throw Error('sample key slot already exists')
@@ -147,7 +150,7 @@ export const approvalScript = (screen: string) => `(async () => {
     await until(() => !!card())
     await shot('key')
     click('Allow this address for these keys')
-    await until(() => !session.isExecutingTool.value && !session.pendingToolCalls.value.length)
+    await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card())
     if (card()) throw Error('trusted key left a second card')
     const disk = await plugin.loadData()
     report.persisted = disk.ai.secrets.find(s => s.keyId === keyId)?.allowedOrigins ?? []

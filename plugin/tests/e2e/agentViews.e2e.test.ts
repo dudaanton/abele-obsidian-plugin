@@ -53,7 +53,9 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
         const records = [
           { v: 2, k: 'meta', type: 'abele-chat', title: 'Sample chair comparison', created: '2024-01-01', activeLeafId: 'answer' },
           { k: 'msg', id: 'question', role: 'user', content: 'Compare three sample chairs', timestamp: 1704067200000 },
-          { k: 'msg', id: 'answer', parentId: 'question', role: 'assistant', content: ${JSON.stringify('```abele-view\n' + cards + '\n```\n\n```abele-view\n<script>parent.__agentViewExecuted = true</script>\n```')}, timestamp: 1704067201000 },
+          // Give the native swipe room on both layouts, independently of the card
+          // wrapping and the current desktop window height.
+          { k: 'msg', id: 'answer', parentId: 'question', role: 'assistant', content: ${JSON.stringify('```abele-view\n' + cards + '\n```\n\n```abele-view\n<script>parent.__agentViewExecuted = true</script>\n```' + '\n\nSample scroll space.'.repeat(80))}, timestamp: 1704067201000 },
         ]
         file = await app.vault.create(path, records.map(r => JSON.stringify(r)).join('\\n') + '\\n')
         tab = chats.createTab()
@@ -124,14 +126,24 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
             return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
           }
           const tap = async target => {
-            target.scrollIntoView({ block: 'center' }); await wait(150)
+            target.scrollIntoView({ block: 'center' })
+            await until(() => { const p = point(target); return document.elementFromPoint(p.x, p.y) === target }, 'tap target')
             const p = point(target)
             hitParent = document.elementFromPoint(p.x, p.y) === target
             await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] })
             await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
           }
           const scroller = frame.closest('.abele-ai-chat__messages')
-          scroller.scrollTop = 0; await wait(150)
+          // The broken-source capture scrolled the cards away. A gesture must start
+          // on the parent link, with room to scroll, rather than at an offscreen point.
+          compare.focus()
+          compare.scrollIntoView({ block: 'center' })
+          await until(() => {
+            const p = point(compare)
+            return p.x > 0 && p.x < innerWidth && p.y > 80 && p.y < innerHeight &&
+              document.elementFromPoint(p.x, p.y) === compare &&
+              scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 80
+          }, 'swipe origin', () => ({ link: compare.getBoundingClientRect().toJSON(), top: scroller.scrollTop, height: scroller.clientHeight, total: scroller.scrollHeight }))
           const before = scroller.scrollTop, start = point(compare)
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
           for (let i = 1; i <= 8; i++) {
@@ -139,7 +151,7 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
             await wait(30)
           }
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-          await wait(250)
+          await until(() => scroller.scrollTop > before + 2 && asks === 0 && opened.length === 0, 'swipe scroll', () => ({ before, after: scroller.scrollTop, asks, opened }))
           swiped = scroller.scrollTop > before + 2 && asks === 0 && opened.length === 0
           await tap(web)
           await tap(compare)
