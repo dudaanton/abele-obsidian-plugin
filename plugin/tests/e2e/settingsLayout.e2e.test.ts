@@ -101,8 +101,10 @@ const probeFor = (phone: boolean, width: number) =>
   const active = (tab) => () =>
     tab.classList.contains('abele-tabs__tab_active') || tab.classList.contains('abele-tabs__tab_disabled')
   const choose = async (tab, rootSel) => {
+    if (!tab) throw new Error('Settings tab is missing before selection')
     tab.click()
-    await settle(active(tab), rootSel)
+    try { await settle(active(tab), rootSel) }
+    catch (error) { throw new Error('Selecting settings tab ' + tab.textContent.trim() + ': ' + error.message) }
   }
 
   // The window was resized before this probe: its new width reached, then its layout drawn.
@@ -233,7 +235,8 @@ const probeFor = (phone: boolean, width: number) =>
       await settle(() => true, '.abele-mcp-server')
       report['MCP server dialog'] = measure('.abele-mcp-server')
       await shoot('mcp-server')
-      d.querySelector('.modal-container .modal-close-button')?.click()
+      // The settings shell also owns a close button; dismiss only the editor we opened.
+      d.querySelector('.abele-mcp-server').closest('.modal').querySelector('.modal-close-button').click()
       await settle(() => !d.querySelector('.abele-mcp-server'))
     } finally {
       if (config) config.ai = { ...config.ai, mcpServers: mcpBefore }
@@ -252,12 +255,8 @@ const probeFor = (phone: boolean, width: number) =>
   } finally {
     // Whatever happened above, the settings document is handed back as it was found.
     d.body.classList.remove(...phoneClasses)
+    app.setting.close()
   }
-
-  const { remote } = require('electron')
-  const settingsWindow = remote.BrowserWindow.getAllWindows()
-    .find((w) => w.getTitle().startsWith('Settings - ' + app.vault.getName() + ' - '))
-  if (settingsWindow) settingsWindow.close()
 
   return report
 })()`

@@ -17,6 +17,35 @@ const settlement = (document: unknown) =>
 
 afterEach(() => vi.useRealTimers())
 
+it('closes the MCP dialog without closing its enclosing settings shell', () => {
+  const source = readFileSync('tests/e2e/settingsLayout.e2e.test.ts', 'utf8')
+  const start = source.indexOf(
+    '      d.querySelector(',
+    source.indexOf("await shoot('mcp-server')")
+  )
+  const end = source.indexOf('\n', start)
+  const outerClose = vi.fn()
+  const innerClose = vi.fn()
+  const doc = document.implementation.createHTMLDocument('Sample settings')
+  const append = (tag: string, className: string, parent: HTMLElement) => {
+    const element = doc.createElement(tag)
+    element.className = className
+    parent.append(element)
+    return element
+  }
+  const shell = append('div', 'modal-container', doc.body)
+  append('button', 'modal-close-button', shell)
+  const modal = append('div', 'modal', append('div', 'modal-container', shell))
+  append('button', 'modal-close-button', modal)
+  append('div', 'abele-mcp-server', modal)
+  const buttons = doc.querySelectorAll('button')
+  buttons[0].addEventListener('click', outerClose)
+  buttons[1].addEventListener('click', innerClose)
+  new Function('d', source.slice(start, end))(doc)
+  expect(innerClose).toHaveBeenCalledOnce()
+  expect(outerClose).not.toHaveBeenCalled()
+})
+
 it('fails instead of measuring the previous page when a settings tab never becomes active', async () => {
   vi.useFakeTimers()
   const settle = settlement({ querySelector: () => null })
