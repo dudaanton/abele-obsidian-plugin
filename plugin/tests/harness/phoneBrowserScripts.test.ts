@@ -15,6 +15,7 @@ import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
 import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
 import { measureAnimationWork } from '../helpers/calendarAnimationWork'
+import { CALENDAR_TASK_INPUT } from '../helpers/calendarTaskProbe'
 import { restoreGithubPhoneWorkspace } from '../e2e/helpers/githubPhoneCleanup'
 import {
   isOwnedRecurrenceFixture,
@@ -86,6 +87,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     GITHUB_PRELUDE,
     prepareMeasuredLayout,
     measureAnimationWork,
+    CALENDAR_TASK_INPUT,
     restoreGithubPhoneWorkspace,
     isOwnedRecurrenceFixture,
     recurrenceFixtureMarker,

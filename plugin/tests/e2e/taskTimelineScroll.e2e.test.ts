@@ -5,7 +5,7 @@
  * There used to be a "Past days" fold beside Overdue. It is gone: what was done in the past is
  * in the list exactly while the completed switch shows done tasks, and Overdue is the only fold.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
   enterPhone,
@@ -24,6 +24,12 @@ import { TIMELINE_POSITION_PROBE } from './helpers/timelinePosition'
 import { TIMELINE_FIXTURE_PROBE } from './helpers/timelineFixture'
 import { TIMELINE_READY_PROBE } from './helpers/timelineReady'
 import { timelineStructuralCss } from './contracts/timelineStructuralCss'
+import { withNativeInput } from './helpers/nativeInput'
+import {
+  CALENDAR_TASK_INPUT,
+  driveCalendarTaskProbe,
+  calendarTaskSetup,
+} from '../helpers/calendarTaskProbe'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -95,9 +101,12 @@ interface Probe {
   shots?: string[]
 }
 const script = (footer: boolean, short = false) => String.raw`(async function* () {
+  ${CALENDAR_TASK_INPUT}
   ${PIXEL_PROBE}
   ${TIMELINE_POSITION_PROBE}
-  const wait = ms => new Promise(r => setTimeout(r, ms))
+  const wait = ms => new Promise(r => setTimeout(r, ms)).then(() => {
+    if (window.__calendarTaskCancelled) throw Error('Timeline probe cancelled')
+  })
   let uiState = () => null
   // Whether the window was drawing when a wait ran out: frames, visibility, and what a fresh
   // observer says about the paging sentinel, the element the next page waits on. Armed with
@@ -294,23 +303,28 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
       }
     }
     // A real pointer over a fold row, then over the first day's first row, on a desktop.
-    const hoverCheck = async (state) => {
+    const hoverCheck = async function* (state) {
       intersections(state)
       if (window.__e2eHost) return
       const cdp = require('@electron/remote').getCurrentWebContents().debugger
       for (const el of [overdueRow(), root.querySelector('[data-timeline-item^="task:"]')]) {
         if (!el) continue
-        const r = el.getBoundingClientRect()
-        if (r.top < readTop() || r.bottom > scroller.getBoundingClientRect().bottom) continue
-        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
-        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+        let x, y, visible = false
+        yield* input('hover ' + state, async send => {
+          const r = el.getBoundingClientRect()
+          if (r.top < readTop() || r.bottom > scroller.getBoundingClientRect().bottom) return
+          x = Math.round(r.left + r.width / 2); y = Math.round(r.top + r.height / 2)
+          await send(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+          visible = true
+        })
+        if (!visible) continue
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         const hit = document.elementFromPoint(x, y)
         if (!hit || !el.contains(hit)) (report.overlaps ??= []).push(state + ': hovered row covered by ' + hit?.className)
         intersections(state + ' hover')
         report.hoverChecked = (report.hoverChecked ?? 0) + 1
       }
-      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+      yield* input('clear hover ' + state, send => send(cdp, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 }))
     }
     const row = (d, n = 1) => [...root.querySelectorAll('.abele-task-view')].find(x => x.dataset.abeleAnchor === 'task:' + folder + '/Sample item ' + d + ' ' + n + '.md')
     const chromeBottom = () => {
@@ -630,12 +644,12 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     yield 'pinned header and native scroll'
     // The header with its switches stays at the usable edge, without changing pane spacing.
     const stickyScroll = scroller.scrollTop
-    await hoverCheck('at rest')
+    yield* hoverCheck('at rest')
     scroller.scrollTop += 400
     await still()
     report.chromeGap = pinned().getBoundingClientRect().top - chromeBottom()
     report.sticky = Math.abs(pinned().getBoundingClientRect().top - usableTop())
-    await hoverCheck('scrolled')
+    yield* hoverCheck('scrolled')
     scroller.scrollTop = stickyScroll
     await still()
 
@@ -660,16 +674,17 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     scroller.addEventListener('touchmove', touchMove, { passive: true })
     scroller.addEventListener('touchend', touchEnd, { passive: true })
     scroller.addEventListener('wheel', wheel, { passive: true })
-    const r = scroller.getBoundingClientRect()
-    // Start in scroll content, clear of native navigation and the sticky banner.
-    const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + Math.max(200, r.height * 0.45))
-    if (window.__e2eHost) {
+    yield* input('native scroll', async send => {
+      const r = scroller.getBoundingClientRect()
+      // Re-read the point after admission: another pool window may have held input meanwhile.
+      const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + Math.max(200, r.height * 0.45))
+      if (window.__e2eHost) {
       // Match the emulated pan's slow travel, rather than the driver's default flick.
       await window.__e2eHost.swipe(x, y, x, y + 80, { velocity: 160 })
     } else {
       const cdp = require('@electron/remote').getCurrentWebContents().debugger
       if (app.isMobile) {
-        const touch = (type, at) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {
+        const touch = (type, at) => send(cdp, 'Input.dispatchTouchEvent', {
           type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at }],
         })
         await touch('touchStart', y)
@@ -679,10 +694,11 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
         }
         await wait(300)
         await touch('touchEnd')
-      } else await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', {
+      } else await send(cdp, 'Input.dispatchMouseEvent', {
         type: 'mouseWheel', x, y, deltaX: 0, deltaY: -80,
       })
-    }
+      }
+    })
     // The input has landed once the owner moved or the release frame was recorded (800 ms bound).
     for (let t = 0; t < 16 && nativeEnd === null && Math.abs(scroller.scrollTop - nativeBefore) <= 0.5; t++) await wait(50)
     // The phone's physical swipe can keep coasting after the host call returns. Wait for
@@ -719,7 +735,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     const switchBox = switchEl.getBoundingClientRect()
     report.pinnedHit = switchEl.contains(document.elementFromPoint(switchBox.left + switchBox.width / 2, switchBox.top + switchBox.height / 2))
     report.pinnedGround = getComputedStyle(pinned()).backgroundColor
-    await hoverCheck('far down')
+    yield* hoverCheck('far down')
     count('folded, completed hidden')
     await shot('far-down')
     yield 'revealing overdue, then the past with done tasks, and completion anchors'
@@ -733,7 +749,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     report.overdueRowsDone = groupRows('overdue').filter(done).length
     report.countAfter = foldState(overdueRow())
     count('overdue open')
-    await hoverCheck('overdue open')
+    yield* hoverCheck('overdue open')
     await shot('overdue-open')
     // Keep the first incomplete row under the eye while completed rows appear above it.
     await align(row(0)); await wait(500)
@@ -749,7 +765,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     report.overdueRowsDoneShown = groupRows('overdue').filter(done).length
     report.pastNoFold = !pastRow()
     report.overflow = scroller.scrollWidth - scroller.clientWidth
-    await hoverCheck('completed shown')
+    yield* hoverCheck('completed shown')
     await shot('completed')
     await align(row(0)); await wait(500)
     const beforeHide = row(0)?.getBoundingClientRect().top ?? -9999
@@ -810,26 +826,19 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
 
 async function runProbe(footer: boolean, short = false): Promise<Probe> {
   const label = `${footer ? 'footer' : 'sidebar'} ${short ? 'short' : 'full'}`
-  let phase = 'starting'
-  evalRaw(`(() => { window.__timelineProbe = (${script(footer, short)}); return 'started' })()`)
-  try {
-    for (;;) {
-      console.info(`Timeline ${label}: ${phase}`)
-      const raw = await evalLong('window.__timelineProbe.next()', 100_000)
-      if (raw.startsWith('Error:')) throw new Error(raw)
-      const step = JSON.parse(raw) as { done: boolean; value: string }
-      if (step.done) return JSON.parse(step.value) as Probe
-      phase = step.value
-    }
-  } catch (error) {
-    throw new Error(`Timeline ${label}, phase ${phase}: ${String(error)}`)
-  } finally {
-    // A timed-out step still has a live generator; close it so its fixture finally runs.
-    await evalLong(
-      `(async () => { await window.__timelineProbe?.return(); delete window.__timelineProbe; return 'closed' })()`,
-      60_000
-    )
-  }
+  return driveCalendarTaskProbe<Probe>(
+    `Timeline ${label}`,
+    script(footer, short),
+    {
+      launch: evalRaw,
+      evaluate: evalLong,
+      gesture: withNativeInput,
+      cancel: () =>
+        evalRaw(`(() => { window.__calendarTaskCancelled = true; return 'cancelled' })()`),
+      progress: (message) => console.info(message),
+    },
+    100_000
+  )
 }
 
 const REMOVE_TIMELINE_FIXTURE = `
@@ -912,44 +921,51 @@ async function removeFixtures(): Promise<void> {
   }
 }
 
-describe.skipIf(!available)('task timeline scrolling', () => {
+describe('task timeline scrolling', () => {
   let desktop: Probe[] = [],
     mobile: Probe[] = []
   const shortDesktop: Probe[] = [],
     shortMobile: Probe[] = []
   let state: { size: number[]; layout: unknown } | null = null
-  beforeAll(async () => {
-    if (!onPhone()) {
-      const reference = readFileSync(await timelineStyleReference(), 'utf8')
-      const current = evalRaw(
-        `[...document.querySelectorAll('style')].find(s => s.textContent.includes('.abele-timeline__date-block')).textContent`
-      )
-      const appearance = timelineStructuralCss(reference, true)
-      if (!appearance.includes('.abele-timeline__date-block'))
-        throw Error('Frozen date-block rules missing')
-      comparisonCss = timelineStructuralCss(current) + '\n' + appearance
-    }
-    state = JSON.parse(
-      evalRaw(
-        `JSON.stringify({ size: window.__e2eHost ? [] : require('@electron/remote').getCurrentWindow().getContentSize(), layout: app.workspace.getLayout() })`
-      )
-    )
-    await removeFixtures()
-    if (!onPhone()) {
-      runCli(['dev:debug', 'on'], 30000)
-      for (const footer of [false, true]) {
-        desktop.push(await runProbe(footer))
-        shortDesktop.push(await runProbe(footer, true))
-      }
-      await enterPhone(390, 844)
-      runCli(['dev:debug', 'on'], 30000)
-    }
-    for (const footer of [false, true]) {
-      mobile.push(await runProbe(footer))
-      shortMobile.push(await runProbe(footer, true))
-    }
-    console.info(JSON.stringify({ desktop, mobile, shortDesktop, shortMobile }))
-  }, 600_000)
+  const setup = calendarTaskSetup()
+  beforeEach(() => setup.assertReady())
+  beforeAll(
+    () =>
+      setup.run(async () => {
+        if (!available) throw Error('The requested timeline target is unavailable')
+        if (!onPhone()) {
+          const reference = readFileSync(await timelineStyleReference(), 'utf8')
+          const current = evalRaw(
+            `[...document.querySelectorAll('style')].find(s => s.textContent.includes('.abele-timeline__date-block')).textContent`
+          )
+          const appearance = timelineStructuralCss(reference, true)
+          if (!appearance.includes('.abele-timeline__date-block'))
+            throw Error('Frozen date-block rules missing')
+          comparisonCss = timelineStructuralCss(current) + '\n' + appearance
+        }
+        state = JSON.parse(
+          evalRaw(
+            `JSON.stringify({ size: window.__e2eHost ? [] : require('@electron/remote').getCurrentWindow().getContentSize(), layout: app.workspace.getLayout() })`
+          )
+        )
+        await removeFixtures()
+        if (!onPhone()) {
+          runCli(['dev:debug', 'on'], 30000)
+          for (const footer of [false, true]) {
+            desktop.push(await runProbe(footer))
+            shortDesktop.push(await runProbe(footer, true))
+          }
+          await enterPhone(390, 844)
+          runCli(['dev:debug', 'on'], 30000)
+        }
+        for (const footer of [false, true]) {
+          mobile.push(await runProbe(footer))
+          shortMobile.push(await runProbe(footer, true))
+        }
+        console.info(JSON.stringify({ desktop, mobile, shortDesktop, shortMobile }))
+      }),
+    600_000
+  )
   afterAll(async () => {
     if (!available) return
     try {

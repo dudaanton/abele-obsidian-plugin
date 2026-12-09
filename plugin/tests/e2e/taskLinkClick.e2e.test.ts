@@ -21,7 +21,7 @@
  * leaves the machine. On a desktop window and under `emulateMobile`; with `E2E_TARGET=phone` on
  * the phone. Writes its own folder of notes and removes it.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
 import {
   enterPhone,
   evalLong,
@@ -32,6 +32,12 @@ import {
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { closeFixtureLeaves } from './helpers/fixtureBoundary'
+import { withNativeInput } from './helpers/nativeInput'
+import {
+  CALENDAR_TASK_INPUT,
+  driveCalendarTaskProbe,
+  calendarTaskSetup,
+} from '../helpers/calendarTaskProbe'
 
 targets('desktop', 'phone')
 
@@ -62,9 +68,12 @@ interface Report {
   error?: string
 }
 
-const script = `(async () => {
+const script = `(async function* () {
+  ${CALENDAR_TASK_INPUT}
   const closeFixtureLeaves = ${closeFixtureLeaves.toString()}
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)).then(() => {
+    if (window.__calendarTaskCancelled) throw Error('Link probe cancelled')
+  })
   const until = async (fn, ms = 10000) => {
     const deadline = Date.now() + ms
     while (Date.now() < deadline) {
@@ -84,23 +93,19 @@ const script = `(async () => {
 
   // A real press where the point is: a finger on a phone, the mouse through DevTools elsewhere.
   const cdp = window.__e2eHost ? null : require('@electron/remote').getCurrentWebContents().debugger
-  const press = async ({ x, y }) => {
-    x = Math.round(x); y = Math.round(y)
-    if (window.__e2eHost) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try { return await window.__e2eHost.tap(x, y) } catch (e) {
-          if (!/connection was lost|no answer from the host/.test(String(e && e.message))) throw e
-          await wait(1500)
-        }
-      }
-      return
-    }
-    const mouse = (type, buttons) =>
-      nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
-    await mouse('mouseMoved', 0)
-    await mouse('mousePressed', 1)
-    await wait(60)
-    await mouse('mouseReleased', 0)
+  const press = async function* (point) {
+    yield* input('task link press', async send => {
+      let { x, y } = point()
+      x = Math.round(x); y = Math.round(y)
+      // A lost phone acknowledgement is uncertain delivery; never replay the press.
+      if (window.__e2eHost) return await window.__e2eHost.tap(x, y)
+      const mouse = (type, buttons) =>
+        send(cdp, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
+      await mouse('mouseMoved', 0)
+      await mouse('mousePressed', 1)
+      await wait(60)
+      await mouse('mouseReleased', 0)
+    })
   }
   const middle = (r) => ({ x: r.left + Math.min(r.width / 2, 12), y: r.top + r.height / 2 })
   const pointOf = (el) => middle(el.getClientRects()[0] ?? el.getBoundingClientRect())
@@ -157,7 +162,7 @@ const script = `(async () => {
   }
 
   // Opens the place afresh, brings the row into view drawn, folded or unfolded as asked.
-  const showRow = async (place, unfolded) => {
+  const showRow = async function* (place, unfolded) {
     await closeOurs()
     await wait(300)
     const row = await places[place]()
@@ -172,7 +177,7 @@ const script = `(async () => {
     for (let attempt = 0; attempt < 3 && open() !== unfolded; attempt++) {
       row.scrollIntoView({ block: 'center' })
       await wait(1200)
-      await press(pointOf(row.querySelector('.abele-entry-row__more')))
+      yield* press(() => pointOf(row.querySelector('.abele-entry-row__more')))
       await until(() => open() === unfolded, 3000)
     }
     if (open() !== unfolded) throw new Error(place + ': the row did not ' + (unfolded ? 'unfold' : 'fold'))
@@ -182,7 +187,7 @@ const script = `(async () => {
   }
 
   // What was pressed before a failure is kept beside it.
-  const run = async (place, out) => {
+  const run = async function* (place, out) {
     for (const unfolded of [false, true]) {
       const part = unfolded ? '.abele-task-view__description' : '.abele-task-view__title'
       const state = unfolded ? 'unfolded' : 'folded'
@@ -193,7 +198,8 @@ const script = `(async () => {
         words: (p) => wordsOf(p),
       }
       for (const [kind, pick] of Object.entries(picks)) {
-        const row = await showRow(place, unfolded)
+        yield place + ' ' + state + ' ' + kind
+        const row = yield* showRow(place, unfolded)
         const before = !!row.querySelector('.abele-task-view__description')
         // A link to a note may take the row's page away with it, so a fold is watched for while
         // the row is there rather than looked for afterwards.
@@ -204,8 +210,10 @@ const script = `(async () => {
         })
         watch.observe(row, { childList: true, subtree: true })
         web = 0
-        await press(pick(row.querySelector(part)))
-        await wait(1500)
+        yield* press(() => pick(row.querySelector(part)))
+        if (kind === 'tag') await wait(1500)
+        else if (!(await until(() => shows(taskPath) || shows(unfolded ? otherPath : targetPath) || web > 0, 1500)))
+          throw Error(place + ' ' + state + ' ' + kind + ': no navigation outcome after delivered press')
         watch.disconnect()
         out[state + ' ' + kind] = {
           task: shows(taskPath),
@@ -241,7 +249,7 @@ const script = `(async () => {
     await wait(1500)
     for (const place of ['footer', 'timeline']) {
       report[place] = {}
-      try { await run(place, report[place]) } catch (e) { report[place].error = String((e && e.message) || e) }
+      try { yield* run(place, report[place]) } catch (e) { report[place].error = String((e && e.message) || e) }
     }
   } catch (e) {
     report.error = String((e && e.message) || e)
@@ -275,14 +283,34 @@ const setWindowSize = async (width: number, height: number): Promise<void> => {
 }
 
 const suite = (title: string, prepare: () => Promise<void>, restore: () => Promise<void>) =>
-  describe.skipIf(!available)(title, () => {
+  describe(title, () => {
     let report: Report = {}
+    const setup = calendarTaskSetup()
+    beforeEach(() => setup.assertReady())
 
-    beforeAll(async () => {
-      await prepare()
-      report = JSON.parse(await evalLong(script, 300_000)) as Report
-      console.info(`\n  ${JSON.stringify(report)}\n`)
-    }, 400_000)
+    beforeAll(
+      () =>
+        setup.run(async () => {
+          if (!available) throw Error('The requested task link target is unavailable')
+          await prepare()
+          report = await driveCalendarTaskProbe<Report>(
+            title,
+            script,
+            {
+              launch: evalRaw,
+              evaluate: evalLong,
+              gesture: withNativeInput,
+              cancel: () =>
+                evalRaw(`(() => { window.__calendarTaskCancelled = true; return 'cancelled' })()`),
+              progress: (message) => console.info(message),
+            },
+            100_000,
+            300_000
+          )
+          console.info(`\n  ${JSON.stringify(report)}\n`)
+        }),
+      400_000
+    )
 
     afterAll(restore, 180_000)
 
