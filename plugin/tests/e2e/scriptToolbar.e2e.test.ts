@@ -66,6 +66,16 @@ const PRELUDE = `
   const ribbon = () => ribbonItems().map((i) => i.title)
   const buttons = (leaf) => [...leaf.view.containerEl.querySelectorAll('.view-actions .abele-script-action')].map((b) => b.dataset.script)
   const phone = () => [...(app.vault.getConfig('mobileToolbarCommands') ?? [])]
+  // Discovery/setting completion is not the host toolbar config's readiness signal.
+  // Observe each exact transition before another mutation can replace its evidence.
+  const phoneState = async (expected) => {
+    const state = await until(() => {
+      const current = phone()
+      return JSON.stringify(current) === JSON.stringify(expected) && current
+    })
+    if (!state) throw new Error('Phone toolbar did not settle: expected ' + JSON.stringify(expected) + '; observed ' + JSON.stringify(phone()))
+    return state
+  }
   // The script takes a parameter, so it asks first, as from the command palette: the form is
   // answered with what it was filled with — the words selected.
   const answerForm = async () => {
@@ -238,20 +248,21 @@ describe.skipIf(!available)('scripts on the toolbar', () => {
       command?: boolean
     }>(`
       const headed = idOf('E2E toolbar headed')
-      const first = phone()
+      const first = await phoneState([headed, HAND])
       const command = !!app.commands.findCommand(headed)
       await pin(['E2E toolbar pinned'])
-      const pinnedOn = phone()
+      const pinnedId = idOf('E2E toolbar pinned')
+      const pinnedOn = await phoneState([pinnedId, headed, HAND])
       await rewrite(${JSON.stringify(`${SCRIPTS}/headed.js`)}, ${JSON.stringify(HEADED)}.replace('E2E toolbar headed', 'E2E toolbar renamed'))
-      const renamed = phone()
       const renamedId = idOf('E2E toolbar renamed')
+      const renamed = await phoneState([pinnedId, renamedId, HAND])
       await pin([])
-      const pinnedOff = phone()
+      const pinnedOff = await phoneState([renamedId, HAND])
       // Taken off by hand: stays off, through a rename back and a save.
       app.vault.setConfig('mobileToolbarCommands', phone().filter((id) => id !== renamedId))
       await rewrite(${JSON.stringify(`${SCRIPTS}/headed.js`)}, ${JSON.stringify(HEADED)})
       await pin([])
-      const takenOff = phone()
+      const takenOff = await phoneState([HAND])
       return { first, headed, pinnedOn, renamed, renamedId, pinnedOff, takenOff, command }
     `)
     expect(r.error).toBeUndefined()
