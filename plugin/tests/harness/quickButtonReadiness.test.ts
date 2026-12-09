@@ -12,6 +12,71 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('bounds queued touch admission and prevents a late touch after the scenario failed', async () => {
+  vi.useFakeTimers()
+  let admit: () => void = () => {}
+  const queue = new Promise<void>((resolve) => {
+    admit = resolve
+  })
+  const send = vi.fn(async () => ({}))
+  const command = async (
+    api: { sendCommand(method: string, params: unknown): Promise<unknown> },
+    method: string,
+    params: unknown
+  ) => {
+    await queue
+    return api.sendCommand(method, params)
+  }
+  const touch = new Function('require', 'nativeInputCommand', `${prelude}; return touch`)(
+    () => ({
+      getCurrentWebContents: () => ({ debugger: { sendCommand: send, isAttached: () => true } }),
+    }),
+    command
+  )
+  let outcome: { error?: string; done?: boolean } | undefined
+  const result = touch('touchStart', [[200, 600]]).then(
+    () => {
+      outcome = { done: true }
+    },
+    (error: Error) => {
+      outcome = { error: error.message }
+    }
+  )
+  await vi.advanceTimersByTimeAsync(20001)
+  expect(outcome?.error).toMatch(/native touch touchStart.*native input admission/)
+  admit()
+  await result
+  await vi.advanceTimersByTimeAsync(1)
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('turns cleanup of a timed-out delivered down into cancellation rather than a click', async () => {
+  vi.useFakeTimers()
+  const send = vi.fn(async (_method: string, params: { type: string }) => {
+    if (params.type === 'touchStart') await new Promise((resolve) => setTimeout(resolve, 50000))
+  })
+  let port: { sendCommand: typeof send } | undefined
+  const command = (api: { sendCommand: typeof send }, method: string, params: { type: string }) => {
+    port = api
+    return api.sendCommand(method, params)
+  }
+  const touch = new Function('require', 'nativeInputCommand', `${prelude}; return touch`)(
+    () => ({
+      getCurrentWebContents: () => ({ debugger: { sendCommand: send, isAttached: () => true } }),
+    }),
+    command
+  )
+  const result = touch('touchStart', [[200, 600]]).catch((error: Error) => error.message)
+  await vi.advanceTimersByTimeAsync(20001)
+  expect(await result).toMatch(/native touch touchStart.*CDP delivery touchStart/)
+  // nativeInputSource closes the existing port with an up before its job reports completion.
+  await command(port!, 'Input.dispatchTouchEvent', { type: 'touchEnd' })
+  expect(send.mock.calls.map(([, params]) => params.type)).toEqual(['touchStart', 'touchCancel'])
+  await vi.advanceTimersByTimeAsync(50000)
+  await expect(touch('touchEnd')).rejects.toThrow('already cancelled')
+  expect(send.mock.calls.map(([, params]) => params.type)).toEqual(['touchStart', 'touchCancel'])
+})
+
 it('does not measure the quick button before placement and its slide finish', async () => {
   vi.useFakeTimers()
   let placed = false

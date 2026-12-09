@@ -52,9 +52,48 @@ const reload = async (how: string): Promise<void> => {
 const PRELUDE = `
   ${WAIT_PRELUDE}
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
-  const touch = (type, points = []) => nativeInputCommand(cdp, 'Input.dispatchTouchEvent', {
-    type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })),
-  })
+  const input = { cancelled: false, pressed: false, phase: 'idle' }
+  // The native-input helper acquires the lane before calling this facade. Check cancellation
+  // there, not only before queuing: an expired admission must never deliver a late touch.
+  const inputPort = {
+    isAttached: () => cdp.isAttached(),
+    sendCommand: async (method, params) => {
+      if (input.cancelled) {
+        if (params.type !== 'touchEnd' && params.type !== 'touchCancel')
+          throw new Error('Quick button native input cancelled before delivery')
+        if (!input.pressed) return
+        params = { type: 'touchCancel', touchPoints: [] }
+      }
+      input.phase = 'CDP delivery ' + params.type
+      if (params.type === 'touchStart') input.pressed = true
+      const result = await Reflect.apply(cdp.sendCommand, cdp, [method, params])
+      if (params.type === 'touchEnd' || params.type === 'touchCancel') input.pressed = false
+      return result
+    },
+  }
+  const touch = async (type, points = []) => {
+    if (input.cancelled) throw new Error('Quick button native input already cancelled')
+    input.phase = 'native input admission ' + type
+    let timer
+    try {
+      return await Promise.race([
+        nativeInputCommand(inputPort, 'Input.dispatchTouchEvent', {
+          type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })),
+        }),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            input.cancelled = true
+            reject(new Error('Quick button step native touch ' + type + ' timed out after 20000 ms; phase: ' + input.phase))
+          }, 20000)
+        }),
+      ])
+    } catch (error) {
+      input.cancelled = true
+      // The injected port's finally releases a sent down through this facade while still
+      // owning its lane. It becomes touchCancel, never a click or another queued gesture.
+      throw error
+    } finally { clearTimeout(timer) }
+  }
   // Keep the emulated-phone tap/menu dwell: menu items exist before dismissal is accepted.
   // For a put-away button this is also the observation window in which no menu may open.
   const tap = async (x, y) => { await touch('touchStart', [[x, y]]); await wait(60); await touch('touchEnd'); await wait(900) }
