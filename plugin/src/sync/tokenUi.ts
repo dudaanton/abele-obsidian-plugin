@@ -1647,6 +1647,10 @@ export class TokenUi {
     assertCurrent()
     await this.prepareDisconnect(id)
     await this.connectionChangeGuard(id)
+    // Drain/inspection may commit progress while the synchronous registry preview
+    // is still old. Retire from committed rows, then recheck authority and policy;
+    // never turn a stale deletion into permission to erase a changed connection.
+    await this.registry.flush()
     assertCurrent()
     const current = this.registry.records().find((one) => one.id === id)
     if (JSON.stringify(identity(current)) !== before)
