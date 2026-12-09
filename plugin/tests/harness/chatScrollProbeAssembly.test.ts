@@ -11,6 +11,36 @@ import {
 import { wideScript } from '../e2e/helpers/chatScrollWide'
 import { inputFrameClock } from '../e2e/helpers/inputFrameClock'
 
+it('observes the marker phase on a delayed animation frame even without an older page', async () => {
+  vi.useFakeTimers()
+  try {
+    const source = script('medium', 'finished-tool', false)
+    const marker = source.slice(
+      source.indexOf("    begin('earlier marker')"),
+      source.indexOf("    begin('navigation')")
+    )
+    const run = new Function(
+      'row',
+      `return (async () => {
+      const box = () => ({ querySelector: () => null }), begin = () => {}, hold = async () => {}
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+      const until = async check => { for (let n = 0; n < 20; n++) {
+        if (check()) return; await wait(30)
+      }; throw Error('No observed frame') }
+      ${marker}
+      return row.samples
+    })()`
+    )
+    const row = { samples: 0 }
+    setTimeout(() => row.samples++, 250)
+    const pending = run(row)
+    await vi.runAllTimersAsync()
+    expect(await pending).toBeGreaterThan(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 vi.mock('../e2e/helpers/shots', () => ({
   shotDir: () => '/sample-shots',
   shotPath: () => '/sample-shots',
@@ -147,6 +177,7 @@ it.each([false, true])('assembles gesture-scoped chat probes with touch=%s', (ph
     followScript(phone),
     handoffScript(phone),
     ...(!phone ? [wideScript()] : []),
+    ...(!phone ? [script('medium', 'text', false, 0, false, 6)] : []),
   ]) {
     const wrapped = nativeInputProbe(source)
     // Probe variants splice async phases and cleanup code into the full scenario.

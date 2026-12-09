@@ -340,6 +340,7 @@ interface Row {
 export interface Report {
   maxInputFrameMs: number
   maxInputFrameCpuMs?: number
+  inputFrameCpuSamples?: number
   inputFps: number
   frameClockError?: string
   inputCpuSamples?: number
@@ -367,7 +368,8 @@ export const script = (
   state: string,
   phone: boolean,
   idleMs = 0,
-  cpuFrames = false
+  cpuFrames = false,
+  navigationCpuRate = 1
 ) => `(async () => {
   const size = ${JSON.stringify(size)}, state = ${JSON.stringify(state)}, phone = ${phone}
   // Hundreds of native gestures include deliberate settle waits; this is a harness
@@ -406,7 +408,7 @@ export const script = (
   const cdp = (method, params) => debuggerApi.sendCommand(method, params)
   const inputGesture = async run => run()
   const capture = async phase => {
-    if (size !== 'long') return
+    if (size !== 'long' && ${navigationCpuRate <= 1}) return
     const image = await wc.capturePage()
     require('fs').mkdirSync(${JSON.stringify(shots)}, { recursive: true })
     require('fs').writeFileSync(${JSON.stringify(shots + '/')} + (phone ? 'touch-' : 'wheel-') + size + '-' + state + '-' + phase + '.png', image.toPNG())
@@ -513,6 +515,7 @@ export const script = (
       if (stop) return
       report.maxInputFrameMs = frameClock.wallMs
       report.maxInputFrameCpuMs = frameClock.cpuMs
+      report.inputFrameCpuSamples = frameClock.samples
       report.inputFps = frameClock.fps
     })
     frameReads.add(reading)
@@ -701,12 +704,12 @@ export const script = (
       touchDown = false
     }
   })
-  const hold = async () => {
+  const hold = async (checks = 20) => {
     const anchor = visibleAnchor()
     if (!anchor) { row.drift = 9999; await wait(60); return }
     const at = offset(anchor)
     row.drift = 0
-    for (let n = 0; n < 20; n++) {
+    for (let n = 0; n < checks; n++) {
       await wait(30)
       row.drift = Math.max(row.drift, anchor.isConnected ? Math.abs(offset(anchor) - at) : 9999)
     }
@@ -962,10 +965,14 @@ export const script = (
     await hold()
     dragTrace?.mark('hold-end')
     dragTrace?.stop()
+    ${navigationCpuRate > 1 ? `await cdp('Emulation.setCPUThrottlingRate', { rate: ${navigationCpuRate} })` : ''}
     begin('earlier marker')
     const marker = box().querySelector('.abele-ai-chat__older button')
     if (marker) { marker.click(); await wait(500); await hold() }
     else await wait(100)
+    // A short conversation has no older page. Still observe this phase on an
+    // actual frame before replacing its row, even when the host pauses rAF.
+    await until(() => row.samples > 0)
     begin('navigation')
     const nav = [...document.querySelectorAll('.abele-ai-chat__navigation')].find(e => e.getClientRects().length)
     if (nav) nav.click()
@@ -981,8 +988,13 @@ export const script = (
     const dialog = outline.closest('.modal') || outline
     const first = [...dialog.querySelectorAll('button')].find(e => e.textContent.includes('To the start') || e.getAttribute('aria-label')?.includes('To the start'))
     if (!first) throw Error('Navigation has no start action')
-    first.click(); await wait(500); await hold()
+    first.click()
+    await until(() => !!item('m0') && box().scrollTop < 2)
+    // Cover the previous reading hold's full lifetime, including late corrections.
+    await hold(60)
     row.destination = !!item('m0')
+    ${navigationCpuRate > 1 ? "await capture('navigation-held')" : ''}
+    ${navigationCpuRate > 1 ? "await cdp('Emulation.setCPUThrottlingRate', { rate: 1 })" : ''}
     begin('send while reading history')
     providerPhase = 'followup'
     const composer = window.__abeleTest.composer()
@@ -1008,6 +1020,12 @@ export const script = (
     row.bottomGap = box().scrollHeight - box().scrollTop - box().clientHeight
   } catch (e) { report.error = String(e?.stack || e) }
   finally {
+    ${
+      navigationCpuRate > 1
+        ? `try { await cdp('Emulation.setCPUThrottlingRate', { rate: 1 }) }
+    catch (error) { report.error ||= 'Failed to restore renderer CPU rate: ' + String(error) }`
+        : ''
+    }
     try {${cpuFrames ? '\n    blocking.stop()\n    report.blockingCalls = blocking.calls' : ''}
     console.debug = realDebug
     window.removeEventListener('wheel', nativeInput, true)
@@ -1021,6 +1039,7 @@ export const script = (
     await Promise.all(frameReads)
     report.maxInputFrameMs = frameClock.wallMs
     report.maxInputFrameCpuMs = frameClock.cpuMs
+    report.inputFrameCpuSamples = frameClock.samples
     report.inputFps = frameClock.fps
     require('fs').mkdirSync(${JSON.stringify(shots)}, { recursive: true })
     require('fs').writeFileSync(${JSON.stringify(shots + '/')} + (phone ? 'touch-' : 'wheel-') + size + '-' + state + '-frames.json', JSON.stringify(trace))

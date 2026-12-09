@@ -151,13 +151,23 @@ it('excludes idle and input queue time and requires CPU evidence', () => {
   expect(() => clock.sample(1200, undefined, true)).toThrow('ThreadTime')
 })
 
-it('reports insufficient window fps separately from expensive CPU frames', () => {
+it('reserves the host FPS requirement for opt-in timing measurements', () => {
   const clock = inputFrameClock()
   clock.sample(0, 0, true)
   clock.sample(50, 0.004, true)
   expect(clock.fps).toBe(20)
-  expect(() => assertInputFrameDelay(clock.cpuMs, false, 90, clock.fps)).toThrow(
+  // A loaded host is not evidence that the renderer executed expensive code.
+  expect(() => assertInputFrameDelay(clock.cpuMs, false, 90, clock.fps)).not.toThrow()
+  expect(() => assertInputFrameDelay(clock.cpuMs, true, 90, clock.fps)).toThrow(
     'environment: window at 20 fps'
   )
   expect(() => assertInputFrameDelay(501, false, 90, 60)).toThrow('501')
+})
+
+it('accepts host scheduling delays in release runs while retaining the CPU stall gate', () => {
+  expect(() => assertInputFrameDelay(20, false, 90, 12)).not.toThrow()
+  expect(() => assertInputFrameDelay(501, false, 90, 12)).toThrow('Gesture frame gap')
+  expect(() => assertInputFrameDelay(0, false, 90, 12, 0)).toThrow(
+    'Missing input frame CPU samples'
+  )
 })

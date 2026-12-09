@@ -117,6 +117,7 @@
     "tests/e2e/chatScrollEnd.e2e.test.ts",
     "tests/e2e/chatScrollFocused.e2e.test.ts",
     "tests/e2e/chatScrollHarness.e2e.test.ts",
+    "tests/e2e/chatScrollSlowFrames.e2e.test.ts",
     "tests/e2e/chatScrollWide.e2e.test.ts",
     "tests/e2e/chatSearch.e2e.test.ts",
     "tests/e2e/chatSelectPhone.e2e.test.ts",

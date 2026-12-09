@@ -1,9 +1,18 @@
 /** Default tiers reject freezes; tight frame timing is an opt-in measurement. */
-export function assertInputFrameDelay(gapMs: number, measure = false, budgetMs = 90, fps = 60) {
+export function assertInputFrameDelay(
+  gapMs: number,
+  measure = false,
+  budgetMs = 90,
+  fps = 60,
+  samples = 1
+) {
   const limit = measure ? budgetMs : 500
   if (!Number.isFinite(gapMs) || (measure ? gapMs > limit : gapMs >= limit))
     throw new Error(`Gesture frame gap ${gapMs} ms exceeded the ${limit} ms limit`)
-  if (!Number.isFinite(fps) || fps < 30)
+  if (!Number.isFinite(samples) || samples <= 0) throw new Error('Missing input frame CPU samples')
+  // Release runs gate executing renderer CPU above. Host scheduling/refresh rate
+  // is diagnostic there; opt-in frame measurements still require a suitable host.
+  if (measure && (!Number.isFinite(fps) || fps < 30))
     throw new Error(
       `environment: window at ${Number.isFinite(fps) ? Math.round(fps * 10) / 10 : 'unknown'} fps`
     )

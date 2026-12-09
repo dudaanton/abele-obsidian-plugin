@@ -6,15 +6,19 @@ vi.mock('../e2e/helpers/shots', () => ({
   shotPath: () => '/sample-shots',
 }))
 
-it('releases the metrics lease when file cleanup fails', async () => {
-  const source = script('short', 'idle', false)
-  const start = source.indexOf('  finally {', source.indexOf('  } catch (e) { report.error'))
-  const end = source.indexOf('  return JSON.stringify(report)', start)
-  expect(start).toBeGreaterThan(0)
-  const releaseMetrics = vi.fn(async () => {})
-  const run = new Function(
-    'releaseMetrics',
-    `
+it.each([1, 6])(
+  'releases metrics and CPU throttling when file cleanup fails (rate %s)',
+  async (rate) => {
+    const source = script('short', 'idle', false, 0, false, rate)
+    const start = source.indexOf('  finally {', source.indexOf('  } catch (e) { report.error'))
+    const end = source.indexOf('  return JSON.stringify(report)', start)
+    expect(start).toBeGreaterThan(0)
+    const releaseMetrics = vi.fn(async () => {})
+    const cdp = vi.fn(async () => {})
+    const run = new Function(
+      'releaseMetrics',
+      'cdp',
+      `
     return (async () => {
       const realDebug = console.debug
       const window = { removeEventListener() {}, fetch: null }
@@ -30,11 +34,13 @@ it('releases the metrics lease when file cleanup fails', async () => {
       const debuggerApi = {}, attached = true, metricsHeld = true
       let stop = false, finishInitial = false, finishTool = null, frame = 1
       let touchDown = false, buttonDown = false, keyDown = false
-      const cancelAnimationFrame = () => {}, cdp = async () => {}
+      const cancelAnimationFrame = () => {}
       try {} ${source.slice(start, end)}
     })()
   `
-  ) as (release: typeof releaseMetrics) => Promise<void>
-  await expect(run(releaseMetrics)).rejects.toThrow('delete failed')
-  expect(releaseMetrics).toHaveBeenCalledOnce()
-})
+    ) as (release: typeof releaseMetrics, send: typeof cdp) => Promise<void>
+    await expect(run(releaseMetrics, cdp)).rejects.toThrow('delete failed')
+    expect(releaseMetrics).toHaveBeenCalledOnce()
+    if (rate > 1) expect(cdp).toHaveBeenCalledWith('Emulation.setCPUThrottlingRate', { rate: 1 })
+  }
+)

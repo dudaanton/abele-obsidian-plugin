@@ -24,7 +24,8 @@ export function chatScrollMatrixSuite(
   frameBudgetMs?: number,
   idleMs = 0,
   measure = false,
-  partition?: string
+  partition?: string,
+  navigationCpuRate = 1
 ) {
   const selected = (phone: boolean, size: string, state: string) =>
     (!filter || new RegExp(filter).test(`${phone ? 'touch' : 'wheel'}/${size}/${state}`)) &&
@@ -65,7 +66,9 @@ export function chatScrollMatrixSuite(
               Math.abs(control.requested - control.moved),
               'explicit native touch travel'
             ).toBeLessThanOrEqual(24)
-        }, 180_000)
+          // The control probe can queue behind eight windows. Its evalLong budget
+          // still bounds active work; do not let the hook expire while input queues.
+        }, 180_000 * 8)
         afterAll(async () => {
           if (!phone) {
             if (sidebarSizes)
@@ -93,7 +96,9 @@ export function chatScrollMatrixSuite(
               async () => {
                 const probe = () =>
                   evalLong(
-                    nativeInputProbe(script(size, state, phone, idleMs, measure)),
+                    nativeInputProbe(
+                      script(size, state, phone, idleMs, measure, navigationCpuRate)
+                    ),
                     measure ? 900_000 : longTouchText ? 390_000 : 300_000
                   ).then((result) => JSON.parse(result) as Report)
                 const result = await probe()
@@ -105,7 +110,8 @@ export function chatScrollMatrixSuite(
                       result.maxInputFrameCpuMs!,
                       measure,
                       frameBudgetMs,
-                      result.inputFps
+                      result.inputFps,
+                      result.inputFrameCpuSamples ?? 0
                     )
                   )
                   .not.toThrow()
