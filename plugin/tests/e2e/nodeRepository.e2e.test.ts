@@ -233,11 +233,12 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
           throw Error(String(error)+'; '+JSON.stringify({path,label,stage,menuConnectedAtClick,menuConnectedAfterDismissal:selected.isConnected,currentRowConnected:row(path)?.isConnected,currentRowSelected:row(path)?.getAttribute('aria-current'),notices:[...document.querySelectorAll('.notice')].map(el=>el.textContent),menus:[...document.querySelectorAll('.menu')].map(el=>el.textContent.slice(0,200)),connection:nodes.connection(window.__sampleRepositoryNode).state.value}));
         }
         if(value!==undefined)await useUi(()=>document.querySelector('.modal.abele-modal input'),input=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}))});
-        // Preview callers expand and capture the dialog, then explicitly submit it themselves.
-        if(preview)return;
+        // Delete opens its confirmation directly; move/rename first ask for the new name.
+        if(preview&&label==='Delete…')return;
         const submit=label.startsWith('New ')?'Create':label.replace(/…$/, '');
         await clickUi(()=>[...document.querySelectorAll('.modal.abele-modal button')].find(button=>button.textContent.trim()===submit));
-        await until(()=>!document.querySelector('.modal.abele-modal'));
+        if(preview)await until(()=>!document.querySelector('.modal.abele-modal input')&&document.querySelector('.modal.abele-modal [aria-expanded]'));
+        else await until(()=>!document.querySelector('.modal.abele-modal'));
       };
       await operate('README.md','New folder…','sample-created');
       await until(()=>require('fs').existsSync(${JSON.stringify(projectPath)}+'/sample-created'));

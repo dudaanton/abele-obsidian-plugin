@@ -18,6 +18,8 @@ it.each([
     if (rowReady) host.append(row)
     else queueMicrotask(() => host.append(row))
     let actions = 0
+    let promptSubmits = 0
+    let confirmationSubmits = 0
     let detachedDispatches = 0
     row.addEventListener('contextmenu', () => {
       if (!row.isConnected) {
@@ -45,7 +47,26 @@ it.each([
       modal.className = 'modal abele-modal'
       const button = document.createElement('button')
       button.textContent = preview ? 'Move' : 'Delete'
-      button.onclick = () => modal.remove()
+      button.onclick = () => {
+        if (!preview) {
+          modal.remove()
+          return
+        }
+        promptSubmits++
+        const confirmation = document.createElement('div')
+        confirmation.className = 'modal abele-modal'
+        confirmation.dataset.preview = 'true'
+        const disclosure = document.createElement('button')
+        disclosure.setAttribute('aria-expanded', 'false')
+        const submit = document.createElement('button')
+        submit.textContent = 'Move'
+        submit.onclick = () => {
+          confirmationSubmits++
+          confirmation.remove()
+        }
+        confirmation.append(disclosure, submit)
+        modal.replaceWith(confirmation)
+      }
       modal.append(button)
       if (preview) modal.append(document.createElement('input'))
       host.append(modal)
@@ -74,8 +95,11 @@ it.each([
       )
       expect(actions).toBe(1)
       expect(detachedDispatches).toBe(0)
-      if (preview) expect(host.querySelector('.modal')).not.toBeNull()
-      else expect(host.querySelector('.modal')).toBeNull()
+      if (preview) {
+        expect(host.querySelector<HTMLElement>('.modal')?.dataset.preview).toBe('true')
+        expect(promptSubmits).toBe(1)
+        expect(confirmationSubmits).toBe(0)
+      } else expect(host.querySelector('.modal')).toBeNull()
     } finally {
       document.removeEventListener('click', click)
       host.remove()
