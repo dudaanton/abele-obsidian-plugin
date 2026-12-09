@@ -42,16 +42,20 @@ it.each([
     )
   }
   const until = async (expression: string) => {
-    await expect.poll(() => run(`return !!(${expression})`)).toBe(true)
+    await expect.poll(() => run(`return !!(await (${expression}))`)).toBe(true)
   }
   const code = ts.transpile(`const fit = ${initializer}`, { target: ts.ScriptTarget.ES2022 })
-  const fit = new Function('click', 'run', 'until', 'expect', 'setTimeout', `${code};return fit`)(
-    vi.fn(),
-    run,
-    until,
-    expect,
-    (callback: () => void) => callback()
-  )
+  const fit = new Function(
+    'click',
+    'run',
+    'until',
+    'expect',
+    'setTimeout',
+    'steps',
+    `${code};return fit`
+  )(vi.fn(), run, until, expect, (callback: () => void) => callback(), {
+    within: (_label: string, action: () => unknown) => action(),
+  })
   // Elapsed wall time cannot prove readiness: a loaded renderer may not have painted yet.
   await fit()
   expect(viewer.animation).toBe(0)

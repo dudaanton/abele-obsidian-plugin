@@ -15,6 +15,7 @@ import {
   textCommentsFixtureSource,
 } from '../e2e/helpers/ownedPhoneFixtures'
 import * as chatProbeInteractions from '../helpers/chatProbeInteractions'
+import { waitForGeometry } from '../e2e/helpers/canvasGeometryProbe'
 
 const files = [
   'bookLibraryScript',
@@ -39,6 +40,7 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     DEVICE_INTENT_FIXTURE,
     OWNED_MEDIA_FIXTURE,
     WAIT_PRELUDE,
+    waitForGeometry,
     findToolbarScroller,
     visibleToolbarTarget,
     phoneVisibleSwipe,
@@ -75,6 +77,7 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     id: 'sample',
     corner: false,
     label: 'Sample',
+    steps: { budget: () => 18_000 },
     screenshots: 'sample-shots',
     expression: 'true',
     path: 'sample.png',
@@ -89,9 +92,16 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     for (const declaration of statement.declarationList.declarations) {
       if (
         !declaration.initializer ||
-        !['SCRIPT', 'SOURCE', 'NATIVE_TOUCH', 'PRELUDE', 'CLOSE_PANELS', 'wait', 'probe'].includes(
-          declaration.name.getText(tree)
-        )
+        ![
+          'SCRIPT',
+          'SOURCE',
+          'NATIVE_TOUCH',
+          'PRELUDE',
+          'STATE',
+          'CLOSE_PANELS',
+          'wait',
+          'probe',
+        ].includes(declaration.name.getText(tree))
       )
         continue
       scope[declaration.name.getText(tree)] = render(declaration.initializer)

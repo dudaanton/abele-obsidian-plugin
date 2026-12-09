@@ -6,6 +6,7 @@ import { driver, tap, swipe, screenshot } from './helpers/phone'
 import { withNativeInput } from './helpers/nativeInput'
 import { shotDir } from './helpers/shots'
 import { canvasChrome } from './helpers/canvasChrome'
+import { geometrySteps, waitForGeometry } from './helpers/canvasGeometryProbe'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -17,78 +18,128 @@ const PRELUDE = `
   const button=label=>view()?.contentEl.querySelector('[aria-label="'+label+'"]')
   const read=async()=>JSON.parse(await app.vault.read(app.vault.getAbstractFileByPath(path)))
 `
-const run = <T>(body: string): T =>
-  evalAsync<T>(`(async()=>{${PRELUDE} return JSON.stringify(await (async()=>{${body}})())})()`)
-const until = async (expression: string) => {
-  await expect.poll(() => run<boolean>(`return !!(${expression})`), { timeout: 15_000 }).toBe(true)
+let observed: unknown = { phase: 'not started' }
+const steps = geometrySteps(() => observed)
+const STATE = `
+  const geometryState=()=>{
+    const v=view(),d=v?.documentLease?.document,e=v?.editor,w=v?.viewer
+    return {selection:w?[...w.selection]:[],camera:w?.camera,animation:w?.animation,
+      stage:w?[w.stage.clientWidth,w.stage.clientHeight]:null,naming:e?.controls.naming(),
+      tool:e?.controls.tool(),dirty:d?.session.dirty,busy:d?.session.busy,history:d?.session.history,
+      error:d?.error,active:document.activeElement?.outerHTML?.slice(0,200),
+      keyboard:getComputedStyle(document.body).getPropertyValue('--keyboard-height')}
+  }
+`
+const run = <T>(body: string, label = steps.label()): T => {
+  steps.assertActive()
+  try {
+    const result = evalAsync<{ value: T; state: unknown }>(
+      `(async()=>{${PRELUDE}${STATE}
+      try {const value=await(async()=>{${body}})();return JSON.stringify({value,state:geometryState()})}
+      catch(error){throw Error(${JSON.stringify(label)}+': '+String(error)+'; observed '+JSON.stringify(geometryState()))}
+    })()`,
+      steps.budget()
+    )
+    observed = result.state
+    return result.value
+  } catch (error) {
+    throw new Error(`Canvas geometry ${label}; last observed ${JSON.stringify(observed)}`, {
+      cause: error,
+    })
+  }
 }
-const saved = () =>
+const until = async (expression: string, label = expression) => {
+  return steps.within(
+    'wait: ' + label,
+    () =>
+      run(
+        `return await (${waitForGeometry.toString()})(async()=>(${expression}),geometryState,${JSON.stringify(label)})`
+      ),
+    18_000
+  )
+}
+const saved = (label = 'save settled') =>
   until(
-    "view()?.documentLease&&!view().documentLease.document.session.dirty&&!button('Undo canvas change').disabled"
+    "view()?.documentLease&&!view().documentLease.document.session.dirty&&!view().documentLease.document.session.busy&&!button('Undo canvas change').disabled",
+    label
   )
 const point = (id: string, corner = false): number[] =>
   run(`
   const v=view(), n=v.viewer.graph.nodes.find(n=>n.id===${JSON.stringify(id)}), c=v.viewer.camera, r=v.viewer.stage.getBoundingClientRect()
   return [Math.round(r.left+(n.x+${corner ? 'n.width' : 'n.width/2'}-c.x)*c.zoom),Math.round(r.top+(n.y+${corner ? 'n.height' : 'n.height/2'}-c.y)*c.zoom)]
 `)
-const input = async (from: number[], to = from) => {
-  if (onPhone()) {
-    // The driver presses screen coordinates. After a keyboard closes, iOS can
-    // keep the visual viewport offset even though the layout coordinates are
-    // unchanged, so convert both ends of the gesture.
-    const [left, top] = run<number[]>(
-      'return [visualViewport?.offsetLeft ?? 0, visualViewport?.offsetTop ?? 0]'
-    )
-    const start = [from[0] - left, from[1] - top]
-    const end = [to[0] - left, to[1] - top]
-    if (from[0] === to[0] && from[1] === to[1]) tap(start[0], start[1])
-    else swipe(start[0], start[1], end[0], end[1])
-  } else
-    await withNativeInput(() =>
-      run(`
+const input = async (from: number[], to = from) =>
+  steps.within('native gesture ' + JSON.stringify({ from, to }), async () => {
+    if (onPhone()) {
+      // The driver presses screen coordinates. After a keyboard closes, iOS can
+      // keep the visual viewport offset even though the layout coordinates are
+      // unchanged, so convert both ends of the gesture.
+      const [left, top] = run<number[]>(
+        'return [visualViewport?.offsetLeft ?? 0, visualViewport?.offsetTop ?? 0]'
+      )
+      const start = [from[0] - left, from[1] - top]
+      const end = [to[0] - left, to[1] - top]
+      if (from[0] === to[0] && from[1] === to[1]) tap(start[0], start[1])
+      else swipe(start[0], start[1], end[0], end[1])
+    } else
+      await withNativeInput(() =>
+        run(`
     const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3')
+    const deadline=Date.now()+${Math.max(1, steps.budget() - 1_000)}
     try {
       await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mousePressed',x:${from[0]},y:${from[1]},button:'left',buttons:1,clickCount:1})
-      for(let i=1;i<=6;i++) {await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/6,y:${from[1]}+(${to[1] - from[1]})*i/6,button:'left',buttons:1});await new Promise(r=>setTimeout(r,30))}
-      await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${to[0]},y:${to[1]},button:'left',buttons:0,clickCount:1})
-    } finally {if(owned)cdp.detach()}return true
+      // Only a drag needs move samples; a toolbar click must not pay for six no-op moves.
+      if(${from[0] !== to[0] || from[1] !== to[1]})for(let i=1;i<=6;i++) {
+        if(Date.now()>=deadline)throw Error('Canvas native gesture move deadline')
+        await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseMoved',x:${from[0]}+(${to[0] - from[0]})*i/6,y:${from[1]}+(${to[1] - from[1]})*i/6,button:'left',buttons:1});await new Promise(r=>setTimeout(r,30))}
+    } finally {
+      try {await nativeInputCommand(cdp, 'Input.dispatchMouseEvent',{type:'mouseReleased',x:${to[0]},y:${to[1]},button:'left',buttons:0,clickCount:1})}
+      finally {if(owned)cdp.detach()}
+    }return true
   `)
-    )
-}
+      )
+  })
 /** A real press in the middle of what an expression finds, once it is on the screen. */
 const press = async (expression: string) => {
   const at = `const el=${expression};if(!el)return null;const r=el.getBoundingClientRect();if(!r.width||!r.height)return null;return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`
-  await expect.poll(() => run<number[] | null>(at), { timeout: 15_000 }).not.toBeNull()
-  await input(run<number[]>(at))
+  const point = (await until(`(()=>{${at}})()`, 'reachable control: ' + expression)) as number[]
+  await input(point)
 }
-const chrome = canvasChrome({ run, press, until, at: (p) => input(p), phone: onPhone() })
+const chrome = canvasChrome({
+  run,
+  press,
+  until: async (expression) => {
+    await until(expression)
+  },
+  at: (p) => input(p),
+  phone: onPhone(),
+})
 /** Presses what does `label` on the canvas's tool bar, its column or the bar over the picked. */
-const click = (label: string) => chrome.click(label)
-const fit = async () => {
-  await click('Fit diagram')
-  // The first sweep can race the new tab's initial layout. A resize refits the camera and
-  // cancels the active gesture, so wait for the viewer's actual fit and two stable frames.
-  await expect
-    .poll(
-      () =>
-        run<boolean>(`
+const click = (label: string) => steps.within('control: ' + label, () => chrome.click(label))
+const fit = () =>
+  steps.within('fit camera', async () => {
+    await click('Fit diagram')
+    // The first sweep can race the new tab's initial layout. A resize refits the camera and
+    // cancels the active gesture, so wait for the viewer's actual fit and two stable frames.
+    await until(
+      `(async()=>{
     const v=view()?.viewer
     if(!v||v.animation||v.pendingFocus||!v.fitted||!v.stage.clientWidth||!v.stage.clientHeight)return false
     const w=v.stage.clientWidth,h=v.stage.clientHeight,c={...v.camera}
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
     return !v.animation&&!v.pendingFocus&&v.stage.clientWidth===w&&v.stage.clientHeight===h&&
       v.camera.x===c.x&&v.camera.y===c.y&&v.camera.zoom===c.zoom
-  `),
-      { timeout: 20_000 }
+  })()`,
+      'stable fitted camera'
     )
-    .toBe(true)
-}
+  })
 const shot = (name: string) => {
   const path = `${SHOTS}/${name}.png`
   if (onPhone()) screenshot(path)
   else
     run(
-      `const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(path)},image.toPNG());return true`
+      `const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(path)},image.toPNG());return true`,
+      'screenshot: ' + name
     )
 }
 
@@ -159,68 +210,72 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
     )
   }, 120_000)
 
-  it('groups three touch-selected cards, moves the group, ungroups and undoes human and agent changes', async () => {
-    await fit()
-    await click('Toggle multiple selection')
-    // Toggle the already-selected note off and on, then add the two other cards.
-    await input(point('note'))
-    await input(point('note'))
-    await input(point('alpha'))
-    await input(point('beta'))
-    expect(run<number>('return view().viewer.selection.size')).toBe(3)
-    await click('Toggle multiple selection')
-    await click('Group selected cards')
-    await saved()
-    // A new frame asks for its name at once; a press on the canvas leaves it as it is.
-    await until(`view().editor.controls.naming()`)
-    if (onPhone()) {
-      // The keyboard resizes the stage after naming starts. Choose the spot only once it settles.
-      let last = -1,
-        still = 0
-      await expect
-        .poll(
-          () => {
-            const height = run<number>('return Math.round(view().viewer.stage.clientHeight)')
-            still = height === last ? still + 1 : 0
-            last = height
-            return still
-          },
-          { timeout: 15_000, interval: 250 }
-        )
-        .toBeGreaterThanOrEqual(4)
-    }
-    // This helper already returns a screen point above the keyboard.
-    const emptySpot = await chrome.verifiedEmptySpotInSight()
-    if (onPhone()) tap(emptySpot[0], emptySpot[1])
-    else await input(emptySpot)
-    // iOS keeps a contenteditable focused after a canvas touch. Finish the name
-    // through the field's blur handler before measuring the next gesture.
-    if (run<boolean>('return !!view().editor.controls.naming()'))
-      run(
-        'view().contentEl.querySelector(".abele-canvas-frame__label[contenteditable=true]")?.blur();return true'
-      )
-    await until(`!view().editor.controls.naming()`)
-    if (onPhone())
-      await until(
-        `!document.activeElement?.matches('input, textarea, [contenteditable]') && !(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) > 0)`
-      )
-    const before = run<{ id: string; x: number; y: number }[]>('return (await read()).nodes')
-    const group = before.find((n) => !['note', 'alpha', 'beta'].includes(n.id))!
-    await fit()
-    const coords = run<number[]>(
-      `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`
-    )
-    // The frame's 40-unit padding is narrower than a touch connection target
-    // once zoomed out. Its label is the deliberate drag handle.
-    expect(
-      run<boolean>(
-        `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();
+  it(
+    'groups three touch-selected cards, moves the group, ungroups and undoes human and agent changes',
+    () =>
+      steps.within(
+        'group scenario',
+        async () => {
+          await fit()
+          await click('Toggle multiple selection')
+          // Toggle the already-selected note off and on, then add the two other cards.
+          await input(point('note'))
+          await input(point('note'))
+          await input(point('alpha'))
+          await input(point('beta'))
+          expect(run<number>('return view().viewer.selection.size')).toBe(3)
+          await click('Toggle multiple selection')
+          await click('Group selected cards')
+          await saved('new group saved')
+          // A new frame asks for its name at once; a press on the canvas leaves it as it is.
+          await until(`view().editor.controls.naming()`, 'frame name opened')
+          if (onPhone()) {
+            // The keyboard resizes the stage after naming starts. Choose the spot only once it settles.
+            run(`let last=-1,still=0
+        return await (${waitForGeometry.toString()})(()=>{
+          const height=Math.round(view().viewer.stage.clientHeight)
+          still=height===last?still+1:0;last=height
+          return still>=4
+        },geometryState,'frame naming keyboard layout',15000,250)`)
+          }
+          // This helper already returns a screen point above the keyboard.
+          const emptySpot = await steps.within('finish frame name: reachable canvas', () =>
+            chrome.verifiedEmptySpotInSight()
+          )
+          if (onPhone()) tap(emptySpot[0], emptySpot[1])
+          else await input(emptySpot)
+          // iOS keeps a contenteditable focused after a canvas touch. Finish the name
+          // through the field's blur handler before measuring the next gesture.
+          if (run<boolean>('return !!view().editor.controls.naming()'))
+            run(
+              'view().contentEl.querySelector(".abele-canvas-frame__label[contenteditable=true]")?.blur();return true'
+            )
+          await until(`!view().editor.controls.naming()`, 'frame name closed')
+          if (onPhone())
+            await until(
+              `!document.activeElement?.matches('input, textarea, [contenteditable]') && !(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) > 0)`,
+              'keyboard dismissed before group drag'
+            )
+          const before = run<{ id: string; x: number; y: number }[]>(
+            'return (await read()).nodes',
+            'snapshot group before drag'
+          )
+          const group = before.find((n) => !['note', 'alpha', 'beta'].includes(n.id))!
+          await fit()
+          const coords = run<number[]>(
+            `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`
+          )
+          // The frame's 40-unit padding is narrower than a touch connection target
+          // once zoomed out. Its label is the deliberate drag handle.
+          expect(
+            run<boolean>(
+              `const label=view().contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]'),r=label.getBoundingClientRect();
          const e=document.elementFromPoint(Math.round(r.left+r.width/2),Math.round(r.top+r.height/2));
          return !!e?.closest('.abele-canvas-frame__label[data-frame-id]')`
-      )
-    ).toBe(true)
-    const zoom = run<number>('return view().viewer.camera.zoom')
-    run(`
+            )
+          ).toBe(true)
+          const zoom = run<number>('return view().viewer.camera.zoom')
+          run(`
       const v=view(),stage=v.viewer.stage,label=v.contentEl.querySelector('.abele-canvas-frame__label[data-frame-id]')
       const labelRect=label.getBoundingClientRect(),layout=[Math.round(labelRect.left+labelRect.width/2),Math.round(labelRect.top+labelRect.height/2)]
       const vv=visualViewport,screen=[layout[0]-(vv?.offsetLeft??0),layout[1]-(vv?.offsetTop??0)]
@@ -270,68 +325,77 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
       }
       return true
     `)
-    let trace: unknown
-    try {
-      await input(coords, [coords[0] + 24, coords[1] + 18])
-    } finally {
-      trace = run<unknown>(
-        'const result=window.__canvasGroupDragWitness.read();delete window.__canvasGroupDragWitness;return result'
-      )
-    }
-    await saved()
-    const moved = run<typeof before>('return (await read()).nodes')
-    if (
-      moved.some(
-        (n) =>
-          Math.abs(n.x - before.find((b) => b.id === n.id)!.x - 24 / zoom) > 0.5 ||
-          Math.abs(n.y - before.find((b) => b.id === n.id)!.y - 18 / zoom) > 0.5
-      )
-    )
-      console.info('Canvas group drag witness', JSON.stringify(trace))
-    for (const n of moved) {
-      expect(n.x - before.find((b) => b.id === n.id)!.x).toBeCloseTo(24 / zoom, 0)
-      expect(n.y - before.find((b) => b.id === n.id)!.y).toBeCloseTo(18 / zoom, 0)
-    }
-    shot('moved-group')
-    await click('Ungroup selected group')
-    await until(
-      `(await read()).nodes.length===3&&!(await read()).nodes.some(n=>n.id===${JSON.stringify(group.id)})`
-    )
-    await saved()
-    expect(run<number>('return (await read()).nodes.length')).toBe(3)
-    run(`
+          let trace: unknown
+          try {
+            await steps.within('drag group frame', () =>
+              input(coords, [coords[0] + 24, coords[1] + 18])
+            )
+          } finally {
+            trace = run<unknown>(
+              'const result=window.__canvasGroupDragWitness.read();delete window.__canvasGroupDragWitness;return result'
+            )
+          }
+          await saved('group drag saved')
+          const moved = run<typeof before>('return (await read()).nodes')
+          if (
+            moved.some(
+              (n) =>
+                Math.abs(n.x - before.find((b) => b.id === n.id)!.x - 24 / zoom) > 0.5 ||
+                Math.abs(n.y - before.find((b) => b.id === n.id)!.y - 18 / zoom) > 0.5
+            )
+          )
+            console.info('Canvas group drag witness', JSON.stringify(trace))
+          for (const n of moved) {
+            expect(n.x - before.find((b) => b.id === n.id)!.x).toBeCloseTo(24 / zoom, 0)
+            expect(n.y - before.find((b) => b.id === n.id)!.y).toBeCloseTo(18 / zoom, 0)
+          }
+          shot('moved-group')
+          await click('Ungroup selected group')
+          await until(
+            `(async()=>{const g=await read();return g.nodes.length===3&&!g.nodes.some(n=>n.id===${JSON.stringify(group.id)})})()`,
+            'ungroup persisted'
+          )
+          await saved('ungroup save settled')
+          expect(run<number>('return (await read()).nodes.length')).toBe(3)
+          await steps.within('agent continuation', () =>
+            run(`
       const scope=new window.__abeleTest.ScopeResolver();scope.setFullVaultAccess(true)
       const ctx={scope,interactive:true},tools=Object.fromEntries(window.__abeleTest.createAgentTools().map(t=>[t.name,t]))
       const read=JSON.parse((await tools.canvas_read.execute('sample-read',{path},undefined,ctx)).content[0].text)
       await tools.canvas_edit.execute('sample-agent',{path,revision:read.revision,ops:[{op:'update',id:'alpha',patch:{text:'Agent continuation'}}]},undefined,ctx)
       return true
     `)
-    await saved()
-    await click('Undo canvas change')
-    await saved()
-    expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
-      'First concept'
-    )
-    await click('Undo canvas change')
-    await saved()
-    expect(
-      run<boolean>(`return (await read()).nodes.some(n=>n.id===${JSON.stringify(group.id)})`)
-    ).toBe(true)
-    await click('Undo canvas change')
-    await saved()
-    const restored = run<typeof before>('return (await read()).nodes')
-    expect(restored.map((n) => [n.id, n.x, n.y])).toEqual(before.map((n) => [n.id, n.x, n.y]))
-    await click('Redo canvas change')
-    await saved()
-    await click('Redo canvas change')
-    await saved()
-    await click('Redo canvas change')
-    await saved()
-    expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
-      'Agent continuation'
-    )
-    shot('ungrouped-history')
-  }, 120_000)
+          )
+          await saved('agent continuation saved')
+          await click('Undo canvas change')
+          await saved('undo agent continuation saved')
+          expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
+            'First concept'
+          )
+          await click('Undo canvas change')
+          await saved('undo ungroup saved')
+          expect(
+            run<boolean>(`return (await read()).nodes.some(n=>n.id===${JSON.stringify(group.id)})`)
+          ).toBe(true)
+          await click('Undo canvas change')
+          await saved('undo group drag saved')
+          const restored = run<typeof before>('return (await read()).nodes')
+          expect(restored.map((n) => [n.id, n.x, n.y])).toEqual(before.map((n) => [n.id, n.x, n.y]))
+          await click('Redo canvas change')
+          await saved('redo group drag saved')
+          await click('Redo canvas change')
+          await saved('redo ungroup saved')
+          await click('Redo canvas change')
+          await saved('redo agent continuation saved')
+          expect(run<string>("return (await read()).nodes.find(n=>n.id==='alpha').text")).toBe(
+            'Agent continuation'
+          )
+          shot('ungrouped-history')
+        },
+        100_000
+      ),
+    120_000
+  )
 
   it('uses two fingers for navigation without leaving an accidental card move', async () => {
     await fit()
