@@ -427,7 +427,7 @@ export const script = (
   // Do not read layout in the logging hook: that would change the race being observed.
   const realDebug = console.debug
   console.debug = (...args) => {
-    if (phone && (size === 'long' && row?.move === 'to top' || row?.move === 'navigation') &&
+    if (phone && (size === 'long' && ['to top', 'expanded tail', 'collapsed tail'].includes(row?.move) || row?.move === 'navigation') &&
       typeof args[0] === 'string' && args[0].startsWith('[chat-scroll]'))
       trace.push({ at: performance.now(), gestureIndex, product: args })
     realDebug.apply(console, args)
@@ -462,7 +462,9 @@ export const script = (
     }
     if (event.type === 'touchstart') {
       touchY = nextY
-      trace.push({ at: performance.now(), move: row?.move, input: event.type, y: nextY, scrollTop: box().scrollTop })
+      trace.push({ at: performance.now(), move: row?.move, input: event.type, y: nextY, scrollTop: box().scrollTop,
+        target: event.target?.nodeName, targetClass: event.target?.getAttribute?.('class'),
+        pathInside: event.composedPath().includes(box()) })
       return
     }
     if (event.type === 'wheel') deliveredDelta += event.deltaY
@@ -531,7 +533,7 @@ export const script = (
       const viewport = el.getBoundingClientRect()
       trace.push({ at: performance.now(), frameAt: now, gestureActive, move: row.move, scrollTop: el.scrollTop,
         scrollHeight: el.scrollHeight, direction, anchorOffset: previousAnchor?.isConnected ? offset(previousAnchor) : null,
-        ...(phone && size === 'long' && row.move === 'to top' ? {
+        ...(phone && size === 'long' && ['to top', 'expanded tail', 'collapsed tail'].includes(row.move) ? {
           gestureIndex, fixedAnchorId: gestureAnchor?.dataset.messageId,
           fixedAnchorOffset: gestureAnchor?.isConnected ? offset(gestureAnchor) : null,
           firstId: el.querySelector('[data-message-id]')?.dataset.messageId,

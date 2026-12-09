@@ -42,6 +42,57 @@ function open(height = 4000) {
 }
 
 describe('bounded chat window edges', () => {
+  it.each(['top edge', 'expanded tail', 'running tool'])(
+    'retains native touch ownership across a changed hit target at the %s',
+    async (situation) => {
+      const { scroll, box } = open(12000)
+      await nextTick()
+      const down = situation === 'expanded tail'
+      box.scrollTop = down ? 10200 : 1000
+      const before = down
+        ? scroll.visibleMessages.value.at(-1)?.id
+        : scroll.visibleMessages.value[0]?.id
+      const row = document.createElement('div')
+      row.className = situation === 'running tool' ? 'abele-chat-run_running' : 'abele-chat-msg'
+      box.append(row)
+      const hostTarget = document.createElement('div')
+      document.body.append(hostTarget)
+      const descriptor = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => row })
+      const send = (type: string, clientY: number) => {
+        const event = new Event(type, { bubbles: true })
+        const point = { identifier: 7, clientX: 20, clientY }
+        Object.defineProperties(event, {
+          touches: { value: type === 'touchend' ? [] : [point] },
+          changedTouches: { value: [point] },
+        })
+        hostTarget.dispatchEvent(event)
+      }
+      try {
+        send('touchstart', 600)
+        // A mounted/unmounted page or tool row changes hit testing mid-contact.
+        if (situation === 'expanded tail') {
+          const output = document.createElement('pre')
+          output.textContent = 'Sample expanded output. '.repeat(100)
+          row.replaceChildren(output)
+        } else if (situation === 'running tool') row.replaceWith(document.createElement('div'))
+        else row.remove()
+        Object.defineProperty(document, 'elementFromPoint', {
+          configurable: true,
+          value: () => null,
+        })
+        send('touchmove', down ? 100 : 1100)
+        expect(
+          down ? scroll.visibleMessages.value.at(-1)?.id : scroll.visibleMessages.value[0]?.id
+        ).not.toBe(before)
+        send('touchend', down ? 100 : 1100)
+      } finally {
+        hostTarget.remove()
+        if (descriptor) Object.defineProperty(document, 'elementFromPoint', descriptor)
+        else Reflect.deleteProperty(document, 'elementFromPoint')
+      }
+    }
+  )
   it('prepares the next page before repeating a touch swipe longer than the fixed page lead', async () => {
     const { scroll, box } = open(12000)
     const touch = (type: string, clientY: number) => {

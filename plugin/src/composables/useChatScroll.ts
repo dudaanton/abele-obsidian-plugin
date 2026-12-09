@@ -42,6 +42,7 @@ export function useChatScroll(options: ChatScrollOptions) {
   let fingerDown = false
   let touchTravel = 0
   let touchPageLeadPx = 0
+  const seenTouchEvents = new WeakSet<Event>()
   let wheelScrolling = false
   let wheelPageLeadViewports = 1
   const retainedRows = () => {
@@ -369,6 +370,8 @@ export function useChatScroll(options: ChatScrollOptions) {
    * following the end resumes once it lets go at the end, as the scroll events then say.
    */
   const fingerOn = (event: Event) => {
+    if (seenTouchEvents.has(event)) return
+    seenTouchEvents.add(event)
     if (isMarkerInput(event)) return
     if (
       event.type === 'touchstart' &&
@@ -387,6 +390,8 @@ export function useChatScroll(options: ChatScrollOptions) {
       checkEdges(previousDirection < 0 ? 'older' : 'newer', touchPageLeadPx)
   }
   const fingerOff = (event?: Event) => {
+    if (event && seenTouchEvents.has(event)) return
+    if (event) seenTouchEvents.add(event)
     const movingUp = readerDirection < 0
     fingerDown = false
     touchPageLeadPx = Math.abs(touchTravel)
@@ -939,6 +944,30 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
 
   let observedContainer: HTMLElement | null = null
+  const touchContacts = new Set<number>()
+  const captureTouch = (event: TouchEvent) => {
+    const el = observedContainer
+    if (!el) return
+    const changed = Array.from(event.changedTouches ?? [])
+    if (event.type === 'touchstart') {
+      const inside = event.composedPath().includes(el)
+      for (const point of changed) {
+        // Native targeting can retain the host's previous hit target across a
+        // layout change. Own contacts by their initial hit in this viewport,
+        // then retain them when a page or tool row changes under the finger.
+        const hit = inside
+          ? null
+          : el.ownerDocument.elementFromPoint?.(point.clientX, point.clientY)
+        if (inside || (hit && el.contains(hit))) touchContacts.add(point.identifier)
+      }
+    }
+    if (!changed.some((point) => touchContacts.has(point.identifier))) return
+    if (event.type === 'touchend' || event.type === 'touchcancel') {
+      for (const point of changed) touchContacts.delete(point.identifier)
+      fingerOff(event)
+    } else fingerOn(event)
+  }
+  const touchEvents = ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const
   const onNativeScrollEnd = () => {
     if (!nativeScrolling) return
     // Consume any last compositor position before returning to a stationary hold.
@@ -949,6 +978,8 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
   const observe = (el: HTMLElement) => {
     observedContainer = el
+    for (const type of touchEvents)
+      el.win.addEventListener(type, captureTouch, { capture: true, passive: true })
     followedHeight = null
     el.addEventListener('scrollend', onNativeScrollEnd)
     let mutationQueued = false
@@ -1040,6 +1071,12 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
 
   const unobserve = () => {
+    for (const type of touchEvents)
+      observedContainer?.win.removeEventListener(type, captureTouch, true)
+    touchContacts.clear()
+    fingerDown = false
+    touchY = null
+    touchTravel = 0
     cancelIdlePrefetch()
     observedContainer?.removeEventListener('scrollend', onNativeScrollEnd)
     observedContainer = null
