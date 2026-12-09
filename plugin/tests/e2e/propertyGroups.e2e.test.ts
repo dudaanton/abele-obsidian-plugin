@@ -324,7 +324,8 @@ describe.skipIf(!available)('groups properties', () => {
       expect(r.rows).toBeGreaterThan(1)
       expect(r.overflow).toBeLessThanOrEqual(1)
       expect(r.button.inside).toBe(true)
-      expect(r.button.size).toBeGreaterThanOrEqual(24)
+      // Chromium quantizes transformed CSS pixels; allow one layout unit, not a smaller target.
+      expect(r.button.size).toBeGreaterThanOrEqual(24 - 1 / 64)
       expect(r.offered[0]).toBe(GROUPS[0])
       expect(r.listInside).toBe(true)
     })

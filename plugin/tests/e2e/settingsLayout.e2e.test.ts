@@ -84,10 +84,10 @@ const probeFor = (phone: boolean, width: number) =>
     view.requestAnimationFrame(() => view.requestAnimationFrame(() => { clearTimeout(t); r() }))
   })
   // What a click set off, drawn: \`ready\` holds, and the window's elements and the size and place
-  // of \`rootSel\` are the same two frames running. Past the allowance it is measured as it is.
+  // of \`rootSel\` are the same two frames running. Expiry fails before any measurement.
   const settle = (ready = () => true, rootSel = '.abele-settings__content') => {
     let last = null
-    return until(async () => {
+    return waitFor(async () => {
       await frame()
       const root = ready() && d.querySelector(rootSel)
       if (!root) return (last = null)
@@ -96,7 +96,7 @@ const probeFor = (phone: boolean, width: number) =>
       const same = now === last
       last = now
       return same
-    }, 5000, 0)
+    }, Boolean, 'settings layout and selected tab: ' + rootSel, 5000, 0)
   }
   const active = (tab) => () =>
     tab.classList.contains('abele-tabs__tab_active') || tab.classList.contains('abele-tabs__tab_disabled')
@@ -106,7 +106,7 @@ const probeFor = (phone: boolean, width: number) =>
   }
 
   // The window was resized before this probe: its new width reached, then its layout drawn.
-  await until(() => view.outerWidth === ${width}, 5000)
+  await waitFor(() => view.outerWidth, value => value === ${width}, 'settings window width', 5000)
   await settle()
 
   const phoneClasses = ['is-mobile', 'is-phone']

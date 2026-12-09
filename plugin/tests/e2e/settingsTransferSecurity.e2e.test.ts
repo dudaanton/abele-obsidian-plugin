@@ -12,6 +12,7 @@ import {
 } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { settledGeometry } from '../helpers/settledGeometry'
 
 targets('desktop')
 const available = isObsidianRunning() && hasTestApi()
@@ -166,12 +167,18 @@ describe.skipIf(!available)('settings transfer security in the running app', () 
         await ready(() => dialog()?.querySelector('textarea'), 'paste field');
         const input = dialog().querySelector('textarea'); input.value = ${JSON.stringify(text)}; input.dispatchEvent(new view.Event('input', { bubbles: true }));
         await ready(() => button('Apply'), 'review');
-        const modal = dialog().closest('.modal'); const rect = modal.getBoundingClientRect();
+        const modal = dialog().closest('.modal');
+        // Review content mounts before the phone sheet finishes opening.
+        await (${settledGeometry.toString()})(() => modal.getBoundingClientRect().toJSON(), () => wait(50), () => performance.now());
+        const rect = modal.getBoundingClientRect();
         const fs = require('fs'); fs.mkdirSync(${JSON.stringify(shots)}, { recursive: true });
         const image = await view.require('@electron/remote').getCurrentWindow().webContents.capturePage();
         fs.writeFileSync(${JSON.stringify(`${shots}/${mobile ? 'phone' : 'desktop'}-review.png`)}, image.toPNG());
         const footApply = button('Apply'), applyAtFoot = !!footApply.closest('.abele-modal__footer'), applyInSight = footApply.getBoundingClientRect().bottom <= view.innerHeight + 1;
-        button('Apply').click(); await wait(300);
+        button('Apply').click();
+        // Applying imports and stores keys asynchronously; animation time is not completion.
+        await ready(() => ${config}.github.connections.some(x => x.id === 'sample-transfer-connection') &&
+          window.__abeleTest.secrets().get('abele-sample-transfer-key') === 'invented-arriving-value', 'applied settings and key');
         const c = ${config}, store = window.__abeleTest.secrets();
         const out = { permission: c.ai.permissionMode, store: c.secretStore,
           rule: c.automations.find(x => x.id === 'sample-transfer-rule')?.enabled,
