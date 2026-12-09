@@ -69,7 +69,7 @@ it('rejects a zen transition with visible navigation and reports the active leaf
 
 it('reloads phone emulation at the confirmed narrow viewport before opening the reader', async () => {
   const setup = source
-    .match(/it\('on a phone,[\s\S]*?async \(\) => \{([\s\S]*?)\n {4}const r = run</)![1]
+    .match(/it\('on a phone,[\s\S]*?async \(\) => \{([\s\S]*?)\n {4}const r = await run</)![1]
     .replace(/evalJson<boolean>/g, 'evalJson')
   const steps: string[] = []
   await new Function(

@@ -2,10 +2,14 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
+import { readerTapPoint } from '../e2e/helpers/readerTapPoint'
 
 const source = readFileSync(resolve(__dirname, '../e2e/bookVocab.e2e.test.ts'), 'utf8')
 const template = source.match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-const prelude = new Function('WAIT_PRELUDE', `return \`${template}\``)(WAIT_PRELUDE)
+const prelude = new Function('WAIT_PRELUDE', 'readerTapPoint', `return \`${template}\``)(
+  WAIT_PRELUDE,
+  readerTapPoint
+)
 
 function opening() {
   const bounds = { width: 0, height: 0 }
