@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out')
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   rmSync(join(process.cwd(), 'node_modules/abele-e2e-reload.lock'), {
     recursive: true,
@@ -45,6 +46,21 @@ afterEach(() => {
 })
 
 describe('explicitly idempotent CLI calls', () => {
+  it('waits for the test API rather than collecting a busy explicit run as skipped', () => {
+    vi.stubEnv('ABELE_E2E_EXPLICIT', '1')
+    exec.mockReturnValueOnce('=> false').mockReturnValue('=> true')
+    expect(cli.hasTestApi()).toBe(true)
+    expect(exec).toHaveBeenCalledTimes(2)
+  })
+
+  it('fails collection with the readiness cause when an explicit API never appears', () => {
+    vi.stubEnv('ABELE_E2E_EXPLICIT', '1')
+    let now = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 6000))
+    exec.mockReturnValue('=> false')
+    expect(() => cli.hasTestApi()).toThrow(/test API did not become available.*API absent/)
+  })
+
   it('allows phone replay only for named read expressions', () => {
     expect(cli.phoneReadOnlyAllowlist('typeof window.__abeleTest !== "undefined"')).toBe(true)
     expect(cli.phoneReadOnlyAllowlist('(window.__e2eJobs || {})["job-1"] ?? null')).toBe(true)

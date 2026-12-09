@@ -27,6 +27,44 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+it('does not deliver input from a fenced renderer', async () => {
+  const lock = join(dir, 'fenced.lock')
+  const send = vi.fn(async () => {})
+  const api = { sendCommand: send }
+  const page = { __abeleRendererDirty: 'sample deadline' }
+  const source = nativeInputSource(
+    `nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`,
+    lock,
+    20
+  )
+  const execute = new Function('require', 'api', 'window', `return (${source})`)
+  await expect(execute(Module.createRequire(import.meta.url), api, page)).rejects.toThrow(
+    /dirty|detached/
+  )
+  expect(send).not.toHaveBeenCalled()
+  expect(existsSync(lock)).toBe(false)
+})
+
+it('releases a held button when its renderer becomes dirty without sending the next move', async () => {
+  const lock = join(dir, 'fenced-drag.lock')
+  const send = vi.fn(async (_method: string, _params: { type: string }) => {})
+  const api = { sendCommand: send }
+  const page = {}
+  const source = nativeInputSource(
+    `(async () => {
+    await nativeInputCommand(api, 'Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left' })
+    window.__abeleRendererDirty = 'sample deadline'
+    await nativeInputCommand(api, 'Input.dispatchMouseEvent', { type: 'mouseMoved' })
+  })()`,
+    lock,
+    20
+  )
+  const execute = new Function('require', 'api', 'window', `return (${source})`)
+  await expect(execute(Module.createRequire(import.meta.url), api, page)).rejects.toThrow(/dirty/)
+  expect(send.mock.calls.map((call) => call[1].type)).toEqual(['mousePressed', 'mouseReleased'])
+  expect(existsSync(lock)).toBe(false)
+})
+
 it.each([false, true])(
   'retires a destroyed audience before another audience inputs (destroy after reply: %s)',
   async (afterReply) => {

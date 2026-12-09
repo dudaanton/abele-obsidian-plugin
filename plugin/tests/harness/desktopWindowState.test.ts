@@ -1,5 +1,23 @@
 import { expect, it, vi } from 'vitest'
-import { desktopWindowStateScript } from '../e2e/helpers/desktopWindowState'
+import { desktopWindowState, desktopWindowStateScript } from '../e2e/helpers/desktopWindowState'
+
+it('normalizes inherited zoom without a recovery record', () => {
+  let zoom = 0.8
+  desktopWindowState(
+    {
+      getCurrentWebContents: () => ({
+        getZoomFactor: () => zoom,
+        setZoomFactor: (n) => {
+          zoom = n
+        },
+      }),
+      getCurrentWindow: () => ({ getContentSize: () => [1280, 800], setContentSize: () => {} }),
+    },
+    {},
+    'restore'
+  )
+  expect(zoom).toBe(1)
+})
 
 it('restores geometry in a new worker after the previous worker died without finally', () => {
   let zoom = 1,

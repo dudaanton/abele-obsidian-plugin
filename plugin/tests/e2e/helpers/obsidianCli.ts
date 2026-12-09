@@ -509,19 +509,21 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       const id = ${JSON.stringify(id)}
       const jobs = (window.__e2eJobs = window.__e2eJobs || {})
       if (jobs[id]) return id
-      jobs[id] = { done: false }
+      const controller = new AbortController()
+      const evalSignal = controller.signal
+      const job = jobs[id] = { done: false, cancelled: false, cancel: () => controller.abort() }
       // Native probes report only time queued behind another window's input.
       // Keep it live during an acquire, rather than charging the whole wait at release.
-      const setLongScriptQueueTime = (read) => Object.defineProperty(jobs[id], 'queuedMs', {
+      const setLongScriptQueueTime = (read) => Object.defineProperty(job, 'queuedMs', {
         enumerable: true, get: read
       })
       // Started from a timer, after this call has answered: begun in a microtask it could run
       // on before the answer went out, and the call waited for the script it was only to start.
       new Promise((ready) => setTimeout(ready, 0))
-        .then(() => (${code}))
+        .then(() => { evalSignal.throwIfAborted(); return (${code}) })
         .then(
-          (v) => { if (!jobs[id]) return; jobs[id] = { done: true, out: v === undefined ? '(no output)' : '=> ' + (typeof v === 'string' ? v : JSON.stringify(v, null, 2)) } },
-          (e) => { if (!jobs[id]) return; jobs[id] = { done: true, out: 'Error: ' + String((e && e.message) || e) } }
+          (v) => { job.done = true; job.out = v === undefined ? '(no output)' : '=> ' + (typeof v === 'string' ? v : JSON.stringify(v, null, 2)) },
+          (e) => { job.done = true; job.out = 'Error: ' + String((e && e.message) || e) }
         )
       return id
     })()`,
@@ -567,7 +569,15 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
     if (!cleanupAttempted) {
       try {
         evalRawIdempotent(
-          `(() => { delete (window.__e2eJobs || {})[${JSON.stringify(id)}]; return 'removed' })()`,
+          `(() => {
+            const job = (window.__e2eJobs || {})[${JSON.stringify(id)}]
+            if (!job) return 'absent'
+            if (job.done) { delete window.__e2eJobs[${JSON.stringify(id)}]; return 'removed' }
+            job.cancelled = true
+            job.cancel()
+            window.__abeleRendererDirty = 'long job ' + ${JSON.stringify(id)} + ' cancelled without completion acknowledgement'
+            return 'cancelled; renderer requires reload'
+          })()`,
           5_000
         )
       } catch (error) {
@@ -1070,7 +1080,7 @@ const contentSize = (): [number, number] =>
 
 const setContentSize = (width: number, height: number): void => {
   evalRawIdempotent(
-    `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
+    `(() => { const remote = require('@electron/remote'); remote.getCurrentWebContents().setZoomFactor(1); remote.getCurrentWindow().setContentSize(${width}, ${height}); return 'ok' })()`,
     30_000
   )
 }

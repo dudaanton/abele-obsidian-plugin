@@ -266,7 +266,8 @@ function createInputDispatch(
   acquire: () => Promise<() => void | Promise<void>>,
   timeoutMs = 5_000,
   alive: () => boolean = () => true,
-  observe?: (retire: () => void) => () => void
+  observe?: (retire: () => void) => () => void,
+  permitted: () => boolean = () => true
 ) {
   let release: (() => void | Promise<void>) | undefined
   let ending: [string, Record<string, unknown>] | undefined
@@ -324,6 +325,10 @@ function createInputDispatch(
   const dispatch: SendInput = async (method, params) => {
     if (!method.startsWith('Input.')) return send(method, params)
     if (abandonedError) throw abandonedError
+    if (!permitted()) {
+      await close()
+      throw new Error('native input renderer is dirty or its job was cancelled')
+    }
     if (!alive()) {
       await retire()
       throw new Error('native input target was destroyed or detached')
@@ -342,6 +347,10 @@ function createInputDispatch(
     if (!alive()) {
       await retire()
       throw new Error('native input target was destroyed or detached')
+    }
+    if (!permitted()) {
+      await close()
+      throw new Error('native input renderer is dirty or its job was cancelled')
     }
     clearTimeout(abandoned)
     const type = params.type
@@ -473,7 +482,9 @@ export function nativeInputSource(
               if (!/destroyed|object has been released|context was released|missing remote object/i.test(String(error?.message || error))) throw error
             }
           }
-        }
+        },
+        () => (typeof window === 'undefined' || !window.__abeleRendererDirty) &&
+          (typeof evalSignal === 'undefined' || !evalSignal.aborted)
         )
         port.setOwner = owner => { target.owner = owner }
         ports.set(api, port)
@@ -545,7 +556,12 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
         }`
             : `async () => { nativeQueueStarted = performance.now(); try { return await (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
         { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }) } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined } }`
-      }
+      },
+      5000,
+      () => true,
+      undefined,
+      () => (typeof window === 'undefined' || !window.__abeleRendererDirty) &&
+        (typeof evalSignal === 'undefined' || !evalSignal.aborted)
     )
     try { return await (${wrapped}) }
     finally { await nativeDispatch.close() }

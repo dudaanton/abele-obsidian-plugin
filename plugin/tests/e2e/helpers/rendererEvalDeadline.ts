@@ -2,14 +2,20 @@
  * the probe; it cannot cancel an operation already running in the application.
  */
 export async function rendererEvalDeadline<T>(
-  work: () => T | Promise<T>,
+  work: (signal: AbortSignal) => T | Promise<T>,
   timeoutMs: number,
   stage: string
 ): Promise<T> {
   const host = window as Window & {
     __abeleEvalErrors?: string[]
     __abeleEvalCapture?: { users: number; stop(): void }
+    __abeleRendererDirty?: string
   }
+  if (host.__abeleRendererDirty)
+    throw new Error(
+      `Renderer dirty after ${host.__abeleRendererDirty}; reload the leased renderer before reuse`
+    )
+  const controller = new AbortController()
   const errors = (host.__abeleEvalErrors ??= [])
   if (!host.__abeleEvalCapture) {
     const record = (value: unknown) => {
@@ -50,9 +56,11 @@ export async function rendererEvalDeadline<T>(
   })
   try {
     return await Promise.race([
-      Promise.resolve().then(work),
+      Promise.resolve().then(() => work(controller.signal)),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
+          host.__abeleRendererDirty = `stage ${stage} timed out after ${timeoutMs} ms`
+          controller.abort()
           reject(new Error(`Renderer stage ${stage} timed out after ${timeoutMs} ms`))
         }, timeoutMs)
       }),

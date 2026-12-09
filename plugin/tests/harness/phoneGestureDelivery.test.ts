@@ -3,7 +3,7 @@ import { phoneGestureDelivery } from '../e2e/helpers/phoneGestureDelivery'
 
 function page() {
   const listeners = new Map<string, (event: Event) => void>()
-  const hit = { tagName: 'BUTTON' }
+  const hit = { tagName: 'BUTTON', contains: (target: unknown) => target === hit }
   const document = {
     visibilityState: 'visible',
     hasFocus: () => false,
@@ -13,10 +13,50 @@ function page() {
       listeners.set(name, listener),
     removeEventListener: (name: string) => listeners.delete(name),
   } as unknown as Document
+  Object.assign(hit, { ownerDocument: document })
   const dispatch = (name: string, trusted: boolean) =>
-    listeners.get(name)?.({ isTrusted: trusted, type: name } as Event)
+    listeners.get(name)?.({ isTrusted: trusted, type: name, target: hit } as unknown as Event)
   return { document, dispatch, listeners }
 }
+
+it('rejects a trusted click on an unrelated target without replay', async () => {
+  const { document, listeners } = page()
+  const send = vi.fn(async () =>
+    listeners.get('click')?.({
+      isTrusted: true,
+      type: 'click',
+      target: window.document.createElement('button'),
+    } as unknown as Event)
+  )
+  await expect(
+    phoneGestureDelivery('tap', 20, 30, send, document, async () => {}, 'click')
+  ).rejects.toThrow(/not delivered/)
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('waits for viewport motion even when the hit element stays the same', async () => {
+  const { document, dispatch } = page()
+  const viewport = { offsetTop: 0, height: 600, offsetLeft: 0, width: 390, scale: 1 }
+  Object.defineProperty(document, 'defaultView', { value: { visualViewport: viewport } })
+  let waits = 0
+  let sentAt = 0
+  await phoneGestureDelivery(
+    'tap',
+    20,
+    30,
+    async () => {
+      sentAt = waits
+      dispatch('click', true)
+    },
+    document,
+    async () => {
+      waits++
+      if (waits <= 5) viewport.height += 10
+    },
+    'click'
+  )
+  expect(sentAt).toBeGreaterThanOrEqual(8)
+})
 
 it('fails one acknowledged tap whose page received no trusted event', async () => {
   const { document, dispatch, listeners } = page()

@@ -11,7 +11,10 @@ type Remote = {
 /** Renderer-owned recovery survives a killed test worker and runs at the next file boundary. */
 export function desktopWindowState(remote: Remote, holder: Holder, action: 'save' | 'restore') {
   const saved = holder.__abeleWideWindowState
-  if (action === 'restore' && !saved) return
+  if (action === 'restore' && !saved) {
+    remote.getCurrentWebContents().setZoomFactor(1)
+    return
+  }
   if (action === 'save' && saved) return
   const contents = remote.getCurrentWebContents(),
     win = remote.getCurrentWindow()

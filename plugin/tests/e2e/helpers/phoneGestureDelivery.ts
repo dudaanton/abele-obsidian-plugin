@@ -14,6 +14,15 @@ export async function phoneGestureDelivery<T>(
   let clicked = false
   const record = (event: Event) => {
     if (!event.isTrusted) return
+    // A receipt elsewhere in the page does not witness this operation. Reader
+    // documents are watched separately because their targets cross a frame boundary.
+    if (
+      event.target &&
+      event.target !== hit &&
+      !hit?.contains?.(event.target as Node) &&
+      !documents.slice(1).includes((event.target as Node).ownerDocument as Document)
+    )
+      return
     received = true
     if (event.type === 'click') clicked = true
   }
@@ -21,9 +30,28 @@ export async function phoneGestureDelivery<T>(
   // Resolve a stable hit before the one native action; a missing receipt must fail.
   let hit: Element | null = null
   let stable = 0
+  const geometry = () => {
+    const viewport = page.defaultView?.visualViewport
+    const rect = page.elementFromPoint(x, y)?.getBoundingClientRect?.()
+    return JSON.stringify([
+      viewport?.offsetLeft,
+      viewport?.offsetTop,
+      viewport?.width,
+      viewport?.height,
+      viewport?.scale,
+      rect?.x,
+      rect?.y,
+      rect?.width,
+      rect?.height,
+      page.defaultView?.getComputedStyle?.(page.body)?.getPropertyValue('--keyboard-height'),
+    ])
+  }
+  let previousGeometry = ''
   for (let attempt = 0; attempt < 40 && stable < 3; attempt++) {
     const current = page.visibilityState === 'visible' ? page.elementFromPoint(x, y) : null
-    stable = current && current === hit ? stable + 1 : 0
+    const currentGeometry = geometry()
+    stable = current && current === hit && currentGeometry === previousGeometry ? stable + 1 : 0
+    previousGeometry = currentGeometry
     hit = current
     if (stable < 3) await pause(50)
   }
@@ -49,7 +77,11 @@ export async function phoneGestureDelivery<T>(
   }
   for (const doc of documents) for (const type of types) doc.addEventListener(type, record, true)
   try {
-    if (page.elementFromPoint(x, y) !== hit || page.visibilityState !== 'visible')
+    if (
+      page.elementFromPoint(x, y) !== hit ||
+      page.visibilityState !== 'visible' ||
+      geometry() !== previousGeometry
+    )
       throw new Error(`Phone ${gesture} hit target moved before native input at ${x},${y}`)
     const answer = await send()
     // A native callback may precede WebKit's event dispatch by several frames.
