@@ -14,6 +14,7 @@ const f = vi.hoisted(() => ({
     (options: { value?: string; validate?: (name: string) => string }) => Promise<string | null>
   >(async () => 'new-name.ts'),
   refresh: vi.fn(async () => {}),
+  file: vi.fn(async () => ({ contentId: 'a'.repeat(64) })),
 }))
 vi.mock('@/node/NodeService', () => ({
   NodeService: {
@@ -37,12 +38,84 @@ vi.mock('@/node/NodePathService', () => ({
   NodePathService: {
     getInstance: () => ({
       model: () => ({
-        port: { file: async () => ({ contentId: 'a'.repeat(64) }) },
+        port: { file: f.file },
         reloadTarget: f.refresh,
       }),
     }),
   },
 }))
+
+it.each(['move', 'delete'] as const)(
+  'opens %s while the file read is pending and waits before writing',
+  async (action) => {
+    let release!: (value: { contentId: string }) => void
+    f.file.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        })
+    )
+    f.prompt.mockClear()
+    f.confirm.mockClear()
+    f.move.mockClear()
+    f.remove.mockClear()
+    const task = nodeTreeAction(action, {
+      target: {
+        nodeId: 'sample-node',
+        registrationId: 'sample-registration',
+        projectId: 'sample-project',
+        kind: 'worktree',
+        id: 'sample-worktree',
+      },
+      path: 'src/renamed.ts',
+    })
+    try {
+      for (let i = 0; i < 20; i++) await Promise.resolve()
+      expect(action === 'move' ? f.prompt : f.confirm).toHaveBeenCalled()
+      expect(f.move).not.toHaveBeenCalled()
+      expect(f.remove).not.toHaveBeenCalled()
+    } finally {
+      release({ contentId: 'a'.repeat(64) })
+      await task
+    }
+  }
+)
+
+it('reports a failed identity read after approval and never performs a blind mutation', async () => {
+  const error = new Error('Sample file is no longer available')
+  f.file.mockRejectedValueOnce(error)
+  f.remove.mockClear()
+  await expect(
+    nodeTreeAction('delete', {
+      target: {
+        nodeId: 'sample-node',
+        registrationId: 'sample-registration',
+        projectId: 'sample-project',
+        kind: 'worktree',
+        id: 'sample-worktree',
+      },
+      path: 'src/renamed.ts',
+    })
+  ).rejects.toBe(error)
+  expect(f.remove).not.toHaveBeenCalled()
+})
+
+it('handles a failed identity read when the naming dialog is cancelled', async () => {
+  f.file.mockRejectedValueOnce(new Error('Sample read failed'))
+  f.prompt.mockResolvedValueOnce(null)
+  f.move.mockClear()
+  await nodeTreeAction('move', {
+    target: {
+      nodeId: 'sample-node',
+      registrationId: 'sample-registration',
+      projectId: 'sample-project',
+      kind: 'worktree',
+      id: 'sample-worktree',
+    },
+    path: 'src/renamed.ts',
+  })
+  expect(f.move).not.toHaveBeenCalled()
+})
 vi.mock('@/node/NodePathMutations', () => ({
   NodePathMutations: class {
     fileMove = f.move

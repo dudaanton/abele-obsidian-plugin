@@ -68,12 +68,25 @@ export async function nodeTreeAction(action: TreeAction, context: NodePathContex
         path,
       })
     : undefined
-  const file = manifest
-    ? { contentId: manifest.content_id }
-    : context.contentId
-      ? context
-      : await model.port.file(target, path, undefined, context.revision)
-  if (!file.contentId) throw new ChannelError('unsupported_method')
+  // Capture the original identity without making the question wait for the file view's
+  // status/content/diff reads. A busy repository must not make a menu action look ignored.
+  // Retain failures immediately too: cancellation must not leave an unhandled rejection.
+  const fileRead = Promise.resolve(
+    manifest
+      ? { contentId: manifest.content_id }
+      : context.contentId
+        ? context
+        : model.port.file(target, path, undefined, context.revision)
+  ).then(
+    (file) => ({ file }),
+    (error: unknown) => ({ error })
+  )
+  const contentId = async () => {
+    const result = await fileRead
+    if ('error' in result) throw result.error
+    if (!result.file.contentId) throw new ChannelError('unsupported_method')
+    return result.file.contentId
+  }
   const preview = manifest
     ? await directoryPreview(connection.client, target, path, manifest.entries)
     : undefined
@@ -99,8 +112,9 @@ export async function nodeTreeAction(action: TreeAction, context: NodePathContex
       }))
     )
       return
-    if (directory) await mutations.fileRemove(target, path, file.contentId, true)
-    else await mutations.fileRemove(target, path, file.contentId)
+    const identity = await contentId()
+    if (directory) await mutations.fileRemove(target, path, identity, true)
+    else await mutations.fileRemove(target, path, identity)
     await updateNodeFileTabs(GlobalStore.getInstance().app.workspace, target, path)
   } else {
     const renaming = action === 'rename'
@@ -129,8 +143,8 @@ export async function nodeTreeAction(action: TreeAction, context: NodePathContex
         }))
       )
         return
-      await mutations.fileMove(target, path, destination, file.contentId, true)
-    } else await mutations.fileMove(target, path, destination, file.contentId)
+      await mutations.fileMove(target, path, destination, await contentId(), true)
+    } else await mutations.fileMove(target, path, destination, await contentId())
     await updateNodeFileTabs(GlobalStore.getInstance().app.workspace, target, path, destination)
   }
   await model.reloadTarget(target)
