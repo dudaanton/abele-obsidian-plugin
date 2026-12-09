@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   evalJson,
@@ -26,6 +27,40 @@ interface BadgeMeasure {
 
 const available = isObsidianRunning() && hasTestApi()
 
+// Disk setup has its own bounded jobs: the UI deadline measures rendering, not 999 writes.
+async function withCountFixture<T>(probe: (folder: string) => Promise<T>): Promise<T> {
+  const folder = 'ScaleTest/sample-artifact-count-' + randomUUID()
+  try {
+    await evalLong(
+      `app.vault.createFolder(${JSON.stringify(folder)}).then(() => 'created')`,
+      30_000
+    )
+    for (let start = 0; start < 999; start += 25) {
+      const paths = Array.from(
+        { length: Math.min(25, 999 - start) },
+        (_, index) => folder + '/sample-' + (start + index) + '.md'
+      )
+      await evalLong(
+        `(async () => {
+        for (const path of ${JSON.stringify(paths)}) await app.vault.create(path, '')
+        return 'created'
+      })()`,
+        30_000
+      )
+    }
+    return await probe(folder)
+  } finally {
+    await evalLong(
+      `(async () => {
+      const directory = app.vault.getAbstractFileByPath(${JSON.stringify(folder)})
+      if (directory) await app.vault.delete(directory, true)
+      return 'removed'
+    })()`,
+      30_000
+    )
+  }
+}
+
 describe.skipIf(!available)('chat files control and linked-note counts', () => {
   let size: [number, number]
 
@@ -42,9 +77,11 @@ describe.skipIf(!available)('chat files control and linked-note counts', () => {
   })
 
   const measure = async (): Promise<BadgeMeasure[]> =>
-    JSON.parse(
-      await evalLong(
-        `(async () => {
+    withCountFixture(
+      async (fixtureFolder) =>
+        JSON.parse(
+          await evalLong(
+            `(async () => {
     const chats = window.__abeleTest.ChatService.getInstance()
     const priorTab = chats.activeTabId.value
     if (!chats.canCreateTab) throw new Error('no free synthetic chat tab')
@@ -55,15 +92,9 @@ describe.skipIf(!available)('chat files control and linked-note counts', () => {
       throw new Error('Artifacts UI did not settle: ' + fn.toString() + '; menu=' + [...document.querySelectorAll('.menu-item')].map(el => el.textContent.trim()).join('|'))
     }
     let root
-    const fixtureFolder = 'ScaleTest/sample-artifact-count-' + Date.now()
+    const fixtureFolder = ${JSON.stringify(fixtureFolder)}
     try {
-      await app.vault.createFolder(fixtureFolder)
-      const fixturePaths = []
-      for (let i = 0; i < 999; i++) {
-        const path = fixtureFolder + '/sample-' + i + '.md'
-        await app.vault.create(path, '')
-        fixturePaths.push(path)
-      }
+      const fixturePaths = Array.from({length:999}, (_, i) => fixtureFolder + '/sample-' + i + '.md')
       await chats.revealSidebar()
       // "Files from this chat" is an item of the header's overflow menu, its last control.
       const control = await until(() => [...document.querySelectorAll('.abele-ai-chat__header-actions .abele-ai-chat__overflow [aria-haspopup="menu"]')].find(el => el.getClientRects().length))
@@ -112,14 +143,13 @@ describe.skipIf(!available)('chat files control and linked-note counts', () => {
       if (root?.isConnected) root.closest('.modal-container')?.querySelector('.modal-close-button, .modal-header-button')?.click()
       session.touched.value = []
       await chats.closeTab(tab)
-      const directory = app.vault.getAbstractFileByPath(fixtureFolder)
-      if (directory) await app.vault.delete(directory, true)
       if (priorTab) chats.switchTab(priorTab)
     }
   })()`,
-        30_000
-      )
-    ) as BadgeMeasure[]
+            30_000
+          )
+        ) as BadgeMeasure[]
+    )
 
   const check = (results: BadgeMeasure[]) => {
     expect(results).toHaveLength(3)
@@ -136,12 +166,12 @@ describe.skipIf(!available)('chat files control and linked-note counts', () => {
 
   it('keeps the desktop header control separate and shows one-, two- and three-digit counts in Files from this chat', async () => {
     check(await measure())
-  })
+  }, 180_000)
 
   it('keeps the phone-width header control separate and shows one-, two- and three-digit counts in Files from this chat', async () => {
     await reloadApp('app.emulateMobile(true)')
     evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390, 844)")
     await new Promise((resolve) => setTimeout(resolve, 1500))
     check(await measure())
-  })
+  }, 180_000)
 })
