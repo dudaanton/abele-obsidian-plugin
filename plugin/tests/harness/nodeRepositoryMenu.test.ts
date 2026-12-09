@@ -3,6 +3,63 @@ import { expect, it } from 'vitest'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import ts from 'typescript'
 
+it('introduces the competing disk write only after save admission', async () => {
+  const tree = ts.createSourceFile(
+    'probe',
+    readFileSync('tests/e2e/nodeRepository.e2e.test.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  )
+  let expression = ''
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(tree) === 'evalLong' &&
+      node.arguments[0]?.getText(tree).includes("return 'conflict retained'")
+    )
+      expression = node.arguments[0].getText(tree)
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  let admitted = false,
+    written = false
+  const original = async () => {
+    expect(written).toBe(true)
+  }
+  const repository = { write: original }
+  const prelude =
+    'const nodes={connection:()=>({client:{repository:fixtureRepository}})};const until=async f=>{if(!f())throw Error("No conflict")};const clickUi=async()=>{admit();await repository.write()};'
+  const script = new Function('prelude', 'JSON', 'resolve', 'projectPath', `return ${expression}`)(
+    prelude,
+    JSON,
+    () => '/fake/app.ts',
+    '/fake'
+  )
+  await new Function(
+    'fixtureRepository',
+    'admit',
+    'require',
+    'document',
+    'window',
+    `return ${script}`
+  )(
+    repository,
+    () => {
+      admitted = true
+    },
+    () => ({
+      writeFileSync: () => {
+        expect(admitted).toBe(true)
+        written = true
+      },
+    }),
+    { querySelector: () => ({ textContent: 'Conflict ·' }) },
+    {}
+  )
+  expect(written).toBe(true)
+  expect(repository.write).toBe(original)
+})
+
 it.each([
   [true, false],
   [false, false],

@@ -348,10 +348,20 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
     expect(readFileSync(resolve(projectPath, 'app.ts'), 'utf8')).toBe('export const value = 6\n')
     // A second external writer wins after explicit adoption; Save must still detect that race.
     await evalLong(`(async()=>{${prelude}
-      // Write and click in one renderer turn so the watcher cannot refresh first.
-      require('fs').writeFileSync(${JSON.stringify(resolve(projectPath, 'app.ts'))},'export const value = 9\\n');
-      await clickUi(()=>[...document.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file'));
-      await until(()=>document.querySelector('.abele-node-save')?.textContent.includes('Conflict ·'));
+      // Saving persists its intent asynchronously. Introduce the competing writer only once
+      // the expected base is captured, so this measures server conflict detection, not a watcher race.
+      const repository=nodes.connection(window.__sampleRepositoryNode).client.repository,original=repository.write;
+      let competed=false;
+      repository.write=async function(...args){
+        competed=true;
+        require('fs').writeFileSync(${JSON.stringify(resolve(projectPath, 'app.ts'))},'export const value = 9\\n');
+        return original.apply(this,args);
+      };
+      try{
+        await clickUi(()=>[...document.querySelectorAll('.abele-node-save button')].find(b=>b.textContent.trim()==='Save file'));
+        await until(()=>document.querySelector('.abele-node-save')?.textContent.includes('Conflict ·'));
+        if(!competed)throw Error('Save did not reach the competing writer');
+      }finally{repository.write=original}
       return 'conflict retained';
     })()`)
     expect(readFileSync(resolve(projectPath, 'app.ts'), 'utf8')).toBe('export const value = 9\n')
