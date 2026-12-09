@@ -44,6 +44,7 @@ import {
   type SavedRootViews,
 } from './helpers/savedRootViews'
 import { restoreGithubPhoneWorkspace } from './helpers/githubPhoneCleanup'
+import { withNativeInput } from './helpers/nativeInput'
 
 targets('desktop', 'phone')
 
@@ -104,15 +105,21 @@ const longPress = async <T>(
     await pause(300)
     return during()
   }
-  cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
-  try {
-    cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
-    await pause(ms)
-    return during()
-  } finally {
-    cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
-  }
+  return withNativeInput(async () => {
+    cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    try {
+      cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+      await pause(ms)
+      // Observe the menu while the finger is still down, before the lift closes it.
+      return await during()
+    } finally {
+      try {
+        cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      } finally {
+        cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
+      }
+    }
+  })
 }
 
 /** A phone's window is its screen: measured, never set. */
