@@ -380,6 +380,7 @@ it('serves an already waiting gesture before a newly arriving gesture', async ()
 })
 
 it('keeps waiting while earlier gestures continue to leave the queue', async () => {
+  vi.useFakeTimers()
   const lock = join(dir, 'moving-queue.lock')
   const events: string[] = []
   let releaseFirst!: () => void
@@ -391,7 +392,7 @@ it('keeps waiting while earlier gestures continue to leave the queue', async () 
     events.push('second')
     await new Promise((resolve) => setTimeout(resolve, 180))
   }, lock)
-  await new Promise((resolve) => setTimeout(resolve, 10))
+  await vi.advanceTimersByTimeAsync(10)
   const third = withNativeInput(
     () => {
       events.push('third')
@@ -400,11 +401,47 @@ it('keeps waiting while earlier gestures continue to leave the queue', async () 
     300
   )
   const all = Promise.all([first, second, third])
-  await new Promise((resolve) => setTimeout(resolve, 180))
+  await vi.advanceTimersByTimeAsync(180)
   releaseFirst()
+  // Drive both admissions and the second gesture's hold on a virtual clock. The
+  // aggregate wait exceeds 300 ms, while each changing queue front stays bounded.
+  await vi.advanceTimersByTimeAsync(400)
   await all
   expect(events).toEqual(['second', 'third'])
   expect(readdirSync(lock + '.queue')).toEqual([])
+})
+
+it('leaves renderer job setup and post-release settlement outside the gesture lease', async () => {
+  const lock = join(dir, 'job-gesture.lock')
+  const phases: string[] = []
+  const source = nativeInputProbe(
+    `(async () => {
+    const cdp = (method, params) => debuggerApi.sendCommand(method, params)
+    const inputGesture = async run => run()
+    await inputGesture(async () => {
+      phase('setup', false)
+      await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left' })
+      phase('down', true)
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left' })
+      phase('settle', false)
+    })
+  })()`,
+    lock
+  )
+  const api = { sendCommand: vi.fn(async () => {}) }
+  const nodeRequire = Module.createRequire(import.meta.url)
+  const execute = new Function('require', 'phase', `return (${source})`)
+  await execute(
+    (id: string) =>
+      id === '@electron/remote'
+        ? { getCurrentWebContents: () => ({ debugger: api }) }
+        : nodeRequire(id),
+    (phase: string, held: boolean) => {
+      expect(existsSync(lock), phase).toBe(held)
+      phases.push(phase)
+    }
+  )
+  expect(phases).toEqual(['setup', 'down', 'settle'])
 })
 
 it('keeps complete input sequences together, not individual events', async () => {

@@ -1,12 +1,11 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createServer } from 'node:http'
-import { once } from 'node:events'
+import { once, EventEmitter } from 'node:events'
 import { gzipSync } from 'node:zlib'
 import { runInNewContext } from 'node:vm'
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { planVault, contentChunk, shapes } from '../scale/generate.mjs'
 import {
   compareInventory,
@@ -449,38 +448,58 @@ describe('scale harness independent guarantees', () => {
     ).toContainEqual({ path: files[2].path, kind: 'extra' })
   })
   it('accepts a framed CLI reply even while a descendant keeps its output pipe open', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'scale-cli-'))
-    const cli = join(root, 'sample-cli.cjs'),
-      pidFile = join(root, 'holder.pid')
-    await writeFile(
-      cli,
-      `#!${process.execPath}\nconst fs=require('node:fs'),{spawn}=require('node:child_process');(async()=>{const code=process.argv.find(a=>a.startsWith('code=')).slice(5);const value=await eval(code);const holder=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:['ignore',1,2]});fs.writeFileSync(${JSON.stringify(pidFile)},String(holder.pid));fs.writeSync(1,'=> '+value+'\\n');process.exit(0)})()`,
-      { mode: 0o755 }
+    // Model inherited pipes by never emitting close. Drive stdout and the direct
+    // child's exit separately: process startup speed is not this guarantee.
+    const source = await readFile(
+      join(process.cwd(), 'tests/e2e/helpers/obsidianEvalProcess.mjs'),
+      'utf8'
     )
-    const vault = new RealVault({ cli }, '/sample-vault')
-    const operation = vault.evaluate('return true')
-    operation.catch(() => {})
-    let timer
+    const pipe = () => Object.assign(new EventEmitter(), { setEncoding: vi.fn(), destroy: vi.fn() })
+    const child = Object.assign(new EventEmitter(), {
+      pid: 12345,
+      exitCode: null,
+      signalCode: null as string | null,
+      stdout: pipe(),
+      stderr: pipe(),
+      kill: vi.fn((_signal: string) => true),
+    })
+    const exit = vi.fn()
+    const output: string[] = []
+    const write = (value: string, done: () => void) => {
+      output.push(value)
+      done()
+    }
+    const spawn = vi.fn(() => child)
+    const frame = JSON.stringify({ __abeleReply: 'sample-nonce', hasValue: true, value: true })
+    vi.useFakeTimers()
     try {
-      await expect(
-        Promise.race([
-          operation,
-          new Promise((_resolve, reject) => {
-            timer = setTimeout(() => reject(new Error('Framed result was not returned')), 1500)
-          }),
-        ])
-      ).resolves.toBe(true)
+      runInNewContext(source.replace("import { spawn } from 'node:child_process'", ''), {
+        spawn,
+        setTimeout,
+        clearTimeout,
+        Date,
+        process: {
+          argv: ['node', 'proxy', 'sample-cli', 'sample-nonce', String(Date.now() + 12000)],
+          stdout: { write },
+          stderr: { write },
+          exit,
+        },
+      })
+      child.stdout.emit('data', '=> ' + frame)
+      expect(exit).not.toHaveBeenCalled() // An incomplete frame is not an answer.
+      child.stdout.emit('data', '\n')
+      expect(child.kill).toHaveBeenCalledWith('SIGKILL')
+      expect(exit).not.toHaveBeenCalled() // Reap the direct child before returning.
+      child.signalCode = 'SIGKILL'
+      child.emit('exit', null, 'SIGKILL')
+      // No pipe close event: the inherited writer still owns both descriptors.
+      expect(exit).toHaveBeenCalledExactlyOnceWith(0)
+      expect(output.join('')).toBe('=> ' + frame + '\n')
+      expect(child.stdout.destroy).toHaveBeenCalledOnce()
+      expect(child.stderr.destroy).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
-      clearTimeout(timer)
-      const pid = Number(await readFile(pidFile, 'utf8').catch(() => 0))
-      if (pid)
-        try {
-          process.kill(pid, 'SIGKILL')
-        } catch {
-          /* already exited */
-        }
-      await operation.catch(() => {})
-      await rm(root, { recursive: true, force: true })
+      vi.useRealTimers()
     }
   })
   it('requires server verification to finish before byte equality can pass', () => {

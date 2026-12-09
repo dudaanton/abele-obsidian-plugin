@@ -417,7 +417,17 @@ function createInputDispatch(
       }
       throw error
     } finally {
-      if (!ending && !gestures) {
+      // A paired gesture ends at its native up, even if its caller still waits
+      // for rendering or captures evidence. Wheel sweeps have no up and retain
+      // their explicit sequence boundary.
+      if (
+        !ending &&
+        (!gestures ||
+          type === 'keyUp' ||
+          type === 'mouseReleased' ||
+          type === 'touchEnd' ||
+          type === 'touchCancel')
+      ) {
         await releaseLane()
       }
       // A nonpersistent long probe can open another window before its final cleanup.
@@ -435,7 +445,7 @@ function createInputDispatch(
     }
   }
   const gesture = async <T>(run: () => Promise<T>): Promise<T> => {
-    if (!release) release = await acquire()
+    // Admission belongs to the first input command, not the renderer job's setup.
     gestures++
     try {
       return await run()
