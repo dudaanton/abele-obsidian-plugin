@@ -316,7 +316,7 @@ export function followScript(phone: boolean): string {
     await capture('resumed-following')
 ` +
     full.slice(cleanup)
-  )
+  ).replace("'-frames.json'", "'-follow-frames.json'")
 }
 
 interface Row {
@@ -1046,6 +1046,8 @@ export const script = (
     report.maxInputFrameCpuMs = frameClock.cpuMs
     report.inputFrameCpuSamples = frameClock.samples
     report.inputFps = frameClock.fps
+    report.gestureCount = gestureIndex
+    report.nativeQueueMs = typeof nativeQueuedMs === 'number' ? nativeQueuedMs : 0
     require('fs').mkdirSync(${JSON.stringify(shots)}, { recursive: true })
     require('fs').writeFileSync(${JSON.stringify(shots + '/')} + (phone ? 'touch-' : 'wheel-') + size + '-' + state + '-frames.json', JSON.stringify(trace))
     window.fetch = realFetch

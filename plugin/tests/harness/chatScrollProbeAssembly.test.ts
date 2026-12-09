@@ -11,6 +11,18 @@ import {
 import { wideScript } from '../e2e/helpers/chatScrollWide'
 import { inputFrameClock } from '../e2e/helpers/inputFrameClock'
 
+it('retains separate frame artifacts for matrix and derived probes', () => {
+  const suffixes = [
+    script('long', 'text', true),
+    endScript('long', 'text', true),
+    handoffScript(true),
+    followScript(true),
+    failureScript(true, true),
+  ].map((source) => source.match(/state \+ '([^']*frames\.json)'/)?.[1])
+  expect(suffixes).not.toContain(undefined)
+  expect(new Set(suffixes).size).toBe(suffixes.length)
+})
+
 it.each([false, true])(
   'waits for the latest destination when preparing a full window with touch=%s',
   (phone) => {

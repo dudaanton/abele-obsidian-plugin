@@ -25,6 +25,7 @@ it.each([1, 6])(
       const nativeInput = () => {}, dragTrace = null, dragCompletion = null, frameReads = new Set()
       const frameClock = { wallMs: 0, cpuMs: 0, fps: 60 }
       const report = {}, trace = [], size = 'short', state = 'idle', phone = false
+      const gestureIndex = 0
       const realFetch = () => {}, streamingAt = 0, session = null, initialTurn = null
       const chats = { tabOrder: { value: [] }, activeTabId: { value: null }, saveTabs() {} }
       const tabs = [], active = null, file = {}, path = 'sample'
