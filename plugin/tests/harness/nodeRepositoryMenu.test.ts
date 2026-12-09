@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
+import ts from 'typescript'
 
 it.each([
   [true, false],
@@ -106,3 +107,49 @@ it.each([
     }
   }
 )
+
+it('waits for dialog teardown before returning the fixture to the next case', async () => {
+  const tree = ts.createSourceFile(
+    'probe',
+    readFileSync('tests/e2e/nodeRepository.e2e.test.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  )
+  let expression = ''
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(tree) === 'evalLong' &&
+      node.arguments[0]?.getText(tree).includes("return 'restored'")
+    )
+      expression = node.arguments[0].getText(tree)
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  expect(expression).not.toBe('')
+  const modal = document.createElement('div')
+  modal.className = 'modal abele-modal'
+  const container = document.createElement('div')
+  container.className = 'modal-container'
+  const close = document.createElement('button')
+  close.className = 'modal-close-button'
+  close.onclick = () => queueMicrotask(() => queueMicrotask(() => container.remove()))
+  modal.append(close)
+  container.append(modal)
+  document.body.append(container)
+  const prelude =
+    'const until=async f=>{for(let i=0;i<20;i++){if(f())return;await Promise.resolve()}throw Error("Dialog teardown did not settle")};'
+  const script = new Function('registration', 'prelude', `return ${expression}`)(
+    'sample-registration',
+    prelude
+  )
+  try {
+    await new Function('window', 'app', `return ${script}`)(
+      { __abeleTest: { NodeService: { getInstance: () => ({ remove: () => {} }) } } },
+      { workspace: { getLeavesOfType: () => [] } }
+    )
+    expect(container.isConnected).toBe(false)
+  } finally {
+    container.remove()
+  }
+})
