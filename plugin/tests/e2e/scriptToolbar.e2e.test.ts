@@ -247,22 +247,23 @@ describe.skipIf(!available)('scripts on the toolbar', () => {
       takenOff?: string[]
       command?: boolean
     }>(`
+      const hand = ${JSON.stringify(HAND)}
       const headed = idOf('E2E toolbar headed')
-      const first = await phoneState([headed, HAND])
+      const first = await phoneState([headed, hand])
       const command = !!app.commands.findCommand(headed)
       await pin(['E2E toolbar pinned'])
       const pinnedId = idOf('E2E toolbar pinned')
-      const pinnedOn = await phoneState([pinnedId, headed, HAND])
+      const pinnedOn = await phoneState([pinnedId, headed, hand])
       await rewrite(${JSON.stringify(`${SCRIPTS}/headed.js`)}, ${JSON.stringify(HEADED)}.replace('E2E toolbar headed', 'E2E toolbar renamed'))
       const renamedId = idOf('E2E toolbar renamed')
-      const renamed = await phoneState([pinnedId, renamedId, HAND])
+      const renamed = await phoneState([pinnedId, renamedId, hand])
       await pin([])
-      const pinnedOff = await phoneState([renamedId, HAND])
+      const pinnedOff = await phoneState([renamedId, hand])
       // Taken off by hand: stays off, through a rename back and a save.
       app.vault.setConfig('mobileToolbarCommands', phone().filter((id) => id !== renamedId))
       await rewrite(${JSON.stringify(`${SCRIPTS}/headed.js`)}, ${JSON.stringify(HEADED)})
       await pin([])
-      const takenOff = await phoneState([HAND])
+      const takenOff = await phoneState([hand])
       return { first, headed, pinnedOn, renamed, renamedId, pinnedOff, takenOff, command }
     `)
     expect(r.error).toBeUndefined()

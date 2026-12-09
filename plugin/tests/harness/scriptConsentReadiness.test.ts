@@ -102,20 +102,16 @@ it('waits for each phone toolbar transition before issuing the next mutation', a
   }
   const functions = toolbar(app, service, config)
   const raw = source('scriptToolbar')
-  const start = raw.indexOf("      const headed = idOf('E2E toolbar headed')")
+  const start = raw.indexOf('      const hand =')
   const end = raw.indexOf('    `)', start)
-  const body = new Function('SCRIPTS', 'HEADED', `return \`${raw.slice(start, end)}\``)(
+  const body = new Function('SCRIPTS', 'HEADED', 'HAND', `return \`${raw.slice(start, end)}\``)(
     'Scripts',
-    'E2E toolbar headed'
+    'E2E toolbar headed',
+    hand
   )
-  const run = new Function(
-    ...Object.keys(functions),
-    'app',
-    'HAND',
-    `return (async () => { ${body} })()`
-  )
+  const run = new Function(...Object.keys(functions), 'app', `return (async () => { ${body} })()`)
   const done = vi.fn()
-  void run(...Object.values(functions), app, hand).then(done)
+  void run(...Object.values(functions), app).then(done)
   await vi.advanceTimersByTimeAsync(500)
   expect(done).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(8000)
