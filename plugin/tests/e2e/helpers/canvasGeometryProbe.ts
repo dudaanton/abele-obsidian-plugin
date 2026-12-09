@@ -6,10 +6,11 @@ export async function waitForGeometry<T>(
   snapshot: () => unknown,
   label: string,
   timeout = 15_000,
-  every = 50
-): Promise<T> {
+  every = 50,
+  pointOf?: (value: T) => number[]
+): Promise<boolean | number[]> {
   let stopped = false
-  let last: T | undefined
+  let last: boolean | undefined
   let error: unknown
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -17,8 +18,20 @@ export async function waitForGeometry<T>(
       (async () => {
         while (!stopped) {
           try {
-            last = await observe()
-            if (last) return last
+            const value = await observe()
+            last = Boolean(value)
+            if (last) {
+              // Readiness can be a live editor or DOM node. Only a boolean crosses the
+              // transport, unless a caller explicitly projects a plain coordinate snapshot.
+              if (!pointOf) return true
+              const point = pointOf(value)
+              if (
+                point.length !== 2 ||
+                !point.every((n) => typeof n === 'number' && Number.isFinite(n))
+              )
+                throw Error('Geometry point must contain two finite numbers')
+              return [point[0], point[1]]
+            }
           } catch (cause) {
             error = String(cause)
           }

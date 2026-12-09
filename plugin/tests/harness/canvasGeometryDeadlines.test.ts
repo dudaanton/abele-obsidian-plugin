@@ -4,6 +4,38 @@ import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { geometrySteps, waitForGeometry } from '../e2e/helpers/canvasGeometryProbe'
 
+it.each([false, true])(
+  'serializes cyclic readiness as a boolean (async: %s)',
+  async (asyncValue) => {
+    const editor: { input?: unknown } = {}
+    editor.input = { editor }
+    // Exercise the serialized helper and JSON boundary used by the renderer transport.
+    const value = await new Function(
+      'editor',
+      `return (${waitForGeometry.toString()})(
+    () => ${asyncValue ? 'Promise.resolve(editor)' : 'editor'},
+    () => ({busy:false}), 'editor ready'
+  )`
+    )(editor)
+    expect(JSON.stringify({ value })).toBe('{"value":true}')
+  }
+)
+
+it('copies explicit coordinates without serializing their live owner', async () => {
+  const point: number[] & { owner?: unknown } = [20, 40]
+  point.owner = point
+  const value = await waitForGeometry(
+    () => ({ point }),
+    () => ({}),
+    'reachable control',
+    100,
+    50,
+    (target) => target.point
+  )
+  expect(value).not.toBe(point)
+  expect(JSON.stringify({ value })).toBe('{"value":[20,40]}')
+})
+
 it.each([
   { end: [10, 20], moves: 0 },
   { end: [30, 40], moves: 6 },

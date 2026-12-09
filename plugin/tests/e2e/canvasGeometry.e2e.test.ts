@@ -102,7 +102,11 @@ const input = async (from: number[], to = from) =>
 /** A real press in the middle of what an expression finds, once it is on the screen. */
 const press = async (expression: string) => {
   const at = `const el=${expression};if(!el)return null;const r=el.getBoundingClientRect();if(!r.width||!r.height)return null;return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`
-  const point = (await until(`(()=>{${at}})()`, 'reachable control: ' + expression)) as number[]
+  const point = await steps.within('reachable control: ' + expression, () =>
+    run<number[]>(
+      `return await (${waitForGeometry.toString()})(()=>{${at}},geometryState,${JSON.stringify('reachable control: ' + expression)},15000,50,value=>[value[0],value[1]])`
+    )
+  )
   await input(point)
 }
 const chrome = canvasChrome({

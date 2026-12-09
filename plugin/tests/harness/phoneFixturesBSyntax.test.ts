@@ -80,6 +80,7 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     steps: { budget: () => 18_000 },
     screenshots: 'sample-shots',
     expression: 'true',
+    at: 'return [100,100]',
     path: 'sample.png',
     name: 'sample',
     group: { id: 'sample-group' },
