@@ -11,6 +11,7 @@ import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { rootChatOwnerVisible } from './contracts/rootChatOwner'
 import { withAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
+import { waitForRelationCleanup } from './helpers/relationCleanup'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -368,10 +369,6 @@ const probe = (label: string) => String.raw`(async () => {
     for (const sidebar of app.workspace.getLeavesOfType('abele-ai-sidebar-view')) {
       if (!sidebarLeaves.has(sidebar)) sidebar.detach()
     }
-    if (rightCollapsed) app.workspace.rightSplit.collapse()
-    else app.workspace.rightSplit.expand()
-    if (leftCollapsed) app.workspace.leftSplit.collapse()
-    else app.workspace.leftSplit.expand()
     if (leaf === previousLeaf && previousView) await leaf.setViewState(previousView)
     else leaf?.detach()
     if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
@@ -383,11 +380,18 @@ const probe = (label: string) => String.raw`(async () => {
     config.rememberNotePlaces = previousRemember
     const scratch = app.vault.getAbstractFileByPath(folder)
     if (scratch) await app.vault.delete(scratch, true)
-    report.cleanup={activeLeaf:app.workspace.activeLeaf?.id,expectedActive:previousLeaf?.id,
+    // Leaf activation can open a phone drawer. Restore drawers after activation and
+    // deletion, then observe completion rather than sampling an in-flight transition.
+    if (rightCollapsed) app.workspace.rightSplit.collapse()
+    else app.workspace.rightSplit.expand()
+    if (leftCollapsed) app.workspace.leftSplit.collapse()
+    else app.workspace.leftSplit.expand()
+    const cleanupSnapshot = () => ({activeLeaf:app.workspace.activeLeaf?.id,expectedActive:previousLeaf?.id,
       panesRestored:app.workspace.getLeavesOfType('abele-ai-sidebar-view').length===sidebarLeaves.size,
       tabsRestored:JSON.stringify([...chats.tabOrder.value])===JSON.stringify(previousTabs),
       drawersRestored:app.workspace.rightSplit.collapsed===rightCollapsed&&app.workspace.leftSplit.collapsed===leftCollapsed,
-      keyboardRestored:keyboardHeight()===previousKeyboard,fixtureRemoved:!app.vault.getAbstractFileByPath(folder)}
+      keyboardRestored:keyboardHeight()===previousKeyboard,fixtureRemoved:!app.vault.getAbstractFileByPath(folder)})
+    report.cleanup = await (${waitForRelationCleanup.toString()})(cleanupSnapshot)
     console.info('relation fixture cleanup '+JSON.stringify(report.cleanup))
   }
 })()`
@@ -398,11 +402,12 @@ async function check(label: string) {
   const report = JSON.parse(raw)
   console.info(JSON.stringify(report.pagingDiagnostics))
   const { pagingDiagnostics, cleanup, runtime, ...outcomes } = report
+  console.info('relation fixture cleanup ' + JSON.stringify(cleanup))
   console.info('relation runtime ' + JSON.stringify(runtime))
   expect(runtime.testApi).toBe(true)
   expect(runtime.bytes).toBeGreaterThan(0)
   expect(runtime.sha256).toMatch(/^[a-f0-9]{64}$/)
-  expect(cleanup.activeLeaf).toBe(cleanup.expectedActive)
+  expect(cleanup.activeLeaf, JSON.stringify(cleanup)).toBe(cleanup.expectedActive)
   for (const key of [
     'panesRestored',
     'tabsRestored',
@@ -410,7 +415,7 @@ async function check(label: string) {
     'keyboardRestored',
     'fixtureRemoved',
   ])
-    expect(cleanup[key]).toBe(true)
+    expect(cleanup[key], key + ': ' + JSON.stringify(cleanup)).toBe(true)
   const beforeReset = pagingDiagnostics.find(
     (entry: { phase: string }) => entry.phase === 'before reset switch'
   )

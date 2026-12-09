@@ -17,12 +17,15 @@ import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
 import { measureAnimationWork } from '../helpers/calendarAnimationWork'
 import { CALENDAR_TASK_INPUT } from '../helpers/calendarTaskProbe'
 import { restoreGithubPhoneWorkspace } from '../e2e/helpers/githubPhoneCleanup'
+import { waitForRelationCleanup } from '../e2e/helpers/relationCleanup'
+import { rootChatOwnerVisible } from '../e2e/contracts/rootChatOwner'
 import {
   isOwnedRecurrenceFixture,
   recurrenceFixtureMarker,
 } from '../e2e/helpers/ownedPhoneFixtures'
 
 const files = [
+  'relationUpdates',
   'githubPhone',
   'githubStickyHeader',
   'githubNotifications',
@@ -59,6 +62,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    waitForRelationCleanup,
+    rootChatOwnerVisible,
     JSON,
     Array,
     Uint8Array,
