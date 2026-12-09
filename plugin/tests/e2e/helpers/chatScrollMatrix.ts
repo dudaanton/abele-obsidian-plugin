@@ -145,6 +145,11 @@ export function handoffScript(phone: boolean): string {
     .slice(navigation, sending)
     .replace("begin('navigation')", "begin('prepare latest window')")
     .replaceAll('To the start', 'To the latest')
+    // This variant navigates to the bottom; the oldest row stays evicted.
+    .replace(
+      "await until(() => !!item('m0') && box().scrollTop < 2)",
+      'await until(() => !!item(session.messages.value.at(-1)?.id) && box().scrollHeight - box().scrollTop - box().clientHeight < 2)'
+    )
     .replace(
       "row.destination = !!item('m0')",
       'row.destination = !!item(session.messages.value.at(-1)?.id)'

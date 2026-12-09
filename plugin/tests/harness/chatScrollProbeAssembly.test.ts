@@ -11,6 +11,36 @@ import {
 import { wideScript } from '../e2e/helpers/chatScrollWide'
 import { inputFrameClock } from '../e2e/helpers/inputFrameClock'
 
+it.each([false, true])(
+  'waits for the latest destination when preparing a full window with touch=%s',
+  (phone) => {
+    const source = handoffScript(phone)
+    const navigation = source.slice(
+      source.indexOf("    begin('prepare latest window')"),
+      source.indexOf("    begin('prepare full window')")
+    )
+    const readiness = navigation.slice(
+      navigation.indexOf('    first.click()') + '    first.click()'.length,
+      navigation.indexOf('    // Cover the previous reading hold')
+    )
+    // Latest navigation keeps the oldest row evicted and scrolls to the bottom.
+    const box = () => ({ scrollTop: 500, scrollHeight: 1300, clientHeight: 800 })
+    const session = { messages: { value: [{ id: 'sample-latest' }] } }
+    const item = (id: string) => id === 'sample-latest'
+    const until = (check: () => boolean) => {
+      expect(check()).toBe(true)
+    }
+    const run = new Function(
+      'box',
+      'session',
+      'item',
+      'until',
+      `return (async () => { ${readiness} })()`
+    )
+    return run(box, session, item, until)
+  }
+)
+
 it('observes the marker phase on a delayed animation frame even without an older page', async () => {
   vi.useFakeTimers()
   try {
