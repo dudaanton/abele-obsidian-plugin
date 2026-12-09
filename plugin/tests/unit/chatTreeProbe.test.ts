@@ -24,3 +24,47 @@ it('sends syntactically valid JavaScript to the chat tree live host', () => {
   )('synthetic-shots', randomUUID, chatTreeSearchFixture) as (label: string) => string
   expect(() => new Function(probe('desktop'))).not.toThrow()
 })
+
+it('waits for the closed discussion index before expanding its parent', async () => {
+  const text = readFileSync('tests/e2e/chatTree.e2e.test.ts', 'utf8')
+  const start = text.indexOf('    await service.closeTab(third)')
+  const end = text.indexOf('    if (app.isMobile)', start)
+  let refreshed = false
+  const service = {
+    closeTab: async () => undefined,
+    switchTab: () => undefined,
+    tree: {
+      refresh: async () => {
+        await Promise.resolve()
+        refreshed = true
+      },
+    },
+  }
+  const parent = { getAttribute: () => 'true' }
+  const document = {
+    querySelector: (selector: string) => {
+      if (selector === '.abele-chat-tree') return null
+      if (!refreshed) throw Error('Closed discussion index is still pending')
+      return parent
+    },
+  }
+  await new Function(
+    'service',
+    'document',
+    'current',
+    'until',
+    'third',
+    'first',
+    'archivedPath',
+    'return (async () => {' + text.slice(start, end) + '})()'
+  )(
+    service,
+    document,
+    () => ({ click: () => undefined }),
+    async (fn: () => unknown) => fn(),
+    'sample-child',
+    'sample-parent',
+    'sample-child.abchat'
+  )
+  expect(refreshed).toBe(true)
+})

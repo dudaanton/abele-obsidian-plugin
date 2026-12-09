@@ -239,6 +239,8 @@ const probe = (label: string) => `(async () => {
     files.push(archived.currentChatFile.value)
     const archivedPath = archived.currentChatFile.value.path
     await service.closeTab(third)
+    // Closing starts a background index refresh; finish it before deciding which rows to expand.
+    await service.tree.refresh()
     service.switchTab(first)
     if (document.querySelector('.abele-chat-tree')) current().click()
     current().click()
