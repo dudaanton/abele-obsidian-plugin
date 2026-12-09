@@ -40,6 +40,8 @@ export function useChatScroll(options: ChatScrollOptions) {
   const TOUCH_PAGE_LEAD_VIEWPORTS = 3
   const WHEEL_PAGE_LEAD_VIEWPORTS = 2
   let fingerDown = false
+  let touchTravel = 0
+  let touchPageLeadPx = 0
   let wheelScrolling = false
   let wheelPageLeadViewports = 1
   const retainedRows = () => {
@@ -293,6 +295,8 @@ export function useChatScroll(options: ChatScrollOptions) {
     const point = (event as TouchEvent | undefined)?.touches?.[0]
     const touchDelta =
       event?.type === 'touchmove' && point && touchY !== null ? touchY - point.clientY : 0
+    if (event?.type === 'touchstart') touchTravel = 0
+    else touchTravel += touchDelta
     if (point) touchY = point.clientY
     if (event?.type === 'touchstart' || event?.type === 'mousedown') readerDirection = 0
     leaveMarker()
@@ -373,12 +377,19 @@ export function useChatScroll(options: ChatScrollOptions) {
       readerTakesOver(event)
       return
     }
+    const previousDirection = readerDirection
     fingerDown = true
     readerTakesOver(event)
+    // Repeated fast swipes can cross more than the fixed prefetch lead before
+    // the renderer receives their coalesced moves. Prepare the known travel
+    // before native scrolling starts; the ordinary anchor keeps content still.
+    if (event.type === 'touchstart' && previousDirection && touchPageLeadPx)
+      checkEdges(previousDirection < 0 ? 'older' : 'newer', touchPageLeadPx)
   }
   const fingerOff = (event?: Event) => {
     const movingUp = readerDirection < 0
     fingerDown = false
+    touchPageLeadPx = Math.abs(touchTravel)
     touchY = null
     if (isMarkerInput(event)) return
     scheduleIdlePrefetch()

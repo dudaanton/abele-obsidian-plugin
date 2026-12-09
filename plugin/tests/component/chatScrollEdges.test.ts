@@ -42,6 +42,25 @@ function open(height = 4000) {
 }
 
 describe('bounded chat window edges', () => {
+  it('prepares the next page before repeating a touch swipe longer than the fixed page lead', async () => {
+    const { scroll, box } = open(12000)
+    const touch = (type: string, clientY: number) => {
+      const event = new Event(type)
+      Object.defineProperty(event, 'touches', { value: [{ clientY }] })
+      return event
+    }
+    box.scrollTop = 8000
+    scroll.fingerOn(touch('touchstart', 100))
+    scroll.fingerOn(touch('touchmove', 4900))
+    scroll.fingerOff()
+    await advance(80)
+    box.scrollTop = 4600
+    const before = scroll.visibleMessages.value[0]?.id
+    // The compositor can consume the next swipe before its coalesced move arrives.
+    // Prepare its known travel at touchstart, rather than losing motion at the edge.
+    scroll.fingerOn(touch('touchstart', 100))
+    expect(scroll.visibleMessages.value[0]?.id).not.toBe(before)
+  })
   it('starts loading history early enough for a full touch swipe across the current page', () => {
     const { scroll, box } = open()
     box.scrollTop = 2500
