@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createServer, type Server } from 'node:http'
+import { startCanvasWebServer } from './canvasWebServer'
 import { randomUUID } from 'node:crypto'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -62,35 +62,15 @@ const shown = (id: string) =>
     return {state:el.dataset.webState??null,frame:frame?.tagName.toLowerCase()??null,title:el.querySelector('.abele-canvas-web__title')?.textContent??'',
       open:!!r&&r.width>0&&r.height>0,live:el.dataset.webLive??null,input:frame?getComputedStyle(frame).pointerEvents:null}`)
 
-const PAGE = (title: string) =>
-  `<!doctype html><html><head><title>${title}</title></head><body style="margin:0;font:16px sans-serif;background:#e8f0ff"><h1>${title}</h1><button id="sample-action">Sample action</button></body></html>`
-
 describe.skipIf(!available)('web pages on the canvas', () => {
-  let server: Server
+  let server: Awaited<ReturnType<typeof startCanvasWebServer>> | undefined
   let origin = ''
   let unexpose: (() => Promise<void>) | null = null
   beforeAll(async () => {
-    server = createServer((req, res) => {
-      if (req.url?.startsWith('/framable')) {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-        res.end(PAGE('Sample framable page'))
-      } else if (req.url?.startsWith('/refused')) {
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'X-Frame-Options': 'DENY',
-          'Content-Security-Policy': "frame-ancestors 'none'",
-        })
-        res.end(PAGE('Sample refused page'))
-      } else {
-        res.writeHead(404)
-        res.end()
-      }
-    })
-    const port = await new Promise<number>((resolve) =>
-      server.listen(0, '127.0.0.1', () => resolve((server.address() as { port: number }).port))
-    )
+    server = await startCanvasWebServer()
+    const port = Number(new URL(server.origin).port)
     if (onPhone()) unexpose = await exposeToPhone(port)
-    origin = `http://127.0.0.1:${port}`
+    origin = server.origin
     // Obsidian Canvas's own file: link nodes as it writes them, beside a text card.
     const canvas = {
       nodes: [
@@ -157,8 +137,11 @@ describe.skipIf(!available)('web pages on the canvas', () => {
       `)
       dismissOwnNotices('canvas')
     } finally {
-      await unexpose?.()
-      await new Promise((resolve) => server?.close(resolve))
+      try {
+        await unexpose?.()
+      } finally {
+        await server?.close()
+      }
     }
   }, 120_000)
 
