@@ -563,6 +563,12 @@ conservatively protected until explicit disconnect preparation exists. Old direc
 can still delete IndexedDB without opening it; the surviving marker makes a new client refuse
 empty bootstrap, not magically undo that unsupported old deletion.
 
+The device-local `abele-script-toolbar-offered` record maps phone toolbar command IDs to
+script paths. Reconciliation saves the host's `mobileToolbarCommands` list before recording
+an offer, verifies the list still matches, and serializes subsequent updates. A replaced
+list or failed save keeps the previous offered record; a manual removal after a completed
+offer stays removed. Stopping the toolbar prevents a pending save from publishing offers.
+
 ## Agent-authored script approvals
 
 Vault-scoped device-local storage `abele-agent-script-writes` holds `{paths, hashes, approved, chats?}`:

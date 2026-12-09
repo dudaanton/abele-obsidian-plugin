@@ -50,6 +50,7 @@ interface AppConfig {
   vault: {
     getConfig(key: string): unknown
     setConfig(key: string, value: unknown): void
+    saveConfig(): Promise<void>
   }
   loadLocalStorage(key: string): unknown
   saveLocalStorage(key: string, value: unknown): void
@@ -64,6 +65,8 @@ export function currentToolbarScripts(service: ScriptService): ParsedScript[] {
 export class ScriptToolbar {
   private stopWatch: WatchStopHandle | null = null
   private stopped = false
+  private phoneSaving = false
+  private phoneAgain = false
   /** The ribbon icons drawn, by id, and what each was drawn for. */
   private drawn = new Map<string, { signature: string; el: HTMLElement }>()
 
@@ -136,6 +139,27 @@ export class ScriptToolbar {
 
   /** Puts this device's additions to the phone's toolbar in line with the scripts on it. */
   private syncPhoneToolbar(): void {
+    this.phoneAgain = true
+    if (this.phoneSaving) return
+    this.phoneSaving = true
+    void this.drainPhoneToolbar()
+      .catch((error: unknown) =>
+        console.error('[ScriptToolbar] Could not save phone toolbar:', error)
+      )
+      .finally(() => {
+        this.phoneSaving = false
+        if (this.phoneAgain && !this.stopped) this.syncPhoneToolbar()
+      })
+  }
+
+  private async drainPhoneToolbar(): Promise<void> {
+    while (this.phoneAgain && !this.stopped) {
+      this.phoneAgain = false
+      await this.writePhoneToolbar()
+    }
+  }
+
+  private async writePhoneToolbar(): Promise<void> {
     const plugin = AbeleConfig.getInstance().plugin
     if (!plugin) return
     const app = GlobalStore.getInstance().app as unknown as AppConfig
@@ -147,8 +171,23 @@ export class ScriptToolbar {
       path: s.path,
     }))
     const next = mobileToolbarNext(current as string[], wanted, offered)
+    const offeredChanged = JSON.stringify(next.offered) !== JSON.stringify(offered)
+    if (!next.changed && !offeredChanged) return
     if (next.changed) app.vault.setConfig(PHONE_TOOLBAR, next.commands)
-    if (JSON.stringify(next.offered) !== JSON.stringify(offered)) {
+    // The host config saves asynchronously; local storage does not. Recording an offer
+    // first would mistake a replaced/unsaved command list for a deliberate manual removal.
+    await app.vault.saveConfig()
+    if (this.stopped) return
+    if (
+      JSON.stringify(app.vault.getConfig(PHONE_TOOLBAR)) !== JSON.stringify(next.commands) ||
+      JSON.stringify(offeredFrom(app.loadLocalStorage(OFFERED_KEY))) !== JSON.stringify(offered)
+    ) {
+      // Reconcile from the last committed offers, including an explicit re-pin made
+      // during this save. Never commit authority for a list which did not survive it.
+      this.phoneAgain = true
+      return
+    }
+    if (offeredChanged) {
       app.saveLocalStorage(OFFERED_KEY, Object.keys(next.offered).length ? next.offered : null)
     }
   }
