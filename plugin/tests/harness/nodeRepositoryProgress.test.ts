@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
 import { NodePathHistoryModel } from '@/node/NodePathHistoryModel'
+import { NodePathModel, type PathTarget, type NodePathPort } from '@/node/NodePathModel'
 
 const source = readFileSync('tests/e2e/nodePathPerformance.e2e.test.ts', 'utf8')
 const tree = ts.createSourceFile('probe', source, ts.ScriptTarget.Latest, true)
@@ -10,7 +11,7 @@ const declarations: Record<string, string> = {}
 const visit = (node: ts.Node) => {
   if (
     ts.isVariableDeclaration(node) &&
-    ['holdTree', 'releaseTree'].includes(node.name.getText(tree))
+    ['prelude', 'holdTree', 'releaseTree'].includes(node.name.getText(tree))
   )
     declarations[node.name.getText(tree)] = node.initializer!.getText(tree)
   if (ts.isCallExpression(node) && node.expression.getText(tree) === 'evalLong') {
@@ -29,9 +30,42 @@ const until = async (predicate: () => unknown) => {
   throw Error('Readiness did not progress with reads held')
 }
 
+it('reports the stalled phase and its observed state', async () => {
+  const prelude = new Function(`return ${declarations.prelude}`)()
+  const result = new Function(
+    'window',
+    'setTimeout',
+    `return (async()=>{${prelude}await until(()=>false,'sample file read',()=>({busy:false,error:'sample refusal'}))})()`
+  )({ __abeleTest: { NodeService: { getInstance: () => ({}) } } }, (callback: () => void) =>
+    callback()
+  )
+  await expect(result).rejects.toThrow(
+    'Node fixture did not settle: sample file read; observed {"busy":false,"error":"sample refusal"}'
+  )
+})
+
 it('holds the tree refresh until release and restores the original port method', async () => {
-  const original = async () => 'tree'
-  const model = { port: { tree: original }, refresh: () => model.port.tree() }
+  const target: PathTarget = {
+    nodeId: 'sample-node',
+    registrationId: 'sample-registration',
+    projectId: 'sample-project',
+    kind: 'worktree',
+    id: 'sample-root',
+  }
+  const original = async () => ({ entries: [], cursor: null })
+  const port = {
+    tree: original,
+    catalogue: async () => ({ targets: [target], folders: [], sessions: [], capabilities: [] }),
+    inspect: async () => ({ entries: [], changes: [] }),
+  }
+  const model = new NodePathModel(
+    target.nodeId,
+    target.registrationId,
+    port as unknown as NodePathPort,
+    { get: () => undefined, set: () => {} }
+  )
+  model.targets.value = [target]
+  model.selected.value = target.id
   const window: Record<string, { settled: boolean; close: () => Promise<void> }> = {}
   const hold = new Function(`return ${declarations.holdTree}`)()
   const release = new Function(`return ${declarations.releaseTree}`)()

@@ -10,11 +10,22 @@ import { cleanNodeFixtureRegistry, nodeFixtureRegistryCleanup } from './helpers/
 
 targets('desktop')
 
-const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<2400;i++){if(f())return;await wait(50)}throw Error('Node fixture did not settle')};`
+const prelude = `const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async(f,phase=f.toString(),observe=()=>({nodes:nodes.nodes.value.map(n=>({id:n.id,state:nodes.connection(n.id).state.value})),panel:document.querySelector('.abele-node-sidebar')?.textContent.slice(0,1000)}))=>{for(let i=0;i<2400;i++){if(f())return;await wait(50)}throw Error('Node fixture did not settle: '+phase+'; observed '+JSON.stringify(observe()))};`
 
 // Host wall time includes competing vaults. Hold a real tree refresh instead: file and
 // history views must make progress before it is released, even on a slow renderer.
-const holdTree = `const port=model.port,original=port.tree;let release,entered=false,settled=false;const held=new Promise(r=>release=r);port.tree=async function(...args){entered=true;await held;return original.apply(this,args)};const refresh=model.refresh().finally(()=>settled=true);window.__nodePathTreeBarrier={get settled(){return settled},close:async()=>{port.tree=original;release();await refresh}};await until(()=>entered);`
+const holdTree = `
+  const port=model.port,original=port.tree,target=model.current.value;
+  if(!target)throw Error('Tree barrier has no selected target');
+  let release,entered=false,settled=false,failure;
+  const held=new Promise(r=>release=r);
+  port.tree=async function(...args){entered=true;await held;return original.apply(this,args)};
+  // Catalogue refresh does not read files. Reload the selected target explicitly.
+  const refresh=model.reloadTarget(target).then(()=>{settled=true},error=>{settled=true;failure=error});
+  window.__nodePathTreeBarrier={get settled(){return settled},close:async()=>{port.tree=original;release();await refresh;if(failure)throw failure}};
+  const observed=()=>({entered,settled,target,selected:model.selected.value,busy:model.busy.value,error:model.error.value,failure:failure?String(failure):undefined});
+  await until(()=>{if(settled&&!entered)throw Error('Tree refresh finished without entering barrier: '+JSON.stringify(observed()));return entered},'selected target tree read enters barrier',observed);
+`
 const releaseTree = `(async()=>{const barrier=window.__nodePathTreeBarrier;delete window.__nodePathTreeBarrier;if(barrier)await barrier.close();return 'tree released'})()`
 
 it('opens files and history independently of a large recursive tree refresh against the vendored client', async () => {
