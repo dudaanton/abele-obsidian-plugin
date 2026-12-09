@@ -45,7 +45,7 @@ const prelude = `
   const until = async (fn, ms, what) => {
     const deadline = Date.now() + ms
     while (Date.now() < deadline) {
-      const v = fn()
+      const v = await fn()
       if (v) return v
       await wait(50)
     }
@@ -214,7 +214,12 @@ const replaced = `(async () => {
   await wait(400)
   const second = P.requests[1]
   const file = app.vault.getAbstractFileByPath(${JSON.stringify(CHAT)})
-  const disk = await app.vault.read(file)
+  // Streaming/check completion precedes the coalesced disk save. Observe durability
+  // without forcing a flush, so a missing automatic save still fails this scenario.
+  const disk = await until(async () => {
+    const text = await app.vault.read(file)
+    return text.includes('The lamp is on the shelf') && text.includes('"by":"interceptor"') && text
+  }, 15000, 'the replaced answer and its revision on disk')
   return JSON.stringify({
     content: first.content,
     original: first.revisions?.[0]?.before ?? '',

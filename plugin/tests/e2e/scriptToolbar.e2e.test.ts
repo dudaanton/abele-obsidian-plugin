@@ -65,7 +65,7 @@ const PRELUDE = `
   const ribbonItems = () => app.workspace.leftRibbon.items.filter((i) => i.id.startsWith(RIBBON) && i.buttonEl?.isConnected)
   const ribbon = () => ribbonItems().map((i) => i.title)
   const buttons = (leaf) => [...leaf.view.containerEl.querySelectorAll('.view-actions .abele-script-action')].map((b) => b.dataset.script)
-  const phone = () => app.vault.getConfig('mobileToolbarCommands') ?? []
+  const phone = () => [...(app.vault.getConfig('mobileToolbarCommands') ?? [])]
   // The script takes a parameter, so it asks first, as from the command palette: the form is
   // answered with what it was filled with — the words selected.
   const answerForm = async () => {
@@ -75,8 +75,10 @@ const PRELUDE = `
     return field
   }
   const lastRun = () => T.ScriptRuns.getInstance().runs.value[0]
-  const pin = async (names) => { config.ai = { ...config.ai, toolbarScripts: names }; await config.saveSettings(); await wait(200) }
-  const rewrite = async (path, text) => { await app.vault.modify(app.vault.getAbstractFileByPath(path), text); await scripts.discover(); await wait(300) }
+  // discover() can join an older in-flight pass and queue the requested pass behind it.
+  // Drain both before changing settings or sampling the command list; a sleep cannot do that.
+  const pin = async (names) => { await scripts.refreshForReview(); config.ai = { ...config.ai, toolbarScripts: names }; await config.saveSettings() }
+  const rewrite = async (path, text) => { await app.vault.modify(app.vault.getAbstractFileByPath(path), text); await scripts.refreshForReview() }
 `
 
 const run = <T>(body: string, timeout = 90_000): T =>
@@ -208,10 +210,10 @@ describe.skipIf(!available)('scripts on the toolbar', () => {
       await pin([])
       const off = await until(() => ribbon().length === 1 && ribbon())
       await app.vault.create(${JSON.stringify(`${SCRIPTS}/doomed.js`)}, ${JSON.stringify(PLAIN)}.replace('E2E toolbar pinned', 'E2E toolbar doomed').replace('// @icon anchor', '// @icon anchor' + NL + '// @toolbar'))
-      await scripts.discover(); await wait(300)
+      await scripts.refreshForReview()
       await until(() => ribbon().length === 2)
       await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(`${SCRIPTS}/doomed.js`)}))
-      await scripts.discover(); await wait(300)
+      await scripts.refreshForReview()
       const gone = await until(() => ribbon().length === 1 && ribbon())
       return { on, renamed, renamedId, off, gone }
     `)
