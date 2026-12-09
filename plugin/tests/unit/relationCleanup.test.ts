@@ -45,7 +45,9 @@ it('does not accept a transient restored snapshot or the wrong active leaf', asy
   const state = restored()
   const result = waitForRelationCleanup(() => ({ ...state }))
   let done = false
-  void result.then(() => { done = true })
+  void result.then(() => {
+    done = true
+  })
   state.activeLeaf = 'scratch'
   await vi.advanceTimersByTimeAsync(100)
   expect(done).toBe(false)
