@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { liveSuite } from './helpers/syncLiveCases'
 import { waitFor } from './helpers/syncVault'
 import { onPhone } from './helpers/target'
+import { takeReloadLock, releaseReloadLock } from './helpers/phoneWindow'
 
 const fixture = liveSuite()
 
@@ -33,7 +34,11 @@ it.each(['upload', 'pull'] as const)(
       )
     expect(s.server.httpTrace).toBeTypeOf('function')
     const before = s.server.httpTrace!().length
-    a.run(`
+    try {
+      // Acquire before holding I/O so lock admission cannot consume the transfer gate.
+      await takeReloadLock()
+      try {
+        a.run(`
     const runtime=host.live.get(${JSON.stringify(id)}), original=runtime.options.fetch;
     const phase=${JSON.stringify(phase)};
     window.__reindexProbe={reached:false,restore:()=>{runtime.options.fetch=original}};
@@ -49,30 +54,32 @@ it.each(['upload', 'pull'] as const)(
     };
     void svc.pause(${JSON.stringify(id)},false).catch(error=>console.debug('reindex interrupted cycle',error));
     return true`)
-    try {
-      await a.long(
-        'wait for real transfer',
-        `await poll(()=>window.__reindexProbe.reached);return true`
-      )
-      const started = a.run<number>(`return performance.timeOrigin`)
-      a.run(`
+        await a.long(
+          'wait for real transfer',
+          `await poll(()=>window.__reindexProbe.reached);return true`
+        )
+        const started = a.run<number>(`return performance.timeOrigin`)
+        a.run(`
       await app.setting.open();await app.setting.openTabById('file');
       let button;await poll(()=>{
         const rows=[...app.setting.activeTab.containerEl.querySelectorAll('.setting-item')].filter(el=>/^Rebuild vault cache$/i.test(el.querySelector('.setting-item-name')?.textContent?.trim()||''));
         button=rows.length===1&&rows[0].querySelector('button');return button;
       },undefined,'unique Rebuild vault cache setting');
       setTimeout(()=>button.click(),100);return true`)
-      await waitFor(
-        'cache rebuild reload',
-        () => {
-          try {
-            return a.run<number>('return performance.timeOrigin') !== started
-          } catch {
-            return false
-          }
-        },
-        90000
-      )
+        await waitFor(
+          'cache rebuild reload',
+          () => {
+            try {
+              return a.run<number>('return performance.timeOrigin') !== started
+            } catch {
+              return false
+            }
+          },
+          90000
+        )
+      } finally {
+        releaseReloadLock()
+      }
       await a.waitIdle()
       await b.pause(peerId, false)
       await s.cycle()
