@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
@@ -18,7 +19,6 @@ import {
   reloadApp,
   runCli,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { shotDir } from './helpers/shots'
 import { until, WAIT_PRELUDE } from './helpers/wait'
@@ -111,13 +111,16 @@ const PRELUDE = `
   }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
+// Keep the existing scenario budget while input admission runs outside a single renderer eval.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
       try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
     })()`,
-    120_000
-  )
+      120_000
+    )
+  ) as T
 
 interface Box {
   left: number
@@ -201,8 +204,8 @@ describe.skipIf(!available)('the quick button on a phone', () => {
     await reload('app.emulateMobile(false)')
   }, 180_000)
 
-  it('in a note: above the navigation bar, a menu on a tap, tucked by a scroll, gone while typing', () => {
-    const r = run<{
+  it('in a note: above the navigation bar, a menu on a tap, tucked by a scroll, gone while typing', async () => {
+    const r = await run<{
       error?: string
       rest?: Report
       menu?: string[]
@@ -249,7 +252,7 @@ describe.skipIf(!available)('the quick button on a phone', () => {
   })
 
   it('in a note: a swipe to the edge puts it away through a reload, a tap brings it back', async () => {
-    const opened = run<{
+    const opened = await run<{
       error?: string
       before?: Report
       away?: Report
@@ -285,7 +288,7 @@ describe.skipIf(!available)('the quick button on a phone', () => {
     expect(opened.menu).toBe(false)
 
     await reload('window.location.reload()')
-    const after = run<{ error?: string; reloaded?: Report; back?: Report; menu?: boolean }>(`
+    const after = await run<{ error?: string; reloaded?: Report; back?: Report; menu?: boolean }>(`
       const leaf = app.workspace.getLeaf(false)
       await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}), { state: { mode: 'preview' } })
       await until(() => fab())
@@ -309,8 +312,8 @@ describe.skipIf(!available)('the quick button on a phone', () => {
     standsClear(after.back!)
   }, 180_000)
 
-  it('in a book: a sliver above the line under the page, the book’s own items on a tap', () => {
-    const r = run<{
+  it('in a book: a sliver above the line under the page, the book’s own items on a tap', async () => {
+    const r = await run<{
       error?: string
       rest?: Report
       menu?: string[]
@@ -357,8 +360,8 @@ describe.skipIf(!available)('the quick button on a phone', () => {
     expect(r.turned!.tucked).toBe(true)
   })
 
-  it('over the chat: above its message box, with a new chat in the menu', () => {
-    const r = run<{ error?: string; rest?: Report; menu?: string[] }>(`
+  it('over the chat: above its message box, with a new chat in the menu', async () => {
+    const r = await run<{ error?: string; rest?: Report; menu?: string[] }>(`
       app.commands.executeCommandById('abele:show-ai-sidebar')
       await until(() => !app.workspace.rightSplit.collapsed && document.querySelector('.workspace-drawer .abele-chat-input'))
       await wait(1200) // Obsidian's drawer-opening sequence remains outside this migration.

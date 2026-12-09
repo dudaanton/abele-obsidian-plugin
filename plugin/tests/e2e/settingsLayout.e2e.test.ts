@@ -236,7 +236,7 @@ const probeFor = (phone: boolean, width: number) =>
       report['MCP server dialog'] = measure('.abele-mcp-server')
       await shoot('mcp-server')
       // The settings shell also owns a close button; dismiss only the editor we opened.
-      d.querySelector('.abele-mcp-server').closest('.modal').querySelector('.modal-close-button').click()
+      d.querySelector('.abele-mcp-server').closest('.modal').querySelector('.modal-close-button, .modal-header-button').click()
       await settle(() => !d.querySelector('.abele-mcp-server'))
     } finally {
       if (config) config.ai = { ...config.ai, mcpServers: mcpBefore }
@@ -290,8 +290,16 @@ describe.skipIf(!available)('the settings pane', () => {
 
   beforeAll(async () => {
     for (const pass of PASSES) {
-      evalJson<number>(resize(pass.width), 60_000)
-      reports.set(pass.label, await runProbe(pass.phone, pass.width))
+      try {
+        evalJson<number>(resize(pass.width), 60_000)
+        reports.set(pass.label, await runProbe(pass.phone, pass.width))
+      } catch (cause) {
+        const error = new Error('Settings layout setup at ' + pass.label + ': ' + String(cause), {
+          cause,
+        })
+        console.error(error)
+        throw error
+      }
     }
     console.info(`\n  vault ...................... ${activeVaultName()}\n`)
   }, 400_000)
