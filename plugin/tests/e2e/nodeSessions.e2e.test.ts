@@ -266,6 +266,8 @@ it('sets the session from its control, bypass off where the node forbids it', as
     const titles = menuTitles();
     const picture = await shot('node-sessions-settings-menu');
     await pick('Plan');
+    // Saving owner intent precedes configure; reopening the fixture clears this evidence.
+    await until(() => window.__abeleTest.nodeSessionCalls.some(c => c.method === 'session.configure' && c.params[0] === 'sample-live-session' && c.params[1]?.permission_mode === 'plan'), 'The plan command');
     const sent = window.__abeleTest.nodeSessionCalls.map(c => ({ method: c.method, params: c.params }));
     await escape();
     root = await open('idle', false);
@@ -304,7 +306,7 @@ it('compacts from «/compact» with a focus, and the session commands lead the �
     await wait(200);
     await shot('node-sessions-compact');
     [...modal.querySelectorAll('button')].find(b => b.textContent.trim() === 'Compact').click();
-    await wait(300);
+    await until(() => window.__abeleTest.nodeSessionCalls.some(c => c.method === 'session.compact'), 'The compact command');
     return JSON.stringify({ list, sent: window.__abeleTest.nodeSessionCalls.map(c => ({ method: c.method, params: c.params })) });`)
   expect(r.list[0]).toContain('/compact')
   expect(r.list.join('|')).toContain('/rename')
@@ -326,7 +328,7 @@ it('stops the whole session from ⋯ after saying what stops, and renames it', a
     const said = modal.textContent;
     await shot('node-sessions-stop-confirm');
     [...modal.querySelectorAll('button')].find(b => b.textContent.trim() === 'Stop').click();
-    await wait(300);
+    await until(() => window.__abeleTest.nodeSessionCalls.some(c => c.method === 'session.stop') && !document.querySelector('.modal'), 'The stopped session');
     root.querySelector('[aria-label="More chat actions"]').click();
     await until(() => document.querySelector('.menu'), 'The session menu');
     await pick('Rename…');
@@ -361,7 +363,7 @@ it('stops the whole session from ⋯ after saying what stops, and renames it', a
     await wait(200);
     await shot('node-sessions-rename');
     input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-    await wait(300);
+    await until(() => window.__abeleTest.nodeSessionCalls.some(c => c.method === 'session.rename' && c.params[1] === 'Search by words and titles'), 'The rename command');
     return JSON.stringify({ said, sent: window.__abeleTest.nodeSessionCalls.map(c => ({ method: c.method, params: c.params })) });`)
   expect(r.said).toContain('3 tasks running in the background')
   expect(r.sent).toContainEqual({ method: 'session.stop', params: ['sample-live-session'] })
