@@ -495,6 +495,31 @@ it('rejects a probe without an explicit input port instead of silently running u
   expect(() => nativeInputProbe('(async () => {})()')).toThrow('no explicit CDP port')
 })
 
+it('reports zero queue time when a clock tick occurs during a queue read', async () => {
+  let tick = 1000
+  const source = `(async () => {
+    const cdp = (method, params) => debuggerApi.sendCommand(method, params)
+    return readQueue()
+  })()`
+  let readQueue!: () => number
+  const execute = new Function(
+    'require',
+    'setLongScriptQueueTime',
+    'readQueue',
+    'Date',
+    `return ${nativeInputProbe(source, join(dir, 'clock.lock'))}`
+  )
+  const result = await execute(
+    () => ({ getCurrentWebContents: () => ({ debugger: { sendCommand: async () => {} } }) }),
+    (read: () => number) => {
+      readQueue = read
+    },
+    () => readQueue(),
+    { now: () => tick++ }
+  )
+  expect(result).toBe(0)
+})
+
 it.each([false, true])(
   'reports matrix lane wait separately from the active input deadline (measurement: %s)',
   async (measure) => {
@@ -520,7 +545,7 @@ it.each([false, true])(
     await inputGesture(() => cdp('Input.dispatchMouseEvent', {type:'mouseWheel'}))
     await wait(0)
     if (deadline !== originalDeadline) throw Error('Deadline was extended')
-    const queued = Date.now() - nativeInputNow()
+    const queued = nativeQueuedMs
     const backgroundPassed = await background
     let expired = false
     try { await wait(130) } catch (error) { expired = error.message.includes('Matrix case exceeded') }

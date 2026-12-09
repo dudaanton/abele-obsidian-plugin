@@ -524,9 +524,12 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
     ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
     const debuggerApiPort = require('@electron/remote').getCurrentWebContents().debugger
     let nativeQueuedMs = 0, nativeQueueStarted
-    const nativeInputNow = () => (nativeQueueStarted ?? Date.now()) - nativeQueuedMs
+    const nativeInputNow = () => (nativeQueueStarted ?? performance.now()) - nativeQueuedMs
+    // Subtracting separate clock reads can report a negative wait on a clock tick.
+    // Queue durations use the monotonic clock and are read directly from their state.
     if (typeof setLongScriptQueueTime === 'function')
-      setLongScriptQueueTime(() => Date.now() - nativeInputNow())
+      setLongScriptQueueTime(() => nativeQueuedMs +
+        (nativeQueueStarted === undefined ? 0 : performance.now() - nativeQueueStarted))
     const nativeDispatch = (${createInputDispatch.toString()})(
       (method, params) => debuggerApiPort.sendCommand(method, params),
       ${
@@ -534,14 +537,14 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
           ? 'async () => () => {}'
           : scoped
             ? `async () => {
-          nativeQueueStarted = Date.now()
+          nativeQueueStarted = performance.now()
           try {
             const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
             return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
-          } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined }
+          } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined }
         }`
-            : `async () => { nativeQueueStarted = Date.now(); try { return await (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
-        { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }) } finally { nativeQueuedMs += Date.now() - nativeQueueStarted; nativeQueueStarted = undefined } }`
+            : `async () => { nativeQueueStarted = performance.now(); try { return await (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
+        { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }) } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined } }`
       }
     )
     try { return await (${wrapped}) }
