@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { Menu, TFile } from 'obsidian'
 import AiChatMessage from '@/components/AiChatMessage.vue'
+import { releasesFocus } from '@/helpers/fieldFocus'
 import GalleryViewer from '@/components/GalleryViewer.vue'
 import type { ChatMessage } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
@@ -133,3 +134,14 @@ it.each(['editorial_summary', 'run_command'])(
     expect(opener).not.toHaveBeenCalled()
   }
 )
+
+it('keeps composer focus until an attachment tap can activate', () => {
+  const wrapper = render({ role: 'user', attachments: ['Sample/document.md'] })
+  const composer = document.createElement('textarea')
+  const panel = document.createElement('div')
+  panel.className = 'abele-chat'
+  panel.append(composer)
+  expect(releasesFocus(wrapper.get('.abele-chat-msg__attachment-chip').element, composer)).toBe(
+    false
+  )
+})
