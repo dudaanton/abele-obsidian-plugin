@@ -82,7 +82,8 @@ const mounted = (wrapper: ReturnType<typeof mount>) =>
   wrapper.findAllComponents(AiChatMessage).length
 
 it('keeps expanded tool details when paging away and back', async () => {
-  messages.value = conversation(120)
+  // Plain system rows have the same paging weight without unrelated reply actions.
+  messages.value = conversation(120).map((message) => ({ ...message, role: 'system' }))
   messages.value[119] = {
     ...messages.value[119],
     role: 'tool-call',
@@ -92,7 +93,10 @@ it('keeps expanded tool details when paging away and back', async () => {
     toolStatus: 'approved',
     toolResult: 'Sample long tool result.\n'.repeat(80),
   }
-  const wrapper = mountChat()
+  // Keep the real paging, message, tool-detail and toggle controls. Markdown
+  // fidelity is covered separately; it obscures this paging-state check.
+  const wrapper = mount(AiChat, { global: { stubs: { Markdown: true } } })
+  ordinary.push(wrapper)
   await nextTick()
   await wrapper.get('.abele-chat-run > .tree-item-self').trigger('click')
   const details = () => wrapper.get('.abele-chat-msg[data-message-id="m120"] .abele-chat-msg__icon')
@@ -261,8 +265,11 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-const mountAttached = () => {
-  attached = mount(AiChat, { attachTo: document.body })
+const mountAttached = (plainMarkdown = false) => {
+  attached = mount(AiChat, {
+    attachTo: document.body,
+    ...(plainMarkdown ? { global: { stubs: { Markdown: true } } } : {}),
+  })
   return attached
 }
 
@@ -888,8 +895,9 @@ describe('coming back from a tab a delegated run was holding', () => {
 
 describe('bounded bidirectional history', () => {
   it('keeps the visible reading anchor when either edge is evicted', async () => {
-    messages.value = conversation(2000)
-    const wrapper = mountAttached()
+    // Anchor geometry uses fixed row heights; reply actions and Markdown are unrelated.
+    messages.value = conversation(2000).map((message) => ({ ...message, role: 'system' }))
+    const wrapper = mountAttached(true)
     const container = wrapper.find('.abele-ai-chat__messages')
     const el = container.element as HTMLElement
     let top = 0
