@@ -9,6 +9,12 @@ import { request } from 'node:http'
 const INPUT_LOCK = join(tmpdir(), 'abele-e2e-native-input.lock')
 const inputContext = new AsyncLocalStorage<Set<() => void | Promise<void>>>()
 
+const inputDeadline = new AsyncLocalStorage<number | undefined>()
+
+export function withNativeInputDeadline<T>(deadline: number | undefined, action: () => T): T {
+  return inputDeadline.run(deadline, action)
+}
+
 let gestureBroker: { port: number; secret: string; worker: Worker } | undefined
 
 const GESTURE_KEYS = [
@@ -93,16 +99,29 @@ function gestureLeaseRequest(
 }
 
 /** The broker runs in a worker thread so renderer requests work during synchronous CLI calls. */
-export async function withNativeGesture<T>(action: () => T | Promise<T>): Promise<T> {
+export async function withNativeGesture<T>(
+  action: () => T | Promise<T>,
+  timeoutMs = 60_000
+): Promise<T> {
   const owner = broker()
   if (!owner) return await action()
-  const { id } = JSON.parse(
-    await gestureLeaseRequest(owner.port, owner.secret, '/acquire', request)
-  ) as { id: string }
+  const release = await inputQueueAdmission(
+    async () => {
+      const { id } = JSON.parse(
+        await gestureLeaseRequest(owner.port, owner.secret, '/acquire', request)
+      ) as { id: string }
+      return () =>
+        gestureLeaseRequest(owner.port, owner.secret, '/release/' + id, request).then(() => {})
+    },
+    Math.max(
+      0,
+      inputDeadline.getStore() === undefined ? timeoutMs : inputDeadline.getStore()! - Date.now()
+    )
+  )
   try {
     return await action()
   } finally {
-    await gestureLeaseRequest(owner.port, owner.secret, '/release/' + id, request)
+    await release()
   }
 }
 
@@ -128,8 +147,15 @@ export async function withNativeInput<T>(
       } finally {
         for (const cleanup of cleanups) await cleanup()
       }
-    })
-  const release = await acquireNativeInput(lock, timeoutMs, fs, process)
+    }, timeoutMs)
+  const remaining = Math.max(0, (inputDeadline.getStore() ?? Date.now() + timeoutMs) - Date.now())
+  const release =
+    inputDeadline.getStore() === undefined
+      ? await acquireNativeInput(lock, timeoutMs, fs, process)
+      : await inputQueueAdmission(
+          (signal) => acquireNativeInput(lock, remaining, fs, process, signal),
+          remaining
+        )
   const cleanups = new Set<() => void | Promise<void>>()
   try {
     return await inputContext.run(cleanups, sequence)

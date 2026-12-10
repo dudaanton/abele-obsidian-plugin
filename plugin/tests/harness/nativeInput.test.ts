@@ -16,6 +16,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { script } from '../e2e/helpers/chatScrollMatrix'
 import {
   withNativeInput,
+  withNativeInputDeadline,
+  withNativeGesture,
   nativeInputProbe,
   nativeInputSource,
   registerNativeInputCleanup,
@@ -882,3 +884,59 @@ it('ends an interrupted gesture before the probe detaches its debugger', async (
   await expect(execute(requireProbe, debuggerApi)).rejects.toThrow('probe interrupted')
   expect(events).toEqual(['touchStart', 'touchEnd', 'detach'])
 })
+
+it('never runs a host gesture after its test body deadline', async () => {
+  vi.useFakeTimers()
+  const lock = join(dir, 'body-deadline')
+  mkdirSync(lock)
+  writeFileSync(join(lock, String(process.pid)), '')
+  const action = vi.fn()
+  const result = withNativeInputDeadline(Date.now() + 1000, () =>
+    withNativeInput(action, lock)
+  ).then(
+    () => 'sent',
+    (error) => String(error)
+  )
+  await vi.advanceTimersByTimeAsync(1001)
+  rmSync(lock, { recursive: true, force: true })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(await result).toMatch(/input queue busy after 1000 ms/)
+  expect(action).not.toHaveBeenCalled()
+})
+
+it.each([1000, 70000])(
+  'returns a late scoped host lease without entering an expired test body (budget: %i)',
+  async (budget) => {
+    vi.useFakeTimers()
+    let admit!: (value: string) => void
+    const request = vi.fn((_port, _secret, path: string) =>
+      path === '/acquire'
+        ? new Promise<string>((resolve) => {
+            admit = resolve
+          })
+        : Promise.resolve('released')
+    )
+    const gesture = new Function(
+      'broker',
+      'gestureLeaseRequest',
+      'request',
+      'inputQueueAdmission',
+      'inputDeadline',
+      'return (' + withNativeGesture.toString() + ')'
+    )(() => ({ port: 1, secret: 'sample' }), request, {}, inputQueueAdmission, {
+      getStore: () => budget,
+    })
+    vi.setSystemTime(0)
+    const action = vi.fn()
+    const result = gesture(action).then(
+      () => 'sent',
+      (error) => String(error)
+    )
+    await vi.advanceTimersByTimeAsync(budget + 1)
+    expect(await result).toContain(`input queue busy after ${budget} ms`)
+    admit(JSON.stringify({ id: 'sample-lease' }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(action).not.toHaveBeenCalled()
+    expect(request.mock.calls.map((call) => call[2])).toEqual(['/acquire', '/release/sample-lease'])
+  }
+)

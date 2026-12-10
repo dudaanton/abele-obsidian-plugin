@@ -7,6 +7,7 @@
  */
 import { TestRunner } from 'vitest'
 import type { Suite, Test, VitestRunner } from '@vitest/runner'
+import { withNativeInputDeadline } from './nativeInput'
 import { skipReason } from './target'
 
 /** The part of a vitest task this rule reads; the real `Task` fits it. */
@@ -62,7 +63,9 @@ export default class FailFastRunner extends TestRunner {
     const meta = test.meta as { nativeInputDeadline?: number }
     if (test.timeout > 0) meta.nativeInputDeadline = Date.now() + test.timeout
     else delete meta.nativeInputDeadline
-    await TestRunner.getTestFn(test)()
+    if (test.file.filepath.includes('/tests/e2e/'))
+      await withNativeInputDeadline(meta.nativeInputDeadline, () => TestRunner.getTestFn(test)())
+    else await TestRunner.getTestFn(test)()
   }
 
   onBeforeTryTask(test: Test): void {
