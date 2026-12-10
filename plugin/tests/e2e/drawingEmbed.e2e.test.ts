@@ -13,13 +13,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   runCli,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { requireSameEmbedGeometry, type EmbedProof } from '../helpers/ref4ReleaseProof'
@@ -114,22 +114,24 @@ const PRELUDE = `
 
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e?.message || e) + String(e?.stack || '') } }
     })()`,
-    120_000
-  )
+      120_000
+    )
+  ) as T
 
 describe.skipIf(!available)('a drawing in a note', () => {
   let sidebars: [boolean, boolean] = [true, true]
-  beforeAll(() => {
+  beforeAll(async () => {
     attachDebugger()
     sidebars = evalJson<[boolean, boolean]>(
       '[app.workspace.leftSplit.collapsed, app.workspace.rightSplit.collapsed]'
     )
-    const r = run<{ error?: string; name?: string }>(`
+    const r = await run<{ error?: string; name?: string }>(`
       const old = app.vault.getAbstractFileByPath(DIR)
       if (old) await app.vault.delete(old, true)
       await app.vault.createFolder(DIR)
@@ -168,8 +170,8 @@ describe.skipIf(!available)('a drawing in a note', () => {
     )
   }, 180_000)
 
-  it('draws what is drawn when embedded the plain way, at its own size, and follows a new stroke', () => {
-    const r = run<{
+  it('draws what is drawn when embedded the plain way, at its own size, and follows a new stroke', async () => {
+    const r = await run<{
       error?: string
       live?: { ink: number; w: number; h: number; room: number; paper: number; native: number }
       after?: { ink: number; src: boolean }
@@ -261,8 +263,8 @@ describe.skipIf(!available)('a drawing in a note', () => {
     expect(r.reading!.ink).toBeGreaterThan(100)
   })
 
-  it('sizes two embeds of one drawing apart, by the link and by the handle kept into the one dragged', () => {
-    const r = run<{
+  it('sizes two embeds of one drawing apart, by the link and by the handle kept into the one dragged', async () => {
+    const r = await run<{
       error?: string
       named?: number
       text?: string
@@ -313,8 +315,8 @@ describe.skipIf(!available)('a drawing in a note', () => {
     expect(r.parts?.[1]).toMatch(/^> \[!drawing\|\d+ \d+ \d+ \d+\]$/)
   })
 
-  it('goes into a note as its embed alone, and keeps a part changed there in the link', () => {
-    const r = run<{
+  it('goes into a note as its embed alone, and keeps a part changed there in the link', async () => {
+    const r = await run<{
       error?: string
       inserted?: string
       shown?: boolean
@@ -358,7 +360,7 @@ describe.skipIf(!available)('a drawing in a note', () => {
   })
 
   it('shows its buttons to a mouse over it or after a first tap that does nothing else, and opens the drawing from one', async () => {
-    const desk = run<{
+    const desk = await run<{
       error?: string
       away?: string
       over?: string
@@ -403,7 +405,7 @@ describe.skipIf(!available)('a drawing in a note', () => {
 
     await reloadApp('app.emulateMobile(true)')
     attachDebugger()
-    const phone = run<{
+    const phone = await run<{
       error?: string
       before?: string
       shown?: boolean
@@ -475,7 +477,7 @@ describe.skipIf(!available)('a drawing in a note', () => {
       await reloadApp('app.emulateMobile(true)')
       attachDebugger()
     }
-    const r = run<{ error?: string; header?: string; open?: boolean; text?: string }>(`
+    const r = await run<{ error?: string; header?: string; open?: boolean; text?: string }>(`
       await until(() => app.workspace.layoutReady, 15000)
       await closeAll()
       const file = app.vault.getAbstractFileByPath(window.__embedDrawing ?? app.vault.getFiles().find((f) => f.path.startsWith(DIR) && f.extension === 'svg').path)

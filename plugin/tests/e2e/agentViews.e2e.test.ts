@@ -157,6 +157,8 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
           await until(() => scroller.scrollTop > before + 2 && asks === 0 && opened.length === 0, 'swipe scroll', () => ({ before, after: scroller.scrollTop, asks, opened }))
           swiped = scroller.scrollTop > before + 2 && asks === 0 && opened.length === 0
           await tap(web)
+          // Acknowledged touchEnd can precede its click; keep this target in place until routing.
+          await until(() => opened.length === 1, 'web link routed', () => ({ opened }))
           await tap(compare)
           compare.click() // Compatibility click must not append the question twice.
           await until(() => chats.getSession(tab).draft.value.text === 'Compare chairs', 'touch draft', () => ({ asks, opened, swiped, hitParent, text: chats.getSession(tab).draft.value.text, target: compare.getBoundingClientRect().toJSON() }))

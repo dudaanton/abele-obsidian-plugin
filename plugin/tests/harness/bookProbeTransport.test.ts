@@ -3,7 +3,7 @@ import { transformSync } from 'esbuild'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
 
-it.each(['bookSelecting', 'bookPdfInk', 'bookZen', 'pictureCrop'])(
+it.each(['bookSelecting', 'bookPdfInk', 'bookZen', 'pictureCrop', 'bookPdfZoom', 'drawingEmbed'])(
   '%s lets a long probe finish beyond a single renderer call',
   async (name) => {
     const source = readFileSync(`tests/e2e/${name}.e2e.test.ts`, 'utf8')

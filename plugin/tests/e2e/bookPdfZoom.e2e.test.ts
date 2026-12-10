@@ -14,8 +14,14 @@
  * hand. The touches here are Chromium's.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { hasTestApi, isObsidianRunning, evalRaw, evalJson, runCli } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
+import {
+  hasTestApi,
+  isObsidianRunning,
+  evalRaw,
+  evalJson,
+  evalLong,
+  runCli,
+} from './helpers/obsidianCli'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
 import { shotDir } from './helpers/shots'
 import { WAIT_PRELUDE } from './helpers/wait'
@@ -61,8 +67,12 @@ const PRELUDE = `
     await zoomReady(view, () => view.pdfZoom.value === null && R(view).getAttribute('zoom') === view.pdfZoom.zoom)
   }
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
-  const wheel = (x, y, deltaY) =>
-    nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, modifiers: 2 })
+  const wheel = async (view, x, y, deltaY) => {
+    const before = R(view).scale
+    await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY, modifiers: 2 })
+    // CDP acknowledgement precedes the wheel handler; measure only after this step applies.
+    await zoomReady(view, () => R(view).scale !== before)
+  }
   const touches = (type, pts) =>
     nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type, touchPoints: pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id })) })
   /** Two fingers either side of a point, from one distance apart to another. */
@@ -125,13 +135,15 @@ const PRELUDE = `
   }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
-      try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
+      try { ${body} } catch (e) { return { error: String(e?.message || e) + String(e?.stack || '') } }
     })()`,
-    120_000
-  )
+      120_000
+    )
+  ) as T
 
 const close = (a: number[] | null | undefined, b: number[] | null | undefined, within = 0.01) => {
   expect(a).toBeTruthy()
@@ -183,8 +195,8 @@ describe.skipIf(!available)('zooming a PDF', () => {
     )
   }, 90_000)
 
-  it('zooms by Ctrl and the wheel around the pointer, drawn again sharp, its words on the page', () => {
-    const r = run<{
+  it('zooms by Ctrl and the wheel around the pointer, drawn again sharp, its words on the page', async () => {
+    const r = await run<{
       error?: string
       before?: number
       after?: number
@@ -203,7 +215,7 @@ describe.skipIf(!available)('zooming a PDF', () => {
       const at = onPage(doc, x, y)
       const before = R(view).scale
       const wordBefore = word(doc)
-      for (let i = 0; i < 4; i++) { await wheel(x, y, -60); await wait(30) }
+      for (let i = 0; i < 4; i++) { await wheel(view, x, y, -60); await wait(30) }
       await zoomReady(view, () => R(view).scale > before * 1.3)
       const after = R(view).scale
       const still = onPage(doc, x, y)
@@ -224,8 +236,8 @@ describe.skipIf(!available)('zooming a PDF', () => {
     expect(r.label).toBe(`${Math.round(r.after! * 100)}%`)
   })
 
-  it('zooms by two fingers around them, then steps and fits from the buttons, and keeps the zoom for the book', () => {
-    const r = run<{
+  it('zooms by two fingers around them, then steps and fits from the buttons, and keeps the zoom for the book', async () => {
+    const r = await run<{
       error?: string
       before?: number
       pinched?: number
@@ -284,8 +296,8 @@ describe.skipIf(!available)('zooming a PDF', () => {
     expect(r.forgotten).toBe(true)
   })
 
-  it('zooms by two fingers while drawing, drawing nothing, the ink staying on its words', () => {
-    const r = run<{
+  it('zooms by two fingers while drawing, drawing nothing, the ink staying on its words', async () => {
+    const r = await run<{
       error?: string
       before?: number
       pinched?: number
@@ -329,7 +341,7 @@ describe.skipIf(!available)('zooming a PDF', () => {
       const last = view.ink.pages.get(2).strokes.at(-1)
       const point = [last.points[0] / view.ink.pages.get(2).width - want.fx, last.points[1] / view.ink.pages.get(2).height - want.fy]
       const o = q(view, '.abele-ink-overlay').getBoundingClientRect()
-      for (let i = 0; i < 3; i++) { await wheel(o.left + o.width / 2, o.top + o.height / 2, 60); await wait(30) }
+      for (let i = 0; i < 3; i++) { await wheel(view, o.left + o.width / 2, o.top + o.height / 2, 60); await wait(30) }
       await zoomReady(view, () => R(view).scale < pinched)
       const wheeled = R(view).scale
       q(view, '.abele-book-ink__done').click()
@@ -347,8 +359,8 @@ describe.skipIf(!available)('zooming a PDF', () => {
     expect(Math.abs(r.point![1])).toBeLessThan(0.01)
   })
 
-  it('zooms pages turned one at a time, a page wider than the screen scrolling from its left edge', () => {
-    const r = run<{
+  it('zooms pages turned one at a time, a page wider than the screen scrolling from its left edge', async () => {
+    const r = await run<{
       error?: string
       before?: number
       after?: number

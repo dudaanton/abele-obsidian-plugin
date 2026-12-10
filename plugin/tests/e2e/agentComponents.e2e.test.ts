@@ -222,8 +222,8 @@ const probe = (label: string) => `(async function* () {
   }
   // A diagram is drawn when it first comes into view, as in a note: bring it there and wait.
   const diagramDrawn = async function* (el) {
-    reveal(el.querySelector('.abele-mermaid'))
-    if (!await until(() => drawn(el).diagram > 0, 10000))
+    // Images and charts above it can finish layout after the first reveal.
+    if (!await until(() => { reveal(el.querySelector('.abele-mermaid')); return drawn(el).diagram > 0 }, 10000))
       throw Error('Diagram did not render after entering its scroll viewport')
     // Desktop controls intentionally appear on hover or focus-within. Establish the
     // no-interaction state explicitly, rather than inheriting the previous probe's pointer.
