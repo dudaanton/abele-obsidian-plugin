@@ -45,10 +45,15 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
   const events: string[] = []
   const pendingFrames = new Set<Promise<void>>()
   let competing: Promise<void> | undefined
+  const nativeEvents = new EventTarget()
+  let scrollTop = 1000
   const element = {
+    ownerDocument: document,
+    addEventListener: nativeEvents.addEventListener.bind(nativeEvents),
+    removeEventListener: nativeEvents.removeEventListener.bind(nativeEvents),
     get scrollTop() {
       expect(existsSync(lock)).toBe(true)
-      return 1000
+      return scrollTop
     },
     scrollHeight: 5000,
     clientHeight: 400,
@@ -59,9 +64,13 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     querySelector: () => null,
   }
   const debuggerApi = {
-    sendCommand: async (_method: string, params: { type: string }) => {
+    sendCommand: async (_method: string, params: { type: string; deltaY?: number }) => {
       expect(existsSync(lock)).toBe(true)
       events.push(params.type)
+      if (params.type === 'mouseWheel' || params.type === 'touchMove') {
+        scrollTop += params.deltaY ?? -40
+        nativeEvents.dispatchEvent(new Event('scroll'))
+      }
     },
   }
   const held = (ms: number) => {
@@ -72,6 +81,7 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
         new Promise((resolve) =>
           setTimeout(() => {
             events.push(existsSync(lock) ? 'cpu-ready' : 'cpu-without-lock')
+            nativeEvents.dispatchEvent(new Event('scrollend'))
             resolve()
           }, 30)
         )
@@ -127,7 +137,8 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     else {
       await expect(result).resolves.toBe(1)
       expect(events).toContain('wait-24')
-      expect(events).toContain('wait-100')
+      // Native completion replaces the old fixed 100ms settling delay.
+      expect(events).toContain('wait-0')
     }
   } finally {
     await competing

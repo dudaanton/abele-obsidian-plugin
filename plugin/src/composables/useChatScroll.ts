@@ -1074,9 +1074,13 @@ export function useChatScroll(options: ChatScrollOptions) {
     for (const type of touchEvents)
       observedContainer?.win.removeEventListener(type, captureTouch, true)
     touchContacts.clear()
-    fingerDown = false
-    touchY = null
-    touchTravel = 0
+    // Initial observer attachment can follow the first bubbling touchstart.
+    // Only retire contact state when an actual observed viewport is leaving.
+    if (observedContainer) {
+      fingerDown = false
+      touchY = null
+      touchTravel = 0
+    }
     cancelIdlePrefetch()
     observedContainer?.removeEventListener('scrollend', onNativeScrollEnd)
     observedContainer = null
