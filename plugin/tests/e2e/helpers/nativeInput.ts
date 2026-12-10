@@ -98,10 +98,11 @@ function gestureLeaseRequest(
   })
 }
 
-/** The broker runs in a worker thread so renderer requests work during synchronous CLI calls. */
+/** The broker runs in a worker thread so renderer requests work during synchronous CLI calls.
+ * Setup has no body deadline: its hook owns the wait, rather than a synthetic queue limit. */
 export async function withNativeGesture<T>(
   action: () => T | Promise<T>,
-  timeoutMs = 60_000
+  timeoutMs = Infinity
 ): Promise<T> {
   const owner = broker()
   if (!owner) return await action()
@@ -137,7 +138,7 @@ export function registerNativeInputCleanup(cleanup: () => void | Promise<void>) 
 export async function withNativeInput<T>(
   sequence: () => T | Promise<T>,
   lock = INPUT_LOCK,
-  timeoutMs = 60_000
+  timeoutMs = Infinity
 ): Promise<T> {
   if (scopedGestureConfig())
     return withNativeGesture(async () => {
@@ -294,7 +295,9 @@ export function inputQueueAdmission(
       controller.abort(error)
       reject(error)
     }
-    const timer = setTimeout(expire, Math.max(0, timeoutMs))
+    const timer = Number.isFinite(timeoutMs)
+      ? setTimeout(expire, Math.max(0, timeoutMs))
+      : undefined
     if (timeoutMs <= 0) expire()
     parent?.addEventListener('abort', stop, { once: true })
     if (parent?.aborted) stop()

@@ -940,3 +940,41 @@ it.each([1000, 70000])(
     expect(request.mock.calls.map((call) => call[2])).toEqual(['/acquire', '/release/sample-lease'])
   }
 )
+
+it('allows a setup gesture to queue beyond a minute without a synthetic admission failure', async () => {
+  vi.useFakeTimers()
+  let admit!: (value: string) => void
+  const request = vi.fn((_port, _secret, path: string) =>
+    path === '/acquire'
+      ? new Promise<string>((resolve) => {
+          admit = resolve
+        })
+      : Promise.resolve('released')
+  )
+  const gesture = new Function(
+    'broker',
+    'gestureLeaseRequest',
+    'request',
+    'inputQueueAdmission',
+    'inputDeadline',
+    'return (' + withNativeGesture.toString() + ')'
+  )(() => ({ port: 1, secret: 'sample' }), request, {}, inputQueueAdmission, {
+    getStore: () => undefined,
+  })
+  const action = vi.fn(() => 'sent')
+  let outcome: unknown
+  const result = gesture(action).then(
+    (value) => {
+      outcome = value
+    },
+    (error) => {
+      outcome = String(error)
+    }
+  )
+  await vi.advanceTimersByTimeAsync(70000)
+  expect(outcome).toBeUndefined()
+  admit(JSON.stringify({ id: 'sample-lease' }))
+  await result
+  expect(outcome).toBe('sent')
+  expect(action).toHaveBeenCalledOnce()
+})

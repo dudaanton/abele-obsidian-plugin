@@ -331,6 +331,7 @@
     "tests/e2e/noteTabMode.e2e.test.ts",
     "tests/e2e/pdfExport.e2e.test.ts",
     "tests/e2e/personalBaseline.e2e.test.ts",
+    "tests/e2e/phoneLayout.e2e.test.ts",
     "tests/e2e/pictureCrop.e2e.test.ts",
     "tests/e2e/propertyCounter.e2e.test.ts",
     "tests/e2e/propertyGroups.e2e.test.ts",

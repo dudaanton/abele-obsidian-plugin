@@ -429,7 +429,9 @@ const probeScript = layoutFixtureScript(
     const path = ${JSON.stringify(SHOTS)} + '/' + label.replace(/[^a-z0-9]+/gi, '-') + '.png'
     if (host) return host.shot(path)
     if (label.startsWith('dialog sync-')) {
-      win.webContents.sendInputEvent({type:'mouseMove',x:0,y:0})
+      const hover = win.webContents.debugger
+      if (!hover.isAttached()) hover.attach('1.3')
+      await nativeInputCommand(hover, 'Input.dispatchMouseEvent', {type:'mouseMoved',x:0,y:0,button:'none'})
       await wait(100)
     }
     let img

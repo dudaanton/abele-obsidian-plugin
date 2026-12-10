@@ -70,3 +70,13 @@ it('waits for the completed consent status before reading persisted removal', ()
   expect(read).toBeGreaterThan(status)
   expect(consent).toContain('!!savedKey && !savedKey.allowedOrigins?.includes(origin)')
 })
+
+it('admits the phone layout catalogue per gesture instead of holding the whole file', () => {
+  const scoped = JSON.parse(
+    readFileSync(join(__dirname, '../e2e/native-input-scoped.json'), 'utf8')
+  )
+  expect(scoped.files).toContain('tests/e2e/phoneLayout.e2e.test.ts')
+  const layout = readFileSync(join(__dirname, '../e2e/phoneLayout.e2e.test.ts'), 'utf8')
+  expect(layout).not.toContain('.sendInputEvent(')
+  expect(layout).toContain('await nativeInputCommand(')
+})
