@@ -25,3 +25,16 @@ it('keeps fake provider streaming outside the foreground scroll budget', () => {
   expect(provider).toContain('setTimeout')
   expect(source).toContain('phaseBudget?.check()')
 })
+
+it('allows a long phase that keeps making forward progress, but rejects a stalled one', () => {
+  let now = 0
+  const budget = matrixPhaseBudget(() => now, 90_000)
+  budget.begin('slow return')
+  for (let i = 0; i < 10; i++) {
+    now += 30_000
+    budget.check()
+    budget.progress()
+  }
+  now += 90_001
+  expect(() => budget.check()).toThrow('slow return exceeded its 90000 ms input budget')
+})

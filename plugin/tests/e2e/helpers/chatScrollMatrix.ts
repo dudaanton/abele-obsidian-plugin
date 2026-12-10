@@ -583,6 +583,9 @@ export const script = (
   }
   const gesture = async (dy, steps = 12, fast = false) => inputGesture(async () => {
     const completion = (${scrollCompletion.toString()})(box())
+    // Receipt invalidates an earlier page-rebase scrollend before native default scrolling.
+    const receivingWheel = () => completion.starting()
+    box().addEventListener("wheel", receivingWheel, { passive: true })
     try {
     gestureIndex++
     const el = box(), rect = el.getBoundingClientRect()
@@ -659,6 +662,7 @@ export const script = (
         await wait(24)
       }
     }
+    if (!phone) await until(() => Math.abs(deliveredDelta) >= Math.abs(dy) - 0.01)
     completion.releasing()
     // CDP acknowledgement precedes compositor completion under load. A no-op at
     // a real conversation boundary has no scrollend; a virtual page edge must finish.
@@ -705,6 +709,7 @@ export const script = (
     direction = 0
     return moved > 1 || first !== el.querySelector('[data-message-id]')?.dataset.messageId
     } finally {
+      box().removeEventListener("wheel", receivingWheel)
       completion.stop()
       gestureActive = false
       await Promise.all(frameReads)
@@ -727,6 +732,9 @@ export const script = (
       const el = box()
       if (item(tail) && el.scrollHeight - el.scrollTop - el.clientHeight < 2) break
       const progressed = await gesture(el.clientHeight * (phone ? (fast ? 6 : 0.8) : (fast ? 2 : 0.6)), fast ? 2 : 6, fast)
+      // Returning through many history pages measures progress, not aggregate host time.
+      // Pixel/direction checks and the whole-case deadline still apply to every gesture.
+      if (progressed) phaseBudget.progress()
       stalled = progressed ? 0 : stalled + 1
       if (stalled >= 3) break
     }

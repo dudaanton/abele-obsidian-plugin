@@ -6,7 +6,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it.each([1, 3])(
+it.each([1, 2, 3])(
   'measures %s wheel steps after the delayed final compositor frame',
   async (steps) => {
     vi.useFakeTimers()
@@ -31,21 +31,29 @@ it.each([1, 3])(
     const anchor = { isConnected: true, dataset: {} }
     const visibleAnchor = () => anchor, offset = () => 1000 - el.scrollTop
     const inputGesture = async run => run(), wait = ms => new Promise(r => setTimeout(r, ms))
+    const until = async fn => { for (let n = 0; n < 100; n++) { if (fn()) return; await wait(10) } throw Error("missing receipt") }
     const frameReads = [], trace = [], phone = false, size = 'long'
-    let gestureIndex = 0, receivedInputs = 0, deliveredDelta = 0, touchY = null,
+    let commands = 0, gestureIndex = 0, receivedInputs = 0, deliveredDelta = 0, touchY = null,
       pendingDirection, direction, gestureAnchor, measureInputStart, measureWheelReceipt,
       measureFollowingOrigin, boundaryGeometry, gestureActive = false, touchDown = false
     const cdp = async (_method, params) => {
-      receivedInputs++
+      const sent = ++commands
       const move = () => {
+        receivedInputs++
+        deliveredDelta += params.deltaY
+        el.dispatchEvent(new Event("wheel"))
         el.scrollTop += params.deltaY
         el.dispatchEvent(new Event('scroll'))
         el.dispatchEvent(new Event('scrollend'))
       }
-      if (receivedInputs === ${steps}) setTimeout(move, 300)
+      if (sent === ${steps}) {
+        // A virtual-page coordinate update can finish before the final wheel reaches the DOM.
+        setTimeout(() => { el.scrollTop += 0.5; el.dispatchEvent(new Event("scroll")); el.dispatchEvent(new Event("scrollend")) }, 40)
+        setTimeout(() => { el.scrollTop -= 0.5; move() }, 300)
+      }
       else move()
       // An already queued scrollend from an earlier step is not the final step.
-      if (receivedInputs > 1) el.dispatchEvent(new Event('scrollend'))
+      if (sent > 1) el.dispatchEvent(new Event('scrollend'))
     }
     ${gesture}
     await gesture(-120, ${steps})

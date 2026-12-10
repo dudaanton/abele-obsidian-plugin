@@ -7,6 +7,9 @@ export function matrixPhaseBudget(now: () => number, limitMs: number) {
       phase = name
       started = now()
     },
+    progress() {
+      started = now()
+    },
     check() {
       if (phase && now() - started > limitMs)
         throw new Error(`${phase} exceeded its ${limitMs} ms input budget`)
