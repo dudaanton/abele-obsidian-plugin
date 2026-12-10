@@ -24,6 +24,9 @@ for (const offload of [false, true])
         a = s.primary,
         id = await s.connect(),
         path = s.root + '/sample-large.bin'
+      // Build the source before measuring a completed-file upload. Scanning 200 appends
+      // races a growing file and charges fixture construction to the transfer.
+      await a.pause(id, true)
       a.traceMemory = true
       const reader = await a.long<{ available: boolean; mode: string; events: unknown[] }>(
         'verify bounded mobile file reader',
@@ -45,7 +48,9 @@ for (const offload of [false, true])
       const path=${JSON.stringify(path)},cut=path.lastIndexOf('/');if(!await app.vault.adapter.exists(path.slice(0,cut)))await app.vault.adapter.mkdir(path.slice(0,cut));
       await app.vault.adapter.writeBinary(path,new ArrayBuffer(0));
       for(let part=0;part<200;part++)await app.vault.adapter.appendBinary(path,new Uint8Array(${chunk}).fill(part).buffer);
-      return await app.vault.adapter.stat(path)`,
+      const disk=await app.vault.adapter.stat(path);
+      await poll(()=>{const file=app.vault.getFileByPath(path);return file?.stat.size===disk?.size&&file?.stat.mtime===disk?.mtime},30000,"completed large fixture in the host index");
+      return disk`,
         false,
         300000
       )
@@ -62,7 +67,12 @@ for (const offload of [false, true])
         const sample=()=>state.flight??=Promise.resolve().then(sampler).then(bytes=>{if(!Number.isFinite(bytes)||bytes<=0)throw new Error('Invalid resident-memory sample');if(!state.samples)state.baseline=bytes;state.peak=Math.max(state.peak,bytes);state.samples++;const io=window.__abeleTest.mobileTransferMemory(),key=[io.activeNativeCopies,Math.floor(io.resourceRangeBytes/16777216),Math.floor(io.encodedBytes/16777216),Math.floor(bytes/4194304)].join(':');if(key!==state.key){state.key=key;state.timeline.push({at:Date.now(),resident:bytes,...io});if(state.timeline.length>64)state.timeline.splice(1,1)}}).catch(error=>{state.error=String(error)}).finally(()=>{state.flight=null});
         await sample();state.timer=setInterval(()=>void sample(),25);return true`
         )
+        await a.long(
+          'resume the completed-file upload',
+          `await svc.pause(${JSON.stringify(id)},false);return true`
+        )
         await a.syncNow(id)
+        await a.waitDelivered(id, [path])
         const uploaded = (await s.items()).find((one) => one.path === path)
         let evidence: unknown
         if (!uploaded) {

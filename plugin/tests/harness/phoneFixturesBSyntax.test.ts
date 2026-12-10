@@ -16,6 +16,8 @@ import {
 } from '../e2e/helpers/ownedPhoneFixtures'
 import * as chatProbeInteractions from '../helpers/chatProbeInteractions'
 import { waitForGeometry } from '../e2e/helpers/canvasGeometryProbe'
+import { tapDrawingPhoneTarget } from '../e2e/helpers/drawingPhoneTarget'
+import { emptyDrawingSvg } from '../../src/drawing/drawingFile'
 
 const files = [
   'bookLibraryScript',
@@ -28,6 +30,7 @@ const files = [
   'rememberKeyApproval',
   'stopping',
   'textComments',
+  'drawingEmbedPhone',
   'taskRecurrence',
   'zip',
 ]
@@ -41,6 +44,10 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
     OWNED_MEDIA_FIXTURE,
     WAIT_PRELUDE,
     waitForGeometry,
+    tapDrawingPhoneTarget,
+    emptyDrawingSvg,
+    NOTE: 'Sample fixture/Sample note.md',
+    TEXT: 'Sample text',
     findToolbarScroller,
     visibleToolbarTarget,
     phoneVisibleSwipe,

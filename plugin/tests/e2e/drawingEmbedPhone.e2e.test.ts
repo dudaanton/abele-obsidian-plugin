@@ -18,6 +18,7 @@ import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
 import { WAIT_PRELUDE } from './helpers/wait'
+import { tapDrawingPhoneTarget } from './helpers/drawingPhoneTarget'
 import { emptyDrawingSvg } from '../../src/drawing/drawingFile'
 
 targets('phone')
@@ -32,11 +33,8 @@ const PRELUDE = `
   ${WAIT_PRELUDE}
   const host = window.__e2eHost
   const shoot = (name) => host ? host.shot(${JSON.stringify(SHOTS)} + '/drawing-embed-phone-' + name + '.png') : null
-  /** A finger on the middle of an element, once it has stopped moving. */
-  const tap = async (el) => {
-    let r = el.getBoundingClientRect()
-    for (let i = 0; i < 20; i++) { await wait(100); const n = el.getBoundingClientRect(); if (n.top === r.top && n.left === r.left) break; r = n }
-    await host.tap(r.left + r.width / 2, r.top + r.height / 2)
+  const tap = async (resolve) => {
+    await (${tapDrawingPhoneTarget.toString()})(resolve, (x, y) => host.tap(x, y), wait)
     await wait(400)
   }
   const leaf = () => app.workspace.getLeavesOfType('markdown').find((l) => l.view.file?.path === ${JSON.stringify(NOTE)})
@@ -103,15 +101,15 @@ describe.skipIf(!available)('a drawing in a note, under a finger on a phone', ()
       await until(() => getComputedStyle(actions).opacity === '0')
       const hidden = getComputedStyle(actions).opacity
       // The first tap lands on the picture: it shows the buttons and reaches nothing else.
-      await tap(b.querySelector('img'))
-      const shown = b.classList.contains('abele-drawing-embed_shown')
+      await tap(() => box()?.querySelector('img'))
+      const shown = box()?.classList.contains('abele-drawing-embed_shown')
       const focused = !!leaf().view.containerEl.querySelector('.cm-content')?.contains(document.activeElement)
       await shoot('shown')
-      await tap(box()?.querySelector('.abele-drawing-embed__adjust'))
+      await tap(() => box()?.querySelector('.abele-drawing-embed__adjust'))
       const adjusting = !!(await until(() => box()?.classList.contains('abele-drawing-embed_adjusting') && box()?.querySelector('.abele-drawing-embed__cancel'), 4000))
       const whole = !!box()?.querySelector('.abele-drawing-embed__whole')
       await shoot('adjusting')
-      await tap(box()?.querySelector('.abele-drawing-embed__cancel'))
+      await tap(() => box()?.querySelector('.abele-drawing-embed__cancel'))
       const left = !!(await until(() => !box()?.classList.contains('abele-drawing-embed_adjusting') && box()?.querySelector('.abele-drawing-embed__adjust'), 4000))
       const buttons = [...box().querySelector('.abele-drawing-embed__actions').children].map((el) => el.className.match(/abele-drawing-embed__(\\w+)/)?.[1])
       await wait(500)

@@ -391,7 +391,8 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
       const sourceBefore = view.editor.getValue()
       const field = document.querySelector('.abele-text-comments .cm-content')
       field.blur(); await wait(200)
-      await tap(field,{receipt:'click'})
+      // CodeMirror can consume the touch before a compatibility click; focus and keyboard below prove activation.
+      await tap(field)
       if (!await until(() => document.activeElement===field)) throw new Error('Native comment tap did not focus editor: '+JSON.stringify({active:document.activeElement?.className,field:field.className,keyboard:keyboardHeight()}))
       if (!await until(() => keyboardHeight() > 100)) throw new Error('Native comment keyboard did not open after editor focus: '+JSON.stringify({active:document.activeElement?.className,keyboard:keyboardHeight()}))
       const keyboard = keyboardHeight() > 100
