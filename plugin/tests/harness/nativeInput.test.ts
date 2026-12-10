@@ -41,7 +41,7 @@ it('returns a late broker lease exactly once after admission expired without rep
         admit = resolve
       })
   )
-  const failed = expect(inputQueueAdmission(acquire)).rejects.toThrow(/input queue busy/)
+  const failed = expect(inputQueueAdmission(acquire, 1000)).rejects.toThrow(/input queue busy/)
   await vi.advanceTimersByTimeAsync(1000)
   await failed
   admit(release)
@@ -57,12 +57,61 @@ it('preserves an immediate admission failure and clears its timer', async () => 
   await expect(
     inputQueueAdmission(async () => {
       throw error
-    })
+    }, 1000)
   ).rejects.toBe(error)
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('reports synchronous input queue busy before its transport expires and never sends late input', async () => {
+it('does not request a lease when the caller budget is already exhausted', async () => {
+  vi.useFakeTimers()
+  const acquire = vi.fn(async () => () => {})
+  await expect(inputQueueAdmission(acquire, 0)).rejects.toThrow(/input queue busy after 0 ms/)
+  expect(acquire).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('returns a lease granted after the deadline even if the timeout callback has not run', async () => {
+  vi.useFakeTimers()
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const release = vi.fn()
+  try {
+    const result = inputQueueAdmission(async () => {
+      now = 5000
+      return release
+    }, 1000)
+    await expect(result).rejects.toThrow(/input queue busy after 1000 ms.*not sent/)
+    expect(release).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('cancels a queued admission with its parent job and releases a late lease', async () => {
+  vi.useFakeTimers()
+  const parent = new AbortController()
+  const release = vi.fn()
+  let admit!: (release: () => void) => void
+  const result = inputQueueAdmission(
+    () =>
+      new Promise((resolve) => {
+        admit = resolve
+      }),
+    10000,
+    parent.signal
+  )
+  const failed = expect(result).rejects.toThrow('sample job cancelled')
+  await vi.advanceTimersByTimeAsync(100)
+  parent.abort(new Error('sample job cancelled'))
+  await failed
+  admit(release)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(release).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('reports exhaustion of an explicit caller admission budget and never sends late input', async () => {
   vi.useFakeTimers()
   const lock = join(dir, 'busy.lock')
   mkdirSync(lock)
@@ -70,7 +119,10 @@ it('reports synchronous input queue busy before its transport expires and never 
   const send = vi.fn(async () => {})
   const source = nativeInputSource(
     `nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`,
-    lock
+    lock,
+    5000,
+    false,
+    1000
   )
   const execute = new Function('require', 'api', `return (${source})`)
   let outcome: unknown

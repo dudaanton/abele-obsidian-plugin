@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import Module from 'node:module'
 import { transformSync } from 'esbuild'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeInputSource } from '../e2e/helpers/nativeInput'
@@ -7,13 +8,33 @@ import { nativeInputSource } from '../e2e/helpers/nativeInput'
 const source = readFileSync(resolve(__dirname, '../e2e/helpers/obsidianCli.ts'), 'utf8')
 const body = source.match(/export async function evalLong[\s\S]*?\n}\n/)![0].replace('export ', '')
 const compiled = transformSync(body, { loader: 'ts', target: 'es2022' }).code
-afterEach(() => vi.useRealTimers())
+const directories: string[] = []
+afterEach(() => {
+  vi.useRealTimers()
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
+})
 
-function fixture(lost: 'launch' | 'result') {
+function fixture(
+  lost: 'launch' | 'result',
+  lock?: string,
+  persistent = false,
+  task?: { timeout: number; result: { startTime: number }; meta?: { nativeInputDeadline: number } }
+) {
   const page = { starts: 0, queueReads: 0, __e2eJobs: {} }
   let launchLost = false,
     resultLost = false
-  const evaluate = (code: string) => new Function('window', `return (${code})`)(page)
+  const api = {
+    sendCommand: async () => {
+      page.starts++
+      return 'delivered'
+    },
+  }
+  const evaluate = (code: string) =>
+    new Function('window', 'require', 'api', `return (${code})`)(
+      page,
+      Module.createRequire(import.meta.url),
+      api
+    )
   const evalRaw = (code: string) => {
     const value = evaluate(code)
     if (lost === 'launch' && !launchLost) {
@@ -45,18 +66,142 @@ function fixture(lost: 'launch' | 'result') {
     'evalJsonIdempotent',
     'pauseAsync',
     'assertPhoneTransport',
+    'getCurrentTest',
     compiled + '; return evalLong'
   )(
-    nativeInputSource,
+    (code: string) => nativeInputSource(code, lock, undefined, persistent),
     idempotent(evalRaw),
     idempotent(evalJson),
     () => new Promise((resolve) => setTimeout(resolve, 5)),
-    () => {}
+    () => {},
+    () => task
   ) as (code: string, timeoutMs?: number) => Promise<string>
   return { page, run }
 }
 
 describe('long eval jobs with a lost CLI reply', () => {
+  it('uses the body deadline rather than charging earlier setup against its admission', async () => {
+    vi.useFakeTimers()
+    const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
+    directories.push(directory)
+    const lock = join(directory, 'input.lock')
+    mkdirSync(lock)
+    writeFileSync(join(lock, String(process.pid)), '')
+    setTimeout(() => rmSync(lock, { recursive: true, force: true }), 5000)
+    const f = fixture('result', lock, false, {
+      timeout: 10000,
+      result: { startTime: Date.now() - 15000 },
+      meta: { nativeInputDeadline: Date.now() + 10000 },
+    })
+    const outcome = f
+      .run(`nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`, 10000)
+      .then(
+        (value) => ({ value }),
+        (error) => ({ error: String(error) })
+      )
+    await vi.advanceTimersByTimeAsync(5100)
+    expect(await outcome).toEqual({ value: 'delivered' })
+  })
+  it('caps admission by the test budget already spent before the renderer job', async () => {
+    vi.useFakeTimers()
+    const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
+    directories.push(directory)
+    const lock = join(directory, 'input.lock')
+    mkdirSync(lock)
+    writeFileSync(join(lock, String(process.pid)), '')
+    const f = fixture('result', lock, false, {
+      timeout: 10000,
+      result: { startTime: Date.now() - 7500 },
+    })
+    const failed = expect(
+      f.run(`nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`, 10000)
+    ).rejects.toThrow(/input queue busy after 2500 ms.*not sent/)
+    await vi.advanceTimersByTimeAsync(2600)
+    await failed
+    expect(f.page.starts).toBe(0)
+  })
+
+  it('keeps an async native call transport allowance separate from its test admission budget', async () => {
+    const fn = source
+      .match(/export async function runCliAsync[\s\S]*?\n}\n/)![0]
+      .replace('export ', '')
+    const code = transformSync(fn, { loader: 'ts', target: 'es2022' }).code
+    const job = vi.fn(async (_code: string, _budget: number) => 'delivered')
+    const raw = vi.fn(() => 'raw')
+    const wrap = vi.fn((code: string, ..._options: unknown[]) => code)
+    const run = new Function(
+      'getCurrentTest',
+      'registerNativeInputCleanup',
+      'cleanupNativeCli',
+      'nativeInputSource',
+      'evalLong',
+      'runCli',
+      code + '; return runCliAsync'
+    )(
+      () => ({ timeout: 10000 }),
+      () => {},
+      () => {},
+      wrap,
+      job,
+      raw
+    )
+    await expect(
+      run(['dev:cdp', 'method=Input.insertText', 'params={"text":"sample"}'], 1000)
+    ).resolves.toBe('delivered')
+    expect(job.mock.calls[0][1]).toBe(10000)
+    expect(wrap.mock.calls[0][2]).toBe(1000)
+    expect(raw).not.toHaveBeenCalled()
+    await expect(run(['dev:debug', 'on'], 1000)).resolves.toBe('raw')
+    expect(raw).toHaveBeenCalledWith(['dev:debug', 'on'], 1000)
+  })
+  it('refreshes a persistent port with the next caller budget and queue observer', async () => {
+    vi.useFakeTimers()
+    const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
+    directories.push(directory)
+    const lock = join(directory, 'input.lock')
+    const f = fixture('result', lock, true)
+    const first = f.run(`nativeInputCommand(api, 'Input.insertText', { text: 'first' })`, 1000)
+    await vi.advanceTimersByTimeAsync(10)
+    await expect(first).resolves.toBe('delivered')
+    await vi.advanceTimersByTimeAsync(1500)
+    mkdirSync(lock)
+    writeFileSync(join(lock, String(process.pid)), '')
+    setTimeout(() => rmSync(lock, { recursive: true, force: true }), 5000)
+    const next = f.run(`nativeInputCommand(api, 'Input.insertText', { text: 'next' })`, 10000)
+    await vi.advanceTimersByTimeAsync(5100)
+    await expect(next).resolves.toBe('delivered')
+    expect(f.page.starts).toBe(2)
+  })
+  it.each([10000, 2500])(
+    'uses the caller budget for a five-second admission wait (budget=%s)',
+    async (budget) => {
+      vi.useFakeTimers()
+      const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
+      directories.push(directory)
+      const lock = join(directory, 'input.lock')
+      mkdirSync(lock)
+      writeFileSync(join(lock, String(process.pid)), '')
+      setTimeout(() => rmSync(lock, { recursive: true, force: true }), 5000)
+      const f = fixture('result', lock)
+      const outcome = f
+        .run(`nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`, budget)
+        .then(
+          (value) => ({ value }),
+          (error) => ({ error: String(error) })
+        )
+      await vi.advanceTimersByTimeAsync(5100)
+      const result = await outcome
+      if (budget === 10000) {
+        expect(result).toEqual({ value: 'delivered' })
+        expect(f.page.starts).toBe(1)
+      } else {
+        expect(result).toMatchObject({
+          error: expect.stringMatching(/input queue busy after 2500 ms.*not sent/),
+        })
+        expect(f.page.starts).toBe(0)
+      }
+    }
+  )
   it('aborts timed-out work and retains evidence until it acknowledges cancellation', async () => {
     vi.useFakeTimers()
     const f = fixture('result')
@@ -91,12 +236,14 @@ describe('long eval jobs with a lost CLI reply', () => {
   })
   it('preserves a page launch error instead of claiming the page reloaded', async () => {
     const run = new Function(
+      'getCurrentTest',
       'nativeInputSource',
       'evalRawIdempotent',
       'evalJsonIdempotent',
       'pauseAsync',
       compiled + '; return evalLong'
     )(
+      () => undefined,
       nativeInputSource,
       () => 'Error: invalid sample script',
       () => null,

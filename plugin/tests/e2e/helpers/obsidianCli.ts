@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { onPhone, desktopOnly, emulationCovered, EmulationCoveredError } from './target'
 import { expect } from 'vitest'
+import { getCurrentTest } from '@vitest/runner'
 import {
   phoneEval,
   installPhoneHost,
@@ -400,6 +401,28 @@ export const runCli = (args: string[], timeoutMs?: number): string => {
   return run(args, timeoutMs)
 }
 
+/** Native input can queue behind other windows. Poll its job asynchronously so
+ * admission spends the caller's budget, never a synchronous CLI allowance. */
+export async function runCliAsync(args: string[], timeoutMs?: number): Promise<string> {
+  const method = args.find((arg) => arg.startsWith('method='))?.slice(7)
+  if (args[0] !== 'dev:cdp' || !method?.startsWith('Input.')) return runCli(args, timeoutMs)
+  registerNativeInputCleanup(cleanupNativeCli)
+  const params = JSON.parse(args.find((arg) => arg.startsWith('params='))?.slice(7) ?? '{}')
+  return evalLong(
+    nativeInputSource(
+      `(async () => {
+    const api = require('@electron/remote').getCurrentWebContents().debugger
+    if (!api.isAttached()) api.attach('1.3')
+    return await nativeInputCommand(api, ${JSON.stringify(method)}, ${JSON.stringify(params)})
+  })()`,
+      undefined,
+      Math.min(5_000, timeoutMs ?? 5_000),
+      true
+    ),
+    getCurrentTest()?.timeout || 180_000
+  )
+}
+
 /** True when the CLI exists and a vault is currently open. Explicit runs wait or fail. */
 export function isObsidianRunning(): boolean {
   if (process.env.ABELE_E2E_EXPLICIT !== '1') return obsidianUnavailableReason() === null
@@ -497,6 +520,13 @@ export function answerOf(output: string): string {
  * plugin, took longer than that on the desktop too.
  */
 export async function evalLong(code: string, timeoutMs = 180_000): Promise<string> {
+  const task = getCurrentTest()
+  const bodyDeadline = (task?.meta as { nativeInputDeadline?: number } | undefined)
+    ?.nativeInputDeadline
+  if (bodyDeadline !== undefined)
+    timeoutMs = Math.max(0, Math.min(timeoutMs, bodyDeadline - Date.now()))
+  else if (task?.result?.startTime && task.timeout > 0)
+    timeoutMs = Math.max(0, Math.min(timeoutMs, task.result.startTime + task.timeout - Date.now()))
   code = nativeInputSource(code)
   // Choose the ID before sending the launch. A lost reply can then retry the same job,
   // never the action it contains (a tap, a write, or an async generator's next step).
@@ -511,6 +541,8 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       if (jobs[id]) return id
       const controller = new AbortController()
       const evalSignal = controller.signal
+      const inputDeadline = ${Date.now() + timeoutMs}
+      const remainingInputBudget = () => inputDeadline - Date.now()
       const job = jobs[id] = { done: false, cancelled: false, cancel: () => controller.abort() }
       // Native probes report only time queued behind another window's input.
       // Keep it live during an acquire, rather than charging the whole wait at release.

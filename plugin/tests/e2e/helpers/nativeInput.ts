@@ -243,36 +243,52 @@ async function acquireNativeInput(
 
 type SendInput = (method: string, params: Record<string, unknown>) => Promise<unknown>
 
-/** Synchronous eval cannot poll while queued. Fail admission before its transport
- * deadline; long-job probes instead account for their queue outside active work.
- * One second leaves room for the 5 s command inside the 7 s CDP wrapper.
- * An acquire which cannot abort must return its late lease without running input.
- */
+/** Admission uses the caller's remaining budget, independently of command delivery.
+ * An acquire which cannot abort must return its late lease without running input. */
 export function inputQueueAdmission(
   acquire: (signal: AbortSignal) => Promise<() => void | Promise<void>>,
-  timeoutMs = 1000
+  timeoutMs: number,
+  parent?: AbortSignal
 ): Promise<() => void | Promise<void>> {
   return new Promise((resolve, reject) => {
     const controller = new AbortController()
+    const deadline = performance.now() + Math.max(0, timeoutMs)
     let expired = false
-    const timer = setTimeout(() => {
+    const stop = () => {
+      clearTimeout(timer)
+      expired = true
+      controller.abort(parent?.reason)
+      reject(parent?.reason ?? new Error('native input admission cancelled'))
+    }
+    const expire = () => {
       expired = true
       const error = new Error(
         `input queue busy after ${timeoutMs} ms; native action not sent (infrastructure admission)`
       )
       controller.abort(error)
       reject(error)
-    }, timeoutMs)
+    }
+    const timer = setTimeout(expire, Math.max(0, timeoutMs))
+    if (timeoutMs <= 0) expire()
+    parent?.addEventListener('abort', stop, { once: true })
+    if (parent?.aborted) stop()
     Promise.resolve()
-      .then(() => acquire(controller.signal))
+      .then(() => {
+        controller.signal.throwIfAborted()
+        return acquire(controller.signal)
+      })
       .then(
         async (release) => {
           clearTimeout(timer)
+          parent?.removeEventListener('abort', stop)
+          // A busy event loop can grant a lease before its overdue timer runs.
+          if (!expired && performance.now() >= deadline) expire()
           if (expired) await release()
           else resolve(release)
         },
         (error) => {
           clearTimeout(timer)
+          parent?.removeEventListener('abort', stop)
           reject(error)
         }
       )
@@ -469,7 +485,8 @@ export function nativeInputSource(
   source: string,
   lock = INPUT_LOCK,
   timeoutMs = 5_000,
-  persistent = false
+  persistent = false,
+  admissionMs = 30_000
 ): string {
   const held = !!inputContext.getStore()
   if (
@@ -501,6 +518,21 @@ export function nativeInputSource(
   return `/* native-input-wrapped */ (async () => {
     ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
     const inputQueueAdmission = (${inputQueueAdmission.toString()})
+    const admissionDeadline = performance.now() + ${admissionMs}
+    const admissionContext = {
+      remaining: () => typeof remainingInputBudget === 'function' ? remainingInputBudget() : admissionDeadline - performance.now(),
+      signal: typeof evalSignal === 'undefined' ? undefined : evalSignal,
+      queuedMs: 0, started: undefined,
+    }
+    if (typeof setLongScriptQueueTime === 'function')
+      setLongScriptQueueTime(() => admissionContext.queuedMs +
+        (admissionContext.started === undefined ? 0 : performance.now() - admissionContext.started))
+    const admit = async (target, acquire) => {
+      const context = target.admission
+      context.started = performance.now()
+      try { return await inputQueueAdmission(acquire, Math.max(0, context.remaining()), context.signal) }
+      finally { context.queuedMs += performance.now() - context.started; context.started = undefined }
+    }
     const ports = ${persistent ? `(window.__abeleNativeInputPorts ??= new Map()).get(${JSON.stringify(lock + ':' + process.pid + ':' + held)}) ?? new Map()` : 'new Map()'}
     ${persistent ? `window.__abeleNativeInputPorts.set(${JSON.stringify(lock + ':' + process.pid + ':' + held)}, ports)` : ''}
     const nativeInputClose = async () => {
@@ -508,18 +540,18 @@ export function nativeInputSource(
     }
     const nativeInputCommand = (api, method, params, owner) => {
       if (!ports.has(api)) {
-        const target = { owner }
+        const target = { owner, admission: admissionContext }
         const port = (${createInputDispatch.toString()})(
         (method, params) => api.sendCommand(method, params),
         ${
           held
             ? 'async () => () => {}'
             : scoped
-              ? `() => inputQueueAdmission(async () => {
+              ? `() => admit(target, async () => {
               const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
               return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
             })`
-              : `() => inputQueueAdmission(signal => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 30000, require('node:fs'),
+              : `() => admit(target, signal => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, Math.max(1, target.admission.remaining()), require('node:fs'),
           { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }, signal))`
         },
         ${timeoutMs},
@@ -542,11 +574,11 @@ export function nativeInputSource(
           }
         },
         () => (typeof window === 'undefined' || !window.__abeleRendererDirty) &&
-          (typeof evalSignal === 'undefined' || !evalSignal.aborted)
+          !target.admission.signal?.aborted
         )
-        port.setOwner = owner => { target.owner = owner }
+        port.setContext = (owner, admission) => { if (owner) target.owner = owner; target.admission = admission }
         ports.set(api, port)
-      } else if (owner) ports.get(api).setOwner(owner)
+      } else ports.get(api).setContext(owner, admissionContext)
       return ports.get(api).dispatch(method, params)
     }
     try { return await (${wrapped}) }

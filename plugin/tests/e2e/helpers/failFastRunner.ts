@@ -57,6 +57,11 @@ export default class FailFastRunner extends TestRunner {
 
   async runTask(test: Test): Promise<void> {
     this.started.add(test)
+    // Vitest starts the body timeout after beforeEach; result.startTime includes
+    // those hooks, so it cannot describe the body's remaining admission budget.
+    const meta = test.meta as { nativeInputDeadline?: number }
+    if (test.timeout > 0) meta.nativeInputDeadline = Date.now() + test.timeout
+    else delete meta.nativeInputDeadline
     await TestRunner.getTestFn(test)()
   }
 
