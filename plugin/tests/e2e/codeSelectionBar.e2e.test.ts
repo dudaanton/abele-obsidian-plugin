@@ -6,7 +6,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
-  runCli,
+  runCliAsync,
 } from './helpers/obsidianCli'
 import {
   enableGithub,
@@ -56,7 +56,7 @@ const selectWords = async () => {
 const rightClick = async (point: Point) =>
   withNativeInput(async () => {
     const send = (type: string) =>
-      runCli(
+      runCliAsync(
         [
           'dev:cdp',
           'method=Input.dispatchMouseEvent',
@@ -64,11 +64,11 @@ const rightClick = async (point: Point) =>
         ],
         30_000
       )
-    send('mouseMoved')
+    await send('mouseMoved')
     try {
-      send('mousePressed')
+      await send('mousePressed')
     } finally {
-      send('mouseReleased')
+      await send('mouseReleased')
     }
   })
 
