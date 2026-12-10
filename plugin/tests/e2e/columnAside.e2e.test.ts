@@ -6,7 +6,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
-  runCli,
+  runCliAsync,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { tap } from './helpers/phone'
@@ -62,11 +62,11 @@ function show(policy: string, mode: string, expectedPolicy = policy) {
 function capture(name: string) {
   columnShot(`${SHOTS}/${name}.png`)
 }
-function click(x: number, y: number) {
+async function click(x: number, y: number) {
   if (onPhone()) tap(x, y)
   else
     for (const type of ['mousePressed', 'mouseReleased'])
-      runCli([
+      await runCliAsync([
         'dev:cdp',
         'method=Input.dispatchMouseEvent',
         'params=' + JSON.stringify({ type, x, y, button: 'left', clickCount: 1 }),
@@ -98,41 +98,43 @@ describe.skipIf(!available)('aside column layouts', () => {
   // Print is a desktop case: it runs after the desktop pass, in the desktop layout, not after the
   // phone one, whose cases a batch with the real phone skips. A phone reports it skipped.
   const printCase = () =>
-    it.skipIf(onPhone())('print expands the aside, restores proportions and exports a PDF', () => {
-      expect(show('aside-collapse', 'preview')).toBe(true)
-      probe(`${ROOT}
+    it.skipIf(onPhone())(
+      'print expands the aside, restores proportions and exports a PDF',
+      async () => {
+        expect(show('aside-collapse', 'preview')).toBe(true)
+        probe(`${ROOT}
         const print=document.body.createDiv({cls:'print'});
         const preview=print.createDiv({cls:'markdown-preview-view'});
         const sizer=preview.createDiv({cls:'markdown-preview-sizer'});sizer.style.width='700px';sizer.append(frame.cloneNode(true));
         require('@electron/remote').getCurrentWindow().setContentSize(900,1000);return true;`)
-      runCli([
-        'dev:cdp',
-        'method=Emulation.setEmulatedMedia',
-        'params=' + JSON.stringify({ media: 'print' }),
-      ])
-      try {
-        const layout = probe<{
-          visible: boolean
-          controls: boolean
-          ratio: number
-          ordered: boolean
-        }>(
-          `const frame=document.querySelector('.print .abele-columns');const columns=[...frame.querySelectorAll(':scope > .callout-content > .abele-column')];const aside=columns[1];const content=aside.querySelector('.callout-content');await wait(300);return {visible:getComputedStyle(content).display!=='none',controls:getComputedStyle(frame.querySelector('.abele-columns-controls')).display!=='none',ratio:columns[0].clientWidth/aside.clientWidth,ordered:columns[0].getBoundingClientRect().x<aside.getBoundingClientRect().x}`
-        )
-        expect(layout.visible).toBe(true)
-        expect(layout.controls).toBe(false)
-        expect(layout.ratio).toBeCloseTo(2, 1)
-        expect(layout.ordered).toBe(true)
-        capture('print-expanded-aside')
-      } finally {
-        runCli([
+        await runCliAsync([
           'dev:cdp',
           'method=Emulation.setEmulatedMedia',
-          'params=' + JSON.stringify({ media: '' }),
+          'params=' + JSON.stringify({ media: 'print' }),
         ])
-        probe(`document.querySelector('.print')?.remove();return true;`)
-      }
-      const bytes = probe<number>(`${ROOT}
+        try {
+          const layout = probe<{
+            visible: boolean
+            controls: boolean
+            ratio: number
+            ordered: boolean
+          }>(
+            `const frame=document.querySelector('.print .abele-columns');const columns=[...frame.querySelectorAll(':scope > .callout-content > .abele-column')];const aside=columns[1];const content=aside.querySelector('.callout-content');await wait(300);return {visible:getComputedStyle(content).display!=='none',controls:getComputedStyle(frame.querySelector('.abele-columns-controls')).display!=='none',ratio:columns[0].clientWidth/aside.clientWidth,ordered:columns[0].getBoundingClientRect().x<aside.getBoundingClientRect().x}`
+          )
+          expect(layout.visible).toBe(true)
+          expect(layout.controls).toBe(false)
+          expect(layout.ratio).toBeCloseTo(2, 1)
+          expect(layout.ordered).toBe(true)
+          capture('print-expanded-aside')
+        } finally {
+          await runCliAsync([
+            'dev:cdp',
+            'method=Emulation.setEmulatedMedia',
+            'params=' + JSON.stringify({ media: '' }),
+          ])
+          probe(`document.querySelector('.print')?.remove();return true;`)
+        }
+        const bytes = probe<number>(`${ROOT}
         const fs=require('fs'),remote=require('@electron/remote'),dialog=remote.dialog;
         const path=${JSON.stringify(SHOTS + '/sample-columns.pdf')};if(fs.existsSync(path))fs.unlinkSync(path);
         const save=dialog.showSaveDialog,saveSync=dialog.showSaveDialogSync;
@@ -145,8 +147,9 @@ describe.skipIf(!available)('aside column layouts', () => {
           throw Error('the native PDF exporter did not save');
         }finally{dialog.showSaveDialog=save;dialog.showSaveDialogSync=saveSync}
       `)
-      expect(bytes).toBeGreaterThan(1000)
-    })
+        expect(bytes).toBeGreaterThan(1000)
+      }
+    )
   for (const narrow of onPhone() ? [true] : [false, true]) {
     it(`sets the ${narrow ? 'phone' : 'desktop'} viewport`, async () => {
       if (!onPhone()) {
@@ -158,7 +161,7 @@ describe.skipIf(!available)('aside column layouts', () => {
     })
     for (const mode of ['preview', 'source'])
       for (const policy of POLICIES) {
-        it(`${narrow ? 'phone' : 'desktop'} ${mode}: ${policy} keeps content and the native reference heading`, () => {
+        it(`${narrow ? 'phone' : 'desktop'} ${mode}: ${policy} keeps content and the native reference heading`, async () => {
           expect(show(policy, mode)).toBe(true)
           const layout = probe<{
             boxes: { x: number; y: number; w: number; h: number }[]
@@ -191,7 +194,7 @@ describe.skipIf(!available)('aside column layouts', () => {
             const point = probe<{ x: number; y: number }>(
               `${ROOT}title.scrollIntoView({block:'center'});await wait(100);const r=title.getBoundingClientRect();return {x:r.x+30,y:r.y+r.height/2}`
             )
-            click(point.x, point.y)
+            await click(point.x, point.y)
             expect(
               probe<string>(`${ROOT}await wait(300);return getComputedStyle(content).display`)
             ).not.toBe('none')

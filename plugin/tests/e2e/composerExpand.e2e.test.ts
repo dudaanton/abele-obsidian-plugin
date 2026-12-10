@@ -23,7 +23,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
-  runCli,
+  runCliAsync,
   setBackgroundThrottling,
   setFocusEmulation,
 } from './helpers/obsidianCli'
@@ -776,7 +776,7 @@ describe.skipIf(!available)('the chat composer, opened out', () => {
       attached = await step('attach()')
       await step('prepareNativePaste()')
       for (const type of ['keyDown', 'keyUp']) {
-        runCli(
+        await runCliAsync(
           [
             'dev:cdp',
             'method=Input.dispatchKeyEvent',

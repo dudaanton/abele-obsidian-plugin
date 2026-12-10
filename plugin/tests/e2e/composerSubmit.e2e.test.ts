@@ -6,7 +6,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
-  runCli,
+  runCliAsync,
   setBackgroundThrottling,
   setFocusEmulation,
 } from './helpers/obsidianCli'
@@ -93,13 +93,13 @@ const key = async (shift = false) =>
       nativeVirtualKeyCode: 13,
       modifiers: shift ? 8 : mod,
     }
-    runCli([
+    await runCliAsync([
       'dev:cdp',
       'method=Input.dispatchKeyEvent',
       `params=${JSON.stringify({ type: 'rawKeyDown', ...props })}`,
     ])
     await new Promise((resolve) => setTimeout(resolve, 0))
-    runCli([
+    await runCliAsync([
       'dev:cdp',
       'method=Input.dispatchKeyEvent',
       `params=${JSON.stringify({ type: 'keyUp', ...props })}`,

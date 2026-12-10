@@ -13,7 +13,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
-  runCli,
+  runCliAsync,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { screenshot, swipe, tap } from './helpers/phone'
@@ -82,11 +82,11 @@ async function shot(name: string) {
       `require('fs').writeFileSync(${JSON.stringify(path)}, (await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG()); return true`
     )
 }
-function click(x: number, y: number) {
+async function click(x: number, y: number) {
   if (onPhone()) tap(x, y)
   else
     for (const type of ['mousePressed', 'mouseReleased'])
-      runCli([
+      await runCliAsync([
         'dev:cdp',
         'method=Input.dispatchMouseEvent',
         `params=${JSON.stringify({ type, x, y, button: 'left', clickCount: 1 })}`,
@@ -199,7 +199,7 @@ describe.skipIf(!available)('note columns foundation', () => {
         checkbox.scrollIntoView({block:'center'}); await wait(100);
         const r=checkbox.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};
       `)
-      click(point.x, point.y)
+      await click(point.x, point.y)
       const text = asyncEval<string>(`
         let text='';for(let i=0;i<60;i++){text=await app.vault.read(view.file);if(text.includes('> > - [x] Second task')) break;await wait(100)}
         return text;
@@ -220,7 +220,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     `)
     if (onPhone()) swipe(point.x, point.y, point.x - 180, point.y)
     else
-      runCli([
+      await runCliAsync([
         'dev:cdp',
         'method=Input.dispatchMouseEvent',
         'params=' +
@@ -250,7 +250,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       const p=[...root().querySelectorAll('.abele-column p')].find(e=>e.textContent.includes('Second column paragraph.'));
       p.scrollIntoView({block:'center'}); await wait(100);const r=p.getBoundingClientRect();return {x:r.x+40,y:r.y+r.height/2};
     `)
-    click(point.x, point.y)
+    await click(point.x, point.y)
     const edit = asyncEval<{ line: string; rendered: boolean; raw: boolean; selected: number }>(`
       await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),rendered:!!root().querySelector('.abele-columns'),raw:root().textContent.includes('[!abele-columns|ratio=2:1 mobile=stack]'),selected:view.editor.getSelection().length};
     `)
@@ -280,7 +280,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       const before=p.getBoundingClientRect();view.editor.cm.scrollDOM.scrollTop+=before.y+before.height/2-desired;
       await wait(200);const r=p.getBoundingClientRect();return {x:r.x+40,y:r.y+r.height/2};
     `)
-    click(point.x, point.y)
+    await click(point.x, point.y)
     const result = asyncEval<{
       line: string
       selected: number
@@ -317,7 +317,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       const range=document.createRange();range.setStart(strong.firstChild,2);range.setEnd(strong.firstChild,3);
       const r=range.getBoundingClientRect();return {x:r.x+0.1,y:r.y+r.height/2};
     `)
-    click(point.x, point.y)
+    await click(point.x, point.y)
     const result = asyncEval<{
       cursor: { line: number; ch: number }
       selected: number
@@ -495,7 +495,9 @@ describe.skipIf(!available)('note columns foundation', () => {
       item.click();return true`
     )
     // This wait frames the screenshot; the action below resolves the input again.
-    asyncEval(`if(!await until(()=>[...document.querySelectorAll('.modal')].some(e=>e.querySelector('.modal-title')?.textContent==='Column proportions'&&e.querySelector('input'))))throw Error('Column proportions dialog did not appear');return true`)
+    asyncEval(
+      `if(!await until(()=>[...document.querySelectorAll('.modal')].some(e=>e.querySelector('.modal-title')?.textContent==='Column proportions'&&e.querySelector('input'))))throw Error('Column proportions dialog did not appear');return true`
+    )
     await shot('ratio-dialog')
     const saved = asyncEval<string>(`
       const input=await until(()=>[...document.querySelectorAll('.modal')].find(e=>e.querySelector('.modal-title')?.textContent==='Column proportions')?.querySelector('input'));

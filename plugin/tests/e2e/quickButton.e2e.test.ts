@@ -52,7 +52,8 @@ const reload = async (how: string): Promise<void> => {
 const PRELUDE = `
   ${WAIT_PRELUDE}
   const cdp = require('@electron/remote').getCurrentWebContents().debugger
-  const input = { cancelled: false, pressed: false, phase: 'idle' }
+  const input = { cancelled: false, pressed: false, phase: 'idle', timer: null, expire: null }
+  if (typeof evalSignal !== 'undefined') evalSignal.addEventListener('abort', () => { input.cancelled = true }, { once: true })
   // The native-input helper acquires the lane before calling this facade. Check cancellation
   // there, not only before queuing: an expired admission must never deliver a late touch.
   const inputPort = {
@@ -65,6 +66,9 @@ const PRELUDE = `
         params = { type: 'touchCancel', touchPoints: [] }
       }
       input.phase = 'CDP delivery ' + params.type
+      // Delivery has its own watchdog. Admission is bounded by the renderer job,
+      // outside both this timer and the CLI calls that poll that job.
+      if (input.expire) input.timer = setTimeout(input.expire, 20000)
       if (params.type === 'touchStart') input.pressed = true
       const result = await Reflect.apply(cdp.sendCommand, cdp, [method, params])
       if (params.type === 'touchEnd' || params.type === 'touchCancel') input.pressed = false
@@ -74,25 +78,25 @@ const PRELUDE = `
   const touch = async (type, points = []) => {
     if (input.cancelled) throw new Error('Quick button native input already cancelled')
     input.phase = 'native input admission ' + type
-    let timer
+    const deliveryTimeout = new Promise((_, reject) => {
+      input.expire = () => {
+        input.cancelled = true
+        reject(new Error('Quick button step native touch ' + type + ' timed out after 20000 ms; phase: ' + input.phase))
+      }
+    })
     try {
       return await Promise.race([
         nativeInputCommand(inputPort, 'Input.dispatchTouchEvent', {
           type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })),
         }),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => {
-            input.cancelled = true
-            reject(new Error('Quick button step native touch ' + type + ' timed out after 20000 ms; phase: ' + input.phase))
-          }, 20000)
-        }),
+        deliveryTimeout,
       ])
     } catch (error) {
       input.cancelled = true
       // The injected port's finally releases a sent down through this facade while still
       // owning its lane. It becomes touchCancel, never a click or another queued gesture.
       throw error
-    } finally { clearTimeout(timer) }
+    } finally { clearTimeout(input.timer); input.expire = null }
   }
   // Keep the emulated-phone tap/menu dwell: menu items exist before dismissal is accepted.
   // For a put-away button this is also the observation window in which no menu may open.

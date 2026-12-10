@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { evalRaw, isObsidianRunning, hasTestApi, runCli } from './helpers/obsidianCli'
+import { evalRaw, isObsidianRunning, hasTestApi, runCliAsync } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { tap, longPress, screenshot } from './helpers/phone'
 import { shotDir } from './helpers/shots'
@@ -46,13 +46,13 @@ async function shot(name: string) {
       `require('fs').writeFileSync(${JSON.stringify(path)},(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());return true`
     )
 }
-function click(point: { x: number; y: number }, right = false) {
+async function click(point: { x: number; y: number }, right = false) {
   if (onPhone()) {
     if (right) longPress(point.x, point.y)
     else tap(point.x, point.y)
   } else
     for (const type of ['mousePressed', 'mouseReleased'])
-      runCli([
+      await runCliAsync([
         'dev:cdp',
         'method=Input.dispatchMouseEvent',
         'params=' +
@@ -118,7 +118,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     const text = textInFrame(createColumns('Inner passage', 'two'))
     for (const mode of ['preview', 'source']) {
       show(text, mode)
-      click(point('.abele-columns .abele-columns .abele-columns-controls button'))
+      await click(point('.abele-columns .abele-columns .abele-columns-controls button'))
       evaluate(`await wait(200);return true`)
       expect(menu('Proportions 2:1')).toBe(true)
       const result = evaluate<string>(
@@ -135,7 +135,9 @@ describe.skipIf(!available)('column source and menu safety', () => {
     const text = textInFrame(first + '\n\n' + second)
     for (const mode of ['preview', 'source']) {
       show(text, mode)
-      click(point('.abele-columns .abele-columns:first-of-type .abele-columns-controls button'))
+      await click(
+        point('.abele-columns .abele-columns:first-of-type .abele-columns-controls button')
+      )
       const unchanged = evaluate<{ menus: number; text: string }>(
         `await wait(300);return {menus:document.querySelectorAll('.menu').length,text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
       )
@@ -144,7 +146,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
       const at = evaluate<{ x: number; y: number }>(
         `const buttons=root().querySelectorAll('.abele-columns .abele-columns .abele-columns-controls button');const button=buttons[1];button.scrollIntoView({block:'center'});await wait(100);const r=button.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`
       )
-      click(at)
+      await click(at)
       evaluate(`await wait(200);return true`)
       expect(menu('Proportions 2:1')).toBe(true)
       const updated = evaluate<string>(
@@ -162,7 +164,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     const at = evaluate<{ x: number; y: number }>(
       `const p=root().querySelector('.abele-column p');p.scrollIntoView({block:'center'});await wait(100);const range=document.createRange();range.setStart(p.firstChild,5);range.setEnd(p.firstChild,6);const r=range.getBoundingClientRect();return {x:r.right-.1,y:r.y+r.height/2}`
     )
-    click(at)
+    await click(at)
     const result = evaluate<{ line: string; ch: number; selected: number }>(
       `await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length}`
     )
@@ -184,7 +186,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
       '> [!abele-columns]\n> > [!abele-column]\n> > Left\n>\n> > [!abele-column]\n> > Right\ncontinued\n\nAfter.'
     for (const mode of ['preview', 'source']) {
       show(text, mode)
-      click(point('.abele-columns-controls button'))
+      await click(point('.abele-columns-controls button'))
       const result = evaluate<{ menu: boolean; text: string }>(
         `await wait(200);return {menu:!!document.querySelector('.menu'),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
       )
@@ -281,7 +283,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
         '\n\nAfter.'
       for (const mode of ['preview', 'source']) {
         show(text, mode)
-        if (mode === 'preview') click(point('.abele-columns-controls button'))
+        if (mode === 'preview') await click(point('.abele-columns-controls button'))
         else {
           const controls = evaluate<number>(
             `return root().querySelectorAll('.abele-columns-controls button').length`
@@ -334,7 +336,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     const text = textInFrame('A ==B== C')
     show(text)
     // The final text node is " C". Hit its C at the leading edge, not a markup delimiter.
-    click(point('.abele-column p', 1))
+    await click(point('.abele-column p', 1))
     const result = evaluate<{ line: string; ch: number; selected: number; rendered: boolean }>(
       `await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
     )
@@ -344,7 +346,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
   it('inline math does not disable entry into the following ordinary paragraph', async () => {
     const text = textInFrame('Result $x$.\n\nEdit here.')
     show(text)
-    click(point('.abele-column p:nth-of-type(2)'))
+    await click(point('.abele-column p:nth-of-type(2)'))
     const result = evaluate<{ line: string; selected: number; rendered: boolean }>(
       `await wait(300);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
     )
@@ -353,7 +355,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
   })
   it('links retain their native context menu rather than column operations', async () => {
     show(textInFrame('A [[' + NOTE.slice(0, -3) + '|sample link]].'), 'preview')
-    click(point('.abele-column a.internal-link'), true)
+    await click(point('.abele-column a.internal-link'), true)
     const titles = evaluate<string[]>(
       `await wait(500);return [...document.querySelectorAll('.menu-item-title')].map(e=>e.textContent)`
     )

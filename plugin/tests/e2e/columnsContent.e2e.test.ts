@@ -12,7 +12,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
-  runCli,
+  runCliAsync,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { tap } from './helpers/phone'
@@ -252,7 +252,7 @@ describe.skipIf(!available)('column content compatibility', () => {
       expect(lifetime.galleries).toBe(0)
     })
   }
-  it('tasks in a rendered Live Preview widget keep their exact source binding', () => {
+  it('tasks in a rendered Live Preview widget keep their exact source binding', async () => {
     expect(show('tasks', 'source', 'input.task-list-item-checkbox')).toBe(true)
     const point = probe<{ x: number; y: number }>(
       `${ROOT} const task=column.querySelectorAll('input')[1];task.scrollIntoView({block:'center'});await wait(100);const r=task.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`
@@ -260,7 +260,7 @@ describe.skipIf(!available)('column content compatibility', () => {
     if (onPhone()) tap(point.x, point.y)
     else
       for (const type of ['mousePressed', 'mouseReleased'])
-        runCli([
+        await runCliAsync([
           'dev:cdp',
           'method=Input.dispatchMouseEvent',
           `params=${JSON.stringify({ type, ...point, button: 'left', clickCount: 1 })}`,

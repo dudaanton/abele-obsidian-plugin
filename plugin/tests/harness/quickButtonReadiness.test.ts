@@ -12,13 +12,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('bounds queued touch admission and prevents a late touch after the scenario failed', async () => {
+it('keeps queue time outside delivery and prevents a late touch after the job budget expires', async () => {
   vi.useFakeTimers()
   let admit: () => void = () => {}
   const queue = new Promise<void>((resolve) => {
     admit = resolve
   })
   const send = vi.fn(async () => ({}))
+  const controller = new AbortController()
   const command = async (
     api: { sendCommand(method: string, params: unknown): Promise<unknown> },
     method: string,
@@ -27,11 +28,17 @@ it('bounds queued touch admission and prevents a late touch after the scenario f
     await queue
     return api.sendCommand(method, params)
   }
-  const touch = new Function('require', 'nativeInputCommand', `${prelude}; return touch`)(
+  const touch = new Function(
+    'require',
+    'nativeInputCommand',
+    'evalSignal',
+    `${prelude}; return touch`
+  )(
     () => ({
       getCurrentWebContents: () => ({ debugger: { sendCommand: send, isAttached: () => true } }),
     }),
-    command
+    command,
+    controller.signal
   )
   let outcome: { error?: string; done?: boolean } | undefined
   const result = touch('touchStart', [[200, 600]]).then(
@@ -43,10 +50,13 @@ it('bounds queued touch admission and prevents a late touch after the scenario f
     }
   )
   await vi.advanceTimersByTimeAsync(20001)
-  expect(outcome?.error).toMatch(/native touch touchStart.*native input admission/)
+  // The job, rather than a fixed per-touch timer, owns the admission deadline.
+  expect(outcome).toBeUndefined()
+  controller.abort()
   admit()
   await result
   await vi.advanceTimersByTimeAsync(1)
+  expect(outcome?.error).toMatch(/cancelled before delivery/)
   expect(send).not.toHaveBeenCalled()
 })
 
