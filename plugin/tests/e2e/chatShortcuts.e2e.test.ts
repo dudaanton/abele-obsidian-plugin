@@ -195,25 +195,24 @@ describe.skipIf(!available)('the chat tab keys, pressed in the running app', () 
     setBackgroundThrottling(true)
   }, 90_000)
 
-  it('switches tabs from the composer: Mod+Alt+arrows, Ctrl+Tab, Ctrl+Shift+Tab, Mod+Shift+]', async () => {
-    await switchTo(CHATS[0])
-    expect(await focusComposer()).toBe('true')
-    await press(['Mod', 'Alt'], 'ArrowRight')
-    expect(state().active).toBe(CHATS[1])
-    await focusComposer()
-    await press(['Ctrl'], 'Tab')
-    expect(state().active).toBe(CHATS[2])
-    await focusComposer()
-    await press(['Mod', 'Alt'], 'ArrowLeft')
-    expect(state().active).toBe(CHATS[1])
-    await focusComposer()
-    await press(['Ctrl', 'Shift'], 'Tab')
-    expect(state().active).toBe(CHATS[0])
-    await focusComposer()
-    await press(['Mod', 'Shift'], ']')
-    expect(state().active).toBe(CHATS[1])
-    expect(state().panes).toBe(1)
-  }, 60_000)
+  // Each key owns its body budget; input admission for one must not expire later keys.
+  it.each([
+    { mods: ['Mod', 'Alt'], key: 'ArrowRight', from: 0, to: 1 },
+    { mods: ['Ctrl'], key: 'Tab', from: 1, to: 2 },
+    { mods: ['Mod', 'Alt'], key: 'ArrowLeft', from: 2, to: 1 },
+    { mods: ['Ctrl', 'Shift'], key: 'Tab', from: 1, to: 0 },
+    { mods: ['Mod', 'Shift'], key: ']', from: 0, to: 1 },
+  ])(
+    'switches tabs from the composer: $mods $key',
+    async ({ mods, key, from, to }) => {
+      await switchTo(CHATS[from])
+      expect(await focusComposer()).toBe('true')
+      await press(mods as Mod[], key)
+      expect(state().active).toBe(CHATS[to])
+      expect(state().panes).toBe(1)
+    },
+    60_000
+  )
 
   it('goes to a tab by number, Mod+9 being the last', async () => {
     await focusComposer()
