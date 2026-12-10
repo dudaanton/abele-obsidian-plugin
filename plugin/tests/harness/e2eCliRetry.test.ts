@@ -46,6 +46,17 @@ afterEach(() => {
 })
 
 describe('explicitly idempotent CLI calls', () => {
+  it('can repeat enabling debug capture after its acknowledgement is lost', () => {
+    exec
+      .mockImplementationOnce(() => {
+        throw noAnswer()
+      })
+      .mockReturnValueOnce('enabled')
+    expect(cli.runCli(['dev:debug', 'on'], 30_000)).toBe('enabled')
+    expect(exec).toHaveBeenCalledTimes(2)
+    expect(exec.mock.calls[1][1]).toEqual(exec.mock.calls[0][1])
+  })
+
   it('waits for the test API rather than collecting a busy explicit run as skipped', () => {
     vi.stubEnv('ABELE_E2E_EXPLICIT', '1')
     exec.mockReturnValueOnce('=> false').mockReturnValue('=> true')

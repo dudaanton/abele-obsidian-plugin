@@ -380,6 +380,9 @@ const cleanupNativeCli = () => {
   evalRaw(nativeInputCliCleanup(), 15_000)
 }
 export const runCli = (args: string[], timeoutMs?: number): string => {
+  // Enabling capture is a state setter; a lost acknowledgement cannot repeat a user action.
+  if (args.length === 2 && args[0] === 'dev:debug' && args[1] === 'on')
+    return run(args, timeoutMs, true)
   const method = args.find((arg) => arg.startsWith('method='))?.slice(7)
   if (args[0] === 'dev:cdp' && method?.startsWith('Input.')) {
     registerNativeInputCleanup(cleanupNativeCli)
@@ -718,7 +721,7 @@ export function reloadPlugin(id = 'abele'): void {
 }
 
 export function enableDebugCapture(): void {
-  run(['dev:debug', 'on'], 30_000)
+  runCli(['dev:debug', 'on'], 30_000)
 }
 
 export function consoleMessages(limit = 50): string {
