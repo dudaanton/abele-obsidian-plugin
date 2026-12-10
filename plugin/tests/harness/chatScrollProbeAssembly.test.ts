@@ -168,7 +168,7 @@ it('collects CPU frame evidence in every matrix without opt-in blocking guards',
     expect(source).toContain('report.inputFps = frameClock.fps')
   }
   expect(nativeInputProbe(script('long', 'idle', false))).toContain(
-    'const inputGesture = nativeDispatch.gesture'
+    'const inputGesture = run => nativeDispatch.gesture(run, true)'
   )
   const touch = script('long', 'text', true)
   expect(touch).toContain('await acquireMetrics(debuggerApi); metricsHeld = true')

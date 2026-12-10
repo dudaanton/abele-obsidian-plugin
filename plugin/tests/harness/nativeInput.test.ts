@@ -417,8 +417,10 @@ it('leaves renderer job setup and post-release settlement outside the gesture le
   const source = nativeInputProbe(
     `(async () => {
     const cdp = (method, params) => debuggerApi.sendCommand(method, params)
-    const inputGesture = async run => run()
-    await inputGesture(async () => {
+    // Job sequences release at native up; measured inputGesture scopes separately
+    // retain ownership through receipt and measurement, never around a whole job.
+    const inputSequence = async run => run()
+    await inputSequence(async () => {
       phase('setup', false)
       await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left' })
       phase('down', true)

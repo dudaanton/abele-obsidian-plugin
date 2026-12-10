@@ -311,6 +311,7 @@ function createInputDispatch(
   let release: (() => void | Promise<void>) | undefined
   let ending: [string, Record<string, unknown>] | undefined
   let gestures = 0
+  let measuredGestures = 0
   let abandoned: ReturnType<typeof setTimeout> | undefined
   let abandonedError: Error | undefined
   let stopObserving: (() => void) | undefined
@@ -422,6 +423,7 @@ function createInputDispatch(
       // their explicit sequence boundary.
       if (
         !ending &&
+        !measuredGestures &&
         (!gestures ||
           type === 'keyUp' ||
           type === 'mouseReleased' ||
@@ -444,12 +446,18 @@ function createInputDispatch(
         }, timeoutMs)
     }
   }
-  const gesture = async <T>(run: () => Promise<T>): Promise<T> => {
-    // Admission belongs to the first input command, not the renderer job's setup.
+  const gesture = async <T>(run: () => Promise<T>, measured = false): Promise<T> => {
+    // A measured gesture includes target geometry, receipt and final measurement.
+    // Ordinary sequences admit at first input and release paired input at native up.
+    if (measured) {
+      if (!release) release = await acquire()
+      measuredGestures++
+    }
     gestures++
     try {
       return await run()
     } finally {
+      if (measured) measuredGestures--
       if (!--gestures) await close()
     }
   }
@@ -570,7 +578,11 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
     .replaceAll('debuggerApi.sendCommand(', 'nativeDispatch.dispatch(')
     .replace(
       'const inputGesture = async run => run()',
-      'const inputGesture = nativeDispatch.gesture'
+      'const inputGesture = run => nativeDispatch.gesture(run, true)'
+    )
+    .replace(
+      'const inputSequence = async run => run()',
+      'const inputSequence = nativeDispatch.gesture'
     )
     .replaceAll(
       'deadline = Date.now()',
