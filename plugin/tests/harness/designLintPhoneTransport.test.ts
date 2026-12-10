@@ -2,9 +2,28 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { get } from 'node:http'
 
-const transport = vi.hoisted(() => ({ eval: vi.fn(), shot: vi.fn(), expose: vi.fn(() => vi.fn()) }))
+const transport = vi.hoisted(() => ({
+  eval: vi.fn(),
+  shot: vi.fn(),
+  expose: vi.fn(() => vi.fn()),
+  serve: vi.fn(),
+}))
+vi.mock('node:http', () => {
+  const methods = {
+    createServer: (handler: (...args: unknown[]) => void) => {
+      transport.serve.mockImplementation(handler)
+      return {
+        once: vi.fn(),
+        listen: (_port: number, _host: string, ready: () => void) => ready(),
+        address: () => ({ port: 12345 }),
+        closeAllConnections: vi.fn(),
+        close: (done: () => void) => done(),
+      }
+    },
+  }
+  return { ...methods, default: methods }
+})
 vi.mock('../e2e/helpers/obsidianCli', () => ({ evalLong: transport.eval }))
 vi.mock('../e2e/helpers/target', () => ({ onPhone: () => true }))
 vi.mock('../e2e/helpers/phone', () => ({
@@ -35,22 +54,26 @@ it('captures and annotates native phone evidence without Electron, Node or files
     )
     .mockImplementationOnce(async (code: string) => {
       const url = JSON.parse(/url:("[^"]+")/.exec(code)![1]) as string
-      const payload = await new Promise<string>((resolve, reject) => {
-        get(url, (response) => {
-          let body = ''
-          response.setEncoding('utf8')
-          response.on('data', (chunk) => {
-            body += chunk
-          })
-          response.on('end', () => resolve(body))
-          response.on('error', reject)
-        }).on('error', reject)
+      // Exercise the real payload route directly. A loopback socket's scheduling
+      // is unrelated to the native-phone transport contract under test.
+      const payload = await new Promise<string>((resolve) => {
+        transport.serve(
+          { method: 'GET', url: new URL(url).pathname },
+          {
+            writeHead(status: number) {
+              expect(status).toBe(200)
+              return this
+            },
+            end: resolve,
+          }
+        )
       })
-      expect(JSON.parse(payload)).toMatchObject({
+      const decoded = JSON.parse(payload)
+      expect(decoded).toMatchObject({
         snapshot: { selector: '.sample' },
         violations: [],
-        png: 'data:image/png;base64,' + image.toString('base64'),
       })
+      expect(decoded.png).toBe('data:image/png;base64,' + image.toString('base64'))
       return JSON.stringify([
         { name: 'annotated.png', data: 'data:image/png;base64,' + image.toString('base64') },
       ])
@@ -64,5 +87,6 @@ it('captures and annotates native phone evidence without Electron, Node or files
   expect(transport.eval.mock.calls[1][0].length).toBeLessThan(12_000)
   expect(transport.expose).toHaveBeenCalledOnce()
   expect(transport.expose.mock.results[0].value).toHaveBeenCalledOnce()
-  expect(readFileSync(join(directory, 'annotated.png'))).toEqual(image)
+  // Compare every byte natively instead of walking half a million indexed properties.
+  expect(Buffer.compare(readFileSync(join(directory, 'annotated.png')), image)).toBe(0)
 })
