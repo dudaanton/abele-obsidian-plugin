@@ -381,12 +381,23 @@ export class NodeDocumentSource implements CodeDocumentSource {
   async read(path: string) {
     if (this.repository) {
       const target = { worktree_id: this.workspaceId }
-      const { revision } = await withRpcContext('repository.v1.observe', undefined, () =>
-        this.client.repository.observe(target)
-      )
-      const content = await withRpcContext('repository.v1.blob', revision, () =>
-        this.client.repository.blob({ ...target, revision, path })
-      )
+      const observe = async () => {
+        const { revision } = await withRpcContext('repository.v1.observe', undefined, () =>
+          this.client.repository.observe(target)
+        )
+        const content = await withRpcContext('repository.v1.blob', revision, () =>
+          this.client.repository.blob({ ...target, revision, path })
+        )
+        return { revision, content }
+      }
+      const { revision, content } = await observe().catch((error) => {
+        if (!error || error.code !== 'stale_revision') throw error
+        // Refresh only this live read. Proposal approval still checks the exact content identity.
+        console.debug('[Abele] node repository: document observation expired; reading again', {
+          path,
+        })
+        return observe()
+      })
       return {
         text:
           content.content_id && !content.binary && !content.requires_larger_load
