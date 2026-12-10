@@ -105,3 +105,26 @@ it('refuses a missing build generation even when both generation fields are abse
   )
   expect(run).toHaveBeenCalledOnce()
 })
+
+it('uses one page generation snapshot when the host time origin changes rounding', async () => {
+  let reads = 0
+  const page = { __e2eInstalledBuild: { generation: 42.6, api: {} }, __e2ePageGeneration: 42.6 }
+  const app = { vault: { getName: () => 'sample-vault' }, appId: 'sample-app' }
+  const host = {
+    get timeOrigin() {
+      return ++reads === 1 ? 42 : 43
+    },
+  }
+  const run = vi.fn(async (code: string) => {
+    if (code.includes('wipePhonePool')) return JSON.stringify({ paths: ['.abele-sync'] })
+    return new Function('window', 'app', 'performance', 'return (' + code + ')')(
+      { ...page, __abeleTest: page.__e2eInstalledBuild.api },
+      app,
+      host
+    )
+  })
+  await expect(
+    resetPhoneBatchSyncState('sample-vault', 'sample-lock', run)
+  ).resolves.toBeUndefined()
+  expect(reads).toBe(0)
+})

@@ -12,7 +12,7 @@ export async function resetPhoneBatchSyncState(
     `(() => JSON.stringify({vault:app.vault.getName(),appId:app.appId,
       apiMatch:!!window.__abeleTest && window.__e2eInstalledBuild?.api===window.__abeleTest,
       installedGeneration:window.__e2eInstalledBuild?.generation ?? null,
-      pageGeneration:performance.timeOrigin}))()`,
+      pageGeneration:window.__e2ePageGeneration}))()`,
     30_000
   )
   if (identityRaw.startsWith('Error:')) throw new Error(identityRaw)
