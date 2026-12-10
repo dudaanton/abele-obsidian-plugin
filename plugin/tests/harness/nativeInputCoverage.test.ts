@@ -37,7 +37,8 @@ it('keeps dev:cdp input behind the same port rather than spawning a bare CLI com
           join(__dirname, '../e2e/helpers/chatScrollMatrixSuite.ts'),
           'utf8'
         )
-        expect(suite).toContain('nativeInputProbe(script(')
+        // Formatting may split this call; the matrix must still be wrapped directly.
+        expect(suite).toMatch(/nativeInputProbe\(\s*script\(/)
       } else expect(source.includes('nativeInputProbe'), path).toBe(true)
       expect(match[1], path).toBe('debuggerApi')
     }
