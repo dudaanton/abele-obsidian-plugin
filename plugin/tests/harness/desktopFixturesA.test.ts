@@ -10,6 +10,7 @@ import { RESTORE_PHONE_SCRIPT } from '../e2e/helpers/phoneState'
 import { checkNodeFileMenuGeometry } from '../helpers/nodeFileMenuGeometry'
 import { checkNodeChatGeometry } from '../helpers/nodeChatGeometry'
 import { rootChatOwnerVisible } from '../e2e/contracts/rootChatOwner'
+import { waitForRelationCleanup } from '../e2e/helpers/relationCleanup'
 
 it('opens the node chat fixture form with its real poller and settings document', async () => {
   const prelude = source('nodeChat').match(/const PRELUDE = (`[\s\S]*?`)\n/)![1]
@@ -96,6 +97,7 @@ it.each([
     checkNodeFileMenuGeometry,
     checkNodeChatGeometry,
     rootChatOwnerVisible,
+    waitForRelationCleanup,
     shotDir: () => 'sample-shots',
     shotPath: () => 'sample-shots',
     DIR: 'Sample fixture',
