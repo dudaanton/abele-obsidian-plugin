@@ -80,6 +80,34 @@ function fixture(
 }
 
 describe('long eval jobs with a lost CLI reply', () => {
+  it('lets a setup capture wait behind a whole-file lease without spending its active budget', async () => {
+    vi.useFakeTimers()
+    const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
+    directories.push(directory)
+    const lock = join(directory, 'input.lock')
+    mkdirSync(lock)
+    writeFileSync(join(lock, String(process.pid)), '')
+    setTimeout(() => rmSync(lock, { recursive: true, force: true }), 70000)
+    const f = fixture('result', lock)
+    const outcome = f
+      .run(
+        `(async () => {
+      await nativeInputCommand(api, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
+      await new Promise(resolve => setTimeout(resolve, 100))
+      return 'captured'
+    })()`,
+        1000
+      )
+      .then(
+        (value) => ({ value }),
+        (error) => ({ error: String(error) })
+      )
+    await vi.advanceTimersByTimeAsync(70200)
+    expect(await outcome).toEqual({ value: 'captured' })
+    expect(f.page.starts).toBe(1)
+    expect(Object.keys(f.page.__e2eJobs)).toHaveLength(0)
+  })
+
   it('uses the body deadline rather than charging earlier setup against its admission', async () => {
     vi.useFakeTimers()
     const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
@@ -182,7 +210,12 @@ describe('long eval jobs with a lost CLI reply', () => {
       mkdirSync(lock)
       writeFileSync(join(lock, String(process.pid)), '')
       setTimeout(() => rmSync(lock, { recursive: true, force: true }), 5000)
-      const f = fixture('result', lock)
+      // This checks a body deadline; setup admission has no synthetic wall-clock limit.
+      const f = fixture('result', lock, false, {
+        timeout: budget,
+        result: { startTime: Date.now() },
+        meta: { nativeInputDeadline: Date.now() + budget },
+      })
       const outcome = f
         .run(`nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`, budget)
         .then(

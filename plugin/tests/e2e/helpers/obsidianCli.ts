@@ -545,7 +545,10 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       const controller = new AbortController()
       const evalSignal = controller.signal
       const inputDeadline = ${Date.now() + timeoutMs}
-      const remainingInputBudget = () => inputDeadline - Date.now()
+      // Setup has an active-script budget, not a test-body admission deadline.
+      // Its queue time is excluded by the polling clock below, including a live wait.
+      // Bodies still fence late input at their absolute deadline.
+      const remainingInputBudget = () => ${task ? 'inputDeadline - Date.now()' : 'Infinity'}
       const job = jobs[id] = { done: false, cancelled: false, cancel: () => controller.abort() }
       // Native probes report only time queued behind another window's input.
       // Keep it live during an acquire, rather than charging the whole wait at release.
