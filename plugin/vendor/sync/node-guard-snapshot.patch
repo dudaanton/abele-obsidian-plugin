@@ -1,0 +1,80 @@
+--- a/dist/internal/node/config.js
++++ b/dist/internal/node/config.js
+@@ -31,6 +31,10 @@
+  * write over the token that is still in the file.
+  */
+ export function readConfig(dir, stateDir) {
++    return readConfigSnapshot(dir, stateDir)?.config ?? null;
++}
++/** One fresh read supplies both validated configuration and its bound descriptor. */
++export function readConfigSnapshot(dir, stateDir) {
+     const file = join(stateFolder(dir, stateDir), CONFIG_FILE);
+     let text;
+     try {
+@@ -74,7 +78,7 @@
+     if (descriptor &&
+         !sameConnection(descriptor.binding, personalBinding(config, descriptor.binding.generation)))
+         throw new ExternalStateError('binding-mismatch');
+-    return config;
++    return { config, descriptor };
+ }
+ /**
+  * The join preference, if the config has one. A value that is neither is refused rather than
+--- a/dist/internal/node/externalSafety.js
++++ b/dist/internal/node/externalSafety.js
+@@ -5,7 +5,7 @@
+ import SqliteDatabase from 'better-sqlite3';
+ import { decodeExternalDocument, decodePullIntent, decodeDeparture, EngineError, ExternalState, ExternalStateError, RecoveryBarrier, sameConnection, } from '../core/index.js';
+ import { ChangeItemSchema, CommitOpSchema, validatePath } from '../protocol/index.js';
+-import { parseLocalDescriptor, personalBinding, readConfig, readConfigDescriptor, stateFolder, writeOwnedJson, writeVersionedConfig, } from './config.js';
++import { parseLocalDescriptor, personalBinding, readConfig, readConfigSnapshot, readConfigDescriptor, stateFolder, writeOwnedJson, writeVersionedConfig, } from './config.js';
+ import { liveDaemonIdentity, lockIdentity } from './lock.js';
+ import { assertIndexedProjectionSafety, inspectProjectionInventory } from './externalDiscovery.js';
+ export { inspectProjectionInventory } from './externalDiscovery.js';
+@@ -390,10 +390,10 @@
+     }
+ }
+ export function personalStamp(dir, stateDir) {
+-    const cfg = readConfig(dir, stateDir);
+-    if (!cfg)
++    const snapshot = readConfigSnapshot(dir, stateDir);
++    if (!snapshot)
+         throw new EngineError('lost', 'connection configuration disappeared');
+-    const descriptor = readConfigDescriptor(dir, stateDir);
++    const { config: cfg, descriptor } = snapshot;
+     return JSON.stringify({
+         binding: personalBinding(cfg, descriptor?.binding.generation),
+         descriptor,
+--- a/dist/internal/node/sqliteState.js
++++ b/dist/internal/node/sqliteState.js
+@@ -18,6 +18,8 @@
+   key text primary key,
+   value text not null
+ );
++-- Keep corruption inspection sparse instead of scanning ordinary metadata per effect.
++create index if not exists meta_nontext_keys on meta(key) where typeof(key) <> 'text';
+ `;
+ const CURSOR_KEY = 'cursor';
+ const JOURNAL_KEY = 'journal';
+@@ -393,7 +395,9 @@
+             return false;
+         try {
+             const stat = lstatSync(file, { bigint: true });
+-            return (realpathSync(file) === realpathSync(this.openedFile) &&
++            // Identical path strings already name the same location. Keep the
++            // fresh inode check; alternate spellings still require resolution.
++            return ((file === this.openedFile || realpathSync(file) === realpathSync(this.openedFile)) &&
+                 `${stat.dev}:${stat.ino}` === this.openedIdentity);
+         }
+         catch (error) {
+--- a/dist/internal/node/config.d.ts
++++ b/dist/internal/node/config.d.ts
+@@ -29,6 +29,8 @@
+  * write over the token that is still in the file.
+  */
+ export declare function readConfig(dir: string, stateDir?: string): DaemonConfig | null;
++/** One fresh read supplies both validated configuration and its bound descriptor. */
++export declare function readConfigSnapshot(dir: string, stateDir?: string): { config: DaemonConfig; descriptor: LocalDescriptor | null } | null;
+ /** Writes the config through a temp file, so a crash never leaves half a token behind. */
+ export declare function writeConfig(dir: string, cfg: DaemonConfig, stateDir?: string): void;
+ export declare function writeOwnedJson(dir: string, name: string, value: unknown, guard?: () => void, stateDir?: string): void;
