@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * A note's calendar tasks read as a month in the real note footer, on a wide window and on a
  * phone (emulated on a desktop, the real one with `E2E_TARGET=phone`).
@@ -222,7 +223,9 @@ const script = (label: string) => String.raw`(async function* () {
 
 async function runProbe(label: string): Promise<Report> {
   let phase = 'starting'
-  evalRaw(`(() => { window.__tasksMonthProbe = (${script(label)}); return 'started' })()`)
+  evalRaw(
+    `(() => { window.__tasksMonthProbe = (${dateRelativeScript(script(label), true)}); return 'started' })()`
+  )
   try {
     for (;;) {
       const raw = await evalLong('window.__tasksMonthProbe.next()', 120_000)

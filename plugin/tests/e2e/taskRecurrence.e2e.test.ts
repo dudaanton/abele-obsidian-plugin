@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /** Recurrence through the actual header button and embedded card, including phone touches. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -188,7 +189,7 @@ function suite(name: string, prepare: () => Promise<void>, restore: () => Promis
     let results: Result[] = []
     beforeAll(async () => {
       await prepare()
-      const raw = await evalLong(probe, 180_000)
+      const raw = await evalLong(dateRelativeScript(probe), 180_000)
       if (!raw.startsWith('[')) throw new Error(raw)
       results = JSON.parse(raw) as Result[]
       console.info(JSON.stringify(results))

@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * The overdue fold, the past days the completed switch brings in, the pinned header and
  * viewport anchoring in the task timeline's real scroll owners.
@@ -828,7 +829,7 @@ async function runProbe(footer: boolean, short = false): Promise<Probe> {
   const label = `${footer ? 'footer' : 'sidebar'} ${short ? 'short' : 'full'}`
   return driveCalendarTaskProbe<Probe>(
     `Timeline ${label}`,
-    script(footer, short),
+    dateRelativeScript(script(footer, short), true),
     {
       launch: evalRaw,
       evaluate: evalLong,

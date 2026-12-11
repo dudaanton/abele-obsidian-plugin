@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * The calendar's life in weeks in the running app: a folder of notes and a `.base` over it
  * opening on the Life layout, first with no birth date — the prompt, filled in and saved —
@@ -30,11 +31,11 @@ const available = isObsidianRunning() && hasTestApi()
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const evalAsync = <T>(script: string, timeoutMs = 60_000): T =>
-  JSON.parse(evalRaw(script, timeoutMs)) as T
+  JSON.parse(evalRaw(dateRelativeScript(script), timeoutMs)) as T
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const today = dayOf(new Date())
+const today = dayOf(new Date(2032, 5, 15, 12))
 const OLD_DAY = '2001-03-10'
 const thisWeek = lifeWeekOf(BIRTH, today)!.index
 const oldWeek = lifeWeekOf(BIRTH, OLD_DAY)!.index

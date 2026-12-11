@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
 import { boundedCapture } from '../e2e/helpers/boundedCapture'
 import { waitForLiveWindow } from '../e2e/helpers/obsidianCli'
 import ts from 'typescript'
@@ -43,6 +44,8 @@ const files = [
   'taskRecurrence',
   'recurrencePager',
   'taskTimelineScroll',
+  'footerTasksMonth',
+  'emptyPeriods',
   'timelineDrag',
   'approvalStop',
   'stlViewer',
@@ -62,6 +65,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    dateRelativeScript,
     waitForRelationCleanup,
     rootChatOwnerVisible,
     JSON,

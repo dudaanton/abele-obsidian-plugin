@@ -7,7 +7,7 @@ function clockFor(doc: Document) {
   if (!clock) {
     const win = doc.defaultView ?? window
     clock = createDisplayClock({
-      now: () => Date.now(),
+      now: () => new Date().getTime(),
       schedule(callback, delay) {
         const timer = win.setTimeout(callback, delay)
         return () => win.clearTimeout(timer)
@@ -25,7 +25,7 @@ export function useDisplayClock(
   owner: () => Document = () => document,
   phase: MaybeRefOrGetter<number> = 0
 ) {
-  let value = Date.now()
+  let value = new Date().getTime()
   let running = false
   const key = (time: number) =>
     precision === 'day'
@@ -46,7 +46,7 @@ export function useDisplayClock(
         // reading the clock then gets today's date immediately, without a frame poll.
         // Publish catch-up just like a scheduled tick. A silent assignment would make that
         // tick see an unchanged bucket and leave other computed labels cached on the old day.
-        if (running) update(Date.now())
+        if (running) update(new Date().getTime())
         return value
       },
       set() {

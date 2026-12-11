@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * A month with nothing in it, in the running app: the finance and time tracking sidebars say so
  * in one muted line naming the month, with no zero summary rows. Finance keeps its chart tabs
@@ -167,7 +168,8 @@ const available = isObsidianRunning() && hasTestApi()
 
 describe.skipIf(!available)('a month with nothing in it, and account rows a finger can hit', () => {
   let state: State | undefined
-  const run = async () => (state ??= JSON.parse(await evalLong(probe, 180_000)) as State)
+  const run = async () =>
+    (state ??= JSON.parse(await evalLong(dateRelativeScript(probe), 180_000)) as State)
 
   beforeAll(async () => {
     // A run cut short by a crash can leave the probe accounts behind.

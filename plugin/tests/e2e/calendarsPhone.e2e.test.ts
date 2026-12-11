@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * External calendars in the running app, on a phone: a calendar link served by a server started
  * here, read through Obsidian's own `requestUrl`, its events in the sidebar timeline and the
@@ -32,17 +33,17 @@ const available = isObsidianRunning() && hasTestApi()
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const evalAsync = <T>(script: string, timeoutMs = 60_000): T =>
-  JSON.parse(evalRaw(script, timeoutMs)) as T
+  JSON.parse(evalRaw(dateRelativeScript(script), timeoutMs)) as T
 
 /** A calendar around today: a meeting, a long one past midnight, a trip, a weekly series. */
-function calendarAroundToday(): string {
+function calendarAroundToday(anchor: number): string {
   const stamp = (d: Date) =>
     d
       .toISOString()
       .replace(/[-:]/g, '')
       .replace(/\.\d{3}/, '')
   const day = (d: Date) => stamp(d).slice(0, 8)
-  const today = new Date()
+  const today = new Date(anchor)
   today.setHours(0, 0, 0, 0)
   const at = (days: number, hours: number) =>
     new Date(today.getTime() + days * 86400000 + hours * 3600000)
@@ -160,7 +161,9 @@ describe.skipIf(!available)('calendars on a phone', () => {
   const screens: Record<string, Screen> = {}
 
   beforeAll(async () => {
-    server = await startCalendarProcess(calendarAroundToday())
+    server = await startCalendarProcess(
+      calendarAroundToday(Number(evalRaw('new Date(2032, 5, 15, 12).getTime()')))
+    )
     size = windowSize()
     await reload(phoneEntry(PHONE.width, PHONE.height))
 

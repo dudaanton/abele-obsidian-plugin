@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /** One owner checkbox, not a series edit, in the live timeline and calendar on both devices. */
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -15,13 +16,13 @@ const FOLDER = 'SampleCalendarCompletionE2E'
 const KEY = 'sample-calendar-completion-key' + '-' + randomUUID()
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const exec = <T>(code: string): T => {
-  const result = evalRaw(code, 120_000)
+  const result = evalRaw(dateRelativeScript(code), 120_000)
   if (result.startsWith('Error:')) throw new Error(result)
   return JSON.parse(result) as T
 }
 const profiles = onPhone() ? ['phone'] : ['desktop', 'emulated phone']
 
-const today = new Date()
+const today = new Date(2032, 5, 15, 12)
 today.setHours(0, 0, 0, 0)
 const stamp = (d: Date) =>
   d

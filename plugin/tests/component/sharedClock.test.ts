@@ -2,8 +2,51 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { computed, effectScope, nextTick, ref, watch, type EffectScope } from 'vue'
 import dayjs from 'dayjs'
 import { useDate } from '@/composables/useDate'
+import { useTimelineDays } from '@/composables/useTimelineDays'
+import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
 
 const scopes: EffectScope[] = []
+it('uses the same local date as calendar fixtures without shifting transport deadlines', async () => {
+  const realNow = Date.now()
+  const scope = effectScope()
+  scopes.push(scope)
+  const run = new Function('read', `return ${dateRelativeScript('(async () => read())()')}`)
+  const result = await run(() =>
+    scope.run(() => {
+      const { now } = useDate()
+      return { day: now.value.format('YYYY-MM-DD'), transport: Date.now() }
+    })
+  )
+  expect(result.day).toBe('2032-06-15')
+  expect(result.transport).toBe(realNow)
+})
+it('moves an open timeline to the next Today and overdue partition at midnight', async () => {
+  vi.setSystemTime(new Date(2031, 11, 31, 23, 59, 59))
+  const scope = effectScope()
+  scopes.push(scope)
+  const { today, timeline } = scope.run(() => {
+    const { now } = useDate()
+    const today = computed(() => now.value.format('YYYY-MM-DD'))
+    const timeline = useTimelineDays(
+      () => [
+        ['2031-12-31', ['sample-a']],
+        ['2032-01-01', ['sample-b']],
+      ],
+      () => today.value,
+      () => [],
+      20,
+      { initial: 1, record: vi.fn() }
+    )
+    return { today, timeline }
+  })!
+  expect(today.value).toBe('2031-12-31')
+  expect(timeline.visible.value).toHaveLength(2)
+  expect(timeline.folded.value).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(today.value).toBe('2032-01-01')
+  expect(timeline.visible.value.map(([date]) => date)).toEqual(['2032-01-01'])
+  expect(timeline.folded.value.map(([date]) => date)).toEqual(['2031-12-31'])
+})
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2024, 0, 1, 12, 0, 0))

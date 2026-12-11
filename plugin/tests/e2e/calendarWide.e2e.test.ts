@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * A wide entry in the sidebar timeline stays inside the sidebar: an event from an external
  * calendar whose title, place, link and description are long runs with no space to break at,
@@ -51,7 +52,12 @@ const TASK_TEXT = `See https://docs.example.com/notes/${RUN}/${RUN}/${RUN} befor
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Runs a script that may take a while, its result carried back as JSON. */
 const evalAsync = async <T>(script: string, timeoutMs = 180_000): Promise<T> =>
-  JSON.parse(await evalLong(`(async () => JSON.stringify(await (${script})))()`, timeoutMs)) as T
+  JSON.parse(
+    await evalLong(
+      `(async () => JSON.stringify(await (${dateRelativeScript(script)})))()`,
+      timeoutMs
+    )
+  ) as T
 
 /** One event at noon today, everything about it one long word. Lines are folded as ICS wants. */
 function wideCalendar(): string {
@@ -60,7 +66,7 @@ function wideCalendar(): string {
       .toISOString()
       .replace(/[-:]/g, '')
       .replace(/\.\d{3}/, '')
-  const today = new Date()
+  const today = new Date(2032, 5, 15, 12)
   today.setHours(0, 0, 0, 0)
   const at = (hours: number) => new Date(today.getTime() + hours * 3600000)
   const fold = (line: string): string => {
@@ -88,7 +94,7 @@ function wideCalendar(): string {
 }
 
 const today = (): string => {
-  const d = new Date()
+  const d = new Date(2032, 5, 15, 12)
   const p = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }

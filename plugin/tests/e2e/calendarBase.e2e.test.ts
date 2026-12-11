@@ -1,3 +1,4 @@
+import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * The calendar view of a base in the running app: a folder of task notes and a `.base` file
  * over it are made here, the base is opened, and each layout is asked where the notes landed —
@@ -25,11 +26,11 @@ const FOLDER = 'CalendarBaseE2E'
 const available = isObsidianRunning() && hasTestApi()
 
 const evalAsync = <T>(script: string, timeoutMs = 60_000): T =>
-  JSON.parse(evalRaw(script, timeoutMs)) as T
+  JSON.parse(evalRaw(dateRelativeScript(script), timeoutMs)) as T
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const now = new Date()
+const now = new Date(2032, 5, 15, 12)
 const today = dayOf(now)
 const plus = (n: number) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n))
 /** A day of this month with only the six busy notes, never another fixture's inclusive span. */
