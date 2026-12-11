@@ -3,6 +3,7 @@ import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
+import { scrollCompletion } from './helpers/scrollCompletion'
 
 targets('desktop')
 const SHOTS = shotDir('agent-views')
@@ -148,13 +149,20 @@ describe.skipIf(!available)('agent views in a real chat answer', () => {
               scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 80
           }, 'swipe origin', () => ({ link: compare.getBoundingClientRect().toJSON(), top: scroller.scrollTop, height: scroller.clientHeight, total: scroller.scrollHeight }))
           const before = scroller.scrollTop, start = point(compare)
+          const swipeCompletion = (${scrollCompletion.toString()})(scroller)
+          try {
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
           for (let i = 1; i <= 8; i++) {
+            swipeCompletion.starting()
             await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x, y: start.y - i * 10 }] })
             await wait(30)
           }
           await nativeInputCommand(cdp, 'Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+          // Movement alone does not end a swipe: a tap during its fling only stops scrolling.
+          swipeCompletion.releasing()
+          await swipeCompletion.wait()
           await until(() => scroller.scrollTop > before + 2 && asks === 0 && opened.length === 0, 'swipe scroll', () => ({ before, after: scroller.scrollTop, asks, opened }))
+          } finally { swipeCompletion.stop() }
           swiped = scroller.scrollTop > before + 2 && asks === 0 && opened.length === 0
           await tap(web)
           // Acknowledged touchEnd can precede its click; keep this target in place until routing.

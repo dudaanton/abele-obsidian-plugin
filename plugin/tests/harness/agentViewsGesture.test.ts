@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { scrollCompletion } from '../e2e/helpers/scrollCompletion'
 
 function emittedProbe() {
   const source = readFileSync('tests/e2e/agentViews.e2e.test.ts', 'utf8')
@@ -13,11 +14,75 @@ function emittedProbe() {
     ts.forEachChild(node, visit)
   }
   visit(tree)
-  const script = new Function('cards', 'SHOTS', 'layout', `return ${template}`)('', '', 'desktop')
+  const script = new Function('cards', 'SHOTS', 'layout', 'scrollCompletion', `return ${template}`)(
+    '',
+    '',
+    'desktop',
+    scrollCompletion
+  )
   expect(() => new Function(script)).not.toThrow()
   const emitted = ts.createSourceFile('emitted.js', script, ts.ScriptTarget.Latest, true)
   return emitted
 }
+
+it('waits for the swipe to end before allowing the next link tap', async () => {
+  vi.useFakeTimers()
+  try {
+    const emitted = emittedProbe()
+    const text = emitted.text
+    const body = text.slice(
+      text.indexOf('          const before = scroller.scrollTop'),
+      text.indexOf('          swiped =')
+    )
+    expect(body).not.toBe('')
+    const scroller = Object.assign(new EventTarget(), {
+      scrollTop: 0,
+      scrollHeight: 2000,
+      clientHeight: 500,
+      ownerDocument: { defaultView: { setTimeout, clearTimeout } },
+    })
+    const send = async (_port: unknown, _method: string, params: { type: string }) => {
+      if (params.type === 'touchMove') {
+        scroller.scrollTop += 10
+        scroller.dispatchEvent(new Event('scroll'))
+      }
+      if (params.type === 'touchEnd')
+        setTimeout(() => scroller.dispatchEvent(new Event('scrollend')), 300)
+    }
+    const done = vi.fn()
+    const pending = new Function(
+      'scroller',
+      'point',
+      'compare',
+      'cdp',
+      'nativeInputCommand',
+      'wait',
+      'until',
+      'asks',
+      'opened',
+      `return (async () => { ${body} })()`
+    )(
+      scroller,
+      () => ({ x: 100, y: 200 }),
+      {},
+      {},
+      send,
+      async () => {},
+      async (fn: () => boolean) => {
+        expect(fn()).toBe(true)
+      },
+      0,
+      []
+    ).then(done)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(300)
+    await pending
+    expect(done).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 it('reports the pending condition and render state when readiness times out', async () => {
   const emitted = emittedProbe()
