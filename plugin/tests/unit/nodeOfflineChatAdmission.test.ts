@@ -428,3 +428,51 @@ it('keeps the saved offline notice independent of the interface language', async
     initializeLocale('en', testCatalogs['en' as keyof typeof testCatalogs])
   }
 })
+
+it('resolves the initial binding before admitting the first turn', async () => {
+  const { presenter, client, store, connection } = await setup()
+  connection.state.value = 'connected'
+  vi.spyOn(client, 'connected', 'get').mockReturnValue(true)
+  presenter.nodeDescription.value = { node_version: '0.4.18' }
+  const binding = {
+    project_id: shown.projectId,
+    target: { kind: 'worktree' as const, worktree_id: shown.id },
+    incarnation: 'sample-initial-binding',
+  }
+  vi.spyOn(client.nodePath, 'sessionWorktreeGet').mockResolvedValue(binding)
+  vi.spyOn(client, 'flush').mockResolvedValue(undefined)
+  try {
+    await presenter.send('Sample initial turn')
+    expect(presenter.error.value).toBe('')
+    const outbox = await store.transaction((s) => s.outbox)
+    expect(outbox).toHaveLength(1)
+    expect(outbox[0].params).toHaveProperty('expected_target', {
+      target: binding.target,
+      incarnation: binding.incarnation,
+    })
+  } finally {
+    presenter.destroy()
+  }
+})
+
+it('allows normal reconnect recovery before the first admission', async () => {
+  const { presenter, client, connection } = await setup()
+  connection.state.value = 'connecting'
+  const connected = vi.spyOn(client, 'connected', 'get').mockReturnValue(false)
+  let recoveryBudget = 0
+  connection.waitUntilConnected = vi.fn(async (_signal, timeout) => {
+    recoveryBudget = timeout ?? 0
+    connected.mockReturnValue(true)
+    connection.state.value = 'connected'
+    return true
+  })
+  vi.spyOn(client, 'flush').mockResolvedValue(undefined)
+  try {
+    await presenter.send('Sample reconnect turn')
+    expect(presenter.draftNotice.value).toBe('')
+    expect(connection.waitUntilConnected).toHaveBeenCalledOnce()
+    expect(recoveryBudget).toBeGreaterThan(2500)
+  } finally {
+    presenter.destroy()
+  }
+})

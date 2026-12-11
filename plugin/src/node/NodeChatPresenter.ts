@@ -984,8 +984,8 @@ export class NodeChatPresenter implements ChatPresentationSession {
     // Capture before the first await: cursor/storage work must not adopt a newer target.
     let guarded = supportsExpectedTarget(this.nodeDescription.value)
     const captured = shownTarget && Object.freeze({ ...shownTarget })
-    const binding = this.binding.value
-    const expected = captured?.incarnation
+    let binding = this.binding.value
+    let expected = captured?.incarnation
       ? { target: wirePathTarget(captured), incarnation: captured.incarnation }
       : expectedBinding(binding)
     let operationId: string | undefined
@@ -994,9 +994,9 @@ export class NodeChatPresenter implements ChatPresentationSession {
       await this.draftWrite
       const online = () =>
         !this.destroyed && this.connection.state.value === 'connected' && client.connected
-      // Allow one normal two-second retry tick to settle, then return the composer
-      // to its retained draft instead of waiting through transport backoff.
-      const admissionDeadline = Date.now() + 2500
+      // Use the ordinary connection recovery budget before durable admission.
+      // A retry tick plus handshake can exceed a single tick under load.
+      const admissionDeadline = Date.now() + 30000
       const recoverBeforeAdmission = async () => {
         const remaining = admissionDeadline - Date.now()
         if (
@@ -1019,6 +1019,13 @@ export class NodeChatPresenter implements ChatPresentationSession {
           throw new UiError(uiMessage('streamB.theNodeDescriptionIsNotReadyNothing.388d3c'))
       }
       guarded = supportsExpectedTarget(this.nodeDescription.value)
+      // An unopened target has no identity to pin yet. Resolve only that initial
+      // binding; an already displayed target must remain pinned to the click.
+      if (guarded && binding === undefined && !captured) {
+        await this.refreshBinding()
+        binding = this.binding.value
+        expected = expectedBinding(binding)
+      }
       if (guarded && !expected && binding !== null)
         throw new UiError(uiMessage('streamB.theChatTargetIsNotReadyNothing.125636'))
       if (captured) {
