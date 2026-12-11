@@ -477,8 +477,17 @@ export class NodeConnection {
     this.connecting = undefined
   }
 
+  /** Authenticated transport still completing policy/cursor admission, not retry backoff. */
+  get admissionInProgress(): boolean {
+    return this.connecting !== undefined && this.client.connected
+  }
+
   /** Wait only before dispatch: reconnect never replays an already-sent request. */
-  waitUntilConnected(signal?: AbortSignal, timeoutMs = 30000): Promise<boolean> {
+  waitUntilConnected(
+    signal?: AbortSignal,
+    timeoutMs = 30000,
+    onlyCurrentAdmission = false
+  ): Promise<boolean> {
     signal?.throwIfAborted()
     if (this.disposed) return Promise.resolve(false)
     if (this.client.connected && this.state.value === 'connected') return Promise.resolve(true)
@@ -505,6 +514,15 @@ export class NodeConnection {
       )
       const timer = window.setTimeout(() => finish(false), timeoutMs)
       signal?.addEventListener('abort', abort, { once: true })
+      if (onlyCurrentAdmission) {
+        // A failed attempt returns the draft immediately; do not inherit its backoff.
+        void this.connecting?.then(
+          () => finish(this.client.connected && this.state.value === 'connected'),
+          () => finish(false)
+        )
+        if (this.connecting === undefined) finish(false)
+        return
+      }
       if (!this.retryStarted) this.start()
       // The plugin-owned retry loop owns the backoff; callers must not reset it.
     })

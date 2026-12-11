@@ -455,13 +455,15 @@ it('resolves the initial binding before admitting the first turn', async () => {
   }
 })
 
-it('allows normal reconnect recovery before the first admission', async () => {
+it.each([false, true])('waits longer only for authenticated admission (%s)', async (admitting) => {
   const { presenter, client, connection } = await setup()
   connection.state.value = 'connecting'
   const connected = vi.spyOn(client, 'connected', 'get').mockReturnValue(false)
-  let recoveryBudget = 0
+  Object.defineProperty(connection, 'admissionInProgress', { get: () => admitting })
+  const budgets: number[] = []
   connection.waitUntilConnected = vi.fn(async (_signal, timeout) => {
-    recoveryBudget = timeout ?? 0
+    budgets.push(timeout ?? 0)
+    if (budgets.length === 1) return false
     connected.mockReturnValue(true)
     connection.state.value = 'connected'
     return true
@@ -469,9 +471,9 @@ it('allows normal reconnect recovery before the first admission', async () => {
   vi.spyOn(client, 'flush').mockResolvedValue(undefined)
   try {
     await presenter.send('Sample reconnect turn')
-    expect(presenter.draftNotice.value).toBe('')
-    expect(connection.waitUntilConnected).toHaveBeenCalledOnce()
-    expect(recoveryBudget).toBeGreaterThan(2500)
+    expect(budgets[0]).toBeLessThanOrEqual(2500)
+    expect(budgets).toHaveLength(admitting ? 2 : 1)
+    expect(presenter.draft.value.text).toBe(admitting ? '' : 'Sample reconnect turn')
   } finally {
     presenter.destroy()
   }

@@ -678,6 +678,32 @@ it('retires a panel connection banner after a health probe without reloading the
   }
 })
 
+it('ends an admission-only wait when the authenticated attempt fails', async () => {
+  let fail!: (error: Error) => void
+  const client = {
+    connected: true,
+    describe: () =>
+      new Promise<never>((_, reject) => {
+        fail = reject
+      }),
+    disconnect: async () => {},
+  }
+  const connection = new NodeConnection(client as never, { close() {} } as never)
+  try {
+    expect(connection.admissionInProgress).toBe(false)
+    const attempt = connection.connect()
+    const rejected = expect(attempt).rejects.toThrow('Sample handshake failed')
+    expect(connection.admissionInProgress).toBe(true)
+    const waiting = connection.waitUntilConnected(undefined, 30000, true)
+    fail(new Error('Sample handshake failed'))
+    await rejected
+    expect(await waiting).toBe(false)
+    expect(connection.admissionInProgress).toBe(false)
+  } finally {
+    connection.destroy()
+  }
+})
+
 it('shares concurrent capability refreshes on an already admitted connection', async () => {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {

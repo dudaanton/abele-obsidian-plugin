@@ -994,9 +994,9 @@ export class NodeChatPresenter implements ChatPresentationSession {
       await this.draftWrite
       const online = () =>
         !this.destroyed && this.connection.state.value === 'connected' && client.connected
-      // Use the ordinary connection recovery budget before durable admission.
-      // A retry tick plus handshake can exceed a single tick under load.
-      const admissionDeadline = Date.now() + 30000
+      // Return a disconnected composer's draft after one normal retry tick.
+      const admissionDeadline = Date.now() + 2500
+      const handshakeDeadline = Date.now() + 30000
       const recoverBeforeAdmission = async () => {
         const remaining = admissionDeadline - Date.now()
         if (
@@ -1006,6 +1006,17 @@ export class NodeChatPresenter implements ChatPresentationSession {
           remaining > 0
         )
           await this.connection.waitUntilConnected(this.lifetimeAbort.signal, remaining)
+        // A live authenticated transport can still be replaying cursors or enabling
+        // policy. Let that admission finish, but never wait through offline backoff.
+        if (!online() && !this.destroyed && this.connection.admissionInProgress) {
+          const handshakeRemaining = handshakeDeadline - Date.now()
+          if (handshakeRemaining > 0)
+            await this.connection.waitUntilConnected(
+              this.lifetimeAbort.signal,
+              handshakeRemaining,
+              true
+            )
+        }
         if (!online())
           throw new OfflineTurnError(uiMessage('streamB.draftNotSentBecauseTheNodeIs.f195f2'))
       }
