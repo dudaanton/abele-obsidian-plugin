@@ -287,7 +287,8 @@ const cdp = async (method: string, params: object): Promise<void> => {
  */
 export async function realDrag(
   from: { x: number; y: number },
-  to: { x: number; y: number }
+  to: { x: number; y: number },
+  observe?: () => void | Promise<void>
 ): Promise<void> {
   await withNativeInput(async () => {
     // Pressing inside an existing selection starts native drag-and-drop instead of selecting
@@ -331,6 +332,8 @@ export async function realDrag(
         clickCount: 1,
       })
     }
+    // A native selection and its debounced decorations can disappear when another window focuses.
+    await observe?.()
   })
 }
 

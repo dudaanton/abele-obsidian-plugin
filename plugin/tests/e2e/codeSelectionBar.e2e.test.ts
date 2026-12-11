@@ -46,10 +46,19 @@ const run = async <T>(script: string): Promise<T> => {
   return result
 }
 type Point = { x: number; y: number }
+type SelectionBarReport = {
+  actions: { id: string; icon: string }[]
+  text: string
+  visible: boolean
+}
 const selectWords = async () => {
   const selection = await run<{ word: string; from: Point; to: Point }>(wordCoordinates)
-  await realDrag(selection.from, selection.to)
-  return selection
+  const result: { bar?: SelectionBarReport } = {}
+  await realDrag(selection.from, selection.to, async () => {
+    result.bar = await run<SelectionBarReport>(readSelectionBar)
+    expect(result.bar.text).toBe(selection.word)
+  })
+  return { ...selection, bar: result.bar! }
 }
 
 // Native input, including a right-click, travels through the real page listeners.
@@ -123,11 +132,7 @@ for (const layout of ['desktop', 'emulateMobile'] as const) {
             'No open non-executing node file fixture; verifying the local code view instead.'
           )
         const selection = await selectWords()
-        const bar = await run<{
-          actions: { id: string; icon: string }[]
-          text: string
-          visible: boolean
-        }>(readSelectionBar)
+        const bar = selection.bar
         expect(bar.text).toBe(selection.word)
         expect(bar.visible).toBe(true)
         const actions = [
@@ -166,7 +171,6 @@ for (const layout of ['desktop', 'emulateMobile'] as const) {
           await run(openSelectionSource(surface, `${github!.web}/blob/main/src/app.ts`))
           await run(prepareSelectionAction(action))
           const selection = await selectWords()
-          await run(readSelectionBar)
           const point = await run<Point>(actionCoordinates(action))
           await realClick(point.x, point.y)
           const destination = await run<{ text: string; tabId?: string; addId?: string }>(
