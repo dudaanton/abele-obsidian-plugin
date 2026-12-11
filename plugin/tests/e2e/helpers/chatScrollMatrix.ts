@@ -817,7 +817,9 @@ export const script = (
             await new Promise(r => setTimeout(r, phase === 'initial' ? 80 : 100))
             if (cancelled) return
             n++
-            const words = size === 'short' ? (n <= 240 ? 'Sample leaf. '[(n - 1) % 13] : '') :
+            // Keep streaming while input queues, without making the fixture grow with host load.
+            // The history and reply still span pages; later frames keep the turn open unchanged.
+            const words = n > 240 ? '' : size === 'short' ? 'Sample leaf. '[(n - 1) % 13] :
               n % 12 ? 'Sample leaf. ' : '\\n\\nSample live paragraph. '
             emit(toolReply ? {} : { content: words })
           }

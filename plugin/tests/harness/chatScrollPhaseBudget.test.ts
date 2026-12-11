@@ -26,6 +26,17 @@ it('keeps fake provider streaming outside the foreground scroll budget', () => {
   expect(source).toContain('phaseBudget?.check()')
 })
 
+it('bounds live reply text even when native input keeps the provider open for minutes', () => {
+  const source = script('long', 'text', false)
+  const words = source.slice(
+    source.indexOf('            const words ='),
+    source.indexOf('            emit(toolReply')
+  )
+  const content = new Function('n', 'size', `${words}; return words`)
+  expect(content(12, 'long')).toContain('Sample live paragraph')
+  expect(content(2400, 'long')).toBe('')
+})
+
 it('allows a long phase that keeps making forward progress, but rejects a stalled one', () => {
   let now = 0
   const budget = matrixPhaseBudget(() => now, 90_000)

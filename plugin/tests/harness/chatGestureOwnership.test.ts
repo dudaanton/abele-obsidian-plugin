@@ -68,6 +68,8 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
       expect(existsSync(lock)).toBe(true)
       events.push(params.type)
       if (params.type === 'mouseWheel' || params.type === 'touchMove') {
+        if (params.type === 'mouseWheel')
+          nativeEvents.dispatchEvent(new WheelEvent('wheel', { deltaY: params.deltaY }))
         scrollTop += params.deltaY ?? -40
         nativeEvents.dispatchEvent(new Event('scroll'))
       }
@@ -111,6 +113,11 @@ async function checkGesture(source: string, phone: boolean, fail: boolean) {
     let gestureAnchor, measureInputStart, measureWheelReceipt, measureFollowingOrigin, boundaryGeometry
     let gestureActive = false, touchDown = false
     const wait = async ms => { held(ms); await Promise.resolve() }
+    const until = async fn => {
+      for (let n = 0; n < 100; n++) { if (fn()) return; await wait(1) }
+      throw Error('Native receipt did not arrive')
+    }
+    element.addEventListener('wheel', event => { deliveredDelta += event.deltaY; receivedInputs++ })
     ${source.slice(start, end)}
     await between()
     try { await gesture(-120, 3) }
