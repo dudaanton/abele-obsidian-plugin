@@ -554,8 +554,8 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       new Promise((ready) => setTimeout(ready, 0))
         .then(() => { evalSignal.throwIfAborted(); return (${code}) })
         .then(
-          (v) => { job.done = true; job.out = v === undefined ? '(no output)' : '=> ' + (typeof v === 'string' ? v : JSON.stringify(v, null, 2)) },
-          (e) => { job.done = true; job.out = 'Error: ' + String((e && e.message) || e) }
+          (v) => { job.done = true; if (job.cancelled) return; job.out = v === undefined ? '(no output)' : '=> ' + (typeof v === 'string' ? v : JSON.stringify(v, null, 2)) },
+          (e) => { job.done = true; if (job.cancelled) return; job.out = 'Error: ' + String((e && e.message) || e) }
         )
       return id
     })()`,
@@ -607,6 +607,7 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
             if (job.done) { delete window.__e2eJobs[${JSON.stringify(id)}]; return 'removed' }
             job.cancelled = true
             job.cancel()
+            delete window.__e2eJobs[${JSON.stringify(id)}]
             window.__abeleRendererDirty = 'long job ' + ${JSON.stringify(id)} + ' cancelled without completion acknowledgement'
             return 'cancelled; renderer requires reload'
           })()`,

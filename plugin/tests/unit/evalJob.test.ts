@@ -13,6 +13,7 @@ it.each(['reader failure', 'deadline'])(
     const waiting = new Promise<string>((resolve) => {
       release = resolve
     })
+    let abandoned: { cancelled?: boolean; out?: unknown } | undefined
     const page = { __e2eJobs: {} as Record<string, unknown> }
     const source = readFileSync(resolve(__dirname, '../e2e/helpers/obsidianCli.ts'), 'utf8')
     const body = source
@@ -20,28 +21,40 @@ it.each(['reader failure', 'deadline'])(
       .replace('export ', '')
     const compiled = transformSync(body, { loader: 'ts', target: 'es2022' }).code
     const evaluate = (code: string) =>
-      runInNewContext(code, { window: page, waiting, setTimeout: (fn: () => void) => fn() })
+      runInNewContext(code, {
+        window: page,
+        waiting,
+        AbortController,
+        setTimeout: (fn: () => void) => fn(),
+      })
     const run = new Function(
       'nativeInputSource',
       'evalRawIdempotent',
       'evalJsonIdempotent',
       'pauseAsync',
+      'getCurrentTest',
+      'assertPhoneTransport',
       compiled + '; return evalLong'
     )(
       nativeInputSource,
       evaluate,
       () => {
-        if (failure === 'deadline') return Object.values(page.__e2eJobs)[0]
+        abandoned = Object.values(page.__e2eJobs)[0] as typeof abandoned
+        if (failure === 'deadline') return abandoned
         throw new Error('sample reader abandoned')
       },
-      () => new Promise((resolve) => setTimeout(resolve, 1))
+      () => new Promise((resolve) => setTimeout(resolve, 1)),
+      () => undefined,
+      () => {}
     ) as (code: string, timeoutMs?: number) => Promise<string>
     await expect(run('waiting', failure === 'deadline' ? 0 : 1000)).rejects.toThrow(
       failure === 'deadline' ? 'did not finish' : 'sample reader abandoned'
     )
     expect(Object.keys(page.__e2eJobs)).toEqual([])
+    expect(abandoned?.cancelled).toBe(true)
     release('x'.repeat(1024 * 1024))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(Object.keys(page.__e2eJobs)).toEqual([])
+    expect(abandoned).not.toHaveProperty('out')
   }
 )

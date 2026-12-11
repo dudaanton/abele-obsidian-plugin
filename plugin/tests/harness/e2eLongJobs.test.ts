@@ -202,7 +202,7 @@ describe('long eval jobs with a lost CLI reply', () => {
       }
     }
   )
-  it('aborts timed-out work and retains evidence until it acknowledges cancellation', async () => {
+  it('aborts timed-out work and retains the dirty-page fence after removing the job', async () => {
     vi.useFakeTimers()
     const f = fixture('result')
     const failed = expect(
@@ -217,10 +217,13 @@ describe('long eval jobs with a lost CLI reply', () => {
     ).rejects.toThrow(/did not finish/)
     await vi.advanceTimersByTimeAsync(10)
     await failed
-    expect(Object.keys(f.page.__e2eJobs)).toHaveLength(1)
+    // The dirty-page fence retains the reload requirement without retaining abandoned jobs.
+    expect(Object.keys(f.page.__e2eJobs)).toHaveLength(0)
+    expect(f.page).toHaveProperty('__abeleRendererDirty', expect.stringMatching(/cancelled/))
     await vi.advanceTimersByTimeAsync(60)
     expect(f.page.starts).toBe(0)
-    expect(Object.values(f.page.__e2eJobs)[0]).toMatchObject({ done: true, cancelled: true })
+    expect(Object.keys(f.page.__e2eJobs)).toHaveLength(0)
+    expect(f.page).toHaveProperty('__abeleRendererDirty', expect.stringMatching(/cancelled/))
   })
   it('reads live native queue evidence from the running job', async () => {
     const f = fixture('launch')

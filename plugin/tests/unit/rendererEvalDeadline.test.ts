@@ -6,6 +6,9 @@ afterEach(() => {
   vi.useRealTimers()
   document.body.replaceChildren()
   vi.restoreAllMocks()
+  // Each case represents a fresh leased page; a timed-out page must remain dirty in its own case.
+  delete (window as Window & { __abeleRendererDirty?: string }).__abeleRendererDirty
+  delete (window as Window & { __abeleEvalErrors?: string[] }).__abeleEvalErrors
 })
 
 it('bounds a pending stage once and reports the current page and errors', async () => {
@@ -27,6 +30,8 @@ it('bounds a pending stage once and reports the current page and errors', async 
   console.error('Sample error')
   await vi.advanceTimersByTimeAsync(100)
   await failure
+  expect(work).toHaveBeenCalledTimes(1)
+  await expect(rendererEvalDeadline(() => 'unsafe', 100, 'next')).rejects.toThrow(/Renderer dirty/)
   expect(work).toHaveBeenCalledTimes(1)
   expect(console.error).toBe(original)
   expect(vi.getTimerCount()).toBe(0)

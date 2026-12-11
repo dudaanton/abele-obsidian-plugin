@@ -122,6 +122,7 @@ async function installedProbe(change: string) {
     __abeleTest: api as object | null,
     __e2eInstalledBuild: loaded,
     __e2eJobs: {} as Record<string, { done: boolean }>,
+    __abeleRendererDirty: change === 'abandoned page job' ? 'sample cancelled job' : undefined,
   }
   let vault = 'sample-vault'
   const files = { ...bytes }
@@ -188,6 +189,7 @@ it.each([
   'stale generation',
   'replaced API',
   'unfinished page job',
+  'abandoned page job',
   'plugin loader busy',
   'leftover sync recovery',
 ])('checks installed build evidence for %s without discarding recovery', async (change) => {
