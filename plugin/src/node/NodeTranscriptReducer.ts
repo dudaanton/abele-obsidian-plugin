@@ -31,6 +31,8 @@ export interface NodeTranscript {
   session?: ReturnType<typeof SessionSchema.parse>
   prompts: Prompt[]
   state: NodeSessionState
+  /** Latest input may have reached the provider; never automatically replay it. */
+  deliveryUnknown?: boolean
   artifacts: { messageId: string; artifactId: string; size: number }[]
   unknown: JournalEvent[]
   /** A long-lived session's process, background work, context and compacting. */
@@ -613,6 +615,7 @@ export function reduceTranscript(
     session,
     prompts: [...prompts.values()],
     state,
+    deliveryUnknown: [...inputs.values()].at(-1) === 'delivery_unknown',
     artifacts,
     unknown,
     live: live.projection(),

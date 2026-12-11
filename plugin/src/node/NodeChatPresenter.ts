@@ -208,6 +208,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
   private stopWatch: WatchStopHandle
   private destroyed = false
   private refreshing?: Promise<void>
+  private deliveryError = ''
   private dirty = false
   private readonly unusableArtifacts = new Set<string>()
   private readonly interruptingRuns = new Set<string>()
@@ -483,6 +484,12 @@ export class NodeChatPresenter implements ChatPresentationSession {
         if (this.destroyed) return
         this.firstKept.value = visible[0]?.seq ?? firstKept
         const projection = reduceTranscript(hydrated, this.ownerStoppedTurnStarts)
+        // Admission receipts precede provider delivery. A later process exit can
+        // leave an accepted message unresolved even though send() succeeded.
+        if (!this.error.value || this.error.value === this.deliveryError) {
+          this.deliveryError = projection.deliveryUnknown ? 'delivery_unknown' : ''
+          this.error.value = this.deliveryError
+        }
         for (const [id, letter] of Object.entries(letters)) {
           if (letter.sessionId !== this.reference.sessionId) continue
           const result = receipts[id]?.result as { input_id?: string } | undefined

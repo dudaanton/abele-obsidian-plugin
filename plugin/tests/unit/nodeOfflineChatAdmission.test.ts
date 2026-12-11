@@ -10,6 +10,7 @@ import { validateParams } from '@abele/node-protocol'
 import type { NodeConnection } from '@/node/NodeService'
 import type { NodeFilesModel } from '@/node/NodeFilesModel'
 import { deferred } from '../helpers/deferred'
+import { nodeErrorState } from '@/node/errorState'
 const shown = {
   nodeId: 'sample-node',
   registrationId: 'sample-registration',
@@ -25,6 +26,46 @@ const reference = {
   title: 'Sample session',
 }
 afterEach(() => vi.restoreAllMocks())
+it('explains an accepted input whose provider exits before confirming delivery without replaying it', async () => {
+  const { presenter, store, client } = await setup()
+  const flush = vi.spyOn(client, 'flush').mockResolvedValue(undefined)
+  await store.transaction((s) => {
+    s.events[reference.sessionId] = [
+      ['input.accepted', { input_id: 'sample-input', text: 'Sample next question' }],
+      ['input.dispatching', { input_id: 'sample-input' }],
+      ['input.delivery_unknown', { input_id: 'sample-input' }],
+      ['session.process', { run_id: 'sample-run', state: 'exited', reason: 'process_exited' }],
+    ].map(([type, data], index) => ({
+      kind: 'event' as const,
+      node_id: reference.nodeId,
+      stream_id: reference.sessionId,
+      seq: index + 1,
+      type: type as string,
+      data,
+      actor: { kind: 'node' as const },
+      at: new Date(index * 1000).toISOString(),
+    }))
+  })
+  try {
+    await presenter.refresh()
+    expect(presenter.projection.value.state).toBe('needs-attention')
+    expect(presenter.error.value).toContain('unknown')
+    expect(nodeErrorState(presenter.error.value)).toMatchObject({ action: 'refresh' })
+    expect(presenter.messages.value.find((m) => m.role === 'user')?.content).toBe(
+      'Sample next question'
+    )
+    expect(await store.transaction((s) => s.outbox)).toEqual([])
+    expect(flush).not.toHaveBeenCalled()
+    await store.transaction((s) => {
+      const events = s.events[reference.sessionId]
+      events.push({ ...events[2], seq: 5, type: 'input.completed' })
+    })
+    await presenter.refresh()
+    expect(presenter.error.value).toBe('')
+  } finally {
+    presenter.destroy()
+  }
+})
 async function setup() {
   const store = new MemoryClientStore()
   await store.transaction((s) => {
