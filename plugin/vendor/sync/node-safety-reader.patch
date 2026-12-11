@@ -1,0 +1,73 @@
+--- a/dist/internal/node/externalSafety.js
++++ b/dist/internal/node/externalSafety.js
+@@ -65,7 +65,7 @@
+         return true;
+     return readdirSync(path).some((name) => hasRetainedFiles(join(path, name)));
+ }
+-export function assertLocalSafety(dir, retirement = false, scan = true, allowPullRecovery = false, observer = false, recoveringSwitch = false, lifecycle, stateDir) {
++export function assertLocalSafety(dir, retirement = false, scan = true, allowPullRecovery = false, observer = false, recoveringSwitch = false, lifecycle, stateDir, openDatabase = file => new SqliteDatabase(file, { readonly: true, fileMustExist: true })) {
+     const folder = stateFolder(dir, stateDir);
+     try {
+         if (existsSync(folder) &&
+@@ -100,7 +100,7 @@
+                 continue;
+             if (!lstatSync(file).isFile() || lstatSync(file).isSymbolicLink())
+                 hold(`unsafe state database ${name}`);
+-            const db = new SqliteDatabase(file, { readonly: true, fileMustExist: true });
++            const db = openDatabase(file);
+             try {
+                 for (const row of db.prepare(`SELECT key, value FROM meta
+                     WHERE key IN (
+@@ -259,6 +259,25 @@
+     instance;
+     pending = new Set();
+     predecessors;
++    safetyDb;
++    safetyStatements = new Map();
++    // Reuse resources, never inspection results: all() sees the latest committed
++    // evidence on every guard. assertOwner verifies the physical ledger first.
++    openSafetyDatabase = file => {
++        if (file !== this.file || !this.safetyDb)
++            return new SqliteDatabase(file, { readonly: true, fileMustExist: true });
++        return {
++            prepare: sql => {
++                let statement = this.safetyStatements.get(sql);
++                if (!statement) {
++                    statement = this.safetyDb.prepare(sql);
++                    this.safetyStatements.set(sql, statement);
++                }
++                return statement;
++            },
++            close() {},
++        };
++    };
+     constructor(dir, held, stamp, stateDir) {
+         this.dir = dir;
+         this.held = held;
+@@ -274,7 +293,7 @@
+         }
+         this.recovery = new RecoveryBarrier(() => {
+             this.assertOwner();
+-            assertLocalSafety(dir, false, false, false, !this.held, false, undefined, this.stateDir);
++            assertLocalSafety(dir, false, false, false, !this.held, false, undefined, this.stateDir, this.openSafetyDatabase);
+         });
+     }
+     initialStamp;
+@@ -288,6 +307,7 @@
+         const stat = lstatSync(file);
+         this.fileIdentity = `${stat.dev}:${stat.ino}`;
+         this.file = file;
++        this.safetyDb = new SqliteDatabase(file, { readonly: true, fileMustExist: true });
+         this.state = state;
+     }
+     file;
+@@ -353,6 +373,9 @@
+     }
+     close() {
+         this.closed = true;
++        this.safetyStatements.clear();
++        this.safetyDb?.close();
++        this.safetyDb = undefined;
+         this.recovery.hold();
+         if (!this.held)
+             return;
