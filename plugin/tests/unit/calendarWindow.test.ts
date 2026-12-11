@@ -1,6 +1,45 @@
 import { expect, it, vi } from 'vitest'
 import { CalendarService } from '@/calendars/CalendarService'
 import { DEFAULT_CALENDAR_SETTINGS, newFeed } from '@/calendars/settings'
+import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
+
+it('expands feeds in the same controlled local day as calendar fixtures and labels', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2030, 11, 31, 23, 59, 59))
+  const wallTime = Date.now()
+  const feed = { ...newFeed([]), id: 'sample-feed', keyId: 'sample-link', enabled: true }
+  const service = new CalendarService({
+    storage: null,
+    secret: () => 'https://sample.invalid/feed.ics',
+    settings: () => ({ ...DEFAULT_CALENDAR_SETTINGS, feeds: [feed] }),
+    request: async () => ({
+      status: 200,
+      headers: {},
+      text: [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'BEGIN:VEVENT',
+        'UID:sample-daily',
+        'DTSTART;VALUE=DATE:20320615',
+        'DTEND;VALUE=DATE:20320616',
+        'RRULE:FREQ=DAILY;COUNT=3',
+        'SUMMARY:Sample meeting',
+        'END:VEVENT',
+        'END:VCALENDAR',
+      ].join('\r\n'),
+    }),
+  })
+  const run = new Function('refresh', `return ${dateRelativeScript('(async () => refresh())()')}`)
+  try {
+    await run(async () => {
+      await service.refresh()
+      expect(Date.now()).toBe(wallTime)
+      expect(service.state.events[feed.id]).toHaveLength(3)
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 const calendar = [
   'BEGIN:VCALENDAR',

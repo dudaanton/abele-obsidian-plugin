@@ -100,7 +100,7 @@ export class CalendarService {
   private readonly now: () => number
 
   constructor(private readonly deps: CalendarDeps) {
-    this.now = deps.now ?? (() => Date.now())
+    this.now = deps.now ?? (() => new Date().getTime())
     this.credentials = (deps.storage && memoryCredentials.get(deps.storage)) ?? new Map()
     if (deps.storage) memoryCredentials.set(deps.storage, this.credentials)
   }
