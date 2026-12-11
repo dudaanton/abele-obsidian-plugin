@@ -309,6 +309,8 @@ export function followScript(phone: boolean): string {
     const beforeHeight = box().scrollHeight
     const paragraphs = () => session.streamingContent.value.split(String.fromCharCode(10, 10)).length
     const beforeParagraphs = paragraphs()
+    // Earlier navigation can outlive the initial finite burst; request later lines explicitly.
+    textUntil = providerChunks + 240
     await until(() => paragraphs() > beforeParagraphs && box().scrollHeight > beforeHeight)
     await wait(200)
     row.heightGain = box().scrollHeight - beforeHeight
@@ -420,6 +422,7 @@ export const script = (
   }
   let file, session, initialTurn, finishTool, frame, row, previous, previousAnchor, previousOffset, direction = 0, pendingDirection = 0
   let providerPhase = 'initial', finishInitial = false, requests = 0
+  let providerChunks = 0, textUntil = 240
   let streamingAt = 0, stop = false, touchDown = false, buttonDown = false, keyDown = false
   const records = []
   const trace = []
@@ -817,9 +820,10 @@ export const script = (
             await new Promise(r => setTimeout(r, phase === 'initial' ? 80 : 100))
             if (cancelled) return
             n++
+            providerChunks = n
             // Keep streaming while input queues, without making the fixture grow with host load.
             // The history and reply still span pages; later frames keep the turn open unchanged.
-            const words = n > 240 ? '' : size === 'short' ? 'Sample leaf. '[(n - 1) % 13] :
+            const words = n > textUntil ? '' : size === 'short' ? 'Sample leaf. '[(n - 1) % 13] :
               n % 12 ? 'Sample leaf. ' : '\\n\\nSample live paragraph. '
             emit(toolReply ? {} : { content: words })
           }

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { matrixPhaseBudget } from '../e2e/helpers/chatScrollPhaseBudget'
-import { script } from '../e2e/helpers/chatScrollMatrix'
+import { script, followScript } from '../e2e/helpers/chatScrollMatrix'
 
 it('names the matrix phase that exceeded its active-time budget', () => {
   let now = 0
@@ -32,9 +32,26 @@ it('bounds live reply text even when native input keeps the provider open for mi
     source.indexOf('            const words ='),
     source.indexOf('            emit(toolReply')
   )
-  const content = new Function('n', 'size', `${words}; return words`)
-  expect(content(12, 'long')).toContain('Sample live paragraph')
-  expect(content(2400, 'long')).toBe('')
+  const content = new Function('n', 'size', 'textUntil', `${words}; return words`)
+  expect(content(12, 'long', 240)).toContain('Sample live paragraph')
+  expect(content(2400, 'long', 240)).toBe('')
+  expect(content(2412, 'long', 2640)).toContain('Sample live paragraph')
+  expect(content(2641, 'long', 2640)).toBe('')
+})
+
+it('requests new provider lines after the follow probe returns to the tail', async () => {
+  const source = followScript(false)
+  const body = source.slice(
+    source.indexOf('    const beforeParagraphs ='),
+    source.indexOf('    await wait(200)', source.indexOf('    const beforeParagraphs ='))
+  )
+  const run = new Function(`return (async () => {
+    let textUntil = 240, providerChunks = 2400
+    const paragraphs = () => 20, beforeHeight = 100, box = () => ({ scrollHeight: 100 })
+    const until = async () => { if (textUntil <= providerChunks) throw Error('Provider text budget exhausted') }
+    ${body}
+  })()`)
+  await expect(run()).resolves.toBeUndefined()
 })
 
 it('allows a long phase that keeps making forward progress, but rejects a stalled one', () => {
