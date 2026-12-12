@@ -15,6 +15,34 @@ import { nodeMutationKey } from '@/ai/tools/node/mutations'
 import { digest, hash, project, workspace, setup, setupGit } from '../helpers/nodeAgentFixture'
 
 describe('Obsidian chat node tools', () => {
+  it('reobserves a current file once when invalidation races its blob read', async () => {
+    const { call, repository, revision } = setupGit()
+    const next = { ...revision, observation_id: 'sample-next-observation' }
+    repository.observe
+      .mockResolvedValueOnce({ revision, atomic: false })
+      .mockResolvedValue({ revision: next, atomic: false })
+    repository.blob.mockRejectedValueOnce(
+      Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+    )
+    expect((await call('node_read', { path: 'sample.txt' })).content[0].text).toContain(hash)
+    expect(repository.blob).toHaveBeenNthCalledWith(1, {
+      worktree_id: 'sample-tree',
+      revision,
+      path: 'sample.txt',
+    })
+    expect(repository.blob).toHaveBeenNthCalledWith(2, {
+      worktree_id: 'sample-tree',
+      revision: next,
+      path: 'sample.txt',
+    })
+  })
+  it.each([undefined, 'sample-branch'])('bounds stale file recovery for ref %s', async (ref) => {
+    const { call, repository } = setupGit()
+    const stale = Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+    repository.blob.mockRejectedValue(stale)
+    await expect(call('node_read', { path: 'sample.txt', ref })).rejects.toBe(stale)
+    expect(repository.blob).toHaveBeenCalledTimes(ref ? 1 : 2)
+  })
   it.each([
     ['0.4.69', 'unsafe_path'],
     ['0.4.70', 'unsafe_path'],

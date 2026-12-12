@@ -1018,10 +1018,28 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         const blob = git
           ? await readWithIgnoredFallback(
               file,
-              (ignored) =>
-                safe(async () =>
-                  repo.blob({ worktree_id: id, revision: await revision(ignored), path: file })
-                ),
+              async (ignored) => {
+                const capture = () =>
+                  safe(async () =>
+                    repo.blob({ worktree_id: id, revision: await revision(ignored), path: file })
+                  )
+                try {
+                  return await capture()
+                } catch (error) {
+                  // A write watcher can expire a working observation between observe and blob.
+                  // Recapture once; an explicit ref and every mutation keep their preconditions.
+                  if (
+                    text(params, 'ref') ||
+                    !error ||
+                    typeof error !== 'object' ||
+                    !('code' in error) ||
+                    error.code !== 'stale_revision'
+                  )
+                    throw error
+                  console.debug('[Abele node tools] Recapturing an expired file observation', file)
+                  return capture()
+                }
+              },
               params.include_ignored === true
             )
           : await safe(() => client.readFile(id, file))
