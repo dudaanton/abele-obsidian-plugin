@@ -193,7 +193,8 @@ for (const provider of ['forgejo', 'gitea'] as const) {
             root = await open(${JSON.stringify(REPO + '/src/commit/' + HEAD_SHA + '/src/app.ts#L4-L6')})
             if (!(await until(() => root.querySelector('.cm-editor')))) throw Error('File view missing')
             await shoot('file-lines',root)
-            const compare = root.querySelector('[aria-label="Compare against a branch, tag or commit…"]')
+            // The previous file's CodeMirror can survive while the new model resolves its ref.
+            const compare = await until(() => root.querySelector('[aria-label="Compare against a branch, tag or commit…"]'))
             if (!compare) throw Error('Native comparison action missing')
             compare.click()
             const prompt = await until(() => document.querySelector('.abele-github-base-picker'))
