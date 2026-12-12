@@ -1,4 +1,13 @@
 /** Serialized into probes: no imports or module state may be used here. */
+export async function removeStaleLogTimerFixture<File>(vault: {
+  getAbstractFileByPath(path: string): File | null
+  delete(file: File, force: boolean): Promise<unknown>
+}): Promise<void> {
+  const stale = vault.getAbstractFileByPath('Sample log timer probe')
+  // This exact folder belongs only to the probe; a crashed run may leave it behind.
+  if (stale) await vault.delete(stale, true)
+}
+
 export async function remountFixtureView(
   workspace: {
     getLeavesOfType(type: string): Array<{

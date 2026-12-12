@@ -12,7 +12,11 @@ import { PIXEL_PROBE } from '../e2e/helpers/stablePixels'
 import { openBasePicker, basePickerGeometry } from '../e2e/helpers/githubBasePicker'
 import { selectionDismissPoint } from '../e2e/helpers/selectionDismissPoint'
 import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
-import { createFixtureTab, remountFixtureView } from '../e2e/helpers/phoneFixtureWorkspace'
+import {
+  createFixtureTab,
+  remountFixtureView,
+  removeStaleLogTimerFixture,
+} from '../e2e/helpers/phoneFixtureWorkspace'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
 import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
@@ -69,6 +73,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const scope: Record<string, unknown> = {
     dateRelativeScript,
     createFixtureTab,
+    removeStaleLogTimerFixture,
     remountFixtureView,
     label: 'sample',
     waitForRelationCleanup,

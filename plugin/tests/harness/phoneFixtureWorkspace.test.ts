@@ -1,5 +1,32 @@
 import { expect, it, vi } from 'vitest'
-import { createFixtureTab, remountFixtureView } from '../e2e/helpers/phoneFixtureWorkspace'
+import {
+  createFixtureTab,
+  remountFixtureView,
+  removeStaleLogTimerFixture,
+} from '../e2e/helpers/phoneFixtureWorkspace'
+
+it('removes only its own stale log timer fixture before starting a new probe', async () => {
+  const stale = { path: 'Sample log timer probe' }
+  const unrelated = { path: 'Sample unrelated notes' }
+  const files = new Map([
+    [stale.path, stale],
+    [unrelated.path, unrelated],
+  ])
+  const vault = {
+    getAbstractFileByPath: vi.fn((path: string) => files.get(path) ?? null),
+    delete: vi.fn(async (file: typeof stale, force: boolean) => {
+      await Promise.resolve()
+      expect(force).toBe(true)
+      files.delete(file.path)
+    }),
+  }
+  await removeStaleLogTimerFixture(vault)
+  expect(files.has(stale.path)).toBe(false)
+  expect(files.get(unrelated.path)).toBe(unrelated)
+  expect(vault.delete).toHaveBeenCalledExactlyOnceWith(stale, true)
+  await removeStaleLogTimerFixture(vault)
+  expect(vault.delete).toHaveBeenCalledTimes(1)
+})
 
 it('reconstructs an already mounted calendar under the probe clock before revealing it', async () => {
   const state = { type: 'sample-calendar', state: { selected: 'sample' } }

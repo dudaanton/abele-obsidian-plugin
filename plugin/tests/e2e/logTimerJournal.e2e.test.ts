@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
-import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { createFixtureTab, removeStaleLogTimerFixture } from './helpers/phoneFixtureWorkspace'
 import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 targets('desktop', 'phone')
@@ -16,7 +16,7 @@ const probe = (label: string) => String.raw`(async () => {
   const config = api.AbeleConfig.getInstance()
   const store = api.GlobalStore.getInstance()
   const folder = 'Sample log timer probe'
-  if (app.vault.getAbstractFileByPath(folder)) throw Error('probe folder already exists')
+  await (${removeStaleLogTimerFixture.toString()})(app.vault)
   const previousTypes = config.timeTrackableNoteTypes
   const previousMonday = config.weekStartsOnMonday
   const previousLeaf = app.workspace.activeLeaf
