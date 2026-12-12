@@ -1,7 +1,6 @@
 import { expect } from 'vitest'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { targets } from './helpers/target'
 import { liveCase, liveSuite } from './helpers/syncLiveCases'
@@ -24,6 +23,7 @@ import {
 } from './helpers/syncPhoneGate'
 import {
   assertDesktopReplicaReady,
+  createDesktopGateRoot,
   findServerFolderId,
   syncDesktopGateReplica,
 } from './helpers/syncPhoneDesktop'
@@ -65,7 +65,7 @@ liveCase(
         }
       })
     const id = await phase('connect', () => s.connect())
-    const desktopRoot = mkdtempSync(join(tmpdir(), 'sync-phone-gate-'))
+    const desktopRoot = createDesktopGateRoot()
     const own: GateFile[] = [],
       remote: GateFile[] = []
     const files = Array.from({ length: 3000 }, (_, i) => ({

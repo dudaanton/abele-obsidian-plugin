@@ -1,10 +1,21 @@
 import { createRequire } from 'node:module'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { AccessClient } from '@abele/sync-sdk/core'
 import { openReplica } from '../../../node_modules/@abele/sync-sdk/dist/node-replica.js'
 import { V2Client } from '../../../src/sync/v2/client'
 
 type Database = { close(): void }
 type DatabaseConstructor = new (path: string) => Database
+
+/** Keep durable replica I/O on the checkout volume, independent of system temp
+ * storage. Both its files and its ledger live under this isolated root. */
+export function createDesktopGateRoot(): string {
+  const parent = fileURLToPath(new URL('../../../../.scratch/', import.meta.url))
+  mkdirSync(parent, { recursive: true })
+  return mkdtempSync(join(parent, 'sync-phone-gate-'))
+}
 
 /** Fail before the long phone scenario if the SDK's disk ledger cannot open. */
 export function assertDesktopReplicaReady(

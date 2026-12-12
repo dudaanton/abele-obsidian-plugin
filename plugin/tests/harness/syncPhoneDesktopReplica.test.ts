@@ -1,14 +1,19 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { open } from '@abele/sync-sdk'
 import Database from 'better-sqlite3'
 import { openReplica } from '../../node_modules/@abele/sync-sdk/dist/node-replica.js'
 import { NodeFileSystem } from '../../node_modules/@abele/sync-sdk/dist/internal/node/nodeFs.js'
 import { encodeAccessToken } from '@abele/sync-sdk/protocol'
-import { assertDesktopReplicaReady, syncDesktopGateReplica } from '../e2e/helpers/syncPhoneDesktop'
+import {
+  assertDesktopReplicaReady,
+  createDesktopGateRoot,
+  syncDesktopGateReplica,
+} from '../e2e/helpers/syncPhoneDesktop'
 
 const databaseOpens = vi.hoisted(() => ({ count: 0 }))
 vi.mock('better-sqlite3', async (importOriginal) => {
@@ -44,6 +49,18 @@ if (withoutNativeSqlite)
   )
 
 const sqliteIt = it.skipIf(withoutNativeSqlite)
+
+it('keeps replica files and ledger on the checkout volume instead of the system temp disk', () => {
+  const root = createDesktopGateRoot()
+  try {
+    const scratch = fileURLToPath(new URL('../../../.scratch/', import.meta.url))
+    expect(dirname(root) + '/').toBe(scratch)
+    expect(existsSync(root)).toBe(true)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 sqliteIt('opens a separate desktop SDK replica using the phone gate connection shape', async () => {
   assertDesktopReplicaReady()
   mkdirSync('../.scratch', { recursive: true })
