@@ -25,6 +25,7 @@ import {
   reloadApp,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
+import { phoneTapTarget } from './helpers/phoneTapTarget'
 
 targets('desktop', 'phone')
 
@@ -67,18 +68,7 @@ const script = `(async () => {
   const hits = {}
   const opened = () => !!svc.getSessionByFile(chatPath)
   const tap = async (name, el) => {
-    el.scrollIntoView({ block: 'center' })
-    // A drawer slides in: the element is measured once it has stopped moving, or the finger
-    // lands where it was a moment ago.
-    let r = el.getBoundingClientRect()
-    for (let i = 0; i < 30; i++) {
-      await wait(150)
-      const next = el.getBoundingClientRect()
-      const still = next.left === r.left && next.top === r.top
-      r = next
-      if (still) break
-    }
-    const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
+    const {x,y} = await (${phoneTapTarget.toString()})(()=>el,wait)
     const under = document.elementFromPoint(x, y)
     hits[name] = under === el || el.contains(under) ? 'on it' : 'covered by ' + (under ? under.className + (under.closest('.notice') ? ' "' + under.closest('.notice').textContent.trim().slice(0, 160) + '"' : '') : 'nothing')
     if (!window.__e2eHost) return el.click()

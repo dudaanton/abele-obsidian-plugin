@@ -320,6 +320,7 @@
             v-else
             class="abele-chat-msg__attachment-chip"
             data-keeps-focus
+            @mousedown.prevent
             @click="openAttachment(path)"
             @contextmenu.prevent="onAttachmentContextMenu($event, path)"
           >

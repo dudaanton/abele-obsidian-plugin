@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
+import { phoneTapTarget } from '../e2e/helpers/phoneTapTarget'
 import { boundedCapture } from '../e2e/helpers/boundedCapture'
 import { waitForLiveWindow } from '../e2e/helpers/obsidianCli'
 import ts from 'typescript'
@@ -142,6 +143,7 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     observeSelectionDelivery: (): null => null,
     probePrelude,
     boundedCapture,
+    phoneTapTarget,
     waitForLiveWindow,
     script: () => '(async function* () {})()',
   }

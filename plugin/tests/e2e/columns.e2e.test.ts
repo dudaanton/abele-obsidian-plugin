@@ -20,6 +20,7 @@ import { screenshot, swipe, tap } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { enablePhoneColumnFlight } from './helpers/columnFlightEvidence'
 import { until } from './helpers/wait'
+import { phoneTapTarget } from './helpers/phoneTapTarget'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -195,9 +196,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     it(`${mode}: the second checkbox changes only its own source line`, async () => {
       show(mode)
       const point = asyncEval<{ x: number; y: number }>(`
-        const checkbox=root().querySelectorAll('.abele-columns input[type=checkbox]')[1];
-        checkbox.scrollIntoView({block:'center'}); await wait(100);
-        const r=checkbox.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};
+        return await (${phoneTapTarget.toString()})(()=>root().querySelectorAll('.abele-columns input[type=checkbox]')[1],wait);
       `)
       await click(point.x, point.y)
       const text = asyncEval<string>(`

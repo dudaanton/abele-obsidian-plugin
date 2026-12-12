@@ -135,6 +135,13 @@ it.each(['editorial_summary', 'run_command'])(
   }
 )
 
+it('prevents the compatibility mouse press from blurring the composer before attachment click', () => {
+  const wrapper = render({ role: 'user', attachments: ['Sample/document.md'] })
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  wrapper.get('.abele-chat-msg__attachment-chip').element.dispatchEvent(press)
+  expect(press.defaultPrevented).toBe(true)
+})
+
 it('keeps composer focus until an attachment tap can activate', () => {
   const wrapper = render({ role: 'user', attachments: ['Sample/document.md'] })
   const composer = document.createElement('textarea')
