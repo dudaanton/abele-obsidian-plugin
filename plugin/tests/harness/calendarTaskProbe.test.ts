@@ -5,6 +5,7 @@ import ts from 'typescript'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { driveCalendarTaskProbe, calendarTaskSetup } from '../helpers/calendarTaskProbe'
+import { dateRelativeScript } from '../e2e/helpers/dateRelativeClock'
 
 it('reports a second-profile setup failure as a failed assertion with the real runner', () => {
   const root = path.resolve(import.meta.dirname, '../..')
@@ -52,6 +53,7 @@ it('keeps the actual timeline probe error when generator cleanup would also time
     'console',
     'driveCalendarTaskProbe',
     'withNativeInput',
+    'dateRelativeScript',
     js + ';return runProbe'
   )(
     vi.fn(),
@@ -59,7 +61,8 @@ it('keeps the actual timeline probe error when generator cleanup would also time
     () => '(async function*(){})()',
     { info: vi.fn() },
     driveCalendarTaskProbe,
-    async (action: () => Promise<unknown>) => action()
+    async (action: () => Promise<unknown>) => action(),
+    dateRelativeScript
   )
   await expect(run(false)).rejects.toBe(original)
   expect(evaluate).toHaveBeenCalledTimes(1)
