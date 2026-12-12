@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { Menu, TFile } from 'obsidian'
 import AiChatMessage from '@/components/AiChatMessage.vue'
 import { releasesFocus } from '@/helpers/fieldFocus'
+import * as chatOpening from '@/ai/openChat'
 import GalleryViewer from '@/components/GalleryViewer.vue'
 import type { ChatMessage } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
@@ -135,11 +136,18 @@ it.each(['editorial_summary', 'run_command'])(
   }
 )
 
-it('prevents the compatibility mouse press from blurring the composer before attachment click', () => {
+it('allows the compatibility mouse press and opens the attachment with its following click', async () => {
+  const opener = vi.spyOn(chatOpening, 'openVaultFile').mockResolvedValue(undefined)
   const wrapper = render({ role: 'user', attachments: ['Sample/document.md'] })
+  const chip = wrapper.get('.abele-chat-msg__attachment-chip')
   const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
-  wrapper.get('.abele-chat-msg__attachment-chip').element.dispatchEvent(press)
-  expect(press.defaultPrevented).toBe(true)
+  chip.element.dispatchEvent(press)
+  // Cancelling this compatibility event can suppress WebKit's keyboard-up click.
+  // Focus is retained by data-keeps-focus, without cancelling browser mouse events.
+  expect(press.defaultPrevented).toBe(false)
+  expect(opener).not.toHaveBeenCalled()
+  await chip.trigger('click')
+  expect(opener).toHaveBeenCalledExactlyOnceWith('Sample/document.md')
 })
 
 it('keeps composer focus until an attachment tap can activate', () => {
