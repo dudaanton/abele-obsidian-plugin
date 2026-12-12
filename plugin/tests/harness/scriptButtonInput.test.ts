@@ -21,9 +21,17 @@ const source = readFileSync(resolve(__dirname, '../e2e/scriptViewButtons.e2e.tes
 
 it('holds the shared native input lane through hover measurement and touch cleanup', () => {
   // Competing pool windows can clear hover between dispatch and measurement, or steal
-  // touch ownership between down and up. Enclose each whole assertion case in the lane.
-  expect(source.match(/withScriptButtonInput\(probe, async \(\) => \{/g)).toHaveLength(2)
+  // touch ownership between down and up. Each independent paint assertion retains its lane.
+  expect(source.match(/withScriptButtonInput\(probe, async \(\) => \{/g)).toHaveLength(5)
   expect(source).not.toContain("'dev:cdp'")
+})
+
+it('releases the lane between independent appearance measurements', () => {
+  // A file-wide/case-wide lease charges unrelated pool windows for every CLI round trip.
+  const loop = source.indexOf('for (const [ours, native]')
+  const measurement = source.indexOf('withScriptButtonInput(probe, async () => {', loop)
+  expect(measurement).toBeGreaterThan(loop)
+  expect(measurement).toBeLessThan(source.indexOf('// The pointer really was there'))
 })
 
 function renderer(attached = false) {
