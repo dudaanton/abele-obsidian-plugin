@@ -67,7 +67,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
       await put(${JSON.stringify(BOOK)},${JSON.stringify(b64(buildJustifiedEpub()))})
       await put(${JSON.stringify(`${DIR}/Fonts/Sample-Regular.ttf`)},${JSON.stringify(b64(buildTinyFont({ family: FAMILY })))})
       const cfg=window.__abeleTest.AbeleConfig.getInstance()
-      cfg.reader={...cfg.reader,flow:'paginated',font:${JSON.stringify(`vault:${FAMILY}`)},fontsFolder:${JSON.stringify(`${DIR}/Fonts`)},fontSize:110,lineHeight:1.5,margin:'normal',maxWidth:720,columns:2,themeColors:true,bookStyles:true,notesTo:'book',bookNotes:{}}
+      cfg.editSettings(()=>{cfg.reader={...cfg.reader,flow:'paginated',font:${JSON.stringify(`vault:${FAMILY}`)},fontsFolder:${JSON.stringify(`${DIR}/Fonts`)},fontSize:110,lineHeight:1.5,margin:'normal',maxWidth:720,columns:2,themeColors:true,bookStyles:true,notesTo:'book',bookNotes:{}}})
       await cfg.saveSettings()
       await window.__abeleTest.reader.fonts().scan()
       return 'ok'
@@ -77,7 +77,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
     if (!onPhone()) runCli(['dev:cdp', 'method=Emulation.clearDeviceMetricsOverride', 'params={}'])
     evalRaw(`(async () => {
       for(const l of app.workspace.getLeavesOfType('abele-book'))if(l.view.file?.path===${JSON.stringify(BOOK)})l.detach()
-      const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.reader=${JSON.stringify(reader)};await cfg.saveSettings()
+      const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.editSettings(()=>{cfg.reader=${JSON.stringify(reader)}});await cfg.saveSettings()
       window.__abeleTest.reader.eink.set(${JSON.stringify(savedEink)})
       const dir=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(dir)await app.vault.delete(dir,true)
       const saved=${JSON.stringify(places)}
@@ -184,10 +184,12 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         await pageReady();check('two columns')
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('two columns returned')`
         }
-        const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.reader={...cfg.reader,flow:'scrolled'};await cfg.saveSettings()
+        // Record the local edit before saving: a queued settings reload must merge it,
+        // rather than publishing an older layout while this save catches up with disk.
+        const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.editSettings(()=>{cfg.reader={...cfg.reader,flow:'scrolled'}});await cfg.saveSettings()
         phase='waiting for scrolled reader layout'
-        const flowState=()=>({requested:'scrolled',current:cfg.reader.flow,attribute:renderer.getAttribute('flow'),scrolled:renderer.scrolled})
-        await waitFor(flowState,s=>s.requested==='scrolled'&&s.attribute==='scrolled'&&s.scrolled===true,'scrolled reader layout',30000)
+        const flowState=()=>({current:cfg.reader.flow,attribute:renderer.getAttribute('flow'),scrolled:renderer.scrolled,currentRenderer:renderer===v.engine?.renderer,connected:renderer.isConnected,eink:window.__abeleTest.reader.eink.state().on})
+        await waitFor(flowState,s=>s.current==='scrolled'&&s.currentRenderer&&s.connected&&s.attribute==='scrolled'&&s.scrolled===true,'scrolled reader layout',30000)
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('scrolled returned')
         return JSON.stringify({checks,fontsBefore,fontsAfter})
       }catch(e){return JSON.stringify({error:phase+': '+String(e)+'\\n'+String(e?.stack||''),checks})}

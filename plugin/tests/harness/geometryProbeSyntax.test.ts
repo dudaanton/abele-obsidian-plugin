@@ -13,11 +13,13 @@ import { NODE_PANEL, NODE_PANEL_FIXTURE } from '../e2e/helpers/nodePanelFixture'
 import { layoutFixtureScript } from '../e2e/helpers/layoutFixtureScript'
 import { phoneLayoutDialogs } from '../e2e/helpers/phoneLayoutPhase'
 import { settledGeometry } from '../helpers/settledGeometry'
+import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 
 it.each([
   ['dialogRings', 'script'],
   ['phoneLayout', 'probeScript'],
   ['syncInspectionCaptures', ''],
+  ['bookOverlayOrigin', ''],
 ])('parses the emitted %s browser geometry script', async (file, variable) => {
   const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
@@ -32,6 +34,11 @@ it.each([
   visit(tree)
   expect(template).not.toBe('')
   const scope = {
+    WAIT_PRELUDE,
+    BOOK: 'Sample fixture/sample-book.epub',
+    FAMILY: 'Sample Serif',
+    DIR: 'Sample fixture',
+    onPhone: () => true,
     OPEN_LOCAL_NODE_FORM,
     CLOSE_LOCAL_NODE_FORM,
     ...messageActions,
