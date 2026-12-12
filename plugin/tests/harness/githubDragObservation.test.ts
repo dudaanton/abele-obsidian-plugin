@@ -36,3 +36,29 @@ it('retains the native lane through the observation after mouse release', async 
   expect(observe).toHaveBeenCalledOnce()
   expect(held).toBe(false)
 })
+
+it('measures a drag only after queued native input owns the foreground', async () => {
+  const source = readFileSync('tests/e2e/helpers/githubLive.ts', 'utf8')
+  const start = source.indexOf('export async function realDrag(')
+  const body = source.slice(start, source.indexOf('\n/**', start))
+  const compiled = transformSync(body.replace('export ', ''), { loader: 'ts' }).code
+  let held = false
+  const commands: { type: string; x: number }[] = []
+  const measure = vi.fn(async () => {
+    expect(held).toBe(true)
+    return { from: { x: 20, y: 30 }, to: { x: 80, y: 30 } }
+  })
+  const drag = new Function('withNativeInput', 'evalRaw', 'cdp', `${compiled};return realDrag`)(
+    async (action: () => Promise<void>) => {
+      held = true
+      await action()
+      held = false
+    },
+    () => {},
+    async (_method: string, params: { type: string; x: number }) => commands.push(params)
+  )
+  await drag(measure)
+  expect(measure).toHaveBeenCalledOnce()
+  expect(commands[0]).toMatchObject({ type: 'mouseMoved', x: 20 })
+  expect(commands.at(-1)).toMatchObject({ type: 'mouseReleased', x: 80 })
+})

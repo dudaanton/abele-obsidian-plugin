@@ -52,12 +52,19 @@ type SelectionBarReport = {
   visible: boolean
 }
 const selectWords = async () => {
-  const selection = await run<{ word: string; from: Point; to: Point }>(wordCoordinates)
+  let selection!: { word: string; from: Point; to: Point }
   const result: { bar?: SelectionBarReport } = {}
-  await realDrag(selection.from, selection.to, async () => {
-    result.bar = await run<SelectionBarReport>(readSelectionBar)
-    expect(result.bar.text).toBe(selection.word)
-  })
+  await realDrag(
+    async () => {
+      selection = await run(wordCoordinates)
+      return selection
+    },
+    undefined,
+    async () => {
+      result.bar = await run<SelectionBarReport>(readSelectionBar)
+      expect(result.bar.text).toBe(selection.word)
+    }
+  )
   return { ...selection, bar: result.bar! }
 }
 

@@ -286,11 +286,15 @@ const cdp = async (method: string, params: object): Promise<void> => {
  * steps with the button held, released.
  */
 export async function realDrag(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
+  start:
+    | { x: number; y: number }
+    | (() => Promise<{ from: { x: number; y: number }; to: { x: number; y: number } }>),
+  end?: { x: number; y: number },
   observe?: () => void | Promise<void>
 ): Promise<void> {
   await withNativeInput(async () => {
+    // Admission may wait while other windows focus and relayout. Resolve live geometry here.
+    const { from, to } = typeof start === 'function' ? await start() : { from: start, to: end! }
     // Pressing inside an existing selection starts native drag-and-drop instead of selecting
     // text, which can leave a CDP mouse move waiting for that native drag to finish.
     evalRaw(
