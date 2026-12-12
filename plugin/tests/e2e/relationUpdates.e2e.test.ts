@@ -11,6 +11,7 @@ import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 import { rootChatOwnerVisible } from './contracts/rootChatOwner'
 import { withAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { waitForRelationCleanup } from './helpers/relationCleanup'
 
 targets('desktop', 'phone')
@@ -106,7 +107,7 @@ const probe = (label: string) => String.raw`(async () => {
     const member = await create('Sample seedling', body)
     await until(() => app.metadataCache.resolvedLinks[branch.path]?.[group.path] &&
       app.metadataCache.resolvedLinks[member.path]?.[branch.path], 'local group links')
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab.toString()})(app.workspace)
     const footer = await open(group)
     await until(() => footer.noteRelations.notes.has(member.path), 'nested member')
     report.nested = true
@@ -183,13 +184,13 @@ const probe = (label: string) => String.raw`(async () => {
     // Establish the intended ROOT owner explicitly, never substitute a visible mirror.
     let intendedRoot = app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(p => p.getRoot() === app.workspace.rootSplit)
     if (!intendedRoot) {
-      intendedRoot = app.workspace.getLeaf('tab')
+      intendedRoot = (${createFixtureTab.toString()})(app.workspace)
       await intendedRoot.setViewState({ type: 'abele-ai-sidebar-view', active: false })
     }
     await chats.revealSidebar({ focus: false })
     // A retained second pane must not be mistaken for extra rows in the paging owner.
     // Exercise that layout explicitly rather than relying on the pool's previous workspace.
-    const secondChatPane = app.workspace.getLeaf('tab')
+    const secondChatPane = (${createFixtureTab.toString()})(app.workspace)
     await secondChatPane.setViewState({ type: 'abele-ai-sidebar-view', active: false })
     await chats.revealSidebar({ focus: false })
     const pagingOwner = app.workspace.getLeavesOfType('abele-ai-sidebar-view')[0]

@@ -4,7 +4,7 @@
  * popup over a pressed map place. Each is put on screen in the running app, on a desktop window
  * and under phone emulation, measured, pictured, and taken down again — leaving nothing behind.
  */
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 
@@ -228,9 +228,13 @@ describe.each([
 })
 
 describe('the sync item in the status bar', () => {
-  it('draws its glyph and word as the status changes', async () => {
+  // Reload admission is shared across pool windows; it is setup, not rendering time.
+  beforeAll(async () => {
     evalRaw(`require('electron').remote.getCurrentWindow().setSize(1000,800)`)
     await reloadApp('app.emulateMobile(false)')
+  }, 180_000)
+
+  it('draws its glyph and word as the status changes', async () => {
     const result = await inApp<Record<string, unknown>[]>(
       'desktop',
       `
