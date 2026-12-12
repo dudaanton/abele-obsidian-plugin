@@ -326,6 +326,21 @@ watch(
     editor?.dispatch({
       effects: [refreshMarks.of(null), current.reconfigure(here()), extras.reconfigure(extra())],
     })
+    // CodeMirror does not mount block widgets outside its viewport. Bring a newly opened
+    // point editor into view so its teleported controls have a host, even in a short pane.
+    if (
+      editor &&
+      props.editing &&
+      props.editing <= editor.state.doc.lines &&
+      values[3] !== previous[3]
+    ) {
+      console.debug('[debugger] Point editor revealed', props.path, props.editing)
+      editor.dispatch({
+        effects: EditorView.scrollIntoView(editor.state.doc.line(props.editing).from, {
+          y: 'nearest',
+        }),
+      })
+    }
     if (values[2] !== previous[2])
       queueMicrotask(() =>
         console.debug(

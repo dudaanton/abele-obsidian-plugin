@@ -1,10 +1,29 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
+import { EditorView } from '@codemirror/view'
 import DebugSource from '@/components/debugger/DebugSource.vue'
 
 afterEach(() => {
   document.body.replaceChildren()
+})
+
+it('reveals the inline editor when its line is outside the source viewport', async () => {
+  const reveal = vi.spyOn(EditorView, 'scrollIntoView')
+  const wrapper = mount(DebugSource, {
+    attachTo: document.body,
+    props: { path: 'sample.ts', text: 'one\ntwo\nthree\nfour', breakpoints: [] },
+  })
+  try {
+    await flushPromises()
+    reveal.mockClear()
+    await wrapper.setProps({ editing: 4 })
+    await flushPromises()
+    expect(reveal).toHaveBeenCalledWith(14, { y: 'nearest' })
+  } finally {
+    wrapper.unmount()
+    reveal.mockRestore()
+  }
 })
 
 it('sizes the inline point editor to the visible pane rather than a long source line', async () => {
