@@ -1,4 +1,5 @@
 import { dateRelativeScript } from './helpers/dateRelativeClock'
+import { remountFixtureView } from './helpers/phoneFixtureWorkspace'
 /**
  * External calendars in the running app, on a phone: a calendar link served by a server started
  * here, read through Obsidian's own `requestUrl`, its events in the sidebar timeline and the
@@ -198,6 +199,9 @@ describe.skipIf(!available)('calendars on a phone', () => {
       ${PRELUDE}
       const report = { phone: document.body.classList.contains('is-phone') }
       try {
+        // Reload can mount the sidebar before the controlled date starts. Recreate its
+        // calendar here so its selected month and the feed share the fixture day.
+        await (${remountFixtureView.toString()})(app.workspace, 'abele-timeline-sidebar-view')
         await window.__abeleTest.plugin.activateView('abele-timeline-sidebar-view')
         const root = await until(() => document.querySelector('.abele-timeline-sidebar'), 10000)
         if (!root) return { ...report, error: 'no timeline' }

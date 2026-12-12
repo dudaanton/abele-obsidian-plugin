@@ -12,6 +12,7 @@ import { PIXEL_PROBE } from '../e2e/helpers/stablePixels'
 import { openBasePicker, basePickerGeometry } from '../e2e/helpers/githubBasePicker'
 import { selectionDismissPoint } from '../e2e/helpers/selectionDismissPoint'
 import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
+import { createFixtureTab, remountFixtureView } from '../e2e/helpers/phoneFixtureWorkspace'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { PRELUDE as GITHUB_PRELUDE } from '../e2e/helpers/githubLive'
 import { prepareMeasuredLayout } from '../e2e/helpers/freshLayout'
@@ -38,6 +39,7 @@ const files = [
   'calendarLife',
   'calendarWide',
   'calendarsPhone',
+  'logTimerJournal',
   'taskLinkClick',
   'footerTaskClick',
   'taskDatePhone',
@@ -66,6 +68,9 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     dateRelativeScript,
+    createFixtureTab,
+    remountFixtureView,
+    label: 'sample',
     waitForRelationCleanup,
     rootChatOwnerVisible,
     JSON,

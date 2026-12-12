@@ -3,6 +3,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -79,7 +81,7 @@ const probe = (label: string) => String.raw`(async () => {
     const timerBody = '---\ntype: time-entry\nstart: 2024-01-01T12:00:00\ngroups:\n  - "[[' + group.path + ']]"\n---\n'
     const timerFile = await create('Sample timer', timerBody)
     await until(() => store.timeEntryList.value.entries.has(timerFile.path), 'timer list insertion')
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab.toString()})(app.workspace)
     await leaf.openFile(group, { state: { mode: 'source', source: false } })
     app.workspace.setActiveLeaf(leaf, { focus: true })
     const root = () => leaf.view.containerEl
@@ -124,7 +126,7 @@ const probe = (label: string) => String.raw`(async () => {
     entries.forEach(entry => entry.cleanup())
     logs.forEach(log => log.cleanup())
     if (leaf === previousLeaf && previousViewState) await leaf.setViewState(previousViewState)
-    else leaf?.detach()
+    else if (leaf) await (${closeFixtureLeaves.toString()})([leaf])
     if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: true })
     const scratch = app.vault.getAbstractFileByPath(folder)
     if (scratch) await app.vault.delete(scratch, true)
