@@ -127,6 +127,12 @@ export function installFixtureHttpTrace(write, closeConnections = false) {
       }
       // Do not start body flow before Fastify installs its parser.
       const declaredBytes = Number(request.headers['content-length']) || 0
+      // Observe end without reading/resuming the stream. Arrival-to-finish alone
+      // conflates receiving an upload body with processing it in the fixture.
+      let bodyReceivedMs = null
+      request.once('end', () => {
+        bodyReceivedMs = Date.now() - startedAt
+      })
       write({ ...base, event: 'arrival' })
       response.once('finish', () =>
         write({
@@ -136,6 +142,7 @@ export function installFixtureHttpTrace(write, closeConnections = false) {
           connectionClose: String(response.getHeader('Connection')).toLowerCase() === 'close',
           declaredBytes,
           bodyComplete: request.complete,
+          bodyReceivedMs,
           durationMs: Date.now() - startedAt,
         })
       )
@@ -146,6 +153,7 @@ export function installFixtureHttpTrace(write, closeConnections = false) {
             event: 'interrupted',
             declaredBytes,
             bodyComplete: request.complete,
+            bodyReceivedMs,
             durationMs: Date.now() - startedAt,
           })
       })

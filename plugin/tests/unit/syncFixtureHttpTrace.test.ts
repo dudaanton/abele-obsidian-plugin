@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createServer, request, Agent } from 'node:http'
 import { createHash } from 'node:crypto'
 import {
@@ -130,13 +130,66 @@ it('records server arrivals and finishes without credentials and prevents phone 
       port,
       declaredBytes: 12,
       bodyComplete: true,
+      bodyReceivedMs: expect.any(Number),
       status: 200,
       connectionClose: true,
     })
+    expect(Number(entries[1].bodyReceivedMs)).toBeLessThanOrEqual(Number(entries[1].durationMs))
   } finally {
     agent.destroy()
     await new Promise<void>((resolve) => server.close(() => resolve()))
     restore()
+  }
+})
+
+it('separates receiving the request body from fixture processing without starting body flow', async () => {
+  const entries: Record<string, unknown>[] = []
+  let now = 1000
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+  const restore = installFixtureHttpTrace((entry: Record<string, unknown>) => entries.push(entry))
+  let arrived!: () => void
+  const arrival = new Promise<void>((resolve) => (arrived = resolve))
+  const server = createServer((incoming, outgoing) => {
+    expect(incoming.readableFlowing).toBeNull()
+    incoming.resume()
+    incoming.on('end', () => {
+      now = 1100
+      outgoing.end('ok')
+    })
+    arrived()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = (server.address() as import('node:net').AddressInfo).port
+  const req = request(`http://127.0.0.1:${port}/v2/uploads/sample`, {
+    method: 'PUT',
+    headers: { 'Content-Length': '4' },
+  })
+  const finished = new Promise<void>((resolve, reject) => {
+    req.on('error', reject)
+    req.on('response', (response) => {
+      response.resume()
+      response.on('end', resolve)
+    })
+  })
+  try {
+    req.flushHeaders()
+    await arrival
+    expect(entries).toHaveLength(1)
+    now = 1030
+    req.end('data')
+    await finished
+    expect(entries[1]).toMatchObject({
+      event: 'finish',
+      declaredBytes: 4,
+      bodyReceivedMs: 30,
+      durationMs: 100,
+    })
+  } finally {
+    req.destroy()
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    restore()
+    clock.mockRestore()
   }
 })
 

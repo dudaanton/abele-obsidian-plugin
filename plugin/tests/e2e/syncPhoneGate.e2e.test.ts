@@ -111,6 +111,18 @@ liveCase(
       expect(sample.samples).toBeGreaterThan(0)
     }
     const interrupt = async (phase: 'upload' | 'pull') => {
+      const interruptionStartedAt = Date.now()
+      let lastStepAt = interruptionStartedAt
+      const mark = (step: string) => {
+        const now = Date.now()
+        console.info('[phone gate interruption step]', {
+          phase,
+          step,
+          elapsedMs: now - lastStepAt,
+          totalMs: now - interruptionStartedAt,
+        })
+        lastStepAt = now
+      }
       let heldKeys: string[] = []
       let beforeRelaunch = 0
       const pattern =
@@ -132,9 +144,11 @@ liveCase(
               if(sha===file.sha)keys.push(file.key);
             }return keys`
         )
+        mark('inventory complete remote bytes')
       }
       let phoneAway = false
       const foreground = capturePhoneForegroundScene()
+      mark('capture foreground')
       s.server.holdTransfer(phase)
       try {
         a.run(
@@ -146,6 +160,7 @@ liveCase(
           `await poll(()=>host.live.get(${JSON.stringify(id)})?.trace.snapshot().active.some(one=>new RegExp(${JSON.stringify(pattern)}).test(one.operation)),10000,'held ${phase} request');return performance.timeOrigin`
         )
         await stopMemory()
+        mark('hold active transfer and collect memory')
         beforeRelaunch = s.server.contentFiles().length
         expect(
           a.run<boolean>(
@@ -154,28 +169,38 @@ liveCase(
           'transfer must still be outstanding immediately before background and kill'
         ).toBe(true)
         phoneHome()
+        mark('home')
         phoneAway = true
         // The SpringBoard scene frame witnesses that this app left the foreground.
         const backgroundWitness = await waitForPhoneBackground({ foreground })
+        mark('background witness')
         endPhoneCase()
+        mark('end phone case')
         const kill = terminatePhone()
+        mark('kill and confirm stopped')
         // The next launch must be cold. Let startup networking work immediately;
         // a request held through cold startup only manufactures another timeout.
         s.server.resume()
         driver(['launch', 'md.obsidian'])
+        mark('launch')
         installPhoneHost()
+        mark('install phone host')
         beginPhoneCase()
+        mark('begin phone case')
         phoneAway = false
         const after = await a.long<number>(
           'wait for replacement token host',
           'return performance.timeOrigin'
         )
         assertFreshPhoneLoad(before, after)
+        mark('replacement token host')
         await startMemory()
         console.info('[phone gate interruption]', {
           phase,
           before,
           after,
+          // Page time origins establish a cold load, not the duration of a kill.
+          elapsedMs: Date.now() - interruptionStartedAt,
           backgroundWitness,
           ...kill,
         })
@@ -189,6 +214,7 @@ liveCase(
         }
       }
       await a.syncNow(id)
+      mark('sync after relaunch')
       expect(
         s.server
           .contentFiles()
