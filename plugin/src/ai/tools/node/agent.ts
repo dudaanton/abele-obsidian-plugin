@@ -993,6 +993,24 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           )
         ).revision
       }
+      const captureCurrent = async <T>(capture: () => Promise<T>): Promise<T> => {
+        try {
+          return await capture()
+        } catch (error) {
+          // A watcher can expire a working observation between requests, including pages.
+          // Restart the whole read once; never combine pages from different observations.
+          if (
+            text(params, 'ref') ||
+            !error ||
+            typeof error !== 'object' ||
+            !('code' in error) ||
+            error.code !== 'stale_revision'
+          )
+            throw error
+          console.debug('[Abele node tools] Recapturing an expired working observation', name)
+          return capture()
+        }
+      }
       const content = async (contentId: string): Promise<string> => {
         const prefix: number[] = []
         const decoded = await readNodeText(async (offset) => {
@@ -1018,28 +1036,12 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         const blob = git
           ? await readWithIgnoredFallback(
               file,
-              async (ignored) => {
-                const capture = () =>
+              (ignored) =>
+                captureCurrent(() =>
                   safe(async () =>
                     repo.blob({ worktree_id: id, revision: await revision(ignored), path: file })
                   )
-                try {
-                  return await capture()
-                } catch (error) {
-                  // A write watcher can expire a working observation between observe and blob.
-                  // Recapture once; an explicit ref and every mutation keep their preconditions.
-                  if (
-                    text(params, 'ref') ||
-                    !error ||
-                    typeof error !== 'object' ||
-                    !('code' in error) ||
-                    error.code !== 'stale_revision'
-                  )
-                    throw error
-                  console.debug('[Abele node tools] Recapturing an expired file observation', file)
-                  return capture()
-                }
-              },
+                ),
               params.include_ignored === true
             )
           : await safe(() => client.readFile(id, file))
@@ -1130,12 +1132,13 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           return retain(
             await readWithIgnoredFallback(
               path,
-              async (ignored) => {
-                const ref = await revision(ignored)
-                return paged((cursor) =>
-                  repo.tree({ worktree_id: id, revision: ref, path, cursor })
-                )
-              },
+              (ignored) =>
+                captureCurrent(async () => {
+                  const ref = await revision(ignored)
+                  return paged((cursor) =>
+                    repo.tree({ worktree_id: id, revision: ref, path, cursor })
+                  )
+                }),
               params.include_ignored === true
             )
           )
@@ -1174,12 +1177,13 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         return retain(
           await readWithIgnoredFallback(
             path,
-            async (ignored) => {
-              const ref = await revision(ignored)
-              return paged((cursor) =>
-                repo.search({ worktree_id: id, revision: ref, ...query, cursor })
-              )
-            },
+            (ignored) =>
+              captureCurrent(async () => {
+                const ref = await revision(ignored)
+                return paged((cursor) =>
+                  repo.search({ worktree_id: id, revision: ref, ...query, cursor })
+                )
+              }),
             params.include_ignored === true,
             true,
             false

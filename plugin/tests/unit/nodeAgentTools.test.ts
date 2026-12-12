@@ -15,6 +15,55 @@ import { nodeMutationKey } from '@/ai/tools/node/mutations'
 import { digest, hash, project, workspace, setup, setupGit } from '../helpers/nodeAgentFixture'
 
 describe('Obsidian chat node tools', () => {
+  it.each(['node_ls', 'node_search'])(
+    '%s discards partial pages and reobserves once after an invalidation',
+    async (name) => {
+      const { call, repository, revision } = setupGit()
+      const next = { ...revision, observation_id: 'sample-next-observation' }
+      repository.observe
+        .mockResolvedValueOnce({ revision, atomic: false })
+        .mockResolvedValue({ revision: next, atomic: false })
+      const readPage = vi
+        .fn()
+        .mockResolvedValueOnce({
+          entries: [{ path: 'old.txt' }],
+          cursor: 'sample-cursor',
+          incomplete: false,
+          omissions: [],
+        })
+        .mockRejectedValueOnce(
+          Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+        )
+        .mockResolvedValueOnce({
+          entries: [{ path: 'current.txt' }],
+          cursor: null,
+          incomplete: false,
+          omissions: [],
+        })
+      Object.assign(repository, { [name === 'node_ls' ? 'tree' : 'search']: readPage })
+      const result = await call(name, { query: 'sample' })
+      expect(JSON.parse(result.content[0].text).entries).toEqual([{ path: 'current.txt' }])
+      expect(readPage.mock.calls.map(([p]) => [p.revision, p.cursor])).toEqual([
+        [revision, undefined],
+        [revision, 'sample-cursor'],
+        [next, undefined],
+      ])
+    }
+  )
+  it.each(['node_ls', 'node_search'])(
+    '%s bounds recovery and never recaptures an explicit ref',
+    async (name) => {
+      const { call, repository } = setupGit()
+      const stale = Object.assign(new Error('stale_revision'), { code: 'stale_revision' })
+      const readPage = vi.fn().mockRejectedValue(stale)
+      Object.assign(repository, { [name === 'node_ls' ? 'tree' : 'search']: readPage })
+      await expect(call(name, { query: 'sample' })).rejects.toBe(stale)
+      expect(readPage).toHaveBeenCalledTimes(2)
+      readPage.mockClear()
+      await expect(call(name, { query: 'sample', ref: 'sample-branch' })).rejects.toBe(stale)
+      expect(readPage).toHaveBeenCalledOnce()
+    }
+  )
   it('reobserves a current file once when invalidation races its blob read', async () => {
     const { call, repository, revision } = setupGit()
     const next = { ...revision, observation_id: 'sample-next-observation' }
