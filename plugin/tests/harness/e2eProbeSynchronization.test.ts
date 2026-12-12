@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
+import { phoneTapTarget } from '../e2e/helpers/phoneTapTarget'
 
 const source = (name: string) => readFileSync(`tests/e2e/${name}.e2e.test.ts`, 'utf8')
 
@@ -57,30 +58,51 @@ describe('live probe synchronization and failure evidence', () => {
 
   it('fails explicitly when every native tap acknowledgement is lost, retaining target and errors', async () => {
     const text = source('chatOpenPhone')
-    const gesture = text.slice(
+    const template = text.slice(
       text.indexOf('  const tap = async'),
       text.indexOf('  const report =')
     )
+    // Expand the same helper interpolation as the live browser script before parsing it.
+    const gesture = new Function('phoneTapTarget', `return \`${template}\``)(phoneTapTarget)
     const host = {
       tap: vi.fn(async () => {
         throw new Error('The network connection was lost.')
       }),
     }
+    const doc = {
+      body: {},
+      documentElement: {},
+      defaultView: {
+        innerHeight: 844,
+        getComputedStyle: () => ({ getPropertyValue: () => '320px' }),
+      },
+      elementFromPoint: (): unknown => el,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }
     const el = {
+      isConnected: true,
+      ownerDocument: doc,
       scrollIntoView: vi.fn(),
-      getBoundingClientRect: () => ({ left: 20, top: 30, width: 40, height: 20 }),
+      getBoundingClientRect: () => ({ left: 20, top: 30, width: 40, height: 20, bottom: 50 }),
       contains: () => true,
     }
     const run = new Function(
       'window',
       'document',
       'el',
-      `return (async()=>{const wait=async()=>{},hits={},opened=()=>false;${gesture};await tap('sample attachment',el)})()`
+      `return (async()=>{const wait=async()=>{},hits={},tapEvents={},opened=()=>false;let stopTapTrace=()=>{};${gesture};try {await tap('sample attachment',el)} finally {stopTapTrace()}})()`
     )
-    await expect(run({ __e2eHost: host }, { elementFromPoint: () => el }, el)).rejects.toThrow(
+    await expect(run({ __e2eHost: host }, doc, el)).rejects.toThrow(
       /sample attachment.*on it.*connection was lost/
     )
     expect(host.tap).toHaveBeenCalledTimes(3)
+    expect(host.tap.mock.calls).toEqual([
+      [40, 40],
+      [40, 40],
+      [40, 40],
+    ])
+    expect(doc.removeEventListener).toHaveBeenCalledTimes(doc.addEventListener.mock.calls.length)
   })
 
   it('keeps the primary selection failure message even when WebKit provides only an at-sign stack', () => {
