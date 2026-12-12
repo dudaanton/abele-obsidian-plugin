@@ -1,3 +1,4 @@
+import { workspaceTab } from '@/helpers/workspaceTab'
 import { ItemView, type App, type ViewStateResult } from 'obsidian'
 import { reactive } from 'vue'
 import Changelog from '@/components/changelog/Changelog.vue'
@@ -45,7 +46,7 @@ export class ChangelogView extends ItemView {
 
 export async function openChangelog(app: App, range: Range | null = null): Promise<void> {
   const { workspace } = app
-  const leaf = workspace.getLeavesOfType(CHANGELOG_VIEW_TYPE)[0] ?? workspace.getLeaf('tab')
+  const leaf = workspace.getLeavesOfType(CHANGELOG_VIEW_TYPE)[0] ?? workspaceTab(workspace)
   await leaf.setViewState({ type: CHANGELOG_VIEW_TYPE, active: true, state: { range } })
   await workspace.revealLeaf(leaf)
 }

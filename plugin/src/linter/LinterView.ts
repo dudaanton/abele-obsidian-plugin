@@ -1,3 +1,4 @@
+import { workspaceTab } from '@/helpers/workspaceTab'
 import { t } from '@/i18n'
 import { ItemView, type App, type WorkspaceLeaf } from 'obsidian'
 import LinterPanel from '@/components/linter/LinterPanel.vue'
@@ -54,7 +55,7 @@ export class LinterView extends ItemView {
 /** Shows the linter's tab — the one already open, or a new one — and brings it forward. */
 export async function openLinter(app: App): Promise<void> {
   const { workspace } = app
-  const leaf = workspace.getLeavesOfType(LINTER_VIEW_TYPE)[0] ?? workspace.getLeaf('tab')
+  const leaf = workspace.getLeavesOfType(LINTER_VIEW_TYPE)[0] ?? workspaceTab(workspace)
   if (leaf.view.getViewType() !== LINTER_VIEW_TYPE) {
     await leaf.setViewState({ type: LINTER_VIEW_TYPE, active: true })
   }

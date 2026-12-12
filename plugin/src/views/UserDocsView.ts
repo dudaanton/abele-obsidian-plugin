@@ -1,3 +1,4 @@
+import { workspaceTab } from '@/helpers/workspaceTab'
 import { t } from '@/i18n'
 import { ItemView, type App, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import { reactive } from 'vue'
@@ -75,7 +76,7 @@ export async function openUserDocs(
   heading = ''
 ): Promise<void> {
   const { workspace } = app
-  const leaf = workspace.getLeavesOfType(USER_DOCS_VIEW_TYPE)[0] ?? workspace.getLeaf('tab')
+  const leaf = workspace.getLeavesOfType(USER_DOCS_VIEW_TYPE)[0] ?? workspaceTab(workspace)
   await leaf.setViewState({ type: USER_DOCS_VIEW_TYPE, active: true, state: { page, heading } })
   await workspace.revealLeaf(leaf)
 }
