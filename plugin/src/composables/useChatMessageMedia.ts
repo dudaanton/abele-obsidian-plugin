@@ -13,6 +13,7 @@ import { openImageInk } from '@/drawing/files'
 import { DRAWABLE_PICTURES } from '@/drawing/viewType'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import type { ViewerImage } from '@/helpers/viewerImage'
+import { TAP_SLOP_PX } from '@/helpers/fieldFocus'
 
 interface ChatMessageMediaProps {
   message: ChatMessage
@@ -104,6 +105,7 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
     )
 
   const onAttachmentContextMenu = (e: MouseEvent, path: string) => {
+    attachmentTouch = null
     if (!drawable(path)) return
     const menu = new Menu()
     menu.addItem((item) =>
@@ -165,6 +167,68 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
   // A chat attached here goes to the sidebar; opened in the editor it would close the note.
   const openAttachment = (path: string): void => void openVaultFile(path)
 
+  // A touchscreen activation must not depend on the compatibility mouse click:
+  // WebKit can omit it while an editor owns the keyboard. Leave the touch free
+  // to scroll; only consume a completed, short, stationary single-finger tap.
+  let attachmentTouch: {
+    id: number
+    x: number
+    y: number
+    at: number
+    target: EventTarget | null
+  } | null = null
+  let lastTouchOpen = { at: -Infinity, path: '' }
+  const cancelAttachmentTouch = () => {
+    attachmentTouch = null
+  }
+  const onAttachmentTouchStart = (event: TouchEvent) => {
+    attachmentTouch = null
+    if (event.touches.length !== 1) return
+    const point = event.touches[0]
+    attachmentTouch = {
+      id: point.identifier,
+      x: point.clientX,
+      y: point.clientY,
+      at: Date.now(),
+      target: event.currentTarget,
+    }
+  }
+  const onAttachmentTouchMove = (event: TouchEvent) => {
+    const start = attachmentTouch
+    if (!start) return
+    const point = Array.from(event.changedTouches).find((p) => p.identifier === start.id)
+    if (
+      event.touches.length > 1 ||
+      (point && Math.hypot(point.clientX - start.x, point.clientY - start.y) > TAP_SLOP_PX)
+    )
+      attachmentTouch = null
+  }
+  const onAttachmentTouchEnd = (event: TouchEvent, path: string) => {
+    onAttachmentTouchMove(event)
+    const start = attachmentTouch
+    attachmentTouch = null
+    if (
+      !start ||
+      event.touches.length ||
+      start.target !== event.currentTarget ||
+      Date.now() - start.at > 500 ||
+      !event.cancelable ||
+      event.defaultPrevented ||
+      !Array.from(event.changedTouches).some((p) => p.identifier === start.id)
+    )
+      return
+    // Suppress the compatibility click as well as its focus transfer. The click
+    // handler also guards against hosts that deliver one despite cancellation.
+    event.preventDefault()
+    lastTouchOpen = { at: Date.now(), path }
+    openAttachment(path)
+  }
+  const onAttachmentClick = (event: MouseEvent, path: string) => {
+    if (event.detail !== 0 && path === lastTouchOpen.path && Date.now() - lastTouchOpen.at < 700)
+      return
+    openAttachment(path)
+  }
+
   return {
     mapConfig,
     toolSummary,
@@ -179,5 +243,10 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
     onAttachmentContextMenu,
     onImageContextMenu,
     openAttachment,
+    onAttachmentClick,
+    onAttachmentTouchStart,
+    onAttachmentTouchMove,
+    onAttachmentTouchEnd,
+    cancelAttachmentTouch,
   }
 }

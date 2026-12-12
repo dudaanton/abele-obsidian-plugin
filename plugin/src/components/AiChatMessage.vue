@@ -320,7 +320,11 @@
             v-else
             class="abele-chat-msg__attachment-chip"
             data-keeps-focus
-            @click="openAttachment(path)"
+            @click="onAttachmentClick($event, path)"
+            @touchstart.passive="onAttachmentTouchStart"
+            @touchmove.passive="onAttachmentTouchMove"
+            @touchend="onAttachmentTouchEnd($event, path)"
+            @touchcancel="cancelAttachmentTouch"
             @contextmenu.prevent="onAttachmentContextMenu($event, path)"
           >
             <Icon :icon="getAttachmentIcon(path)" />
@@ -715,7 +719,11 @@ const {
   contentPicture,
   previewContentImage,
   onAttachmentContextMenu,
-  openAttachment,
+  onAttachmentClick,
+  onAttachmentTouchStart,
+  onAttachmentTouchMove,
+  onAttachmentTouchEnd,
+  cancelAttachmentTouch,
 } = useChatMessageMedia(props)
 
 const originalOpen = ref(false)

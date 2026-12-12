@@ -57,6 +57,7 @@ const files = [
   'approvalStop',
   'stlViewer',
   'autoRetrySettings',
+  'chatOpenPhone',
 ]
 
 const cases = files.flatMap((file) =>

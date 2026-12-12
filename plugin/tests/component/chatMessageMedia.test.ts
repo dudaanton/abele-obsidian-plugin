@@ -160,3 +160,79 @@ it('keeps composer focus until an attachment tap can activate', () => {
     false
   )
 })
+
+function touch(el: Element, type: string, x = 20, count = 1) {
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  const points = Array.from({ length: count }, (_, identifier) => ({
+    identifier,
+    clientX: x,
+    clientY: 20,
+  }))
+  Object.assign(event, {
+    touches: type === 'touchend' ? [] : points,
+    changedTouches: points,
+  })
+  el.dispatchEvent(event)
+  return event
+}
+
+it.each([false, true])(
+  'opens on a completed touch without a compatibility click (focused=%s)',
+  async (focused) => {
+    const opener = vi.spyOn(chatOpening, 'openVaultFile').mockResolvedValue(undefined)
+    const composer = document.createElement('div')
+    composer.contentEditable = 'true'
+    composer.tabIndex = 0
+    document.body.append(composer)
+    try {
+      if (focused) composer.focus()
+      const wrapper = render({ role: 'user', attachments: ['Sample/conversation.abchat'] })
+      const chip = wrapper.get('.abele-chat-msg__attachment-chip')
+      touch(chip.element, 'touchstart')
+      expect(opener).not.toHaveBeenCalled()
+      const end = touch(chip.element, 'touchend')
+      expect(opener).toHaveBeenCalledExactlyOnceWith('Sample/conversation.abchat')
+      expect(end.defaultPrevented).toBe(true)
+      if (focused) expect(document.activeElement).toBe(composer)
+      // A host that still supplies its compatibility click must not open it twice.
+      await chip.trigger('click', { detail: 1 })
+      expect(opener).toHaveBeenCalledTimes(1)
+    } finally {
+      composer.remove()
+    }
+  }
+)
+
+it.each(['drag', 'cancel', 'multiple', 'hold', 'menu'])(
+  'does not open an attachment after %s',
+  (gesture) => {
+    const opener = vi.spyOn(chatOpening, 'openVaultFile').mockResolvedValue(undefined)
+    const wrapper = render({ role: 'user', attachments: ['Sample/document.md'] })
+    const chip = wrapper.get('.abele-chat-msg__attachment-chip').element
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    touch(chip, 'touchstart')
+    if (gesture === 'drag') touch(chip, 'touchmove', 60)
+    if (gesture === 'cancel') touch(chip, 'touchcancel')
+    if (gesture === 'multiple') touch(chip, 'touchstart', 20, 2)
+    if (gesture === 'hold') now.mockReturnValue(2000)
+    if (gesture === 'menu') chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    // Returning to the original point does not turn a scroll back into a tap.
+    touch(chip, 'touchend')
+    expect(opener).not.toHaveBeenCalled()
+  }
+)
+
+it('keeps keyboard activation and clicks on a different attachment after a touch', async () => {
+  const opener = vi.spyOn(chatOpening, 'openVaultFile').mockResolvedValue(undefined)
+  const wrapper = render({ role: 'user', attachments: ['Sample/first.md', 'Sample/second.md'] })
+  const [first, second] = wrapper.findAll('.abele-chat-msg__attachment-chip')
+  touch(first.element, 'touchstart')
+  touch(first.element, 'touchend')
+  await second.trigger('click', { detail: 1 })
+  await first.trigger('click', { detail: 0 })
+  expect(opener.mock.calls).toEqual([
+    ['Sample/first.md'],
+    ['Sample/second.md'],
+    ['Sample/first.md'],
+  ])
+})

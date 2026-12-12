@@ -66,6 +66,8 @@ const script = `(async () => {
   // chat has not opened, so a touch that did arrive is never made twice. What was under the
   // finger is kept for the report.
   const hits = {}
+  const tapEvents = {}
+  let stopTapTrace = () => {}
   const opened = () => !!svc.getSessionByFile(chatPath)
   const tap = async (name, el) => {
     const {x,y} = await (${phoneTapTarget.toString()})(()=>el,wait)
@@ -73,8 +75,22 @@ const script = `(async () => {
     hits[name] = under === el || el.contains(under) ? 'on it' : 'covered by ' + (under ? under.className + (under.closest('.notice') ? ' "' + under.closest('.notice').textContent.trim().slice(0, 160) + '"' : '') : 'nothing')
     if (!window.__e2eHost) return el.click()
     const failures = []
+    const events = tapEvents[name] = []
+    const types = ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mouseup', 'click', 'focusin', 'focusout']
+    const trace = (event) => {
+      events.push({ type: event.type, at: event.timeStamp, target: event.target?.tagName,
+        onChip: event.target === el || el.contains(event.target),
+        prevented: event.defaultPrevented, active: document.activeElement?.tagName,
+        keyboard: getComputedStyle(document.body).getPropertyValue('--keyboard-height') })
+    }
+    for (const type of types) document.addEventListener(type, trace, true)
+    stopTapTrace = () => {
+      for (const type of types) document.removeEventListener(type, trace, true)
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { await window.__e2eHost.tap(x, y, {receipt: name === 'attached' ? 'click' : undefined}); return } catch (e) {
+      // The product handles touchend directly: receipt of a compatibility mouse
+      // click is not required. The road below still requires the chat to open.
+      try { await window.__e2eHost.tap(x, y); return } catch (e) {
         failures.push(String(e && e.message || e))
         if (!String(e && e.message).includes('connection was lost')) throw e
         await wait(1500)
@@ -158,6 +174,8 @@ const script = `(async () => {
       }
     } catch (e) {
       report[name] = String((e && e.message) || e)
+    } finally {
+      stopTapTrace()
     }
   }
 
@@ -257,6 +275,7 @@ const script = `(async () => {
     await storage.refreshHistory()
   }
   report.hits = hits
+  report.tapEvents = tapEvents
   return JSON.stringify(report)
 })()`
 
