@@ -5,18 +5,32 @@ export async function tapDrawingPhoneTarget(
   pause: (ms: number) => Promise<void>
 ): Promise<void> {
   let previous: Element | null | undefined
-  let geometry = ''
+  let geometry: number[] | undefined
   let stable = 0
   for (let frame = 0; frame < 100; frame++) {
     const target = resolve()
     const rect = target?.getBoundingClientRect()
-    const next = rect ? JSON.stringify([rect.left, rect.top, rect.width, rect.height]) : ''
-    stable = target && target === previous && next === geometry ? stable + 1 : 0
+    const next = rect ? [rect.left, rect.top, rect.width, rect.height] : undefined
+    // Fractional viewport movement need not stop completely: the native tap must still hit
+    // the current target. Keep the mounted-node check, with a one-CSS-pixel layout tolerance.
+    stable =
+      target &&
+      target === previous &&
+      next &&
+      geometry &&
+      next.every((value, i) => Math.abs(value - geometry![i]) < 1)
+        ? stable + 1
+        : 0
     previous = target
     geometry = next
     if (rect && rect.width > 0 && rect.height > 0 && stable >= 3) {
-      await send(rect.left + rect.width / 2, rect.top + rect.height / 2)
-      return
+      const x = rect.left + rect.width / 2,
+        y = rect.top + rect.height / 2
+      const hit = target!.ownerDocument.elementFromPoint(x, y)
+      if (hit && target!.contains(hit)) {
+        await send(x, y)
+        return
+      }
     }
     await pause(100)
   }

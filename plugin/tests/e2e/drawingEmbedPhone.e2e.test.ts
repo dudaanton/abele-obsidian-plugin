@@ -105,6 +105,10 @@ describe.skipIf(!available)('a drawing in a note, under a finger on a phone', ()
       const shown = box()?.classList.contains('abele-drawing-embed_shown')
       const focused = !!leaf().view.containerEl.querySelector('.cm-content')?.contains(document.activeElement)
       await shoot('shown')
+      // A native screenshot can outlast the four-second reveal. Restore visibility with
+      // the same real gesture before asking for a button's touch target.
+      if (!box()?.classList.contains('abele-drawing-embed_shown'))
+        await tap(() => box()?.querySelector('img'))
       await tap(() => box()?.querySelector('.abele-drawing-embed__adjust'))
       const adjusting = !!(await until(() => box()?.classList.contains('abele-drawing-embed_adjusting') && box()?.querySelector('.abele-drawing-embed__cancel'), 4000))
       const whole = !!box()?.querySelector('.abele-drawing-embed__whole')
