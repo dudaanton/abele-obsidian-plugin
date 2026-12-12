@@ -101,14 +101,16 @@ describe.skipIf(!available)('a drawing in a note, under a finger on a phone', ()
       await until(() => getComputedStyle(actions).opacity === '0')
       const hidden = getComputedStyle(actions).opacity
       // The first tap lands on the picture: it shows the buttons and reaches nothing else.
-      await tap(() => box()?.querySelector('img'))
+      // The picture ignores pointer input and can extend beyond its cropped frame.
+      // Tap the visible frame, which owns the reveal handler.
+      await tap(box)
       const shown = box()?.classList.contains('abele-drawing-embed_shown')
       const focused = !!leaf().view.containerEl.querySelector('.cm-content')?.contains(document.activeElement)
       await shoot('shown')
       // A native screenshot can outlast the four-second reveal. Restore visibility with
       // the same real gesture before asking for a button's touch target.
       if (!box()?.classList.contains('abele-drawing-embed_shown'))
-        await tap(() => box()?.querySelector('img'))
+        await tap(box)
       await tap(() => box()?.querySelector('.abele-drawing-embed__adjust'))
       const adjusting = !!(await until(() => box()?.classList.contains('abele-drawing-embed_adjusting') && box()?.querySelector('.abele-drawing-embed__cancel'), 4000))
       const whole = !!box()?.querySelector('.abele-drawing-embed__whole')

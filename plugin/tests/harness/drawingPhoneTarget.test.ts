@@ -1,5 +1,73 @@
 import { expect, it, vi } from 'vitest'
 import { tapDrawingPhoneTarget } from '../e2e/helpers/drawingPhoneTarget'
+import { readFileSync } from 'node:fs'
+import ts from 'typescript'
+
+it.each([false, true])(
+  'taps the reveal surface rather than its pointer-transparent image (cropped: %s)',
+  async (cropped) => {
+    const source = readFileSync('tests/e2e/drawingEmbedPhone.e2e.test.ts', 'utf8')
+    const tree = ts.createSourceFile('drawingEmbedPhone', source, ts.ScriptTarget.Latest, true)
+    let script = ''
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.getText(tree) === 'run' &&
+        node.arguments[0]?.getText(tree).includes('const hidden')
+      )
+        script = new Function(`return ${node.arguments[0].getText(tree)}`)()
+      ts.forEachChild(node, visit)
+    }
+    visit(tree)
+    expect(script).not.toBe('')
+    const surface = document.createElement('div')
+    const image = document.createElement('img')
+    image.style.pointerEvents = 'none'
+    const actions = document.createElement('div')
+    actions.className = 'abele-drawing-embed__actions'
+    surface.append(image, actions)
+    surface.getBoundingClientRect = () => ({ left: 10, top: 20, width: 100, height: 80 }) as DOMRect
+    Object.defineProperty(surface, 'clientWidth', { value: 100 })
+    // A cropped picture can extend beyond the visible embed; it is not the touch surface.
+    image.getBoundingClientRect = () =>
+      (cropped
+        ? { left: -100, top: -100, width: 1000, height: 1000 }
+        : { left: 10, top: 20, width: 100, height: 80 }) as DOMRect
+    surface.className = 'abele-drawing-embed'
+    const button = document.createElement('button')
+    button.className = 'abele-drawing-embed__adjust'
+    surface.append(button)
+    document.body.append(surface)
+    const hit = vi
+      .spyOn(document, 'elementFromPoint')
+      .mockImplementation((x, y) => (x === 60 && y === 60 ? surface : null))
+    const sent = new Error('native touch sent')
+    const send = vi.fn(async () => {
+      throw sent
+    })
+    try {
+      const execute = new Function(
+        'until',
+        'box',
+        'getComputedStyle',
+        'tap',
+        `return (async()=>{${script}})()`
+      )
+      await expect(
+        execute(
+          async (resolve: () => unknown) => resolve(),
+          () => surface,
+          () => ({ opacity: '0' }),
+          (resolve: () => Element) => tapDrawingPhoneTarget(resolve, send, async () => {})
+        )
+      ).rejects.toBe(sent)
+      expect(send).toHaveBeenCalledExactlyOnceWith(60, 60)
+    } finally {
+      hit.mockRestore()
+      surface.remove()
+    }
+  }
+)
 
 it('waits for a hittable center despite fractional layout movement', async () => {
   let frame = 0

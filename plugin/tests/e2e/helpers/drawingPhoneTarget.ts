@@ -7,6 +7,7 @@ export async function tapDrawingPhoneTarget(
   let previous: Element | null | undefined
   let geometry: number[] | undefined
   let stable = 0
+  let observed: unknown
   for (let frame = 0; frame < 100; frame++) {
     const target = resolve()
     const rect = target?.getBoundingClientRect()
@@ -23,10 +24,22 @@ export async function tapDrawingPhoneTarget(
         : 0
     previous = target
     geometry = next
+    observed = {
+      target: target?.tagName,
+      classes: target?.getAttribute('class'),
+      rect: next,
+      stable,
+    }
     if (rect && rect.width > 0 && rect.height > 0 && stable >= 3) {
       const x = rect.left + rect.width / 2,
         y = rect.top + rect.height / 2
       const hit = target!.ownerDocument.elementFromPoint(x, y)
+      observed = {
+        ...(observed as object),
+        point: [x, y],
+        hit: hit?.tagName,
+        hitClasses: hit?.getAttribute('class'),
+      }
       if (hit && target!.contains(hit)) {
         await send(x, y)
         return
@@ -34,5 +47,5 @@ export async function tapDrawingPhoneTarget(
     }
     await pause(100)
   }
-  throw new Error('Drawing phone target did not settle')
+  throw new Error('Drawing phone target did not settle: ' + JSON.stringify(observed))
 }
