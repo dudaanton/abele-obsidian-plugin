@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalLong, enterPhone, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { columnShot } from './helpers/columnShots'
@@ -87,12 +87,19 @@ async function inspect(label: string) {
   }
 }
 
-it('shows complete worker commands on desktop and phone layouts', async () => {
+it('shows complete worker commands on desktop layout', async () => {
   await inspect('desktop')
-  try {
-    await enterPhone()
-    await inspect('phone')
-  } finally {
-    await reloadApp('app.emulateMobile(false)')
-  }
 }, 90000)
+
+describe('phone layout', () => {
+  // Reload admission can queue behind every pool window. It is setup, not command rendering.
+  beforeAll(async () => {
+    await enterPhone()
+  }, 360000)
+  afterAll(async () => {
+    await reloadApp('app.emulateMobile(false)')
+  }, 360000)
+  it('shows complete worker commands on phone layout', async () => {
+    await inspect('phone')
+  }, 90000)
+})

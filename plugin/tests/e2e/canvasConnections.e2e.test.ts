@@ -354,7 +354,9 @@ describe.skipIf(!available)('shapes and connections with real pointer input', ()
     await click('Undo canvas change')
     await saved()
     expect(run<string>('return (await read()).edges[0].id')).toBe(edge.id)
-  }, 120_000)
+    // This is a multi-gesture workflow, not a two-minute performance assertion. Each readiness
+    // wait still has its own deadline; the outer guard includes time queued for native input.
+  }, 360_000)
 
   it('draws a free arrow, edits its endpoints, and retains it through a real native Canvas move', async () => {
     await click('Draw free arrow')
