@@ -1,0 +1,202 @@
+import { Worker } from 'node:worker_threads'
+import { request } from 'node:http'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { gestureLeaseRequest, inputQueueAdmission } from '../e2e/helpers/nativeInput'
+
+const workers: Worker[] = []
+const dirs: string[] = []
+afterEach(async () => {
+  await Promise.all(workers.splice(0).map((worker) => worker.terminate()))
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+async function broker(ignoreFirstRelease = false) {
+  const dir = mkdtempSync(join(process.cwd(), 'node_modules/input-owner-'))
+  dirs.push(dir)
+  const helper = join(dir, 'helper.cjs')
+  const log = join(dir, 'events')
+  writeFileSync(
+    helper,
+    `
+    const fs = require('node:fs')
+    require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+      fs.appendFileSync(${JSON.stringify(log)}, line+'\\n')
+      if (${ignoreFirstRelease} && line === 'release' &&
+        fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(line => line === 'release').length === 1) return
+      process.stdout.write(JSON.stringify({status:line==='acquire'?'acquired':'released'})+'\\n')
+    })
+  `
+  )
+  const ready = new SharedArrayBuffer(8)
+  const state = new Int32Array(ready)
+  const worker = new Worker(join(process.cwd(), 'tests/e2e/helpers/gestureLeaseBroker.mjs'), {
+    workerData: {
+      ready,
+      secret: 'sample',
+      ownerPid: process.pid,
+      config: { python: process.execPath, helper, batch: dir, file: 'sample', maxSeconds: '15' },
+    },
+  })
+  workers.push(worker)
+  await expect.poll(() => Atomics.load(state, 0)).toBe(1)
+  const port = Atomics.load(state, 1)
+  const acquire = () => {
+    let close!: () => void
+    const result = new Promise<string>((resolve, reject) => {
+      const req = request(
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/acquire',
+          method: 'POST',
+          headers: { 'x-abele-gesture-secret': 'sample', 'x-abele-gesture-stream': '1' },
+        },
+        (res) => {
+          let body = ''
+          res.on('data', (chunk) => {
+            body += chunk
+            let newline
+            while ((newline = body.indexOf('\n')) >= 0) {
+              const message = JSON.parse(body.slice(0, newline))
+              body = body.slice(newline + 1)
+              if (message.id) resolve(message.id)
+            }
+          })
+          res.on('end', () => reject(Error('lease response ended without owned stream')))
+          res.on('error', () => {})
+        }
+      )
+      req.on('error', reject)
+      close = () => req.destroy()
+      req.end()
+    })
+    return { result, close: () => close() }
+  }
+  return { acquire, log, port }
+}
+
+it('releases a crashed owner process before admitting the next owner', async () => {
+  const lane = await broker()
+  const child = spawn(
+    process.execPath,
+    [
+      '-e',
+      `
+    const req = require('node:http').request({host:'127.0.0.1', port:${lane.port}, path:'/acquire', method:'POST',
+      headers:{'x-abele-gesture-secret':'sample','x-abele-gesture-stream':'1'}}, res => {
+      res.on('data', data => { if (data.toString().includes('"id"')) process.send('owned') })
+    }); req.end()
+  `,
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }
+  )
+  try {
+    await new Promise<void>((resolve, reject) => {
+      child.once('message', () => resolve())
+      child.once('error', reject)
+      child.once('exit', () => reject(Error('owner exited before admission')))
+    })
+    const second = lane.acquire()
+    const exited = new Promise((resolve) => child.once('exit', resolve))
+    child.kill('SIGKILL')
+    await exited
+    await expect(second.result).resolves.toBeTypeOf('string')
+    second.close()
+  } finally {
+    child.kill('SIGKILL')
+  }
+  await expect
+    .poll(() => readFileSync(lane.log, 'utf8'))
+    .toBe('acquire\nrelease\nacquire\nrelease\n')
+})
+
+it('releases on renderer unload before its replacement requests input', async () => {
+  const lane = await broker()
+  await gestureLeaseRequest(lane.port, 'sample', '/acquire', request)
+  window.dispatchEvent(new Event('unload'))
+  const next = lane.acquire()
+  await expect(next.result).resolves.toBeTypeOf('string')
+  next.close()
+  await expect
+    .poll(() => readFileSync(lane.log, 'utf8'))
+    .toBe('acquire\nrelease\nacquire\nrelease\n')
+})
+
+it('releases a host-owned lease when its renderer reloads while the host stays alive', async () => {
+  const lane = await broker()
+  const host = lane.acquire()
+  const id = await host.result
+  await gestureLeaseRequest(lane.port, 'sample', '/watch/' + id, request)
+  window.dispatchEvent(new Event('unload'))
+  const next = lane.acquire()
+  await next.result
+  next.close()
+  host.close()
+  await expect
+    .poll(() => readFileSync(lane.log, 'utf8'))
+    .toBe('acquire\nrelease\nacquire\nrelease\n')
+})
+
+it('bounds a lost release acknowledgment and serves the next owner with a new helper', async () => {
+  const lane = await broker(true)
+  const first = lane.acquire()
+  const id = await first.result
+  const releasing = expect(
+    gestureLeaseRequest(lane.port, 'sample', '/release/' + id, request)
+  ).rejects.toThrow(/release timed out/)
+  const next = lane.acquire()
+  await releasing
+  await next.result
+  next.close()
+  first.close()
+  await expect
+    .poll(() => readFileSync(lane.log, 'utf8'))
+    .toBe('acquire\nrelease\nacquire\nrelease\n')
+}, 12000)
+
+it('cancels a queued connection and reports its owner and queue age without late acquisition', async () => {
+  const lane = await broker()
+  const first = lane.acquire()
+  await first.result
+  await expect(
+    inputQueueAdmission(async (signal) => {
+      await gestureLeaseRequest(lane.port, 'sample', '/acquire', request, signal)
+      throw Error('cancelled input was admitted')
+    }, 300)
+  ).rejects.toThrow(/current owner:.*pid.*queueAgeMs/)
+  first.close()
+  const next = lane.acquire()
+  await next.result
+  next.close()
+  await expect
+    .poll(() => readFileSync(lane.log, 'utf8'))
+    .toBe('acquire\nrelease\nacquire\nrelease\n')
+})
+
+it('keeps a legitimate live operation owned and admits waiting owners in order', async () => {
+  const lane = await broker()
+  const first = lane.acquire()
+  await first.result
+  const order: number[] = []
+  const second = lane.acquire()
+  void second.result.then(() => order.push(2))
+  const third = lane.acquire()
+  void third.result.then(() => order.push(3))
+  // Longer than a command deadline: a live sequence must not be stolen by its waiters.
+  await new Promise((resolve) => setTimeout(resolve, 5200))
+  expect(order).toEqual([])
+  expect(readFileSync(lane.log, 'utf8')).toBe('acquire\n')
+  first.close()
+  await second.result
+  expect(order).toEqual([2])
+  second.close()
+  await third.result
+  expect(order).toEqual([2, 3])
+  third.close()
+  await expect
+    .poll(() => readFileSync(lane.log, 'utf8'))
+    .toBe('acquire\nrelease\nacquire\nrelease\nacquire\nrelease\n')
+}, 10000)

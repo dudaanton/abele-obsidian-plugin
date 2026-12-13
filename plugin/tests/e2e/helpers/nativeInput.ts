@@ -8,6 +8,8 @@ import { request } from 'node:http'
 
 const INPUT_LOCK = join(tmpdir(), 'abele-e2e-native-input.lock')
 const inputContext = new AsyncLocalStorage<Set<() => void | Promise<void>>>()
+type GestureOwner = { port: number; secret: string; id: string }
+const inheritedGesture = new AsyncLocalStorage<GestureOwner | undefined>()
 
 const inputDeadline = new AsyncLocalStorage<number | undefined>()
 
@@ -62,21 +64,35 @@ function broker() {
   return (gestureBroker = { port: Atomics.load(state, 1), secret, worker })
 }
 
-/** Send one request without relying on a renderer's fetch or CORS policy. */
-function gestureLeaseRequest(
+/** An acquisition keeps its HTTP connection until release. Renderer unload destroys it;
+ * a process crash closes it in the kernel, even when the test worker remains alive. */
+export function gestureLeaseRequest(
   port: number,
   secret: string,
   path: string,
-  send: typeof request
+  send: typeof request,
+  signal?: AbortSignal
 ): Promise<string> {
   return new Promise((resolve, reject) => {
+    const streamed = path === '/acquire' || path.startsWith('/watch/')
+    let queued = ''
+    let granted = false
+    const unload = () => req.destroy(new Error('native input renderer unloaded'))
+    const abort = () => {
+      const error = signal?.reason
+      if (error instanceof Error && queued) error.message += '; current owner: ' + queued
+      req.destroy(error)
+    }
     const req = send(
       {
         host: '127.0.0.1',
         port,
         path,
         method: 'POST',
-        headers: { 'x-abele-gesture-secret': secret },
+        headers: {
+          'x-abele-gesture-secret': secret,
+          ...(streamed ? { 'x-abele-gesture-stream': '1' } : {}),
+        },
       },
       (response: {
         statusCode?: number
@@ -85,15 +101,59 @@ function gestureLeaseRequest(
         let body = ''
         response.on('data', (part) => {
           body += part
+          if (streamed) {
+            let newline
+            while ((newline = body.indexOf('\n')) >= 0) {
+              const line = body.slice(0, newline)
+              body = body.slice(newline + 1)
+              try {
+                const message = JSON.parse(line)
+                if (message.queued) queued = JSON.stringify(message.queued)
+                else if (message.error) reject(new Error(message.error))
+                else if (message.id) {
+                  granted = true
+                  // Admission cancellation must not revoke a delivered lease.
+                  signal?.removeEventListener('abort', abort)
+                  resolve(line)
+                }
+              } catch (error) {
+                reject(error)
+              }
+            }
+          }
         })
-        response.on('end', () =>
+        response.on('error', (error) => reject(error))
+        response.on('end', () => {
+          if (streamed) {
+            if (!granted)
+              reject(new Error(body || 'native input owner connection ended before admission'))
+            return
+          }
           response.statusCode === 200
             ? resolve(body)
             : reject(new Error(body || 'gesture lease request failed'))
-        )
+        })
+        response.on('close', () => {
+          signal?.removeEventListener('abort', abort)
+          if (typeof window !== 'undefined') window.removeEventListener?.('unload', unload)
+        })
       }
     )
     req.on('error', reject)
+    const timer = streamed
+      ? undefined
+      : setTimeout(() => {
+          req.destroy(new Error('native input lease release timed out after 5000 ms'))
+        }, 5000)
+    req.on('close', () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
+      if (typeof window !== 'undefined') window.removeEventListener?.('unload', unload)
+    })
+    if (streamed && typeof window !== 'undefined')
+      window.addEventListener?.('unload', unload, { once: true })
+    signal?.addEventListener('abort', abort, { once: true })
+    if (signal?.aborted) abort()
     req.end()
   })
 }
@@ -101,16 +161,18 @@ function gestureLeaseRequest(
 /** The broker runs in a worker thread so renderer requests work during synchronous CLI calls.
  * Setup has no body deadline: its hook owns the wait, rather than a synthetic queue limit. */
 export async function withNativeGesture<T>(
-  action: () => T | Promise<T>,
+  action: (owner?: GestureOwner) => T | Promise<T>,
   timeoutMs = Infinity
 ): Promise<T> {
   const owner = broker()
   if (!owner) return await action()
+  let leaseId: string | undefined
   const release = await inputQueueAdmission(
-    async () => {
+    async (signal) => {
       const { id } = JSON.parse(
-        await gestureLeaseRequest(owner.port, owner.secret, '/acquire', request)
+        await gestureLeaseRequest(owner.port, owner.secret, '/acquire', request, signal)
       ) as { id: string }
+      leaseId = id
       return () =>
         gestureLeaseRequest(owner.port, owner.secret, '/release/' + id, request).then(() => {})
     },
@@ -120,7 +182,7 @@ export async function withNativeGesture<T>(
     )
   )
   try {
-    return await action()
+    return await action({ port: owner.port, secret: owner.secret, id: leaseId! })
   } finally {
     await release()
   }
@@ -141,10 +203,10 @@ export async function withNativeInput<T>(
   timeoutMs = Infinity
 ): Promise<T> {
   if (scopedGestureConfig())
-    return withNativeGesture(async () => {
+    return withNativeGesture(async (owner) => {
       const cleanups = new Set<() => void | Promise<void>>()
       try {
-        return await inputContext.run(cleanups, sequence)
+        return await inputContext.run(cleanups, () => inheritedGesture.run(owner, sequence))
       } finally {
         for (const cleanup of cleanups) await cleanup()
       }
@@ -178,6 +240,7 @@ async function acquireNativeInput(
   signal?: AbortSignal
 ): Promise<() => void> {
   let deadline = Date.now() + timeoutMs
+  const queuedAt = Date.now()
   let front: string | undefined
   const ownerFile = lock + '/' + owner.pid
   const lockTimeout = () => {
@@ -188,15 +251,19 @@ async function acquireNativeInput(
       /* Released while reporting. */
     }
     return new Error(
-      `native input lock was not released in time; holder: ${holders.join(', ') || 'none'}; lock: ${lock}`
+      `native input lock was not released in time; holder: ${holders.join(', ') || 'none'}; queue age: ${Date.now() - queuedAt} ms; lock: ${lock}`
     )
   }
+  const aborted = () => {
+    if (signal?.reason instanceof Error) signal.reason.message += '; ' + lockTimeout().message
+  }
+  signal?.addEventListener('abort', aborted, { once: true })
   // A fresh wheel event must not repeatedly jump ahead of a waiting window between
   // its 50 ms polls. Queue whole gestures while retaining the live-owner lock rule.
   const queue = lock + '.queue'
   fileSystem.mkdirSync(queue, { recursive: true })
   const ticket =
-    Date.now().toString().padStart(16, '0') +
+    (performance.timeOrigin + performance.now()).toFixed(3).padStart(20, '0') +
     '-' +
     owner.pid +
     '-' +
@@ -260,6 +327,7 @@ async function acquireNativeInput(
       }
     }
   } finally {
+    signal?.removeEventListener('abort', aborted)
     fileSystem.unlinkSync(ticketFile)
   }
   return () => {
@@ -360,6 +428,7 @@ function createInputDispatch(
   let abandoned: ReturnType<typeof setTimeout> | undefined
   let abandonedError: Error | undefined
   let stopObserving: (() => void) | undefined
+  let retired = false
   const releaseLane = async () => {
     const owner = release
     release = undefined
@@ -371,6 +440,7 @@ function createInputDispatch(
     }
   }
   const retire = async () => {
+    retired = true
     clearTimeout(abandoned)
     ending = undefined
     await releaseLane()
@@ -409,6 +479,7 @@ function createInputDispatch(
   }
   const dispatch: SendInput = async (method, params) => {
     if (!method.startsWith('Input.')) return send(method, params)
+    if (retired) throw new Error('native input owner renderer was retired')
     if (abandonedError) throw abandonedError
     if (!permitted()) {
       await close()
@@ -495,7 +566,17 @@ function createInputDispatch(
     // A measured gesture includes target geometry, receipt and final measurement.
     // Ordinary sequences admit at first input and release paired input at native up.
     if (measured) {
-      if (!release) release = await acquire()
+      if (!release) {
+        release = await acquire()
+        try {
+          stopObserving = observe?.(() => {
+            void retire()
+          })
+        } catch (error) {
+          await releaseLane()
+          throw error
+        }
+      }
       measuredGestures++
     }
     gestures++
@@ -518,6 +599,7 @@ export function nativeInputSource(
   admissionMs = 30_000
 ): string {
   const held = !!inputContext.getStore()
+  const inherited = inheritedGesture.getStore()
   if (
     nativeInputLeaseMode() === 'gesture' &&
     !held &&
@@ -546,6 +628,7 @@ export function nativeInputSource(
     )
   return `/* native-input-wrapped */ (async () => {
     ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
+    ${inherited ? `await gestureLeaseRequest(${inherited.port}, ${JSON.stringify(inherited.secret)}, '/watch/${inherited.id}', require('node:http').request)` : ''}
     const inputQueueAdmission = (${inputQueueAdmission.toString()})
     const admissionDeadline = performance.now() + ${admissionMs}
     const admissionContext = {
@@ -576,12 +659,12 @@ export function nativeInputSource(
           held
             ? 'async () => () => {}'
             : scoped
-              ? `() => admit(target, async () => {
-              const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
+              ? `() => admit(target, async signal => {
+              const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request, signal))
               return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
             })`
               : `() => admit(target, signal => (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, Math.max(1, target.admission.remaining()), require('node:fs'),
-          { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }, signal))`
+          { pid: require('node:process').pid, kill: (...args) => require('node:process').kill(...args) }, signal))`
         },
         ${timeoutMs},
         () => {
@@ -593,10 +676,15 @@ export function nativeInputSource(
         },
         retire => {
           const owner = target.owner
-          if (!owner?.once) return () => {}
-          owner.once('destroyed', retire)
+          if (typeof window !== 'undefined') window.addEventListener?.('unload', retire, { once: true })
+          owner?.once?.('destroyed', retire)
+          owner?.once?.('render-process-gone', retire)
           return () => {
-            try { owner.removeListener('destroyed', retire) }
+            if (typeof window !== 'undefined') window.removeEventListener?.('unload', retire)
+            try {
+              owner?.removeListener?.('destroyed', retire)
+              owner?.removeListener?.('render-process-gone', retire)
+            }
             catch (error) {
               if (!/destroyed|object has been released|context was released|missing remote object/i.test(String(error?.message || error))) throw error
             }
@@ -629,6 +717,7 @@ export function nativeInputCliCleanup(lock = INPUT_LOCK): string {
 export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
   const scoped = broker()
   const held = !!inputContext.getStore()
+  const inherited = inheritedGesture.getStore()
   // The input lane owns queue time; matrix clocks exclude even an in-progress wait.
   // Freeze and pixel probes continue to use their original frame and geometry clocks.
   const timed = source.includes('Matrix case exceeded its input budget')
@@ -656,6 +745,8 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
     .replaceAll('debuggerApi.detach()', '(await nativeDispatch.close(), debuggerApi.detach())')
   return `/* native-input-probe */ (async () => {
     ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
+    ${inherited ? `await gestureLeaseRequest(${inherited.port}, ${JSON.stringify(inherited.secret)}, '/watch/${inherited.id}', require('node:http').request)` : ''}
+    const inputQueueAdmission = (${inputQueueAdmission.toString()})
     const debuggerApiPort = require('@electron/remote').getCurrentWebContents().debugger
     let nativeQueuedMs = 0, nativeQueueStarted
     const nativeInputNow = () => (nativeQueueStarted ?? performance.now()) - nativeQueuedMs
@@ -673,16 +764,23 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
             ? `async () => {
           nativeQueueStarted = performance.now()
           try {
-            const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request))
-            return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
+            return await inputQueueAdmission(async signal => {
+              const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request, signal))
+              return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
+            }, typeof remainingInputBudget === 'function' ? remainingInputBudget() : 60000,
+              typeof evalSignal === 'undefined' ? undefined : evalSignal)
           } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined }
         }`
             : `async () => { nativeQueueStarted = performance.now(); try { return await (${acquireNativeInput.toString()})(${JSON.stringify(lock)}, 60000, require('node:fs'),
-        { pid: ${process.pid}, kill: (...args) => require('node:process').kill(...args) }) } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined } }`
+        { pid: require('node:process').pid, kill: (...args) => require('node:process').kill(...args) }) } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined } }`
       },
       5000,
       () => true,
-      undefined,
+      retire => {
+        if (typeof window === 'undefined') return () => {}
+        window.addEventListener?.('unload', retire, { once: true })
+        return () => window.removeEventListener?.('unload', retire)
+      },
       () => (typeof window === 'undefined' || !window.__abeleRendererDirty) &&
         (typeof evalSignal === 'undefined' || !evalSignal.aborted)
     )

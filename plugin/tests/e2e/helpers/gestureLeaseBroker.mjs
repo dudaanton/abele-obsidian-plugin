@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { workerData } from 'node:worker_threads'
 
 const { ready, secret, ownerPid, config } = workerData
@@ -21,6 +23,7 @@ function startSession() {
   let pending
   let dead = false
   let active = false
+  let cancelled = false
   const lost = (reason) => {
     if (dead) return
     dead = true
@@ -81,11 +84,18 @@ function startSession() {
     get dead() {
       return dead
     },
+    cancel(reason = Error('native input owner disconnected')) {
+      cancelled = true
+      active = false
+      lost(reason)
+      child.kill('SIGKILL')
+    },
     async acquire() {
       ref()
       try {
         child.stdin.write('acquire\n')
         await expectStatus('acquired')
+        if (cancelled) throw Error('native input owner disconnected')
         active = true
         if (dead || child.exitCode !== null || child.signalCode !== null)
           process.kill(ownerPid, 'SIGKILL')
@@ -96,17 +106,21 @@ function startSession() {
     },
     async release() {
       active = false
+      const timer = setTimeout(() => {
+        this.cancel(Error('native input helper release timed out after 5000 ms'))
+      }, 5000)
       try {
         child.stdin.write('release\n')
         await expectStatus('released')
       } finally {
+        clearTimeout(timer)
         if (!dead) unref()
       }
     },
   }
 }
 
-async function acquireLease() {
+async function acquireLease(signal, response) {
   let unlock
   const released = new Promise((resolve) => {
     unlock = resolve
@@ -115,10 +129,19 @@ async function acquireLease() {
   turn = released
   await previous
   try {
+    signal.throwIfAborted()
     if (!session || session.dead) session = startSession()
-    await session.acquire()
+    const current = session
+    const cancel = () => current.cancel()
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      await current.acquire()
+      signal.throwIfAborted()
+    } finally {
+      signal.removeEventListener('abort', cancel)
+    }
     const id = randomUUID()
-    leases.set(id, { session, unlock })
+    leases.set(id, { session, unlock, response, watches: new Set(), acquiredAt: Date.now() })
     return id
   } catch (error) {
     unlock()
@@ -128,13 +151,19 @@ async function acquireLease() {
 
 async function releaseLease(id) {
   const lease = leases.get(id)
-  if (!lease) throw Error('unknown gesture lease')
-  leases.delete(id)
-  try {
-    await lease.session.release()
-  } finally {
-    lease.unlock()
-  }
+  if (!lease) return
+  if (!lease.releasing)
+    lease.releasing = (async () => {
+      try {
+        await lease.session.release()
+      } finally {
+        leases.delete(id)
+        lease.response?.end()
+        for (const watch of lease.watches) watch.end()
+        lease.unlock()
+      }
+    })()
+  await lease.releasing
 }
 
 const server = createServer(async (request, response) => {
@@ -144,8 +173,71 @@ const server = createServer(async (request, response) => {
   }
   try {
     if (request.url === '/acquire') {
-      const id = await acquireLease()
-      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id }))
+      const streamed = request.headers['x-abele-gesture-stream'] === '1'
+      const controller = new AbortController()
+      const queuedAt = Date.now()
+      let id
+      const status = () => {
+        let owner = [...leases.entries()].map(([id, lease]) => ({
+          id,
+          pid: ownerPid,
+          file: config.file,
+          heldMs: Date.now() - lease.acquiredAt,
+        }))[0]
+        // The helper owns the machine-wide kernel lock, including other test workers.
+        try {
+          if (process.env.ABELE_GESTURE_LEASE_ROOT)
+            owner = JSON.parse(
+              readFileSync(join(process.env.ABELE_GESTURE_LEASE_ROOT, 'native.json'), 'utf8')
+            )
+        } catch {
+          /* The previous owner may already have released. */
+        }
+        return { owner: owner ?? 'none', queueAgeMs: Date.now() - queuedAt }
+      }
+      let timer
+      if (streamed) {
+        response.writeHead(200, { 'content-type': 'application/x-ndjson' })
+        const report = () => response.write(JSON.stringify({ queued: status() }) + '\n')
+        report()
+        timer = setInterval(report, 250)
+        response.once('close', () => {
+          clearInterval(timer)
+          controller.abort(Error('native input owner connection closed'))
+          if (id)
+            void releaseLease(id).catch((error) => console.error('native input release:', error))
+        })
+      }
+      try {
+        id = await acquireLease(controller.signal, streamed ? response : undefined)
+        if (controller.signal.aborted) await releaseLease(id)
+        else if (streamed) response.write(JSON.stringify({ id }) + '\n')
+        else
+          response
+            .writeHead(200, { 'content-type': 'application/json' })
+            .end(JSON.stringify({ id }))
+      } catch (error) {
+        if (streamed)
+          response.end(
+            JSON.stringify({ error: String(error?.message ?? error), ...status() }) + '\n'
+          )
+        else throw error
+      } finally {
+        clearInterval(timer)
+      }
+    } else if (request.url?.startsWith('/watch/')) {
+      const id = request.url.slice('/watch/'.length)
+      const lease = leases.get(id)
+      if (!lease) throw Error('native input inherited owner is no longer active')
+      lease.watches.add(response)
+      response.writeHead(200, { 'content-type': 'application/x-ndjson' })
+      response.write(JSON.stringify({ id }) + '\n')
+      response.once('close', () => {
+        lease.watches.delete(response)
+        void releaseLease(id).catch((error) =>
+          console.error('native input renderer release:', error)
+        )
+      })
     } else if (request.url?.startsWith('/release/')) {
       await releaseLease(request.url.slice('/release/'.length))
       response.writeHead(200).end('ok')
