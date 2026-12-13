@@ -47,10 +47,12 @@ it('keeps dev:cdp input behind the same port rather than spawning a bare CLI com
 
 it('injects native input for vault-pinned evaluation as well as the default evaluator', () => {
   const adapter = readFileSync(join(__dirname, '../e2e/helpers/obsidianCli.ts'), 'utf8')
+  // Both entry points now share error framing; input transformation must precede that frame.
+  expect(adapter).toContain('const wrapped = rendererReply(nativeInputSource(code), id, true)')
   expect(adapter).toContain(
-    'const value = await window.eval(${JSON.stringify(nativeInputSource(code))})'
+    'const wrapped = rendererReply(nativeInputSource(expression), id, false)'
   )
-  expect(adapter).toContain('const value = await (${nativeInputSource(expression)})')
+  expect(adapter).toContain('const value = await window.eval(${JSON.stringify(code)})')
 })
 
 it('keeps canvas drag inspection and release inside one input scope', () => {

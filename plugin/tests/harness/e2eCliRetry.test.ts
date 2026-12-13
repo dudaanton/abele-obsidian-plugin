@@ -34,7 +34,10 @@ beforeEach(() => {
     .mockReturnValue(
       '=> {"window":"Sample window","readyState":"complete","modals":[],"errors":[]}'
     )
-  vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out')
+  vi.spyOn(Atomics, 'wait').mockImplementation((_array, _index, _value, ms) => {
+    if (vi.isFakeTimers()) vi.advanceTimersByTime(ms ?? 0)
+    return 'timed-out'
+  })
 })
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -112,6 +115,28 @@ describe('explicitly idempotent CLI calls', () => {
     expect(blocked).toBeLessThan(60_000)
   })
 
+  it('retains the transport cause without retaining raw output or spawn arguments', () => {
+    exec.mockImplementation(() => {
+      throw Object.assign(noAnswer(), {
+        stdout: 'sample-private-output',
+        stderr: 'sample-private-output',
+        spawnargs: ['sample-private-output'],
+      })
+    })
+    let failure: Error | undefined
+    try {
+      cli.evalRaw('getValue()')
+    } catch (error) {
+      failure = error as Error
+    }
+    const cause = (failure!.cause as Error).cause as Error
+    expect(cause.message).toContain('timeout')
+    expect(cause.stack).toContain('Error: timeout')
+    expect(cause).not.toHaveProperty('stdout')
+    expect(cause).not.toHaveProperty('stderr')
+    expect(cause).not.toHaveProperty('spawnargs')
+  })
+
   it('never repeats an arbitrary eval, reload, or native input after a lost answer', () => {
     for (const call of [
       () => cli.evalRaw('createNote()'),
@@ -127,6 +152,27 @@ describe('explicitly idempotent CLI calls', () => {
       expect(diagnostics).toHaveBeenCalledOnce()
       expect(diagnostics.mock.calls[0][1].join(' ')).not.toContain('createNote()')
     }
+  })
+
+  it('routes plugin:reload through a fresh API handshake instead of the disappearing CLI handler', () => {
+    let probes = 0
+    exec.mockImplementation((_bin, args: string[]) => {
+      expect(args).not.toContain('plugin:reload')
+      const source = args.find((arg) => arg.startsWith('code='))!.slice(5)
+      if (source.startsWith('({ generation:')) return '=> {"generation":100,"vault":"sample-vault"}'
+      if (source.includes('state.done')) {
+        if (source.includes('const oldApi')) return '=> 100'
+        expect(source).toContain('performance.timeOrigin !== 100')
+        expect(source).toContain('!window.__abeleRendererDirty')
+        return '=> ' + (++probes >= 3)
+      }
+      throw new Error('unexpected lifecycle command')
+    })
+    expect(cli.runCli(['plugin:reload', 'id=abele'])).toBe('ok')
+    expect(probes).toBe(3)
+    const launches = exec.mock.calls.filter((call) => call[1].join(' ').includes('disablePlugin'))
+    expect(launches).toHaveLength(1)
+    expect(launches[0][1].join(' ')).toContain('window.__abeleTest !== oldApi')
   })
 
   it('does not retry process failures or a returned script error', () => {
@@ -150,6 +196,8 @@ describe('explicitly idempotent CLI calls', () => {
       const code = args.join(' ')
       // Capture the owned old document before injecting the same invalid readiness answer.
       if (code.includes('performance.timeOrigin')) {
+        // The lifecycle control handshake is separate from the deliberately broken witness.
+        if (code.includes('owner ===')) return '=> true'
         if (reads++ === 0)
           return '=> {"owner":"sample-window","generation":100,"requestId":null,"mobile":false,"apiReady":true,"layoutReady":true}'
         return 'Error: invalid API probe'
@@ -214,6 +262,60 @@ describe('explicitly idempotent CLI calls', () => {
       expect(poll).not.toContain('delete')
       expect(exec.mock.calls[2][1]).toEqual(exec.mock.calls[1][1])
       expect(exec.mock.calls[3][1].join(' ')).toContain('delete')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('preserves a rejection through the emitted long job, polling, cleanup and worker error', async () => {
+    vi.useFakeTimers()
+    exec.mockImplementation((_bin, args: string[]) => {
+      const source = args.find((arg) => arg.startsWith('code='))!.slice(5)
+      return '=> ' + new Function('window', `return (${source})`)(window)
+    })
+    try {
+      const result = cli
+        .evalLong(
+          `(async () => {
+        const cause = new TypeError('sample job cause')
+        cause.stack = 'TypeError: sample job cause\\n    at root (sample-job.js:2:3)'
+        const error = new Error('sample job failure', { cause })
+        error.stack = 'Error: sample job failure\\n    at work (sample-job.js:4:5)'
+        throw error
+      })()`
+        )
+        .catch((error) => error)
+      await vi.runAllTimersAsync()
+      const error = await result
+      expect(error).toBeInstanceOf(Error)
+      expect(error.message).toMatch(/evalLong.*vault=.*sample job failure/)
+      expect(error.stack).toContain('work (sample-job.js:4:5)')
+      expect(error.cause.message).toBe('sample job cause')
+      expect(error.cause.stack).toContain('root (sample-job.js:2:3)')
+      expect((window as any).__e2eJobs).toEqual({})
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('records a long-job result serialization failure instead of returning an empty success', async () => {
+    vi.useFakeTimers()
+    exec.mockImplementation((_bin, args: string[]) => {
+      const source = args.find((arg) => arg.startsWith('code='))!.slice(5)
+      return '=> ' + new Function('window', `return (${source})`)(window)
+    })
+    try {
+      const result = cli
+        .evalLong(`(() => { const value = {}; value.self = value; return value })()`)
+        .then(
+          (value) => ({ value }),
+          (error) => ({ error })
+        )
+      await vi.runAllTimersAsync()
+      const outcome = await result
+      expect(outcome).toHaveProperty('error')
+      expect((outcome as { error: Error }).error.message).toMatch(/evalLong.*vault=.*circular/i)
+      expect((window as any).__e2eJobs).toEqual({})
     } finally {
       vi.useRealTimers()
     }

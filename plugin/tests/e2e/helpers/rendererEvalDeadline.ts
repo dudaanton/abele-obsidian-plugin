@@ -68,7 +68,8 @@ export async function rendererEvalDeadline<T>(
   } catch (error) {
     if (/timed out/.test(String(error)))
       throw new Error(
-        `Renderer stage ${stage} failed: ${String(error)}; ${JSON.stringify(evidence())}`
+        `Renderer stage ${stage} failed: ${String(error)}; ${JSON.stringify(evidence())}`,
+        { cause: error }
       )
     throw error
   } finally {

@@ -38,6 +38,8 @@ import {
 import { confirmReload, type ReloadWitness } from './reloadWitness'
 import { nativeInputSource, nativeInputCliCleanup, registerNativeInputCleanup } from './nativeInput'
 import { rendererEvalDeadline } from './rendererEvalDeadline'
+import { serializeRendererError, restoreRendererError, type RendererError } from './rendererError'
+import { RendererBarrier } from './rendererBarrier'
 import { nodeFixtureRegistrationGuard } from './nodePathRegistry'
 
 /**
@@ -85,6 +87,7 @@ const CALL_CEILING_MS = 45_000
 const EVAL_PROCESS = join(dirname(fileURLToPath(import.meta.url)), 'obsidianEvalProcess.mjs')
 
 class CliNoAnswerError extends Error {}
+const rendererBarrier = new RendererBarrier({ now: () => Date.now(), pause: sleepSync })
 
 /** Opt-in only: arbitrary evals, reloads and native input must never be replayed. */
 function run(
@@ -96,6 +99,14 @@ function run(
   readOnly = false
 ): string {
   timeoutMs = Math.min(timeoutMs, CALL_CEILING_MS)
+  if (args[0] === 'plugin:reload') {
+    reloadPluginInVault(
+      args.find((arg) => arg.startsWith('id='))?.slice(3) ?? 'abele',
+      vault,
+      timeoutMs
+    )
+    return 'ok'
+  }
   if (onPhone()) return runOnPhone(args, timeoutMs, readOnly)
   const attempts = idempotent ? 3 : 1
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -107,7 +118,8 @@ function run(
       if (!(error instanceof CliNoAnswerError)) throw error
       if (attempt === attempts)
         throw new CliNoAnswerError(
-          `${error.message} (${attempt} attempt${attempt === 1 ? '' : 's'}; ${idempotent ? 'idempotent retry exhausted' : 'not retried'})`
+          `${error.message} (${attempt} attempt${attempt === 1 ? '' : 's'}; ${idempotent ? 'idempotent retry exhausted' : 'not retried'})`,
+          { cause: error }
         )
     }
   }
@@ -116,6 +128,7 @@ function run(
 
 function runReady(args: string[], timeoutMs: number, vault: string, reply?: string): string {
   const deadline = Date.now() + timeoutMs
+  rendererBarrier.wait(vault, timeoutMs)
   for (;;) {
     // What is left of the one allowance: waiting for the app to get ready counts against it.
     const output = runOnce(args, Math.max(1_000, deadline - Date.now()), vault, reply)
@@ -144,21 +157,33 @@ export function cliCost(): { calls: number; totalMs: number; minMs: number; medi
   }
 }
 
-function runOnce(args: string[], timeoutMs: number, vault: string, reply?: string): string {
+function runOnce(
+  args: string[],
+  timeoutMs: number,
+  vault: string,
+  reply?: string,
+  control = false
+): string {
   const started = performance.now()
   try {
-    return runOnceUntimed(args, timeoutMs, vault, reply)
+    return runOnceUntimed(args, timeoutMs, vault, reply, control)
   } finally {
     cliCalls.push(performance.now() - started)
   }
 }
 
-function runOnceUntimed(args: string[], timeoutMs: number, vault: string, reply?: string): string {
+function runOnceUntimed(
+  args: string[],
+  timeoutMs: number,
+  vault: string,
+  reply?: string,
+  control = false
+): string {
   // `vault=` MUST precede the command. Passed after it the CLI ignores it without an error
   // and runs against whichever window is frontmost, so the tests would silently measure
   // whatever vault the user happened to be looking at.
   const fullArgs = vault ? [`vault=${vault}`, ...args] : [...args]
-  if (reply !== undefined) {
+  if (reply !== undefined && !control) {
     // The page must reject an unresolved await before the transport kills the CLI. This
     // wraps the existing request once; a timeout never starts the action a second time.
     const index = fullArgs.findIndex((arg) => arg.startsWith('code='))
@@ -167,7 +192,7 @@ function runOnceUntimed(args: string[], timeoutMs: number, vault: string, reply?
     const pageDeadline = Date.now() + pageTimeout
     if (expression !== undefined)
       fullArgs[index] =
-        `code=(${rendererEvalDeadline.toString()})(() => (${expression}), Math.max(1, ${pageDeadline} - Date.now()), 'eval').catch(error => JSON.stringify({ __abeleReply: ${JSON.stringify(reply)}, __abeleError: String(error) }))`
+        `code=(${rendererEvalDeadline.toString()})(() => (${expression}), Math.max(1, ${pageDeadline} - Date.now()), 'eval').catch(error => JSON.stringify({ __abeleReply: ${JSON.stringify(reply)}, __abeleError: (${serializeRendererError.toString()})(error) }))`
   }
   try {
     // SIGKILL, not the default SIGTERM: a CLI call that never gets its answer from the app
@@ -233,11 +258,18 @@ function runOnceUntimed(args: string[], timeoutMs: number, vault: string, reply?
         responsePrinted: stdout.includes('=>'),
       })
       throw new CliNoAnswerError(
-        `obsidian ${args[0]} gave no answer in ${timeoutMs} ms and was killed; ${diagnostics}; ${rendererDiagnostics(vault)}`
+        `obsidian ${args[0]} gave no answer in ${timeoutMs} ms and was killed [vault=${vault || 'front'}]; ${diagnostics}; ${rendererDiagnostics(vault)}`,
+        // Process errors carry raw output and spawn arguments. Preserve only error fields.
+        {
+          cause: restoreRendererError(serializeRendererError(error), args[0], vault, 'CLI process'),
+        }
       )
     }
     const detail = (err.stderr || err.stdout || err.message || '').toString().trim()
-    throw new Error(`obsidian ${fullArgs.join(' ')} failed: ${detail}`)
+    throw new Error(
+      `obsidian ${fullArgs.join(' ')} [vault=${vault || 'front'}] failed: ${detail}`,
+      { cause: restoreRendererError(serializeRendererError(error), args[0], vault, 'CLI process') }
+    )
   }
 }
 
@@ -296,9 +328,18 @@ function runOnPhone(args: string[], timeoutMs: number, readOnly = false): string
   }
 }
 
-function evalReply<T>(output: string, id: string): { value: T; hasValue: boolean; logs: string } {
+function evalReply<T>(
+  output: string,
+  id: string,
+  vault = TARGET_VAULT
+): { value: T; hasValue: boolean; logs: string } {
   for (const match of output.matchAll(/(?:^|\n)=> /g)) {
-    let reply: { __abeleReply?: string; __abeleError?: string; hasValue: boolean; value: T }
+    let reply: {
+      __abeleReply?: string
+      __abeleError?: RendererError | string
+      hasValue: boolean
+      value: T
+    }
     try {
       reply = JSON.parse(output.slice(match.index! + match[0].length).trim())
     } catch {
@@ -306,11 +347,24 @@ function evalReply<T>(output: string, id: string): { value: T; hasValue: boolean
       continue
     }
     if (reply?.__abeleReply === id) {
-      if (reply.__abeleError) throw new Error(reply.__abeleError)
+      if (reply.__abeleError) throw restoreRendererError(reply.__abeleError, 'eval', vault)
       return { ...reply, logs: output.slice(0, match.index).trim() }
     }
   }
   throw new Error(`Could not parse eval result as JSON: ${output.slice(0, 400)}`)
+}
+
+/** All entry points catch inside the page, before either CLI can stringify a throw. */
+function rendererReply(code: string, id: string, raw: boolean): string {
+  return `(async () => {
+    try {
+      const value = await window.eval(${JSON.stringify(code)})
+      const rendered = ${raw ? "value === undefined ? null : value === null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)" : 'value'}
+      return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, hasValue: value !== undefined, value: rendered })
+    } catch (error) {
+      return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, __abeleError: (${serializeRendererError.toString()})(error) })
+    }
+  })()`
 }
 
 /** The CLI pinned to one vault's window, by name, whatever `OBSIDIAN_TEST_VAULT` says. */
@@ -343,13 +397,9 @@ export function vaultCli(name: string): VaultCli {
     run: (args, timeoutMs) => run(args, timeoutMs, false, name),
     evalRaw: (code, timeoutMs) => {
       const id = randomBytes(16).toString('hex')
-      const wrapped = `(async () => {
-        const value = await window.eval(${JSON.stringify(nativeInputSource(code))})
-        const rendered = value === undefined ? null : value === null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
-        return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, hasValue: value !== undefined, value: rendered })
-      })()`
+      const wrapped = rendererReply(nativeInputSource(code), id, true)
       const output = run(['eval', `code=${wrapped}`], timeoutMs, false, name, id)
-      const reply = evalReply<string>(output, id)
+      const reply = evalReply<string>(output, id, name)
       if (reply.hasValue && /^Error:/.test(reply.value)) throw new Error(reply.value)
       return reply.hasValue ? reply.value : reply.logs || '(no output)'
     },
@@ -362,12 +412,9 @@ export function vaultCli(name: string): VaultCli {
     },
     evalAwait: <T>(expression: string, timeoutMs?: number): T => {
       const id = randomBytes(16).toString('hex')
-      const wrapped = `(async () => {
-        const value = await (${nativeInputSource(expression)})
-        return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, hasValue: value !== undefined, value })
-      })()`
+      const wrapped = rendererReply(nativeInputSource(expression), id, false)
       const output = run(['eval', `code=${wrapped}`], timeoutMs, false, name, id)
-      const reply = evalReply<T>(output, id)
+      const reply = evalReply<T>(output, id, name)
       if (!reply.hasValue) throw new Error('Could not parse eval result as JSON: undefined')
       return reply.value
     },
@@ -477,7 +524,7 @@ export function evalRaw(code: string, timeoutMs?: number): string {
 }
 
 /** Only reads and absolute setters/cleanup that remain safe if the first call ran.
- * Returned script errors remain raw text for callers to diagnose; only lost answers retry.
+ * Thrown renderer errors fail with evidence; only lost transport answers retry.
  */
 export function evalRawIdempotent(code: string, timeoutMs?: number): string {
   return evalRawFramed(code, timeoutMs, true)
@@ -493,13 +540,7 @@ function evalRawFramed(
   // Do not impose the wrapper's shorter default on a longer caller.
   code = nativeInputSource(code, undefined, undefined, false, timeoutMs ?? 30_000)
   const id = randomBytes(16).toString('hex')
-  const wrapped = `(async () => {
-    let value
-    try { value = await window.eval(${JSON.stringify(code)}) }
-    catch (error) { value = 'Error: ' + String(error?.message ?? error) }
-    const rendered = value === undefined ? null : value === null ? 'null' : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)
-    return JSON.stringify({ __abeleReply: ${JSON.stringify(id)}, hasValue: value !== undefined, value: rendered })
-  })()`
+  const wrapped = rendererReply(code, id, true)
   const output = run(['eval', `code=${wrapped}`], timeoutMs, idempotent, TARGET_VAULT, id, readOnly)
   const reply = evalReply<string>(output, id)
   if (!idempotent && reply.hasValue && /^Error:/.test(reply.value)) throw new Error(reply.value)
@@ -562,8 +603,13 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       new Promise((ready) => setTimeout(ready, 0))
         .then(() => { evalSignal.throwIfAborted(); return (${code}) })
         .then(
-          (v) => { job.done = true; if (job.cancelled) return; job.out = v === undefined ? '(no output)' : '=> ' + (typeof v === 'string' ? v : JSON.stringify(v, null, 2)) },
-          (e) => { job.done = true; if (job.cancelled) return; job.out = 'Error: ' + String((e && e.message) || e) }
+          (v) => {
+            if (job.cancelled) { job.done = true; return }
+            try { job.out = v === undefined ? '(no output)' : '=> ' + (typeof v === 'string' ? v : JSON.stringify(v, null, 2)) }
+            catch (error) { job.error = (${serializeRendererError.toString()})(error) }
+            finally { job.done = true }
+          },
+          (e) => { job.done = true; if (job.cancelled) return; job.error = (${serializeRendererError.toString()})(e) }
         )
       return id
     })()`,
@@ -576,10 +622,12 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       await pauseAsync(pollMs)
       pollMs = Math.min(1000, pollMs * 2)
       // Reading must not delete the result: the reply itself may be lost.
-      const job = evalJsonIdempotent<{ done: boolean; out?: string; queuedMs?: number } | null>(
-        `(window.__e2eJobs || {})[${JSON.stringify(id)}] ?? null`,
-        30_000
-      )
+      const job = evalJsonIdempotent<{
+        done: boolean
+        out?: string
+        error?: RendererError
+        queuedMs?: number
+      } | null>(`(window.__e2eJobs || {})[${JSON.stringify(id)}] ?? null`, 30_000)
       // Gone with the page: something in the script reloaded it.
       if (!job) throw new Error('page reloaded during long script: the job was lost')
       if (job.done) {
@@ -594,6 +642,7 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
         } catch (error) {
           if (!/gave no answer/.test(String(error))) throw error
         }
+        if (job.error) throw restoreRendererError(job.error, `evalLong ${id}`, TARGET_VAULT)
         const out = job.out ?? ''
         assertPhoneTransport(out)
         if (out.startsWith('Error: ')) throw new Error(out.slice(7))
@@ -714,15 +763,100 @@ export async function waitForTestApi(timeoutMs = 60_000): Promise<void> {
 }
 
 export function reloadPlugin(id = 'abele'): void {
-  evalRaw(
-    `(async () => {
-    const bounded = (${rendererEvalDeadline.toString()})
-    await bounded(() => app.plugins.disablePlugin(${JSON.stringify(id)}), 15_000, 'plugin reload: disable')
-    await bounded(() => app.plugins.enablePlugin(${JSON.stringify(id)}), 20_000, 'plugin reload: enable')
-    return 'ok'
-  })()`,
-    CALL_CEILING_MS
+  reloadPluginInVault(id, TARGET_VAULT)
+}
+
+/** Control probes bypass a dirty/invalid old context; test programs never do. */
+function rendererControl<T>(code: string, vault: string, timeoutMs: number, idempotent = false): T {
+  const id = randomBytes(16).toString('hex')
+  const wrapped = rendererReply(code, id, false)
+  const deadline = Date.now() + timeoutMs
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const output = onPhone()
+        ? runOnPhone(['eval', `code=${wrapped}`], Math.max(1, deadline - Date.now()), idempotent)
+        : runOnce(['eval', `code=${wrapped}`], Math.max(1, deadline - Date.now()), vault, id, true)
+      return evalReply<T>(output, id, vault).value
+    } catch (error) {
+      if (!(error instanceof CliNoAnswerError)) throw error
+      if (!idempotent || attempt === 3 || Date.now() >= deadline)
+        throw new CliNoAnswerError(
+          `${error.message} (${attempt} attempt${attempt === 1 ? '' : 's'}; ${idempotent ? 'idempotent retry exhausted' : 'not retried'})`,
+          { cause: error }
+        )
+    }
+  }
+}
+
+function reloadPluginInVault(id: string, vault: string, timeoutMs = CALL_CEILING_MS): void {
+  const deadline = Date.now() + Math.min(timeoutMs, CALL_CEILING_MS)
+  const allowance = () => Math.max(1, Math.min(5_000, deadline - Date.now()))
+  const requestId = randomBytes(16).toString('hex')
+  const before = rendererControl<{ generation: number; vault: string }>(
+    '({ generation: performance.timeOrigin, vault: app.vault.getName() })',
+    vault,
+    allowance()
   )
+  let requestError: unknown
+  // Return before unload starts: plugin shutdown can detach the CLI command's handler.
+  // Store the old API reference so a stale truthy __abeleTest can never satisfy readiness.
+  try {
+    rendererControl(
+      `(() => {
+    const oldApi = window.__abeleTest
+    const state = window.__abelePluginReload = { id: ${JSON.stringify(requestId)}, done: false, error: null }
+    setTimeout(async () => {
+      try {
+        await app.plugins.disablePlugin(${JSON.stringify(id)})
+        await app.plugins.enablePlugin(${JSON.stringify(id)})
+        state.done = ${JSON.stringify(id)} !== 'abele' || (!!window.__abeleTest && window.__abeleTest !== oldApi)
+      } catch (error) { state.error = (${serializeRendererError.toString()})(error) }
+    }, 0)
+    return performance.timeOrigin
+  })()`,
+      vault,
+      allowance()
+    )
+  } catch (error) {
+    requestError = error
+  }
+  const barrierMs = Math.max(1, Math.min(40_000, deadline - Date.now()))
+  rendererBarrier.invalidate(
+    vault,
+    `plugin reload ${id} request=${requestId}`,
+    (remaining) =>
+      rendererControl<boolean>(
+        `(() => {
+      const state = window.__abelePluginReload
+      if (state?.id === ${JSON.stringify(requestId)} && state.error) throw Object.assign(new Error(state.error.message), state.error)
+      const ready = app.vault.getName() === ${JSON.stringify(before.vault)} && !!app.workspace.layoutReady && !!window.__abeleTest && !window.__abeleRendererDirty &&
+        (performance.timeOrigin !== ${before.generation} || (state?.id === ${JSON.stringify(requestId)} && state.done))
+      if (!ready) throw new Error('Plugin readiness handshake: ' + JSON.stringify({
+        vault: app.vault.getName(), generation: performance.timeOrigin, apiReady: !!window.__abeleTest,
+        layoutReady: !!app.workspace.layoutReady, requestId: state?.id, done: state?.done, dirty: window.__abeleRendererDirty
+      }))
+      return true
+    })()`,
+        vault,
+        Math.min(2_000, remaining)
+      ),
+    (remaining) => {
+      rendererControl(
+        `(() => { setTimeout(() => location.reload(), 50); return true })()`,
+        vault,
+        Math.min(2_000, remaining)
+      )
+    },
+    barrierMs
+  )
+  try {
+    rendererBarrier.wait(vault, barrierMs)
+  } catch (error) {
+    throw new Error(
+      `Plugin reload [vault=${vault || 'front'}] failed; request: ${String(requestError ?? 'acknowledged')}; ${String(error)}`,
+      { cause: error }
+    )
+  }
 }
 
 export function enableDebugCapture(): void {
@@ -1175,6 +1309,43 @@ function readReloadWitness(): ReloadWitness {
   )
 }
 
+function invalidateRenderer(before: ReloadWitness, requestId: string): void {
+  rendererBarrier.invalidate(
+    TARGET_VAULT,
+    `window reload request=${requestId}`,
+    (remaining) =>
+      rendererControl<boolean>(
+        `(() => {
+      const owner = app.vault.getName() + ':' + require('@electron/remote').getCurrentWindow().id
+      const ready = owner === ${JSON.stringify(before.owner)} && performance.timeOrigin !== ${before.generation} &&
+        sessionStorage.getItem('${RELOAD_REQUEST}') === ${JSON.stringify(requestId)} &&
+        !!app.workspace.layoutReady && !!window.__abeleTest
+      if (!ready) throw new Error('Window readiness handshake: ' + JSON.stringify({
+        owner, generation: performance.timeOrigin, requestId: sessionStorage.getItem('${RELOAD_REQUEST}'),
+        apiReady: !!window.__abeleTest, layoutReady: !!app.workspace.layoutReady
+      }))
+      return true
+    })()`,
+        TARGET_VAULT,
+        Math.min(2_000, remaining)
+      ),
+    (remaining) => {
+      rendererControl(
+        `(() => {
+        const owner = app.vault.getName() + ':' + require('@electron/remote').getCurrentWindow().id
+        if (owner !== ${JSON.stringify(before.owner)}) throw new Error('Recovery refused a foreign renderer')
+        sessionStorage.setItem('${RELOAD_REQUEST}', ${JSON.stringify(requestId)})
+        setTimeout(() => location.reload(), 50)
+        return true
+      })()`,
+        TARGET_VAULT,
+        Math.min(2_000, remaining)
+      )
+    },
+    40_000
+  )
+}
+
 /** Close and reopen only the explicitly selected vault, retaining the running application
  * and all other vault windows. The pool lease belongs to the caller; reuse the reload lock
  * because emulation state is shared across renderers. No whole-application restart. */
@@ -1183,7 +1354,7 @@ export async function reopenVaultWindow(): Promise<void> {
   if (!TARGET_VAULT) throw new Error('Vault window reopen requires OBSIDIAN_TEST_VAULT')
   await takeReloadLock()
   const uri = 'obsidian://open?vault=' + encodeURIComponent(TARGET_VAULT)
-  const open = (): void => {
+  const open = (timeoutMs = 15_000): void => {
     const command =
       process.platform === 'darwin'
         ? 'open'
@@ -1191,10 +1362,11 @@ export async function reopenVaultWindow(): Promise<void> {
           ? 'rundll32.exe'
           : 'xdg-open'
     const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', uri] : [uri]
-    execFileSync(command, args, { timeout: 15000, stdio: 'pipe' })
+    execFileSync(command, args, { timeout: timeoutMs, stdio: 'pipe' })
   }
   let closed = false
   let reopened = false
+  let openRequested = false
   try {
     closeStrayWindows()
     const before = evalJsonIdempotent<{
@@ -1222,9 +1394,33 @@ export async function reopenVaultWindow(): Promise<void> {
       return true
     })()`)
     closed = true
+    const deadline = Date.now() + 60_000
+    rendererBarrier.invalidate(
+      TARGET_VAULT,
+      'vault window reopen',
+      (remaining) =>
+        rendererControl<boolean>(
+          `(() => {
+        const remote = require('@electron/remote'), current = remote.getCurrentWindow()
+        const ready = app.vault.getName() === ${JSON.stringify(TARGET_VAULT)} &&
+          current.id !== ${before.windowId} && current.webContents.id !== ${before.contentsId} &&
+          performance.timeOrigin !== ${before.generation} && !!app.workspace.layoutReady && !!window.__abeleTest
+        if (!ready) throw new Error('Vault reopen handshake: ' + JSON.stringify({
+          vault: app.vault.getName(), windowId: current.id, contentsId: current.webContents.id,
+          generation: performance.timeOrigin, apiReady: !!window.__abeleTest, layoutReady: !!app.workspace.layoutReady
+        }))
+        return true
+      })()`,
+          TARGET_VAULT,
+          Math.min(2_000, remaining)
+        ),
+      (remaining) => open(Math.min(15_000, remaining)),
+      40_000
+    )
     await pauseAsync(1000)
+    openRequested = true
     open()
-    const deadline = Date.now() + 60000
+    rendererBarrier.wait(TARGET_VAULT, 40_000)
     let lastError: unknown
     while (Date.now() < deadline) {
       await pauseAsync(500)
@@ -1277,7 +1473,7 @@ export async function reopenVaultWindow(): Promise<void> {
   } finally {
     // Even a failed check leaves the leased vault available to the batch recovery path.
     try {
-      if (closed && !reopened) open()
+      if (closed && !reopened && !openRequested) open()
     } finally {
       unlinkSync(join(RELOAD_LOCK, String(process.pid)))
       rmdirSync(RELOAD_LOCK)
@@ -1310,9 +1506,10 @@ async function reloadWindow(
       requestId,
       asked === undefined ? before.mobile : asked === 'true',
       {
-        request: () =>
-          launch(
-            `(() => {
+        request: () => {
+          try {
+            return launch(
+              `(() => {
         const asked = ${asked === undefined ? 'null' : `'${asked === 'true' ? '1' : ''}'`}
         if (asked !== null) sessionStorage.setItem('${MOBILE_WISH}', asked)
         const wish = sessionStorage.getItem('${MOBILE_WISH}') ?? (app.isMobile ? '1' : '')
@@ -1322,9 +1519,16 @@ async function reloadWindow(
         setTimeout(() => location.reload(), 50)
         return ${JSON.stringify(requestId)}
       })()`,
-            30_000
-          ).replace(/^['"]|['"]$/g, ''),
-        read: readReloadWitness,
+              5_000
+            ).replace(/^['"]|['"]$/g, '')
+          } finally {
+            invalidateRenderer(before, requestId)
+          }
+        },
+        read: () => {
+          rendererBarrier.wait(TARGET_VAULT, 40_000)
+          return readReloadWitness()
+        },
         pause: pauseAsync,
         now: Date.now,
       },
@@ -1344,7 +1548,7 @@ async function reloadWindow(
     try {
       // Even a failed readiness gate must not leave phone emulation shared with other windows.
       if (owner) {
-        const cleaned = evalRawIdempotent(
+        const cleaned = rendererControl<string>(
           `(() => {
             const owner = app.vault.getName() + ':' + require('@electron/remote').getCurrentWindow().id
             if (owner !== ${JSON.stringify(owner)}) return 'foreign-owner-not-touched'
@@ -1352,7 +1556,9 @@ async function reloadWindow(
             if (sessionStorage.getItem('${RELOAD_REQUEST}') === ${JSON.stringify(requestId)}) sessionStorage.removeItem('${RELOAD_REQUEST}')
             return 'ok'
           })()`,
-          30_000
+          TARGET_VAULT,
+          30_000,
+          true
         )
         if (cleaned.includes('foreign-owner-not-touched'))
           cleanupFailure = new Error('Reload cleanup refused a foreign window')

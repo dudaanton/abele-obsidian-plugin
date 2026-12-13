@@ -9,12 +9,20 @@ export function evalSource(wrapped: string): string {
 export function evalOutput(wrapped: string, raw: string): string {
   const id = /__abeleReply:\s*"([a-f\d]+)"/u.exec(wrapped)?.[1]
   if (!id) return raw
+  let value: unknown = raw.replace(/^=>\s*/u, '')
+  if (/const rendered = value\s*\n/u.test(wrapped)) {
+    try {
+      value = JSON.parse(value as string)
+    } catch {
+      /* a plain string result */
+    }
+  }
   return (
     '=> ' +
     JSON.stringify({
       __abeleReply: id,
       hasValue: true,
-      value: raw.replace(/^=>\s*/u, ''),
+      value,
     })
   )
 }

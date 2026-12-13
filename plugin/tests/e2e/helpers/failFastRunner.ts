@@ -9,6 +9,7 @@ import { TestRunner } from 'vitest'
 import type { Suite, Test, VitestRunner } from '@vitest/runner'
 import { withNativeInputDeadline } from './nativeInput'
 import { skipReason } from './target'
+import { failureDiagnostics } from './failureDiagnostics'
 
 /** The part of a vitest task this rule reads; the real `Task` fits it. */
 export interface RunTask {
@@ -91,6 +92,12 @@ export default class FailFastRunner extends TestRunner {
   async onAfterRunSuite(suite: Suite): Promise<void> {
     // A part whose setup found its emulated phone covered by the real one is skipped, not failed.
     const errors = suite.result?.errors ?? []
+    for (const error of errors)
+      failureDiagnostics(
+        error,
+        `suite ${suite.name}`,
+        process.env.OBSIDIAN_TEST_VAULT ?? process.env.ABELE_PHONE_VAULT ?? ''
+      )
     if (errors.length && errors.every((e) => e.name === 'EmulationCoveredError')) {
       suite.result!.state = 'skip'
       suite.result!.errors = undefined
@@ -113,6 +120,12 @@ export default class FailFastRunner extends TestRunner {
   }
 
   onAfterRunTask(test: Test): void {
+    for (const error of test.result?.errors ?? [])
+      failureDiagnostics(
+        error,
+        `test ${test.name}`,
+        process.env.OBSIDIAN_TEST_VAULT ?? process.env.ABELE_PHONE_VAULT ?? ''
+      )
     this.broken ??= failedSetup(test as RunTask, this.started.has(test))
     super.onAfterRunTask(test)
   }

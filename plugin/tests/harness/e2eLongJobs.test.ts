@@ -4,6 +4,7 @@ import Module from 'node:module'
 import { transformSync } from 'esbuild'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeInputSource } from '../e2e/helpers/nativeInput'
+import { serializeRendererError, restoreRendererError } from '../e2e/helpers/rendererError'
 
 const source = readFileSync(resolve(__dirname, '../e2e/helpers/obsidianCli.ts'), 'utf8')
 const body = source.match(/export async function evalLong[\s\S]*?\n}\n/)![0].replace('export ', '')
@@ -18,7 +19,8 @@ function fixture(
   lost: 'launch' | 'result',
   lock?: string,
   persistent = false,
-  task?: { timeout: number; result: { startTime: number }; meta?: { nativeInputDeadline: number } }
+  task?: { timeout: number; result: { startTime: number }; meta?: { nativeInputDeadline: number } },
+  pollMs = 5
 ) {
   const page = { starts: 0, queueReads: 0, __e2eJobs: {} }
   let launchLost = false,
@@ -67,14 +69,20 @@ function fixture(
     'pauseAsync',
     'assertPhoneTransport',
     'getCurrentTest',
+    'serializeRendererError',
+    'restoreRendererError',
+    'TARGET_VAULT',
     compiled + '; return evalLong'
   )(
     (code: string) => nativeInputSource(code, lock, undefined, persistent),
     idempotent(evalRaw),
     idempotent(evalJson),
-    () => new Promise((resolve) => setTimeout(resolve, 5)),
+    () => new Promise((resolve) => setTimeout(resolve, pollMs)),
     () => {},
-    () => task
+    () => task,
+    serializeRendererError,
+    restoreRendererError,
+    'sample-vault'
   ) as (code: string, timeoutMs?: number) => Promise<string>
   return { page, run }
 }
@@ -88,7 +96,8 @@ describe('long eval jobs with a lost CLI reply', () => {
     mkdirSync(lock)
     writeFileSync(join(lock, String(process.pid)), '')
     setTimeout(() => rmSync(lock, { recursive: true, force: true }), 70000)
-    const f = fixture('result', lock)
+    // This case measures a 70s lease, not poll cadence: avoid 14,000 fake-timer polls.
+    const f = fixture('result', lock, false, undefined, 100)
     const outcome = f
       .run(
         `(async () => {
@@ -277,13 +286,15 @@ describe('long eval jobs with a lost CLI reply', () => {
       'evalRawIdempotent',
       'evalJsonIdempotent',
       'pauseAsync',
+      'serializeRendererError',
       compiled + '; return evalLong'
     )(
       () => undefined,
       nativeInputSource,
       () => 'Error: invalid sample script',
       () => null,
-      async () => {}
+      async () => {},
+      serializeRendererError
     ) as (code: string) => Promise<string>
     await expect(run('sample')).rejects.toThrow('invalid sample script')
   })
