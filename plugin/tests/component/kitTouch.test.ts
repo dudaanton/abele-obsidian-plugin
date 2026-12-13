@@ -1,8 +1,19 @@
 import { mount } from '@vue/test-utils'
 import { defineComponent, ref, nextTick } from 'vue'
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Icon from '@/components/obsidian/Icon.vue'
 import Button from '@/components/obsidian/Button.vue'
+
+// Events occur after mounting: Vue ignores bubbled events stamped no later than
+// listener attachment. Hold and duplicate-click cases override time explicitly.
+let gestureNow = 1000
+beforeEach(() => {
+  gestureNow = 1000
+  vi.spyOn(Date, 'now').mockImplementation(() => gestureNow)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function touch(el: Element, type: string, x = 20, count = 1) {
   const event = new Event(type, { bubbles: true, cancelable: true })
@@ -12,6 +23,7 @@ function touch(el: Element, type: string, x = 20, count = 1) {
     clientY: 20,
   }))
   Object.assign(event, { touches: type === 'touchend' ? [] : points, changedTouches: points })
+  gestureNow++
   el.dispatchEvent(event)
   return event
 }

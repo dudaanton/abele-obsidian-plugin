@@ -14,7 +14,9 @@ export function tapActivation<T>(
   }
   const touchstart = (event: TouchEvent) => {
     start = null
-    if (!enabled() || event.touches.length !== 1) return
+    // Synthetic or pointer-bridged events may have no touch lists. Leave those
+    // gestures to their caller's normal click handling rather than claiming them.
+    if (!enabled() || !event.touches || !event.changedTouches || event.touches.length !== 1) return
     const point = event.touches[0]
     start = {
       id: point.identifier,
@@ -27,6 +29,10 @@ export function tapActivation<T>(
   const touchmove = (event: TouchEvent) => {
     const tap = start
     if (!tap) return
+    if (!event.touches || !event.changedTouches) {
+      start = null
+      return
+    }
     const point = Array.from(event.changedTouches).find((p) => p.identifier === tap.id)
     if (
       event.touches.length > 1 ||
