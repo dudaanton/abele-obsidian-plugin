@@ -129,7 +129,9 @@ const probe = async (name: string) =>
     r.sizeUnchanged=JSON.stringify(size)===JSON.stringify(slideBox())
     r.controlsShot=await picture(${JSON.stringify(name)}+'-controls')
     if(!mobile)await move(innerWidth/2,innerHeight/2)
-    await wait(2800);r.hiddenAfterIdle=hidden()
+    // Observe the idle transition: input delivery and timers can lag under shared load.
+    // A toolbar which never hides still fails the bounded condition wait.
+    r.hiddenAfterIdle=await until(hidden)
     if(status)r.statusHidden=(await status.getInfo()).visible===false
     if(mobile) {
       await tap(innerWidth-25,innerHeight/2);r.tapNext=await until(()=>v.index===1)

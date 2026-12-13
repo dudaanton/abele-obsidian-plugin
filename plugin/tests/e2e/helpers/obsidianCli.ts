@@ -489,7 +489,9 @@ function evalRawFramed(
   idempotent: boolean,
   readOnly = false
 ): string {
-  code = nativeInputSource(code)
+  // Synchronous probes own an explicit call budget, including native-input admission.
+  // Do not impose the wrapper's shorter default on a longer caller.
+  code = nativeInputSource(code, undefined, undefined, false, timeoutMs ?? 30_000)
   const id = randomBytes(16).toString('hex')
   const wrapped = `(async () => {
     let value
