@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { defineComponent, ref, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
 import Icon from '@/components/obsidian/Icon.vue'
 import Button from '@/components/obsidian/Button.vue'
@@ -14,6 +15,110 @@ function touch(el: Element, type: string, x = 20, count = 1) {
   el.dispatchEvent(event)
   return event
 }
+
+it.each([Icon, Button])(
+  'contains duplicate clicks without changing ordinary row clicks',
+  async (component) => {
+    const row = vi.fn()
+    const action = vi.fn()
+    const host = document.createElement('div')
+    host.addEventListener('click', row)
+    document.body.append(host)
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    const view = mount(component, {
+      attachTo: host,
+      props: { text: 'Sample', tooltip: 'Sample', onClick: action },
+    })
+    try {
+      touch(view.element, 'touchstart')
+      touch(view.element, 'touchend')
+      expect(row).toHaveBeenCalledOnce()
+      await view.trigger('click', { detail: 1 })
+      expect(row).toHaveBeenCalledOnce()
+      expect(action).toHaveBeenCalledOnce()
+      now.mockReturnValue(1800)
+      await view.trigger('click', { detail: 1 })
+      expect(row).toHaveBeenCalledTimes(2)
+      expect(action).toHaveBeenCalledTimes(2)
+    } finally {
+      now.mockRestore()
+      view.unmount()
+      host.remove()
+    }
+  }
+)
+
+it('rechecks the action after a blur commit disables it', async () => {
+  const action = vi.fn()
+  const Form = defineComponent({
+    components: { Button },
+    setup() {
+      return { disabled: ref(false), action }
+    },
+    template:
+      '<div class="abele-sample-form"><input @blur="disabled = true"><Button text="Apply" :disabled="disabled" @click="action" /></div>',
+  })
+  const view = mount(Form, { attachTo: document.body })
+  try {
+    view.get('input').element.focus()
+    const button = view.get('button').element
+    touch(button, 'touchstart')
+    touch(button, 'touchend')
+    await nextTick()
+    expect(button.disabled).toBe(true)
+    expect(action).not.toHaveBeenCalled()
+  } finally {
+    view.unmount()
+  }
+})
+
+it.each([Icon, Button])('keeps focus for actions explicitly marked to keep it', (component) => {
+  const action = vi.fn()
+  const host = document.createElement('div')
+  host.className = 'abele-sample-form'
+  const input = document.createElement('textarea')
+  host.append(input)
+  document.body.append(host)
+  const view = mount(component, {
+    attachTo: host,
+    props: { text: 'Sample', tooltip: 'Sample', onClick: action },
+    attrs: { 'data-keeps-focus': '' },
+  })
+  try {
+    input.focus()
+    touch(view.element, 'touchstart')
+    touch(view.element, 'touchend')
+    expect(document.activeElement).toBe(input)
+    expect(action).toHaveBeenCalledOnce()
+  } finally {
+    view.unmount()
+    host.remove()
+  }
+})
+
+it('drops the pending activation when a blur commit closes its form', async () => {
+  const action = vi.fn()
+  const Form = defineComponent({
+    components: { Button },
+    setup() {
+      return { open: ref(true), action }
+    },
+    template:
+      '<div v-if="open" class="abele-sample-form"><input @blur="open = false"><Button text="Apply" @click="action" /></div>',
+  })
+  const view = mount(Form, { attachTo: document.body })
+  try {
+    view.get('input').element.focus()
+    const button = view.get('button').element
+    touch(button, 'touchstart')
+    touch(button, 'touchend')
+    await nextTick()
+    expect(button.isConnected).toBe(false)
+    expect(action).not.toHaveBeenCalled()
+  } finally {
+    view.unmount()
+  }
+})
 
 it.each([Icon, Button])(
   'activates a shared control on touchend without a compatibility click',

@@ -28,6 +28,32 @@ const list = [
 beforeEach(() => useVault([]))
 
 describe('discussions in the highlights panel', () => {
+  it('contains a compatibility click after opening a discussion with touch, while ordinary clicks still navigate', async () => {
+    const view = mount(BookHighlights, { props: { highlights: [list[1]] } })
+    try {
+      const row = view.get('.abele-book-highlights__item')
+      const icon = row.get('.abele-entry-row__aside .abele-obsidian-icon')
+      const point = { identifier: 0, clientX: 20, clientY: 20 }
+      for (const type of ['touchstart', 'touchend']) {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.assign(event, {
+          touches: type === 'touchstart' ? [point] : [],
+          changedTouches: [point],
+        })
+        icon.element.dispatchEvent(event)
+      }
+      expect(view.emitted('discuss')).toEqual([[list[1]]])
+      const duplicate = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+      icon.element.dispatchEvent(duplicate)
+      expect(view.emitted('go')).toBeUndefined()
+      expect(view.emitted('discuss')).toHaveLength(1)
+      expect(duplicate.defaultPrevented).toBe(true)
+      await row.trigger('click', { detail: 1 })
+      expect(view.emitted('go')).toEqual([[list[1]]])
+    } finally {
+      view.unmount()
+    }
+  })
   it('are listed with the highlights, each with a way into its chat', async () => {
     const view = mount(BookHighlights, { props: { highlights: list } })
     const items = view.findAll('.abele-book-highlights__item')

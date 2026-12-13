@@ -63,6 +63,39 @@ describe('platform fields in the shared kit', () => {
   })
 })
 describe('picker field behaviour', () => {
+  it('applies the date edited before a completed touch without Enter or a compatibility click', async () => {
+    const view = mount(DateRangePicker, {
+      props: { initialFrom: dayjs('2030-01-01'), initialTo: dayjs('2030-01-10') },
+      attachTo: document.body,
+      global: { stubs: { ObsidianModal: { template: '<div><slot/><slot name="footer"/></div>' } } },
+    })
+    try {
+      const field = view.get('input').element as HTMLInputElement
+      // The DOM emulator does not synthesize the native dirty-field change on blur.
+      field.addEventListener('blur', () =>
+        field.dispatchEvent(new Event('change', { bubbles: true }))
+      )
+      field.focus()
+      field.value = '2030-01-03'
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      const button = view.get('button.mod-cta').element
+      const point = { identifier: 0, clientX: 20, clientY: 20 }
+      for (const type of ['touchstart', 'touchend']) {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.assign(event, {
+          touches: type === 'touchstart' ? [point] : [],
+          changedTouches: [point],
+        })
+        button.dispatchEvent(event)
+      }
+      await view.vm.$nextTick()
+      const range = view.emitted('apply')?.[0]?.[0] as { from: dayjs.Dayjs; to: dayjs.Dayjs }
+      expect(range.from.format('YYYY-MM-DD')).toBe('2030-01-03')
+      expect(range.to.format('YYYY-MM-DD')).toBe('2030-01-10')
+    } finally {
+      view.unmount()
+    }
+  })
   it('keeps typed and platform-picked time, clear and confirm in agreement', async () => {
     const view = mount(DateTimePicker, {
       props: { initialDate: dayjs('2024-05-06') },

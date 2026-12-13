@@ -145,6 +145,29 @@ describe('confirmDialog', () => {
 })
 
 describe('promptDialog', () => {
+  it('cancels edited text on touch without letting a blur commit submit it first', async () => {
+    const reply = promptDialog({ title: 'Sample name', value: 'Draft' })
+    await flushPromises()
+    const input = field()
+    // Model the browser's dirty-field change, which the DOM emulator omits on blur.
+    input.addEventListener('blur', () =>
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    )
+    type('Edited sample')
+    const cancel = [...modal()!.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Cancel'
+    )!
+    const point = { identifier: 0, clientX: 20, clientY: 20 }
+    for (const type of ['touchstart', 'touchend']) {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.assign(event, {
+        touches: type === 'touchstart' ? [point] : [],
+        changedTouches: [point],
+      })
+      cancel.dispatchEvent(event)
+    }
+    await expect(reply).resolves.toBeNull()
+  })
   it('focuses the field and answers its trimmed text on Create', async () => {
     const reply = promptDialog({ title: 'New script', value: 'draft' })
     await flushPromises()

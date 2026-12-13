@@ -12,8 +12,15 @@
     />
     <p v-if="error" class="mod-warning abele-prompt__error">{{ error }}</p>
     <template #footer>
-      <Button :text="t('kit.cancel')" :tooltip="cancelTooltip" @click="emit('close')" />
-      <Button :text="submitText" :tooltip="submitTooltip" accent @click="submit" />
+      <!-- The field's commit submits. Footer actions use its live value and must
+           run before blur can submit instead of cancelling, or submit twice. -->
+      <Button
+        data-keeps-focus
+        :text="t('kit.cancel')"
+        :tooltip="cancelTooltip"
+        @click="emit('close')"
+      />
+      <Button data-keeps-focus :text="submitText" :tooltip="submitTooltip" accent @click="submit" />
     </template>
   </ObsidianModal>
 </template>

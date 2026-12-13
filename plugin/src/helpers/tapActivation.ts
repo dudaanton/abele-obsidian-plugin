@@ -1,4 +1,4 @@
-import { TAP_SLOP_PX } from './fieldFocus'
+import { releasesFocus, TAP_SLOP_PX } from './fieldFocus'
 
 /** Complete a short stationary touch even when WebKit omits the compatibility click. */
 export function tapActivation<T>(
@@ -51,16 +51,31 @@ export function tapActivation<T>(
       return
     event.preventDefault()
     last = { at: Date.now(), key, target: event.currentTarget }
-    const click = new MouseEvent('click', {
-      clientX: tap.x,
-      clientY: tap.y,
-      detail: 1,
-      bubbles: true,
-      cancelable: true,
-    })
-    completed.add(click)
-    // Dispatch on the control so target/currentTarget and bubbling match ordinary activation.
-    event.currentTarget?.dispatchEvent(click)
+    const target = event.currentTarget as HTMLElement
+    const connected = target.isConnected
+    const dispatch = () => {
+      // Committing a field may disable the action or close its form.
+      if (!enabled() || (connected && !target.isConnected)) return
+      const click = new MouseEvent('click', {
+        clientX: tap.x,
+        clientY: tap.y,
+        detail: 1,
+        bubbles: true,
+        cancelable: true,
+      })
+      completed.add(click)
+      // Dispatch on the control so target/currentTarget and bubbling match ordinary activation.
+      target.dispatchEvent(click)
+    }
+    const active = target.ownerDocument.activeElement as HTMLElement | null
+    if (releasesFocus(target, active)) {
+      // Cancelling touchend also cancels native focus transfer. Blur explicitly so
+      // WebKit publishes the edited field's change before the action reads it.
+      active?.blur()
+      // Let reactive commit handlers publish updated props before rechecking the
+      // action. A microtask stays within the touch gesture, without a timer or click retry.
+      queueMicrotask(dispatch)
+    } else dispatch()
   }
   const click = (event: MouseEvent, key: T) => {
     if (
@@ -69,8 +84,11 @@ export function tapActivation<T>(
       key === last.key &&
       event.currentTarget === last.target &&
       Date.now() - last.at < 700
-    )
+    ) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
       return
+    }
     activate(event, key)
   }
   return { touchstart, touchmove, touchend, click, cancel }
