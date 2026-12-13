@@ -19,7 +19,12 @@
       [`abele-obsidian-icon_color-${color}`]: color && color !== 'grey',
       [`abele-obsidian-icon_size-${size}`]: !!size,
     }"
-    @click="isInteractive && !disabled && emit('click', $event)"
+    @click="tap.click($event, undefined)"
+    @touchstart.passive="tap.touchstart"
+    @touchmove.passive="tap.touchmove"
+    @touchend="tap.touchend($event, undefined)"
+    @touchcancel="tap.cancel"
+    @contextmenu="tap.cancel"
   >
     <span v-if="textLeft" class="abele-obsidian-icon__text">{{ textLeft }}</span>
     <span v-if="icon" ref="iconEl" class="abele-obsidian-icon__icon" aria-hidden="true" />
@@ -33,6 +38,7 @@ import { computed, getCurrentInstance, ref, onMounted, watch } from 'vue'
 import { setIcon, setTooltip } from 'obsidian'
 import type { KitColor } from '@/constants/colors'
 import './designKit.css'
+import { tapActivation } from '@/helpers/tapActivation'
 
 const props = withDefaults(
   defineProps<{
@@ -82,6 +88,12 @@ const accessibleName = computed(() => {
 })
 const el = ref<HTMLElement>()
 const iconEl = ref<HTMLElement>()
+const tap = tapActivation<undefined>(
+  (event) => {
+    if (isInteractive.value && !props.disabled) emit('click', event)
+  },
+  () => isInteractive.value && !props.disabled
+)
 
 // Obsidian's own tooltip rather than the browser's `title`: it is styled with the theme and
 // appears without the second-long delay a native tooltip has.

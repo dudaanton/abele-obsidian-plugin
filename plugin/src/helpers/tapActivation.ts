@@ -1,0 +1,77 @@
+import { TAP_SLOP_PX } from './fieldFocus'
+
+/** Complete a short stationary touch even when WebKit omits the compatibility click. */
+export function tapActivation<T>(
+  activate: (event: MouseEvent, key: T) => void,
+  enabled = () => true
+) {
+  let start: { id: number; x: number; y: number; at: number; target: EventTarget | null } | null =
+    null
+  let last = { at: -Infinity, key: undefined as T | undefined, target: null as EventTarget | null }
+  const completed = new WeakSet<MouseEvent>()
+  const cancel = () => {
+    start = null
+  }
+  const touchstart = (event: TouchEvent) => {
+    start = null
+    if (!enabled() || event.touches.length !== 1) return
+    const point = event.touches[0]
+    start = {
+      id: point.identifier,
+      x: point.clientX,
+      y: point.clientY,
+      at: Date.now(),
+      target: event.currentTarget,
+    }
+  }
+  const touchmove = (event: TouchEvent) => {
+    const tap = start
+    if (!tap) return
+    const point = Array.from(event.changedTouches).find((p) => p.identifier === tap.id)
+    if (
+      event.touches.length > 1 ||
+      (point && Math.hypot(point.clientX - tap.x, point.clientY - tap.y) > TAP_SLOP_PX)
+    )
+      start = null
+  }
+  const touchend = (event: TouchEvent, key: T) => {
+    touchmove(event)
+    const tap = start
+    start = null
+    if (
+      !enabled() ||
+      !tap ||
+      event.touches.length ||
+      tap.target !== event.currentTarget ||
+      Date.now() - tap.at > 500 ||
+      !event.cancelable ||
+      event.defaultPrevented ||
+      !Array.from(event.changedTouches).some((p) => p.identifier === tap.id)
+    )
+      return
+    event.preventDefault()
+    last = { at: Date.now(), key, target: event.currentTarget }
+    const click = new MouseEvent('click', {
+      clientX: tap.x,
+      clientY: tap.y,
+      detail: 1,
+      bubbles: true,
+      cancelable: true,
+    })
+    completed.add(click)
+    // Dispatch on the control so target/currentTarget and bubbling match ordinary activation.
+    event.currentTarget?.dispatchEvent(click)
+  }
+  const click = (event: MouseEvent, key: T) => {
+    if (
+      !completed.has(event) &&
+      event.detail !== 0 &&
+      key === last.key &&
+      event.currentTarget === last.target &&
+      Date.now() - last.at < 700
+    )
+      return
+    activate(event, key)
+  }
+  return { touchstart, touchmove, touchend, click, cancel }
+}

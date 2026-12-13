@@ -18,7 +18,12 @@
     }"
     :disabled="disabled"
     :aria-busy="loading || undefined"
-    @click="onClick"
+    @click="tap.click($event, undefined)"
+    @touchstart.passive="tap.touchstart"
+    @touchmove.passive="tap.touchmove"
+    @touchend="tap.touchend($event, undefined)"
+    @touchcancel="tap.cancel"
+    @contextmenu="tap.cancel"
   >
     <span
       v-if="icon || loading"
@@ -38,6 +43,7 @@
 // a full-width form. Its look is Obsidian's own button, with `mod-cta` and `mod-warning`.
 import { ref, onMounted, watch, nextTick } from 'vue'
 import { setIcon, setTooltip } from 'obsidian'
+import { tapActivation } from '@/helpers/tapActivation'
 
 const props = defineProps<{
   text: string
@@ -80,9 +86,10 @@ const trailingIconEl = ref<HTMLElement>()
 function onClick(): void {
   // Still enabled while loading, so the focus stays on it and its width does not jump; the
   // press is simply not passed on.
-  if (props.loading) return
+  if (props.loading || props.disabled) return
   emit('click')
 }
+const tap = tapActivation<undefined>(onClick, () => !props.disabled && !props.loading)
 
 // Obsidian's own tooltip rather than the browser's `title`: it is styled with the theme and
 // appears without the second-long delay a native tooltip has.

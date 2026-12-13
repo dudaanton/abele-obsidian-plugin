@@ -93,7 +93,9 @@ const probe = `(async () => {
     const r = el.getBoundingClientRect()
     const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
     if (r.width <= 0 || r.height <= 0 || y < 0 || y >= innerHeight) throw new Error('Control is not visible')
-    if (host) return host.tap(x, y, { receipt: 'click' })
+    // Shared controls complete touch activation without a compatibility click.
+    // The caller awaits the persisted completion/undo after each native gesture.
+    if (host) return host.tap(x, y)
     const cdp = win.webContents.debugger
     await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 })
     await nativeInputCommand(cdp, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 })

@@ -65,7 +65,8 @@ it('captures four multi-scope screens on the phone without confirming destructiv
       const box=modal('Share access');
       if(!window.__e2eHost)throw new Error('Native phone host unavailable');
       const point=await (${phoneTapTarget.toString()})(()=>box.querySelector('[data-scope-kind="group"]'),sleep);
-      await window.__e2eHost.tap(point.x,point.y,{receipt:'click'});
+      // Completed touch activation need not produce a compatibility click; assert the selected kind below.
+      await window.__e2eHost.tap(point.x,point.y);
       await poll(()=>box.querySelector('[data-scope-kind="group"]').getAttribute('aria-pressed')==='true',undefined,'Share picker group kind selected after native tap');
       let input;await poll(()=>input=box.querySelector('.abele-share-picker input'),undefined,'Share picker live search input');
       await (${focusPhoneInput.toString()})(input,(x,y)=>window.__e2eHost.tap(x,y),sleep);
