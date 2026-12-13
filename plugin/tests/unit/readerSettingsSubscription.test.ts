@@ -3,6 +3,31 @@ import { expect, it, vi } from 'vitest'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { followReaderSettings } from '@/reader/followSettings'
 
+it('applies published font changes without waiting for a settings save', async () => {
+  const config = AbeleConfig.getInstance()
+  config.reader = { flow: 'paginated', fontSize: 100 } as never
+  const opener = effectScope()
+  const changed = vi.fn()
+  const stop = opener.run(() => followReaderSettings(changed))!
+  opener.stop()
+  try {
+    config.reader = { ...config.reader, fontSize: 150 }
+    config.version.value++
+    await nextTick()
+    expect(changed).toHaveBeenCalledOnce()
+    config.version.value++
+    await nextTick()
+    expect(changed).toHaveBeenCalledOnce()
+    stop()
+    config.reader = { ...config.reader, fontSize: 100 }
+    config.version.value++
+    await nextTick()
+    expect(changed).toHaveBeenCalledOnce()
+  } finally {
+    stop()
+  }
+})
+
 it('keeps a view subscribed after the opening screen is disposed, until the view closes', async () => {
   const config = AbeleConfig.getInstance()
   config.reader = { flow: 'paginated', fontSize: 100 } as never
