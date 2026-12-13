@@ -4,6 +4,86 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Icon from '@/components/obsidian/Icon.vue'
 import Button from '@/components/obsidian/Button.vue'
 
+// happy-dom does not generate the browser's focus transfer and compatibility events.
+it.each([Icon, Button])('leaves editor widget presses to native focus transfer', (component) => {
+  for (const widgetClass of [
+    'abele-task-widget-container',
+    'abele-task-header-widget-container',
+    'abele-footer-widget-container',
+  ]) {
+    const editor = document.createElement('div')
+    editor.className = 'cm-editor'
+    const content = document.createElement('div')
+    content.className = 'cm-content'
+    content.contentEditable = 'true'
+    content.tabIndex = -1
+    const widget = document.createElement('div')
+    widget.className = widgetClass
+    widget.tabIndex = -1
+    editor.append(content)
+    content.append(widget)
+    document.body.append(editor)
+    const action = vi.fn()
+    const view = mount(component, {
+      attachTo: widget,
+      props: { text: 'Sample', tooltip: 'Sample', onClick: action },
+    })
+    try {
+      for (const typing of [false, true]) {
+        action.mockClear()
+        if (typing) content.focus()
+        touch(view.element, 'touchstart')
+        const end = touch(view.element, 'touchend')
+        expect(end.defaultPrevented).toBe(false)
+        expect(action).not.toHaveBeenCalled()
+        view.element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+        widget.focus()
+        view.element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+        gestureNow++
+        view.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+        expect(document.activeElement).toBe(widget)
+        expect(action).toHaveBeenCalledOnce()
+      }
+    } finally {
+      view.unmount()
+      editor.remove()
+    }
+  }
+})
+
+it.each([Icon, Button])('preserves native delivery on Canvas surfaces', (component) => {
+  for (const surface of [
+    'abele-canvas-viewer',
+    'abele-canvas-chrome',
+    'abele-canvas-publication-review',
+  ]) {
+    const host = document.createElement('div')
+    host.className = surface
+    document.body.append(host)
+    const action = vi.fn()
+    const delivered = vi.fn()
+    host.addEventListener('click', delivered)
+    const view = mount(component, {
+      attachTo: host,
+      props: { text: 'Sample', tooltip: 'Sample', onClick: action },
+    })
+    try {
+      touch(view.element, 'touchstart')
+      expect(touch(view.element, 'touchend').defaultPrevented).toBe(false)
+      expect(action).not.toHaveBeenCalled()
+      expect(delivered).not.toHaveBeenCalled()
+      const click = new MouseEvent('click', { bubbles: true, detail: 1 })
+      gestureNow++
+      view.element.dispatchEvent(click)
+      expect(action).toHaveBeenCalledOnce()
+      expect(delivered).toHaveBeenCalledExactlyOnceWith(click)
+    } finally {
+      view.unmount()
+      host.remove()
+    }
+  }
+})
+
 // Events occur after mounting: Vue ignores bubbled events stamped no later than
 // listener attachment. Hold and duplicate-click cases override time explicitly.
 let gestureNow = 1000

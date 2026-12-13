@@ -1,5 +1,11 @@
 import { releasesFocus, TAP_SLOP_PX } from './fieldFocus'
 
+// Editor widgets depend on the native press moving focus out of the note. Canvas
+// owns its pointer/click sequence, including native publication-review actions.
+// Cancelling touchend in either surface skips that sequence; leave it to the host.
+const NATIVE_TAP =
+  '.cm-editor, .abele-canvas-viewer, .abele-canvas-chrome, .abele-canvas-publication-review'
+
 /** Complete a short stationary touch even when WebKit omits the compatibility click. */
 export function tapActivation<T>(
   activate: (event: MouseEvent, key: T) => void,
@@ -52,6 +58,7 @@ export function tapActivation<T>(
       Date.now() - tap.at > 500 ||
       !event.cancelable ||
       event.defaultPrevented ||
+      (event.currentTarget as Element | null)?.closest(NATIVE_TAP) ||
       !Array.from(event.changedTouches).some((p) => p.identifier === tap.id)
     )
       return
