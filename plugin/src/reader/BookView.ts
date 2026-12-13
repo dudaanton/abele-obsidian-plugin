@@ -16,7 +16,7 @@ import { FootnoteHandler } from '@/vendor/foliate-js/footnotes.js'
 import BookReader from '@/components/reader/BookReader.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { settingsSlice } from '@/composables/settingsSlice'
+import { followReaderSettings } from './followSettings'
 import { auditDocument, blankDocument, frameSandbox } from './bookSafety'
 import type { OpenedBook } from './openBook'
 import { openVaultBook } from './vaultBook'
@@ -199,10 +199,7 @@ export class BookView extends FileView {
     this.addAction('panel-right', 'Book panel', () => this.setPanel(!this.model.panel))
     this.addAction('a-large-small', 'Text and layout', () => (this.model.settingsOpen = true))
 
-    const stopSettings = watch(
-      settingsSlice((config) => ({ reader: config.reader, aiEnabled: !!config.ai?.enabled })),
-      () => this.applySettings()
-    )
+    const stopSettings = followReaderSettings(() => this.applySettings())
     // Font files added, changed or removed in the fonts folder, here or on another device.
     const fonts = readerFonts()
     const stopFonts = fonts ? watch(fonts.version, () => this.applyFonts()) : null
