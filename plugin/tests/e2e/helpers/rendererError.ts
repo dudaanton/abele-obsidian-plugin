@@ -1,7 +1,23 @@
+/** Stable across renderer JSON frames and diagnostic cause wrappers. */
+export function rendererReloadError(message: string): Error & { code: 'RENDERER_RELOADED' } {
+  return Object.assign(new Error(message), { code: 'RENDERER_RELOADED' as const })
+}
+
+export function isRendererReload(error: unknown): boolean {
+  const seen = new Set<unknown>()
+  while (error && typeof error === 'object' && !seen.has(error)) {
+    seen.add(error)
+    if ((error as { code?: unknown }).code === 'RENDERER_RELOADED') return true
+    error = (error as { cause?: unknown }).cause
+  }
+  return false
+}
+
 export interface RendererError {
   name: string
   message: string
   stack?: string
+  code?: 'RENDERER_RELOADED'
   cause?: RendererError
 }
 
@@ -23,6 +39,7 @@ export function serializeRendererError(error: unknown): RendererError {
     }
     const cause = read('cause')
     return {
+      ...(read('code') === 'RENDERER_RELOADED' ? { code: 'RENDERER_RELOADED' as const } : {}),
       name: String(read('name') ?? 'Error'),
       message: String(read('message') ?? value),
       stack: typeof read('stack') === 'string' ? (read('stack') as string) : undefined,
@@ -43,6 +60,7 @@ export function restoreRendererError(
   const restore = (item: RendererError): Error => {
     const error = new Error(item.message, item.cause ? { cause: restore(item.cause) } : {})
     error.name = item.name
+    if (item.code === 'RENDERER_RELOADED') Object.assign(error, { code: item.code })
     if (item.stack) error.stack += `\n${origin} stack:\n${item.stack}`
     return error
   }

@@ -38,7 +38,12 @@ import {
 import { confirmReload, type ReloadWitness } from './reloadWitness'
 import { nativeInputSource, nativeInputCliCleanup, registerNativeInputCleanup } from './nativeInput'
 import { rendererEvalDeadline } from './rendererEvalDeadline'
-import { serializeRendererError, restoreRendererError, type RendererError } from './rendererError'
+import {
+  rendererReloadError,
+  serializeRendererError,
+  restoreRendererError,
+  type RendererError,
+} from './rendererError'
 import { RendererBarrier } from './rendererBarrier'
 import { nodeFixtureRegistrationGuard } from './nodePathRegistry'
 
@@ -629,7 +634,7 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
         queuedMs?: number
       } | null>(`(window.__e2eJobs || {})[${JSON.stringify(id)}] ?? null`, 30_000)
       // Gone with the page: something in the script reloaded it.
-      if (!job) throw new Error('page reloaded during long script: the job was lost')
+      if (!job) throw rendererReloadError('page reloaded during long script: the job was lost')
       if (job.done) {
         // Acknowledge only after the worker has the answer. Cleanup is idempotent, and a
         // lost cleanup reply is not a failed probe; the page already has its result.
@@ -804,10 +809,11 @@ function reloadPluginInVault(id: string, vault: string, timeoutMs = CALL_CEILING
     rendererControl(
       `(() => {
     const oldApi = window.__abeleTest
-    const state = window.__abelePluginReload = { id: ${JSON.stringify(requestId)}, done: false, error: null }
+    const state = window.__abelePluginReload = { id: ${JSON.stringify(requestId)}, done: false, error: null, stage: 'plugin reload: disable' }
     setTimeout(async () => {
       try {
         await app.plugins.disablePlugin(${JSON.stringify(id)})
+        state.stage = 'plugin reload: enable'
         await app.plugins.enablePlugin(${JSON.stringify(id)})
         state.done = ${JSON.stringify(id)} !== 'abele' || (!!window.__abeleTest && window.__abeleTest !== oldApi)
       } catch (error) { state.error = (${serializeRendererError.toString()})(error) }
@@ -833,7 +839,7 @@ function reloadPluginInVault(id: string, vault: string, timeoutMs = CALL_CEILING
         (performance.timeOrigin !== ${before.generation} || (state?.id === ${JSON.stringify(requestId)} && state.done))
       if (!ready) throw new Error('Plugin readiness handshake: ' + JSON.stringify({
         vault: app.vault.getName(), generation: performance.timeOrigin, apiReady: !!window.__abeleTest,
-        layoutReady: !!app.workspace.layoutReady, requestId: state?.id, done: state?.done, dirty: window.__abeleRendererDirty
+        layoutReady: !!app.workspace.layoutReady, requestId: state?.id, done: state?.done, stage: state?.stage, dirty: window.__abeleRendererDirty
       }))
       return true
     })()`,

@@ -1,3 +1,4 @@
+import { rendererReloadError } from './rendererError'
 /**
  * The real phone, for `E2E_TARGET=phone`. Everything goes through a phone driver: a command
  * on the machine running the tier, named by `ABELE_PHONE_DRIVER` (default `iphone`), which
@@ -152,7 +153,7 @@ export function phoneEval(
       : { before: expected, transport: String(failure) }
     const firstReload = !caseReload
     if (packet && firstReload)
-      caseReload = new Error(
+      caseReload = rendererReloadError(
         `page reloaded during ${options.step ?? 'eval'}: ${JSON.stringify(evidence)}`
       )
     console.debug('[phone-webview]', {
@@ -162,14 +163,16 @@ export function phoneEval(
       at: Date.now(),
     })
     if (recoveringPage)
-      throw new Error(`page reloaded during host bridge installation: ${JSON.stringify(evidence)}`)
+      throw rendererReloadError(
+        `page reloaded during host bridge installation: ${JSON.stringify(evidence)}`
+      )
     // The replacement load may still be starting. Never send the action to it until
     // identity and the host bridge have both been established.
     if (process.env.ABELE_PHONE_HOST_PORT) {
       const replacement = waitForReplacement(expected, deadline)
       if (replacement) {
         if (firstReload)
-          caseReload = new Error(
+          caseReload = rendererReloadError(
             `page reloaded during ${options.step ?? 'eval'}: ${JSON.stringify({
               before: expected,
               after: replacement.identity,
@@ -198,7 +201,7 @@ export function phoneEval(
       }
     }
     if (!packet) throw failure
-    throw new Error('Obsidian was reloaded during the case: ' + JSON.stringify(evidence))
+    throw rendererReloadError('Obsidian was reloaded during the case: ' + JSON.stringify(evidence))
   }
   const answer = packet!.answer
   if (!answer) throw new Error('phone driver transport: missing eval answer')

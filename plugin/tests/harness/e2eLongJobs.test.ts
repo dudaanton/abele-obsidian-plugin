@@ -4,7 +4,11 @@ import Module from 'node:module'
 import { transformSync } from 'esbuild'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nativeInputSource } from '../e2e/helpers/nativeInput'
-import { serializeRendererError, restoreRendererError } from '../e2e/helpers/rendererError'
+import {
+  rendererReloadError,
+  serializeRendererError,
+  restoreRendererError,
+} from '../e2e/helpers/rendererError'
 
 const source = readFileSync(resolve(__dirname, '../e2e/helpers/obsidianCli.ts'), 'utf8')
 const body = source.match(/export async function evalLong[\s\S]*?\n}\n/)![0].replace('export ', '')
@@ -71,6 +75,7 @@ function fixture(
     'getCurrentTest',
     'serializeRendererError',
     'restoreRendererError',
+    'rendererReloadError',
     'TARGET_VAULT',
     compiled + '; return evalLong'
   )(
@@ -82,6 +87,7 @@ function fixture(
     () => task,
     serializeRendererError,
     restoreRendererError,
+    rendererReloadError,
     'sample-vault'
   ) as (code: string, timeoutMs?: number) => Promise<string>
   return { page, run }

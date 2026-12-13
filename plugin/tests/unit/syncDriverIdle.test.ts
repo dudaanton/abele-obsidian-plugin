@@ -1,3 +1,4 @@
+import { rendererReloadError } from '../e2e/helpers/rendererError'
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
@@ -158,7 +159,7 @@ describe('waiting for a real sync state snapshot', () => {
 
   it('observes a mutation after page reload without sending it a second time', async () => {
     const evalAwait = vi.fn((_expression: string) => {
-      throw new Error('page reloaded during eval: replacement page is ready')
+      throw rendererReloadError('page reloaded during eval: replacement page is ready')
     })
     const driver = new SyncDriver(() => ({ evalAwait }) as never)
     const observed = vi.fn(async () => 'saved')
@@ -187,7 +188,7 @@ describe('waiting for a real sync state snapshot', () => {
 
   it('keeps an unobserved reload failure red', async () => {
     const evalAwait = vi.fn((_expression: string) => {
-      throw new Error('page reloaded during eval')
+      throw rendererReloadError('page reloaded during eval')
     })
     const driver = new SyncDriver(() => ({ evalAwait }) as never)
     const observed = vi.fn(async () => {
@@ -209,7 +210,7 @@ describe('waiting for a real sync state snapshot', () => {
     long
       .mockRejectedValueOnce(
         new Error('page reloaded during eval', {
-          cause: new Error('page reloaded during eval'),
+          cause: rendererReloadError('page reloaded during eval'),
         })
       )
       .mockResolvedValueOnce([

@@ -42,7 +42,11 @@ it.each(['reload', 'unobserved reload', 'product error', 'lost reply'] as const)
               __abeleError:
                 outcome === 'product error'
                   ? 'Delete refused by server'
-                  : 'page reloaded during eval: replacement page is ready',
+                  : {
+                      name: 'Error',
+                      code: 'RENDERER_RELOADED',
+                      message: 'page reloaded during eval: replacement page is ready',
+                    },
             }),
           stderr: '',
         }

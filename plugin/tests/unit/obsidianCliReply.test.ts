@@ -235,20 +235,39 @@ describe('an Obsidian CLI reply independent of process exit', () => {
 
   it('reloads once and identifies the pending disable stage', async () => {
     await withCli(() => {
-      processes.spawnSync.mockImplementationOnce((_executable, command) => {
+      const spawnSync = processes.spawnSync.getMockImplementation()!
+      let reloads = 0
+      processes.spawnSync.mockImplementation((_executable, command) => {
         const code = (command as string[]).find((arg) => arg.startsWith('code='))!
-        expect(code).toContain('plugin reload: disable')
-        expect(code).toContain('plugin reload: enable')
+        let value: unknown
+        if (code.includes('({ generation: performance.timeOrigin, vault: app.vault.getName() })')) {
+          value = { generation: 1, vault: 'sample-vault' }
+        } else if (code.includes('app.plugins.disablePlugin')) {
+          reloads++
+          expect(code).toContain('plugin reload: disable')
+          expect(code).toContain('plugin reload: enable')
+          value = 1
+        } else {
+          expect(code).toContain('Plugin readiness handshake')
+          expect(code).toContain('stage: state?.stage')
+          value = true
+        }
         const id = /__abeleReply: "([a-f0-9]+)"/.exec(code)![1]
         return {
           pid: 0,
           status: 0,
-          stdout: '=> ' + JSON.stringify({ __abeleReply: id, hasValue: true, value: 'ok' }),
+          stdout: '=> ' + JSON.stringify({ __abeleReply: id, hasValue: true, value }),
           stderr: '',
         }
       })
-      defaultCli!.reloadPlugin()
-      expect(processes.spawnSync).toHaveBeenCalledTimes(1)
+      try {
+        defaultCli!.reloadPlugin()
+        expect(reloads).toBe(1)
+        // The reload is sent once; the other calls establish identity and readiness.
+        expect(processes.spawnSync).toHaveBeenCalledTimes(3)
+      } finally {
+        processes.spawnSync.mockImplementation(spawnSync)
+      }
     })
   }, 60_000)
 

@@ -1,3 +1,9 @@
+import {
+  rendererReloadError,
+  isRendererReload,
+  serializeRendererError,
+  restoreRendererError,
+} from '../e2e/helpers/rendererError'
 import { expect, it, vi } from 'vitest'
 import { evalRaw, evalRawIdempotent, vaultCli } from '../e2e/helpers/obsidianCli'
 
@@ -53,4 +59,17 @@ it.each([
   expect(failure!.cause).toBeInstanceOf(Error)
   expect((failure!.cause as Error).message).toBe('sample root cause')
   expect((failure!.cause as Error).stack).toContain('root (sample-renderer.js:2:3)')
+})
+
+it('preserves the typed reload marker through renderer frames and diagnostic wrappers', () => {
+  const original = new Error('diagnostic wrapper', {
+    cause: rendererReloadError('replacement ready'),
+  })
+  const wire = JSON.parse(JSON.stringify(serializeRendererError(original)))
+  const restored = restoreRendererError(wire, 'eval', 'sample-vault')
+  expect(isRendererReload(new Error('sync failure', { cause: restored }))).toBe(true)
+  expect(isRendererReload(new Error('page reloaded during eval'))).toBe(false)
+  const circular = new Error('circular')
+  circular.cause = circular
+  expect(isRendererReload(circular)).toBe(false)
 })

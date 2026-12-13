@@ -1,3 +1,4 @@
+import { isRendererReload } from './rendererError'
 import type { VaultCli } from './obsidianCli'
 import { waitFor } from './syncVault'
 import { captureSyncFailure, captureSyncProgress, SYNC_SNAPSHOT } from './syncDiagnostics'
@@ -71,13 +72,6 @@ await tokenHostReady(()=>app.plugins.plugins.abele?.tokenEngines, window.__abele
 window.__abeleSyncWaiting='running sync action';
 ${SYNC_PRELUDE}`
 
-function pageReloaded(error: unknown): boolean {
-  const cause = (error as Error)?.cause
-  return /^Error: (?:page reloaded during eval|Obsidian was reloaded during the case)(?::|$)/.test(
-    String(cause)
-  )
-}
-
 export class SyncDriver {
   startupStallMs = 30000
   private retired = false
@@ -113,7 +107,7 @@ export class SyncDriver {
     try {
       return this.run<T>(body)
     } catch (error) {
-      if (!pageReloaded(error)) throw error
+      if (!isRendererReload(error)) throw error
       return observeAfterReload()
     }
   }
@@ -123,7 +117,7 @@ export class SyncDriver {
       try {
         return await this.long<T>(what, body, false, Math.max(1, deadline - Date.now()))
       } catch (error) {
-        if (!pageReloaded(error) || Date.now() >= deadline) throw error
+        if (!isRendererReload(error) || Date.now() >= deadline) throw error
       }
     }
   }
