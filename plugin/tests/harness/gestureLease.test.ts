@@ -197,9 +197,23 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
       expect(() => nativeInputSource('api.sendCommand(method, params)')).not.toThrow()
     })
     expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(8))
+    await withNativeInput(async () => {
+      // Some control probes provide their own bounded CDP port rather than nativeInputCommand.
+      const source = nativeInputSource('api.sendCommand(method, params)')
+      expect(source).toContain('/watch/')
+      expect(
+        await new Function('require', 'api', 'method', 'params', `return ${source}`)(
+          Module.createRequire(import.meta.url),
+          { sendCommand: async () => 11 },
+          'Input.insertText',
+          { text: 'sample' }
+        )
+      ).toBe(11)
+    })
+    expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(9))
     const pure = "document.querySelector('.sample')?.click()"
     expect(nativeInputSource(pure)).toBe(pure)
-    expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(8))
+    expect(readFileSync(log, 'utf8')).toBe('spawn\n' + 'acquire\nrelease\n'.repeat(9))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

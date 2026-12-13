@@ -614,8 +614,17 @@ export function nativeInputSource(
         throw new Error('native input outside helper in scoped test file')
     }
   }
-  if (!source.includes('nativeInputCommand(') || source.includes('/* native-input-wrapped */'))
-    return source
+  if (source.includes('/* native-input-wrapped */')) return source
+  if (!source.includes('nativeInputCommand(')) {
+    if (!inherited || source.includes('/* native-input-probe */')) return source
+    // A caller-owned port still needs renderer lifetime ownership. Eval preserves the
+    // completion value of statement-based probes as well as ordinary expressions.
+    return `/* native-input-wrapped */ (async () => {
+      const gestureLeaseRequest = (${gestureLeaseRequest.toString()})
+      await gestureLeaseRequest(${inherited.port}, ${JSON.stringify(inherited.secret)}, '/watch/${inherited.id}', require('node:http').request)
+      return await eval(${JSON.stringify(source)})
+    })()`
+  }
   const scoped = broker()
   let wrapped = source
   const receivers = new Set(
