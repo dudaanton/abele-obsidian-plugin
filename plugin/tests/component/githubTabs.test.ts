@@ -48,6 +48,8 @@ function workspace(leaves: Leaf[]) {
   const created: Array<{ pane: unknown; leaf: Leaf }> = []
   const app = {
     workspace: {
+      // These cases open beside an active note; empty workspaces have separate coverage.
+      activeLeaf: {},
       getLeavesOfType: (type: string) =>
         all.filter((l) => (l.view as { getViewType?: () => string })?.getViewType?.() === type),
       getLeaf: vi.fn((pane: unknown) => {
@@ -186,6 +188,16 @@ describe('a plain click on a GitHub link', () => {
     await openGithubUrl(app, PR)
 
     expect(created.map((c) => c.pane)).toEqual(['tab'])
+    expect(created[0].leaf.url).toBe(PR)
+  })
+
+  it('opens the first GitHub tab without asking for a sibling in an empty workspace', async () => {
+    const { app, created } = workspace([])
+    app.workspace.activeLeaf = null
+
+    await openGithubUrl(app, PR)
+
+    expect(created.map((c) => c.pane)).toEqual([false])
     expect(created[0].leaf.url).toBe(PR)
   })
 

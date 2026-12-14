@@ -5,7 +5,7 @@ import type { Plugin, WorkspaceLeaf } from 'obsidian'
 import { DebugValueTab, openDebugValue, registerDebugValues } from '@/debugger/DebugValueTab'
 
 const { workspace, actions, copy } = vi.hoisted(() => ({
-  workspace: { getLeaf: vi.fn(), revealLeaf: vi.fn() },
+  workspace: { activeLeaf: {}, getLeaf: vi.fn(), revealLeaf: vi.fn() },
   actions: new Map<string, () => void>(),
   copy: vi.fn(async () => {}),
 }))
