@@ -7,8 +7,9 @@ import { shotDir } from './helpers/shots'
 import { targets, onPhone } from './helpers/target'
 import type { SyncDriver } from './helpers/syncDriver'
 import { externalReadingEmbed, externalEditorEmbed } from './helpers/externalFileSelectors'
-import { dismissNativeSheet, withNativeSheetCleanup } from './helpers/nativeSheetCleanup'
+import { withNativeSheetCleanup } from './helpers/nativeSheetCleanup'
 import { detachExternalFileLeaves } from './helpers/externalFileLeaves'
+import { verifyPhoneVisible } from './helpers/phoneVisibilityDriver'
 
 targets('desktop', 'phone')
 const card = '.workspace-leaf.mod-active .abele-external-view'
@@ -27,12 +28,29 @@ afterEach(async () => {
 const fixture = liveSuite(false)
 // Stack ordering: clear native UI before the fixture attempts any WebView reset, even on timeout.
 afterEach(async () => {
-  if (onPhone()) await dismissNativeSheet((args) => driver(args, 10_000))
+  if (onPhone()) {
+    await withNativeSheetCleanup(
+      async () => {},
+      (args) => driver(args, 10_000),
+      undefined,
+      async () => {
+        await verifyPhoneVisible()
+      }
+    )
+  }
 })
 
 async function openingStep(work: () => Promise<void>): Promise<void> {
-  if (onPhone()) await withNativeSheetCleanup(work, (args) => driver(args, 10_000))
-  else await work()
+  if (onPhone()) {
+    await withNativeSheetCleanup(
+      work,
+      (args) => driver(args, 10_000),
+      undefined,
+      async () => {
+        await verifyPhoneVisible()
+      }
+    )
+  } else await work()
 }
 
 async function shot(a: SyncDriver, state: string, selector: string): Promise<void> {
