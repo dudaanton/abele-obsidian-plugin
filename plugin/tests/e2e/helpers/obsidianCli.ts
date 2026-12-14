@@ -584,7 +584,31 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
   const id = 'job' + Date.now() + Math.random().toString(36).slice(2)
   // The transport owns the one bounded retry budget for this idempotent launch.
   let cleanupAttempted = false
+  const cancelJob = () => {
+    try {
+      evalRawIdempotent(
+        `(() => {
+          const job = (window.__e2eJobs || {})[${JSON.stringify(id)}]
+          if (!job) return 'absent'
+          if (job.done) { delete window.__e2eJobs[${JSON.stringify(id)}]; return 'removed' }
+          job.cancelled = true
+          job.cancel()
+          delete window.__e2eJobs[${JSON.stringify(id)}]
+          window.__abeleRendererDirty = 'long job ' + ${JSON.stringify(id)} + ' cancelled without completion acknowledgement'
+          return 'cancelled; renderer requires reload'
+        })()`,
+        5_000
+      )
+      cleanupAttempted = true
+    } catch (error) {
+      console.warn('Eval job cleanup failed', String(error))
+    }
+  }
+  // Cancellation cannot wait for the next poll: the input lane may become free first.
+  const signal = task?.context?.signal
+  signal?.addEventListener('abort', cancelJob, { once: true })
   try {
+    signal?.throwIfAborted()
     const launched = evalRawIdempotent(
       `(() => {
       const id = ${JSON.stringify(id)}
@@ -592,11 +616,8 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
       if (jobs[id]) return id
       const controller = new AbortController()
       const evalSignal = controller.signal
-      const inputDeadline = ${Date.now() + timeoutMs}
-      // Setup has an active-script budget, not a test-body admission deadline.
-      // Its queue time is excluded by the polling clock below, including a live wait.
-      // Bodies still fence late input at their absolute deadline.
-      const remainingInputBudget = () => ${task ? 'inputDeadline - Date.now()' : 'Infinity'}
+      // The polling clock bounds active work. Admission owns its FIFO wait budget;
+      // cancellation below still fences input when this job is abandoned.
       const job = jobs[id] = { done: false, cancelled: false, cancel: () => controller.abort() }
       // Native probes report only time queued behind another window's input.
       // Keep it live during an acquire, rather than charging the whole wait at release.
@@ -624,7 +645,9 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
     const deadline = Date.now() + timeoutMs
     let pollMs = 50
     for (;;) {
+      signal?.throwIfAborted()
       await pauseAsync(pollMs)
+      signal?.throwIfAborted()
       pollMs = Math.min(1000, pollMs * 2)
       // Reading must not delete the result: the reply itself may be lost.
       const job = evalJsonIdempotent<{
@@ -660,25 +683,8 @@ export async function evalLong(code: string, timeoutMs = 180_000): Promise<strin
         throw new Error(`the script did not finish in ${timeoutMs} ms`)
     }
   } finally {
-    if (!cleanupAttempted) {
-      try {
-        evalRawIdempotent(
-          `(() => {
-            const job = (window.__e2eJobs || {})[${JSON.stringify(id)}]
-            if (!job) return 'absent'
-            if (job.done) { delete window.__e2eJobs[${JSON.stringify(id)}]; return 'removed' }
-            job.cancelled = true
-            job.cancel()
-            delete window.__e2eJobs[${JSON.stringify(id)}]
-            window.__abeleRendererDirty = 'long job ' + ${JSON.stringify(id)} + ' cancelled without completion acknowledgement'
-            return 'cancelled; renderer requires reload'
-          })()`,
-          5_000
-        )
-      } catch (error) {
-        console.warn('Eval job cleanup failed', String(error))
-      }
-    }
+    signal?.removeEventListener('abort', cancelJob)
+    if (!cleanupAttempted) cancelJob()
   }
 }
 

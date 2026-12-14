@@ -11,10 +11,14 @@ const inputContext = new AsyncLocalStorage<Set<() => void | Promise<void>>>()
 type GestureOwner = { port: number; secret: string; id: string }
 const inheritedGesture = new AsyncLocalStorage<GestureOwner | undefined>()
 
-const inputDeadline = new AsyncLocalStorage<number | undefined>()
+const inputDeadline = new AsyncLocalStorage<{ deadline?: number; signal?: AbortSignal }>()
 
-export function withNativeInputDeadline<T>(deadline: number | undefined, action: () => T): T {
-  return inputDeadline.run(deadline, action)
+export function withNativeInputDeadline<T>(
+  deadline: number | undefined,
+  action: () => T,
+  signal?: AbortSignal
+): T {
+  return inputDeadline.run({ deadline, signal }, action)
 }
 
 let gestureBroker: { port: number; secret: string; worker: Worker } | undefined
@@ -159,10 +163,10 @@ export function gestureLeaseRequest(
 }
 
 /** The broker runs in a worker thread so renderer requests work during synchronous CLI calls.
- * Setup has no body deadline: its hook owns the wait, rather than a synthetic queue limit. */
+ * Admission has its own clock; the broker bounds FIFO work ahead, independently of body work. */
 export async function withNativeGesture<T>(
   action: (owner?: GestureOwner) => T | Promise<T>,
-  timeoutMs = Infinity
+  timeoutMs = 1_800_000
 ): Promise<T> {
   const owner = broker()
   if (!owner) return await action()
@@ -176,10 +180,8 @@ export async function withNativeGesture<T>(
       return () =>
         gestureLeaseRequest(owner.port, owner.secret, '/release/' + id, request).then(() => {})
     },
-    Math.max(
-      0,
-      inputDeadline.getStore() === undefined ? timeoutMs : inputDeadline.getStore()! - Date.now()
-    )
+    timeoutMs,
+    inputDeadline.getStore()?.signal
   )
   try {
     return await action({ port: owner.port, secret: owner.secret, id: leaseId! })
@@ -200,7 +202,7 @@ export function registerNativeInputCleanup(cleanup: () => void | Promise<void>) 
 export async function withNativeInput<T>(
   sequence: () => T | Promise<T>,
   lock = INPUT_LOCK,
-  timeoutMs = Infinity
+  timeoutMs = 1_800_000
 ): Promise<T> {
   if (scopedGestureConfig())
     return withNativeGesture(async (owner) => {
@@ -211,13 +213,13 @@ export async function withNativeInput<T>(
         for (const cleanup of cleanups) await cleanup()
       }
     }, timeoutMs)
-  const remaining = Math.max(0, (inputDeadline.getStore() ?? Date.now() + timeoutMs) - Date.now())
   const release =
     inputDeadline.getStore() === undefined
       ? await acquireNativeInput(lock, timeoutMs, fs, process)
       : await inputQueueAdmission(
-          (signal) => acquireNativeInput(lock, remaining, fs, process, signal),
-          remaining
+          (signal) => acquireNativeInput(lock, timeoutMs, fs, process, signal),
+          timeoutMs,
+          inputDeadline.getStore()?.signal
         )
   const cleanups = new Set<() => void | Promise<void>>()
   try {
@@ -338,7 +340,7 @@ async function acquireNativeInput(
 
 type SendInput = (method: string, params: Record<string, unknown>) => Promise<unknown>
 
-/** Admission uses the caller's remaining budget, independently of command delivery.
+/** Admission starts a fresh budget, independently of body work and command delivery.
  * An acquire which cannot abort must return its late lease without running input. */
 export function inputQueueAdmission(
   acquire: (signal: AbortSignal) => Promise<() => void | Promise<void>>,
@@ -596,7 +598,7 @@ export function nativeInputSource(
   lock = INPUT_LOCK,
   timeoutMs = 5_000,
   persistent = false,
-  admissionMs = 30_000
+  admissionMs = 1_800_000
 ): string {
   const held = !!inputContext.getStore()
   const inherited = inheritedGesture.getStore()
@@ -639,9 +641,8 @@ export function nativeInputSource(
     ${scoped ? `const gestureLeaseRequest = (${gestureLeaseRequest.toString()})` : ''}
     ${inherited ? `await gestureLeaseRequest(${inherited.port}, ${JSON.stringify(inherited.secret)}, '/watch/${inherited.id}', require('node:http').request)` : ''}
     const inputQueueAdmission = (${inputQueueAdmission.toString()})
-    const admissionDeadline = performance.now() + ${admissionMs}
     const admissionContext = {
-      remaining: () => typeof remainingInputBudget === 'function' ? remainingInputBudget() : admissionDeadline - performance.now(),
+      remaining: () => ${scoped ? '1800000' : admissionMs},
       signal: typeof evalSignal === 'undefined' ? undefined : evalSignal,
       queuedMs: 0, started: undefined,
     }
@@ -776,7 +777,7 @@ export function nativeInputProbe(source: string, lock = INPUT_LOCK): string {
             return await inputQueueAdmission(async signal => {
               const { id } = JSON.parse(await gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/acquire', require('node:http').request, signal))
               return () => gestureLeaseRequest(${scoped.port}, ${JSON.stringify(scoped.secret)}, '/release/' + id, require('node:http').request)
-            }, typeof remainingInputBudget === 'function' ? remainingInputBudget() : 60000,
+            }, 1800000,
               typeof evalSignal === 'undefined' ? undefined : evalSignal)
           } finally { nativeQueuedMs += performance.now() - nativeQueueStarted; nativeQueueStarted = undefined }
         }`

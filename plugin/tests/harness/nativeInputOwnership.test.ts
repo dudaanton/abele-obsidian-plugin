@@ -87,7 +87,17 @@ it('releases a crashed owner process before admitting the next owner', async () 
       `
     const req = require('node:http').request({host:'127.0.0.1', port:${lane.port}, path:'/acquire', method:'POST',
       headers:{'x-abele-gesture-secret':'sample','x-abele-gesture-stream':'1'}}, res => {
-      res.on('data', data => { if (data.toString().includes('"id"')) process.send('owned') })
+      let body = ''
+      res.on('data', data => {
+        body += data
+        let newline
+        while ((newline = body.indexOf('\\n')) >= 0) {
+          const message = JSON.parse(body.slice(0, newline))
+          body = body.slice(newline + 1)
+          // Queue diagnostics may contain nested lease ids; only the grant owns input.
+          if (message.id) process.send('owned')
+        }
+      })
     }); req.end()
   `,
     ],

@@ -65,7 +65,11 @@ export default class FailFastRunner extends TestRunner {
     if (test.timeout > 0) meta.nativeInputDeadline = Date.now() + test.timeout
     else delete meta.nativeInputDeadline
     if (test.file.filepath.includes('/tests/e2e/'))
-      await withNativeInputDeadline(meta.nativeInputDeadline, () => TestRunner.getTestFn(test)())
+      await withNativeInputDeadline(
+        meta.nativeInputDeadline,
+        () => TestRunner.getTestFn(test)(),
+        test.context.signal
+      )
     else await TestRunner.getTestFn(test)()
   }
 

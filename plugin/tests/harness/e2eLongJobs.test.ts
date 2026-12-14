@@ -23,7 +23,12 @@ function fixture(
   lost: 'launch' | 'result',
   lock?: string,
   persistent = false,
-  task?: { timeout: number; result: { startTime: number }; meta?: { nativeInputDeadline: number } },
+  task?: {
+    timeout: number
+    result: { startTime: number }
+    meta?: { nativeInputDeadline: number }
+    context?: { signal: AbortSignal }
+  },
   pollMs = 5
 ) {
   const page = { starts: 0, queueReads: 0, __e2eJobs: {} }
@@ -145,23 +150,25 @@ describe('long eval jobs with a lost CLI reply', () => {
     await vi.advanceTimersByTimeAsync(5100)
     expect(await outcome).toEqual({ value: 'delivered' })
   })
-  it('caps admission by the test budget already spent before the renderer job', async () => {
+  it('does not spend admission on body work before the renderer job', async () => {
     vi.useFakeTimers()
     const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
     directories.push(directory)
     const lock = join(directory, 'input.lock')
     mkdirSync(lock)
     writeFileSync(join(lock, String(process.pid)), '')
+    setTimeout(() => rmSync(lock, { recursive: true, force: true }), 5000)
     const f = fixture('result', lock, false, {
       timeout: 10000,
       result: { startTime: Date.now() - 7500 },
     })
-    const failed = expect(
+    // Admission now owns a fresh clock; the active-work timeout still excludes queue time.
+    const admitted = expect(
       f.run(`nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`, 10000)
-    ).rejects.toThrow(/input queue busy after 2500 ms.*not sent/)
-    await vi.advanceTimersByTimeAsync(2600)
-    await failed
-    expect(f.page.starts).toBe(0)
+    ).resolves.toBe('delivered')
+    await vi.advanceTimersByTimeAsync(5100)
+    await admitted
+    expect(f.page.starts).toBe(1)
   })
 
   it('keeps an async native call transport allowance separate from its test admission budget', async () => {
@@ -216,7 +223,7 @@ describe('long eval jobs with a lost CLI reply', () => {
     expect(f.page.starts).toBe(2)
   })
   it.each([10000, 2500])(
-    'uses the caller budget for a five-second admission wait (budget=%s)',
+    'keeps a five-second admission wait separate from the active budget (budget=%s)',
     async (budget) => {
       vi.useFakeTimers()
       const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-budget-'))
@@ -225,7 +232,7 @@ describe('long eval jobs with a lost CLI reply', () => {
       mkdirSync(lock)
       writeFileSync(join(lock, String(process.pid)), '')
       setTimeout(() => rmSync(lock, { recursive: true, force: true }), 5000)
-      // This checks a body deadline; setup admission has no synthetic wall-clock limit.
+      // Queue time belongs to admission, even when it exceeds the active-work budget.
       const f = fixture('result', lock, false, {
         timeout: budget,
         result: { startTime: Date.now() },
@@ -239,17 +246,38 @@ describe('long eval jobs with a lost CLI reply', () => {
         )
       await vi.advanceTimersByTimeAsync(5100)
       const result = await outcome
-      if (budget === 10000) {
-        expect(result).toEqual({ value: 'delivered' })
-        expect(f.page.starts).toBe(1)
-      } else {
-        expect(result).toMatchObject({
-          error: expect.stringMatching(/input queue busy after 2500 ms.*not sent/),
-        })
-        expect(f.page.starts).toBe(0)
-      }
+      expect(result).toEqual({ value: 'delivered' })
+      expect(f.page.starts).toBe(1)
     }
   )
+  it('cancels a queued renderer when its test ends, without delivering input later', async () => {
+    vi.useFakeTimers()
+    const directory = mkdtempSync(join(process.cwd(), 'node_modules/input-cancel-'))
+    directories.push(directory)
+    const lock = join(directory, 'input.lock')
+    mkdirSync(lock)
+    writeFileSync(join(lock, String(process.pid)), '')
+    const controller = new AbortController()
+    const f = fixture(
+      'result',
+      lock,
+      false,
+      { timeout: 10000, result: { startTime: Date.now() }, context: { signal: controller.signal } },
+      1000
+    )
+    const outcome = f.run(`nativeInputCommand(api, 'Input.insertText', { text: 'sample' })`, 10000)
+    const failed = expect(outcome).rejects.toThrow('sample test cancelled')
+    await vi.advanceTimersByTimeAsync(100)
+    controller.abort(new Error('sample test cancelled'))
+    // The lane becomes free before the next host poll. Cancellation must reach it now.
+    rmSync(lock, { recursive: true, force: true })
+    await vi.advanceTimersByTimeAsync(1100)
+    await failed
+    expect(f.page.starts).toBe(0)
+    expect(Object.keys(f.page.__e2eJobs)).toEqual([])
+    expect(f.page).toMatchObject({ __abeleRendererDirty: expect.stringContaining('cancelled') })
+  })
+
   it('aborts timed-out work and retains the dirty-page fence after removing the job', async () => {
     vi.useFakeTimers()
     const f = fixture('result')

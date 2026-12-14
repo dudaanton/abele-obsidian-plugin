@@ -885,14 +885,64 @@ it('ends an interrupted gesture before the probe detaches its debugger', async (
   expect(events).toEqual(['touchStart', 'touchEnd', 'detach'])
 })
 
-it('never runs a host gesture after its test body deadline', async () => {
+it('gives admission a fresh budget even after an earlier body clock has elapsed', async () => {
+  const action = vi.fn()
+  // Body work and previous queue waits cannot consume the next admission's budget.
+  await withNativeInputDeadline(Date.now() - 849, () =>
+    withNativeInput(action, join(dir, 'fresh'), 1000)
+  )
+  expect(action).toHaveBeenCalledOnce()
+})
+
+it('cancels a host admission when its test is cancelled without sending late input', async () => {
+  vi.useFakeTimers()
+  const lock = join(dir, 'cancelled-body')
+  mkdirSync(lock)
+  writeFileSync(join(lock, String(process.pid)), '')
+  const controller = new AbortController()
+  const action = vi.fn()
+  const result = withNativeInputDeadline(
+    undefined,
+    () => withNativeInput(action, lock),
+    controller.signal
+  )
+  const failed = expect(result).rejects.toThrow('sample test cancelled')
+  await vi.advanceTimersByTimeAsync(100)
+  controller.abort(new Error('sample test cancelled'))
+  await failed
+  rmSync(lock, { recursive: true, force: true })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(action).not.toHaveBeenCalled()
+  expect(readdirSync(lock + '.queue')).toEqual([])
+})
+
+it('gives a renderer admission its own clock instead of an exhausted probe budget', async () => {
+  const api = { sendCommand: vi.fn(async () => 'sent') }
+  const source = nativeInputSource(
+    "(async () => nativeInputCommand(api, 'Input.insertText', {text:'sample'}))()",
+    join(dir, 'fresh-renderer'),
+    5000,
+    false,
+    1000
+  )
+  await expect(
+    new Function('require', 'api', 'remainingInputBudget', `return ${source}`)(
+      Module.createRequire(import.meta.url),
+      api,
+      () => -80
+    )
+  ).resolves.toBe('sent')
+  expect(api.sendCommand).toHaveBeenCalledOnce()
+})
+
+it('never runs a host gesture after its explicit admission budget', async () => {
   vi.useFakeTimers()
   const lock = join(dir, 'body-deadline')
   mkdirSync(lock)
   writeFileSync(join(lock, String(process.pid)), '')
   const action = vi.fn()
   const result = withNativeInputDeadline(Date.now() + 1000, () =>
-    withNativeInput(action, lock)
+    withNativeInput(action, lock, 1000)
   ).then(
     () => 'sent',
     (error) => String(error)
@@ -905,7 +955,7 @@ it('never runs a host gesture after its test body deadline', async () => {
 })
 
 it.each([1000, 70000])(
-  'returns a late scoped host lease without entering an expired test body (budget: %i)',
+  'returns a late scoped host lease after its explicit admission budget (budget: %i)',
   async (budget) => {
     vi.useFakeTimers()
     let admit!: (value: string) => void
@@ -928,7 +978,8 @@ it.each([1000, 70000])(
     })
     vi.setSystemTime(0)
     const action = vi.fn()
-    const result = gesture(action).then(
+    // Admission has its own budget; the surrounding test clock is no longer its timer.
+    const result = gesture(action, budget).then(
       () => 'sent',
       (error) => String(error)
     )
