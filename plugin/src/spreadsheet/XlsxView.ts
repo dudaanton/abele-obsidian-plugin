@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 import { FileView, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
@@ -155,9 +156,11 @@ export function registerWorkbooks(plugin: Plugin): void {
           .setTitle(t('streamC.5f4a459e2fbaa349'))
           .setIcon('table')
           .onClick(() => {
-            void plugin.app.workspace
-              .getLeaf('tab')
-              .setViewState({ type: XLSX_VIEW_TYPE, state: { file: file.path }, active: true })
+            void workspaceTab(plugin.app.workspace).setViewState({
+              type: XLSX_VIEW_TYPE,
+              state: { file: file.path },
+              active: true,
+            })
           })
       )
     })

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { enterPhone, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
@@ -52,7 +53,7 @@ describe.each(onPhone() ? ['phone'] : ['desktop', 'emulated-phone'])(
               'Earlier purchase': { type: 'transaction', date, from: '[[' + folder + '/Wallet]]', to: '[[' + folder + '/Spending]]', amount: 10, currency },
             }
             for (const [name, fields] of Object.entries(files)) await app.vault.create(folder + '/' + name + '.md', note(fields))
-            leaf = ${JSON.stringify(mode !== 'desktop')} ? ws.getLeaf('tab') : ws.getRightLeaf(true)
+            leaf = ${JSON.stringify(mode !== 'desktop')} ? (${createFixtureTab})(ws) : ws.getRightLeaf(true)
             await leaf.setViewState({ type: 'abele-finance-sidebar-view', active: true })
             if (${JSON.stringify(mode !== 'desktop')}) { ws.leftSplit.collapse(); ws.rightSplit.collapse() }
             else ws.rightSplit.expand()

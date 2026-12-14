@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** An overlay shares the frame's origin from attachment onward, without waiting for a resize. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -110,7 +111,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
       let renderer, attached
       const checks=[]
       try {
-        let leaf;try{leaf=app.workspace.getLeaf('tab')}catch{leaf=app.workspace.getLeaf(false)}
+        let leaf;try{leaf=(${createFixtureTab})(app.workspace)}catch{leaf=app.workspace.getLeaf(false)}
         await leaf.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
         const v=await need(()=>leaf.view.model?.status==='ready'&&leaf.view.reading&&leaf.view,'reader')
         v.model.panel=false

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A PDF as one continuous scroll, in the running app: pages under each other, only those near the
  * screen drawn, the page being read reported as the scroll moves, links and the place kept, zoom
@@ -52,7 +53,7 @@ const PRELUDE = `
   }, 'PDF place persisted')
   const open = async (path) => {
     // Closing the last tab rebuilds its tab group on a later turn.
-    const leaf = await ready(() => app.workspace.getLeaf('tab'), 'reader tab group')
+    const leaf = await ready(() => (${createFixtureTab})(app.workspace), 'reader tab group')
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await ready(() => view.model?.status === 'ready', 'reader ready')

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
@@ -176,7 +177,7 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
     await app.vault.create(${JSON.stringify(PATH)}, ${JSON.stringify(textCommentsFixtureSource)})
     window.__textCommentOwned = true
     const file = app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
-    await app.workspace.getLeaf('tab').openFile(file)
+    await (${createFixtureTab})(app.workspace).openFile(file)
     window.__textCommentAi = window.__abeleTest.AbeleConfig.getInstance().ai.enabled
     window.__abeleTest.AbeleConfig.getInstance().ai.enabled = false
     return JSON.stringify(true)

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Stop revokes a suspended script's capabilities; retry keeps completed tool work. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -72,7 +73,7 @@ function probe(mode: string) {
       const running = scripts.execute(scriptPath, { gate, note: notePath, rejected: report.rejected, finished }, { source: 'command' }).catch((e) => { executionError = e; return String(e) })
       await until(() => { if (executionError) throw executionError; return runs.runs.value.some((r) => r.path === scriptPath) })
       scriptRun = runs.runs.value.find((r) => r.path === scriptPath)
-      leaf = app.workspace.getLeaf('tab')
+      leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({ type: 'abele-script-runs-view', active: true })
       await app.workspace.revealLeaf(leaf)
       const row = () => [...leaf.view.containerEl.querySelectorAll('.abele-runs__run')].find((r) => r.querySelector('.abele-runs__name')?.textContent === 'Sample stop fixture')

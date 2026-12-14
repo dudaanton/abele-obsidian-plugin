@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A script's dialog over a book keeps the field it was touched in.
  *
@@ -80,7 +81,7 @@ describe.skipIf(!available)('a script’s dialog over a book with words selected
       await app.vault.createFolder(${JSON.stringify(DIR)})
       const bytes = Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0))
       await app.vault.createBinary(${JSON.stringify(BOOK)}, bytes.buffer)
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
       await app.workspace.revealLeaf(leaf)
       const view = leaf.view

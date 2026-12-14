@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Note widgets in a popout window.
  *
@@ -66,7 +67,7 @@ describe.skipIf(!available)('note widgets in a popout window', () => {
       // A tab of the main window, made before the popout: made after it, with the popout active,
       // it was a second tab of the popout, which then outlived the popout's own leaf and stayed
       // open, hidden and empty, through the rest of the tier.
-      let main = app.workspace.getLeaf('tab')
+      let main = (${createFixtureTab})(app.workspace)
       const pop = app.workspace.openPopoutLeaf()
       try {
         await pop.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(DIR + '/Gallery.md')}, mode: 'source', source: false }, active: true })

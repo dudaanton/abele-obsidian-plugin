@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -112,7 +113,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
       ],edges:[{id:'a',fromNode:'near',toNode:'note'},{id:'b',fromNode:'note',toNode:'image'},{id:'c',fromNode:'image',toNode:'drawing'},{id:'d',fromNode:'drawing',toNode:'far'}],abele:{steps:[{id:'first',reveal:['near'],focus:'near',say:'Only the first card is visible.'}]}}
       const file=await app.vault.create(path,JSON.stringify(graph));window.__canvasExport.source=await app.vault.read(file)
       // Start in Abele directly: native Canvas normalizes image geometry on first open.
-      const leaf=app.workspace.getLeaf('tab');window.__canvasExport.canvas=leaf;await leaf.setViewState({type:'abele-canvas',state:{file:file.path},active:true});await app.workspace.revealLeaf(leaf)
+      const leaf=(${createFixtureTab})(app.workspace);window.__canvasExport.canvas=leaf;await leaf.setViewState({type:'abele-canvas',state:{file:file.path},active:true});await app.workspace.revealLeaf(leaf)
       return {folder:window.__canvasExport.folder,preference:window.__canvasExport.preference}
     `)
   }, 120_000)
@@ -170,7 +171,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
     expect(agent.warnings.filter((w) => /unavailable|missing|scope/.test(w.code))).toEqual([])
     expect(agent.same).toBe(true)
     run(
-      `const leaf=app.workspace.getLeaf('tab');await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(png)}));await app.workspace.revealLeaf(leaf);return true`
+      `const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(png)}));await app.workspace.revealLeaf(leaf);return true`
     )
     await until(`app.workspace.getActiveFile()?.path===${JSON.stringify(png)}`)
     await new Promise((r) => setTimeout(r, 700))
@@ -217,7 +218,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
       original: string
     }>(`
       const bytes=await app.vault.readBinary(app.vault.getAbstractFileByPath(${JSON.stringify(pdf)}))
-      const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-book',state:{file:${JSON.stringify(pdf)}},active:true});await app.workspace.revealLeaf(leaf)
+      const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-book',state:{file:${JSON.stringify(pdf)}},active:true});await app.workspace.revealLeaf(leaf)
       window.__canvasExport.pdfView=leaf.view
       return{header:new TextDecoder().decode(bytes.slice(0,8)),unchanged:window.__canvasExport.source===await app.vault.read(app.vault.getAbstractFileByPath(path)),scripts:window.__canvasExportScriptRuns,source:await app.vault.read(app.vault.getAbstractFileByPath(path)),original:window.__canvasExport.source}
     `)

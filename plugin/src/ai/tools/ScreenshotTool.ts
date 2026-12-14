@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import type { AgentTool, UserContentPart } from '../client'
 import type { WorkspaceLeaf } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -217,7 +218,7 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
       let targetLeaf = findLeafByFile(path)
 
       if (!targetLeaf) {
-        targetLeaf = app.workspace.getLeaf('tab')
+        targetLeaf = workspaceTab(app.workspace)
         await targetLeaf.openFile(file)
         // Brief delay to let the view render
         await new Promise((r) => window.setTimeout(r, 500))

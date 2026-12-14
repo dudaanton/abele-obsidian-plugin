@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { evalAsync } from './helpers/githubLive'
@@ -352,7 +353,7 @@ const addText = async (text: string, written = true) => {
 }
 const reopen = async () => {
   run(
-    `const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true`
+    `const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true`
   )
   await until('view()?.editor')
   trace()
@@ -402,7 +403,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       app.vault.setConfig('newFileLocation','current')
       await app.vault.createFolder(${JSON.stringify(DIR)});window.__humanCanvas.owned=true
       const note=await app.vault.create(${JSON.stringify(`${DIR}/sample-note.md`)},'A note inserted by a person.')
-      const leaf=app.workspace.getLeaf('tab');await leaf.openFile(note);await app.workspace.revealLeaf(leaf);return true
+      const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(note);await app.workspace.revealLeaf(leaf);return true
     `)
   }, 120_000)
   afterAll(() => {

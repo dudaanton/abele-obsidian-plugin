@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Where a book was left, across a restart of the app: a book and a PDF are read to a place, the
  * app's window is reloaded with their tabs open, and the tabs Obsidian restores open them where
@@ -152,7 +153,7 @@ describe.skipIf(!available)('where a book was left, across a restart', () => {
     before = run(`
       const open = async (path) => {
         let leaf
-        try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+        try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
         await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
         const view = await ready(leaf)
         observe(view)

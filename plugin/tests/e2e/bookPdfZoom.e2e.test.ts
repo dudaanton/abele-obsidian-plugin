@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Zooming a PDF in the running app, through the app's own input (the DevTools protocol): Ctrl with
  * the wheel and a two-finger pinch keep the place under the pointer or the fingers where it was;
@@ -96,7 +97,7 @@ const PRELUDE = `
   }
   const open = async (path) => {
     await ready(() => app.workspace.layoutReady, 'workspace layout')
-    const leaf = await ready(() => app.workspace.getLeaf('tab'), 'reader tab group')
+    const leaf = await ready(() => (${createFixtureTab})(app.workspace), 'reader tab group')
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     await app.workspace.revealLeaf(leaf)
     await ready(() => leaf.view?.model?.status === 'ready' && leaf.view.pdfZoom, 'PDF zoom view')

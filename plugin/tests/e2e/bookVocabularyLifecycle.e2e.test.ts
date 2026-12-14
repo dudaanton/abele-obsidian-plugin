@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { evalLong } from './helpers/obsidianCli'
@@ -23,7 +24,7 @@ it('keeps simultaneous reader vocabularies scoped and tears down the final subsc
     const leaves = []
     const rules = leaf => leaf.view.reading.marks.vocab.rules().filter(rule => rule.target.kind === 'note').map(rule => ({ path: rule.target.path, forms: rule.forms }))
     const open = async path => {
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       leaves.push(leaf)
       await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
       if (!await until(() => leaf.view.model?.status === 'ready' && leaf.view.reading?.marks.vocab, 15000)) throw Error('reader not ready')

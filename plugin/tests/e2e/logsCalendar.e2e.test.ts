@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** The real note footer, with synthetic dated log notes, at desktop and phone widths. */
 import { afterAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -101,7 +102,7 @@ const probe = (label: string) => String.raw`(async () => {
     const ordinary = await create('Sample ordinary entry', '---\ntype: log\ncreated: ' + todayKey + '\n---\nSample ordinary entry for [[' + note.path + ']].\n' + galleryText)
     await until(() => app.metadataCache.resolvedLinks[ordinary.path]?.[note.path], 'ordinary entry links')
     await until(() => files.every(file => app.metadataCache.resolvedLinks[file.path]?.[note.path]), 'resolved log links')
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(note, { state: { mode: 'source', source: false } })
     app.workspace.setActiveLeaf(leaf, { focus: true })
     const root = () => leaf.view.containerEl
@@ -162,7 +163,7 @@ const probe = (label: string) => String.raw`(async () => {
     report.footerMonthSaved = !app.loadLocalStorage('abele-footer-view')[note.path]?.logsYear
 
     const sidebarMemory = app.loadLocalStorage('abele-sidebar-calendar-view')
-    const sidebarLeaf = app.workspace.getLeaf('tab')
+    const sidebarLeaf = (${createFixtureTab})(app.workspace)
     try {
       await sidebarLeaf.setViewState({type:'abele-timeline-sidebar-view',active:true})
       const sidebar = await until(() => sidebarLeaf.view.containerEl.querySelector('.abele-timeline-sidebar__calendar'), 'sidebar calendar')

@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { assertExternalDestinationAvailable } from '@/sync/external/destination'
 import { MarkdownView, Notice, TFile } from 'obsidian'
 import { request as requestUrl } from '@/helpers/http'
@@ -313,7 +314,7 @@ export function buildScriptContext(opts: {
             return file instanceof TFile ? file : null
           },
           leaves: () => app.workspace.getLeavesOfType(BOOK_VIEW_TYPE),
-          newLeaf: () => app.workspace.getLeaf('tab'),
+          newLeaf: () => workspaceTab(app.workspace),
           reveal: (leaf) =>
             app.workspace.revealLeaf(leaf as ReturnType<typeof app.workspace.getLeaf>),
           onFilesChanged: (listener) => {

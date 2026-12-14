@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   evalJson,
@@ -34,7 +35,7 @@ beforeAll(async () => {
     await evalLong(`(async()=>{
     if(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))throw Error('sample fixture already exists')
     const file=await app.vault.create(${JSON.stringify(PATH)},${JSON.stringify(SOURCE)})
-    const leaf=app.workspace.getLeaf('tab');await leaf.openFile(file);return leaf.view.getViewType()
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(file);return leaf.view.getViewType()
   })()`)
   ).toBe('abele-deck')
 })
@@ -161,7 +162,7 @@ describe.skipIf(!available)('shared presenter show', () => {
         leaf.detach()
         result.presenterClosed=await until(()=>second.ended && !app.workspace.getLeavesOfType('abele-deck').some(l=>l.view.show===second))
         // Escape must end the show from the audience, both with and without native fullscreen.
-        reopened=app.workspace.getLeaf('tab');await reopened.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))
+        reopened=(${createFixtureTab})(app.workspace);await reopened.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))
         result.escape=[]
         for(const fullscreen of [false,true]){
           await reopened.view.startPresenter()
@@ -236,7 +237,7 @@ describe.skipIf(!available)('shared presenter show', () => {
     const r = resultJson(
       await evalLong(`(async()=>{
       const file=app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})
-      const opened=app.workspace.getLeaf('tab');await opened.openFile(file)
+      const opened=(${createFixtureTab})(app.workspace);await opened.openFile(file)
       ${PRELUDE}
       await view.viewer.go(0)
       const tap=async(el)=>{

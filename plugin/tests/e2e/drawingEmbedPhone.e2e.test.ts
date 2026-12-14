@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The buttons over a drawing in a note, pressed by a real finger on a real phone.
  *
@@ -57,7 +58,7 @@ describe.skipIf(!available)('a drawing in a note, under a finger on a phone', ()
       await app.vault.createFolder(${JSON.stringify(DIR)})
       await app.vault.create(${JSON.stringify(`${DIR}/Sample drawing.svg`)}, ${JSON.stringify(emptyDrawingSvg())})
       await app.vault.create(${JSON.stringify(NOTE)}, ${JSON.stringify(TEXT)})
-      const l = app.workspace.getLeaf('tab')
+      const l = (${createFixtureTab})(app.workspace)
       await l.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(NOTE)}, mode: 'source', source: false }, active: true })
       const b = await until(() => { const b = box(); return b && b.clientWidth > 0 && b.querySelector('img')?.complete && b }, 10000)
       if (!b) throw new Error('the drawing did not show in the note')

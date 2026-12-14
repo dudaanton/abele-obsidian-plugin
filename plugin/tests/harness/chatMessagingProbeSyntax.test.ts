@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 
 it.each([false, true])('parses the emitted messaging probe; phone layout: %s', (phone) => {
@@ -14,7 +15,14 @@ it.each([false, true])('parses the emitted messaging probe; phone layout: %s', (
   }
   visit(tree)
   expect(probes).toHaveLength(1)
-  const script = new Function('phone', 'shotDir', 'shotPath', `return ${probes[0]}`)(
+  const script = new Function(
+    'createFixtureTab',
+    'phone',
+    'shotDir',
+    'shotPath',
+    `return ${probes[0]}`
+  )(
+    createFixtureTab,
     phone,
     () => '/sample/shots',
     () => '/sample/shots'

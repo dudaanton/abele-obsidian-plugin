@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { enablePhoneColumnFlight } from './helpers/columnFlightEvidence'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -45,7 +46,7 @@ function show(name: string, mode: string, selector: string) {
     if(${JSON.stringify(name)}==='maps')window.__abeleTest.AbeleConfig.getInstance().mapStyleUrl=${JSON.stringify('data:application/json,' + encodeURIComponent(JSON.stringify(COLUMN_MAP_STYLE)))};
     const file=app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER + '/' + name + '.md')});
     let leaf=app.workspace.getLeavesOfType('markdown').find(l=>l.view.file?.path===file.path);
-    if(!leaf){leaf=app.workspace.getLeaf('tab');await leaf.openFile(file)}
+    if(!leaf){leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(file)}
     await leaf.setViewState({type:'markdown',state:{file:file.path,mode:${JSON.stringify(mode)},source:false}});
     app.workspace.setActiveLeaf(leaf,{focus:true}); const view=leaf.view;
     if(view.getMode()==='source') view.editor.setCursor({line:view.editor.lineCount()-1,ch:0});

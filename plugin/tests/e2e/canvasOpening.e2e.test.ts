@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -145,7 +146,7 @@ function openingCases(mobile: boolean): void {
       const canvas = await app.vault.create(dir + '/sample-navigation.canvas', bytes)
       const note = await app.vault.create(dir + '/sample-navigation.md', 'Navigation origin')
       files.push(canvas.path, note.path)
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       window.__canvasNavigation = { leaf, canvas, note, bytes }
       await leaf.openFile(note); await app.workspace.revealLeaf(leaf)
       await leaf.openFile(canvas)
@@ -207,7 +208,7 @@ function openingCases(mobile: boolean): void {
       const canvas = await app.vault.create(dir + '/sample-native-compact.canvas', bytes)
       const note = await app.vault.create(dir + '/sample-native-compact.md', 'Native return')
       files.push(canvas.path, note.path)
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(canvas); await app.workspace.revealLeaf(leaf); await wait(400)
       const action = leaf.view.containerEl.querySelector('[aria-label="Open in Obsidian Canvas"]')
       if (!action) throw Error('Missing native opt-out action')
@@ -229,7 +230,7 @@ function openingCases(mobile: boolean): void {
       ], edges: [] }))
       const note = await app.vault.create(dir + '/sample-embed.md', '![[' + canvas.path + ']]')
       files.push(canvas.path, note.path)
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       window.__canvasEmbedLeaf = leaf
       await leaf.openFile(note, { state: { mode: 'preview' } })
       await app.workspace.revealLeaf(leaf)
@@ -277,7 +278,7 @@ function openingCases(mobile: boolean): void {
 
   it('opens the native new-file command in the default viewer without initializing or overwriting bytes', () => {
     const result = run<{ type: string; bytes: string; nodes: number; error: boolean }>(`
-      const leaf = app.workspace.getLeaf('tab'); await app.workspace.revealLeaf(leaf)
+      const leaf = (${createFixtureTab})(app.workspace); await app.workspace.revealLeaf(leaf)
       const before = new Set(app.vault.getFiles().map(f => f.path))
       if (!app.commands.executeCommandById('canvas:new-file')) throw new Error('Native Canvas command unavailable')
       await wait(600)
@@ -301,7 +302,7 @@ function openingCases(mobile: boolean): void {
         const inbox=dir+'/sample-inbox',journal=dir+'/sample-journal'
         await app.vault.createFolder(inbox);await app.vault.createFolder(journal)
         const daily=await app.vault.create(journal+'/sample-day.md','Sample daily note')
-        const leaf=app.workspace.getLeaf('tab');await leaf.openFile(daily);await app.workspace.revealLeaf(leaf)
+        const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(daily);await app.workspace.revealLeaf(leaf)
         app.vault.setConfig('newFileLocation','folder');app.vault.setConfig('newFileFolderPath',inbox)
         native.options={...native.options,newFileLocation:'folder',newFileFolderPath:journal}
         const before=new Set(app.vault.getFiles().map(f=>f.path))
@@ -325,7 +326,7 @@ function openingCases(mobile: boolean): void {
       const bytes = JSON.stringify({ nodes: [], edges: [] })
       const file = await app.vault.create(path, bytes)
       files.push(path)
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(file); await app.workspace.revealLeaf(leaf); await wait(400)
       const view = leaf.view
       const title = view.containerEl.querySelector('.view-header-title')
@@ -387,7 +388,7 @@ function openingCases(mobile: boolean): void {
       const result = run<{ type: string; bytes: string; nodes: number; status: string }>(`
       const path = dir + '/sample-empty-' + files.length + '.canvas'
       const file = await app.vault.create(path, ${JSON.stringify(bytes)}); files.push(path)
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(file); await app.workspace.revealLeaf(leaf); await wait(600)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(file); await app.workspace.revealLeaf(leaf); await wait(600)
       return { type: leaf.view.getViewType(), bytes: await app.vault.read(file), nodes: leaf.view.viewer?.graph.nodes.length ?? -1, status: leaf.view.viewer?.status.textContent ?? 'No viewer' }
     `)
       expect(result.type).toBe('abele-canvas')
@@ -404,7 +405,7 @@ function openingCases(mobile: boolean): void {
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false
       const file = await app.vault.create(dir + '/sample-pending.canvas', '')
       files.push(file.path)
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(file); await app.workspace.revealLeaf(leaf)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(file); await app.workspace.revealLeaf(leaf)
       const native = leaf.view
       native.canvas.setData({ nodes: [{ id: 'sample', type: 'text', text: 'Delayed sample content', x: 0, y: 0, width: 200, height: 100 }], edges: [] })
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer = true
@@ -462,17 +463,17 @@ function openingCases(mobile: boolean): void {
       const path = dir + '/sample-encoded-' + files.length + '.canvas'
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer = false
       const file = await app.vault.create(path, serialized); files.push(path)
-      const nativeLeaf = app.workspace.getLeaf('tab')
+      const nativeLeaf = (${createFixtureTab})(app.workspace)
       await nativeLeaf.setViewState({ type: 'canvas', state: { file: path }, active: true })
       await app.vault.modify(file, encoded)
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer = true
       app.workspace.trigger('layout-change'); await wait(300)
       const native = nativeLeaf.view.getViewType()
-      const viewerLeaf = app.workspace.getLeaf('tab')
+      const viewerLeaf = (${createFixtureTab})(app.workspace)
       await viewerLeaf.setViewState({ type: 'abele-canvas', state: { file: path }, active: true })
       const otherPath = dir + '/sample-valid-' + files.length + '.canvas'
       const otherFile = await app.vault.create(otherPath, '{"nodes":[],"edges":[]}'); files.push(otherPath)
-      const otherLeaf = app.workspace.getLeaf('tab')
+      const otherLeaf = (${createFixtureTab})(app.workspace)
       await otherLeaf.setViewState({ type: 'canvas', state: { file: otherPath }, active: true }); await wait(600)
       await app.workspace.revealLeaf(viewerLeaf); await wait(100)
       return { native, viewer: viewerLeaf.view.getViewType(), status: viewerLeaf.view.viewer?.status.textContent ?? '',
@@ -503,14 +504,14 @@ function openingCases(mobile: boolean): void {
       const file = await app.vault.create(dir + '/sample-edit.canvas', bytes)
       const broken = await app.vault.create(dir + '/sample-broken.canvas', bytes)
       files.push(file.path, broken.path)
-      const editedLeaf = app.workspace.getLeaf('tab'); await editedLeaf.setViewState({ type: 'canvas', state: { file: file.path }, active: true })
-      const brokenLeaf = app.workspace.getLeaf('tab'); await brokenLeaf.setViewState({ type: 'canvas', state: { file: broken.path }, active: true })
+      const editedLeaf = (${createFixtureTab})(app.workspace); await editedLeaf.setViewState({ type: 'canvas', state: { file: file.path }, active: true })
+      const brokenLeaf = (${createFixtureTab})(app.workspace); await brokenLeaf.setViewState({ type: 'canvas', state: { file: broken.path }, active: true })
       await app.vault.modify(broken, '{"nodes":[]')
       graph.nodes[0].text = 'Unsaved sample content'
       editedLeaf.view.canvas.setData(graph)
       const other = await app.vault.create(dir + '/sample-other.canvas', '{"nodes":[],"edges":[]}')
       files.push(other.path)
-      const otherLeaf = app.workspace.getLeaf('tab'); await otherLeaf.setViewState({ type: 'canvas', state: { file: other.path }, active: true })
+      const otherLeaf = (${createFixtureTab})(app.workspace); await otherLeaf.setViewState({ type: 'canvas', state: { file: other.path }, active: true })
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer = true
       app.workspace.trigger('layout-change'); await wait(600)
       await app.workspace.revealLeaf(editedLeaf)

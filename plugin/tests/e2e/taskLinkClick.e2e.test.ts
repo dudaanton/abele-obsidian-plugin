@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A press on a link in a task's words follows the link and leaves the task alone.
  *
@@ -144,7 +145,7 @@ const script = `(async function* () {
 
   const places = {
     footer: async () => {
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({ type: 'markdown', state: { file: groupPath, mode: 'source', source: false }, active: true })
       const scroller = leaf.view.containerEl.querySelector('.cm-scroller')
       return until(() => {
@@ -153,7 +154,7 @@ const script = `(async function* () {
       }, 20000)
     },
     timeline: async () => {
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       leaf.__linkProbe = true
       await leaf.setViewState({ type: 'abele-timeline-sidebar-view', active: true })
       app.workspace.setActiveLeaf(leaf, { focus: true })

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -46,7 +47,7 @@ it.each([false, true])(
       client.repository.editingStatus=async()=>({enabled:true});
       const initialBlob=client.repository.blob;
       client.repository.blob=async()=>({...await initialBlob(),content_id:'1'.repeat(64)});
-      fileLeaf=app.workspace.getLeaf('tab');
+      fileLeaf=(${createFixtureTab})(app.workspace);
       await fileLeaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{...model.current.value},path:'src/sample-panel.ts'}});
       await fileLeaf.loadIfDeferred?.();await app.workspace.revealLeaf(fileLeaf);
       if(${phone}){app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()}

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The agent and books, in the running app: the book tools against a real book and PDF — what is
  * open and selected, the contents, a part's text, a search, showing a place — the chat's scope
@@ -33,7 +34,7 @@ const PRELUDE = `
     }
   }
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)

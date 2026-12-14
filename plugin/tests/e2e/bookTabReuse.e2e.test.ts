@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A link followed to a book or a note already open in a tab, in the running app: that tab comes
  * forward and goes to the place, rather than the file opening in another tab.
@@ -29,7 +30,7 @@ const PRELUDE = `
   const notesOf = (path) => app.workspace.getLeavesOfType('markdown').filter((l) => l.view.file?.path === path)
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
   const openBook = async () => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)
@@ -92,7 +93,7 @@ describe.skipIf(!available)('a link to a file already open in a tab', () => {
     }
     const r = run<{ error?: string; clicks?: Seen[]; withMod?: number }>(`
       const { leaf: bookLeaf, view } = await openBook()
-      const noteLeaf = app.workspace.getLeaf('tab')
+      const noteLeaf = (${createFixtureTab})(app.workspace)
       await noteLeaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(LINKS)}), { state: { mode: 'preview' } })
       const clicks = []
       const click = async (mod) => {

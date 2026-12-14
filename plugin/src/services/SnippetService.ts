@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { promptDialog } from '@/components/obsidian/dialogs'
 import { TAbstractFile, TFile, EventRef, Notice, normalizePath } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -140,7 +141,7 @@ export class SnippetService {
     const file = await app.vault.create(path, '')
 
     // Open in editor
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = workspaceTab(app.workspace)
     await leaf.openFile(file)
   }
 

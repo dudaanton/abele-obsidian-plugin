@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
@@ -256,7 +257,7 @@ const openScript = async (run: ScriptRun) => {
     new Notice(t('streamC.19d98bc58c1adb89', { v1: String(run.path) }))
     return
   }
-  await app.workspace.getLeaf('tab').openFile(file)
+  await workspaceTab(app.workspace).openFile(file)
 }
 
 const rerunSource = (run: ScriptRun) =>

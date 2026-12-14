@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Excalidraw drawings made into canvases in the running app: one drawing through its command,
  * then the whole vault through the confirmation and the report, on a computer and on a phone.
@@ -258,7 +259,7 @@ describe.skipIf(!available)('Excalidraw drawings to canvases', () => {
     const opened = evalAsync<string>(`(async () => {
       ${WAIT_PRELUDE}
       const file = app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/Sample flow.excalidraw.md`)})
-      await app.workspace.getLeaf(true).openFile(file)
+      await (${createFixtureTab})(app.workspace, true).openFile(file)
       await until(() => app.metadataCache.getFileCache(file)?.frontmatter)
       if (!await until(() => app.metadataCache.resolvedLinks[${JSON.stringify(`${DIR}/Sample references.md`)}]?.[file.path] === 2)) throw Error('Backlinks not ready')
       if (!app.commands.executeCommandById('abele:migrate-excalidraw-drawing')) throw Error('Command unavailable')
@@ -305,7 +306,7 @@ describe.skipIf(!available)('Excalidraw drawings to canvases', () => {
     const shown = evalAsync<boolean>(`(async () => {
       ${WAIT_PRELUDE}
       const file = app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/Sample references.md`)})
-      const leaf = app.workspace.getLeaf(true)
+      const leaf = (${createFixtureTab})(app.workspace, true)
       await leaf.openFile(file, {state:{mode:'preview'}})
       const doc = typeof activeDocument === 'undefined' ? document : activeDocument
       return !!await until(() => [...doc.querySelectorAll('.abele-canvas-embed-picture')].some((image) => image.src.startsWith('data:image/png') && image.naturalWidth > 0), 30000)
@@ -369,7 +370,7 @@ describe.skipIf(!available)('Excalidraw drawings to canvases', () => {
           ${WAIT_PRELUDE}
           let file = app.vault.getAbstractFileByPath(${JSON.stringify(path)})
           if (!file) file = await app.vault.create(${JSON.stringify(path)}, ${JSON.stringify(JSON.stringify(data))})
-          const leaf = app.workspace.getLeaf('tab')
+          const leaf = (${createFixtureTab})(app.workspace)
           try {
             await leaf.setViewState({type:'abele-canvas',state:{file:file.path},active:true})
             await app.workspace.revealLeaf(leaf)

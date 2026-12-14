@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A script opens a view, a press changes it, the state survives the tab being closed and
  * restored. Only this tier has a workspace to restore from.
@@ -139,7 +140,7 @@ const closeAndRestore = `
   const saved = leaf.view.getState()
   leaf.detach()
   await new Promise((r) => setTimeout(r, 200))
-  const fresh = app.workspace.getLeaf('tab')
+  const fresh = (${createFixtureTab})(app.workspace)
   await fresh.setViewState({ type: 'abele-script-view', active: true, state: saved })
   const el = await waitForLive()
   return {

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { dateRelativeScript } from './helpers/dateRelativeClock'
 /** Recurrence through the actual header button and embedded card, including phone touches. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -66,7 +67,7 @@ const probe = `(async () => {
   const activeLeaf = app.workspace.activeLeaf
   const left = app.workspace.leftSplit.collapsed
   const right = app.workspace.rightSplit.collapsed
-  const leaf = app.workspace.getLeaf('tab')
+  const leaf = (${createFixtureTab})(app.workspace)
   const host = window.__e2eHost
   const win = host ? null : require('@electron/remote').getCurrentWindow()
   const report = []

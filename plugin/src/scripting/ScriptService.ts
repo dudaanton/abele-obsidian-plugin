@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 import { promptDialog } from '@/components/obsidian/dialogs'
 import { TFile, TAbstractFile, debounce, Notice, EventRef, normalizePath } from 'obsidian'
@@ -190,7 +191,7 @@ export class ScriptService {
     await noteLocalScriptWrite(path, template)
     const file = await app.vault.create(path, template)
 
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = workspaceTab(app.workspace)
     await leaf.openFile(file)
   }
 
@@ -217,7 +218,7 @@ export class ScriptService {
     await noteLocalScriptWrite(path, source)
     const file = await app.vault.create(path, source)
     await this.discover()
-    await app.workspace.getLeaf('tab').openFile(file)
+    await workspaceTab(app.workspace).openFile(file)
     return name
   }
 

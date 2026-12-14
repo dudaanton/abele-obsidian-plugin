@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { it } from 'vitest'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -233,7 +234,7 @@ async function fileSearchScenario(shell: 'desktop' | 'phone') {
       // A retained debugger source uses the same ordinary file tab and its search controls.
       await evalLong(`(async()=>{${prelude}
         const target={nodeId:${JSON.stringify(node.node)},registrationId:${JSON.stringify(node.registration)},projectId:${JSON.stringify(ids.project)},kind:'worktree',id:${JSON.stringify(ids.root)}};
-        const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target,path:'src/sample.ts',debug:{conversationId:'sample-debug-chat',sourceId:'sample-source',debugSessionId:'sample-debug',incarnation:'sample-incarnation'}}});await app.workspace.revealLeaf(leaf);
+        const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target,path:'src/sample.ts',debug:{conversationId:'sample-debug-chat',sourceId:'sample-source',debugSessionId:'sample-debug',incarnation:'sample-incarnation'}}});await app.workspace.revealLeaf(leaf);
         await until(()=>file()?.querySelector('.abele-debug-source__margin'),'Mapped source in ordinary file');return 'mapped source'})()`)
       await evalLong(`(async()=>{${prelude}
         const source=file().querySelector('.abele-debug-source'),leaf=app.workspace.getLeavesOfType('abele-node-file').find(l=>l.view.contentEl.contains(file()));leaf.view.file.mode.value='diff';await until(()=>file()?.querySelector('.abele-diff'),'Mapped-source comparison');
@@ -243,14 +244,14 @@ async function fileSearchScenario(shell: 'desktop' | 'phone') {
       await closeFile()
       // Historical comparisons stay read-only, including a direct attempt to start editing.
       await evalLong(`(async()=>{${prelude}
-        const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{nodeId:${JSON.stringify(node.node)},registrationId:${JSON.stringify(node.registration)},projectId:${JSON.stringify(ids.project)},kind:'worktree',id:${JSON.stringify(ids.root)}},path:'src/sample.ts',stage:{kind:'committed',base:${JSON.stringify(comparisonBase)}},edit:true}});await app.workspace.revealLeaf(leaf);await until(()=>file()?.querySelector('.abele-diff'),'Historical comparison');
+        const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{nodeId:${JSON.stringify(node.node)},registrationId:${JSON.stringify(node.registration)},projectId:${JSON.stringify(ids.project)},kind:'worktree',id:${JSON.stringify(ids.root)}},path:'src/sample.ts',stage:{kind:'committed',base:${JSON.stringify(comparisonBase)}},edit:true}});await app.workspace.revealLeaf(leaf);await until(()=>file()?.querySelector('.abele-diff'),'Historical comparison');
         if(leaf.containerEl.querySelector('.view-action[aria-label="Edit the file"]'))throw Error('Historical comparison offers editing');leaf.view.fileTab.start();await new Promise(resolve=>setTimeout(resolve,100));if(leaf.view.editing?.active.value||file()?.querySelector('.cm-content[contenteditable="true"]'))throw Error('Historical comparison accepted editing');return 'historical editing refused'})()`)
       await capture(`${shell}-historical-read-only`)
       await closeFile()
       for (const comparison of [false, true]) {
         if (comparison) {
           await evalLong(`(async()=>{${prelude}
-            const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{nodeId:${JSON.stringify(node.node)},registrationId:${JSON.stringify(node.registration)},projectId:${JSON.stringify(ids.project)},kind:'worktree',id:${JSON.stringify(ids.root)}},path:'src/sample.ts',stage:'unstaged'}});await app.workspace.revealLeaf(leaf);await until(()=>file()?.querySelector('.abele-diff'),'Working comparison');return 'comparison file'})()`)
+            const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{nodeId:${JSON.stringify(node.node)},registrationId:${JSON.stringify(node.registration)},projectId:${JSON.stringify(ids.project)},kind:'worktree',id:${JSON.stringify(ids.root)}},path:'src/sample.ts',stage:'unstaged'}});await app.workspace.revealLeaf(leaf);await until(()=>file()?.querySelector('.abele-diff'),'Working comparison');return 'comparison file'})()`)
         } else {
           await node.open(ids.session, 'Source links')
           await evalLong(

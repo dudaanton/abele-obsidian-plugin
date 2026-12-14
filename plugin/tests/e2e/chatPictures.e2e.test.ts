@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { shotDir } from './helpers/shots'
@@ -17,7 +18,7 @@ const PANE_PRELUDE = `
   const ownedPanes = []
   const previousLeaf = app.workspace.activeLeaf
   const makePane = async () => {
-    const leaf = app.workspace.getLeaf('split')
+    const leaf = (${createFixtureTab})(app.workspace, 'split')
     ownedPanes.push(leaf)
     await leaf.setViewState({ type: 'abele-ai-sidebar-view', active: true })
     await until(() => window.__abeleTest.component(leaf.view.containerEl.querySelector('.abele-chat-input'))?.api)

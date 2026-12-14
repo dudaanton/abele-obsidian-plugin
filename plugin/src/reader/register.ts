@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { onPluginLayoutReady } from '@/helpers/pluginLayoutReady'
 import { t } from '@/i18n'
 /**
@@ -113,7 +114,7 @@ export function registerReader(plugin: Plugin): void {
           .setIcon('book-open')
           .setSection('open')
           .onClick(() => {
-            const target = source === 'more-options' && leaf ? leaf : app.workspace.getLeaf('tab')
+            const target = source === 'more-options' && leaf ? leaf : workspaceTab(app.workspace)
             void target.setViewState({
               type: BOOK_VIEW_TYPE,
               state: { file: file.path },

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { saveColumnFlightAfterRecovery } from './helpers/columnFlightEvidence'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -137,7 +138,7 @@ function fixture(label: string, initial: string) {
     step(
       0,
       'open fixture',
-      `await app.vault.create(${JSON.stringify(folder + '/' + EMBED + '.md')},'Embedded paragraph.');await app.vault.create(${JSON.stringify(folder + '/' + PICTURE)},'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect x="5" y="5" width="110" height="30" fill="none" stroke="currentColor"/></svg>');const file=await app.vault.create(${JSON.stringify(note)},${JSON.stringify(initial)});await app.workspace.getLeaf('tab').openFile(file);app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();return true`
+      `await app.vault.create(${JSON.stringify(folder + '/' + EMBED + '.md')},'Embedded paragraph.');await app.vault.create(${JSON.stringify(folder + '/' + PICTURE)},'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect x="5" y="5" width="110" height="30" fill="none" stroke="currentColor"/></svg>');const file=await app.vault.create(${JSON.stringify(note)},${JSON.stringify(initial)});await (${createFixtureTab})(app.workspace).openFile(file);app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();return true`
     )
     priorFlag = step<string | null>(
       0,

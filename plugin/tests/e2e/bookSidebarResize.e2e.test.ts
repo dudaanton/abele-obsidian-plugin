@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** A device-local reader split reflows the page without moving marks off their words. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -38,7 +39,7 @@ const PRELUDE = `
     // a tab asked for then lands in the removed group, outside the window, and the book never loads.
     const inWorkspace = (l) => { let found = false; app.workspace.iterateAllLeaves((x) => { if (x === l) found = true }); return found }
     const leaf = await need(() => {
-      let made; try { made = app.workspace.getLeaf('tab') } catch { made = app.workspace.getLeaf(false) }
+      let made; try { made = (${createFixtureTab})(app.workspace) } catch { made = app.workspace.getLeaf(false) }
       if (inWorkspace(made)) return made
       made.detach()
     }, 'no tab in the workspace to open the book in')

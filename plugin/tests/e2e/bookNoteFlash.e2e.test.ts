@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A note opened from a book that was not open before — the highlights note from the panel note glyph,
  * a note linking into the book from a tap on its words — in the running app: it comes up at the
@@ -27,7 +28,7 @@ const PRELUDE = `
   const notesOf = (path) => app.workspace.getLeavesOfType('markdown').filter((l) => l.view.file?.path === path)
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
   const openBook = async () => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)
@@ -47,7 +48,7 @@ const PRELUDE = `
   }
   /** The note opened before, scrolled to its end, and closed: it will come back there. */
   const readAndClose = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(app.vault.getAbstractFileByPath(path), { active: true })
     await wait(600)
     const v = leaf.view

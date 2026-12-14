@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { onPluginLayoutReady } from '@/helpers/pluginLayoutReady'
 import { t } from '@/i18n'
 import type { ItemView, Menu, Plugin, View, WorkspaceLeaf } from 'obsidian'
@@ -99,7 +100,7 @@ export function registerZen(plugin: Plugin): void {
     if (leaf.getRoot() === workspace.leftSplit || leaf.getRoot() === workspace.rightSplit) {
       if (moving.has(leaf)) return
       moving.add(leaf)
-      const tab = workspace.getLeaf('tab')
+      const tab = workspaceTab(workspace)
       void tab
         .setViewState(leaf.getViewState())
         .then(() => {
@@ -141,7 +142,7 @@ export function registerZen(plugin: Plugin): void {
     const on = !config.zen.windows[state.key]
     if (on && (leaf.getRoot() === workspace.leftSplit || leaf.getRoot() === workspace.rightSplit)) {
       const previous = leaf
-      leaf = workspace.getLeaf('tab')
+      leaf = workspaceTab(workspace)
       await leaf.setViewState(previous.getViewState())
       if (!alive) return
       workspace.setActiveLeaf(leaf, { focus: true })

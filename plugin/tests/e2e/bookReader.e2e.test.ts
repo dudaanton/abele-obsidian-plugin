@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Books in the running app: nothing a book carries may ever run.
  *
@@ -97,7 +98,7 @@ const visit = (path: string, sandbox: string | null, clickAll: boolean): Visit =
 
       api.hooks.sandbox = ${JSON.stringify(sandbox)}
       const file = app.vault.getAbstractFileByPath(${JSON.stringify(path)})
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(file)
       const view = leaf.view
       if (view.getViewType() !== api.viewType) return { error: 'opened in ' + view.getViewType() }
@@ -251,7 +252,7 @@ describe.skipIf(!available)('a book in the reader', () => {
     const r = evalAsync<{ error?: string; before?: number; after?: number; title?: string }>(
       `(async () => {
         ${PRELUDE}
-        const leaf = app.workspace.getLeaf('tab')
+        const leaf = (${createFixtureTab})(app.workspace)
         try {
           await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/plain.epub`)}))
           const view = leaf.view

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -69,7 +70,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized task and finan
             ['abele-todo-sidebar-view', '.abele-todo-list'],
             ['abele-time-tracking-sidebar-view', '.abele-time-tracking-sidebar'],
           ]) {
-            const leaf = app.workspace.getLeaf('tab')
+            const leaf = (${createFixtureTab})(app.workspace)
             ownedLeaves.push(leaf)
               await leaf.setViewState({ type, active: true })
               app.workspace.setActiveLeaf(leaf, { focus: true })
@@ -88,7 +89,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized task and finan
             if (!await until(() => app.metadataCache.getFileCache(task)?.frontmatter?.date)) throw new Error('Synthetic metadata did not index')
             for (const [type, selector] of [['abele-calendar', '.abele-calendar-base'], ['abele-timeline', '.abele-timeline-base']]) {
               const file = await app.vault.create(folder + '/' + type + '.base', 'filters:\\n  and:\\n    - file.inFolder("' + folder + '")\\nviews:\\n  - type: ' + type + '\\n    name: Sample view\\n')
-              const leaf = app.workspace.getLeaf('tab')
+              const leaf = (${createFixtureTab})(app.workspace)
               ownedLeaves.push(leaf)
                 await leaf.openFile(file)
                 app.workspace.setActiveLeaf(leaf, { focus: true })

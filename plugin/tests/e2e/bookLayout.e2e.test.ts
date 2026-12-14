@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Paragraphs never drawn over each other, in the running app: a book of long Russian paragraphs
  * with footnote marks, on the desktop in two columns and one, and under `emulateMobile` at
@@ -77,7 +78,7 @@ const PRELUDE = `
   const open = async () => {
     let leaf = app.workspace.getLeavesOfType('abele-book').find(l => l.getViewState().state?.file === ${JSON.stringify(BOOK)})
     if (!leaf) {
-      try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+      try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
       await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     }
     // After a mobile reload Obsidian may restore this tab as a deferred view, not a BookView.
@@ -239,7 +240,7 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
       else await app.vault.create(path, JSON.stringify(places))
       await wait(1500)
       let leaf
-      try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+      try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
       await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
       await until(() => ['ready', 'error'].includes(leaf.view?.model?.status))
       // The chapter is said once the opening page has placed itself.

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { evalJson, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -102,7 +103,7 @@ for (const mobile of onPhone() ? [false] : [false, true])
     if(!${onPhone() || mobile}){app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()}
     await app.vault.createFolder(${JSON.stringify(DIR)});window.__canvasPencil.owned=true
     await app.vault.create(path,JSON.stringify({nodes:[],edges:[]}))
-    const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
   `)
       // Outside a test there is no expect.poll: wait for the open canvas by hand.
       for (

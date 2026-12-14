@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The gallery while the note around it is being worked on, in the running app.
  *
@@ -91,7 +92,7 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
       await app.vault.createBinary(${JSON.stringify(IMG)}, bytes.buffer)
       await app.vault.create(${JSON.stringify(NOTE)}, '# Note\\n\\nAbove.\\n![[' + ${JSON.stringify(IMG)} + ']]\\n\\nBelow.\\n')
       await app.vault.create(${JSON.stringify(OTHER)}, 'Other')
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(NOTE)}, mode: 'source', source: false }, active: true })
       return { ok: true }
     })()`)
@@ -151,7 +152,7 @@ describe.skipIf(!available)('the gallery while the note is being edited', () => 
     ],
     [
       'tab away and back',
-      `const o = app.workspace.getLeaf('tab'); await o.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(OTHER)})); await wait(600); app.workspace.setActiveLeaf(leaf(), { focus: true }); await wait(600); o.detach()`,
+      `const o = (${createFixtureTab})(app.workspace); await o.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(OTHER)})); await wait(600); app.workspace.setActiveLeaf(leaf(), { focus: true }); await wait(600); o.detach()`,
     ],
     [
       'window resize',

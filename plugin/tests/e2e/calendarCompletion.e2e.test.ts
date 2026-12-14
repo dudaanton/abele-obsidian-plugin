@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { dateRelativeScript } from './helpers/dateRelativeClock'
 /** One owner checkbox, not a series edit, in the live timeline and calendar on both devices. */
 import { randomUUID } from 'node:crypto'
@@ -146,7 +147,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         service.state.version++
         const mainBeforePast = app.workspace.getMostRecentLeaf(app.workspace.rootSplit)
         if (mainBeforePast) app.workspace.setActiveLeaf(mainBeforePast, { focus: false })
-        const dailyLeaf = app.workspace.getLeaf('tab')
+        const dailyLeaf = (${createFixtureTab})(app.workspace)
         await dailyLeaf.openFile(dailyFile, { state: { mode: 'source', source: false } })
         await app.workspace.revealLeaf(dailyLeaf)
         app.workspace.setActiveLeaf(dailyLeaf, { focus: true })
@@ -213,7 +214,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         // getLeaf('tab') follows the active group: the timeline above made its sidebar active.
         const main = app.workspace.getMostRecentLeaf(app.workspace.rootSplit)
         if (main) app.workspace.setActiveLeaf(main, { focus: false })
-        const leaf = app.workspace.getLeaf('tab')
+        const leaf = (${createFixtureTab})(app.workspace)
         await leaf.openFile(app.vault.getFileByPath(path))
         await app.workspace.revealLeaf(leaf)
         app.workspace.setActiveLeaf(leaf, { focus: true })

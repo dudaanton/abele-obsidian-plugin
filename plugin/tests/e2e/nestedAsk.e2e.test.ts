@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * "Ask here" inside a comment, in the running app, three levels down and back.
  *
@@ -146,7 +147,7 @@ const script = `(async () => {
 
   try {
     // Keep another copy of the chat visible, as a user can in a main-area tab.
-    mainChat = app.workspace.getLeaf('tab')
+    mainChat = (${createFixtureTab})(app.workspace)
     await mainChat.setViewState({ type: 'abele-ai-sidebar-view', active: true })
     for (const dir of ['AI', 'AI/Chats']) {
       if (!app.vault.getAbstractFileByPath(dir)) { await app.vault.createFolder(dir); createdDirs.unshift(dir) }

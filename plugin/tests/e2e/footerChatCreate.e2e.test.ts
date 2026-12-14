@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -16,7 +17,7 @@ async function checkCreatedFooter(label: string) {
         const T=window.__abeleTest, chats=T.ChatService.getInstance()
         const prior=chats.activeTabId.value, tab=chats.createTab(), session=chats.getSession(tab)
         const folder='ScaleTest/sample-footer-create-'+Date.now()
-        const leaf=app.workspace.getLeaf('split')
+        const leaf=(${createFixtureTab})(app.workspace, 'split')
         window.__footerCreateFixture={prior,tab,session,folder,leaf}
         await app.vault.createFolder(folder)
         session.scopeResolver.entries.value=[{type:'folder',path:folder}]

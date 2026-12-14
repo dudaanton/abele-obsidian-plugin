@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Nested inline wrappers around chapter blocks must preserve text geometry and reading places. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
@@ -54,7 +55,7 @@ describe.skipIf(!available)('nested inline chapter wrappers', () => {
       await evalLong(
         `(async()=>{
       const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async f=>{for(let i=0;i<200;i++){const v=f();if(v)return v;await wait(50)}throw Error('reader did not settle')}
-      let l;try{l=app.workspace.getLeaf('tab')}catch{l=app.workspace.getLeaf(false)}
+      let l;try{l=(${createFixtureTab})(app.workspace)}catch{l=app.workspace.getLeaf(false)}
       await l.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
       const v=await until(()=>l.view.model?.status==='ready'&&l.view.reading&&l.view);v.model.panel=false;await v.engine.goTo(0);await wait(800)
       const d=v.engine.renderer.getContents()[0].doc,display=['outer','middle','inner'].map(id=>d.defaultView.getComputedStyle(d.getElementById(id)).display)

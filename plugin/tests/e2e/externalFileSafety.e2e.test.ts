@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -238,7 +239,7 @@ describe.skipIf(!available)('external-file filesystem guarantees on the live ada
       ${prelude}
       const original=root+'/sample-open.md',moved=root+'/sample-open-moved.md'
       const file=await app.vault.create(original,'sample editor base')
-      const leaf=app.workspace.getLeaf('tab')
+      const leaf=(${createFixtureTab})(app.workspace)
       await leaf.openFile(file)
       await app.workspace.revealLeaf(leaf)
       await wait(300)

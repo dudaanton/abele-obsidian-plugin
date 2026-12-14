@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Discussion markers must leave glyphs readable without leaving their text column. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
@@ -146,7 +147,7 @@ describe.skipIf(!available)('book comment marker placement', () => {
           let main
           app.workspace.iterateRootLeaves(leaf => { if (!main) main = leaf })
           if (main) app.workspace.setActiveLeaf(main, { focus: false })
-          const leaf = app.workspace.getLeaf('tab')
+          const leaf = (${createFixtureTab})(app.workspace)
           await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
           const v = await ready(() => leaf.view.model?.status === 'ready' && leaf.view.reading && leaf.view, 'reader')
           v.model.panel = false

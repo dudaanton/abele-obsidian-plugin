@@ -10,3 +10,27 @@ it.each([null, {}])('opens a tab with active leaf %j', (activeLeaf) => {
   expect(workspaceTab({ activeLeaf, getLeaf })).toBe(leaf)
   expect(getLeaf).toHaveBeenCalledExactlyOnceWith(activeLeaf ? 'tab' : false)
 })
+
+it.each(['tab', 'split', true] as const)('creates %s safely in an empty workspace', (mode) => {
+  const getLeaf = vi.fn(() => ({}))
+  workspaceTab({ activeLeaf: null, getLeaf }, mode)
+  expect(getLeaf).toHaveBeenCalledExactlyOnceWith(false)
+})
+
+it('preserves the split direction when an active leaf exists', () => {
+  const getLeaf = vi.fn(() => ({}))
+  workspaceTab({ activeLeaf: {}, getLeaf }, 'split', 'vertical')
+  expect(getLeaf).toHaveBeenCalledExactlyOnceWith('split', 'vertical')
+})
+
+it('preserves a window request without an active leaf', () => {
+  const getLeaf = vi.fn(() => ({}))
+  workspaceTab({ activeLeaf: null, getLeaf }, 'window')
+  expect(getLeaf).toHaveBeenCalledExactlyOnceWith('window')
+})
+
+it('preserves an explicit current-leaf request', () => {
+  const getLeaf = vi.fn(() => ({}))
+  workspaceTab({ activeLeaf: {}, getLeaf }, false)
+  expect(getLeaf).toHaveBeenCalledExactlyOnceWith(false)
+})

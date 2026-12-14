@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Visible book paint must stop above the opaque phone bottom chrome. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -76,7 +77,7 @@ describe.skipIf(!available)('phone reader bottom fill', () => {
       try {
         let leaf = app.workspace.getLeavesOfType('abele-book')[0]
         if (!leaf) {
-          leaf = app.workspace.getLeaf('tab')
+          leaf = (${createFixtureTab})(app.workspace)
           await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(DIR + '/sample.epub')} }, active: true })
         }
         const view = leaf.view

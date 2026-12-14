@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Live characterization: real books/PDFs, close/unload/reload and forced-GC heap samples.
  * No timing/heap budget and no automatic registration-engine rewrite follow from this diagnostic.
  */
@@ -44,7 +45,7 @@ it('records retained reader heap after real EPUB/PDF cycles and plugin reloads',
     const visit = async (path, sections) => {
       const config = window.__abeleTest.AbeleConfig.getInstance()
       config.reader = { ...config.reader, pdfInReader: true }
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       try {
         await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
         if (!await until(() => leaf.view.model?.status === 'ready' && leaf.view.engine, 20000)) throw Error('reader not ready: ' + path)

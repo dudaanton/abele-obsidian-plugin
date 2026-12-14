@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import type { AgentTool } from '../client'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { scopeOf } from '../toolContext'
@@ -107,7 +108,7 @@ export function createInspectViewTool(): AgentTool {
       let targetLeaf = findLeafByFile(path)
 
       if (!targetLeaf) {
-        targetLeaf = app.workspace.getLeaf('tab')
+        targetLeaf = workspaceTab(app.workspace)
         await targetLeaf.openFile(file)
         await new Promise((r) => window.setTimeout(r, 500))
       }

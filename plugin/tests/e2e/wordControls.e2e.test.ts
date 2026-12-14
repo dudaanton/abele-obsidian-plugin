@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sampleDocx, sampleBody, paragraph } from '../fixtures/docx/sampleDocx'
 import { evalAsync } from './helpers/githubLive'
@@ -64,7 +65,7 @@ describe.skipIf(!available)('Word controls dialog captures', () => {
       mobile: boolean
       layout: ReturnType<typeof measureWordControls>
     }>(`(async () => {
-      const leaf=app.workspace.getLeaf('tab')
+      const leaf=(${createFixtureTab})(app.workspace)
       try {
         await leaf.setViewState({type:'abele-word',state:{file:${JSON.stringify(PATH)}},active:true});await app.workspace.revealLeaf(leaf)
         await leaf.view.advanced(${number},${JSON.stringify(subject === 'picture')})

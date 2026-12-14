@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 /**
  * Opening a note at a range of its lines.
  *
@@ -253,7 +254,7 @@ export async function openNoteAtLines(
   lines: LineRange,
   pane: PaneType | false = false
 ): Promise<void> {
-  const leaf = app.workspace.getLeaf(pane)
+  const leaf = workspaceTab(app.workspace, pane)
   await leaf.openFile(file, { active: true })
   if (leaf.view instanceof MarkdownView) await revealLines(leaf.view, lines)
 }

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The agent working a book in the running app: listing the books, searching some chapters a page
  * at a time, highlighting words it quotes — in an EPUB and across two lines of a PDF — changing and
@@ -44,7 +45,7 @@ const PRELUDE = `
   const firstLink = (text, prefix) =>
     /\\[\\[[^\\]]+\\]\\]/.exec(text.split('\\n').find((l) => l.startsWith(prefix)) ?? '')?.[0]
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)

@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -187,7 +188,9 @@ it('observes the renderer from the existing nested rendering test API', () => {
   const expression = source.match(/observeTimelineMarkdown\(([^)]+)\)/)![1]
   const renderer = { render: vi.fn() }
   const page = { __abeleTest: { rendering: { MarkdownRenderer: renderer } } }
-  expect(new Function('window', 'return ' + expression)(page)).toBe(renderer)
+  expect(
+    new Function('createFixtureTab', 'window', 'return ' + expression)(createFixtureTab, page)
+  ).toBe(renderer)
 })
 
 it('tracks actual renderer promises through success and rejection and restores the original method', async () => {

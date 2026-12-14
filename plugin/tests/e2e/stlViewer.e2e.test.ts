@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
@@ -82,7 +83,7 @@ describe.skipIf(!available)('3D model tab and embed', () => {
         const state = ${JSON.stringify(state)}
         const format = ${JSON.stringify(format)}
         const file = app.vault.getAbstractFileByPath(state === 'tab' ? (format === 'stl' ? ${JSON.stringify(MODEL)} : ${JSON.stringify(MODEL_3MF)}) : (format === 'stl' ? ${JSON.stringify(NOTE)} : ${JSON.stringify(NOTE_3MF)}))
-        const leaf = app.workspace.getLeaf(true)
+        const leaf = (${createFixtureTab})(app.workspace, true)
         await leaf.openFile(file)
         if (state !== 'tab') await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: state === 'live-preview' ? 'source' : 'preview', source: false }, active: true })
         if (state === 'live-preview') leaf.view.editor?.setCursor({ line: 0, ch: 0 })

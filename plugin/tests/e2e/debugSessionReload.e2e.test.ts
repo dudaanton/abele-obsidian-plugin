@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterEach, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { reloadApp } from './helpers/obsidianCli'
@@ -29,7 +30,7 @@ async function scene(phone: boolean) {
     const ids=[];
     for(const type of ${JSON.stringify(types)}) {
       if(app.workspace.getLeavesOfType(type).length)continue;
-      const leaf=type==='abele-debug-view'?app.workspace.getRightLeaf(false):app.workspace.getLeaf('tab');
+      const leaf=type==='abele-debug-view'?app.workspace.getRightLeaf(false):(${createFixtureTab})(app.workspace);
       await leaf.setViewState({type,active:false,state:{}});ids.push(leaf.id);
     }
     await app.workspace.requestSaveLayout.run();return ids;

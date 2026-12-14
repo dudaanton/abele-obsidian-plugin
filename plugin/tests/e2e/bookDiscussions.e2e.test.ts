@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Discussions in books, in the running app: "Ask here" on words starts a chat kept with them.
  *
@@ -71,7 +72,7 @@ const PRELUDE = `
     app.workspace.iterateRootLeaves((l) => { if (!main) main = l })
     if (main) app.workspace.setActiveLeaf(main, { focus: false })
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = main ?? app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = main ?? app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await Promise.race([
       leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true }),
       wait(15000),

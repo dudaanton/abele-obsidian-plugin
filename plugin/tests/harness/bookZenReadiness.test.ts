@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -5,7 +6,11 @@ import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 
 const source = readFileSync(resolve(__dirname, '../e2e/bookZen.e2e.test.ts'), 'utf8')
 const template = source.match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-const prelude = new Function('WAIT_PRELUDE', 'SHOTS', `return \`${template}\``)(WAIT_PRELUDE, '')
+const prelude = new Function('createFixtureTab', 'WAIT_PRELUDE', 'SHOTS', `return \`${template}\``)(
+  createFixtureTab,
+  WAIT_PRELUDE,
+  ''
+)
 
 afterEach(() => {
   vi.clearAllTimers()
@@ -150,7 +155,7 @@ it('rejects an unready zen reader rather than continuing after the polling deadl
   const open = new Function('window', 'require', 'app', `${prelude}; return open`)(
     { __abeleTest: { reader: {} } },
     () => ({ getCurrentWebContents: () => ({ debugger: {} }) }),
-    { workspace: { getLeavesOfType: () => [], getLeaf: () => leaf } }
+    { workspace: { activeLeaf: {}, getLeavesOfType: () => [], getLeaf: () => leaf } }
   ) as (path: string) => Promise<unknown>
   const result = open('sample-book.epub').catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(16000)

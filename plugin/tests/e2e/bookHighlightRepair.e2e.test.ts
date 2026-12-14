@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -56,7 +57,7 @@ describe.skipIf(!available)('confirming repairs on a real EPUB', () => {
       }
       let leaf
       try {
-        leaf = app.workspace.getLeaf('tab')
+        leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
         const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
         const engine = view.engine
@@ -78,7 +79,7 @@ describe.skipIf(!available)('confirming repairs on a real EPUB', () => {
         const noteText = '---\\ntype: book-highlights\\nfile: "[[sample.epub]]"\\n---\\n\\n' + pairs.map((p, i) =>
           '> [!quote|yellow] [[sample.epub#cfi=' + encoded(p.old) + '|Sample chapter]]\\n> ' + p.words + '\\n>\\n> Keep  comment ' + i + '  \\n').join('\\n')
         const file = await app.vault.create(${JSON.stringify(NOTE)}, noteText)
-        leaf = app.workspace.getLeaf('tab')
+        leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
         stage = 'the three highlights loading'
         seen = () => ({ status: leaf.view?.model?.status, highlights: leaf.view?.model?.highlights?.length })

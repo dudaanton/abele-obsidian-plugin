@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import { WorkspaceLeaf, type App, type Workspace, type TFile } from 'obsidian'
 import type { TokenOffloadCoordinator } from '../tokenOffloadCoordinator'
 import { externalLinkPath } from './fileAccess'
@@ -6,7 +7,7 @@ export const EXTERNAL_VIEW_TYPE = 'abele-external-file'
 export async function openExternalFile(
   app: App,
   path: string,
-  leaf = app.workspace.getLeaf('tab'),
+  leaf = workspaceTab(app.workspace),
   subpath = ''
 ): Promise<void> {
   await leaf.setViewState({
@@ -30,7 +31,7 @@ export function routeExternalLinks(app: App, manager: TokenOffloadCoordinator): 
       await openExternalFile(
         app,
         logical,
-        app.workspace.getLeaf(pane),
+        workspaceTab(app.workspace, pane),
         hash < 0 ? '' : link.slice(hash)
       )
       return

@@ -5,6 +5,7 @@ import ts from 'typescript'
 import { expect, it } from 'vitest'
 import { SCRIPT_FIXTURE } from '../e2e/helpers/scriptFixture'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { findToolbarScroller, visibleToolbarTarget } from '../helpers/visibleToolbarTarget'
 import { phoneVisibleSwipe } from '../e2e/helpers/phoneVisibleSwipe'
 import { modalMotion } from '../e2e/helpers/modalMotion'
@@ -39,6 +40,7 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
   const source = readFileSync(`tests/e2e/${name}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    createFixtureTab,
     SCRIPT_FIXTURE,
     DEVICE_INTENT_FIXTURE,
     OWNED_MEDIA_FIXTURE,

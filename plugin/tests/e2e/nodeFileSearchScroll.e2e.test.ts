@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -26,7 +27,7 @@ async function scenario(shell: string) {
       const project=await client.registerProject(${JSON.stringify(project)},'trusted');
       const rows=await client.repository.worktrees({project_id:project.project_id});
       const root=rows.entries.find(w=>w.kind==='root');await client.nodePath.execution({project_id:project.project_id,target:{kind:'worktree',worktree_id:root.worktree_id},enabled:true});
-      const leaf=app.workspace.getLeaf('tab');
+      const leaf=(${createFixtureTab})(app.workspace);
       await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{nodeId:${JSON.stringify(node.node)},registrationId:${JSON.stringify(node.registration)},projectId:project.project_id,kind:'worktree',id:root.worktree_id},path:'long.ts',edit:true}});
       await app.workspace.revealLeaf(leaf);return 'opened'})()`)
     const failures: string[] = []

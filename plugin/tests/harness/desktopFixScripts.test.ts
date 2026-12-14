@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { canvasBackgroundGesture } from '../e2e/helpers/canvasBackgroundGesture'
 import { drawingSvg } from '../../src/drawing/drawingFile'
 
@@ -23,6 +24,7 @@ it.each(files)('parses %s browser programs without executing the app', (file) =>
   const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    createFixtureTab,
     JSON,
     String,
     Math,

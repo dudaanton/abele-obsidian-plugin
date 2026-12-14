@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { evalJson, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -61,7 +62,7 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
       window.__canvasRecoveryLayout = app.workspace.getLayout()
       await app.vault.createFolder(dir); window.__canvasRecoveryOwned = true
       await tools.canvas_create.execute('sample-create', { path, from: { graph: { nodes: [{ id: 'sample', kind: 'text', label: 'Original sample', x: 0, y: 0 }], edges: [] } } }, undefined, ctx)
-      await app.workspace.getLeaf('tab').setViewState({ type: 'abele-canvas', state: { file: path }, active: true })
+      await (${createFixtureTab})(app.workspace).setViewState({ type: 'abele-canvas', state: { file: path }, active: true })
       for (let i = 0; i < 40 && !view()?.documentLease; i++) await wait(50)
       return true
     `)
@@ -136,7 +137,7 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
       const approved = await read(), current = view(), file = current.file, before = await app.vault.read(file)
       current.documentLease.document.beginDraft(); current.documentLease.document.discardDraft()
       current.leaf.detach(); await wait(100)
-      await app.workspace.getLeaf('tab').setViewState({ type: 'abele-canvas', state: { file: path }, active: true })
+      await (${createFixtureTab})(app.workspace).setViewState({ type: 'abele-canvas', state: { file: path }, active: true })
       for (let i = 0; i < 40 && !view()?.documentLease; i++) await wait(50)
       const reopened = await read(); let refused = false
       try { await tools.canvas_edit.execute('sample-stale', { path, revision: approved.revision, ops: [{ op: 'update', id: 'sample', patch: { text: 'Stale approval' } }] }, undefined, ctx) } catch (error) { refused = /changed|reread/i.test(String(error)) }
@@ -155,14 +156,14 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
     }>(`
       const special = dir + '/sample#board[old]^1.canvas'
       const raw = JSON.stringify({ nodes: [{ id: 'sample-special', type: 'text', text: 'Imported canonical sample', x: 0, y: 0, width: 260, height: 160 }], edges: [] })
-      const file = await app.vault.create(special, raw), leaf = app.workspace.getLeaf('tab')
+      const file = await app.vault.create(special, raw), leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({ type: 'abele-canvas', state: { file: special }, active: true })
       for (let i = 0; i < 40 && !view(special)?.documentLease; i++) await wait(50)
       const originalDocument = view(special)?.documentLease?.document, imported = !!originalDocument
       const renamedPath = dir + '/sample#renamed[board]^2.canvas'
       await app.fileManager.renameFile(file, renamedPath); await wait(150)
       const renamed = leaf.view.documentLease?.document === originalDocument
-      const invalidPath = dir + '/sample-repair.canvas', invalid = await app.vault.create(invalidPath, '{malformed'), repairLeaf = app.workspace.getLeaf('tab')
+      const invalidPath = dir + '/sample-repair.canvas', invalid = await app.vault.create(invalidPath, '{malformed'), repairLeaf = (${createFixtureTab})(app.workspace)
       await repairLeaf.setViewState({ type: 'abele-canvas', state: { file: invalidPath }, active: true })
       const repairedRaw = JSON.stringify({ nodes: [{ id: 'sample-repaired', type: 'text', text: 'Repaired in the same leaf', x: 0, y: 0, width: 260, height: 160 }], edges: [] })
       await app.vault.modify(invalid, repairedRaw)

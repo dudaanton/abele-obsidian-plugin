@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The gallery in the running app: a block of `::abele-gallery::` and image embeds under it,
  * shown in reading view and in Live Preview, on a desktop and on a phone.
@@ -216,7 +217,7 @@ describe.skipIf(!available)('the gallery', () => {
       if (!(await until(() => seen(root, 1)))) return { error: 'no picture at first' }
       root.scrollTop = 1e7
       if (!(await until(() => !root.querySelector('.abele-gallery')))) return { error: 'the section never left the page' }
-      const other = app.workspace.getLeaf('tab')
+      const other = (${createFixtureTab})(app.workspace)
       await other.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(notePath('several'))}))
       await wait(1200)
       app.workspace.setActiveLeaf(leaf, { focus: true })

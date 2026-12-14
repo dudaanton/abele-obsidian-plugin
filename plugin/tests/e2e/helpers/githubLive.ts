@@ -1,3 +1,4 @@
+import { createFixtureTab } from './phoneFixtureWorkspace'
 /**
  * What the GitHub e2e files share: the fake GitHub they read from, the settings that point the
  * running plugin at it, and the scripts that open and read GitHub tabs.
@@ -247,7 +248,7 @@ export const PRELUDE = `
     // Once the last tab has closed, the leaf Obsidian puts in its place has never been active,
     // and a new tab finds no group to go in ("No tab group found"): that leaf is used instead.
     let leaf
-    try { leaf = app.workspace.getLeaf(pane) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace, pane) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-github', state: { url }, active: true })
     return leaf
   }

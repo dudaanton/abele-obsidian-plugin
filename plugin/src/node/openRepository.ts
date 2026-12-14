@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { nodeErrorNotice } from './errorNotice'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
@@ -111,7 +112,7 @@ export async function openNodeRepositoryTarget(
       saved?.provider === 'node' && JSON.stringify(saved.source) === JSON.stringify(clean.source)
     )
   }
-  const leaf = (!pane && leaves.find(sameWorkspace)) || app.workspace.getLeaf(pane || 'tab')
+  const leaf = (!pane && leaves.find(sameWorkspace)) || workspaceTab(app.workspace, pane || 'tab')
   await leaf.setViewState({ type: GITHUB_VIEW_TYPE, active: true, state: { sourceTarget: clean } })
   await app.workspace.revealLeaf(leaf)
   return leaf

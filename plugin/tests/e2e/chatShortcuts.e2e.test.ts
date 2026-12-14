@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The chat's tab keys, pressed for real in the running app: through the devtools protocol, so
  * they go through Obsidian's own keymap exactly as a keyboard's would, and the test shows that
@@ -446,7 +447,7 @@ describe.skipIf(!available)('the chat tab keys, pressed in the running app', () 
     await switchTo(CHATS[0])
     const answer = await evalLong(
       `(async () => {
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))
       app.workspace.setActiveLeaf(leaf, { focus: true })
       leaf.view.editor?.focus()

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './phoneFixtureWorkspace'
 import { WAIT_PRELUDE } from './wait'
 
 /** Resolve the identifier in the rendered code, including syntax and occurrence spans. */
@@ -98,10 +99,10 @@ export const openSelectionSource = (surface: 'debugger' | 'node-or-local' | 'git
   // Keep the owned tab group alive even when these are its only two leaves.
   await state.note?.view.save?.();
   state.surface=${JSON.stringify(surface)};
-  const note=state.note??app.workspace.getLeaf('tab');
+  const note=state.note??(${createFixtureTab})(app.workspace);
   await note.setViewState({type:'markdown',state:{file:state.directory+'/destination.md',mode:'source'},active:true});
   state.note=note;
-  let leaf=state.source??app.workspace.getLeaf('tab');state.word='sampleValue';state.node=false;
+  let leaf=state.source??(${createFixtureTab})(app.workspace);state.word='sampleValue';state.node=false;
   if(state.surface==='github'){
     await leaf.setViewState({type:'abele-github',state:{url:${JSON.stringify(url)}},active:true});state.word='formatValue';
   }else if(state.surface==='debugger'){

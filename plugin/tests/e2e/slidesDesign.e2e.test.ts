@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -81,7 +82,7 @@ beforeAll(async () => {
     await app.vault.createFolder(${JSON.stringify(DIR)})
     await app.vault.create(${JSON.stringify(DIR + '/sample.svg')},${JSON.stringify(SAMPLE_IMAGE)})
     const file=await app.vault.create(${JSON.stringify(PATH)},${JSON.stringify(SOURCE)})
-    const leaf=app.workspace.getLeaf('tab');await leaf.openFile(file)
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(file)
     return true
   })()`)
 })
@@ -122,7 +123,7 @@ describe.skipIf(!available)('slide hierarchy in the Obsidian theme', () => {
       const source = `---\ntype: presentation\n---\n## A focused statement\nA single useful idea\n\n> [!notes]\n> <${longUrl}>\n\n---\n## Several useful points\n${'- A useful point\n'.repeat(6)}`
       const result = JSON.parse(
         await evalLong(`(async()=>{
-        const path=${JSON.stringify(DIR + '/short-content.md')},file=await app.vault.create(path,${JSON.stringify(source)}),leaf=app.workspace.getLeaf('tab')
+        const path=${JSON.stringify(DIR + '/short-content.md')},file=await app.vault.create(path,${JSON.stringify(source)}),leaf=(${createFixtureTab})(app.workspace)
         const original={light:document.body.classList.contains('theme-light'),dark:document.body.classList.contains('theme-dark')}
         const scope=new window.__abeleTest.ScopeResolver();scope.addFile(path)
         const ctx={scope,interactive:true},tools=window.__abeleTest.createAgentTools()
@@ -305,7 +306,7 @@ Third caption
   it('fills a figure column with its picture, sets long text in two columns and a row of same-sized pictures', async () => {
     const result = JSON.parse(
       await evalLong(`(async()=>{
-      const path=${JSON.stringify(DIR + '/more-layouts.md')},file=await app.vault.create(path,${JSON.stringify(MORE)}),leaf=app.workspace.getLeaf('tab')
+      const path=${JSON.stringify(DIR + '/more-layouts.md')},file=await app.vault.create(path,${JSON.stringify(MORE)}),leaf=(${createFixtureTab})(app.workspace)
       const scope=new window.__abeleTest.ScopeResolver();scope.addFile(path)
       const ctx={scope,interactive:true},tools=window.__abeleTest.createAgentTools()
       try {

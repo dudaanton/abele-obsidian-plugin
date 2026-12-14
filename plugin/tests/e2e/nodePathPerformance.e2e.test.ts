@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -127,7 +128,7 @@ it('opens files and history independently of a large recursive tree refresh agai
     )
     const measurement = JSON.parse(
       await evalLong(
-        `(async()=>{${prelude}const connection=nodes.connection(${JSON.stringify(registration)}),client=connection.client,records=[],methods=['observe','status','blob','content','tree','history'];const originals=methods.map(name=>[name,client.repository[name]]);for(const [name,original] of originals)client.repository[name]=async function(...args){const start=performance.now();try{return await original.apply(this,args)}finally{records.push({name,ms:Math.round(performance.now()-start)})}};try{const start=performance.now(),leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-file',active:true,state:${JSON.stringify({ kind: 'file', target: setup, path: 'packages/module-0/src/sample-0.ts' })}});const shellMs=Math.round(performance.now()-start);await until(()=>leaf.view.file?.document.value);const documentMs=Math.round(performance.now()-start);await until(()=>leaf.containerEl.querySelector('.cm-line'));const totalMs=Math.round(performance.now()-start);return JSON.stringify({shellMs,documentMs,totalMs,records})}finally{for(const [name,original]of originals)client.repository[name]=original}})()`
+        `(async()=>{${prelude}const connection=nodes.connection(${JSON.stringify(registration)}),client=connection.client,records=[],methods=['observe','status','blob','content','tree','history'];const originals=methods.map(name=>[name,client.repository[name]]);for(const [name,original] of originals)client.repository[name]=async function(...args){const start=performance.now();try{return await original.apply(this,args)}finally{records.push({name,ms:Math.round(performance.now()-start)})}};try{const start=performance.now(),leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-node-file',active:true,state:${JSON.stringify({ kind: 'file', target: setup, path: 'packages/module-0/src/sample-0.ts' })}});const shellMs=Math.round(performance.now()-start);await until(()=>leaf.view.file?.document.value);const documentMs=Math.round(performance.now()-start);await until(()=>leaf.containerEl.querySelector('.cm-line'));const totalMs=Math.round(performance.now()-start);return JSON.stringify({shellMs,documentMs,totalMs,records})}finally{for(const [name,original]of originals)client.repository[name]=original}})()`
       )
     )
     console.info('Large node repository cold file timing', JSON.stringify(measurement))
@@ -142,14 +143,14 @@ it('opens files and history independently of a large recursive tree refresh agai
     )
     const warm = JSON.parse(
       await evalLong(
-        `(async()=>{${prelude}const start=performance.now(),leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-file',active:true,state:${JSON.stringify({ kind: 'file', target: setup, path: 'sample.ts' })}});const shellMs=Math.round(performance.now()-start);await until(()=>leaf.view.file?.document.value);const documentMs=Math.round(performance.now()-start);await until(()=>leaf.containerEl.querySelector('.cm-line'));return JSON.stringify({shellMs,documentMs,totalMs:Math.round(performance.now()-start)})})()`
+        `(async()=>{${prelude}const start=performance.now(),leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-node-file',active:true,state:${JSON.stringify({ kind: 'file', target: setup, path: 'sample.ts' })}});const shellMs=Math.round(performance.now()-start);await until(()=>leaf.view.file?.document.value);const documentMs=Math.round(performance.now()-start);await until(()=>leaf.containerEl.querySelector('.cm-line'));return JSON.stringify({shellMs,documentMs,totalMs:Math.round(performance.now()-start)})})()`
       )
     )
     console.info('Large node repository warm file timing', JSON.stringify(warm))
     expect(await evalLong('window.__nodePathTreeBarrier.settled')).toBe('false')
     const history = JSON.parse(
       await evalLong(
-        `(async()=>{${prelude}const start=performance.now(),leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-history',active:true,state:${JSON.stringify({ kind: 'history', target: setup })}});const shellMs=Math.round(performance.now()-start);await until(()=>leaf.view.history?.commits.value.length===25);await until(()=>leaf.containerEl.querySelector('.abele-history__row'));return JSON.stringify({shellMs,totalMs:Math.round(performance.now()-start)})})()`
+        `(async()=>{${prelude}const start=performance.now(),leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-node-history',active:true,state:${JSON.stringify({ kind: 'history', target: setup })}});const shellMs=Math.round(performance.now()-start);await until(()=>leaf.view.history?.commits.value.length===25);await until(()=>leaf.containerEl.querySelector('.abele-history__row'));return JSON.stringify({shellMs,totalMs:Math.round(performance.now()-start)})})()`
       )
     )
     console.info('Large node repository history timing', JSON.stringify(history))

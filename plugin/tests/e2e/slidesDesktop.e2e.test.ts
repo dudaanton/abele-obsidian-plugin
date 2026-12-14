@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -29,7 +30,7 @@ beforeAll(async () => {
     const deadline=Date.now()+5000
     while(!document.hasFocus() && Date.now()<deadline)await new Promise(r=>setTimeout(r,50))
     if(!document.hasFocus())throw Error('deck window did not gain focus before opening')
-    const leaf=app.workspace.getLeaf('tab');await leaf.openFile(file)
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(file)
     return leaf.view.getViewType()
   })()`)
   ).toBe('abele-deck')

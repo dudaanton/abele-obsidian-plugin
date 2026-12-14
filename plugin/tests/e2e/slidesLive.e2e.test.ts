@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { DEVICE_INTENT_FIXTURE } from './helpers/deviceIntentFixture'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -66,7 +67,7 @@ beforeAll(async () => {
     if(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))throw Error('sample fixture exists')
     const file=await app.vault.create(${JSON.stringify(PATH)},${JSON.stringify(SOURCE)})
     window.__slidesLiveOwnedDeck=true
-    const leaf=app.workspace.getLeaf('tab');await leaf.openFile(file);return leaf.view.getViewType()
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(file);return leaf.view.getViewType()
   })()`)
   ).toBe('abele-deck')
 })

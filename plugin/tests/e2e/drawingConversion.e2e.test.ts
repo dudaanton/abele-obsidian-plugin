@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { drawingSvg } from '../../src/drawing/drawingFile'
@@ -74,7 +75,7 @@ describe.skipIf(!available)('legacy conversion command', () => {
         await app.vault.read(app.vault.getAbstractFileByPath(dest))===canvasBefore&&
         await app.vault.read(app.vault.getAbstractFileByPath(moved))===${JSON.stringify(svg)}
       await app.vault.rename(app.vault.getAbstractFileByPath(moved),source)
-      const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:dest},active:true});await app.workspace.revealLeaf(leaf)
+      const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:dest},active:true});await app.workspace.revealLeaf(leaf)
       await until(()=>leaf.view.viewer?.stage?.clientWidth)
       await wait(600)
       for(const notice of document.querySelectorAll('.notice'))

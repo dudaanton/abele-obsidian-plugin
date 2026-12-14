@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
@@ -31,7 +32,9 @@ const until = async (predicate: () => unknown) => {
 }
 
 it('reports the stalled phase and its observed state', async () => {
-  const prelude = new Function(`return ${declarations.prelude}`)()
+  const prelude = new Function('createFixtureTab', `return ${declarations.prelude}`)(
+    createFixtureTab
+  )
   const result = new Function(
     'window',
     'setTimeout',

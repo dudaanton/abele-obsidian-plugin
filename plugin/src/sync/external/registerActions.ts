@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import type { SyncText } from '../presentation'
 import { settingsSyncText } from '@/i18n/settingsSync'
 import { streamCUI } from '@/i18n/streamCLabels'
@@ -102,7 +103,7 @@ export function registerExternalFileActions(plugin: Plugin): void {
     void openExternalFile(
       app,
       path,
-      app.workspace.getLeaf(event.metaKey || event.ctrlKey ? 'tab' : false),
+      workspaceTab(app.workspace, event.metaKey || event.ctrlKey ? 'tab' : false),
       hash < 0 ? '' : href.slice(hash)
     ).catch((error) => {
       console.debug('[abele-sync] linked external file could not be downloaded', error)

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Scripts on the toolbar, in the running app.
  *
@@ -54,7 +55,7 @@ const PRELUDE = `
   const openNote = async () => {
     let leaf = noteLeaf()
     if (!leaf) {
-      leaf = app.workspace.getLeaf('tab')
+      leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))
     }
     app.workspace.setActiveLeaf(leaf, { focus: true })

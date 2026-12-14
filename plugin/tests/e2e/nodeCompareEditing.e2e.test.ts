@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { targets } from './helpers/target'
@@ -53,7 +54,7 @@ function probe(device: string) {
       }
       client.repository.mutationResult = async operation_id => receipts.get(operation_id)
       const target = {nodeId:registration.expectedNodeId,registrationId:registration.id,projectId:'sample-repository-project',kind:'worktree',id:'sample-feature-worktree'}
-      leaf = app.workspace.getLeaf('tab')
+      leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target,path:'src/sample-panel.ts',stage:'unstaged'}})
       await app.workspace.revealLeaf(leaf)
       app.workspace.setActiveLeaf(leaf,{focus:true})

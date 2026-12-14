@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Drawing on a PDF's pages, in the running app: the pen under the page turns drawing on; a pen
  * sent through the app's own input (the DevTools protocol, `pointerType: 'pen'` with a pressure)
@@ -125,7 +126,7 @@ const PRELUDE = `
     // Just after a reload the workspace may still be putting itself back: a tab made then is lost.
     await ready(() => app.workspace.layoutReady, 'workspace layout')
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     await app.workspace.revealLeaf(leaf)
     await ready(() => leaf.view?.model?.status === 'ready' && leaf.view.ink, 'PDF ink view')

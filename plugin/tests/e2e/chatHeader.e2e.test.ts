@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -37,7 +38,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('chat below native pane c
       try {
         if (app.vault.getAbstractFileByPath(directory)) throw Error('Synthetic directory already exists')
         await app.vault.createFolder(directory); ownsDirectory = true
-        leaf = app.workspace.getLeaf('split')
+        leaf = (${createFixtureTab})(app.workspace, 'split')
         await leaf.setViewState({ type: 'abele-ai-sidebar-view', active: true })
         app.workspace.setActiveLeaf(leaf, { focus: false })
         await until(() => leaf.view.containerEl.querySelector('.abele-chat-input'))

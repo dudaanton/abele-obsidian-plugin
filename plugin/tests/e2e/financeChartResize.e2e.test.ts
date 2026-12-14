@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   activeVaultName,
@@ -64,7 +65,7 @@ describe.skipIf(!available)('finance chart resizing', () => {
         }
         // Phone drawers overlay the content; the chart must be in the content tab that
         // becomes visible again after they close. Desktop exercises the docked sidebar.
-        leaf = ${mobile} ? ws.getLeaf('tab') : ws.getRightLeaf(true)
+        leaf = ${mobile} ? (${createFixtureTab})(ws) : ws.getRightLeaf(true)
         await leaf.setViewState({ type: 'abele-finance-sidebar-view', active: true })
         if (${mobile}) {
           ws.leftSplit.collapse()

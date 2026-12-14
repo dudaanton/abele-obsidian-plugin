@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * The calendar view of a base in the running app: a folder of task notes and a `.base` file
@@ -131,7 +132,7 @@ const PRELUDE = `
   const openBase = async () => {
     const file = app.vault.getAbstractFileByPath(${JSON.stringify(`${FOLDER}/Calendar.base`)})
     if (!file) return null
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(file)
     app.workspace.setActiveLeaf(leaf, { focus: true })
     return await ready(() => {

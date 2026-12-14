@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { expect, it } from 'vitest'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
@@ -314,7 +315,7 @@ it('shows changed files, a missing worktree, the external worktree switch and a 
       await capture(prefix + '-edit-stopped')
       // A tab saved by an earlier version as the code editor comes back as the file, editing.
       await evalLong(
-        `(async()=>{${prelude}const target=${fileLeaf}.view.getState().target,leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-node-editor',active:true,state:{kind:'editor',target,path:'README.md'}});await until(()=>leaf.view?.getViewType()==='abele-node-file'&&leaf.view.getState().edit===true&&leaf.view.getState().path==='README.md');await until(()=>leaf.view.contentEl.querySelector('.cm-content[contenteditable=true]')?.contentEditable==='true');if(app.workspace.getLeavesOfType('abele-node-editor').length)throw Error('The editor tab stayed an editor tab');const shown=api.codeView(leaf.view.contentEl.querySelector('.cm-content[contenteditable=true]')).state.doc.toString();if(shown!==${JSON.stringify(text)})throw Error('The editor does not open on the saved text: '+shown);for(const l of app.workspace.getLeavesOfType('abele-node-file'))l.detach();return 'editor tab restored'})()`
+        `(async()=>{${prelude}const target=${fileLeaf}.view.getState().target,leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-node-editor',active:true,state:{kind:'editor',target,path:'README.md'}});await until(()=>leaf.view?.getViewType()==='abele-node-file'&&leaf.view.getState().edit===true&&leaf.view.getState().path==='README.md');await until(()=>leaf.view.contentEl.querySelector('.cm-content[contenteditable=true]')?.contentEditable==='true');if(app.workspace.getLeavesOfType('abele-node-editor').length)throw Error('The editor tab stayed an editor tab');const shown=api.codeView(leaf.view.contentEl.querySelector('.cm-content[contenteditable=true]')).state.doc.toString();if(shown!==${JSON.stringify(text)})throw Error('The editor does not open on the saved text: '+shown);for(const l of app.workspace.getLeavesOfType('abele-node-file'))l.detach();return 'editor tab restored'})()`
       )
       // With a node that writes git: one changed file staged from its row, committed from the
       // commit field, listed newest in History with the repository's author; another discarded

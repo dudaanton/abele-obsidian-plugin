@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 
@@ -13,7 +14,7 @@ it('keeps an elapsed label ticking in a real popout document', () => {
     const folder = 'SampleClockPopout'
     if (app.vault.getAbstractFileByPath(folder)) throw new Error('Fixture folder already exists')
     const layout = app.workspace.getLayout()
-    const main = app.workspace.getLeaf('tab')
+    const main = (${createFixtureTab})(app.workspace)
     let pop, file
     try {
       await app.vault.createFolder(folder)

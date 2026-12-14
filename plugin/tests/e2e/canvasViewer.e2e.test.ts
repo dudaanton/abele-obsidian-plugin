@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { evalJson, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -91,7 +92,7 @@ describe.skipIf(!available)('read-only walkthrough viewer and canvas note embeds
       safeNarration: boolean
     }>(`
       const file = app.vault.getAbstractFileByPath(path), before = await app.vault.read(file)
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(file); await app.workspace.revealLeaf(leaf); await wait(600)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(file); await app.workspace.revealLeaf(leaf); await wait(600)
       const v = view(); v.viewer.go(1, false); await wait(200)
       const first = v.viewer.scene().graph.nodes.map(n => n.id)
       v.contentEl.focus()
@@ -218,7 +219,7 @@ describe.skipIf(!available)('read-only walkthrough viewer and canvas note embeds
       says: boolean
     }>(`
       const file = app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/sample-embed.md`)})
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(file); await app.workspace.revealLeaf(leaf)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(file); await app.workspace.revealLeaf(leaf)
       await leaf.view.setState({ mode: 'preview' }, {}); await wait(800)
       const reading = leaf.view.previewMode.containerEl.querySelectorAll('.abele-canvas-embed img[src^="data:image/png"]').length
       await capture('reading-embeds')
@@ -248,7 +249,7 @@ describe.skipIf(!available)('read-only walkthrough viewer and canvas note embeds
     }>(`
       const file=app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/sample-embed.md`)})
       const canvas=app.vault.getAbstractFileByPath(path), before=await app.vault.read(canvas)
-      const leaf=app.workspace.getLeaf('tab')
+      const leaf=(${createFixtureTab})(app.workspace)
       const openEmbed=async()=>{
         await leaf.openFile(file); await app.workspace.revealLeaf(leaf)
         await leaf.view.setState({mode:'source',source:false},{}); leaf.view.editor.setCursor({line:7,ch:0}); await wait(900)
@@ -289,7 +290,7 @@ describe.skipIf(!available)('read-only walkthrough viewer and canvas note embeds
       const v = view(), file = app.vault.getAbstractFileByPath(path)
       v.containerEl.querySelector('[aria-label="Open in Obsidian Canvas"]').click(); await wait(500)
       const native = app.workspace.getLeavesOfType('canvas').find(l => l.view.file?.path === path)
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(file); await app.workspace.revealLeaf(leaf); await wait(600)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(file); await app.workspace.revealLeaf(leaf); await wait(600)
       return { native: native?.view.getViewType(), next: leaf.view.getViewType() }
     `)
     expect(result).toEqual({ native: 'canvas', next: 'abele-canvas' })

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Bookmarks in the running app: the bookmark under the page marks the page and fills, the
  * Bookmarks tab of the side panel lists it and goes back to it, a bigger text size keeps it on the
@@ -43,7 +44,7 @@ const PRELUDE = `
   const open = async (path) => {
     for (const l of app.workspace.getLeavesOfType('abele-book')) l.detach()
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     if (!await until(() => view.model?.status === 'ready' && view.bookmarks && view.engine?.lastLocation?.cfi &&

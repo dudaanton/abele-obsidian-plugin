@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Fonts kept in the vault, in the running app: font files in the fonts folder become fonts the
  * reader offers, the text is set in the one chosen, and files added, renamed and removed are
@@ -68,7 +69,7 @@ const PRELUDE = `
   }
   const openBook = async () => {
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const view = await need(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view, 'reader')
     await need(() => contents(view)?.doc?.querySelector('p') && contents(view).doc, 'current chapter')

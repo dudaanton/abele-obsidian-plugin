@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Notes written as a `span` wrapped around blocks — the note's number in a `div`, sometimes a
  * paragraph holding only a superscript, then its paragraph — in the running app, on the desktop.
@@ -29,7 +30,7 @@ const PRELUDE = `
   const contents = (view) => R(view).getContents()[0]
   const open = async () => {
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
     if (view.model.panel) { view.model.panel = false; await wait(400) }

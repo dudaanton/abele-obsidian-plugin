@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The list panels in the phone layout, against the phone's own bars: every panel's header below
  * the status bar and the native view header, and the last row of a long list revealable above the
@@ -45,7 +46,7 @@ function panelBottomScript(shotPath: string): string {
       })) }
       store.tasksList.value = { tasks: new Map() }
       service.state.version++
-      leaf = ws.getLeaf('tab')
+      leaf = (${createFixtureTab})(ws)
       await leaf.setViewState({ type: 'abele-timeline-sidebar-view', active: true })
       await ws.revealLeaf(leaf)
       const panel = await until(() => leaf.view.containerEl.querySelector('.abele-timeline-sidebar'))
@@ -120,7 +121,7 @@ describe('list panels below and above native phone chrome', () => {
           ['abele-finance-sidebar-view', '.abele-finance-sidebar__header'],
           ['abele-accounts-sidebar-view', '.abele-accounts-sidebar__header']
         ]) {
-          const leaf = app.workspace.getLeaf('tab'); leaves.push(leaf)
+          const leaf = (${createFixtureTab})(app.workspace); leaves.push(leaf)
           await leaf.setViewState({ type, active: true }); await app.workspace.revealLeaf(leaf)
           let header
           const deadline = Date.now() + 15000

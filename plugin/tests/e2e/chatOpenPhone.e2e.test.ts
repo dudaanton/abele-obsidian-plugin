@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A chat opened on a phone, with a tap, goes to the chat panel, and the note in front stays in
  * front.
@@ -139,7 +140,7 @@ const script = `(async () => {
     const before = tabs.splice(0)
     for (const path of notePaths) {
       let leaf
-      try { leaf = app.workspace.getLeaf('tab') } catch {
+      try { leaf = (${createFixtureTab})(app.workspace) } catch {
         leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0)
       }
       await leaf.setViewState({ type: 'markdown', state: { file: path, mode }, active: true })

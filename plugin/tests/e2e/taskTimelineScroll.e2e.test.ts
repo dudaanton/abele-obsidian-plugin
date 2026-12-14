@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * The overdue fold, the past days the completed switch brings in, the pinned header and
@@ -195,7 +196,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
       throw Error('fixture metadata: ' + loadedTasks + '/' + expectedTasks + ' tasks ready; missing: ' + JSON.stringify(missing))
     }
     yield 'opening scroll owner and waiting for timeline'
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab})(app.workspace)
     if (${footer}) {
       await leaf.setViewState({ type: 'markdown', state: { file: folder + '/Sample group.md', mode: 'source', source: false }, active: true })
       const s = await until(() => leaf.view.containerEl.querySelector('.cm-scroller'))

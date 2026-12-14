@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Attaching a chat to a note by hand, in the running app, from both ends and back.
  *
@@ -114,7 +115,7 @@ const script = `(async () => {
     // A new tab goes beside the tab most recently active in the main area. There is none when
     // the last one was just closed, or the one Obsidian put in its place has never been active
     // ("No tab group found"): a tab is then made in the main area directly.
-    try { leaf = app.workspace.getLeaf('tab') } catch {
+    try { leaf = (${createFixtureTab})(app.workspace) } catch {
       leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0)
     }
     await leaf.openFile(file)

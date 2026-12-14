@@ -1,3 +1,4 @@
+import { createFixtureTab } from './phoneFixtureWorkspace'
 import { dismissNativeDialog } from '../../helpers/chatProbeInteractions'
 /** Invented persisted selections shared by the ordinary-link return probes. */
 export const SELECTION_RETURN_SETUP = `(async () => {
@@ -44,7 +45,7 @@ export function selectionReturnProbe(shots: string): string {
     await close(path)
     const file=app.vault.getAbstractFileByPath(path);await app.vault.rename(file,moved)
     await app.vault.create(path,JSON.stringify({v:2,k:'meta',type:'abele-chat',providerId:'',modelId:'',created:'',chatId:'replacement'})+'\\n')
-    leaf=app.workspace.getLeaf('tab')
+    leaf=(${createFixtureTab})(app.workspace)
     await click(0);await until(()=>document.querySelector('[data-selection-return]'));report.renamed=measure();await shoot('selection-return-renamed')
     await wait(2700);report.cleared=!document.querySelector('[data-selection-return]')
     if(window.__e2eHost){

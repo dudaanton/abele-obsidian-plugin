@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import type { Workspace, WorkspaceLeaf } from 'obsidian'
 import { z } from 'zod'
@@ -193,7 +194,7 @@ export async function openNodePathTab(
       const old = NodePathTabSchema.safeParse(leaf.getViewState().state)
       return old.success && nodePathTabKey(old.data) === key
     })
-  const leaf = existing ?? workspace.getLeaf('tab')
+  const leaf = existing ?? workspaceTab(workspace)
   const retained = matching && NodePathTabSchema.safeParse(matching.getViewState().state)
   const next =
     retained && retained.success && retained.data.kind === 'file' && retained.data.edit
@@ -247,7 +248,7 @@ export async function openNodeFileDestination(
       retained = old.data
       return true
     })
-  const leaf = existing ?? sourceLeaf ?? workspace.getLeaf('tab')
+  const leaf = existing ?? sourceLeaf ?? workspaceTab(workspace)
   await leaf.setViewState({
     type: NODE_FILE_VIEW,
     active: true,

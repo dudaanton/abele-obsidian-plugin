@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -5,11 +6,13 @@ import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 
 const source = readFileSync(resolve(__dirname, '../e2e/drawingEmbed.e2e.test.ts'), 'utf8')
 const template = source.match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-const prelude = new Function('WAIT_PRELUDE', 'DIR', 'SHOTS', `return \`${template}\``)(
-  WAIT_PRELUDE,
-  'sample-folder',
-  ''
-)
+const prelude = new Function(
+  'createFixtureTab',
+  'WAIT_PRELUDE',
+  'DIR',
+  'SHOTS',
+  `return \`${template}\``
+)(createFixtureTab, WAIT_PRELUDE, 'sample-folder', '')
 
 afterEach(() => {
   vi.clearAllTimers()
@@ -45,7 +48,7 @@ it('does not use the note before its requested file and reading mode arrive', as
     () => ({ getCurrentWebContents: () => ({ debugger: {} }) }),
     {
       vault: { getAbstractFileByPath: () => null, create: vi.fn().mockResolvedValue(undefined) },
-      workspace: { getLeaf: () => leaf },
+      workspace: { activeLeaf: {}, getLeaf: () => leaf },
     }
   ) as (name: string, text: string, mode: string) => Promise<unknown>
   const done = vi.fn()

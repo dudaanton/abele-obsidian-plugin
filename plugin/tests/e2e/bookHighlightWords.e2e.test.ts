@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A highlight is drawn over its own words, in the running app, on the desktop and on a real
  * iPhone: when its place leads to other words, the words it keeps are found near that place and
@@ -72,7 +73,7 @@ describe.skipIf(!available)('a highlight is drawn over its own words', () => {
         const until = async (fn, ms = 15000) => { const d = Date.now() + ms; while (Date.now() < d) { try { const v = await fn(); if (v) return v } catch {} await wait(50) } return null }
         try {
           const open = async () => {
-            let leaf; try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.getLeaf(false) }
+            let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
             await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
             for (const other of app.workspace.getLeavesOfType('abele-book')) if (other !== leaf) other.detach()
             const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)

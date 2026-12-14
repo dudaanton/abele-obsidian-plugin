@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A book's own stylesheets, in the running app (`src/reader/bookStyles.ts`).
  *
@@ -35,7 +36,7 @@ const PRELUDE = `
   const open = async (path) => {
     for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
     if (view.model.panel) { view.model.panel = false; await wait(400) }

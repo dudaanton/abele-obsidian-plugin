@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 // A real program run under the node's JavaScript debugger from a node chat: the chat menu starts
 // it, a record point goes in through the margin while it waits on its first line, the program runs
 // to its end and its run opens by itself, one step per hit with the values the point took. Then
@@ -506,7 +507,7 @@ it('on a phone: the picker offers the file open in a tab, the stack folds Node, 
       overflow: number
     }>(`(async()=>{${prelude}${STACK}${RESTART}
       try{
-      const opened=app.workspace.getLeaf('tab');
+      const opened=(${createFixtureTab})(app.workspace);
       await opened.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:${JSON.stringify(folder)},path:'src/total.js'}});
       await until(()=>opened.containerEl.textContent.includes('function total'),'program open');
       document.querySelector('.abele-node-chat [aria-label="More chat actions"]').click();

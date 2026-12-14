@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sampleRows, sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
 import { evalAsync } from './helpers/githubLive'
@@ -67,7 +68,7 @@ describe.skipIf(!available)('workbook view', () => {
       editing: boolean
       shot: string
     }>(`(async()=>{
-    const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-workbook',state:{file:${JSON.stringify(PATH)}},active:true});await app.workspace.revealLeaf(leaf)
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-workbook',state:{file:${JSON.stringify(PATH)}},active:true});await app.workspace.revealLeaf(leaf)
     const root=leaf.view.contentEl;for(let i=0;i<150&&!root.querySelector('[data-cell="C1"]');i++)await new Promise(r=>setTimeout(r,100));if(!root.querySelector('[data-cell="C1"]'))throw Error('Workbook grid did not load')
     root.querySelector('[data-cell="C1"]').click();await new Promise(r=>setTimeout(r,100))
     const edge=root.getBoundingClientRect();const over=[...root.querySelectorAll('.abele-workbook-bar input,.abele-workbook-bar select,.abele-workbook-bar button')].some(el=>el.getBoundingClientRect().right>edge.right+1)
@@ -93,7 +94,7 @@ describe.skipIf(!available)('workbook view', () => {
     }>(`(async()=>{
       const path=${JSON.stringify(LARGE)};const prior=app.vault.getAbstractFileByPath(path);if(prior)await app.vault.delete(prior)
       const file=await app.vault.createBinary(path,Uint8Array.from(atob(${JSON.stringify(large)}),c=>c.charCodeAt(0)).buffer)
-      const leaf=app.workspace.getLeaf('tab');let handle=0,last=performance.now(),frames=0,maxGap=0,stopped=false
+      const leaf=(${createFixtureTab})(app.workspace);let handle=0,last=performance.now(),frames=0,maxGap=0,stopped=false
       const tick=at=>{if(stopped)return;frames++;maxGap=Math.max(maxGap,at-last);last=at;handle=requestAnimationFrame(tick)};handle=requestAnimationFrame(tick)
       try{
         await leaf.setViewState({type:'abele-workbook',state:{file:path},active:true});await app.workspace.revealLeaf(leaf)
@@ -118,7 +119,7 @@ describe.skipIf(!available)('workbook view', () => {
       const path='sample-workbook-pan-e2e.xlsx'
       const prior=app.vault.getAbstractFileByPath(path);if(prior)await app.vault.delete(prior)
       const file=await app.vault.createBinary(path,Uint8Array.from(atob(${JSON.stringify(panBytes)}),c=>c.charCodeAt(0)).buffer)
-      const leaf=app.workspace.getLeaf('tab')
+      const leaf=(${createFixtureTab})(app.workspace)
       try {
       await leaf.setViewState({type:'abele-workbook',state:{file:path},active:true});await app.workspace.revealLeaf(leaf)
       const root=leaf.view.contentEl

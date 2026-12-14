@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { evalRaw, isObsidianRunning, hasTestApi, runCliAsync } from './helpers/obsidianCli'
@@ -90,7 +91,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     fixtureOwned = true
     try {
       evaluate(
-        `await app.workspace.getLeaf('tab').openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}));app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();return true`,
+        `await (${createFixtureTab})(app.workspace).openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}));app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();return true`,
         'open fixture'
       )
     } catch (error) {

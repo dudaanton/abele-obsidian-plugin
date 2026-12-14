@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
@@ -61,7 +62,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
       try {
         leaf = app.isMobile ? null : app.workspace.getLeavesOfType('abele-ai-sidebar-view')[0]
         if (!leaf) {
-          leaf = app.isMobile ? app.workspace.getLeaf('tab') : app.workspace.getRightLeaf(true)
+          leaf = app.isMobile ? (${createFixtureTab})(app.workspace) : app.workspace.getRightLeaf(true)
           ownsLeaf = true
           await leaf.setViewState({ type: 'abele-ai-sidebar-view', active: true })
         }

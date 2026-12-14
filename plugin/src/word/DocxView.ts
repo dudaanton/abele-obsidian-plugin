@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 import { FileView, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
 import { h, shallowReactive, type VNode } from 'vue'
@@ -307,9 +308,11 @@ export function registerWord(plugin: Plugin): void {
           .setTitle(t('streamC.b5b5aa9484eeee9a'))
           .setIcon('file-text')
           .onClick(() => {
-            void plugin.app.workspace
-              .getLeaf('tab')
-              .setViewState({ type: DOCX_VIEW_TYPE, state: { file: file.path }, active: true })
+            void workspaceTab(plugin.app.workspace).setViewState({
+              type: DOCX_VIEW_TYPE,
+              state: { file: file.path },
+              active: true,
+            })
           })
       )
     })

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startCanvasWebServer } from './canvasWebServer'
 import { randomUUID } from 'node:crypto'
@@ -119,7 +120,7 @@ describe.skipIf(!available)('web pages on the canvas', () => {
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer = true
       await app.vault.createFolder(${JSON.stringify(DIR)}); window.__canvasWeb.owned = true
       await app.vault.create(path, ${JSON.stringify(JSON.stringify(canvas, null, '\t'))})
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(app.vault.getAbstractFileByPath(path)); await app.workspace.revealLeaf(leaf)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(app.vault.getAbstractFileByPath(path)); await app.workspace.revealLeaf(leaf)
       await wait(800); view().viewer.fit(false); await wait(400)
       return true
     `)

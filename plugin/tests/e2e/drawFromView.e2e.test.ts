@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Drawing on a picture begun where the picture is looked at, in the running app: the pen in the
  * header of Obsidian's own picture tab and the item in that tab's menu; "Draw on this picture" in
@@ -158,7 +159,7 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
       closeInks()
       // No tab group once the last tab went: the tab is then made in the main area directly.
       let leaf
-      try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+      try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
       await leaf.openFile(app.vault.getAbstractFileByPath(PIC))
       const pen = await until(() => leaf.view.containerEl.querySelector('.view-actions .abele-draw-on-picture'))
       const pens = leaf.view.containerEl.querySelectorAll('.abele-draw-on-picture').length
@@ -305,7 +306,7 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
       closeInks()
       // No tab group once the last tab went: the tab is then made in the main area directly.
       let leaf
-      try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+      try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
       await leaf.openFile(app.vault.getAbstractFileByPath(PIC))
       const pen = await until(() => leaf.view.containerEl.querySelector('.abele-draw-on-picture'))
       if (!pen) return { error: 'no pen' }

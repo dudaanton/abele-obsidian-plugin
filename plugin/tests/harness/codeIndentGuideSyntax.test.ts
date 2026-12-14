@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import ts from 'typescript'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import {
   codeGuideClickTarget,
   codeGuideContentBounds,
@@ -31,6 +32,7 @@ it.each(['preview', 'source'] as const)('parses the emitted %s guide probe', (mo
   expect(prelude).not.toBe('')
   expect(template).not.toBe('')
   const scope = {
+    createFixtureTab,
     JSON,
     NOTE: 'sample-guide.md',
     CODE: 'sample code\n',

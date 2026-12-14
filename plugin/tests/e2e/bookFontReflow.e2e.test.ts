@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Real vault font bytes arriving after initial layout must not leave fallback-font marks. */
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -110,7 +111,7 @@ describe.skipIf(!available)('late real vault font', () => {
       fonts.facesOf=async function(...args){const data=await original.apply(this,args);await gate;return data}
       const checks=[]
       try{
-        let leaf;try{leaf=app.workspace.getLeaf('tab')}catch{leaf=app.workspace.getLeaf(false)}
+        let leaf;try{leaf=(${createFixtureTab})(app.workspace)}catch{leaf=app.workspace.getLeaf(false)}
         await leaf.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
         const v=await until(()=>leaf.view.model?.status==='ready'&&leaf.view.reading&&leaf.view)
         v.model.panel=false;await v.engine.goTo(0);await wait(600)

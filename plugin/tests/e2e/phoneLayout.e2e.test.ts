@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import {
   openChatSetup,
   revealNativeMenuItem,
@@ -1795,7 +1796,7 @@ const probeScript = layoutFixtureScript(
     } finally { await window.__abeleTest.closeNodeSessionFixture() }
 
     assertActive()
-    const timelineLeaf = app.workspace.getLeaf('tab')
+    const timelineLeaf = (${createFixtureTab})(app.workspace)
     try {
       await timelineLeaf.setViewState({ type: 'abele-timeline-sidebar-view', active: true })
       app.workspace.setActiveLeaf(timelineLeaf, { focus: true })
@@ -1823,7 +1824,7 @@ const probeScript = layoutFixtureScript(
       ],edges:[{id:'sample-flow',fromNode:'alpha',toNode:'beta',label:'Next'}]}))
       SEEDED.push(file.path, reference.path)
       assertActive()
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       const originalProcess=app.vault.process
       let failedWrites=0
       try {
@@ -2160,7 +2161,7 @@ const probeScript = layoutFixtureScript(
       if (app.vault.getAbstractFileByPath(wordPath) === wordFile) await app.vault.delete(wordFile)
       throw Error('Phone layout capture was cancelled')
     }
-    const wordLeaf = app.workspace.getLeaf('tab')
+    const wordLeaf = (${createFixtureTab})(app.workspace)
     try {
       await wordLeaf.setViewState({ type: 'abele-word', state: { file: wordPath }, active: true })
       if (window.__abelePhoneLayoutCancelled === ${JSON.stringify(fixtureId)})

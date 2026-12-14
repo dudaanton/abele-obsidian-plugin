@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The analytics tools in the running app, against the fixture vault's finance notes and against
  * notes and a base made here.
@@ -259,7 +260,7 @@ describe.skipIf(!available)('analytics in the app', () => {
   it('still draws the chart view of a base', async () => {
     const r = evalAsync<{ canvas: boolean }>(`(async () => {
       const f = app.vault.getAbstractFileByPath(${JSON.stringify(`${FOLDER}/Chart.base`)})
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(f)
       const deadline = Date.now() + 8000
       let canvas = false

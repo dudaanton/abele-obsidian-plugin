@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -5,7 +6,8 @@ import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 
 const source = readFileSync(resolve(__dirname, '../e2e/bookDiscussions.e2e.test.ts'), 'utf8')
 const template = source.match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-const prelude = new Function('WAIT_PRELUDE', 'SHOTS', `return \`${template}\``)(
+const prelude = new Function('createFixtureTab', 'WAIT_PRELUDE', 'SHOTS', `return \`${template}\``)(
+  createFixtureTab,
   WAIT_PRELUDE,
   'sample-shots'
 )
@@ -25,7 +27,12 @@ function opening() {
     setViewState: async () => {},
   }
   const app = {
-    workspace: { getLeavesOfType: () => [], iterateRootLeaves: () => {}, getLeaf: () => leaf },
+    workspace: {
+      activeLeaf: {},
+      getLeavesOfType: () => [],
+      iterateRootLeaves: () => {},
+      getLeaf: () => leaf,
+    },
   }
   const window = { __abeleTest: { CommentService: { getInstance: () => ({}) } } }
   const open = new Function('app', 'window', `${prelude}; return open`)(app, window) as (

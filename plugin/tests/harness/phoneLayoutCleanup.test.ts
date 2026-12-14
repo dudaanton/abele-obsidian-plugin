@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { transformSync } from 'esbuild'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 
 it('cannot open another command view after a nested fixture catches cancellation', () => {
   const source = readFileSync('tests/e2e/phoneLayout.e2e.test.ts', 'utf8')
@@ -9,12 +10,13 @@ it('cannot open another command view after a nested fixture catches cancellation
   const commandStart = source.indexOf("    app.commands.executeCommandById('abele:open-changelog')")
   const commandEnd = source.indexOf('\n', commandStart)
   const script = new Function(
+    'createFixtureTab',
     'fixtureId',
     'return `' +
       source.slice(guardStart, guardEnd) +
       source.slice(source.lastIndexOf('    assertActive()', commandStart), commandEnd) +
       '`'
-  )('sample-run')
+  )(createFixtureTab, 'sample-run')
   const executeCommandById = vi.fn()
   expect(() =>
     new Function('window', 'app', script)(
@@ -88,7 +90,11 @@ it('does not open a late word leaf when teardown interrupts fixture creation', a
   )
   const end = source.indexOf('\n    }\n  } catch (e)', start)
   const template = '`' + source.slice(start, end) + '`'
-  const script = new Function('fixtureId', 'WORD_SAMPLE', 'return ' + template)('sample-run', '')
+  const script = new Function('fixtureId', 'WORD_SAMPLE', 'createFixtureTab', 'return ' + template)(
+    'sample-run',
+    '',
+    createFixtureTab
+  )
   const file = { path: 'sample-word-layout.docx' }
   const window: { __abelePhoneLayoutCancelled?: string } = {}
   const getLeaf = vi.fn()
@@ -115,9 +121,11 @@ it('recognizes the current word page without exhausting the readiness timeout', 
   const source = readFileSync('tests/e2e/phoneLayout.e2e.test.ts', 'utf8')
   const start = source.indexOf('      await wordLeaf.setViewState')
   const end = source.indexOf('\n    } finally', start)
-  const script = new Function('fixtureId', 'return `' + source.slice(start, end) + '`')(
-    'sample-run'
-  )
+  const script = new Function(
+    'createFixtureTab',
+    'fixtureId',
+    'return `' + source.slice(start, end) + '`'
+  )(createFixtureTab, 'sample-run')
   const report: Record<string, unknown> = { 'word document': {} }
   const wordLeaf = {
     setViewState: vi.fn(),

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 // The project's saved requests in their own view: a project with none yet, a long collection,
 // a request's tab sending through the node to a small service and showing the answer with its
 // checks, an error answer, a request that never got through, a key the plugin does not have,
@@ -264,7 +265,7 @@ it('shows a late answer live, after changing tabs and after reopening without re
     await until(()=>facts().includes('200')&&tab().textContent.includes('late sample answer'),'late answer shown live',300);
     if(model.entry(state.id).history[0].status!==200)throw Error('History disagrees with the tab');
     await shot('late-answer-live');
-    const other=app.workspace.getLeaf('tab');await other.setViewState({type:'empty',active:true});
+    const other=(${createFixtureTab})(app.workspace);await other.setViewState({type:'empty',active:true});
     await app.workspace.revealLeaf(shown);
     if(!facts().includes('200'))throw Error('Answer lost after switching tabs');
     shown.detach();await openRequest('Late answer');

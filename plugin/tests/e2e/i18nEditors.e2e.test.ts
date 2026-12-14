@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { sampleDocx, paragraph } from '../fixtures/docx/sampleDocx'
 import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
@@ -78,7 +79,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
             owned.push(await app.vault.createBinary(dir+'/sample.png',await blob.arrayBuffer()))
             for(const f of owned)before.set(f.path,Buffer.from(await app.vault.readBinary(f)).toString('base64'))
             const cases=[['sample.docx','abele-word','.abele-word-page'],['sample.xlsx','abele-workbook','.abele-workbook-grid'],['sample.svg','abele-drawing','.abele-legacy-drawing'],['sample.png','abele-image-ink','.abele-picture-editor'],['sample.md','abele-deck','.abele-deck'],['diagram.md','markdown','.abele-mermaid'],['sample.canvas','abele-canvas','.abele-canvas-chrome'],['','abele-linter','.abele-linter'],['','abele-debug-view','.abele-debug-view']]
-            leaf=app.workspace.getLeaf('tab')
+            leaf=(${createFixtureTab})(app.workspace)
             restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
               mode:${JSON.stringify(phone ? 'phone' : 'desktop')},leaf,
               minWidth:${phone ? 300 : 760},minHeight:${phone ? 500 : 600}

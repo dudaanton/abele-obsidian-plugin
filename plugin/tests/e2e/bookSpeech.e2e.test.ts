@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Reading aloud in the running app. The platform's speech is swapped for a stand-in that records
  * each sentence it is given and ends it a moment later — so the run makes no sound and can follow
@@ -50,7 +51,7 @@ const PRELUDE = `
   const reset = (pace = 40) => { fake.said = []; fake.calls = []; fake.paused = false; fake.pace = pace; fake.current = null; fake.held = null }
   const said = () => fake.said.map((u) => u.text)
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)

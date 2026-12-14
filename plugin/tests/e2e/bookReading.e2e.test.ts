@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Reading a book in the running app: notes, links, contents, where the book was left, and the
  * text and layout settings, on the desktop. The book is `tests/fixtures/books/richBook.ts`,
@@ -21,7 +22,7 @@ const PRELUDE = `
     return null
   }
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(app.vault.getAbstractFileByPath(path))
     const view = leaf.view
     await until(() => view.model?.status === 'ready')

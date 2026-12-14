@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { until, waitFor } from '../e2e/helpers/wait'
@@ -9,7 +10,15 @@ const source = readFileSync('tests/e2e/settingsLayout.e2e.test.ts', 'utf8')
 const start = source.indexOf('  const settle = ')
 const end = source.indexOf('  const active = ', start)
 const settlement = (document: unknown) =>
-  new Function('until', 'waitFor', 'frame', 'd', source.slice(start, end) + '; return settle')(
+  new Function(
+    'createFixtureTab',
+    'until',
+    'waitFor',
+    'frame',
+    'd',
+    source.slice(start, end) + '; return settle'
+  )(
+    createFixtureTab,
     until,
     waitFor,
     () => new Promise((resolve) => setTimeout(resolve, 50)),
@@ -81,7 +90,7 @@ it.each(['modal-close-button', 'modal-header-button'])(
     const buttons = doc.querySelectorAll('button')
     buttons[0].addEventListener('click', outerClose)
     buttons[1].addEventListener('click', innerClose)
-    new Function('d', source.slice(start, end))(doc)
+    new Function('createFixtureTab', 'd', source.slice(start, end))(createFixtureTab, doc)
     expect(innerClose).toHaveBeenCalledOnce()
     expect(outerClose).not.toHaveBeenCalled()
   }

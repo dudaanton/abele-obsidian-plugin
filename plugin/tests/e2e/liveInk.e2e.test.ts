@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -55,7 +56,7 @@ describe.skipIf(!available)('live pencil input and frame cost', () => {
         ${WAIT_PRELUDE}
         app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()
         const file=await app.vault.create(${JSON.stringify(`${DIR}/${mobile ? 'phone' : 'desktop'}.canvas`)},JSON.stringify({nodes:[],edges:[]}))
-        const leaf=app.workspace.getLeaf('tab')
+        const leaf=(${createFixtureTab})(app.workspace)
         await leaf.setViewState({type:'abele-canvas',state:{file:file.path},active:true});await app.workspace.revealLeaf(leaf)
         const view=await until(()=>leaf.view.editor&&leaf.view.viewer&&leaf.view)
         if(!view)throw Error('Canvas editor not ready')

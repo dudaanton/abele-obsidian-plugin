@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Selecting words on pages turned one at a time, in the running app: first with the mouse on the
  * desktop, then under `emulateMobile` at 390×844 with touches sent through the app's own input
@@ -103,7 +104,7 @@ const PRELUDE = `
   const open = async (path) => {
     // A new tab, or the one Obsidian keeps when there is no tab group to put one in.
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading, 15000)
     const view = leaf.view

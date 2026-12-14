@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { load } from 'js-yaml'
@@ -12,7 +13,7 @@ function visit(node: ts.Node) {
   ts.forEachChild(node, visit)
 }
 visit(tree)
-const script = new Function(`return ${template}`)() as string
+const script = new Function('createFixtureTab', `return ${template}`)(createFixtureTab) as string
 
 function fixture(texts: Record<string, string>) {
   const path = 'Sample timeline probe'

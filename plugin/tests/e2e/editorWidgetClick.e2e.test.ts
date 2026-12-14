@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A press on a task drawn in a note, or on the buttons over a task note, leaves the note where it
  * was and the editor without the focus.
@@ -113,7 +114,7 @@ const script = `(async () => {
   }
 
   const read = (path) => app.vault.cachedRead(app.vault.getAbstractFileByPath(path))
-  const leaf = app.workspace.getLeaf('tab')
+  const leaf = (${createFixtureTab})(app.workspace)
   const describe = (el) =>
     !el || el === document.body ? 'body' : el.tagName.toLowerCase() + '.' + [...el.classList].join('.')
   const open = async (path) => {

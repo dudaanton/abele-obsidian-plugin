@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   evalJson,
@@ -218,7 +219,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
     it('returns from output after reload and supports saved nested discussions without changing Markdown', async () => {
       await reloadApp('app.plugins.disablePlugin("abele"); app.plugins.enablePlugin("abele")')
       const report = await run<any>(`
-      const leaf=app.workspace.getLeaf('tab')
+      const leaf=(${createFixtureTab})(app.workspace)
       const returnFromNote=async()=>{await leaf.setViewState({type:'markdown',state:{file:${JSON.stringify(NOTE)},mode:'preview'},active:true});await leaf.loadIfDeferred();const link=await until(()=>leaf.view.containerEl.querySelector('a.internal-link'),5000);if(!link)throw Error('Output backlink missing');link.click();if(!await until(()=>document.querySelector('[data-selection-return]'),8000))throw Error('Captured range did not return')}
       try {
         await returnFromNote()

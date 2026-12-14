@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A chat file opened the ways Obsidian opens any file lands in the chat panel, and the tabs in
  * the main area stay as they were — the same ones, holding the same notes, the same one in front.
@@ -105,7 +106,7 @@ const script = `(async () => {
     const before = tabs.splice(0)
     for (const path of notePaths) {
       let leaf
-      try { leaf = app.workspace.getLeaf('tab') } catch {
+      try { leaf = (${createFixtureTab})(app.workspace) } catch {
         leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0)
       }
       await leaf.setViewState({ type: 'markdown', state: { file: path, mode }, active: true })
@@ -204,7 +205,7 @@ const script = `(async () => {
 
   try {
     // A user may also keep a chat view in a main-area tab. File opens still belong to the sidebar.
-    mainChat = app.workspace.getLeaf('tab')
+    mainChat = (${createFixtureTab})(app.workspace)
     await mainChat.setViewState({ type: 'abele-ai-sidebar-view', active: true })
     // ── seed ──
     let dir = ''
@@ -247,7 +248,7 @@ const script = `(async () => {
       (await noteLink()).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...mod })))
     await tryRoad('switcher', 'source', () => switcher({}))
     await tryRoad('switcherNewTab', 'source', () => switcher(mod))
-    await tryRoad('newTab', 'source', async () => { await app.workspace.getLeaf('tab').openFile(chat) })
+    await tryRoad('newTab', 'source', async () => { await (${createFixtureTab})(app.workspace).openFile(chat) })
     // A chat attached to a message, clicked in the chat panel: the focus is in the panel then.
     await tryRoad('attached', 'source', async () => {
       await svc.openChatFile(host)

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Where highlights go, in the running app: one note for every book made from a template, then a
  * book's own choice from its Aa dialog sending the next one to a note of its own, the book showing
@@ -35,7 +36,7 @@ const PRELUDE = `
     return null
   }
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)

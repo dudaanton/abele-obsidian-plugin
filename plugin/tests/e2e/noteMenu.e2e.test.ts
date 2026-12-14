@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Ordered note actions in the live workspace and in the mobile quick-menu sheet. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -44,7 +45,7 @@ const script = `(async () => {
     } }
   }
   try {
-    mainChat = app.workspace.getLeaf('tab')
+    mainChat = (${createFixtureTab})(app.workspace)
     await mainChat.setViewState({ type: 'abele-ai-sidebar-view', active: true })
     if (app.vault.getAbstractFileByPath(folder)) throw new Error('Fixture folder already exists')
     cfg.enabled = true
@@ -57,7 +58,7 @@ const script = `(async () => {
     await storage.refreshHistory()
     // The fixture lives outside the configured chat folder; register it like a saved chat.
     storage.addHistoryEntry({ path: chatPath, title: 'Sample menu chat', created: '2026-01-01' })
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.openFile(note)
     await leaf.setViewState({ type: 'markdown', state: { file: notePath, mode: 'source', source: false } })
     app.workspace.setActiveLeaf(leaf, { focus: true })

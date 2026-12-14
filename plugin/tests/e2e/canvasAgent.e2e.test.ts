@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { evalAsync } from './helpers/githubLive'
@@ -83,7 +84,7 @@ describe.skipIf(!available)('agent explanatory diagrams in native Canvas', () =>
       const before = await app.vault.read(app.vault.getAbstractFileByPath(path))
       try { await call('canvas_edit', { path, ops: [{ op: 'update', id: 'alpha', patch: { text: 'No partial edit' } }, { op: 'update', id: 'missing', patch: { text: 'No' } }] }) } catch {}
       const atomic = before === await app.vault.read(app.vault.getAbstractFileByPath(path))
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(app.vault.getAbstractFileByPath(path)); await app.workspace.revealLeaf(leaf); await wait(800)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(app.vault.getAbstractFileByPath(path)); await app.workspace.revealLeaf(leaf); await wait(800)
       const data = await read()
       return { type: leaf.view.getViewType(), ids: data.nodes.map(n => n.id), overlap: data.warnings.filter(w => w.code === 'overlap').length, atomic }
     `)
@@ -158,7 +159,7 @@ describe.skipIf(!available)('agent explanatory diagrams in native Canvas', () =>
       const target = ${JSON.stringify(`${DIR}/mermaid.canvas`)}
       await call('canvas_create', { path: target, from: { mermaid: 'flowchart LR\\nsubgraph overview[Overview]\\nsubgraph detail[Detail]\\nalpha[Alpha] -->|next| beta{Beta}\\nend\\nend\\nbeta --> gamma[(Storage)]' } })
       const data = parsed(await call('canvas_read', { path: target, detail: 'full' }))
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(app.vault.getAbstractFileByPath(target)); await app.workspace.revealLeaf(leaf); await wait(900)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(app.vault.getAbstractFileByPath(target)); await app.workspace.revealLeaf(leaf); await wait(900)
       const view = leaf.view, before = view.canvas.history.current
       await call('canvas_edit', { path: target, ops: [{ op: 'update', id: 'alpha', patch: { text: 'Mermaid refined' } }, { op: 'style', id: 'alpha', styleAttributes: { border: 'dotted' } }] })
       await wait(900)
@@ -189,7 +190,7 @@ describe.skipIf(!available)('agent explanatory diagrams in native Canvas', () =>
       await call('canvas_create', { path: target, from: { graph: { nodes: [
         { id: 'diagram-note', kind: 'note', file: notePath, width: 520, height: 380 }
       ] } } })
-      const leaf = app.workspace.getLeaf(true)
+      const leaf = (${createFixtureTab})(app.workspace, true)
       await leaf.openFile(app.vault.getAbstractFileByPath(target))
       const deadline = Date.now() + 20000
       while (!leaf.view.containerEl.querySelector('svg.pele') && Date.now() < deadline) await wait(100)
@@ -308,7 +309,7 @@ describe.skipIf(!available)('agent explanatory diagrams in native Canvas', () =>
       const target = ${JSON.stringify(`${DIR}/idle.canvas`)}
       await call('canvas_create', { path: target, from: { graph: { nodes: [{ id: 'idle-card', kind: 'text', label: 'Idle sample' }], edges: [] } } })
       const file = app.vault.getAbstractFileByPath(target), before = await app.vault.read(file)
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       try {
         await leaf.setViewState({ type: 'abele-canvas', state: { file: target }, active: true })
         await app.workspace.revealLeaf(leaf)

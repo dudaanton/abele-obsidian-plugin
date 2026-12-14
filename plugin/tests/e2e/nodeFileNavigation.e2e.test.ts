@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -29,7 +30,7 @@ it('returns through native history after language definition and reference jumps
       const text=Array.from({length:18},(_,i)=>'export const sample'+i+' = '+i).join(String.fromCharCode(10));
       client.repository.blob=async()=>({content_id:'sample-history-content',size:text.length,binary:false,requires_larger_load:false,too_large:false});
       client.repository.content=async()=>({offset:0,total:text.length,base64:btoa(text)});
-      leaf=app.workspace.getLeaf('tab');
+      leaf=(${createFixtureTab})(app.workspace);
       await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{...fixture.model.current.value},path:'src/source.ts',line:4}});
       await leaf.loadIfDeferred?.();await app.workspace.revealLeaf(leaf);
       const pane=leaf.view.contentEl;
@@ -87,7 +88,7 @@ it.each([false, true])(
       const text = Array.from({length:18},(_,i)=>'export const v'+String(i).padStart(2,'0')+' = '+i).join(eol)+eol;
       client.repository.blob = async () => ({content_id:'sample-navigation-content',size:text.length,binary:false,requires_larger_load:false,too_large:false});
       client.repository.content = async () => ({offset:0,total:text.length,base64:btoa(text)});
-      leaf = app.workspace.getLeaf('tab');
+      leaf = (${createFixtureTab})(app.workspace);
       const tab = {kind:'file',target:{...state.model.current.value},path:'src/sample-panel.ts',line:8,match:{column:13,length:3}};
       await leaf.setViewState({type:'abele-node-file',active:true,state:tab});
       await leaf.loadIfDeferred?.();

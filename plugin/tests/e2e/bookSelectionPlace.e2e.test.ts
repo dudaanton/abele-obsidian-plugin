@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A word selected in a book is selected where it is drawn, in the running app: a justified book
  * set in a monospace font, on the desktop and on a real iPhone.
@@ -58,7 +59,7 @@ const PRELUDE = `
   const contents = () => view().engine.renderer.getContents()[0]
   const openBook = async () => {
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const v = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
     if (v.model.panel) { v.model.panel = false; await wait(400) }

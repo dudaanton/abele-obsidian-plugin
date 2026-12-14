@@ -24,14 +24,23 @@ export async function remountFixtureView(
   }
 }
 
-export function createFixtureTab(workspace: {
-  activeLeaf: unknown
-  rootSplit: unknown
-  getLeaf(mode: 'tab'): unknown
-  createLeafInParent(parent: unknown, index: number): unknown
-}): unknown {
+export function createFixtureTab(
+  workspace: {
+    activeLeaf: unknown
+    rootSplit: unknown
+    getLeaf(
+      mode: 'tab' | 'split' | 'window' | boolean,
+      direction?: 'horizontal' | 'vertical'
+    ): unknown
+    createLeafInParent(parent: unknown, index: number): unknown
+  },
+  mode: 'tab' | 'split' | 'window' | boolean = 'tab',
+  direction?: 'horizontal' | 'vertical'
+): unknown {
   // An empty mobile workspace has no active leaf whose parent can host a new tab.
-  return workspace.activeLeaf
-    ? workspace.getLeaf('tab')
+  return mode === 'window' || workspace.activeLeaf
+    ? direction
+      ? workspace.getLeaf(mode, direction)
+      : workspace.getLeaf(mode)
     : workspace.createLeafInParent(workspace.rootSplit, 0)
 }

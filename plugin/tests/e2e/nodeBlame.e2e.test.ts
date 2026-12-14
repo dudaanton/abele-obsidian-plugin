@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -59,7 +60,7 @@ async function scenario(layout: string) {
     const probe = async (layout: string) => {
       const result = JSON.parse(
         await evalLong(`(async()=>{${PAIRED_PRELUDE}
-        const leaf=app.workspace.getLeaf('tab');
+        const leaf=(${createFixtureTab})(app.workspace);
         try {
           await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:${JSON.stringify(target)},path:'sample.ts',line:1}});
           await leaf.loadIfDeferred?.();await app.workspace.revealLeaf(leaf);

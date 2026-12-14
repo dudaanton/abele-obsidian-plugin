@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * What a GitHub tab does once it is open, in the app, against the fake GitHub server.
  *
@@ -278,7 +279,7 @@ describe.skipIf(!available)('a GitHub tab', () => {
         const stale = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)})
         if (stale) await app.vault.delete(stale)
         const file = await app.vault.create(${JSON.stringify(NOTE)}, '# Inserted\\n\\n')
-        const note = app.workspace.getLeaf('tab')
+        const note = (${createFixtureTab})(app.workspace)
         await note.openFile(file, { state: { mode: 'source' } })
         app.workspace.setActiveLeaf(note, { focus: true })
         note.view.editor.setCursor({ line: 2, ch: 0 })

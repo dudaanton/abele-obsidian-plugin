@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 /** Legacy drawing identification and read-only opening; picture-editor entry points. */
 import { Notice, TFile, type App, type PaneType } from 'obsidian'
@@ -37,7 +38,7 @@ export async function openDrawing(
   const open = app.workspace
     .getLeavesOfType(DRAWING_VIEW_TYPE)
     .find((l) => (l.view as DrawingView).file?.path === file.path)
-  const leaf = open ?? app.workspace.getLeaf(where)
+  const leaf = open ?? workspaceTab(app.workspace, where)
   await leaf.setViewState({
     type: DRAWING_VIEW_TYPE,
     state: { file: file.path, ...state },
@@ -65,7 +66,7 @@ export async function openImageInk(
   /** Opened to crop: the frame is in hand from the start rather than the pen. */
   crop = false
 ): Promise<void> {
-  const leaf = app.workspace.getLeaf('tab')
+  const leaf = workspaceTab(app.workspace)
   await leaf.setViewState({
     type: IMAGE_INK_VIEW_TYPE,
     state: {

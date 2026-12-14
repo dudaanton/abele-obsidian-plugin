@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Zen mode in the running app (`src/reader/zen.ts`, `zenChrome.ts`), switched by its command:
  *
@@ -48,7 +49,7 @@ const PRELUDE = `
   const open = async (path) => {
     const old = app.workspace.getLeavesOfType('abele-book')
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     for (const l of old) if (l !== leaf) l.detach()
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view

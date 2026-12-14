@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Line art in a dark theme: a book's diagrams drawn as dark lines on transparency, made for white
  * paper, vanished on a dark page — the owner's book showed its pictures on the desktop (light) and
@@ -79,7 +80,7 @@ describe.skipIf(!available)('pictures in a dark theme', () => {
           cfg.reader = { ...cfg.reader, themeColors: true, flow: 'scrolled', columns: 1 }
           await cfg.saveSettings()
           ${setTheme(true)}
-          const leaf = app.workspace.getLeaf('tab')
+          const leaf = (${createFixtureTab})(app.workspace)
           await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(BOOK)}))
           const view = leaf.view
           await until(() => view.model?.status === 'ready')

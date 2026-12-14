@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The chat's composer, in the running app: Obsidian's note editor, and opened out over the
  * whole chat for writing at length.
@@ -203,7 +204,7 @@ const probeLib = `(() => {
       let file = null
       try {
         file = await app.vault.create('composer-caret-' + Date.now() + '.md', 'sample')
-        leaf = app.workspace.getLeaf('tab')
+        leaf = (${createFixtureTab})(app.workspace)
         await leaf.openFile(file, { active: true })
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'source' }, active: true })
         leaf.view.editor.focus()
@@ -359,7 +360,7 @@ const probeLib = `(() => {
       let file = null
       try {
         file = await app.vault.create('composer-typing-' + Date.now() + '.md', 'sample ')
-        leaf = app.workspace.getLeaf('tab')
+        leaf = (${createFixtureTab})(app.workspace)
         await leaf.openFile(file, { active: true })
         await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'source' }, active: true })
         const editor = leaf.view.editor
@@ -569,7 +570,7 @@ const probeLib = `(() => {
       let noteOpen = false
       const scratch = await app.vault.create('composer-probe-slash.md', '')
       try {
-        const leaf = app.workspace.getLeaf(true)
+        const leaf = (${createFixtureTab})(app.workspace, true)
         await leaf.openFile(scratch)
         await wait(400)
         const noteView = leaf.view.editor.cm

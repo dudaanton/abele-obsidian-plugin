@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Real metadata, YAML parsing and the automatic create hook, using synthetic notes only. */
 import { afterAll, describe, expect, it } from 'vitest'
 import {
@@ -95,7 +96,7 @@ const probe = (label: string) => String.raw`(async () => {
     app.vault.read = read
     service.applyDefaultTemplate = apply
 
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(merged, { state: { mode: 'preview' } })
     app.workspace.setActiveLeaf(leaf, { focus: true })
     await until(() => leaf.view.containerEl.textContent.includes('Sample merged body'), 'merged note drawn')

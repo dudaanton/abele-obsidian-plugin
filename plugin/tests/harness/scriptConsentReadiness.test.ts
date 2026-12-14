@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 
 const source = (name: string) => readFileSync(`tests/e2e/${name}.e2e.test.ts`, 'utf8')
 
 function toolbar(app: unknown, service: unknown, settings?: unknown) {
   const template = source('scriptToolbar').match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-  const prelude = new Function('NOTE', 'SCRIPTS', `return \`${template}\``)('sample.md', 'Scripts')
+  const prelude = new Function('createFixtureTab', 'NOTE', 'SCRIPTS', `return \`${template}\``)(
+    createFixtureTab,
+    'sample.md',
+    'Scripts'
+  )
   const config = settings ?? { ai: {}, saveSettings: async () => {} }
   return new Function(
     'app',

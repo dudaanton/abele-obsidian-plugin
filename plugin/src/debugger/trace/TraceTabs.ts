@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import { t } from '@/i18n'
 import { notesFolderFailureText } from './notesFolder'
 // A recorded run and a value of it, each as a tab of the main area, like a node file. Both read the
@@ -446,7 +447,7 @@ export async function openTraceRun(
       saved.registrationId === parsed.registrationId
     )
   })
-  const leaf = existing ?? workspace.getLeaf('tab')
+  const leaf = existing ?? workspaceTab(workspace)
   await leaf.setViewState({ type: TRACE_RUN_VIEW, state: parsed, active: true })
   await workspace.revealLeaf(leaf)
   const view = leaf.view as TraceRunTab
@@ -458,7 +459,9 @@ export async function openTraceRun(
 export async function openTraceValue(state: TraceValueState) {
   const { workspace } = GlobalStore.getInstance().app
   const parsed = ValueState.parse(state)
-  const leaf = Platform.isPhone ? workspace.getLeaf('tab') : workspace.getLeaf('split', 'vertical')
+  const leaf = Platform.isPhone
+    ? workspaceTab(workspace)
+    : workspaceTab(workspace, 'split', 'vertical')
   await leaf.setViewState({ type: TRACE_VALUE_VIEW, state: parsed, active: true })
   await workspace.revealLeaf(leaf)
 }

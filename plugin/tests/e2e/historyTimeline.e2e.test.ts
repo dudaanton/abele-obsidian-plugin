@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The history timeline of a base in the running app, with the small history of
  * `tests/fixtures/history/historyNotes.ts`: rulers, thinkers, scientists, artists, events and
@@ -102,7 +103,7 @@ const PRELUDE = `
   const openBase = async (path) => {
     const file = app.vault.getAbstractFileByPath(path)
     if (!file) return null
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(file)
     app.workspace.setActiveLeaf(leaf, { focus: true })
     const root = await until(() => leaf.view.containerEl.querySelector('.abele-timeline-base'), 15000)

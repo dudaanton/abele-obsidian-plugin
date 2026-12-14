@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { bundledMermaid } from '@/canvas/mermaidAdapter'
 /** Development-only host probes. No canvas engine or production registration lives here. */
 import { MarkdownRenderChild, Plugin, TextFileView, TFile, type WorkspaceLeaf } from 'obsidian'
@@ -228,7 +229,7 @@ export function createCanvasProbe(owner: Plugin) {
   const read = async (path = PATH): Promise<GraphData> =>
     JSON.parse(await app.vault.read(file(path)))
   const openNative = async (path = PATH) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = workspaceTab(app.workspace)
     await leaf.openFile(file(path))
     await app.workspace.revealLeaf(leaf)
     nativeLeaf = leaf
@@ -457,7 +458,7 @@ export function createCanvasProbe(owner: Plugin) {
     },
     async swap() {
       enabled = true
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = workspaceTab(app.workspace)
       await leaf.openFile(file(PATH))
       await wait(800)
       const adopted = leaf.view.getViewType()
@@ -465,7 +466,7 @@ export function createCanvasProbe(owner: Plugin) {
       await leaf.setViewState({ type: 'canvas', state: { file: PATH }, active: true })
       await wait(800)
       const native = leaf.view.getViewType()
-      const next = app.workspace.getLeaf('tab')
+      const next = workspaceTab(app.workspace)
       await next.openFile(file(PATH))
       await wait(800)
       const again = next.view.getViewType()
@@ -498,7 +499,7 @@ export function createCanvasProbe(owner: Plugin) {
       }
       observer = new MutationObserver(scan)
       observer.observe(document.body, { childList: true, subtree: true })
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = workspaceTab(app.workspace)
       await leaf.setViewState({
         type: 'markdown',
         state: { file: `${DIR}/embed.md`, mode: 'preview' },

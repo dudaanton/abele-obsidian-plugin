@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * A note's calendar tasks read as a month in the real note footer, on a wide window and on a
@@ -98,7 +99,7 @@ const script = (label: string) => String.raw`(async function* () {
   const open = async () => {
     // With every tab closed, the leaf Obsidian puts in their place has no group a new tab could
     // join ("No tab group found"): that leaf is used instead.
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'markdown', state: { file: folder + '/Sample month group.md', mode: 'source', source: false }, active: true })
     app.workspace.setActiveLeaf(leaf, { focus: true })
     const s = await until(() => leaf.view.containerEl.querySelector('.cm-scroller'), 'editor')

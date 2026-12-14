@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import { TFile } from 'obsidian'
 import type { AgentTool } from '../client'
 import { scopeOf, type ToolContext } from '../toolContext'
@@ -222,7 +223,7 @@ export function createDeckTools(): AgentTool[] {
         const deck = presentationDeck(parseDeck(await app.vault.read(file)))
         const index = deckSlide(params.slide ?? 1, deck.slides.length)
         signal?.throwIfAborted()
-        const leaf = app.workspace.getLeaf('tab')
+        const leaf = workspaceTab(app.workspace)
         await leaf.setViewState({
           type: DECK_VIEW_TYPE,
           state: { file: file.path, slide: index },

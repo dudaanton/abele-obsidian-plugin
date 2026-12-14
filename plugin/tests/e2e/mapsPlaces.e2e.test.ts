@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Place cards and list mode use current Bases results without writing on read. */
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { evalJson, evalLong, evalRaw, reloadApp, enterPhone } from './helpers/obsidianCli'
@@ -82,7 +83,7 @@ it.each(onPhone() ? [true] : [false, true])(
       watchPosition(success) { requests++; setTimeout(() => { try { success({ coords: { latitude: 13, longitude: 21 } }) } catch (error) { providerError = String(error?.stack ?? error) } }, 0); return 7 },
       clearWatch() { stopped = true },
     } })
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     try {
     await leaf.openFile(app.vault.getFileByPath(${JSON.stringify(basePath)}))
     app.workspace.setActiveLeaf(leaf, { focus: true })

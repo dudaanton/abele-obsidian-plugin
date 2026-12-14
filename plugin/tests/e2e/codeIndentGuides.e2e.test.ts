@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { evalJson, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -53,7 +54,7 @@ describe.skipIf(!available)('code indentation guides', () => {
     created = evalAsync<boolean>(`(async () => {
       if (app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)})) throw new Error('Sample note already exists')
       const file = await app.vault.create(${JSON.stringify(NOTE)}, ${JSON.stringify(CONTENT)})
-      await app.workspace.getLeaf('tab').openFile(file)
+      await (${createFixtureTab})(app.workspace).openFile(file)
       return true
     })()`)
   })

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A highlights template with the quote and the comment as fields of their own, in the running
  * app: a highlight written with an empty comment field, a comment added later written into that
@@ -36,7 +37,7 @@ const PRELUDE = `
     return null
   }
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)

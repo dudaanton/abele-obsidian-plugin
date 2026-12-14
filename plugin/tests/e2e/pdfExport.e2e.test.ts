@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** The host's own PDF renderer, including its post-processor promise barrier. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -122,7 +123,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       await app.vault.create(folder + '/Sample task.md', '---\ntype: task\ngroups: ["[[Sample export]]"]\n---\nSample task title\n\nSample task description')
       await app.vault.create(folder + '/Sample log.md', '---\ntype: log\ngroups: ["[[Sample export]]"]\n---\nSample log excerpt')
       const file = app.vault.getFileByPath(${JSON.stringify(NOTE)})
-      const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(file)
+      const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(file)
       await new Promise(resolve => setTimeout(resolve, 1200))
       return true
       } catch (error) {

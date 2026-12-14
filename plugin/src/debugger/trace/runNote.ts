@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import { t } from '@/i18n'
 // Writes the note about a run into the folder the settings name, in the vault or anywhere on this
 // computer, and opens it. A note already there is left alone: a new one is made next to it.
@@ -81,7 +82,7 @@ async function writeNote(state: TraceRunState, rpc?: TraceRpc): Promise<string> 
   // A note outside the vault cannot open in a tab; the notice says where it is.
   if (!outside) {
     const file = app.vault.getAbstractFileByPath(path)
-    if (file instanceof TFile) await app.workspace.getLeaf('tab').openFile(file)
+    if (file instanceof TFile) await workspaceTab(app.workspace).openFile(file)
   }
   new Notice(t('streamC.3cb5b7a0491d2a70', { v1: String(path) }))
   return path

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * PDFs in the book reader, in the running app, drawn by Obsidian's own PDF.js.
  *
@@ -28,7 +29,7 @@ const PRELUDE = `
   }
   /** Opens a PDF in the reader, the way "Open in Abele reader" does. */
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready' || view.model?.status === 'error', 15000)
@@ -302,7 +303,7 @@ describe.skipIf(!available)('a PDF in the reader', () => {
       await cfg.saveSettings()
       await wait(300)
       const off = app.viewRegistry.typeByExtension.pdf
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(file)
       await wait(500)
       const offOpened = leaf.getViewState().type

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Search and saved highlights track the actual words, including same-size late reflows. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -105,7 +106,7 @@ describe.skipIf(!available)('book overlay reflow', () => {
     }
     try {
       const cfg = window.__abeleTest.AbeleConfig.getInstance()
-      let leaf; try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.getLeaf(false) }
+      let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
       await leaf.setViewState({ type:'abele-book', state:{file:${JSON.stringify(BOOK)}}, active:true })
       const v = await ready(() => leaf.view.model?.status === 'ready' && leaf.view.reading && leaf.view, 'reader ready')
       v.model.panel = false

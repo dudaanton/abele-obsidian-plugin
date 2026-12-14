@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
@@ -207,7 +208,7 @@ describe.skipIf(!available)('miscellaneous review fixes in the running app', () 
       const path = ${JSON.stringify(DIR)} + '/sample-long.pdf'
       await app.vault.createBinary(path, bytes.buffer)
       app.workspace.leftSplit.collapse(); app.workspace.rightSplit.collapse()
-      state.leaf = app.workspace.getLeaf('tab')
+      state.leaf = (${createFixtureTab})(app.workspace)
       await state.leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
       state.view = state.leaf.view
       await ready(() => state.view.model.status === 'ready', 'PDF ready')

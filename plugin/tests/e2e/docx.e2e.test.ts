@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sampleDocx, sampleParts, paragraph } from '../fixtures/docx/sampleDocx'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
@@ -40,7 +41,7 @@ function captureStates() {
       const prior=app.vault.getAbstractFileByPath(path);if(prior) await app.vault.delete(prior)
       const data=Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
       const file=await app.vault.createBinary(path,data.buffer)
-      const leaf=app.workspace.getLeaf('tab')
+      const leaf=(${createFixtureTab})(app.workspace)
       try {
         await leaf.setViewState({type:'abele-word',state:{file:path},active:true});await app.workspace.revealLeaf(leaf)
         const root=leaf.view.contentEl
@@ -104,7 +105,7 @@ describe.skipIf(!available)('Word document view', () => {
       edit: boolean
       shot: string
     }>(`(async () => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({type:'abele-word',state:{file:${JSON.stringify(PATH)}},active:true})
     await app.workspace.revealLeaf(leaf)
     const until = async fn => { for (let i=0;i<150;i++) { if(fn()) return; await new Promise(r => setTimeout(r,100)) } throw Error('Word preview did not open') }
@@ -250,7 +251,7 @@ describe.skipIf(!available)('Word document view', () => {
       const path=${JSON.stringify(LARGE)}
       const prior=app.vault.getAbstractFileByPath(path);if(prior) await app.vault.delete(prior)
       const data=Uint8Array.from(atob(${JSON.stringify(largeBytes)}),c=>c.charCodeAt(0));const file=await app.vault.createBinary(path,data.buffer)
-      const leaf=app.workspace.getLeaf('tab');let handle=0;let last=performance.now();let frames=0;let maxGap=0;let stopped=false
+      const leaf=(${createFixtureTab})(app.workspace);let handle=0;let last=performance.now();let frames=0;let maxGap=0;let stopped=false
       let phase='open';const gaps={open:0,render:0,scroll:0};const steps=[];let seenRows=0
       const count=()=>leaf.view?.contentEl?.querySelectorAll('[data-paragraph]').length ?? 0
       const tick = at => {if(stopped) return;frames++;maxGap=Math.max(maxGap,at-last);gaps[phase]=Math.max(gaps[phase],at-last);last=at

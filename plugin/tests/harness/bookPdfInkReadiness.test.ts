@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -5,7 +6,11 @@ import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 
 const source = readFileSync(resolve(__dirname, '../e2e/bookPdfInk.e2e.test.ts'), 'utf8')
 const template = source.match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-const prelude = new Function('WAIT_PRELUDE', 'SHOTS', `return \`${template}\``)(WAIT_PRELUDE, '')
+const prelude = new Function('createFixtureTab', 'WAIT_PRELUDE', 'SHOTS', `return \`${template}\``)(
+  createFixtureTab,
+  WAIT_PRELUDE,
+  ''
+)
 
 function opening() {
   const image = { complete: false, naturalWidth: 0 }
@@ -20,7 +25,14 @@ function opening() {
     engine: { renderer: { getContents: () => [{ doc, index: 0 }] } },
   }
   const leaf = { view, setViewState: async () => {} }
-  const app = { workspace: { layoutReady: true, getLeaf: () => leaf, revealLeaf: async () => {} } }
+  const app = {
+    workspace: {
+      activeLeaf: {},
+      layoutReady: true,
+      getLeaf: () => leaf,
+      revealLeaf: async () => {},
+    },
+  }
   const open = new Function('app', 'require', `${prelude}; return open`)(app, () => ({
     getCurrentWebContents: () => ({ debugger: {} }),
   })) as (path: string) => Promise<unknown>

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** A real phone's saved places and highlights, received by a separately leased desktop vault. */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -340,7 +341,7 @@ describe.skipIf(!available)('phone to desktop reader geometry', () => {
     await run(
       'phone',
       `
-      let l;try{l=app.workspace.getLeaf('tab')}catch{l=app.workspace.getLeaf(false)}
+      let l;try{l=(${createFixtureTab})(app.workspace)}catch{l=app.workspace.getLeaf(false)}
       await l.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
       const v=await until(()=>l.view.model?.status==='ready'&&l.view.reading&&l.view);v.model.panel=false
       for(const target of targets){
@@ -384,7 +385,7 @@ describe.skipIf(!available)('phone to desktop reader geometry', () => {
         if(stopped)return;const m=measure();if(m){state.samples++;if(m.failures.length&&state.failures.length<10)state.failures.push(m)}tick()
       },0)})}
       state.stop=()=>{stopped=true;cancelAnimationFrame(frame);clearTimeout(task);seen.disconnect()};window.__deviceGeometry=state;tick()
-      const l=app.workspace.getLeaf('tab');await l.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
+      const l=(${createFixtureTab})(app.workspace);await l.setViewState({type:'abele-book',state:{file:${JSON.stringify(BOOK)}},active:true})
       const v=await until(()=>l.view.model?.status==='ready'&&l.view.model.highlights.length===2&&l.view);v.model.panelTab='search';v.model.panel=${local.panel ?? false}
       return JSON.stringify(true)
     `
@@ -422,7 +423,7 @@ describe.skipIf(!available)('phone to desktop reader geometry', () => {
       `
       // If a local layout relocation counted as reading, the incoming place waits until the tab
       // is looked at again. Exercise the real workspace event, not PlaceFollow.back directly.
-      const l=leaf(),other=app.workspace.getLeaf('tab');await other.setViewState({type:'empty',state:{},active:true});await wait(250)
+      const l=leaf(),other=(${createFixtureTab})(app.workspace);await other.setViewState({type:'empty',state:{},active:true});await wait(250)
       app.workspace.setActiveLeaf(l,{focus:true});await wait(250);other.detach()
       await until(()=>current()?.index===targets[0].index);return JSON.stringify(true)
     `

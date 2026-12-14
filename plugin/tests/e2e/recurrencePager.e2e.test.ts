@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Existing recurring-task notes use the journal pager without creating missing occurrences. */
 import { describe, expect, it } from 'vitest'
 import {
@@ -44,7 +45,7 @@ const probe = (mode: 'desktop' | 'phone') => `(async () => {
   const activeLeaf = app.workspace.activeLeaf
   const left = app.workspace.leftSplit.collapsed
   const right = app.workspace.rightSplit.collapsed
-  const leaf = app.workspace.getLeaf('tab')
+  const leaf = (${createFixtureTab})(app.workspace)
   const host = window.__e2eHost
   const win = host ? null : require('@electron/remote').getCurrentWindow()
   let createRef

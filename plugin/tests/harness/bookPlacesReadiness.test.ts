@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +9,10 @@ import { PlaceFollow } from '@/reader/placeFollow'
 // Execute the actual eval-local setup without loading an e2e suite or driving Obsidian.
 const source = readFileSync(resolve(__dirname, '../e2e/bookPlaces.e2e.test.ts'), 'utf8')
 const template = source.match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-const prelude = new Function('WAIT_PRELUDE', `return \`${template}\``)(WAIT_PRELUDE)
+const prelude = new Function('createFixtureTab', 'WAIT_PRELUDE', `return \`${template}\``)(
+  createFixtureTab,
+  WAIT_PRELUDE
+)
 const ready = new Function('window', `${prelude}; return ready`)({
   __abeleTest: { AbeleConfig: { getInstance: () => ({ reader: {} }) } },
 }) as (leaf: ReturnType<typeof fixture>) => Promise<unknown>

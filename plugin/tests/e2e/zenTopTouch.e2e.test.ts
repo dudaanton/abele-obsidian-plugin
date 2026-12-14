@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildProseEpub } from '../fixtures/books/proseBook'
@@ -78,7 +79,7 @@ describe.runIf(available)('first line touch in phone zen', () => {
         revealedPointer: string
         selected: string
       }>(`
-        const leaf = app.workspace.getLeaf('tab');
+        const leaf = (${createFixtureTab})(app.workspace);
         const file = app.vault.getAbstractFileByPath(${JSON.stringify(folder + (book ? '/Sample.epub' : '/Sample.md'))});
         if (${book}) await leaf.setViewState({ type: 'abele-book', state: { file: file.path }, active: true });
         else await leaf.openFile(file, { state: { mode: 'preview' } });

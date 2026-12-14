@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sampleDocx, paragraph, SAMPLE_IMAGE } from '../fixtures/docx/sampleDocx'
 import { strFromU8, unzipSync } from 'fflate'
@@ -90,7 +91,7 @@ describe.skipIf(!available)('Word editing through agent tools', () => {
         await edit({operation:'image_insert',image_path:${JSON.stringify(IMAGE)},width:120,height:80})
         let stale=false
         try {await write.execute('sample-stale',{path:${JSON.stringify(DOC)},revision:originalRevision,paragraph:1,operation:'insert',text:'stale'},undefined,ctx)} catch(error) {stale=/changed/.test(error.message)}
-        const leaf = app.workspace.getLeaf('tab')
+        const leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({type:'abele-word',state:{file:${JSON.stringify(DOC)}},active:true}); await app.workspace.revealLeaf(leaf)
         let image=false
         for(let i=0;i<150;i++) {

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './phoneFixtureWorkspace'
 /** Runs inside the native desktop window. No publication code or timer-based evidence. */
 export const metadataVersionProbe = String.raw`(async () => {
   const m = app.metadataCache
@@ -101,7 +102,7 @@ export const metadataVersionProbe = String.raw`(async () => {
     const immutableAfterRename = JSON.stringify(versions.applied) === JSON.stringify(preserved)
     const afterRename = m.getFileCache(note)
     // Exercise the real paste handler with a synthetic PNG on the clipboard event.
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(note)
     const editor = leaf.view.editor
     editor.setCursor({ line: editor.lineCount() - 1, ch: 0 })

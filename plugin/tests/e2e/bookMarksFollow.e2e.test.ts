@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Highlights stay on their words when the words move under them, in the running app, on the
  * desktop in two columns.
@@ -118,7 +119,7 @@ describe.skipIf(!available)('highlights follow their words', () => {
       shift?: number
     }>(`
       let leaf
-      try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+      try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
       await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
       const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
       if (view.model.panel) { view.model.panel = false; await wait(400) }

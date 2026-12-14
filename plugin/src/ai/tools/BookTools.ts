@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 /**
  * The book tools that read: the books and PDFs in the vault, and the book tabs the person has
  * open — what is there, what is on screen and selected, the contents, a part's text, a search of
@@ -359,7 +360,7 @@ export function createBookOpenTool(): AgentTool {
       const existing = workspace
         .getLeavesOfType(BOOK_VIEW_TYPE)
         .find((l) => (l.view as unknown as { file?: TFile }).file?.path === file.path)
-      const leaf = existing ?? workspace.getLeaf('tab')
+      const leaf = existing ?? workspaceTab(workspace)
       if (!existing)
         await leaf.setViewState({ type: BOOK_VIEW_TYPE, state: { file: file.path }, active: true })
       await workspace.revealLeaf(leaf)

@@ -1,3 +1,4 @@
+import { workspaceTab } from '../../helpers/workspaceTab'
 import { t } from '@/i18n'
 /**
  * Where views meet leaves.
@@ -87,7 +88,7 @@ export class ScriptViewService implements ViewHost {
     }
     const { workspace } = GlobalStore.getInstance().app
     const leaf: WorkspaceLeaf =
-      opts.where === 'sidebar' ? workspace.getRightLeaf(false) : workspace.getLeaf(opts.where)
+      opts.where === 'sidebar' ? workspace.getRightLeaf(false) : workspaceTab(workspace, opts.where)
 
     // Obsidian builds the ItemView inside setViewState and calls onOpen, which is where the
     // leaf reports itself through `attach`. No state is passed: a state naming a script would

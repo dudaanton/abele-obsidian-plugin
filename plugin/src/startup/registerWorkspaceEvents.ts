@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { deferredCleanup } from '@/helpers/deferredCleanup'
 import { MarkdownView, Notice, TFile, TFolder } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -166,7 +167,7 @@ export function registerWorkspaceEvents(plugin: Plugin) {
           .setTitle('Open as code')
           .setIcon('code')
           .onClick(async () => {
-            const leaf = plugin.app.workspace.getLeaf('tab')
+            const leaf = workspaceTab(plugin.app.workspace)
             await leaf.setViewState({
               type: CODE_VIEW_TYPE,
               state: { file: file.path },

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { enablePhoneColumnFlight } from './helpers/columnFlightEvidence'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -49,7 +50,7 @@ function show(policy: string, mode: string, expectedPolicy = policy) {
   return probe<boolean>(`
     const path=${JSON.stringify(FOLDER)}+'/'+${JSON.stringify(policy)}+'.md';const file=app.vault.getAbstractFileByPath(path);
     let leaf=app.workspace.getLeavesOfType('markdown').find(l=>l.view.file?.path===path);
-    if(!leaf){leaf=app.workspace.getLeaf('tab');await leaf.openFile(file)}
+    if(!leaf){leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(file)}
     await leaf.setViewState({type:'markdown',state:{file:path,mode:${JSON.stringify(mode)},source:false}});app.workspace.setActiveLeaf(leaf,{focus:true});
     if(leaf.view.getMode()==='source'){leaf.view.editor.setCursor({line:leaf.view.editor.lineCount()-1,ch:0});leaf.view.editor.blur()}
     for(let i=0;i<50;i++){

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   evalJson,
@@ -34,7 +35,7 @@ beforeAll(async () => {
     await evalLong(`(async()=>{
     if(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))throw Error('sample fixture already exists')
     const f=await app.vault.create(${JSON.stringify(PATH)},'---\\ntype: presentation\\n---\\n::slide{layout=title}::\\n# Sample show\\n---\\n# Second\\n---\\n# Third')
-    const l=app.workspace.getLeaf('tab');await l.openFile(f);return l.view.getViewType()
+    const l=(${createFixtureTab})(app.workspace);await l.openFile(f);return l.view.getViewType()
   })()`)
   ).toBe('abele-deck')
 })
@@ -61,7 +62,7 @@ const PRELUDE = `
   const wait=ms=>new Promise(r=>setTimeout(r,ms))
   const until=async(fn)=>{const end=Date.now()+5000;while(Date.now()<end){if(fn())return true;await wait(50)}return false}
   let leaf=app.workspace.getLeavesOfType('abele-deck').find(l=>l.view.file?.path===${JSON.stringify(PATH)})
-  if(!leaf){leaf=app.workspace.getLeaf('tab');await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))}
+  if(!leaf){leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))}
   const v=leaf.view.viewer;await v.ready
   const phone=!!window.__e2eHost,mobile=phone || document.body.classList.contains('is-mobile')
   const native=phone?null:require('@electron/remote').getCurrentWindow()
@@ -330,7 +331,7 @@ describe.skipIf(!available)('fullscreen show without permanent chrome', () => {
         app.workspace.setActiveLeaf(leaf,{focus:true})
         await v.present(false);await wait(200)
         const hiddenOnTab=status?(await status.getInfo()).visible===false:true
-        other=app.workspace.getLeaf('tab');await other.openFile(file)
+        other=(${createFixtureTab})(app.workspace);await other.openFile(file)
         const tabEnded=await until(()=>v.root.parentElement===leaf.view.contentEl && !v.root.classList.contains('abele-deck-presenting'))
         await wait(200)
         const tabRestored=status?(await status.getInfo()).visible===before:true

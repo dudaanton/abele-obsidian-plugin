@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { targets, onPhone } from './helpers/target'
 import { evalLong } from './helpers/obsidianCli'
@@ -16,7 +17,7 @@ it.each(onPhone() ? [true] : [false, true])(
       const wait=ms=>new Promise(r=>setTimeout(r,ms));
       const until=async fn=>{for(let i=0;i<120;i++){if(fn())return;await wait(50)}throw Error('Chat letter did not render')};
       const existingLeaf=app.workspace.getLeavesOfType('abele-ai-sidebar-view')[0];
-      const leaf=existingLeaf||app.workspace.getLeaf('split'), ids=[], files=[];
+      const leaf=existingLeaf||(${createFixtureTab})(app.workspace, 'split'), ids=[], files=[];
       const shots=${JSON.stringify(shotDir('chat-messaging'))};
       const shot=async state=>{await wait(150);const path=shots+'/'+${JSON.stringify(phone ? 'phone-' : 'desktop-')}+state+'.png';if(window.__e2eHost)await window.__e2eHost.shot(path);else require('fs').writeFileSync(path,(await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG())};
       const root=()=>leaf.view.containerEl;

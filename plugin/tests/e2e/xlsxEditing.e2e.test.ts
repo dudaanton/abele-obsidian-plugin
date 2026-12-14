@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
 import { unzipSync, strFromU8 } from 'fflate'
@@ -42,7 +43,7 @@ describe.skipIf(!available)('workbook editing', () => {
         if(!formatted.details.diff.new.includes('fill=#33AA77'))throw Error('Style preview did not include the changed fill')
         let stale=false;try{await write.execute('sample-stale',args,undefined,ctx)}catch(e){stale=/changed/.test(e.message)}
         const updated=await read.execute('sample-read-after',params,undefined,ctx)
-        const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-workbook',state:{file:params.path},active:true});await app.workspace.revealLeaf(leaf)
+        const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-workbook',state:{file:params.path},active:true});await app.workspace.revealLeaf(leaf)
         const root=leaf.view.contentEl;for(let i=0;i<150&&!root.querySelector('[data-cell="C2"]');i++)await new Promise(r=>setTimeout(r,100));if(!root.querySelector('[data-cell="C2"]'))throw Error('Saved workbook did not reopen')
         const edge=root.getBoundingClientRect();const over=[...root.querySelectorAll('.abele-workbook-bar input,.abele-workbook-bar select,.abele-workbook-bar button')].some(el=>el.getBoundingClientRect().right>edge.right+1)
         const path=${JSON.stringify(SHOTS)}+'/workbook-edited.png'

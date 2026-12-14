@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 import { Notice, type App, type TFolder } from 'obsidian'
 import { promptDialog } from '@/components/obsidian/dialogs'
@@ -30,7 +31,7 @@ export async function newDeck(app: App, folder?: TFolder): Promise<void> {
   try {
     const path = parent.path === '/' ? name : `${parent.path}/${name}`
     const file = await app.vault.create(path, '---\ntype: presentation\n---\n# Presentation\n')
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = workspaceTab(app.workspace)
     await leaf.setViewState({ type: DECK_VIEW_TYPE, state: { file: file.path }, active: true })
     await app.workspace.revealLeaf(leaf)
   } catch (error) {

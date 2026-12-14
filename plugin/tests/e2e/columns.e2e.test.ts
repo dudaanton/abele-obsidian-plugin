@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import {
   COLUMNS_FIXTURE_PREFIX,
   columnsFixtureCleanup,
@@ -95,7 +96,7 @@ async function click(x: number, y: number) {
 }
 function show(mode: 'preview' | 'source') {
   return asyncEval<boolean>(`
-    if(!leaf){leaf=app.workspace.getLeaf('tab');await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))}
+    if(!leaf){leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))}
     await leaf.setViewState({type:'markdown', state:{file:${JSON.stringify(NOTE)},mode:${JSON.stringify(mode)},source:false}});
     view=leaf.view;
     app.workspace.setActiveLeaf(leaf,{focus:true});
@@ -147,7 +148,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       await app.vault.create(${JSON.stringify(FOLDER + '/' + EMBED + '.md')},'Embedded paragraph.');
       await app.vault.create(${JSON.stringify(FOLDER + '/' + PICTURE)},'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect x="5" y="5" width="110" height="30" fill="none" stroke="currentColor"/></svg>');
       const file=await app.vault.create(${JSON.stringify(NOTE)},${JSON.stringify(BODY)});
-      await app.workspace.getLeaf('tab').openFile(file);
+      await (${createFixtureTab})(app.workspace).openFile(file);
       return true;
     `)
   }, 60_000)

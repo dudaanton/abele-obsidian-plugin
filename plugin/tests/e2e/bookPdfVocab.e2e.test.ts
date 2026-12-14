@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   enterPhone,
@@ -90,7 +91,7 @@ describe.skipIf(!available)('vocabulary on selectable PDF pages', () => {
       opened?: string
       split?: boolean
     }>(`
-      let leaf; try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.getLeaf(false) }
+      let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
       await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
       const view = leaf.view
       await until(() => view.model?.status === 'ready' && view.reading?.marks.vocab?.rules().length)
@@ -130,7 +131,7 @@ describe.skipIf(!available)('vocabulary on selectable PDF pages', () => {
     'opens a studied PDF word from a real touch',
     () => {
       const at = run<{ error?: string; x?: number; y?: number; lines?: number }>(`
-      let leaf; try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.getLeaf(false) }
+      let leaf; try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.getLeaf(false) }
       await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
       const view = leaf.view
       await until(() => view.model?.status === 'ready' && view.reading?.marks.vocab?.rules().length)
@@ -173,7 +174,7 @@ describe.skipIf(!available)('vocabulary on selectable PDF pages', () => {
       try {
         await enterPhone(390, 844)
         const result = run<{ error?: string; lines?: number; target?: string }>(`
-        const leaf = app.workspace.getLeaf('tab')
+        const leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
         const view = leaf.view
         await until(() => view.model?.status === 'ready' && view.reading?.marks.vocab?.rules().length)

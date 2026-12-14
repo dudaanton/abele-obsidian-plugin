@@ -2,12 +2,13 @@
 import { readFileSync } from 'node:fs'
 import { Linter } from 'eslint'
 import ts from 'typescript'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 
 function emittedScripts() {
   const source = readFileSync('tests/e2e/scriptToolbar.e2e.test.ts', 'utf8')
   const tree = ts.createSourceFile('toolbar.ts', source, ts.ScriptTarget.Latest, true)
-  const scope: Record<string, unknown> = { JSON, shotDir: () => '/sample/shots' }
+  const scope: Record<string, unknown> = { createFixtureTab, JSON, shotDir: () => '/sample/shots' }
   const constants = new Set([
     'DIR',
     'SCRIPTS',
@@ -20,7 +21,8 @@ function emittedScripts() {
     'PRELUDE',
   ])
   const evaluate = (expression: ts.Expression) =>
-    new Function(...Object.keys(scope), `return ${expression.getText(tree)}`)(
+    new Function('createFixtureTab', ...Object.keys(scope), `return ${expression.getText(tree)}`)(
+      createFixtureTab,
       ...Object.values(scope)
     )
   for (const statement of tree.statements) {

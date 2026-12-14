@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The chat's composer is Obsidian's note editor, and while it has the focus it is Obsidian's
  * active editor — the one editor commands and the phone's toolbar work on. Only while it has the
@@ -42,7 +43,7 @@ const probe = (how: 'note' | 'nowhere') => `(async () => {
     const stale = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)})
     if (stale) await app.vault.delete(stale)
     const file = await app.vault.create(${JSON.stringify(NOTE)}, 'plain words')
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(file, { active: true })
     await wait(400)
 

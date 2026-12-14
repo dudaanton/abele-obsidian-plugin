@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The other formats, in the running app: a Mobipocket book, a FictionBook (bare and zipped), a
  * comic archive and a fixed-layout EPUB, written for the run from `otherFormats.ts` and
@@ -44,7 +45,7 @@ const PRELUDE = `
     await frame()
   }
   const open = async (name) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)} + '/' + name))
     const view = leaf.view
     await until(() => view.model?.status === 'ready' || view.model?.status === 'error', 15000)

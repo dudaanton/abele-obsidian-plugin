@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -107,7 +108,7 @@ describe.skipIf(!available)('canvas pen with real mouse and finger input', () =>
     app.vault.setConfig('attachmentFolderPath',${JSON.stringify(DIR)})
     await app.vault.create(${JSON.stringify(`${DIR}/sample-note.md`)},${JSON.stringify('# Sample note\n\nA linked note remains separate from its annotation.')})
     await app.vault.create(path,JSON.stringify({nodes:[{id:'note',type:'file',file:${JSON.stringify(`${DIR}/sample-note.md`)},x:0,y:0,width:400,height:220}],edges:[]}))
-    const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
   `),
     120_000
   )
@@ -267,7 +268,7 @@ describe.skipIf(!available)('canvas pen with real mouse and finger input', () =>
       )
     ).toBe(true)
     run(
-      `const note=await app.vault.create(${JSON.stringify(`${DIR}/sample-embed.md`)},${JSON.stringify(`![[${DIR}/sample.canvas]]`)});const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'markdown',state:{file:note.path,mode:'preview'},active:true});await app.workspace.revealLeaf(leaf);window.__canvasInk.embedLeaf=leaf;return true`
+      `const note=await app.vault.create(${JSON.stringify(`${DIR}/sample-embed.md`)},${JSON.stringify(`![[${DIR}/sample.canvas]]`)});const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'markdown',state:{file:note.path,mode:'preview'},active:true});await app.workspace.revealLeaf(leaf);window.__canvasInk.embedLeaf=leaf;return true`
     )
     await until('embed()?.complete&&embed()?.naturalWidth>0')
     expect(

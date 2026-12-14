@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Ticking a task or opening its description in the list under a note leaves the note where it
  * was and the editor without the focus.
@@ -112,7 +113,7 @@ const script = `(async () => {
   }
 
   const read = (path) => app.vault.cachedRead(app.vault.getAbstractFileByPath(path))
-  const leaf = app.workspace.getLeaf('tab')
+  const leaf = (${createFixtureTab})(app.workspace)
   const footer = () => leaf.view.containerEl.querySelector('.abele-footer-view')
   const rows = () => [...(footer()?.querySelectorAll('.abele-todo-list .abele-task-view') ?? [])]
   const describe = (el) =>

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './phoneFixtureWorkspace'
 import { outwardBoxShadowReach } from '../../helpers/focusRingPaint'
 import { canvasControlFailure } from './canvasPublicationDiagnostics'
 
@@ -43,7 +44,7 @@ export const publicationFault = (fault: string): string => `
   ${PUBLICATION_PRELUDE}
   fixture.path=dir+'/sample-${fault}.canvas'
   await tools.canvas_create.execute('sample-create',{path:fixture.path,from:{graph:{nodes:[{id:'sample-card',kind:'text',label:'Original persisted sample',x:0,y:0}],edges:[]}}},undefined,ctx)
-  const leaf=app.workspace.getLeaf('tab')
+  const leaf=(${createFixtureTab})(app.workspace)
   await leaf.setViewState({type:'abele-canvas',state:{file:fixture.path},active:true})
   await until(()=>leaf.view.documentLease)
   fixture.view=leaf.view;fixture.file=leaf.view.file;fixture.session=leaf.view.documentLease.document.session

@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -5,11 +6,13 @@ import { WAIT_PRELUDE } from '../e2e/helpers/wait'
 
 const source = readFileSync(resolve(__dirname, '../e2e/calendarBase.e2e.test.ts'), 'utf8')
 const template = source.match(/const PRELUDE = `([\s\S]*?)`\n/)![1]
-const prelude = new Function('WAIT_PRELUDE', 'SHOTS', 'FOLDER', `return \`${template}\``)(
-  WAIT_PRELUDE,
-  '',
-  'Sample calendar'
-)
+const prelude = new Function(
+  'createFixtureTab',
+  'WAIT_PRELUDE',
+  'SHOTS',
+  'FOLDER',
+  `return \`${template}\``
+)(createFixtureTab, WAIT_PRELUDE, '', 'Sample calendar')
 const tab = new Function(`${prelude}; return tab`)() as (
   root: unknown,
   label: string

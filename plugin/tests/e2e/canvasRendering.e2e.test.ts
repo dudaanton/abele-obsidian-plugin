@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -31,7 +32,7 @@ describe.skipIf(!available)('mixed live/painted card compositing', () => {
       { id: 'alpha', type: 'text', text: ${JSON.stringify('# LOWER SAMPLE TEXT\n\nLOWER SAMPLE TEXT')}, x: 0, y: 0, width: 400, height: 160 },
       { id: 'beta', type: 'text', text: '', x: 0, y: 0, width: 400, height: 160 },
     ], edges: [] }))
-    const leaf = app.workspace.getLeaf('tab'); await leaf.openFile(app.vault.getAbstractFileByPath(path)); await app.workspace.revealLeaf(leaf); await wait(700)
+    const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(app.vault.getAbstractFileByPath(path)); await app.workspace.revealLeaf(leaf); await wait(700)
     return true
   `),
     120_000

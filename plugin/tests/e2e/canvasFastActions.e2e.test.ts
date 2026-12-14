@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -138,7 +139,7 @@ describe.skipIf(!available)('fast canvas actions are all saved', () => {
     if(!${onPhone()}){app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()}
     await app.vault.createFolder(${JSON.stringify(DIR)});window.__canvasFast.owned=true
     await app.vault.create(path,JSON.stringify({nodes:[{id:'card',type:'text',text:'Sample card',x:0,y:0,width:400,height:300},{id:'far',type:'text',text:'Far card',x:900,y:700,width:100,height:80}],edges:[]}))
-    const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
   `),
     120_000
   )

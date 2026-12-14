@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { openChatSetup } from '../helpers/chatProbeInteractions'
 /**
  * Focus rings in the chat dialogs, on the desktop.
@@ -414,7 +415,7 @@ describe.skipIf(!available)('human Canvas focus rings', () => {
       const layout=app.workspace.getLayout(),file=await app.vault.create(path,JSON.stringify({nodes:[
         {id:'alpha',type:'text',text:'Input',x:0,y:0,width:220,height:120},
         {id:'beta',type:'text',text:'Result',x:360,y:0,width:220,height:120}
-      ],edges:[{id:'flow',fromNode:'alpha',toNode:'beta',label:'Next'}]})),leaf=app.workspace.getLeaf('tab'),cuts=[]
+      ],edges:[{id:'flow',fromNode:'alpha',toNode:'beta',label:'Next'}]})),leaf=(${createFixtureTab})(app.workspace),cuts=[]
       const wait=ms=>new Promise(r=>setTimeout(r,ms))
       const until=async fn=>{for(let i=0;i<60;i++){if(fn())return;await wait(50)}throw Error('Canvas ring inventory did not open: '+String(fn).slice(0,90))}
       const measure=async(label,root)=>{

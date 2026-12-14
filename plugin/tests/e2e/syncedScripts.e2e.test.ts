@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Scripts from elsewhere wait to be confirmed, in the running app.
  *
@@ -245,7 +246,7 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
 
   it('does not hold back a script saved from the code editor here', () => {
     const r = run<{ error?: string; verdict?: string; source?: string }>(`
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)}))
       await until(() => leaf.view.getViewType() === 'abele-code' && leaf.view.editor)
       const editor = leaf.view.editor

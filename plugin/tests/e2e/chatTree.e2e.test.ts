@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
 import { chatTreeSearchFixture } from './helpers/chatTreeSearchFixture'
 import { describe, expect, it } from 'vitest'
@@ -51,7 +52,7 @@ const probe = (label: string) => `(async () => {
     if (service.folders.paths.includes(storageFolder)) throw Error('Disk folder became a logical folder')
     leaf = app.isMobile ? null : app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(item => item.getRoot() === app.workspace.rightSplit)
     if (!leaf) {
-      leaf = app.isMobile ? app.workspace.getLeaf('tab') : app.workspace.getRightLeaf(true); ownsLeaf = true
+      leaf = app.isMobile ? (${createFixtureTab})(app.workspace) : app.workspace.getRightLeaf(true); ownsLeaf = true
       await leaf.setViewState({ type: 'abele-ai-sidebar-view', active: true })
     }
     await app.workspace.revealLeaf(leaf)
@@ -215,7 +216,7 @@ const probe = (label: string) => `(async () => {
     await shot('nested-error-long')
     if (!app.isMobile) {
       current().click()
-      narrowLeaf = app.workspace.getLeaf('split')
+      narrowLeaf = (${createFixtureTab})(app.workspace, 'split')
       await narrowLeaf.setViewState({ type: 'abele-ai-sidebar-view', active: true })
       const switcher = await until(() => narrowLeaf.view.containerEl.querySelector('.abele-chat-switch__current'))
       switcher.click()

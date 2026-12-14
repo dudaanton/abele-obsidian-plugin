@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 import { ItemView, Notice, type Plugin, type WorkspaceLeaf } from 'obsidian'
 import { h, reactive } from 'vue'
@@ -84,7 +85,7 @@ export function registerDebugValues(plugin: Plugin) {
 
 export async function openDebugValue(name: string, value: string, type?: string) {
   const { workspace } = GlobalStore.getInstance().app
-  const leaf = workspace.getLeaf('split', 'vertical')
+  const leaf = workspaceTab(workspace, 'split', 'vertical')
   await leaf.setViewState({ type: DEBUG_VALUE_VIEW_TYPE, active: true })
   if (leaf.view instanceof DebugValueTab) leaf.view.show(name, value, type)
   await workspace.revealLeaf(leaf)

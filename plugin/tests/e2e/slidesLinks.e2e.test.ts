@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -23,7 +24,7 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         await app.vault.createFolder(dir)
         await app.vault.createFolder(dir+'/sample-inbox');await app.vault.createFolder(dir+'/sample-journal')
         const daily=await app.vault.create(dir+'/sample-journal/sample-day.md','Sample daily note')
-        leaf=app.workspace.getLeaf('tab')
+        leaf=(${createFixtureTab})(app.workspace)
         await leaf.openFile(daily);await app.workspace.revealLeaf(leaf)
         app.vault.setConfig('newFileLocation','folder');app.vault.setConfig('newFileFolderPath',dir+'/sample-inbox')
         if(!app.commands.executeCommandById('abele:new-presentation'))throw Error('New presentation command unavailable')
@@ -130,7 +131,7 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
           {k:'msg',id:'sample-link-reply',role:'assistant',content:'Open [[sample-slide-links/sample-note#Sample section|Sample note]] or [[sample-slide-links/sample-deck|Sample deck]].',timestamp:1}]
         const chat=await app.vault.create(chatPath,records.map(r=>JSON.stringify(r)).join('\\n')+'\\n')
         if(!await until(()=>app.metadataCache.getFileCache(deck)?.frontmatter?.type==='presentation' && app.metadataCache.getFirstLinkpathDest('sample-slide-links/sample-note',chatPath)))throw Error('fixtures not indexed')
-        const leaf=app.workspace.getLeaf('tab');leaves.push(leaf);await leaf.openFile(deck)
+        const leaf=(${createFixtureTab})(app.workspace);leaves.push(leaf);await leaf.openFile(deck)
         r.initialDeck=leaf.view.getViewType()==='abele-deck'
         await chats.openChatFile(chat);await chats.revealSidebar()
         if(!await until(()=>document.querySelector('[data-ask-message="sample-link-reply"] a.internal-link')))throw Error('chat links did not render')

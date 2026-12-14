@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -158,10 +159,10 @@ describe.skipIf(!available)('external-file production filesystem ports on the li
       const target=root+'/sample-image.svg',stage=root+'/.abele-external-image.incoming'
       const file=await app.vault.create(target,'<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>')
       const note=await app.vault.create(root+'/sample-active.md','sample active note')
-      const image=app.workspace.getLeaf('tab')
+      const image=(${createFixtureTab})(app.workspace)
       // Obsidian can reuse an empty tab: populate it before requesting the second leaf.
       await image.openFile(file)
-      const active=app.workspace.getLeaf('tab')
+      const active=(${createFixtureTab})(app.workspace)
       try{
         await active.openFile(note);await app.workspace.revealLeaf(active)
         const view=image.view.getViewType(),notActive=app.workspace.activeLeaf!==image
@@ -170,7 +171,7 @@ describe.skipIf(!available)('external-file production filesystem ports on the li
         const sha=await hash(await adapter.readBinary(target)),size=(await adapter.stat(target)).size
         let during
         await host.run(serial,request([target,stage]),async op=>{
-          const newlyOpen=app.workspace.getLeaf('tab')
+          const newlyOpen=(${createFixtureTab})(app.workspace)
           await newlyOpen.openFile(file)
           // Opening invalidates, not merely postpones, permission for this operation.
           newlyOpen.detach()

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mkdirSync } from 'node:fs'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
@@ -91,7 +92,7 @@ for (const provider of ['forgejo', 'gitea'] as const) {
             }
             let leaf
             const open = async (suffix, connection = 'two') => {
-              if (!leaf) leaf = app.workspace.getLeaf('tab')
+              if (!leaf) leaf = (${createFixtureTab})(app.workspace)
               await leaf.setViewState({type:'abele-github',active:true,state:{url:${JSON.stringify(server.origin + '/forge/' + OWNER + '/')}+suffix,connectionId:connection,connectionIntent:'manual',tree:false}})
               const root = leaf.view.containerEl
               if (!(await until(() => root.querySelector('.abele-github-header') && !root.textContent.includes(${JSON.stringify(provider === 'gitea' ? 'Loading from Gitea' : 'Loading from Forgejo')}) && (root.querySelector('.abele-github-list') || root.querySelector('.abele-github-home') || root.querySelector('.abele-github-thread') || root.querySelector('.abele-github-files') || root.querySelector('.abele-github-commits') || root.querySelector('.abele-github-blob') || root.querySelector('.abele-github-folder') || root.querySelector('.abele-github-notice')))))
@@ -257,7 +258,7 @@ for (const provider of ['forgejo', 'gitea'] as const) {
             const snippetPath = ${JSON.stringify(`ScaleTest/Notes/sample-${provider}-${layout}-snippet.md`)}
             const fence = String.fromCharCode(96).repeat(3)
             const snippetFile = await app.vault.create(snippetPath, [fence+'abele-forge', 'version: 1', 'provider: '+${JSON.stringify(provider)}, 'server: '+${JSON.stringify(server.origin + '/forge')}, 'repository: '+${JSON.stringify(OWNER + '/' + REPO)}, 'url: '+${JSON.stringify(server.origin + '/forge/' + OWNER + '/' + REPO + '/src/commit/' + HEAD_SHA + '/src/app.ts#L4-L6')}, 'label: Sample retained native code', 'lang: ts', 'start: 4', '---', 'export const sampleSnippet = true', fence].join(String.fromCharCode(10)))
-            const snippetLeaf = app.workspace.getLeaf('tab')
+            const snippetLeaf = (${createFixtureTab})(app.workspace)
             try {
               await snippetLeaf.setViewState({type:'markdown',active:true,state:{file:snippetPath,mode:'preview'}})
               if (!(await until(() => snippetLeaf.view.containerEl.querySelector('.abele-github-snippet .cm-editor')))) throw Error('Native snippet did not render')
@@ -271,7 +272,7 @@ for (const provider of ['forgejo', 'gitea'] as const) {
             await shoot('native-pr-create-empty')
             ;[...document.querySelectorAll('.abele-pr-dialog button')].find(b => b.textContent === 'Cancel').click()
             if (!(await until(() => !document.querySelector('.abele-pr-dialog')))) throw Error('Native PR cancellation did not close')
-            const inboxLeaf = app.workspace.getLeaf('tab')
+            const inboxLeaf = (${createFixtureTab})(app.workspace)
             await inboxLeaf.setViewState({type:'abele-github-notifications',active:true,state:{which:'all',repo:'',inboxVersion:1,connection:'two'}})
             const inboxRoot = inboxLeaf.view.containerEl
             if (!(await until(() => inboxRoot.textContent.includes('Sample native notification')))) throw Error('Native inbox missing: '+inboxRoot.textContent)

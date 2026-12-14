@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 // A disposable program, the visible debugger controls, and the actual recorded-data agent tool.
 // Needs the node's pinned JavaScript debugger; never starts a live agent provider.
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -320,7 +321,7 @@ it.each(['desktop', 'phone'])(
       const service=api.DebuggerService.instance;
       const binding=service.folderBinding(${JSON.stringify(folder)});
       if(binding?.controller.current)await binding.controller.command('stop');
-      const leaf=app.workspace.getLeaf('tab');
+      const leaf=(${createFixtureTab})(app.workspace);
       try {
         await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:${JSON.stringify(folder)},path:'src/pending.cjs'}});
         const mark=await until(()=>marginAt(1,leaf.containerEl),'pending source margin');
@@ -687,7 +688,7 @@ it('walks from source through stepping, recording, analysis, a crash, restart an
       await until(()=>rowNamed(name)?.querySelector('.abele-debug-value_row'),'owner-inspected children of '+name);
       if(document.querySelector('.abele-debug-action_asked'))throw Error('Owner inspection asked for approval');
     };
-    let source=app.workspace.getLeaf('tab');
+    let source=(${createFixtureTab})(app.workspace);
     const sourceAt=async(line,name)=>{
       const expected=${JSON.stringify(JS.split('\n'))}[line-1].trim();
       await until(()=>[...document.querySelectorAll('.abele-node-debug-file .abele-debug-source__line_here')].some(e=>e.offsetParent&&(()=>{const line=e.cloneNode(true);line.querySelectorAll('.abele-debug-source__tail').forEach(t=>t.remove());return line.textContent.trim()===expected})()),'visible highlighted source at line '+line);
@@ -934,7 +935,7 @@ it.each(['desktop', 'phone'])(
         const binding=api.DebuggerService.instance.active.value;
         const supported=binding.connection.client.channel?.channel?.welcome?.methods?.includes('debugger.v1.addSources')===true;
         const open=async path=>{
-          const leaf=app.workspace.getLeaf('tab');
+          const leaf=(${createFixtureTab})(app.workspace);
           await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:${JSON.stringify(folder)},path}});
           await app.workspace.revealLeaf(leaf);app.workspace.setActiveLeaf(leaf,{focus:true});
           app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();
@@ -1053,7 +1054,7 @@ it.each(['desktop', 'phone'] as const)(
         const observed=await client.repository.observe({worktree_id:root.worktree_id});
         const ignoredSupported=await client.request('repository.v1.blob',{worktree_id:root.worktree_id,revision:observed.revision,path:'src/ignored.cjs',include_ignored:true}).then(()=>true,error=>{if(error.code==='invalid_params')return false;throw error});
         if(!ignoredSupported)return {blame:true,symbols:true,ignored:false,ignoredSupported:false};
-        const target=leaf.view.getState().target,ignored=app.workspace.getLeaf('tab');
+        const target=leaf.view.getState().target,ignored=(${createFixtureTab})(app.workspace);
         await ignored.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target,path:'src/ignored.cjs'}});
         await until(()=>ignored.containerEl.textContent.includes('module.exports = 7'),'ignored file opened by path');
         await shot('git-${device}-ignored-path');ignored.detach();

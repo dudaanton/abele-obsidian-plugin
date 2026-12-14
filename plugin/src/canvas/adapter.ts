@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 /** Obsidian is one client of the portable graph/presentation model and DOM viewer. */
 import {
   Component,
@@ -176,7 +177,7 @@ class LiveCards implements ViewerCards {
                 top,
                 level: state.value,
                 open: async (section: string) => {
-                  const leaf = this.app.workspace.getLeaf('tab')
+                  const leaf = workspaceTab(this.app.workspace)
                   const text = await this.app.vault.cachedRead(file)
                   // An explicit place takes precedence over the note's remembered scroll position.
                   // The footer is a Live Preview widget at the document's end. Reading/source

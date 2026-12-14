@@ -14,12 +14,14 @@ import { layoutFixtureScript } from '../e2e/helpers/layoutFixtureScript'
 import { phoneLayoutDialogs } from '../e2e/helpers/phoneLayoutPhase'
 import { settledGeometry } from '../helpers/settledGeometry'
 import { WAIT_PRELUDE } from '../e2e/helpers/wait'
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 
 it.each([
   ['dialogRings', 'script'],
   ['phoneLayout', 'probeScript'],
   ['syncInspectionCaptures', ''],
   ['bookOverlayOrigin', ''],
+  ['chatPictures', 'PANE_PRELUDE'],
 ])('parses the emitted %s browser geometry script', async (file, variable) => {
   const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
@@ -34,6 +36,7 @@ it.each([
   visit(tree)
   expect(template).not.toBe('')
   const scope = {
+    createFixtureTab,
     WAIT_PRELUDE,
     BOOK: 'Sample fixture/sample-book.epub',
     FAMILY: 'Sample Serif',

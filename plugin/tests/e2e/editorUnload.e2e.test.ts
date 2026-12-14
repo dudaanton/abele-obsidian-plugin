@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -9,7 +10,7 @@ it('cancels header callbacks and removes editor extensions when an open editor o
     await evalLong(`(async()=>{
     const path='ScaleTest/editor-unload-sample-'+Date.now()+'.md';
     const file=await app.vault.create(path,'# Sample editor\\n');
-    const leaf=app.workspace.getLeaf('tab');
+    const leaf=(${createFixtureTab})(app.workspace);
     const original=window.setTimeout;
     let queued=0,fired=0;
     try {

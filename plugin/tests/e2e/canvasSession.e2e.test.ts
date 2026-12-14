@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -29,7 +30,7 @@ describe.skipIf(!available)('shared Abele sessions at the live storage boundary'
       window.__abeleTest.AbeleConfig.getInstance().canvasViewer = true
       await app.vault.createFolder(${JSON.stringify(DIR)}); window.__sessionOwned = true
       await tools.canvas_create.execute('sample-create', { path, from: { graph: { nodes: [{ id: 'sample-card', kind: 'text', label: 'Shared original' }], edges: [] } } }, undefined, ctx)
-      for (let i = 0; i < 2; i++) await app.workspace.getLeaf('tab').setViewState({ type: 'abele-canvas', state: { file: path }, active: true })
+      for (let i = 0; i < 2; i++) await (${createFixtureTab})(app.workspace).setViewState({ type: 'abele-canvas', state: { file: path }, active: true })
       for (let i = 0; i < 60 && (views().length !== 2 || views().some(v => !v.documentLease)); i++) await wait(50)
       return true
     `)

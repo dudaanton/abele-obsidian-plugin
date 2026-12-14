@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -39,8 +40,8 @@ beforeAll(async () => {
     await app.vault.create(root + '/target.md', 'A fabricated target.\\n')
     await app.vault.create(root + '/source.md', 'A fabricated link to [[' + root + '/target]].\\n')
     for (let i = 0; i < 50 && !app.metadataCache.resolvedLinks[root + '/source.md']?.[root + '/target.md']; i++) await new Promise(r => setTimeout(r, 100))
-    await app.workspace.getLeaf('tab').openFile(app.vault.getAbstractFileByPath(root + '/target.md'))
-    const leaf = app.workspace.getLeaf('tab')
+    await (${createFixtureTab})(app.workspace).openFile(app.vault.getAbstractFileByPath(root + '/target.md'))
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'backlink', state: { file: root + '/target.md' }, active: true })
     app.workspace.leftSplit.collapse()
     await new Promise(r => setTimeout(r, 500))
@@ -71,7 +72,9 @@ afterAll(async () => {
   ) as boolean
   if (reloadAi) {
     await reloadApp()
-    await waitForEval("!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']")
+    await waitForEval(
+      "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']"
+    )
   }
 })
 

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { enterPhone, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -47,7 +48,7 @@ describe.skipIf(!available)('canvas embed phone navigation', () => {
       run<boolean>(`
       await app.vault.create(dir+'/sample.canvas',JSON.stringify({nodes:[{id:'alpha',type:'text',text:'Sample picture',x:0,y:0,width:240,height:120}],edges:[]}))
       const note=await app.vault.create(dir+'/sample-note.md','![[sample.canvas]]')
-      const leaf=app.workspace.getLeaf('tab');window.__embedPhoneLeaf=leaf
+      const leaf=(${createFixtureTab})(app.workspace);window.__embedPhoneLeaf=leaf
       await leaf.openFile(note,{state:{mode:'preview'}});await app.workspace.revealLeaf(leaf)
       const until=async test=>{for(let i=0;i<100;i++){if(test())return;await wait(100)}throw Error('Phone image did not open')}
       await until(()=>leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]'))

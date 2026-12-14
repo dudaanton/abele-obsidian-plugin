@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
@@ -46,7 +47,7 @@ describe.runIf(available)('reader jump history', () => {
         const path = 'sample-history-${run}-${device}-${kind}.' + ${JSON.stringify(kind)}
         const data = Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString('base64'))}), c => c.charCodeAt(0))
         const file = await app.vault.createBinary(path, data.buffer)
-        const leaf = app.workspace.getLeaf('tab')
+        const leaf = (${createFixtureTab})(app.workspace)
         try {
           await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
           await app.workspace.revealLeaf(leaf)

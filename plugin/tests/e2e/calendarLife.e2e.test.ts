@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { dateRelativeScript } from './helpers/dateRelativeClock'
 /**
  * The calendar's life in weeks in the running app: a folder of notes and a `.base` over it
@@ -93,7 +94,7 @@ const PRELUDE = `
   const openBase = async () => {
     const file = app.vault.getAbstractFileByPath(${JSON.stringify(`${FOLDER}/Calendar.base`)})
     if (!file) return null
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(file)
     app.workspace.setActiveLeaf(leaf, { focus: true })
     return await until(() => leaf.view.containerEl.querySelector('.abele-calendar-base'), 15000)

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -100,14 +101,20 @@ const fit = async () => {
   await click('Fit diagram')
   // The first sweep can race the new tab's initial layout. A resize refits the camera and
   // cancels the active gesture, so wait for the viewer's actual fit and two stable frames.
-  await expect.poll(() => run<boolean>(`
+  await expect
+    .poll(
+      () =>
+        run<boolean>(`
     const v=view()?.viewer
     if(!v||v.animation||v.pendingFocus||!v.fitted||!v.stage.clientWidth||!v.stage.clientHeight)return false
     const w=v.stage.clientWidth,h=v.stage.clientHeight,c={...v.camera}
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
     return !v.animation&&!v.pendingFocus&&v.stage.clientWidth===w&&v.stage.clientHeight===h&&
       v.camera.x===c.x&&v.camera.y===c.y&&v.camera.zoom===c.zoom
-  `), { timeout: 20_000 }).toBe(true)
+  `),
+      { timeout: 20_000 }
+    )
+    .toBe(true)
 }
 const point = (x: number, y: number): number[] =>
   run(
@@ -164,7 +171,7 @@ describe.skipIf(!available)('canvas eraser and lasso with real pointer input', (
   )
   beforeEach(async () => {
     run(
-      `const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true`
+      `const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true`
     )
     await until('view()?.editor')
     await click('Canvas drawing tools')

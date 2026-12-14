@@ -1,3 +1,4 @@
+import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
@@ -69,7 +70,11 @@ it.each([
       }
       throw Error('Predicate did not settle')
     }
-    const script = new Function('JSON', 'prelude', `return ${expression}`)(JSON, '')
+    const script = new Function('createFixtureTab', 'JSON', 'prelude', `return ${expression}`)(
+      createFixtureTab,
+      JSON,
+      ''
+    )
     const result = new Function('api', 'app', 'visible', 'until', `return ${script}`)(
       {
         NodePathService: {

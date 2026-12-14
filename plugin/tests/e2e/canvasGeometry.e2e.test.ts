@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -159,7 +160,7 @@ describe.skipIf(!available)('canvas selection and geometry with real pointer inp
         {id:'alpha',type:'text',text:'First concept',x:320,y:0,width:240,height:160},
         {id:'beta',type:'text',text:'Second concept',x:0,y:240,width:240,height:160}
       ],edges:[{id:'flow',fromNode:'note',toNode:'alpha',label:'Connected'}]}))
-      const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
+      const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf);return true
     `)
   }, 120_000)
   afterAll(() => {

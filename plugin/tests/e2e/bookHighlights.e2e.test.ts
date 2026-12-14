@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Highlights, links to places and search, in the running app, for a book and for a PDF.
  *
@@ -26,7 +27,7 @@ const PRELUDE = `
     return null
   }
   const open = async (path) => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
     await until(() => view.model?.status === 'ready', 15000)
@@ -272,7 +273,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
       const link = view.reading.linkTo(view.model.selection)
       const quoteNote = ${JSON.stringify(`${DIR}/quotes.md`)}
       await app.vault.create(quoteNote, '')
-      const noteLeaf = app.workspace.getLeaf('tab')
+      const noteLeaf = (${createFixtureTab})(app.workspace)
       await noteLeaf.openFile(app.vault.getAbstractFileByPath(quoteNote))
       await wait(300)
       view.reading.quoteIntoNote({ ...view.model.selection })
@@ -353,7 +354,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
       await wait(300)
 
       // The link in the note, clicked in reading view, while PDFs open in Obsidian's viewer.
-      const noteLeaf = app.workspace.getLeaf('tab')
+      const noteLeaf = (${createFixtureTab})(app.workspace)
       await noteLeaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PDF_NOTE)}), { state: { mode: 'preview' } })
       await app.workspace.revealLeaf(noteLeaf)
       const a = await until(() => noteLeaf.view.containerEl.querySelector('.markdown-reading-view a.internal-link[data-href*="cfi="]'), 8000)

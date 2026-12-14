@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -67,14 +68,14 @@ describe.skipIf(!available)('pencil migration through the real command and ink p
       }>(`(async()=>{
         ${WAIT_PRELUDE}
         const file=await app.vault.create(${JSON.stringify(source)},${JSON.stringify(sample.text)})
-        await app.workspace.getLeaf('tab').openFile(file)
+        await (${createFixtureTab})(app.workspace).openFile(file)
         await until(()=>app.metadataCache.getFileCache(file)?.frontmatter)
         if(!app.commands.executeCommandById('abele:migrate-excalidraw-drawing'))throw Error('Migration command unavailable')
         const output=await until(()=>app.vault.getAbstractFileByPath(${JSON.stringify(target)}),30000)
         if(!output)throw Error('No migrated canvas')
         await until(()=>app.workspace.getActiveFile()?.path===output.path)
         const first=await app.vault.read(output)
-        await app.workspace.getLeaf('tab').openFile(file)
+        await (${createFixtureTab})(app.workspace).openFile(file)
         if(!app.commands.executeCommandById('abele:migrate-excalidraw-drawing'))throw Error('Migration command unavailable')
         const opened=await until(()=>app.workspace.getActiveFile()?.extension==='canvas'&&app.workspace.getActiveFile())
         return {path:opened.path,unchanged:await app.vault.read(output)===first&&await app.vault.read(file)===${JSON.stringify(sample.text)},ink:JSON.parse(await app.vault.read(opened)).abele.ink}
@@ -104,7 +105,7 @@ describe.skipIf(!available)('pencil migration through the real command and ink p
           ${WAIT_PRELUDE}
           app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()
           const file=app.vault.getAbstractFileByPath(${JSON.stringify(stored.path)})
-          const leaf=app.workspace.getLeaf('tab')
+          const leaf=(${createFixtureTab})(app.workspace)
           try{
             await leaf.setViewState({type:'abele-canvas',state:{file:file.path},active:true})
             await app.workspace.revealLeaf(leaf)

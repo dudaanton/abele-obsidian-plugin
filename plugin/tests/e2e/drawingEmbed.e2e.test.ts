@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A drawing shown in a note, in the running app: embedded the plain way (`![[Sketch.svg]]`), the
  * way a new one is inserted and the part kept in its link, as well as through the callout older
@@ -89,7 +90,7 @@ const PRELUDE = `
     const path = DIR + '/' + name + '.md'
     const old = app.vault.getAbstractFileByPath(path)
     if (old) await app.vault.modify(old, text); else await app.vault.create(path, text)
-    const leaf = app.workspace.getLeaf(pane)
+    const leaf = (${createFixtureTab})(app.workspace, pane)
     await leaf.setViewState({ type: 'markdown', state: { file: path, mode, source: false }, active: true })
     if (!await until(() => leaf.view.file?.path === path && leaf.view.getMode() === mode))
       throw new Error('note did not open in the requested mode')

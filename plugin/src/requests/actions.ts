@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 // What the Requests view and a request's tab do on a click: open, send, the menus of a row, the
 // environment's dialog, new requests and collections. Obsidian's menus and dialogs over the model.
 import { t } from '@/i18n'
@@ -37,7 +38,7 @@ export async function openRequestTab(context: RequestsContext, id: string) {
       s.id === id
     )
   })
-  const leaf = existing ?? workspace.getLeaf('tab')
+  const leaf = existing ?? workspaceTab(workspace)
   await leaf.setViewState({ type: REQUEST_TAB_VIEW, state, active: true })
   await workspace.revealLeaf(leaf)
   // On a phone the request takes the screen: the drawer it was picked from closes.

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Chats linked to a script, in the running app: the list under the code in the script's tab.
  *
@@ -82,7 +83,7 @@ const script = `(async () => {
     created.push(chatPath)
     await storage.refreshHistory()
 
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(file)
     app.workspace.setActiveLeaf(leaf, { focus: true })
     await until(() => leaf.view.containerEl.querySelector('.cm-editor'), 8000)

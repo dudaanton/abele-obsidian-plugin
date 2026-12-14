@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -46,7 +47,7 @@ const probe = (device: string) =>
     original=state.model.openFile;
     let code='git_timeout', reads=0;
     state.model.openFile=async()=>{reads++;if(code)throw Error(code);return{path:'sample.ts',text:'export const sample = true',target:state.model.current.value}};
-    leaf=app.workspace.getLeaf('tab');
+    leaf=(${createFixtureTab})(app.workspace);
     await leaf.setViewState({type:'abele-node-file',active:true,state:{kind:'file',target:{...state.model.current.value},path:'sample.ts'}});
     await leaf.loadIfDeferred?.();await app.workspace.revealLeaf(leaf);
     app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();

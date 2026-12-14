@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A GitHub link clicked in a note, in the app, against a fake GitHub Enterprise server.
  *
@@ -104,7 +105,7 @@ describe.skipIf(!available)('GitHub links in a note', () => {
       const stale = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)})
       if (stale) await app.vault.delete(stale)
       const file = await app.vault.create(${JSON.stringify(NOTE)}, ${JSON.stringify(text)})
-      await app.workspace.getLeaf('tab').openFile(file)
+      await (${createFixtureTab})(app.workspace).openFile(file)
       return {}
     })()`)
   }, 60_000)

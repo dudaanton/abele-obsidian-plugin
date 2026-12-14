@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Words vocabulary rules name, underlined everywhere in a book, in the running app.
  *
@@ -93,7 +94,7 @@ const PRELUDE = `
     app.workspace.iterateRootLeaves((l) => { if (!main) main = l })
     if (main) app.workspace.setActiveLeaf(main, { focus: false })
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = main }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = main }
     await Promise.race([leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true }), wait(15000)])
     for (const l of old) if (l !== leaf) l.detach()
     await ready(() => leaf.view?.model?.status === 'ready' && leaf.view.reading, 'reader ready', 15000)
@@ -493,7 +494,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const callout = '# Terms\\n\\n> [!quote|yellow] [[words.epub#cfi=' + place + '|Vārdi]]\\n> māja\\n>\\n> forms:: māja, mājas, mājā\\n'
       await app.vault.create(${JSON.stringify(TERMS)}, callout)
       closeNotes()
-      const leaf = app.workspace.getLeaf('tab')
+      const leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(TERMS)}, mode: 'preview' }, active: true })
       const link = await until(() => leaf.view.containerEl.querySelector('.markdown-reading-view a.abele-forms-link'), 5000)
       if (!link) return { linked: null }
@@ -522,7 +523,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const withField = '# Terms\\n\\n> [!quote|yellow] [[words.epub#cfi=' + place + '|Vārdi]]\\n> māja\\n\\n**Forms:** mājas\\n'
       await app.vault.create(${JSON.stringify(TERMS_FIELD)}, withField)
       closeNotes()
-      const editor = app.workspace.getLeaf('tab')
+      const editor = (${createFixtureTab})(app.workspace)
       await editor.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(TERMS_FIELD)}, mode: 'source', source: false }, active: true })
       const markState = await waitFor(() => {
         const mark = editor.view.containerEl.querySelector('.cm-content .abele-forms-link')

@@ -38,19 +38,34 @@ it('reconstructs an already mounted calendar under the probe clock before reveal
   expect(setViewState.mock.calls).toEqual([[{ type: 'empty' }], [state]])
 })
 
-it('opens a fixture with no active phone leaf without asking for a sibling of null', () => {
-  const leaf = {}
-  const workspace = {
-    activeLeaf: null,
-    rootSplit: {},
-    getLeaf: vi.fn(() => {
-      throw Error('null parent')
-    }),
-    createLeafInParent: vi.fn(() => leaf),
+it.each(['tab', 'split', true] as const)(
+  'opens a %s fixture with no active phone leaf without asking for a sibling of null',
+  (mode) => {
+    const leaf = {}
+    const workspace = {
+      activeLeaf: null,
+      rootSplit: {},
+      getLeaf: vi.fn(() => {
+        throw Error('null parent')
+      }),
+      createLeafInParent: vi.fn(() => leaf),
+    }
+    expect(createFixtureTab(workspace, mode)).toBe(leaf)
+    expect(workspace.createLeafInParent).toHaveBeenCalledWith(workspace.rootSplit, 0)
+    expect(workspace.getLeaf).not.toHaveBeenCalled()
   }
-  expect(createFixtureTab(workspace)).toBe(leaf)
-  expect(workspace.createLeafInParent).toHaveBeenCalledWith(workspace.rootSplit, 0)
-  expect(workspace.getLeaf).not.toHaveBeenCalled()
+)
+
+it('preserves a requested split beside an existing leaf', () => {
+  const workspace = {
+    activeLeaf: {},
+    rootSplit: {},
+    getLeaf: vi.fn(() => ({})),
+    createLeafInParent: vi.fn(),
+  }
+  createFixtureTab(workspace, 'split', 'vertical')
+  expect(workspace.getLeaf).toHaveBeenCalledExactlyOnceWith('split', 'vertical')
+  expect(workspace.createLeafInParent).not.toHaveBeenCalled()
 })
 
 it('keeps an existing active note and opens a separate fixture tab', () => {

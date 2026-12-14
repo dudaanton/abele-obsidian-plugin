@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Native Bases map integration, unchanged source reads, live formulas and visible screenshots. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
@@ -16,7 +17,7 @@ const prelude = `
     throw Error('Timed out: ' + (typeof label === 'function' ? label() : label))
   }
   const open = async () => {
-    const leaf = app.workspace.getLeaf('tab')
+    const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(app.vault.getFileByPath(${JSON.stringify(basePath)}))
     app.workspace.setActiveLeaf(leaf, { focus: true })
     const root = await until(() => leaf.view.containerEl.querySelector('.abele-map-base'), 'map root')

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
@@ -43,7 +44,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
       const task=window.__abeleTest.GlobalStore.getInstance().tasksList.value?.tasks.get(folder+'/'+name+'.md')
       return task?.loaded && task.date?.format('YYYY-MM-DD')===date && !!task.completedAt===done && task.labels.includes(label) && task.groups.length
     }))
-    leaf = app.workspace.getLeaf('tab')
+    leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState(${footer} ? { type:'markdown', state:{file:folder+'/Sample group.md',mode:'source',source:false},active:true } : {type:'abele-timeline-sidebar-view',active:true})
     await app.workspace.revealLeaf(leaf)
     restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
@@ -531,7 +532,9 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
       if (result.nativeSwipe !== undefined) {
         expect(result.nativeDropState.padding).toBe('')
         if (result.nativeDropState.space)
-          expect(result.nativeDropState.scrollTop).toBeGreaterThan(result.nativeDropState.naturalEnd)
+          expect(result.nativeDropState.scrollTop).toBeGreaterThan(
+            result.nativeDropState.naturalEnd
+          )
         expect(result.nativeEdgeState).toEqual({ padding: '', space: '' })
         const edge = result.nativeEdgeGeometry
         expect(edge.productBefore.bounds.inset, JSON.stringify(edge)).toBeGreaterThan(0)
@@ -559,7 +562,10 @@ describe.skipIf(!available)('timeline drag in native scroll panes', () => {
         )
         expect(result.nativeEdgeEnded).toBe(true)
         expect(Math.abs(result.nativeStart[1] - result.nativeStart[0])).toBeLessThanOrEqual(1)
-        expect(Math.abs(result.nativeDrop[1] - result.nativeDrop[0]), JSON.stringify(result.nativeDropTrace)).toBeLessThanOrEqual(1)
+        expect(
+          Math.abs(result.nativeDrop[1] - result.nativeDrop[0]),
+          JSON.stringify(result.nativeDropTrace)
+        ).toBeLessThanOrEqual(1)
       }
     },
     180_000

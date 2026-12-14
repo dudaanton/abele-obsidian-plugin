@@ -1,3 +1,4 @@
+import { workspaceTab } from '../helpers/workspaceTab'
 import { onPluginLayoutReady } from '@/helpers/pluginLayoutReady'
 import { t } from '@/i18n'
 import { MarkdownView, Platform, TFile, TFolder, type Plugin, type WorkspaceLeaf } from 'obsidian'
@@ -119,14 +120,14 @@ export function registerSlides(plugin: Plugin): void {
         item
           .setTitle(t('commands.open-presentation'))
           .setIcon('presentation')
-          .onClick(() => void open(file, leaf ?? app.workspace.getLeaf('tab')))
+          .onClick(() => void open(file, leaf ?? workspaceTab(app.workspace)))
       )
       menu.addItem((item) =>
         item
           .setTitle(t('streamC.06692322c7aa5231'))
           .setIcon('file-pen')
           .onClick(() => {
-            const target = leaf ?? app.workspace.getLeaf('tab')
+            const target = leaf ?? workspaceTab(app.workspace)
             sourceLeaves.add(target)
             void target.setViewState({
               type: 'markdown',

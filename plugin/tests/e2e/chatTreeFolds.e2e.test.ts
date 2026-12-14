@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -27,7 +28,7 @@ const check = async (label: string) => {
       }
       try {
         leaf = app.isMobile ? null : app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(item=>item.getRoot()===app.workspace.rightSplit)
-        if(!leaf){leaf=app.isMobile?app.workspace.getLeaf('tab'):app.workspace.getRightLeaf(true);owned=true;await leaf.setViewState({type:'abele-ai-sidebar-view',active:true})}
+        if(!leaf){leaf=app.isMobile?(${createFixtureTab})(app.workspace):app.workspace.getRightLeaf(true);owned=true;await leaf.setViewState({type:'abele-ai-sidebar-view',active:true})}
         await app.workspace.revealLeaf(leaf)
         if(app.isMobile){app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse()}
         else {app.workspace.rightSplit.expand();app.workspace.rightSplit.setSize(420)}

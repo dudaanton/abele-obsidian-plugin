@@ -1,3 +1,4 @@
+import { createFixtureTab } from './phoneFixtureWorkspace'
 /**
  * Small design catalogue contracts checked in the phone layout: finger-sized targets, one visible
  * dismissal, readable narrow rows, row glyphs inside their hit boxes and native control paint.
@@ -209,7 +210,7 @@ async function rowGlyphsInHitBoxes(): Promise<void> {
     }
     expect(
       await evalLong(`(async () => {
-        const leaf = app.workspace.getLeaf('tab')
+        const leaf = (${createFixtureTab})(app.workspace)
         await leaf.setViewState({ type: 'backlink', state: { file: 'sample-phone-row-target.md' }, active: true })
         app.workspace.leftSplit.collapse()
         app.workspace.rightSplit.collapse()

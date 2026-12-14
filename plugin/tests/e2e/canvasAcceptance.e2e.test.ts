@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { evalAsync } from './helpers/githubLive'
@@ -208,7 +209,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       // Own the host's creation parent even if modal focus changes its active file.
       app.vault.setConfig('newFileLocation','folder');app.vault.setConfig('newFileFolderPath',${JSON.stringify(DIR)});app.vault.setConfig('attachmentFolderPath',${JSON.stringify(DIR)})
       const note=await app.vault.create(${JSON.stringify(`${DIR}/${NOTE}.md`)},${JSON.stringify('# Linked concept\n\nA person starts; an agent continues.\n')})
-      const leaf=app.workspace.getLeaf('tab');await leaf.openFile(note);app.workspace.setActiveLeaf(leaf,{focus:true});await app.workspace.revealLeaf(leaf);return true
+      const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(note);app.workspace.setActiveLeaf(leaf,{focus:true});await app.workspace.revealLeaf(leaf);return true
     `)
     // A new canvas goes beside the note in front. After the reload the restored layout can take
     // the front back for a moment, and the canvas then lands in the vault's root.
@@ -362,7 +363,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
 
     run(`
       const note=await app.vault.create(${JSON.stringify(`${DIR}/sample-embed.md`)},${JSON.stringify(`# Living explanation\n\n![[${DIR}/Sample diagram.canvas]]\n\nThe picture follows the diagram.\n`)})
-      const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'markdown',state:{file:note.path,mode:'preview'},active:true});await app.workspace.revealLeaf(leaf);window.__canvasAcceptance.embedLeaf=leaf;return true
+      const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'markdown',state:{file:note.path,mode:'preview'},active:true});await app.workspace.revealLeaf(leaf);window.__canvasAcceptance.embedLeaf=leaf;return true
     `)
     await until('embed()?.complete&&embed()?.naturalWidth>0')
     run('window.__canvasAcceptance.oldPicture=embed().src;return true')
@@ -412,7 +413,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
       source
     )
     run(
-      `const leaf=app.workspace.getLeaf('tab');await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(png)}));await app.workspace.revealLeaf(leaf);return true`
+      `const leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(png)}));await app.workspace.revealLeaf(leaf);return true`
     )
     await until(`app.workspace.getActiveFile()?.path===${JSON.stringify(png)}`)
     await new Promise((r) => setTimeout(r, 700))

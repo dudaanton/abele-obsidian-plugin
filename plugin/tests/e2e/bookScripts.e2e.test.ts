@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Scripts run on words in a book, and notes linking into a book marked in it, in the running app.
  *
@@ -82,7 +83,7 @@ const PRELUDE = `
     app.workspace.iterateRootLeaves((l) => { if (!main) main = l })
     if (main) app.workspace.setActiveLeaf(main, { focus: false })
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = main ?? app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = main ?? app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await Promise.race([
       leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true }),
       wait(15000),

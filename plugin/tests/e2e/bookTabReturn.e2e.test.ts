@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * A book's tab left for another and come back to, in the running app, on the desktop in two
  * columns: the app keeps answering, the page is the one left, and nothing is written meanwhile.
@@ -33,7 +34,7 @@ const PRELUDE = `
   const placesNow = async () => (await app.vault.adapter.exists(placesFile)) ? app.vault.adapter.read(placesFile) : ''
   const open = async (path) => {
     let leaf
-    try { leaf = app.workspace.getLeaf('tab') } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading)
     await wait(800)
@@ -41,7 +42,7 @@ const PRELUDE = `
   }
   /** Another tab in front for a while, then this one again: what it cost and what it left. */
   const awayAndBack = async (leaf, hidden) => {
-    const other = app.workspace.getLeaf('tab')
+    const other = (${createFixtureTab})(app.workspace)
     await other.setViewState({ type: 'empty', active: true })
     app.workspace.setActiveLeaf(other, { focus: true })
     // The place of the last page turn is written by now.

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -111,7 +112,7 @@ const PRELUDE = `
   const wait = (ms) => new Promise(r => setTimeout(r, ms))
   const until = async (fn, ms=15000) => { const end=Date.now()+ms; while(Date.now()<end) { if(fn())return true; await wait(100) } return false }
   let leaf = app.workspace.getLeavesOfType('abele-deck').find(l => l.view.file?.path === ${JSON.stringify(PATH)})
-  if (!leaf) { leaf=app.workspace.getLeaf('tab');await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})) }
+  if (!leaf) { leaf=(${createFixtureTab})(app.workspace);await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(PATH)})) }
   if (!leaf?.view.viewer) throw Error('presentation did not open as a deck')
   const viewer = leaf.view.viewer
   await viewer.ready
@@ -148,7 +149,7 @@ beforeAll(async () => {
     const bytes=Uint8Array.from(atob(${JSON.stringify(SAMPLE_VIDEO)}),c=>c.charCodeAt(0))
     await app.vault.createBinary(dir+'/sample-video.mp4',bytes.buffer)
     const file=await app.vault.create(${JSON.stringify(PATH)},${JSON.stringify(SOURCE)})
-    const leaf=app.workspace.getLeaf('tab')
+    const leaf=(${createFixtureTab})(app.workspace)
     await leaf.openFile(file)
     return leaf.view.getViewType()
   })()`)

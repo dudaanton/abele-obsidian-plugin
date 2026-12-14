@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Command buttons in a note's header, in the running app.
  *
@@ -44,7 +45,7 @@ const PRELUDE = `
   const scriptCommand = () => 'abele:' + scripts.getAll().find((s) => s.meta.name === 'E2E header command')?.commandId
   const leafOf = async (path) => {
     let leaf = app.workspace.getLeavesOfType('markdown').find((l) => l.view.file?.path.startsWith(${JSON.stringify(DIR)}))
-    if (!leaf) leaf = app.workspace.getLeaf('tab')
+    if (!leaf) leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(app.vault.getAbstractFileByPath(path))
     app.workspace.setActiveLeaf(leaf, { focus: true })
     await wait(300)
@@ -140,7 +141,7 @@ describe.skipIf(!available)('command buttons in the note header', () => {
       const el = ours(leaf)[0]
       const label = el?.getAttribute('aria-label')
       // Another tab in front: the button's own note is the one the command runs on.
-      const other = app.workspace.getLeaf('split')
+      const other = (${createFixtureTab})(app.workspace, 'split')
       app.workspace.setActiveLeaf(other, { focus: true })
       const before = lastRun()?.id
       el.click()

@@ -1,3 +1,4 @@
+import { createFixtureTab } from './phoneFixtureWorkspace'
 import { expect } from 'vitest'
 import { evalLong } from './obsidianCli'
 import { withEmulatedPhone } from './emulatedPhone'
@@ -28,7 +29,7 @@ export async function checkToolFileLinks(node: boolean, phone: boolean) {
       const T=window.__abeleTest, chats=T.ChatService.getInstance(), prior=chats.activeTabId.value
       const wait=ms=>new Promise(r=>setTimeout(r,ms))
       const until=async fn=>{for(let i=0;i<120;i++){const v=fn();if(v)return v;await wait(50)}throw Error('File links did not render')}
-      const owned=app.workspace.getLeaf('split');let tab,session,chatFile,restoreMeasuredLayout
+      const owned=(${createFixtureTab})(app.workspace, 'split');let tab,session,chatFile,restoreMeasuredLayout
       const node=${node}, paths=['Sample/read.md','Sample/written.md','Sample/created.md','Sample/'+('long-folder/').repeat(12)+'missing.md']
       const messages=paths.map((path,i)=>({id:'sample-file-'+i,role:'tool-call',timestamp:i+1,content:'',toolName:['read','write','create','read'][i],toolParams:{path,description:'A description instead of a path'},toolStatus:i===3?'rejected':'approved',toolResult:i===3?'File not found':'Sample raw result'}))
       messages.push({id:'sample-no-path',role:'tool-call',timestamp:6,content:'',toolName:'read',toolParams:{},toolStatus:'rejected',toolResult:'No path supplied'})

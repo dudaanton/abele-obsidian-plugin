@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The canvas as a person works it, by real input: the kit's tool bar across the tab's top, a frame
  * drawn around cards and named on its label, a connection pulled from a card's edge point and
@@ -137,7 +138,7 @@ const chrome = canvasChrome({ run, press, until, at: (p) => input(p), phone: onP
 const reopen = async () => {
   run(
     `const old=app.workspace.getLeavesOfType('abele-canvas').filter(l=>l.view.file?.path===path)
-    const leaf=app.workspace.getLeaf('tab');await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf)
+    const leaf=(${createFixtureTab})(app.workspace);await leaf.setViewState({type:'abele-canvas',state:{file:path},active:true});await app.workspace.revealLeaf(leaf)
     for(const l of old)l.detach();return true`
   )
   await until('view()?.editor&&view().contentEl.querySelector(".abele-canvas-chrome__tools")')

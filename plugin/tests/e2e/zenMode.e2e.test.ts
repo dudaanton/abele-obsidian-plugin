@@ -1,3 +1,4 @@
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AI_SIDEBAR_VIEW_TYPE } from '../../src/constants/views'
@@ -88,7 +89,7 @@ describe.runIf(available)('zen window', () => {
         for (const kind of ['note', 'canvas', 'chat']) {
           await run(`
           if(document.body.classList.contains('abele-zen')) ${command};
-          const leaf=${kind === 'chat' ? 'app.workspace.getRightLeaf(false)' : "app.workspace.getLeaf('tab')"};
+          const leaf=${kind === 'chat' ? 'app.workspace.getRightLeaf(false)' : `(${createFixtureTab})(app.workspace)`};
           if(${kind === 'chat'}) await leaf.setViewState({type:${JSON.stringify(AI_SIDEBAR_VIEW_TYPE)},active:true});
           else await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(folder + (kind === 'canvas' ? '/Sample board.canvas' : '/Sample note.md'))}));
           app.workspace.setActiveLeaf(leaf, {focus:true});
