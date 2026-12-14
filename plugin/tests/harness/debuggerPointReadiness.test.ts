@@ -80,11 +80,21 @@ it.each(
       'until',
       'press',
       'options',
+      'recordPointReady',
+      'line',
+      'debugState',
       `return (async()=>{${script}})()`
     )
-    const result = run(document, wait, until, (button: typeof keep) => button.click(), {}).catch(
-      (error: unknown) => error
-    )
+    const result = run(
+      document,
+      wait,
+      until,
+      (button: typeof keep) => button.click(),
+      {},
+      () => saved,
+      9,
+      () => 'sample debugger'
+    ).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(18000)
     expect(await result).toBeUndefined()
     expect(saved).toBe(true)

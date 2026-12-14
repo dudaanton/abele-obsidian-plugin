@@ -37,6 +37,7 @@ async function inApp<T>(script: string): Promise<T> {
 }
 const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(fn,what,tries=300)=>{for(let i=0;i<tries;i++){const v=fn();if(v)return v;await wait(50)}throw Error('Did not converge: '+what+'; '+(document.querySelector('.workspace-leaf.mod-active')?.textContent??'').slice(0,400))};
 const api=window.__abeleTest,nodes=api.NodeService.getInstance(),chats=api.ChatService.getInstance(),requests=api.requests.service.instance();
+const recordPointReady=line=>api.DebuggerService.instance.active.value?.trace?.status?.recording&&api.DebuggerService.instance.active.value.controller.knownBreakpoints().find(b=>b.requestedLine===line&&b.state==='set'&&api.DebuggerService.instance.active.value.trace.points.some(p=>p.breakpoint_id===b.id));
 const shot=async name=>{await wait(300);if(/requests-filter|recorded-request/.test(name))for(const title of document.querySelectorAll('.abele-trace-run__step .abele-tree-item__text')){if(title.offsetParent&&/^(POST|GET) /.test(title.textContent)&&title.getBoundingClientRect().width<80)throw Error('Request title collapsed: '+title.textContent)}const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/'+name+'.png',image.toPNG())};
 const item=(title,previous=[])=>[...document.querySelectorAll('.menu-item')].find(i=>!previous.includes(i.closest('.menu'))&&i.querySelector('.menu-item-title')?.textContent.trim()===title);
 const press=el=>{el.click()};
@@ -46,7 +47,7 @@ const recordPoint=async (line,takes,root)=>{
   // Menus from an earlier action can remain mounted while their close animation finishes.
   const previousMenus=[...document.querySelectorAll('.menu')];
   mark.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:200}));
-  press(await until(()=>item('Add record point',previousMenus),'Add record point'));
+  press(await until(()=>{const choice=item('Add record point',previousMenus);return choice&&choice.getBoundingClientRect().height>0&&choice},'Add record point'));
   const input=await until(()=>document.querySelector('.abele-trace-point .multi-select-input'),'point editor');
   for(const t of takes){
     const offered=document.querySelector('.abele-trace-point [aria-label="Take '+t+'"]');
@@ -63,6 +64,9 @@ const recordPoint=async (line,takes,root)=>{
   await until(()=>{confirmFolder();return !document.querySelector('.abele-trace-point')},'record point consent and save');
   const said=()=>[...document.querySelectorAll('button.abele-debug-source__point')].map(b=>b.getAttribute('aria-label')).filter(l=>l&&!l.startsWith('Stop at line')).join(' | ');
   await until(()=>{confirmFolder();return said().startsWith('Record point ·')},'record point confirmed: '+said(),400).catch(()=>{throw Error('record point not confirmed: '+debugState())});
+  // A painted record point may still be pending in the adapter. Do not send a request until
+  // the active recording owns a verified breakpoint that can actually capture its handler.
+  await until(()=>recordPointReady(line),'active recording breakpoint ready',600).catch(()=>{throw Error('record point not ready: '+debugState())});
 };
 window.__dbgLog=[];if(!console.__wrapped){const d=console.debug.bind(console);console.debug=(...a)=>{if(/^\\[(debugger|trace|Abele node)\\]/.test(String(a[0])))window.__dbgLog.push(a.map(x=>x instanceof Error?x.message+' '+(x.code??''):typeof x==='string'?x:JSON.stringify(x)?.slice(0,300)).join(' '));d(...a)};console.__wrapped=true}
 const debugState=()=>JSON.stringify({notices:[...document.querySelectorAll('.notice')].map(n=>n.textContent),leaves:app.workspace.getLeavesOfType('abele-node-file').length,debug:app.workspace.getLeavesOfType('abele-debug-view').length})+' '+debugState0()+' '+JSON.stringify(window.__dbgLog.slice(-30));
@@ -202,6 +206,9 @@ afterAll(async () => {
 
 const RUN = (program: string, shots = '', via = 'Run a program') => `
   const previousSession=api.DebuggerService.instance.active.value?.sessionId;
+  // A prior launch leaves its source tab behind. Its margin belongs to that old debugger,
+  // even when the path matches; wait for a fresh source instead of acting on stale controls.
+  for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))leaf.detach();
   const previousMenus=[...document.querySelectorAll('.menu')];
   document.querySelector('.abele-node-chat [aria-label="More chat actions"]').click();
   await until(()=>{const choice=item(${JSON.stringify(via)},previousMenus);return choice&&choice.getBoundingClientRect().height>0},${JSON.stringify(via + ' in the new menu')});
@@ -220,10 +227,32 @@ const RUN = (program: string, shots = '', via = 'Run a program') => `
   await until(()=>{const b=document.querySelector('[aria-label="Continue (F5)"]');return b&&b.offsetParent&&!b.disabled},'visible Continue offered',600);`
 
 /** The service's port once it listens, and the request and environment that go to it. */
-async function serviceListening() {
+async function serviceReadyPort() {
   const file = join(repo, 'src/port.txt')
-  for (let i = 0; i < 400 && !existsSync(file); i++) await wait(50)
-  const servicePort = readFileSync(file, 'utf8').trim()
+  let observed = 'no port published'
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
+    if (daemonExit) throw Error(`${daemonExit}\n${daemonErrors}`)
+    if (existsSync(file)) {
+      try {
+        const servicePort = readFileSync(file, 'utf8').trim()
+        // This probe runs in the Node test host, where Obsidian's requestUrl is unavailable.
+        const response = await globalThis.fetch(`http://127.0.0.1:${servicePort}/health`, {
+          signal: AbortSignal.timeout(1000),
+        })
+        if (response.ok && (await response.text()) === 'ok') return servicePort
+        observed = `health status ${response.status}`
+      } catch (error) {
+        observed = String(error)
+      }
+    }
+    await wait(50)
+  }
+  throw Error(`Recording service did not accept requests: ${observed}\n${daemonErrors}`)
+}
+
+async function serviceListening() {
+  const servicePort = await serviceReadyPort()
   const at = (path: string, text: string) => {
     mkdirSync(join(repo, '.abele/requests', path, '..'), { recursive: true })
     writeFileSync(join(repo, '.abele/requests', path), text)
