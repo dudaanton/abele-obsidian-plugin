@@ -77,6 +77,12 @@ const setWindowSize = async (width: number, height: number): Promise<void> => {
 
 const PRELUDE = `
   ${WAIT_PRELUDE}
+  const pinSaved = async (pin) => {
+    // Settings mutate before their async save publishes to the reader. The pin acknowledges
+    // that save only afterwards; a fixed sleep can open the reader's previous menu.
+    if (!(await until(() => pin.getAttribute('data-place') === 'setting')))
+      throw Error('The script pin was not saved and published')
+  }
   const open = async (path) => {
     const old = app.workspace.getLeavesOfType('abele-book')
     let main = null
@@ -99,9 +105,11 @@ const PRELUDE = `
     return { leaf, view: leaf.view }
   }
   const moreItems = async (bar) => {
+    const previousMenus = [...document.querySelectorAll('.menu')]
     bar.querySelector('.abele-book-selection__more').click()
     const items = await until(() => {
       const rows = [...document.querySelectorAll('.menu .menu-item')]
+        .filter(row => !previousMenus.includes(row.closest('.menu')))
       return rows.length ? rows : null
     }, 3000)
     if (!items) throw Error('The selection menu did not open')
@@ -368,7 +376,9 @@ describe.skipIf(!available)('scripts on words in a book, and notes linking into 
       const rows = await until(() => { const r = [...document.querySelectorAll('.prompt .suggestion-item')]; return r.length ? r : null }, 3000)
       const row = rows.find((r) => r.querySelector('.suggestion-title')?.textContent === 'E2E echo one')
       const before = runs().length
-      row.querySelector('.abele-book-script-pin').click()
+      const pin = row.querySelector('.abele-book-script-pin')
+      pin.click()
+      await pinSaved(pin)
       await until(() => config.reader.selectionScripts.some((c) => c.script === 'E2E echo one'), 3000)
       // Observation window: pinning must neither run the script nor dismiss its picker.
       await wait(300)

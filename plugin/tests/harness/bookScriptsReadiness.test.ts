@@ -11,6 +11,35 @@ const prelude = new Function('WAIT_PRELUDE', 'createFixtureTab', `return \`${tem
   createFixtureTab
 )
 
+it('waits for pin publication instead of the eagerly mutated settings', async () => {
+  vi.useFakeTimers()
+  let published = false
+  const pin = { getAttribute: () => (published ? 'setting' : '') }
+  const pinSaved = new Function(`${prelude}; return pinSaved`)() as (pin: unknown) => Promise<void>
+  const done = vi.fn()
+  void pinSaved(pin).then(done)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(done).not.toHaveBeenCalled()
+  published = true
+  await vi.advanceTimersByTimeAsync(200)
+  expect(done).toHaveBeenCalledOnce()
+})
+
+it('reads the new script menu while a previous menu finishes closing', async () => {
+  const oldMenu = {},
+    newMenu = {}
+  const oldRow = { closest: () => oldMenu }
+  const newRow = { closest: () => newMenu }
+  const document = {
+    querySelectorAll: (selector: string) => (selector === '.menu' ? [oldMenu] : [oldRow, newRow]),
+  }
+  const moreItems = new Function('document', `${prelude}; return moreItems`)(document) as (
+    bar: unknown
+  ) => Promise<unknown>
+  const rows = await moreItems({ querySelector: () => ({ click: vi.fn() }) })
+  expect(rows).toEqual([newRow])
+})
+
 function opening() {
   const bounds = { width: 0, height: 0 }
   const doc = {
