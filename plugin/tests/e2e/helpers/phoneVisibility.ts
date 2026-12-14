@@ -47,6 +47,9 @@ export async function ensurePhoneVisible(options: {
   probe(): Promise<PhoneVisibility>
   run(args: string[]): Promise<string>
   previousFile: string
+  recovery?: 'preview' | 'boundary' | 'verify'
+  previewClose?: () => Promise<string[] | null>
+  focus?: () => Promise<void>
   pause?: (ms: number) => Promise<void>
   event?: (event: {
     previousFile: string
@@ -95,7 +98,11 @@ export async function ensurePhoneVisible(options: {
   }
   const initial = await observe(true)
   if (initial === 'ready') return page!
-  if (initial === 'pending')
+  if (options.recovery === 'verify')
+    throw new Error(
+      'Phone infrastructure: preview closed but page readiness did not settle: ' + reason
+    )
+  if (initial === 'pending' && options.recovery !== 'preview')
     throw new Error('Phone infrastructure: visible workspace readiness did not settle: ' + reason)
   const initialReason = reason
   let recovered = false
@@ -104,18 +111,30 @@ export async function ensurePhoneVisible(options: {
     await options.run(args)
   }
   try {
-    // Close only a labelled native control, never a guessed coordinate or sharing action.
+    // Inside a test only an identified preview's own control may be touched.
+    const close = options.previewClose
+      ? await options.previewClose()
+      : options.recovery === 'preview'
+        ? null
+        : ['tap', '--label', 'Close']
+    if (options.recovery === 'preview' && !close)
+      throw new Error('Phone infrastructure: no native preview control identified: ' + reason)
     try {
-      await run(['tap', '--label', 'Close'])
+      if (close) await run(close)
     } catch {
       /* Try foreground recovery. */
     }
     const closed = await observe(false)
     recovered = closed === 'ready'
     // Missing focus or a loading test API on a visible page does not authorize Home/relaunch.
-    if (closed === 'hidden') {
+    if (closed === 'hidden' && options.recovery !== 'preview') {
       await run(['press', 'home'])
       await run(['launch', 'md.obsidian'])
+      recovered = (await observe(false)) === 'ready'
+    }
+    if (recovered && options.recovery !== 'preview' && options.focus) {
+      recovered = false
+      await options.focus()
       recovered = (await observe(false)) === 'ready'
     }
   } finally {

@@ -3,13 +3,62 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { driverAsync } from './phone'
 import { ensurePhoneVisible, phonePageReadiness } from './phoneVisibility'
+import { nativePreviewClose, phoneFocusProbe } from './nativePreviewControl'
+
+async function verifyPhoneTapFocus(): Promise<void> {
+  const evaluate = async (action: 'create' | 'check' | 'remove') => {
+    const raw = await driverAsync(
+      [
+        'eval',
+        '--envelope',
+        '--timeout',
+        '2',
+        `(${phoneFocusProbe.toString()})(${JSON.stringify(action)})`,
+      ],
+      3_000
+    )
+    const reply = JSON.parse(raw) as { value?: { x?: number; y?: number; ready?: boolean } }
+    if (!reply.value) throw new Error('Phone boundary focus probe did not answer')
+    return reply.value
+  }
+  const settle = async (action: 'check' | 'remove') => {
+    for (let i = 0; i < 30; i++) {
+      if ((await evaluate(action)).ready) return
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    throw new Error('Phone boundary: native tap focus/keyboard did not settle: ' + action)
+  }
+  try {
+    const point = await evaluate('create')
+    if (point.x === undefined || point.y === undefined)
+      throw new Error('Phone focus target missing')
+    await driverAsync(['tap', String(point.x), String(point.y)], 10_000)
+    await settle('check')
+  } finally {
+    await settle('remove')
+  }
+}
 
 /** Direct, bounded evaluation works before host installation and outside case load ownership. */
 export async function verifyPhoneVisible(
-  previousFile = basename(globalThis.expect?.getState().testPath ?? 'native file opening')
+  previousFile = basename(globalThis.expect?.getState().testPath ?? 'native file opening'),
+  recovery: 'preview' | 'boundary' = 'preview'
 ): Promise<void> {
+  const previewClose = async () =>
+    nativePreviewClose(
+      await driverAsync(['call', '/source', JSON.stringify({ bundle: 'md.obsidian' })], 10_000)
+    )
+  if (recovery === 'preview') {
+    // No preview means no interaction or lifecycle recovery, exactly as ordinary file cleanup.
+    const close = await previewClose()
+    if (!close) return
+    await driverAsync(close, 10_000)
+  }
   const page = await ensurePhoneVisible({
     previousFile,
+    recovery: recovery === 'preview' ? 'verify' : 'boundary',
+    previewClose,
+    focus: verifyPhoneTapFocus,
     run: (args) => driverAsync(args, 10_000),
     probe: async () => {
       const [raw, native] = await Promise.all([
@@ -45,7 +94,7 @@ export async function recoverPhoneBoundary(currentFile?: string): Promise<void> 
     /* First file in this run. */
   }
   if (currentFile) previousFile = basename(currentFile)
-  await verifyPhoneVisible(previousFile)
+  await verifyPhoneVisible(previousFile, 'boundary')
   const file = currentFile ?? globalThis.expect?.getState().testPath
   if (file) writeFileSync(path, basename(file))
 }

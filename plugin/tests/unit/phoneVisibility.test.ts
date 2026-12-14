@@ -4,6 +4,46 @@ import { ensurePhoneVisible, phonePageReadiness } from '../e2e/helpers/phoneVisi
 const ready = { visible: true, workspace: true, focused: true, apiReady: true, foreground: true }
 const hidden = { ...ready, visible: false }
 
+it('never backgrounds or relaunches from native file cleanup, even when the page is lost', async () => {
+  const run = vi.fn(async () => '{}')
+  await expect(
+    ensurePhoneVisible({
+      probe: async () => hidden,
+      run,
+      previousFile: 'sample.e2e.test.ts',
+      recovery: 'preview',
+      previewClose: async () => null,
+      pause: async () => {},
+    })
+  ).rejects.toThrow('preview')
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('closes only the identified preview control inside a test and verifies tap focus at recovery boundaries', async () => {
+  const run = vi.fn(async () => '{}')
+  const focus = vi.fn(async () => {})
+  await ensurePhoneVisible({
+    probe: async () => (run.mock.calls.length ? ready : hidden),
+    run,
+    previousFile: 'sample.e2e.test.ts',
+    recovery: 'preview',
+    previewClose: async () => ['tap', '24', '48'],
+    focus,
+    pause: async () => {},
+  })
+  expect(run.mock.calls).toEqual([[['tap', '24', '48']]])
+  expect(focus).not.toHaveBeenCalled()
+  run.mockClear()
+  await ensurePhoneVisible({
+    probe: async () => (run.mock.calls.length ? ready : hidden),
+    run,
+    previousFile: 'sample.e2e.test.ts',
+    focus,
+    pause: async () => {},
+  })
+  expect(focus).toHaveBeenCalledOnce()
+})
+
 it('closes an unreported native preview and verifies the app rather than the acknowledgement', async () => {
   const run = vi.fn(async (_args: string[]) => '{}')
   const probe = vi.fn(async () =>
