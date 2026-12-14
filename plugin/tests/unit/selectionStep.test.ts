@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import { SelectionStep, STEP, type StepRenderer } from '@/reader/selectionStep'
+import { applyReaderLayout } from '@/reader/applyLayout'
 
 /** The engine's page element: pages of `columns` columns 400 wide, or a scrolled chapter. */
 function engine(opts: { columns?: number; scrolled?: boolean; start?: number } = {}) {
@@ -43,6 +44,23 @@ function engine(opts: { columns?: number; scrolled?: boolean; start?: number } =
 const at = () => document.createRange()
 
 describe('the page moved on under a selection', () => {
+  it('keeps a permanent scroll choice made during a temporary selection scroll', async () => {
+    const r = engine({ columns: 1 })
+    const step = new SelectionStep(() => r as StepRenderer)
+    await step.step(1, at())
+    expect(r.keep).toBe(true)
+    const renderer = Object.assign(r, {
+      getAttribute: (name: string) =>
+        name === 'flow' ? (r.scrolled ? 'scrolled' : 'paginated') : null,
+      setAttribute: (name: string, value: string) => {
+        if (name === 'flow') r.scrolled = value === 'scrolled'
+      },
+    })
+    applyReaderLayout(renderer, { flow: 'scrolled' })
+    await step.settle(at())
+    expect(r.scrolled).toBe(true)
+    expect(r.keep).toBe(false)
+  })
   it('moves pages of two columns by one column: half a page, every line whole', async () => {
     const r = engine({ columns: 2 })
     const step = new SelectionStep(() => r as StepRenderer)

@@ -11,8 +11,10 @@ export function followReaderSettings(changed: () => void): () => void {
   const publish = () => {
     const current = key()
     if (current === previous) return
-    previous = current
     changed()
+    // A listener can fail during a renderer transition. The save notification must
+    // retry that publication rather than remember settings which never reached the page.
+    previous = current
   }
   const scope = effectScope(true)
   scope.run(() => watch(config.version, publish))

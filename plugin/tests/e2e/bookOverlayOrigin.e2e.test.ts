@@ -108,7 +108,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
       const gate=new Promise(resolve=>release=resolve)
       // Hold the real font-file path, not the document's rendering or observer callbacks.
       fonts.facesOf=async function(...args){const data=await original.apply(this,args);await gate;return data}
-      let renderer, attached
+      let renderer, attached, fontsReleased=false
       const checks=[]
       try {
         let leaf;try{leaf=(${createFixtureTab})(app.workspace)}catch{leaf=app.workspace.getLeaf(false)}
@@ -123,6 +123,12 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
           await need(()=>current()?.doc?.readyState==='complete'&&current().doc.fonts.status==='loaded'&&current().doc.getElementById('p1-2-0')&&current().overlayer?.element,'chapter document')
           await painted()
           await need(()=>current()?.doc?.getElementById('p1-2-0')&&current().overlayer?.element,'chapter after paint')
+          if(fontsReleased)await layoutReady()
+        }
+        const layoutReady=async(after=0,flow)=>{
+          await waitFor(()=>({requested:v.layout.requested,completed:v.layout.completed,key:v.layout.key,error:v.layout.error}),
+            s=>s.requested>after&&s.completed===s.requested&&!s.error&&(!flow||JSON.parse(s.key).flow===flow),
+            'reader layout generation',30000)
         }
         const panel=()=>v.contentEl.querySelector('.abele-book-reader__panel')
         await need(()=>!panel(),'closed sidebar')
@@ -169,7 +175,7 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
         const count=()=>[...current().doc.fonts].filter(f=>f.family.replace(/"/g,'')===${JSON.stringify(FAMILY)}).length
         const fontsBefore=count()
         // No startup timer is left to conceal missing font reflow notifications.
-        await wait(13000);release();fonts.facesOf=original
+        await wait(13000);fontsReleased=true;release();fonts.facesOf=original
         await need(()=>count()&&[...current().doc.fonts].every(f=>f.status==='loaded'),'vault font')
         await pageReady();check('vault font arrived')
         const fontsAfter=count()
@@ -180,17 +186,23 @@ describe.skipIf(!available)('book overlay coordinate origin', () => {
             ? `await window.__e2eHost.shot(${JSON.stringify(`${SHOTS}/phone.png`)})`
             : `const remote=require('@electron/remote'),cdp=remote.getCurrentWebContents().debugger
         const shot=await cdp.sendCommand('Page.captureScreenshot',{format:'png'});require('fs').writeFileSync(${JSON.stringify(`${SHOTS}/portrait.png`)},Buffer.from(shot.data,'base64'))
+        const beforeColumns=v.layout.requested
         await cdp.sendCommand('Emulation.setDeviceMetricsOverride',{width:1400,height:800,deviceScaleFactor:1,mobile:false})
         await need(()=>innerWidth===1400&&innerHeight===800&&renderer.columns===2,'two-column viewport')
+        await layoutReady(beforeColumns)
         await pageReady();check('two columns')
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('two columns returned')`
         }
         // Record the local edit before saving: a queued settings reload must merge it,
         // rather than publishing an older layout while this save catches up with disk.
+        // A permanent scroll choice also supersedes a selection's temporary scroll.
+        renderer.setFlow('scrolled',undefined,true)
+        const beforeLayout=v.layout.requested
         const cfg=window.__abeleTest.AbeleConfig.getInstance();cfg.editSettings(()=>{cfg.reader={...cfg.reader,flow:'scrolled'}});await cfg.saveSettings()
         phase='waiting for scrolled reader layout'
-        const flowState=()=>({current:cfg.reader.flow,attribute:renderer.getAttribute('flow'),scrolled:renderer.scrolled,currentRenderer:renderer===v.engine?.renderer,connected:renderer.isConnected,eink:window.__abeleTest.reader.eink.state().on})
-        await waitFor(flowState,s=>s.current==='scrolled'&&s.currentRenderer&&s.connected&&s.attribute==='scrolled'&&s.scrolled===true,'scrolled reader layout',30000)
+        await layoutReady(beforeLayout,'scrolled')
+        const flowState=()=>({current:cfg.reader.flow,attribute:renderer.getAttribute('flow'),temporary:renderer.hasAttribute('data-keep'),scrolled:renderer.scrolled,currentRenderer:renderer===v.engine?.renderer,connected:renderer.isConnected,eink:window.__abeleTest.reader.eink.state().on})
+        await waitFor(flowState,s=>s.current==='scrolled'&&s.currentRenderer&&s.connected&&!s.temporary&&s.attribute==='scrolled'&&s.scrolled===true,'scrolled reader layout',30000)
         await v.engine.goTo(1);await v.engine.goTo(0);await pageReady();check('scrolled returned')
         return JSON.stringify({checks,fontsBefore,fontsAfter})
       }catch(e){return JSON.stringify({error:phase+': '+String(e)+'\\n'+String(e?.stack||''),checks})}

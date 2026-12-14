@@ -67,6 +67,8 @@ import type { ReaderSettings } from './settings'
 import { currentReaderSettings } from './currentSettings'
 import { escLeavesZen, setZen, zen } from './zen'
 import { ZenChrome, type MobileNavbar } from './zenChrome'
+import { ReaderLayoutGeneration } from './layoutGeneration'
+import { applyReaderLayout } from './applyLayout'
 
 /** The reader's settings as this device reads them: e-ink mode keeps pages and paper. */
 const readerSettings = (): ReaderSettings => withEink(currentReaderSettings(), eink().on)
@@ -83,6 +85,9 @@ const PANEL_KEY = 'abele-book-panel'
 
 export class BookView extends FileView {
   allowNoFile = false
+  readonly layout = new ReaderLayoutGeneration()
+  private layoutResize: ResizeObserver | null = null
+  private fontWork = new WeakMap<Document, Promise<void>>()
   readonly model: BookModel = reactive(emptyBookModel())
   private reader: FoliateView | null = null
   private opened: OpenedBook | null = null
@@ -403,6 +408,8 @@ export class BookView extends FileView {
 
   private teardown(): void {
     this.loadToken++
+    this.layoutResize?.disconnect()
+    this.layoutResize = null
     this.follow?.stop()
     this.follow = null
     this.closeFootnote()
@@ -454,6 +461,7 @@ export class BookView extends FileView {
       view.toggleClass('abele-book__engine_dark-pages', dark)
       return
     }
+    const generation = note ? 0 : this.layout.begin(JSON.stringify(settings))
     const attrs = layoutAttributes(settings, Platform.isPhone)
     if (note) {
       attrs.flow = 'scrolled'
@@ -461,17 +469,40 @@ export class BookView extends FileView {
       attrs.gap = '4%'
       attrs['max-column-count'] = '1'
     }
-    for (const [name, value] of Object.entries(attrs))
-      if (renderer.getAttribute(name) !== value) renderer.setAttribute(name, value)
+    applyReaderLayout(renderer, attrs)
     const theme = themeValues(this.contentEl)
     const [before, after] = pageStyles(settings, eink().on ? einkTheme(theme) : theme)
     renderer.setStyles?.([before, eink().on ? after + EINK_PAGE_STYLE : after])
     const pages = (renderer as { getContents?: () => { doc?: Document }[] }).getContents?.() ?? []
+    const fonts: Promise<void>[] = []
     for (const { doc } of pages)
       if (doc) {
         showBookStyles(doc, settings.bookStyles)
-        void this.fontsInto(doc, !note)
+        fonts.push(this.fontsInto(doc, !note))
       }
+    if (!note) this.completeLayout(view, generation, Promise.all(fonts))
+  }
+
+  private completeLayout(view: FoliateView, generation: number, fonts: Promise<unknown>): void {
+    const renderer = view.renderer as unknown as {
+      render?: () => void
+      getContents?: () => { doc?: Document }[]
+    }
+    const pending = (renderer.getContents?.() ?? []).map(({ doc }) => doc && this.fontWork.get(doc))
+    const ready = Promise.all([fonts, ...pending]).then(async () => {
+      for (const { doc } of renderer.getContents?.() ?? []) await doc?.fonts?.ready
+      if (generation !== this.layout.requested || this.reader !== view) return
+      renderer.render?.()
+      // Pagination and ResizeObserver deliveries precede the geometry measurement.
+      await new Promise<void>((resolve) =>
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
+      )
+    })
+    void this.layout.finish(generation, ready, () => {
+      if (this.reader !== view) throw Error('Reader replaced during layout')
+      for (const { doc } of renderer.getContents?.() ?? [])
+        if (doc) redrawOver(renderer, doc, 'layout completed')
+    })
   }
 
   /** The family from the fonts folder put into every page shown, the note's included. */
@@ -482,7 +513,11 @@ export class BookView extends FileView {
     ] as const) {
       if (!view || view.isFixedLayout) continue
       const renderer = view.renderer as { getContents?: () => { doc?: Document }[] } | undefined
-      for (const { doc } of renderer?.getContents?.() ?? []) if (doc) void this.fontsInto(doc, main)
+      const generation = main ? this.layout.begin(JSON.stringify(readerSettings())) : 0
+      const fonts: Promise<void>[] = []
+      for (const { doc } of renderer?.getContents?.() ?? [])
+        if (doc) fonts.push(this.fontsInto(doc, main))
+      if (main) this.completeLayout(view, generation, Promise.all(fonts))
     }
   }
 
@@ -492,7 +527,13 @@ export class BookView extends FileView {
    * page was laid out with the serif behind the family: the lines move, and a highlight measured
    * before would stay where the serif had put the words.
    */
-  private async fontsInto(doc: Document, main: boolean): Promise<void> {
+  private fontsInto(doc: Document, main: boolean): Promise<void> {
+    const work = this.loadFontsInto(doc, main)
+    this.fontWork.set(doc, work)
+    return work
+  }
+
+  private async loadFontsInto(doc: Document, main: boolean): Promise<void> {
     const family = vaultFontOf(readerSettings())
     const fonts = readerFonts()
     const faces: FaceData[] | Promise<FaceData[]> = family && fonts ? fonts.facesOf(family) : []
@@ -582,6 +623,14 @@ export class BookView extends FileView {
       this.opened = opened
       await reader.open(opened.book)
       if (token !== this.loadToken) return
+      if (!reader.isFixedLayout) {
+        this.layoutResize = new ResizeObserver(() => {
+          if (!current()) return
+          const generation = this.layout.begin(JSON.stringify(readerSettings()))
+          this.completeLayout(reader, generation, Promise.resolve())
+        })
+        this.layoutResize.observe(reader.renderer)
+      }
       this.applyTo(reader)
       this.key = bookKey(opened.book.metadata?.identifier, file.path)
       this.model.key = this.key
@@ -724,7 +773,11 @@ export class BookView extends FileView {
       if (link && !(link.localName === 'a' && link.hasAttribute('href'))) e.preventDefault()
     })
     showBookStyles(doc, readerSettings().bookStyles)
-    if (!this.fixed) void this.fontsInto(doc, main)
+    if (!this.fixed) {
+      const generation = main ? this.layout.begin(JSON.stringify(readerSettings())) : 0
+      const fonts = this.fontsInto(doc, main)
+      if (main && this.reader) this.completeLayout(this.reader, generation, fonts)
+    }
     if (!main) return
     relayoutOnFonts(doc, () => redrawOver(this.reader?.renderer, doc, 'fonts arrived'))
     relayoutOnPictures(doc, () => redrawOver(this.reader?.renderer, doc, 'a picture arrived'))

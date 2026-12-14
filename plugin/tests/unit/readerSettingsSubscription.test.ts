@@ -3,6 +3,29 @@ import { expect, it, vi } from 'vitest'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { followReaderSettings } from '@/reader/followSettings'
 
+it('retries an unapplied settings publication when the save notifies again', () => {
+  const config = AbeleConfig.getInstance()
+  config.reader = { flow: 'paginated' } as never
+  let saved = () => {}
+  const subscription = vi.spyOn(config, 'onSaved').mockImplementation((listener) => {
+    saved = listener
+    return () => {}
+  })
+  const changed = vi.fn().mockImplementationOnce(() => {
+    throw Error('layout interrupted')
+  })
+  const stop = followReaderSettings(changed)
+  try {
+    config.reader = { ...config.reader, flow: 'scrolled' }
+    expect(saved).toThrow('layout interrupted')
+    saved()
+    expect(changed).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
+    subscription.mockRestore()
+  }
+})
+
 it('applies published font changes without waiting for a settings save', async () => {
   const config = AbeleConfig.getInstance()
   config.reader = { flow: 'paginated', fontSize: 100 } as never
