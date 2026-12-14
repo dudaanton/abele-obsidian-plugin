@@ -1,6 +1,45 @@
 export interface PhoneVisibility {
   visible: boolean
   workspace: boolean
+  focused: boolean
+  apiReady: boolean
+  foreground: boolean | null
+}
+
+/** Serialized into the phone page; the API call is read-only and carries no fixture mutations. */
+export function phonePageReadiness(win: {
+  document: {
+    visibilityState: string
+    readyState: string
+    hasFocus(): boolean
+    querySelector(selector: string): unknown
+  }
+  app?: {
+    workspace?: { layoutReady?: boolean }
+    plugins?: { loadingPluginId?: string; plugins?: { abele?: { _loaded?: boolean } } }
+  }
+  __abeleTest?: { syncStartup?: () => unknown }
+}): Omit<PhoneVisibility, 'foreground'> {
+  const app = win.app
+  let apiReady = false
+  try {
+    apiReady =
+      !!app?.plugins?.plugins?.abele?._loaded &&
+      !app.plugins.loadingPluginId &&
+      typeof win.__abeleTest?.syncStartup === 'function' &&
+      Array.isArray(win.__abeleTest.syncStartup())
+  } catch {
+    /* An API still starting is pending, not an unresponsive page. */
+  }
+  return {
+    visible: win.document.visibilityState === 'visible',
+    focused: win.document.hasFocus(),
+    workspace:
+      win.document.readyState === 'complete' &&
+      !!win.document.querySelector('.workspace') &&
+      !!app?.workspace?.layoutReady,
+    apiReady,
+  }
 }
 
 /** Native previews can be absent from the driver's alert inventory. Verify the page itself. */
@@ -8,51 +47,87 @@ export async function ensurePhoneVisible(options: {
   probe(): Promise<PhoneVisibility>
   run(args: string[]): Promise<string>
   previousFile: string
-  closePreview?: boolean
   pause?: (ms: number) => Promise<void>
-  event?: (event: { previousFile: string; recovered: boolean; reason: string }) => void
-}): Promise<void> {
+  event?: (event: {
+    previousFile: string
+    recovered: boolean
+    reason: string
+    actions: string[][]
+    page?: PhoneVisibility
+  }) => void
+}): Promise<PhoneVisibility> {
   const pause = options.pause ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
-  let reason = 'page hidden or workspace unavailable'
-  const visible = async (attempts: number) => {
+  let reason = 'phone readiness unavailable'
+  let page: PhoneVisibility | undefined
+  const actions: string[][] = []
+  const observe = async (confirmHidden: boolean): Promise<'ready' | 'hidden' | 'pending'> => {
     let stable = 0
-    for (let i = 0; i < attempts; i++) {
+    let hidden = 0
+    let firstHidden: string | undefined
+    for (let i = 0; i < 12; i++) {
       try {
-        const page = await options.probe()
-        if (page.visible && page.workspace) {
-          if (++stable === 3) return true
+        page = await options.probe()
+        if (page.visible && page.foreground !== false) {
+          hidden = 0
+          firstHidden = undefined
+          if (page.foreground === true && page.workspace && page.focused && page.apiReady) {
+            if (++stable === 3) return 'ready'
+          } else stable = 0
         } else {
           stable = 0
-          reason = JSON.stringify(page)
+          hidden++
+          firstHidden ??= JSON.stringify(page)
         }
+        reason = JSON.stringify(page)
       } catch (error) {
         stable = 0
+        hidden++
+        firstHidden ??= String(error)
         reason = String(error)
       }
-      if (!stable && attempts === 3) return false
+      if (confirmHidden && hidden >= 2) {
+        reason = firstHidden!
+        return 'hidden'
+      }
       await pause(200)
     }
-    return false
+    return hidden >= 2 ? 'hidden' : 'pending'
   }
-  if (!options.closePreview && (await visible(3))) return
-  const initialReason = options.closePreview ? 'native preview cleanup requested' : reason
+  const initial = await observe(true)
+  if (initial === 'ready') return page!
+  if (initial === 'pending')
+    throw new Error('Phone infrastructure: visible workspace readiness did not settle: ' + reason)
+  const initialReason = reason
   let recovered = false
+  const run = async (args: string[]) => {
+    actions.push(args)
+    await options.run(args)
+  }
   try {
     // Close only a labelled native control, never a guessed coordinate or sharing action.
     try {
-      await options.run(['tap', '--label', 'Close'])
+      await run(['tap', '--label', 'Close'])
     } catch {
       /* Try foreground recovery. */
     }
-    recovered = await visible(3)
-    if (!recovered) {
-      await options.run(['press', 'home'])
-      await options.run(['launch', 'md.obsidian'])
-      recovered = await visible(8)
+    const closed = await observe(false)
+    recovered = closed === 'ready'
+    // Missing focus or a loading test API on a visible page does not authorize Home/relaunch.
+    if (closed === 'hidden') {
+      await run(['press', 'home'])
+      await run(['launch', 'md.obsidian'])
+      recovered = (await observe(false)) === 'ready'
     }
   } finally {
-    options.event?.({ previousFile: options.previousFile, recovered, reason: initialReason })
+    options.event?.({
+      previousFile: options.previousFile,
+      recovered,
+      reason: initialReason,
+      actions,
+      page,
+    })
   }
   if (!recovered)
     throw new Error('Phone infrastructure: recovery did not restore a visible workspace: ' + reason)
+  return page!
 }

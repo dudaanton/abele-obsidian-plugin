@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { transformSync } from 'esbuild'
 import { withNativeSheetCleanup } from '../e2e/helpers/nativeSheetCleanup'
+import { ensurePhoneVisible, phonePageReadiness } from '../e2e/helpers/phoneVisibility'
 
 it('registers phone recovery without first blocking on an unresponsive page', () => {
   const source = readFileSync('tests/e2e/helpers/liveWindow.ts', 'utf8')
@@ -20,6 +21,49 @@ it('registers phone recovery without first blocking on an unresponsive page', ()
   ).not.toThrow()
   expect(beforeAll).toHaveBeenCalledOnce()
   expect(availability).not.toHaveBeenCalled()
+})
+
+it('native cleanup handshakes with a visible page without sending Close, Home or launch', async () => {
+  const source = readFileSync('tests/e2e/helpers/phoneVisibilityDriver.ts', 'utf8')
+  const code = transformSync(source, { loader: 'ts', format: 'cjs' }).code
+  let probes = 0
+  const syncStartup = vi.fn(() => [])
+  const run = vi.fn(async (args: string[]) => {
+    if (args[0] === 'call' && args[1] === '/state') return JSON.stringify({ state: 4 })
+    if (args[0] !== 'eval') throw new Error('unexpected native action: ' + args[0])
+    probes++
+    const win = {
+      document: {
+        visibilityState: 'visible',
+        readyState: 'complete',
+        hasFocus: () => probes > 2,
+        querySelector: () => ({}),
+      },
+      app: { workspace: { layoutReady: true }, plugins: { plugins: { abele: { _loaded: true } } } },
+      __abeleTest: { syncStartup },
+    }
+    return JSON.stringify({
+      type: 'object',
+      value: new Function('window', 'return ' + args[4])(win),
+    })
+  })
+  const imports: Record<string, unknown> = {
+    './phone': { driverAsync: run },
+    './phoneVisibility': { ensurePhoneVisible, phonePageReadiness },
+    'node:fs': {},
+    'node:os': {},
+    'node:path': {},
+  }
+  const module = { exports: {} as { verifyPhoneVisible(file: string): Promise<void> } }
+  new Function('require', 'module', 'exports', code)(
+    (name: string) => imports[name],
+    module,
+    module.exports
+  )
+  await module.exports.verifyPhoneVisible('sample.e2e.test.ts')
+  expect(probes).toBe(5)
+  expect(syncStartup).toHaveBeenCalledTimes(5)
+  expect(run.mock.calls.every(([args]) => args[0] === 'eval' || args[0] === 'call')).toBe(true)
 })
 
 it('verifies native opening cleanup and clears inherited native UI before page transport setup', () => {
