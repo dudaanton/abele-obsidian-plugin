@@ -15,13 +15,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import {
   enterPhone,
   evalJson,
+  evalLong,
   evalRaw,
   hasTestApi,
   isObsidianRunning,
   reloadApp,
   useDomMenus,
 } from './helpers/obsidianCli'
-import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 
 const available = isObsidianRunning() && hasTestApi()
@@ -89,15 +89,19 @@ const PRELUDE = `
   const dropDrawn = async () => { for (const p of drawn()) await app.vault.delete(app.vault.getAbstractFileByPath(p)) }
 `
 
-const run = <T>(body: string): T =>
-  evalAsync<T>(
-    `(async () => { ${PRELUDE}
+// Poll while native input queues behind another window; a synchronous CLI call's
+// renderer deadline includes that infrastructure wait and dirties a healthy page.
+const run = async <T>(body: string): Promise<T> =>
+  JSON.parse(
+    await evalLong(
+      `(async () => { ${PRELUDE}
       const previousInks = new Set(inks())
       try { ${body} } catch (e) { return { error: String((e && e.stack) || e) } }
       finally { for (const leaf of inks()) if (!previousInks.has(leaf)) leaf.detach() }
     })()`,
-    120_000
-  )
+      120_000
+    )
+  ) as T
 
 describe.skipIf(!available)('drawing on a picture from where it is looked at', () => {
   let size: [number, number] = [0, 0]
@@ -144,8 +148,8 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
     }
   }, 180_000)
 
-  it('has a pen in the picture tab’s header and the item in its menu, both opening the drawing tab', () => {
-    const r = run<{
+  it('has a pen in the picture tab’s header and the item in its menu, both opening the drawing tab', async () => {
+    const r = await run<{
       error?: string
       pens?: number
       fromPen?: { path: string } | null
@@ -177,8 +181,8 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
     expect(r.fromMenu).toEqual({ path: PIC })
   })
 
-  it('opens from a picture’s menu in reading view, and puts the new picture in that embed’s place', () => {
-    const r = run<{
+  it('opens from a picture’s menu in reading view, and puts the new picture in that embed’s place', async () => {
+    const r = await run<{
       error?: string
       embed?: unknown
       changed?: { replaced: boolean; text: string; files: string[] }
@@ -231,8 +235,8 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
     expect(r.again).toMatch(/!\[alt\|120\]\([^)]*pic%20drawn%202\.png\)/)
   })
 
-  it('opens from a picture’s link menu in live preview, knowing which embed, and replaces a wikilink as one', () => {
-    const r = run<{ error?: string; embed?: unknown; text?: string; pic?: boolean }>(`
+  it('opens from a picture’s link menu in live preview, knowing which embed, and replaces a wikilink as one', async () => {
+    const r = await run<{ error?: string; embed?: unknown; text?: string; pic?: boolean }>(`
       closeInks(); await dropDrawn()
       await app.vault.modify(app.vault.getAbstractFileByPath(NOTE), ${JSON.stringify(NOTE_TEXT)})
       const leaf = await openNote('source')
@@ -255,8 +259,8 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
     expect(r.pic).toBe(true)
   })
 
-  it('has a pen under the gallery’s full-screen picture that opens it for drawing', () => {
-    const r = run<{ error?: string; label?: string; closed?: boolean; path?: string }>(`
+  it('has a pen under the gallery’s full-screen picture that opens it for drawing', async () => {
+    const r = await run<{ error?: string; label?: string; closed?: boolean; path?: string }>(`
       closeInks()
       const leaf = app.workspace.getLeaf(false)
       await leaf.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(GALLERY)}, mode: 'preview' }, active: true })
@@ -281,7 +285,7 @@ describe.skipIf(!available)('drawing on a picture from where it is looked at', (
 
   it('has the pen in the picture tab’s header on a phone, inside the screen', async () => {
     await enterPhone(390, 844)
-    const r = run<{
+    const r = await run<{
       error?: string
       pen?: { left: number; right: number; top: number; bottom: number; shown: boolean }
       width?: number
