@@ -279,6 +279,21 @@ async function serviceListening() {
   )
 }
 
+/** Probe readiness before creating a recording, so its first request is the one under test. */
+async function startServiceRecording() {
+  const started = await inApp(`(async()=>{${prelude}
+    ${RUN('src/server.js')}
+    await goOn();
+    return {ok:true}
+  })()`)
+  expect(started).toEqual({ ok: true })
+  await serviceListening()
+  await inApp(`(async()=>{${prelude}
+    await recordPoint(9,['order']);
+    return {ok:true}
+  })()`)
+}
+
 const PAUSED_SEND = (shots: string) => `
   const live=api.DebuggerService.instance.active.value;
   const sourceId=live.controller.knownBreakpoints()[0].sourceId;
@@ -382,14 +397,7 @@ const STOP = `
   if(stop){press(stop);await until(()=>api.DebuggerService.instance.active.value?.controller.session.status==='exited','program stopped',600)}`
 
 it('sends a saved request into the recording of a running service and opens its run with the code steps under it', async () => {
-  const started = await inApp<{ ok: boolean }>(`(async()=>{${prelude}
-    ${RUN('src/server.js')}
-    await recordPoint(9,['order']);
-    await goOn();
-    return {ok:true}
-  })()`)
-  expect(started.ok).toBe(true)
-  await serviceListening()
+  await startServiceRecording()
   const seen = await inApp<{
     recording: string
     steps: string
@@ -411,13 +419,7 @@ it('sends a saved request into the recording of a running service and opens its 
 async function pausedRequestScene(phone: boolean) {
   openChat()
   rmSync(join(repo, 'src/port.txt'), { force: true })
-  await inApp(`(async()=>{${prelude}
-    ${RUN('src/server.js')}
-    await recordPoint(9,['order']);
-    await goOn();
-    return {ok:true}
-  })()`)
-  await serviceListening()
+  await startServiceRecording()
   try {
     await inApp(`(async()=>{${prelude}
       ${SEND_INTO(phone ? 'http-paused-phone' : 'http-paused-desktop', true)}
@@ -446,20 +448,17 @@ it('on a phone: the recording said in the drawer, the switch beside Send, the st
   await withEmulatedPhone(async () => {
     openChat()
     rmSync(join(repo, 'src/port.txt'), { force: true })
-    await inApp<{ ok: boolean }>(`(async()=>{${prelude}
-      try{
-        ${RUN('src/server.js')}
-        await recordPoint(9,['order']);
-        await goOn();
-        return {ok:true}
-      }catch(e){
+    try {
+      await startServiceRecording()
+    } catch (error) {
+      evalRaw(`(async()=>{
         // The phone's layout is saved apart from the desktop's: leave no tab of this file in it.
         for(const t of ['abele-trace-run','abele-trace-value','abele-node-file','abele-debug-view','abele-request','abele-requests'])for(const l of app.workspace.getLeavesOfType(t))l.detach();
         await app.workspace.requestSaveLayout.run();
-        throw e
-      }
-    })()`)
-    await serviceListening()
+        return true
+      })()`)
+      throw error
+    }
     const seen = await inApp<{ steps: string; top: string[] }>(`(async()=>{${prelude}
       try{
         ${SEND_INTO('2026-10-15-http-phone')}

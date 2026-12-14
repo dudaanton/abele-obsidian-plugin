@@ -5,6 +5,28 @@ const source = readFileSync('tests/e2e/requestsRecording.e2e.test.ts', 'utf8')
 
 afterEach(() => vi.useRealTimers())
 
+it('finishes the health handshake before a record point starts capturing requests', async () => {
+  const body = source.match(/async function startServiceRecording\(\) \{([\s\S]*?)\n\}/)?.[1]
+  const events: string[] = []
+  const inApp = async (script: string) => {
+    events.push(script.includes('recordPoint(') ? 'record' : 'run')
+    return { ok: true }
+  }
+  const serviceListening = async () => {
+    events.push('health')
+  }
+  const run = new Function(
+    'inApp',
+    'serviceListening',
+    'prelude',
+    'RUN',
+    'expect',
+    `return async()=>{${body ?? "await inApp('recordPoint('); await serviceListening()"}}`
+  )(inApp, serviceListening, '', () => '', expect)
+  await run()
+  expect(events).toEqual(['run', 'health', 'record'])
+})
+
 it('requires a verified breakpoint in the active recording, not just a painted margin', () => {
   const helper = source.match(/const recordPointReady=([^;]+);/)?.[1]
   const point = { id: 'sample-point', requestedLine: 9, state: 'pending' }
