@@ -1,4 +1,5 @@
 import { workspaceTab } from './workspaceTab'
+import { workspacePane } from './workspacePane'
 /**
  * The tab a file is already open in, so a link to it can go there instead of opening it again —
  * the way a GitHub tab already showing a file is pointed at a link to it.
@@ -49,7 +50,7 @@ export async function openNoteInTab(
     await bringForward(app, open)
     return open
   }
-  const leaf = workspaceTab(app.workspace, pane || 'tab')
+  const leaf = pane ? workspacePane(app.workspace, pane) : workspaceTab(app.workspace)
   await leaf.openFile(file, { active: true })
   return leaf
 }

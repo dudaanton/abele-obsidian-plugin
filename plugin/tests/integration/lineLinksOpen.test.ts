@@ -118,6 +118,39 @@ describe('opening at lines in the editor', () => {
     expect(leaves[0].pane).toBe('tab')
   })
 
+  it.each(['tab', 'split'] as const)(
+    'honours a requested %s without an active leaf and leaves the anchor unchanged',
+    async (pane) => {
+      const workspace = app.workspace as {
+        getLeaf: (pane: unknown) => { openFile(file: TFile): Promise<void> }
+      }
+      const anchor = workspace.getLeaf(false)
+      const getLeaf = vi.spyOn(workspace, 'getLeaf')
+      const rootSplit = {}
+      const createLeafInParent = vi.fn(() => getLeaf('tab'))
+      const createLeafBySplit = vi.fn(() => getLeaf('split'))
+      Object.assign(workspace, {
+        activeLeaf: null,
+        rootSplit,
+        getLeaf: vi.fn(() => anchor),
+        createLeafInParent,
+        createLeafBySplit,
+      })
+
+      await openNoteAtLines(app as never, note(), { from: 3, to: 3 }, pane)
+
+      expect(leaves[0].opened).toBeNull()
+      expect(leaves[1].pane).toBe(pane)
+      expect(leaves[1].opened).toBe(note())
+      if (pane === 'tab') {
+        expect(createLeafInParent).toHaveBeenCalledExactlyOnceWith(rootSplit, 0)
+        expect(workspace.getLeaf).not.toHaveBeenCalled()
+      } else {
+        expect(createLeafBySplit).toHaveBeenCalledExactlyOnceWith(anchor, undefined)
+      }
+    }
+  )
+
   it('ends a range past the end at the last line that is not blank', async () => {
     const withTail = new FakeMarkdownView('source')
     withTail.data = 'one\ntwo\n\n'

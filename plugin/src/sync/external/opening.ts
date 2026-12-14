@@ -1,4 +1,5 @@
 import { workspaceTab } from '../../helpers/workspaceTab'
+import { workspacePane } from '../../helpers/workspacePane'
 import { WorkspaceLeaf, type App, type Workspace, type TFile } from 'obsidian'
 import type { TokenOffloadCoordinator } from '../tokenOffloadCoordinator'
 import { externalLinkPath } from './fileAccess'
@@ -31,7 +32,7 @@ export function routeExternalLinks(app: App, manager: TokenOffloadCoordinator): 
       await openExternalFile(
         app,
         logical,
-        workspaceTab(app.workspace, pane),
+        workspacePane(app.workspace, pane),
         hash < 0 ? '' : link.slice(hash)
       )
       return

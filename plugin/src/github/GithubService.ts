@@ -1,3 +1,4 @@
+import { workspacePane } from '../helpers/workspacePane'
 import { workspaceTab } from '../helpers/workspaceTab'
 import { isNativeForge } from '@/forge/native'
 import { uiFields, UiError, uiMessage } from '@/i18n/streamBErrors'
@@ -342,7 +343,7 @@ export async function openGithubUrl(
 
   let leaf: WorkspaceLeaf
   if (pane) {
-    leaf = workspaceTab(app.workspace, pane)
+    leaf = workspacePane(app.workspace, pane)
   } else {
     const leaves = app.workspace.getLeavesOfType(GITHUB_VIEW_TYPE)
     const same = leaves.find((l) => (l.view as unknown as KeyedView).targetKey?.() === key)

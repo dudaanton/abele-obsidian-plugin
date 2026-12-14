@@ -1,4 +1,4 @@
-import { workspaceTab } from '../helpers/workspaceTab'
+import { workspacePane } from '../helpers/workspacePane'
 /**
  * A link to a place in a PDF's text (`[[Paper.pdf#cfi=…]]`) always opens in the book reader:
  * only it knows the place. Obsidian would open it in its own PDF viewer, at the first page, while
@@ -42,7 +42,7 @@ export async function openPdfPlace(
 ): Promise<void> {
   // Open in the reader already: that tab goes to the place.
   if (!pane && (await followIntoOpenBook(app, target.file.path + target.subpath, ''))) return
-  const leaf = workspaceTab(app.workspace, pane)
+  const leaf = workspacePane(app.workspace, pane)
   await leaf.setViewState({ type: viewType, state: { file: target.file.path }, active: true })
   leaf.setEphemeralState({ subpath: target.subpath })
 }

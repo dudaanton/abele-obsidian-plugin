@@ -34,3 +34,9 @@ it('preserves an explicit current-leaf request', () => {
   workspaceTab({ activeLeaf: {}, getLeaf }, false)
   expect(getLeaf).toHaveBeenCalledExactlyOnceWith(false)
 })
+
+it('delegates automatic tab placement when the active-leaf state is unspecified', () => {
+  const getLeaf = vi.fn(() => ({}))
+  workspaceTab({ activeLeaf: undefined, getLeaf })
+  expect(getLeaf).toHaveBeenCalledExactlyOnceWith('tab')
+})

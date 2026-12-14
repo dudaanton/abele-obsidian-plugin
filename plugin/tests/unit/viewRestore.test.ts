@@ -38,7 +38,10 @@ function fakeWorkspace() {
   const listeners: Record<string, Array<(...a: unknown[]) => void>> = {}
   return {
     activeLeaf: null as WorkspaceLeaf | null,
+    rootSplit: {},
     getLeaf: (kind: string) => leaves[kind] ?? leaves.tab,
+    createLeafInParent: () => leaves.tab,
+    createLeafBySplit: () => leaves.split,
     getRightLeaf: () => leaves.right,
     revealLeaf: async (leaf: WorkspaceLeaf) => {
       revealed.push(leaf)

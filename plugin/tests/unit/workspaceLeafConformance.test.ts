@@ -13,7 +13,9 @@ function files(dir: string): string[] {
 
 it('creates sibling leaves only through the empty-workspace safe helpers', () => {
   const failures = [...files(join(root, 'src')), ...files(join(root, 'tests/e2e'))]
-    .filter((path) => !/\/helpers\/(?:phoneFixtureWorkspace|workspaceTab)\.ts$/.test(path))
+    .filter(
+      (path) => !/\/helpers\/(?:phoneFixtureWorkspace|workspaceTab|workspacePane)\.ts$/.test(path)
+    )
     .flatMap((path) => {
       const source = readFileSync(path, 'utf8').replace(/^[\t ]*\/\/[^\r\n]*$/gm, '')
       return [...source.matchAll(/\.\s*getLeaf\s*(?:\?\.)?\s*\((?!\s*(?:false\b|\)))/g)].map(

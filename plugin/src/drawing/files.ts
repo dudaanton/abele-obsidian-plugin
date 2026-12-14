@@ -1,4 +1,5 @@
 import { workspaceTab } from '../helpers/workspaceTab'
+import { workspacePane } from '../helpers/workspacePane'
 import { t } from '@/i18n'
 /** Legacy drawing identification and read-only opening; picture-editor entry points. */
 import { Notice, TFile, type App, type PaneType } from 'obsidian'
@@ -33,12 +34,14 @@ export async function openDrawing(
   app: App,
   file: TFile,
   state: Record<string, unknown> = {},
-  where: PaneType | false = 'tab'
+  where?: PaneType | false
 ): Promise<void> {
   const open = app.workspace
     .getLeavesOfType(DRAWING_VIEW_TYPE)
     .find((l) => (l.view as DrawingView).file?.path === file.path)
-  const leaf = open ?? workspaceTab(app.workspace, where)
+  const leaf =
+    (where ? null : open) ??
+    (where === undefined ? workspaceTab(app.workspace) : workspacePane(app.workspace, where))
   await leaf.setViewState({
     type: DRAWING_VIEW_TYPE,
     state: { file: file.path, ...state },
