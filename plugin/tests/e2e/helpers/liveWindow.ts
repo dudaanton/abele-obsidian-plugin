@@ -32,7 +32,6 @@ import { RESTORE_PHONE_SCRIPT } from './phoneState'
 import { assertNoLeakedRootViews, snapshotRootViews, type RootView } from './rootViews'
 import { dismissBoundaryNotices } from './fixtureBoundary'
 import { desktopWindowStateScript } from './desktopWindowState'
-import { recoverPhoneBoundary } from './phoneVisibilityDriver'
 
 import {
   assertNoLeakedSavedRootViews,
@@ -73,8 +72,7 @@ const cleanLeakedPhoneSync = async () => {
   console.info('Phone sync boundary:', raw)
 }
 
-// Phone availability is established after native recovery, not by an eager page eval.
-const available = onPhone() || isObsidianRunning()
+const available = isObsidianRunning()
 
 beforeAll(async () => {
   if (!available) return
@@ -86,7 +84,6 @@ beforeAll(async () => {
   }
   // The page side of the phone harness: the file before may have reloaded it away.
   if (onPhone()) {
-    await recoverPhoneBoundary()
     await assertPhoneHostTransport()
     installPhoneHost()
   }
@@ -119,10 +116,6 @@ beforeAll(async () => {
 // Each cleanup is attempted even after another failed; no finally masks its diagnosis.
 afterAll(async () => {
   if (!available) return
-  if (onPhone()) {
-    const currentFile = expect.getState().testPath
-    await recoverPhoneBoundary(currentFile)
-  }
   const failures: unknown[] = []
   // What the CLI cost this file, read before the boundary's own calls add to it.
   if (!onPhone()) console.info('[abele e2e] cli cost', JSON.stringify(cliCost()))

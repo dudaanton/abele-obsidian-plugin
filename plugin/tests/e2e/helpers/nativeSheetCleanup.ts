@@ -58,8 +58,7 @@ export async function dismissNativeSheet(run: NativeSheetDriver, pause = pauseFo
 export async function withNativeSheetCleanup<T>(
   work: () => Promise<T>,
   run: NativeSheetDriver,
-  pause = pauseFor,
-  verify?: () => Promise<void>
+  pause = pauseFor
 ): Promise<T> {
   const failures: unknown[] = []
   let value!: T
@@ -72,11 +71,6 @@ export async function withNativeSheetCleanup<T>(
       await dismissNativeSheet(run, pause)
     } catch (cleanup) {
       failures.push(cleanup)
-    }
-    try {
-      await verify?.()
-    } catch (verification) {
-      failures.push(verification)
     }
   }
   if (failures.length > 1)

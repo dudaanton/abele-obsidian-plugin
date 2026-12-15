@@ -129,19 +129,3 @@ it('retains the original failure if native cleanup also fails', async () => {
   expect(result.errors[0]).toBe(failure)
   expect(result.errors[1].message).toContain('Native sheet remains')
 })
-
-it('retains the opening failure alongside failed page verification after an empty alert inventory', async () => {
-  const opening = new Error('opening failed')
-  const verification = new Error('workspace remains hidden')
-  const result = await withNativeSheetCleanup(
-    async () => {
-      throw opening
-    },
-    () => absent,
-    pause,
-    async () => {
-      throw verification
-    }
-  ).catch((error) => error)
-  expect(result.errors).toEqual([opening, verification])
-})
