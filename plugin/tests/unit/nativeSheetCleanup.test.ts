@@ -14,10 +14,10 @@ const pause = async (_ms: number) => {}
 
 it('dismisses only the attachment share sheet and verifies its disappearance', async () => {
   const replies = [
-    'AirDrop Copy Quick Look Close',
+    "Other, identifier: 'ShareSheet.RemoteContainerView', label: 'Close'",
     JSON.stringify({ exists: true }),
     'tapped',
-    'AirDrop Copy Quick Look Close',
+    "Other, identifier: 'ShareSheet.RemoteContainerView', label: 'Close'",
     absent,
     'Sample note',
     absent,
@@ -37,9 +37,24 @@ it('dismisses only the attachment share sheet and verifies its disappearance', a
 })
 
 it('leaves the page alone without positive native share-sheet evidence', async () => {
-  const run = vi.fn(async () => 'Sample note Copy')
+  const run = vi.fn(async () => "StaticText, label: 'AirDrop Copy Quick Look'")
   await closeAttachmentShareSheet(run, pause)
   expect(run.mock.calls).toEqual([[['source']]])
+})
+
+it('dismisses the native share popover through its own outside-dismiss control', async () => {
+  const run = vi.fn(async (args: string[]) => {
+    if (args[0] === 'source')
+      return run.mock.calls.length === 1
+        ? "Other, identifier: 'ShareSheet.RemoteContainerView'\nOther, identifier: 'PopoverDismissRegion'"
+        : 'WebView, label: sample note'
+    if (args[0] === 'exists')
+      return JSON.stringify({ exists: args.includes('PopoverDismissRegion') })
+    return absent
+  })
+  await closeAttachmentShareSheet(run, pause)
+  expect(run.mock.calls).toContainEqual([['tap', '--id', 'PopoverDismissRegion']])
+  expect(run.mock.calls).not.toContainEqual([['tap', '--label', 'Close']])
 })
 
 it('reports a share sheet that survives its close action', async () => {
@@ -48,7 +63,7 @@ it('reports a share sheet that survives its close action', async () => {
       ? JSON.stringify({ exists: true })
       : args[0] === 'alert'
         ? absent
-        : 'AirDrop Copy Quick Look Close'
+        : "Other, identifier: 'ShareSheet.RemoteContainerView', label: 'Close'"
   )
   await expect(closeAttachmentShareSheet(run, pause)).rejects.toThrow('share sheet remains')
   expect(run.mock.calls.filter(([args]) => args[0] === 'tap')).toHaveLength(1)
@@ -57,7 +72,7 @@ it('reports a share sheet that survives its close action', async () => {
 it('reports native evidence without guessing when the sheet has no close control', async () => {
   const run = vi.fn(async (args: string[]) =>
     args[0] === 'source'
-      ? 'AirDrop Copy Quick Look sample sheet'
+      ? "Other, identifier: 'ShareSheet.RemoteContainerView', label: 'sample sheet'"
       : JSON.stringify({ exists: false })
   )
   await expect(closeAttachmentShareSheet(run, pause)).rejects.toThrow('sample sheet')
@@ -68,7 +83,9 @@ it('requires the native sheet query to clear as well as the accessibility tree',
   const run = vi.fn(async (args: string[]) => {
     if (args[0] === 'exists') return JSON.stringify({ exists: true })
     if (args[0] === 'alert') return JSON.stringify({ alert: 'Sample share sheet' })
-    return run.mock.calls.length === 1 ? 'AirDrop Copy Quick Look Close' : 'Sample note'
+    return run.mock.calls.length === 1
+      ? "Other, identifier: 'ShareSheet.RemoteContainerView', label: 'Close'"
+      : 'Sample note'
   })
   await expect(closeAttachmentShareSheet(run, pause)).rejects.toThrow('share sheet remains')
 })

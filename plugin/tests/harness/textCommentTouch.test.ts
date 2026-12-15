@@ -48,14 +48,19 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
       modal.style.transform = 'none'
     }, 1000)
   const window = { __e2eHost: { tap }, innerHeight: 844, visualViewport: { height: 844 } }
-  const document = { body: {}, elementFromPoint: () => target }
+  const document = {
+    body: {},
+    elementFromPoint: () => target,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }
   const execute = new Function(
     'window',
     'document',
     'getComputedStyle',
     'requestAnimationFrame',
     'target',
-    `return (async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); ${script}; await tap(target) })()`
+    `return (async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); ${script}; return await tap(target) })()`
   )
   const result = execute(
     window,
@@ -67,8 +72,11 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
   const outcome = result.catch((error: Error) => error)
   await vi.runAllTimersAsync()
   if (settles) {
-    expect(await outcome).toBeUndefined()
+    // A native overlay can consume a touch even when the WebView hit test finds the editor.
+    expect(await outcome).toEqual({ point: { x: 60, y: 115 }, under: undefined, events: [] })
     expect(tap).toHaveBeenCalledOnce()
+    expect(document.addEventListener).toHaveBeenCalledTimes(3)
+    expect(document.removeEventListener).toHaveBeenCalledTimes(3)
   } else {
     expect(await outcome).toMatchObject({
       message: expect.stringContaining('Modal geometry did not settle'),

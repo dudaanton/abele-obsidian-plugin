@@ -2,7 +2,7 @@ export type NativeSheetDriver = (args: string[]) => string
 const pauseFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** The attachment activity sheet keeps the page visible and is absent from alert inventory.
- * Call only from the step that opened it. Use its accessible close control;
+ * Call only from the step that opened it. Use its accessible dismissal control;
  * never choose a sharing action or recover the app at a later test boundary.
  */
 export async function closeAttachmentShareSheet(
@@ -10,12 +10,17 @@ export async function closeAttachmentShareSheet(
   pause = pauseFor
 ): Promise<void> {
   const isShareSheet = (source: string) =>
-    ['AirDrop', 'Copy', 'Quick Look'].every((label) => source.includes(label))
+    /identifier: '(?:ShareSheet\.RemoteContainerView|ActivityListView)'/.test(source)
   const source = await run(['source'])
   if (!isShareSheet(source)) return
-  if (JSON.parse(await run(['exists', '--label', 'Close'])).exists !== true)
-    throw new Error('Attachment share sheet has no accessible close control: ' + source)
-  await run(['tap', '--label', 'Close'])
+  let control = ['--label', 'Close']
+  if (JSON.parse(await run(['exists', ...control])).exists !== true) {
+    // Compact activity popovers expose their outside-dismiss region instead of Close.
+    control = ['--id', 'PopoverDismissRegion']
+    if (JSON.parse(await run(['exists', ...control])).exists !== true)
+      throw new Error('Attachment share sheet has no accessible close control: ' + source)
+  }
+  await run(['tap', ...control])
   let observed = ''
   for (let attempt = 0; attempt < 25; attempt++) {
     const remaining = await run(['source'])

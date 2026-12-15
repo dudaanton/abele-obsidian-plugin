@@ -34,7 +34,15 @@ const NATIVE_TOUCH = `
     if(settled<4) throw Error('Comment action geometry or keyboard did not settle')
     const x=r.left+r.width/2,y=r.top+r.height/2,under=document.elementFromPoint(x,y)
     if(under!==el&&!el.contains(under)) throw new Error('Comment action covered by '+(under?.className??'nothing')+': '+JSON.stringify({target:target.className,rect:r.toJSON(),viewport:[innerWidth,innerHeight,window.visualViewport?.height],keyboard:keyboardHeight(),under:under?.getBoundingClientRect().toJSON(),row:[...(target.closest('.abele-text-comments__reply')?.children??[])].map(n=>n.className+':'+Math.round(n.getBoundingClientRect().width)),editing:!!document.querySelector('.abele-text-comments__entry.is-editing'),entries:document.querySelectorAll('.abele-text-comments__entry').length,chain:(()=>{const out=[];for(let n=target;n&&!n.matches('.modal');n=n.parentElement)out.push(n.className.split(' ')[0]+':'+Math.round(n.getBoundingClientRect().width)+'/'+getComputedStyle(n).display);return out})()}))
-    await host.tap(x,y,options)
+    // Native popovers intercept touches outside their bounds before the WebView sees them.
+    // Preserve the actual receiver as well as our pre-touch hit test for focus failures.
+    const events=[]
+    const record=event=>events.push({type:event.type,target:event.target?.className,trusted:event.isTrusted})
+    const types=['touchstart','pointerdown','click']
+    for(const type of types) document.addEventListener(type,record,true)
+    try { await host.tap(x,y,options) }
+    finally { for(const type of types) document.removeEventListener(type,record,true) }
+    return {point:{x,y},under:under?.className,events}
   }
   const keyboardHeight = () => Math.max(parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height'))||0,window.innerHeight-(window.visualViewport?.height??window.innerHeight))
   const phoneVisibleSwipe = ${phoneVisibleSwipe.toString()}
@@ -393,8 +401,11 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
       const field = document.querySelector('.abele-text-comments .cm-content')
       field.blur(); await wait(200)
       // CodeMirror can consume the touch before a compatibility click; focus and keyboard below prove activation.
-      await tap(field)
-      if (!await until(() => document.activeElement===field)) throw new Error('Native comment tap did not focus editor: '+JSON.stringify({active:document.activeElement?.className,field:field.className,keyboard:keyboardHeight()}))
+      const activation = await tap(field)
+      if (!await until(() => document.activeElement===field)) {
+        const shot=await host.shot(${JSON.stringify(SHOTS)}+'/text-comment-focus-failed.png')
+        throw new Error('Native comment tap did not focus editor: '+JSON.stringify({activation,shot,active:document.activeElement?.className,field:field.className,keyboard:keyboardHeight()}))
+      }
       if (!await until(() => keyboardHeight() > 100)) throw new Error('Native comment keyboard did not open after editor focus: '+JSON.stringify({active:document.activeElement?.className,keyboard:keyboardHeight()}))
       const keyboard = keyboardHeight() > 100
       await still(() => [keyboardHeight(), document.querySelector('.abele-text-comments')?.closest('.abele-modal__body')?.getBoundingClientRect().toJSON()], 500)
