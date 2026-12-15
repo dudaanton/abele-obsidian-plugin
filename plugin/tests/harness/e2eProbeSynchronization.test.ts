@@ -5,6 +5,39 @@ import { phoneTapTarget } from '../e2e/helpers/phoneTapTarget'
 const source = (name: string) => readFileSync(`tests/e2e/${name}.e2e.test.ts`, 'utf8')
 
 describe('live probe synchronization and failure evidence', () => {
+  it('profiles five completed node refreshes without racing background polling', async () => {
+    const text = source('nodeStoreRefresh')
+    const start = text.indexOf('      // Measure completed refreshes')
+    const end = text.indexOf('      const { profile }', start)
+    expect(start).toBeGreaterThan(0)
+    const pending: (() => void)[] = []
+    const fixture = {
+      times: [] as number[],
+      refresh: vi.fn(
+        () =>
+          new Promise<void>((resolve) =>
+            pending.push(() => {
+              fixture.times.push(2000)
+              resolve()
+            })
+          )
+      ),
+    }
+    const run = new Function('fixture', `return (async () => {${text.slice(start, end)}})()`)
+    let completed = false
+    const result = run(fixture).then(() => {
+      completed = true
+    })
+    for (let i = 0; i < 5; i++) {
+      expect(fixture.refresh).toHaveBeenCalledTimes(i + 1)
+      expect(completed).toBe(false)
+      pending.shift()!()
+      await Promise.resolve()
+    }
+    await result
+    expect(fixture.times).toHaveLength(5)
+    expect(completed).toBe(true)
+  })
   it('samples footer geometry after the rendering step, including before-paint resize corrections', async () => {
     const text = source('footerPlace')
     const frame = text.slice(text.indexOf('  const frame ='), text.indexOf('  const until ='))

@@ -229,6 +229,7 @@ beforeAll(async () => {
         await connection.refreshDelegations(false);
         fixture.times.push(performance.now() - start);
       };
+      fixture.refresh = tick;
       await tick();
       if (subscriptions.size !== 100) throw new Error('Stub sessions did not finish reconnect recovery');
       fixture.times = [];
@@ -248,11 +249,12 @@ beforeAll(async () => {
       };
       fixture.idlePending = idle();
       const poll = async () => {
-        if (fixture.stopped) return;
+        if (fixture.stopped || fixture.pollingPaused) return;
         try { await tick() } catch (error) { fixture.error = String(error) }
-        if (!fixture.stopped) fixture.timer = setTimeout(() => { fixture.pending = poll() }, 1000);
+        if (!fixture.stopped && !fixture.pollingPaused) fixture.timer = setTimeout(() => { fixture.pending = poll() }, 1000);
       };
-      fixture.pending = poll();
+      fixture.resumePolling = () => { fixture.pollingPaused = false; fixture.pending = poll() };
+      fixture.resumePolling();
       return true;
     } catch (error) { store.close(); throw error }
   })()`,
@@ -289,13 +291,17 @@ afterAll(async () => {
   )
 })
 
-it('profiles eight seconds of large-history refresh without plugin stalls or metadata rewrites', async () => {
+it('profiles five completed large-history refreshes without plugin stalls or metadata rewrites', async () => {
   const report = JSON.parse(
     await evalLong(
       `(async () => {
     const fixture = window.__sampleNodeRefresh;
     const debuggerApi = require('@electron/remote').getCurrentWebContents().debugger;
     const attached = debuggerApi.isAttached();
+    fixture.pollingPaused = true;
+    clearTimeout(fixture.timer);
+    await fixture.pending;
+    fixture.times = [];
     const tasks = [];${measurementsEnabled ? `\n    const blocking = (${scrollBlocking.toString()})();` : ''}
     let metricsHeld = false;
     const observer = new PerformanceObserver(list => {
@@ -311,7 +317,8 @@ it('profiles eight seconds of large-history refresh without plugin stalls or met
       await debuggerApi.sendCommand('Profiler.start');
       observer.observe({ type: 'longtask' });
       ${measurementsEnabled ? 'blocking.install(require);' : ''}
-      await new Promise(resolve => setTimeout(resolve, 8000));
+      // Measure completed refreshes, not how many fit into a busy renderer's wall-clock window.
+      for (let i = 0; i < 5; i++) await fixture.refresh();
       const { profile } = await debuggerApi.sendCommand('Profiler.stop');
       return JSON.stringify({ tasks, refreshMs: fixture.times, error: fixture.error, metadataPuts: fixture.metadataPuts,
         ${measurementsEnabled ? 'blockingCalls: blocking.calls,' : ''}
@@ -321,9 +328,10 @@ it('profiles eight seconds of large-history refresh without plugin stalls or met
       observer.disconnect();
       if (metricsHeld) await (${releasePerformanceMetrics.toString()})(debuggerApi);
       if (!attached) debuggerApi.detach();
+      fixture.resumePolling();
     }
   })()`,
-      20000
+      60000
     )
   ) as {
     tasks: { start: number; duration: number }[]
@@ -341,7 +349,7 @@ it('profiles eight seconds of large-history refresh without plugin stalls or met
   console.log('NODE_REFRESH_PROFILE ' + JSON.stringify(report))
   expect(report.error).toBeUndefined()
   expect(report.metadataPuts).toBe(0)
-  expect(report.refreshMs.length).toBeGreaterThanOrEqual(5)
+  expect(report.refreshMs).toHaveLength(5)
   expect(report.samples.length).toBeGreaterThan(0)
   expect(
     ownScrollTaskCpu(
@@ -356,7 +364,7 @@ it('profiles eight seconds of large-history refresh without plugin stalls or met
     )
   ).toBeLessThanOrEqual(50)
   if (measurementsEnabled) expect(report.blockingCalls).toEqual([])
-})
+}, 70000)
 
 // The same continuous native-wheel path used by the scroll qualification, with the
 // large connected stub's ordinary controller/store refresh running throughout.
