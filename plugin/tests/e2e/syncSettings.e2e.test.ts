@@ -200,7 +200,7 @@ liveCase(
       )
       expect(b.read(path)).toBe(local)
       b.run(
-        `const root=await openSyncTab();icon(connectionRow(root,svc.rows.value[0].id),'settings');await poll(()=>inWindows('.abele-staged-settings'));await press(inWindows('.abele-staged-settings'),"Keep this device's");await poll(()=>!inWindows('.abele-staged-settings'),actionTimeoutMs,'Keep settings decision to finish');await closeSettings();return true`
+        `const root=await openSyncTab();icon(connectionRow(root,svc.rows.value[0].id),'settings');await poll(()=>inWindows('.abele-staged-settings'));const block=inWindows('.abele-staged-settings');await press(block,"Keep this device's");await poll(()=>!block.isConnected||!buttonIn(block,"Keep this device's")?.disabled,actionTimeoutMs,'Keep settings decision to finish');await closeSettings();return true`
       )
       await b.syncNow()
       expect(b.read(path)).toBe(local)

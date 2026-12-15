@@ -8,6 +8,10 @@ it('waits for the Keep decision before closing settings and starting another exc
   expect(script).toBeDefined()
   let pending = true
   let clicked = false
+  // The connection pane retains its review block after the decision. Busy state,
+  // not removal of that snapshot, tells us when the action has finished.
+  const block = { isConnected: true }
+  const button = { disabled: false }
   const evaluate = new Function(
     'openSyncTab',
     'icon',
@@ -18,6 +22,7 @@ it('waits for the Keep decision before closing settings and starting another exc
     'press',
     'closeSettings',
     'actionTimeoutMs',
+    'buttonIn',
     `return (async()=>{${script}})()`
   )
   await evaluate(
@@ -30,16 +35,19 @@ it('waits for the Keep decision before closing settings and starting another exc
       if (ready()) return
       expect(clicked).toBe(true)
       pending = false
+      button.disabled = false
       expect(ready()).toBe(true)
     },
-    () => (pending ? {} : null),
+    () => block,
     async () => {
       clicked = true
+      button.disabled = true
     },
     async () => {
       expect(pending, 'Keep is still running').toBe(false)
     },
-    90000
+    90000,
+    () => button
   )
   expect(clicked).toBe(true)
 })
