@@ -8,9 +8,30 @@ import { reconcileVaultFile } from '@/sync/vaultMutationEvents'
 import { mobileStreamFixture } from '../helpers/mobileStreamFixture'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { sha256 } from '@noble/hashes/sha2'
+import { adapterPathGate, guardedVaultAdapter } from '@/sync/vaultPathLinks'
 
 const digest = (bytes: Uint8Array) =>
   Array.from(sha256(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
+
+it.each(['gate-first', 'epoch-first'])(
+  'keeps installation receipts when tracking starts %s',
+  async (order) => {
+    const app = buildFakeVault([]),
+      adapter = app.vault.adapter
+    if (order === 'gate-first') adapterPathGate(adapter)
+    const io = new BoundedVaultIo(adapter as never)
+    if (order === 'epoch-first') adapterPathGate(adapter)
+    const data = new Uint8Array([1, 2, 3])
+    await io.create('stage.bin', 1000)
+    await io.append('stage.bin', 0, data, 1000)
+    await io.adoptReceipt('stage.bin', 'sample.bin', () =>
+      guardedVaultAdapter(adapter as never).rename('stage.bin', 'sample.bin')
+    )
+    expect(
+      await io.verifiedInstallation('sample.bin', { sha: digest(data), size: data.length })
+    ).toBe(true)
+  }
+)
 
 it.each([
   'owned',
