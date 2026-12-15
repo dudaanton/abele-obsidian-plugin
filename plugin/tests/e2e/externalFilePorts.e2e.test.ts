@@ -14,6 +14,9 @@ const prelude = `
   const encode=s=>new TextEncoder().encode(s),decode=b=>new TextDecoder().decode(b)
   const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b))).map(x=>x.toString(16).padStart(2,'0')).join('')
   const read=async p=>decode(await adapter.readBinary(p))
+  // Engine calls use the gate's captured method, not later raw adapter assignments.
+  const replace=(target,key,method)=>api.setGatedAdapterMethod(target,key,method)
+  const original=(target,key)=>api.ungatedAdapterMethod(target[key])
   const host=new api.ExternalFileHost(app,{
     platform:${JSON.stringify(onPhone() ? 'mobile' : 'desktop')},
     assertOwned:()=>{if(window.__externalPortsOwner!==root)throw Error('Fixture ownership lost')}
@@ -102,15 +105,16 @@ describe.skipIf(!available)('external-file production filesystem ports on the li
   it('installs a free target using the selected primitive, never final-target write or adapter copy', async () => {
     const out = await probe(`
       const target=root+'/sample-free.bin',stage=root+'/.abele-external-free.incoming',data=encode('sample incoming'),a=await artifact(stage,data)
-      const write=adapter.writeBinary.bind(adapter),copy=adapter.copy.bind(adapter),rename=adapter.rename.bind(adapter)
+      const saved={writeBinary:adapter.writeBinary,copy:adapter.copy,rename:adapter.rename}
+      const write=original(adapter,'writeBinary'),copy=original(adapter,'copy'),rename=original(adapter,'rename')
       const native=adapter.fsPromises&&typeof window.require==='function'?window.require('original-fs').promises:null
       const open=native?.open,nativeCopy=native?.copyFile,nativeRename=native?.rename
       let writes=[],copies=0,renames=0
       // Observe this fixture's effects without intercepting independent sync staging.
       const ours=path=>typeof path==='string'&&path.startsWith(root+'/')
-      adapter.writeBinary=async(path,...args)=>{if(ours(path))writes.push(path);return write(path,...args)}
-      adapter.copy=async(...args)=>{if(args.slice(0,2).some(ours)){copies++;throw Error('Copy is not an installer')}return copy(...args)}
-      adapter.rename=async(...args)=>{if(args.slice(0,2).some(ours))renames++;return rename(...args)}
+      replace(adapter,'writeBinary',async function(path,...args){if(ours(path))writes.push(path);return write.call(this,path,...args)})
+      replace(adapter,'copy',async function(...args){if(args.slice(0,2).some(ours)){copies++;throw Error('Copy is not an installer')}return copy.apply(this,args)})
+      replace(adapter,'rename',async function(...args){if(args.slice(0,2).some(ours))renames++;return rename.apply(this,args)})
       if(native){
         const full=adapter.getFullPath(root)+'/'
         const nativeOurs=path=>typeof path==='string'&&path.startsWith(full)
@@ -137,7 +141,7 @@ describe.skipIf(!available)('external-file production filesystem ports on the li
           return {result,target:await read(target),stagingPresent:await adapter.exists(stage),writes,copies,renames}
         })
       }finally{
-        adapter.writeBinary=write;adapter.copy=copy;adapter.rename=rename
+        for(const key of Object.keys(saved))replace(adapter,key,saved[key])
         if(native){native.open=open;native.copyFile=nativeCopy;native.rename=nativeRename}
       }
     `)
@@ -220,7 +224,8 @@ describe.skipIf(!available)('external-file production filesystem ports on the li
       const installTarget=root+'/sample-uncertain.bin',incoming=root+'/.abele-external-uncertain.incoming',b=await artifact(incoming,data)
       const raw=${onPhone() ? 'adapter' : "window.require('original-fs').promises"},method=${JSON.stringify(onPhone() ? 'rename' : 'link')},real=raw[method]
       let injections=0
-      raw[method]=async(...args)=>{const result=await real.apply(raw,args);if(args[1]===${onPhone() ? 'installTarget' : 'adapter.getFullPath(installTarget)'}){injections++;throw Error('Sample lost acknowledgement')}return result}
+      const invoke=original(raw,method)
+      replace(raw,method,async function(...args){const result=await invoke.apply(this,args);if(args[1]===${onPhone() ? 'installTarget' : 'adapter.getFullPath(installTarget)'}){injections++;throw Error('Sample lost acknowledgement')}return result})
       try{
         const result=await host.run(serial,request([installTarget,incoming]),async op=>{
           await op.stage(b,data)
@@ -229,7 +234,7 @@ describe.skipIf(!available)('external-file production filesystem ports on the li
           return {outcome,retry}
         })
         return {deleted,originalPresent:await adapter.exists(target),result,installed:await read(installTarget),injections}
-      }finally{raw[method]=real}
+      }finally{replace(raw,method,real)}
     `)
     expect(out.deleted).toEqual({ status: 'deleted', reclaimedBytes: 11 })
     expect(out.originalPresent).toBe(false)

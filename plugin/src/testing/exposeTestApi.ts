@@ -165,6 +165,7 @@ import { wipePhonePool, wipePool, verifyPoolWipe } from './wipePhonePool'
 import type { PhoneWipeIdentity } from './phonePoolWipe'
 import { ExternalState } from '@/sync/external/state'
 import { ExternalFileHost } from '@/sync/external/ObsidianExternalFileHost'
+import { setGatedAdapterMethod, ungatedAdapterMethod } from '@/sync/vaultPathLinks'
 import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import { AttachmentStore } from '@/sync/external/attachmentStore'
 import { pluginRepresentation } from '@/sync/external/pluginRepresentation'
@@ -298,6 +299,8 @@ interface AbeleTestApi {
   ObsidianFileSystem: typeof ObsidianFileSystem
   WriteJournal: typeof WriteJournal
   ExternalFileHost: typeof ExternalFileHost
+  setGatedAdapterMethod: typeof setGatedAdapterMethod
+  ungatedAdapterMethod: typeof ungatedAdapterMethod
   BoundedVaultIo: typeof BoundedVaultIo
   AttachmentStore: typeof AttachmentStore
   tokenSyncProbe(id: string): ReturnType<typeof tokenSyncProbe>
@@ -979,6 +982,8 @@ export function exposeTestApi(plugin: Plugin): void {
     WriteJournal,
     externalState: { IndexedDbStateStore, ExternalState },
     ExternalFileHost,
+    setGatedAdapterMethod,
+    ungatedAdapterMethod,
     BoundedVaultIo,
     AttachmentStore,
     tokenSyncProbe: (id) => {

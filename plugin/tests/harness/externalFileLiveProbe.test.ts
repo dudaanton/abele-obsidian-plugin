@@ -49,6 +49,7 @@ async function runProbe(installation: 'rename' | 'write' | 'copy' = 'rename') {
         },
       }),
   }
+  const saved = { writeBinary: adapter.writeBinary, copy: adapter.copy, rename: adapter.rename }
   const execute = new Function(
     'root',
     'adapter',
@@ -56,10 +57,18 @@ async function runProbe(installation: 'rename' | 'write' | 'copy' = 'rename') {
     `return (async()=>{
       const encode=s=>new TextEncoder().encode(s),artifact=async path=>({path}),
         read=async()=> 'sample incoming',serial={},request=paths=>({paths});
+      // This adapter has no path gate; the integration regression covers the gated variant.
+      const replace=(target,key,method)=>{target[key]=method},original=(target,key)=>target[key];
       ${freeInstallProbe()}
     })()`
   )
-  return execute(root, adapter, host)
+  try {
+    return await execute(root, adapter, host)
+  } finally {
+    // Bound replacements leak a different receiver/method identity into following files.
+    for (const key of ['writeBinary', 'copy', 'rename'] as const)
+      expect(adapter[key]).toBe(saved[key])
+  }
 }
 
 it('counts only probe-owned paths while unrelated vault work proceeds', async () => {

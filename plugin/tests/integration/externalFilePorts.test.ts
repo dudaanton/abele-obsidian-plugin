@@ -8,12 +8,74 @@ import { ExternalFilePortError } from '@/sync/external/filesystem'
 import { SerialQueue } from '@/sync/queue'
 import { buildFakeVault } from '../helpers/fakeVault'
 import { withDesktopFs } from '../helpers/fakeDesktopFs'
+import {
+  adapterPathGate,
+  setGatedAdapterMethod,
+  ungatedAdapterMethod,
+  TRACKER_ORIGINAL,
+} from '@/sync/vaultPathLinks'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 const source = 'Media/sample.bin'
 const staging = 'Media/.abele-external-sample.incoming'
 const sidecar = source + '.abele-ref'
 const base = bytes('sample verified bytes')
+
+it('observes a mobile install after the adapter gate is already active', async () => {
+  const s = setup('mobile'),
+    adapter = s.fake.vault.adapter
+  await adapter.remove(source)
+  adapterPathGate(adapter)
+  const original = adapter.rename
+  const observed = vi.fn(async (...args: Parameters<typeof adapter.rename>) =>
+    ungatedAdapterMethod(original).apply(adapter, args)
+  )
+  setGatedAdapterMethod(adapter, 'rename', observed)
+  try {
+    const artifact = await s.artifact()
+    await s.run(async (op) => {
+      await op.stage(artifact, base)
+      expect(await op.install(artifact, source)).toMatchObject({ status: 'installed' })
+    })
+    expect(observed).toHaveBeenCalledExactlyOnceWith(staging, source)
+  } finally {
+    setGatedAdapterMethod(adapter, 'rename', original)
+    s.host.close()
+  }
+})
+
+it('injects lost rename acknowledgement through an active gate and restores it for the next fixture', async () => {
+  const s = setup('mobile'),
+    adapter = s.fake.vault.adapter
+  await adapter.remove(source)
+  adapterPathGate(adapter)
+  const original = adapter.rename,
+    invoke = ungatedAdapterMethod(original)
+  const injected = vi.fn(async (...args: Parameters<typeof adapter.rename>) => {
+    await invoke.apply(adapter, args)
+    throw new Error('Sample lost acknowledgement')
+  })
+  setGatedAdapterMethod(adapter, 'rename', injected)
+  try {
+    const artifact = await s.artifact()
+    await s.run(async (op) => {
+      await op.stage(artifact, base)
+      expect(await op.install(artifact, source)).toMatchObject({ status: 'outcome-unknown' })
+    })
+    expect(injected).toHaveBeenCalledOnce()
+  } finally {
+    setGatedAdapterMethod(adapter, 'rename', original)
+    s.host.close()
+  }
+  // The gate creates a fresh wrapper on restoration; its underlying primitive must stay identical.
+  expect(Reflect.get(adapter.rename, TRACKER_ORIGINAL)).toBe(
+    Reflect.get(original, TRACKER_ORIGINAL)
+  )
+  // A fresh operation after cleanup must see the real primitive, not the injected failure.
+  await adapter.rename(source, 'Media/sample-next.bin')
+  expect(await adapter.exists('Media/sample-next.bin')).toBe(true)
+  expect(injected).toHaveBeenCalledOnce()
+})
 afterEach(() => vi.unstubAllGlobals())
 const request = {
   operationId: 'sample-operation',
