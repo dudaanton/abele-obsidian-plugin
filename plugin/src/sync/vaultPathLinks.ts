@@ -1644,11 +1644,12 @@ export function adapterConfigRevision(adapter: DataAdapter, root: string): () =>
       // Preserve the receiver-scoped entry when instrumentation precedes the path gate.
       if (Reflect.get(original, UNGATED_ADAPTER))
         Reflect.set(wrapped, UNGATED_ADAPTER, wrap(ungatedAdapterMethod(original as Method)))
-      // Engine calls use the gate's captured method. Late byte observers must update
-      // that entry too, or guarded writes/renames have no installation provenance.
-      if (inheritedGate(adapter)) setGatedAdapterMethod(adapter, key, wrapped)
-      else
-        Object.defineProperty(adapter, key, { configurable: true, writable: true, value: wrapped })
+      // Observe the captured engine entry independently of later public forwarding
+      // wrappers: those may close over a gated method and reacquire an already held lock.
+      const gate = gates.get(adapter)
+      const engine = gate?.methods.get(key)
+      if (gate && engine) gate.methods.set(key, wrap(engine))
+      Object.defineProperty(adapter, key, { configurable: true, writable: true, value: wrapped })
     }
   }
   if (!roots.has(root)) roots.set(root, 0)
