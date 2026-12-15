@@ -61,12 +61,7 @@ async function openingStep(work: () => Promise<void>): Promise<void> {
             },
             (args) => driverAsync(args, 10_000)
           )
-          await closeAttachmentShareSheet(
-            (args) => driverAsync(args, 10_000),
-            JSON.parse(
-              await driverAsync(['eval', '--envelope', '[innerWidth,innerHeight]'], 10_000)
-            ).value
-          )
+          await closeAttachmentShareSheet((args) => driverAsync(args, 10_000))
         }
       },
       (args) => driver(args, 10_000)

@@ -2,29 +2,29 @@ export type NativeSheetDriver = (args: string[]) => string
 const pauseFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** The attachment activity sheet keeps the page visible and is absent from alert inventory.
- * Call only from the step that opened it. Dismiss its native sheet with a downward drag;
+ * Call only from the step that opened it. Use its accessible close control;
  * never choose a sharing action or recover the app at a later test boundary.
  */
 export async function closeAttachmentShareSheet(
   run: (args: string[]) => Promise<string>,
-  [width, height]: [number, number],
   pause = pauseFor
 ): Promise<void> {
   const isShareSheet = (source: string) =>
     ['AirDrop', 'Copy', 'Quick Look'].every((label) => source.includes(label))
-  if (!isShareSheet(await run(['source']))) return
-  await run([
-    'swipe',
-    String(Math.round(width / 2)),
-    String(Math.round(height * 0.6)),
-    String(Math.round(width / 2)),
-    String(Math.round(height * 0.98)),
-  ])
+  const source = await run(['source'])
+  if (!isShareSheet(source)) return
+  if (JSON.parse(await run(['exists', '--label', 'Close'])).exists !== true)
+    throw new Error('Attachment share sheet has no accessible close control: ' + source)
+  await run(['tap', '--label', 'Close'])
+  let observed = ''
   for (let attempt = 0; attempt < 25; attempt++) {
-    if (!isShareSheet(await run(['source']))) return
+    const remaining = await run(['source'])
+    const state = JSON.parse(await run(['alert'])) as { alert?: unknown }
+    observed = JSON.stringify({ source: remaining, sheet: state })
+    if (!isShareSheet(remaining) && state.alert === null) return
     await pause(200)
   }
-  throw new Error('Attachment share sheet remains after dismissal')
+  throw new Error('Attachment share sheet remains after dismissal: ' + observed)
 }
 
 /** Only the attachment-opening case calls this; an unreadable page is not evidence of a preview. */
