@@ -1,6 +1,6 @@
 /** Browser program shared with deterministic harness coverage. */
 export const ENDLESS_COMPACT = `
-  // Restoring the fixture transport starts a connection; it does not await it.
+  // Compaction needs both admission and the live client after a reload.
   await waitFor(()=>connection.state.value==='connected'&&client.connected,'Connection before compaction');
   try{await presenter().control.compact('sample summary')}catch(error){throw diagnose(error)}
   await waitFor(()=>[...chat().querySelectorAll('.abele-session-mark__label')].some(m=>m.textContent.includes('Compacted')),'Compaction');

@@ -32,6 +32,40 @@ it('does not reconnect an already admitted connection', async () => {
   expect(connect).not.toHaveBeenCalled()
 })
 
+it('drains one stale route attempt after replacing the fixture transport', async () => {
+  vi.useFakeTimers()
+  try {
+    const state = { value: 'connecting' }
+    const connect = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('paired_route_tls_or_unreachable'))
+      .mockImplementationOnce(async () => {
+        state.value = 'connected'
+      })
+    const result = browserWait({ state, connect }, 1000, true)
+    const accepted = expect(result).resolves.toBeUndefined()
+    await vi.advanceTimersByTimeAsync(250)
+    await accepted
+    expect(connect).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not retry a broken replacement route', async () => {
+  vi.useFakeTimers()
+  try {
+    const connect = vi.fn().mockRejectedValue(new Error('paired_route_tls_or_unreachable'))
+    const result = browserWait({ state: { value: 'offline' }, connect }, 1000, true)
+    const rejected = expect(result).rejects.toThrow('paired_route_tls_or_unreachable')
+    await vi.advanceTimersByTimeAsync(250)
+    await rejected
+    expect(connect).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('does not accept a connect promise as readiness before admission', async () => {
   vi.useFakeTimers()
   try {
@@ -62,10 +96,13 @@ it('keeps a persistent connection failure bounded', async () => {
   }
 })
 
-it('fails immediately on a connection regression other than a handshake timeout', async () => {
-  const connect = vi.fn().mockRejectedValue(new Error('device_identity_mismatch'))
-  await expect(waitForPairedConnection({ state: { value: 'offline' }, connect })).rejects.toThrow(
-    'device_identity_mismatch'
-  )
-  expect(connect).toHaveBeenCalledTimes(1)
-})
+it.each([false, true])(
+  'fails immediately on an identity error (route replaced: %s)',
+  async (replacedRoute) => {
+    const connect = vi.fn().mockRejectedValue(new Error('device_identity_mismatch'))
+    await expect(
+      waitForPairedConnection({ state: { value: 'offline' }, connect }, 1000, replacedRoute)
+    ).rejects.toThrow('device_identity_mismatch')
+    expect(connect).toHaveBeenCalledTimes(1)
+  }
+)

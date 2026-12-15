@@ -320,8 +320,8 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
       `(async()=>{${prelude}await until(()=>document.querySelector('.abele-github-blob')?.textContent.includes('value = 4'));return 'refreshed'})()`
     )
     await evalLong(`(async()=>{${prelude}
-      const code=document.querySelector('.abele-github-blob > .abele-github-code .cm-content');
-      if(code.contentEditable!=='true')throw Error('Current working file is not editable in the tab');
+      // Refreshed text renders before the asynchronous draft base is admitted.
+      const code=await until(()=>{const el=document.querySelector('.abele-github-blob > .abele-github-code .cm-content');return el?.contentEditable==='true'&&el});
       const editor=api.codeView(code);editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:${JSON.stringify(draftText)}},selection:{anchor:10}});
       await until(()=>[...document.querySelectorAll('.abele-node-save button')].some(b=>b.textContent.trim()==='Save file'&&!b.disabled));
       const scroller=code.closest('.abele-github-layout__main');

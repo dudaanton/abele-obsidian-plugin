@@ -18,6 +18,7 @@ import { evalLong } from './obsidianCli'
 import { onPhone } from './target'
 import { exposeToPhone } from './phone'
 import { PAIRED_POLLING } from './pairedPolling'
+import { waitForPairedConnection } from './waitForPairedConnection'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const LABEL = 'Sample remote node'
@@ -227,9 +228,13 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
     },
     /** Reload creates a new service; restore only this fixture's transport adapter. */
     async restoreTransport() {
-      await evalLong(`(()=>{${PAIRED_PRELUDE}
+      await evalLong(
+        `(async()=>{${PAIRED_PRELUDE}
         api.pairedLoopbackTransport(nodes,'ws://127.0.0.1:${port}/channel');
-        void nodes.connection(${JSON.stringify(registration)}).connect();return 'restored'})()`)
+        await (${waitForPairedConnection.toString()})(nodes.connection(${JSON.stringify(registration)}),60000,true);
+        return 'restored'})()`,
+        120000
+      )
     },
     /** Another managed worktree of the sample project: a second session works there. */
     async worktree(): Promise<string> {

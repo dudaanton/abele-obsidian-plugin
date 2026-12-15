@@ -3,6 +3,41 @@ import { expect, it } from 'vitest'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import ts from 'typescript'
 
+it('waits for the refreshed working file to admit editing before typing', async () => {
+  const tree = ts.createSourceFile(
+    'probe',
+    readFileSync('tests/e2e/nodeRepository.e2e.test.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  )
+  let expression = ''
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(tree) === 'evalLong' &&
+      node.arguments[0]?.getText(tree).includes("return 'draft retained'")
+    )
+      expression = node.arguments[0].getText(tree)
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  const code = { contentEditable: 'false' }
+  let reads = 0
+  const prelude = `const until=async fn=>{for(let i=0;i<3;i++){const value=fn();if(value)return value;await Promise.resolve()}throw Error('Editing never ready')};const api={codeView:()=>({state:{doc:{length:1}},dispatch:()=>{throw Error('draft admitted')}})};`
+  const script = new Function('prelude', 'draftText', `return ${expression}`)(
+    prelude,
+    'sample draft'
+  )
+  const result = new Function('document', `return ${script}`)({
+    querySelector: () => {
+      if (++reads === 2) code.contentEditable = 'true'
+      return code
+    },
+  })
+  await expect(result).rejects.toThrow('draft admitted')
+  expect(reads).toBeGreaterThanOrEqual(2)
+})
+
 it('introduces the competing disk write only after save admission', async () => {
   const tree = ts.createSourceFile(
     'probe',

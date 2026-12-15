@@ -1,4 +1,5 @@
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 // A real program run under the node's JavaScript debugger from a node chat: the chat menu starts
 // it, a record point goes in through the margin while it waits on its first line, the program runs
 // to its end and its run opens by itself, one step per hit with the values the point took. Then
@@ -28,6 +29,7 @@ function inApp<T>(script: string): T {
   }
 }
 const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(fn,what,tries=300)=>{for(let i=0;i<tries;i++){const v=fn();if(v)return v;await wait(50)}throw Error('Did not converge: '+what+'; '+(document.querySelector('.workspace-leaf.mod-active')?.textContent??'').slice(0,400))};
+${NODE_UI_PROBE}
 const api=window.__abeleTest,nodes=api.NodeService.getInstance(),chats=api.ChatService.getInstance();
 const shot=async name=>{await wait(300);const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(SHOTS)}+'/'+name+'.png',image.toPNG())};
 const item=(title,previous=[])=>[...document.querySelectorAll('.menu-item')].find(i=>!previous.includes(i.closest('.menu'))&&i.querySelector('.menu-item-title')?.textContent.trim()===title);
@@ -38,7 +40,9 @@ const recordPoint=async (line,takes,root)=>{
   // Menus from an earlier action can remain mounted while their close animation finishes.
   const previousMenus=[...document.querySelectorAll('.menu')];
   mark.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:200}));
-  press(await until(()=>item('Add record point',previousMenus),'Add record point'));
+  // Menu nodes can be replaced during the await continuation. Resolve and click
+  // the connected action in one polling turn, as with repository menus.
+  await clickUi(()=>item('Add record point',previousMenus));
   const input=await until(()=>document.querySelector('.abele-trace-point .multi-select-input'),'point editor');
   for(const t of takes){
     const offered=document.querySelector('.abele-trace-point [aria-label="Take '+t+'"]');
@@ -322,7 +326,7 @@ it('runs a JavaScript program picked from Debug, records at a point set in its m
     const editPoint=async()=>{
       const mark=document.querySelector('button.abele-debug-source__point.abele-breakpoint-mark_record')??document.querySelector('button.abele-debug-source__point .abele-breakpoint-mark_record')?.closest('button')??[...document.querySelectorAll('button.abele-debug-source__point')].find(b=>b.getAttribute('aria-label')?.startsWith('Record point'));
       mark.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:200}));
-      press(await until(()=>item('Edit'),'Edit record point'));
+      await clickUi(()=>item('Edit'));
       return await until(()=>document.querySelector('.abele-trace-point .multi-select-input'),'edit form');
     };
     const custom='globalThis.process.pid';

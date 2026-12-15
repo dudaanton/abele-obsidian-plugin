@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 
 afterEach(() => {
   vi.clearAllTimers()
@@ -13,7 +14,10 @@ it.each(['traceProgram', 'requestsRecording', 'debugJourney'])(
   (file) => {
     const source = readFileSync(resolve(__dirname, `../e2e/${file}.e2e.test.ts`), 'utf8')
     const template = source.match(/const prelude = (`[\s\S]*?`)\n/)![1]
-    const script = new Function('SHOTS', `return ${template}`)('sample-shots')
+    const script = new Function('SHOTS', 'NODE_UI_PROBE', `return ${template}`)(
+      'sample-shots',
+      NODE_UI_PROBE
+    )
     expect(() => new Function(script)).not.toThrow()
   }
 )

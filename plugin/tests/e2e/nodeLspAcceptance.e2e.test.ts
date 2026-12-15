@@ -184,9 +184,11 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
             move(point('sample',1));await wait(600);
             inputTrace.length=0;
             press(true);
-            await wait(1200);
+            // A language response can arrive after a busy renderer's timer budget.
+            await until(()=>document.querySelector('.abele-lsp-message pre code'),'Variant hover: '+variant);
             const shown=!!document.querySelector('.abele-lsp-message pre code');
-            press(false);await wait(300);
+            press(false);
+            await until(()=>!document.querySelector('.abele-lsp-message'),'Variant modifier release: '+variant);
             const hidden=!document.querySelector('.abele-lsp-message');
             variants.push({variant,shown,hidden,consumed,events:inputTrace.filter(e=>e.type!=='mousemove')});
           } finally {
