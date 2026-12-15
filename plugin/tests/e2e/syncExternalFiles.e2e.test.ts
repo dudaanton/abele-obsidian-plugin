@@ -2,12 +2,16 @@ import { afterEach, expect, it } from 'vitest'
 import { join } from 'node:path'
 import { liveSuite } from './helpers/syncLiveCases'
 import { captureSyncScreen } from './helpers/syncScreens'
-import { screenshot, driver } from './helpers/phone'
+import { screenshot, driver, driverAsync } from './helpers/phone'
 import { shotDir } from './helpers/shots'
 import { targets, onPhone } from './helpers/target'
 import type { SyncDriver } from './helpers/syncDriver'
 import { externalReadingEmbed, externalEditorEmbed } from './helpers/externalFileSelectors'
-import { dismissNativeSheet, withNativeSheetCleanup } from './helpers/nativeSheetCleanup'
+import {
+  closeHiddenNativePreview,
+  dismissNativeSheet,
+  withNativeSheetCleanup,
+} from './helpers/nativeSheetCleanup'
 import { detachExternalFileLeaves } from './helpers/externalFileLeaves'
 
 targets('desktop', 'phone')
@@ -31,7 +35,35 @@ afterEach(async () => {
 })
 
 async function openingStep(work: () => Promise<void>): Promise<void> {
-  if (onPhone()) await withNativeSheetCleanup(work, (args) => driver(args, 10_000))
+  if (onPhone())
+    await withNativeSheetCleanup(
+      async () => {
+        try {
+          await work()
+        } finally {
+          // Wait out the download's native opening animation before checking page visibility.
+          // Quick Look need not appear in the driver's alert inventory.
+          await dismissNativeSheet((args) => driver(args, 10_000))
+          await closeHiddenNativePreview(
+            async () => {
+              const reply = JSON.parse(
+                await driverAsync(
+                  ['eval', '--envelope', '--timeout', '2', 'document.visibilityState'],
+                  3_000
+                )
+              )
+              if (reply.value !== 'visible' && reply.value !== 'hidden')
+                throw new Error(
+                  'Attachment preview visibility is unavailable: ' + JSON.stringify(reply)
+                )
+              return reply.value === 'visible'
+            },
+            (args) => driverAsync(args, 10_000)
+          )
+        }
+      },
+      (args) => driver(args, 10_000)
+    )
   else await work()
 }
 

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import {
   assertNoNativeSheet,
+  closeHiddenNativePreview,
   dismissNativeSheet,
   withNativeSheetCleanup,
   dismissObstructingSystemAlert,
@@ -9,6 +10,40 @@ import {
 const absent = JSON.stringify({ alert: null })
 const sheet = JSON.stringify({ text: ['sample archive'], buttons: ['Copy', 'Close'] })
 const pause = async (_ms: number) => {}
+
+it('closes a preview only after confirmed page hiding and waits for visibility', async () => {
+  const visible = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(false)
+    .mockResolvedValue(true)
+  const run = vi.fn(async (_args: string[]) => '')
+  await closeHiddenNativePreview(visible, run, pause)
+  expect(run.mock.calls).toEqual([[['tap', '--label', 'Close']]])
+  expect(visible).toHaveBeenCalledTimes(3)
+})
+it('leaves visible pages alone and never guesses when the visibility probe fails', async () => {
+  const run = vi.fn(async (_args: string[]) => '')
+  await closeHiddenNativePreview(async () => true, run, pause)
+  expect(run).not.toHaveBeenCalled()
+  await expect(
+    closeHiddenNativePreview(
+      async () => {
+        throw Error('unavailable')
+      },
+      run,
+      pause
+    )
+  ).rejects.toThrow('unavailable')
+  expect(run).not.toHaveBeenCalled()
+})
+it('fails if the preview close control does not restore the page', async () => {
+  const run = vi.fn(async (_args: string[]) => '')
+  await expect(closeHiddenNativePreview(async () => false, run, pause)).rejects.toThrow(
+    'remains hidden'
+  )
+  expect(run).toHaveBeenCalledTimes(1)
+})
 
 it('requires a quiet interval before allowing a screenshot', async () => {
   const run = vi.fn(() => absent)

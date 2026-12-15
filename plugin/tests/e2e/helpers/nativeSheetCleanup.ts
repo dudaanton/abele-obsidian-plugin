@@ -1,5 +1,20 @@
 export type NativeSheetDriver = (args: string[]) => string
 const pauseFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** Only the attachment-opening case calls this; an unreadable page is not evidence of a preview. */
+export async function closeHiddenNativePreview(
+  visible: () => Promise<boolean>,
+  run: (args: string[]) => Promise<string>,
+  pause = pauseFor
+): Promise<void> {
+  if (await visible()) return
+  await run(['tap', '--label', 'Close'])
+  for (let attempt = 0; attempt < 25; attempt++) {
+    if (await visible()) return
+    await pause(200)
+  }
+  throw new Error('Attachment preview closed but Obsidian remains hidden')
+}
 const dismissButton = (buttons: string[] = []): string | undefined =>
   buttons.find((one) => /^(close|cancel|done|not now|later|remind me later)$/i.test(one))
 
