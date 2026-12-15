@@ -220,8 +220,16 @@ export const SCRIPT_FIXTURE =
     if (errors.length === 1) throw errors[0]
     if (errors.length) throw new AggregateError(errors, 'Script fixture cleanup and connection restoration failed')
     const restored = await readScriptFixture()
-    if (JSON.stringify(restored) !== JSON.stringify(snapshot))
-      throw new Error('Script fixture did not restore its feature flags and approval state')
+    // Saving can reorder object properties; array order remains meaningful.
+    const differences = (a, b, path = '') => {
+      if (a === b) return []
+      if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return [path]
+      const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()
+      return keys.flatMap(key => differences(a[key], b[key], path ? path + '.' + key : key))
+    }
+    const changed = differences(restored, snapshot)
+    if (changed.length)
+      throw new Error('Script fixture did not restore its feature flags and approval state; changed fields: ' + changed.join(', '))
   }
 `
 

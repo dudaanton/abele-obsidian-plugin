@@ -333,14 +333,22 @@ const run = async <T>(code: string): Promise<T> => JSON.parse(await evalLong(cod
 const available = isObsidianRunning() && hasTestApi()
 
 describe.runIf(available)('the interceptor checking the agent’s answer', () => {
+  let cleanupAttempted = false
   beforeAll(() => {
     if (!onPhone()) setBackgroundThrottling(false)
   })
 
   afterAll(async () => {
-    const left = await evalLong(cleanup, 60_000)
-    if (!onPhone()) setBackgroundThrottling(true)
-    expect(left).toBe('ok')
+    try {
+      // Retain cleanup when a filtered run omits the final restoration assertion.
+      if (!cleanupAttempted) {
+        cleanupAttempted = true
+        const left = await evalLong(cleanup, 60_000)
+        expect(left).toBe('ok')
+      }
+    } finally {
+      if (!onPhone()) setBackgroundThrottling(true)
+    }
   }, 90_000)
 
   it('offers what it checks in the chat’s settings, without Reply only for answers', async () => {
@@ -426,5 +434,12 @@ describe.runIf(available)('the interceptor checking the agent’s answer', () =>
     expect(report.content).toBe('The lantern is out.')
     expect(report.note).toMatch(/stopped/)
     expect(report.busy).toBe(false)
+  }, 90_000)
+
+  it('restores script settings and approval state', async () => {
+    // Report restoration as an assertion failure: file summaries can omit hook-only errors.
+    cleanupAttempted = true
+    const left = await evalLong(cleanup, 60_000)
+    expect(left, 'script fixture restoration').toBe('ok')
   }, 90_000)
 })

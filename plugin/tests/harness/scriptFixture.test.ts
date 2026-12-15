@@ -66,6 +66,22 @@ const retained = {
   ],
 }
 const legacy = { serverUrl: 'https://legacy.example', vaultId: 'sample-vault' }
+it('compares restored settings by value even when saving reorders object properties', async () => {
+  const f = fixture()
+  const saved = await f.saveScriptFixture()
+  f.config.saveSettings.mockImplementation(async () => {
+    f.config.ai = Object.fromEntries(Object.entries(f.config.ai).reverse()) as typeof f.config.ai
+  })
+  await expect(f.restoreScriptFixture(saved)).resolves.toBeUndefined()
+})
+it('identifies changed restoration fields without dumping configuration values', async () => {
+  const f = fixture()
+  const saved = await f.saveScriptFixture()
+  f.config.saveSettings.mockImplementation(async () => {
+    f.config.ai.enabled = true
+  })
+  await expect(f.restoreScriptFixture(saved)).rejects.toThrow('ai.enabled')
+})
 const folderSources = { 'sample.js': '// @name Sample recovery fixture\nreturn "sample"' }
 function folderFixture(files: Record<string, string>) {
   const contents = new Map(Object.entries(files))
