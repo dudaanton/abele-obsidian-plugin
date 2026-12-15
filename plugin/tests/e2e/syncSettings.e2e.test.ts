@@ -1,4 +1,5 @@
 import { expect } from 'vitest'
+import { sha256 } from '@abele/sync-sdk/core'
 import { syncFixtureRules } from './helpers/syncFixtureRules'
 import { liveSuite, liveCase } from './helpers/syncLiveCases'
 import { reloadAs, takeReloadLock, releaseReloadLock } from './helpers/phoneWindow'
@@ -199,10 +200,14 @@ liveCase(
       )
       expect(b.read(path)).toBe(local)
       b.run(
-        `const root=await openSyncTab();icon(connectionRow(root,svc.rows.value[0].id),'settings');await poll(()=>inWindows('.abele-staged-settings'));await press(inWindows('.abele-staged-settings'),"Keep this device's");await closeSettings();return true`
+        `const root=await openSyncTab();icon(connectionRow(root,svc.rows.value[0].id),'settings');await poll(()=>inWindows('.abele-staged-settings'));await press(inWindows('.abele-staged-settings'),"Keep this device's");await poll(()=>!inWindows('.abele-staged-settings'),actionTimeoutMs,'Keep settings decision to finish');await closeSettings();return true`
       )
       await b.syncNow()
       expect(b.read(path)).toBe(local)
+      // Keep must publish this device's bytes before a later remote edit can be reviewed.
+      expect((await s.items()).find((one) => one.path === path)?.sha).toBe(
+        await sha256(new TextEncoder().encode(local))
+      )
       await s.put(path, incoming)
       await b.syncNow()
       // Obsidian can save this settings file independently of the sync engine.

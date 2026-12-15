@@ -43,9 +43,11 @@ function reloadCase(file: string, failReload: boolean) {
     connect: async () => 'sample-id',
     cycle: async () => {},
     put: async () => {},
+    items: async () => [{ path: '.obsidian/hotkeys.json', sha: 'sample-local-sha' }],
     server: { httpTrace: () => [] },
   }
   const deps: Record<string, unknown> = {
+    '@abele/sync-sdk/core': { sha256: async () => 'sample-local-sha' },
     vitest: {
       expect,
       it: {
