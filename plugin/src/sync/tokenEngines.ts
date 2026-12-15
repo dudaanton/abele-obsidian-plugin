@@ -830,20 +830,9 @@ export class TokenEngines {
           const rows = inspectionRows ?? (await inspectionCache(connectionApp).load())
           assertActive()
           inspectionRows = rows
-          if (rows.length) {
-            const known = new Map<
-              string,
-              { path: string; size: number; mtime: number; ctime?: number }
-            >()
-            const budget = new SyncTaskBudget()
-            for (const row of rows) {
-              known.set(row.path, row)
-              const pause = budget.metadataRow(startup.signal)
-              if (pause !== undefined) await pause
-              assertActive()
-            }
-            inventory = known
-          }
+          // Persisted rows are per-file hints, not a complete current listing. Only
+          // the fresh inspection callback below can supply the startup inventory;
+          // otherwise settings added since that cache was saved would be omitted.
           return rows
         })())
       const inspection = {
