@@ -612,25 +612,25 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
 
   it('retries a known-unwritten human save on the same source and reopens saved content', async () => {
     failSave()
-    // Use ordinary words: the native keyboard autocorrects a made-up adjective on space.
-    await addText('Pending human text', false)
+    // Numeric tokens avoid native dictionary substitution; the save assertions still require exact text.
+    await addText('Pending 731 text', false)
     // Retry shows once the write has failed.
     await until(
       "button('Retry save')&&!button('Retry save').hidden&&!button('Retry save').disabled"
     )
     const pending = run<boolean>(
-      "return view().viewer.graph.nodes.some(node=>node.text==='Pending human text')&&view().contentEl.textContent.includes('not saved')"
+      "return view().viewer.graph.nodes.some(node=>node.text==='Pending 731 text')&&view().contentEl.textContent.includes('not saved')"
     )
     restoreProcess()
     await click('Retry save')
     await saved()
     const written = run<boolean>(
-      "return (await read()).nodes.some(node=>node.text==='Pending human text')"
+      "return (await read()).nodes.some(node=>node.text==='Pending 731 text')"
     )
     run('view().leaf.detach();return true')
     await reopen()
     const reopened = run<boolean>(
-      "return view().viewer.graph.nodes.some(node=>node.text==='Pending human text')"
+      "return view().viewer.graph.nodes.some(node=>node.text==='Pending 731 text')"
     )
     expect({ pending, saved: written, reopened }).toEqual({
       pending: true,
@@ -659,10 +659,10 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
           'return await app.vault.read(app.vault.getAbstractFileByPath(path))'
         )
         failSave()
-        await addText('Retained human text', false)
+        await addText('Retained 731 text', false)
         await until("button('Retry save')&&!button('Retry save').hidden")
         const unsaved = run<boolean>(
-          "return view().contentEl.textContent.includes('not saved')&&view().viewer.graph.nodes.some(node=>node.text==='Retained human text')"
+          "return view().contentEl.textContent.includes('not saved')&&view().viewer.graph.nodes.some(node=>node.text==='Retained 731 text')"
         )
         const sourceSame = run<boolean>(
           `return ${JSON.stringify(before)}===await app.vault.read(app.vault.getAbstractFileByPath(path))`
@@ -683,13 +683,13 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
         )
         await reopen()
         const retained = run<boolean>(
-          "return view().viewer.graph.nodes.some(node=>node.text==='Retained human text')"
+          "return view().viewer.graph.nodes.some(node=>node.text==='Retained 731 text')"
         )
         const reopened = run<boolean>("return !button('Retry save').disabled")
         await click('Retry save', true)
         await new Promise((resolve) => setTimeout(resolve, 500))
         const written = run<boolean>(
-          "return (await read()).nodes.some(node=>node.text==='Retained human text')"
+          "return (await read()).nodes.some(node=>node.text==='Retained 731 text')"
         )
         shot('reopened-saved')
         expect({ unsaved, sourceSame, retained, native }).toEqual({
@@ -725,7 +725,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     await discardPending()
     failSave()
     try {
-      await addText('Retained human text', false)
+      await addText('Retained 731 text', false)
       await until("button('Retry save')&&!button('Retry save').hidden")
       run(`window.__humanCanvas.handoffClicks=0;
         view().containerEl.querySelector('[aria-label="Open in Obsidian Canvas"]')
@@ -761,7 +761,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     await reopen()
     const before = run<string>('return await app.vault.read(app.vault.getAbstractFileByPath(path))')
     const retained = run<boolean>(
-      "return view().viewer.graph.nodes.some(node=>node.text==='Retained human text')"
+      "return view().viewer.graph.nodes.some(node=>node.text==='Retained 731 text')"
     )
     // Witness this scenario's conflict before reading it, including on a slower phone.
     await until(
@@ -777,7 +777,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       `return ${JSON.stringify(before)}===await app.vault.read(app.vault.getAbstractFileByPath(path))`
     )
     const discarded = run<boolean>(
-      "return !view().viewer.graph.nodes.some(node=>node.text==='Retained human text')"
+      "return !view().viewer.graph.nodes.some(node=>node.text==='Retained 731 text')"
     )
     expect({ retained, blocked, sourceSame, discarded }).toEqual({
       retained: true,
