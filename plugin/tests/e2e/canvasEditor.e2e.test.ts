@@ -26,7 +26,8 @@ const available = isObsidianRunning() && hasTestApi()
 const DIR = `Sample human canvas ${randomUUID()}`
 const SHOTS = shotDir('canvas-editor')
 const ATTACHMENTS = canvasAttachmentNames(randomUUID())
-const RENAMED_ATTACHMENT = `${ATTACHMENTS.image.slice(0, -4)}-renamed`
+// Numeric input avoids dictionary substitution when the native field resigns focus.
+const RENAMED_ATTACHMENT = '9' + parseInt(randomUUID().slice(0, 4), 16)
 const PRELUDE = `
   const path = ${JSON.stringify(`${DIR}/Sample diagram.canvas`)}
   const view = () => app.workspace.getLeavesOfType('abele-canvas').find(leaf => leaf.view.file?.path === path)?.view
@@ -823,7 +824,7 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       run(canvasCondition(CANVAS_RENAME_KEYBOARD), 'rename', 'focused native rename field')
       await type(
         RENAMED_ATTACHMENT,
-        false,
+        true,
         'document.querySelector(".mod-file-rename .rename-textarea")'
       )
       await press('document.querySelector(".mod-file-rename button.mod-cta")')

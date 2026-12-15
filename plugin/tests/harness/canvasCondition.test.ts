@@ -132,6 +132,16 @@ describe('canvas condition evaluated inside the page', () => {
 })
 
 describe('canvas picker input', () => {
+  it('uses a dictionary-free native rename and verifies input before submitting it', () => {
+    const source = readFileSync(resolve(__dirname, '../e2e/canvasEditor.e2e.test.ts'), 'utf8')
+    const initializer = source.match(/const RENAMED_ATTACHMENT = ([^\n]+)/)![1]
+    const name = new Function('ATTACHMENTS', 'randomUUID', `return ${initializer}`)(
+      { image: 'qx1234.svg' },
+      () => 'abcd-1234'
+    )
+    expect(name).toMatch(/^\d+$/)
+    expect(source).toMatch(/await type\(\s*RENAMED_ATTACHMENT,\s*true,/)
+  })
   it('disables host keyboard corrections before typing the native rename', () => {
     const field = document.createElement('textarea')
     new Function('document', CANVAS_RENAME_KEYBOARD)({

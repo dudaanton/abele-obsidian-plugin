@@ -9,6 +9,7 @@ import {
   hasTestApi,
   isObsidianRunning,
   reloadApp,
+  waitForTestApi,
 } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -16,7 +17,8 @@ import { isOwnedRecurrenceFixture, recurrenceFixtureMarker } from './helpers/own
 
 targets('desktop', 'phone')
 const SHOTS = shotDir('task-recurrence')
-const available = isObsidianRunning() && hasTestApi()
+// A selected phone file must report unavailable infrastructure as failure, never a green skip.
+const available = onPhone() || (isObsidianRunning() && hasTestApi())
 
 interface Result {
   surface: string
@@ -78,6 +80,7 @@ const probe = `(async () => {
   }
   const open = async file => {
     await leaf.setViewState({ type: 'markdown', state: { file: file.path, mode: 'source', source: false }, active: true })
+    await app.workspace.revealLeaf(leaf)
     leaf.view.editor?.setCursor({ line: 0, ch: 0 })
     document.activeElement?.blur()
   }
@@ -91,6 +94,11 @@ const probe = `(async () => {
       steady = top === last ? steady + 1 : 0
       last = top
     }
+    await until(() => {
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return hit && (hit === el || el.contains(hit))
+    }, 'completion control reachable')
     const r = el.getBoundingClientRect()
     const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
     if (r.width <= 0 || r.height <= 0 || y < 0 || y >= innerHeight) throw new Error('Control is not visible')
@@ -177,7 +185,10 @@ const probe = `(async () => {
     config.tasksFolder = oldFolder
     try {
       leaf.detach()
-      if (activeLeaf) app.workspace.setActiveLeaf(activeLeaf, { focus: false })
+      // Earlier fixture layout changes can retire the captured leaf.
+      let retained = false
+      app.workspace.iterateRootLeaves(candidate => { if (candidate === activeLeaf) retained = true })
+      if (retained) app.workspace.setActiveLeaf(activeLeaf, { focus: false })
       if (!left) app.workspace.leftSplit.expand()
       if (!right) app.workspace.rightSplit.expand()
     } finally {
@@ -191,6 +202,7 @@ function suite(name: string, prepare: () => Promise<void>, restore: () => Promis
   describe.skipIf(!available)(name, () => {
     let results: Result[] = []
     beforeAll(async () => {
+      if (onPhone()) await waitForTestApi()
       await prepare()
       const raw = await evalLong(dateRelativeScript(probe), 180_000)
       if (!raw.startsWith('[')) throw new Error(raw)
