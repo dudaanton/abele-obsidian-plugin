@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import {
   assertNoNativeSheet,
   closeHiddenNativePreview,
+  closeAttachmentShareSheet,
   dismissNativeSheet,
   withNativeSheetCleanup,
   dismissObstructingSystemAlert,
@@ -10,6 +11,32 @@ import {
 const absent = JSON.stringify({ alert: null })
 const sheet = JSON.stringify({ text: ['sample archive'], buttons: ['Copy', 'Close'] })
 const pause = async (_ms: number) => {}
+
+it('dismisses only the attachment share sheet and verifies its disappearance', async () => {
+  const run = vi.fn(async (args: string[]) =>
+    args[0] === 'source' && run.mock.calls.length === 1 ? 'AirDrop Copy Quick Look' : ''
+  )
+  await closeAttachmentShareSheet(run, [400, 800], pause)
+  expect(run.mock.calls).toEqual([
+    [['source']],
+    [['swipe', '200', '480', '200', '784']],
+    [['source']],
+  ])
+})
+
+it('leaves the page alone without positive native share-sheet evidence', async () => {
+  const run = vi.fn(async () => 'Sample note Copy')
+  await closeAttachmentShareSheet(run, [400, 800], pause)
+  expect(run.mock.calls).toEqual([[['source']]])
+})
+
+it('reports a share sheet that survives its dismissal gesture', async () => {
+  const run = vi.fn(async () => 'AirDrop Copy Quick Look')
+  await expect(closeAttachmentShareSheet(run, [400, 800], pause)).rejects.toThrow(
+    'share sheet remains'
+  )
+  expect(run.mock.calls.filter(([args]) => args[0] === 'swipe')).toHaveLength(1)
+})
 
 it('closes a preview only after confirmed page hiding and waits for visibility', async () => {
   const visible = vi

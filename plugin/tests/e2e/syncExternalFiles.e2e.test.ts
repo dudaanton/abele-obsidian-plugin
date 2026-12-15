@@ -9,6 +9,7 @@ import type { SyncDriver } from './helpers/syncDriver'
 import { externalReadingEmbed, externalEditorEmbed } from './helpers/externalFileSelectors'
 import {
   closeHiddenNativePreview,
+  closeAttachmentShareSheet,
   dismissNativeSheet,
   withNativeSheetCleanup,
 } from './helpers/nativeSheetCleanup'
@@ -59,6 +60,12 @@ async function openingStep(work: () => Promise<void>): Promise<void> {
               return reply.value === 'visible'
             },
             (args) => driverAsync(args, 10_000)
+          )
+          await closeAttachmentShareSheet(
+            (args) => driverAsync(args, 10_000),
+            JSON.parse(
+              await driverAsync(['eval', '--envelope', '[innerWidth,innerHeight]'], 10_000)
+            ).value
           )
         }
       },

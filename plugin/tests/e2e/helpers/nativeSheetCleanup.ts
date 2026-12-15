@@ -1,6 +1,32 @@
 export type NativeSheetDriver = (args: string[]) => string
 const pauseFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
+/** The attachment activity sheet keeps the page visible and is absent from alert inventory.
+ * Call only from the step that opened it. Dismiss its native sheet with a downward drag;
+ * never choose a sharing action or recover the app at a later test boundary.
+ */
+export async function closeAttachmentShareSheet(
+  run: (args: string[]) => Promise<string>,
+  [width, height]: [number, number],
+  pause = pauseFor
+): Promise<void> {
+  const isShareSheet = (source: string) =>
+    ['AirDrop', 'Copy', 'Quick Look'].every((label) => source.includes(label))
+  if (!isShareSheet(await run(['source']))) return
+  await run([
+    'swipe',
+    String(Math.round(width / 2)),
+    String(Math.round(height * 0.6)),
+    String(Math.round(width / 2)),
+    String(Math.round(height * 0.98)),
+  ])
+  for (let attempt = 0; attempt < 25; attempt++) {
+    if (!isShareSheet(await run(['source']))) return
+    await pause(200)
+  }
+  throw new Error('Attachment share sheet remains after dismissal')
+}
+
 /** Only the attachment-opening case calls this; an unreadable page is not evidence of a preview. */
 export async function closeHiddenNativePreview(
   visible: () => Promise<boolean>,
