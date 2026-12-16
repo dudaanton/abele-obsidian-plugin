@@ -1425,7 +1425,8 @@ export class DebuggerController {
       const current = this.invocation()
       if (current.snapshot.stop_epoch !== invocation.snapshot.stop_epoch) return
       const frame_handle = current.frameHandles[current.frame]
-      if (!awaitingFrame && frame_handle !== invocation.frameHandles[invocation.frame]) return
+      // Stack reads can renew handles without changing the selected frame at this stop.
+      if (!awaitingFrame && current.frame !== invocation.frame) return
       if (!frame_handle) {
         this.error = t('streamC.8f55c062960e8261')
         this.notify()

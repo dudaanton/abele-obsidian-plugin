@@ -49,7 +49,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(fn,what,tries=300)=>
 const api=window.__abeleTest,nodes=api.NodeService.getInstance(),chats=api.ChatService.getInstance();
 const checkpoint=(stage,binding=api.DebuggerService.instance.active.value)=>{
   const c=binding?.controller,s=c?.snapshot;
-  const data={stage,id:binding?.sessionId,status:c?.session.status,error:c?.error,snapshot:s,known:c?.knownBreakpoints(),forgotten:[...(binding?.forgottenBreakpoints??[])],records:binding?.trace?.points};
+  const data={stage,id:binding?.sessionId,status:c?.session.status,error:c?.error,snapshot:s,frames:c?.session.frames,watches:c?.session.watches,frameHandles:c?.frameHandles,loadedStackEpoch:c?.loadedStackEpoch,known:c?.knownBreakpoints(),forgotten:[...(binding?.forgottenBreakpoints??[])],records:binding?.trace?.points};
   const serialized=JSON.stringify(data);if(checkpoints.at(-1)?.serialized===serialized)return;
   checkpoints.push({at:Date.now(),serialized,data:JSON.parse(serialized)});if(checkpoints.length>100)checkpoints.shift();
 };
@@ -356,11 +356,14 @@ async function sessionLifecycle(phone: boolean) {
     let binding=service.active.value;
     const mark=await until(()=>marginAt(3),'source margin');mark.click();
     await until(()=>binding.controller.session.status==='paused','breakpoint stop',600);
+    checkpoint('watch-breakpoint-stop',binding);
     let source=binding.controller.knownBreakpoints()[0].sourceId;
     // Remove the plain breakpoint while the stop is still stable, before the failed evaluate.
     await binding.controller.removeAllBreakpoints();
     await until(()=>!binding.controller.knownBreakpoints().length,'watch breakpoint removed');
+    checkpoint('watch-breakpoint-removed',binding);
     await binding.controller.watch('missingSample.field');
+    checkpoint('watch-submitted',binding);
     await until(()=>binding.controller.session.watches[0]?.error,'watch error');
     // Read the authoritative state again: evaluating a failing watch must not hide a real stop.
     const actual=(await binding.connection.client.debugger.status(binding.sessionId)).snapshot;

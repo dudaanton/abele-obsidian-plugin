@@ -78,6 +78,30 @@ it('does not evaluate a queued watch on a different stop while loading its first
   expect(rpc).toHaveBeenCalledWith('debugger.v1.stack', expect.anything())
   expect(command).not.toHaveBeenCalled()
 })
+it('evaluates a watch when the same stopped frame receives a renewed handle', async () => {
+  const { model, rpc, command } = fixture()
+  model.actions = []
+  await model.loadStack(false)
+  const base = rpc.getMockImplementation()!
+  rpc.mockImplementation(async (method, params) => {
+    if (method === 'debugger.v1.approvals') await model.loadStack(false)
+    if (method === 'debugger.v1.stack')
+      return {
+        data: {
+          items: [{ handle: 'renewed-frame', name: 'main', source_id: 'sample-source', line: 7 }],
+        },
+      }
+    if (method === 'debugger.v1.history') return { entries: [], truncated_before: 0 }
+    return base(method, params)
+  })
+  command.mockResolvedValueOnce(receipt('failed', { code: 'evaluation_failed' }))
+  await model.watch('missing.field')
+  expect(command).toHaveBeenCalledExactlyOnceWith(
+    'evaluate',
+    expect.objectContaining({ frame_handle: 'renewed-frame' })
+  )
+  expect(model.session.watches[0].error).toBeTruthy()
+})
 it('keeps explicitly inspected children when the same stopped scope is read again', async () => {
   const { model, rpc } = fixture()
   const base = rpc.getMockImplementation()!
