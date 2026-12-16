@@ -1,5 +1,5 @@
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { targets } from './helpers/target'
 import { reloadApp, evalRaw, evalJson, evalLong } from './helpers/obsidianCli'
@@ -8,14 +8,24 @@ import { shotDir } from './helpers/shots'
 const SHOTS = shotDir('abele-phone')
 const prelude = `const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await wait(40)}throw Error('Node review control did not appear: '+fn.toString())};${NODE_UI_PROBE}`
 targets('desktop')
-it('keeps the review comment field and its focus ring on a phone-sized screen', async () => {
-  const bounds = evalJson<number[]>(
-    `require('@electron/remote').getCurrentWindow().getContentSize()`
-  )
-  evalRaw(`document.querySelector('.modal-close-button')?.click()`)
-  await reloadApp('app.emulateMobile(true)')
-  try {
+describe('phone-sized node files', () => {
+  let bounds: number[] | undefined
+  // Shared reload admission can queue behind other vaults. It belongs to setup,
+  // outside the individual control assertions' clocks, including restoration.
+  beforeEach(async () => {
+    bounds = evalJson<number[]>(`require('@electron/remote').getCurrentWindow().getContentSize()`)
+    evalRaw(`document.querySelector('.modal-close-button')?.click()`)
+    await reloadApp('app.emulateMobile(true)')
     evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390,844)`)
+  })
+  afterEach(async () => {
+    if (!bounds) return
+    evalRaw(
+      `document.querySelector('.modal-close-button')?.click();require('@electron/remote').getCurrentWindow().setContentSize(${bounds[0]},${bounds[1]})`
+    )
+    await reloadApp('app.emulateMobile(false)')
+  })
+  it('keeps the review comment field and its focus ring on a phone-sized screen', async () => {
     const result = JSON.parse(
       await evalLong(`(async()=>{
       ${prelude}
@@ -38,20 +48,8 @@ it('keeps the review comment field and its focus ring on a phone-sized screen', 
     expect(result.before).toBe(true)
     expect(result.after).toBe(true)
     expect(result.cuts).toEqual([])
-  } finally {
-    evalRaw(
-      `document.querySelector('.modal-close-button')?.click();require('@electron/remote').getCurrentWindow().setContentSize(${bounds[0]},${bounds[1]})`
-    )
-    await reloadApp('app.emulateMobile(false)')
-  }
-}, 60000)
-it('shows the shared editor and conflict/unknown notices within a phone-width file panel', async () => {
-  const bounds = evalJson<number[]>(
-    `require('@electron/remote').getCurrentWindow().getContentSize()`
-  )
-  await reloadApp('app.emulateMobile(true)')
-  try {
-    evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390,844)`)
+  }, 60000)
+  it('shows the shared editor and conflict/unknown notices within a phone-width file panel', async () => {
     for (const state of [
       'edit',
       'edit-conflict',
@@ -77,13 +75,8 @@ it('shows the shared editor and conflict/unknown notices within a phone-width fi
         expect(result.text).toContain('Retained local text')
       if (state === 'edit-shared') expect(result.text).toContain('another view')
     }
-  } finally {
-    evalRaw(
-      `document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));require('@electron/remote').getCurrentWindow().setContentSize(${bounds[0]},${bounds[1]})`
-    )
-    await reloadApp('app.emulateMobile(false)')
-  }
-}, 60000)
+  }, 60000)
+})
 it('selects lines in the shared diff across files, adds comments, and queues exactly one review', () => {
   const result = evalAsync<{ comments: number; queued: boolean; secondSend: boolean }>(`(async()=>{
     ${prelude}

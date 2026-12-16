@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { evalLong } from './obsidianCli'
 import { onPhone } from './target'
-import { screenshot as phoneScreenshot, exposeToPhone } from './phone'
+import { screenshot as phoneScreenshot, exposeToPhone, waitForPhoneRoute } from './phone'
 import { designCaptureExpression, type CaptureOptions } from '../../helpers/designCapture'
 import { annotateDesign } from '../../helpers/designAnnotate'
 import {
@@ -46,7 +46,11 @@ async function annotateOnPhone(
     unexpose = await exposeToPhone(port)
     return await evalLong(
       `(async () => {
-      const response = await requestUrl({url:${JSON.stringify(`http://127.0.0.1:${port}/${token}`)}, method:'GET'})
+      let response
+      // Reverse registration precedes socket readiness. Retry this read, never annotation work.
+      await (${waitForPhoneRoute.toString()})(async () => {
+        response = await requestUrl({url:${JSON.stringify(`http://127.0.0.1:${port}/${token}`)}, method:'GET'})
+      })
       const {snapshot, violations, png} = response.json
       const artifacts = []
       await (${annotateDesign.toString()})(snapshot, violations, png, (name, data) => artifacts.push({name, data}))

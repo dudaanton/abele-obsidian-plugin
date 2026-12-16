@@ -26,7 +26,8 @@ vi.mock('node:http', () => {
 })
 vi.mock('../e2e/helpers/obsidianCli', () => ({ evalLong: transport.eval }))
 vi.mock('../e2e/helpers/target', () => ({ onPhone: () => true }))
-vi.mock('../e2e/helpers/phone', () => ({
+vi.mock('../e2e/helpers/phone', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../e2e/helpers/phone')>()),
   screenshot: transport.shot,
   exposeToPhone: transport.expose,
 }))
@@ -53,6 +54,17 @@ it('captures and annotates native phone evidence without Electron, Node or files
       })
     )
     .mockImplementationOnce(async (code: string) => {
+      const readPrefix = code.slice(code.indexOf('{') + 1, code.indexOf('const {snapshot'))
+      const requestUrl = vi
+        .fn()
+        .mockRejectedValueOnce(Error('Connection unavailable before reverse socket opens'))
+        .mockResolvedValueOnce({ json: { png: 'sample' } })
+      const response = await new Function(
+        'requestUrl',
+        `return (async()=>{${readPrefix};return response})()`
+      )(requestUrl)
+      expect(response.json.png).toBe('sample')
+      expect(requestUrl).toHaveBeenCalledTimes(2)
       const url = JSON.parse(/url:("[^"]+")/.exec(code)![1]) as string
       // Exercise the real payload route directly. A loopback socket's scheduling
       // is unrelated to the native-phone transport contract under test.

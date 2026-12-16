@@ -80,6 +80,13 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
       const root={workspace_id:workspace.workspace_id};
       await client.lsp.install(['typescript']);
       const opened=await client.lsp.open(root,'sample.ts',${JSON.stringify(source)});
+      const hoverRequests=[];
+      const originalHover=client.lsp.hover;
+      client.lsp.hover=async function(...args) {
+        const request={position:args[2],state:'pending'};hoverRequests.push(request);
+        try {const response=await originalHover.apply(this,args);request.state='answered';request.text=response.text;return response}
+        catch(error){request.state='failed';request.error=String(error.message||error);throw error}
+      };
       try {
         let hover;
         for(let i=0;i<40;i++) {
@@ -181,11 +188,21 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
           const consume=e=>{if(e.key==='Alt'){consumed++;e.stopPropagation()}};
           if(variant.includes('handle'))focus.addEventListener(type,consume);
           try {
-            move(point('sample',1));await wait(600);
+            // A repeated move to identical coordinates may emit no native mousemove.
+            // Establish a fresh editor pointer before the stationary-key scenario.
+            move({x:1,y:1});
             inputTrace.length=0;
+            require('@electron/remote').getCurrentWindow().focus();web.focus();
+            move(point('sample',1));
+            await until(()=>inputTrace.some(e=>e.type==='mousemove'&&e.trusted) &&
+              api.codeView(content).plugins.some(p=>p.value && 'active' in p.value && p.value.overEditor), 'Variant pointer: '+variant);
+            if(document.activeElement!==focus)throw Error('Variant focus changed before key: '+variant);
             press(true);
             // A language response can arrive after a busy renderer's timer budget.
-            await until(()=>document.querySelector('.abele-lsp-message pre code'),'Variant hover: '+variant);
+            await until(()=>document.querySelector('.abele-lsp-message pre code'),'Variant hover: '+variant).catch(error=>{
+              const modifiers=api.codeView(content).plugins.map(p=>p.value).filter(p=>p && 'active' in p && 'revision' in p).map(p=>({active:p.active,revision:p.revision,pointer:p.overEditor}));
+              throw Error(error.message+' '+JSON.stringify({inputTrace,modifiers,hoverRequests,focused:document.hasFocus(),analysis:document.querySelector('[data-lsp-analysis]')?.dataset.state}));
+            });
             const shown=!!document.querySelector('.abele-lsp-message pre code');
             press(false);
             await until(()=>!document.querySelector('.abele-lsp-message'),'Variant modifier release: '+variant);
@@ -217,7 +234,7 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
           document.querySelector('[data-lsp-close]')?.click();
         }
         return JSON.stringify({opened,hover,definitions,inputChecks,variants,projectId:project.project_id,worktreeId:worktree.worktree_id});
-      } finally { await client.lsp.close(root,'sample.ts'); }
+      } finally { client.lsp.hover=originalHover;await client.lsp.close(root,'sample.ts'); }
     })()`,
         240000
       )

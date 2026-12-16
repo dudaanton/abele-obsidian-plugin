@@ -9,8 +9,9 @@
  * `helpers/fakeGithubServer.ts`.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
-import { targets } from './helpers/target'
+import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
+import { onPhone, targets } from './helpers/target'
+import { waitForPhoneRoute } from './helpers/phone'
 import {
   PRELUDE,
   enableGithub,
@@ -32,6 +33,15 @@ for (const mode of ['legacy', 'no-raw'] as const) {
 
     beforeAll(async () => {
       gh = await startFakeGithub({ mode })
+      if (onPhone())
+        await waitForPhoneRoute(async () => {
+          const result = await evalLong(`(async () => {
+            const response = await requestUrl({url:${JSON.stringify(`${gh.origin}/api/v3/repos/acme/widgets/contents/src/app.ts`)}, headers:{'User-Agent':'sample-fixture','Authorization':'Bearer e2e-token'}})
+            if(response.status!==200 || response.json.path!=='src/app.ts')throw Error('Legacy fixture route returned unexpected content')
+            return 'ready'
+          })()`)
+          if (result !== 'ready') throw Error('Legacy fixture route not ready')
+        })
       enableGithub(gh.origin)
       evalAsync(`(() => {
         const api = window.__abeleTest
@@ -79,7 +89,13 @@ for (const mode of ['legacy', 'no-raw'] as const) {
           const report = {}
           const app1 = await open(${JSON.stringify(`${gh.web}/blob/main/src/app.ts`)}, 'app.ts')
           if (!app1) return { error: 'app.ts never loaded' }
-          const code = await until(() => app1.view.containerEl.querySelector('.abele-github-blob .cm-content'), 10000)
+          const code = await waitFor(() => {
+            const root = app1.view.containerEl
+            const error = root.querySelector('.abele-github__error, [role="alert"]')
+            if (error) throw Error('GitHub file load failed: '+error.textContent)
+            const content = root.querySelector('.abele-github-blob .cm-content')
+            return content?.textContent.includes('const widgets = loadWidgets(count)') && content
+          }, content => !!content, 'legacy file contents', 10000)
           report.code = code ? code.textContent : app1.view.containerEl.textContent.slice(0, 400)
           const long = await open(${JSON.stringify(`${gh.web}/blob/main/src/long.ts#L200`)}, 'long.ts')
           if (!long) return { error: 'long.ts never loaded' }
