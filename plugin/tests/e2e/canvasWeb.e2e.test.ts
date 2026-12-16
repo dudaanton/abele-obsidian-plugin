@@ -9,6 +9,7 @@ import { exposeToPhone, screenshot, tap } from './helpers/phone'
 import { withNativeInput } from './helpers/nativeInput'
 import { shotDir } from './helpers/shots'
 import { dismissOwnNotices } from './helpers/ownNotices'
+import { canvasCardBodyPoint } from './helpers/canvasCardBodyPoint'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -187,11 +188,26 @@ describe.skipIf(!available)('web pages on the canvas', () => {
   }, 120_000)
 
   it('lets the picked web card take input and gives it back to the canvas when it is let go', async () => {
-    // A press on the card's edge picks it, as on any card; the page under it is not touched.
-    const corner = run<number[]>(
-      `const r=view().contentEl.querySelector('[data-card-id="framable"]').getBoundingClientRect();return [Math.round(r.left+6),Math.round(r.top+6)]`
-    )
-    await at(corner)
+    // The disabled page gives its card the tap. A fixed corner may be covered by
+    // floating controls on a narrow stage; wait for a real, visible body target.
+    let point: number[] | null = null
+    await expect
+      .poll(
+        () => {
+          point = run<
+            number[] | null
+          >(`const v=view().viewer,n=v.graph.nodes.find(n=>n.id==='framable');
+        if(!n || (view().editor && !view().editor.canGesture()))return null;
+        return (${canvasCardBodyPoint.toString()})(v.stage.getBoundingClientRect(),v.camera,n,(x,y)=>{
+          const hit=document.elementFromPoint(x,y);
+          return !!hit && v.stage.contains(hit) && !hit.closest('.abele-canvas-chrome,button,a,input')
+        })`)
+          return !!point
+        },
+        { timeout: 20_000 }
+      )
+      .toBe(true)
+    await at(point!)
     await until(
       `view().editor.selected?.has?.('framable')||[...(view().viewer.selection??[])].includes('framable')`
     )

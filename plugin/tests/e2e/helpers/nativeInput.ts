@@ -93,6 +93,9 @@ export function gestureLeaseRequest(
         port,
         path,
         method: 'POST',
+        // Each stream belongs to one renderer lifetime. Never let a popout's
+        // control request inherit a pooled socket from a completed owner.
+        agent: false,
         headers: {
           'x-abele-gesture-secret': secret,
           ...(streamed ? { 'x-abele-gesture-stream': '1' } : {}),
@@ -143,7 +146,13 @@ export function gestureLeaseRequest(
         })
       }
     )
-    req.on('error', reject)
+    req.on('error', (error) => {
+      reject(
+        new Error(`Native input HTTP ${path.split('/')[1]} port=${port}: ${error.message}`, {
+          cause: error,
+        })
+      )
+    })
     const timer = streamed
       ? undefined
       : setTimeout(() => {

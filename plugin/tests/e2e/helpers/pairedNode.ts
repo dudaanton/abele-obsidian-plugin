@@ -174,7 +174,8 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
   })
   await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r))
   const port = (proxy.address() as { port: number }).port
-  const unexpose = onPhone() ? await exposeToPhone(port) : undefined
+  // This proxy only handles WebSocket upgrades; pairing below verifies its real route.
+  const unexpose = onPhone() ? await exposeToPhone(port, 20000, false) : undefined
 
   // Pair this app as a remote device and give the node a trusted project with a worktree.
   const invite = await command('pair', 'invite', 'sample-remote-device')

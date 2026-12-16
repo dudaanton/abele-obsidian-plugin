@@ -3,6 +3,14 @@ import { expect, it, vi } from 'vitest'
 const calls = vi.hoisted(() => ({
   spawn: vi.fn(),
   execFileSync: vi.fn(() => '{"reverse":[54321]}'),
+  execFile: vi.fn(
+    (
+      _driver: string,
+      _args: string[],
+      _options: unknown,
+      done: (error: null, stdout: string, stderr: string) => void
+    ) => done(null, '{"type":"boolean","value":true}', '')
+  ),
 }))
 vi.mock('node:child_process', async (original) => {
   const actual = await original<typeof import('node:child_process')>()

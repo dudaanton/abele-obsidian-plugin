@@ -92,7 +92,19 @@ export async function startFakeGithub(
   })
   const origin = `http://127.0.0.1:${port}`
   // On a real phone the same address has to lead here: see `exposeToPhone`.
-  const unexpose = onPhone() ? await exposeToPhone(port) : () => {}
+  let unexpose: () => void | Promise<void> = () => {}
+  try {
+    if (onPhone()) unexpose = await exposeToPhone(port)
+  } catch (error) {
+    output.close()
+    await new Promise<void>((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve()
+      child.once('exit', () => resolve())
+      child.kill()
+    })
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
   return {
     origin,
     web: `${origin}/${OWNER}/${REPO}`,

@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import { request } from 'node:http'
+import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +9,26 @@ import { gestureLeaseRequest, inputQueueAdmission } from '../e2e/helpers/nativeI
 
 const workers: Worker[] = []
 const dirs: string[] = []
+
+it('keeps gesture control connections out of the renderer shared socket pool', async () => {
+  const sockets = new Set()
+  const server = createServer((req, res) => {
+    // A previous owner's late bytes must never enter a new control exchange.
+    if (sockets.has(req.socket)) req.socket.write('sample stale reply\r\n')
+    sockets.add(req.socket)
+    res.end('ok')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = (server.address() as { port: number }).port
+    await gestureLeaseRequest(port, 'sample', '/release/first', request)
+    await gestureLeaseRequest(port, 'sample', '/release/second', request)
+    expect(sockets.size).toBe(2)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
 afterEach(async () => {
   await Promise.all(workers.splice(0).map((worker) => worker.terminate()))
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })

@@ -349,10 +349,15 @@ export const screenshot = (path: string): void => {
 /**
  * Makes 127.0.0.1:`port` on the phone lead to the same port here, for a server a test starts
  * (a fake GitHub, a calendar feed), so the URL the plugin is given works on both devices.
- * Returns the function that closes it again.
+ * Returns the function that closes it again, after an HTTP exchange from the page succeeds.
+ * Upgrade-only proxies opt out of HTTP readiness and verify their own WebSocket handshake.
  */
 const tunnels = new Map<number, { stop: () => Promise<void> }>()
-export async function exposeToPhone(port: number, timeoutMs = 20000): Promise<() => Promise<void>> {
+export async function exposeToPhone(
+  port: number,
+  timeoutMs = 20000,
+  httpReady = true
+): Promise<() => Promise<void>> {
   while (tunnels.has(port)) await tunnels.get(port)!.stop()
   const child: ChildProcess = spawn(DRIVER, ['reverse', String(port)], { stdio: 'ignore' })
   console.debug('[phone-reverse]', { event: 'start', port, at: Date.now() })
@@ -386,8 +391,32 @@ export async function exposeToPhone(port: number, timeoutMs = 20000): Promise<()
         throw new Error('Phone reverse exited before readiness')
       const status = JSON.parse(driver(['status'])) as { reverse?: number[] }
       if (status.reverse?.includes(port)) {
-        console.debug('[phone-reverse]', { event: 'ready', port, at: Date.now() })
-        break
+        if (!httpReady) break
+        // Registration only describes parked host sockets. Keep this process free to
+        // serve the request too: some fixtures listen on the test worker's event loop.
+        try {
+          const result = JSON.parse(
+            await driverAsync(
+              [
+                'eval',
+                '--envelope',
+                '--timeout',
+                '5',
+                `(async () => { try {
+              const response = await requestUrl({url:'http://127.0.0.1:${port}/', throw:false, headers:{'Connection':'close','User-Agent':'sample-fixture'}})
+              return response.status >= 100 && response.status <= 599
+            } catch { return false } })()`,
+              ],
+              Math.max(1, Math.min(7000, deadline - Date.now()))
+            )
+          ) as { type?: string; value?: unknown }
+          if (result.type === 'boolean' && result.value === true) {
+            console.debug('[phone-reverse]', { event: 'ready', port, at: Date.now() })
+            break
+          }
+        } catch {
+          // A route that cannot complete an HTTP exchange is not ready yet.
+        }
       }
       if (Date.now() > deadline)
         throw new Error(`the phone did not open port ${port} back to this machine`)
