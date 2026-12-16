@@ -119,6 +119,7 @@
     "zxing-wasm": "3.1.5"
   },
   "overrides": {
-    "moment": "2.31.0"
+    "moment": "2.31.0",
+    "semver@^7": "7.8.6"
   }
 }
