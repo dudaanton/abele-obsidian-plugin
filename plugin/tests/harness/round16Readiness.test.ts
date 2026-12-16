@@ -21,6 +21,7 @@ it('requires a received pointer over the editor before pressing a stationary mod
     variant.indexOf('press(true)')
   )
   expect(variant).toContain('inputTrace.some')
+  expect(variant.slice(0, variant.indexOf('press(true)'))).toContain('document.hasFocus()')
 })
 
 it('waits for the consumer route before enabling a legacy fixture connection', () => {

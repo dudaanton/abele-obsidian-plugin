@@ -194,7 +194,7 @@ it('returns real TypeScript hover documentation and a root-local dependency decl
             inputTrace.length=0;
             require('@electron/remote').getCurrentWindow().focus();web.focus();
             move(point('sample',1));
-            await until(()=>inputTrace.some(e=>e.type==='mousemove'&&e.trusted) &&
+            await until(()=>document.hasFocus() && inputTrace.some(e=>e.type==='mousemove'&&e.trusted) &&
               api.codeView(content).plugins.some(p=>p.value && 'active' in p.value && p.value.overEditor), 'Variant pointer: '+variant);
             if(document.activeElement!==focus)throw Error('Variant focus changed before key: '+variant);
             press(true);
