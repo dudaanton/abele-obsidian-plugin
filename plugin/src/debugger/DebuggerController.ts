@@ -1008,6 +1008,7 @@ export class DebuggerController {
         await this.refreshApprovals()
       } else if (result.outcome !== 'completed')
         this.error = receiptMessage(result.code ?? result.outcome)
+      else if (this.error === receiptMessage('stale_state')) this.error = ''
       this.notify()
       return { result }
     }).then((outcome): Promise<DebuggerReceipt | undefined> | DebuggerReceipt | undefined => {

@@ -63,6 +63,51 @@ it('keeps record metadata if breakpoint removal returned without executing', asy
     trace.dispose()
   }
 })
+it.each(['progress', 'same', 'uncertain', 'dispatched', 'other-points', 'replacement'])(
+  'reconciles a removed record point only on proven state-fence progress: %s',
+  async (kind) => {
+    const node = fakeNode(),
+      debug = fakeDebugger([{ id: 'sample-record', line: 4 }])
+    Object.assign(debug.snapshot!, {
+      incarnation: 'sample-incarnation',
+      lifecycle: 'active',
+      state_revision: 1,
+      breakpoint_revision: 1,
+      target: { project_id: 'sample-project', target_id: 'sample-target' },
+    })
+    const remove = vi.mocked(debug.removeBreakpoint)
+    remove.mockImplementationOnce(async () => {
+      const next = {
+        ...debug.snapshot!,
+        state_revision: kind === 'same' ? 1 : 2,
+        ...(kind === 'other-points' ? { breakpoint_revision: 2 } : {}),
+        ...(kind === 'replacement' ? { incarnation: 'sample-other' } : {}),
+      }
+      Object.assign(debug, { snapshot: next })
+      return {
+        outcome: kind === 'uncertain' ? 'outcome_unknown' : 'rejected',
+        dispatch: kind === 'dispatched' ? 'dispatched' : 'not_dispatched',
+        code: 'stale_state',
+        snapshot: next,
+      }
+    })
+    const trace = new TraceSession(node.rpc, debug, () => {})
+    trace.points = [{ breakpoint_id: 'sample-record', take: ['sample'] }]
+    try {
+      if (kind === 'progress') {
+        await trace.removePoint('sample-record')
+        expect(remove).toHaveBeenCalledTimes(2)
+        expect(trace.points).toEqual([])
+      } else {
+        await expect(trace.removePoint('sample-record')).rejects.toThrow()
+        expect(remove).toHaveBeenCalledOnce()
+        expect(trace.points).toHaveLength(1)
+      }
+    } finally {
+      trace.dispose()
+    }
+  }
+)
 it.each(['detached', 'terminated', 'failed'] as const)(
   'removes an ended %s record point through local intent only',
   async (lifecycle) => {

@@ -1135,6 +1135,12 @@ it('bounds stale-state breakpoint rebasing to one additional attempt', async () 
   expect(command).toHaveBeenCalledTimes(2)
   expect(model.error).toBe('stale_state')
 })
+it('clears a stale-state diagnostic after a later breakpoint removal is confirmed', async () => {
+  const { model } = fixture()
+  model.error = 'stale_state'
+  await model.removeBreakpoint('sample-point')
+  expect(model.error).toBe('')
+})
 
 it('keeps adapter telemetry out of program output while retaining stdout and stderr', async () => {
   const { model, rpc } = fixture()

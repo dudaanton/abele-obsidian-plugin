@@ -1,10 +1,11 @@
 // One debugger session's recording: its record points, the run being written, the project's runs.
 // No Obsidian here; the panel, the source margin and the run tab read it and call its moves.
-import type { DebuggerSnapshot } from '@abele/node-protocol'
+import type { DebuggerReceiptSchema, DebuggerSnapshot } from '@abele/node-protocol'
 import type { DebugBreakpoint } from '@/components/debugger/types'
 import type { TraceRecording, TraceRunSummary } from '@/components/debugger/trace/types'
 import { decorate, recording, runSummary, type KnownBreakpoint } from './mapping'
 import type { TraceRpc, WirePoint, WireRunPoint, WireRunSummary, WireStatus } from './wire'
+type DebuggerReceipt = ReturnType<typeof DebuggerReceiptSchema.parse>
 
 /** The breakpoints a record point stands on: the debugger controller, as far as trace needs it. */
 export interface TraceBreakpoints {
@@ -98,7 +99,9 @@ export class TraceSession {
       // still contain it, but there are no captures to read from that run.
       const newest = ownRuns[0]
       const latest =
-        newest && newest.steps > 0 ? (await this.rpc.run(project, newest.id, 0, 1)).points : undefined
+        newest && newest.steps > 0
+          ? (await this.rpc.run(project, newest.id, 0, 1)).points
+          : undefined
       if (this.sessionId !== session) return
       const sameSession = this.observedSession === session
       if (!sameSession) {
@@ -345,7 +348,39 @@ export class TraceSession {
       this.changed()
       return
     }
-    const result = await this.debug.removeBreakpoint(id)
+    let result: unknown
+    for (let attempt = 0; ; ++attempt) {
+      const before = this.debug.snapshot
+      result = await this.debug.removeBreakpoint(id)
+      const receipt = result as Partial<DebuggerReceipt> | undefined
+      const after = this.debug.snapshot
+      // Discarded capture registrations can still have resumes in flight after attach.
+      // A newer authoritative fence with no dispatched effect permits the same removal;
+      // uncertainty, target replacement or another breakpoint edit never permits replay.
+      if (
+        attempt >= 7 ||
+        this.debug.disconnectRequested ||
+        receipt?.outcome !== 'rejected' ||
+        receipt.dispatch !== 'not_dispatched' ||
+        receipt.code !== 'stale_state' ||
+        !before ||
+        !after ||
+        !receipt.snapshot ||
+        before.lifecycle !== 'active' ||
+        after.lifecycle !== 'active' ||
+        after.debug_session_id !== before.debug_session_id ||
+        after.incarnation !== before.incarnation ||
+        after.target.target_id !== before.target.target_id ||
+        after.breakpoint_revision !== before.breakpoint_revision ||
+        receipt.snapshot.debug_session_id !== after.debug_session_id ||
+        receipt.snapshot.incarnation !== after.incarnation ||
+        receipt.snapshot.breakpoint_revision !== after.breakpoint_revision ||
+        !(receipt.snapshot.state_revision > before.state_revision) ||
+        !(after.state_revision >= receipt.snapshot.state_revision)
+      )
+        break
+      console.debug('[trace] Record point removal rebased on a newer undispatched state', id)
+    }
     if (!result && this.debug.knownBreakpoints().some((point) => point.id === id))
       throw new RecordPointSaveError('not_completed')
     if (
