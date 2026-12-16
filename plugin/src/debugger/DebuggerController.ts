@@ -1410,10 +1410,22 @@ export class DebuggerController {
       if (retained && !this.session.watches.some((w) => w.expression === expression)) return
       if (!this.session.watches.some((w) => w.expression === expression))
         this.session.watches.push({ expression })
+      // A stop is observable before its stack RPC finishes, including after attach/reconnect.
+      // Resolve the first frame from that stop rather than leaving the watch unevaluated.
+      const awaitingFrame = !invocation.frameHandles[invocation.frame]
+      if (
+        awaitingFrame &&
+        !this.frameHandles[this.session.frame] &&
+        this.session.status === 'paused' &&
+        this.snapshot?.stop_epoch === invocation.snapshot.stop_epoch
+      ) {
+        await this.loadStack(false)
+        if (!this.matches(invocation)) return
+      }
       const current = this.invocation()
       if (current.snapshot.stop_epoch !== invocation.snapshot.stop_epoch) return
       const frame_handle = current.frameHandles[current.frame]
-      if (frame_handle !== invocation.frameHandles[invocation.frame]) return
+      if (!awaitingFrame && frame_handle !== invocation.frameHandles[invocation.frame]) return
       if (!frame_handle) {
         this.error = t('streamC.8f55c062960e8261')
         this.notify()

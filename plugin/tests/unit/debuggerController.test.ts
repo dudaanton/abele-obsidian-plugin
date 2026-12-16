@@ -41,6 +41,43 @@ it('reloads stack and scopes after an uncertain evaluation returns a real new st
   expect(model.session.variables[0]).toMatchObject({ name: 'Local', handle: 'sample-scope' })
   expect(command).toHaveBeenCalledOnce()
 })
+it.each([false, true])('evaluates a watch racing its first paused stack: %s', async (raced) => {
+  const { model, rpc, command } = fixture()
+  model.actions = []
+  const base = rpc.getMockImplementation()!
+  rpc.mockImplementation(async (method, params) => {
+    if (raced && method === 'debugger.v1.approvals') await model.loadStack(false)
+    return method === 'debugger.v1.history'
+      ? { entries: [], truncated_before: 0 }
+      : base(method, params)
+  })
+  command.mockResolvedValueOnce(receipt('failed', { code: 'evaluation_failed' }))
+  expect(model.session.status).toBe('paused')
+  expect(model.loadedStackEpoch).toBeUndefined()
+  await model.watch('missing.field')
+  expect(command).toHaveBeenCalledExactlyOnceWith(
+    'evaluate',
+    expect.objectContaining({ frame_handle: 'sample-frame', expression: 'missing.field' })
+  )
+  expect(model.session.watches[0].error).toBeTruthy()
+  expect(model.error).toBe('')
+})
+it('does not evaluate a queued watch on a different stop while loading its first stack', async () => {
+  const { model, rpc, command } = fixture()
+  model.actions = []
+  const base = rpc.getMockImplementation()!
+  rpc.mockImplementation(async (method, params) => {
+    if (method === 'debugger.v1.stack')
+      model.observe({
+        observation: 'current',
+        snapshot: snapshot({ stop_epoch: 4, event_seq: 10, state_revision: 6 }),
+      })
+    return base(method, params)
+  })
+  await model.watch('sample.count')
+  expect(rpc).toHaveBeenCalledWith('debugger.v1.stack', expect.anything())
+  expect(command).not.toHaveBeenCalled()
+})
 it('keeps explicitly inspected children when the same stopped scope is read again', async () => {
   const { model, rpc } = fixture()
   const base = rpc.getMockImplementation()!
