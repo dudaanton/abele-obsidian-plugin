@@ -123,7 +123,12 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
           .filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')}))
         await (${closeFixtureLeaves.toString()})(fixtureLeaves())
         if (staleFixture) await app.vault.delete(staleFixture, true)
-        const events = service.state.events['sample-feed']
+        // A startup/settings refresh can still be reading this newly configured feed.
+        const events = await until(() => {
+          const status = service.state.status['sample-feed']
+          if (status?.error) throw Error('Fixture calendar refresh failed: ' + status.error)
+          return status && !status.reading && status.at !== null && service.state.events['sample-feed']
+        }, 'fixture calendar refresh complete')
         if (events.length !== 3) throw Error('Expected three recurring instances, got ' + events.length)
         const done = () => service.state.events['sample-feed'].map((e) => service.isDone(e))
         // The switch is on (aria-checked) while completed items are shown; start with them hidden.

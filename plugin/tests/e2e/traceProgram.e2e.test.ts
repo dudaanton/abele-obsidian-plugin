@@ -36,14 +36,24 @@ const item=(title,previous=[])=>[...document.querySelectorAll('.menu-item')].fin
 const press=el=>{if(!el)throw Error('Missing control: '+new Error().stack);el.click()};
 const marginAt=(line,root)=>{const sel='button.abele-debug-source__point[aria-label^="Stop at line '+line+' "]';if(root)return root.querySelector(sel);return document.querySelector('.workspace-leaf.mod-active '+sel)??[...document.querySelectorAll(sel)].find(b=>b.offsetParent)};
 const recordPoint=async (line,takes,root)=>{
-  const mark=await until(()=>marginAt(line,root),'margin of line '+line).catch(()=>{throw Error('no margin on line '+line+': '+JSON.stringify(app.workspace.getLeavesOfType('abele-node-file').map(l=>{const st=l.view.getState();return [st.path,!!st.debug,st.debug?.sourceId,l.containerEl.querySelectorAll('button.abele-debug-source__point').length]}))+' '+debugState())});
-  // Menus from an earlier action can remain mounted while their close animation finishes.
-  const previousMenus=[...document.querySelectorAll('.menu')];
-  mark.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:200}));
-  // Menu nodes can be replaced during the await continuation. Resolve and click
-  // the connected action in one polling turn, as with repository menus.
-  await clickUi(()=>item('Add record point',previousMenus));
-  const input=await until(()=>document.querySelector('.abele-trace-point .multi-select-input'),'point editor');
+  let owner,previousMenus=[];
+  const input=await until(()=>{
+    const input=document.querySelector('.abele-trace-point .multi-select-input');
+    if(input?.isConnected)return input;
+    // A source can be replaced after its menu opens, leaving that menu's callback
+    // bound to an unmounted editor. Reacquire only when that source is detached.
+    if(!owner?.isConnected){
+      const mark=marginAt(line,root);
+      if(!mark?.isConnected||!uiEnabled(mark))return false;
+      previousMenus=[...document.querySelectorAll('.menu')];
+      owner=mark.closest('.abele-debug-source')??mark;
+      mark.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:40,clientY:200}));
+    }
+    // Consume a connected menu in the same polling turn that finds it.
+    const action=item('Add record point',previousMenus);
+    if(action?.isConnected&&uiEnabled(action))action.click();
+    return false;
+  },'point editor');
   for(const t of takes){
     const offered=document.querySelector('.abele-trace-point [aria-label="Take '+t+'"]');
     if(offered){press(offered);await wait(100);continue}
