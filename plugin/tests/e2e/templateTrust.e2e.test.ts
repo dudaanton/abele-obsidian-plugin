@@ -31,6 +31,7 @@ describe.skipIf(!available)('template confirmation in the live vault', () => {
       }
       const dialog = () => document.querySelector('.modal.abele-script-review')
       const notice = () => [...document.querySelectorAll('.notice')].find(n => n.textContent.includes('Sample trust template'))
+      const reviewAction = () => until(() => notice()?.querySelector('button'))
       const press = (text) => {
         const button = [...dialog().querySelectorAll('button')].find(b => b.textContent === text)
         if (!button) throw Error('missing review action: ' + text)
@@ -71,14 +72,16 @@ describe.skipIf(!available)('template confirmation in the live vault', () => {
         await until(() => app.metadataCache.getFileCache(templateFile)?.frontmatter?.callbacks)
         report.first = await apply()
         report.before = [report.commands, report.methods]
-        report.notice = !!notice()?.querySelector('button')
-        notice().querySelector('button').click()
+        const firstReview = await reviewAction()
+        report.notice = !!firstReview
+        firstReview.click()
         await until(dialog)
         report.title = dialog().querySelector('.modal-title').textContent
         report.shown = dialog().querySelector('.cm-content').textContent
         const firstHash = await reviewHash()
         press('Confirm')
         await until(() => app.loadLocalStorage(key)?.scripts?.[templateFile.path]?.hash === firstHash)
+        await until(() => !dialog() && !notice())
         report.afterReview = [report.commands, report.methods]
         // Same device reload: approvals come from host-local storage, not session memory.
         api.ScriptTrust.reset()
@@ -87,15 +90,16 @@ describe.skipIf(!available)('template confirmation in the live vault', () => {
         await app.vault.modify(templateFile, text + '\nChanged sample body')
         report.edited = await apply()
         report.afterEdit = [report.commands, report.methods]
-        notice().querySelector('button').click()
+        ;(await reviewAction()).click()
         await until(dialog)
         report.diff = dialog().querySelector('.abele-script-review__code').textContent
         press('Not now')
         await until(() => !dialog())
         report.waiting = await apply()
         report.afterDeclined = [report.commands, report.methods]
-        report.reviewStillAvailable = !!notice()?.querySelector('button')
-        notice().querySelector('button').click()
+        const deferredReview = await reviewAction()
+        report.reviewStillAvailable = !!deferredReview
+        deferredReview.click()
         await until(dialog)
         const changedHash = await reviewHash()
         if (changedHash === firstHash) throw Error('template edit did not change the reviewed hash')

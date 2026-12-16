@@ -372,6 +372,8 @@ it.each(['desktop', 'phone'])(
       }>(`(async()=>{${prelude}
       const visible=selector=>[...document.querySelectorAll(selector)].find(e=>e.offsetParent);
       const registration=${JSON.stringify(registration)},connection=nodes.connection(registration),client=connection.client;
+      // The preceding phone probe reloads the app; the restored registration still needs admission.
+      await connection.connect();
       for(const id of [...chats.tabOrder.value].filter(id=>id.startsWith('node:')))chats.closeTab(id);
       for(const session of await client.listSessions())await client.deleteSession(session.session_id);
       app.workspace.rightSplit.collapse();
