@@ -121,7 +121,8 @@ export async function removeForgottenBreakpoints(
         // requested point removals. The next round owns only discarded breakpoint hits;
         // it must not claim or release an unrelated pause as the effect of this command.
         else if (
-          result?.outcome === 'outcome_unknown' &&
+          result &&
+          result.outcome === 'outcome_unknown' &&
           result.code === 'stale_state' &&
           current() &&
           isPaused() &&
