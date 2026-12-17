@@ -6,6 +6,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { watchPage, type PageHost } from '@/reader/pageInput'
 import { EDGE_HOLD_MS, QUIET_MS, SETTLE_MS, SelectionPager } from '@/reader/selectionPaging'
 import { LONG_PRESS_MS } from '@/reader/pageGesture'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 // The page is the test's own document: happy-dom collapses every range set in a document made
 // apart from its window, so a selection could never be made in one.
@@ -103,6 +105,49 @@ describe('a tap on a page turned one at a time', () => {
     expect(reader.goRight).toHaveBeenCalledTimes(1)
     tap(10, 'mouse')
     expect(reader.goLeft).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts the next edge tap after a non-animated page has reached its destination', async () => {
+    // Exercise the paginator's actual turn lock with touch/pointer/click sequences.
+    const source = readFileSync(
+      resolve(__dirname, '../../src/vendor/foliate-js/paginator.js'),
+      'utf8'
+    )
+    const body = source.slice(
+      source.indexOf('    async #turnPage('),
+      source.indexOf('    prev(distance)')
+    )
+    const turn = new Function(
+      'wait',
+      `return ({ ${body.replaceAll('#', '_').replace('async _turnPage', 'async turn')} })`
+    )((ms: number) => new Promise((resolve) => setTimeout(resolve, ms))) as {
+      turn: (dir: number) => Promise<void>
+    }
+    let page = 2
+    const renderer = Object.assign(turn, {
+      _locked: false,
+      _scrollNext: async () => {
+        page++
+        return false
+      },
+      _scrollPrev: async () => {
+        page--
+        return false
+      },
+      hasAttribute: () => false,
+    })
+    const { reader, tap } = setup()
+    reader.goRight.mockImplementation(() => renderer.turn(1))
+    reader.goLeft.mockImplementation(() => renderer.turn(-1))
+    tap(390)
+    // The destination is at rest, then the next finger takes 60 ms to tap.
+    await vi.advanceTimersByTimeAsync(60)
+    expect(page).toBe(3)
+    tap(10)
+    await vi.advanceTimersByTimeAsync(60)
+    expect(page).toBe(2)
+    expect(reader.goRight).toHaveBeenCalledOnce()
+    expect(reader.goLeft).toHaveBeenCalledOnce()
   })
 
   it('does not turn it when words were selected as the tap began, even if the tap let them go', () => {
