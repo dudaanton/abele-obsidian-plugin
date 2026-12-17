@@ -119,7 +119,7 @@ describe('a tap on a page turned one at a time', () => {
     )
     const turn = new Function(
       'wait',
-      `return ({ ${body.replaceAll('#', '_').replace('async _turnPage', 'async turn')} })`
+      `return ({ ${body.replaceAll('#', '_').replaceAll('_turnPage', 'turn')} })`
     )((ms: number) => new Promise((resolve) => setTimeout(resolve, ms))) as {
       turn: (dir: number) => Promise<void>
     }
@@ -140,9 +140,12 @@ describe('a tap on a page turned one at a time', () => {
     reader.goRight.mockImplementation(() => renderer.turn(1))
     reader.goLeft.mockImplementation(() => renderer.turn(-1))
     tap(390)
+    const settled = vi.fn()
+    void reader.goRight.mock.results[0].value.then(settled)
     // The destination is at rest, then the next finger takes 60 ms to tap.
     await vi.advanceTimersByTimeAsync(60)
     expect(page).toBe(3)
+    expect(settled).not.toHaveBeenCalled()
     tap(10)
     await vi.advanceTimersByTimeAsync(60)
     expect(page).toBe(2)

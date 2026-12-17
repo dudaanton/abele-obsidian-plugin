@@ -461,6 +461,7 @@ export class Paginator extends HTMLElement {
     #anchor = 0 // anchor view to a fraction (0-1), Range, or Element
     #justAnchored = false
     #locked = false // while true, prevent any further navigation
+    #settling = null
     #styles
     #styleMap = new WeakMap()
     #mediaQuery = matchMedia('(prefers-color-scheme: dark)')
@@ -1158,10 +1159,14 @@ export class Paginator extends HTMLElement {
             if (this.sections[index]?.linear !== 'no') return index
     }
     async #turnPage(dir, distance) {
-        if (this.#locked) return
+        if (this.#locked) {
+            // ABELE PATCH: a separate tap on a page already at its destination waits for
+            // settling instead of disappearing. Input during movement is still ignored.
+            if (!this.#settling) return
+            await this.#settling
+            return this.#turnPage(dir, distance)
+        }
         this.#locked = true
-        // ABELE PATCH: scrolling and section loading already await completion. A cooldown
-        // after that silently discards a distinct tap on the page that has just arrived.
         try {
             const prev = dir === -1
             const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
@@ -1169,7 +1174,12 @@ export class Paginator extends HTMLElement {
                 index: this.#adjacentIndex(dir),
                 anchor: prev ? () => 1 : () => 0,
             })
+            if (shouldGo || !this.hasAttribute('animated')) {
+                this.#settling = wait(100)
+                await this.#settling
+            }
         } finally {
+            this.#settling = null
             this.#locked = false
         }
     }
