@@ -1,7 +1,6 @@
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
-import { expect, it } from 'vitest'
-import { evalLong } from './helpers/obsidianCli'
-import { withEmulatedPhone } from './helpers/emulatedPhone'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { enterPhone, evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
 import { NODE_PANEL_FIXTURE } from './helpers/nodePanelFixture'
 import { shotDir } from './helpers/shots'
 import { targets } from './helpers/target'
@@ -9,9 +8,29 @@ import { targets } from './helpers/target'
 targets('desktop')
 const shots = shotDir('node-plugin-acceptance')
 
-it.each([false, true])(
-  'shows refused staging and worktree creation progress, phone: %s',
-  async (phone) => {
+describe.each([false, true])('node acceptance, phone: %s', (phone) => {
+  let size: [number, number] | undefined
+  // Reloads wait for the shared input lane and then acknowledge the new renderer generation.
+  // That queue belongs to fixture lifecycle, not the acceptance scenario's 90-second deadline.
+  beforeAll(async () => {
+    if (!phone) return
+    size = evalJson<[number, number]>(
+      `require('@electron/remote').getCurrentWindow().getContentSize()`
+    )
+    await enterPhone(390, 844)
+  }, 180_000)
+  afterAll(async () => {
+    if (!size) return
+    try {
+      await reloadApp('app.emulateMobile(false)')
+    } finally {
+      evalRaw(
+        `require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`
+      )
+    }
+  }, 180_000)
+
+  it('shows refused staging and worktree creation progress', async () => {
     const probe = async () =>
       JSON.parse(
         await evalLong(`(async () => {
@@ -102,8 +121,8 @@ it.each([false, true])(
     }
   })()`)
       )
-    const result = phone ? await withEmulatedPhone(probe) : await probe()
+    const result = await probe()
     expect(result).toEqual({ cleared: true, finished: true })
-  },
-  90000
-)
+    console.info('[abele e2e] node acceptance completed', JSON.stringify({ phone, result }))
+  }, 90000)
+})
