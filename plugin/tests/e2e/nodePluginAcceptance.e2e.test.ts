@@ -100,7 +100,9 @@ describe.each([false, true])('node acceptance, phone: %s', (phone) => {
       fileLeaf.detach();fileLeaf=null;
       await nodePanel.select('feature');
       client.nodePath.createWorkspace=async()=>({workspace_id:'sample-created-workspace',job_id:'sample-create-job'});
-      client.getJob=()=>new Promise(resolve=>{finish=resolve});
+      let jobState={state:'running'},jobReads=0;
+      finish=result=>{jobState=result};
+      client.getJob=async()=>{jobReads++;return jobState};
       const menu=await nodePanel.menu();
       [...menu.querySelectorAll('.menu-item')].find(item=>item.textContent.trim().startsWith('New worktree')).click();
       const input=await until(()=>document.querySelector('.abele-worktree-dialog input'));
@@ -108,7 +110,7 @@ describe.each([false, true])('node acceptance, phone: %s', (phone) => {
       await wait(50);
       [...document.querySelectorAll('.abele-worktree-dialog button')].find(button=>button.textContent.trim()==='Create').click();
       await until(()=>document.querySelector('.abele-worktree-dialog button[aria-busy="true"]'));
-      await until(()=>finish);
+      await until(()=>jobReads>0);
       await shot('worktree-creating');
       finish({state:'failed',error:'sample_creation_refused'});finish=null;
       await until(()=>!document.querySelector('.abele-worktree-dialog'));

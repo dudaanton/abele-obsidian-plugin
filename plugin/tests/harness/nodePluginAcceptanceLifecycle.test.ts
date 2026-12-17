@@ -2,6 +2,30 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { transpileModule, ModuleKind } from 'typescript'
 import { expect, it, vi } from 'vitest'
+import { waitForWorktreeJob } from '@/node/worktreePresentation'
+
+it('lets every worktree job reader observe the same terminal state', async () => {
+  const source = readFileSync(resolve(__dirname, '../e2e/nodePluginAcceptance.e2e.test.ts'), 'utf8')
+  const start = source.indexOf('      client.nodePath.createWorkspace=')
+  const end = source.indexOf('      const menu=await nodePanel.menu()', start)
+  expect(start).toBeGreaterThan(0)
+  const fixture = new Function(`
+    let finish;
+    const client = { nodePath: {} };
+    ${source.slice(start, end)}
+    return { read: () => client.getJob(), finish: () => finish({state:'failed',error:'sample_creation_refused'}) };
+  `)() as { read: () => Promise<{ state: string }>; finish: () => void }
+  const results = Promise.all([
+    waitForWorktreeJob(fixture.read, async () => {}),
+    waitForWorktreeJob(fixture.read, async () => {}),
+  ])
+  fixture.finish()
+  const completed = await Promise.race([
+    results.then((jobs) => jobs.map((job) => job.state)),
+    new Promise((resolve) => setTimeout(() => resolve('job reader stranded'), 50)),
+  ])
+  expect(completed).toEqual(['failed', 'failed'])
+})
 
 it('keeps emulation reload admission outside the acceptance body deadline', async () => {
   const cases: {
