@@ -3,8 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { build, loadConfigFromFile, type Plugin } from 'vite'
-import { evalAsync } from './helpers/githubLive'
-import { hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
+import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 
 const available = isObsidianRunning() && hasTestApi()
@@ -44,23 +43,24 @@ describe.skipIf(!available)('diagram startup cost', () => {
         })
         variants[name] = join(outDir, 'main.js')
       }
-      const result = evalAsync<{
-        samples: {
-          variant: string
-          modulesMs: number
-          onloadMs: number
-          enableMs: number
-          heapBytes: number
-        }[]
-        bytes: Record<string, number>
-      }>(
-        `(async () => {
+      // Ten paired reload/GC cycles can exceed a single renderer RPC deadline under load.
+      // Poll the running job to completion; never abandon it while it owns the installed bundle.
+      const result = JSON.parse(
+        await evalLong(
+          `(async () => {
         const fs = require('fs'), path = require('path')
         const id = 'abele', ws = app.workspace
         const installed = path.join(app.vault.adapter.getBasePath(), app.plugins.manifests[id].dir, 'main.js')
         const original = fs.readFileSync(installed), layout = ws.getLayout()
         const variants = ${JSON.stringify(variants)}
-        const samples = [], bytes = {}
+        const samples = [], bytes = {}, stages = []
+        let phase = 'layout'
+        const step = async (name, action) => {
+          phase = name
+          const start = performance.now()
+          try { return await action() }
+          finally { stages.push({phase:name, ms:performance.now()-start}) }
+        }
         const cdp = require('@electron/remote').getCurrentWebContents().debugger
         const attached = cdp.isAttached()
         if (!attached) cdp.attach('1.3')
@@ -83,24 +83,26 @@ describe.skipIf(!available)('diagram startup cost', () => {
           await ws.changeLayout({main:{id:'sample-main',type:'split',direction:'vertical',children:[{id:'sample-tabs',type:'tabs',children:[{id:'sample-empty',type:'leaf',state:{type:'empty',state:{}}}]}]},left:side('sample-left','file-explorer'),right:side('sample-right','outline'),active:'sample-empty'})
           for (let round = 0; round < 5; round++) {
             for (const variant of (round % 2 ? ['without-pele','with-pele'] : ['with-pele','without-pele'])) {
-              await app.plugins.disablePlugin(id)
+              await step('disable-plugin', () => app.plugins.disablePlugin(id))
               await wait(300)
               const bundle = fs.readFileSync(variants[variant])
               bytes[variant] = bundle.length
               fs.writeFileSync(installed, bundle)
-              await cdp.sendCommand('HeapProfiler.collectGarbage')
-              const before = await cdp.sendCommand('Runtime.getHeapUsage')
+              await step('collect-garbage-before', () => cdp.sendCommand('HeapProfiler.collectGarbage'))
+              const before = await step('heap-before', () => cdp.sendCommand('Runtime.getHeapUsage'))
               const start = performance.now()
-              await app.plugins.enablePlugin(id)
+              await step('enable-plugin', () => app.plugins.enablePlugin(id))
               const enableMs = performance.now() - start
               if (!app.plugins.plugins[id] || mark('onload-end') < start) throw Error('Plugin did not finish loading')
-              await settle()
-              await cdp.sendCommand('HeapProfiler.collectGarbage')
-              const heap = await cdp.sendCommand('Runtime.getHeapUsage')
+              await step('settle', settle)
+              await step('collect-garbage-after', () => cdp.sendCommand('HeapProfiler.collectGarbage'))
+              const heap = await step('heap-after', () => cdp.sendCommand('Runtime.getHeapUsage'))
               samples.push({variant, round, modulesMs:mark('eval-end')-mark('eval-start'),preOnloadMs:mark('onload-start')-mark('eval-start'),readCompileMs:mark('eval-start')-start,onloadMs:mark('onload-end')-mark('onload-start'),enableMs,heapBytes:heap.usedSize,heapBeforeBytes:before.usedSize,heapDeltaBytes:heap.usedSize-before.usedSize})
             }
           }
-          return {samples,bytes}
+          return JSON.stringify({samples,bytes,stages})
+        } catch (error) {
+          throw new Error('Startup measurement failed in ' + phase + '; completed stages=' + JSON.stringify(stages), {cause:error})
         } finally {
           await app.plugins.disablePlugin(id)
           fs.writeFileSync(installed, original)
@@ -109,8 +111,18 @@ describe.skipIf(!available)('diagram startup cost', () => {
           if (!attached && cdp.isAttached()) cdp.detach()
         }
       })()`,
-        180_000
-      )
+          180_000
+        )
+      ) as {
+        samples: {
+          variant: string
+          modulesMs: number
+          onloadMs: number
+          enableMs: number
+          heapBytes: number
+        }[]
+        bytes: Record<string, number>
+      }
       writeFileSync(
         join(shotDir('diagram-startup'), 'measurements.json'),
         JSON.stringify(result, null, 2)

@@ -1,5 +1,5 @@
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { startCanvasWebServer } from './canvasWebServer'
 import { randomUUID } from 'node:crypto'
 import { evalAsync } from './helpers/githubLive'
@@ -188,6 +188,31 @@ describe.skipIf(!available)('web pages on the canvas', () => {
   }, 120_000)
 
   it('lets the picked web card take input and gives it back to the canvas when it is let go', async () => {
+    onTestFailed(() => {
+      console.info(
+        'canvas web input failure',
+        run(`
+        const v=view(),editor=v?.editor,viewer=v?.viewer,el=web('framable');
+        const describe=el=>el?{tag:el.tagName,classes:String(el.className),card:el.closest?.('[data-card-id]')?.dataset.cardId}:null;
+        const rect=el=>el?.getBoundingClientRect().toJSON();
+        const card=el?.closest('[data-card-id]'),r=card?.getBoundingClientRect();
+        return {focus:describe(document.activeElement),hasFocus:document.hasFocus(),
+          activeView:app.workspace.activeLeaf?.view?.getViewType(),
+          selected:[...(editor?.selected??viewer?.selection??[])],
+          live:el?.dataset.webLive,state:el?.dataset.webState,
+          input:el?.querySelector('iframe,webview')&&getComputedStyle(el.querySelector('iframe,webview')).pointerEvents,
+          stage:rect(viewer?.stage),card:rect(card),camera:viewer?.camera,
+          centerHit:r?describe(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)):null,
+          canGesture:editor?.canGesture(),waiting:editor?.waiting,editing:!!editor?.editing}
+      `)
+      )
+      shot(onPhone() ? 'phone-input-failed' : 'desktop-input-failed')
+    })
+    // Frame the subject of this scenario after the phone's workspace has finished laying out.
+    // Selection is also available on a read-only canvas; canGesture gates edits, not picking.
+    run(
+      `const v=view().viewer;v.focusRegion(v.graph.nodes.find(n=>n.id==='framable'),false);return true`
+    )
     // The disabled page gives its card the tap. A fixed corner may be covered by
     // floating controls on a narrow stage; wait for a real, visible body target.
     let point: number[] | null = null
@@ -196,9 +221,12 @@ describe.skipIf(!available)('web pages on the canvas', () => {
         () => {
           point = run<
             number[] | null
-          >(`const v=view().viewer,n=v.graph.nodes.find(n=>n.id==='framable');
-        if(!n || (view().editor && !view().editor.canGesture()))return null;
-        return (${canvasCardBodyPoint.toString()})(v.stage.getBoundingClientRect(),v.camera,n,(x,y)=>{
+          >(`const v=view().viewer,card=web('framable')?.closest('[data-card-id]');
+        if(!card)return null;
+        const s=v.stage.getBoundingClientRect(),r=card.getBoundingClientRect();
+        // Use the rendered card, not a camera position whose next paint may still be queued.
+        return (${canvasCardBodyPoint.toString()})(s,{x:0,y:0,zoom:1},
+        {x:r.left-s.left,y:r.top-s.top,width:r.width,height:r.height},(x,y)=>{
           const hit=document.elementFromPoint(x,y);
           return !!hit && v.stage.contains(hit) && !hit.closest('.abele-canvas-chrome,button,a,input')
         })`)
