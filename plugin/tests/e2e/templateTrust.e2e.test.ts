@@ -20,14 +20,20 @@ describe.skipIf(!available)('template confirmation in the live vault', () => {
       const commandId = 'sample-template-trust-command'
       const oldPlugin = plugins[pluginId]
       const report = { commands: 0, methods: 0 }
-      const until = async (fn) => {
+      const until = async (fn, phase = fn.toString()) => {
         const deadline = Date.now() + 10000
         while (Date.now() < deadline) {
           const value = fn()
           if (value) return value
           await new Promise(r => setTimeout(r, 50))
         }
-        throw Error('template probe timed out')
+        throw Error('template probe timed out: ' + phase + '; observed ' + JSON.stringify({
+          report,
+          notices: [...document.querySelectorAll('.notice')].map(n => ({ text: n.textContent, cls: n.className, buttons: n.querySelectorAll('button').length })),
+          dialogs: [...document.querySelectorAll('.modal')].map(n => ({ text: n.textContent, cls: n.className })),
+          trust: app.loadLocalStorage(key),
+          indexed: templateFile && app.metadataCache.getFileCache(templateFile)?.frontmatter,
+        }))
       }
       const dialog = () => document.querySelector('.modal.abele-script-review')
       const notice = () => [...document.querySelectorAll('.notice')].find(n => n.textContent.includes('Sample trust template'))

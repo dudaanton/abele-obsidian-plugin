@@ -1,6 +1,6 @@
 <template>
   <div class="abele-notice-actions__message">{{ text }}</div>
-  <div v-if="actions.length" class="abele-notice-actions">
+  <div v-if="actions.length" class="abele-notice-actions" @click.stop>
     <Button
       v-for="action in actions"
       :key="action.text"
