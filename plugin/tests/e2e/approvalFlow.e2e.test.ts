@@ -23,6 +23,7 @@ export const approvalScript = (screen: string) => `(async () => {
   const previous = JSON.parse(JSON.stringify(config.exportSettings()))
   const plugin = api.plugin
   const loadData = plugin.loadData, saveData = plugin.saveData
+  const saveSettings = config.saveSettings
   const store = api.secrets(), keyId = 'sample-approval-key', value = 'fake-sample-approval-value'
   const expectedHeader = 'Basic ' + btoa('sample-user:' + value)
   let ownedKey = false, releaseSave
@@ -36,7 +37,8 @@ export const approvalScript = (screen: string) => `(async () => {
   let plan = [], requested = false, stage = ''
   const report = { listed: [], executed: [], cards: [], frames: [], persisted: [], shots: [], chatViews: 0, transportCalls: 0, correctHeader: false, redacted: false, readback: false, noPlaintext: false, mcpChangedPending: false, mcpSeparatelyAllowed: false, skippedWrite: false, unreadablePending: false, error: '', transitions: [] }
   const state = () => ({ stage, session: session?.id, active: chats.activeTabId.value, streaming: session?.isStreaming.value, executing: session?.isExecutingTool.value, compacting: session?.isCompacting.value, pending: session?.pendingToolCalls.value.map(c=>c.id),
-    file:session?.currentChatFile.value?.path,persistFailed:session?.persistFailed,committedAttention:session?.committedAttention,error:session?.error.value })
+    file:session?.currentChatFile.value?.path,persistFailed:session?.persistFailed,committedAttention:session?.committedAttention,error:session?.error.value,
+    actions: [...document.querySelectorAll('.abele-tool-approval button')].map(button => ({ text: button.textContent, disabled: button.disabled })) })
   const fake = 'https://sample-provider.invalid/v1'
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   const until = async fn => {
@@ -67,9 +69,14 @@ export const approvalScript = (screen: string) => `(async () => {
     }
   }
   const card = () => document.querySelector('.abele-tool-approval')
-  const click = text => {
-    const button = [...card().querySelectorAll('button')].find(b => b.textContent === text)
-    if (!button) throw Error('missing sample action: ' + text)
+  const click = async text => {
+    // The card can render while the preceding approval is still settling. A click
+    // on its disabled action is discarded by the browser rather than queued.
+    let button
+    await until(() => {
+      button = [...(card()?.querySelectorAll('button') ?? [])].find(b => b.textContent === text)
+      return button && !button.disabled
+    })
     report.transitions.push({ action: text, when: 'before', ...state() })
     button.click()
     report.transitions.push({ action: text, when: 'after', ...state() })
@@ -149,7 +156,7 @@ export const approvalScript = (screen: string) => `(async () => {
     await start('key', [toolCall('key-first', 'fetch', keyArgs)])
     await until(() => !!card())
     await shot('key')
-    click('Allow this address for these keys')
+    await click('Allow this address for these keys')
     await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card())
     if (card()) throw Error('trusted key left a second card')
     const disk = await plugin.loadData()
@@ -175,13 +182,20 @@ export const approvalScript = (screen: string) => `(async () => {
     await start('mcp', [toolCall('mcp-first', 'mcp_sample_read', { query: 'sample' })])
     let entered = false
     const gate = new Promise(resolve => { releaseSave = resolve })
-    plugin.saveData = async data => { if (!entered) { entered = true; await gate } return saveData.call(plugin, data) }
-    click('Allow this address for these keys')
+    // Hold the consent transaction, not a physical main-settings write: unchanged
+    // main settings may skip saveData when section storage carries the key change.
+    config.saveSettings = async () => {
+      if (!entered && config.ai.secrets.find(key => key.keyId === keyId)?.allowedOrigins?.includes('https://mcp.sample.example')) {
+        entered = true; await gate
+      }
+      return saveSettings.call(config)
+    }
+    await click('Allow this address for these keys')
     await until(() => entered)
     config.ai.mcpServers[0].url = 'https://api.sample.example/rpc'
     releaseSave()
     await until(() => card()?.textContent.includes('Could not save key permission'))
-    plugin.saveData = saveData
+    config.saveSettings = saveSettings
     report.mcpChangedPending = session.pendingToolCalls.value[0]?.id === 'mcp-first' && !report.executed.includes('mcp-first')
     report.mcpSeparatelyAllowed = !session.needsApproval('mcp_sample_read', { query: 'sample' })
     await shot('mcp-changed')
@@ -193,7 +207,7 @@ export const approvalScript = (screen: string) => `(async () => {
     await config.loadSettings(); config.ai = currentAi
     await config.saveSettings()
     report.skippedWrite = config.settingsUnreadable && beforeNoWrite === JSON.stringify(await loadData.call(plugin))
-    click('Allow this address for these keys')
+    await click('Allow this address for these keys')
     await until(() => card()?.textContent.includes('Could not save key permission'))
     report.unreadablePending = session.pendingToolCalls.value[0]?.id === 'unreadable-first' && !report.executed.includes('unreadable-first') && beforeNoWrite === JSON.stringify(await loadData.call(plugin))
     await shot('unreadable')
@@ -203,7 +217,7 @@ export const approvalScript = (screen: string) => `(async () => {
     await wait(100)
   } catch (error) { report.error = String(error.message ?? error) }
   finally {
-    releaseSave?.(); plugin.saveData = saveData; plugin.loadData = loadData
+    releaseSave?.(); config.saveSettings = saveSettings; plugin.saveData = saveData; plugin.loadData = loadData
     observer?.disconnect(); cancelAnimationFrame(frame); window.fetch = realFetch
     api.networkSecurity.setRequestTransport(undefined)
     if (session) { session.abort(); await chats.deleteChat(session.id) }

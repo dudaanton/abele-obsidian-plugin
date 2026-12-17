@@ -495,10 +495,11 @@ const reveal = async () => {
   await nextTick()
   unpin()
   if (!root.value) return
-  const drawn = viewer
+  // A refresh can reuse this row while replacing its editor. Resolve the current
+  // viewer on each measurement instead of retaining one that draw() destroys.
   unpin =
-    highlight.value.length && drawn
-      ? pinIntoView(root.value, () => drawn.targetTop(), LINE_CONTEXT)
+    highlight.value.length && viewer
+      ? pinIntoView(root.value, () => viewer?.targetTop() ?? null, LINE_CONTEXT)
       : pinIntoView(
           root.value,
           elementTop(() => root.value)
