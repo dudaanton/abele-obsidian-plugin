@@ -774,7 +774,9 @@ export class RequestsModel {
           runId: status.send.run.run_id,
           step: status.send.run.step,
         })
-      if (file) entry.history.unshift(this.sendView(id, status.send))
+      // The status reply already carries this send's history record. Publish them together;
+      // a background history reread may still be in flight when the tab changes or reopens.
+      entry.history.unshift(this.sendView(id, status.send))
       entry.outcome = JSON.stringify(entry.doc) === JSON.stringify(doc) ? outcome : undefined
       if (!file)
         await Promise.all([this.readHistory(id, false), this.refreshList()]).catch((e) =>

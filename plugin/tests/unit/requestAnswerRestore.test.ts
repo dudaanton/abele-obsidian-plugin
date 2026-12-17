@@ -2,6 +2,40 @@ import { expect, it, vi } from 'vitest'
 import { RequestsModel } from '@/requests/RequestsModel'
 import { fakeNode, ports } from '../helpers/requestsFakeNode'
 
+it('publishes the send history before exposing the answer to an open tab', async () => {
+  const node = fakeNode()
+  const model = new RequestsModel(node.rpc, 'sample-project', ports({ wait: async () => {} }))
+  const id = 'Samples/Create sample.http'
+  await model.load()
+  await model.open(id)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const history = node.rpc.history.bind(node.rpc)
+  let reading = false
+  vi.spyOn(node.rpc, 'history').mockImplementation(async (...args) => {
+    reading = true
+    await held
+    return history(...args)
+  })
+  const sending = model.send(id, { interactive: true })
+  try {
+    await vi.waitFor(() => expect(reading).toBe(true))
+    // The status reply has the history summary already: showing it need not wait for a list read.
+    expect(model.entry(id).outcome?.kind).toBe('answered')
+    expect(model.entry(id).history[0]).toMatchObject({ status: 201 })
+    release()
+    await sending
+    expect(model.entry(id).outcome?.kind).toBe('answered')
+    expect(model.entry(id).history[0]).toMatchObject({ status: 201 })
+  } finally {
+    release()
+    await sending
+    model.destroy()
+  }
+})
+
 it('shares one polling loop between the sidebar and request tabs until the last closes', async () => {
   vi.useFakeTimers()
   const node = fakeNode()
