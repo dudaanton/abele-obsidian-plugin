@@ -33,7 +33,7 @@ const homeFills = `const homeFills=async(root,shot,wide)=>{
       if(Math.abs(el.getBoundingClientRect().width-width)>4)throw Error('Node home '+name+' does not fill the tab: '+el.getBoundingClientRect().width+' of '+width);
   }finally{await restore()}
 };`
-const prelude = `${NODE_UI_PROBE}const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<200;i++){const value=f();if(value)return value;await wait(50)}throw Error('Repository UI did not settle: '+f.toString())};`
+const prelude = `${NODE_UI_PROBE}const api=window.__abeleTest,nodes=api.NodeService.getInstance();const wait=ms=>new Promise(r=>setTimeout(r,ms));const until=async f=>{for(let i=0;i<200;i++){const value=f();if(value)return value;await wait(50)}throw Error('Repository UI did not settle: '+f.toString()+'; observed '+JSON.stringify(app.workspace.getLeavesOfType('abele-github').map(l=>({location:l.view.model?.sourceTarget?.location,visible:!!l.view.contentEl.getBoundingClientRect().width,text:l.view.contentEl.textContent.slice(0,2000)}))))};`
 const committedBlame = `const committedBlame=async (node,project,workspace,shot)=>{
   const open=path=>api.openNodeRepository(node,project,workspace,{path});
   await open('history.ts');

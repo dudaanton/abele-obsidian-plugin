@@ -148,11 +148,14 @@ const chooseMode = (event?: MouseEvent | KeyboardEvent) => {
         .setChecked(mode.value === (props.data.mode || 'endpoint'))
         .onClick(() => {
           source.value!.assertCurrent()
+          // Changing the review mode is a new look at current files, not a replay of an
+          // observation retained by the previous comparison (which may already be stale).
+          source.value!.refresh?.()
           emit(
             'open',
             source.value!.navigation.comparison(
               props.data.base,
-              props.data.head,
+              props.data.head.startsWith('working-') ? 'Working tree' : props.data.head,
               mode.value !== 'merge-base',
               mode.value as RepositoryComparisonMode,
               props.data.baseName

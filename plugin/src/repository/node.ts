@@ -832,6 +832,7 @@ export class NodeRepositorySource implements RepositorySource {
   private async manifest(base: string, head: string, mode: RepositoryComparisonMode = 'endpoint') {
     const from = base === EMPTY_TREE ? { kind: 'empty' as const } : await this.at(base)
     let to = await this.at(head)
+    console.debug('[Abele] node comparison: manifest requested', { base, head, mode, from, to })
     const ask = () =>
       this.read(() =>
         this.client.repository.compare({ ...this.target, base: from, head: to, mode })
@@ -863,6 +864,13 @@ export class NodeRepositorySource implements RepositorySource {
           throw isStale(error) ? staleComparison() : error
         })
       : { entries: [], incomplete: false, omissions: [] }
+    console.debug('[Abele] node comparison: manifest answered', {
+      comparison: first.comparison_id,
+      base: first.base,
+      head: first.head,
+      mode: first.mode,
+      files: first.entries.length + rest.entries.length,
+    })
     if (first.incomplete || rest.incomplete)
       throw new Error(
         [...first.omissions, ...rest.omissions].join(' · ') || 'Incomplete comparison'
@@ -917,6 +925,13 @@ export class NodeRepositorySource implements RepositorySource {
           file.countsPending = !patch
         }).catch((error) => {
           pending = undefined
+          console.debug('[Abele] node comparison: patch unavailable', {
+            comparison: manifest.comparison_id,
+            head: manifest.head,
+            mode: manifest.mode,
+            path: e.path,
+            error,
+          })
           throw isStale(error) ? staleComparison() : error
         }))
       return file
@@ -933,12 +948,19 @@ export class NodeRepositorySource implements RepositorySource {
       manifest = await this.manifest(from, head, mode ?? (direct ? 'endpoint' : 'merge-base'))
     const baseSha = manifest.base.kind === 'empty' ? EMPTY_TREE : this.remember(manifest.base),
       headSha = this.remember(manifest.head)
-    const headHistory =
-      manifest.head.kind === 'working' && !manifest.head.head
-        ? { entries: [] as Commit[], cursor: null as string | null, incomplete: false }
-        : await this.read(() =>
-            this.client.repository.history({ ...this.target, revision: manifest.head, limit: 100 })
-          )
+    // History belongs to the commit graph, not the lifetime of a working-file observation.
+    // A concurrent index refresh must not invalidate an otherwise complete comparison.
+    const historyRevision =
+      manifest.head.kind === 'working'
+        ? manifest.head.head
+          ? { kind: 'commit' as const, commit: manifest.head.head }
+          : undefined
+        : manifest.head
+    const headHistory = !historyRevision
+      ? { entries: [] as Commit[], cursor: null as string | null, incomplete: false }
+      : await this.read(() =>
+          this.client.repository.history({ ...this.target, revision: historyRevision, limit: 100 })
+        )
     const baseRevision = manifest.base
     const baseHistory =
       baseRevision.kind === 'empty'

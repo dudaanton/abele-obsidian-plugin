@@ -552,6 +552,36 @@ describe('node repository source through the validated client contract', () => {
     )
     source.dispose()
   })
+  it('reads comparison history at immutable HEAD even if working observations become stale', async () => {
+    const f = nodeRepositoryFixture({
+      hold: (method) => {
+        if (
+          method === 'repository.v1.history' &&
+          f.calls.at(-1)?.params.revision.kind === 'working'
+        )
+          return Promise.reject(new ChannelError('stale_revision'))
+      },
+    })
+    const source = new NodeRepositorySource(f.client, identity, {
+      node: 'Sample',
+      project: 'Sample',
+    })
+    try {
+      const compared = await source.compare(BASE, WORKING_TREE, true, 'staged')
+      expect(compared.files.map((file) => file.path)).toEqual(['app.ts'])
+      expect(compared.commits).toHaveLength(1)
+      expect(
+        f.calls
+          .filter((call) => call.method.endsWith('.history'))
+          .map((call) => call.params.revision)
+      ).toEqual([
+        { kind: 'commit', commit: HEAD },
+        { kind: 'commit', commit: BASE },
+      ])
+    } finally {
+      source.dispose()
+    }
+  })
   it('leaves line counts unknown until the diff of a file loads, then counts every added and removed line', async () => {
     const { source } = fixture()
     const compared = await source.compare(BASE, WORKING_TREE, true)

@@ -295,6 +295,19 @@ watch(
   },
   { immediate: true }
 )
+watch(
+  () => props.file,
+  () => {
+    // Rows are keyed by path and survive a comparison/history change. Retire the old
+    // patch's completion before admitting the replacement, even if it is still reading.
+    ++patchGeneration
+    patchBusy.value = false
+    patchError.value = ''
+    patchEpoch.value++
+    if (expanded.value) void loadPatch()
+    void draw()
+  }
+)
 onBeforeUnmount(() => {
   ++patchGeneration
 })
