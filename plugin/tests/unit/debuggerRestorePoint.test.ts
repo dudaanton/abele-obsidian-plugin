@@ -5,6 +5,105 @@ import {
   forgottenBreakpointLocations,
 } from '@/debugger/restoreBreakpoint'
 
+it.each(['discarded', 'unrelated', 'running'])(
+  'reconciles an observed stop after an uncertain Pause without replaying it: %s',
+  async (stop) => {
+    const snapshot = {
+      stop_epoch: 1,
+      selected_thread_id: 1,
+      threads: [] as {
+        thread_id: number
+        stop: { reason: string; hit_breakpoint_ids: string[] }
+      }[],
+    }
+    const session = { status: 'running' }
+    const command = vi.fn(async () => {
+      if (stop !== 'running') {
+        session.status = 'paused'
+        snapshot.stop_epoch++
+        snapshot.threads = [
+          {
+            thread_id: 1,
+            stop: {
+              reason: 'breakpoint',
+              hit_breakpoint_ids: [stop === 'discarded' ? 'sample-point' : 'sample-other'],
+            },
+          },
+        ]
+      }
+      return { outcome: 'outcome_unknown', dispatch: 'possible', code: 'stale_state' }
+    })
+    const removePoint = vi.fn(async () => {})
+    const work = removeForgottenBreakpoints(
+      undefined,
+      {
+        controller: {
+          current: true,
+          snapshot,
+          session,
+          command,
+          knownBreakpoints: () => [{ id: 'sample-point', file: 'sample.ts', requestedLine: 4 }],
+        },
+        trace: {
+          points: [],
+          refreshPoints: vi.fn(async () => {}),
+          isRecordStop: () => false,
+          toBreakpoint: vi.fn(async () => {}),
+          removePoint,
+        },
+      } as never,
+      [{ file: 'sample.ts', requestedLine: 4 }]
+    )
+    if (stop === 'running') {
+      await expect(work).rejects.toThrow()
+      expect(removePoint).not.toHaveBeenCalled()
+    } else {
+      await work
+      expect(removePoint).toHaveBeenCalledExactlyOnceWith('sample-point')
+    }
+    expect(command.mock.calls).toEqual(
+      stop === 'discarded' ? [['pause'], ['continue']] : [['pause']]
+    )
+  }
+)
+
+it('holds restored ordinary breakpoints before removal even without a trace session', async () => {
+  const session = { status: 'running' }
+  const snapshot = {
+    stop_epoch: 1,
+    selected_thread_id: 1,
+    threads: [] as { thread_id: number; stop: { reason: string } }[],
+  }
+  const command = vi.fn(async (action: string) => {
+    session.status = action === 'pause' ? 'paused' : 'running'
+    if (action === 'pause') {
+      ++snapshot.stop_epoch
+      snapshot.threads = [{ thread_id: 1, stop: { reason: 'pause' } }]
+    }
+    return { outcome: 'completed' }
+  })
+  const removeBreakpoint = vi.fn(async () => {
+    expect(session.status).toBe('paused')
+    return { outcome: 'completed' }
+  })
+  await removeForgottenBreakpoints(
+    undefined,
+    {
+      controller: {
+        current: true,
+        session,
+        snapshot,
+        command,
+        removeBreakpoint,
+        knownBreakpoints: () => [{ id: 'sample-point', file: 'sample.ts', requestedLine: 4 }],
+      },
+    } as never,
+    [{ file: 'sample.ts', requestedLine: 4 }]
+  )
+  expect(command.mock.calls).toEqual([['pause'], ['continue']])
+  expect(removeBreakpoint).toHaveBeenCalledOnce()
+})
+
 it.each([
   { live: false, late: false },
   { live: false, late: true },

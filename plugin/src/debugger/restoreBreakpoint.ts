@@ -79,11 +79,11 @@ export async function removeForgottenBreakpoints(
     heldEpoch = stopped.stop_epoch
   // A capture already in flight may still resume. Do not mistake its cached stop for
   // a stable ordinary breakpoint merely because its recording registration is now gone.
+  // Ordinary restored points need the same hold when recording is unavailable.
   if (
-    next.trace &&
-    (controller.session.status === 'running' ||
-      next.trace.isRecordStop() ||
-      (captureEpoch !== undefined && controller.snapshot?.stop_epoch === captureEpoch))
+    controller.session?.status === 'running' ||
+    next.trace?.isRecordStop() ||
+    (captureEpoch !== undefined && controller.snapshot?.stop_epoch === captureEpoch)
   ) {
     let sent = 0
     let requestedPause = false
@@ -91,7 +91,7 @@ export async function removeForgottenBreakpoints(
       if (!current()) throw new Error(t('node.error.generic'))
       if (
         isPaused() &&
-        !next.trace.isRecordStop() &&
+        !next.trace?.isRecordStop() &&
         controller.snapshot?.stop_epoch !== captureEpoch
       ) {
         const snapshot = controller.snapshot
@@ -112,9 +112,25 @@ export async function removeForgottenBreakpoints(
         break
       }
       if (controller.session.status === 'running' && !requestedPause) {
+        const beforePauseEpoch = controller.snapshot?.stop_epoch
         const result = await controller.command('pause')
         console.debug('[debugger] Attach point hold receipt', JSON.stringify(result))
         if (result && result.outcome === 'completed') requestedPause = true
+        // A restored point can stop the target while Pause is in flight. Its uncertain
+        // receipt must not be replayed, but a newer observed stop still permits the
+        // requested point removals. The next round owns only discarded breakpoint hits;
+        // it must not claim or release an unrelated pause as the effect of this command.
+        else if (
+          result?.outcome === 'outcome_unknown' &&
+          result.code === 'stale_state' &&
+          current() &&
+          isPaused() &&
+          !next.trace?.isRecordStop() &&
+          beforePauseEpoch !== undefined &&
+          controller.snapshot.stop_epoch > beforePauseEpoch &&
+          controller.snapshot?.stop_epoch !== captureEpoch
+        )
+          continue
         // Retry only a proven non-dispatched state-fence rejection; never uncertain effects.
         else if (
           !result ||
@@ -129,7 +145,7 @@ export async function removeForgottenBreakpoints(
     }
     if (
       controller.session.status !== 'paused' ||
-      next.trace.isRecordStop() ||
+      next.trace?.isRecordStop() ||
       controller.snapshot?.stop_epoch === captureEpoch
     )
       throw new Error(t('node.error.generic'))
