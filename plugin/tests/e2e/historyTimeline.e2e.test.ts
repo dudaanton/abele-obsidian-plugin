@@ -38,6 +38,7 @@ import { shotDir } from './helpers/shots'
 import { nativeGesture } from '../helpers/nativeGesture'
 import { until } from './helpers/wait'
 import { closeFixtureLeaves } from './helpers/fixtureBoundary'
+import { createHistoryFixture } from './helpers/historyFixture'
 
 targets('desktop', 'phone')
 
@@ -210,22 +211,32 @@ describe.skipIf(!available)('the history timeline of a base', () => {
     evalAsync(`(async () => {
       for (const dir of ${JSON.stringify([FOLDER, `${FOLDER}/Notes`, `${FOLDER}/Covers`])})
         if (!(await app.vault.adapter.exists(dir))) await app.vault.adapter.mkdir(dir)
-      const files = ${JSON.stringify(FILES)}
-      for (const [path, content] of Object.entries(files))
-        if (!app.vault.getAbstractFileByPath(path)) await app.vault.create(path, content)
+      await (${createHistoryFixture.toString()})(app,${JSON.stringify(FILES)})
       return '"made"'
     })()`)
     // Every note's frontmatter is indexed before the base reads it.
     const notes = Object.keys(FILES).filter((path) => path.endsWith('.md'))
+    let indexingObservation: unknown
     const indexed = await until(
-      () =>
-        evalRaw(
-          `String(${JSON.stringify(notes)}.every((p) => { const f = app.vault.getAbstractFileByPath(p); return f && app.metadataCache.getFileCache(f)?.frontmatter }))`
-        ) === 'true',
+      () => {
+        try {
+          const state = evalJson<{ pending: unknown[] }>(
+            `({pending:${JSON.stringify(notes)}.flatMap(p=>{const f=app.vault.getAbstractFileByPath(p);const cache=f&&app.metadataCache.getFileCache(f);return cache?.frontmatter?[]:[{path:p,exists:!!f,cache:!!cache,size:f?.stat?.size}]})})`
+          )
+          indexingObservation = state
+          return state.pending.length === 0
+        } catch (error) {
+          indexingObservation = String(error)
+          throw error
+        }
+      },
       30_000,
       250
     )
-    if (!indexed) throw new Error('the history notes were never indexed')
+    if (!indexed)
+      throw new Error(
+        'the history notes were never indexed: ' + JSON.stringify(indexingObservation)
+      )
 
     if (!onPhone()) {
       desktop = evalAsync<Desktop>(`(async () => {
