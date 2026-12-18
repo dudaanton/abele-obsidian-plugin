@@ -98,6 +98,8 @@ export async function prepareMeasuredLayout(
     }
   }
   try {
+    // Focusing a leaf can dismiss a mobile drawer. Open it after that host action.
+    workspace.setActiveLeaf(options.leaf, { focus: true })
     if (options.sidebar) {
       const selected = options.sidebar === 'left' ? left : right
       // Do not start a close animation before opening: its completion can hide the
@@ -116,7 +118,6 @@ export async function prepareMeasuredLayout(
       if (options.mode === 'desktop' && options.width !== undefined)
         setPaneWidth(options.leaf.containerEl.style, options.width)
     }
-    workspace.setActiveLeaf(options.leaf, { focus: true })
     let seen = ''
     let previous = ''
     let stable = 0
@@ -132,7 +133,16 @@ export async function prepareMeasuredLayout(
         rect.height,
         'top' in rect ? rect.top : undefined,
       ])
-      stable = geometry === previous ? stable + 1 : 1
+      const drawer = (options.leaf.containerEl as unknown as HTMLElement).closest?.(
+        '.workspace-drawer'
+      )
+      // A transition can be scheduled before it moves the first pixel. Its actual
+      // animation state must finish as well as the successive geometry samples.
+      const animating =
+        drawer
+          ?.getAnimations?.()
+          .some((animation) => animation.playState === 'running' || animation.pending) ?? false
+      stable = !animating && geometry === previous ? stable + 1 : 0
       previous = geometry
       const split = options.sidebar === 'left' ? left : right
       seen = JSON.stringify({
@@ -176,6 +186,12 @@ export async function prepareMeasuredLayout(
       ) {
         setPaneWidth(split.containerEl?.style, options.width)
         setPaneWidth(options.leaf.containerEl.style, options.width)
+      }
+      // A pending host close can finish after focus. Its collapsed state is the
+      // signal to reopen; measurements must still converge before returning.
+      if (options.sidebar && split.collapsed) {
+        stable = 0
+        split.expand()
       }
       await pause()
     }

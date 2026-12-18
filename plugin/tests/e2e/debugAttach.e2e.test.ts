@@ -502,6 +502,9 @@ it('on a phone: the menu, the picker, the attached panel and the empty list fit 
       const mark=await until(()=>marginAt(3),'margin of line 3',600);
       press(mark);
       await until(()=>api.DebuggerService.instance.active.value?.controller.session.status==='paused','stopped at the breakpoint',600);
+      // Paused arrives before source navigation finishes. Wait for the stop location
+      // to render before opening the drawer that source navigation closes on mobile.
+      await until(()=>document.querySelector('.abele-debug-source__line_here'),'paused source rendered',600);
       const leaf=app.workspace.getLeavesOfType('abele-debug-view')[0];await app.workspace.revealLeaf(leaf);
       restoreMeasuredLayout=await (${prepareMeasuredLayout.toString()})(app.workspace,{
         mode:'phone',leaf,sidebar:'right',minWidth:200,attempts:200

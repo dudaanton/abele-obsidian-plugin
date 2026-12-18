@@ -83,6 +83,65 @@ describe('fresh measured layout', () => {
     }
   })
 
+  it('opens the drawer after focusing its leaf closes the mobile overlay', async () => {
+    const f = fixture(390)
+    f.workspace.setActiveLeaf.mockImplementation((leaf) => {
+      f.workspace.activeLeaf = leaf
+      f.right.collapsed = true
+    })
+    const restore = await prepareMeasuredLayout(f.workspace, {
+      mode: 'phone',
+      leaf: f.leaf,
+      sidebar: 'right',
+      minWidth: 300,
+      observe: () => ({ mobile: true, width: 390, height: 844 }),
+      pause: async () => {},
+      attempts: 5,
+    })
+    expect(f.right.collapsed).toBe(false)
+    await restore()
+  })
+
+  it('reopens after a pending source navigation closes the drawer while measuring', async () => {
+    const f = fixture(390)
+    let frame = 0
+    const restore = await prepareMeasuredLayout(f.workspace, {
+      mode: 'phone',
+      leaf: f.leaf,
+      sidebar: 'right',
+      minWidth: 300,
+      observe: () => ({ mobile: true, width: 390, height: 844 }),
+      pause: async () => {
+        if (++frame === 1) f.right.collapsed = true
+      },
+      attempts: 8,
+    })
+    expect(f.right.expand).toHaveBeenCalledTimes(2)
+    expect(f.right.collapsed).toBe(false)
+    expect(frame).toBeGreaterThanOrEqual(3)
+    await restore()
+  })
+
+  it('waits for the drawer transition even while its current rectangle is stationary', async () => {
+    const f = fixture(390)
+    let frame = 0
+    Object.assign(f.leaf.containerEl, {
+      closest: () => ({ getAnimations: () => (frame < 5 ? [{ playState: 'running' }] : []) }),
+    })
+    const restore = await prepareMeasuredLayout(f.workspace, {
+      mode: 'phone',
+      leaf: f.leaf,
+      sidebar: 'right',
+      observe: () => ({ mobile: true, width: 390, height: 844 }),
+      pause: async () => {
+        frame++
+      },
+      attempts: 8,
+    })
+    expect(frame).toBeGreaterThanOrEqual(5)
+    await restore()
+  })
+
   it('restores a phone drawer whose workspace split has no size setter', async () => {
     const f = fixture(390)
     const mobileSplit = {
