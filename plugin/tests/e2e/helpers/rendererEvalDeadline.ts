@@ -10,6 +10,7 @@ export async function rendererEvalDeadline<T>(
     __abeleEvalErrors?: string[]
     __abeleEvalCapture?: { users: number; stop(): void }
     __abeleRendererDirty?: string
+    __abeleSyncWaiting?: string
   }
   if (host.__abeleRendererDirty)
     throw new Error(
@@ -44,10 +45,25 @@ export async function rendererEvalDeadline<T>(
   const capture = host.__abeleEvalCapture
   capture.users++
   let timer: ReturnType<typeof setTimeout> | undefined
+  const startedAt = Date.now()
+  let lastHeartbeat = startedAt
+  let heartbeatTicks = 0
+  let maxHeartbeatGapMs = 0
+  const heartbeat = setInterval(() => {
+    const now = Date.now()
+    maxHeartbeatGapMs = Math.max(maxHeartbeatGapMs, now - lastHeartbeat)
+    lastHeartbeat = now
+    ++heartbeatTicks
+  }, 1000)
   const evidence = () => ({
     window: document.title,
     readyState: document.readyState,
     visibility: document.visibilityState,
+    elapsedMs: Date.now() - startedAt,
+    heartbeatTicks,
+    maxHeartbeatGapMs: Math.max(maxHeartbeatGapMs, Date.now() - lastHeartbeat),
+    activeEvals: capture.users,
+    waiting: host.__abeleSyncWaiting,
     modals: [...document.querySelectorAll('.modal')].map((modal) => ({
       title: modal.querySelector('.modal-title')?.textContent?.slice(0, 100) ?? '',
       classes: modal.className,
@@ -74,6 +90,7 @@ export async function rendererEvalDeadline<T>(
     throw error
   } finally {
     clearTimeout(timer)
+    clearInterval(heartbeat)
     if (--capture.users === 0) {
       capture.stop()
       delete host.__abeleEvalCapture

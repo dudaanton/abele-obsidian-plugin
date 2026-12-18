@@ -21,6 +21,17 @@ vi.mock('node:fs', async (original) => {
 vi.mock('../e2e/helpers/target', () => ({ onPhone: () => false }))
 vi.mock('../e2e/helpers/phone', () => ({ screenshot: vi.fn() }))
 
+it('reports a retired renderer distinctly from a CLI that never answered', () => {
+  const reason =
+    'Renderer dirty after stage eval timed out; reload the leased renderer before reuse'
+  const evalAwait = vi.fn(() => {
+    throw new Error(reason)
+  })
+  const report = JSON.parse(captureSyncFailure({ evalAwait } as never, 'sample timeout'))
+  expect(report.snapshot).toEqual({ unavailable: reason })
+  expect(report.screenshots).toEqual(['Screenshot unavailable: ' + reason])
+})
+
 it('captures the requested delivery path, durable retry deadline, exclusion owner and original failure', async () => {
   const path = 'Collection/sample.bin'
   const failure = new Error('Local hydration refused')

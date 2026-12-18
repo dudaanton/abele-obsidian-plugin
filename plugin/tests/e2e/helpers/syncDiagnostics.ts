@@ -143,8 +143,8 @@ export function captureSyncFailure(cli: VaultCli, label: string): string {
     snapshot = cli.evalAwait(
       `(async()=>{${SYNC_SNAPSHOT}${DIRECTORY_SNAPSHOT}${INSTALLATION_SNAPSHOT}${DELIVERY_SNAPSHOT}const one=syncSnapshot();one.installations=await installationSnapshot();one.directories=await directorySnapshot();if(window.__abeleSyncDelivery)one.delivery=await deliverySnapshot();return one})()`
     )
-  } catch {
-    snapshot = { unavailable: 'Vault did not answer diagnostic evaluation' }
+  } catch (error) {
+    snapshot = { unavailable: error instanceof Error ? error.message : String(error) }
   }
   const artifacts: string[] = []
   try {
@@ -156,8 +156,10 @@ export function captureSyncFailure(cli: VaultCli, label: string): string {
       )
     }
     artifacts.push(base + '-0.png')
-  } catch {
-    artifacts.push('Screenshot unavailable')
+  } catch (error) {
+    artifacts.push(
+      'Screenshot unavailable: ' + (error instanceof Error ? error.message : String(error))
+    )
   }
   writeFileSync(base + '.json', JSON.stringify({ label, snapshot, artifacts }, null, 2) + '\n')
   return JSON.stringify({ snapshot, evidence: base + '.json', screenshots: artifacts })

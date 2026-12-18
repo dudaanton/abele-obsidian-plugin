@@ -11,6 +11,42 @@ afterEach(() => {
   delete (window as Window & { __abeleEvalErrors?: string[] }).__abeleEvalErrors
 })
 
+it('distinguishes a responsive pending operation from an event-loop stall at the deadline', async () => {
+  vi.useFakeTimers()
+  const result = rendererEvalDeadline(() => new Promise<never>(() => {}), 2500, 'eval')
+  const failure = expect(result).rejects.toThrow(/"heartbeatTicks":2.*"maxHeartbeatGapMs":1000/)
+  await vi.advanceTimersByTimeAsync(2500)
+  await failure
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('retains the wait condition and overlapping eval count before the page is retired', async () => {
+  vi.useFakeTimers()
+  const host = window as Window & { __abeleSyncWaiting?: string }
+  host.__abeleSyncWaiting = 'visible sample control'
+  let finish!: () => void
+  const peer = rendererEvalDeadline(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    5000,
+    'peer'
+  )
+  const failure = rendererEvalDeadline(() => new Promise<never>(() => {}), 2500, 'eval').catch(
+    (error: Error) => error
+  )
+  try {
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(String(await failure)).toMatch(/"activeEvals":2.*"waiting":"visible sample control"/)
+  } finally {
+    finish()
+    await peer
+    delete host.__abeleSyncWaiting
+  }
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('bounds a pending stage once and reports the current page and errors', async () => {
   vi.useFakeTimers()
   document.title = 'Sample window'
