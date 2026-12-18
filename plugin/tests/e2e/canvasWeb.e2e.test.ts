@@ -208,13 +208,14 @@ describe.skipIf(!available).each(onPhone() ? [true] : [false, true])(
         unreachable = shown('unreachable')
       console.info('canvas web cards', JSON.stringify({ framable, refused, unreachable }))
       expect(framable.state).toBe('page')
-      expect(framable.frame).toBe(mobile ? 'iframe' : 'webview')
+      // Emulation changes workspace geometry; the desktop still embeds a native webview.
+      expect(framable.frame).toBe(onPhone() ? 'iframe' : 'webview')
       // A page is shown only once the card is picked takes input; until then the canvas does.
       expect(framable.live).toBe('false')
       expect(framable.input).toBe('none')
       // The desktop shows a page in its own window, which a site cannot refuse. A phone frames it,
       // and a site that forbids framing gets the card instead of an empty frame.
-      if (mobile) {
+      if (onPhone()) {
         await until(`web('refused').dataset.webState==='card'`)
         expect(shown('refused')).toMatchObject({
           state: 'card',
