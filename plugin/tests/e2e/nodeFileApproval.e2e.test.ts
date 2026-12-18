@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalLong, enterPhone, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { columnShot } from './helpers/columnShots'
@@ -33,12 +33,18 @@ async function inspect(label: string) {
   }
 }
 
-it('shows pending node and vault edit diffs on desktop and phone', async () => {
-  await inspect('desktop')
-  try {
-    await enterPhone()
-    await inspect('phone')
-  } finally {
-    await reloadApp('app.emulateMobile(false)')
-  }
-}, 90000)
+// Layout reloads queue behind other pool windows. Keep that infrastructure wait in
+// setup/teardown so it cannot consume the assertion budget of either layout.
+for (const layout of ['desktop', 'phone'] as const) {
+  describe(layout, () => {
+    beforeAll(async () => {
+      if (layout === 'phone') await enterPhone()
+    })
+    afterAll(async () => {
+      if (layout === 'phone') await reloadApp('app.emulateMobile(false)')
+    })
+    it('shows pending node and vault edit diffs on desktop and phone', async () => {
+      await inspect(layout)
+    }, 90000)
+  })
+}
