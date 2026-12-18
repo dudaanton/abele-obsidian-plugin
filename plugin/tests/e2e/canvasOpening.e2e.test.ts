@@ -331,9 +331,15 @@ function openingCases(mobile: boolean): void {
       const view = leaf.view
       const title = view.containerEl.querySelector('.view-header-title')
       if (!title) throw new Error('Canvas header missing')
-      title.click(); title.focus(); title.textContent = 'sample-header-renamed'
+      // The native phone header becomes editable on touchstart, before focus.
+      // Merely assigning text can leave no active rename for Enter to commit.
+      title.dispatchEvent(new Event('touchstart', { bubbles: true }))
+      title.click()
+      title.focus()
+      if (title.ownerDocument.activeElement !== title) throw new Error('Canvas header did not receive focus')
+      title.textContent = 'sample-header-renamed'
       title.dispatchEvent(new Event('input', { bubbles: true }))
-      title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      title.blur()
       const renamed = async (name) => {
         const deadline = Date.now() + 15000
         while (Date.now() < deadline) {
@@ -345,9 +351,11 @@ function openingCases(mobile: boolean): void {
       await renamed('sample-header-renamed')
       const header = file.basename === 'sample-header-renamed' && view.getDisplayText() === file.basename
       const commandAvailable = app.commands.executeCommandById('workspace:edit-file-title')
-      await wait(100)
+      for (let i=0;i<100 && title.ownerDocument.activeElement !== title;i++) await wait(30)
       const command = commandAvailable && title.ownerDocument.activeElement === title
+      if (!command) throw new Error('Canvas rename command did not focus the header')
       title.textContent = 'sample-command-renamed'
+      title.dispatchEvent(new Event('input', { bubbles: true }))
       title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       await renamed('sample-command-renamed')
       if (file.basename !== 'sample-command-renamed') throw new Error('Rename command did not save the new title')
