@@ -14,6 +14,7 @@ import {
   withNativeSheetCleanup,
 } from './helpers/nativeSheetCleanup'
 import { detachExternalFileLeaves } from './helpers/externalFileLeaves'
+import { settleFixtureNavigation } from './helpers/fixtureNavigation'
 
 targets('desktop', 'phone')
 const card = '.workspace-leaf.mod-active .abele-external-view'
@@ -150,7 +151,7 @@ it('offloads real synced attachments and opens cards separately from downloading
   expect(a.exists(image)).toBe(false)
   // The ordinary row opens its card; the preview remains inert.
   a.run(
-    `await clickSelector(${JSON.stringify(embed + '_card')});await poll(()=>document.querySelector(${JSON.stringify(card)}));return true`
+    `await (${settleFixtureNavigation.toString()})(require('obsidian').WorkspaceLeaf.prototype,async()=>{await clickSelector(${JSON.stringify(embed + '_card')})});await poll(()=>document.querySelector(${JSON.stringify(card)}));return true`
   )
   expect(a.exists(other)).toBe(false)
   await shot(a, 'card-from-embed', card)
