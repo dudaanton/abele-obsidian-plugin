@@ -29,12 +29,12 @@ function probe(mode: string) {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms))
     const until = async (check) => {
       for (let n = 0; n < 100; n++) { if (check()) return; await wait(30) }
-      throw new Error('The stop probe did not settle')
+      throw new Error('The stop probe did not settle: ' + phase + '; run=' + scriptRun?.status + '; pane=' + leaf?.view.containerEl.innerHTML)
     }
     const madeDirs = []
     const madeFiles = []
     const report = { error: '', scriptError: '', rejected: [], content: '', status: '', visible: false, histories: [], writes: 0, shot: '' }
-    let leaf, session, release, scriptRun, fixture
+    let leaf, session, release, scriptRun, fixture, phase = 'script admission'
     const realFetch = window.fetch
     const root = 'Sample stop fixture'
     const notePath = root + '/sample-note.md'
@@ -47,6 +47,16 @@ function probe(mode: string) {
       return file
     }
     try {
+      // Wait for the workspace renderer, not merely the already-exposed test API.
+      // Restored panes render only after layout-ready and the deferred workspace mount.
+      await new Promise(resolve => {
+        const ready = () => document.querySelector('#abele-vue-root > .abele')
+        if (ready()) { resolve(); return }
+        const observer = new MutationObserver(() => {
+          if (ready()) { observer.disconnect(); resolve() }
+        })
+        observer.observe(document.body, { childList: true, subtree: true })
+      })
       fixture = await saveScriptFixture()
       if (app.vault.getAbstractFileByPath(root)) throw new Error('Fixture folder is occupied')
       await app.vault.createFolder(root); madeDirs.push(root)
@@ -77,12 +87,16 @@ function probe(mode: string) {
       await leaf.setViewState({ type: 'abele-script-runs-view', active: true })
       await app.workspace.revealLeaf(leaf)
       const row = () => [...leaf.view.containerEl.querySelectorAll('.abele-runs__run')].find((r) => r.querySelector('.abele-runs__name')?.textContent === 'Sample stop fixture')
+      phase = 'run row'
       await until(() => row())
       row().querySelector('.abele-runs__row').click()
+      phase = 'expanded Stop action'
       await until(() => row().querySelector('[aria-label="Stop this run"]'))
       row().querySelector('[aria-label="Stop this run"]').click()
+      phase = 'stopped execution'
       await running
       release()
+      phase = 'revoked late operations'
       await until(() => finished.value)
       report.status = scriptRun.status
       report.content = await app.vault.read(note)
@@ -99,6 +113,8 @@ function probe(mode: string) {
         report.scriptError = String(e?.message || e) + '\n' + String(e?.stack || '')
         if (scriptRun) runs.stop(scriptRun.id)
         release?.()
+        // A setup/render failure must retain the actual bytes, not an empty report default.
+        report.content = await app.vault.read(note)
       }
 
       // Exercise the real ChatSession -> AgentLoop -> OpenAIClient history commit path.
