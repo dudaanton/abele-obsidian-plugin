@@ -101,3 +101,53 @@ it('opens a populated pending menu on markers and line numbers without a session
     show.mockRestore()
   }
 })
+
+it('waits for attached source admission before offering a point editor', async () => {
+  const service = DebuggerService.instance
+  const target = {
+    registrationId: 'sample-admission',
+    nodeId: 'sample-node',
+    kind: 'folder',
+    id: 'sample-folder',
+  }
+  const binding = vi
+    .spyOn(service, 'folderBinding')
+    .mockReturnValue({ controller: {}, connection: {} } as never)
+  const debug = vi.spyOn(service, 'debugFor').mockReturnValue(undefined)
+  let finish!: (value: { message: string }) => void
+  const admission = vi.spyOn(service, 'admitFile').mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve
+    })
+  )
+  const wrapper = mount(NodePathFilePane, {
+    attachTo: document.body,
+    props: {
+      model: {
+        target,
+        busy: ref(false),
+        error: ref(''),
+        mode: ref('file'),
+        document: ref({ target, path: 'sample.js', text: 'const sample = 1' }),
+      } as never,
+    },
+    global: { stubs: { NodePathDebugFile: true } },
+  })
+  try {
+    await flushPromises()
+    expect(wrapper.find('button.abele-debug-source__point').exists()).toBe(false)
+    debug.mockReturnValue({
+      sourceId: 'sample-source',
+      debugSessionId: 'sample-session',
+      incarnation: 'sample-build',
+    } as never)
+    finish({ message: '' })
+    await flushPromises()
+    expect(wrapper.find('node-path-debug-file-stub').exists()).toBe(true)
+  } finally {
+    wrapper.unmount()
+    admission.mockRestore()
+    debug.mockRestore()
+    binding.mockRestore()
+  }
+})

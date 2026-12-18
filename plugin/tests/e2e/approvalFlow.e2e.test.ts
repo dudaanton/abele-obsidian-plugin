@@ -156,7 +156,19 @@ export const approvalScript = (screen: string) => `(async () => {
     await start('key', [toolCall('key-first', 'fetch', keyArgs)])
     await until(() => !!card())
     await shot('key')
-    await click('Allow this address for these keys')
+    const approveToolCall = session.approveToolCall
+    let finishKeyApproval, failKeyApproval
+    const keyApproval = new Promise((resolve, reject) => { finishKeyApproval = resolve; failKeyApproval = reject })
+    session.approveToolCall = async (...args) => {
+      try { const result = await approveToolCall.apply(session, args); finishKeyApproval(); return result }
+      catch (error) { failKeyApproval(error); throw error }
+    }
+    try {
+      await click('Allow this address for these keys')
+      // Trust persists settings before continuing the tool and saving the chat.
+      // Observe that action's completion before applying the UI transition budget.
+      await keyApproval
+    } finally { session.approveToolCall = approveToolCall }
     await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card())
     if (card()) throw Error('trusted key left a second card')
     const disk = await plugin.loadData()
@@ -180,20 +192,28 @@ export const approvalScript = (screen: string) => `(async () => {
     session.toolModes.value = { ...session.toolModes.value, ['mcp:' + JSON.stringify(['sample-mcp', 'read'])]: 'auto' }
     await config.saveSettings()
     await start('mcp', [toolCall('mcp-first', 'mcp_sample_read', { query: 'sample' })])
-    let entered = false
+    let entered = false, finishConsentEntry, finishConsentRollback
+    const consentEntry = new Promise(resolve => { finishConsentEntry = resolve })
+    const consentRollback = new Promise(resolve => { finishConsentRollback = resolve })
     const gate = new Promise(resolve => { releaseSave = resolve })
     // Hold the consent transaction, not a physical main-settings write: unchanged
     // main settings may skip saveData when section storage carries the key change.
     config.saveSettings = async () => {
       if (!entered && config.ai.secrets.find(key => key.keyId === keyId)?.allowedOrigins?.includes('https://mcp.sample.example')) {
-        entered = true; await gate
+        entered = true; finishConsentEntry(); await gate
+        return saveSettings.call(config)
       }
-      return saveSettings.call(config)
+      const rollingBack = entered && !config.ai.secrets.find(key => key.keyId === keyId)?.allowedOrigins?.includes('https://mcp.sample.example')
+      await saveSettings.call(config)
+      if (rollingBack) finishConsentRollback()
     }
     await click('Allow this address for these keys')
-    await until(() => entered)
+    await consentEntry
     config.ai.mcpServers[0].url = 'https://api.sample.example/rpc'
     releaseSave()
+    // The failed consent first persists its rollback. Observe that write, rather
+    // than spending the UI transition budget while the settings queue drains.
+    await consentRollback
     await until(() => card()?.textContent.includes('Could not save key permission'))
     config.saveSettings = saveSettings
     report.mcpChangedPending = session.pendingToolCalls.value[0]?.id === 'mcp-first' && !report.executed.includes('mcp-first')

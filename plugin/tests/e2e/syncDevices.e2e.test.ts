@@ -13,15 +13,19 @@ import {
   expectDeviceLocalTrust,
 } from './helpers/syncTrustedConnection'
 import { closeSyncScreens, captureSyncScreen } from './helpers/syncScreens'
+import { createServerFolder } from './helpers/syncServerFolder'
 import { SHARE_SET_PICKER } from './helpers/shareSetPicker'
 describe('explicit re-share of retained copies', () => {
   const fixture = liveSuite()
   const retainedCopy = async () => {
     const s = fixture()
     const owner = s.primary
-    const id = await s.connect()
+    // This case owns one folder; unrelated pool files are outside its safety inventory.
+    const folder = await createServerFolder(s, s.root, fixtureFetch)
     const path = s.root + '/Retained.md'
+    // A folder-scoped owner connection requires its local root to exist at activation.
     owner.create(path, 'retained local bytes')
+    const id = await s.connect(owner, await s.server.issue({ kind: 'folder', id: folder.file_id }))
     await owner.syncNow(id)
     await owner.shareSet(id, ['File: ' + path], 'Sample retained share')
     await owner.long(

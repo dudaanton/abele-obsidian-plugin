@@ -297,7 +297,12 @@ async function draw() {
       extras.of(extra()),
     ]),
   })
-  if (props.range && editor) {
+  pinRange()
+  console.debug('[debugger] Source mounted', props.path, props.line)
+}
+function pinRange() {
+  unpin()
+  if (props.range && editor && viewer && host.value) {
     const drawn = viewer
     unpin = pinIntoView(host.value, () => drawn.targetTop(), {
       context: (scrollParent(host.value)?.clientHeight ?? 192) / 2,
@@ -309,10 +314,22 @@ async function draw() {
       },
     })
   }
-  console.debug('[debugger] Source mounted', props.path, props.line)
 }
 onMounted(draw)
-watch(() => [props.text, props.path, props.range], draw)
+watch(() => [props.text, props.path], draw)
+// Admission can reveal a destination after the person has already opened a point.
+// Retarget the existing viewer so its teleported editor and typed input survive.
+watch(
+  () => props.range,
+  (range) => {
+    if (!range) {
+      void draw()
+      return
+    }
+    viewer?.mark(range)
+    pinRange()
+  }
+)
 watch(
   () => [props.breakpoints, props.stale, props.line, props.editing, props.tails],
   (values, previous) => {

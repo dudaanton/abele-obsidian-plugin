@@ -10,6 +10,7 @@ vi.mock('@/github/codeViewer', () => ({
     const editor = new EditorView({ state: EditorState.create({ doc: text }), parent })
     return {
       destroy: () => editor.destroy(),
+      mark: vi.fn(),
       targetTop: () => {
         const pane = parent.closest<HTMLElement>('[data-navigation-pane]')!
         return pane.getBoundingClientRect().top + Number(pane.dataset.targetY) - pane.scrollTop
@@ -62,3 +63,23 @@ it.each([
     }
   }
 )
+
+it('keeps the active editor when source navigation arrives', async () => {
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.navigationPane = ''
+  pane.dataset.targetY = '0'
+  const view = mount(DebugSource, {
+    attachTo: pane,
+    props: { text: 'sample\nsecond', path: 'sample.ts', breakpoints: [] },
+  })
+  try {
+    await flushPromises()
+    const editor = view.get('.cm-editor').element
+    await view.setProps({ range: { start: 2, end: 2 } })
+    await flushPromises()
+    expect(view.get('.cm-editor').element).toBe(editor)
+  } finally {
+    view.unmount()
+    pane.remove()
+  }
+})

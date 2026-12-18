@@ -203,6 +203,9 @@ const pendingSource = computed(() => {
     !!doc?.target &&
     /\.(?:[cm]?[jt]s|[jt]sx)$/.test(doc.path) &&
     !/\.d\.[cm]?ts$/.test(doc.path) &&
+    // An attached session is still resolving the source mapping. Its live editor
+    // will replace this provisional view; do not accept edits into that view.
+    !checkingSource.value &&
     !effectiveDebug.value
   )
 })
