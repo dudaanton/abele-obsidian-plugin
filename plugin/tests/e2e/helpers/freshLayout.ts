@@ -39,6 +39,7 @@ export type MeasuredLayoutOptions = {
   attempts?: number
   observe?: () => { mobile: boolean; width: number; height: number }
   pause?: () => Promise<void>
+  measure?: () => { width: number; height: number; left?: number; right?: number; top?: number }
 }
 
 export async function prepareMeasuredLayout(
@@ -109,16 +110,30 @@ export async function prepareMeasuredLayout(
           setPaneWidth(options.leaf.containerEl.style, options.width)
         }
       }
-    } else if (options.mode === 'desktop') {
+    } else {
       left.collapse()
       right.collapse()
-      if (options.width !== undefined) setPaneWidth(options.leaf.containerEl.style, options.width)
+      if (options.mode === 'desktop' && options.width !== undefined)
+        setPaneWidth(options.leaf.containerEl.style, options.width)
     }
     workspace.setActiveLeaf(options.leaf, { focus: true })
     let seen = ''
+    let previous = ''
+    let stable = 0
     for (let i = 0; i < (options.attempts ?? 40); i++) {
       const viewport = observe()
-      const rect = options.leaf.containerEl.getBoundingClientRect()
+      const rect = options.measure?.() ?? options.leaf.containerEl.getBoundingClientRect()
+      // A drawer transition can start after the first in-bounds measurement.
+      // Require successive rendered positions before issuing a phone gesture.
+      const geometry = JSON.stringify([
+        rect.left,
+        rect.right,
+        rect.width,
+        rect.height,
+        'top' in rect ? rect.top : undefined,
+      ])
+      stable = geometry === previous ? stable + 1 : 1
+      previous = geometry
       const split = options.sidebar === 'left' ? left : right
       seen = JSON.stringify({
         mode: options.mode,
@@ -138,6 +153,8 @@ export async function prepareMeasuredLayout(
       if (
         viewport.mobile === (options.mode === 'phone') &&
         (!options.sidebar || !split.collapsed) &&
+        (options.mode !== 'phone' || options.sidebar || (left.collapsed && right.collapsed)) &&
+        (options.mode !== 'phone' || stable >= 3) &&
         (options.width === undefined ||
           Math.abs(rect.width - options.width) <= (options.tolerance ?? 1)) &&
         (options.minWidth === undefined || rect.width >= options.minWidth) &&

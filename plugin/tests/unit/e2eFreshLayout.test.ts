@@ -32,6 +32,32 @@ function fixture(width = 800) {
 }
 
 describe('fresh measured layout', () => {
+  it('closes phone drawers and waits through a workspace slide before accepting the pane', async () => {
+    const f = fixture(390)
+    let frame = 0
+    const positions = [0, -330, -160, 0, 0, 0]
+    f.leaf.containerEl.getBoundingClientRect = () => ({
+      ...rectangle(390),
+      left: positions[frame],
+      right: positions[frame] + 390,
+    })
+    const pause = vi.fn(async () => {
+      frame = Math.min(frame + 1, positions.length - 1)
+    })
+    const restore = await prepareMeasuredLayout(f.workspace, {
+      mode: 'phone',
+      leaf: f.leaf,
+      observe: () => ({ mobile: true, width: 390, height: 844 }),
+      pause,
+    })
+    expect(f.left.collapse).toHaveBeenCalledOnce()
+    expect(f.right.collapse).toHaveBeenCalledOnce()
+    expect(frame).toBe(5)
+    await restore()
+    expect(f.left.collapsed).toBe(false)
+    expect(f.right.collapsed).toBe(false)
+  })
+
   it('does not start a closing animation that hides a phone drawer after measurement', async () => {
     const f = fixture(390)
     let finishClose: (() => void) | undefined
