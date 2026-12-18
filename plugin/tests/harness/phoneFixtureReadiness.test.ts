@@ -59,3 +59,28 @@ it('closes the owned reverse when the registered route never answers HTTP', asyn
   await expect(exposeToPhone(12346, -1)).rejects.toThrow('did not open port')
   expect(child.kill).toHaveBeenCalledOnce()
 })
+
+it('replaces a registered reverse after its HTTP route fails, within the original deadline', async () => {
+  const children = Array.from({ length: 2 }, () => {
+    const child = Object.assign(new EventEmitter(), {
+      exitCode: null,
+      signalCode: null,
+      kill: vi.fn(),
+    })
+    child.kill.mockImplementation(() => {
+      child.emit('exit', 0)
+      return true
+    })
+    return child
+  })
+  fake.spawn.mockReset().mockReturnValueOnce(children[0]).mockReturnValueOnce(children[1])
+  fake.sync.mockReturnValue(JSON.stringify({ reverse: [12347] }))
+  fake.async.mockImplementation((_driver, _args, _options, done) =>
+    done(null, JSON.stringify({ type: 'boolean', value: fake.spawn.mock.calls.length === 2 }), '')
+  )
+  const stop = await exposeToPhone(12347, 1000)
+  expect(children[0].kill).toHaveBeenCalledOnce()
+  expect(children[1].kill).not.toHaveBeenCalled()
+  await stop()
+  expect(children[1].kill).toHaveBeenCalledOnce()
+})

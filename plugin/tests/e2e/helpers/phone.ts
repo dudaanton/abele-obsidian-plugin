@@ -359,7 +359,7 @@ export async function exposeToPhone(
   httpReady = true
 ): Promise<() => Promise<void>> {
   while (tunnels.has(port)) await tunnels.get(port)!.stop()
-  const child: ChildProcess = spawn(DRIVER, ['reverse', String(port)], { stdio: 'ignore' })
+  let child: ChildProcess = spawn(DRIVER, ['reverse', String(port)], { stdio: 'ignore' })
   console.debug('[phone-reverse]', { event: 'start', port, at: Date.now() })
   let stopping: Promise<void> | undefined
   const owner = {
@@ -385,6 +385,7 @@ export async function exposeToPhone(
   }
   tunnels.set(port, owner)
   const deadline = Date.now() + timeoutMs
+  let repaired = false
   try {
     for (;;) {
       if (child.exitCode !== null || child.signalCode !== null)
@@ -416,6 +417,16 @@ export async function exposeToPhone(
           }
         } catch {
           // A route that cannot complete an HTTP exchange is not ready yet.
+        }
+        if (!repaired && Date.now() < deadline) {
+          // A parked socket is not proof of a working reverse. Replace this owned
+          // forward once after a failed exchange, retaining the original deadline.
+          repaired = true
+          await owner.stop()
+          child = spawn(DRIVER, ['reverse', String(port)], { stdio: 'ignore' })
+          stopping = undefined
+          tunnels.set(port, owner)
+          console.debug('[phone-reverse]', { event: 'repair', port, at: Date.now() })
         }
       }
       if (Date.now() > deadline)
