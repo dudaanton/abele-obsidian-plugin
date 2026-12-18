@@ -151,7 +151,7 @@ it('offloads real synced attachments and opens cards separately from downloading
   expect(a.exists(image)).toBe(false)
   // The ordinary row opens its card; the preview remains inert.
   a.run(
-    `await (${settleFixtureNavigation.toString()})(require('obsidian').WorkspaceLeaf.prototype,async()=>{await clickSelector(${JSON.stringify(embed + '_card')})});await poll(()=>document.querySelector(${JSON.stringify(card)}));return true`
+    `await (${settleFixtureNavigation.toString()})(Object.getPrototypeOf(app.workspace.activeLeaf),async()=>{await clickSelector(${JSON.stringify(embed + '_card')})});await poll(()=>document.querySelector(${JSON.stringify(card)}));return true`
   )
   expect(a.exists(other)).toBe(false)
   await shot(a, 'card-from-embed', card)
