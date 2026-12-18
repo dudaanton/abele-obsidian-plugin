@@ -32,6 +32,31 @@ function fixture(width = 800) {
 }
 
 describe('fresh measured layout', () => {
+  it('does not start a closing animation that hides a phone drawer after measurement', async () => {
+    const f = fixture(390)
+    let finishClose: (() => void) | undefined
+    f.right.collapse.mockImplementation(() => {
+      finishClose = () => {
+        f.right.collapsed = true
+      }
+    })
+    const restore = await prepareMeasuredLayout(f.workspace, {
+      mode: 'phone',
+      leaf: f.leaf,
+      sidebar: 'right',
+      minWidth: 300,
+      observe: () => ({ mobile: true, width: 390, height: 844 }),
+      pause: async () => {},
+    })
+    try {
+      // The host can complete a prior close after the immediate expand/readiness check.
+      finishClose?.()
+      expect(f.right.collapsed).toBe(false)
+    } finally {
+      await restore()
+    }
+  })
+
   it('restores a phone drawer whose workspace split has no size setter', async () => {
     const f = fixture(390)
     const mobileSplit = {

@@ -99,7 +99,8 @@ export async function prepareMeasuredLayout(
   try {
     if (options.sidebar) {
       const selected = options.sidebar === 'left' ? left : right
-      if (options.mode === 'phone') selected.collapse()
+      // Do not start a close animation before opening: its completion can hide the
+      // drawer after the geometry below has already been accepted.
       selected.expand()
       if (options.width !== undefined) {
         if (selected.setSize) selected.setSize(options.width)
