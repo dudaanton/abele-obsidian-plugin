@@ -30,6 +30,8 @@ it.each(['desktop', 'phone'])(
         count: number
         loadedAtOpen: number
         archivedAtOpen: number
+        toolFactsAtOpen: number
+        completedToolCount: number
         screenshot: string
         phases: { name: string; start: number; end: number }[]
         tasks: { start: number; duration: number }[]
@@ -56,6 +58,8 @@ it.each(['desktop', 'phone'])(
       const firstOpenMs = firstOpen.end - firstOpen.start
       for (const report of reports) {
         expect(report.loadedAtOpen).toBeLessThanOrEqual(500)
+        expect(report.completedToolCount).toBe(report.compact * 500)
+        expect(report.toolFactsAtOpen).toBe(0)
         expect(report.loadedAtOpen + report.archivedAtOpen).toBe(report.compact * 503)
         expect(report.historyReachable).toBe(true)
         expect(report.archivePageReachable).toBe(true)

@@ -9,6 +9,7 @@ export function chatCompactionProbe() {
     const oldTab = chats.activeTabId.value, collapsed = app.workspace.rightSplit.collapsed;
     const root = 'SampleCompactionProbe-' + crypto.randomUUID();
     const reports = [];
+    const completedTools = {};
     let owned, file, session, serial = 0;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -31,6 +32,7 @@ export function chatCompactionProbe() {
         for (let tool = 0; tool < 500; tool++) {
           const call = append('tool-call', '', { toolName: 'node_read', toolStatus: 'approved',
             toolCallId: 'call-' + serial, toolParams: { path: 'Sample/file.ts' }, toolResult: 'Sample result. '.repeat(100) });
+          completedTools[call.toolCallId] = 'done';
           session.rememberInternal({ role: 'assistant', content: [{ type: 'toolCall', id: call.toolCallId,
             name: 'node_read', arguments: call.toolParams }], timestamp: serial, chatMessageId: call.id },
             { role: 'toolResult', toolCallId: call.toolCallId, toolName: 'node_read', content: [{ type: 'text', text: call.toolResult }],
@@ -41,6 +43,7 @@ export function chatCompactionProbe() {
         session.applyCompactSummary('Sample compaction summary. '.repeat(100));
         await wait(0);
         if (compact !== 1 && compact !== 50 && compact !== 200) continue;
+        session.attention.value = { ...session.attention.value, tools: { ...completedTools } };
         await session.save(); file = session.currentChatFile.value;
         if (!file) throw Error('Synthetic conversation was not saved');
         await chats.closeTab(owned); owned = undefined;
@@ -62,6 +65,7 @@ export function chatCompactionProbe() {
           owned = chats.createTab(); session = chats.getSession(owned);
           await session.load(file); await chats.revealSidebar({ focus: false }); await frame();
           const loadedAtOpen = session.messages.value.length, archivedAtOpen = session.archivedMessageCount.value;
+          const toolFactsAtOpen = Object.keys(session.attention.value.tools || {}).length;
           phases.push({ name: 'open', start, end: performance.now() });
           start = performance.now(); await wait(2000);
           phases.push({ name: 'idle', start, end: performance.now() });
@@ -91,7 +95,7 @@ export function chatCompactionProbe() {
           for (let attempt = 0; attempt < 100 && !document.querySelector('[data-message-id="sample-0"]'); attempt++) await wait(50);
           const historyReachable = !!document.querySelector('[data-message-id="sample-0"]');
           findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          reports.push({ compact, count: session.messages.value.length, loadedAtOpen, archivedAtOpen, screenshot, phases, tasks, profile, navigationStart, historyReachable, archivePageReachable });
+          reports.push({ compact, count: session.messages.value.length, loadedAtOpen, archivedAtOpen, toolFactsAtOpen, completedToolCount: Object.keys(completedTools).length, screenshot, phases, tasks, profile, navigationStart, historyReachable, archivePageReachable });
         } finally {
           observer.disconnect();
           if (profiling) await debuggerApi.sendCommand('Profiler.stop');

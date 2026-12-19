@@ -23,7 +23,13 @@ it('opens only the recent page and keeps every archived page reachable', async (
       timestamp: i,
     }))
     const snapshot: ChatSnapshot = {
-      metadata: { type: 'abele-chat', activeLeafId: messages.at(-1)!.id },
+      metadata: {
+        type: 'abele-chat',
+        activeLeafId: messages.at(-1)!.id,
+        attention: {
+          tools: Object.fromEntries(messages.map((message) => [message.id, 'done' as const])),
+        },
+      },
       messages,
       internalMessages: [],
     }
@@ -33,6 +39,8 @@ it('opens only the recent page and keeps every archived page reachable', async (
     expect(opened).not.toBeNull()
     expect(reads.length).toBe(2)
     expect(opened!.snapshot.messages.length).toBeLessThanOrEqual(500)
+    expect(opened!.snapshot.metadata!.attention!.tools).toEqual({})
+    expect(JSON.stringify(opened!.snapshot.metadata).length).toBeLessThan(500)
     expect(opened!.snapshot.messages.at(-1)!.id).toBe(`sample-${count - 1}`)
     const restored = [...opened!.snapshot.messages]
     while (opened!.remaining) restored.unshift(...(await opened!.older()))
