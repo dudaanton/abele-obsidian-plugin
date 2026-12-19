@@ -119,3 +119,51 @@ it('retries a restored viewport offset after the first scroll write is clamped b
   await advance(80)
   expect(top).toBe(300)
 })
+
+it('keeps the current archive request pending when an old conversation fails', async () => {
+  const box = document.createElement('div')
+  document.body.append(box)
+  Object.defineProperties(box, {
+    win: { value: window },
+    clientHeight: { value: 800 },
+    scrollHeight: { value: 2000 },
+  })
+  box.getBoundingClientRect = () => ({ top: 0, bottom: 800 }) as DOMRect
+  const archived = ref(1)
+  const pending: { resolve: (count: number) => void; reject: (error: Error) => void }[] = []
+  const load = vi.fn(
+    () => new Promise<number>((resolve, reject) => pending.push({ resolve, reject }))
+  )
+  let scroll!: ReturnType<typeof useChatScroll>
+  wrapper = mount(
+    defineComponent({
+      setup() {
+        scroll = useChatScroll({
+          messagesContainer: ref(box),
+          messages: ref<ChatMessage[]>([
+            { id: 'recent', role: 'user', content: 'Sample', timestamp: 1 },
+          ]),
+          streamingContent: ref(''),
+          streamingThinking: ref(''),
+          isStreaming: ref(false),
+          composing: ref(false),
+          archivedCount: () => archived.value,
+          loadArchivePage: load,
+        })
+        return () => h('div')
+      },
+    })
+  )
+  await nextTick()
+  scroll.loadOlder(new Event('click'))
+  scroll.resetWindow()
+  scroll.loadOlder(new Event('click'))
+  expect(load).toHaveBeenCalledTimes(2)
+  pending[0].reject(new Error('Sample old page failure'))
+  await advance(16)
+  scroll.loadOlder(new Event('click'))
+  expect(load).toHaveBeenCalledTimes(2)
+  archived.value = 0
+  for (const request of pending.slice(1)) request.resolve(0)
+  await advance(16)
+})

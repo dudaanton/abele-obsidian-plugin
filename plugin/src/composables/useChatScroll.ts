@@ -521,7 +521,7 @@ export function useChatScroll(options: ChatScrollOptions) {
           loadOlder(event, automatic, lead)
         })
         .catch((error) => {
-          loadingArchive = false
+          if (generation === archiveGeneration) loadingArchive = false
           console.error('[chat-scroll] Could not load archived page', error)
         })
       return
