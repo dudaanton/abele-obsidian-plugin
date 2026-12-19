@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
@@ -6,18 +6,26 @@ import { shotDir } from './helpers/shots'
 targets('desktop', 'phone')
 const shots = shotDir('abele-node-chat-acceptance')
 
-it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
-  'keeps node chat turns, decisions and failures readable on %s',
-  async (layout) => {
-    try {
-      if (layout === 'phone emulation') await enterPhone(390, 844)
-      const result = JSON.parse(
-        await evalLong(
-          `(async () => {
+describe.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])('%s', (layout) => {
+  // Reload admission is shared across pool windows; it is layout setup, not a chat assertion.
+  beforeAll(async () => {
+    console.log('[node chat acceptance] preparing layout', layout)
+    if (layout === 'phone emulation') await enterPhone(390, 844)
+    console.log('[node chat acceptance] layout ready', layout)
+  })
+  afterAll(async () => {
+    if (layout === 'phone emulation') await reloadApp('app.emulateMobile(false)')
+  })
+  it('keeps node chat turns, decisions and failures readable', async () => {
+    console.log('[node chat acceptance] starting assertions', layout)
+    const result = JSON.parse(
+      await evalLong(
+        `(async () => {
         const wait = ms => new Promise(r => setTimeout(r, ms));
         const until = async fn => { for (let i=0;i<100;i++) { if(fn())return;await wait(50) } throw Error('Node chat acceptance state did not render: '+fn.toString()) };
         const chats=window.__abeleTest.ChatService.getInstance(),active=chats.activeTabId.value;
         const shot=async name=>{
+          console.log('[node chat acceptance] capture', name);
           const path=${JSON.stringify(shots)}+'/'+name+(app.isMobile?'-phone':'-desktop')+'.png';
           if(window.__e2eHost){const r=await window.__e2eHost.shot(path);if(String(r).startsWith('no picture:'))throw Error(r)}
           else {const fs=require('fs');fs.mkdirSync(${JSON.stringify(shots)},{recursive:true});fs.writeFileSync(path,(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG())}
@@ -111,22 +119,18 @@ it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
           return JSON.stringify({emptyCorrect,modelPresent,collapsed,retained,ordered,stopped,failed,attach});
         } finally { await window.__abeleTest.closeNodeSessionFixture();chats.activeTabId.value=active }
       })()`,
-          90000
-        )
+        90000
       )
-      expect(result).toEqual({
-        emptyCorrect: true,
-        modelPresent: true,
-        collapsed: true,
-        retained: true,
-        ordered: true,
-        stopped: true,
-        failed: true,
-        attach: true,
-      })
-    } finally {
-      if (layout === 'phone emulation') await reloadApp('app.emulateMobile(false)')
-    }
-  },
-  120000
-)
+    )
+    expect(result).toEqual({
+      emptyCorrect: true,
+      modelPresent: true,
+      collapsed: true,
+      retained: true,
+      ordered: true,
+      stopped: true,
+      failed: true,
+      attach: true,
+    })
+  }, 120000)
+})
