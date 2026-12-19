@@ -37,6 +37,19 @@ A flag from an earlier page load cannot enable recording, so relaunch preserves 
 saved trace for inspection. A same-page `storage` event applies a changed flag; removing
 the flag and sending that event stops recording. Neither key is synced or transferred.
 
+## Device-local chat display pages
+
+Chat display pages are cached in the device's IndexedDB database
+`abele-chat-display-pages`, keyed by the transcript's vault resource URL. A revision
+header identifies the source size and modification time and immutable pages of up
+to 500 messages. Unchanged pages are reused; the header is published after changed pages
+are stored. Interrupted cache writes discard their unpublished pages. Ordinary linear chats
+open from the recent page; scrolling and search read archived pages on demand. The `.abchat`
+transcript remains authoritative, including model history and settled attention evidence.
+Writes and model actions load that complete source before changing it. Missing or stale
+caches fall back to the transcript and rebuild the display pages. Branched chats use the
+complete tree reader. These reconstructible pages are neither synced nor transferred.
+
 ## Device-local worktree creation receipts
 
 The node client's local store retains `nodePathIntents` for accepted `workspace.create`

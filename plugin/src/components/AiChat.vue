@@ -182,11 +182,17 @@
         </EmptyState>
 
         <!-- Scrolling to the top reveals them too; this is the way for a key, or a chat too short to scroll. -->
-        <div v-if="olderCount" class="abele-ai-chat__older">
+        <div v-if="olderCount + archivedMessageCount" class="abele-ai-chat__older">
           <Icon
             icon="chevron-up"
-            :text-right="t('streamB.earlierMessages.244bfd', { v0: String(olderCount) })"
-            :label="t('streamB.showEarlierMessages.ef4b3d', { v0: String(olderCount) })"
+            :text-right="
+              t('streamB.earlierMessages.244bfd', { v0: String(olderCount + archivedMessageCount) })
+            "
+            :label="
+              t('streamB.showEarlierMessages.ef4b3d', {
+                v0: String(olderCount + archivedMessageCount),
+              })
+            "
             @click="loadOlder"
           />
         </div>
@@ -700,6 +706,7 @@ const attachmentOwner = computed<ConversationOwner | undefined>(() => {
 const messages = computed(() => session.value?.messages.value ?? [])
 provide(CHAT_IMAGE_GALLERY, () => resolveChatImages(messages.value))
 const allMessages = computed(() => session.value?.allMessages.value ?? [])
+const archivedMessageCount = computed(() => session.value?.archivedMessageCount?.value ?? 0)
 const isStreaming = computed(() => session.value?.isStreaming.value ?? false)
 const isGeneratingTitle = computed(() => session.value?.isGeneratingTitle.value ?? false)
 const isCompacting = computed(() => session.value?.isCompacting.value ?? false)
@@ -965,7 +972,7 @@ const branchingAfter = computed(() =>
 const cancelNewBranch = () => {
   const after = branchingAfter.value
   const back = after && allMessages.value.filter((m) => m.parentId === after.id && !m.draft).at(-1)
-  if (back) onSwitchBranch(back.id)
+  if (back) void onSwitchBranch(back.id)
 }
 
 const onCloneChat = (messageId: string) => {
@@ -973,14 +980,19 @@ const onCloneChat = (messageId: string) => {
   if (owner) void chatService.cloneChatFromMessage(owner.id, messageId)
 }
 
-const onCreateBranch = (messageId: string) => {
+const onCreateBranch = async (messageId: string) => {
+  const owner = session.value
+  if (owner?.historyIsPaged) await owner.ensureCompleteHistory()
+  if (session.value !== owner) return
   scroll.shouldAutoScroll = false
   session.value?.createBranch(messageId)
 }
 
-const onSwitchBranch = (childId: string) => {
+const onSwitchBranch = async (childId: string) => {
   const owner = session.value
   if (!owner) return
+  if (owner.historyIsPaged) await owner.ensureCompleteHistory()
+  if (session.value !== owner) return
   scroll.shouldAutoScroll = false
   if (branchBlocked(owner)) {
     const target = owner.allMessages.value.find((m) => m.id === childId)
@@ -997,7 +1009,10 @@ const onSwitchBranch = (childId: string) => {
   owner.switchBranch(childId)
 }
 
-const onRepeatMessage = (messageId: string) => {
+const onRepeatMessage = async (messageId: string) => {
+  const owner = session.value
+  if (owner?.historyIsPaged) await owner.ensureCompleteHistory()
+  if (session.value !== owner) return
   scroll.shouldAutoScroll = true
   session.value?.repeatMessage(messageId)
 }
@@ -1178,7 +1193,7 @@ const cancelEdit = () => {
   clearEdit()
   if (!saved) return
   chatInput.value?.setText(saved.text)
-  onSwitchBranch(saved.leaf)
+  void onSwitchBranch(saved.leaf)
 }
 watch([() => session.value?.id, () => attachmentOwner.value?.version], clearEdit, { flush: 'sync' })
 // Sent, or the chat moved on another way: the edit is over.
@@ -1188,9 +1203,11 @@ watch(messages, () => {
   if (session.value?.branchLeafId !== (message?.parentId ?? null)) clearEdit()
 })
 
-const onEditMessage = (messageId: string) => {
+const onEditMessage = async (messageId: string) => {
   const s = session.value
   if (!s) return
+  if (s.historyIsPaged) await s.ensureCompleteHistory()
+  if (session.value !== s) return
   const msg = s.allMessages.value.find((m) => m.id === messageId)
   if (!msg || msg.role !== 'user') return
   editReturn ??= {
@@ -1568,6 +1585,8 @@ const pendingPromptUserVars = ref<TemplateVariable[]>([])
 
 const composing = ref(false)
 const scroll = useChatScroll({
+  archivedCount: () => archivedMessageCount.value,
+  loadArchivePage: async () => (await session.value?.loadOlderPage()) ?? 0,
   windowCost: (start, end, ceiling) => renderCost.value(start, end, ceiling),
   messagesContainer,
   messages,
@@ -1628,6 +1647,9 @@ const revealMessage = async (
   const generation = ++revealing
   const s = session.value
   if (!s) return
+  if (s.historyIsPaged && !s.messages.value.some((m) => m.id === messageId))
+    await s.ensureCompleteHistory()
+  if (session.value !== s || generation !== revealing) return
   if (!s.messages.value.some((m) => m.id === messageId)) {
     if (currentBranchOnly) {
       new Notice(t('streamB.thatMessageIsNoLongerInThe.cd245c'))
@@ -1688,6 +1710,9 @@ const keepMessageRef = (id: string, component: unknown) => {
 }
 
 const find = useChatFind({
+  historyError: reportReplyError,
+  prepareHistory: () =>
+    archivedMessageCount.value && session.value ? session.value.prepareHistorySearch() : undefined,
   messages: () => messages.value,
   container: () => messagesContainer.value,
   hidden: () => olderCount.value,
@@ -1811,7 +1836,7 @@ watch(
     chatService.pendingFind.value = null
     composing.value = false
     // On a phone the keyboard would cover the message just landed on.
-    find.openAt(pending.query, pending.messageId, !Platform.isMobile)
+    void find.openAt(pending.query, pending.messageId, !Platform.isMobile)
   },
   { immediate: true, flush: 'post' }
 )
@@ -2584,7 +2609,8 @@ const reloadChat = async () => {
   new Notice(t('streamB.chatReloadedFromDisk.131044'))
 }
 
-const showDebug = () => {
+const showDebug = async () => {
+  if (session.value?.historyIsPaged) await session.value.ensureCompleteHistory()
   const data = JSON.stringify(session.value?.getDebugData() ?? {}, null, 2)
   console.debug('[Abele AI Debug]', data)
   navigator.clipboard.writeText(data).then(

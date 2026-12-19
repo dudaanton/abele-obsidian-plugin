@@ -25,7 +25,7 @@ export function chatCompactionProbe() {
       if (!chats.canCreateTab) throw Error('No fixture tab available');
       owned = chats.createTab(); session = chats.getSession(owned);
       if (oldTab) chats.switchTab(oldTab);
-      for (let compact = 1; compact <= 50; compact++) {
+      for (let compact = 1; compact <= 200; compact++) {
         const question = append('user', compact === 1 ? 'Sample opening question.' : 'Inspect the sample project.');
         session.rememberInternal({ role: 'user', content: question.content, timestamp: serial, chatMessageId: question.id });
         for (let tool = 0; tool < 500; tool++) {
@@ -40,7 +40,7 @@ export function chatCompactionProbe() {
         session.rememberInternal({ role: 'assistant', content: [{ type: 'text', text: answer.content }], timestamp: serial, chatMessageId: answer.id });
         session.applyCompactSummary('Sample compaction summary. '.repeat(100));
         await wait(0);
-        if (compact !== 1 && compact !== 50) continue;
+        if (compact !== 1 && compact !== 50 && compact !== 200) continue;
         await session.save(); file = session.currentChatFile.value;
         if (!file) throw Error('Synthetic conversation was not saved');
         await chats.closeTab(owned); owned = undefined;
@@ -61,6 +61,7 @@ export function chatCompactionProbe() {
           let start = performance.now();
           owned = chats.createTab(); session = chats.getSession(owned);
           await session.load(file); await chats.revealSidebar({ focus: false }); await frame();
+          const loadedAtOpen = session.messages.value.length, archivedAtOpen = session.archivedMessageCount.value;
           phases.push({ name: 'open', start, end: performance.now() });
           start = performance.now(); await wait(2000);
           phases.push({ name: 'idle', start, end: performance.now() });
@@ -73,6 +74,15 @@ export function chatCompactionProbe() {
           tasks.push(...observer.takeRecords().map(e => ({ start: e.startTime, duration: e.duration })));
           observer.disconnect();
           const { profile } = await debuggerApi.sendCommand('Profiler.stop'); profiling = false;
+          const screenshot = (await debuggerApi.sendCommand('Page.captureScreenshot', {
+            format: 'png', fromSurface: true, captureBeyondViewport: false,
+          })).data;
+          const archivedBefore = session.archivedMessageCount.value;
+          const marker = document.querySelector('.abele-ai-chat__older .clickable-icon');
+          if (!marker) throw Error('Archived history marker missing');
+          marker.click();
+          for (let attempt = 0; attempt < 100 && session.archivedMessageCount.value === archivedBefore; attempt++) await wait(50);
+          const archivePageReachable = session.archivedMessageCount.value < archivedBefore;
           chats.findRequest.value = true; await frame();
           const findInput = document.querySelector('.abele-chat-find input');
           if (!findInput) throw Error('Chat search did not open');
@@ -81,7 +91,7 @@ export function chatCompactionProbe() {
           for (let attempt = 0; attempt < 100 && !document.querySelector('[data-message-id="sample-0"]'); attempt++) await wait(50);
           const historyReachable = !!document.querySelector('[data-message-id="sample-0"]');
           findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          reports.push({ compact, count: session.messages.value.length, phases, tasks, profile, navigationStart, historyReachable });
+          reports.push({ compact, count: session.messages.value.length, loadedAtOpen, archivedAtOpen, screenshot, phases, tasks, profile, navigationStart, historyReachable, archivePageReachable });
         } finally {
           observer.disconnect();
           if (profiling) await debuggerApi.sendCommand('Profiler.stop');

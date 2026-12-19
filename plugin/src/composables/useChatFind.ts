@@ -12,6 +12,8 @@ import { createFindPainter, openFolds, textRanges, type FindPainter } from '@/ai
 
 /** What the chat lends the finder: its messages, its scroll box, and its ways of moving in it. */
 export interface ChatFindHost {
+  prepareHistory?: () => Promise<void> | undefined
+  historyError?: (error: unknown) => void
   /** The conversation on screen, oldest first — the branch being read. */
   messages: () => readonly ChatMessage[]
   /** The box the messages scroll in. */
@@ -193,7 +195,25 @@ export function useChatFind(host: ChatFindHost) {
   }
 
   /** Searches the conversation afresh; `follow` moves to the match nearest the reader. */
-  const search = (follow: boolean) => {
+  let searchGeneration = 0
+  let preparingHistory = false
+  const search = async (follow: boolean) => {
+    const generation = ++searchGeneration
+    const preparation = query.value ? host.prepareHistory?.() : undefined
+    if (preparation !== undefined) {
+      preparingHistory = true
+      try {
+        await preparation
+      } catch (error) {
+        host.historyError?.(error)
+        matches.value = []
+        index.value = -1
+        return
+      } finally {
+        preparingHistory = false
+      }
+    }
+    if (generation !== searchGeneration) return
     const was = current.value
     matches.value = findInMessages(host.messages(), query.value)
     if (!matches.value.length) {
@@ -212,7 +232,7 @@ export function useChatFind(host: ChatFindHost) {
     if (!typing) return
     win().clearTimeout(typing)
     typing = 0
-    search(true)
+    void search(true)
   }
 
   const setQuery = (value: string) => {
@@ -220,7 +240,7 @@ export function useChatFind(host: ChatFindHost) {
     if (typing) win().clearTimeout(typing)
     typing = win().setTimeout(() => {
       typing = 0
-      search(true)
+      void search(true)
     }, SEARCH_DELAY_MS)
   }
 
@@ -249,7 +269,18 @@ export function useChatFind(host: ChatFindHost) {
    * chats, landing in the chat it was found in. `focus` false leaves the cursor out of the bar:
    * on a phone it would bring the keyboard up over the message just landed on.
    */
-  const openAt = (words: string, messageId: string, focus = true, part?: FindPart) => {
+  const openAt = async (words: string, messageId: string, focus = true, part?: FindPart) => {
+    const generation = ++searchGeneration
+    const preparation = host.prepareHistory?.()
+    if (preparation !== undefined) {
+      try {
+        await preparation
+      } catch (error) {
+        host.historyError?.(error)
+        return
+      }
+    }
+    if (generation !== searchGeneration) return
     open(focus)
     query.value = words
     if (typing) win().clearTimeout(typing)
@@ -263,6 +294,7 @@ export function useChatFind(host: ChatFindHost) {
   }
 
   const close = () => {
+    searchGeneration++
     isOpen.value = false
     showing++
     if (typing) win().clearTimeout(typing)
@@ -280,7 +312,7 @@ export function useChatFind(host: ChatFindHost) {
   watch(
     () => host.messages(),
     () => {
-      if (isOpen.value && query.value) search(false)
+      if (!preparingHistory && isOpen.value && query.value) void search(false)
     }
   )
 
@@ -293,6 +325,7 @@ export function useChatFind(host: ChatFindHost) {
   )
 
   onBeforeUnmount(() => {
+    searchGeneration++
     const w = win()
     if (typing) w.clearTimeout(typing)
     if (repaintTimer) w.clearTimeout(repaintTimer)

@@ -194,9 +194,11 @@ export function useChatNavigation(options: ChatNavigationOptions) {
     )
   }
 
-  const openNavigation = (forkId?: string) => {
+  const openNavigation = async (forkId?: string) => {
     const owner = session.value
     if (!owner) return
+    if (owner.historyIsPaged) await owner.ensureCompleteHistory()
+    if (session.value !== owner || closed) return
     pruneNavigationReturns()
     const version = owner.conversationVersion.value
     let memory = navigationMemory.get(owner)
@@ -256,6 +258,8 @@ export function useChatNavigation(options: ChatNavigationOptions) {
   ) => {
     const intent = navigationIntent
     const version = owner.conversationVersion.value
+    if (owner.historyIsPaged) await owner.ensureCompleteHistory()
+    if (owner.conversationVersion.value !== version || intent !== navigationIntent) return
     if (session.value !== owner || !owner.allMessages.value.some((m) => m.id === id && !m.draft))
       return
     if (!owner.messages.value.some((m) => m.id === id)) {
@@ -290,7 +294,7 @@ export function useChatNavigation(options: ChatNavigationOptions) {
       part ??
       (owner.messages.value.find((m) => m.id === id)?.role === 'tool-call' ? 'params' : undefined)
     if (revealPart) messageRefs.get(id)?.revealPart(revealPart)
-    if (query) find.openAt(query, id, false, part)
+    if (query) await find.openAt(query, id, false, part)
   }
   const navigationJump = async (id: string, part?: FindPart, query?: string) => {
     const owner = session.value

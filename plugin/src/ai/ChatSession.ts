@@ -26,6 +26,7 @@ import {
 } from 'vue'
 import { TFile, Notice } from 'obsidian'
 import { mergeAttentionTruth, settledAttention, type LocalAttention } from '@/agents/attention'
+import type { OpenChatPages } from './chatPages'
 import { AgentsService } from '@/agents/AgentsService'
 import { needsSecretApproval } from './tools/secretUtils'
 import {
@@ -313,6 +314,114 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private retryHasOutput = false
   private requestRetryHandled = false
   private allChatMessages: ChatMessage[] = []
+  private displayPages: OpenChatPages | null = null
+  readonly archivedMessageCount = ref(0)
+  private historyLoading: Promise<void> | null = null
+  private pageLoading: Promise<number> | null = null
+  private searchLoading: Promise<void> | null = null
+  private displayRevision = ''
+  get historyIsPaged(): boolean {
+    return this.displayPages !== null
+  }
+
+  /** Fetch one older display page without decoding the model transcript. */
+  async loadOlderPage(): Promise<number> {
+    if (this.searchLoading) {
+      await this.searchLoading
+      return 0
+    }
+    if (this.pageLoading) return this.pageLoading
+    const pages = this.displayPages
+    if (!pages?.remaining) return 0
+    this.pageLoading = (async () => {
+      const older = await pages.older()
+      if (this.destroyed || this.displayPages !== pages) return 0
+      this.allChatMessages = [...older, ...this.allChatMessages]
+      this.archivedMessageCount.value = pages.remaining
+      this.updateVisibleMessages()
+      return older.length
+    })()
+    try {
+      return await this.pageLoading
+    } catch (error) {
+      console.debug('[Abele] Rebuilding an unavailable archived chat page', error)
+      this.pageLoading = null
+      const before = this.allChatMessages.length
+      await this.ensureCompleteHistory()
+      return this.allChatMessages.length - before
+    } finally {
+      this.pageLoading = null
+    }
+  }
+
+  /** Search explicitly asks for the archive; opening the view does not. */
+  async prepareHistorySearch(): Promise<void> {
+    if (this.searchLoading) return this.searchLoading
+    const pages = this.displayPages
+    if (!pages?.remaining) return
+    this.searchLoading = (async () => {
+      await this.pageLoading
+      const older: ChatMessage[][] = []
+      while (pages.remaining && this.displayPages === pages && !this.destroyed)
+        older.push(await pages.older())
+      if (this.displayPages !== pages || this.destroyed) return
+      this.allChatMessages = [...older.reverse().flat(), ...this.allChatMessages]
+      this.archivedMessageCount.value = 0
+      this.updateVisibleMessages()
+    })()
+    try {
+      await this.searchLoading
+    } catch (error) {
+      console.debug('[Abele] Rebuilding unavailable chat search pages', error)
+      this.searchLoading = null
+      await this.ensureCompleteHistory()
+    } finally {
+      this.searchLoading = null
+    }
+  }
+
+  /** No model action or rewrite may operate on a display-only slice. */
+  async ensureCompleteHistory(): Promise<void> {
+    if (this.historyLoading) return this.historyLoading
+    const pages = this.displayPages
+    const file = this.currentChatFile.value
+    if (!pages || !file) return
+    this.historyLoading = (async () => {
+      // Cache eviction can interrupt either reader; the authoritative reload repairs both.
+      await this.pageLoading?.catch(() => {})
+      await this.searchLoading?.catch(() => {})
+      if (`${file.stat.mtime}:${file.stat.size}` !== this.displayRevision)
+        throw new UiError(uiMessage('streamBError.c85c1160fb'))
+      const complete = await ChatStorage.getInstance().loadChat(file)
+      if (this.destroyed || this.displayPages !== pages) return
+      if (`${file.stat.mtime}:${file.stat.size}` !== this.displayRevision)
+        throw new UiError(uiMessage('streamBError.c85c1160fb'))
+      const current = new Map(this.allChatMessages.map((message) => [message.id, message]))
+      const merged = complete.messages.map((message) => {
+        const held = current.get(message.id)
+        current.delete(message.id)
+        return held ?? message
+      })
+      for (const message of current.values()) merged.push(message)
+      await this.log.adoptCooperatively(complete)
+      if (this.destroyed || this.displayPages !== pages) return
+      this.allChatMessages = merged
+      this.allInternalMessages = [...complete.internalMessages, ...this.allInternalMessages]
+      this.committedAttention = complete.metadata?.attention ?? {}
+      this.attention.value = mergeAttentionTruth(this.attention.value, this.committedAttention)
+      this.displayPages = null
+      this.archivedMessageCount.value = 0
+      this.updateVisibleMessages()
+      this.userMessageCount = this.allChatMessages.filter(
+        (message) => message.role === 'user'
+      ).length
+    })()
+    try {
+      await this.historyLoading
+    } finally {
+      this.historyLoading = null
+    }
+  }
   private activeLeafId: string | null = null
   private pendingBranchCut: string | undefined
   private branchSelectionRevision = 0
@@ -1240,6 +1349,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async compactionContext(): Promise<{ systemPrompt: string; promptCacheKey: string }> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     this.chatIdentity ??= crypto.randomUUID()
     return {
       systemPrompt: await this.chatService.getSystemPrompt(this),
@@ -1256,7 +1366,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   hasInternalMessages(): boolean {
-    return this.allInternalMessages.length > 0
+    return this.displayPages?.hasInternalMessages || this.allInternalMessages.length > 0
   }
 
   /**
@@ -1329,6 +1439,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * is exactly what it was a moment ago.
    */
   async retryRequest(): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     // Pressing it during a countdown means now, not in eight seconds.
     this.cancelAutoRetry()
     if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
@@ -1383,6 +1494,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Summarizes the conversation so far and continues from the summary. */
   async compact(): Promise<void> {
+    await this.ensureCompleteHistory()
     if (this.isBusy) return
     this.retryStoppedByMessage = false
     this.errorPresentation.value = null
@@ -2114,6 +2226,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * refusal five times over with a growing wait between them.
    */
   private async runAgentLoop(): Promise<void> {
+    await this.ensureCompleteHistory()
     this.turnStartedAt = Date.now()
     this.activeAgentTurns.value++
     const endBackgroundTurn = mobileBackground.beginTurn()
@@ -2923,6 +3036,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat
   ): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     const isCurrent = delegationWake
       ? () => this.isDelegationWakeCurrent(delegationWake)
       : undefined
@@ -3392,6 +3506,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     alwaysAllow = false,
     expectedCallId?: string
   ): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
     const queued = this.pendingToolCalls.value[0]
     if (!queued || (expectedCallId !== undefined && queued.id !== expectedCallId)) return
@@ -3427,7 +3542,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   /** Reject the paused turn as a whole, without the continuation used by Reject. */
-  stopFromApproval(expectedCallId?: string): void {
+  async stopFromApproval(expectedCallId?: string): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     const pending = this.pendingToolCalls.value
     if (!pending.length || (expectedCallId && !pending.some((tc) => tc.id === expectedCallId)))
       return
@@ -3462,6 +3578,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async rejectToolCall(reason?: string): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (this.isStreaming.value) return
     const tc = this.pendingToolCalls.value[0]
     if (!tc) return
@@ -3738,6 +3855,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.draft.value = { text: '', attachments: [] }
     this.conversationVersion.value++
     await this.save()
+    this.displayPages = null
+    this.archivedMessageCount.value = 0
     this.queuedMessages.value = []
     await this.rewindLog?.flush()
     this.rewindLog = null
@@ -3940,6 +4059,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     id: string,
     change: (message: ChatMessage) => ChatMessage
   ): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     this.replyChanging = true
     try {
       const file = this.currentChatFile.value
@@ -4058,6 +4178,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async getAnchor(chatId: string, anchorId: string): Promise<ChatAnchor | undefined> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (chatId !== this.chatIdentity) return undefined
     return this.allChatMessages
       .flatMap((message) => message.selection?.anchors ?? [])
@@ -4065,6 +4186,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async getRevision(reference: RevisionReference): Promise<ChatRevision | undefined> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (reference.chatId !== this.chatIdentity) return undefined
     return this.findMessage(reference.messageId)?.selection?.versions.find((revision) =>
       sameRevision(revision.reference, reference)
@@ -4087,6 +4209,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       result: T
     }
   ): Promise<T> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     const generation = this.generation
     while (this.writing) await this.writing
     const file = this.currentChatFile.value
@@ -4143,6 +4266,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   async changeBindings<T>(
     change: (state: BindingState) => Promise<BindingStateChange<T>>
   ): Promise<T> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     const generation = this.generation
     const file = this.currentChatFile.value
     while (this.writing) await this.writing
@@ -4236,6 +4360,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * Reopening/renaming keeps it; the ordinary chat-copy path allocates its own identity.
    */
   async ensureDelegationParentId(): Promise<string> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     while (this.writing) await this.writing
     if (this.delegationParentId) {
       this.bindLocalNodeActionModes(this.delegationParentId)
@@ -4561,16 +4686,19 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private snapshot(): ChatSnapshot {
     const config = AbeleConfig.getInstance().ai
     const overrides = this.overrides.value
+    const resolved = [...new Set([...(this.attention.value.resolved ?? []), ...this.attentionAcks])]
+    const hasAttention = this.displayPages
+      ? Object.values(this.attention.value).some((value) => value !== undefined)
+      : Object.keys(this.attention.value).length > 0
 
     const metadata: ChatMetadata = {
       type: 'abele-chat',
       attention:
-        Object.keys(this.attention.value).length || this.attentionAcks.size
+        hasAttention || this.attentionAcks.size
           ? {
               ...(JSON.parse(JSON.stringify(this.attention.value)) as LocalAttention),
-              resolved: [
-                ...new Set([...(this.attention.value.resolved ?? []), ...this.attentionAcks]),
-              ],
+              // An unopened archive's ledger is absent, not an empty replacement ledger.
+              resolved: resolved.length || !this.displayPages ? resolved : undefined,
               errors: this.attention.value.errors?.map((e) =>
                 this.attentionAcks.has(e.id) ? { ...e, seen: true } : { ...e }
               ),
@@ -4635,6 +4763,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Explicit folder creation persists even an empty chat, before its first turn. */
   async createInDirectory(directory: string): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (this.currentChatFile.value) return
     const snapshot = this.snapshot()
     const plan = this.log.plan(snapshot)
@@ -4665,9 +4794,21 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     )
       return
 
-    const snapshot = this.snapshot()
-    const plan = this.log.plan(snapshot)
+    if (
+      this.displayPages &&
+      this.allChatMessages.length !== this.displayPages.snapshot.messages.length
+    )
+      await this.ensureCompleteHistory()
+    let snapshot = this.snapshot()
+    let plan = this.log.plan(snapshot)
     if (plan.kind === 'noop') return
+
+    if (this.displayPages) {
+      await this.ensureCompleteHistory()
+      snapshot = this.snapshot()
+      plan = this.log.plan(snapshot)
+      if (plan.kind === 'noop') return
+    }
 
     this.lastWriteRevision = this.localRevision
     const file = await ChatStorage.getInstance().saveChat(
@@ -4697,7 +4838,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.rewindLog = new ChatRewind(GlobalStore.getInstance().app, {
         // The first message never goes — a repeat of it starts a second root beside it — so its
         // id names the chat for as long as the chat exists, through renames and moves.
-        key: () => this.allChatMessages[0]?.id ?? null,
+        key: () => this.displayPages?.rootId ?? this.allChatMessages[0]?.id ?? null,
         turn: () => this.currentTurnId(),
       })
     }
@@ -4800,6 +4941,14 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (!file) throw new UiError(uiMessage('streamBError.92f4905c24'))
     while (this.writing) await this.writing
     if (!isCurrent()) return
+    if (
+      this.displayPages &&
+      !this.discussionNeedsReconciliation &&
+      !this.commentIdentity &&
+      `${file.stat.mtime}:${file.stat.size}` === this.displayRevision &&
+      toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
+    )
+      return
     const localRevision = this.localRevision
     // A writer may start during this read. Never inspect or adopt its recovery copy: if the
     // main file is torn, selection return uses the conversation already held in memory.
@@ -4855,15 +5004,22 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   async load(
     file: TFile,
-    prepared?: Awaited<ReturnType<ChatStorage['prepareDiscussion']>>
+    prepared?: Awaited<ReturnType<ChatStorage['prepareDiscussion']>>,
+    recent?: OpenChatPages | null
   ): Promise<void> {
     this.restoringAttention = true
     try {
       await this.reset()
       if (this.destroyed) return
-      const result = await ChatStorage.getInstance().loadChat(file, prepared)
-      // Storage preparation is mandatory, including direct loads and migration saves.
-      await this.restoreLoadedChat(file, result)
+      const pages =
+        recent?.revision === `${file.stat.mtime}:${file.stat.size}`
+          ? recent
+          : prepared
+            ? null
+            : await ChatStorage.getInstance().recentPages(file)
+      const result = pages?.snapshot ?? (await ChatStorage.getInstance().loadChat(file, prepared))
+      // Cached pages carry no write authority; full loads still pass through storage preparation.
+      await this.restoreLoadedChat(file, result, { pages })
       if (this.destroyed) return
       await CommentService.getInstance().inheritNodeScope(this)
     } finally {
@@ -4890,9 +5046,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private async restoreLoadedChat(
     file: TFile,
     result: ParsedChat,
-    options: { keepLeaf?: string | null; readOnly?: boolean } = {}
+    options: { keepLeaf?: string | null; readOnly?: boolean; pages?: OpenChatPages | null } = {}
   ): Promise<void> {
     if (this.destroyed) return
+    this.displayPages = options.pages ?? null
+    this.displayRevision = options.pages?.revision ?? ''
+    this.archivedMessageCount.value = options.pages?.remaining ?? 0
     const letters = restoreChatLetters(
       result.messages,
       result.internalMessages || [],
@@ -4955,14 +5114,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
     // Migrate old flat format → tree format once
     const needsMigration =
-      this.allChatMessages.length > 1 && !this.allChatMessages.some((m) => m.parentId)
+      !this.displayPages &&
+      this.allChatMessages.length > 1 &&
+      !this.allChatMessages.some((m) => m.parentId)
     if (needsMigration) {
       backfillParentIds(this.allChatMessages)
       backfillChatMessageIds(this.allChatMessages, this.allInternalMessages)
     }
 
     // After `adopt`, so the repaired links differ from what the file holds and are written back.
-    if (reattachOrphans(this.allChatMessages)) {
+    if (!this.displayPages && reattachOrphans(this.allChatMessages)) {
       console.warn(`[Abele] ${file.path}: reconnected messages cut off by a damaged record`)
     }
 
@@ -5040,6 +5201,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Snapshot only: no source save, branch move, model request or tool execution. */
   cloneSnapshot(messageId: string): ChatSnapshot | null {
+    // The async clone coordinator loads the source before taking this synchronous snapshot.
+    if (this.displayPages) throw new Error('Chat archive must be loaded before cloning')
     if (this.kind === 'run' || this.busyFor('create a new chat')) return null
     if (!this.messages.value.some((message) => message.id === messageId)) return null
     return cloneChatPath(this.snapshot(), messageId)
@@ -5047,6 +5210,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** null starts a sibling of the first message, with no conversation prefix. */
   createBranch(messageId: string | null): void {
+    if (this.displayPages) {
+      void this.ensureCompleteHistory().then(() => this.createBranch(messageId))
+      return
+    }
     if (
       this.isDestroyed ||
       this.kind === 'run' ||
@@ -5100,6 +5267,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   repeatMessage(messageId: string): void {
+    if (this.displayPages) {
+      void this.ensureCompleteHistory().then(() => this.repeatMessage(messageId))
+      return
+    }
     if (this.busyFor('repeat')) return
 
     const msg = this.allChatMessages.find((m) => m.id === messageId)
@@ -5118,6 +5289,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async retryFromMessage(messageId: string): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (this.busyFor('retry')) return
 
     const msg = this.allChatMessages.find((m) => m.id === messageId)
@@ -5160,6 +5332,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   switchBranch(messageId: string, followContinuation = true): boolean {
+    if (this.displayPages) {
+      void this.ensureCompleteHistory().then(() => this.switchBranch(messageId, followContinuation))
+      return false
+    }
     if (this.isDestroyed || this.branchSwitchBlocked) return false
     const byId = new Map(this.allChatMessages.map((message) => [message.id, message]))
     const target = byId.get(messageId)
@@ -5195,6 +5371,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Keep a handoff answer as an incoming notice without starting a model turn. */
   async receiveChatLetterReply(content: string, from: LetterChat, version: number): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (this.destroyed || this.conversationVersion.value !== version) return
     const bubble = this.userBubble(content, undefined, undefined, from, true)
     bubble.sessionMark = { kind: 'notice', text: content }
@@ -5244,6 +5421,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     from: LetterChat,
     signal?: AbortSignal
   ): Promise<string> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     const version = this.conversationVersion.value
     const waitUntilIdle = () =>
       new Promise<void>((resolve, reject) => {
@@ -5398,6 +5576,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async retryInterceptor(messageId?: string): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     if (messageId && this.interceptor.replyReviews.value[messageId]) {
       await this.interceptor.reviewReply(messageId)
       return
@@ -5409,6 +5588,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async sendInterceptorMessage(draftMsgId: string, content: string): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     await this.interceptor.sendMessage(draftMsgId, content)
   }
 
@@ -5428,6 +5608,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async confirmDraft(draftMsgId: string): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     // A script still deciding about it: the person's send waits for, not over, its answer.
     if (this.isStreaming.value || this.isCompacting.value || this.interceptor.working.value) return
 
@@ -5529,6 +5710,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
     this.abort()
     this.abortBackground()
+    this.displayPages = null
+    this.archivedMessageCount.value = 0
     this.allInternalMessages = []
     this.allChatMessages = []
     this.activeLeafId = null

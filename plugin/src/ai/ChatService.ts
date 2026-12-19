@@ -452,6 +452,7 @@ export class ChatService {
       new Notice(ChatService.TABS_FULL)
       return
     }
+    await source.ensureCompleteHistory()
     const snapshot = source.cloneSnapshot(messageId)
     if (!snapshot) return
     // Reserve the tab before any asynchronous writes: never fall back to the source at limit.
@@ -1293,8 +1294,11 @@ export class ChatService {
     const generation = this.restoreGeneration
     void (async () => {
       try {
-        const prepared = await ChatStorage.getInstance().prepareDiscussion(file)
-        const identity = prepared.identity
+        const recent = await ChatStorage.getInstance().recentPages(file)
+        const prepared = recent
+          ? undefined
+          : await ChatStorage.getInstance().prepareDiscussion(file)
+        const identity = prepared?.identity
         let session: ChatSession | null = null
         if (identity) session = await CommentService.getInstance().load(identity, file)
         else {
@@ -1313,7 +1317,7 @@ export class ChatService {
           complete(null)
           return
         }
-        if (!identity) await session.load(file, prepared)
+        if (!identity) await session.load(file, prepared, recent)
         if (generation !== this.restoreGeneration) {
           session.destroy()
           complete(null)

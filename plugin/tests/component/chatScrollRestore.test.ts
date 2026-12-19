@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { useChatScroll } from '@/composables/useChatScroll'
@@ -10,6 +10,54 @@ let wrapper: ReturnType<typeof mount> | undefined
 afterEach(() => {
   wrapper?.unmount()
   document.body.replaceChildren()
+})
+
+it('keeps archive pages closed until the reader asks for older messages', async () => {
+  const box = document.createElement('div')
+  document.body.append(box)
+  Object.defineProperties(box, {
+    win: { value: window },
+    clientHeight: { value: 800 },
+    scrollHeight: { value: 200 },
+  })
+  box.getBoundingClientRect = () => ({ top: 0, bottom: 800 }) as DOMRect
+  const messages = ref<ChatMessage[]>([])
+  const archived = ref(0)
+  const load = vi.fn(async () => {
+    messages.value = [
+      { id: 'older', role: 'user', content: 'Earlier sample', timestamp: 1 },
+      ...messages.value,
+    ]
+    archived.value = 0
+    return 1
+  })
+  let scroll!: ReturnType<typeof useChatScroll>
+  wrapper = mount(
+    defineComponent({
+      setup() {
+        scroll = useChatScroll({
+          messagesContainer: ref(box),
+          messages,
+          streamingContent: ref(''),
+          streamingThinking: ref(''),
+          isStreaming: ref(false),
+          composing: ref(false),
+          archivedCount: () => archived.value,
+          loadArchivePage: load,
+        })
+        return () => h('div')
+      },
+    })
+  )
+  messages.value = [{ id: 'recent', role: 'assistant', content: 'Recent sample', timestamp: 2 }]
+  archived.value = 1
+  await nextTick()
+  await advance(64)
+  expect(load).not.toHaveBeenCalled()
+  scroll.loadOlder(new Event('click'))
+  await advance(64)
+  expect(load).toHaveBeenCalledTimes(1)
+  expect(messages.value.map((message) => message.id)).toEqual(['older', 'recent'])
 })
 
 it('retries a restored viewport offset after the first scroll write is clamped by layout', async () => {

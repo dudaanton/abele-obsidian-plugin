@@ -163,6 +163,8 @@ export async function openSelectionLink(href: string): Promise<void> {
     await openChat(file, current)
     const session = service.getSessionByFile(file.path)
     if (!session || service.activeSession.value !== session || !current()) return
+    if (session.historyIsPaged) await session.ensureCompleteHistory()
+    if (!current() || service.activeSession.value !== session) return
     const anchor = await session.getAnchor(parsed.address.chatId, parsed.address.anchorId)
     if (!current() || service.activeSession.value !== session) return
     if (!anchor) {

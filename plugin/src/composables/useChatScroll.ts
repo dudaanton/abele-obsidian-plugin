@@ -23,6 +23,8 @@ interface ChatScrollOptions {
   streamingThinking: Ref<string>
   isStreaming: Ref<boolean>
   composing: Ref<boolean>
+  archivedCount?: () => number
+  loadArchivePage?: () => Promise<number>
 }
 
 export function useChatScroll(options: ChatScrollOptions) {
@@ -194,7 +196,7 @@ export function useChatScroll(options: ChatScrollOptions) {
    */
   const {
     visible: visibleMessages,
-    hasOlder,
+    hasOlder: hasMountedOlder,
     hasNewer,
     start: olderCount,
     end: windowEnd,
@@ -222,7 +224,12 @@ export function useChatScroll(options: ChatScrollOptions) {
     options.windowCost,
     retainedRows
   )
+  const hasOlder = computed(() => hasMountedOlder.value || (options.archivedCount?.() ?? 0) > 0)
+  let loadingArchive = false
+  let archiveGeneration = 0
   const resetWindow = () => {
+    archiveGeneration++
+    loadingArchive = false
     cancelIdlePrefetch()
     leaveMarker()
     resetRenderWindow()
@@ -492,6 +499,33 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
   const loadOlder = (event?: Event, automatic = false, lead = LOAD_OLDER_THRESHOLD_PX) => {
     const el = messagesContainer.value
+    if (!hasMountedOlder.value && (options.archivedCount?.() ?? 0) > 0 && options.loadArchivePage) {
+      // Filling a short viewport may expand already decoded rows, but must not read the
+      // archive just because the chat opened at its tail. Input or the marker asks for it.
+      if (automatic && shouldAutoScroll) return
+      if (loadingArchive || !el) return
+      loadingArchive = true
+      const generation = archiveGeneration
+      shouldAutoScroll = false
+      beginPageChange()
+      const start = olderCount.value,
+        end = windowEnd.value
+      void options
+        .loadArchivePage()
+        .then(async (added) => {
+          if (generation !== archiveGeneration || messagesContainer.value !== el) return
+          restoreRenderWindow(start + added, end + added)
+          await nextTick()
+          holdAnchorAWhile(el)
+          loadingArchive = false
+          loadOlder(event, automatic, lead)
+        })
+        .catch((error) => {
+          loadingArchive = false
+          console.error('[chat-scroll] Could not load archived page', error)
+        })
+      return
+    }
     if (event?.type === 'click') {
       shouldAutoScroll = false
       readingFromMarker = true

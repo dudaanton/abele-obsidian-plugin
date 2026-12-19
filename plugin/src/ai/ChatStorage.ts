@@ -29,6 +29,12 @@ import {
 } from './chatCopy'
 import { ChatService } from './ChatService'
 import {
+  ChatPages,
+  browserChatPageDisk,
+  type OpenChatPages,
+  type ChatPageChanges,
+} from './chatPages'
+import {
   parseChat,
   messageTimesCooperatively,
   conversationMessageTime,
@@ -37,6 +43,7 @@ import {
   parseChatMetadataCooperatively,
   serializeChat,
   serializeMetadata,
+  writtenChatMessages,
   type ChatSnapshot,
   type ChatWritePlan,
   type ParsedChat,
@@ -83,6 +90,53 @@ interface DiscussionObservation {
 }
 
 export class ChatStorage {
+  private readonly pageDisk = browserChatPageDisk()
+  private readonly pages = this.pageDisk ? new ChatPages(this.pageDisk) : null
+
+  private pageKey(file: TFile): string {
+    const vault = GlobalStore.getInstance().app.vault
+    return vault.getResourcePath(file).replace(/[?#].*$/, '')
+  }
+
+  private pageRevision(file: TFile): string {
+    return `${file.stat.mtime}:${file.stat.size}`
+  }
+
+  async recentPages(file: TFile): Promise<OpenChatPages | null> {
+    this.bindDiscussionVault()
+    try {
+      const revision = this.pageRevision(file)
+      const pages = (await this.pages?.open(this.pageKey(file), revision)) ?? null
+      return this.pageRevision(file) === revision &&
+        toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
+        ? pages
+        : null
+    } catch (error) {
+      console.debug('[Abele] Chat display cache unavailable', error)
+      return null
+    }
+  }
+
+  private async cachePages(
+    file: TFile,
+    snapshot: ChatSnapshot,
+    changes: ChatPageChanges = {},
+    revision = this.pageRevision(file)
+  ): Promise<void> {
+    if (isDiscussion(snapshot.metadata)) return
+    try {
+      await this.pages?.write(this.pageKey(file), revision, snapshot, {
+        ...changes,
+        isCurrent: () =>
+          this.pageRevision(file) === revision &&
+          toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) ===
+            toRaw(file),
+      })
+    } catch (error) {
+      // The durable transcript has already been saved. A cache failure must not undo it.
+      console.debug('[Abele] Could not cache chat display pages', error)
+    }
+  }
   /** Content access for the navigation's chat metadata and folder policy files. */
   readNavigationFile(file: TFile, cached = false): Promise<string> {
     const vault = GlobalStore.getInstance().app.vault
@@ -132,6 +186,14 @@ export class ChatStorage {
       vault.on('create', changed),
       vault.on('modify', changed),
       vault.on('delete', changed),
+      vault.on('delete', (file) => {
+        if (file instanceof TFile && file.extension === 'abchat')
+          void this.pageDisk
+            ?.removePrefix?.(`${this.pageKey(file)}/`)
+            .catch((error) =>
+              console.debug('[Abele] Could not remove deleted chat display pages', error)
+            )
+      }),
       vault.on('rename', (file, oldPath) => {
         if (this.discussionVault !== vault) return
         if (file instanceof TFile && file.extension === 'abchat')
@@ -718,6 +780,7 @@ export class ChatStorage {
   ): Promise<TFile | null> {
     if (existingFile)
       return this.withDiscussionFile(existingFile, async () => {
+        const baseRevision = this.pageRevision(existingFile)
         const prepared = await this.prepareDiscussionLocked(
           existingFile,
           undefined,
@@ -736,7 +799,8 @@ export class ChatStorage {
           existingFile,
           prepared.content,
           undefined,
-          prepared.snapshot
+          prepared.snapshot,
+          baseRevision === this.pageRevision(existingFile) ? baseRevision : undefined
         )
       })
     return this.savePreparedChat(snapshot, plan, undefined, undefined, newDirectory)
@@ -748,7 +812,8 @@ export class ChatStorage {
     existingFile?: TFile,
     verifiedContent?: string,
     newDirectory?: string,
-    verifiedSnapshot?: ParsedChat
+    verifiedSnapshot?: ParsedChat,
+    baseRevision?: string
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -831,7 +896,11 @@ export class ChatStorage {
           isDiscussion(metadata) ? () => {} : undefined,
           guarded ? previous : undefined
         )
-      const recorded = parseChatMetadata(await app.vault.read(existingFile))
+      const readBackRevision = this.pageRevision(existingFile)
+      const recordedContent = await app.vault.read(existingFile)
+      const cacheRevision =
+        readBackRevision === this.pageRevision(existingFile) ? readBackRevision : undefined
+      const recorded = parseChatMetadata(recordedContent)
       if (recorded)
         snapshot.metadata = metadata = {
           ...metadata,
@@ -854,6 +923,42 @@ export class ChatStorage {
         confirmedMetadata = confirmed.snapshot.metadata ?? metadata
       }
       AgentsService.getInstance().saved(existingFile.path, confirmedMetadata)
+      if (
+        this.pages &&
+        !isDiscussion(metadata) &&
+        cacheRevision &&
+        (plan.kind === 'rewrite' || (!disk.damaged && !disk.torn)) &&
+        recordedContent === (plan.kind === 'append' ? previous + plan.data : plan.content)
+      ) {
+        const written = await writtenChatMessages(plan)
+        const changes = new Map(written.messages.map((message) => [message.id, message]))
+        const ids = new Set(changes.keys())
+        const messages =
+          plan.kind === 'rewrite'
+            ? written.messages
+            : disk.messages.map((message) => {
+                const next = changes.get(message.id)
+                changes.delete(message.id)
+                return next ?? message
+              })
+        if (plan.kind === 'append') for (const message of changes.values()) messages.push(message)
+        await this.cachePages(
+          existingFile,
+          {
+            metadata: recorded ?? metadata,
+            messages,
+            internalMessages: [],
+          },
+          {
+            baseRevision: plan.kind === 'append' ? baseRevision : undefined,
+            ids,
+            hasInternalMessages:
+              written.hasInternalMessages ||
+              (plan.kind === 'append' && disk.internalMessages.length > 0),
+          },
+          cacheRevision
+        )
+      }
       return existingFile
     }
 
@@ -876,7 +981,8 @@ export class ChatStorage {
       if (plan.kind === 'rewrite') plan.content = content
     }
     const file = await app.vault.create(path, content)
-    await this.prepareDiscussion(file)
+    const revision = this.pageRevision(file)
+    const prepared = await this.prepareDiscussion(file)
 
     AgentsService.getInstance().saved(file.path, metadata)
     this.addHistoryEntry({
@@ -887,11 +993,19 @@ export class ChatStorage {
       ...snapshotTimes(snapshot),
     })
 
+    if (prepared.content === content && prepared.snapshot.metadata)
+      await this.cachePages(
+        file,
+        { ...prepared.snapshot, metadata: prepared.snapshot.metadata },
+        {},
+        revision
+      )
     return file
   }
 
   async loadChat(file: TFile, prepared?: PreparedDiscussion): Promise<ParsedChat> {
     const { app } = GlobalStore.getInstance()
+    const revision = this.pageRevision(file)
     // Reuse only an ordinary chat's prepared snapshot, after reset has finished and an
     // exact-byte read proves no sync edit or replacement occurred in the meantime.
     const content = await app.vault.read(file)
@@ -908,6 +1022,16 @@ export class ChatStorage {
     if (parsed.damaged) {
       console.warn(`[Abele] ${file.path}: skipped ${parsed.damaged} unreadable record(s)`)
     }
+
+    const cached = await this.recentPages(file)
+    if (
+      revision === this.pageRevision(file) &&
+      !parsed.damaged &&
+      !parsed.torn &&
+      parsed.metadata &&
+      !cached
+    )
+      await this.cachePages(file, { ...parsed, metadata: parsed.metadata }, {}, revision)
 
     return parsed
   }
