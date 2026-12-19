@@ -400,7 +400,7 @@ export class AgentsService {
     }
     for (const session of this.live.keys()) {
       const row = liveRows.get(session.currentChatFile.value?.path ?? `live:${session.id}`)
-      if (!row) continue
+      if (!row?.reasons.length) continue
       // An accepted tool can already be executing while its decision write is pending.
       const localSettled = settledAttention(session.attention.value)
       const diskSettled = settledAttention(this.truths.get(row.key) ?? {})

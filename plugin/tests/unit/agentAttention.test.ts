@@ -3,10 +3,24 @@ import {
   attentionReasons,
   attentionBadge,
   sortAttention,
+  reconcileAttentionReasons,
   type AttentionRow,
 } from '@/agents/attention'
 
 const state = { run: { id: 'run-1', at: 10, status: 'running' as const } }
+it('does not enumerate old resolutions when there are no attention candidates', () => {
+  let reads = 0
+  const resolved = Array.from({ length: 25000 }, (_, index) => `sample-${index}`)
+  const history = {
+    get resolved() {
+      reads++
+      return resolved
+    },
+  }
+  expect(attentionReasons(history, [], true)).toEqual([])
+  expect(reconcileAttentionReasons([], [], history)).toEqual([])
+  expect(reads).toBe(0)
+})
 it('shows node action names as words in the overview', () => {
   expect(
     attentionReasons({}, [{ id: 'sample-commit', name: 'node_git_commit' }], true)[0].text

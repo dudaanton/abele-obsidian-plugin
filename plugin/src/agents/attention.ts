@@ -62,9 +62,8 @@ export function attentionReasons(
   approvals: { id: string; name: string }[],
   live: boolean
 ): AttentionReason[] {
-  const settled = settledAttention(state)
   const reasons: AttentionReason[] = approvals
-    .filter((p) => !settled.has(p.id) && !state.tools?.[p.id])
+    .filter((p) => !state.tools?.[p.id])
     .map((p) => ({
       kind: 'approval',
       id: p.id,
@@ -72,7 +71,7 @@ export function attentionReasons(
       text: approvalLabel(p.name),
     }))
   for (const [id, status] of Object.entries(state.tools ?? {}))
-    if (status !== 'done' && !settled.has(id))
+    if (status !== 'done')
       reasons.push({
         kind: live && status === 'executing' ? 'running' : 'interrupted',
         id,
@@ -104,6 +103,8 @@ export function attentionReasons(
       at: state.run.at,
       ...(state.run.target ? { target: state.run.target } : {}),
     })
+  if (!reasons.length) return reasons
+  const settled = settledAttention(state)
   return reasons.filter((r) => !settled.has(r.id))
 }
 
@@ -129,6 +130,7 @@ export function reconcileAttentionReasons(
   truth: LocalAttention = {},
   uncertain = false
 ): AttentionReason[] {
+  if (!indexed.length && !incoming.length) return []
   const settled = settledAttention(truth)
   const next = new Map(indexed.filter((r) => !settled.has(r.id)).map((r) => [r.id, { ...r }]))
   for (const reason of incoming) if (!settled.has(reason.id)) next.set(reason.id, { ...reason })
