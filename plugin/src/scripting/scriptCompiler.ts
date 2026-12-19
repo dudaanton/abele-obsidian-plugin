@@ -23,6 +23,7 @@ const SCRIPT_GLOBALS = [
   'setCover',
   'noteInfo',
   'agent',
+  'extractVideoFrames',
   'agents',
   'form',
   'log',

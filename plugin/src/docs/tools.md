@@ -1,5 +1,9 @@
 # Tools
 
+Scripts can call `extractVideoFrames(path, options)` to sample vault videos into in-memory
+images and pass them to `agent(task, { images: frames })`. Use `script_api` for the API
+reference and `query_docs` section `scripts` for limits and behavior.
+
 The tool catalogue, grouped as the settings screen groups it, with the distinctions that are
 easy to get wrong. Which of these an agent actually has depends on its own tool settings.
 

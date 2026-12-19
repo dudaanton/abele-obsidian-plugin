@@ -205,22 +205,38 @@ Secret substitution: use \`\${abele_key:name}\` in url, headers, or body to inje
 | Function | Returns | Description |
 |----------|---------|-------------|
 | \`agent(task, opts?)\` | \`string \\| string[]\` | Hand a task to an agent |
+| \`extractVideoFrames(path, opts?)\` | \`VideoFrame[]\` | Sample a vault video in memory on desktop and mobile |
 | \`agents()\` | \`object[]\` | List agents: \`{ id, name, description, utility }\` |
 | \`generateImage(prompt, model?)\` | \`string\` | Generate image from text, returns vault path |
 
 \`generateImage\` model parameter: optional \`"providerId::modelId"\` key from image generation settings. If omitted, uses the default image model.
 
-\`agent\` options: \`{ agent?: string, items?: string[], batchSize?: number }\`
+\`agent\` options: \`{ agent?: string, items?: string[], batchSize?: number, images?: { dataUrl: string }[] }\`
 - \`agent\` — the name or id of the agent to run. Defaults to the agent new chats start on.
 - \`items\` — fan out: one sub-agent per item, results returned in the same order.
 - \`batchSize\` — how many run at once when fanning out (default 5, max 10).
+- \`images\` — up to 32 in-memory JPEG, WebP or PNG base64 data URLs; sent to every branch.
+  The selected model must accept image inputs. Provider refusal rejects with an image-input error.
 
 The agent brings its own model, instructions, tools and scope. Call \`agents()\` to see what is configured.
 
 \`\`\`js
 const summary = await agent("Summarise this note", { agent: "Researcher" })
 const each = await agent("Extract the date", { items: paths })
+const frames = await extractVideoFrames('Media/sample-clip.mp4', { count: 8, maxWidth: 768, format: 'jpeg' })
+const description = await agent('Describe these frames in order', { images: frames })
 \`\`\`
+
+\`extractVideoFrames\` uses the platform video decoder and one canvas, on desktop and mobile.
+Options default to \`{ count: 8, maxWidth: 768, format: 'jpeg' }\`: count is an integer 1–32,
+maxWidth an integer 1–2048, format jpeg/webp/png. Frames are sampled at
+\`duration * (i + 1) / (count + 1)\`, skipping both endpoints. Each frame is
+\`{ dataUrl, timestamp, width, height }\` (timestamp in seconds). Aspect ratio is preserved,
+never enlarged; height is also capped at 2048 pixels. JPEG/WebP quality is 0.8.
+Only encoded frames remain in memory; no images are written to the vault. Codec support
+depends on the platform. Missing files, unusable duration, unsupported encoding and decoder
+errors reject; metadata and each seek time out after 15 seconds. Stopping the script releases
+the decoder. This function needs no external executable or service.
 
 ---
 
@@ -653,7 +669,7 @@ if (fixed !== message.text) return { text: fixed, note: 'Miles turned into kilom
 The compiler declares these names inside the script function:
 
 \`dayjs\`, \`read\`, \`edit\`, \`write\`, \`create\`, \`remove\`, \`move\`, \`copy\`,
-\`ls\`, \`find\`, \`replace\`, \`open\`, \`setCover\`, \`noteInfo\`, \`agent\`, \`agents\`,
+\`ls\`, \`find\`, \`replace\`, \`open\`, \`setCover\`, \`noteInfo\`, \`agent\`, \`extractVideoFrames\`, \`agents\`,
 \`form\`, \`log\`, \`params\`, \`signal\`, \`fetch\`, \`applyTemplate\`, \`listTemplates\`,
 \`createFromTemplate\`, \`generateImage\`, \`downloadImage\`, \`downloadFile\`, \`notice\`,
 \`show\`, \`runScript\`, \`setStatus\`, \`activeNotePath\`, \`unzip\`, \`view\`.

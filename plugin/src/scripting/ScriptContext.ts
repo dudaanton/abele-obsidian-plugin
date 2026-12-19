@@ -52,6 +52,12 @@ import { booksDisposalFor } from './booksLifetime'
 import { bookPlaces } from '@/reader/places'
 import { BOOK_VIEW_TYPE } from '@/reader/viewType'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import {
+  extractFrames,
+  videoFrameOptions,
+  type VideoFrameOptions,
+  type VideoFrame,
+} from './videoFrames'
 
 export interface ScriptNetworkOptions {
   /** Positive integer bytes; default 20 MiB, maximum 200 MiB. */
@@ -662,6 +668,15 @@ export function buildScriptContext(opts: {
 
     // ── AI ──
 
+    async extractVideoFrames(path: string, options?: VideoFrameOptions): Promise<VideoFrame[]> {
+      videoFrameOptions(options)
+      s.throwIfAborted()
+      const app = appOf(opts.toolContext)
+      const file = app.vault.getAbstractFileByPath(path)
+      if (!(file instanceof TFile)) throw new Error(`Video file not found: ${path}`)
+      return extractFrames(app.vault.getResourcePath(file), options, s)
+    },
+
     /**
      * Hands a task to an agent and returns what it came back with.
      *
@@ -671,7 +686,12 @@ export function buildScriptContext(opts: {
      */
     async agent(
       task: string,
-      agentOpts?: { agent?: string; items?: string[]; batchSize?: number }
+      agentOpts?: {
+        agent?: string
+        items?: string[]
+        batchSize?: number
+        images?: Array<{ dataUrl: string }>
+      }
     ): Promise<string | string[]> {
       const registry = AgentRegistry.getInstance()
       const requested = agentOpts?.agent
@@ -703,6 +723,7 @@ export function buildScriptContext(opts: {
           {
             systemPrompt,
             userMessage: message,
+            images: agentOpts?.images,
             tools,
             model,
             signal: s,

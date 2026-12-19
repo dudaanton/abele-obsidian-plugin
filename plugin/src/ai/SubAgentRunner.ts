@@ -17,6 +17,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 export interface SubAgentTask {
   systemPrompt: string
   userMessage: string
+  images?: Array<{ dataUrl: string }>
   tools: AgentTool[]
   model: ModelConfig
   signal?: AbortSignal
@@ -138,26 +139,62 @@ export async function runSubAgent(
       tool.execute(id, params, signal, ctx),
   }))
   const guard = new ReadGuard({ history: () => [], scope: () => scope })
-  const messages: Message[] = [{ role: 'user', content: task.userMessage, timestamp: Date.now() }]
-  const result = await new AgentLoop().run({
-    model: task.model,
-    systemPrompt: task.systemPrompt,
-    tools: withResultStore(withReadGuard(bound, guard), new ResultStore({ messages: () => [] })),
-    messages,
-    streamOptions: { signal: task.signal },
-    beforeToolCall: async (name, _id, args) => {
-      if (task.signal?.aborted) return { block: true, reason: 'Aborted' }
-      const reason = subAgentRefusal(
-        name,
-        args,
-        agent,
-        scope,
-        task.tools.find((t) => t.name === name)?.permissionKey
-      )
-      if (reason) return { block: true, reason }
+  const images = task.images ?? []
+  if (
+    images.length > 32 ||
+    images.some(
+      (image) => !/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/]+=*$/.test(image.dataUrl)
+    )
+  )
+    throw new Error('Agent images must be at most 32 JPEG, WebP or PNG data URLs')
+  const messages: Message[] = [
+    {
+      role: 'user',
+      content: images.length
+        ? [
+            { type: 'text', text: task.userMessage },
+            ...images.map((image) => ({
+              type: 'image_url' as const,
+              image_url: { url: image.dataUrl },
+            })),
+          ]
+        : task.userMessage,
+      timestamp: Date.now(),
     },
-  })
+  ]
+  const loop = new AgentLoop()
+  let imageFailure = ''
+  const unsubscribe = images.length
+    ? loop.subscribe((event) => {
+        if (event.type === 'stream_event' && event.event.type === 'error')
+          imageFailure = event.event.error
+      })
+    : () => {}
+  const result = await loop
+    .run({
+      model: task.model,
+      systemPrompt: task.systemPrompt,
+      tools: withResultStore(withReadGuard(bound, guard), new ResultStore({ messages: () => [] })),
+      messages,
+      streamOptions: { signal: task.signal },
+      beforeToolCall: async (name, _id, args) => {
+        if (task.signal?.aborted) return { block: true, reason: 'Aborted' }
+        const reason = subAgentRefusal(
+          name,
+          args,
+          agent,
+          scope,
+          task.tools.find((t) => t.name === name)?.permissionKey
+        )
+        if (reason) return { block: true, reason }
+      },
+    })
+    .finally(unsubscribe)
   const last = [...result.messages].reverse().find((message) => message.role === 'assistant')
+  if (imageFailure)
+    throw new Error(
+      `Image input failed for model "${task.model.name}"; select a model that supports images. ${imageFailure}`
+    )
   return last
     ? last.content
         .filter((part): part is TextContent => part.type === 'text')

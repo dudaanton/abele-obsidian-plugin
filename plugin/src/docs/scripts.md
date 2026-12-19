@@ -56,6 +56,21 @@ default to 30 seconds and 20 MiB.
 
 ## Agents started by scripts
 
+`extractVideoFrames(path, { count: 8, maxWidth: 768, format: 'jpeg' })` samples a vault
+video with the native decoder on desktop and mobile. It returns in-memory
+`{ dataUrl, timestamp, width, height }` objects; timestamp is in seconds. Pass them directly
+to `agent('Describe the frames', { images: frames })`. Images use the ordinary provider
+image-input protocol. Select an image-capable model; provider refusal raises a clear error.
+The `images` option also accepts `{ dataUrl }` objects containing base64 JPEG/WebP/PNG.
+Every fan-out branch receives the same images.
+
+No temporary images are saved. Count is 1–32 (default 8), maxWidth 1–2048 (default 768),
+format jpeg/webp/png (default jpeg, quality 0.8). Frames are evenly spaced inside the duration,
+excluding endpoints, scaled without enlargement and with height capped at 2048. One canvas
+is reused. Codec support depends on the platform; invalid duration, unreadable media and
+unsupported formats fail. Loading metadata and each seek have 15-second deadlines, and Stop
+releases the decoder. See `script_api` for the full script API reference.
+
 `ctx.agent()` uses the target agent's own scope and permission mode, not the global mode or
 whichever chat is open. Anything an ordinary chat would ask about is refused: Ask tools,
 out-of-scope source files, edits under confirm-all, and deletes/moves/copies without allow-all.
