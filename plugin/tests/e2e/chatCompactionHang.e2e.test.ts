@@ -39,7 +39,7 @@ it.each(['desktop', 'phone'])(
         expect(report.profile.samples?.length).toBeGreaterThan(0)
         for (const phase of report.phases) {
           const tasks = report.tasks.filter(
-            (task) => task.start >= phase.start && task.start < phase.end
+            (task) => task.start + task.duration > phase.start && task.start < phase.end
           )
           expect(
             ownScrollTaskCpu(report.profile, tasks, report.navigationStart),
