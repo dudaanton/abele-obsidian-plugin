@@ -5199,12 +5199,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return busy
   }
 
+  canCloneFromMessage(messageId: string): boolean {
+    if (this.kind === 'run' || this.busyFor('create a new chat')) return false
+    return this.messages.value.some((message) => message.id === messageId)
+  }
+
   /** Snapshot only: no source save, branch move, model request or tool execution. */
   cloneSnapshot(messageId: string): ChatSnapshot | null {
     // The async clone coordinator loads the source before taking this synchronous snapshot.
     if (this.displayPages) throw new Error('Chat archive must be loaded before cloning')
-    if (this.kind === 'run' || this.busyFor('create a new chat')) return null
-    if (!this.messages.value.some((message) => message.id === messageId)) return null
+    if (!this.canCloneFromMessage(messageId)) return null
     return cloneChatPath(this.snapshot(), messageId)
   }
 

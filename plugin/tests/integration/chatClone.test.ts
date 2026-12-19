@@ -287,6 +287,36 @@ describe('clone into a new chat tab', () => {
     }
   })
 
+  it('reserves the pending clone before archived history finishes loading', async () => {
+    const { service, source } = await sourceChat()
+    let release!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const paged = vi.spyOn(source, 'historyIsPaged', 'get').mockReturnValue(true)
+    const hydrate = vi.spyOn(source, 'ensureCompleteHistory').mockImplementation(async () => {
+      await waiting
+    })
+    const pending = service.cloneChatFromMessage(source.id, 'answer')
+    const clone = service.activeSession.value!
+    try {
+      expect(clone).not.toBe(source)
+      expect(clone.preparingClone.value).toBe(true)
+      clone.draft.value.text = 'Draft delivered while loading the archive'
+      release()
+      await pending
+      expect(clone.draft.value.text).toBe('Draft delivered while loading the archive')
+      expect(clone.messages.value.map((message) => message.id)).toHaveLength(2)
+      expect(clone.preparingClone.value).toBe(false)
+      expect(stream).not.toHaveBeenCalled()
+    } finally {
+      release()
+      await pending
+      paged.mockRestore()
+      hydrate.mockRestore()
+    }
+  })
+
   it('cancels a clone cleanly when its reserved tab opens another conversation', async () => {
     const { app, service, source } = await nestedSource()
     const storage = ChatStorage.getInstance()

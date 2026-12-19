@@ -452,10 +452,8 @@ export class ChatService {
       new Notice(ChatService.TABS_FULL)
       return
     }
-    await source.ensureCompleteHistory()
-    const snapshot = source.cloneSnapshot(messageId)
-    if (!snapshot) return
-    // Reserve the tab before any asynchronous writes: never fall back to the source at limit.
+    if (!source.canCloneFromMessage(messageId)) return
+    // Reserve before archive reads or writes, so pending input belongs to the new tab.
     const cloneId = this.createTab()
     const clone = this.sessions.get(cloneId)!
     clone.preparingClone.value = true
@@ -473,6 +471,10 @@ export class ChatService {
     }
     let file: TFile | null = null
     try {
+      if (source.historyIsPaged) await source.ensureCompleteHistory()
+      stillOpen()
+      const snapshot = source.cloneSnapshot(messageId)
+      if (!snapshot) throw new UiError(uiMessage('streamBError.93215f7df9'))
       const copyRuns = async (messages: ChatMessage[], parentChat: string) => {
         for (const message of messages) {
           const reference = message.subAgentRun
