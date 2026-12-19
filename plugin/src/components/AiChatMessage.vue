@@ -315,7 +315,7 @@
       <!-- Attachments -->
       <div v-if="message.attachments?.length" class="abele-chat-msg__attachments">
         <template v-for="path in message.attachments" :key="path">
-          <ChatPicture v-if="isImagePath(path)" :path="path" />
+          <ChatPicture v-if="!resourceOpener && isImagePath(path)" :path="path" />
           <span
             v-else
             class="abele-chat-msg__attachment-chip"

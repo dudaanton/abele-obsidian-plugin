@@ -442,45 +442,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
           this.readPrefix(source, before)
         )
         this.restoredPrefixComplete.value = visible.some((event) => event.type === 'chat.restored')
-        const hydrated = []
-        for (const event of active) {
-          const data = event.data as Record<string, unknown>
-          const id = data?.artifact_id
-          // A record the node mapped is shown through its updates: nothing to read back.
-          if (
-            typeof id === 'string' &&
-            data.mapped !== true &&
-            NORMALIZED_ARTIFACT_EVENTS.has(event.type)
-          ) {
-            if (!artifactData[id]) {
-              const cached = await readStore(client.store, (state) => state.artifactData?.[id])
-              if (cached) artifactData[id] = { ...cached }
-            }
-            if (!artifactData[id] && client.connected && !this.unusableArtifacts.has(id)) {
-              try {
-                artifactData[id] = await this.cacheArtifact(
-                  id,
-                  await this.readArtifact(id, event.stream_id)
-                )
-              } catch (error) {
-                if (error instanceof UnusableArtifactError) this.unusableArtifacts.add(id)
-                this.report(error)
-              }
-            }
-            if (artifactData[id]) {
-              hydrated.push({
-                ...event,
-                data: {
-                  ...artifactData[id],
-                  run_id: data.run_id,
-                  ...(data.late ? { late: true } : {}),
-                },
-              })
-              continue
-            }
-          }
-          hydrated.push(event)
-        }
+        const hydrated = await this.hydrateTranscript(active, artifactData)
         if (this.destroyed) return
         this.firstKept.value = visible[0]?.seq ?? firstKept
         const projection = reduceTranscript(hydrated, this.ownerStoppedTurnStarts)
@@ -621,13 +583,85 @@ export class NodeChatPresenter implements ChatPresentationSession {
     }
   }
 
-  private readPrefix(session: string, before: number): Promise<JournalEvent[]> {
+  /** A gallery reads older evidence without expanding or scrolling the chat's render window. */
+  async imageGalleryProjection(signal?: AbortSignal): Promise<ReturnType<typeof reduceTranscript>> {
+    const head = this.visibleHead
+    const held = [...this.visibleEvents.values()]
+      .filter((event) => event.seq <= head)
+      .sort((a, b) => a.seq - b.seq)
+    if (held.length === head) return this.projection.value
+    const events = await this.readPrefix(this.reference.sessionId, head, false, signal)
+    const active = await restoredTranscript(events, (source, before) =>
+      this.readPrefix(source, before, false, signal)
+    )
+    return reduceTranscript(
+      await this.hydrateTranscript(active, {}, signal),
+      this.ownerStoppedTurnStarts
+    )
+  }
+
+  private async hydrateTranscript(
+    active: readonly JournalEvent[],
+    artifactData: Record<string, Record<string, unknown>>,
+    signal?: AbortSignal
+  ): Promise<JournalEvent[]> {
+    const client = this.connection.client
+    const hydrated: JournalEvent[] = []
+    for (const event of active) {
+      signal?.throwIfAborted()
+      const data = event.data as Record<string, unknown>
+      const id = data?.artifact_id
+      // A record the node mapped is shown through its updates: nothing to read back.
+      if (
+        typeof id === 'string' &&
+        data.mapped !== true &&
+        NORMALIZED_ARTIFACT_EVENTS.has(event.type)
+      ) {
+        if (!artifactData[id]) {
+          const cached = await readStore(client.store, (state) => state.artifactData?.[id])
+          if (cached) artifactData[id] = { ...cached }
+        }
+        if (!artifactData[id] && client.connected && !this.unusableArtifacts.has(id)) {
+          try {
+            artifactData[id] = await this.cacheArtifact(
+              id,
+              await this.readArtifact(id, event.stream_id)
+            )
+          } catch (error) {
+            if (error instanceof UnusableArtifactError) this.unusableArtifacts.add(id)
+            this.report(error)
+          }
+        }
+        if (artifactData[id]) {
+          hydrated.push({
+            ...event,
+            data: {
+              ...artifactData[id],
+              run_id: data.run_id,
+              ...(data.late ? { late: true } : {}),
+            },
+          })
+          continue
+        }
+      }
+      hydrated.push(event)
+    }
+    return hydrated
+  }
+
+  private readPrefix(
+    session: string,
+    before: number,
+    cache = true,
+    signal?: AbortSignal
+  ): Promise<JournalEvent[]> {
     const key = `${session}:${before}`
-    const cached = this.inheritedPrefixes.get(key)
+    const cached = cache ? this.inheritedPrefixes.get(key) : undefined
     if (cached) return cached
     const pending = (async () => {
       const events: JournalEvent[] = []
       while (events.length < before) {
+        signal?.throwIfAborted()
         const raw = await this.connection.client.request('stream.read', {
           stream_id: session,
           after_seq: events.length,
@@ -652,10 +686,10 @@ export class NodeChatPresenter implements ChatPresentationSession {
       }
       return events
     })().catch((error: unknown) => {
-      this.inheritedPrefixes.delete(key)
+      if (cache) this.inheritedPrefixes.delete(key)
       throw error
     })
-    this.inheritedPrefixes.set(key, pending)
+    if (cache) this.inheritedPrefixes.set(key, pending)
     return pending
   }
 

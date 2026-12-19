@@ -422,16 +422,18 @@ export function journal(state: NodeSessionScreen): JournalEvent[] {
 export async function openNodeSessionFixture(
   state: NodeSessionScreen = 'idle',
   bypass = true,
-  reveal = true
+  reveal = true,
+  createJournal?: (first: JournalEvent) => JournalEvent[]
 ) {
   if (!NODE_SESSION_SCREENS.includes(state)) throw new Error('Unknown node session state')
   await closeNodeSessionFixture()
   nodeSessionCalls.length = 0
-  const full = journal(state)
+  const recorded = journal(state)
+  const full = createJournal ? createJournal(recorded[0]) : recorded
   const agent = state === 'agent' || state === 'agent-asking'
   const head = full.length
   /** What this device holds: a long session's latest window, all of a short one. */
-  const events = state === 'long' || state === 'error' ? full.slice(-400) : full
+  const events = createJournal || state === 'long' || state === 'error' ? full.slice(-400) : full
   const store: NodeClientState = {
     events: { [SESSION]: events },
     cursors: { [SESSION]: head },

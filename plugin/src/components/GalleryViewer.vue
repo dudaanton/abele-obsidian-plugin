@@ -39,6 +39,7 @@
           @click.self="close"
         >
           <img
+            v-if="displayUrl && !failed && !loading"
             ref="imageEl"
             :src="displayUrl"
             :alt="currentImage.alt"
@@ -47,6 +48,12 @@
             draggable="false"
             @click.stop
             @load="fit"
+            @error="failed = true"
+          />
+          <EmptyState
+            v-if="loading || failed"
+            :variant="loading ? 'loading' : 'error'"
+            :text="t(loading ? 'kit.loadingImage' : 'kit.imageMissing')"
           />
         </div>
       </div>
@@ -57,10 +64,21 @@
 
       <!-- What can be done with the picture, as glyphs in a row the way a tab's header has them. -->
       <div class="abele-gallery-viewer__toolbar" role="toolbar" @click.stop>
-        <ObsidianIcon icon="copy" tooltip="Copy the picture" @click="copyImage" />
+        <ObsidianIcon
+          icon="copy"
+          tooltip="Copy the picture"
+          :disabled="loading || failed"
+          @click="copyImage"
+        />
         <ObsidianIcon
           icon="link"
-          :tooltip="isLocal ? 'Copy its path in the vault' : 'Copy its address'"
+          :tooltip="
+            currentImage.type === 'node'
+              ? t('streamB.copyPath.720ff4')
+              : isLocal
+                ? 'Copy its path in the vault'
+                : 'Copy its address'
+          "
           @click="copyPath"
         />
         <ObsidianIcon
@@ -82,7 +100,7 @@
           @click="rotateImage"
         />
         <ObsidianIcon
-          v-if="!isLocal && !snapshot"
+          v-if="currentImage.type === 'remote' && !snapshot"
           icon="download"
           tooltip="Save it into the vault"
           @click="downloadImage"
@@ -100,6 +118,9 @@
 
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { t } from '@/i18n'
+import EmptyState from './obsidian/EmptyState.vue'
+import { useViewerImageSource } from '@/composables/useViewerImageSource'
 import { externalLinkPath, recordExternalOpening } from '@/sync/external/fileAccess'
 import { FileSystemAdapter, Menu, Notice, Platform, TFile } from 'obsidian'
 import { request as requestUrl } from '@/helpers/http'
@@ -213,7 +234,8 @@ async function drawOnImage(crop = false) {
   )
 }
 
-const displayUrl = computed(() => urlOverride.value || currentImage.value.url)
+const { url: sourceUrl, loading, failed } = useViewerImageSource(currentImage)
+const displayUrl = computed(() => urlOverride.value || sourceUrl.value)
 
 const frame = ref<HTMLElement | null>(null)
 const {
@@ -308,7 +330,7 @@ function convertToPng(src: string): Promise<Blob> {
 
 function copyPath() {
   const image = currentImage.value
-  const text = image.type === 'local' ? image.path : image.url
+  const text = image.type === 'remote' ? image.url : image.path
   navigator.clipboard.writeText(text)
   new Notice('Path copied')
 }

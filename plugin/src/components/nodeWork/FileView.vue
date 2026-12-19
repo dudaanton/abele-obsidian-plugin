@@ -67,7 +67,7 @@
       <div v-if="metadataNote && !image" class="abele-file-view__metadata abele-file-view__size">
         {{ metadataNote }}
       </div>
-      <Image v-if="imageUrl" :src="imageUrl" :alt="path" fit="contain" />
+      <Image v-if="imageUrl" :src="imageUrl" :alt="path" fit="contain" @click="openImage" />
       <GithubBlob
         v-else-if="repository && revision && !metadataNote && !image"
         :key="JSON.stringify(repository.identity)"
@@ -104,11 +104,20 @@
       "
       @pick="send"
     />
+    <GalleryViewer
+      v-if="viewerOpen"
+      :images="viewerImages"
+      :start-index="viewerStartIndex"
+      gallery-file-path=""
+      @close="viewerOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import GalleryViewer from '../GalleryViewer.vue'
+import { useFileImageGallery } from '@/composables/useFileImageGallery'
 import type { PathTarget } from '@/node/NodePathModel'
 import { nodeCodeLink } from '@/node/codeLinks'
 import { pinIntoView, LINE_CONTEXT } from '@/github/scrollTo'
@@ -207,6 +216,10 @@ const analysisDisabledReason = computed(() => {
   return comparison.value ? 'comparison' : undefined
 })
 const imageUrl = ref('')
+const { viewerOpen, viewerImages, viewerStartIndex, openImage } = useFileImageGallery(
+  props,
+  () => imageUrl.value
+)
 const releaseImage = () => {
   if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
   imageUrl.value = ''
@@ -214,6 +227,7 @@ const releaseImage = () => {
 watch(
   () => props.image,
   (image) => {
+    viewerOpen.value = false
     releaseImage()
     if (image) imageUrl.value = URL.createObjectURL(new Blob([image.bytes], { type: image.mime }))
   },

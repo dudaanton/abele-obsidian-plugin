@@ -17,8 +17,13 @@ export const nodeMarkdownPolicy: RenderPolicy = {
     }
     for (const image of Array.from(root.querySelectorAll('img'))) {
       const src = image.getAttribute('src') ?? ''
-      if (!/^https?:\/\//i.test(src))
-        image.replaceWith(root.ownerDocument.createTextNode(image.getAttribute('alt') || src))
+      if (!/^https?:\/\//i.test(src)) {
+        const link = root.createEl('a')
+        link.textContent = image.getAttribute('alt') || src
+        link.setAttribute('data-node-resource', src)
+        link.setAttribute('href', '#')
+        image.replaceWith(link)
+      }
     }
   },
 }

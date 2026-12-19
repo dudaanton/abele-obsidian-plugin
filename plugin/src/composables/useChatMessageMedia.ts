@@ -53,6 +53,12 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
   function previewContentImage(event: MouseEvent) {
     const target = event.target as HTMLElement
     if (target.tagName !== 'IMG' || !target.closest('.abele-markdown')) return
+    if (props.resourceOpener) {
+      props.resourceOpener((target as HTMLImageElement).src)
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     const { app } = GlobalStore.getInstance()
     const link = target.closest('.internal-embed')?.getAttribute('src')
     const file = link ? app.metadataCache.getFirstLinkpathDest(link, '') : null
@@ -162,7 +168,10 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
   })
 
   // A chat attached here goes to the sidebar; opened in the editor it would close the note.
-  const openAttachment = (path: string): void => void openVaultFile(path)
+  const openAttachment = (path: string): void => {
+    if (props.resourceOpener) props.resourceOpener(path)
+    else void openVaultFile(path)
+  }
 
   const attachmentTap = tapActivation<string>((_event, path) => openAttachment(path))
   const onAttachmentTouchStart = attachmentTap.touchstart

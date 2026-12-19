@@ -332,8 +332,22 @@
       "
     />
   </div>
+  <GalleryViewer
+    v-if="nodeGallery"
+    :images="nodeGallery.images"
+    :start-index="nodeGallery.index"
+    gallery-file-path=""
+    @close="nodeGallery = null"
+  />
 </template>
 <script setup lang="ts">
+import GalleryViewer from './GalleryViewer.vue'
+import type { ViewerImage } from '@/helpers/viewerImage'
+import { nodeChatImages, nodeImageKey } from '@/node/nodeChatImages'
+import { isNodeImagePath } from '@/node/nodeImagePreview'
+import { NodePathService } from '@/node/NodePathService'
+import { nodeErrorNotice } from '@/node/errorNotice'
+import { CHAT_IMAGE_GALLERY } from '@/composables/useChatImageGallery'
 import NodeQuestionnaire from './NodeQuestionnaire.vue'
 import { provide } from 'vue'
 import { obsidianConversationPresentation } from '@/node/obsidianConversationPresentation'
@@ -381,7 +395,12 @@ import ParentLink from './nodeSession/ParentLink.vue'
 import ConfirmModal from './obsidian/ConfirmModal.vue'
 import type { SlashItem } from './ChatSlashSuggest.vue'
 import WorktreeSwitchLine from './nodeWork/WorktreeSwitchLine.vue'
-import { nodeChatSegments, type NodeChatSwitch } from '@/node/nodePathChat'
+import {
+  bindPathTarget,
+  nodeChatSegments,
+  nodeChatSwitches,
+  type NodeChatSwitch,
+} from '@/node/nodePathChat'
 import type { PathTarget } from '@/node/NodePathModel'
 import { nodeChatResource, nodeChatRoot } from '@/node/nodeChatPlace'
 import type { CopySummary } from './nodeWork/types'
@@ -641,11 +660,102 @@ const segments = computed(() =>
     presentation.value.messages,
     props.presenter.projection.value.messageSequences,
     props.switches,
-    props.currentTarget
+    imageTarget.value
   )
 )
-const openResource = (path: string, target?: PathTarget) =>
-  props.openNodeResource ? props.openNodeResource(path, target) : props.presenter.openResource(path)
+const imageTarget = computed(() => {
+  if (props.currentTarget) return props.currentTarget
+  const { reference, binding, workspaceId } = props.presenter
+  if (binding?.value)
+    return bindPathTarget(reference, binding.value.project_id, binding.value.target)
+  if (workspaceId?.value)
+    return { ...reference, projectId: '', kind: 'workspace' as const, id: workspaceId.value }
+  return undefined
+})
+const nodeGallery = ref<{ images: ViewerImage[]; index: number } | null>(null)
+let galleryGeneration = 0
+let galleryAbort: AbortController | undefined
+onUnmounted(() => {
+  ++galleryGeneration
+  galleryAbort?.abort()
+})
+watch(
+  () => props.presenter,
+  () => {
+    ++galleryGeneration
+    galleryAbort?.abort()
+    nodeGallery.value = null
+  }
+)
+const imageRoot = (target: PathTarget) => nodeChatRoot(target)
+const readImage = async (target: PathTarget, path: string): Promise<Blob> => {
+  const file = await NodePathService.getInstance()
+    .model(target.registrationId)
+    .port.file(target, path)
+  if (!file.image) throw new Error(t('kit.imageMissing'))
+  return new Blob([file.image.bytes], { type: file.image.mime })
+}
+provide(CHAT_IMAGE_GALLERY, () =>
+  nodeChatImages(segments.value, imageRoot, readImage, props.presenter.projection.value.children)
+)
+const openResource = (path: string, target?: PathTarget) => {
+  const remote = /^https?:\/\//i.test(path)
+  const destination = target ? nodeChatResource(path, target) : undefined
+  if (!remote && (!destination || !isNodeImagePath(destination.path))) {
+    if (props.openNodeResource) props.openNodeResource(path, target)
+    else props.presenter.openResource(path)
+    return
+  }
+  const own = ++galleryGeneration
+  galleryAbort?.abort()
+  const abort = (galleryAbort = new AbortController())
+  const presenter = props.presenter,
+    capturedTarget = imageTarget.value
+  const pending = new Notice(t('kit.loadingImage'), 0)
+  void (async () => {
+    try {
+      const projection = await presenter.imageGalleryProjection(abort.signal)
+      if (own !== galleryGeneration) return
+      const history = nodeChatSegments(
+        projection.messages,
+        projection.messageSequences,
+        capturedTarget
+          ? nodeChatSwitches(
+              projection.unknown,
+              capturedTarget,
+              presenter.reference.sessionId,
+              (id) => id,
+              projection.unknown.some((event) => event.type === 'chat.restored')
+            )
+          : [],
+        capturedTarget
+      )
+      const images = nodeChatImages(history, imageRoot, readImage, projection.children)
+      const key = destination && target ? nodeImageKey(target, destination.path) : path
+      let index = images.findIndex((image) => (image.key ?? image.path) === key)
+      if (index < 0) {
+        index = images.length
+        images.push(
+          remote
+            ? { url: path, path, alt: '', type: 'remote' }
+            : {
+                url: '',
+                path: destination.path,
+                alt: destination.path.split('/').pop() || '',
+                type: 'node',
+                load: () => readImage(target, destination.path),
+              }
+        )
+      }
+      nodeGallery.value = { images, index }
+    } catch (error) {
+      if (own === galleryGeneration) nodeErrorNotice(error)
+      console.debug('[Abele node] Chat image gallery unavailable', error)
+    } finally {
+      pending.hide()
+    }
+  })()
+}
 // Markdown invalidates a render when its resource context changes. Keep that context stable
 // across message deltas, while preserving the worktree each historical segment belongs to.
 const resourceContexts = new Map<string, (path: string) => void>()
