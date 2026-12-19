@@ -311,7 +311,7 @@ export class ChatTreeModel implements ChatTreeSource {
     const helpers = [...this.helpers.value]
     for (const session of this.service.getAllSessions()) {
       const path = session.currentChatFile.value?.path
-      if (path) helpers.push(...this.helperChats(path, session.allMessages.value))
+      if (path) helpers.push(...this.helperChats(path, session.helperMessages))
     }
     for (const helper of helpers)
       entries.set(helper.chat.id, {

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { nodeCardPlacement } from '@/node/cardPlacement'
 import { chatBlocks } from '@/ai/toolRuns'
 import { nodeMutationKey } from '@/ai/tools/node/mutations'
+import { indexChatNavigation } from '@/ai/chatNavigationIndex'
 
 it('does not classify hidden tool groups when no calls can own node cards', () => {
   let classified = 0
@@ -30,6 +31,10 @@ it('keeps a historical card on the first row of its mixed tool group', () => {
     { id: 'sample-answer', role: 'assistant', content: 'Sample answer' },
   ]
   expect(nodeCardPlacement([], history as never)).toEqual({
+    'sample-read': ['operation:sample-operation'],
+  })
+  const index = indexChatNavigation(history as never, history as never)
+  expect(nodeCardPlacement([], history as never, undefined, index.cards)).toEqual({
     'sample-read': ['operation:sample-operation'],
   })
 })

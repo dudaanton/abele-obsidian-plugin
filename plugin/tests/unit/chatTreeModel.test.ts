@@ -13,6 +13,44 @@ import { TFile } from 'obsidian'
 import { NodeService } from '@/node/NodeService'
 import * as dialogs from '@/components/obsidian/dialogs'
 import { RunStorage } from '@/ai/RunStorage'
+import { nodeCardPlacement } from '@/node/cardPlacement'
+
+it('does not rescan ordinary archived messages when drawing navigation and node cards', () => {
+  const app = useVault([{ path: 'SampleChats/Long.abchat', content: '' }])
+  const id = service.createTab()
+  const session = service.getSession(id)!
+  session.currentChatFile.value = app.vault.getAbstractFileByPath(
+    'SampleChats/Long.abchat'
+  ) as TFile
+  const fixture = session as unknown as {
+    appendChatMessage(message: ChatMessage): void
+    nodeCardIndices?: readonly number[]
+  }
+  let helperReads = 0,
+    nodeReads = 0
+  for (let index = 0; index < 25000; index++)
+    fixture.appendChatMessage({
+      id: `sample-${index}`,
+      role: 'tool-call',
+      content: '',
+      timestamp: index,
+      get subAgentRun() {
+        helperReads++
+        return undefined
+      },
+      get toolName() {
+        nodeReads++
+        return 'node_read'
+      },
+    })
+  session.updateVisibleMessages()
+  helperReads = nodeReads = 0
+  expect(chatsOf(service.tree.root.value).some((chat) => chat.id === id)).toBe(true)
+  expect(nodeCardPlacement([], session.messages.value, undefined, fixture.nodeCardIndices)).toEqual(
+    {}
+  )
+  expect({ helperReads, nodeReads }).toEqual({ helperReads: 0, nodeReads: 0 })
+})
 
 it('records explicitly reopening the selected chat as a new reveal request', () => {
   useVault([])

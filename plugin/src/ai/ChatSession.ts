@@ -34,6 +34,7 @@ import {
   type ToolInterruption,
 } from './client/toolInterruption'
 import { nanoid } from 'nanoid'
+import { indexChatNavigation } from './chatNavigationIndex'
 import dayjs from 'dayjs'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -410,6 +411,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   // Reactive state for Vue components
   public readonly messages = ref<ChatMessage[]>([])
   public readonly allMessages = ref<ChatMessage[]>([])
+  private readonly navigationIndex = shallowRef<ReturnType<typeof indexChatNavigation> | null>(null)
+  get nodeCardIndices(): readonly number[] | undefined {
+    const index = this.navigationIndex.value
+    return index?.path === toRaw(this.messages.value) ? index.cards : undefined
+  }
+  get helperMessages(): ChatMessage[] {
+    const all = this.allMessages.value,
+      index = this.navigationIndex.value
+    return index?.all === toRaw(all) ? index.helpers.map((position) => all[position]) : all
+  }
   public readonly isStreaming = ref(false)
   public readonly reconnecting = ref<'waiting' | 'connecting' | null>(null)
   public readonly streamingContent = ref('')
@@ -2002,12 +2013,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   updateVisibleMessages(): void {
     this.localRevision++
-    if (!this.activeLeafId) {
-      this.messages.value = []
-    } else {
-      this.messages.value = getPathToLeaf(this.allChatMessages, this.activeLeafId)
-    }
-    this.allMessages.value = [...this.allChatMessages]
+    const path = this.activeLeafId ? getPathToLeaf(this.allChatMessages, this.activeLeafId) : []
+    const all = [...this.allChatMessages]
+    this.navigationIndex.value = indexChatNavigation(all, path)
+    this.messages.value = path
+    this.allMessages.value = all
   }
 
   private updateChatMessage(
@@ -3745,6 +3755,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.pendingBranchCut = undefined
     this.messages.value = []
     this.allMessages.value = []
+    this.navigationIndex.value = null
     this.streamingContent.value = ''
     this.streamingThinking.value = ''
     this.pendingToolCalls.value = []
@@ -5524,6 +5535,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.pendingBranchCut = undefined
     this.messages.value = []
     this.allMessages.value = []
+    this.navigationIndex.value = null
     this.pendingToolCalls.value = []
     this.currentChatFile.value = null
     this.effects.stop()

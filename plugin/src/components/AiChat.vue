@@ -814,7 +814,8 @@ const runImages = computed(
 )
 const nodePlacements = computed(() => {
   const parentId = session.value?.delegationParentId
-  if (!parentId) return nodeCardPlacement([], messages.value)
+  if (!parentId)
+    return nodeCardPlacement([], messages.value, undefined, session.value?.nodeCardIndices)
   const service = NodeService.getInstance()
   const operations = service.nodes.value.flatMap((node) => {
     try {
@@ -827,7 +828,12 @@ const nodePlacements = computed(() => {
       return []
     }
   })
-  return nodeCardPlacement([], messages.value, { parentId, operations })
+  return nodeCardPlacement(
+    [],
+    messages.value,
+    { parentId, operations },
+    session.value?.nodeCardIndices
+  )
 })
 const runChoice = reactive(new Map<string, boolean>())
 const messageDetails = reactive(new Set<string>())
