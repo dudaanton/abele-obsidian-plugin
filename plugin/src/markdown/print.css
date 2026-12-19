@@ -1,7 +1,22 @@
 /* The hidden PDF window uses this class before Chromium enters print media. */
 .print .abele-print-gallery figure {
-  margin: 0 0 var(--p-spacing);
+  margin: 0;
+  aspect-ratio: auto;
   break-inside: avoid;
+}
+.print .abele-print-gallery .abele-gallery__masonry,
+.print .abele-print-gallery .abele-gallery__grid {
+  overflow: visible;
+}
+.print .abele-print-gallery .abele-gallery__masonry figure {
+  margin-bottom: var(--size-4-1);
+}
+.print .abele-print-gallery .abele-gallery__grid:not(.abele-gallery__grid--column) img {
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.print .abele-print-gallery[data-layout='slider'] img {
+  max-height: none;
 }
 .print .abele-print-gallery img,
 .print .abele-print-chart svg,

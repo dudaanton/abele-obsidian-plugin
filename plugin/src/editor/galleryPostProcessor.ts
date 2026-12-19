@@ -68,9 +68,19 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
     marker.remove()
     if (isPrintMode(el)) {
       const container = paragraph.ownerDocument.win.createDiv()
-      container.className = 'abele-print-gallery'
+      container.className = 'abele-print-gallery abele-gallery'
+      container.dataset.layout = options.layout
+      // Share the screen layouts; a carousel becomes a column containing every slide.
+      const layout = container.appendChild(paragraph.ownerDocument.win.createDiv())
+      layout.className =
+        options.layout === 'masonry'
+          ? 'abele-gallery__masonry'
+          : options.layout === 'column' || options.layout === 'slider'
+            ? 'abele-gallery__grid abele-gallery__grid--column'
+            : 'abele-gallery__grid'
       for (const entry of images) {
-        const figure = container.appendChild(paragraph.ownerDocument.win.createEl('figure'))
+        const figure = layout.appendChild(paragraph.ownerDocument.win.createEl('figure'))
+        figure.className = 'abele-gallery__item'
         const { app } = GlobalStore.getInstance()
         const file =
           entry.type === 'local'
@@ -91,6 +101,7 @@ export function galleryPostProcessor(el: HTMLElement, ctx: MarkdownPostProcessor
           link.textContent = entry.description || entry.path
         } else {
           const image = figure.appendChild(paragraph.ownerDocument.win.createEl('img'))
+          image.className = 'abele-gallery__image'
           image.src = src
           image.alt = entry.alt
           image.loading = 'eager'
