@@ -25,7 +25,7 @@ export function frameProbe(clip: string, path: string): string {
           model: 'sample-vision', stopReason: 'stop', timestamp: Date.now(),
           usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 } } }
       }
-      const ctx = T.buildScriptContext({ params: {}, logs: [], signal: new AbortController().signal })
+      const ctx = T.networkSecurity.buildScriptContext({ params: {}, logs: [], signal: new AbortController().signal })
       const frames = await ctx.extractVideoFrames(path, { count: 3, maxWidth: 32, format: 'jpeg' })
       const pixels = []
       for (const frame of frames) {
