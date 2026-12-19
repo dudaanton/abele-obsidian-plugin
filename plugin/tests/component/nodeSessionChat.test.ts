@@ -273,10 +273,21 @@ describe('a long session', () => {
     const w = open(p as never)
     expect(w.get('.abele-node-chat__older').text()).toBe('Loading earlier messages…')
     const list = w.get('.abele-ai-chat__messages')
-    ;(list.element as HTMLElement).scrollTop = 0
+    await flushPromises()
+    expect(p.loadOlder).not.toHaveBeenCalled()
+    const element = list.element as HTMLElement
+    // jsdom has no layout: model a visible, scrollable pane rather than a zero-height drawer.
+    Object.defineProperties(element, {
+      scrollHeight: { get: () => 1000 },
+      clientHeight: { get: () => 400 },
+    })
+    element.scrollTop = 600
+    await list.trigger('scroll')
+    expect(p.loadOlder).not.toHaveBeenCalled()
+    element.scrollTop = 0
     await list.trigger('scroll')
     await flushPromises()
-    expect(p.loadOlder).toHaveBeenCalled()
+    expect(p.loadOlder).toHaveBeenCalledOnce()
   })
 
   it('offers to try again when the node could not give the earlier page', async () => {
