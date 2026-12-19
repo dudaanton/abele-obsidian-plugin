@@ -4,6 +4,7 @@ import type { TFile } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
+import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { serializeChat, parseChat } from '@/ai/ChatLog'
@@ -126,6 +127,33 @@ it.each([false, true])(
         expect([...archived, ...repaired!.snapshot.messages]).toEqual(messages)
       } finally {
         damagedViewer.destroy()
+      }
+      const summaryViewer = new ChatSession(ChatService.getInstance())
+      const recapViewer = new ChatSession(ChatService.getInstance())
+      const summary = vi
+        .spyOn(ChatSummarizer.prototype, 'generateSummary')
+        .mockResolvedValue(undefined)
+      const recap = vi.spyOn(ChatSummarizer.prototype, 'generateRecap').mockResolvedValue(undefined)
+      try {
+        await summaryViewer.load(file)
+        await recapViewer.load(file)
+        expect(summaryViewer.historyIsPaged).toBe(true)
+        expect(recapViewer.historyIsPaged).toBe(true)
+        recapViewer.touched.value = [{ path: 'SampleNotes/Changed.md', at: '2025-01-01T00:00:00Z' }]
+        recapViewer.recap.value = ''
+        await summaryViewer.generateSummary()
+        recapViewer.recapIfMissing()
+        await vi.waitFor(() => expect(recap).toHaveBeenCalledOnce())
+        expect(summary).toHaveBeenCalledOnce()
+        expect.soft(summaryViewer.messages.value).toHaveLength(messages.length)
+        expect.soft(summaryViewer.messagesForModel()).toHaveLength(internalMessages.length)
+        expect.soft(recapViewer.messages.value).toHaveLength(messages.length)
+        expect.soft(recapViewer.messagesForModel()).toHaveLength(internalMessages.length)
+      } finally {
+        summaryViewer.destroy()
+        recapViewer.destroy()
+        summary.mockRestore()
+        recap.mockRestore()
       }
     } finally {
       reopened.destroy()

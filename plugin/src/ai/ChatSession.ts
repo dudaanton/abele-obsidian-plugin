@@ -4871,7 +4871,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   /** Writes the history summary now — for a chat listed without one. */
-  generateSummary(): Promise<void> {
+  async generateSummary(): Promise<void> {
+    if (this.displayPages) await this.ensureCompleteHistory()
     return this.summarizer.generateSummary()
   }
 
@@ -4883,7 +4884,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    */
   recapIfMissing(): void {
     if (!this.touched.value.length || this.recap.value) return
-    this.summarizer.generateRecap().catch(() => {
+    const recap = this.displayPages
+      ? this.ensureCompleteHistory().then(() => this.summarizer.generateRecap())
+      : this.summarizer.generateRecap()
+    recap.catch(() => {
       return
     })
   }
