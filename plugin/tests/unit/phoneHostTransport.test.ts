@@ -13,7 +13,30 @@ vi.mock('../e2e/helpers/phone', async (original) => {
   return { ...actual, ...phone }
 })
 
-import { startHost, stopHost } from '../e2e/helpers/phoneHost'
+import { startHost, stopHost, assertPhoneHostTransport } from '../e2e/helpers/phoneHost'
+
+it('answers unreachable before the eval deadline when the native request never settles', async () => {
+  vi.useFakeTimers()
+  process.env.ABELE_PHONE_HOST_PORT = '54321'
+  phone.driverAsync.mockImplementation(async (args: string[]) => {
+    const value = await runInNewContext(args.at(-1)!, {
+      requestUrl: () => new Promise(() => {}),
+      setTimeout,
+      clearTimeout,
+    })
+    return JSON.stringify({ type: typeof value, value })
+  })
+  try {
+    const probe = assertPhoneHostTransport()
+    const rejected = expect(probe).rejects.toThrow('page cannot reach the host')
+    await vi.advanceTimersByTimeAsync(4000)
+    await rejected
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    delete process.env.ABELE_PHONE_HOST_PORT
+    vi.useRealTimers()
+  }
+})
 
 afterEach(async () => {
   await stopHost()
@@ -46,6 +69,8 @@ it('keeps the host event loop free while the page waits for its health response'
   })
   phone.driverAsync.mockImplementation(async (args: string[]) => {
     const value = await runInNewContext(args[args.length - 1], {
+      setTimeout,
+      clearTimeout,
       requestUrl: ({ url }: { url: string }) =>
         new Promise((resolve, reject) => {
           get(url, (response) => {

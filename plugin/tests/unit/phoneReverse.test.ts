@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { runInNewContext } from 'node:vm'
 import { expect, it, vi } from 'vitest'
 const calls = vi.hoisted(() => ({
   spawn: vi.fn(),
@@ -17,6 +18,29 @@ vi.mock('node:child_process', async (original) => {
   return { ...actual, ...calls, default: { ...actual, ...calls } }
 })
 import { exposeToPhone, waitForPhoneRoute, phoneReverseStatus } from '../e2e/helpers/phone'
+
+it('bounds the HTTP readiness probe inside the page before the driver eval deadline', async () => {
+  const child = Object.assign(new EventEmitter(), {
+    kill: vi.fn(() => child.emit('exit', 0)),
+    exitCode: null,
+    signalCode: null,
+  })
+  calls.spawn.mockReturnValueOnce(child)
+  const stop = await exposeToPhone(54321)
+  const script = calls.execFile.mock.calls.at(-1)![1].at(-1)!
+  vi.useFakeTimers()
+  try {
+    const requestUrl = vi.fn(() => new Promise(() => {}))
+    const result = runInNewContext(script, { requestUrl, setTimeout, clearTimeout })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await result).toBe(false)
+    expect(requestUrl).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    await stop()
+  }
+})
 it('reports only reverse membership and never raw driver status or errors', () => {
   calls.execFileSync.mockReturnValueOnce('{"reverse":[54321],"credential":"private"}')
   expect(phoneReverseStatus(54321)).toBe('listed')

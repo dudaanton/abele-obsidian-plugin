@@ -403,10 +403,13 @@ export async function exposeToPhone(
                 '--envelope',
                 '--timeout',
                 '5',
-                `(async () => { try {
-              const response = await requestUrl({url:'http://127.0.0.1:${port}/', throw:false, headers:{'Connection':'close','User-Agent':'sample-fixture'}})
-              return response.status >= 100 && response.status <= 599
-            } catch { return false } })()`,
+                `(async () => { let timer; try {
+              const response = await Promise.race([
+                requestUrl({url:'http://127.0.0.1:${port}/', throw:false, headers:{'Connection':'close','User-Agent':'sample-fixture'}}),
+                new Promise(resolve => { timer = setTimeout(() => resolve(null), ${Math.max(1, Math.min(3000, deadline - Date.now() - 2000))}) })
+              ])
+              return !!response && response.status >= 100 && response.status <= 599
+            } catch { return false } finally { clearTimeout(timer) } })()`,
               ],
               Math.max(1, Math.min(7000, deadline - Date.now()))
             )

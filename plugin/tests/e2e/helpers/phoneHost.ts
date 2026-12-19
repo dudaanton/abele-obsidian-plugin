@@ -309,10 +309,14 @@ export async function assertPhoneHostTransport(): Promise<void> {
       '--envelope',
       '--timeout',
       '5',
-      `(async () => { try {
-      const r = await requestUrl({url:'http://127.0.0.1:${port}/health', throw:false});
+      `(async () => { let timer; try {
+      const r = await Promise.race([
+        requestUrl({url:'http://127.0.0.1:${port}/health', throw:false, headers:{'Connection':'close'}}),
+        new Promise(resolve => { timer = setTimeout(() => resolve(null), 3000) })
+      ]);
+      if (!r) return 'unreachable';
       return r.status === 200 && r.json?.ok === true ? 'ready' : 'unreachable'
-    } catch { return 'unreachable' } })()`,
+    } catch { return 'unreachable' } finally { clearTimeout(timer) } })()`,
     ],
     10_000
   )
