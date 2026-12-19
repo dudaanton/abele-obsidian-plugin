@@ -21,6 +21,8 @@ it('uploads a large local inventory to an empty server despite unsupported local
     return true`
   )
   expect(await s.items()).toEqual([])
+  // A bulk first upload can outlast startup; fail on inactivity, not completed upload work.
+  a.startupProgressOnly = true
   await s.connect(a, s.server.rootToken, undefined, 300_000)
   const items = (await s.items()).filter((item) => item.kind !== 'directory')
   // These names are rejected on Windows/Android; macOS/iOS admit all five.

@@ -44,6 +44,10 @@ export function startupExchangeProgress(exchange?: {
     exchange?.firstSync?.stages?.map((stage) => [stage.stage, stage.completed]),
   ]
 }
+/** Large first uploads use completed work to detect inactivity instead of a startup deadline. */
+export function startupWaitLimit(timeoutMs: number, progressOnly = false): number {
+  return progressOnly ? Infinity : timeoutMs
+}
 export const STARTUP_WAIT = `const waitForStartup = ${waitForStartup.toString()}; const startupScanProgress = ${startupScanProgress.toString()}; const startupExchangeProgress = ${startupExchangeProgress.toString()};`
 
 /** A confidential connect may expose this fixed reason, never the evaluator's private detail. */

@@ -6,6 +6,7 @@ it('connect waits for Ready with a successful first sync instead of private runt
   const driver = new SyncDriver(() => {
     throw new Error('No live vault')
   })
+  driver.startupProgressOnly = true
   let code = ''
   driver.long = async (_label, body) => {
     code = body
@@ -55,7 +56,14 @@ it('connect waits for Ready with a successful first sync instead of private runt
     async () => {},
     () => ({ querySelector: () => ({}) }),
     () => {},
-    async (read: () => { ready: boolean }) => {
+    async (
+      read: () => { ready: boolean },
+      _stall: number,
+      _pause: unknown,
+      _now: unknown,
+      limit: number
+    ) => {
+      expect(limit).toBe(Infinity)
       observed = read()
       if (!observed.ready) throw new Error('Ready product rejected')
     },

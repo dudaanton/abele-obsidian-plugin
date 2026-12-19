@@ -5,9 +5,43 @@ import {
   startupWaitFailure,
   startupScanProgress,
   startupExchangeProgress,
+  startupWaitLimit,
 } from '../e2e/helpers/startupWait'
 import { ExchangeTrace } from '@/sync/exchangeTrace'
 import { firstFolderBudget, FIRST_FOLDER_STALL_MS } from '../helpers/smallPullBounds'
+
+it.each([false, true])(
+  'allows a progressing first upload beyond the action deadline and still detects a stall (browser=%s)',
+  async (browser) => {
+    const wait = browser
+      ? (new Function(STARTUP_WAIT + ';return waitForStartup')() as typeof waitForStartup)
+      : waitForStartup
+    let now = 0
+    const pause = async () => {
+      now += 1000
+    }
+    await wait(
+      () => ({ ready: now >= 360000, progress: String(Math.floor(now / 1000)) }),
+      30000,
+      pause,
+      () => now,
+      startupWaitLimit(300000, true)
+    )
+    expect(now).toBe(360000)
+    now = 0
+    await expect(
+      wait(
+        () => ({ ready: false, progress: 'Uploading:2000/3009' }),
+        30000,
+        pause,
+        () => now,
+        startupWaitLimit(300000, true)
+      )
+    ).rejects.toThrow('progress stalled')
+    expect(now).toBe(30000)
+    expect(startupWaitLimit(300000)).toBe(300000)
+  }
+)
 
 it.each([false, true])(
   'accepts completing commits, uploads and changes with fixed UI progress (browser=%s)',
