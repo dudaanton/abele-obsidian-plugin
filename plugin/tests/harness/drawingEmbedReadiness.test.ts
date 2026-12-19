@@ -19,6 +19,37 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('waits for the first tap reveal to finish its opacity transition without another tap', async () => {
+  vi.useFakeTimers()
+  let opacity = '0.4'
+  const observation = source
+    .slice(source.indexOf('const before = getComputedStyle(actions).opacity'))
+    .match(/ {6}const shown = .*\n/)![0]
+  const contains = vi.fn().mockReturnValue(true)
+  const box = { classList: { contains }, querySelector: () => ({}) }
+  const pending = new Function(
+    'require',
+    'getComputedStyle',
+    'box',
+    'actions',
+    `${prelude}; return (async () => { ${observation}; return shown })()`
+  )(
+    () => ({ getCurrentWebContents: () => ({ debugger: {} }) }),
+    () => ({ opacity }),
+    box,
+    {}
+  )
+  const done = vi.fn()
+  pending.then(done)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(done).not.toHaveBeenCalled()
+  opacity = '1'
+  await vi.advanceTimersByTimeAsync(100)
+  await pending
+  expect(done).toHaveBeenCalledWith(true)
+  expect(contains).toHaveBeenCalledWith('abele-drawing-embed_shown')
+})
+
 it('waits for decoded image pixels to reach a painted frame before capture', async () => {
   const frames: FrameRequestCallback[] = []
   const ready = new Function('require', 'requestAnimationFrame', `${prelude}; return pictureReady`)(

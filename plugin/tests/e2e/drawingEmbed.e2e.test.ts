@@ -436,7 +436,8 @@ describe.skipIf(!available)('a drawing in a note', () => {
       // The first tap, right where the button would be: it shows the buttons and nothing else.
       const g = box.querySelector('.abele-drawing-embed__go').getBoundingClientRect()
       await tapAt(g.left + g.width / 2, g.top + g.height / 2)
-      const shown = box.classList.contains('abele-drawing-embed_shown') && getComputedStyle(actions).opacity === '1'
+      // Input delivery does not finish the CSS fade, especially in a loaded renderer.
+      const shown = !!(await until(() => box.classList.contains('abele-drawing-embed_shown') && getComputedStyle(actions).opacity === '1'))
       const openedByTap = views().some((v) => v.file?.path === file.path)
       // The cursor stays where it was, and the editor is not focused by it (a phone's keyboard).
       const cursor = editor.getCursor().line === 0 && !wasFocused && !focused()
