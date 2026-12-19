@@ -111,6 +111,22 @@ it.each([false, true])(
       } finally {
         viewer.destroy()
       }
+      const damagedViewer = new ChatSession(ChatService.getInstance())
+      try {
+        await damagedViewer.load(file)
+        const disk = browserChatPageDisk()!
+        const key = app.vault.getResourcePath(file)
+        const head = JSON.parse((await disk.read(`${key}/head`))!)
+        await disk.remove!(`${key}/${head.pages[0]}/0`)
+        await damagedViewer.prepareHistorySearch()
+        expect(damagedViewer.messages.value).toEqual(messages)
+        const repaired = await ChatStorage.getInstance().recentPages(file)
+        const archived = []
+        while (repaired!.remaining) archived.unshift(...(await repaired!.older()))
+        expect([...archived, ...repaired!.snapshot.messages]).toEqual(messages)
+      } finally {
+        damagedViewer.destroy()
+      }
     } finally {
       reopened.destroy()
     }

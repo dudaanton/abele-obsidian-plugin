@@ -106,7 +106,22 @@ export class ChatStorage {
     this.bindDiscussionVault()
     try {
       const revision = this.pageRevision(file)
-      const pages = (await this.pages?.open(this.pageKey(file), revision)) ?? null
+      const key = this.pageKey(file)
+      const pages = (await this.pages?.open(key, revision)) ?? null
+      if (pages) {
+        const older = pages.older.bind(pages)
+        pages.older = async () => {
+          try {
+            return await older()
+          } catch (error) {
+            // A valid tail cannot certify the archive. Let the source fallback rebuild it.
+            await this.pageDisk?.removePrefix?.(`${key}/`).catch((cleanupError) => {
+              console.debug('[Abele] Could not invalidate incomplete chat pages', cleanupError)
+            })
+            throw error
+          }
+        }
+      }
       return this.pageRevision(file) === revision &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
         ? pages
