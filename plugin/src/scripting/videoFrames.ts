@@ -85,6 +85,73 @@ function videoEvent(
   })
 }
 
+/** Seeking can finish before WebKit has a drawable frame. Muted playback starts decoding;
+ * the presentation callback, rather than the seek event, is the canvas readiness signal. */
+function presentFrame(video: HTMLVideoElement, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let callback: number | undefined
+    let settled = false
+    const cleanup = () => {
+      window.clearTimeout(timer)
+      if (callback !== undefined) video.cancelVideoFrameCallback(callback)
+      video.removeEventListener('timeupdate', ready)
+      video.removeEventListener('error', failed)
+      signal.removeEventListener('abort', aborted)
+      video.pause()
+    }
+    const fail = (error: Error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+    const ready = () => {
+      if (settled) return true
+      if (video.seeking || video.readyState < 2) return false
+      settled = true
+      cleanup()
+      resolve()
+      return true
+    }
+    const presented: VideoFrameRequestCallback = () => {
+      callback = undefined
+      if (!ready()) callback = video.requestVideoFrameCallback(presented)
+    }
+    const failed = () =>
+      fail(new Error('Cannot present video frame: unreadable file or unsupported codec'))
+    const aborted = () =>
+      fail(signal.reason instanceof Error ? signal.reason : new Error('Video extraction stopped'))
+    const timer = window.setTimeout(
+      () => fail(new Error('Video frame presentation timed out')),
+      15_000
+    )
+    video.addEventListener('error', failed)
+    signal.addEventListener('abort', aborted, { once: true })
+    if (signal.aborted) {
+      aborted()
+      return
+    }
+    if (typeof video.requestVideoFrameCallback === 'function')
+      callback = video.requestVideoFrameCallback(presented)
+    else
+      // Older engines signal playback progress after decoding, rather than presentation.
+      video.addEventListener('timeupdate', ready)
+    try {
+      void video
+        .play()
+        .catch((error) =>
+          fail(
+            new Error(
+              `Cannot play video for frame extraction: ${error instanceof Error ? error.message : 'playback refused'}`
+            )
+          )
+        )
+    } catch (error) {
+      fail(error instanceof Error ? error : new Error('Cannot play video for frame extraction'))
+    }
+  })
+}
+
 /** Native resource URL avoids buffering the entire source video in JavaScript. */
 export async function extractFrames(
   source: string,
@@ -126,7 +193,8 @@ export async function extractFrames(
         signal
       )
       signal.throwIfAborted()
-      if (video.readyState < 2) throw new Error('Video seek completed without a decoded frame')
+      await presentFrame(video, signal)
+      signal.throwIfAborted()
       context.drawImage(video, 0, 0, size.width, size.height)
       const dataUrl = canvas.toDataURL(`image/${format}`, 0.8)
       if (!dataUrl.startsWith(`data:image/${format};`))

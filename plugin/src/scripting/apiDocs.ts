@@ -235,8 +235,10 @@ maxWidth an integer 1–2048, format jpeg/webp/png. Frames are sampled at
 never enlarged; height is also capped at 2048 pixels. JPEG/WebP quality is 0.8.
 Only encoded frames remain in memory; no images are written to the vault. Codec support
 depends on the platform. Missing files, unusable duration, unsupported encoding and decoder
-errors reject; metadata and each seek time out after 15 seconds. Stopping the script releases
-the decoder. This function needs no external executable or service.
+errors reject; metadata, each seek and each frame presentation time out after 15 seconds.
+The decoder briefly plays muted and inline after each seek, waits for a presented frame,
+then pauses before encoding. Stopping the script releases the decoder. This function needs
+no external executable or service.
 
 ---
 

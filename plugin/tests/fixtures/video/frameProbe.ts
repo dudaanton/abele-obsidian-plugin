@@ -28,7 +28,8 @@ export function frameProbe(clip: string, path: string): string {
       const ctx = T.networkSecurity.buildScriptContext({ params: {}, logs: [], signal: new AbortController().signal })
       const frames = await ctx.extractVideoFrames(path, { count: 3, maxWidth: 32, format: 'jpeg' })
       const pixels = []
-      for (const frame of frames) {
+      const pixelStats = []
+      for (const [index, frame] of frames.entries()) {
         const image = new Image()
         await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = frame.dataUrl })
         const canvas = document.createElement('canvas')
@@ -37,6 +38,15 @@ export function frameProbe(clip: string, path: string): string {
         context.drawImage(image, 0, 0)
         const data = context.getImageData(0, 0, canvas.width, canvas.height).data
         pixels.push(new Set(data).size)
+        let min = 255, max = 0, opaquePixels = 0, nonBlackPixels = 0
+        for (let i = 0; i < data.length; i += 4) {
+          min = Math.min(min, data[i], data[i + 1], data[i + 2])
+          max = Math.max(max, data[i], data[i + 1], data[i + 2])
+          if (data[i + 3] === 255) opaquePixels++
+          if (data[i] || data[i + 1] || data[i + 2]) nonBlackPixels++
+        }
+        pixelStats.push({ index, timestamp: frame.timestamp, width: canvas.width, height: canvas.height,
+          uniqueValues: pixels[index], min, max, opaquePixels, nonBlackPixels })
         canvas.width = 0; canvas.height = 0
       }
       const reply = await ctx.agent('Describe the sample', { images: frames })
@@ -46,7 +56,7 @@ export function frameProbe(clip: string, path: string): string {
       try { await ctx.agent('Describe the sample', { images: frames }) } catch (e) { error = String(e.message || e) }
       const png = await ctx.extractVideoFrames(path, { count: 1, format: 'png' })
       return { reply, error, count: frames.length, timestamps: frames.map(f => f.timestamp),
-        sizes: frames.map(f => [f.width, f.height]), pixels,
+        sizes: frames.map(f => [f.width, f.height]), pixels, pixelStats,
         distinct: new Set(frames.map(f => f.dataUrl)).size,
         imagesMatch: imageUrls.length === frames.length && imageUrls.every((url, i) => url === frames[i].dataUrl),
         png: png[0].dataUrl.startsWith('data:image/png;base64,'),

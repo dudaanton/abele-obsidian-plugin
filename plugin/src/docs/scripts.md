@@ -68,8 +68,9 @@ No temporary images are saved. Count is 1–32 (default 8), maxWidth 1–2048 (d
 format jpeg/webp/png (default jpeg, quality 0.8). Frames are evenly spaced inside the duration,
 excluding endpoints, scaled without enlargement and with height capped at 2048. One canvas
 is reused. Codec support depends on the platform; invalid duration, unreadable media and
-unsupported formats fail. Loading metadata and each seek have 15-second deadlines, and Stop
-releases the decoder. See `script_api` for the full script API reference.
+unsupported formats fail. Metadata, each seek and each frame presentation have 15-second
+deadlines. After seeking the decoder briefly plays muted and inline, waits for presentation,
+then pauses before encoding; Stop releases it. See `script_api` for the full script API reference.
 
 `ctx.agent()` uses the target agent's own scope and permission mode, not the global mode or
 whichever chat is open. Anything an ordinary chat would ask about is refused: Ask tools,

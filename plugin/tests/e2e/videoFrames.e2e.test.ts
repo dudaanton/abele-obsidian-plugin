@@ -24,11 +24,23 @@ describe.runIf(available)('in-memory script video frames', () => {
           timestamps: number[]
           sizes: number[][]
           pixels: number[]
+          pixelStats: Array<{
+            index: number
+            timestamp: number
+            width: number
+            height: number
+            uniqueValues: number
+            min: number
+            max: number
+            opaquePixels: number
+            nonBlackPixels: number
+          }>
           distinct: number
           imagesMatch: boolean
           png: boolean
           unchanged: boolean
         }>(frameProbe(clip, `sample-clip-${randomUUID()}.mp4`), 120_000)
+        console.info('Video frame pixel stats', JSON.stringify(result.pixelStats))
         expect(result.reply).toBe('Frames received')
         expect(result.error).toMatch(/model.*supports images/i)
         expect(result.count).toBe(3)
@@ -38,7 +50,10 @@ describe.runIf(available)('in-memory script video frames', () => {
           [32, 24],
           [32, 24],
         ])
-        expect(result.pixels.every((colors) => colors > 16)).toBe(true)
+        expect(result.pixelStats).toHaveLength(3)
+        expect(result.pixels).toHaveLength(3)
+        for (const [index, colors] of result.pixels.entries())
+          expect(colors, JSON.stringify(result.pixelStats[index])).toBeGreaterThan(16)
         expect(result.distinct).toBeGreaterThan(1)
         expect(result.imagesMatch).toBe(true)
         expect(result.png).toBe(true)
