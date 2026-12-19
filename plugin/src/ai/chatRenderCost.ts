@@ -78,12 +78,15 @@ export function chatRenderCost(
     }
     return total
   }
+  const runAt = (index: number) => {
+    if (index < 0 || index >= messages.length) return undefined
+    const block = groupAt(index).block
+    return block.kind === 'run' ? block : undefined
+  }
   return Object.assign(cost, {
+    runAt,
     runFor(message: ChatMessage) {
-      const index = messages.lastIndexOf(message)
-      if (index < 0) return undefined
-      const block = groupAt(index).block
-      return block.kind === 'run' ? block : undefined
+      return runAt(messages.lastIndexOf(message))
     },
   })
 }

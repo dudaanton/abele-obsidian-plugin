@@ -1,7 +1,29 @@
 import type { ChatMessage } from '@/ai/types'
-import { chatBlocks } from '@/ai/toolRuns'
+import type { ChatBlock } from '@/ai/toolRuns'
+import { chatRenderCost } from '@/ai/chatRenderCost'
 import { nodeCommandIdentity } from './commandIdentity'
 import { nodeMutationKey } from '@/ai/tools/node/mutations'
+
+/** Only groups containing a card owner need classification; unrelated archived calls do not. */
+function* cardBlocks(history: readonly ChatMessage[]): Generator<ChatBlock> {
+  const groups = chatRenderCost(history, () => false)
+  const emitted = new Set<string>()
+  for (let index = 0; index < history.length; index++) {
+    const message = history[index]
+    if (
+      !['node_delegate', 'node_command_run', 'node_git_integrate'].includes(
+        message.toolName ?? ''
+      ) &&
+      !message.nodeCommandOperation
+    )
+      continue
+    const block = groups.runAt(index) ?? { kind: 'message' as const, message }
+    const id = block.kind === 'run' ? block.id : message.id
+    if (emitted.has(id)) continue
+    emitted.add(id)
+    yield block
+  }
+}
 
 /** A retry updates the original card instead of appending it under the latest reply. */
 export function nodeCardPlacement(
@@ -22,7 +44,7 @@ export function nodeCardPlacement(
   const seen = new Set<string>()
   const placement: Record<string, string[]> = {}
   // Hidden older calls still own their cards; loading history reveals them in place.
-  for (const block of history ? chatBlocks([...history]) : blocks) {
+  for (const block of history ? cardBlocks(history) : blocks) {
     const calls = block.kind === 'run' ? block.calls : [block.message]
     const keys: string[] = []
     for (const call of calls) {

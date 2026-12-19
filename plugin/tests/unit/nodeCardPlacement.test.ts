@@ -3,6 +3,37 @@ import { nodeCardPlacement } from '@/node/cardPlacement'
 import { chatBlocks } from '@/ai/toolRuns'
 import { nodeMutationKey } from '@/ai/tools/node/mutations'
 
+it('does not classify hidden tool groups when no calls can own node cards', () => {
+  let classified = 0
+  const history = Array.from({ length: 25000 }, (_, index) => ({
+    id: `sample-${index}`,
+    role: 'tool-call',
+    toolName: 'node_read',
+    get subAgentRun() {
+      classified++
+      return undefined
+    },
+  }))
+  expect(nodeCardPlacement([], history as never)).toEqual({})
+  expect(classified).toBe(0)
+})
+
+it('keeps a historical card on the first row of its mixed tool group', () => {
+  const history = [
+    { id: 'sample-read', role: 'tool-call', toolName: 'node_read' },
+    {
+      id: 'sample-command',
+      role: 'tool-call',
+      toolName: 'node_command_run',
+      toolParams: { operation_id: 'sample-operation' },
+    },
+    { id: 'sample-answer', role: 'assistant', content: 'Sample answer' },
+  ]
+  expect(nodeCardPlacement([], history as never)).toEqual({
+    'sample-read': ['operation:sample-operation'],
+  })
+})
+
 it.each(['node', 'command', 'project_id'])(
   'does not recover another command when %s differs',
   (key) => {

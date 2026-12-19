@@ -59,6 +59,8 @@ export function branchSwitches(
   visible: readonly ChatMessage[]
 ): Map<string, BranchSwitch> {
   const out = new Map<string, BranchSwitch>()
+  // A complete root-to-leaf path cannot contain a fork: no stored message lies outside it.
+  if (all.length === visible.length) return out
   const first = new Map<string | undefined, ChatMessage>()
   const forks = new Map<string | undefined, ChatMessage[]>()
   let linked = false
@@ -99,6 +101,7 @@ export function newBranchAfter(
   visible: readonly ChatMessage[],
   leafId: string | null
 ): ChatMessage | null {
+  if (all.length === visible.length) return null
   const last = visible.at(-1)
   if (!last || leafId !== last.id) return null
   return all.some((m) => m.parentId === last.id && !m.draft) ? last : null

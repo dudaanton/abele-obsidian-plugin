@@ -814,7 +814,7 @@ const runImages = computed(
 )
 const nodePlacements = computed(() => {
   const parentId = session.value?.delegationParentId
-  if (!parentId) return nodeCardPlacement(fullBlocks.value)
+  if (!parentId) return nodeCardPlacement([], messages.value)
   const service = NodeService.getInstance()
   const operations = service.nodes.value.flatMap((node) => {
     try {
@@ -827,13 +827,12 @@ const nodePlacements = computed(() => {
       return []
     }
   })
-  return nodeCardPlacement(fullBlocks.value, undefined, { parentId, operations })
+  return nodeCardPlacement([], messages.value, { parentId, operations })
 })
 const runChoice = reactive(new Map<string, boolean>())
 const messageDetails = reactive(new Set<string>())
 const runsShowing = reactive(new Set<string>())
 const currentFindId = ref<string>()
-const fullBlocks = computed(() => chatBlocks(messages.value))
 const runKey = (block: Extract<ChatBlock, { kind: 'run' }>) =>
   renderCost.value.runFor(block.messages[0])?.id ?? block.id
 watch(

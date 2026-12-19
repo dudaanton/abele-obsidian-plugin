@@ -24,6 +24,20 @@ const all = [
 const path = (...ids: string[]) => ids.map((id) => all.find((m) => m.id === id)!)
 
 describe('branch switches', () => {
+  it('does not inspect archived topology when the active path already contains every message', () => {
+    let parentsRead = 0
+    const linear = Array.from({ length: 25000 }, (_, index) => ({
+      ...msg(`sample-${index}`, 'assistant', index),
+      get parentId() {
+        parentsRead++
+        return index ? `sample-${index - 1}` : undefined
+      },
+    }))
+    expect(branchSwitches(linear, [...linear]).size).toBe(0)
+    expect(newBranchAfter(linear, [...linear], linear.at(-1)!.id)).toBeNull()
+    expect(parentsRead).toBe(0)
+  })
+
   it('stand on the message that differs, not on the one above the fork', () => {
     const switches = branchSwitches(all, path('q1', 'a1', 'q2', 'a2', 'q3', 'a3'))
     expect([...switches.keys()]).toEqual(['q2'])

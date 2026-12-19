@@ -10,6 +10,8 @@ import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
 import { fakeChatSession } from '../helpers/fakeChatSession'
 import { useFakeClock } from '../helpers/fakeClock'
+import { IDBFactory } from 'fake-indexeddb'
+import { NodeService } from '@/node/NodeService'
 
 const advance = useFakeClock()
 
@@ -20,12 +22,17 @@ it.each([
   'keeps a repeatedly compacted tool conversation responsive on reopen (%j)',
   async ({ turns, tools }) => {
     useVault([])
+    vi.stubGlobal('indexedDB', new IDBFactory())
     AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS }
     const service = ChatService.getInstance()
     vi.spyOn(service, 'ensureInitialized').mockImplementation(() => {})
     const messages = ref<ChatMessage[]>([])
     vi.spyOn(service, 'activeSession', 'get').mockReturnValue({
-      value: fakeChatSession({ messages, kind: 'chat' }),
+      value: fakeChatSession({
+        messages,
+        kind: 'chat',
+        overrides: { delegationParentId: 'sample-parent' },
+      }),
     } as never)
     const rows: ChatMessage[] = []
     const add = (message: Partial<ChatMessage>) =>
@@ -90,6 +97,8 @@ it.each([
         }
       }
     } finally {
+      NodeService.destroyCurrent()
+      vi.unstubAllGlobals()
       vi.restoreAllMocks()
     }
   },
