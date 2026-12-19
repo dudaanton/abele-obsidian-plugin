@@ -12,6 +12,7 @@ import {
   parseChat,
   parseChatMetadata,
   ChatLogWriter,
+  writtenChatMessages,
   CHAT_FORMAT_VERSION,
   type ChatSnapshot,
 } from '@/ai/ChatLog'
@@ -35,6 +36,39 @@ const snapshot = (over: Partial<ChatSnapshot> = {}): ChatSnapshot => ({
 })
 
 describe('the file', () => {
+  it('does not append a metadata delta when only object property order changed', () => {
+    const state = snapshot({
+      metadata: {
+        type: 'abele-chat',
+        title: 'Sample title',
+        attention: { tools: {}, approvals: {} },
+      },
+    })
+    const writer = new ChatLogWriter()
+    writer.adopt(parseChat(serializeChat(state)))
+    state.metadata = {
+      attention: { approvals: {}, tools: {} },
+      title: 'Sample title',
+      type: 'abele-chat',
+    }
+    expect(writer.plan(state)).toEqual({ kind: 'noop' })
+  })
+
+  it('extracts display updates from committed plan bytes rather than later edits', async () => {
+    const state = snapshot()
+    const writer = new ChatLogWriter()
+    writer.commit(state, writer.plan(state))
+    state.messages[0].content = 'Committed sample'
+    state.internalMessages.push(internal('Private sample context'))
+    const plan = writer.plan(state)
+    expect(plan.kind).toBe('append')
+    if (plan.kind === 'noop') throw new Error('Expected a write')
+    state.messages[0].content = 'Later sample edit'
+    const written = await writtenChatMessages(plan)
+    expect(written.messages.map((message) => message.content)).toEqual(['Committed sample'])
+    expect(written.hasInternalMessages).toBe(true)
+  })
+
   it('is one record per line, starting with the version', () => {
     const lines = serializeChat(snapshot()).trim().split('\n')
 

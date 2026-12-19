@@ -159,6 +159,27 @@ export function parseChatCooperatively(
   return finishChatWorkCooperatively(parseChatSteps(content, conversationOnly))
 }
 
+/** Display-cache input comes from committed bytes, never a snapshot changing during IO. */
+export function writtenChatMessages(plan: Exclude<ChatWritePlan, { kind: 'noop' }>): Promise<{
+  messages: ChatMessage[]
+  hasInternalMessages: boolean
+}> {
+  function* read(): Generator<void, { messages: ChatMessage[]; hasInternalMessages: boolean }> {
+    const messages: ChatMessage[] = []
+    let hasInternalMessages = false
+    for (const line of logLines(plan.kind === 'append' ? plan.data : plan.content)) {
+      if (line.startsWith(MSG_START)) {
+        const { k, ...message } = JSON.parse(line)
+        void k
+        messages.push(message as ChatMessage)
+      } else if (line.startsWith('{"k":"int"')) hasInternalMessages = true
+      yield
+    }
+    return { messages, hasInternalMessages }
+  }
+  return finishChatWorkCooperatively(read())
+}
+
 function finishChatWork<T>(work: Generator<void, T>): T {
   for (;;) {
     const step = work.next()
@@ -800,9 +821,12 @@ export class ChatLogWriter {
     const meta = metaLine(snapshot.metadata)
     if (meta !== this.metaLine) {
       const previous = parseChatMetadata(this.metaLine)
-      lines.push(
-        (previous ? serializeMetadata(snapshot.metadata, previous) : meta + '\n').trimEnd()
-      )
+      // Restoring JSON can change key order without changing a field. Do not turn that
+      // into an empty delta and a disk write, especially from a recent-page checkpoint.
+      if (!previous || !sameRecord(previous, snapshot.metadata))
+        lines.push(
+          (previous ? serializeMetadata(snapshot.metadata, previous) : meta + '\n').trimEnd()
+        )
     }
 
     for (const message of snapshot.messages) {
