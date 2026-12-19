@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 const fake = vi.hoisted(() => ({ sync: vi.fn(), async: vi.fn(), spawn: vi.fn() }))
 vi.mock('node:child_process', () => ({
   default: { execFileSync: fake.sync, execFile: fake.async, spawn: fake.spawn },
@@ -8,6 +8,7 @@ vi.mock('node:child_process', () => ({
   spawn: fake.spawn,
 }))
 import { exposeToPhone } from '../e2e/helpers/phone'
+afterEach(() => vi.useRealTimers())
 
 it('waits for the page route and keeps the reverse until the consumer stops it', async () => {
   const child = Object.assign(new EventEmitter(), {
@@ -60,27 +61,87 @@ it('closes the owned reverse when the registered route never answers HTTP', asyn
   expect(child.kill).toHaveBeenCalledOnce()
 })
 
-it('replaces a registered reverse after its HTTP route fails, within the original deadline', async () => {
-  const children = Array.from({ length: 2 }, () => {
+it.each([false, true])(
+  'rebinds when the first reverse never opens (listed: %s)',
+  async (listed) => {
+    vi.useFakeTimers()
+    const children = Array.from({ length: 2 }, () => {
+      const child = Object.assign(new EventEmitter(), {
+        exitCode: null,
+        signalCode: null,
+        kill: vi.fn(),
+      })
+      child.kill.mockImplementation(() => {
+        child.emit('exit', 0)
+        return true
+      })
+      return child
+    })
+    fake.spawn.mockReset().mockReturnValueOnce(children[0]).mockReturnValueOnce(children[1])
+    fake.sync.mockImplementation(() =>
+      JSON.stringify({ reverse: listed ? [12347, 12348] : [12348] })
+    )
+    fake.async.mockImplementation((_driver, _args, _options, done) =>
+      done(null, JSON.stringify({ type: 'boolean', value: _args.at(-1).includes(':12348/') }), '')
+    )
+    const rebind = vi.fn(async () => {
+      expect(children[0].kill).toHaveBeenCalledOnce()
+      return 12348
+    })
+    const starting = exposeToPhone(12347, 1000, true, rebind)
+    void starting.catch(() => {})
+    await vi.advanceTimersByTimeAsync(1200)
+    const stop = await starting
+    expect(rebind).toHaveBeenCalledWith(12347)
+    expect(fake.spawn.mock.calls.map((call) => call[1])).toEqual([
+      ['reverse', '12347'],
+      ['reverse', '12348'],
+    ])
+    expect(children[0].kill).toHaveBeenCalledOnce()
+    expect(children[1].kill).not.toHaveBeenCalled()
+    await stop()
+    expect(children[1].kill).toHaveBeenCalledOnce()
+    vi.useRealTimers()
+  }
+)
+
+it('changes ports at most three times when no forward registers', async () => {
+  vi.useFakeTimers()
+  const children: { kill: ReturnType<typeof vi.fn> }[] = []
+  fake.spawn.mockReset().mockImplementation(() => {
     const child = Object.assign(new EventEmitter(), {
       exitCode: null,
       signalCode: null,
-      kill: vi.fn(),
+      kill: vi.fn(() => child.emit('exit', 0)),
     })
-    child.kill.mockImplementation(() => {
-      child.emit('exit', 0)
-      return true
-    })
+    children.push(child)
     return child
   })
-  fake.spawn.mockReset().mockReturnValueOnce(children[0]).mockReturnValueOnce(children[1])
-  fake.sync.mockReturnValue(JSON.stringify({ reverse: [12347] }))
-  fake.async.mockImplementation((_driver, _args, _options, done) =>
-    done(null, JSON.stringify({ type: 'boolean', value: fake.spawn.mock.calls.length === 2 }), '')
+  fake.sync.mockReturnValue('{"reverse":[]}')
+  fake.async.mockClear()
+  const rebind = vi.fn(async (port: number) => port + 1)
+  const failed = expect(exposeToPhone(12400, 100, true, rebind)).rejects.toThrow(
+    'did not open port 12403'
   )
-  const stop = await exposeToPhone(12347, 1000)
-  expect(children[0].kill).toHaveBeenCalledOnce()
-  expect(children[1].kill).not.toHaveBeenCalled()
-  await stop()
-  expect(children[1].kill).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1000)
+  await failed
+  expect(rebind.mock.calls).toEqual([[12400], [12401], [12402]])
+  expect(children).toHaveLength(4)
+  for (const child of children) expect(child.kill).toHaveBeenCalledOnce()
+  expect(fake.async).not.toHaveBeenCalled()
+})
+
+it('rejects a callback that returns an already failed port', async () => {
+  const child = Object.assign(new EventEmitter(), {
+    exitCode: null,
+    signalCode: null,
+    kill: vi.fn(() => child.emit('exit', 0)),
+  })
+  fake.spawn.mockReset().mockReturnValue(child)
+  fake.sync.mockReturnValue('{"reverse":[]}')
+  await expect(exposeToPhone(12410, -1, true, async () => 12410)).rejects.toThrow(
+    'reused a failed port'
+  )
+  expect(child.kill).toHaveBeenCalledOnce()
+  expect(fake.spawn).toHaveBeenCalledOnce()
 })

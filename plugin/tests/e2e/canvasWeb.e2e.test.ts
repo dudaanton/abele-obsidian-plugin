@@ -89,7 +89,7 @@ describe.skipIf(!available).each(onPhone() ? [true] : [false, true])(
       }
       server = await startCanvasWebServer()
       const port = Number(new URL(server.origin).port)
-      if (onPhone()) unexpose = await exposeToPhone(port)
+      if (onPhone()) unexpose = await exposeToPhone(port, 20000, true, server.rebind)
       origin = server.origin
       // Obsidian Canvas's own file: link nodes as it writes them, beside a text card.
       const canvas = {

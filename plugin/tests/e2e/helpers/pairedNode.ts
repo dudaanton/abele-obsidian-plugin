@@ -17,6 +17,7 @@ import { connect, type Socket } from 'node:net'
 import { evalLong } from './obsidianCli'
 import { onPhone } from './target'
 import { exposeToPhone } from './phone'
+import { rebindFixtureListener } from './fixtureRebind'
 import { PAIRED_POLLING } from './pairedPolling'
 import { waitForPairedConnection } from './waitForPairedConnection'
 
@@ -144,7 +145,7 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
       else setTimeout(() => to.writable && to.write(Uint8Array.from(chunk)), latency)
     })
   await launch()
-  const proxy: Server = createServer()
+  const proxy: Server = createServer((_request, response) => response.writeHead(404).end())
   proxy.on('upgrade', (request, socket: Socket, head) => {
     if (disconnected) return socket.destroy()
     if (request.url !== '/channel') return socket.destroy()
@@ -173,9 +174,22 @@ export async function startPairedNode(options: { latencyMs?: number; allowBypass
     })
   })
   await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r))
-  const port = (proxy.address() as { port: number }).port
-  // This proxy only handles WebSocket upgrades; pairing below verifies its real route.
-  const unexpose = onPhone() ? await exposeToPhone(port, 20000, false) : undefined
+  let port = (proxy.address() as { port: number }).port
+  const excluded = new Set([port])
+  // HTTP proves the listener is reachable; pairing below still verifies the upgrade.
+  let unexpose: (() => Promise<void>) | undefined
+  try {
+    if (onPhone())
+      unexpose = await exposeToPhone(port, 20000, true, async () => {
+        port = await rebindFixtureListener(proxy, excluded)
+        return port
+      })
+  } catch (error) {
+    await halt()
+    await new Promise<void>((resolve) => proxy.close(() => resolve()))
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
 
   // Pair this app as a remote device and give the node a trusted project with a worktree.
   const invite = await command('pair', 'invite', 'sample-remote-device')

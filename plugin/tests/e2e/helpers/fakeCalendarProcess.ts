@@ -6,7 +6,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { startFakeCalendarServer } from '../../helpers/fakeCalendarServer'
+import { installFixtureRebind } from './fixtureRebind'
 
-void startFakeCalendarServer(readFileSync(process.argv[2], 'utf8')).then((server) => {
-  console.log(`listening ${new URL(server.origin).port}`)
-})
+void startFakeCalendarServer(readFileSync(process.argv[2], 'utf8'), installFixtureRebind).then(
+  (server) => {
+    console.log(`listening ${new URL(server.origin).port}`)
+  }
+)

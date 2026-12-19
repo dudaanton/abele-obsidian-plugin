@@ -10,6 +10,7 @@ it('awaits every phone reverse acquisition and tunnel-backed fixture shutdown', 
     .map(String)
     .filter((path) => path.endsWith('.ts'))
   const floating: string[] = []
+  const missingRebind: string[] = []
   for (const path of paths) {
     const text = readFileSync(resolve(root, path), 'utf8')
     const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
@@ -17,6 +18,7 @@ it('awaits every phone reverse acquisition and tunnel-backed fixture shutdown', 
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         const acquisition = node.expression.getText(source) === 'exposeToPhone'
+        if (acquisition && node.arguments.length < 4) missingRebind.push(path)
         const shutdown = fixture && /^(?:gh|server)\??\.stop$/.test(node.expression.getText(source))
         if (
           (acquisition || shutdown) &&
@@ -33,4 +35,5 @@ it('awaits every phone reverse acquisition and tunnel-backed fixture shutdown', 
     visit(source)
   }
   expect(floating).toEqual([])
+  expect(missingRebind).toEqual([])
 })

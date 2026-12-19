@@ -45,3 +45,17 @@ it('serves canvas pages while the test thread waits synchronously for the render
     await server.close()
   }
 })
+
+it('rebinds the worker fixture to a new endpoint and closes the old listener', async () => {
+  const server = await startCanvasWebServer()
+  try {
+    const oldOrigin = server.origin
+    const port = await server.rebind()
+    expect(server.origin).toBe(`http://127.0.0.1:${port}`)
+    expect(server.origin).not.toBe(oldOrigin)
+    await expect(page(oldOrigin + '/framable')).rejects.toThrow()
+    expect((await page(server.origin + '/framable')).text).toContain('Sample framable page')
+  } finally {
+    await server.close()
+  }
+})

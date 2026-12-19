@@ -239,7 +239,10 @@ it('retains every phone reverse through the case and checks WebSockets on the de
   try {
     await live.addServer()
     await live.addServer()
-    expect(vi.mocked(exposeToPhone).mock.calls.slice(-2)).toEqual([[12345], [12346]])
+    expect(vi.mocked(exposeToPhone).mock.calls.slice(-2)).toEqual([
+      [12345, 20000, true, expect.any(Function)],
+      [12346, 20000, true, expect.any(Function)],
+    ])
     expect(probe).toHaveBeenCalledTimes(2)
     for (const [label, body, confidential] of probe.mock.calls) {
       expect(label).toBe('phone fixture WebSocket route')
@@ -467,6 +470,45 @@ it('records a phone case end once even when shared cleanup rejects', async () =>
   expect(phaseMemory).toHaveBeenCalledExactlyOnceWith('phone case', 'after', true)
 })
 
+it('replaces an unused fixture and its token before publishing a rebound endpoint', async () => {
+  vi.mocked(onPhone).mockReturnValue(true)
+  vi.stubEnv('OBSIDIAN_TEST_VAULT', 'primary-pool')
+  mkdirSync(resolve('../.scratch'), { recursive: true })
+  const live = new TokenSyncLive(false)
+  Reflect.set(live, 'work', mkdtempSync(join(resolve('../.scratch'), 'rebound-case-')))
+  const fixtures = [12345, 12346].map((port, index) => ({
+    url: `http://127.0.0.1:${port}`,
+    rootToken: Buffer.from(
+      JSON.stringify({
+        v: 1,
+        address: `http://127.0.0.1:${port}`,
+        key: (index ? 'b' : 'a').repeat(43),
+        scope: { kind: 'folder', id: 'root', path: '/' },
+      })
+    ).toString('base64'),
+    kill: vi.fn(async () => {}),
+  }))
+  for (const fixture of fixtures) vi.mocked(spawnSyncServer).mockResolvedValueOnce(fixture as never)
+  const stop = vi.fn(async () => {})
+  vi.mocked(exposeToPhone).mockImplementationOnce(async (port, _timeout, _httpReady, rebind) => {
+    expect(await rebind!(port)).toBe(12346)
+    expect(fixtures[0].kill).toHaveBeenCalledOnce()
+    return stop
+  })
+  const probe = vi.spyOn(live.primary, 'long').mockResolvedValue({ ok: true })
+  try {
+    expect(await live.addServer()).toBe(fixtures[1])
+    expect(live.servers).toEqual([fixtures[1]])
+    expect(probe.mock.calls[0][1]).toContain('ws://127.0.0.1:12346/v2/events')
+    expect(probe.mock.calls[0][1]).toContain('b'.repeat(43))
+  } finally {
+    await live.close()
+  }
+  expect(stop).toHaveBeenCalledOnce()
+  expect(fixtures[0].kill).toHaveBeenCalledOnce()
+  expect(fixtures[1].kill).toHaveBeenCalledOnce()
+})
+
 it('reopens only its fixture reverse after a pre-authentication close and releases both owners', async () => {
   const localProbe = vi.spyOn(routeProbe, 'phoneRouteProbe').mockResolvedValue({ ok: true })
   vi.mocked(onPhone).mockReturnValue(true)
@@ -505,7 +547,7 @@ it('reopens only its fixture reverse after a pre-authentication close and releas
     await live.addServer()
     const attempts = vi.mocked(exposeToPhone).mock.calls.slice(-2)
     expect(attempts).toHaveLength(2)
-    expect(attempts[0]).toEqual([12345])
+    expect(attempts[0]).toEqual([12345, 20000, true, expect.any(Function)])
     expect(attempts[1][0]).toBe(12345)
     expect(attempts[1][1]).toBeGreaterThan(0)
     expect(attempts[1][1]).toBeLessThanOrEqual(30000)

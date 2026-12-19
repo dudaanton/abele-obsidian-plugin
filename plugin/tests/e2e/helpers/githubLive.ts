@@ -18,6 +18,7 @@ import { buildSync } from 'esbuild'
 import { evalRaw, runCli } from './obsidianCli'
 import { onPhone } from './target'
 import { exposeToPhone } from './phone'
+import { rebindFixtureProcess, stopFixtureProcess } from './fixtureRebind'
 import { OWNER, REPO } from './fakeGithubRepo'
 import { WAIT_PRELUDE } from './wait'
 import { withNativeInput } from './nativeInput'
@@ -79,7 +80,7 @@ export async function startFakeGithub(
     if (/^(GET|POST|PATCH|PUT|DELETE) /.test(line)) lines.push(line)
     barriers.get(line)?.()
   })
-  const port = await new Promise<number>((resolve, reject) => {
+  let port = await new Promise<number>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('the fake GitHub did not start')), 15_000)
     output.on('line', (line) => {
       const m = /^listening (\d+)$/.exec(line)
@@ -90,11 +91,14 @@ export async function startFakeGithub(
     })
     child.on('exit', (code) => reject(new Error(`the fake GitHub exited with ${code}`)))
   })
-  const origin = `http://127.0.0.1:${port}`
   // On a real phone the same address has to lead here: see `exposeToPhone`.
   let unexpose: () => void | Promise<void> = () => {}
   try {
-    if (onPhone()) unexpose = await exposeToPhone(port)
+    if (onPhone())
+      unexpose = await exposeToPhone(port, 20000, true, async (oldPort) => {
+        port = await rebindFixtureProcess(child, oldPort)
+        return port
+      })
   } catch (error) {
     output.close()
     await new Promise<void>((resolve) => {
@@ -105,6 +109,7 @@ export async function startFakeGithub(
     rmSync(dir, { recursive: true, force: true })
     throw error
   }
+  const origin = `http://127.0.0.1:${port}`
   return {
     origin,
     web: `${origin}/${OWNER}/${REPO}`,
@@ -126,7 +131,7 @@ export async function startFakeGithub(
     stop: async () => {
       await unexpose()
       output.close()
-      child.kill()
+      await stopFixtureProcess(child)
       rmSync(dir, { recursive: true, force: true })
     },
   }

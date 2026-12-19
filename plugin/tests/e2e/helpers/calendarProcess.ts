@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { buildSync } from 'esbuild'
 import { onPhone } from './target'
 import { exposeToPhone } from './phone'
+import { rebindFixtureProcess, stopFixtureProcess } from './fixtureRebind'
 
 export interface CalendarProcess {
   origin: string
@@ -30,9 +31,9 @@ export async function startCalendarProcess(ics: string): Promise<CalendarProcess
     logLevel: 'silent',
   })
   const child: ChildProcess = spawn(process.execPath, [bundle, file], {
-    stdio: ['ignore', 'pipe', 'inherit'],
+    stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
   })
-  const port = await new Promise<number>((resolve, reject) => {
+  let port = await new Promise<number>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('the fake calendar did not start')), 15_000)
     let out = ''
     child.stdout!.on('data', (chunk: Buffer) => {
@@ -46,12 +47,23 @@ export async function startCalendarProcess(ics: string): Promise<CalendarProcess
     child.on('exit', (code) => reject(new Error(`the fake calendar exited with ${code}`)))
   })
   // On a real phone the same address has to lead here: see `exposeToPhone`.
-  const unexpose = onPhone() ? await exposeToPhone(port) : () => {}
+  let unexpose: () => void | Promise<void> = () => {}
+  try {
+    if (onPhone())
+      unexpose = await exposeToPhone(port, 20000, true, async (oldPort) => {
+        port = await rebindFixtureProcess(child, oldPort)
+        return port
+      })
+  } catch (error) {
+    await stopFixtureProcess(child)
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
   return {
     origin: `http://127.0.0.1:${port}`,
     stop: async () => {
       await unexpose()
-      child.kill()
+      await stopFixtureProcess(child)
       rmSync(dir, { recursive: true, force: true })
     },
   }

@@ -14,6 +14,7 @@ import { basename, join, resolve } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
 import { shotPath } from './shots'
+import { rebindFixtureListener } from './fixtureRebind'
 import {
   DRIVER,
   PHONE_VAULT,
@@ -436,9 +437,14 @@ export async function startHost(): Promise<void> {
     })
     try {
       await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done))
-      const port = (server.address() as AddressInfo).port
+      let port = (server.address() as AddressInfo).port
       process.env.ABELE_PHONE_HOST_PORT = String(port)
-      unexpose = await exposeToPhone(port)
+      const excluded = new Set([port])
+      unexpose = await exposeToPhone(port, 20000, true, async () => {
+        port = await rebindFixtureListener(server!, excluded)
+        process.env.ABELE_PHONE_HOST_PORT = String(port)
+        return port
+      })
       await assertPhoneHostTransport()
       installPhoneHost()
       return

@@ -351,15 +351,39 @@ export const screenshot = (path: string): void => {
  * (a fake GitHub, a calendar feed), so the URL the plugin is given works on both devices.
  * Returns the function that closes it again, after an HTTP exchange from the page succeeds.
  * Upgrade-only proxies opt out of HTTP readiness and verify their own WebSocket handshake.
+ * A fixture can rebind after a failed readiness window: at most three new ports,
+ * each checked with a fresh window after the preceding forward has fully stopped.
  */
 const tunnels = new Map<number, { stop: () => Promise<void> }>()
+class PhonePortNotReady extends Error {}
 export async function exposeToPhone(
   port: number,
   timeoutMs = 20000,
-  httpReady = true
+  httpReady = true,
+  rebind?: (oldPort: number) => Promise<number>
+): Promise<() => Promise<void>> {
+  const attempted = new Set<number>()
+  for (let changes = 0; ; changes++) {
+    attempted.add(port)
+    try {
+      return await exposePhonePort(port, timeoutMs, httpReady)
+    } catch (error) {
+      if (!(error instanceof PhonePortNotReady) || !rebind || changes === 3) throw error
+      const oldPort = port
+      port = await rebind(oldPort)
+      if (attempted.has(port)) throw new Error('Phone fixture rebind reused a failed port')
+      console.debug('[phone-reverse]', { event: 'rebind', oldPort, newPort: port, at: Date.now() })
+    }
+  }
+}
+
+async function exposePhonePort(
+  port: number,
+  timeoutMs: number,
+  httpReady: boolean
 ): Promise<() => Promise<void>> {
   while (tunnels.has(port)) await tunnels.get(port)!.stop()
-  let child: ChildProcess = spawn(DRIVER, ['reverse', String(port)], { stdio: 'ignore' })
+  const child: ChildProcess = spawn(DRIVER, ['reverse', String(port)], { stdio: 'ignore' })
   console.debug('[phone-reverse]', { event: 'start', port, at: Date.now() })
   let stopping: Promise<void> | undefined
   const owner = {
@@ -385,7 +409,6 @@ export async function exposeToPhone(
   }
   tunnels.set(port, owner)
   const deadline = Date.now() + timeoutMs
-  let repaired = false
   try {
     for (;;) {
       if (child.exitCode !== null || child.signalCode !== null)
@@ -421,16 +444,6 @@ export async function exposeToPhone(
         } catch {
           // A route that cannot complete an HTTP exchange is not ready yet.
         }
-        if (!repaired && Date.now() < deadline) {
-          // A parked socket is not proof of a working reverse. Replace this owned
-          // forward once after a failed exchange, retaining the original deadline.
-          repaired = true
-          await owner.stop()
-          child = spawn(DRIVER, ['reverse', String(port)], { stdio: 'ignore' })
-          stopping = undefined
-          tunnels.set(port, owner)
-          console.debug('[phone-reverse]', { event: 'repair', port, at: Date.now() })
-        }
       }
       if (Date.now() > deadline)
         throw new Error(`the phone did not open port ${port} back to this machine`)
@@ -439,7 +452,7 @@ export async function exposeToPhone(
     return owner.stop
   } catch (error) {
     await owner.stop()
-    throw error
+    throw new PhonePortNotReady(error instanceof Error ? error.message : 'Phone route failed')
   }
 }
 

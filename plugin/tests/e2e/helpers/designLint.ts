@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { evalLong } from './obsidianCli'
 import { onPhone } from './target'
 import { screenshot as phoneScreenshot, exposeToPhone, waitForPhoneRoute } from './phone'
+import { rebindFixtureListener } from './fixtureRebind'
 import { designCaptureExpression, type CaptureOptions } from '../../helpers/designCapture'
 import { annotateDesign } from '../../helpers/designAnnotate'
 import {
@@ -42,8 +43,12 @@ async function annotateOnPhone(
       server.once('error', reject)
       server.listen(0, '127.0.0.1', resolve)
     })
-    const port = (server.address() as AddressInfo).port
-    unexpose = await exposeToPhone(port)
+    let port = (server.address() as AddressInfo).port
+    const excluded = new Set([port])
+    unexpose = await exposeToPhone(port, 20000, true, async () => {
+      port = await rebindFixtureListener(server, excluded)
+      return port
+    })
     return await evalLong(
       `(async () => {
       let response

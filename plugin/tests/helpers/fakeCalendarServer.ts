@@ -60,7 +60,10 @@ export function caldavEvents(): string[] {
   ]
 }
 
-export async function startFakeCalendarServer(initialIcs: string): Promise<FakeCalendarServer> {
+export async function startFakeCalendarServer(
+  initialIcs: string,
+  listening?: (server: Server) => void
+): Promise<FakeCalendarServer> {
   const log: string[] = []
   // Ports are reused between live files; different fixture bodies must not validate each other.
   const ics = {
@@ -164,6 +167,7 @@ export async function startFakeCalendarServer(initialIcs: string): Promise<FakeC
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
+  listening?.(server)
   return {
     origin: `http://127.0.0.1:${port}`,
     log,

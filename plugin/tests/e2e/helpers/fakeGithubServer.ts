@@ -19,6 +19,7 @@
  * Like GitHub, it refuses every API request that does not name its client in a User-Agent.
  */
 import { createHash } from 'node:crypto'
+import { installFixtureRebind } from './fixtureRebind'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync } from 'node:zlib'
 import {
@@ -1064,6 +1065,7 @@ process.on('message', (message: { drain?: string }) => {
 })
 
 server.listen(port, '127.0.0.1', () => {
+  installFixtureRebind(server)
   const address = server.address()
   console.log(`listening ${typeof address === 'object' && address ? address.port : port}`)
 })

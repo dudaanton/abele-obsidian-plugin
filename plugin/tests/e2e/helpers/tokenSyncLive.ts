@@ -103,17 +103,28 @@ export class TokenSyncLive {
   async addServer(): Promise<SyncServer> {
     const dir = join(this.work, 'server-' + this.servers.length)
     mkdirSync(dir)
-    const server = await spawnSyncServer(dir)
+    let server = await spawnSyncServer(dir)
+    const serverIndex = this.servers.length
     this.servers.push(server)
     if (onPhone()) {
-      const url = new URL(server.url)
+      let url = new URL(server.url)
+      let token = AccessClient.fromToken(server.rootToken, { fetch: fixtureFetch }).token
+      // This fixture has not been handed to a client yet. Recreate it before
+      // provisioning any client state, with a token for the replacement endpoint.
+      const rebind = async () => {
+        await server.kill()
+        server = await spawnSyncServer(dir)
+        this.servers[serverIndex] = server
+        url = new URL(server.url)
+        token = AccessClient.fromToken(server.rootToken, { fetch: fixtureFetch }).token
+        return Number(url.port)
+      }
       let stopReverse: (() => Promise<void>) | undefined
       if (url.protocol === 'http:' && url.hostname === '127.0.0.1') {
-        stopReverse = await exposeToPhone(Number(url.port))
+        stopReverse = await exposeToPhone(Number(url.port), 20000, true, rebind)
         this.reverses.push(stopReverse)
       }
       // Check the actual device route, including WebSocket upgrades, before using this token.
-      const token = AccessClient.fromToken(server.rootToken, { fetch: fixtureFetch }).token
       await waitForPhoneRoute(
         async () => {
           const port = Number(url.port)
@@ -155,7 +166,7 @@ export class TokenSyncLive {
               await stopReverse!()
               const remaining = deadline - Date.now()
               if (remaining <= 0) throw new Error('Phone reverse repair exhausted route deadline')
-              stopReverse = await exposeToPhone(Number(url.port), remaining)
+              stopReverse = await exposeToPhone(Number(url.port), remaining, true, rebind)
               this.reverses.push(stopReverse)
             }
           : undefined

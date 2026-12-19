@@ -5,6 +5,7 @@ import { isObsidianRunning, hasTestApi } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { targets, onPhone } from './helpers/target'
 import { exposeToPhone } from './helpers/phone'
+import { rebindFixtureProcess, stopFixtureProcess } from './helpers/fixtureRebind'
 
 targets('desktop', 'phone')
 
@@ -16,7 +17,7 @@ describe.skipIf(!available)('GitHub redirect credential confinement', () => {
   const unexpose: (() => Promise<void>)[] = []
   beforeAll(async () => {
     child = spawn(process.execPath, [join(__dirname, 'helpers/redirectServer.mjs')], {
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
     })
     const ports = await new Promise<number[]>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('redirect server did not start')), 5000)
@@ -28,14 +29,22 @@ describe.skipIf(!available)('GitHub redirect credential confinement', () => {
         }
       })
     })
-    if (onPhone()) for (const port of ports) unexpose.push(await exposeToPhone(port))
+    if (onPhone())
+      for (let index = 0; index < ports.length; index++) {
+        unexpose.push(
+          await exposeToPhone(ports[index], 20000, true, async (oldPort) => {
+            ports[index] = await rebindFixtureProcess(child, oldPort)
+            return ports[index]
+          })
+        )
+      }
     origin = `http://127.0.0.1:${ports[0]}`
   })
   afterAll(async () => {
     try {
       await Promise.all(unexpose.map((stop) => stop()))
     } finally {
-      child?.kill()
+      if (child) await stopFixtureProcess(child)
     }
   })
 
