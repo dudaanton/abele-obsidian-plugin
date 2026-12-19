@@ -84,8 +84,10 @@ export function chatCompactionProbe() {
           const archivedBefore = session.archivedMessageCount.value;
           const marker = document.querySelector('.abele-ai-chat__older .clickable-icon');
           if (!marker) throw Error('Archived history marker missing');
-          marker.click();
-          for (let attempt = 0; attempt < 100 && session.archivedMessageCount.value === archivedBefore; attempt++) await wait(50);
+          for (let attempt = 0; attempt < 100 && session.archivedMessageCount.value === archivedBefore; attempt++) {
+            document.querySelector('.abele-ai-chat__older .clickable-icon')?.click();
+            await wait(50);
+          }
           const archivePageReachable = session.archivedMessageCount.value < archivedBefore;
           chats.findRequest.value = true; await frame();
           const findInput = document.querySelector('.abele-chat-find input');
