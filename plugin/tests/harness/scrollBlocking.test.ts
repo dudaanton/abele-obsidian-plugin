@@ -184,6 +184,33 @@ it('bounds executing plugin samples, not host work or a descheduling gap', () =>
   )
 })
 
+it.each([
+  'app://example.invalid/_plugin/sample/.sample%2Fplugins%2Fabele?id=abele',
+  'app://example.invalid/_plugin/sample/.sample/plugins/abele?id=abele',
+])('attributes loader URL %s to the plugin', (url) => {
+  const evidence = scrollBlocking()
+  const primitive = { block() {} }
+  evidence.wrap(primitive, 'block')
+  try {
+    new Function('block', `block()\n//# sourceURL=${url}`)(primitive.block)
+    expect(evidence.calls).toHaveLength(1)
+  } finally {
+    evidence.stop()
+  }
+  expect(
+    ownScrollTaskCpu(
+      {
+        startTime: 0,
+        nodes: [{ id: 1, callFrame: { url } }],
+        samples: Array(500).fill(1),
+        timeDeltas: Array(500).fill(500),
+      },
+      [{ start: 0, duration: 300 }],
+      0
+    )
+  ).toBe(250)
+})
+
 it('fails attribution when any long task has no samples, even if other tasks do', () => {
   const profile = {
     startTime: 0,

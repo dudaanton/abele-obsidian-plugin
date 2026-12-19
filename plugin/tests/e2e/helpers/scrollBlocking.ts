@@ -35,7 +35,9 @@ export function scrollBlocking() {
               const caller = new Error().stack ?? ''
               if (
                 relevant(args) &&
-                /plugin:abele(?:[/:)]|$)|\/plugins\/abele\/main\.js/.test(caller)
+                /plugin:abele(?:[/:)]|$)|(?:\/|%2f)plugins(?:\/|%2f)abele(?:(?:\/|%2f)main\.js\b|[?#]|$)/i.test(
+                  caller
+                )
               )
                 calls.push({ operation, caller })
             } finally {
@@ -144,7 +146,12 @@ export function ownScrollTaskCpu(
     // a plugin entry point remains host work, and a plugin listener below a host is ours.
     while (node && (!node.callFrame.url || node.callFrame.url.startsWith('node:')))
       node = nodes.get(parents.get(node.id)!)
-    if (!node || !/^plugin:abele(?:[/:]|$)|\/plugins\/abele\/main\.js/.test(node.callFrame.url))
+    if (
+      !node ||
+      !/^plugin:abele(?:[/:]|$)|(?:\/|%2f)plugins(?:\/|%2f)abele(?:(?:\/|%2f)main\.js\b|[?#]|$)/i.test(
+        node.callFrame.url
+      )
+    )
       continue
     for (let t = 0; t < tasks.length; t++)
       if (at >= tasks[t].start && at <= tasks[t].start + tasks[t].duration) totals[t] += intervalMs

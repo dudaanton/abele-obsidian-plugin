@@ -37,6 +37,15 @@ it.each(['desktop', 'phone'])(
       for (const report of reports) {
         expect(report.historyReachable).toBe(true)
         expect(report.profile.samples?.length).toBeGreaterThan(0)
+        const opening = report.phases.find((phase) => phase.name === 'open')!
+        expect(
+          ownScrollTaskCpu(
+            report.profile,
+            [{ start: opening.start, duration: opening.end - opening.start }],
+            report.navigationStart
+          ),
+          'opening must contain attributed plugin samples'
+        ).toBeGreaterThan(0)
         for (const phase of report.phases) {
           const tasks = report.tasks.filter(
             (task) => task.start + task.duration > phase.start && task.start < phase.end
