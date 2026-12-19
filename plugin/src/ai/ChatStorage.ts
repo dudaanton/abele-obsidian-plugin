@@ -30,10 +30,11 @@ import {
 import { ChatService } from './ChatService'
 import {
   parseChat,
-  messageTimes,
+  messageTimesCooperatively,
   conversationMessageTime,
   MESSAGE_TIMES_VERSION,
   parseChatMetadata,
+  parseChatMetadataCooperatively,
   serializeChat,
   serializeMetadata,
   type ChatSnapshot,
@@ -1002,10 +1003,13 @@ export class ChatStorage {
 
       try {
         // Only the metadata is needed here, and in a log that is one line out of thousands.
+        const mtime = file.stat.mtime,
+          size = file.stat.size
         const content = await app.vault.read(file)
-        const metadata = parseChatMetadata(content)
+        const metadata = await parseChatMetadataCooperatively(content)
         if (metadata?.type !== 'abele-chat' || metadata.kind === 'comment') continue
-        const times = messageTimes(content)
+        const times = await messageTimesCooperatively(content)
+        if (file.stat.mtime !== mtime || file.stat.size !== size) continue
         // Another refresh or an open chat may have published while this read was pending.
         if (config.ai.chatHistory.some((entry) => entry.path === file.path)) continue
         config.ai.chatHistory.push({
@@ -1081,13 +1085,16 @@ export class ChatStorage {
 
     let metadata
     let times
+    const mtime = file.stat.mtime,
+      size = file.stat.size
     try {
       const content = await app.vault.read(file)
-      metadata = parseChatMetadata(content)
-      times = messageTimes(content)
+      metadata = await parseChatMetadataCooperatively(content)
+      times = await messageTimesCooperatively(content)
     } catch {
       return false
     }
+    if (file.stat.mtime !== mtime || file.stat.size !== size) return false
     // The clock is recorded either way: a file that cannot be parsed as a chat is not a file
     // to try again on every refresh.
     const seen = entry.mtime

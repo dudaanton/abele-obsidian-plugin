@@ -9,7 +9,12 @@ import { ChatStorage } from '@/ai/ChatStorage'
 import { NodeScopeEntriesSchema, type NodeScopeEntry, type NodeScopeChat } from '@/ai/nodeScope'
 import { reconcileFolderNodeApprovals, type NodeScopeOwner } from '@/ai/tools/node/owner'
 import type { SessionOverrides } from '@/ai/agents/types'
-import { parseChat, parseChatMetadata, serializeMetadata, serializeChat } from '@/ai/ChatLog'
+import {
+  parseChat,
+  parseChatMetadataCooperatively,
+  serializeMetadata,
+  serializeChat,
+} from '@/ai/ChatLog'
 
 const validName = (name: string) =>
   !!name.trim() &&
@@ -217,7 +222,16 @@ export class ChatFolders {
       }
       let cached = this.metadata.get(chat)
       if (!cached || cached.mtime !== chat.stat.mtime || cached.size !== chat.stat.size) {
-        const metadata = parseChatMetadata(await ChatStorage.getInstance().readNavigationFile(chat))
+        const mtime = chat.stat.mtime,
+          size = chat.stat.size
+        const metadata = await parseChatMetadataCooperatively(
+          await ChatStorage.getInstance().readNavigationFile(chat)
+        )
+        if (chat.stat.mtime !== mtime || chat.stat.size !== size) {
+          if (this.membership.has(chat.path))
+            membership.set(chat.path, this.membership.get(chat.path))
+          continue
+        }
         if (metadata?.type !== 'abele-chat') continue
         cached = { mtime: chat.stat.mtime, size: chat.stat.size, folder: metadata.treeFolderId }
         this.metadata.set(chat, cached)

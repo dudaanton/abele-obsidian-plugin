@@ -148,6 +148,54 @@ function liveRecords(snapshot: ChatSnapshot): number {
  */
 /** Conversation-only readers need branch topology, but never private internal records. */
 export function parseChat(content: string, conversationOnly = false): ParsedChat {
+  return finishChatWork(parseChatSteps(content, conversationOnly))
+}
+
+/** Ordinary opens share the exact codec, but give input and painting time between records. */
+export function parseChatCooperatively(
+  content: string,
+  conversationOnly = false
+): Promise<ParsedChat> {
+  return finishChatWorkCooperatively(parseChatSteps(content, conversationOnly))
+}
+
+function finishChatWork<T>(work: Generator<void, T>): T {
+  for (;;) {
+    const step = work.next()
+    if (step.done) return step.value
+  }
+}
+
+async function finishChatWorkCooperatively<T>(work: Generator<void, T>): Promise<T> {
+  const channel = new MessageChannel()
+  const yieldControl = () =>
+    new Promise<void>((resolve) => {
+      channel.port1.onmessage = () => resolve()
+      channel.port2.postMessage(null)
+    })
+  try {
+    // The caller may already have spent its task's allowance restoring other state.
+    await yieldControl()
+    let started = performance.now()
+    for (;;) {
+      const step = work.next()
+      if (step.done) {
+        // Restoring the caller's state starts a fresh task too, not the tail of this chunk.
+        await yieldControl()
+        return step.value
+      }
+      if (performance.now() - started >= 8) {
+        await yieldControl()
+        started = performance.now()
+      }
+    }
+  } finally {
+    channel.port1.close()
+    channel.port2.close()
+  }
+}
+
+function* parseChatSteps(content: string, conversationOnly: boolean): Generator<void, ParsedChat> {
   const firstLine = content.slice(
     0,
     content.indexOf('\n') === -1 ? undefined : content.indexOf('\n')
@@ -166,31 +214,33 @@ export function parseChat(content: string, conversationOnly = false): ParsedChat
     (head as { k?: string }).k === 'meta' &&
     typeof (head as { v?: number }).v === 'number'
 
-  const parsed = isLog ? parseLog(content, conversationOnly) : parseLegacy(content)
+  const parsed = isLog ? yield* parseLog(content, conversationOnly) : parseLegacy(content)
   if (conversationOnly) {
     parsed.internalMessages = []
     return parsed
   }
-  const storedRuns = new Map(
-    parsed.internalMessages.flatMap((message) => {
-      if (message.role !== 'toolResult' || !message.stored) return []
-      const identity = nodeCommandIdentity(message.toolName, {
-        content: message.content,
-        stored: message.stored,
-      })
-      return identity ? [[message.toolCallId, identity] as const] : []
+  const storedRuns = new Map<string, { session_id: string; run_id: string }>()
+  for (const message of parsed.internalMessages) {
+    yield
+    if (message.role !== 'toolResult' || !message.stored) continue
+    const identity = nodeCommandIdentity(message.toolName, {
+      content: message.content,
+      stored: message.stored,
     })
-  )
-  parsed.messages = parsed.messages.map((message) => {
+    if (identity) storedRuns.set(message.toolCallId, identity)
+  }
+  for (let index = 0; index < parsed.messages.length; index++) {
+    yield
+    const message = parsed.messages[index]
     if (
       message.nodeCommandRun ||
       !message.toolCallId ||
       !['node_command_run', 'node_git_integrate'].includes(message.toolName ?? '')
     )
-      return message
+      continue
     const identity = storedRuns.get(message.toolCallId)
-    return identity ? { ...message, nodeCommandRun: identity } : message
-  })
+    if (identity) parsed.messages[index] = { ...message, nodeCommandRun: identity }
+  }
   return parsed
 }
 
@@ -202,9 +252,18 @@ export function parseChat(content: string, conversationOnly = false): ParsedChat
  * be metadata, which in a long conversation is a handful out of thousands.
  */
 export function parseChatMetadata(content: string): ChatMetadata | null {
+  return finishChatWork(chatMetadataSteps(content))
+}
+
+export function parseChatMetadataCooperatively(content: string): Promise<ChatMetadata | null> {
+  return finishChatWorkCooperatively(chatMetadataSteps(content))
+}
+
+function* chatMetadataSteps(content: string): Generator<void, ChatMetadata | null> {
   let metadata: ChatMetadata | null = null
   const reader = new MetadataRecordReader()
   for (const line of logLines(content)) {
+    yield
     if (!isMetadataLine(line)) continue
     try {
       metadata = mergeMetadataEvidence(applyMetadataRecord(reader.read(line), metadata), metadata)
@@ -451,7 +510,7 @@ export async function conversationLog(
   return kept.join('\n') + '\n'
 }
 
-function parseLog(content: string, conversationOnly = false): ParsedChat {
+function* parseLog(content: string, conversationOnly = false): Generator<void, ParsedChat> {
   let metadata: ChatMetadata | null = null
   const messages: ChatMessage[] = []
   const positions = new Map<string, number>()
@@ -461,6 +520,7 @@ function parseLog(content: string, conversationOnly = false): ParsedChat {
   const metadataReader = new MetadataRecordReader()
 
   for (const line of logLines(content)) {
+    yield
     if (!line.trim()) continue
 
     // Skip canonical private records before JSON allocation. A glued public record must
@@ -618,6 +678,15 @@ export class ChatLogWriter {
 
   /** Seeds the writer from a file just read, so the next save appends rather than rewrites. */
   adopt(parsed: ParsedChat): void {
+    finishChatWork(this.adoptSteps(parsed))
+  }
+
+  /** Build a complete writer checkpoint without monopolizing the renderer on a long log. */
+  adoptCooperatively(parsed: ParsedChat): Promise<void> {
+    return finishChatWorkCooperatively(this.adoptSteps(parsed))
+  }
+
+  private *adoptSteps(parsed: ParsedChat): Generator<void, void> {
     if (parsed.version !== 2) {
       // A version 1 file is migrated by the first save, which rewrites it as a log.
       this.forget()
@@ -629,14 +698,27 @@ export class ChatLogWriter {
       return
     }
 
+    const metadata = parsed.metadata ? metaLine(parsed.metadata) : ''
+    const messageLines = new Map<string, string>()
+    const committedMessages = new Map<string, unknown>()
+    const internalLines: string[] = []
+    for (const message of parsed.messages) {
+      const line = messageLine(message)
+      messageLines.set(message.id, line)
+      committedMessages.set(message.id, JSON.parse(line))
+      yield
+    }
+    for (const message of parsed.internalMessages) {
+      internalLines.push(internalLine(message))
+      yield
+    }
+    // Publish only the complete checkpoint; no caller can observe a partially seeded writer.
     this.legacySnapshot = null
-    this.metaLine = parsed.metadata ? metaLine(parsed.metadata) : ''
-    this.messageLines = new Map(parsed.messages.map((m) => [m.id, messageLine(m)]))
-    this.committedMessages = new Map(
-      Array.from(this.messageLines, ([id, line]) => [id, JSON.parse(line)])
-    )
+    this.metaLine = metadata
+    this.messageLines = messageLines
+    this.committedMessages = committedMessages
     this.internalCount = parsed.internalMessages.length
-    this.internalLines = parsed.internalMessages.map(internalLine)
+    this.internalLines = internalLines
     this.records = parsed.records
     this.clean = !parsed.torn
   }
@@ -800,6 +882,16 @@ export function conversationMessageTime(message: Partial<ChatMessage>): number {
  * records, most of a long chat's file, are skipped by their first characters.
  */
 export function messageTimes(content: string): { first: number; last: number } {
+  return finishChatWork(messageTimeSteps(content))
+}
+
+export function messageTimesCooperatively(
+  content: string
+): Promise<{ first: number; last: number }> {
+  return finishChatWorkCooperatively(messageTimeSteps(content))
+}
+
+function* messageTimeSteps(content: string): Generator<void, { first: number; last: number }> {
   let first = 0
   let last = 0
   const take = (message: Partial<ChatMessage>) => {
@@ -810,10 +902,15 @@ export function messageTimes(content: string): { first: number; last: number } {
   }
 
   if (!content.startsWith(META_PREFIX)) {
-    for (const message of parseChat(content).messages) take(message)
+    const parsed = yield* parseChatSteps(content, false)
+    for (const message of parsed.messages) {
+      yield
+      take(message)
+    }
     return { first, last }
   }
-  for (const line of content.split('\n')) {
+  for (const line of logLines(content)) {
+    yield
     if (!line.startsWith(MSG_START)) continue
     try {
       take(JSON.parse(line) as Partial<ChatMessage>)

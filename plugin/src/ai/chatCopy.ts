@@ -13,7 +13,7 @@ import { UiError, uiMessage } from '@/i18n/streamBErrors'
  * The copy is this device's alone: it covers a write this device was making, nothing more.
  */
 import type { App, TFile } from 'obsidian'
-import { parseChat, serializeChat, type ParsedChat } from './ChatLog'
+import { parseChat, parseChatCooperatively, serializeChat, type ParsedChat } from './ChatLog'
 
 /** Where a chat's copy sits while it is rewritten: named for its path, out of the vault's sight. */
 export function chatCopyPath(app: App, chatPath: string): string {
@@ -212,7 +212,7 @@ export async function readChatSnapshot(
     parsed = recover ? copy : current
     return recover
   })
-  return { content, parsed: parsed ?? parseChat(content) }
+  return { content, parsed: parsed ?? (await parseChatCooperatively(content)) }
 }
 
 /**

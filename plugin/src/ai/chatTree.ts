@@ -6,16 +6,29 @@ import type { Message } from './client'
  * Falls back to flat array order for old chats without parentId links.
  */
 export function getPathToLeaf(messages: ChatMessage[], leafId: string): ChatMessage[] {
-  const map = new Map(messages.map((m) => [m.id, m]))
+  // An ordinary unbranched conversation is already in path order. Avoid allocating an
+  // entire lookup and walking the same chain backwards just to return that order again.
+  if (messages.at(-1)?.id === leafId && !messages[0]?.parentId) {
+    let linear = true
+    for (let index = 1; index < messages.length; index++) {
+      if (messages[index].parentId !== messages[index - 1].id) {
+        linear = false
+        break
+      }
+    }
+    if (linear) return messages.slice()
+  }
+  const map = new Map<string, ChatMessage>()
+  for (const message of messages) map.set(message.id, message)
   const path: ChatMessage[] = []
   let current = map.get(leafId)
 
   while (current) {
-    path.unshift(current)
+    path.push(current)
     current = current.parentId ? map.get(current.parentId) : undefined
   }
 
-  return path
+  return path.reverse()
 }
 
 /** Keep a containing branch; otherwise use a stable oldest descendant, never a quote match. */
@@ -214,7 +227,8 @@ export function backfillChatMessageIds(
  * branched it is the lost message's own parent. Returns how many were reattached.
  */
 export function reattachOrphans(messages: ChatMessage[]): number {
-  const ids = new Set(messages.map((m) => m.id))
+  const ids = new Set<string>()
+  for (const message of messages) ids.add(message.id)
   let reattached = 0
   messages.forEach((message, i) => {
     if (!message.parentId || ids.has(message.parentId)) return

@@ -19,6 +19,7 @@ import {
   effectScope,
   ref,
   shallowRef,
+  toRaw,
   watch,
   type EffectScope,
   type ShallowRef,
@@ -4848,9 +4849,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.restoringAttention = true
     try {
       await this.reset()
+      if (this.destroyed) return
       const result = await ChatStorage.getInstance().loadChat(file, prepared)
       // Storage preparation is mandatory, including direct loads and migration saves.
       await this.restoreLoadedChat(file, result)
+      if (this.destroyed) return
       await CommentService.getInstance().inheritNodeScope(this)
     } finally {
       this.restoringAttention = false
@@ -4878,6 +4881,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     result: ParsedChat,
     options: { keepLeaf?: string | null; readOnly?: boolean } = {}
   ): Promise<void> {
+    if (this.destroyed) return
     const letters = restoreChatLetters(
       result.messages,
       result.internalMessages || [],
@@ -4887,7 +4891,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.allInternalMessages = letters.history
     // Normal opens repair the main file before adopting it; reconciliation accepts only an
     // intact main-file snapshot. An older format needs a rewrite on save to migrate to a log.
-    this.log.adopt(result)
+    await this.log.adoptCooperatively(result)
+    if (this.destroyed) return
     this.currentChatFile.value = file
     this.chatService.folders.noteFile(file, result.metadata?.treeFolderId)
     this.chatTitle.value = result.metadata?.title || ''
@@ -4963,7 +4968,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.updateVisibleMessages()
     void this.rewind.load()
 
-    this.userMessageCount = this.messages.value.filter((m) => m.role === 'user').length
+    // Counting the loaded path does not need to create a reactive proxy for every old row.
+    this.userMessageCount = toRaw(this.messages.value).filter((m) => m.role === 'user').length
 
     const permissionsMigrated = this.restoreAgentBinding(result.metadata)
     this.initialSections = Array.isArray(result.metadata?.openToolSections)

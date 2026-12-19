@@ -34,6 +34,9 @@ export function restoreChatLetters(
         : []
     )
   )
+  // With no recorded reply there is nothing to inject into the model history.
+  // Ordinary tool-heavy chats need not index every historical tool result here.
+  if (!completed.size) return { messages: restored, history: [...history] }
   const settled = new Set(
     history.flatMap((message) => (message.role === 'toolResult' ? [message.toolCallId] : []))
   )
