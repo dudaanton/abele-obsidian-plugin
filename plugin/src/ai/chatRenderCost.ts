@@ -26,7 +26,7 @@ function groupBounds(messages: readonly ChatMessage[], index: number) {
   return { start, end }
 }
 
-/** Conservatively counts mounted rows; repeated folded reads share their file preview. */
+/** Budget mounted rows and their bookkeeping; folded calls still require reactive processing. */
 export function chatRenderCost(
   messages: readonly ChatMessage[],
   open: (run: Extract<ChatBlock, { kind: 'run' }>) => boolean
@@ -66,6 +66,10 @@ export function chatRenderCost(
   }
   const cost = (start: number, end: number, ceiling = Infinity) => {
     if (end <= start) return 0
+    // Sharing a preview saves DOM rows, but not grouping, summaries and reactive access.
+    // Bound a 30-row page to 600 source messages, then let viewport filling request more.
+    const bookkeeping = (end - start) / 20
+    if (bookkeeping > ceiling) return bookkeeping
     let total = 0
     // A window search only needs to know whether its budget is exceeded. Walk from the
     // recent end so a long candidate never evaluates all of the hidden earlier history.
@@ -76,7 +80,7 @@ export function chatRenderCost(
       if (total > ceiling) break
       at = group.start - 1
     }
-    return total
+    return Math.max(total, bookkeeping)
   }
   const runAt = (index: number) => {
     if (index < 0 || index >= messages.length) return undefined

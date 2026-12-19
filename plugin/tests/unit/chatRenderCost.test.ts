@@ -2,8 +2,40 @@ import { describe, expect, it } from 'vitest'
 import { chatRenderCost } from '@/ai/chatRenderCost'
 import type { ChatMessage } from '@/ai/types'
 import { computed, ref } from 'vue'
+import { useChatRenderWindow } from '@/composables/useChatRenderWindow'
 
 describe('collapsed rendering cost', () => {
+  it('bounds bookkeeping for folded calls as well as the mounted row count', () => {
+    const messages: ChatMessage[] = []
+    for (let turn = 0; turn < 50; turn++) {
+      for (let call = 0; call < 500; call++)
+        messages.push({
+          id: `sample-${turn}-${call}`,
+          role: 'tool-call',
+          timestamp: messages.length,
+          content: '',
+          toolName: 'node_read',
+          toolParams: { path: 'Sample/file.ts' },
+          toolStatus: 'approved',
+        })
+      messages.push({
+        id: `answer-${turn}`,
+        role: 'assistant',
+        content: 'Sample answer',
+        timestamp: messages.length,
+      })
+    }
+    const window = useChatRenderWindow(
+      () => messages,
+      () => true,
+      30,
+      90,
+      chatRenderCost(messages, () => false)
+    )
+    expect(window.visible.value.length).toBeLessThanOrEqual(600)
+    expect(window.visible.value.at(-1)?.id).toBe('answer-49')
+    expect(window.hasOlder.value).toBe(true)
+  })
   it('keeps canonical groups across results, turn boundaries and independent tool lines', () => {
     const messages = ref<ChatMessage[]>([
       { id: 'orphan', role: 'tool-result', content: '', timestamp: 0 },
@@ -85,7 +117,7 @@ describe('collapsed rendering cost', () => {
     calls.value[1].toolParams = { path: 'Sample/b.md' }
     expect(cost.value(0, 2)).toBe(3)
   })
-  it('counts a folded repeated read as one header and one file, including partial windows', () => {
+  it('charges folded read bookkeeping while sharing their header and file preview', () => {
     const calls = Array.from({ length: 120 }, (_, i) => ({
       id: `sample-${i}`,
       role: 'tool-call',
@@ -96,8 +128,8 @@ describe('collapsed rendering cost', () => {
       toolResult: 'Sample result',
     })) as ChatMessage[]
     const cost = chatRenderCost(calls, () => false)
-    expect(cost(0, 120)).toBe(2)
-    expect(cost(30, 100)).toBe(2)
+    expect(cost(0, 120)).toBe(6)
+    expect(cost(30, 100)).toBe(3.5)
     expect(cost(30, 30)).toBe(0)
     expect(chatRenderCost(calls, () => true)(0, 120)).toBe(121)
     const uniqueFiles = calls.map((call, i) => ({
