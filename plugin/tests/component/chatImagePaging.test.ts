@@ -125,3 +125,26 @@ it('keeps a viewer snapshot stable when more messages arrive', async () => {
     messages.pop()
   }
 })
+
+it('matches a remote picture by its browser-normalized address without appending a duplicate', async () => {
+  messages.push({
+    id: 'remote',
+    role: 'assistant',
+    timestamp: 4,
+    content: '![Sample](<https://sample.invalid/a b.png>)',
+  })
+  try {
+    const chat = render(3)
+    const image = document.createElement('img')
+    image.src = 'https://sample.invalid/a b.png'
+    chat.get('.abele-markdown').element.append(image)
+    image.click()
+    await flushPromises()
+    const viewer = chat.getComponent(GalleryViewer)
+    expect(viewer.props('images')).toHaveLength(4)
+    expect(viewer.props('startIndex')).toBe(3)
+    expect(viewer.props('images')[3].path).toBe(image.src)
+  } finally {
+    messages.pop()
+  }
+})

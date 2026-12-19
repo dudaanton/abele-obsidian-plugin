@@ -128,3 +128,21 @@ it('includes nested tool results and inline image citations in their displayed o
   )
   expect(images.map((image) => image.path)).toEqual(['child.png', 'second.png'])
 })
+
+it('uses the browser address as the identity of a remote image', () => {
+  const images = nodeChatImages(
+    [
+      {
+        target,
+        messages: [
+          message(
+            '![First](<https://sample.invalid/a b.png>) ![Again](https://sample.invalid/a%20b.png)'
+          ),
+        ],
+      },
+    ],
+    () => undefined,
+    vi.fn()
+  )
+  expect(images.map((image) => image.path)).toEqual(['https://sample.invalid/a%20b.png'])
+})

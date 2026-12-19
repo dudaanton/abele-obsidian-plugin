@@ -2,7 +2,7 @@ import { inject, ref, type InjectionKey } from 'vue'
 import { TFile } from 'obsidian'
 import type { ChatMessage } from '@/ai/types'
 import { chatImageSources } from '@/ai/chatImageSources'
-import type { ViewerImage } from '@/helpers/viewerImage'
+import { remoteViewerImage, type ViewerImage } from '@/helpers/viewerImage'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { isImagePath } from '@/ai/tools/ReadImageTool'
@@ -15,7 +15,8 @@ export function resolveChatImages(messages: readonly ChatMessage[]): ViewerImage
   const images = new Map<string, ViewerImage>()
   for (const path of chatImageSources(messages)) {
     if (/^https?:\/\//i.test(path)) {
-      images.set(path, { url: path, path, alt: '', type: 'remote' })
+      const image = remoteViewerImage(path)
+      if (image) images.set(image.path, image)
       continue
     }
     const file = app.metadataCache.getFirstLinkpathDest(path, '')

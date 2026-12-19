@@ -2,7 +2,7 @@ import type { ChatMessage } from '@/ai/types'
 import { chatImageSources } from '@/ai/chatImageSources'
 import { toolFilePaths } from '@/ai/toolFiles'
 import { parser } from '@lezer/markdown'
-import type { ViewerImage } from '@/helpers/viewerImage'
+import { remoteViewerImage, type ViewerImage } from '@/helpers/viewerImage'
 import type { PathTarget } from './NodePathModel'
 import { isNodeImagePath } from './nodeImagePreview'
 import { resolveNodeCodeLink } from './codeLinks'
@@ -48,8 +48,10 @@ export function nodeChatImages(
         })
       for (const resource of paths) {
         if (/^https?:\/\//i.test(resource)) {
-          if (embedded.has(resource) || isNodeImagePath(resource.split(/[?#]/)[0]))
-            images.set(resource, { url: resource, path: resource, alt: '', type: 'remote' })
+          if (embedded.has(resource) || isNodeImagePath(resource.split(/[?#]/)[0])) {
+            const image = remoteViewerImage(resource)
+            if (image) images.set(image.path, image)
+          }
           continue
         }
         if (!target) continue
