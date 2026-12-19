@@ -59,18 +59,29 @@ export function branchSwitches(
   visible: readonly ChatMessage[]
 ): Map<string, BranchSwitch> {
   const out = new Map<string, BranchSwitch>()
-  const settled = all.filter((m) => !m.draft)
-  // An old flat chat links no message to another: one line, no beginnings to choose between.
-  if (!settled.some((m) => m.parentId)) return out
-  const byParent = new Map<string | undefined, ChatMessage[]>()
-  for (const message of settled) {
-    const siblings = byParent.get(message.parentId) ?? []
-    siblings.push(message)
-    byParent.set(message.parentId, siblings)
+  const first = new Map<string | undefined, ChatMessage>()
+  const forks = new Map<string | undefined, ChatMessage[]>()
+  let linked = false
+  for (const message of all) {
+    if (message.draft) continue
+    const parent = message.parentId
+    linked ||= !!parent
+    const sibling = first.get(parent)
+    if (!sibling) first.set(parent, message)
+    else {
+      const siblings = forks.get(parent) ?? [sibling]
+      siblings.push(message)
+      forks.set(parent, siblings)
+    }
   }
+  // Most long conversations have no forks. Do not allocate a child array per message or
+  // walk the visible path again just to discover that there are no switches to display.
+  // An old flat chat links no message to another: it has no beginnings to choose between.
+  if (!linked || !forks.size) return out
+  const settled = all.filter((m) => !m.draft)
   for (const message of visible) {
-    const siblings = byParent.get(message.parentId)
-    if (!siblings || siblings.length < 2) continue
+    const siblings = forks.get(message.parentId)
+    if (!siblings) continue
     const ordered = [...siblings].sort((a, b) => a.timestamp - b.timestamp)
     const index = ordered.findIndex((m) => m.id === message.id)
     if (index < 0) continue

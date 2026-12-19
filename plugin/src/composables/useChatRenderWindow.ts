@@ -7,7 +7,7 @@ export function useChatRenderWindow<T>(
   following: (wasAtTail: boolean) => boolean,
   pageSize = DEFAULT_TAIL_PAGE_SIZE,
   capacity = pageSize * 3,
-  cost: (start: number, end: number) => number = (start, end) => end - start,
+  cost: (start: number, end: number, ceiling?: number) => number = (start, end) => end - start,
   retained?: () => { first: number; last: number } | undefined
 ) {
   if (pageSize < 1 || capacity < pageSize) throw new RangeError('Invalid chat window size')
@@ -17,7 +17,7 @@ export function useChatRenderWindow<T>(
       hi = end
     while (lo < hi) {
       const mid = Math.floor((lo + hi) / 2)
-      if (cost(mid, end) <= budget) hi = mid
+      if (cost(mid, end, budget) <= budget) hi = mid
       else lo = mid + 1
     }
     return lo
@@ -27,7 +27,7 @@ export function useChatRenderWindow<T>(
       hi = total.value
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2)
-      if (cost(start, mid) <= budget) lo = mid
+      if (cost(start, mid, budget) <= budget) lo = mid
       else hi = mid - 1
     }
     return lo

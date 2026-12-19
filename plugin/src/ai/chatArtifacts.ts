@@ -40,7 +40,6 @@ export const isArtifactImage = (path: string): boolean =>
 export function toolImage(value: unknown): { path: string; origin: ArtifactOrigin } | undefined {
   const message = record(value)
   if (!message || message.toolStatus !== 'approved' || !text(message.toolResult)) return
-  const params = record(message.toolParams)
   const formats: Record<string, [string, ArtifactOrigin]> = {
     generate_image: ['Image saved', 'Generated'],
     edit_image: ['Edited image saved', 'Edited'],
@@ -51,6 +50,7 @@ export function toolImage(value: unknown): { path: string; origin: ArtifactOrigi
   let path: string | undefined
   let origin: ArtifactOrigin
   if (message.toolName === 'read_image' || message.toolName === 'look_at_drawing') {
+    const params = record(message.toolParams)
     path = text(params?.path)
     origin = message.toolName === 'read_image' ? 'Viewed' : 'Drawing'
   } else {

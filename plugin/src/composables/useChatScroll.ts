@@ -16,7 +16,7 @@ export interface ReadingPlace {
   window?: { first: string; last: string }
 }
 interface ChatScrollOptions {
-  windowCost?: (start: number, end: number) => number
+  windowCost?: (start: number, end: number, ceiling?: number) => number
   messagesContainer: Ref<HTMLElement | null>
   messages: Ref<ChatMessage[]>
   streamingContent: Ref<string>

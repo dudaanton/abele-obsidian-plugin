@@ -193,7 +193,7 @@
 
         <template
           v-for="block in blocks"
-          :key="block.kind === 'run' ? `run:${runKey(block.id)}` : block.message.id"
+          :key="block.kind === 'run' ? `run:${runKey(block)}` : block.message.id"
         >
           <ChatToolRun
             v-if="block.kind === 'run'"
@@ -203,7 +203,7 @@
             :forks="runForks(block)"
             :node-access-given="refusalGiven"
             :node-access-approves="refusalApproves"
-            @update:open="(open) => setRunOpen(block.id, open)"
+            @update:open="(open) => setRunOpen(block, open)"
             @node-access="onNodeAccess"
           >
             <template #results>
@@ -551,6 +551,7 @@ import {
   onUnmounted,
   provide,
   reactive,
+  type ComputedRef,
 } from 'vue'
 import { ItemView, Notice, Platform, TFile } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
@@ -833,13 +834,8 @@ const messageDetails = reactive(new Set<string>())
 const runsShowing = reactive(new Set<string>())
 const currentFindId = ref<string>()
 const fullBlocks = computed(() => chatBlocks(messages.value))
-const runKeys = computed(() => {
-  const keys = new Map<string, string>()
-  for (const block of fullBlocks.value)
-    if (block.kind === 'run') for (const message of block.messages) keys.set(message.id, block.id)
-  return keys
-})
-const runKey = (id: string) => runKeys.value.get(id) ?? id
+const runKey = (block: Extract<ChatBlock, { kind: 'run' }>) =>
+  renderCost.value.runFor(block.messages[0])?.id ?? block.id
 watch(
   [() => session.value?.id, () => attachmentOwner.value?.version],
   () => {
@@ -849,38 +845,33 @@ watch(
   },
   { flush: 'sync' }
 )
-const runStates = computed(
-  () =>
-    new Map(
-      fullBlocks.value.flatMap((block) =>
-        block.kind === 'run'
-          ? [
-              [
-                block.id,
-                runChoice.get(block.id) ??
-                  (runsShowing.has(block.id) ||
-                    block.calls.some(
-                      (c) => callState(c) === 'running' || c.toolStatus === 'pending'
-                    ) ||
-                    block.messages.some((m) => m.id === currentFindId.value)),
-              ] as const,
-            ]
-          : []
-      )
+const runStates = new WeakMap<Extract<ChatBlock, { kind: 'run' }>, ComputedRef<boolean>>()
+const runOpen = (partial: Extract<ChatBlock, { kind: 'run' }>): boolean => {
+  const block = renderCost.value.runFor(partial.messages[0]) ?? partial
+  let state = runStates.get(block)
+  if (!state) {
+    state = computed(
+      () =>
+        runChoice.get(block.id) ??
+        (runsShowing.has(block.id) ||
+          block.calls.some((c) => callState(c) === 'running' || c.toolStatus === 'pending') ||
+          (!!currentFindId.value && block.messages.some((m) => m.id === currentFindId.value)))
     )
-)
-const runOpen = (block: Extract<ChatBlock, { kind: 'run' }>) =>
-  runStates.value.get(runKey(block.id)) ?? false
+    runStates.set(block, state)
+  }
+  return state.value
+}
 const renderCost = computed(() => chatRenderCost(messages.value, runOpen))
-const setRunOpen = (id: string, open: boolean) => runChoice.set(runKey(id), open)
+const setRunOpen = (block: Extract<ChatBlock, { kind: 'run' }>, open: boolean) =>
+  runChoice.set(runKey(block), open)
 const showInRun = (messageId: string): boolean => {
   const run = blocks.value.find(
     (b): b is Extract<ChatBlock, { kind: 'run' }> =>
       b.kind === 'run' && b.messages.some((m) => m.id === messageId)
   )
   if (!run || runOpen(run)) return false
-  runChoice.delete(runKey(run.id))
-  runsShowing.add(runKey(run.id))
+  runChoice.delete(runKey(run))
+  runsShowing.add(runKey(run))
   return true
 }
 
@@ -1572,7 +1563,7 @@ const pendingPromptUserVars = ref<TemplateVariable[]>([])
 
 const composing = ref(false)
 const scroll = useChatScroll({
-  windowCost: (start, end) => renderCost.value(start, end),
+  windowCost: (start, end, ceiling) => renderCost.value(start, end, ceiling),
   messagesContainer,
   messages,
   streamingContent,
