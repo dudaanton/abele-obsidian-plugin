@@ -47,8 +47,10 @@ const BODY = [
     'title: Sample chart\nxLabels: [First, Middle, Last]\nseries:\n  - name: Sample values\n    data: [2, 7, 4]'
   ),
   '## Gallery',
-  '::abele-gallery{layout=slider height=120}::',
-  '![[sample-first.png|First picture]]\n![[sample-last.png|Last picture]]',
+  ...['grid', 'masonry', 'column', 'slider'].flatMap((layout) => [
+    `::abele-gallery{layout=${layout} height=120}::`,
+    '![[sample-first.png|First picture]]\n![[sample-last.png|Last picture]]\n![[sample-first.png|Third picture]]',
+  ]),
   '## Map',
   fence(
     'abele-map',
@@ -239,7 +241,7 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       )
       expect(result.pages).toBeGreaterThanOrEqual(10)
       expect(result.diagrams).toBeGreaterThanOrEqual(3)
-      expect(result.gallery).toBe(2)
+      expect(result.gallery).toBe(12)
       expect(result.chrome).toBe(include ? 2 : 0)
       expect(result.controls).toBe(0)
       expect(result.colors).toEqual([true, true])
@@ -277,6 +279,55 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       expect(result.ink.filter((count) => count > 100).length).toBeGreaterThanOrEqual(10)
     }
   )
+
+  it.each([false, true])('preserves gallery print geometry on phone=%s', async (phone) => {
+    const probe = async () => {
+      const result = evalAsync<{
+        loaded: boolean
+        layouts: string[]
+        stacked: boolean[]
+        grid: boolean
+        masonry: string
+      }>(String.raw`(async () => {
+        const api = window.__abeleTest.rendering
+        let modal, root, owner
+        const open = api.Modal.prototype.open
+        try {
+          api.Modal.prototype.open = function() { modal = this }
+          app.workspace.getLeavesOfType('markdown').find(leaf => leaf.view.file?.path === ${JSON.stringify(NOTE)}).view.printToPdf()
+        } finally { api.Modal.prototype.open = open }
+        try {
+          owner = new api.Component(); owner.load()
+          root = document.body.createDiv('print')
+          root.style.cssText = 'position:fixed;inset:0;z-index:99999;overflow:auto;background:var(--background-primary);padding:16px'
+          const content = await modal.print(root, owner, false)
+          const galleries = [...content.querySelectorAll('.abele-print-gallery')]
+          const boxes = gallery => [...gallery.querySelectorAll('img')].map(img => img.getBoundingClientRect())
+          const loaded = galleries.every(g => g.querySelectorAll('img').length === 3 && [...g.querySelectorAll('img')].every(img => img.complete && img.naturalWidth > 0))
+          const layouts = galleries.map(g => g.dataset.layout)
+          const stacked = galleries.slice(2).map(g => { const b = boxes(g); return b.slice(1).every((r,i) => r.top >= b[i].bottom && Math.abs(r.left-b[i].left) < 1) })
+          const b = boxes(galleries[0])
+          const grid = b[1].left > b[0].left && Math.abs(b[1].top-b[0].top) < 1
+          const masonry = getComputedStyle(galleries[1].firstElementChild).columnCount
+          const remote = require('@electron/remote'), fs = require('fs')
+          fs.mkdirSync(${JSON.stringify(SHOTS)}, {recursive:true})
+          for (const gallery of galleries) {
+            gallery.scrollIntoView()
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            fs.writeFileSync(${JSON.stringify(SHOTS)} + '/gallery-${phone ? 'phone' : 'desktop'}-' + gallery.dataset.layout + '.png', (await remote.getCurrentWebContents().capturePage()).toPNG())
+          }
+          return {loaded, layouts, stacked, grid, masonry}
+        } finally { root?.remove(); owner?.unload() }
+      })()`)
+      expect(result.loaded).toBe(true)
+      expect(result.layouts).toEqual(['grid', 'masonry', 'column', 'slider'])
+      expect(result.stacked).toEqual([true, true])
+      expect(result.grid).toBe(true)
+      expect(Number(result.masonry)).toBeGreaterThanOrEqual(2)
+    }
+    if (phone) await withEmulatedPhone(probe)
+    else await probe()
+  })
 
   it('shows the PDF preference in desktop and phone settings', async () => {
     const shot = (name: string) =>

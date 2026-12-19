@@ -58,10 +58,11 @@ const files = [
   'stlViewer',
   'autoRetrySettings',
   'chatOpenPhone',
+  'pdfExport',
 ]
 
 const cases = files.flatMap((file) =>
-  file === 'bookCommentMarkerPlacement' || file === 'stlViewer'
+  file === 'bookCommentMarkerPlacement' || file === 'stlViewer' || file === 'pdfExport'
     ? [
         { file, phone: false },
         { file, phone: true },
@@ -81,6 +82,8 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
     waitForRelationCleanup,
     rootChatOwnerVisible,
     JSON,
+    phone,
+    include: false,
     Array,
     Uint8Array,
     twoObject3mf: () => new ArrayBuffer(0),

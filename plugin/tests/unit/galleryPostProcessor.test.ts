@@ -58,6 +58,24 @@ beforeEach(() => {
 })
 
 describe('a whole document, as MarkdownRenderer hands it over', () => {
+  it.each(['grid', 'masonry', 'column', 'slider'])('retains the %s print layout', (layout) => {
+    const el = render(
+      `<p>::abele-gallery{layout=${layout}}::</p><p>${EMBED('sample-a.png')}${EMBED('sample-b.png')}</p>`
+    )
+    el.className = 'print'
+    document.body.append(el)
+    galleryPostProcessor(el, context())
+    const gallery = el.querySelector('.abele-print-gallery')!
+    const expected =
+      layout === 'masonry'
+        ? '.abele-gallery__masonry'
+        : layout === 'grid'
+          ? '.abele-gallery__grid'
+          : '.abele-gallery__grid--column'
+    expect(gallery.querySelector(expected)).not.toBeNull()
+    expect(gallery.querySelectorAll('img')).toHaveLength(2)
+  })
+
   it('prints gallery captions and images through the host export block wrappers', () => {
     const el = render(
       '<div><p>::abele-gallery{layout=slider}::</p></div><div><p>' +
