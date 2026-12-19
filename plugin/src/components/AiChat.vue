@@ -531,6 +531,7 @@
 
 <script setup lang="ts">
 import { findModelEntry, modelEntryKey } from '@/ai/modelEntries'
+import { CHAT_IMAGE_GALLERY, resolveChatImages } from '@/composables/useChatImageGallery'
 
 import { presentUiError, presentUiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
@@ -696,6 +697,7 @@ const attachmentOwner = computed<ConversationOwner | undefined>(() => {
 
 // Reactive state from active session
 const messages = computed(() => session.value?.messages.value ?? [])
+provide(CHAT_IMAGE_GALLERY, () => resolveChatImages(messages.value))
 const allMessages = computed(() => session.value?.allMessages.value ?? [])
 const isStreaming = computed(() => session.value?.isStreaming.value ?? false)
 const isGeneratingTitle = computed(() => session.value?.isGeneratingTitle.value ?? false)

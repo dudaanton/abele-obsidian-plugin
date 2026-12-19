@@ -14,6 +14,7 @@ import { DRAWABLE_PICTURES } from '@/drawing/viewType'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import type { ViewerImage } from '@/helpers/viewerImage'
 import { tapActivation } from '@/helpers/tapActivation'
+import { useChatImageGallery } from './useChatImageGallery'
 
 interface ChatMessageMediaProps {
   message: ChatMessage
@@ -46,6 +47,7 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
 
   const viewerOpen = ref(false)
   const contentPicture = ref<ViewerImage | null>(null)
+  const { viewerImages, viewerStartIndex, selectImage } = useChatImageGallery()
 
   /** Replies may send an image by embed, not just by a tool's result or attachment. */
   function previewContentImage(event: MouseEvent) {
@@ -70,24 +72,19 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
         path: url,
       }
     } else return
+    selectImage(contentPicture.value)
     event.preventDefault()
     event.stopPropagation()
   }
 
-  const viewerImages = computed<ViewerImage[]>(() => {
-    if (!imageUrl.value || !imagePath.value) return []
-    return [
-      {
+  const openImagePreview = () => {
+    if (imageUrl.value && imagePath.value) {
+      selectImage({
         url: imageUrl.value,
         alt: imagePath.value.split('/').pop() || '',
-        type: 'local' as const,
+        type: 'local',
         path: imagePath.value,
-      },
-    ]
-  })
-
-  const openImagePreview = () => {
-    if (viewerImages.value.length) {
+      })
       viewerOpen.value = true
     }
   }
@@ -182,6 +179,7 @@ export function useChatMessageMedia(props: ChatMessageMediaProps) {
     imageUrl,
     viewerOpen,
     viewerImages,
+    viewerStartIndex,
     contentPicture,
     previewContentImage,
     openImagePreview,

@@ -2,7 +2,7 @@
   <button
     class="abele-chat-picture"
     :aria-label="t('streamB.preview.5df5f2', { v0: String(name) })"
-    @click="open = true"
+    @click="openPreview"
   >
     <img v-if="url && !failed" :src="url" :alt="name" loading="lazy" @error="failed = true" />
     <Icon
@@ -15,8 +15,8 @@
   </button>
   <GalleryViewer
     v-if="open && url"
-    :images="[{ url, alt: name, type: 'local', path }]"
-    :start-index="0"
+    :images="viewerImages"
+    :start-index="viewerStartIndex"
     :gallery-file-path="path"
     :chat-id="chatId"
     :replace-attachment="pending ? path : undefined"
@@ -35,9 +35,16 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatService } from '@/ai/ChatService'
 import { fileName } from '@/ai/attachments'
 import { vaultUrl } from '@/helpers/vaultUrl'
+import { useChatImageGallery } from '@/composables/useChatImageGallery'
 
 const props = defineProps<{ path: string; pending?: boolean; chatId?: string; version?: number }>()
 const open = ref(false)
+const { viewerImages, viewerStartIndex, selectImage } = useChatImageGallery()
+function openPreview() {
+  if (!url.value) return
+  selectImage({ url: url.value, alt: name.value, type: 'local', path: props.path }, props.pending)
+  open.value = true
+}
 const localVersion = ref(0)
 const failed = ref(false)
 watch(

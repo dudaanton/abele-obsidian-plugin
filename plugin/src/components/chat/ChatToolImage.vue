@@ -16,7 +16,7 @@
     <GalleryViewer
       v-if="viewerOpen"
       :images="viewerImages"
-      :start-index="0"
+      :start-index="viewerStartIndex"
       :gallery-file-path="imagePath || ''"
       :chat-id="ChatService.getInstance().activeTabId.value ?? ''"
       @close="viewerOpen = false"
@@ -30,6 +30,13 @@ import { useChatMessageMedia } from '@/composables/useChatMessageMedia'
 import { ChatService } from '@/ai/ChatService'
 import GalleryViewer from '../GalleryViewer.vue'
 const props = defineProps<{ message: ChatMessage; resourceOpener?: (path: string) => void }>()
-const { imagePath, imageUrl, viewerOpen, viewerImages, openImagePreview, onImageContextMenu } =
-  useChatMessageMedia(props)
+const {
+  imagePath,
+  imageUrl,
+  viewerOpen,
+  viewerImages,
+  viewerStartIndex,
+  openImagePreview,
+  onImageContextMenu,
+} = useChatMessageMedia(props)
 </script>

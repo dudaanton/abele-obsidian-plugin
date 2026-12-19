@@ -336,8 +336,8 @@
 
     <GalleryViewer
       v-if="contentPicture"
-      :images="[contentPicture]"
-      :start-index="0"
+      :images="viewerImages"
+      :start-index="viewerStartIndex"
       :gallery-file-path="contentPicture.path"
       :chat-id="ChatService.getInstance().activeTabId.value ?? ''"
       @close="contentPicture = null"
@@ -717,6 +717,8 @@ const {
   toolSummary,
   toolFilePath,
   contentPicture,
+  viewerImages,
+  viewerStartIndex,
   previewContentImage,
   onAttachmentContextMenu,
   onAttachmentClick,
