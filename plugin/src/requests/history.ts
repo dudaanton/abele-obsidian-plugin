@@ -2,7 +2,7 @@
 import type { HttpOutcome } from '@/components/debugger/http/types'
 import { evaluateChecks } from './resolve'
 import { outcomeOf } from './shapes'
-import type { HttpRpc } from './wire'
+import type { HttpRpc, SendSummary } from './wire'
 
 /** Of a body, what is read to show again or compare. */
 const BODY_READ = 1024 * 1024
@@ -25,21 +25,25 @@ export async function answerOf(
   projectId: string,
   sendId: string,
   checks: string[]
-): Promise<HttpOutcome> {
+): Promise<{ send: SendSummary; outcome: HttpOutcome }> {
   const status = await rpc.status(projectId, sendId)
   const outcome = outcomeOf(status.outcome)
-  if (outcome.kind !== 'answered' || status.outcome.state !== 'answered') return outcome
+  if (outcome.kind !== 'answered' || status.outcome.state !== 'answered')
+    return { send: status.send, outcome }
   const body = status.outcome.response.more
     ? await wholeBody(rpc, projectId, sendId)
     : outcome.response.body
   return {
-    ...outcome,
-    response: {
-      ...outcome.response,
-      body,
-      ...(checks.length
-        ? { checks: evaluateChecks(checks, { ...status.outcome.response, body }) }
-        : {}),
+    send: status.send,
+    outcome: {
+      ...outcome,
+      response: {
+        ...outcome.response,
+        body,
+        ...(checks.length
+          ? { checks: evaluateChecks(checks, { ...status.outcome.response, body }) }
+          : {}),
+      },
     },
   }
 }

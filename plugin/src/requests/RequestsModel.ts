@@ -306,7 +306,13 @@ export class RequestsModel {
     const selection = this.answerReads.get(id)
     const sends = await this.rpc.history(this.projectId, id)
     if (this.answerReads.get(id) !== selection) return
-    entry.history = sends.map((s) => this.sendView(id, s))
+    // The list can lag a status reply. Keep rows already learned from a send;
+    // otherwise a reread after late-answer recovery can erase its history again.
+    const listed = new Set(sends.map((s) => s.id))
+    entry.history = [
+      ...entry.history.filter((s) => !listed.has(s.id)),
+      ...sends.map((s) => this.sendView(id, s)),
+    ]
     // A request opened later shows its last answer, as it was left.
     if (
       restore &&
@@ -820,10 +826,19 @@ export class RequestsModel {
     const entry = this.entry(id)
     const selection = Symbol()
     this.answerReads.set(id, selection)
-    const outcome = await answerOf(this.rpc, this.projectId, sendId, entry.doc?.checks ?? [])
+    const { send: summary, outcome } = await answerOf(
+      this.rpc,
+      this.projectId,
+      sendId,
+      entry.doc?.checks ?? []
+    )
     if (this.answerReads.get(id) !== selection) return
-    entry.outcome = outcome
-    entry.shown = sendId
+    // A timed-out send may not have reached the history listing yet. Its status
+    // carries the missing row; publish that row with the recovered answer.
+    const row = this.sendView(id, summary)
+    const index = entry.history.findIndex((send) => send.id === sendId)
+    if (index < 0) entry.history.unshift(row)
+    else entry.history[index] = row
     if (outcome.kind === 'answered') {
       const response = outcome.response
       entry.history = entry.history.map((send) =>
@@ -838,6 +853,8 @@ export class RequestsModel {
           : send
       )
     }
+    entry.outcome = outcome
+    entry.shown = sendId
     if (id.startsWith('file:')) this.ports.prefs.set(`answer:${id}`, sendId)
     if (entry.compare?.id === sendId) entry.compare = undefined
   }

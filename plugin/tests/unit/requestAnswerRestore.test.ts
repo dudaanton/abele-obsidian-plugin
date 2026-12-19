@@ -2,6 +2,46 @@ import { expect, it, vi } from 'vitest'
 import { RequestsModel } from '@/requests/RequestsModel'
 import { fakeNode, ports } from '../helpers/requestsFakeNode'
 
+it('restores a late answer and its summary when the history list is still empty', async () => {
+  const node = fakeNode()
+  const model = new RequestsModel(node.rpc, 'sample-project', ports())
+  const id = 'Samples/Create sample.http'
+  await model.load()
+  await model.send(id, { interactive: true })
+  const sendId = model.entry(id).latestSend!
+  vi.spyOn(node.rpc, 'history').mockResolvedValue([])
+  model.entry(id).outcome = { kind: 'unknown', after: '1 s' }
+  await model.open(id)
+  expect(model.entry(id).outcome?.kind).toBe('answered')
+  expect(model.entry(id).history).toMatchObject([{ id: sendId, status: 201 }])
+  expect(node.sent).toHaveLength(1)
+  model.destroy()
+})
+
+it('does not let an older history read erase a send published while reopening', async () => {
+  const node = fakeNode()
+  const model = new RequestsModel(node.rpc, 'sample-project', ports())
+  const id = 'Samples/Create sample.http'
+  await model.load()
+  await model.open(id)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const reading = vi.spyOn(node.rpc, 'history').mockImplementationOnce(async () => {
+    await held
+    return []
+  })
+  const opening = model.open(id)
+  await vi.waitFor(() => expect(reading).toHaveBeenCalled())
+  await model.send(id, { interactive: true })
+  release()
+  await opening
+  expect(model.entry(id).outcome?.kind).toBe('answered')
+  expect(model.entry(id).history).toMatchObject([{ status: 201 }])
+  model.destroy()
+})
+
 it('publishes the send history before exposing the answer to an open tab', async () => {
   const node = fakeNode()
   const model = new RequestsModel(node.rpc, 'sample-project', ports({ wait: async () => {} }))
@@ -203,6 +243,7 @@ it('restores a project-file request answer by send identity without storing its 
       kind: 'answered',
       response: { body: 'sample answer' },
     })
+    expect(restored.entry(id).history).toMatchObject([{ id: sendId, status: 200 }])
     expect(shared.prefs.get(`answer:${id}`)).toBe(sendId)
     expect(node.rpc.send).toHaveBeenCalledOnce()
   } finally {
