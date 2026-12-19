@@ -23,14 +23,19 @@ describe.skipIf(!available)('node images in a long conversation', () => {
         const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
         const until=async fn=>{for(let i=0;i<240;i++){const value=fn();if(value)return value;await wait(50)}throw Error('Node picture state did not appear: '+fn.toString())}
         const api=window.__abeleTest,chats=api.ChatService.getInstance(),previous=chats.activeTabId.value,previousLeaf=app.workspace.activeLeaf
+        const drawerWasCollapsed=app.workspace.rightSplit.collapsed
         const previousFiles=new Set(app.workspace.getLeavesOfType('abele-node-file'))
         const paths=['media/sample-first.png','media/sample-second.png','media/sample-third.png'],bytes=[]
         let fileLeaf
         try {
-          await api.openNodeSessionFixture('empty',true,true,first=>(${nodeImageJournal})(first,paths))
+          app.workspace.rightSplit.collapse()
+          await api.openNodeSessionFixture('empty',true,false,first=>(${nodeImageJournal})(first,paths))
+          await wait(600)
           const p=chats.getNodeSession(chats.activeTabId.value),client=p.connection.client,session=p.reference.sessionId
           const held=p.messages.value.length
-          if(!p.hasOlder.value||p.messages.value.some(message=>message.content.includes(paths[0])))throw Error('The long node fixture did not open on its recent window')
+          if(!p.hasOlder.value||p.messages.value.some(message=>message.content.includes(paths[0])))throw Error('The long node fixture did not open on its recent window: '+JSON.stringify({held,hasOlder:p.hasOlder.value,olderState:p.olderState.value,firstImage:p.messages.value.some(message=>message.content.includes(paths[0])),panes:[...document.querySelectorAll('.abele-node-chat .abele-ai-chat__messages')].map(el=>({height:el.clientHeight,content:el.scrollHeight,top:el.scrollTop}))}))
+          await chats.revealSidebar({focus:false})
+          if(!p.hasOlder.value||p.messages.value.length!==held)throw Error('Revealing the node drawer expanded its recent history window')
           for(let i=0;i<3;i++) {
             const canvas=document.createElement('canvas');canvas.width=160;canvas.height=100
             const ctx=canvas.getContext('2d');ctx.fillStyle=['#aabbcc','#bbccaa','#ccaabb'][i];ctx.fillRect(0,0,160,100)
@@ -91,6 +96,8 @@ describe.skipIf(!available)('node images in a long conversation', () => {
           await api.closeNodeSessionFixture()
           if(previous)chats.switchTab(previous)
           if(previousLeaf?.view.containerEl.isConnected)app.workspace.setActiveLeaf(previousLeaf,{focus:false})
+          if(drawerWasCollapsed)app.workspace.rightSplit.collapse()
+          else app.workspace.rightSplit.expand()
         }
       })()`,
               120_000

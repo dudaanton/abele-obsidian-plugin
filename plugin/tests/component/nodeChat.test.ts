@@ -18,6 +18,64 @@ import { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { NodeClientStore } from '@/node/NodeClientStore'
 import { NodeConnection } from '@/node/NodeService'
 
+it('retains the recent window while the node drawer has zero height', async () => {
+  useVault([])
+  const callbacks: (() => void)[] = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        callbacks.push(callback)
+      }
+      observe() {}
+      disconnect() {}
+    }
+  )
+  const loadOlder = vi.fn()
+  const presenter = {
+    id: 'sample-hidden-chat',
+    label: ref('Sample session'),
+    messages: ref([{ id: 'recent', role: 'user', content: 'Recent sample', timestamp: 0 }]),
+    projection: ref({ messages: [], prompts: [], artifacts: [], unknown: [], state: 'idle' }),
+    state: ref('idle'),
+    queued: ref([]),
+    rejected: ref([]),
+    error: ref(''),
+    draft: ref({ text: '', attachments: [] }),
+    connection: { state: ref('connected'), error: ref('') },
+    hasOlder: ref(true),
+    loadOlder,
+    send: vi.fn(),
+    openResource: vi.fn(),
+  }
+  const wrapper = mount(NodeChatView, {
+    props: { presenter: presenter as never },
+    global: { stubs: { AiChatInput: true } },
+  })
+  try {
+    await flushPromises()
+    await wrapper.get('.abele-ai-chat__messages').trigger('scroll')
+    callbacks.forEach((callback) => callback())
+    expect(loadOlder).not.toHaveBeenCalled()
+    const box = wrapper.get('.abele-ai-chat__messages').element
+    let content = 2000
+    Object.defineProperties(box, {
+      clientHeight: { get: () => 400 },
+      scrollHeight: { get: () => content },
+    })
+    callbacks.forEach((callback) => callback())
+    await flushPromises()
+    expect(loadOlder).not.toHaveBeenCalled()
+    content = 200
+    callbacks.forEach((callback) => callback())
+    await flushPromises()
+    expect(loadOlder).toHaveBeenCalledOnce()
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
 it.each(['transient reconnect', 'unreachable', 'offline'])(
   'settles the composer promptly when sending during %s',
   async (mode) => {

@@ -990,7 +990,7 @@ const loadOlder = async () => {
  *  the pane, so a short window is never a dead end. */
 const onScroll = () => {
   const el = scroller.value
-  if (!el) return
+  if (!el || el.clientHeight <= 0) return
   // A queued scroll event can arrive after streamed content grew. Distance from the new
   // bottom alone is not evidence that the reader scrolled away. Prefix eviction can also
   // move the scroll anchor upwards as the list shrinks.
@@ -1011,7 +1011,9 @@ const followEnd = (el: HTMLElement) => {
 }
 const settle = new ResizeObserver(() => {
   const el = scroller.value
-  if (el && stickToEnd && keepFromBottom === null) followEnd(el)
+  if (!el || el.clientHeight <= 0 || keepFromBottom !== null) return
+  if (stickToEnd) followEnd(el)
+  if (el.scrollHeight <= el.clientHeight && props.presenter.hasOlder?.value) void loadOlder()
 })
 onUnmounted(() => settle.disconnect())
 watch(
@@ -1030,7 +1032,9 @@ watch(
     // message. Later wraps in a failure row also need to reach the current end.
     settle.observe(el)
     for (const child of el.children) settle.observe(child)
-    if (keepFromBottom !== null) return
+    // A closed drawer has no layout. Zero heights do not mean its history is too short.
+    // The resize observer follows the end and fills a genuinely short pane on reveal.
+    if (keepFromBottom !== null || el.clientHeight <= 0) return
     if (stickToEnd) followEnd(el)
     if (el.scrollHeight <= el.clientHeight && props.presenter.hasOlder?.value) void loadOlder()
   },
