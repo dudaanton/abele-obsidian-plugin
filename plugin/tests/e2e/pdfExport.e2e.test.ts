@@ -291,10 +291,16 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       }>(String.raw`(async () => {
         const api = window.__abeleTest.rendering
         let modal, root, owner
+        // Phone emulation reloads the workspace, so the fixture tab must be restored.
+        let leaf = app.workspace.getLeavesOfType('markdown').find(leaf => leaf.view.file?.path === ${JSON.stringify(NOTE)})
+        if (!leaf) {
+          leaf = (${createFixtureTab})(app.workspace)
+          await leaf.openFile(app.vault.getFileByPath(${JSON.stringify(NOTE)}))
+        }
         const open = api.Modal.prototype.open
         try {
           api.Modal.prototype.open = function() { modal = this }
-          app.workspace.getLeavesOfType('markdown').find(leaf => leaf.view.file?.path === ${JSON.stringify(NOTE)}).view.printToPdf()
+          leaf.view.printToPdf()
         } finally { api.Modal.prototype.open = open }
         try {
           owner = new api.Component(); owner.load()

@@ -59,10 +59,11 @@ const files = [
   'autoRetrySettings',
   'chatOpenPhone',
   'pdfExport',
+  'galleryPdfPhone',
 ]
 
 const cases = files.flatMap((file) =>
-  file === 'bookCommentMarkerPlacement' || file === 'stlViewer' || file === 'pdfExport'
+  ['bookCommentMarkerPlacement', 'stlViewer', 'pdfExport', 'galleryPdfPhone'].includes(file)
     ? [
         { file, phone: false },
         { file, phone: true },
