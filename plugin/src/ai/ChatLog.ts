@@ -71,6 +71,7 @@ export const CHAT_FORMAT_VERSION = 2
 
 /** Rewrite the file once it holds this many times more records than live entities. */
 const COMPACTION_RATIO = 2
+const IMMEDIATE_CHAT_LENGTH = 16_384
 
 export interface ChatSnapshot {
   metadata: ChatMetadata
@@ -156,6 +157,10 @@ export function parseChatCooperatively(
   content: string,
   conversationOnly = false
 ): Promise<ParsedChat> {
+  // Tiny transcripts finish within one task; scheduling a fresh task here makes ordinary
+  // chat and comment opens needlessly lag behind the caller's current presentation update.
+  if (content.length <= IMMEDIATE_CHAT_LENGTH)
+    return Promise.resolve(parseChat(content, conversationOnly))
   return finishChatWorkCooperatively(parseChatSteps(content, conversationOnly))
 }
 
@@ -277,6 +282,7 @@ export function parseChatMetadata(content: string): ChatMetadata | null {
 }
 
 export function parseChatMetadataCooperatively(content: string): Promise<ChatMetadata | null> {
+  if (content.length <= IMMEDIATE_CHAT_LENGTH) return Promise.resolve(parseChatMetadata(content))
   return finishChatWorkCooperatively(chatMetadataSteps(content))
 }
 
@@ -704,6 +710,10 @@ export class ChatLogWriter {
 
   /** Build a complete writer checkpoint without monopolizing the renderer on a long log. */
   adoptCooperatively(parsed: ParsedChat): Promise<void> {
+    if (!parsed.messages.length && !parsed.internalMessages.length) {
+      this.adopt(parsed)
+      return Promise.resolve()
+    }
     return finishChatWorkCooperatively(this.adoptSteps(parsed))
   }
 
@@ -912,6 +922,7 @@ export function messageTimes(content: string): { first: number; last: number } {
 export function messageTimesCooperatively(
   content: string
 ): Promise<{ first: number; last: number }> {
+  if (content.length <= IMMEDIATE_CHAT_LENGTH) return Promise.resolve(messageTimes(content))
   return finishChatWorkCooperatively(messageTimeSteps(content))
 }
 
