@@ -710,7 +710,7 @@ export class ChatLogWriter {
 
   /** Build a complete writer checkpoint without monopolizing the renderer on a long log. */
   adoptCooperatively(parsed: ParsedChat): Promise<void> {
-    if (parsed.version !== 2 || (!parsed.messages?.length && !parsed.internalMessages?.length)) {
+    if (!parsed.messages?.length && !parsed.internalMessages?.length) {
       this.adopt(parsed)
       return Promise.resolve()
     }

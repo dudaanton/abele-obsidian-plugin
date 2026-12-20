@@ -151,6 +151,23 @@ describe('a file written by an older build', () => {
     expect(parsed.messages).toEqual(legacy.messages)
   })
 
+  it('yields while adopting a long older-format conversation', async () => {
+    const parsed = parseChat(
+      JSON.stringify({
+        ...legacy,
+        messages: Array.from({ length: 100 }, (_, i) => message(`m${i}`, 'x'.repeat(1000))),
+      })
+    )
+    const writer = new ChatLogWriter()
+    let settled = false
+    const adopting = writer.adoptCooperatively(parsed).then(() => {
+      settled = true
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    await adopting
+  })
+
   it('reports an unreadable file as empty rather than throwing', () => {
     expect(parseChat('not json at all').messages).toEqual([])
   })
