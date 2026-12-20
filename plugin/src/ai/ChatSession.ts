@@ -5034,12 +5034,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     try {
       await this.reset()
       if (this.destroyed) return
-      const pages =
-        recent?.revision === `${file.stat.mtime}:${file.stat.size}`
+      const pages = file.stat
+        ? recent?.revision === `${file.stat.mtime}:${file.stat.size}`
           ? recent
           : prepared
             ? null
             : await ChatStorage.getInstance().recentPages(file)
+        : null
       const result = pages?.snapshot ?? (await ChatStorage.getInstance().loadChat(file, prepared))
       // Cached pages carry no write authority; full loads still pass through storage preparation.
       await this.restoreLoadedChat(file, result, { pages })
