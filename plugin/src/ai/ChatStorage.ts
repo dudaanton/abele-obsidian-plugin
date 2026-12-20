@@ -52,6 +52,8 @@ import {
 
 type AttentionProjection = (content: string) => Promise<ChatAttentionSnapshot>
 
+const PAGED_CHAT_MIN_BYTES = 64 * 1024
+
 function assertChatTarget(content: string): void {
   if (isRunTranscript(content)) throw new UiError(uiMessage('streamBError.79654b25ba'))
 }
@@ -103,6 +105,8 @@ export class ChatStorage {
   }
 
   async recentPages(file: TFile): Promise<OpenChatPages | null> {
+    // Small conversations open directly from their source, without a display-cache detour.
+    if (file.stat.size < PAGED_CHAT_MIN_BYTES) return null
     this.bindDiscussionVault()
     try {
       const revision = this.pageRevision(file)
@@ -138,7 +142,7 @@ export class ChatStorage {
     changes: ChatPageChanges = {},
     revision = this.pageRevision(file)
   ): Promise<void> {
-    if (isDiscussion(snapshot.metadata)) return
+    if (file.stat.size < PAGED_CHAT_MIN_BYTES || isDiscussion(snapshot.metadata)) return
     try {
       await this.pages?.write(this.pageKey(file), revision, snapshot, {
         ...changes,

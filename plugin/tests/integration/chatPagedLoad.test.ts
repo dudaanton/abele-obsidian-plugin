@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TFile } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
+import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
@@ -288,3 +289,42 @@ it.each([false, true])(
     }
   }
 )
+
+it('reads the active source first on repeated restores with warm display pages', async () => {
+  const paths = ['SampleChats/background.abchat', 'SampleChats/active.abchat']
+  const app = useVault(
+    paths.map((path) => ({
+      path,
+      content: serializeChat({
+        metadata: { type: 'abele-chat' },
+        messages: [
+          {
+            id: 'sample-question',
+            role: 'user',
+            content: 'Sample question',
+            timestamp: 1,
+          },
+        ],
+        internalMessages: [],
+      }),
+    }))
+  )
+  AgentRegistry.destroy()
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, enabled: true, agents: [] }
+  ChatService.getInstance().destroy()
+  const service = ChatService.getInstance()
+  const load = vi.spyOn(ChatStorage.getInstance(), 'loadChat')
+  for (let run = 0; run < 2; run++) {
+    app.saveLocalStorage('abele-agent-tabs', {
+      tabs: paths.map((chatFilePath) => ({ chatFilePath })),
+      activeIndex: 1,
+    })
+    load.mockClear()
+    await service.restoreTabs()
+    expect(load.mock.calls[0]?.[0].path).toBe(paths[1])
+    expect(service.activeSession.value?.currentChatFile.value?.path).toBe(paths[1])
+    expect(
+      service.tabOrder.value.map((id) => service.getSession(id)?.currentChatFile.value?.path)
+    ).toEqual(paths)
+  }
+})
