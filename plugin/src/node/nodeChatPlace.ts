@@ -5,6 +5,7 @@ import type { NodePathModel, PathTarget } from './NodePathModel'
 import { bindPathTarget, nodeChatSwitches, type NodeChatSwitch } from './nodePathChat'
 import { resolveNodeCodeLink } from './codeLinks'
 import { NodePathService } from './NodePathService'
+import { NodeService } from './NodeService'
 import type { CopySummary } from '@/components/nodeWork/types'
 
 /** Where a node chat's agent works and the levers on it, as the chat view takes them. */
@@ -76,6 +77,9 @@ export function nodeChatPlace(
 
 /** A file the agent named, opened from the chat in a node file tab of the same place. */
 export function nodeChatRoot(target: PathTarget): string | undefined {
+  // Restored chat text remains readable when its node registration is unavailable.
+  if (!NodeService.getInstance().nodes.value.some((node) => node.id === target.registrationId))
+    return undefined
   const model = NodePathService.getInstance().model(target.registrationId)
   return (
     model.copy(target)?.path ??

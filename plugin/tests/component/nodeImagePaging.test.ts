@@ -5,6 +5,7 @@ import FileView from '@/components/nodeWork/FileView.vue'
 import NodeChatView from '@/components/NodeChatView.vue'
 import { ref } from 'vue'
 import { NodePathService } from '@/node/NodePathService'
+import { NodeService } from '@/node/NodeService'
 import { reduceTranscript } from '@/node/NodeTranscriptReducer'
 import type { ChatMessage } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
@@ -136,6 +137,9 @@ it('opens a node tool image against its complete chat, using the node adapter in
     id: 'sample-workspace',
   }
   const file = vi.fn(async () => ({ image: { bytes: new Uint8Array([1]), mime: 'image/png' } }))
+  vi.spyOn(NodeService, 'getInstance').mockReturnValue({
+    nodes: ref([{ id: target.registrationId }]),
+  } as never)
   vi.spyOn(NodePathService, 'getInstance').mockReturnValue({
     model: () => ({ copy: () => ({ path: '/sample/project' }), folders: ref([]), port: { file } }),
   } as never)

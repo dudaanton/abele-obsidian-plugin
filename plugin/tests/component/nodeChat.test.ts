@@ -16,7 +16,64 @@ import { NodeClient, MemoryClientStore } from '@abele/node-client'
 import { chatMovedNotice } from '@/node/expectedTarget'
 import { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { NodeClientStore } from '@/node/NodeClientStore'
-import { NodeConnection } from '@/node/NodeService'
+import { NodeConnection, NodeService } from '@/node/NodeService'
+
+it('renders workspace chat history and queued input without a node registration', async () => {
+  useVault([])
+  const service = vi.spyOn(NodeService, 'getInstance').mockReturnValue({ nodes: ref([]) } as never)
+  const presenter = {
+    id: 'sample-unregistered-chat',
+    reference: {
+      kind: 'node-session',
+      nodeId: 'sample-missing-node',
+      registrationId: 'sample-missing-registration',
+      sessionId: 'sample-session',
+      title: 'Sample session',
+    },
+    workspaceId: ref('sample-workspace'),
+    label: ref('Sample session'),
+    messages: ref([
+      {
+        id: 'reply',
+        role: 'assistant',
+        content: '```abele-message\n![[sample-note.md]]\n```',
+        timestamp: 0,
+      },
+    ]),
+    projection: ref({
+      messages: [],
+      prompts: [],
+      artifacts: [],
+      unknown: [],
+      state: 'idle',
+      queuedInputs: [{ id: 'queued', text: 'Sample queued input' }],
+    }),
+    state: ref('idle'),
+    queued: ref([]),
+    rejected: ref([]),
+    error: ref(''),
+    draft: ref({ text: '', attachments: [] }),
+    connection: { state: ref('offline'), error: ref('') },
+    send: vi.fn(),
+    openResource: vi.fn(),
+  }
+  const wrapper = mount(NodeChatView, {
+    props: { presenter: presenter as never },
+    global: { stubs: { AiChatInput: true } },
+  })
+  try {
+    await flushPromises()
+    // The test renderer keeps markdown source as text; the live tier checks the code block.
+    expect(wrapper.get('[data-node-message="reply"] .abele-markdown').text()).toContain(
+      '```text\n![[sample-note.md]]\n```'
+    )
+    expect(wrapper.text()).toContain('Sample queued input')
+    expect(wrapper.find('.abele-message-card').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+    service.mockRestore()
+  }
+})
 
 it('retains the recent window while the node drawer has zero height', async () => {
   useVault([])
