@@ -21,7 +21,8 @@ describe.skipIf(!available)('node images in a long conversation', () => {
             await evalLong(
               `(async () => {
         const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-        const until=async fn=>{for(let i=0;i<240;i++){const value=fn();if(value)return value;await wait(50)}throw Error('Node picture state did not appear: '+fn.toString())}
+        let pictureState=()=>({})
+        const until=async fn=>{for(let i=0;i<240;i++){const value=fn();if(value)return value;await wait(50)}throw Error('Node picture state did not appear: '+fn.toString()+'; state='+JSON.stringify(pictureState()))}
         const api=window.__abeleTest,chats=api.ChatService.getInstance(),previous=chats.activeTabId.value,previousLeaf=app.workspace.activeLeaf
         const drawerWasCollapsed=app.workspace.rightSplit.collapsed
         const previousFiles=new Set(app.workspace.getLeavesOfType('abele-node-file'))
@@ -42,9 +43,10 @@ describe.skipIf(!available)('node images in a long conversation', () => {
             ctx.fillStyle='#000';ctx.font='24px sans-serif';ctx.fillText('Node sample '+(i+1),8,60)
             bytes.push(new Uint8Array(await (await new Promise(r=>canvas.toBlob(r,'image/png'))).arrayBuffer()))
           }
-          const reads=[]
+          const reads=[],contentReads=[]
+          pictureState=()=>{const viewer=document.querySelector('.abele-gallery-viewer'),img=viewer?.querySelector('img');return {reads,contentReads,pathClientMatches:api.NodePathService.getInstance().model(p.reference.registrationId).port.client===client,binding:p.binding.value,viewer:!!viewer,loading:!!viewer?.querySelector('[aria-busy="true"]'),error:viewer?.querySelector('[role="alert"]')?.textContent,image:img&&{src:img.getAttribute('src'),currentSrc:img.currentSrc,complete:img.complete,width:img.naturalWidth,connected:img.isConnected}}}
           client.readFile=async(workspace,path)=>{reads.push([workspace,path]);const i=paths.indexOf(path);if(i<0)throw Error('Sample file missing');return {binary:true,content_id:'sample-content-'+i,size:bytes[i].length,too_large:false}}
-          client.readContent=async(workspace,id,offset)=>{const i=Number(id.split('-').at(-1));return {offset,total:bytes[i].length,base64:btoa(String.fromCharCode(...bytes[i].slice(offset)))}}
+          client.readContent=async(workspace,id,offset)=>{const i=Number(id.split('-').at(-1));contentReads.push({workspace,id,offset,size:bytes[i]?.length});return {offset,total:bytes[i].length,base64:btoa(String.fromCharCode(...bytes[i].slice(offset)))}}
           client.listFiles=async()=>({entries:paths.map(path=>({path,name:path.split('/').pop(),kind:'file'})),cursor:null})
           p.binding.value={project_id:'sample-project',target:{kind:'workspace',workspace_id:'sample-workspace'},incarnation:'sample-incarnation'}
           await wait(150)

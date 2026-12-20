@@ -57,6 +57,7 @@ interface Result {
   >
   ruleKept: unknown
   folderKept: unknown
+  saves: { note: string; setting: unknown; path: string }[]
 }
 
 const probe = (mobile: boolean) => `(async () => {
@@ -70,7 +71,14 @@ const probe = (mobile: boolean) => `(async () => {
   const savedRules = JSON.parse(JSON.stringify(config.attachmentRules))
   const savedFolder = app.vault.getConfig('attachmentFolderPath')
   const savedLayout = app.workspace.getLayout()
-  const out = { mobile: !!app.isMobile, landed: {}, rows: {} }
+  const out = { mobile: !!app.isMobile, landed: {}, rows: {}, saves: [] }
+  const attachmentPath = app.vault.getAvailablePathForAttachments
+  app.vault.getAvailablePathForAttachments = async function(name, extension, note) {
+    const save = { note: note?.path, setting: this.getConfig('attachmentFolderPath'), path: '' }
+    out.saves.push(save)
+    save.path = await attachmentPath.call(this, name, extension, note)
+    return save.path
+  }
   const filesIn = () => app.vault.getFiles().filter(f => f.path.startsWith(${JSON.stringify(DIR + '/')}) && f.extension === 'png')
   const png = async () => {
     const canvas = document.createElement('canvas'); canvas.width = 12; canvas.height = 8
@@ -82,7 +90,8 @@ const probe = (mobile: boolean) => `(async () => {
     const note = app.vault.getAbstractFileByPath(notePath)
     const leaf = app.workspace.getLeaf(false)
     await leaf.openFile(note, { active: true })
-    const view = await until(() => leaf.view?.editor && leaf.view.file?.path === notePath && leaf.view)
+    const view = await until(() => leaf.view?.editor && leaf.view.file?.path === notePath
+      && app.workspace.getActiveFile()?.path === notePath && leaf.view)
     if (!view) throw new Error('The note never opened in an editor: ' + notePath)
     if (view.getMode() !== 'source') await view.setState({ ...view.getState(), mode: 'source' }, { history: false })
     view.editor.focus()
@@ -173,6 +182,7 @@ const probe = (mobile: boolean) => `(async () => {
     await app.vault.create(${JSON.stringify(RULED + '/Deeper/inside.md')}, '# Inside\\n\\n')
     await app.vault.create(${JSON.stringify(DIR + '/outside.md')}, '# Outside\\n\\n')
     app.vault.setConfig('attachmentFolderPath', ${JSON.stringify(DEFAULT_FILES)})
+    await app.vault.saveConfig()
     await app.vault.createFolder(${JSON.stringify(BESIDE)})
     await app.vault.create(${JSON.stringify(BESIDE + '/beside.md')}, '# Beside\\n\\n')
     config.attachmentRules = [
@@ -190,6 +200,7 @@ const probe = (mobile: boolean) => `(async () => {
   } catch (e) {
     out.error = String(e?.stack || e)
   } finally {
+    app.vault.getAvailablePathForAttachments = attachmentPath
     try { app.setting.close() } catch {}
     config.attachmentRules = savedRules
     config.version.value++
@@ -202,6 +213,8 @@ const probe = (mobile: boolean) => `(async () => {
     const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
     if (dir) await app.vault.delete(dir, true)
     await app.workspace.changeLayout(savedLayout)
+    // The following layout reload must read the restored setting, not a pending fixture save.
+    await app.vault.saveConfig()
   }
   return out
 })()`
@@ -220,7 +233,7 @@ describe.skipIf(!available)('attachment folder rules in the running app', () => 
       expect(result.error).toBeUndefined()
       expect(result.mobile).toBe(mobile)
       for (const how of ['paste', 'drop']) {
-        expect(result.landed[how], how).toEqual([
+        expect(result.landed[how], how + ': ' + JSON.stringify(result.saves)).toEqual([
           { folder: RULE_FILES, embedded: true },
           { folder: DEFAULT_FILES, embedded: true },
           { folder: `${BESIDE}/pictures`, embedded: true },
