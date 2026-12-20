@@ -561,15 +561,16 @@ export class AgentsService {
           )
             continue
           this.checked.set(path, revision)
-          const settled = new Set(revision.resolved)
-          for (const [id, phase] of Object.entries(revision.tools ?? {}))
+          const tools = revision.tools as LocalAttention['tools'] | undefined
+          const settled = new Set<string>(revision.resolved)
+          for (const [id, phase] of Object.entries(tools ?? {}))
             if (phase === 'done') settled.add(id)
           this.settledTruths.set(path, settled)
           const relevant = new Set(this.files.get(path)?.reasons.map((reason) => reason.id) ?? [])
           this.truths.set(path, {
             resolved: [...relevant].filter((id) => settled.has(id)),
             tools: Object.fromEntries(
-              Object.entries(revision.tools ?? {}).filter(([, phase]) => phase !== 'done')
+              Object.entries(tools ?? {}).filter(([, phase]) => phase !== 'done')
             ),
           })
         }
