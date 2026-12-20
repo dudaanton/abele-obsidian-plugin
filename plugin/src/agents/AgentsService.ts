@@ -650,6 +650,11 @@ export class AgentsService {
         const metadata = await this.inspect(file)
         if (this.disposed) return
         if (file.path !== path || (this.revisions.get(path) ?? 0) !== revision) continue
+        // The worker's decoded metadata arrives on the same task as this continuation.
+        // Give input a turn before reconciling a large chat's attention evidence.
+        await attentionIdle()
+        if (this.disposed || file.path !== path || (this.revisions.get(path) ?? 0) !== revision)
+          continue
         if (metadata?.metadata.type === 'abele-chat') {
           if (metadata.committed) {
             await this.reconcileDiscussionOwners(file.path, metadata.metadata)
@@ -725,6 +730,8 @@ export class AgentsService {
       if (oldPath) await CommentService.getInstance().handleConversationRename(file, oldPath)
       const stamp = { ...file.stat }
       const metadata = await this.inspect(file)
+      if (this.disposed || file.path !== path || this.revisions.get(path) !== revision) return
+      await attentionIdle()
       if (this.disposed || file.path !== path || this.revisions.get(path) !== revision) return
       if (metadata?.metadata.type === 'abele-chat') {
         if (metadata.committed) {
