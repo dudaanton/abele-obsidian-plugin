@@ -26,7 +26,7 @@ import {
 } from 'vue'
 import { TFile, Notice } from 'obsidian'
 import { mergeAttentionTruth, settledAttention, type LocalAttention } from '@/agents/attention'
-import type { OpenChatPages } from './chatPages'
+import { displayAttention, type OpenChatPages } from './chatPages'
 import { AgentsService } from '@/agents/AgentsService'
 import { needsSecretApproval } from './tools/secretUtils'
 import {
@@ -565,11 +565,23 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const previous = this.restoringAttention
     this.restoringAttention = true
     try {
+      // The display page deliberately omits settled facts. A background disk scan can
+      // see the complete ledger, but must not put it back in the reactive chat view.
+      // Writes and model actions hydrate the authoritative history first.
+      const diskAttention = metadata.attention ?? {}
+      const settledRequests =
+        reconcileRequests &&
+        (this.pendingToolCalls.value.length || metadata.pendingToolCalls?.length)
+          ? settledAttention(diskAttention)
+          : null
       this.committedAttention = mergeAttentionTruth(
-        metadata.attention ?? {},
+        this.displayPages ? displayAttention(diskAttention) : diskAttention,
         this.committedAttention
       )
       const merged = mergeAttentionTruth(this.attention.value, this.committedAttention)
+      if (this.displayPages) {
+        this.committedAttention = displayAttention(this.committedAttention)
+      }
       if (!this.isBusy) {
         if (merged.tools)
           merged.tools = Object.fromEntries(
@@ -582,9 +594,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         if (merged.question?.status === 'waiting' && !this.pendingQuestions.value)
           merged.question = { ...merged.question, status: 'interrupted' }
       }
-      this.attention.value = merged
+      this.attention.value = this.displayPages ? displayAttention(merged) : merged
       if (!reconcileRequests) return
-      const settled = settledAttention(merged)
+      const settled = settledRequests ?? settledAttention(this.attention.value)
       const pending = this.pendingToolCalls.value.filter((tc) => !settled.has(tc.id))
       // Scans can land during a selection return. An equal filtered list is not a local
       // change: replacing it would trip the synchronous revision watcher on every scan.
@@ -596,7 +608,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         metadata.pendingToolCalls?.length
       ) {
         const restored = metadata.pendingToolCalls
-          .filter((tc) => !settled.has(tc.id) && !merged.tools?.[tc.id])
+          .filter((tc) => !settled.has(tc.id) && !this.attention.value.tools?.[tc.id])
           .map((tc) => ({ ...tc, type: 'toolCall' as const }))
         if (restored.length) this.pendingToolCalls.value = restored
       }

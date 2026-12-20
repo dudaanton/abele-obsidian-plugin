@@ -76,6 +76,19 @@ it.each([false, true])(
       expect(reads.mock.calls.filter(([read]) => read === file)).toHaveLength(0)
       expect(reopened.messages.value).toHaveLength(50)
       expect(reopened.archivedMessageCount.value).toBe(2000)
+      if (withAttention) {
+        // A later disk attention scan may see the complete ledger. It must not restore
+        // settled tool facts into the reactive view of an unopened archive.
+        reopened.applyAttentionTruth({
+          type: 'abele-chat',
+          attention: {
+            resolved: ['old-approval'],
+            tools: { 'old-approval': 'done' },
+          },
+        })
+        expect(reopened.attention.value.tools).toEqual({})
+        expect(reopened.attention.value.resolved).toBeUndefined()
+      }
       await new Promise((resolve) => setTimeout(resolve, 750))
       expect(reads.mock.calls.filter(([read]) => read === file)).toHaveLength(0)
       await reopened.reconcileForSelectionReturn()

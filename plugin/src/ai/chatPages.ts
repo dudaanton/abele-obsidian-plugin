@@ -1,7 +1,39 @@
 import type { ChatSnapshot, ParsedChat } from './ChatLog'
 import type { ChatMessage } from './types'
 import { nanoid } from 'nanoid'
-import { settledAttention } from '@/agents/attention'
+import { settledAttention, type LocalAttention } from '@/agents/attention'
+
+/** Keep only actionable attention in a display page; the log owns settled evidence. */
+export function displayAttention(attention: LocalAttention): LocalAttention {
+  const resolved = settledAttention(attention)
+  return {
+    ...attention,
+    resolved: undefined,
+    run:
+      attention.run && resolved.has(attention.run.id)
+        ? { ...attention.run, status: 'done' }
+        : attention.run,
+    question:
+      attention.question &&
+      resolved.has(attention.question.id) &&
+      ['waiting', 'interrupted'].includes(attention.question.status)
+        ? { ...attention.question, status: 'cancelled' }
+        : attention.question,
+    errors: attention.errors?.map((error) =>
+      resolved.has(error.id) ? { ...error, seen: true } : error
+    ),
+    approvals: attention.approvals
+      ? Object.fromEntries(Object.entries(attention.approvals).filter(([id]) => !resolved.has(id)))
+      : undefined,
+    tools: attention.tools
+      ? Object.fromEntries(
+          Object.entries(attention.tools).filter(
+            ([id, state]) => !resolved.has(id) && (state === 'executing' || state === 'interrupted')
+          )
+        )
+      : undefined,
+  }
+}
 
 export interface ChatPageDisk {
   read(key: string): Promise<string | null>
@@ -81,40 +113,7 @@ export class ChatPages {
         ),
         ...(attention
           ? {
-              attention: {
-                ...attention,
-                resolved: undefined,
-                run:
-                  attention.run && resolved.has(attention.run.id)
-                    ? { ...attention.run, status: 'done' as const }
-                    : attention.run,
-                question:
-                  attention.question &&
-                  resolved.has(attention.question.id) &&
-                  ['waiting', 'interrupted'].includes(attention.question.status)
-                    ? { ...attention.question, status: 'cancelled' as const }
-                    : attention.question,
-                errors: attention.errors?.map((error) =>
-                  resolved.has(error.id) ? { ...error, seen: true } : error
-                ),
-                ...(attention.approvals
-                  ? {
-                      approvals: Object.fromEntries(
-                        Object.entries(attention.approvals).filter(([id]) => !resolved.has(id))
-                      ),
-                    }
-                  : {}),
-                ...(attention.tools
-                  ? {
-                      tools: Object.fromEntries(
-                        Object.entries(attention.tools).filter(
-                          ([id, state]) =>
-                            !resolved.has(id) && (state === 'executing' || state === 'interrupted')
-                        )
-                      ),
-                    }
-                  : {}),
-              },
+              attention: displayAttention(attention),
             }
           : {}),
       }
