@@ -4,6 +4,7 @@ import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
+import { AgentLoop } from '@/ai/client/AgentLoop'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
@@ -434,6 +435,44 @@ describe('durable stopped turns', () => {
       release.resolve()
       await sending
     }
+  })
+
+  it('waits for a stopped loop to commit its history before flushing', async () => {
+    const entered = deferred()
+    const checkpointReady = deferred()
+    const releaseCheckpoint = deferred()
+    const run = AgentLoop.prototype.run
+    vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async function (options) {
+      const result = await run.call(this, options)
+      if (options.streamOptions?.signal?.aborted) {
+        checkpointReady.resolve()
+        await releaseCheckpoint.promise
+      }
+      return result
+    })
+    execute.mockImplementation(async () => {
+      entered.resolve()
+      return new Promise(() => {})
+    })
+    streamBatch(1)
+    const sending = session.sendMessage('Update the sample note')
+    await entered.promise
+    session.abort()
+    await checkpointReady.promise
+    let flushed = false
+    const flushing = session.flush().then(() => {
+      flushed = true
+    })
+    try {
+      await flushPromises()
+      expect(flushed).toBe(false)
+    } finally {
+      releaseCheckpoint.resolve()
+      await flushing
+      await sending
+    }
+    const opened = await reopen()
+    expectStopped(opened, 'one', 'interrupted')
   })
 
   it('does not overwrite an earlier completed call when a stopped request reuses its provider ID', async () => {

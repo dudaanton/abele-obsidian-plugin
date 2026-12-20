@@ -298,6 +298,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private turnAborted = false
   /** Stop pressed during a streamed reply: its mark follows the partial text the loop keeps. */
   private stopMarkPending = false
+  /** An explicit flush after Stop waits for the loop's final history checkpoint. */
+  private stoppedLoopSettlement: { promise: Promise<void>; resolve: () => void } | null = null
   private delegationWakeStopped = false
   private delegationStopEpoch = 0
   private unsubscribe: (() => void) | null = null
@@ -2611,6 +2613,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.stopMarkPending = false
         if (!this.destroyed) this.appendStopMark()
       }
+      const settlement = this.stoppedLoopSettlement
+      this.stoppedLoopSettlement = null
+      settlement?.resolve()
     }
   }
 
@@ -3810,8 +3815,21 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.isExecutingTool.value ||
         this.pendingToolCalls.value.length > 0)
     if (wasRunning) {
-      if (this.agentLoop) this.stopMarkPending = true
-      else this.appendStopMark()
+      if (this.agentLoop) {
+        this.stopMarkPending = true
+        // The loop may have returned already while its final checkpoint is still pending.
+        // A paused approval queue has its own admission save and cannot wait on itself.
+        if (
+          (this.agentLoop.isRunning || !this.pendingToolCalls.value.length) &&
+          !this.stoppedLoopSettlement
+        ) {
+          let resolve!: () => void
+          const promise = new Promise<void>((done) => {
+            resolve = done
+          })
+          this.stoppedLoopSettlement = { promise, resolve }
+        }
+      } else this.appendStopMark()
     }
     this.delegationWakeStopped = true
     ++this.delegationStopEpoch
@@ -4606,6 +4624,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       window.clearTimeout(this.persistTimer)
       this.persistTimer = null
     }
+
+    // Stop publishes the final tool results and stop marker asynchronously. A caller that
+    // flushes immediately to close or reopen the chat must save that completed checkpoint.
+    if (this.stoppedLoopSettlement) await this.stoppedLoopSettlement.promise
 
     // The owning flush handles failure and keeps the dirty state. Another waiter must
     // not leak that same rejection or start a concurrent write.
