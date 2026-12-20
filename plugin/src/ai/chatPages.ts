@@ -4,8 +4,10 @@ import { nanoid } from 'nanoid'
 import { settledAttention, type LocalAttention } from '@/agents/attention'
 
 /** Keep only actionable attention in a display page; the log owns settled evidence. */
-export function displayAttention(attention: LocalAttention): LocalAttention {
-  const resolved = settledAttention(attention)
+export function displayAttention(
+  attention: LocalAttention,
+  resolved = settledAttention(attention)
+): LocalAttention {
   return {
     ...attention,
     resolved: undefined,

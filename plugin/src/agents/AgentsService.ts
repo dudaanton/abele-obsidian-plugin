@@ -9,6 +9,7 @@ import { SuggestionRows } from '@/components/obsidian/suggestionRows'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
+import { displayAttention } from '@/ai/chatPages'
 import { DiscussionIdentityConflict, isDiscussion } from '@/ai/commentIdentity'
 import { CommentService } from '@/ai/CommentService'
 import type { ChatSession } from '@/ai/ChatSession'
@@ -95,6 +96,7 @@ export class AgentsService {
   private readonly revisions = new Map<string, number>()
   /** Only disk-confirmed decisions may subtract from the evidence ledger. */
   private readonly truths = new Map<string, LocalAttention>()
+  private readonly settledTruths = new Map<string, Set<string>>()
   private applyingDisk = false
   private savedIndex = ''
   private savedRevisions = ''
@@ -179,7 +181,7 @@ export class AgentsService {
     this.checked.set(file.path, {
       mtime: file.stat.mtime,
       size: file.stat.size,
-      resolved: [...settledAttention(this.truths.get(file.path) ?? {})],
+      resolved: [...(this.settledTruths.get(file.path) ?? [])],
       tools: this.truths.get(file.path)?.tools,
       reasons: JSON.stringify(indexReasons(row?.reasons ?? [])),
       discussion: row?.reference.kind === 'local' && !!row.reference.commentId,
@@ -268,17 +270,38 @@ export class AgentsService {
   private acceptDisk(path: string, metadata: ChatMetadata, reconcileRequests = true): void {
     const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(path)
     if (file instanceof TFile) CommentService.getInstance().rememberFile(file, metadata)
-    const truth = mergeAttentionTruth(metadata.attention ?? {}, this.truths.get(path) ?? {})
+    // The file owns the complete ledger. The overview only needs decisions for
+    // previously visible requests and requests held by an open session. Keeping every
+    // completed tool here would copy that ledger on each scan and every publish.
+    const sessions = [...this.live.keys()].filter(
+      (session) => session.currentChatFile.value?.path === path
+    )
+    const relevant = new Set([
+      ...(this.files.get(path)?.reasons.map((reason) => reason.id) ?? []),
+      ...(metadata.pendingToolCalls?.map((call) => call.id) ?? []),
+      ...sessions.flatMap((session) => session.pendingToolCalls.value.map((call) => call.id)),
+    ])
+    const fullAttention = metadata.attention ?? {}
+    const settled = this.settledTruths.get(path) ?? new Set<string>()
+    for (const id of settledAttention(fullAttention)) settled.add(id)
+    this.settledTruths.set(path, settled)
+    const compact = displayAttention(fullAttention, settled)
+    compact.resolved = [...relevant].filter((id) => settled.has(id))
+    const visibleMetadata = {
+      ...metadata,
+      attention: compact,
+      pendingToolCalls: metadata.pendingToolCalls?.filter((call) => !settled.has(call.id)),
+    }
+    const truth = mergeAttentionTruth(compact, this.truths.get(path) ?? {})
     this.truths.set(path, truth)
-    this.files.set(path, this.fileRow(path, { ...metadata, attention: truth }))
+    this.files.set(path, this.fileRow(path, { ...visibleMetadata, attention: truth }))
     // The caller publishes the completed disk batch. Applying truth can update several
     // watched refs per holder; none should rebuild/sort/persist the entire list mid-batch.
     const applyingDisk = this.applyingDisk
     this.applyingDisk = true
     try {
-      for (const session of this.live.keys())
-        if (session.currentChatFile.value?.path === path)
-          session.applyAttentionTruth({ ...metadata, attention: truth }, reconcileRequests)
+      for (const session of sessions)
+        session.applyAttentionTruth({ ...visibleMetadata, attention: truth }, reconcileRequests)
     } finally {
       this.applyingDisk = applyingDisk
     }
@@ -403,7 +426,8 @@ export class AgentsService {
       if (!row?.reasons.length) continue
       // An accepted tool can already be executing while its decision write is pending.
       const localSettled = settledAttention(session.attention.value)
-      const diskSettled = settledAttention(this.truths.get(row.key) ?? {})
+      const diskSettled =
+        this.settledTruths.get(row.key) ?? settledAttention(this.truths.get(row.key) ?? {})
       const reasons = row.reasons.map((reason) =>
         session.attention.value.tools?.[reason.id] === 'executing'
           ? { ...reason, kind: 'running' as const, uncertain: false }
@@ -537,7 +561,17 @@ export class AgentsService {
           )
             continue
           this.checked.set(path, revision)
-          this.truths.set(path, { resolved: revision.resolved, tools: revision.tools })
+          const settled = new Set(revision.resolved)
+          for (const [id, phase] of Object.entries(revision.tools ?? {}))
+            if (phase === 'done') settled.add(id)
+          this.settledTruths.set(path, settled)
+          const relevant = new Set(this.files.get(path)?.reasons.map((reason) => reason.id) ?? [])
+          this.truths.set(path, {
+            resolved: [...relevant].filter((id) => settled.has(id)),
+            tools: Object.fromEntries(
+              Object.entries(revision.tools ?? {}).filter(([, phase]) => phase !== 'done')
+            ),
+          })
         }
     } catch {
       /* Missing or invalid hints mean a cold inventory, never lost evidence. */
@@ -620,6 +654,8 @@ export class AgentsService {
             await this.reconcileDiscussionOwners(file.path, metadata.metadata)
             if (file.path !== path || (this.revisions.get(path) ?? 0) !== revision) continue
             this.acceptDisk(file.path, metadata.metadata)
+            await attentionIdle()
+            if (file.path !== path || (this.revisions.get(path) ?? 0) !== revision) continue
             if (stamp.mtime === file.stat.mtime && stamp.size === file.stat.size)
               this.rememberRevision(file)
           } else {
@@ -667,8 +703,11 @@ export class AgentsService {
         })
       const truth = this.truths.get(oldPath)
       if (truth) this.truths.set(file.path, truth)
+      const settled = this.settledTruths.get(oldPath)
+      if (settled) this.settledTruths.set(file.path, settled)
       this.files.delete(oldPath)
       this.truths.delete(oldPath)
+      this.settledTruths.delete(oldPath)
       this.revisions.set(oldPath, (this.revisions.get(oldPath) ?? 0) + 1)
       this.removed.add(oldPath)
       this.publish()
@@ -691,8 +730,11 @@ export class AgentsService {
           await this.reconcileDiscussionOwners(file.path, metadata.metadata)
           if (this.disposed || file.path !== path || this.revisions.get(path) !== revision) return
           this.acceptDisk(file.path, metadata.metadata)
+          await attentionIdle()
+          if (this.disposed || file.path !== path || this.revisions.get(path) !== revision) return
           if (stamp.mtime === file.stat.mtime && stamp.size === file.stat.size)
             this.rememberRevision(file)
+          await attentionIdle()
         } else {
           this.files.set(path, this.fileRow(path, metadata.metadata))
           this.unknown(path)
@@ -748,6 +790,7 @@ export class AgentsService {
     }
     this.files.delete(path)
     this.truths.delete(path)
+    this.settledTruths.delete(path)
     this.publish()
   }
 
