@@ -405,8 +405,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       for (const message of current.values()) merged.push(message)
       await this.log.adoptCooperatively(complete)
       if (this.destroyed || this.displayPages !== pages) return
-      this.allChatMessages = merged
-      this.allInternalMessages = [...complete.internalMessages, ...this.allInternalMessages]
+      const letters = restoreChatLetters(
+        merged,
+        [...complete.internalMessages, ...this.allInternalMessages],
+        t('chat.letterInterrupted')
+      )
+      this.allChatMessages = letters.messages
+      this.allInternalMessages = letters.history
       this.committedAttention = complete.metadata?.attention ?? {}
       this.attention.value = mergeAttentionTruth(this.attention.value, this.committedAttention)
       this.displayPages = null
@@ -3048,7 +3053,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat
   ): Promise<void> {
+    const conversation = this.generation
     if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.destroyed || conversation !== this.generation) return
     const isCurrent = delegationWake
       ? () => this.isDelegationWakeCurrent(delegationWake)
       : undefined

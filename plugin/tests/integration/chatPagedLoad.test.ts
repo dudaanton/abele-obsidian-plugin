@@ -9,12 +9,127 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { serializeChat, parseChat } from '@/ai/ChatLog'
 import { browserChatPageDisk } from '@/ai/chatPages'
+import type { ChatMessage } from '@/ai/types'
+import type { Message } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
 
 afterEach(() => {
   ChatService.getInstance().destroy()
   ChatStorage.destroy()
   vi.restoreAllMocks()
+})
+
+async function openPagedFixture(
+  name: string,
+  last?: ChatMessage,
+  internalMessages: Message[] = []
+) {
+  const path = `SampleChats/${name}.abchat`
+  const messages: ChatMessage[] = Array.from({ length: 1001 }, (_, index) => ({
+    id: `sample-${index}`,
+    parentId: index ? `sample-${index - 1}` : undefined,
+    role: 'user',
+    content: `Sample question ${index}`,
+    timestamp: index + 1,
+  }))
+  if (last) messages[1000] = { ...last, id: 'sample-1000', parentId: 'sample-999' }
+  const app = useVault([
+    {
+      path,
+      content: serializeChat({
+        metadata: { type: 'abele-chat', activeLeafId: 'sample-1000' },
+        messages,
+        internalMessages,
+      }),
+    },
+  ])
+  AbeleConfig.getInstance().ai = {
+    ...DEFAULT_AI_SETTINGS,
+    agents: [],
+    defaultAgentId: '',
+    chatHistory: [],
+  }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  vi.spyOn(ChatService.getInstance(), 'saveTabs').mockImplementation(() => {})
+  const file = app.vault.getAbstractFileByPath(path) as TFile
+  await ChatStorage.getInstance().loadChat(file)
+  const session = new ChatSession(ChatService.getInstance())
+  await session.load(file)
+  expect(session.historyIsPaged).toBe(true)
+  return { file, session }
+}
+
+it('drops a send when New chat replaces its paged conversation during archive hydration', async () => {
+  const { session } = await openPagedFixture('Interrupted-send')
+  const storage = ChatStorage.getInstance()
+  const loadChat = storage.loadChat.bind(storage)
+  let releaseRead!: () => void
+  const readHeld = new Promise<void>((resolve) => {
+    releaseRead = resolve
+  })
+  let readStarted!: () => void
+  const started = new Promise<void>((resolve) => {
+    readStarted = resolve
+  })
+  vi.spyOn(storage, 'loadChat').mockImplementationOnce(async (file, prepared) => {
+    readStarted()
+    await readHeld
+    return loadChat(file, prepared)
+  })
+  const run = vi
+    .spyOn(session as never, 'runAgentLoop' as never)
+    .mockResolvedValue(undefined as never)
+  try {
+    const generation = session.generation
+    const sending = session.sendMessage('Old conversation request')
+    await started
+    const resetting = session.reset()
+    await vi.waitFor(() => expect(session.generation).toBe(generation + 1))
+    releaseRead()
+    await Promise.all([sending, resetting])
+    expect(session.messages.value).toEqual([])
+    expect(session.messagesForModel()).toEqual([])
+    expect(run).not.toHaveBeenCalled()
+  } finally {
+    releaseRead()
+    session.destroy()
+  }
+}, 10_000)
+
+it('recovers a saved letter reply when hydrating a paged transcript', async () => {
+  const { session } = await openPagedFixture(
+    'Interrupted-letter',
+    {
+      id: 'sample-1000',
+      role: 'tool-call',
+      content: '',
+      timestamp: 1001,
+      toolCallId: 'sample-letter',
+      toolStatus: 'approved',
+      chatLetter: { to: { id: 'sample-target', title: 'Sample target' }, reply: 'Saved reply' },
+    },
+    [
+      {
+        role: 'assistant',
+        content: [{ type: 'toolCall', id: 'sample-letter', name: 'node_read', arguments: {} }],
+        timestamp: 1001,
+        chatMessageId: 'sample-1000',
+      },
+    ]
+  )
+  try {
+    await session.ensureCompleteHistory()
+    expect(session.messagesForModel()).toContainEqual(
+      expect.objectContaining({
+        role: 'toolResult',
+        toolCallId: 'sample-letter',
+        content: [{ type: 'text', text: 'Saved reply' }],
+      })
+    )
+    expect(session.messages.value.at(-1)?.toolResult).toBe('Saved reply')
+  } finally {
+    session.destroy()
+  }
 })
 
 it.each([false, true])(
