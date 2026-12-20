@@ -4,7 +4,13 @@
     :aria-label="t('streamB.preview.5df5f2', { v0: String(name) })"
     @click="openPreview"
   >
-    <img v-if="url && !failed" :src="url" :alt="name" loading="lazy" @error="failed = true" />
+    <img
+      v-if="previewUrl && !failed"
+      :src="previewUrl"
+      :alt="name"
+      loading="lazy"
+      @error="failed = true"
+    />
     <Icon
       v-else-if="pending"
       icon="file"
@@ -36,6 +42,13 @@ import { ChatService } from '@/ai/ChatService'
 import { fileName } from '@/ai/attachments'
 import { vaultUrl } from '@/helpers/vaultUrl'
 import { useChatImageGallery } from '@/composables/useChatImageGallery'
+import {
+  galleryThumbnail,
+  galleryThumbnailKey,
+  needsGalleryThumbnail,
+  releaseGalleryThumbnail,
+} from '@/helpers/galleryThumbnails'
+import { vaultDisk } from '@/sync/vaultPathLinks'
 
 const props = defineProps<{ path: string; pending?: boolean; chatId?: string; version?: number }>()
 const open = ref(false)
@@ -63,6 +76,35 @@ const url = computed(() => {
   const file = app.vault.getAbstractFileByPath(props.path)
   return file instanceof TFile ? vaultUrl(app, file) : ''
 })
+const previewUrl = ref('')
+watch(
+  () => [url.value, props.pending, props.version, localVersion.value] as const,
+  ([original, pending], _, onCleanup) => {
+    const file = app.vault.getAbstractFileByPath(props.path)
+    if (!pending || !(file instanceof TFile) || !needsGalleryThumbnail(file)) {
+      previewUrl.value = original
+      return
+    }
+    // Keep the full-size image out of the composer while the shared preview is prepared.
+    // Only the path/version changes this job; typing never reads or decodes the attachment.
+    previewUrl.value = ''
+    const key = galleryThumbnailKey(file)
+    let current = true
+    onCleanup(() => {
+      current = false
+      releaseGalleryThumbnail(key)
+    })
+    void galleryThumbnail(
+      file,
+      () => vaultDisk(app.vault).readBinary(file.path),
+      undefined,
+      true
+    ).then((preview) => {
+      if (current) previewUrl.value = preview ?? original
+    })
+  },
+  { immediate: true }
+)
 let modified: EventRef | undefined
 onMounted(() => {
   // A containing resource view can supply one shared vault subscription.
