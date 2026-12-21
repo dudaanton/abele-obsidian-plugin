@@ -311,6 +311,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   readonly retrying = ref<{ attempt: number; of: number; secondsLeft: number } | null>(null)
   /** A retry countdown handing back to its loop is still the same unfinished turn. */
   private readonly activeAgentTurns = ref(0)
+  private activeMessageTurns = 0
   private retryTimer: number | null = null
   private retryCancel: (() => void) | null = null
   private autoRetryInProgress = false
@@ -3055,6 +3056,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (parent) NodeService.resumeDelegationWaiters(parent)
   }
 
+  private get fileWakeBlocked(): boolean {
+    return (
+      this.activeMessageTurns > 0 ||
+      this.activeAgentTurns.value > 0 ||
+      this.isBusy ||
+      this.isMidTurn ||
+      this.moving.value
+    )
+  }
+
   async wakeForFileTriggers(changes: FileChange[]): Promise<boolean | undefined> {
     if (
       this.destroyed ||
@@ -3062,7 +3073,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.getToolMode('set_file_trigger') === 'off'
     )
       return
-    if (this.isBusy || this.isMidTurn || this.moving.value) return false
+    if (this.fileWakeBlocked) return false
     const wake: DelegationWakeFence = {
       fileTrigger: true,
       sessionId: this.id,
@@ -3071,7 +3082,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
     if (this.displayPages) await this.ensureCompleteHistory()
     if (!this.isDelegationWakeCurrent(wake)) return
-    if (this.isBusy || this.isMidTurn || this.moving.value) return false
+    if (this.fileWakeBlocked) return false
 
     const visible: FileChange[] = []
     for (const change of changes) {
@@ -3173,19 +3184,19 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.wroteThisTurn = false
     this.turnPolicy.clear()
 
-    const message = await this.userMessage(
-      content,
-      attachments,
-      !isCurrent && !fromChat,
-      replyTo,
-      fromChat,
-      delegationWake?.fileTrigger ? 'file-trigger' : !!delegationWake
-    )
-    // Stop may arrive while attachments/message preparation is awaiting I/O.
-    if (isCurrent && !isCurrent()) return
-    this.rememberInternal(message)
-
+    this.activeMessageTurns++
     try {
+      const message = await this.userMessage(
+        content,
+        attachments,
+        !isCurrent && !fromChat,
+        replyTo,
+        fromChat,
+        delegationWake?.fileTrigger ? 'file-trigger' : !!delegationWake
+      )
+      // Stop may arrive while attachments/message preparation is awaiting I/O.
+      if (isCurrent && !isCurrent()) return
+      this.rememberInternal(message)
       await this.runAgentLoop()
 
       if (gen !== this.generation) return
@@ -3196,6 +3207,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       await this.checkAnswer()
       await this.afterTurn()
     } finally {
+      this.activeMessageTurns--
       this.endTurnPolicy()
       // Whatever became of the turn — an answer, a bare tool call, an error, a title that
       // failed to generate — what was typed while it ran is what comes next.
@@ -3407,7 +3419,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         ? {
             sessionMark: {
               kind: 'notice' as const,
-              text: t(automaticNotice === 'file-trigger' ? 'chat.fileTriggers' : 'chat.nodeActivityNotice'),
+              text: t(
+                automaticNotice === 'file-trigger' ? 'chat.fileTriggers' : 'chat.nodeActivityNotice'
+              ),
             },
           }
         : {}),
@@ -5763,9 +5777,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.wroteThisTurn = false
     this.turnPolicy.set(policy)
 
-    this.rememberInternal(await this.modelMessage(bubble))
-
+    this.activeMessageTurns++
     try {
+      this.rememberInternal(await this.modelMessage(bubble))
       await this.runAgentLoop()
 
       if (gen !== this.generation) return
@@ -5775,6 +5789,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       await this.checkAnswer()
       await this.afterTurn()
     } finally {
+      this.activeMessageTurns--
       this.endTurnPolicy()
       await this.drainQueue()
     }

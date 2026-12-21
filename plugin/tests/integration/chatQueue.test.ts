@@ -374,3 +374,30 @@ it('delivers batched file changes in a new turn after this chat becomes idle', a
     vi.useRealTimers()
   }
 })
+
+it('defers a file wake until the current turn finishes saving', async () => {
+  const calls = fakeLoop(() => false)
+  const change = { kind: 'modified', path: 'Sample/note.md' } as const
+  session.scopeResolver.addFile(change.path)
+  let release!: () => void
+  let started!: () => void
+  const saving = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  vi.mocked(session.save).mockImplementationOnce(() => {
+    started()
+    return new Promise<void>((resolve) => {
+      release = resolve
+    })
+  })
+
+  const turn = session.sendMessage('Current turn')
+  await saving
+  try {
+    expect(await session.wakeForFileTriggers([change])).toBe(false)
+    expect(calls).toHaveBeenCalledTimes(1)
+  } finally {
+    release()
+    await turn
+  }
+})
