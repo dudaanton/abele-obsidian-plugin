@@ -86,8 +86,8 @@ export interface ParsedChat {
   internalMessages: Message[]
   /** Lines the file holds. Compared against live entities to decide when to compact. */
   records: number
-  /** Source length for a complete log read, including superseded records. */
-  sourceLength?: number
+  /** Character count of superseded message records in a complete, recognized log. */
+  obsoleteMessageLength?: number
   version: 1 | 2
   /** Lines that could not be parsed — a torn final write, or a bad hand-edit. */
   damaged: number
@@ -603,6 +603,8 @@ function* parseLog(
   let metadata: ChatMetadata | null = null
   const messages: ChatMessage[] = []
   const positions = new Map<string, number>()
+  const messageLengths: number[] | undefined = conversationOnly || display ? undefined : []
+  let obsoleteMessageLength = 0
   const internalMessages: Message[] = []
   let records = 0
   let damaged = 0
@@ -651,7 +653,12 @@ function* parseLog(
       if (at === undefined) {
         positions.set(message.id, messages.length)
         messages.push(message)
+        messageLengths?.push(line.length + 1)
       } else {
+        if (messageLengths) {
+          obsoleteMessageLength += messageLengths[at]
+          messageLengths[at] = line.length + 1
+        }
         messages[at] = message
       }
     } else if (record.k === 'int') {
@@ -670,7 +677,7 @@ function* parseLog(
     messages,
     internalMessages,
     records,
-    sourceLength: knownFormat && !conversationOnly && !display ? content.length : undefined,
+    obsoleteMessageLength: knownFormat && messageLengths ? obsoleteMessageLength : undefined,
     version: 2,
     damaged,
     torn: isTorn(content),
@@ -825,15 +832,14 @@ export class ChatLogWriter {
     this.internalCount = parsed.internalMessages.length
     this.internalLines = internalLines
     this.records = parsed.records
-    // Superseded screenshots and old full metadata snapshots can dominate the file even
-    // when the number of obsolete records is low. Large protected saves carry that prefix
-    // through every write until it is compacted.
-    const sourceLength = parsed.sourceLength ?? 0
+    // Superseded screenshots can dominate the file even when the obsolete record count
+    // is low. Leave metadata-only logs on their existing append path.
+    const obsoleteLength = parsed.obsoleteMessageLength ?? 0
     this.compactOnNextWrite =
       !parsed.damaged &&
       !parsed.torn &&
-      sourceLength > liveLength * COMPACTION_RATIO &&
-      sourceLength - liveLength >= MIN_OBSOLETE_LOG_LENGTH
+      obsoleteLength > liveLength &&
+      obsoleteLength >= MIN_OBSOLETE_LOG_LENGTH
     this.clean = !parsed.torn
   }
 
