@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { coldCompactionFixture, coldCompactionOpen } from './helpers/chatCompactionColdProbe'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -16,6 +18,39 @@ import { shotDir } from './helpers/shots'
 
 targets('desktop')
 
+it('profiles the first open of a compacted chat before display pages exist', async () => {
+  const path = `SampleColdCompaction-${randomUUID()}.abchat`
+  try {
+    await evalLong(coldCompactionFixture(path), 600000)
+    await reloadApp()
+    const result = JSON.parse(await evalLong(coldCompactionOpen(path), 600000)) as {
+      profile: Parameters<typeof ownScrollTaskCpu>[0]
+      navigationStart: number
+      tasks: Parameters<typeof ownScrollTaskCpu>[1]
+      elapsed: number
+      loaded: number
+      archived: number
+    }
+    const { profile, ...measurements } = result
+    writeFileSync(
+      join(shotDir('abele-compaction'), 'cold-open-profile.json'),
+      JSON.stringify(result)
+    )
+    console.info('COLD_COMPACTION_PROFILE', JSON.stringify(measurements))
+    expect(result.loaded + result.archived).toBe(25150)
+    expect(profile.samples?.length).toBeGreaterThan(0)
+    expect(ownScrollTaskCpu(profile, result.tasks, result.navigationStart)).toBeLessThanOrEqual(50)
+  } finally {
+    await evalLong(
+      `(async () => {
+        const file = app.vault.getAbstractFileByPath(${JSON.stringify(path)});
+        if (file) await app.fileManager.trashFile(file);
+      })()`,
+      30000
+    )
+  }
+}, 660000)
+
 it.each(['desktop', 'phone'])(
   '%s reopens and uses a repeatedly compacted tool conversation',
   async (screen) => {
@@ -25,7 +60,8 @@ it.each(['desktop', 'phone'])(
         await reloadApp('app.emulateMobile(true)')
         evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390,844)")
       }
-      const reports = JSON.parse(await evalLong(chatCompactionProbe(), 600000)) as {
+      const progress = join(shotDir('abele-compaction'), `${screen}-phases.jsonl`)
+      const reports = JSON.parse(await evalLong(chatCompactionProbe(progress), 600000)) as {
         compact: number
         count: number
         loadedAtOpen: number
