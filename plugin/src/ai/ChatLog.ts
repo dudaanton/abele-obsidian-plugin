@@ -182,6 +182,8 @@ export function writtenChatMessages(plan: Exclude<ChatWritePlan, { kind: 'noop' 
     }
     return { messages, hasInternalMessages }
   }
+  if (plan.kind === 'append' && plan.data.length <= IMMEDIATE_CHAT_LENGTH)
+    return Promise.resolve(finishChatWork(read()))
   return finishChatWorkCooperatively(read())
 }
 
@@ -281,13 +283,19 @@ export function parseChatMetadata(content: string): ChatMetadata | null {
   return finishChatWork(chatMetadataSteps(content))
 }
 
+export function appendedChatMetadata(data: string, previous: ChatMetadata): ChatMetadata {
+  return finishChatWork(chatMetadataSteps(data, previous)) ?? previous
+}
+
 export function parseChatMetadataCooperatively(content: string): Promise<ChatMetadata | null> {
   if (content.length <= IMMEDIATE_CHAT_LENGTH) return Promise.resolve(parseChatMetadata(content))
   return finishChatWorkCooperatively(chatMetadataSteps(content))
 }
 
-function* chatMetadataSteps(content: string): Generator<void, ChatMetadata | null> {
-  let metadata: ChatMetadata | null = null
+function* chatMetadataSteps(
+  content: string,
+  metadata: ChatMetadata | null = null
+): Generator<void, ChatMetadata | null> {
   const reader = new MetadataRecordReader()
   for (const line of logLines(content)) {
     yield
@@ -819,7 +827,7 @@ export class ChatLogWriter {
   }
 
   /** What the next write should be. Pure: call `commit` once the write has happened. */
-  plan(snapshot: ChatSnapshot): ChatWritePlan {
+  plan(snapshot: ChatSnapshot, changedMessages = snapshot.messages): ChatWritePlan {
     const live = liveRecords(snapshot)
 
     if (this.records === 0) {
@@ -839,7 +847,7 @@ export class ChatLogWriter {
         )
     }
 
-    for (const message of snapshot.messages) {
+    for (const message of changedMessages) {
       if (!sameRecord(this.committedMessages.get(message.id), message, true))
         lines.push(messageLine(message))
     }

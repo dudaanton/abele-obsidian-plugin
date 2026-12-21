@@ -43,9 +43,15 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   expect(Buffer.byteLength(text)).toBe(47_000_000)
   await app.vault.createFolder('SampleChats')
   const file = await app.vault.create('SampleChats/Synthetic.abchat', text)
+  file.stat.size = Buffer.byteLength(text)
   text = ''
   const read = vi.spyOn(app.vault, 'read')
-  const append = vi.spyOn(app.vault, 'append')
+  const appendToVault = app.vault.append.bind(app.vault)
+  const append = vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
+    await appendToVault(target, data)
+    target.stat.size += Buffer.byteLength(data)
+    target.stat.mtime++
+  })
   const storage = ChatStorage.getInstance()
   const before = performance.now()
   const loaded = await storage.loadChat(file as unknown as TFile)
@@ -86,6 +92,36 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
       appendBytes: bytes,
     })
   )
+  writer.commit(next, plan)
+  read.mockClear()
+  const cpu = process.cpuUsage()
+  for (let turn = 0; turn < 3; turn++) {
+    next.messages.push({
+      id: `sample-followup-${turn}`,
+      role: 'assistant',
+      content: 'Sample follow-up',
+      timestamp: 3001 + turn,
+    })
+    const delta = writer.plan(next)
+    await storage.saveChat(next, delta, file as unknown as TFile)
+    writer.commit(next, delta)
+  }
+  const elapsed = process.cpuUsage(cpu)
+  console.info('REPEATED_STORAGE', {
+    cpuMs: (elapsed.user + elapsed.system) / 1000,
+    reads: read.mock.calls.length,
+  })
+  expect(read).not.toHaveBeenCalled()
+  await app.vault.append(file, '\n')
+  read.mockClear()
+  next.messages.push({
+    id: 'sample-after-external-append',
+    role: 'assistant',
+    content: 'Save after an external revision',
+    timestamp: 3004,
+  })
+  await storage.saveChat(next, writer.plan(next), file)
+  expect(read).toHaveBeenCalled()
   const parsed = await storage.loadChat(file as unknown as TFile)
-  expect(parsed.messages.at(-1)?.id).toBe('sample-new')
+  expect(parsed.messages.at(-1)?.id).toBe('sample-after-external-append')
 }, 30000)

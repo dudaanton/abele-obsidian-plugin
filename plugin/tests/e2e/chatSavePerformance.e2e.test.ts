@@ -1,0 +1,77 @@
+import { expect, it } from 'vitest'
+import { chatSaveProbe } from './helpers/chatSaveProbe'
+import {
+  evalLong,
+  evalRaw,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+  restoreDesktopWindow,
+} from './helpers/obsidianCli'
+import { ownScrollTaskCpu } from './helpers/scrollBlocking'
+import { targets } from './helpers/target'
+
+targets('desktop')
+
+it.each(['desktop', 'phone'])(
+  '%s persists updates to a large compacted chat without blocking the renderer',
+  async (screen) => {
+    expect(isObsidianRunning() && hasTestApi()).toBe(true)
+    try {
+      if (screen === 'phone') {
+        await reloadApp('app.emulateMobile(true)')
+        evalRaw("require('@electron/remote').getCurrentWindow().setContentSize(390,844)")
+      }
+      const reports = JSON.parse(await evalLong(chatSaveProbe(), 180000)) as {
+        phases: { name: string; start: number; end: number; reads: number }[]
+        tasks: { start: number; duration: number }[]
+        profile: Parameters<typeof ownScrollTaskCpu>[0] & {
+          nodes: { id: number; callFrame: { functionName: string; url: string } }[]
+        }
+        navigationStart: number
+        bytes: number
+        savedResponse: boolean
+        savedResult: boolean
+      }[]
+      expect(reports).toHaveLength(1)
+      const [report] = reports
+      expect(report.bytes).toBeGreaterThan(5_000_000)
+      expect(report.savedResponse).toBe(true)
+      expect(report.savedResult).toBe(true)
+      expect(report.profile.samples?.length).toBeGreaterThan(0)
+      const measurements = report.phases.map(({ name, start, end, reads }) => ({
+        name,
+        reads,
+        ownCpuMs: ownScrollTaskCpu(
+          report.profile,
+          report.tasks.filter((task) => task.start + task.duration > start && task.start < end),
+          report.navigationStart
+        ),
+      }))
+      const frames = new Map(report.profile.nodes.map(({ id, callFrame }) => [id, callFrame]))
+      const sampledFunctions = new Map<string, number>()
+      let sampleTime = report.profile.startTime / 1000 - report.navigationStart * 1000
+      for (const [index, id] of (report.profile.samples ?? []).entries()) {
+        sampleTime += (report.profile.timeDeltas?.[index] ?? 0) / 1000
+        if (!report.phases.some(({ start, end }) => start <= sampleTime && sampleTime <= end))
+          continue
+        const frame = frames.get(id)
+        if (!frame?.url.includes('abele') || !frame.functionName) continue
+        sampledFunctions.set(
+          frame.functionName,
+          (sampledFunctions.get(frame.functionName) ?? 0) + 1
+        )
+      }
+      const hotFunctions = [...sampledFunctions].sort((a, b) => b[1] - a[1]).slice(0, 15)
+      console.info('CHAT_SAVE_PROFILE', JSON.stringify({ screen, measurements, hotFunctions }))
+      for (const { name, ownCpuMs, reads } of measurements) {
+        expect(ownCpuMs, name).toBeLessThanOrEqual(50)
+        // The first send may hydrate model history from a paged opening.
+        if (name !== 'send') expect(reads, name).toBe(0)
+      }
+    } finally {
+      if (screen === 'phone') await restoreDesktopWindow()
+    }
+  },
+  210000
+)

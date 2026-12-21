@@ -63,6 +63,86 @@ export interface OpenChatPages {
 /** Reconstructible display pages; the transcript remains the authoritative write source. */
 export class ChatPages {
   constructor(private disk: ChatPageDisk) {}
+
+  /** Advance the head using only the committed records and the last display page. */
+  async append(
+    key: string,
+    base: string,
+    revision: string,
+    metadata: ChatSnapshot['metadata'],
+    changes: ChatMessage[],
+    hasInternalMessages: boolean,
+    isCurrent: () => boolean
+  ): Promise<void> {
+    const raw = await this.disk.read(`${key}/head`)
+    if (!raw) return
+    const head = JSON.parse(raw)
+    if (
+      head.version !== 2 ||
+      head.revision !== base ||
+      !Number.isSafeInteger(head.count) ||
+      head.count <= 0 ||
+      !Array.isArray(head.pages) ||
+      head.pages.length !== Math.ceil(head.count / 500)
+    )
+      return
+    const page = Math.floor((head.count - 1) / 500)
+    const path = `${key}/${head.pages[page]}/${page}`
+    const tail = changes.length ? await this.disk.read(path) : undefined
+    const messages = tail ? (JSON.parse(tail) as ChatMessage[]) : []
+    if (changes.length && (!Array.isArray(messages) || messages.length !== head.count - page * 500))
+      return
+    const positions = new Map(messages.map((message, offset) => [message.id, offset]))
+    for (const message of changes) {
+      const position = positions.get(message.id)
+      if (position === undefined) {
+        if (message.parentId !== messages.at(-1)?.id) return
+        positions.set(message.id, messages.length)
+        messages.push(message)
+      } else {
+        if (message.parentId !== messages[position].parentId) return
+        messages[position] = message
+      }
+    }
+    const leaf = changes.length ? messages.at(-1)?.id : head.metadata?.activeLeafId
+    if (metadata.activeLeafId && metadata.activeLeafId !== leaf) return
+    const generation = nanoid()
+    const attention = metadata.attention
+    const settled = settledAttention(attention ?? {})
+    try {
+      if (changes.length) {
+        for (let offset = 0; offset < messages.length; offset += 500) {
+          const index = page + offset / 500
+          await this.disk.write(
+            `${key}/${generation}/${index}`,
+            JSON.stringify(messages.slice(offset, offset + 500))
+          )
+          head.pages[index] = generation
+        }
+      }
+      if (!isCurrent()) throw new Error('Chat display source changed')
+      await this.disk.write(
+        `${key}/head`,
+        JSON.stringify({
+          ...head,
+          revision,
+          generation,
+          count: changes.length ? page * 500 + messages.length : head.count,
+          metadata: {
+            ...metadata,
+            attention: attention && displayAttention(attention, settled),
+            pendingToolCalls: metadata.pendingToolCalls?.filter((call) => !settled.has(call.id)),
+          },
+          hasInternalMessages: head.hasInternalMessages || hasInternalMessages,
+        })
+      )
+    } catch (error) {
+      await this.disk.removePrefix?.(`${key}/${generation}/`).catch(() => {})
+      throw error
+    }
+    if (changes.length) await this.disk.remove?.(path)
+  }
+
   async write(
     key: string,
     revision: string,

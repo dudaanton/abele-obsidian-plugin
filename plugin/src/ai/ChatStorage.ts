@@ -11,7 +11,13 @@ import dayjs from 'dayjs'
 import { getAvailablePath } from '@/helpers/vaultUtils'
 import { renderTemplate } from '@/helpers/notesUtils'
 import { DATE_FORMAT } from '@/constants/dates'
-import { AiChatHistoryEntry, DEFAULT_AI_SETTINGS, type TouchedNote } from './types'
+import {
+  AiChatHistoryEntry,
+  DEFAULT_AI_SETTINGS,
+  type ChatMessage,
+  type ChatMetadata,
+  type TouchedNote,
+} from './types'
 import {
   canonicalDiscussionPath,
   discussionIdentity,
@@ -35,7 +41,9 @@ import {
   type ChatPageChanges,
 } from './chatPages'
 import {
+  appendedChatMetadata,
   parseChat,
+  parseChatCooperatively,
   messageTimesCooperatively,
   conversationMessageTime,
   MESSAGE_TIMES_VERSION,
@@ -92,6 +100,16 @@ interface DiscussionObservation {
 }
 
 export class ChatStorage {
+  private readonly appendCheckpoints = new WeakMap<
+    TFile,
+    {
+      path: string
+      revision: string
+      metadata: ChatMetadata
+      toolResolutions: Set<string>
+    }
+  >()
+  private readonly modificationCounts = new WeakMap<TFile, number>()
   private readonly pageDisk = browserChatPageDisk()
   private readonly pages = this.pageDisk ? new ChatPages(this.pageDisk) : null
 
@@ -102,6 +120,15 @@ export class ChatStorage {
 
   private pageRevision(file: TFile): string {
     return `${file.stat.mtime}:${file.stat.size}`
+  }
+
+  private addToolResolutions(ids: Set<string>, messages: ChatMessage[]): void {
+    for (const message of messages)
+      if (
+        message.toolCallId &&
+        (message.toolResult !== undefined || message.toolStatus === 'rejected')
+      )
+        ids.add(message.toolCallId)
   }
 
   async recentPages(file: TFile): Promise<OpenChatPages | null> {
@@ -198,8 +225,11 @@ export class ChatStorage {
     this.discussionVault = vault
     this.invalidateDiscussion()
     const changed = (file: import('obsidian').TAbstractFile) => {
-      if (this.discussionVault === vault && file instanceof TFile && file.extension === 'abchat')
+      if (this.discussionVault === vault && file instanceof TFile && file.extension === 'abchat') {
+        this.appendCheckpoints.delete(file)
+        this.modificationCounts.set(file, (this.modificationCounts.get(file) ?? 0) + 1)
         this.invalidateDiscussion(file.path)
+      }
     }
     this.discussionEvents = [
       vault.on('create', changed),
@@ -230,6 +260,7 @@ export class ChatStorage {
   noteDiscussionRename(file: TFile, oldPath: string): void {
     this.bindDiscussionVault()
     file = toRaw(file)
+    this.appendCheckpoints.delete(file)
     if (file.path === oldPath) return
     if (!this.discussionRenames.has(file))
       this.discussionRenames.set(file, { logicalPath: canonicalDiscussionPath(oldPath) })
@@ -469,7 +500,9 @@ export class ChatStorage {
     const { app } = GlobalStore.getInstance()
     if (oldLogicalPath) this.invalidateDiscussion(oldLogicalPath)
     const projectSnapshot = async (text: string): Promise<ParsedChat> =>
-      project ? { ...(await project(text)), messages: [], internalMessages: [] } : parseChat(text)
+      project
+        ? { ...(await project(text)), messages: [], internalMessages: [] }
+        : parseChatCooperatively(text)
     let initial: { content: string; parsed: ParsedChat } | undefined
     if (recover && !project) initial = await readChatSnapshot(app, file)
     else {
@@ -797,32 +830,48 @@ export class ChatStorage {
     matchesRevision?: (snapshot: ParsedChat) => boolean,
     newDirectory?: string
   ): Promise<TFile | null> {
-    if (existingFile)
-      return this.withDiscussionFile(existingFile, async () => {
-        const baseRevision = this.pageRevision(existingFile)
-        const prepared = await this.prepareDiscussionLocked(
-          existingFile,
-          undefined,
-          plan.kind === 'rewrite'
-        )
-        if (
-          prepared.identity !== snapshot.metadata.commentId &&
-          (prepared.identity || isDiscussion(snapshot.metadata))
-        )
-          throw new UiError(uiMessage('streamBError.33d4df464a'))
-        if (prepared.identity && matchesRevision && !matchesRevision(prepared.snapshot))
-          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+    if (!existingFile)
+      return this.savePreparedChat(snapshot, plan, undefined, undefined, newDirectory)
+    const file = toRaw(existingFile)
+    return this.withDiscussionFile(file, async () => {
+      const baseRevision = this.pageRevision(file)
+      const checkpoint = this.appendCheckpoints.get(file)
+      if (
+        plan.kind === 'append' &&
+        checkpoint?.revision === baseRevision &&
+        checkpoint.path === file.path &&
+        !isDiscussion(snapshot.metadata) &&
+        toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
+      ) {
         return this.savePreparedChat(
           snapshot,
           plan,
-          existingFile,
-          prepared.content,
+          file,
           undefined,
-          prepared.snapshot,
-          baseRevision === this.pageRevision(existingFile) ? baseRevision : undefined
+          undefined,
+          undefined,
+          baseRevision,
+          checkpoint
         )
-      })
-    return this.savePreparedChat(snapshot, plan, undefined, undefined, newDirectory)
+      }
+      const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
+      if (
+        prepared.identity !== snapshot.metadata.commentId &&
+        (prepared.identity || isDiscussion(snapshot.metadata))
+      )
+        throw new UiError(uiMessage('streamBError.33d4df464a'))
+      if (prepared.identity && matchesRevision && !matchesRevision(prepared.snapshot))
+        throw new UiError(uiMessage('streamBError.0550ea75bd'))
+      return this.savePreparedChat(
+        snapshot,
+        plan,
+        file,
+        prepared.content,
+        undefined,
+        prepared.snapshot,
+        baseRevision === this.pageRevision(file) ? baseRevision : undefined
+      )
+    })
   }
 
   private async savePreparedChat(
@@ -832,7 +881,8 @@ export class ChatStorage {
     verifiedContent?: string,
     newDirectory?: string,
     verifiedSnapshot?: ParsedChat,
-    baseRevision?: string
+    baseRevision?: string,
+    checkpoint?: { metadata: ChatMetadata; toolResolutions: Set<string> }
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -845,9 +895,22 @@ export class ChatStorage {
       // when its file-change notification has not reached the view yet.
       // Never replace the verified revision with a newer unverified read. The protected
       // write compares these exact bytes, including for a compaction or metadata-only append.
-      const previous = verifiedContent ?? (await app.vault.read(existingFile))
-      assertChatTarget(previous)
-      const disk = verifiedSnapshot ?? parseChat(previous)
+      const previous = checkpoint
+        ? undefined
+        : (verifiedContent ?? (await app.vault.read(existingFile)))
+      if (previous !== undefined) assertChatTarget(previous)
+      const disk: Pick<
+        ParsedChat,
+        'metadata' | 'torn' | 'damaged' | 'messages' | 'internalMessages'
+      > = checkpoint
+        ? {
+            metadata: checkpoint.metadata,
+            torn: false,
+            damaged: 0,
+            messages: [],
+            internalMessages: [],
+          }
+        : (verifiedSnapshot ?? parseChat(previous ?? ''))
       if (
         isDiscussion(metadata) &&
         (!disk.metadata ||
@@ -900,6 +963,10 @@ export class ChatStorage {
         } else plan.content = serializeChat({ ...snapshot, metadata: next })
         snapshot.metadata = metadata = next
       }
+      this.appendCheckpoints.delete(existingFile)
+      const path = existingFile.path
+      const size = existingFile.stat.size
+      const modifications = this.modificationCounts.get(existingFile) ?? 0
       if (isDiscussion(metadata) && plan.kind === 'append') {
         // Checked append: sync may arrive after preparation but before the actual write.
         await app.vault.process(existingFile, (current) => {
@@ -916,10 +983,53 @@ export class ChatStorage {
           guarded ? previous : undefined
         )
       const readBackRevision = this.pageRevision(existingFile)
-      const recordedContent = await app.vault.read(existingFile)
+      const recordedContent = checkpoint ? undefined : await app.vault.read(existingFile)
       const cacheRevision =
         readBackRevision === this.pageRevision(existingFile) ? readBackRevision : undefined
-      const recorded = parseChatMetadata(recordedContent)
+      // A successful host append at the expected file and byte size can advance
+      // a known revision. An intervening event or replacement forces a fresh read.
+      const exactWrite =
+        checkpoint && plan.kind === 'append'
+          ? path === existingFile.path &&
+            toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
+            existingFile.stat.size === size + new TextEncoder().encode(plan.data).byteLength &&
+            (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
+          : recordedContent === (plan.kind === 'append' ? previous + plan.data : plan.content)
+      const recorded =
+        checkpoint && plan.kind === 'append'
+          ? exactWrite
+            ? appendedChatMetadata(plan.data, checkpoint.metadata)
+            : await parseChatMetadataCooperatively(await app.vault.read(existingFile))
+          : await parseChatMetadataCooperatively(recordedContent ?? '')
+      const verifiedOrdinary =
+        recorded &&
+        !isDiscussion(recorded) &&
+        exactWrite &&
+        cacheRevision &&
+        cacheRevision === this.pageRevision(existingFile) &&
+        (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1 &&
+        !disk.damaged &&
+        !disk.torn
+      const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
+      const toolResolutions = checkpoint?.toolResolutions ?? new Set<string>()
+      if (
+        verifiedOrdinary &&
+        written &&
+        cacheRevision &&
+        recorded &&
+        cacheRevision === this.pageRevision(existingFile) &&
+        (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
+      ) {
+        if (!checkpoint && plan.kind === 'append')
+          this.addToolResolutions(toolResolutions, disk.messages)
+        this.addToolResolutions(toolResolutions, written.messages)
+        this.appendCheckpoints.set(existingFile, {
+          path,
+          revision: cacheRevision,
+          metadata: recorded,
+          toolResolutions,
+        })
+      }
       if (recorded)
         snapshot.metadata = metadata = {
           ...metadata,
@@ -930,10 +1040,20 @@ export class ChatStorage {
         metadata.title || existingFile.basename,
         metadata.summary
       )
-      this.noteMessageTimes(existingFile.path, snapshot)
-      // Ordinary appends already read back their metadata above. Discussion publication
-      // additionally needs identity arbitration, but ordinary chats must not load the full
-      // history a second time just to notify the agent index of the same metadata.
+      if (!checkpoint) this.noteMessageTimes(existingFile.path, snapshot)
+      else if (plan.kind === 'append') {
+        const delta = written ?? (await writtenChatMessages(plan))
+        const entry = this.getHistory().find((item) => item.path === path)
+        if (entry) {
+          for (const message of delta.messages) {
+            const at = conversationMessageTime(message)
+            if (!at) continue
+            if (!entry.firstMessageAt || at < entry.firstMessageAt) entry.firstMessageAt = at
+            if (!entry.lastMessageAt || at > entry.lastMessageAt) entry.lastMessageAt = at
+          }
+        }
+      }
+      // Discussion publication still needs exact identity arbitration.
       let confirmedMetadata = recorded ?? metadata
       if (isDiscussion(metadata)) {
         const confirmed = await this.prepareDiscussionLocked(existingFile)
@@ -941,20 +1061,60 @@ export class ChatStorage {
           throw new UiError(uiMessage('streamBError.8f516a3c74'))
         confirmedMetadata = confirmed.snapshot.metadata ?? metadata
       }
-      AgentsService.getInstance().saved(existingFile.path, confirmedMetadata)
+      const coversPendingChange =
+        this.appendCheckpoints.get(existingFile)?.revision === this.pageRevision(existingFile)
+      if (coversPendingChange && toolResolutions.size)
+        confirmedMetadata = {
+          ...confirmedMetadata,
+          attention: {
+            ...confirmedMetadata.attention,
+            resolved: [
+              ...new Set([...(confirmedMetadata.attention?.resolved ?? []), ...toolResolutions]),
+            ],
+          },
+        }
+      AgentsService.getInstance().saved(existingFile.path, confirmedMetadata, coversPendingChange)
+      // The agent index retains settled decisions. Future appends need only publish
+      // the result records they have just written.
+      if (coversPendingChange) toolResolutions.clear()
+      if (
+        checkpoint &&
+        coversPendingChange &&
+        cacheRevision &&
+        baseRevision &&
+        recorded &&
+        written
+      ) {
+        try {
+          await this.pages?.append(
+            this.pageKey(existingFile),
+            baseRevision,
+            cacheRevision,
+            recorded,
+            written.messages,
+            written.hasInternalMessages,
+            () =>
+              this.pageRevision(existingFile) === cacheRevision &&
+              this.appendCheckpoints.get(existingFile)?.revision === cacheRevision
+          )
+        } catch (error) {
+          console.debug('[Abele] Could not advance chat display pages', error)
+        }
+      }
       if (
         this.pages &&
+        !checkpoint &&
         !isDiscussion(metadata) &&
         cacheRevision &&
         (plan.kind === 'rewrite' || (!disk.damaged && !disk.torn)) &&
-        recordedContent === (plan.kind === 'append' ? previous + plan.data : plan.content)
+        exactWrite
       ) {
-        const written = await writtenChatMessages(plan)
-        const changes = new Map(written.messages.map((message) => [message.id, message]))
+        const committed = written ?? (await writtenChatMessages(plan))
+        const changes = new Map(committed.messages.map((message) => [message.id, message]))
         const ids = new Set(changes.keys())
         const messages =
           plan.kind === 'rewrite'
-            ? written.messages
+            ? committed.messages
             : disk.messages.map((message) => {
                 const next = changes.get(message.id)
                 changes.delete(message.id)
@@ -972,7 +1132,7 @@ export class ChatStorage {
             baseRevision: plan.kind === 'append' ? baseRevision : undefined,
             ids,
             hasInternalMessages:
-              written.hasInternalMessages ||
+              committed.hasInternalMessages ||
               (plan.kind === 'append' && disk.internalMessages.length > 0),
           },
           cacheRevision
@@ -1024,7 +1184,11 @@ export class ChatStorage {
 
   async loadChat(file: TFile, prepared?: PreparedDiscussion): Promise<ParsedChat> {
     const { app } = GlobalStore.getInstance()
+    file = toRaw(file)
+    this.bindDiscussionVault()
     const revision = this.pageRevision(file)
+    const path = file.path
+    const modifications = this.modificationCounts.get(file)
     // Reuse only an ordinary chat's prepared snapshot, after reset has finished and an
     // exact-byte read proves no sync edit or replacement occurred in the meantime.
     const content = await app.vault.read(file)
@@ -1037,6 +1201,26 @@ export class ChatStorage {
       content === prepared.content &&
       toRaw(app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
     const parsed = reusable ? prepared.snapshot : (await this.prepareDiscussion(file)).snapshot
+    if (
+      parsed.metadata &&
+      !isDiscussion(parsed.metadata) &&
+      parsed.version === 2 &&
+      !parsed.damaged &&
+      !parsed.torn &&
+      revision === this.pageRevision(file) &&
+      modifications === this.modificationCounts.get(file) &&
+      path === file.path &&
+      toRaw(app.vault.getAbstractFileByPath(path)) === file
+    ) {
+      const toolResolutions = new Set<string>()
+      this.addToolResolutions(toolResolutions, parsed.messages)
+      this.appendCheckpoints.set(file, {
+        path,
+        revision,
+        metadata: parsed.metadata,
+        toolResolutions,
+      })
+    }
 
     if (parsed.damaged) {
       console.warn(`[Abele] ${file.path}: skipped ${parsed.damaged} unreadable record(s)`)

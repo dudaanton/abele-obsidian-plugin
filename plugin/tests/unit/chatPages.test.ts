@@ -118,6 +118,42 @@ it('reuses unchanged archive pages when appending or saving metadata', async () 
   expect(all).toEqual(messages)
 })
 
+it('advances the tail from committed records without reading archive pages', async () => {
+  const files = new Map<string, string>()
+  const reads: string[] = []
+  const pages = new ChatPages({
+    read: async (key) => {
+      reads.push(key)
+      return files.get(key) ?? null
+    },
+    write: async (key, value) => {
+      files.set(key, value)
+    },
+    remove: async (key) => {
+      files.delete(key)
+    },
+  })
+  const messages = Array.from({ length: 1000 }, (_, i) => ({
+    id: `sample-${i}`,
+    parentId: i ? `sample-${i - 1}` : undefined,
+    role: 'user' as const,
+    content: 'Sample message',
+    timestamp: i,
+  }))
+  const metadata = { type: 'abele-chat' as const }
+  await pages.write('sample', 'before', { messages, metadata, internalMessages: [] })
+  const edited = { ...messages[999], content: 'Sample edit' }
+  const added = { ...edited, id: 'later', parentId: edited.id }
+  reads.length = 0
+  await pages.append('sample', 'before', 'after', metadata, [edited, added], true, () => true)
+  expect(reads).toEqual(['sample/head', expect.stringMatching(/\/1$/)])
+  const opened = await pages.open('sample', 'after')
+  expect(opened?.snapshot.messages).toEqual([added])
+  expect(opened?.hasInternalMessages).toBe(true)
+  expect((await opened?.older())?.at(-1)).toEqual(edited)
+  expect(await opened?.older()).toEqual(messages.slice(0, 500))
+})
+
 it('removes an unpublished generation after an interrupted cache write', async () => {
   const files = new Map<string, string>()
   let writes = 0,

@@ -774,10 +774,14 @@ export class AgentsService {
     this.nodesIncomplete.value = this.nodeWatch.incomplete
     this.publish()
   }
-  saved(path: string, metadata: ChatMetadata): void {
+  saved(path: string, metadata: ChatMetadata, coversPendingChange = false): void {
     this.checked.delete(path)
     this.revisions.set(path, (this.revisions.get(path) ?? 0) + 1)
     this.acceptDisk(path, metadata, false)
+    if (coversPendingChange) {
+      this.pending.delete(path)
+      this.updating.value = this.pending.size > 0
+    }
     this.publish()
   }
   deleted(path: string): void {
