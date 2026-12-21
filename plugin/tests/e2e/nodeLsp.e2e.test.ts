@@ -26,9 +26,28 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
         const onError = event => runtimeErrors.push(String(event.reason ?? event.message));
         window.addEventListener('unhandledrejection', onError);
         window.addEventListener('error', onError);
-        const until = async predicate => { for (let i=0;i<100;i++) { if(predicate()) return; await wait(50) } await shot('failure-' + phase); throw Error('Language fixture did not settle: ' + phase + ' · ' + document.querySelector('.modal.abele-modal')?.textContent + ' · runtime: ' + runtimeErrors.join('; ')) };
+        const until = async predicate => { for (let i=0;i<100;i++) { if(predicate()) return; await wait(50) } throw Error('Language fixture did not settle: ' + phase + ' · ' + document.querySelector('.modal.abele-modal')?.textContent + ' · runtime: ' + runtimeErrors.join('; ')) };
         const close = async () => { phase += '-close'; const button = document.querySelector('[data-lsp-close]'); if(!button) throw Error('Fixture dismiss action is missing'); button.click(); await until(() => !document.querySelector('.modal.abele-modal')); };
-        const shot = async name => { await wait(350); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); if (['diagnostic-tap','diagnostic-list','long-press'].includes(name)) { const label = document.querySelector('.abele-lsp-menu-message') ?? [...document.querySelectorAll('.menu-item-title')].find(el => el.textContent.includes('Go to definition')); const box = label.getBoundingClientRect(); if (!document.elementFromPoint(box.left+box.width/2,box.top+Math.min(box.height/2,12))?.closest('.menu')) throw Error('Menu content is clipped or covered: ' + name); } const path = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(mobile ? 'phone-' : 'desktop-')} + name + '.png'; if (window.__e2eHost) await window.__e2eHost.shot(path); else require('fs').writeFileSync(path, (await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG()); };
+        // The caller waits for the expected UI state. Capture after layout and
+        // overlay animations so each screenshot does not impose a fixed delay.
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        const shot = async name => {
+          await frame();
+          await frame();
+          const animations = [...document.querySelectorAll('.modal-container, .modal, .menu')]
+            .flatMap(element => element.getAnimations())
+            .filter(animation => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+          await Promise.allSettled(animations.map(animation => animation.finished));
+          await frame();
+          if (['diagnostic-tap','diagnostic-list','long-press'].includes(name)) {
+            const label = document.querySelector('.abele-lsp-menu-message') ?? [...document.querySelectorAll('.menu-item-title')].find(el => el.textContent.includes('Go to definition'));
+            const box = label.getBoundingClientRect();
+            if (!document.elementFromPoint(box.left+box.width/2,box.top+Math.min(box.height/2,12))?.closest('.menu')) throw Error('Menu content is clipped or covered: ' + name);
+          }
+          const path = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(mobile ? 'phone-' : 'desktop-')} + name + '.png';
+          if (window.__e2eHost) await window.__e2eHost.shot(path);
+          else require('fs').writeFileSync(path, (await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
+        };
         const results = [];
         try { for (const state of ['missing','untrusted','loading','errors','eslint','failed','off','ready']) {
           phase = state + '-viewer';
@@ -42,11 +61,10 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           const fileBox = document.querySelector('.abele-file-view').getBoundingClientRect();
           if (headerBox.bottom > fileBox.top + 0.5) throw Error('Fixture header overlaps file content');
           if (state === 'errors') await until(() => document.querySelector('.abele-lsp-error') && document.querySelector('[data-lsp-diagnostics]')?.getAttribute('aria-label') === 'Diagnostics: 2');
-          await wait(150);
+          await shot(state);
           const modal = document.querySelector('.modal.abele-modal');
           const rect = modal.getBoundingClientRect();
           results.push({state, text: modal.textContent, fits: rect.left >= -1 && rect.right <= innerWidth + 1});
-          await shot(state);
           const contentTop = () => document.querySelector('.abele-file-view__code').getBoundingClientRect().top;
           const top = contentTop();
           document.querySelector(${mobile} ? '[data-lsp-overflow]' : '[data-lsp-analysis] button').click();
@@ -258,23 +276,35 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           results.push({ state: admission, text: reason, fits: rect.left >= -1 && rect.right <= innerWidth + 1 });
           await close();
         }
-        phase = 'changes-definition';
+        phase = 'changes-viewer';
         await window.__abeleTest.openDialog('node-lsp-ready', { lspAdmission: 'changes' });
         await until(() => document.querySelector('.abele-github-file.abele-lsp-root .cm-content'));
         await until(() => document.querySelector('[data-lsp-analysis]')?.dataset.state === 'ready');
         // Let the phone sheet and CodeMirror finish layout before measuring the gesture.
         await shot('changes');
         const content=document.querySelector('.abele-github-file .cm-content');
-        const word=[...content.querySelectorAll('.cm-line')].find(el=>el.textContent.includes('console.log'));
-        const walker=document.createTreeWalker(word,NodeFilter.SHOW_TEXT);
+        const line = () => [...content.querySelectorAll('.cm-line')].find(el=>el.textContent.includes('console.log'));
+        await until(line);
+        const word = line();
+        word.scrollIntoView({block:'center'});
         let point;
-        for(let node;node=walker.nextNode();) {
-          const at=node.textContent.indexOf('sample');if(at<0)continue;
-          const range=document.createRange();range.setStart(node,at+1);range.setEnd(node,at+2);
-          const box=range.getBoundingClientRect();point={x:box.left+box.width/2,y:box.top+box.height/2,target:node.parentElement};break;
-        }
-        if(!point)throw Error('Changes symbol not drawn');
-        if (!point.target.contains(document.elementFromPoint(point.x, point.y))) throw Error('Changes symbol gesture misses its rendered target');
+        await until(() => {
+          const walker = document.createTreeWalker(line() ?? word, NodeFilter.SHOW_TEXT);
+          for (let node; node = walker.nextNode();) {
+            const at = node.textContent.indexOf('sample');
+            if (at < 0) continue;
+            const range = document.createRange();
+            range.setStart(node, at + 1);
+            range.setEnd(node, at + 2);
+            const box = range.getBoundingClientRect();
+            const x = box.left + box.width / 2, y = box.top + box.height / 2;
+            if (!node.parentElement.contains(document.elementFromPoint(x, y))) return false;
+            point = {x, y, target: node.parentElement};
+            return true;
+          }
+          return false;
+        });
+        phase = 'changes-gesture';
         if(${mobile}) {
           const finger=new Touch({identifier:1,target:point.target,clientX:point.x,clientY:point.y});
           point.target.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[finger],changedTouches:[finger]}));
@@ -283,6 +313,7 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           await shot('changes-menu');
           [...document.querySelectorAll('.menu-item-title')].find(el=>el.textContent.includes('Go to definition')).closest('.menu-item').click();
         } else point.target.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,button:0,altKey:true,clientX:point.x,clientY:point.y}));
+        phase = 'changes-definition';
         await until(()=>document.querySelector('[data-lsp-destination]')?.textContent==='node_modules/sample-types/index.d.ts:3');
         await shot('changes-definition');
         results.push({state:'changes-navigation',text:'changes definition',fits:true});
