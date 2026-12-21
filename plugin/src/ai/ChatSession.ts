@@ -5067,7 +5067,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           ? recent
           : prepared
             ? null
-            : await ChatStorage.getInstance().recentPages(file)
+            : await ChatStorage.getInstance().openDisplayPages(file)
         : null
       const result = pages?.snapshot ?? (await ChatStorage.getInstance().loadChat(file, prepared))
       // Cached pages carry no write authority; full loads still pass through storage preparation.

@@ -73,6 +73,31 @@ function displayMetadata(metadata: ChatSnapshot['metadata']): ChatSnapshot['meta
   }
 }
 
+/** Page an uncached, validated linear display projection without writing a disk cache. */
+export function coldDisplayPages(
+  revision: string,
+  parsed: ParsedChat & Pick<ChatSnapshot, 'metadata'>,
+  hasInternalMessages: boolean
+): OpenChatPages {
+  const archive = parsed.messages
+  const rootId = archive[0].id
+  const messages = archive.splice(Math.floor((archive.length - 1) / 500) * 500)
+  const opened: OpenChatPages = {
+    revision,
+    snapshot: { ...parsed, metadata: displayMetadata(parsed.metadata), messages },
+    remaining: archive.length,
+    rootId,
+    hasInternalMessages,
+    async older() {
+      const start = Math.max(0, archive.length - 500)
+      const messages = archive.splice(start)
+      opened.remaining = archive.length
+      return messages
+    },
+  }
+  return opened
+}
+
 /** Reconstructible display pages; the transcript remains the authoritative write source. */
 export class ChatPages {
   constructor(private disk: ChatPageDisk) {}

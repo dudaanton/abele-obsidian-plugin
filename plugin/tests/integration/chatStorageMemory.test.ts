@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { TFile } from 'obsidian'
 import { performance } from 'node:perf_hooks'
 import { AgentsService } from '@/agents/AgentsService'
+import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatLogWriter, serializeChat, type ChatSnapshot } from '@/ai/ChatLog'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -178,3 +179,42 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   await expect(storage.saveChat(next, writer.plan(next), file)).rejects.toThrow()
   expect(await app.vault.read(file)).toBe(replacement)
 }, 30000)
+
+it('opens an uncached linear transcript on its latest page and keeps the archive readable', async () => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const snapshot: ChatSnapshot = {
+    metadata: {
+      type: 'abele-chat',
+      title: 'Sample transcript',
+      created: '2034-01-01',
+      activeLeafId: 'sample-1199',
+    },
+    messages: Array.from({ length: 1200 }, (_, index) => ({
+      id: `sample-${index}`,
+      parentId: index ? `sample-${index - 1}` : undefined,
+      role: 'user',
+      content: 'Sample message '.repeat(10),
+      timestamp: index + 1,
+    })),
+    internalMessages: [{ role: 'user', content: 'Sample model input', timestamp: 1 }],
+  }
+  const bytes = serializeChat(snapshot)
+  const file = await app.vault.create('Sample.abchat', bytes)
+  file.stat.size = Buffer.byteLength(bytes)
+  const chats = ChatService.getInstance()
+  const tab = chats.createTab()!
+  await chats.openChatInTab(tab, file as unknown as TFile)
+  const session = chats.getSession(tab)!
+  expect(session.messages.value.map((message) => message.id)).toEqual(
+    snapshot.messages.slice(1000).map((message) => message.id)
+  )
+  expect(session.archivedMessageCount.value).toBe(1000)
+  expect(session.hasInternalMessages()).toBe(true)
+  expect(await session.loadOlderPage()).toBe(500)
+  expect(session.messages.value[0].id).toBe('sample-500')
+  await session.ensureCompleteHistory()
+  expect(session.messages.value).toEqual(snapshot.messages)
+  expect(await app.vault.read(file)).toBe(bytes)
+})

@@ -37,6 +37,7 @@ import { ChatService } from './ChatService'
 import {
   ChatPages,
   browserChatPageDisk,
+  coldDisplayPages,
   type OpenChatPages,
   type ChatPageChanges,
 } from './chatPages'
@@ -44,6 +45,7 @@ import {
   appendedChatMetadata,
   parseChat,
   parseChatCooperatively,
+  parseColdChatDisplay,
   messageTimesCooperatively,
   conversationMessageTime,
   MESSAGE_TIMES_VERSION,
@@ -195,6 +197,33 @@ export class ChatStorage {
       console.debug('[Abele] Chat display cache unavailable', error)
       return null
     }
+  }
+
+  async openDisplayPages(file: TFile): Promise<OpenChatPages | null> {
+    const recent = await this.recentPages(file)
+    if (recent || file.stat.size < PAGED_CHAT_MIN_BYTES) return recent
+    file = toRaw(file)
+    const { app } = GlobalStore.getInstance()
+    const path = file.path
+    const revision = this.pageRevision(file)
+    const modifications = this.modificationCounts.get(file)
+    const hasCopy = () => app.vault.adapter.exists(chatCopyPath(app, path))
+    // Let the authoritative loader inspect and recover an interrupted rewrite.
+    if (await hasCopy()) return null
+    const display = await parseColdChatDisplay(await app.vault.read(file))
+    if (!display) return null
+    const { parsed, hasInternalMessages } = display
+    if (
+      isDiscussion(parsed.metadata) ||
+      (parsed.metadata?.kind && parsed.metadata.kind !== 'chat') ||
+      (await hasCopy()) ||
+      file.path !== path ||
+      this.pageRevision(file) !== revision ||
+      this.modificationCounts.get(file) !== modifications ||
+      toRaw(app.vault.getAbstractFileByPath(path)) !== file
+    )
+      return null
+    return coldDisplayPages(revision, parsed, hasInternalMessages)
   }
 
   private async cachePages(

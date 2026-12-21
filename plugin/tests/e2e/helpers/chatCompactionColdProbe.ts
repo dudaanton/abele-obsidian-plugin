@@ -86,7 +86,7 @@ export function coldCompactionOpen(path: string, progressPath?: string) {
       const {profile} = await debuggerApi.sendCommand('Profiler.stop');
       profiling = false;
       return {profile, navigationStart, tasks:tasks.filter(task => task.start < end && task.start + task.duration > start),
-        elapsed:end-start, loaded:session.messages.value.length, archived:session.archivedMessageCount.value};
+        elapsed:end-start, latestId:session.messages.value.at(-1)?.id, loaded:session.messages.value.length, archived:session.archivedMessageCount.value};
     } finally {
       observer.disconnect();
       if (profiling) await debuggerApi.sendCommand('Profiler.stop');

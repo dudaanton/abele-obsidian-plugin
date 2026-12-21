@@ -1296,7 +1296,7 @@ export class ChatService {
     const generation = this.restoreGeneration
     void (async () => {
       try {
-        const recent = await ChatStorage.getInstance().recentPages(file)
+        const recent = await ChatStorage.getInstance().openDisplayPages(file)
         const prepared = recent
           ? undefined
           : await ChatStorage.getInstance().prepareDiscussion(file)

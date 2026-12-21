@@ -164,6 +164,40 @@ export function parseChatCooperatively(
   return finishChatWorkCooperatively(parseChatSteps(content, conversationOnly))
 }
 
+/** A canonical cold open needs display records and derived tool links, but no model history. */
+export function parseColdChatDisplay(content: string): Promise<{
+  parsed: ParsedChat & { metadata: ChatMetadata }
+  hasInternalMessages: boolean
+} | null> {
+  if (!content.startsWith(META_PREFIX) || isTorn(content)) return Promise.resolve(null)
+  function* read(): Generator<
+    void,
+    { parsed: ParsedChat & { metadata: ChatMetadata }; hasInternalMessages: boolean } | null
+  > {
+    const display = { hasInternalMessages: false }
+    const parsed: ParsedChat = yield* parseChatSteps(content, false, display)
+    if (
+      parsed.damaged ||
+      parsed.metadata?.type !== 'abele-chat' ||
+      parsed.messages.length <= 500 ||
+      parsed.messages[0]?.parentId ||
+      (parsed.metadata.activeLeafId && parsed.metadata.activeLeafId !== parsed.messages.at(-1)?.id)
+    )
+      return null
+    for (let index = 0; index < parsed.messages.length; index++) {
+      const message = parsed.messages[index]
+      if (!message.id || (index > 0 && message.parentId !== parsed.messages[index - 1].id))
+        return null
+      yield
+    }
+    return {
+      parsed: { ...parsed, metadata: parsed.metadata, internalMessages: [] },
+      hasInternalMessages: display.hasInternalMessages,
+    }
+  }
+  return finishChatWorkCooperatively(read())
+}
+
 /** Display-cache input comes from committed bytes, never a snapshot changing during IO. */
 export function writtenChatMessages(plan: Exclude<ChatWritePlan, { kind: 'noop' }>): Promise<{
   messages: ChatMessage[]
@@ -223,7 +257,11 @@ async function finishChatWorkCooperatively<T>(work: Generator<void, T>): Promise
   }
 }
 
-function* parseChatSteps(content: string, conversationOnly: boolean): Generator<void, ParsedChat> {
+function* parseChatSteps(
+  content: string,
+  conversationOnly: boolean,
+  display?: { hasInternalMessages: boolean }
+): Generator<void, ParsedChat> {
   const firstLine = content.slice(
     0,
     content.indexOf('\n') === -1 ? undefined : content.indexOf('\n')
@@ -242,7 +280,7 @@ function* parseChatSteps(content: string, conversationOnly: boolean): Generator<
     (head as { k?: string }).k === 'meta' &&
     typeof (head as { v?: number }).v === 'number'
 
-  const parsed = isLog ? yield* parseLog(content, conversationOnly) : parseLegacy(content)
+  const parsed = isLog ? yield* parseLog(content, conversationOnly, display) : parseLegacy(content)
   if (conversationOnly) {
     parsed.internalMessages = []
     return parsed
@@ -545,7 +583,11 @@ export async function conversationLog(
   return kept.join('\n') + '\n'
 }
 
-function* parseLog(content: string, conversationOnly = false): Generator<void, ParsedChat> {
+function* parseLog(
+  content: string,
+  conversationOnly = false,
+  display?: { hasInternalMessages: boolean }
+): Generator<void, ParsedChat> {
   let metadata: ChatMetadata | null = null
   const messages: ChatMessage[] = []
   const positions = new Map<string, number>()
@@ -599,6 +641,10 @@ function* parseLog(content: string, conversationOnly = false): Generator<void, P
         messages[at] = message
       }
     } else if (record.k === 'int') {
+      if (display) {
+        display.hasInternalMessages = true
+        if (record.role !== 'toolResult' || !record.stored) continue
+      }
       const { k, ...rest } = record
       void k
       internalMessages.push(rest as unknown as Message)
