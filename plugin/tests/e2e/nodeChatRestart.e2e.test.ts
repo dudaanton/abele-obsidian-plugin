@@ -68,7 +68,7 @@ it('settles a restored chat whose turn finished while Obsidian was away', async 
 
     await evalLong(`(async () => {
       ${prelude}
-      await presenter().send('pause 180000');
+      await presenter().send('slow');
       await until(() => presenter().isStreaming.value, 'Stoppable turn started');
       return 'running';
     })()`)
