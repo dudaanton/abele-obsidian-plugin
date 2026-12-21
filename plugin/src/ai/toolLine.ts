@@ -18,6 +18,8 @@ export const terminalText = (text: string): string =>
 
 /** MCP identifiers stay in details; the action line uses the server and action as words. */
 export function readableToolName(name?: string): string {
+  if (name === 'set_file_trigger') return t('settings.metadata.setFileTrigger')
+  if (name === 'manage_file_triggers') return t('settings.metadata.manageFileTriggers')
   if (name === 'list_chats') return t('settings.metadata.listChats')
   if (name === 'send_message_to_chat') return t('settings.metadata.sendMessageToChat')
   if (!name) return ''

@@ -15,7 +15,7 @@ import type { ChangeOrigin } from './types'
  */
 
 /** Which argument of each method names the file, or the path it writes to. */
-const VAULT_METHODS: Record<string, number[]> = {
+export const VAULT_METHODS: Record<string, number[]> = {
   modify: [0],
   modifyBinary: [0],
   process: [0],
@@ -27,7 +27,7 @@ const VAULT_METHODS: Record<string, number[]> = {
   delete: [0],
   trash: [0],
 }
-const FILE_MANAGER_METHODS: Record<string, number[]> = {
+export const FILE_MANAGER_METHODS: Record<string, number[]> = {
   renameFile: [0, 1],
   trashFile: [0],
   processFrontMatter: [0],
@@ -40,7 +40,7 @@ interface Mark {
   chain: string[]
 }
 
-const pathOf = (arg: unknown): string | null => {
+export const pathOf = (arg: unknown): string | null => {
   if (typeof arg === 'string') return arg
   if (arg && typeof arg === 'object' && typeof (arg as TAbstractFile).path === 'string') {
     return (arg as TAbstractFile).path

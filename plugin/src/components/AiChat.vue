@@ -56,6 +56,12 @@
              Everything else this chat is set up with is in ⋯. Other chats waiting for you show
              as a count only while they are waiting. -->
         <div class="abele-ai-chat__header-actions">
+          <FileTriggerIndicator
+            v-if="session?.currentChatFile.value"
+            :key="session.currentChatFile.value.path"
+            :chat="session.currentChatFile.value.path"
+            show-empty
+          />
           <AgentsButton v-if="agentsNeedYou" :count="agentsNeedYou" />
           <!-- Only over a comment: the way back to the passage it was written against. It
                points back the way it came rather than being a panel glyph, because what it
@@ -560,6 +566,7 @@ import {
   type ComputedRef,
 } from 'vue'
 import { ItemView, Notice, Platform, TFile } from 'obsidian'
+import FileTriggerIndicator from './FileTriggerIndicator.vue'
 import Icon from './obsidian/Icon.vue'
 import AgentsButton from './AgentsButton.vue'
 import { AgentsService } from '@/agents/AgentsService'

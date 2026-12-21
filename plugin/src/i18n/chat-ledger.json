@@ -1,4 +1,31 @@
 {
+  "chat.fileTriggers": {
+    "englishHash": "9f7353e9a03b06416bc0f5fe564b1d9910514ba15d2608cf830d4cf9ee3363a0"
+  },
+  "chat.fileTriggersCount": {
+    "englishHash": "45ac6d70fa2b910c208c582e93dffe1dba32c6fed5a9ebaa91dc4a1b2bc5ee78"
+  },
+  "chat.fileTriggersEmpty": {
+    "englishHash": "9ebefd5abdd4d634a427c0ee2438b876c2c0720426ffb7ed68c79f0e2bacf65a"
+  },
+  "chat.fileTriggerSince": {
+    "englishHash": "42ab9815cccc11e6cfe983b0843755948a5cf9f4bce59821214cbb4c409e5f36"
+  },
+  "chat.fileTriggerLastFired": {
+    "englishHash": "b7434ec33b043e840242b1b5a04e58af6b21992f640c4da3d501da137578fd9c"
+  },
+  "chat.removeFileTrigger": {
+    "englishHash": "048aeb53f3aff55f2e020204614366712b793dc74b3044767f852eb3d025f663"
+  },
+  "chat.fileTriggerWake": {
+    "englishHash": "cf8012e7a9de180273b85c6439f67a1e85f272e3c46b50810750914647d0d3e9"
+  },
+  "settings.metadata.setFileTrigger": {
+    "englishHash": "9983e227babaf798b465828cadfa3c5ea93cc8049b2cff28d0bb4700e332fa83"
+  },
+  "settings.metadata.manageFileTriggers": {
+    "englishHash": "4fc36a59cfebd0dd2dfa554f9189ccb23444cab3a1874f8349555afea199309c"
+  },
   "chatTree.nodeFolderMissingTip": {
     "englishHash": "a135c1920f05f3f9b522d52b02e2b16030b0c0820510a123ef7e7109b5237c09"
   },

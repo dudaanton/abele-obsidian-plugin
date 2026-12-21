@@ -24,6 +24,7 @@
     @dragend="dragged = null"
   >
     <template #end>
+      <FileTriggerIndicator :chat="triggerChat" />
       <!-- Under the pointer the close glyph takes the place of these, as in any row of ours. -->
       <span class="abele-chat-tree__codes" :class="{ 'abele-tree-item__under-actions': chat.open }">
         <time v-if="chat.at" class="abele-chat-tree__time">{{ timeOf(chat.at) }}</time>
@@ -71,6 +72,8 @@ import { t } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { FuzzySuggestModal, Menu, Platform, setTooltip } from 'obsidian'
 import dayjs from 'dayjs'
+import FileTriggerIndicator from '../FileTriggerIndicator.vue'
+import { ChatService } from '@/ai/ChatService'
 import Icon from '../obsidian/Icon.vue'
 import TreeItem from '../obsidian/TreeItem.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -86,6 +89,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ chose: [] }>()
 
+const triggerChat = computed(
+  () =>
+    ChatService.getInstance().getSession(props.chat.id)?.currentChatFile.value?.path ??
+    props.chat.id
+)
 const treeSource = useChatTreeSource()
 const source = computed(() => treeSource.value!)
 const renaming = computed(

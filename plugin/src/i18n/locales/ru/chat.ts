@@ -1,4 +1,13 @@
 export const chat = {
+  'chat.fileTriggers': 'Файловые триггеры',
+  'chat.fileTriggersCount': 'Файловые триггеры ({count})',
+  'chat.fileTriggersEmpty': 'Нет файловых триггеров',
+  'chat.fileTriggerSince': 'Наблюдение с {date}',
+  'chat.fileTriggerLastFired': 'Последнее срабатывание: {date}',
+  'chat.removeFileTrigger': 'Удалить файловый триггер',
+  'chat.fileTriggerWake': 'Отслеживаемые файлы изменились. Изменения: {changes}',
+  'settings.metadata.setFileTrigger': 'Отслеживать файлы',
+  'settings.metadata.manageFileTriggers': 'Управление файловыми триггерами',
   'chatTree.nodeFolderMissingTip':
     'Этой папки больше нет на узле {node}. Удалите её из доступа или добавьте папку заново.',
   'chatTree.unknownNodeFolder': 'Неизвестная папка',

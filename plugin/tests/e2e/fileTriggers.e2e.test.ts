@@ -1,0 +1,98 @@
+import { it } from 'vitest'
+import { withEmulatedPhone } from './helpers/emulatedPhone'
+import { evalLong } from './helpers/obsidianCli'
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
+import { shotDir } from './helpers/shots'
+import { targets } from './helpers/target'
+
+targets('desktop')
+
+it.each([false, true])(
+  'wakes a chat and removes its file watch, phone emulation: %s',
+  async (phone) => {
+    const run = async () => {
+      await evalLong(`(async () => {
+      const chats = window.__abeleTest.ChatService.getInstance()
+      const prior = chats.activeTabId.value
+      const leaf = (${createFixtureTab})(app.workspace, 'split')
+      const chat = chats.getSession(chats.createTab())
+      const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+      const until = async probe => {
+        for (let i = 0; i < 120; i++) {
+          const value = probe()
+          if (value) return value
+          await pause(50)
+        }
+        throw Error('File trigger check timed out')
+      }
+      const root = () => leaf.view.containerEl
+      const button = () => root().querySelector('.abele-file-trigger-indicator .clickable-icon')
+      const rows = () => document.querySelectorAll('.abele-file-trigger-paths')
+      const shot = async state => {
+        await pause(150)
+        const path = ${JSON.stringify(shotDir('file-triggers') + '/' + (phone ? 'phone-' : 'desktop-'))} + state + '.png'
+        if (window.__e2eHost) await window.__e2eHost.shot(path)
+        else require('fs').writeFileSync(path, (await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG())
+      }
+      let file, transcript
+      const path = 'sample-file-trigger-' + Date.now() + '.md'
+      try {
+        file = await app.vault.create(path, 'Sample content')
+        await chat.addUserNote('Sample file watcher')
+        transcript = chat.currentChatFile.value
+        chat.scopeResolver.addFile(path)
+        chat.toolModes.value = { ...chat.toolModes.value, set_file_trigger: 'auto', manage_file_triggers: 'auto' }
+        chat.inheritToolSections(['delegation'])
+        const set = chat.getTools().find(tool => tool.name === 'set_file_trigger')
+        const manage = chat.getTools().find(tool => tool.name === 'manage_file_triggers')
+        if (!set || !manage) throw Error('File trigger tools missing')
+        const list = async () => JSON.parse((await manage.execute('list', {})).content[0].text)
+        chat.resolveModel = () => ({ id: 'fake', name: 'Fake', baseUrl: 'https://example.invalid/v1', apiKey: 'none' })
+        let turns = 0
+        chat.runAgentLoop = async () => { turns++ }
+        chat.afterTurn = async () => {}
+        chat.checkAnswer = async () => {}
+        for (const key of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded'])
+          chat.summarizer[key] = async () => undefined
+        chats.switchTab(chat.id)
+        await leaf.setViewState({ type: 'abele-ai-sidebar-view', active: true })
+        await app.workspace.revealLeaf(leaf)
+        document.activeElement?.blur()
+        ;(await until(button)).click()
+        await until(() => document.querySelector('.abele-file-trigger-modal'))
+        await shot('empty')
+        await set.execute('one', { paths: [path] })
+        await until(() => rows().length === 1)
+        await shot('one')
+        await set.execute('many', { paths: ['Sample/', 'Sample/' + 'long-example-'.repeat(20) + '*.md'] })
+        await until(() => rows().length === 2)
+        await shot('many-long-path')
+        await app.vault.modify(file, 'Sample edit')
+        await until(() => turns === 1)
+        const updated = await list()
+        if (!updated[0].lastFired) throw Error('Trigger did not record its wake')
+        if (!chat.messages.value.some(message => message.content.includes(path) && message.content.includes('modified')))
+          throw Error('Changed path and kind are missing from the wake')
+        const remove = document.querySelectorAll('.abele-file-trigger-modal .setting-item .clickable-icon')
+        remove.forEach(icon => icon.click())
+        await until(() => rows().length === 0)
+        if ((await list()).length) throw Error('UI did not remove the triggers')
+        await app.vault.modify(file, 'Sample edit after removal')
+        await pause(800)
+        if (turns !== 1) throw Error('Removed trigger still fired')
+        document.querySelector('.abele-file-trigger-modal .modal-close-button')?.click()
+        await shot('indicator-empty')
+      } finally {
+        document.querySelector('.abele-file-trigger-modal .modal-close-button')?.click()
+        await chats.closeTab(chat.id)
+        if (file) await app.vault.delete(file)
+        if (transcript) await app.vault.delete(transcript)
+        chats.activeTabId.value = prior
+        await leaf.detach()
+      }
+    })()`)
+    }
+    if (phone) await withEmulatedPhone(run)
+    else await run()
+  }
+)

@@ -1,3 +1,5 @@
+import type { FileChange } from '@/automations/FileTriggers'
+import { attributeTriggerWrites } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import { resolveChatEffort, type ReasoningEffort } from './chatEffort'
 import {
@@ -1858,7 +1860,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           undefined,
           isCurrent
         )
-        ctx.app = recording.app
+        const chatFile = this.root.currentChatFile.value?.path
+        ctx.app = chatFile ? attributeTriggerWrites(recording.app, chatFile) : recording.app
         try {
           // Before anything is written, so a refused call changes nothing at all.
           const refused = await this.readGuard.check(tool.name, params)
@@ -3050,6 +3053,44 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.delegationWakeStopped = false
     const parent = this.delegationParentId
     if (parent) NodeService.resumeDelegationWaiters(parent)
+  }
+
+  async wakeForFileTriggers(changes: FileChange[]): Promise<boolean | undefined> {
+    if (
+      this.destroyed ||
+      this.delegationWakeStopped ||
+      this.getToolMode('set_file_trigger') === 'off'
+    )
+      return
+    if (this.isBusy || this.isMidTurn || this.moving.value) return false
+    const wake: DelegationWakeFence = {
+      sessionId: this.id,
+      generation: this.generation,
+      stopEpoch: this.delegationStopEpoch,
+    }
+    if (this.displayPages) await this.ensureCompleteHistory()
+    if (!this.isDelegationWakeCurrent(wake)) return
+    if (this.isBusy || this.isMidTurn || this.moving.value) return false
+
+    const visible: FileChange[] = []
+    for (const change of changes) {
+      const current = this.scopeResolver.canObserveFileChange(change.path)
+      const previous = change.oldPath && this.scopeResolver.canObserveFileChange(change.oldPath)
+      if (current && previous) visible.push(change)
+      else if (current)
+        visible.push({
+          kind: change.kind === 'renamed' ? 'created' : change.kind,
+          path: change.path,
+        })
+      else if (previous && change.oldPath) visible.push({ kind: 'deleted', path: change.oldPath })
+    }
+    if (!visible.length) return
+    void this.sendMessage(
+      t('chat.fileTriggerWake', { changes: JSON.stringify(visible) }),
+      undefined,
+      wake
+    ).catch((error) => console.error('[Abele] File trigger notification failed', error))
+    return true
   }
 
   async sendMessage(

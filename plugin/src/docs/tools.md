@@ -1608,6 +1608,10 @@ string for an unfiled chat. This is independent of the transcript file directory
 
 # Messages between chats
 
+`set_file_trigger` takes `paths`, a list of vault-relative files, folders ending in `/`, or globs using `*`, `**`, and `?`. It asks for approval by default. A burst of changes starts one turn in the same chat with the changed paths and event types allowed by its current vault access. Watches persist on this device. The owner can remove watches from the chat or tree.
+
+`manage_file_triggers` lists this chat’s watches or removes one by `remove_id`.
+
 `list_chats` lists other open local and node chats using the navigation directory: id, title, folder relative to the chats directory, agent (`{ id, name }` or null), and state (`idle`, `waiting`, `working`, or `failed`). It is read-only and runs automatically by default. Closed chats, helper transcripts and the caller are omitted.
 
 `send_message_to_chat` takes `chat_id`, `message` and optional boolean `wait` (default `true`). Use `wait: false` to hand off long work: the tool returns once queued, without waiting for the target to finish. The target’s final answer later appears in the sender chat as an incoming letter with target provenance, without starting another sender turn. A stopped or failed target returns a failure notice. Use `wait: true` for quick questions. It asks for approval by default, showing the target title, folder and message. The target works in its own chat, using its own tools and permissions; with `wait: true`, its final answer returns as the tool result. Self messages, closed or unknown targets and circular waits are refused. A reload ends an unfinished request visibly without resending it; check the target chat before asking again.

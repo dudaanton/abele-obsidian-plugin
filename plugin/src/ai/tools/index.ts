@@ -34,6 +34,7 @@ import { createEvalJsTool } from './EvalJsTool'
 import { createListTemplatesTool, createApplyTemplateTool } from './TemplateTool'
 import { createDownloadImageTool, createDownloadFileTool } from './DownloadImageTool'
 import { createDelegateTool } from './DelegateTool'
+import { createFileTriggerTools } from './FileTriggerTools'
 import { createChatMessagingTools } from './ChatMessagingTools'
 import { createNodeManagerTools } from './NodeManagerTools'
 import { createNodeDelegationTools } from './NodeDelegationTools'
@@ -152,6 +153,8 @@ export function getToolRegistry(tools: AgentTool[] = buildAgentTools()): ToolInf
     eval_js: { label: 'Eval JS', category: 'App view' },
     questions: { label: 'Questions', category: 'Basics' },
     delegate: { label: 'Delegate', category: 'Delegation' },
+    set_file_trigger: { label: 'Watch files', category: 'Delegation' },
+    manage_file_triggers: { label: 'Manage file triggers', category: 'Delegation' },
     list_chats: { label: 'List chats', category: 'Delegation' },
     send_message_to_chat: { label: 'Send message to chat', category: 'Delegation' },
     remember: { label: 'Remember', category: 'Memory' },
@@ -335,6 +338,7 @@ function buildAgentTools(options: AgentToolsOptions = {}, everything = false): A
     createDownloadFileTool(),
     createDelegateTool(options.session),
     ...createChatMessagingTools(options.session, true),
+    ...createFileTriggerTools(options.session),
     ...createNodeDelegationTools(options.session),
     ...createNodeManagerTools(options.session),
     createReplaceTool(),

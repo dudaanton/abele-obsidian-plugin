@@ -4219,3 +4219,10 @@ session reads resolve to confirm-all. The exact bytes remain available through r
 and are archived before returning the fallback, surviving subsequent replacement. A
 malformed-choice notice is shown once per app until a successful write; ordinary reads
 and evidence inspection do not reset it.
+
+
+## File triggers
+
+File watches are stored in device-local Obsidian storage for the vault. Each entry
+contains the owning chat path, watched vault-relative paths or globs, and its
+creation and most recent wake timestamps.

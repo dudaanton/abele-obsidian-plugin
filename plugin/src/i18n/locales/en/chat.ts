@@ -1,4 +1,13 @@
 export const chat = {
+  'chat.fileTriggers': 'File triggers',
+  'chat.fileTriggersCount': 'File triggers ({count})',
+  'chat.fileTriggersEmpty': 'No file triggers',
+  'chat.fileTriggerSince': 'Watching since {date}',
+  'chat.fileTriggerLastFired': 'Last fired {date}',
+  'chat.removeFileTrigger': 'Remove file trigger',
+  'chat.fileTriggerWake': 'Watched vault files changed. Changes: {changes}',
+  'settings.metadata.setFileTrigger': 'Watch files',
+  'settings.metadata.manageFileTriggers': 'Manage file triggers',
   'chatTree.nodeFolderMissingTip':
     'This folder is no longer on {node}. Remove it, or add the folder again.',
   'chatTree.unknownNodeFolder': 'Unknown folder',

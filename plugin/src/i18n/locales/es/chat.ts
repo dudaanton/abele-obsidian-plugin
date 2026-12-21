@@ -1,4 +1,13 @@
 export const chat = {
+  'chat.fileTriggers': 'Disparadores de archivos',
+  'chat.fileTriggersCount': 'Disparadores de archivos ({count})',
+  'chat.fileTriggersEmpty': 'No hay disparadores de archivos',
+  'chat.fileTriggerSince': 'En observación desde {date}',
+  'chat.fileTriggerLastFired': 'Última activación: {date}',
+  'chat.removeFileTrigger': 'Eliminar disparador de archivos',
+  'chat.fileTriggerWake': 'Han cambiado los archivos observados. Cambios: {changes}',
+  'settings.metadata.setFileTrigger': 'Observar archivos',
+  'settings.metadata.manageFileTriggers': 'Gestionar disparadores de archivos',
   'chatTree.nodeFolderMissingTip':
     'Esta carpeta ya no está en {node}. Elimínala o vuelve a añadir la carpeta.',
   'chatTree.unknownNodeFolder': 'Carpeta desconocida',

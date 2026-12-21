@@ -30,6 +30,12 @@
         :icon="query ? undefined : 'bot'"
         :text="query ? t('streamB.noMatches.2df01a') : t('streamB.noAgentsAtWork.d321e1')"
       />
+      <section v-if="triggerChats.length">
+        <ListSectionHeader :text="t('chat.fileTriggers')" :count="triggerChats.length" />
+        <Card v-for="chat in triggerChats" :key="chat" :title="chat">
+          <template #actions><FileTriggerIndicator :chat="chat" /></template>
+        </Card>
+      </section>
       <section v-for="section in sections.filter((s) => s.rows.length)" :key="section.title">
         <ListSectionHeader :text="section.title" :count="section.rows.length" />
         <Card
@@ -86,6 +92,8 @@ import Card from './obsidian/Card.vue'
 import StatusDot from './obsidian/StatusDot.vue'
 import ListSectionHeader from './obsidian/ListSectionHeader.vue'
 import EmptyState from './obsidian/EmptyState.vue'
+import FileTriggerIndicator from './FileTriggerIndicator.vue'
+import { fileTriggerEntries } from '@/automations/VaultFileTriggers'
 import Icon from './obsidian/Icon.vue'
 import Search from './obsidian/Search.vue'
 import { setTooltip } from 'obsidian'
@@ -109,6 +117,7 @@ const source = props.source ?? AgentsService.getInstance()
 // What a node's sessions are doing is asked when the list is looked at, not only on its timer.
 onMounted(() => void source.refreshNodes?.().catch(() => {}))
 const emit = defineEmits<{ (e: 'close'): void }>()
+const triggerChats = computed(() => [...new Set(fileTriggerEntries.value.map(({ chat }) => chat))])
 const query = ref(''),
   failure = ref(''),
   feedback = ref(''),

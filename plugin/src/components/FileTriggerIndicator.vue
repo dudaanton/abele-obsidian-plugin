@@ -1,0 +1,67 @@
+<template>
+  <span v-if="showEmpty || entries.length" class="abele-file-trigger-indicator" @click.stop>
+    <Icon
+      icon="eye"
+      :text-right="String(entries.length)"
+      :label="t('chat.fileTriggersCount', { count: entries.length })"
+      :tooltip="t('chat.fileTriggersCount', { count: entries.length })"
+      @click="open = true"
+    />
+    <Modal
+      v-if="open"
+      :title="t('chat.fileTriggers')"
+      size="tall"
+      modal-class="abele-file-trigger-modal"
+      @close="open = false"
+    >
+      <EmptyState v-if="!entries.length" :text="t('chat.fileTriggersEmpty')" />
+      <Setting v-for="entry in entries" :key="entry.id" :name="entry.paths.join(', ')">
+        <template #name>
+          <div class="abele-file-trigger-paths">
+            <div v-for="path in entry.paths" :key="path">{{ path }}</div>
+          </div>
+        </template>
+        <template #desc>
+          <div>{{ t('chat.fileTriggerSince', { date: date(entry.createdAt) }) }}</div>
+          <div v-if="entry.lastFired">
+            {{ t('chat.fileTriggerLastFired', { date: date(entry.lastFired) }) }}
+          </div>
+        </template>
+        <Icon
+          icon="trash-2"
+          :tooltip="t('chat.removeFileTrigger')"
+          @click="vaultFileTriggers().remove(entry.chat, entry.id)"
+        />
+      </Setting>
+    </Modal>
+  </span>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { fileTriggerEntries, vaultFileTriggers } from '@/automations/VaultFileTriggers'
+import { t } from '@/i18n'
+import EmptyState from './obsidian/EmptyState.vue'
+import Icon from './obsidian/Icon.vue'
+import Modal from './obsidian/Modal.vue'
+import Setting from './obsidian/Setting.vue'
+
+const props = defineProps<{ chat?: string; showEmpty?: boolean }>()
+const open = ref(false)
+const entries = computed(() =>
+  fileTriggerEntries.value.filter((entry) => entry.chat === props.chat)
+)
+const date = (timestamp: number) => new Date(timestamp).toLocaleString()
+</script>
+
+<style scoped>
+.abele-file-trigger-indicator {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.abele-file-trigger-paths {
+  overflow-wrap: anywhere;
+}
+</style>

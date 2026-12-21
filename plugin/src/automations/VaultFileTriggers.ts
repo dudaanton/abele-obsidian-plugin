@@ -1,0 +1,100 @@
+import { TFile, TFolder, Vault, type App, type TAbstractFile } from 'obsidian'
+import { shallowRef } from 'vue'
+import { FileTriggers, type FileChange, type FileTrigger } from './FileTriggers'
+import { isChatLog } from '@/ai/chatText'
+import { CommentService } from '@/ai/CommentService'
+import { ChatService } from '@/ai/ChatService'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { scopedVaultWrites, type WriteScope } from './scopedVaultWrites'
+
+const storageKey = 'abele-file-triggers'
+export const fileTriggerEntries = shallowRef<FileTrigger[]>([])
+let current: FileTriggers | undefined
+let writes: WriteScope | undefined
+
+export function vaultFileTriggers(): FileTriggers {
+  if (!current) throw new Error('Vault file triggers are unavailable')
+  return current
+}
+
+export function attributeTriggerWrites(app: App, chat: string): App {
+  return writes?.forChat(app, chat) ?? app
+}
+
+export function startVaultFileTriggers(app: App): () => void {
+  const writeScope = scopedVaultWrites()
+  writes = writeScope
+  const saved = app.loadLocalStorage(storageKey) as FileTrigger[] | null
+  fileTriggerEntries.value = Array.isArray(saved) ? saved : []
+  const triggers: FileTriggers = new FileTriggers(
+    fileTriggerEntries.value,
+    (entries) => {
+      app.saveLocalStorage(storageKey, entries)
+      fileTriggerEntries.value = entries
+    },
+    async (chat, changes) => {
+      if (!AbeleConfig.getInstance().ai.enabled) return
+      const service = ChatService.getInstance()
+      let session =
+        service.getSessionByFile(chat) ?? CommentService.getInstance().getSessionByFile(chat)
+      if (!session) {
+        const file = app.vault.getAbstractFileByPath(chat)
+        if (!(file instanceof TFile)) return
+        await service.openChatFile(file)
+        session = service.getSessionByFile(chat)
+      }
+      return current === triggers && !!session && session.wakeForFileTriggers(changes)
+    }
+  )
+  current = triggers
+  const isTranscript = (path: string) =>
+    isChatLog(path) || path.toLowerCase().endsWith('.abcomment')
+  const emit = (event: FileChange, inherited: string[] = []) => {
+    if (isTranscript(event.path) || (event.oldPath && isTranscript(event.oldPath))) return
+    triggers.receive(event, [
+      ...inherited,
+      ...writeScope.writers(event.path),
+      ...(event.oldPath ? writeScope.writers(event.oldPath) : []),
+    ])
+  }
+  const forFiles = (file: TAbstractFile, visit: (file: TFile) => void) => {
+    if (!fileTriggerEntries.value.length) return
+    if (file instanceof TFile) visit(file)
+    else if (file instanceof TFolder) {
+      Vault.recurseChildren(file, (child) => {
+        if (child instanceof TFile) visit(child)
+      })
+    }
+  }
+  const { vault } = app
+  const refs = [
+    vault.on('create', (file) => {
+      if (file instanceof TFile) emit({ kind: 'created', path: file.path })
+    }),
+    vault.on('modify', (file) => {
+      if (file instanceof TFile) emit({ kind: 'modified', path: file.path })
+    }),
+    vault.on('delete', (file) => {
+      const inherited = writeScope.writers(file.path)
+      forFiles(file, (child) => {
+        if (isTranscript(child.path)) triggers.forgetChat(child.path)
+        emit({ kind: 'deleted', path: child.path }, inherited)
+      })
+    }),
+    vault.on('rename', (file, oldPath) => {
+      const inherited = [...writeScope.writers(file.path), ...writeScope.writers(oldPath)]
+      forFiles(file, (child) => {
+        const previous = oldPath + child.path.slice(file.path.length)
+        if (isTranscript(previous)) triggers.moveChat(previous, child.path)
+        emit({ kind: 'renamed', path: child.path, oldPath: previous }, inherited)
+      })
+    }),
+  ]
+  return () => {
+    current = undefined
+    writes = undefined
+    for (const ref of refs) vault.offref(ref)
+    triggers.stop()
+    fileTriggerEntries.value = []
+  }
+}

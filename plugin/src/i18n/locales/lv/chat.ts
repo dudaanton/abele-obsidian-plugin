@@ -1,4 +1,13 @@
 export const chat = {
+  'chat.fileTriggers': 'Failu trigeri',
+  'chat.fileTriggersCount': 'Failu trigeri ({count})',
+  'chat.fileTriggersEmpty': 'Nav failu trigeru',
+  'chat.fileTriggerSince': 'Novēro kopš {date}',
+  'chat.fileTriggerLastFired': 'Pēdējā aktivizācija: {date}',
+  'chat.removeFileTrigger': 'Noņemt faila trigeri',
+  'chat.fileTriggerWake': 'Novērotie glabātuves faili ir mainīti. Izmaiņas: {changes}',
+  'settings.metadata.setFileTrigger': 'Novērot failus',
+  'settings.metadata.manageFileTriggers': 'Pārvaldīt failu trigerus',
   'chatTree.nodeFolderMissingTip':
     'Šīs mapes mezglā {node} vairs nav. Noņemiet to vai pievienojiet mapi vēlreiz.',
   'chatTree.unknownNodeFolder': 'Nezināma mape',

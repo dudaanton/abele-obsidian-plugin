@@ -1,4 +1,13 @@
 export const chat = {
+  'chat.fileTriggers': 'Dateiauslöser',
+  'chat.fileTriggersCount': 'Dateiauslöser ({count})',
+  'chat.fileTriggersEmpty': 'Keine Dateiauslöser',
+  'chat.fileTriggerSince': 'Überwacht seit {date}',
+  'chat.fileTriggerLastFired': 'Zuletzt ausgelöst: {date}',
+  'chat.removeFileTrigger': 'Dateiauslöser entfernen',
+  'chat.fileTriggerWake': 'Überwachte Tresordateien wurden geändert. Änderungen: {changes}',
+  'settings.metadata.setFileTrigger': 'Dateien überwachen',
+  'settings.metadata.manageFileTriggers': 'Dateiauslöser verwalten',
   'chatTree.nodeFolderMissingTip':
     'Dieser Ordner ist auf {node} nicht mehr vorhanden. Entfernen Sie ihn oder fügen Sie den Ordner erneut hinzu.',
   'chatTree.unknownNodeFolder': 'Unbekannter Ordner',

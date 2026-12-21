@@ -98,6 +98,8 @@ export type PermissionMode = 'confirm-all' | 'allow-edit' | 'allow-all'
 export type ToolMode = 'off' | 'ask' | 'auto'
 
 export const CHAT_MESSAGING_TOOL_MODES: Record<string, ToolMode> = {
+  set_file_trigger: 'ask',
+  manage_file_triggers: 'auto',
   list_chats: 'auto',
   send_message_to_chat: 'ask',
 }
@@ -579,6 +581,8 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   backgroundAlways: false,
   permissionMode: 'confirm-all',
   toolModes: {
+    set_file_trigger: 'ask',
+    manage_file_triggers: 'auto',
     list_chats: 'auto',
     send_message_to_chat: 'ask',
     web_search: 'auto',

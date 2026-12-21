@@ -264,6 +264,22 @@ export class ScopeResolver {
     return this.resolve().has(path)
   }
 
+  /** Path-based entries still cover a file after a deletion or rename. */
+  canObserveFileChange(path: string): boolean {
+    if (isChatLog(path) || path.toLowerCase().endsWith('.abcomment')) return false
+    if (this.ceiling && !this.ceiling.canObserveFileChange(path)) return false
+    return (
+      this.fullVaultAccess.value ||
+      this.entries.value.some((entry) => {
+        if (entry.type === 'file') return entry.path === path
+        if (entry.type === 'folder') return !entry.path || path.startsWith(entry.path + '/')
+        if (entry.type === 'pattern') return this.patternToRegex(entry.path).test(path)
+        return false
+      }) ||
+      this.resolve().has(path)
+    )
+  }
+
   /** Check if a folder is within scope (any file inside it is in scope) */
   isFolderInScope(folderPath: string): boolean {
     if (this.ceiling && !this.ceiling.isFolderInScope(folderPath)) return false

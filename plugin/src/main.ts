@@ -52,6 +52,7 @@ import { AgentsService } from './agents/AgentsService'
 import { closeAgents } from './agents/openAgents'
 import { CommentService } from './ai/CommentService'
 import { ScriptService } from './scripting/ScriptService'
+import { startVaultFileTriggers } from './automations/VaultFileTriggers'
 import { AutomationService } from './automations/AutomationService'
 import { ScriptViewService } from './scripting/view/ScriptViewService'
 import { preserveLocalScriptVersions } from './scripting/trust/localScriptUpgrade'
@@ -645,7 +646,10 @@ export default class AbelePlugin extends Plugin {
         void startupStepAsync('css snippets', () => SnippetService.getInstance().init())
         startupStep('node mailboxes', () => NodeService.getInstance().resumeDelegations())
         // Restore saved presentations without enabling model execution or optional AI tools.
-        void startupStepAsync('chat tabs', () => ChatService.getInstance().restoreTabs())
+        void startupStepAsync('chat tabs', async () => {
+          await ChatService.getInstance().restoreTabs()
+          if (!this.unloaded) this.register(startVaultFileTriggers(this.app))
+        })
       })
 
       await startupStepAsync('settings tab', async () => {
