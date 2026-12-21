@@ -25,8 +25,12 @@ it.each(['desktop', 'phone'])(
       const reports = JSON.parse(await evalLong(chatSaveProbe(), 180000)) as {
         phases: { name: string; start: number; end: number; reads: number }[]
         tasks: { start: number; duration: number }[]
-        profile: Parameters<typeof ownScrollTaskCpu>[0] & {
-          nodes: { id: number; callFrame: { functionName: string; url: string } }[]
+        profile: Omit<Parameters<typeof ownScrollTaskCpu>[0], 'nodes'> & {
+          nodes: {
+            id: number
+            callFrame: { functionName: string; url: string }
+            children?: number[]
+          }[]
         }
         navigationStart: number
         bytes: number
