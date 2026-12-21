@@ -1,19 +1,33 @@
 import { createHash } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { encodeRewriteCopy, identifyRewriteText } from '@/ai/chatRewriteIdentity'
 
 it('yields during a 63 MB rewrite hash and records exact UTF-8 identities', async () => {
   const original = 'x'.repeat(128 * 1024 - 1) + '🌱' + 'x'.repeat(63_000_000 - 128 * 1024 - 3)
   const target = original + '\nSample result\n'
-  let finished = false
-  const pending = encodeRewriteCopy('Sample.abchat', original, target).then((copy) => {
-    finished = true
-    return copy
+  const NativeChannel = MessageChannel
+  const posted = vi.fn()
+  let time = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (time += 8))
+  vi.stubGlobal(
+    'MessageChannel',
+    class extends NativeChannel {
+      constructor() {
+        super()
+        const post = this.port2.postMessage.bind(this.port2)
+        this.port2.postMessage = (message) => {
+          posted()
+          post(message)
+        }
+      }
+    }
+  )
+  const copy = await encodeRewriteCopy('Sample.abchat', original, target).finally(() => {
+    vi.unstubAllGlobals()
+    clock.mockRestore()
   })
-  await delay(0)
-  expect(finished).toBe(false)
-  const copy = await pending
+  // Force the scheduler to yield after each chunk, independent of host timer ordering.
+  expect(posted.mock.calls.length).toBeGreaterThanOrEqual(Math.ceil(original.length / (128 * 1024)))
   for (const [identity, text] of [
     [copy.original, original],
     [copy.target, target],
