@@ -575,7 +575,9 @@ async function answerQuestionnaire(prompt: Prompt, answers: QuestionnaireAnswer[
 const live = computed(() => props.presenter.live?.value ?? null)
 /** Something runs now that Stop ends: an answer, a turn the session woke for, a compaction. */
 const working = computed(
-  () => !!props.presenter.projection.value.activeRuns?.length || !!live.value?.compacting
+  () =>
+    !offline.value &&
+    (!!props.presenter.projection.value.activeRuns?.length || !!live.value?.compacting)
 )
 const stopTurn = () => {
   if (offline.value) return

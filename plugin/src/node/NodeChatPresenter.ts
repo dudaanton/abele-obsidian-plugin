@@ -121,7 +121,9 @@ export class NodeChatPresenter implements ChatPresentationSession {
   }
   readonly projection = ref(reduceTranscript([]))
   readonly messages = computed(() => this.projection.value.messages)
-  readonly isStreaming = computed(() => this.projection.value.state === 'running')
+  readonly isStreaming = computed(
+    () => this.connection.state.value === 'connected' && this.projection.value.state === 'running'
+  )
   /** The title the node has now: a rename on any device shows here. */
   readonly label = computed(() => this.projection.value.session?.title || this.reference.title)
   readonly provider = computed(() => this.projection.value.session?.provider ?? '')
@@ -288,14 +290,16 @@ export class NodeChatPresenter implements ChatPresentationSession {
 
   async load(): Promise<void> {
     this.descriptionRequested = true
-    await this.refresh()
+    // A cached view can fail to reconstruct a gap while offline. Still ask the node
+    // for the journal so the chat can recover once its transport is available.
+    await this.refresh().catch((error: unknown) => this.report(error))
     if (this.destroyed) return
     try {
       await this.connection.connect()
       if (this.destroyed) return
       await this.subscribe()
-      await this.describe()
       await this.refresh()
+      await this.describe()
       await this.readLive()
     } catch (error) {
       this.report(error)
