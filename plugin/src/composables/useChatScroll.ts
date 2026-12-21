@@ -602,12 +602,11 @@ export function useChatScroll(options: ChatScrollOptions) {
     if (el.scrollHeight - el.clientHeight < LOAD_OLDER_THRESHOLD_PX) loadOlder(undefined, true)
   }
 
-  // Before the page changes: a message added, removed or replaced, a reply starting or ending.
-  watch(
-    [() => messages.value.map((m) => m.id).join(), () => !!streamingContent.value, isStreaming],
-    steadyReader,
-    { flush: 'pre' }
-  )
+  // Text deltas leave both the message order and the reply presence unchanged.
+  // Cache these separately so the pre-layout watcher does not walk history on every token.
+  const messageOrder = computed(() => messages.value.map((message) => message.id).join())
+  const hasStreamingContent = computed(() => !!streamingContent.value)
+  watch([messageOrder, hasStreamingContent, isStreaming], steadyReader, { flush: 'pre' })
 
   /**
    * Where the reader was in each tab they have left, so going back puts them there again.

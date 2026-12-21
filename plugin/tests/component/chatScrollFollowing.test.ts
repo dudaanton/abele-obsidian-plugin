@@ -787,3 +787,23 @@ it('leaves a reader above the end alone and resumes after they scroll back down'
   await grow()
   expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
 })
+
+it('does not walk ten thousand message ids for a streamed text delta', async () => {
+  const { messages, streamingContent } = await open()
+  let reads = 0
+  messages.value = Array.from({ length: 10_000 }, (_, i) => ({
+    get id() {
+      reads++
+      return 'sample-' + i
+    },
+    role: 'assistant',
+    content: 'Sample reply',
+    timestamp: i,
+  }))
+  await nextTick()
+  reads = 0
+  streamingContent.value += ' more text'
+  await nextTick()
+  console.info('CHAT_STREAM_HISTORY_ID_READS', reads)
+  expect(reads).toBeLessThan(100)
+})
