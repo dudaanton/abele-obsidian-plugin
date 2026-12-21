@@ -143,12 +143,13 @@ describe('a rewrite the app was killed in the middle of', () => {
    * before the main thread hung — none at all, or some whole ones, the last line cut.
    */
   function killMidWrite(share: number) {
-    const vault = app.vault as unknown as { modify: (f: TFile, c: string) => Promise<void> }
-    const modify = vault.modify.bind(vault)
-    vi.spyOn(vault, 'modify').mockImplementationOnce(async (file, content) => {
-      await modify(file, content.slice(0, Math.floor(content.length * share)))
-      throw new Error('killed')
-    })
+    const process = app.vault.process.bind(app.vault)
+    vi.spyOn(app.vault, 'process').mockImplementationOnce((file, update) =>
+      process(file, (current) => {
+        const content = update(current)
+        return content.slice(0, Math.floor(content.length * share))
+      })
+    )
   }
 
   it.each([
@@ -166,13 +167,13 @@ describe('a rewrite the app was killed in the middle of', () => {
         { kind: 'rewrite', content: serializeChat(after), records: 13 },
         file
       )
-    ).rejects.toThrow('killed')
+    ).rejects.toThrow()
     expect(parseChat(await app.vault.read(file)).messages.length).toBeLessThan(12)
 
     const session = await reopen(file)
 
-    expect(shown(session)).toEqual(after.messages.map((m) => m.id))
-    expect(await app.vault.read(file)).toBe(serializeChat(after))
+    expect(shown(session)).toEqual(before.messages.map((m) => m.id))
+    expect(await app.vault.read(file)).toBe(serializeChat(before))
     expect(await app.vault.adapter.exists(backupOf())).toBe(false)
   })
 

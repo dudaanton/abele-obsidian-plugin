@@ -102,7 +102,7 @@ export interface ParsedChat {
 export type ChatWritePlan =
   | { kind: 'noop' }
   | { kind: 'append'; data: string; records: number }
-  | { kind: 'rewrite'; content: string; records: number; compaction?: true }
+  | { kind: 'rewrite'; content: string; records: number; compaction?: true; migration?: true }
 
 /** How a metadata record starts, which is what makes it findable without parsing every line. */
 const META_PREFIX = `{"v":${CHAT_FORMAT_VERSION},"k":"meta"`
@@ -240,7 +240,7 @@ function finishChatWork<T>(work: Generator<void, T>): T {
   }
 }
 
-async function finishChatWorkCooperatively<T>(work: Generator<void, T>): Promise<T> {
+export async function finishChatWorkCooperatively<T>(work: Generator<void, T>): Promise<T> {
   const channel = new MessageChannel()
   const yieldControl = () =>
     new Promise<void>((resolve) => {
@@ -929,7 +929,12 @@ export class ChatLogWriter {
     const live = liveRecords(snapshot)
 
     if (this.records === 0) {
-      return { kind: 'rewrite', content: yield* serializeChatSteps(snapshot), records: live }
+      return {
+        kind: 'rewrite',
+        content: yield* serializeChatSteps(snapshot),
+        records: live,
+        ...(this.legacySnapshot !== null ? { migration: true } : {}),
+      }
     }
 
     const lines: string[] = []

@@ -3,6 +3,7 @@ import { useVault } from '../helpers/testEnv'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { serializeChat } from '@/ai/ChatLog'
 import { resolveAnchorPath } from '@/selection/anchorLinks'
+import { decodeRewriteCopy } from '@/ai/chatRewriteIdentity'
 import { chatCopyPath, readChat, rewriteChat } from '@/ai/chatCopy'
 
 const content = (chatId: string, kind?: 'comment') =>
@@ -28,20 +29,28 @@ describe('rebuildable chat identity index', () => {
       copied = resolve
     })
     const modify = app.vault.modify.bind(app.vault)
-    const intercepted = vi.spyOn(app.vault, 'modify').mockImplementationOnce(async () => {
-      copied()
-      await gate
-      await modify(file, '')
-      throw new Error('Interrupted rewrite')
-    })
-    const writing = rewriteChat(app as never, file, next).catch((error: Error) => error.message)
+    const intercepted = vi
+      .spyOn(app.vault, 'process')
+      .mockImplementationOnce(async (target, update) => {
+        update(await app.vault.read(target))
+        copied()
+        await gate
+        await modify(file, '')
+        throw new Error('Interrupted rewrite')
+      })
+    const writing = rewriteChat(app as never, file, next, undefined, undefined, true).catch(
+      (error: Error) => error.message
+    )
     await ready
     try {
       expect(await ChatStorage.getInstance().selectionIdentityIndex()).toEqual([
         { path, chatId: 'source' },
       ])
       expect(await app.vault.adapter.exists(backup)).toBe(true)
-      expect(await app.vault.adapter.read(backup)).toBe(`${path}\n${next}`)
+      expect(await decodeRewriteCopy(await app.vault.adapter.read(backup), path)).toMatchObject({
+        originalText: content('source'),
+        targetText: next,
+      })
     } finally {
       release()
       expect(await writing).toBe('Interrupted rewrite')
@@ -49,8 +58,8 @@ describe('rebuildable chat identity index', () => {
     }
     expect(await app.vault.read(file)).toBe('')
     expect(await app.vault.adapter.exists(backup)).toBe(true)
-    expect((await readChat(app as never, file)).metadata?.kind).toBe('comment')
-    expect(await app.vault.read(file)).toBe(next)
+    expect((await readChat(app as never, file)).metadata?.kind).toBeUndefined()
+    expect(await app.vault.read(file)).toBe(content('source'))
   })
   it('recovers an emptied chat through its backup and still disambiguates duplicate identities', async () => {
     const app = useVault([

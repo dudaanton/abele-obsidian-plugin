@@ -1,19 +1,15 @@
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
-/**
- * A chat file rewritten whole so that a crash at any moment leaves one whole copy of it.
- *
- * Obsidian writes a file by emptying it and then writing it a piece at a time, each piece
- * waiting its turn on the main thread. A long chat is several pieces, and an app that hangs
- * between two of them and is killed leaves the file empty or cut short — measured: a 6MB write
- * killed while the thread was busy left 0 bytes, or exactly 5MB. So the new content goes to a
- * copy in the plugin's folder first, the file second, and the copy is dropped only once the
- * file is whole. Reading the chat puts the copy back when it finds the file torn. Checked
- * owner changes instead keep the prior committed conversation until their write succeeds.
- *
- * The copy is this device's alone: it covers a write this device was making, nothing more.
- */
 import type { App, TFile } from 'obsidian'
-import { parseChat, parseChatCooperatively, serializeChat, type ParsedChat } from './ChatLog'
+import { nanoid } from 'nanoid'
+import { parseChat, parseChatCooperatively, type ParsedChat } from './ChatLog'
+import {
+  decodeRewriteCopy,
+  encodeRewriteCopy,
+  exactRewriteText,
+  identifyRewriteBytes,
+  identifyRewriteText,
+  type RewriteCopy,
+} from './chatRewriteIdentity'
 
 /** Where a chat's copy sits while it is rewritten: named for its path, out of the vault's sight. */
 export function chatCopyPath(app: App, chatPath: string): string {
@@ -25,121 +21,139 @@ export function chatCopyPath(app: App, chatPath: string): string {
   return `${app.vault.configDir}/plugins/abele/chat-backups/${name}.abchat`
 }
 
-/**
- * Replaces the file's content, by way of a copy. The copy's first line names the chat.
- * An optional check runs inside vault.process, retaining its external-change guard. Checked
- * writes require a copy of the previously committed chat and roll back a returned I/O failure;
- * a crash leaves that same committed conversation for readChat to recover on reopen.
- */
+const activeByVault = new WeakMap<App['vault'], Set<string>>()
+// Keep at most one digest per vault. Repeated protected appends can hash just the new suffix.
+const lastRewrite = new WeakMap<
+  App['vault'],
+  {
+    path: string
+    text: string
+    digest: RewriteCopy['digest']
+  }
+>()
+function activeFor(app: App) {
+  let active = activeByVault.get(app.vault)
+  if (!active) activeByVault.set(app.vault, (active = new Set()))
+  return active
+}
+
+/** Keep the exact original and the proposed bytes before touching the transcript. */
 export async function rewriteChat(
   app: App,
   file: TFile,
   content: string,
   check?: (previous: string) => void,
   expected?: string,
-  /** A journaled annotation settles acknowledgement by operation evidence, not rollback. */
-  retainPublication = false,
-  /** An intact prior transcript already verified by the owning writer. */
-  intactPrior?: string,
-  verifyCompaction = false
-): Promise<void> {
-  const adapter = app.vault.adapter
-  const copy = chatCopyPath(app, file.path)
-  // A checked owner change is not committed until process succeeds. Its recovery copy must
-  // not apply an unchecked or failed annotation, including a crash before its guard runs.
-  const prior = intactPrior ?? (check ? await app.vault.read(file) : undefined)
-  const parsedPrior = prior === undefined || intactPrior !== undefined ? null : parseChat(prior)
-  // A checked edit must not replace a recovery copy with torn main-file bytes and then
-  // delete it if its guard rejects the edit. Only an ordinary open may recover that copy.
-  if (
-    (intactPrior !== undefined ||
-      (prior !== undefined && parsedPrior && tornChat(prior, parsedPrior))) &&
-    (await adapter.exists(copy))
-  )
-    throw new UiError(uiMessage('streamBError.2b71f61299'))
-  // A readable log may still have an earlier torn append. Copying those damaged bytes
-  // would make readChat reject the only backup after this rewrite truncates the main file.
-  // Retain the recognised prior state as a whole v2 snapshot, never the proposed annotation.
-  const copyContent =
-    parsedPrior?.metadata &&
-    (parsedPrior.version === 1 || parsedPrior.torn || parsedPrior.damaged > 0)
-      ? serializeChat({ ...parsedPrior, metadata: parsedPrior.metadata })
-      : (prior ?? content)
-  let copied = false
+  retainPublication = false
+): Promise<string> {
+  const activeCopies = activeFor(app)
+  const path = file.path
+  const copy = chatCopyPath(app, path)
+  if (activeCopies.has(copy)) throw recoveryError()
+  activeCopies.add(copy)
+  try {
+    return await publishRewrite(app, file, path, copy, content, check, expected, retainPublication)
+  } finally {
+    activeCopies.delete(copy)
+  }
+}
+
+async function publishRewrite(
+  app: App,
+  file: TFile,
+  path: string,
+  copy: string,
+  content: string,
+  check: ((previous: string) => void) | undefined,
+  expected: string | undefined,
+  retainPublication: boolean
+): Promise<string> {
+  const { adapter } = app.vault
+  const prior = expected ?? (await app.vault.read(file))
+  if (await adapter.exists(copy)) throw recoveryError()
+  const last = lastRewrite.get(app.vault)
+  const known =
+    last?.path === path && (await exactRewriteText(last.text, prior)) ? last.digest : undefined
+  const journal = await encodeRewriteCopy(path, prior, content, known)
   try {
     const folder = copy.slice(0, copy.lastIndexOf('/'))
     if (!(await adapter.exists(folder))) await adapter.mkdir(folder)
-    const header = verifyCompaction ? `compaction ${copyContent.length} ${content.length}\n` : ''
-    const backup = `${file.path}\n${header}${copyContent}`
-    await adapter.write(copy, backup)
-    if (verifyCompaction && (await adapter.read(copy)) !== backup)
-      throw new UiError(uiMessage('streamBError.2b71f61299'))
-    copied = true
-  } catch (err) {
-    // An explicit owner change must not risk the conversation if its copy cannot be kept.
-    if (verifyCompaction) {
-      // The main file is untouched. Remove only the incomplete copy from this attempt.
-      await adapter.remove(copy).catch(() => {})
-      throw err
-    }
-    if (check) throw err
-    // The ordinary writer retains its existing best-effort behavior.
-    console.warn('[Abele] Could not keep a copy of a chat being rewritten', err)
+    await adapter.write(copy, journal.raw)
+    if (!(await exactRewriteText(await adapter.read(copy), journal.raw))) throw recoveryError()
+  } catch (error) {
+    if (await adapter.exists(copy)) await setAside(app, copy)
+    throw error
   }
-  let previous: string | undefined
-  let writeStarted = false
+
+  let started = false
   try {
-    if (check || expected !== undefined)
-      await app.vault.process(file, (current) => {
-        if (expected !== undefined && current !== expected)
-          throw new UiError(uiMessage('streamBError.065c492383'))
-        check?.(current)
-        if (check) previous = current
-        writeStarted = true
-        return content
-      })
-    else await app.vault.modify(file, content)
-  } catch (err) {
-    if (previous !== undefined && !retainPublication) {
-      // The write may have emptied or truncated the chat. Restore the committed conversation
-      // while its already-durable copy stays untouched, even if restoration also fails.
-      // Encode a legacy snapshot as v2, matching its recoverable rollback copy.
-      const parsed = intactPrior === undefined ? parseChat(previous) : null
-      const restore = parsed?.metadata
-        ? serializeChat({ ...parsed, metadata: parsed.metadata })
-        : previous
+    await app.vault.process(file, (current) => {
+      check?.(current)
+      if (file.path !== path || current !== prior) throw recoveryError()
+      started = true
+      return content
+    })
+  } catch (error) {
+    if ((!retainPublication || !started) && (await adapter.exists(copy))) {
       try {
-        await app.vault.modify(file, restore)
-        try {
-          await adapter.remove(copy)
-        } catch {
-          // A whole file wins over its leftover copy on the next read.
-        }
-      } catch (recoveryError) {
-        console.error('[Abele] Could not restore a failed checked chat rewrite', recoveryError)
-        // The restoration copy remains for readChat; the session must reconcile its writer.
-      }
-    } else if ((check || expected !== undefined) && !writeStarted && copied) {
-      // A rejected guard (or a failure before process ran) did not touch the chat.
-      try {
-        await adapter.remove(copy)
-      } catch {
-        // The unchanged whole chat remains authoritative on the next read.
+        await settleRewriteCopy(app, file, copy, journal, await app.vault.read(file), started)
+      } catch (recoveryFailure) {
+        console.error('[Abele] Could not restore a failed checked chat rewrite', recoveryFailure)
       }
     }
-    throw err
+    throw error
   }
-  if (!copied) return
-  // A resolved host write can still leave a valid-looking prefix. Keep the prior
-  // transcript available until the entire replacement is independently confirmed.
-  if (verifyCompaction && (await app.vault.read(file)) !== content)
-    throw new UiError(uiMessage('streamBError.065c492383'))
-  try {
-    await adapter.remove(copy)
-  } catch {
-    // Left behind beside a whole file, the copy is dropped by the next read, which finds
-    // nothing torn to restore.
+  const recorded = await app.vault.read(file)
+  if (!(await exactRewriteText(recorded, content))) throw recoveryError()
+  lastRewrite.set(app.vault, { path, text: recorded, digest: journal.digest })
+  await adapter.remove(copy).catch(() => {})
+  return recorded
+}
+
+function recoveryError() {
+  return new UiError(uiMessage('streamBError.065c492383'))
+}
+
+async function setAside(app: App, copy: string): Promise<void> {
+  console.debug('[Abele] Keeping the main chat and setting its recovery copy aside')
+  // Failure to move the copy must never make opening the main file fail.
+  await app.vault.adapter.rename(copy, `${copy}.${nanoid()}.retained`).catch(() => {})
+}
+
+async function identifyMain(app: App, file: TFile, copy: RewriteCopy, text: string) {
+  if (!text.includes('\ufffd')) return identifyRewriteText(copy, text)
+  return identifyRewriteBytes(copy, new Uint8Array(await app.vault.adapter.readBinary(file.path)))
+}
+
+async function settleRewriteCopy(
+  app: App,
+  file: TFile,
+  path: string,
+  copy: RewriteCopy,
+  current: string,
+  allowRestore = true
+): Promise<string> {
+  const identity = await identifyMain(app, file, copy, current)
+  if (identity === 'complete') {
+    await app.vault.adapter.remove(path).catch(() => {})
+    return current
   }
+  if (identity !== 'torn' || !allowRestore) {
+    await setAside(app, path)
+    return current
+  }
+  await app.vault.process(file, (latest) => {
+    if (latest !== current || file.path !== copy.path) throw recoveryError()
+    return copy.originalText
+  })
+  const restored = await app.vault.read(file)
+  if (
+    (await identifyMain(app, file, copy, restored)) !== 'complete' ||
+    !(await exactRewriteText(restored, copy.originalText))
+  )
+    throw recoveryError()
+  await app.vault.adapter.remove(path).catch(() => {})
+  return restored
 }
 
 /**
@@ -180,13 +194,13 @@ function recoverableChat(text: string, current: ParsedChat, copy: ParsedChat): b
   )
 }
 
-function compactionCopy(raw: string, start: number, current: string) {
+/** Older compaction copies carried a length but no target bytes. */
+function legacyCompactionCopy(raw: string, start: number, current: string) {
   if (!raw.startsWith('compaction ', start)) return undefined
   const end = raw.indexOf('\n', start)
   const lengths = /^compaction (\d+) (\d+)$/.exec(raw.slice(start, end))
   const previous = raw.slice(end + 1)
-  if (end < 0 || !lengths || previous.length !== Number(lengths[1]))
-    throw new UiError(uiMessage('streamBError.2b71f61299'))
+  if (end < 0 || !lengths || previous.length !== Number(lengths[1])) return null
   const expectedLength = Number(lengths[2])
   // A failed restoration can leave a prefix of the longer original, too.
   const incomplete =
@@ -213,9 +227,15 @@ export async function inspectChat(app: App, file: TFile): Promise<ParsedChat> {
   const path = chatCopyPath(app, file.path)
   if (!(await adapter.exists(path))) return current
   const raw = await adapter.read(path)
+  const journal = await decodeRewriteCopy(raw, file.path)
+  if (journal !== undefined)
+    return journal && (await identifyMain(app, file, journal, text)) === 'torn'
+      ? parseChatCooperatively(journal.originalText)
+      : current
   const cut = raw.indexOf('\n')
   if (cut === -1 || raw.slice(0, cut) !== file.path) return current
-  const compaction = compactionCopy(raw, cut + 1, text)
+  const compaction = legacyCompactionCopy(raw, cut + 1, text)
+  if (compaction === null) return current
   if (compaction) return compaction.incomplete ? parseChat(compaction.previous) : current
   if (!tornChat(text, current)) return current
   const copy = parseChat(raw.slice(cut + 1))
@@ -223,12 +243,8 @@ export async function inspectChat(app: App, file: TFile): Promise<ParsedChat> {
 }
 
 /**
- * The chat, from its file or from the copy a rewrite left behind — whichever holds it whole.
- *
- * A copy exists only while a rewrite is under way, so finding one means the app stopped in the
- * middle. Which half it stopped in decides: a copy that is whole, beside a file that is torn or
- * empty, is the rewrite that did not finish; anything else is a copy cut short — the file was
- * not touched yet — or one that outlived a rewrite that did finish.
+ * The chat from its main file, restoring the original only when the recovery copy
+ * identifies the main file as an interrupted local write.
  */
 export async function readChat(app: App, file: TFile): Promise<ParsedChat> {
   return (await readChatSnapshot(app, file)).parsed
@@ -270,14 +286,44 @@ export async function readChatText(
   validate?.(text)
   const adapter = app.vault.adapter
   const copyPath = chatCopyPath(app, file.path)
-  if (!(await adapter.exists(copyPath))) return text
+  const activeCopies = activeFor(app)
+  if (activeCopies.has(copyPath) || !(await adapter.exists(copyPath)) || activeCopies.has(copyPath))
+    return text
+  activeCopies.add(copyPath)
+  try {
+    return await recoverCopy(app, file, copyPath, recover, validate)
+  } finally {
+    activeCopies.delete(copyPath)
+  }
+}
+
+async function recoverCopy(
+  app: App,
+  file: TFile,
+  copyPath: string,
+  recover: (current: string, backup: string) => boolean,
+  validate?: (content: string) => void
+): Promise<string> {
+  const { adapter } = app.vault
+  const text = await app.vault.read(file)
+  validate?.(text)
   const raw = await adapter.read(copyPath)
+  const journal = await decodeRewriteCopy(raw, file.path)
+  if (journal === null) {
+    await setAside(app, copyPath)
+    return text
+  }
+  if (journal) return settleRewriteCopy(app, file, copyPath, journal, text)
   const cut = raw.indexOf('\n')
   const sameFile = cut !== -1 && raw.slice(0, cut) === file.path
-  const compaction = sameFile ? compactionCopy(raw, cut + 1, text) : undefined
+  const compaction = sameFile ? legacyCompactionCopy(raw, cut + 1, text) : undefined
+  if (!sameFile || compaction === null) {
+    await setAside(app, copyPath)
+    return text
+  }
   const content = compaction?.previous ?? raw.slice(cut + 1)
-  if (!sameFile || !(compaction ? compaction.incomplete : recover(text, content))) {
-    await adapter.remove(copyPath)
+  if (!(compaction ? compaction.incomplete : recover(text, content))) {
+    await setAside(app, copyPath)
     return text
   }
   console.warn(`[Abele] ${file.path}: a rewrite was cut short, restored from its copy`)
@@ -288,7 +334,10 @@ export async function readChatText(
     })
     if ((await app.vault.read(file)) !== content)
       throw new UiError(uiMessage('streamBError.065c492383'))
-  } else await app.vault.modify(file, content)
+  } else {
+    await app.vault.modify(file, content)
+    if (!(await exactRewriteText(await app.vault.read(file), content))) throw recoveryError()
+  }
   await adapter.remove(copyPath)
   return content
 }

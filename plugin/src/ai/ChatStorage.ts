@@ -989,7 +989,7 @@ export class ChatStorage {
       if (
         plan.kind === 'rewrite' &&
         ((checkpoint?.content !== undefined && prepared.content !== checkpoint.content) ||
-          (plan.compaction && !matchesRevision?.(prepared.snapshot)))
+          ((plan.compaction || plan.migration) && !matchesRevision?.(prepared.snapshot)))
       )
         throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (
@@ -1063,11 +1063,6 @@ export class ChatStorage {
       ) {
         throw new UiError(uiMessage('streamBError.1117c0caf4'))
       }
-      const guarded =
-        metadata.attention !== undefined ||
-        disk.metadata?.attention !== undefined ||
-        metadata.commentId !== undefined ||
-        disk.metadata?.commentId !== undefined
       const attention = mergeAttentionTruth(
         metadata.attention ?? {},
         disk.metadata?.attention ?? {}
@@ -1107,6 +1102,7 @@ export class ChatStorage {
       const committedContent = plan.kind === 'append' ? previous + plan.data : plan.content
       const writeStarted = performance.now()
       let writePath: string
+      let verifiedWrite: string | undefined
       if (plan.kind === 'append' && (checkpoint || revalidateAppend || isDiscussion(metadata))) {
         const check = (current: string) => {
           if (
@@ -1122,40 +1118,17 @@ export class ChatStorage {
           writePath = checkpoint ? 'checkpoint rewrite' : 'revalidated rewrite'
           // Vault.process rewrites the file. Keep a recovery copy before performing
           // the exact-byte check inside its write lock.
-          await rewriteChat(
-            app,
-            existingFile,
-            committedContent,
-            check,
-            undefined,
-            false,
-            disk.torn || disk.damaged ? undefined : previous
-          )
+          verifiedWrite = await rewriteChat(app, existingFile, committedContent, check, previous)
         } else {
           writePath = 'discussion process'
-          await app.vault.process(existingFile, (current) => {
-            check(current)
-            return committedContent
-          })
+          verifiedWrite = await rewriteChat(app, existingFile, committedContent, check, previous)
         }
       } else if (plan.kind === 'append') {
         writePath = 'append'
         await app.vault.append(existingFile, plan.data)
       } else {
         writePath = 'rewrite'
-        const compaction = plan.compaction === true
-        await rewriteChat(
-          app,
-          existingFile,
-          plan.content,
-          isDiscussion(metadata) ? () => {} : undefined,
-          compaction || guarded || existingFile.stat.size >= PAGED_CHAT_MIN_BYTES
-            ? previous
-            : undefined,
-          false,
-          compaction ? previous : undefined,
-          compaction
-        )
+        verifiedWrite = await rewriteChat(app, existingFile, plan.content, undefined, previous)
       }
       console.debug('[Abele] Chat disk write', {
         path: writePath,
@@ -1171,7 +1144,9 @@ export class ChatStorage {
       // Some hosts publish the stat later than process resolves. In that case
       // confirm the persisted bytes before advancing the cache.
       const recordedContent =
-        checkpoint && expectedGrowth ? undefined : await app.vault.read(existingFile)
+        checkpoint && expectedGrowth
+          ? undefined
+          : (verifiedWrite ?? (await app.vault.read(existingFile)))
       const cacheRevision =
         readBackRevision === this.pageRevision(existingFile) ? readBackRevision : undefined
       // A successful host append at the expected file and byte size can advance

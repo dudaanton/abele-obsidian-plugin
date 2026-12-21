@@ -212,9 +212,10 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   })
   expect(Math.max(...guardTimes)).toBeLessThanOrEqual(50)
   await expect.poll(() => agents.updating.value).toBe(false)
-  expect(read).not.toHaveBeenCalled()
+  // Each protected whole-file write needs one independent read-back. Indexing must add none.
+  expect(read).toHaveBeenCalledTimes(3)
   await storage.discussionFiles()
-  expect(read).not.toHaveBeenCalled()
+  expect(read).toHaveBeenCalledTimes(3)
   // Change the bytes without changing the indexed stamp or delivering a vault event.
   const current = await app.vault.read(file)
   const external = current.replace('Sample new turn', 'Synced new turn')

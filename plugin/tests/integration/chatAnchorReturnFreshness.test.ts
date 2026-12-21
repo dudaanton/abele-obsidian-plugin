@@ -9,6 +9,7 @@ import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { parseChat, serializeChat, type ChatSnapshot } from '@/ai/ChatLog'
+import { decodeRewriteCopy } from '@/ai/chatRewriteIdentity'
 import { chatCopyPath, readChat, rewriteChat } from '@/ai/chatCopy'
 import { captureChatSelection, createChatAnchor } from '@/selection/anchors'
 import { captureSelectionLink, openSelectionLink } from '@/ai/openChat'
@@ -218,7 +219,7 @@ describe('read-only selection return reconciliation', () => {
     const backup = chatCopyPath(app as never, PATH)
     const raw = `${PATH}\n${serializeChat(next)}`
     await app.vault.adapter.mkdir(backup.slice(0, backup.lastIndexOf('/')))
-      await app.vault.adapter.write(backup, raw)
+    await app.vault.adapter.write(backup, raw)
     await app.vault.modify(file(), '')
     const notices = Notice.shown.length
     await openSelectionLink(`${PATH}#abele-selection=sample-chat/backup-only-anchor`)
@@ -249,18 +250,21 @@ describe('read-only selection return reconciliation', () => {
     const content = serializeChat(next)
     const backup = chatCopyPath(app as never, PATH)
     const modify = app.vault.modify.bind(app.vault)
-    vi.spyOn(app.vault, 'modify').mockImplementationOnce(async () => {
+    vi.spyOn(app.vault, 'process').mockImplementationOnce(async (target, update) => {
+      update(await app.vault.read(target))
       copied.resolve()
       await crash.promise
       await modify(file(), '')
       throw new Error('Interrupted rewrite')
     })
-    const writing = rewriteChat(app as never, file(), content).catch(
+    const writing = rewriteChat(app as never, file(), content, undefined, undefined, true).catch(
       (error: Error) => error.message
     )
     await copied.promise
     try {
-      expect(await app.vault.adapter.read(backup)).toBe(`${PATH}\n${content}`)
+      expect(await decodeRewriteCopy(await app.vault.adapter.read(backup), PATH)).toMatchObject({
+        targetText: content,
+      })
       releaseRead.resolve()
       await returning
     } finally {
@@ -270,10 +274,14 @@ describe('read-only selection return reconciliation', () => {
     }
     expect(await read(file())).toBe('')
     expect(await app.vault.adapter.exists(backup)).toBe(true)
-    expect(await app.vault.adapter.read(backup)).toBe(`${PATH}\n${content}`)
+    expect(await decodeRewriteCopy(await app.vault.adapter.read(backup), PATH)).toMatchObject({
+      targetText: content,
+    })
     // Only the ordinary recovery path repairs the interrupted rewrite on reopen.
-    expect((await readChat(app as never, file())).messages[0].content).toBe('The rewritten reply.')
-    expect(await read(file())).toBe(content)
+    expect((await readChat(app as never, file())).messages[0].content).toBe(
+      snapshot().messages[0].content
+    )
+    expect(await read(file())).toBe(serializeChat(snapshot()))
   })
   it.each(['empty', 'unterminated', 'damaged'] as const)(
     'ignores a %s main snapshot without consulting backups or disturbing an in-flight session',
@@ -315,7 +323,7 @@ describe('read-only selection return reconciliation', () => {
     const backup = chatCopyPath(app as never, PATH)
     const raw = `${PATH}\n${serializeChat(next)}`
     await app.vault.adapter.mkdir(backup.slice(0, backup.lastIndexOf('/')))
-      await app.vault.adapter.write(backup, raw)
+    await app.vault.adapter.write(backup, raw)
     await app.vault.modify(file(), '')
     const modify = vi.spyOn(app.vault, 'modify')
     const remove = vi.spyOn(app.vault.adapter, 'remove')

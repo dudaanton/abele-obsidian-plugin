@@ -8,6 +8,7 @@ import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
 import { parseChat, serializeChat } from '@/ai/ChatLog'
+import { decodeRewriteCopy } from '@/ai/chatRewriteIdentity'
 import { chatCopyPath } from '@/ai/chatCopy'
 import { EMPTY_USAGE } from '@/ai/client'
 import { createReplyRevisionTool, REPLY_REVISION_TOOL } from '@/ai/tools/ReplyRevisionTool'
@@ -498,14 +499,16 @@ describe('reply annotation persistence and owner decisions', () => {
     vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, fn) => {
       const content = fn(await app.vault.read(file))
       const saved = await app.vault.adapter.read(chatCopyPath(app, PATH))
-      copy = parseChat(saved.slice(saved.indexOf('\n') + 1))
+      const journal = await decodeRewriteCopy(saved, PATH)
+      expect(journal).toBeTruthy()
+      copy = parseChat(journal!.originalText)
       await modify(file, content.slice(0, Math.floor(content.length / 2)))
       throw new Error('sample interrupted migration')
     })
     await expect(p.highlightReply('reply', 'small', 2)).rejects.toThrow(
       'sample interrupted migration'
     )
-    expect(copy?.version).toBe(2)
+    expect(copy?.version).toBe(1)
     expect(copy?.damaged).toBe(0)
     expect(copy?.messages).toEqual(before.messages)
     expect(copy?.internalMessages).toEqual(before.internalMessages)
@@ -527,16 +530,19 @@ describe('reply annotation persistence and owner decisions', () => {
       const content = fn(await app.vault.read(file))
       if (await app.vault.adapter.exists(copyPath)) {
         const saved = await app.vault.adapter.read(copyPath)
-        copy = parseChat(saved.slice(saved.indexOf('\n') + 1))
+        const journal = await decodeRewriteCopy(saved, PATH)
+        expect(journal).toBeTruthy()
+        copy = parseChat(journal!.originalText)
       }
       await modify(file, content.slice(0, Math.floor(content.length / 2)))
-      // Exercise reopen recovery before the live session can catch the failed write.
-      recovered = await ChatStorage.getInstance().loadChat(file)
+      // An in-flight writer still owns its recovery evidence.
+      expect(await app.vault.adapter.exists(copyPath)).toBe(true)
       throw new Error('sample interrupted highlight write')
     })
     await expect(p.highlightReply('reply', 'small', 2)).rejects.toThrow(
       'sample interrupted highlight write'
     )
+    recovered = await ChatStorage.getInstance().loadChat(file())
     expect(recovered?.messages).toEqual(before.messages)
     expect(recovered?.internalMessages).toEqual(before.internalMessages)
     expect(copy?.internalMessages).toEqual(before.internalMessages)
@@ -562,18 +568,14 @@ describe('reply annotation persistence and owner decisions', () => {
         const content = fn(await app.vault.read(file))
         const partial =
           truncation === 'complete prefix'
-            ? serializeChat({
-                metadata: before.metadata!,
-                messages: before.messages.slice(0, 1),
-                internalMessages: [],
-              })
+            ? content.slice(0, content.indexOf('\n') + 1)
             : content.slice(0, Math.floor(content.length / 2))
         await modify(file, partial)
         throw new Error('sample interrupted highlight write')
       })
       const restoring = vi
-        .spyOn(app.vault, 'modify')
-        .mockRejectedValue(new Error('sample recovery unavailable'))
+        .mocked(app.vault.process)
+        .mockRejectedValueOnce(new Error('sample recovery unavailable'))
       await expect(p.highlightReply('reply', 'small', 2)).rejects.toThrow(
         'sample interrupted highlight write'
       )

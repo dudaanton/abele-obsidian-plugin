@@ -74,7 +74,7 @@ it.each(['desktop', 'phone'])(
         )
       }
       const hotFunctions = [...sampledFunctions].sort((a, b) => b[1] - a[1]).slice(0, 15)
-      const unexpectedRead = measurements.some(({ name, reads }) => name !== 'send' && reads)
+      const unexpectedRead = measurements.some(({ name, reads }) => name !== 'send' && reads > 1)
       console.info(
         'CHAT_SAVE_PROFILE',
         JSON.stringify({
@@ -86,8 +86,8 @@ it.each(['desktop', 'phone'])(
       )
       for (const { name, ownCpuMs, reads } of measurements) {
         expect.soft(ownCpuMs, name).toBeLessThanOrEqual(50)
-        // The first send may hydrate model history from a paged opening.
-        expect.soft(reads, name).toBeLessThanOrEqual(name === 'send' ? 2 : 0)
+        // A whole-file write needs one confirmation read. Send may also hydrate history.
+        expect.soft(reads, name).toBeLessThanOrEqual(name === 'send' ? 3 : 1)
       }
     } finally {
       if (screen === 'phone') await restoreDesktopWindow()

@@ -50,6 +50,12 @@ Writes and model actions load that complete source before changing it. Missing o
 caches fall back to the transcript and rebuild the display pages. Branched chats use the
 complete tree reader. These reconstructible pages are neither synced nor transferred.
 
+Device-local chat rewrite copies store the original transcript and the intended replacement
+with their byte lengths and hashes. When the replacement extends the original, the copy stores
+only the added text alongside it. Recovery restores the original if the main file contains
+a strict prefix of either version. An unrecognized main revision or an incomplete copy
+leaves the main file in place and retains the copy separately for inspection.
+
 ## Device-local worktree creation receipts
 
 The node client's local store retains `nodePathIntents` for accepted `workspace.create`
