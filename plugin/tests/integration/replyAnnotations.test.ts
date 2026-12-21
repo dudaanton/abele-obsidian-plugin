@@ -551,6 +551,12 @@ describe('reply annotation persistence and owner decisions', () => {
     async (truncation) => {
       const p = await parent()
       const before = await disk()
+      if (truncation === 'complete prefix') {
+        const file = p.currentChatFile.value!
+        // Model a paged chat whose indexed revision stays unchanged until notification.
+        file.stat.size = 128 * 1024
+        await ChatStorage.getInstance().loadChat(file)
+      }
       const modify = app.vault.modify.bind(app.vault)
       vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, fn) => {
         const content = fn(await app.vault.read(file))

@@ -751,6 +751,7 @@ export class ChatStorage {
       const next = change(base)
       if (next === base) return
       check?.()
+      this.appendCheckpoints.delete(toRaw(file))
       await rewriteChat(
         GlobalStore.getInstance().app,
         file,
@@ -779,6 +780,9 @@ export class ChatStorage {
     const prepared = await this.withDiscussionFile(file, () =>
       this.prepareDiscussionLocked(file, undefined, false)
     )
+    // Rewrite recovery can leave a valid prefix before a vault event arrives.
+    // An earlier append checkpoint must not veto rewriting that prefix from live state.
+    this.appendCheckpoints.delete(toRaw(file))
     if (!prepared.identity) {
       await rewriteChat(
         GlobalStore.getInstance().app,
