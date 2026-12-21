@@ -988,9 +988,8 @@ export class ChatStorage {
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
       if (
         plan.kind === 'rewrite' &&
-        (checkpoint?.content !== undefined
-          ? prepared.content !== checkpoint.content
-          : plan.compactObsoleteRecords && !matchesRevision?.(prepared.snapshot))
+        ((checkpoint?.content !== undefined && prepared.content !== checkpoint.content) ||
+          (plan.compactObsoleteRecords && !matchesRevision?.(prepared.snapshot)))
       )
         throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (
@@ -1144,12 +1143,18 @@ export class ChatStorage {
         await app.vault.append(existingFile, plan.data)
       } else {
         writePath = 'rewrite'
+        const compaction = plan.compactObsoleteRecords === true
         await rewriteChat(
           app,
           existingFile,
           plan.content,
           isDiscussion(metadata) ? () => {} : undefined,
-          guarded || existingFile.stat.size >= PAGED_CHAT_MIN_BYTES ? previous : undefined
+          compaction || guarded || existingFile.stat.size >= PAGED_CHAT_MIN_BYTES
+            ? previous
+            : undefined,
+          false,
+          compaction ? previous : undefined,
+          compaction
         )
       }
       console.debug('[Abele] Chat disk write', {
