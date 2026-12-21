@@ -107,7 +107,7 @@ async function serializeRequest(
       for (const row of value) {
         rows.push(JSON.stringify(row) ?? 'null')
         if (performance.now() - started >= 8) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 0))
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
           signal.throwIfAborted()
           started = performance.now()
         }
