@@ -102,7 +102,7 @@ export interface ParsedChat {
 export type ChatWritePlan =
   | { kind: 'noop' }
   | { kind: 'append'; data: string; records: number }
-  | { kind: 'rewrite'; content: string; records: number; compactObsoleteRecords?: true }
+  | { kind: 'rewrite'; content: string; records: number; compaction?: true }
 
 /** How a metadata record starts, which is what makes it findable without parsing every line. */
 const META_PREFIX = `{"v":${CHAT_FORMAT_VERSION},"k":"meta"`
@@ -964,7 +964,7 @@ export class ChatLogWriter {
         kind: 'rewrite',
         content: yield* serializeChatSteps(snapshot),
         records: live,
-        ...(this.compactOnNextWrite ? { compactObsoleteRecords: true } : {}),
+        compaction: true,
       }
     }
 

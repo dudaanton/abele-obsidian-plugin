@@ -12,73 +12,78 @@ import { useVault } from '../helpers/testEnv'
 import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 
 destroyChatsAfterEach()
-it.each(['newer branch', 'backup failure', 'record-boundary truncation'] as const)(
-  'protects obsolete-record compaction against %s',
-  async (failure) => {
-    const app = useVault([])
-    AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
-    vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
-    const snapshot: ChatSnapshot = {
-      metadata: { type: 'abele-chat', chatId: 'sample-chat', title: 'Sample' },
-      messages: [
-        { id: 'root', role: 'user', content: 'Sample question', timestamp: 1 },
-        { id: 'reply', role: 'assistant', content: 'Sample reply', timestamp: 2 },
-      ],
-      internalMessages: [{ role: 'user', content: 'Sample model history', timestamp: 1 }],
-    }
-    const original =
-      serializeChat(snapshot).replace('Sample reply', 'x'.repeat(5_000_000)) +
-      JSON.stringify({ k: 'msg', ...snapshot.messages[1] }) +
-      '\n'
-    const file = await app.vault.create('Sample.abchat', original)
-    file.stat.size = Buffer.byteLength(original)
-    const storage = ChatStorage.getInstance()
-    const writer = new ChatLogWriter()
-    await writer.adoptCooperatively(await storage.loadChat(file))
-    snapshot.messages.push({ id: 'next', role: 'user', content: 'Next', timestamp: 3 })
-    const plan = await writer.planCooperatively(snapshot)
-    expect(plan).toMatchObject({ kind: 'rewrite', compactObsoleteRecords: true })
-    let expected = original
-    if (failure === 'newer branch') {
-      expected +=
-        JSON.stringify({
-          k: 'msg',
-          id: 'branch',
-          parentId: 'root',
-          role: 'user',
-          content: 'Other branch',
-          timestamp: 4,
-        }) + '\n'
-      await app.vault.modify(file, expected)
-      await storage.loadChat(file)
-    } else if (failure === 'backup failure') {
-      vi.spyOn(app.vault.adapter, 'write').mockRejectedValueOnce(new Error('Backup unavailable'))
-    } else {
-      const process = app.vault.process.bind(app.vault)
-      vi.spyOn(app.vault, 'process').mockImplementationOnce((target, update) =>
-        process(target, (current) => {
-          const proposed = update(current)
-          return proposed.slice(0, proposed.lastIndexOf('\n', proposed.length - 2) + 1)
-        })
-      )
-    }
-    await expect(
-      storage.saveChat(snapshot, plan, file, (disk) => writer.matches(disk))
-    ).rejects.toThrow()
-    if (failure === 'record-boundary truncation') {
-      expect(await app.vault.adapter.exists(chatCopyPath(app, file.path))).toBe(true)
-      await storage.loadChat(file)
-      expect(await app.vault.adapter.exists(chatCopyPath(app, file.path))).toBe(false)
-    }
-    expect(await app.vault.read(file)).toBe(expected)
-  }
-)
 afterEach(() => {
   AgentsService.destroyCurrent()
   ChatStorage.destroy()
   vi.restoreAllMocks()
 })
 
+it.each([
+  ['bytes', 'newer branch'],
+  ['bytes', 'backup failure'],
+  ['bytes', 'record-boundary truncation'],
+  ['records', 'newer branch'],
+  ['records', 'backup failure'],
+  ['records', 'record-boundary truncation'],
+] as const)('protects compaction by %s against %s', async (threshold, failure) => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const snapshot: ChatSnapshot = {
+    metadata: { type: 'abele-chat', chatId: 'sample-chat', title: 'Sample' },
+    messages: [
+      { id: 'root', role: 'user', content: 'Sample question'.repeat(5000), timestamp: 1 },
+      { id: 'reply', role: 'assistant', content: 'Sample reply', timestamp: 2 },
+    ],
+    internalMessages: [{ role: 'user', content: 'Sample model history', timestamp: 1 }],
+  }
+  const reply = JSON.stringify({ k: 'msg', ...snapshot.messages[1] }) + '\n'
+  const original =
+    threshold === 'bytes'
+      ? serializeChat(snapshot).replace('Sample reply', 'x'.repeat(5_000_000)) + reply
+      : serializeChat(snapshot) + reply.repeat(12)
+  const file = await app.vault.create('Sample.abchat', original)
+  file.stat.size = Buffer.byteLength(original)
+  const storage = ChatStorage.getInstance()
+  const writer = new ChatLogWriter()
+  await writer.adoptCooperatively(await storage.loadChat(file))
+  snapshot.messages.push({ id: 'next', role: 'user', content: 'Next', timestamp: 3 })
+  const plan = await writer.planCooperatively(snapshot)
+  expect(plan.kind).toBe('rewrite')
+  let expected = original
+  if (failure === 'newer branch') {
+    expected +=
+      JSON.stringify({
+        k: 'msg',
+        id: 'branch',
+        parentId: 'root',
+        role: 'user',
+        content: 'Other branch',
+        timestamp: 4,
+      }) + '\n'
+    await app.vault.modify(file, expected)
+    await storage.loadChat(file)
+  } else if (failure === 'backup failure') {
+    vi.spyOn(app.vault.adapter, 'write').mockRejectedValueOnce(new Error('Backup unavailable'))
+  } else {
+    const process = app.vault.process.bind(app.vault)
+    vi.spyOn(app.vault, 'process').mockImplementationOnce((target, update) =>
+      process(target, (current) => {
+        const proposed = update(current)
+        return proposed.slice(0, proposed.lastIndexOf('\n', proposed.length - 2) + 1)
+      })
+    )
+  }
+  await expect(
+    storage.saveChat(snapshot, plan, file, (disk) => writer.matches(disk))
+  ).rejects.toThrow()
+  if (failure === 'record-boundary truncation') {
+    expect(await app.vault.adapter.exists(chatCopyPath(app, file.path))).toBe(true)
+    await storage.loadChat(file)
+    expect(await app.vault.adapter.exists(chatCopyPath(app, file.path))).toBe(false)
+  }
+  expect(await app.vault.read(file)).toBe(expected)
+})
 it('measures full synthetic 47MB storage load and append without a real vault', async () => {
   const app = useVault([])
   ChatStorage.destroy()

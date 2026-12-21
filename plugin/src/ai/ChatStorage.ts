@@ -989,7 +989,7 @@ export class ChatStorage {
       if (
         plan.kind === 'rewrite' &&
         ((checkpoint?.content !== undefined && prepared.content !== checkpoint.content) ||
-          (plan.compactObsoleteRecords && !matchesRevision?.(prepared.snapshot)))
+          (plan.compaction && !matchesRevision?.(prepared.snapshot)))
       )
         throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (
@@ -1143,7 +1143,7 @@ export class ChatStorage {
         await app.vault.append(existingFile, plan.data)
       } else {
         writePath = 'rewrite'
-        const compaction = plan.compactObsoleteRecords === true
+        const compaction = plan.compaction === true
         await rewriteChat(
           app,
           existingFile,
