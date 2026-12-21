@@ -16,6 +16,10 @@ it('streams and saves a response in a visible 63.1 MB vault chat', async () => {
   expect(result.photoBytes).toBeGreaterThan(50_000_000)
   expect(result.finished).toBe(true)
   expect(result.chunks).toBe(240)
+  expect(result.rounds).toHaveLength(6)
+  expect(result.completedTools).toBe(5)
+  expect(result.rounds[0].bodyCharacters).toBeGreaterThan(35_000_000)
+  expect(result.rounds[3].bodyCharacters - result.rounds[2].bodyCharacters).toBeGreaterThan(200_000)
   expect(result.savedReply).toBe(true)
   expect(result.keys).toBeGreaterThan(0)
   report = result
@@ -115,9 +119,11 @@ function visibleStream() {
         tail = id
         return id
       }
+      const noUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }
       const appendConversation = (role, text, extra) => {
         const id = append(role, text, extra)
         records.push({ k: "int", role, content: [{ type: "text", text }],
+          ...(role === "assistant" ? { model: "sample", stopReason: "stop", usage: noUsage } : {}),
           timestamp: Date.now(), chatMessageId: id })
       }
       const fence = String.fromCharCode(96).repeat(3)
@@ -131,9 +137,10 @@ function visibleStream() {
       const output = "Sample build passed: package sample at 100 percent. ".repeat(120)
       const diff = { old: "export const example = 41;\n".repeat(80), new: "export const example = 42;\n".repeat(80) }
       const expandable = []
+      const freshScreenshot = png.at(-1)
       let messages = 0
       for (let compact = 0; compact < 12; compact++) {
-        const summary = "[Conversation compacted] Sample compaction summary."
+        const summary = "Sample history boundary."
         const id = append("system", summary)
         records.push({ k: "int", role: "system", content: summary, timestamp: Date.now(), chatMessageId: id })
         for (let question = 0; question < 40; question++) {
@@ -150,7 +157,7 @@ function visibleStream() {
               ...(toolName === "node_command_run" ? { nodeCommandRun: { session_id: "sample-session", run_id: callId } } : {}) })
             const display = records.at(-1)
             const common = { k: "int", timestamp: Date.now(), chatMessageId: id }
-            records.push({ ...common, role: "assistant", content: [
+            records.push({ ...common, role: "assistant", model: "sample", stopReason: "toolUse", usage: noUsage, content: [
               { type: "toolCall", id: callId, name: toolName, arguments: toolParams }
             ] })
             const content = [{ type: "text", text: result }]
@@ -212,22 +219,52 @@ function visibleStream() {
         name: 'Sample',
         baseUrl: fake,
         apiKey: 'none',
-        contextWindow: 100000,
+        contextWindow: 10000000,
         maxTokens: 20000,
       })
       session.interceptor.override.value = []
-      session.getTools = () => []
+      const toolNames = ["node_edit", "node_command_run", "mcp_sample_take_screenshot",
+        "node_command_run", "node_edit"]
+      const rounds = []
+      let completedTools = 0
+      const compactionChecks = []
+      const checkCompaction = session.summarizer.autoCompactIfNeeded.bind(session.summarizer)
+      session.summarizer.autoCompactIfNeeded = async (...args) => {
+        const start = performance.now()
+        await checkCompaction(...args)
+        compactionChecks.push(performance.now() - start)
+      }
+      let roundStarted
+      session.needsApproval = () => false
+      session.getTools = () => [...new Set(toolNames)].map(name => ({
+        name, label: name, description: "Return a synthetic result.",
+        parameters: { type: "object", properties: {} },
+        ...(name.startsWith("mcp_") ? { permissionKey: name, destinationKey: "sample-local-mcp" } : {}),
+        execute: async () => {
+          completedTools++
+          roundStarted = performance.now()
+          return {
+            content: [{ type: "text", text: output }],
+            ...(name === "mcp_sample_take_screenshot" ? { injectMessages: [{
+              role: "user", timestamp: Date.now(),
+              content: [{ type: "image_url", image_url: { url: freshScreenshot } }]
+            }] } : {}),
+          }
+        },
+      }))
       session.messageReaders = () => []
       session.checkAnswer = async () => undefined
       for (const name of [
         'generateTitle',
         'generateSummary',
         'generateRecap',
-        'autoCompactIfNeeded',
       ])
         session.summarizer[name] = async () => undefined
       window.fetch = async (url, init) => {
         if (typeof url !== 'string' || !url.startsWith(fake)) return realFetch(url, init)
+        const requestedAt = performance.now()
+        const round = rounds.length
+        rounds.push({ start: roundStarted, end: requestedAt, bodyCharacters: init.body.length })
         const encoder = new TextEncoder()
         return new Response(
           new ReadableStream({
@@ -240,6 +277,14 @@ function visibleStream() {
                       '\n\n'
                   )
                 )
+              if (round < toolNames.length) {
+                emit({ tool_calls: [{ index: 0, id: "sample-round-" + round, type: "function",
+                  function: { name: toolNames[round], arguments: "{}" } }] })
+                emit({}, "tool_calls")
+                controller.enqueue(encoder.encode("data: [DONE]\n\n"))
+                controller.close()
+                return
+              }
               for (let i = 0; i < 240 && running; i++) {
                 await wait(25)
                 if (!running || init?.signal?.aborted) { controller.close(); return }
@@ -265,6 +310,7 @@ function visibleStream() {
       document.addEventListener('keydown', key, true)
       input.focus()
       const started = performance.now()
+      roundStarted = started
       let previous = started, longestFrame = 0, done = false
       turn = session.sendMessage("Write a detailed sample report.").finally(() => { done = true })
       const typing = (async () => {
@@ -310,6 +356,15 @@ function visibleStream() {
         screenshots,
         transcriptBytes,
         chunks,
+        completedTools,
+        compactionChecks,
+        rounds: rounds.map(round => ({
+          preparationMs: round.end - round.start,
+          bodyCharacters: round.bodyCharacters,
+          longestTaskMs: Math.max(0, ...tasks.filter(task =>
+            task.startTime < round.end && task.startTime + task.duration > round.start
+          ).map(task => task.duration)),
+        })),
         finished,
         error: session.error.value,
         savedReply,
