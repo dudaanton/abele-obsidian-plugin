@@ -32,6 +32,7 @@ export interface ChatDraft {
 
 /** An automatic mailbox wake is valid only in the session/conversation that queued it. */
 export interface DelegationWakeFence {
+  fileTrigger?: true
   sessionId: string
   generation: number
   stopEpoch: number

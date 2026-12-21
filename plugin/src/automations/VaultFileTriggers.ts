@@ -40,7 +40,8 @@ export function startVaultFileTriggers(app: App): () => void {
       if (!session) {
         const file = app.vault.getAbstractFileByPath(chat)
         if (!(file instanceof TFile)) return
-        await service.openChatFile(file)
+        if (!service.canCreateTab) return false
+        await service.openChatFile(file, () => current === triggers)
         session = service.getSessionByFile(chat)
       }
       return current === triggers && !!session && session.wakeForFileTriggers(changes)

@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { ChatSession } from '@/ai/ChatSession'
+import { FileTriggers } from '@/automations/FileTriggers'
 import { ChatService } from '@/ai/ChatService'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -328,4 +329,48 @@ describe('a queue that is no longer wanted', () => {
 
     expect(session.queuedMessages.value.map((q) => q.content)).toEqual(['keep this'])
   })
+})
+
+it('delivers batched file changes in a new turn after this chat becomes idle', async () => {
+  const calls = fakeLoop(() => false)
+  const send = vi.spyOn(session, 'sendMessage')
+  session.scopeResolver.addFile('Sample/note.md')
+  session.isStreaming.value = true
+
+  vi.useFakeTimers()
+  const triggers = new FileTriggers(
+    [],
+    () => {},
+    (_chat, changes) => session.wakeForFileTriggers(changes)
+  )
+  try {
+    triggers.add('sample-chat', ['Sample/'])
+    triggers.receive({ kind: 'created', path: 'Sample/note.md' })
+    triggers.receive({ kind: 'modified', path: 'Sample/hidden.md' })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(send).not.toHaveBeenCalled()
+
+    triggers.receive({ kind: 'modified', path: 'Sample/note.md' })
+    session.isStreaming.value = false
+    await vi.advanceTimersByTimeAsync(500)
+    await send.mock.results[0]?.value
+    expect(calls).toHaveBeenCalledTimes(1)
+    const changes = JSON.stringify([
+      { kind: 'created', path: 'Sample/note.md' },
+      { kind: 'modified', path: 'Sample/note.md' },
+    ])
+    expect(calls.mock.calls[0][0].messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: 'user', content: expect.stringContaining(changes) }),
+      ])
+    )
+    expect(session.allMessages.value).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: 'system', content: expect.stringContaining(changes) }),
+      ])
+    )
+  } finally {
+    triggers.stop()
+    vi.useRealTimers()
+  }
 })

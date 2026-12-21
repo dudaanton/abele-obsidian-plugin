@@ -31,3 +31,20 @@ it('restores a watch, skips its own writes and queues a batched wake while busy'
     vi.useRealTimers()
   }
 })
+
+it('delivers an already queued wake to the renamed chat', async () => {
+  vi.useFakeTimers()
+  const wake = vi.fn().mockResolvedValue(true)
+  const triggers = new FileTriggers([], () => {}, wake)
+  try {
+    triggers.add('old-chat', ['note.md'])
+    const event = { kind: 'modified', path: 'note.md' } as const
+    triggers.receive(event)
+    triggers.moveChat('old-chat', 'new-chat')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wake).toHaveBeenCalledExactlyOnceWith('new-chat', [event])
+  } finally {
+    triggers.stop()
+    vi.useRealTimers()
+  }
+})

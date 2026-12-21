@@ -3064,6 +3064,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       return
     if (this.isBusy || this.isMidTurn || this.moving.value) return false
     const wake: DelegationWakeFence = {
+      fileTrigger: true,
       sessionId: this.id,
       generation: this.generation,
       stopEpoch: this.delegationStopEpoch,
@@ -3178,7 +3179,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       !isCurrent && !fromChat,
       replyTo,
       fromChat,
-      !!delegationWake
+      delegationWake?.fileTrigger ? 'file-trigger' : !!delegationWake
     )
     // Stop may arrive while attachments/message preparation is awaiting I/O.
     if (isCurrent && !isCurrent()) return
@@ -3397,13 +3398,18 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     attachments?: string[],
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
-    automaticNotice = false
+    automaticNotice: boolean | 'file-trigger' = false
   ): ChatMessage {
     const userMsg: ChatMessage = {
       id: nanoid(),
       role: automaticNotice ? 'system' : 'user',
       ...(automaticNotice
-        ? { sessionMark: { kind: 'notice' as const, text: t('chat.nodeActivityNotice') } }
+        ? {
+            sessionMark: {
+              kind: 'notice' as const,
+              text: t(automaticNotice === 'file-trigger' ? 'chat.fileTriggers' : 'chat.nodeActivityNotice'),
+            },
+          }
         : {}),
       ...(fromChat ? { fromSession: fromChat } : {}),
       content,
@@ -3447,7 +3453,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     review = true,
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
-    automaticNotice = false,
+    automaticNotice: boolean | 'file-trigger' = false,
     deferPublication?: (bubble: ChatMessage) => void
   ): Promise<Message> {
     const bubble = this.userBubble(content, attachments, replyTo, fromChat, automaticNotice)

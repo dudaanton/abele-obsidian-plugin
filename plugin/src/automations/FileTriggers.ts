@@ -35,6 +35,7 @@ function matcher(path: string): RegExp {
 }
 
 interface PendingWake {
+  chat: string
   changes: Map<string, { event: FileChange; triggers: Set<string> }>
   timer?: number
   running: boolean
@@ -95,6 +96,12 @@ export class FileTriggers {
     this.update(
       this.entries.map((trigger) => (trigger.chat === from ? { ...trigger, chat: to } : trigger))
     )
+    const pending = this.pending.get(from)
+    if (pending) {
+      this.pending.delete(from)
+      pending.chat = to
+      this.pending.set(to, pending)
+    }
   }
 
   forgetChat(chat: string): void {
@@ -114,7 +121,8 @@ export class FileTriggers {
           )
       )
         continue
-      const pending = this.pending.get(trigger.chat) ?? {
+      const pending: PendingWake = this.pending.get(trigger.chat) ?? {
+        chat: trigger.chat,
         changes: new Map(),
         running: false,
         started: Date.now(),
@@ -126,24 +134,20 @@ export class FileTriggers {
       pending.changes.set(key, change)
       if (!pending.running) {
         window.clearTimeout(pending.timer)
-        this.schedule(
-          trigger.chat,
-          pending,
-          Math.max(0, Math.min(500, pending.started + 2000 - Date.now()))
-        )
+        this.schedule(pending, Math.max(0, Math.min(500, pending.started + 2000 - Date.now())))
       }
     }
   }
 
-  private schedule(chat: string, pending: PendingWake, delay: number): void {
+  private schedule(pending: PendingWake, delay: number): void {
     pending.timer = window.setTimeout(() => {
-      void this.flush(chat, pending).catch((error) =>
+      void this.flush(pending).catch((error) =>
         console.error('[Abele] File trigger wake failed', error)
       )
     }, delay)
   }
 
-  private async flush(chat: string, pending: PendingWake): Promise<void> {
+  private async flush(pending: PendingWake): Promise<void> {
     pending.running = true
     const changes = pending.changes
     pending.changes = new Map()
@@ -152,11 +156,12 @@ export class FileTriggers {
     )
     try {
       if (!active.length) return
+      const chat = pending.chat
       const accepted = await this.wake(
         chat,
         active.map(({ event }) => event)
       )
-      if (accepted === false) {
+      if (accepted === false || (!accepted && chat !== pending.chat)) {
         for (const [key, change] of pending.changes) {
           const previous = changes.get(key)
           if (previous) for (const id of change.triggers) previous.triggers.add(id)
@@ -176,8 +181,8 @@ export class FileTriggers {
       pending.running = false
       if (!this.stopped && pending.changes.size) {
         pending.started = Date.now()
-        this.schedule(chat, pending, 500)
-      } else this.pending.delete(chat)
+        this.schedule(pending, 500)
+      } else this.pending.delete(pending.chat)
     }
   }
 
