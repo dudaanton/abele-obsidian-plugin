@@ -45,10 +45,31 @@ it('settles a restored chat whose turn finished while Obsidian was away', async 
     )
     expect(offline).toBe('offline')
 
+    // Keep the node reachable throughout this reload and let the turn finish normally.
+    await evalLong(`(async () => {
+      ${prelude}
+      await presenter().send('pause 20000');
+      await until(() => presenter().isStreaming.value, 'Reachable turn started');
+      return 'running';
+    })()`)
+    await reloadApp()
+    await node.restoreTransport()
+    await evalLong(`(async () => {
+      ${prelude}
+      await chats.revealSidebar({focus:false});
+      await until(() => presenter()?.state.value === 'idle' &&
+        !presenter().isStreaming.value &&
+        presenter().projection.value.activeRuns.length === 0 &&
+        presenter().messages.value.filter(m => m.content === 'after-pause').length === 2 &&
+        chat() && !chat().querySelector('.abele-ai-chat__typing, .abele-chat-input__stop'),
+        'Reachable turn finished after reload');
+      return 'settled';
+    })()`)
+
     await evalLong(`(async () => {
       ${prelude}
       await presenter().send('pause 180000');
-      await until(() => presenter().isStreaming.value, 'Second turn started');
+      await until(() => presenter().isStreaming.value, 'Stoppable turn started');
       return 'running';
     })()`)
     await reloadApp()
