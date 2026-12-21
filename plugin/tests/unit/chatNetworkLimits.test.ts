@@ -32,3 +32,63 @@ describe('chat stream bounds', () => {
     expect(cancel).toHaveBeenCalled()
   })
 })
+
+it('yields during serialization of a screenshot-heavy provider request', async () => {
+  const messages = Array.from({ length: 120 }, (_, index) => ({
+    role: 'user' as const,
+    timestamp: index,
+    content: [
+      {
+        type: 'image_url' as const,
+        image_url: { url: 'data:image/png;base64,' + 'YWJj'.repeat(90_000) + index },
+      },
+    ],
+  }))
+  const original = JSON.stringify
+  let longest = 0
+  let total = 0
+  const stringify = vi.spyOn(JSON, 'stringify').mockImplementation((value: unknown) => {
+    const start = performance.now()
+    const result = original(value)
+    const duration = performance.now() - start
+    if (result?.length > 100_000) {
+      longest = Math.max(longest, duration)
+      total += duration
+    }
+    return result
+  })
+  let timerRan = false
+  let responsive = false
+  let body: string | undefined
+  const timer = setTimeout(() => {
+    timerRan = true
+  }, 0)
+  const fetch = vi.spyOn(window, 'fetch').mockImplementation(async (_url, init) => {
+    responsive = timerRan
+    body = init?.body as string
+    return new Response(
+      'data: {"choices":[{"delta":{"content":"Sample"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+    )
+  })
+  try {
+    const model = {
+      id: 'sample',
+      name: 'Sample',
+      baseUrl: 'https://sample.invalid/v1',
+      apiKey: 'sample',
+      contextWindow: 1_000_000,
+      maxTokens: 100,
+    }
+    for await (const event of new OpenAIClient().stream(model, 'Sample', messages, []))
+      expect(event.type).not.toBe('error')
+    console.info('PROVIDER_REQUEST_JSON', { longest, total, bytes: body?.length })
+    expect(JSON.parse(body!).messages.slice(1)).toEqual(
+      messages.map(({ role, content }) => ({ role, content }))
+    )
+    expect(responsive).toBe(true)
+  } finally {
+    clearTimeout(timer)
+    fetch.mockRestore()
+    stringify.mockRestore()
+  }
+})

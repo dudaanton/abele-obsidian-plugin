@@ -94,6 +94,33 @@ export interface RemoteModel {
   created?: number
 }
 
+/** Keep the request JSON and transport unchanged while yielding between historical records. */
+async function serializeRequest(
+  body: Record<string, unknown>,
+  signal: AbortSignal
+): Promise<string> {
+  const members: string[] = []
+  let started = performance.now()
+  for (const [key, value] of Object.entries(body)) {
+    if ((key === 'messages' || key === 'input') && Array.isArray(value)) {
+      const rows: string[] = []
+      for (const row of value) {
+        rows.push(JSON.stringify(row) ?? 'null')
+        if (performance.now() - started >= 8) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0))
+          signal.throwIfAborted()
+          started = performance.now()
+        }
+      }
+      members.push(JSON.stringify(key) + ':[' + rows.join(',') + ']')
+    } else {
+      const serialized = JSON.stringify(value)
+      if (serialized !== undefined) members.push(JSON.stringify(key) + ':' + serialized)
+    }
+  }
+  return '{' + members.join(',') + '}'
+}
+
 export class OpenAIClient {
   private static readonly DEFAULT_MAX_COMPLETION_TOKENS = 32000
   private static readonly MAX_TOOL_CALL_ID_LENGTH = 40
@@ -169,7 +196,8 @@ export class OpenAIClient {
       if (model.keyError) throw new Error(model.keyError)
       const resolved = await OpenAIClient.resolveVaultImages(messages)
       const body = this.buildRequestBody(model, systemPrompt, resolved, tools, options)
-      options.signal?.throwIfAborted()
+      const serialized = await serializeRequest(body, signal)
+      signal.throwIfAborted()
       const headers = {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${model.apiKey}`,
@@ -183,7 +211,7 @@ export class OpenAIClient {
           {
             method: 'POST',
             headers,
-            body: JSON.stringify(body),
+            body: serialized,
             signal,
           },
           model.clientName
