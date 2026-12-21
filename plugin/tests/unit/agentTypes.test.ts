@@ -29,6 +29,8 @@ describe('createAgent', () => {
     expect(agent.permissionMode).toBe('confirm-all')
     // Memory is on by default, so a new agent can be asked to remember something at once.
     expect(agent.toolModes).toEqual({
+      set_file_trigger: 'ask',
+      manage_file_triggers: 'auto',
       list_chats: 'auto',
       send_message_to_chat: 'ask',
       remember: 'ask',
