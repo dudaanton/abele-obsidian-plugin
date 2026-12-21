@@ -874,3 +874,35 @@ describe('ChatSummarizer.generateSummary', () => {
     expect(host.error.value).toBeNull()
   })
 })
+
+it('recounts only new or changed text when provider usage is missing across tool rounds', async () => {
+  const tokens = await import('@/ai/tokens')
+  const estimate = vi.spyOn(tokens, 'estimateTokens')
+  const history: Message[] = Array.from({ length: 128 }, (_, index) => ({
+    role: 'user',
+    timestamp: index,
+    content: 'Sample output records one result per step. '.repeat(400) + index,
+  }))
+  const { host, applied } = buildHost({
+    messagesForModel: () => history,
+    activeModel: () => ({ ...MODEL, contextWindow: 10_000_000 }),
+  })
+  const summarizer = new ChatSummarizer(host)
+  try {
+    await summarizer.autoCompactIfNeeded()
+    estimate.mockClear()
+    history[0].content = 'Amended text. '.repeat(900)
+    history.push({ role: 'user', timestamp: 129, content: 'New text. '.repeat(1100) })
+    const start = performance.now()
+    await summarizer.autoCompactIfNeeded()
+    const historicalScans = estimate.mock.calls.filter(([text]) => text.length > 10_000).length
+    console.info('PROVIDER_FALLBACK_TOKEN_SCANS', {
+      historicalScans,
+      ms: performance.now() - start,
+    })
+    expect(applied).toEqual([])
+    expect(historicalScans).toBe(2)
+  } finally {
+    estimate.mockRestore()
+  }
+})

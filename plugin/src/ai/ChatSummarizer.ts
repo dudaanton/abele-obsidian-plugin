@@ -82,6 +82,8 @@ export class ChatSummarizer {
   /** The notes named in the last recap this asked for, so the same work is not resummarised. */
   private lastRecapNotes = ''
   private failedCompaction = false
+  // The text comparison keeps the cache valid when an existing record is edited in place.
+  private readonly tokenEstimates = new WeakMap<Message, { text: string; tokens: number }>()
 
   get hasFailedCompaction(): boolean {
     return this.failedCompaction && !!this.host.error.value?.startsWith('Compact failed: ')
@@ -358,10 +360,11 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
           : 0
       const tokens =
         usage > 0
-          ? usage + this.contextTokens(messages.slice(lastAssistant + 1))
-          : this.contextTokens(messages) +
+          ? usage + (await this.contextTokens(messages.slice(lastAssistant + 1), options.signal))
+          : (await this.contextTokens(messages, options.signal)) +
             estimateTokens(options.systemPrompt ?? '') +
             estimateTokens(JSON.stringify(this.host.toolDefs()))
+      options.signal?.throwIfAborted()
       if (tokens < model.contextWindow * ChatSummarizer.AUTO_COMPACT_THRESHOLD) return
 
       const retainFrom = this.retainFrom(messages)
@@ -433,8 +436,10 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
     return Math.max(from, marker + 1)
   }
 
-  private contextTokens(messages: Message[]): number {
-    return messages.reduce((total, message) => {
+  private async contextTokens(messages: Message[], signal?: AbortSignal): Promise<number> {
+    let total = 0
+    let started = performance.now()
+    for (const message of messages) {
       const content =
         typeof message.content === 'string'
           ? message.content
@@ -447,8 +452,19 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
                 return ''
               })
               .join('\n')
-      return total + 4 + estimateTokens(content)
-    }, 0)
+      let entry = this.tokenEstimates.get(message)
+      if (!entry || entry.text !== content) {
+        entry = { text: content, tokens: estimateTokens(content) }
+        this.tokenEstimates.set(message, entry)
+      }
+      total += 4 + entry.tokens
+      if (performance.now() - started >= 8) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+        signal?.throwIfAborted()
+        started = performance.now()
+      }
+    }
+    return total
   }
 
   /**
