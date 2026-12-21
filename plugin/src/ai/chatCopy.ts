@@ -203,16 +203,22 @@ export async function readChat(app: App, file: TFile): Promise<ParsedChat> {
 /** One recovery-aware read supplies both the transformation snapshot and its guard bytes. */
 export async function readChatSnapshot(
   app: App,
-  file: TFile
+  file: TFile,
+  validate?: (content: string) => void
 ): Promise<{ content: string; parsed: ParsedChat }> {
   let parsed: ParsedChat | undefined
-  const content = await readChatText(app, file, (text, backup) => {
-    const current = parseChat(text)
-    const copy = parseChat(backup)
-    const recover = recoverableChat(text, current, copy)
-    parsed = recover ? copy : current
-    return recover
-  })
+  const content = await readChatText(
+    app,
+    file,
+    (text, backup) => {
+      const current = parseChat(text)
+      const copy = parseChat(backup)
+      const recover = recoverableChat(text, current, copy)
+      parsed = recover ? copy : current
+      return recover
+    },
+    validate
+  )
   return { content, parsed: parsed ?? (await parseChatCooperatively(content)) }
 }
 
@@ -223,9 +229,11 @@ export async function readChatSnapshot(
 export async function readChatText(
   app: App,
   file: TFile,
-  recover: (current: string, backup: string) => boolean
+  recover: (current: string, backup: string) => boolean,
+  validate?: (content: string) => void
 ): Promise<string> {
   const text = await app.vault.read(file)
+  validate?.(text)
   const adapter = app.vault.adapter
   const copyPath = chatCopyPath(app, file.path)
   if (!(await adapter.exists(copyPath))) return text

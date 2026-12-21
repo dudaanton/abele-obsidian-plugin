@@ -76,6 +76,7 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   const loaded = await storage.loadChat(file as unknown as TFile)
   const loadedAt = performance.now()
   const loadReads = read.mock.calls.length
+  expect(loadReads).toBe(2)
   const agents = AgentsService.getInstance()
   await agents.start()
   expect(loaded.messages).toHaveLength(2000)

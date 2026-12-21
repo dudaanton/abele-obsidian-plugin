@@ -40,9 +40,15 @@ it.each(['desktop', 'phone'])(
       }[]
       expect(reports).toHaveLength(1)
       const [report] = reports
+      expect(report.phases.map(({ name }) => name)).toEqual([
+        'send',
+        'stream',
+        'finish',
+        'tool result',
+      ])
       expect(report.bytes).toBeGreaterThan(5_000_000)
-      expect(report.savedResponse).toBe(true)
-      expect(report.savedResult).toBe(true)
+      expect.soft(report.savedResponse).toBe(true)
+      expect.soft(report.savedResult).toBe(true)
       expect(report.profile.samples?.length).toBeGreaterThan(0)
       const measurements = report.phases.map(({ name, start, end, reads }) => ({
         name,
@@ -79,9 +85,9 @@ it.each(['desktop', 'phone'])(
         })
       )
       for (const { name, ownCpuMs, reads } of measurements) {
-        expect(ownCpuMs, name).toBeLessThanOrEqual(50)
+        expect.soft(ownCpuMs, name).toBeLessThanOrEqual(50)
         // The first send may hydrate model history from a paged opening.
-        if (name !== 'send') expect(reads, name).toBe(0)
+        expect.soft(reads, name).toBeLessThanOrEqual(name === 'send' ? 2 : 0)
       }
     } finally {
       if (screen === 'phone') await restoreDesktopWindow()

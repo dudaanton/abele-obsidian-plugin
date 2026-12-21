@@ -557,7 +557,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   public readonly currentChatFile = shallowRef<TFile | null>(null)
   public readonly error = ref<string | null>(null)
   public readonly errorPresentation = shallowRef<UiMessage | null>(null)
-  public readonly attention = ref<LocalAttention>({})
+  // Publish attention as snapshots so synchronous subscribers never traverse the settled ledger.
+  public readonly attention = shallowRef<LocalAttention>({})
   private restoringAttention = false
   private readonly attentionAcks = new Set<string>()
   private committedAttention: LocalAttention = {}
@@ -1058,6 +1059,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           const run = this.attention.value.run
           this.attention.value = {
             ...this.attention.value,
+            resolved:
+              run && (!working || run.status !== 'running')
+                ? [...new Set([...(this.attention.value.resolved ?? []), run.id])]
+                : this.attention.value.resolved,
             run: working
               ? run?.status === 'running'
                 ? run
@@ -1071,10 +1076,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
                 ? { ...run, status: 'done' }
                 : undefined,
           }
-          if (run && (!working || run.status !== 'running'))
-            this.attention.value.resolved = [
-              ...new Set([...(this.attention.value.resolved ?? []), run.id]),
-            ]
           // The device-local index records this immediately; the next normal chat write
           // carries it too, without an extra write per state change within a turn.
           this.dirty = true

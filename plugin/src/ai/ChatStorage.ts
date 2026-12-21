@@ -518,12 +518,13 @@ export class ChatStorage {
     file: TFile,
     oldLogicalPath: string | undefined,
     recover: boolean,
-    project?: AttentionProjection
+    project?: AttentionProjection,
+    validateTarget?: (content: string) => void
   ): Promise<PreparedDiscussion> {
     this.bindDiscussionVault()
     if (oldLogicalPath) this.noteDiscussionRename(file, oldLogicalPath)
     return this.withDiscussionFile(file, () =>
-      this.prepareDiscussionLocked(file, oldLogicalPath, recover, project)
+      this.prepareDiscussionLocked(file, oldLogicalPath, recover, project, validateTarget)
     ).catch((error) => {
       if (error instanceof DiscussionIdentityConflict) {
         const entry = this.discussionPaths.get(file.path)
@@ -541,7 +542,8 @@ export class ChatStorage {
     file: TFile,
     oldLogicalPath?: string,
     recover = true,
-    project?: AttentionProjection
+    project?: AttentionProjection,
+    validateTarget?: (content: string) => void
   ): Promise<PreparedDiscussion> {
     this.bindDiscussionVault()
     file = toRaw(file)
@@ -552,7 +554,7 @@ export class ChatStorage {
         ? { ...(await project(text)), messages: [], internalMessages: [] }
         : parseChatCooperatively(text)
     let initial: { content: string; parsed: ParsedChat } | undefined
-    if (recover && !project) initial = await readChatSnapshot(app, file)
+    if (recover && !project) initial = await readChatSnapshot(app, file, validateTarget)
     else {
       if (recover) await readChat(app, file)
       const content = await app.vault.read(file)
@@ -1340,16 +1342,28 @@ export class ChatStorage {
     const modifications = this.modificationCounts.get(file)
     // Reuse only an ordinary chat's prepared snapshot, after reset has finished and an
     // exact-byte read proves no sync edit or replacement occurred in the meantime.
-    const content = await app.vault.read(file)
-    assertChatTarget(content)
-    const reusable =
+    let verified: PreparedDiscussion | undefined
+    if (
       prepared &&
       !prepared.identity &&
       prepared.snapshot.metadata &&
-      !isDiscussion(prepared.snapshot.metadata) &&
-      content === prepared.content &&
-      toRaw(app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
-    const verified = reusable ? prepared : await this.prepareDiscussion(file)
+      !isDiscussion(prepared.snapshot.metadata)
+    ) {
+      const content = await app.vault.read(file)
+      assertChatTarget(content)
+      if (
+        content === prepared.content &&
+        toRaw(app.vault.getAbstractFileByPath(file.path)) === file
+      )
+        verified = prepared
+    }
+    verified ??= await this.prepareDiscussionWith(
+      file,
+      undefined,
+      true,
+      undefined,
+      assertChatTarget
+    )
     const parsed = verified.snapshot
     if (
       parsed.metadata &&

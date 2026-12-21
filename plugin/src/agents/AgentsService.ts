@@ -199,27 +199,28 @@ export class AgentsService {
   }
 
   track(session: ChatSession): void {
-    this.live.set(
-      session,
-      watch(
-        [
-          // A TFile reaches the vault and app graph even through a shallowRef. Only its
-          // path belongs in this deep watch; the remaining sources are plain session data.
-          () => session.currentChatFile.value?.path,
-          session.attention,
-          session.pendingToolCalls,
-          session.chatTitle,
-          session.anchor,
-          session.agentId,
-          session.activeModelId,
-          () => session.kind,
-        ],
-        () => {
-          if (!this.applyingDisk) this.publish()
-        },
-        { deep: true, flush: 'sync' }
-      )
+    const publish = () => {
+      if (!this.applyingDisk) this.publish()
+    }
+    const stopAttention = watch(session.attention, publish, { flush: 'sync' })
+    const stopMetadata = watch(
+      [
+        // A TFile reaches the vault and app graph even through a shallowRef.
+        () => session.currentChatFile.value?.path,
+        session.pendingToolCalls,
+        session.chatTitle,
+        session.anchor,
+        session.agentId,
+        session.activeModelId,
+        () => session.kind,
+      ],
+      publish,
+      { deep: true, flush: 'sync' }
     )
+    this.live.set(session, () => {
+      stopAttention()
+      stopMetadata()
+    })
     this.publish()
   }
   untrack(session: ChatSession): void {
