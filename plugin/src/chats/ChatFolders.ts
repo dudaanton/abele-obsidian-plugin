@@ -224,9 +224,10 @@ export class ChatFolders {
       if (!cached || cached.mtime !== chat.stat.mtime || cached.size !== chat.stat.size) {
         const mtime = chat.stat.mtime,
           size = chat.stat.size
-        const metadata = await parseChatMetadataCooperatively(
-          await ChatStorage.getInstance().readNavigationFile(chat)
-        )
+        const storage = ChatStorage.getInstance()
+        const metadata =
+          (await storage.navigationCheckpoint(chat))?.metadata ??
+          (await parseChatMetadataCooperatively(await storage.readNavigationFile(chat)))
         if (chat.stat.mtime !== mtime || chat.stat.size !== size) {
           if (this.membership.has(chat.path))
             membership.set(chat.path, this.membership.get(chat.path))

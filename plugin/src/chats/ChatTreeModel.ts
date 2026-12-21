@@ -136,10 +136,13 @@ export class ChatTreeModel implements ChatTreeSource {
         cached.size !== file.stat.size ||
         (cached.open && !open)
       ) {
-        const content = await ChatStorage.getInstance().readNavigationFile(file, true)
-        const metadata = parseChatMetadata(content)
+        const storage = ChatStorage.getInstance()
+        const committed = await storage.navigationCheckpoint(file)
+        const content = committed ? null : await storage.readNavigationFile(file, true)
+        const metadata =
+          committed?.metadata ?? (content === null ? null : parseChatMetadata(content))
         const parsed =
-          content.includes('"subAgentRun"') || metadata?.kind === 'comment'
+          content !== null && (content.includes('"subAgentRun"') || metadata?.kind === 'comment')
             ? parseChat(content)
             : null
         cached = {
@@ -154,7 +157,10 @@ export class ChatTreeModel implements ChatTreeSource {
           created: metadata?.created,
           kind: metadata?.kind,
           at: metadata?.kind === 'comment' ? (parsed?.messages.at(-1)?.timestamp ?? 0) : undefined,
-          helpers: parsed ? this.helperChats(file.path, parsed.messages) : [],
+          helpers: this.helperChats(
+            file.path,
+            committed ? [...committed.helpers] : (parsed?.messages ?? [])
+          ),
         }
         this.files.set(file.path, cached)
       }

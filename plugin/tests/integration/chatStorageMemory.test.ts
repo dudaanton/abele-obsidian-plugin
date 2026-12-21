@@ -48,13 +48,15 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   file.stat.size = Buffer.byteLength(text)
   text = ''
   const read = vi.spyOn(app.vault, 'read')
+  const storage = ChatStorage.getInstance()
+  let navigation: ReturnType<ChatStorage['navigationCheckpoint']> | undefined
   const appendToVault = app.vault.append.bind(app.vault)
   const append = vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
     await appendToVault(target, data)
     target.stat.size += Buffer.byteLength(data)
     target.stat.mtime++
+    navigation = storage.navigationCheckpoint(target)
   })
-  const storage = ChatStorage.getInstance()
   const before = performance.now()
   const loaded = await storage.loadChat(file as unknown as TFile)
   const loadedAt = performance.now()
@@ -118,11 +120,14 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
     notifyModify()
   }
   const elapsed = process.cpuUsage(cpu)
+  expect((await navigation)?.metadata.title).toBe('Synthetic storage sample')
   console.info('REPEATED_STORAGE', {
     cpuMs: (elapsed.user + elapsed.system) / 1000,
     reads: read.mock.calls.length,
   })
   await expect.poll(() => agents.updating.value).toBe(false)
+  expect(read).not.toHaveBeenCalled()
+  await storage.discussionFiles()
   expect(read).not.toHaveBeenCalled()
   await app.vault.append(file, '\n')
   read.mockClear()

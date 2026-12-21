@@ -104,12 +104,14 @@ interface AppendCheckpoint {
   revision: string
   metadata: ChatMetadata
   toolResolutions: Set<string>
+  helperMessages: Map<string, ChatMessage>
   awaitingModify?: boolean
   published?: boolean
 }
 
 export class ChatStorage {
   private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
+  private readonly ordinaryAppends = new WeakSet<TFile>()
   private readonly modificationCounts = new WeakMap<TFile, number>()
   private readonly pageDisk = browserChatPageDisk()
   private readonly pages = this.pageDisk ? new ChatPages(this.pageDisk) : null
@@ -123,13 +125,32 @@ export class ChatStorage {
     return `${file.stat.mtime}:${file.stat.size}`
   }
 
-  hasPublishedLocalRevision(file: TFile): boolean {
+  private currentAppendCheckpoint(file: TFile): AppendCheckpoint | undefined {
     const checkpoint = this.appendCheckpoints.get(toRaw(file))
-    return (
-      checkpoint?.published === true &&
-      checkpoint.path === file.path &&
-      checkpoint.revision === this.pageRevision(file)
-    )
+    return checkpoint?.path === file.path && checkpoint.revision === this.pageRevision(file)
+      ? checkpoint
+      : undefined
+  }
+
+  hasPublishedLocalRevision(file: TFile): boolean {
+    return this.currentAppendCheckpoint(file)?.published === true
+  }
+
+  async navigationCheckpoint(file: TFile) {
+    file = toRaw(file)
+    let checkpoint = this.currentAppendCheckpoint(file)
+    if (!checkpoint && this.ordinaryAppends.has(file)) {
+      await this.discussionWrites.get(file)?.catch(() => {})
+      checkpoint = this.currentAppendCheckpoint(file)
+    }
+    if (checkpoint)
+      return { metadata: checkpoint.metadata, helpers: checkpoint.helperMessages.values() }
+  }
+
+  private updateHelperMessages(helpers: Map<string, ChatMessage>, messages: ChatMessage[]): void {
+    for (const message of messages)
+      if (message.subAgentRun) helpers.set(message.id, message)
+      else helpers.delete(message.id)
   }
 
   private addToolResolutions(ids: Set<string>, messages: ChatMessage[]): void {
@@ -356,7 +377,9 @@ export class ChatStorage {
         const size = file.stat.size
         let data
         try {
-          data = parseChatMetadata(await vault.read(file))
+          data =
+            (await this.navigationCheckpoint(file))?.metadata ??
+            (await parseChatMetadataCooperatively(await vault.read(file)))
         } catch (error) {
           this.forgetDiscussionObservation(path)
           this.discussionDirty.add(path)
@@ -865,16 +888,21 @@ export class ChatStorage {
         !isDiscussion(snapshot.metadata) &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
       ) {
-        return this.savePreparedChat(
-          snapshot,
-          plan,
-          file,
-          undefined,
-          undefined,
-          undefined,
-          baseRevision,
-          checkpoint
-        )
+        this.ordinaryAppends.add(file)
+        try {
+          return await this.savePreparedChat(
+            snapshot,
+            plan,
+            file,
+            undefined,
+            undefined,
+            undefined,
+            baseRevision,
+            checkpoint
+          )
+        } finally {
+          this.ordinaryAppends.delete(file)
+        }
       }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
       if (
@@ -1034,6 +1062,7 @@ export class ChatStorage {
         !disk.torn
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
       const toolResolutions = checkpoint?.toolResolutions ?? new Set<string>()
+      const helperMessages = checkpoint?.helperMessages ?? new Map<string, ChatMessage>()
       if (
         verifiedOrdinary &&
         written &&
@@ -1042,14 +1071,18 @@ export class ChatStorage {
         cacheRevision === this.pageRevision(existingFile) &&
         (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
       ) {
-        if (!checkpoint && plan.kind === 'append')
+        if (!checkpoint && plan.kind === 'append') {
           this.addToolResolutions(toolResolutions, disk.messages)
+          this.updateHelperMessages(helperMessages, disk.messages)
+        }
         this.addToolResolutions(toolResolutions, written.messages)
+        this.updateHelperMessages(helperMessages, written.messages)
         this.appendCheckpoints.set(existingFile, {
           path,
           revision: cacheRevision,
           metadata: recorded,
           toolResolutions,
+          helperMessages,
           awaitingModify:
             plan.kind === 'append' &&
             (this.modificationCounts.get(existingFile) ?? 0) === modifications,
@@ -1241,12 +1274,15 @@ export class ChatStorage {
       toRaw(app.vault.getAbstractFileByPath(path)) === file
     ) {
       const toolResolutions = new Set<string>()
+      const helperMessages = new Map<string, ChatMessage>()
       this.addToolResolutions(toolResolutions, parsed.messages)
+      this.updateHelperMessages(helperMessages, parsed.messages)
       this.appendCheckpoints.set(file, {
         path,
         revision,
         metadata: parsed.metadata,
         toolResolutions,
+        helperMessages,
       })
     }
 
