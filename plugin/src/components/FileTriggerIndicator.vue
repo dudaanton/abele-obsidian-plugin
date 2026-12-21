@@ -10,7 +10,8 @@
     <Modal
       v-if="open"
       :title="t('chat.fileTriggers')"
-      size="tall"
+      :size="Platform.isPhone ? 'tall' : 'default'"
+      content-sized
       modal-class="abele-file-trigger-modal"
       @close="open = false"
     >
@@ -39,6 +40,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Platform } from 'obsidian'
 import { fileTriggerEntries, vaultFileTriggers } from '@/automations/VaultFileTriggers'
 import { t } from '@/i18n'
 import EmptyState from './obsidian/EmptyState.vue'
