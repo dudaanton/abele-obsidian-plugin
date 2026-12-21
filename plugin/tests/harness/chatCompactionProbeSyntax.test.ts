@@ -8,5 +8,8 @@ it('emits a self-contained compaction browser probe', () => {
 
 it('emits self-contained cold fixture and open programs', () => {
   expect(() => new Function(`return ${coldCompactionFixture('SampleChat.abchat')}`)).not.toThrow()
+  expect(
+    () => new Function(`return ${coldCompactionFixture('SampleChat.abchat', 200, true)}`)
+  ).not.toThrow()
   expect(() => new Function(`return ${coldCompactionOpen('SampleChat.abchat')}`)).not.toThrow()
 })
