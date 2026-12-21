@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TFile } from 'obsidian'
 import { performance } from 'node:perf_hooks'
+import { AgentsService } from '@/agents/AgentsService'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatLogWriter, serializeChat, type ChatSnapshot } from '@/ai/ChatLog'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -10,6 +11,7 @@ import { destroyChatsAfterEach } from '../helpers/chatTeardown'
 
 destroyChatsAfterEach()
 afterEach(() => {
+  AgentsService.destroyCurrent()
   ChatStorage.destroy()
   vi.restoreAllMocks()
 })
@@ -57,6 +59,8 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   const loaded = await storage.loadChat(file as unknown as TFile)
   const loadedAt = performance.now()
   const loadReads = read.mock.calls.length
+  const agents = AgentsService.getInstance()
+  await agents.start()
   expect(loaded.messages).toHaveLength(2000)
   const writer = new ChatLogWriter()
   writer.adopt(loaded)
@@ -93,6 +97,12 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
     })
   )
   writer.commit(next, plan)
+  // The host can deliver the modify event after its append promise and our save finish.
+  const notifyModify = () => {
+    agents.scheduleFile(file)
+    app.emit('vault', 'modify', file)
+  }
+  notifyModify()
   read.mockClear()
   const cpu = process.cpuUsage()
   for (let turn = 0; turn < 3; turn++) {
@@ -105,12 +115,14 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
     const delta = writer.plan(next)
     await storage.saveChat(next, delta, file as unknown as TFile)
     writer.commit(next, delta)
+    notifyModify()
   }
   const elapsed = process.cpuUsage(cpu)
   console.info('REPEATED_STORAGE', {
     cpuMs: (elapsed.user + elapsed.system) / 1000,
     reads: read.mock.calls.length,
   })
+  await expect.poll(() => agents.updating.value).toBe(false)
   expect(read).not.toHaveBeenCalled()
   await app.vault.append(file, '\n')
   read.mockClear()

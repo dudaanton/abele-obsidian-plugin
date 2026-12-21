@@ -51,7 +51,7 @@ export function chatSaveProbe() {
         const attached = debuggerApi.isAttached();
         if (!attached) debuggerApi.attach('1.3');
         let metricsHeld = false, profiling = false, reads = 0;
-        const read = app.vault.read;
+        const read = app.vault.read, vaultAppend = app.vault.append, evidence = [];
         const tasks = [], phases = [];
         const observer = new PerformanceObserver(list => tasks.push(...list.getEntries().map(e => ({ start: e.startTime, duration: e.duration }))));
         try {
@@ -65,8 +65,18 @@ export function chatSaveProbe() {
           owned = chats.createTab(); session = chats.getSession(owned);
           await session.load(file); await chats.revealSidebar({ focus: false }); await frame();
           app.vault.read = function (target) {
-            if (target.path === file.path) reads++;
+            if (target.path === file.path) {
+              reads++;
+              evidence.push({ read: new Error().stack, stat: { ...target.stat } });
+            }
             return read.call(this, target);
+          };
+          app.vault.append = async function (target, data) {
+            const before = { ...target.stat };
+            const result = await vaultAppend.call(this, target, data);
+            if (target.path === file.path)
+              evidence.push({ before, after: { ...target.stat }, bytes: new TextEncoder().encode(data).length });
+            return result;
           };
           const persist = async (name, mutate) => {
             const start = performance.now();
@@ -100,11 +110,12 @@ export function chatSaveProbe() {
           observer.disconnect();
           const { profile } = await debuggerApi.sendCommand('Profiler.stop'); profiling = false;
           const persisted = await app.vault.read(file);
-          reports.push({ phases, tasks, profile, navigationStart, bytes: file.stat.size,
+          reports.push({ phases, tasks, profile, evidence, navigationStart, bytes: file.stat.size,
             savedResponse: persisted.includes('A complete response.'),
             savedResult: persisted.includes(result) });
         } finally {
           app.vault.read = read;
+          app.vault.append = vaultAppend;
           observer.disconnect();
           if (profiling) await debuggerApi.sendCommand('Profiler.stop');
           if (metricsHeld) await (${releasePerformanceMetrics.toString()})(debuggerApi);

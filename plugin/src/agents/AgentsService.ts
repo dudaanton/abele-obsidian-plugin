@@ -154,10 +154,20 @@ export class AgentsService {
         if (this.disposed) return
         if (entry.after > Date.now()) continue
         this.pending.delete(path)
-        if (entry.file.path !== path || this.removed.has(path) || this.isChecked(entry.file))
+        if (
+          entry.file.path !== path ||
+          this.removed.has(path) ||
+          this.isChecked(entry.file) ||
+          ChatStorage.getInstance().hasPublishedLocalRevision(entry.file)
+        )
           continue
         await attentionIdle()
-        if (!this.disposed && !this.removed.has(path) && entry.file.path === path)
+        if (
+          !this.disposed &&
+          !this.removed.has(path) &&
+          entry.file.path === path &&
+          !ChatStorage.getInstance().hasPublishedLocalRevision(entry.file)
+        )
           await this.updateFile(entry.file)
       }
     } finally {

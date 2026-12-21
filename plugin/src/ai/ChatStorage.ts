@@ -99,16 +99,17 @@ interface DiscussionObservation {
   failedOwners?: string
 }
 
+interface AppendCheckpoint {
+  path: string
+  revision: string
+  metadata: ChatMetadata
+  toolResolutions: Set<string>
+  awaitingModify?: boolean
+  published?: boolean
+}
+
 export class ChatStorage {
-  private readonly appendCheckpoints = new WeakMap<
-    TFile,
-    {
-      path: string
-      revision: string
-      metadata: ChatMetadata
-      toolResolutions: Set<string>
-    }
-  >()
+  private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
   private readonly modificationCounts = new WeakMap<TFile, number>()
   private readonly pageDisk = browserChatPageDisk()
   private readonly pages = this.pageDisk ? new ChatPages(this.pageDisk) : null
@@ -120,6 +121,15 @@ export class ChatStorage {
 
   private pageRevision(file: TFile): string {
     return `${file.stat.mtime}:${file.stat.size}`
+  }
+
+  hasPublishedLocalRevision(file: TFile): boolean {
+    const checkpoint = this.appendCheckpoints.get(toRaw(file))
+    return (
+      checkpoint?.published === true &&
+      checkpoint.path === file.path &&
+      checkpoint.revision === this.pageRevision(file)
+    )
   }
 
   private addToolResolutions(ids: Set<string>, messages: ChatMessage[]): void {
@@ -224,8 +234,20 @@ export class ChatStorage {
     for (const event of this.discussionEvents) this.discussionVault?.offref(event)
     this.discussionVault = vault
     this.invalidateDiscussion()
-    const changed = (file: import('obsidian').TAbstractFile) => {
+    const changed = (file: import('obsidian').TAbstractFile, modified = false) => {
       if (this.discussionVault === vault && file instanceof TFile && file.extension === 'abchat') {
+        const checkpoint = this.appendCheckpoints.get(file)
+        // The host may deliver one matching modify notification after resolving append.
+        // A different revision or another notification invalidates the checkpoint.
+        if (
+          modified &&
+          checkpoint?.awaitingModify &&
+          checkpoint.path === file.path &&
+          checkpoint.revision === this.pageRevision(file)
+        ) {
+          checkpoint.awaitingModify = false
+          return
+        }
         this.appendCheckpoints.delete(file)
         this.modificationCounts.set(file, (this.modificationCounts.get(file) ?? 0) + 1)
         this.invalidateDiscussion(file.path)
@@ -233,7 +255,7 @@ export class ChatStorage {
     }
     this.discussionEvents = [
       vault.on('create', changed),
-      vault.on('modify', changed),
+      vault.on('modify', (file) => changed(file, true)),
       vault.on('delete', changed),
       vault.on('delete', (file) => {
         if (file instanceof TFile && file.extension === 'abchat')
@@ -882,7 +904,7 @@ export class ChatStorage {
     newDirectory?: string,
     verifiedSnapshot?: ParsedChat,
     baseRevision?: string,
-    checkpoint?: { metadata: ChatMetadata; toolResolutions: Set<string> }
+    checkpoint?: AppendCheckpoint
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1028,6 +1050,9 @@ export class ChatStorage {
           revision: cacheRevision,
           metadata: recorded,
           toolResolutions,
+          awaitingModify:
+            plan.kind === 'append' &&
+            (this.modificationCounts.get(existingFile) ?? 0) === modifications,
         })
       }
       if (recorded)
@@ -1061,8 +1086,8 @@ export class ChatStorage {
           throw new UiError(uiMessage('streamBError.8f516a3c74'))
         confirmedMetadata = confirmed.snapshot.metadata ?? metadata
       }
-      const coversPendingChange =
-        this.appendCheckpoints.get(existingFile)?.revision === this.pageRevision(existingFile)
+      const currentCheckpoint = this.appendCheckpoints.get(existingFile)
+      const coversPendingChange = currentCheckpoint?.revision === this.pageRevision(existingFile)
       if (coversPendingChange && toolResolutions.size)
         confirmedMetadata = {
           ...confirmedMetadata,
@@ -1076,7 +1101,10 @@ export class ChatStorage {
       AgentsService.getInstance().saved(existingFile.path, confirmedMetadata, coversPendingChange)
       // The agent index retains settled decisions. Future appends need only publish
       // the result records they have just written.
-      if (coversPendingChange) toolResolutions.clear()
+      if (currentCheckpoint && coversPendingChange) {
+        currentCheckpoint.published = true
+        toolResolutions.clear()
+      }
       if (
         checkpoint &&
         coversPendingChange &&

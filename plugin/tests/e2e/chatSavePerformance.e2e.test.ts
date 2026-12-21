@@ -33,6 +33,7 @@ it.each(['desktop', 'phone'])(
           }[]
         }
         navigationStart: number
+        evidence: unknown[]
         bytes: number
         savedResponse: boolean
         savedResult: boolean
@@ -67,7 +68,16 @@ it.each(['desktop', 'phone'])(
         )
       }
       const hotFunctions = [...sampledFunctions].sort((a, b) => b[1] - a[1]).slice(0, 15)
-      console.info('CHAT_SAVE_PROFILE', JSON.stringify({ screen, measurements, hotFunctions }))
+      const unexpectedRead = measurements.some(({ name, reads }) => name !== 'send' && reads)
+      console.info(
+        'CHAT_SAVE_PROFILE',
+        JSON.stringify({
+          screen,
+          measurements,
+          hotFunctions,
+          evidence: unexpectedRead ? report.evidence : undefined,
+        })
+      )
       for (const { name, ownCpuMs, reads } of measurements) {
         expect(ownCpuMs, name).toBeLessThanOrEqual(50)
         // The first send may hydrate model history from a paged opening.
