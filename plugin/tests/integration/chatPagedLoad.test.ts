@@ -215,11 +215,12 @@ it.each([false, true])(
       expect(reopened.messages.value).toHaveLength(550)
       expect(reopened.messages.value[0].parentId).toBe('sample-1499')
       reopened.chatTitle.value = 'Edited sample title'
-      const append = app.vault.append.bind(app.vault)
-      vi.spyOn(app.vault, 'append').mockImplementationOnce(async (file, data) => {
-        await append(file, data)
+      const process = app.vault.process.bind(app.vault)
+      vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, update) => {
+        const written = await process(file, update)
         // An edit arriving during IO belongs to the next save, not to this revision's cache.
         reopened.messages.value.at(-1)!.content = 'Uncommitted sample edit'
+        return written
       })
       await reopened.save()
       const saved = parseChat(await app.vault.read(file))

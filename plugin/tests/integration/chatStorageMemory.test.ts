@@ -26,7 +26,12 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   }
   vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
   const state: ChatSnapshot = {
-    metadata: { type: 'abele-chat', title: 'Synthetic storage sample', created: '2034-01-01' },
+    metadata: {
+      type: 'abele-chat',
+      chatId: 'sample-chat',
+      title: 'Synthetic storage sample',
+      created: '2034-01-01',
+    },
     messages: Array.from({ length: 2000 }, (_, i) => ({
       id: `sample-${i}`,
       role: i % 2 ? 'assistant' : 'user',
@@ -49,13 +54,23 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   text = ''
   const read = vi.spyOn(app.vault, 'read')
   const storage = ChatStorage.getInstance()
+  const guardTimes: number[] = []
   let navigation: ReturnType<ChatStorage['navigationCheckpoint']> | undefined
-  const appendToVault = app.vault.append.bind(app.vault)
-  const append = vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
-    await appendToVault(target, data)
-    target.stat.size += Buffer.byteLength(data)
+  const processInVault = app.vault.process.bind(app.vault)
+  const checkedWrite = vi.spyOn(app.vault, 'process').mockImplementation(async (target, update) => {
+    const written = await processInVault(target, (current) => {
+      const start = process.cpuUsage()
+      try {
+        return update(current)
+      } finally {
+        const time = process.cpuUsage(start)
+        guardTimes.push((time.user + time.system) / 1000)
+      }
+    })
+    target.stat.size = Buffer.byteLength(written)
     target.stat.mtime++
     navigation = storage.navigationCheckpoint(target)
+    return written
   })
   const before = performance.now()
   const loaded = await storage.loadChat(file as unknown as TFile)
@@ -84,7 +99,7 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   expect(plan.kind).toBe('append')
   await storage.saveChat(next, plan, file as unknown as TFile)
   const savedAt = performance.now()
-  expect(append).toHaveBeenCalledOnce()
+  expect(checkedWrite).toHaveBeenCalledOnce()
   const bytes = plan.kind === 'append' ? Buffer.byteLength(plan.data) : 0
   expect(bytes).toBeLessThan(1000)
   console.info(
@@ -114,7 +129,7 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
       content: 'Sample follow-up',
       timestamp: 3001 + turn,
     })
-    const delta = writer.plan(next)
+    const delta = await writer.planCooperatively(next)
     await storage.saveChat(next, delta, file as unknown as TFile)
     writer.commit(next, delta)
     notifyModify()
@@ -124,12 +139,19 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   console.info('REPEATED_STORAGE', {
     cpuMs: (elapsed.user + elapsed.system) / 1000,
     reads: read.mock.calls.length,
+    maxGuardCpuMs: Math.max(...guardTimes),
   })
+  expect(Math.max(...guardTimes)).toBeLessThanOrEqual(50)
   await expect.poll(() => agents.updating.value).toBe(false)
   expect(read).not.toHaveBeenCalled()
   await storage.discussionFiles()
   expect(read).not.toHaveBeenCalled()
-  await app.vault.append(file, '\n')
+  // Change the bytes without changing the indexed stamp or delivering a vault event.
+  const current = await app.vault.read(file)
+  const external = current.replace('Sample new turn', 'Synced new turn')
+  expect(external.length).toBe(current.length)
+  expect(external).not.toBe(current)
+  await app.vault.modify(file, external)
   read.mockClear()
   next.messages.push({
     id: 'sample-after-external-append',
@@ -141,4 +163,17 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   expect(read).toHaveBeenCalled()
   const parsed = await storage.loadChat(file as unknown as TFile)
   expect(parsed.messages.at(-1)?.id).toBe('sample-after-external-append')
+  expect(parsed.messages.find((message) => message.id === 'sample-new')?.content).toBe(
+    'Synced new turn'
+  )
+  const replacement = JSON.stringify({ type: 'abele-run', id: 'sample-run' })
+  await app.vault.modify(file, replacement)
+  next.messages.push({
+    id: 'sample-after-replacement',
+    role: 'user',
+    content: 'Preserve the replacement',
+    timestamp: 3005,
+  })
+  await expect(storage.saveChat(next, writer.plan(next), file)).rejects.toThrow()
+  expect(await app.vault.read(file)).toBe(replacement)
 }, 30000)

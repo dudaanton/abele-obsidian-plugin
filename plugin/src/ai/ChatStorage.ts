@@ -105,9 +105,12 @@ interface AppendCheckpoint {
   metadata: ChatMetadata
   toolResolutions: Set<string>
   helperMessages: Map<string, ChatMessage>
+  content?: string
   awaitingModify?: boolean
   published?: boolean
 }
+
+class ChatAppendRevisionChanged extends Error {}
 
 export class ChatStorage {
   private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
@@ -881,18 +884,25 @@ export class ChatStorage {
     return this.withDiscussionFile(file, async () => {
       const baseRevision = this.pageRevision(file)
       const checkpoint = this.appendCheckpoints.get(file)
+      let revalidateAppend =
+        plan.kind === 'append' &&
+        file.stat.size >= PAGED_CHAT_MIN_BYTES &&
+        !isDiscussion(snapshot.metadata)
       if (
         plan.kind === 'append' &&
+        checkpoint?.content !== undefined &&
         checkpoint?.revision === baseRevision &&
         checkpoint.path === file.path &&
         !isDiscussion(snapshot.metadata) &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
       ) {
         this.ordinaryAppends.add(file)
+        const attemptedSnapshot = { ...snapshot }
+        const attemptedPlan = { ...plan }
         try {
-          return await this.savePreparedChat(
-            snapshot,
-            plan,
+          const saved = await this.savePreparedChat(
+            attemptedSnapshot,
+            attemptedPlan,
             file,
             undefined,
             undefined,
@@ -900,11 +910,53 @@ export class ChatStorage {
             baseRevision,
             checkpoint
           )
+          snapshot.metadata = attemptedSnapshot.metadata
+          Object.assign(plan, attemptedPlan)
+          return saved
+        } catch (error) {
+          if (!(error instanceof ChatAppendRevisionChanged)) throw error
+          revalidateAppend = true
         } finally {
           this.ordinaryAppends.delete(file)
         }
       }
+      if (revalidateAppend && plan.kind === 'append') {
+        const { app } = GlobalStore.getInstance()
+        const content = await app.vault.read(file)
+        assertChatTarget(content)
+        const parsed = await parseChatCooperatively(content)
+        const storedIds = new Set(parsed.messages.map((message) => message.id))
+        const { messages } = await writtenChatMessages(plan)
+        // A pure append can preserve an independently edited prefix. An update to
+        // an existing record needs reconciliation before it can replace disk data.
+        if (
+          !parsed.metadata ||
+          isDiscussion(parsed.metadata) ||
+          (snapshot.metadata.chatId
+            ? parsed.metadata.chatId !== snapshot.metadata.chatId
+            : !matchesRevision?.(parsed)) ||
+          messages.some((message) => storedIds.has(message.id))
+        )
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        return this.savePreparedChat(
+          snapshot,
+          plan,
+          file,
+          content,
+          undefined,
+          parsed,
+          undefined,
+          undefined,
+          true
+        )
+      }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
+      if (
+        plan.kind === 'rewrite' &&
+        checkpoint?.content !== undefined &&
+        prepared.content !== checkpoint.content
+      )
+        throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (
         prepared.identity !== snapshot.metadata.commentId &&
         (prepared.identity || isDiscussion(snapshot.metadata))
@@ -932,7 +984,8 @@ export class ChatStorage {
     newDirectory?: string,
     verifiedSnapshot?: ParsedChat,
     baseRevision?: string,
-    checkpoint?: AppendCheckpoint
+    checkpoint?: AppendCheckpoint,
+    revalidateAppend = false
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -945,10 +998,9 @@ export class ChatStorage {
       // when its file-change notification has not reached the view yet.
       // Never replace the verified revision with a newer unverified read. The protected
       // write compares these exact bytes, including for a compaction or metadata-only append.
-      const previous = checkpoint
-        ? undefined
-        : (verifiedContent ?? (await app.vault.read(existingFile)))
-      if (previous !== undefined) assertChatTarget(previous)
+      const previous =
+        checkpoint?.content ?? verifiedContent ?? (await app.vault.read(existingFile))
+      assertChatTarget(previous)
       const disk: Pick<
         ParsedChat,
         'metadata' | 'torn' | 'damaged' | 'messages' | 'internalMessages'
@@ -1017,12 +1069,36 @@ export class ChatStorage {
       const path = existingFile.path
       const size = existingFile.stat.size
       const modifications = this.modificationCounts.get(existingFile) ?? 0
-      if (isDiscussion(metadata) && plan.kind === 'append') {
-        // Checked append: sync may arrive after preparation but before the actual write.
-        await app.vault.process(existingFile, (current) => {
-          if (current !== previous) throw new UiError(uiMessage('streamBError.0550ea75bd'))
-          return current + plan.data
-        })
+      const committedContent = plan.kind === 'append' ? previous + plan.data : plan.content
+      if (plan.kind === 'append' && (checkpoint || revalidateAppend || isDiscussion(metadata))) {
+        const check = (current: string) => {
+          if (
+            current !== previous ||
+            existingFile.path !== path ||
+            toRaw(app.vault.getAbstractFileByPath(path)) !== existingFile
+          ) {
+            if (checkpoint) throw new ChatAppendRevisionChanged()
+            throw new UiError(uiMessage('streamBError.0550ea75bd'))
+          }
+        }
+        if (checkpoint || revalidateAppend) {
+          // Vault.process rewrites the file. Keep a recovery copy before performing
+          // the exact-byte check inside its write lock.
+          await rewriteChat(
+            app,
+            existingFile,
+            committedContent,
+            check,
+            undefined,
+            false,
+            disk.torn || disk.damaged ? undefined : previous
+          )
+        } else {
+          await app.vault.process(existingFile, (current) => {
+            check(current)
+            return committedContent
+          })
+        }
       } else if (plan.kind === 'append') await app.vault.append(existingFile, plan.data)
       else
         await rewriteChat(
@@ -1030,10 +1106,17 @@ export class ChatStorage {
           existingFile,
           plan.content,
           isDiscussion(metadata) ? () => {} : undefined,
-          guarded ? previous : undefined
+          guarded || existingFile.stat.size >= PAGED_CHAT_MIN_BYTES ? previous : undefined
         )
       const readBackRevision = this.pageRevision(existingFile)
-      const recordedContent = checkpoint ? undefined : await app.vault.read(existingFile)
+      const expectedGrowth =
+        checkpoint &&
+        plan.kind === 'append' &&
+        existingFile.stat.size === size + new TextEncoder().encode(plan.data).byteLength
+      // Some hosts publish the stat later than process resolves. In that case
+      // confirm the persisted bytes before advancing the cache.
+      const recordedContent =
+        checkpoint && expectedGrowth ? undefined : await app.vault.read(existingFile)
       const cacheRevision =
         readBackRevision === this.pageRevision(existingFile) ? readBackRevision : undefined
       // A successful host append at the expected file and byte size can advance
@@ -1042,9 +1125,9 @@ export class ChatStorage {
         checkpoint && plan.kind === 'append'
           ? path === existingFile.path &&
             toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
-            existingFile.stat.size === size + new TextEncoder().encode(plan.data).byteLength &&
+            (expectedGrowth || recordedContent === committedContent) &&
             (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
-          : recordedContent === (plan.kind === 'append' ? previous + plan.data : plan.content)
+          : recordedContent === committedContent
       const recorded =
         checkpoint && plan.kind === 'append'
           ? exactWrite
@@ -1083,6 +1166,7 @@ export class ChatStorage {
           metadata: recorded,
           toolResolutions,
           helperMessages,
+          content: existingFile.stat.size >= PAGED_CHAT_MIN_BYTES ? committedContent : undefined,
           awaitingModify:
             plan.kind === 'append' &&
             (this.modificationCounts.get(existingFile) ?? 0) === modifications,
@@ -1261,7 +1345,8 @@ export class ChatStorage {
       !isDiscussion(prepared.snapshot.metadata) &&
       content === prepared.content &&
       toRaw(app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
-    const parsed = reusable ? prepared.snapshot : (await this.prepareDiscussion(file)).snapshot
+    const verified = reusable ? prepared : await this.prepareDiscussion(file)
+    const parsed = verified.snapshot
     if (
       parsed.metadata &&
       !isDiscussion(parsed.metadata) &&
@@ -1283,6 +1368,7 @@ export class ChatStorage {
         metadata: parsed.metadata,
         toolResolutions,
         helperMessages,
+        content: file.stat.size >= PAGED_CHAT_MIN_BYTES ? verified.content : undefined,
       })
     }
 

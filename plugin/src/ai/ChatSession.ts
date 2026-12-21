@@ -316,9 +316,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private retryHasOutput = false
   private requestRetryHandled = false
   private allChatMessages: ChatMessage[] = []
-  // A freshly restored transcript can contain repairs. Compare it in full once,
-  // then compare only slots changed since the last durable write.
-  private changedMessageSlots: Set<number> | null = null
   private displayPages: OpenChatPages | null = null
   readonly archivedMessageCount = ref(0)
   private historyLoading: Promise<void> | null = null
@@ -416,7 +413,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         t('chat.letterInterrupted')
       )
       this.allChatMessages = letters.messages
-      this.changedMessageSlots = null
       this.allInternalMessages = letters.history
       this.committedAttention = complete.metadata?.attention ?? {}
       this.attention.value = mergeAttentionTruth(this.attention.value, this.committedAttention)
@@ -2129,7 +2125,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       msg.branchCutAfter = this.pendingBranchCut
       this.pendingBranchCut = undefined
     }
-    this.changedMessageSlots?.add(this.allChatMessages.length)
     this.allChatMessages.push(msg)
     this.activeLeafId = msg.id
   }
@@ -2163,7 +2158,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     for (let i = this.allChatMessages.length - 1; i >= 0; i--) {
       if (predicate(this.allChatMessages[i])) {
         this.allChatMessages[i] = updater(this.allChatMessages[i])
-        this.changedMessageSlots?.add(i)
         break
       }
     }
@@ -3912,7 +3906,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (this.root === this) this.delegatedRuns = 0
     this.allInternalMessages = []
     this.allChatMessages = []
-    this.changedMessageSlots = null
     this.initialSections = []
     this.activeLeafId = null
     this.pendingBranchCut = undefined
@@ -4482,30 +4475,33 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.localRevision++
     const written = serializeChat(snapshot)
     const { app } = GlobalStore.getInstance()
-    let attempted = false
+    let before: ParsedChat | undefined
     try {
       await ChatStorage.getInstance().rewriteDiscussion(
         file,
         written,
         (content) => {
           check?.()
-          if (!this.log.matches(parseChat(content)))
-            throw new UiError(uiMessage('streamBError.c85c1160fb'))
-          attempted = true
+          const parsed = parseChat(content)
+          if (!this.log.matches(parsed)) throw new UiError(uiMessage('streamBError.c85c1160fb'))
+          before = parsed
           onAttempt?.()
         },
         Boolean(onAttempt)
       )
     } catch (err) {
-      if (attempted) {
-        // Recover what actually reached the file, not the old cached records. If recovery
-        // itself is unavailable, the next save must rewrite the whole live conversation.
+      if (before) {
+        // Inspect the main file without consuming the recovery copy. A valid
+        // prefix with missing records needs a full save from the live session.
         this.dirty = true
-        try {
-          this.log.adopt(await readChat(app, file))
-        } catch {
-          this.log.forget()
-        }
+        const recovered = await inspectMainChat(app, file).catch((): null => null)
+        if (
+          recovered &&
+          recovered.messages.length >= before.messages.length &&
+          recovered.internalMessages.length >= before.internalMessages.length
+        )
+          this.log.adopt(recovered)
+        else this.log.forget()
       }
       throw err
     } finally {
@@ -4548,10 +4544,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   /** Path-only maintenance; safe during a turn and written by this session's usual writer. */
   followReplyProposalRename(oldPath: string, newPath: string): boolean {
     let changed = false
-    this.allChatMessages = this.allChatMessages.map((message, index) => {
+    this.allChatMessages = this.allChatMessages.map((message) => {
       if (message.replyProposal?.parent !== oldPath) return message
       changed = true
-      this.changedMessageSlots?.add(index)
       return { ...message, replyProposal: { ...message.replyProposal, parent: newPath } }
     })
     if (changed) this.updateVisibleMessages()
@@ -4849,45 +4844,26 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     )
       await this.ensureCompleteHistory()
     let snapshot = this.snapshot()
-    const changed = this.changedMessageSlots
-    let plan = this.log.plan(
-      snapshot,
-      changed && !this.commentId
-        ? [...changed].sort((a, b) => a - b).map((index) => snapshot.messages[index])
-        : undefined
-    )
+    let plan = this.displayPages
+      ? this.log.plan(snapshot)
+      : await this.log.planCooperatively(snapshot)
     if (plan.kind === 'noop') return
 
     if (this.displayPages) {
       await this.ensureCompleteHistory()
       snapshot = this.snapshot()
-      plan = this.log.plan(snapshot)
+      plan = await this.log.planCooperatively(snapshot)
       if (plan.kind === 'noop') return
     }
 
     this.lastWriteRevision = this.localRevision
-    const inFlight = this.changedMessageSlots
-    const pending = new Set<number>()
-    this.changedMessageSlots = pending
-    let file: TFile | null = null
-    let committed = false
-    try {
-      file = await ChatStorage.getInstance().saveChat(
-        snapshot,
-        plan,
-        this.currentChatFile.value || undefined,
-        (parsed) => this.log.matchesDiscussionRevision(parsed)
-      )
-      if (file) {
-        this.log.commit(snapshot, plan)
-        committed = true
-      }
-    } finally {
-      if (!committed && this.changedMessageSlots === pending) {
-        if (inFlight) for (const index of inFlight) pending.add(index)
-        else this.changedMessageSlots = null
-      }
-    }
+    const file = await ChatStorage.getInstance().saveChat(
+      snapshot,
+      plan,
+      this.currentChatFile.value || undefined,
+      (parsed) => this.log.matchesDiscussionRevision(parsed)
+    )
+    if (file) this.log.commit(snapshot, plan)
     if (!file) return
 
     this.commentIdentity = snapshot.metadata.commentId
@@ -5133,7 +5109,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       t('chat.letterInterrupted')
     )
     this.allChatMessages = letters.messages.map((m) => (m.id ? m : { ...m, id: nanoid() }))
-    this.changedMessageSlots = null
     this.allInternalMessages = letters.history
     // Normal opens repair the main file before adopting it; reconciliation accepts only an
     // intact main-file snapshot. An older format needs a rewrite on save to migrate to a log.

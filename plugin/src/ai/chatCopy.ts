@@ -38,20 +38,21 @@ export async function rewriteChat(
   check?: (previous: string) => void,
   expected?: string,
   /** A journaled annotation settles acknowledgement by operation evidence, not rollback. */
-  retainPublication = false
+  retainPublication = false,
+  /** An intact prior transcript already verified by the owning writer. */
+  intactPrior?: string
 ): Promise<void> {
   const adapter = app.vault.adapter
   const copy = chatCopyPath(app, file.path)
   // A checked owner change is not committed until process succeeds. Its recovery copy must
   // not apply an unchecked or failed annotation, including a crash before its guard runs.
-  const prior = check ? await app.vault.read(file) : undefined
-  const parsedPrior = prior === undefined ? null : parseChat(prior)
+  const prior = intactPrior ?? (check ? await app.vault.read(file) : undefined)
+  const parsedPrior = prior === undefined || intactPrior !== undefined ? null : parseChat(prior)
   // A checked edit must not replace a recovery copy with torn main-file bytes and then
   // delete it if its guard rejects the edit. Only an ordinary open may recover that copy.
   if (
-    prior !== undefined &&
-    parsedPrior &&
-    tornChat(prior, parsedPrior) &&
+    (intactPrior !== undefined ||
+      (prior !== undefined && parsedPrior && tornChat(prior, parsedPrior))) &&
     (await adapter.exists(copy))
   )
     throw new UiError(uiMessage('streamBError.2b71f61299'))
@@ -93,8 +94,8 @@ export async function rewriteChat(
       // The write may have emptied or truncated the chat. Restore the committed conversation
       // while its already-durable copy stays untouched, even if restoration also fails.
       // Encode a legacy snapshot as v2, matching its recoverable rollback copy.
-      const parsed = parseChat(previous)
-      const restore = parsed.metadata
+      const parsed = intactPrior === undefined ? parseChat(previous) : null
+      const restore = parsed?.metadata
         ? serializeChat({ ...parsed, metadata: parsed.metadata })
         : previous
       try {

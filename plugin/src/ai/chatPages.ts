@@ -60,6 +60,19 @@ export interface OpenChatPages {
   older(): Promise<ChatMessage[]>
 }
 
+function displayMetadata(metadata: ChatSnapshot['metadata']): ChatSnapshot['metadata'] {
+  const resolved = settledAttention(metadata.attention ?? {})
+  const attention = metadata.attention && displayAttention(metadata.attention, resolved)
+  return {
+    ...metadata,
+    pendingToolCalls: metadata.pendingToolCalls?.filter((call) => !resolved.has(call.id)),
+    attention:
+      attention && Object.values(attention).some((value) => value !== undefined)
+        ? attention
+        : undefined,
+  }
+}
+
 /** Reconstructible display pages; the transcript remains the authoritative write source. */
 export class ChatPages {
   constructor(private disk: ChatPageDisk) {}
@@ -107,8 +120,6 @@ export class ChatPages {
     const leaf = changes.length ? messages.at(-1)?.id : head.metadata?.activeLeafId
     if (metadata.activeLeafId && metadata.activeLeafId !== leaf) return
     const generation = nanoid()
-    const attention = metadata.attention
-    const settled = settledAttention(attention ?? {})
     try {
       if (changes.length) {
         for (let offset = 0; offset < messages.length; offset += 500) {
@@ -128,11 +139,7 @@ export class ChatPages {
           revision,
           generation,
           count: changes.length ? page * 500 + messages.length : head.count,
-          metadata: {
-            ...metadata,
-            attention: attention && displayAttention(attention, settled),
-            pendingToolCalls: metadata.pendingToolCalls?.filter((call) => !settled.has(call.id)),
-          },
+          metadata: displayMetadata(metadata),
           hasInternalMessages: head.hasInternalMessages || hasInternalMessages,
         })
       )
@@ -186,24 +193,6 @@ export class ChatPages {
         pages.push(generation)
       }
       // Settled tool evidence is required for subsequent writes, not for the display page.
-      const attention = snapshot.metadata.attention
-      const resolved = settledAttention(attention ?? {})
-      const metadata = {
-        ...snapshot.metadata,
-        pendingToolCalls: snapshot.metadata.pendingToolCalls?.filter(
-          (call) => !resolved.has(call.id)
-        ),
-        ...(attention
-          ? {
-              attention: displayAttention(attention),
-            }
-          : {}),
-      }
-      if (
-        metadata.attention &&
-        Object.values(metadata.attention).every((value) => value === undefined)
-      )
-        delete metadata.attention
       if (changes.isCurrent && !changes.isCurrent()) throw new Error('Chat display source changed')
       await this.disk.write(
         `${key}/head`,
@@ -213,7 +202,7 @@ export class ChatPages {
           generation,
           pages,
           count,
-          metadata,
+          metadata: displayMetadata(snapshot.metadata),
           rootId: snapshot.messages[0].id,
           hasInternalMessages: changes.hasInternalMessages ?? snapshot.internalMessages.length > 0,
         })

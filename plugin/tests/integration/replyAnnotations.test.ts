@@ -115,7 +115,12 @@ describe('reply annotation persistence and owner decisions', () => {
     const { child } = await propose()
     await revealAnchor(child.commentId!, child.anchor.value!)
     expect(ChatService.getInstance().pendingReveal.value).toBe('reply')
-    expect(ChatService.getInstance().pendingPassage.value).toEqual({ path: PATH, message: 'reply', quote: 'small lantern', start: 2 })
+    expect(ChatService.getInstance().pendingPassage.value).toEqual({
+      path: PATH,
+      message: 'reply',
+      quote: 'small lantern',
+      start: 2,
+    })
   })
   it('does not apply a proposal rejected by sync before the local decision', async () => {
     const { child, id } = await stagedProposal()
@@ -541,30 +546,41 @@ describe('reply annotation persistence and owner decisions', () => {
     expect(await app.vault.adapter.exists(copyPath)).toBe(false)
   })
 
-  it('forces a whole save when both a truncated highlight write and immediate recovery fail', async () => {
-    const p = await parent()
-    const before = await disk()
-    const modify = app.vault.modify.bind(app.vault)
-    vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, fn) => {
-      const content = fn(await app.vault.read(file))
-      await modify(file, content.slice(0, Math.floor(content.length / 2)))
-      throw new Error('sample interrupted highlight write')
-    })
-    const restoring = vi
-      .spyOn(app.vault, 'modify')
-      .mockRejectedValue(new Error('sample recovery unavailable'))
-    await expect(p.highlightReply('reply', 'small', 2)).rejects.toThrow(
-      'sample interrupted highlight write'
-    )
-    expect((p as any).log.plan((p as any).snapshot()).kind).toBe('rewrite')
-    expect(p.messages.value[0].highlights).toBeUndefined()
-    expect(await app.vault.adapter.exists(chatCopyPath(app, PATH))).toBe(true)
-    restoring.mockRestore()
-    await p.save()
-    expect((await disk()).messages).toEqual(before.messages)
-    expect((await disk()).internalMessages).toEqual(before.internalMessages)
-    expect((p as any).log.matches(await disk())).toBe(true)
-  })
+  it.each(['torn record', 'complete prefix'])(
+    'restores missing records after a failed rewrite leaves a %s',
+    async (truncation) => {
+      const p = await parent()
+      const before = await disk()
+      const modify = app.vault.modify.bind(app.vault)
+      vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, fn) => {
+        const content = fn(await app.vault.read(file))
+        const partial =
+          truncation === 'complete prefix'
+            ? serializeChat({
+                metadata: before.metadata!,
+                messages: before.messages.slice(0, 1),
+                internalMessages: [],
+              })
+            : content.slice(0, Math.floor(content.length / 2))
+        await modify(file, partial)
+        throw new Error('sample interrupted highlight write')
+      })
+      const restoring = vi
+        .spyOn(app.vault, 'modify')
+        .mockRejectedValue(new Error('sample recovery unavailable'))
+      await expect(p.highlightReply('reply', 'small', 2)).rejects.toThrow(
+        'sample interrupted highlight write'
+      )
+      expect((p as any).log.plan((p as any).snapshot()).kind).toBe('rewrite')
+      expect(p.messages.value[0].highlights).toBeUndefined()
+      expect(await app.vault.adapter.exists(chatCopyPath(app, PATH))).toBe(true)
+      restoring.mockRestore()
+      await p.save()
+      expect((await disk()).messages).toEqual(before.messages)
+      expect((await disk()).internalMessages).toEqual(before.internalMessages)
+      expect((p as any).log.matches(await disk())).toBe(true)
+    }
+  )
 
   it('refuses a highlight without a safety copy and keeps an external edit made during copying', async () => {
     const p = await parent()

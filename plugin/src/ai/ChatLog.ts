@@ -827,7 +827,22 @@ export class ChatLogWriter {
   }
 
   /** What the next write should be. Pure: call `commit` once the write has happened. */
-  plan(snapshot: ChatSnapshot, changedMessages = snapshot.messages): ChatWritePlan {
+  plan(snapshot: ChatSnapshot): ChatWritePlan {
+    return finishChatWork(this.planSteps(snapshot))
+  }
+
+  planCooperatively(snapshot: ChatSnapshot): Promise<ChatWritePlan> {
+    if (snapshot.messages.length <= 500) return Promise.resolve(this.plan(snapshot))
+    return finishChatWorkCooperatively(
+      this.planSteps({
+        ...snapshot,
+        messages: snapshot.messages.slice(),
+        internalMessages: snapshot.internalMessages.slice(),
+      })
+    )
+  }
+
+  private *planSteps(snapshot: ChatSnapshot): Generator<void, ChatWritePlan> {
     const live = liveRecords(snapshot)
 
     if (this.records === 0) {
@@ -847,13 +862,15 @@ export class ChatLogWriter {
         )
     }
 
-    for (const message of changedMessages) {
+    for (const message of snapshot.messages) {
       if (!sameRecord(this.committedMessages.get(message.id), message, true))
         lines.push(messageLine(message))
+      yield
     }
 
     for (const message of snapshot.internalMessages.slice(this.internalCount)) {
       lines.push(internalLine(message))
+      yield
     }
 
     if (lines.length === 0) return { kind: 'noop' }
