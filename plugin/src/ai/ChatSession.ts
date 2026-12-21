@@ -3059,6 +3059,22 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat
   ): Promise<void> {
+    const started = performance.now()
+    const history = this.displayPages ? 'paged' : 'loaded'
+    try {
+      await this.sendMessageInternal(content, attachments, delegationWake, replyTo, fromChat)
+    } finally {
+      console.debug('[Abele] Chat send', { history, elapsedMs: performance.now() - started })
+    }
+  }
+
+  private async sendMessageInternal(
+    content: string,
+    attachments?: string[],
+    delegationWake?: DelegationWakeFence,
+    replyTo?: ChatReplyTo[],
+    fromChat?: LetterChat
+  ): Promise<void> {
     const conversation = this.generation
     if (this.displayPages) await this.ensureCompleteHistory()
     if (this.destroyed || conversation !== this.generation) return
@@ -4828,6 +4844,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   private async writeNow(): Promise<void> {
+    const started = performance.now()
     this.localRevision++
     // Nothing to write and nowhere to write it: a tab nobody has typed into yet. Once a file
     // exists — a comment's, written before its first turn — a meta change is worth a save.
@@ -4858,13 +4875,23 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
 
     this.lastWriteRevision = this.localRevision
-    const file = await ChatStorage.getInstance().saveChat(
-      snapshot,
-      plan,
-      this.currentChatFile.value || undefined,
-      (parsed) => this.log.matchesDiscussionRevision(parsed)
-    )
-    if (file) this.log.commit(snapshot, plan)
+    let file: TFile | null
+    const planned = performance.now()
+    try {
+      file = await ChatStorage.getInstance().saveChat(
+        snapshot,
+        plan,
+        this.currentChatFile.value || undefined,
+        (parsed) => this.log.matchesDiscussionRevision(parsed)
+      )
+      if (file) await this.log.commitCooperatively(snapshot, plan)
+    } finally {
+      console.debug('[Abele] Chat save', {
+        plan: plan.kind,
+        planningMs: planned - started,
+        elapsedMs: performance.now() - started,
+      })
+    }
     if (!file) return
 
     this.commentIdentity = snapshot.metadata.commentId

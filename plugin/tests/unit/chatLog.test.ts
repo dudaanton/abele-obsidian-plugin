@@ -18,6 +18,7 @@ import {
 } from '@/ai/ChatLog'
 import type { ChatMessage, ChatMetadata } from '@/ai/types'
 import type { Message } from '@/ai/client'
+import { cloneChatPath } from '@/ai/chatClone'
 
 const metadata = (over: Partial<ChatMetadata> = {}): ChatMetadata =>
   ({ type: 'abele-chat', title: 'A chat', created: '2026-08-24', ...over }) as ChatMetadata
@@ -35,7 +36,89 @@ const snapshot = (over: Partial<ChatSnapshot> = {}): ChatSnapshot => ({
   ...over,
 })
 
+it('yields during the first save of a large legacy branch and migrates it once', async () => {
+  const opening = message('sample-opening')
+  const active = { ...message('sample-active'), parentId: opening.id }
+  const original = snapshot({
+    messages: [
+      opening,
+      active,
+      ...Array.from({ length: 64 }, (_, index) => ({
+        ...message(`sample-sibling-${index}`, 'Sample archived tool output. '.repeat(32000)),
+        parentId: opening.id,
+      })),
+    ],
+    internalMessages: [],
+  })
+  const copy = cloneChatPath(original, active.id)!
+  const originalWriter = new ChatLogWriter()
+  originalWriter.adopt(parseChat(JSON.stringify(original)))
+  const copyWriter = new ChatLogWriter()
+  copyWriter.adopt(parseChat(serializeChat(copy)))
+
+  const archived = original.messages[2]
+  const content = archived.content
+  const readContent = vi.fn(() => content)
+  Object.defineProperty(archived, 'content', { enumerable: true, get: readContent })
+  const started = performance.now()
+  const pending = originalWriter.planCooperatively(original)
+  const originalBlockingMs = performance.now() - started
+  const readsBeforeYield = readContent.mock.calls.length
+  const plan = await pending
+  expect(readsBeforeYield).toBe(0)
+  expect(plan.kind).toBe('rewrite')
+  if (plan.kind !== 'rewrite') throw new Error('Expected legacy migration')
+  expect(parseChat(plan.content).messages).toEqual(original.messages)
+  await originalWriter.commitCooperatively(original, plan)
+  original.messages.push(message('sample-next'))
+  copy.messages.push(message('sample-copy-next'))
+  const copyStarted = performance.now()
+  const copyPlan = await copyWriter.planCooperatively(copy)
+  console.info('LEGACY_CHAT_MIGRATION', {
+    rewriteBytes: Buffer.byteLength(plan.content),
+    originalBlockingMs,
+    copyPlanMs: performance.now() - copyStarted,
+    copyAppendBytes: copyPlan.kind === 'append' ? Buffer.byteLength(copyPlan.data) : 0,
+  })
+  expect(originalWriter.plan(original).kind).toBe('append')
+  expect(copyPlan.kind).toBe('append')
+})
+
 describe('the file', () => {
+  it('compacts obsolete large records even when their count is small', async () => {
+    const opening = message('sample-opening')
+    const reply = { ...message('sample-reply', 'Final sample response'), parentId: opening.id }
+    const original = snapshot({ messages: [opening, reply] })
+    const old =
+      serializeChat({
+        ...original,
+        messages: [opening, { ...reply, content: 'Sample obsolete output. '.repeat(220000) }],
+      }) +
+      JSON.stringify({ k: 'msg', ...reply }) +
+      '\n'
+    const loaded = parseChat(old)
+    const copy = cloneChatPath(original, reply.id)!
+    const originalWriter = new ChatLogWriter()
+    await originalWriter.adoptCooperatively(loaded)
+    const copyWriter = new ChatLogWriter()
+    copyWriter.adopt(parseChat(serializeChat(copy)))
+    const next = { ...original, messages: [...original.messages, message('sample-next')] }
+    copy.messages.push(message('sample-copy-next'))
+    const compact = await originalWriter.planCooperatively(next)
+    expect(compact.kind).toBe('rewrite')
+    if (compact.kind !== 'rewrite') throw new Error('Expected obsolete records to be compacted')
+    expect(parseChat(compact.content).messages).toEqual(next.messages)
+    expect(copyWriter.plan(copy).kind).toBe('append')
+    await originalWriter.commitCooperatively(next, compact)
+    expect(originalWriter.plan(next).kind).toBe('noop')
+    next.messages.push(message('sample-after-compaction'))
+    expect(originalWriter.plan(next).kind).toBe('append')
+    console.info('AGED_CHAT_COMPACTION', {
+      originalLength: old.length,
+      compactLength: compact.content.length,
+    })
+  })
+
   it('does not append a metadata delta when only object property order changed', () => {
     const state = snapshot({
       metadata: {

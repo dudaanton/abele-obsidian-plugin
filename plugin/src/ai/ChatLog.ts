@@ -71,6 +71,7 @@ export const CHAT_FORMAT_VERSION = 2
 
 /** Rewrite the file once it holds this many times more records than live entities. */
 const COMPACTION_RATIO = 2
+const MIN_OBSOLETE_LOG_LENGTH = 4 * 1024 * 1024
 const IMMEDIATE_CHAT_LENGTH = 16_384
 
 export interface ChatSnapshot {
@@ -85,6 +86,8 @@ export interface ParsedChat {
   internalMessages: Message[]
   /** Lines the file holds. Compared against live entities to decide when to compact. */
   records: number
+  /** Source length for a complete log read, including superseded records. */
+  sourceLength?: number
   version: 1 | 2
   /** Lines that could not be parsed — a torn final write, or a bad hand-edit. */
   damaged: number
@@ -99,7 +102,7 @@ export interface ParsedChat {
 export type ChatWritePlan =
   | { kind: 'noop' }
   | { kind: 'append'; data: string; records: number }
-  | { kind: 'rewrite'; content: string; records: number }
+  | { kind: 'rewrite'; content: string; records: number; compactObsoleteRecords?: true }
 
 /** How a metadata record starts, which is what makes it findable without parsing every line. */
 const META_PREFIX = `{"v":${CHAT_FORMAT_VERSION},"k":"meta"`
@@ -128,12 +131,21 @@ const internalLine = (message: Message): string => JSON.stringify({ k: 'int', ..
 
 /** The whole conversation as a log, for a new file or a compaction. */
 export function serializeChat(snapshot: ChatSnapshot): string {
-  const lines = [
-    metaLine(snapshot.metadata),
-    ...snapshot.messages.map(messageLine),
-    ...snapshot.internalMessages.map(internalLine),
-  ]
-  return lines.join('\n') + '\n'
+  return finishChatWork(serializeChatSteps(snapshot))
+}
+
+function* serializeChatSteps(snapshot: ChatSnapshot): Generator<void, string> {
+  const lines = [metaLine(snapshot.metadata)]
+  for (const message of snapshot.messages) {
+    lines.push(messageLine(message))
+    yield
+  }
+  for (const message of snapshot.internalMessages) {
+    lines.push(internalLine(message))
+    yield
+  }
+  lines.push('')
+  return lines.join('\n')
 }
 
 function liveRecords(snapshot: ChatSnapshot): number {
@@ -594,6 +606,7 @@ function* parseLog(
   const internalMessages: Message[] = []
   let records = 0
   let damaged = 0
+  let knownFormat = true
   const metadataReader = new MetadataRecordReader()
 
   for (const line of logLines(content)) {
@@ -624,6 +637,7 @@ function* parseLog(
     records++
 
     if (record.k === 'meta' || record.k === 'meta-delta') {
+      if (record.v !== CHAT_FORMAT_VERSION) knownFormat = false
       try {
         metadata = mergeMetadataEvidence(applyMetadataRecord(record, metadata), metadata)
       } catch {
@@ -648,7 +662,7 @@ function* parseLog(
       const { k, ...rest } = record
       void k
       internalMessages.push(rest as unknown as Message)
-    }
+    } else knownFormat = false
   }
 
   return {
@@ -656,6 +670,7 @@ function* parseLog(
     messages,
     internalMessages,
     records,
+    sourceLength: knownFormat && !conversationOnly && !display ? content.length : undefined,
     version: 2,
     damaged,
     torn: isTorn(content),
@@ -753,6 +768,7 @@ export class ChatLogWriter {
   /** Exact committed internal records: equal counts alone cannot detect sync edits. */
   private internalLines: string[] = []
   private records = 0
+  private compactOnNextWrite = false
   private legacySnapshot: string | null = null
   /** Whether the file is known to end with a whole line, so an append may start right there. */
   private clean = true
@@ -787,14 +803,18 @@ export class ChatLogWriter {
     const messageLines = new Map<string, string>()
     const committedMessages = new Map<string, unknown>()
     const internalLines: string[] = []
+    let liveLength = metadata.length + 1
     for (const message of parsed.messages) {
       const line = messageLine(message)
       messageLines.set(message.id, line)
       committedMessages.set(message.id, JSON.parse(line))
+      liveLength += line.length + 1
       yield
     }
     for (const message of parsed.internalMessages) {
-      internalLines.push(internalLine(message))
+      const line = internalLine(message)
+      internalLines.push(line)
+      liveLength += line.length + 1
       yield
     }
     // Publish only the complete checkpoint; no caller can observe a partially seeded writer.
@@ -805,6 +825,15 @@ export class ChatLogWriter {
     this.internalCount = parsed.internalMessages.length
     this.internalLines = internalLines
     this.records = parsed.records
+    // Superseded screenshots and old full metadata snapshots can dominate the file even
+    // when the number of obsolete records is low. Large protected saves carry that prefix
+    // through every write until it is compacted.
+    const sourceLength = parsed.sourceLength ?? 0
+    this.compactOnNextWrite =
+      !parsed.damaged &&
+      !parsed.torn &&
+      sourceLength > liveLength * COMPACTION_RATIO &&
+      sourceLength - liveLength >= MIN_OBSOLETE_LOG_LENGTH
     this.clean = !parsed.torn
   }
 
@@ -825,6 +854,7 @@ export class ChatLogWriter {
     this.internalCount = 0
     this.internalLines = []
     this.records = 0
+    this.compactOnNextWrite = false
     this.clean = true
   }
 
@@ -878,7 +908,8 @@ export class ChatLogWriter {
   }
 
   planCooperatively(snapshot: ChatSnapshot): Promise<ChatWritePlan> {
-    if (snapshot.messages.length <= 500) return Promise.resolve(this.plan(snapshot))
+    if (this.legacySnapshot === null && !this.compactOnNextWrite && snapshot.messages.length <= 500)
+      return Promise.resolve(this.plan(snapshot))
     return finishChatWorkCooperatively(
       this.planSteps({
         ...snapshot,
@@ -892,7 +923,7 @@ export class ChatLogWriter {
     const live = liveRecords(snapshot)
 
     if (this.records === 0) {
-      return { kind: 'rewrite', content: serializeChat(snapshot), records: live }
+      return { kind: 'rewrite', content: yield* serializeChatSteps(snapshot), records: live }
     }
 
     const lines: string[] = []
@@ -922,8 +953,13 @@ export class ChatLogWriter {
     if (lines.length === 0) return { kind: 'noop' }
 
     const records = this.records + lines.length
-    if (records > live * COMPACTION_RATIO) {
-      return { kind: 'rewrite', content: serializeChat(snapshot), records: live }
+    if (this.compactOnNextWrite || records > live * COMPACTION_RATIO) {
+      return {
+        kind: 'rewrite',
+        content: yield* serializeChatSteps(snapshot),
+        records: live,
+        ...(this.compactOnNextWrite ? { compactObsoleteRecords: true } : {}),
+      }
     }
 
     // A blank line costs nothing to read back; a record glued to a torn one is lost with it.
@@ -937,30 +973,44 @@ export class ChatLogWriter {
    * The snapshot parameter is retained for callers; only the serialized plan is authoritative.
    */
   commit(_snapshot: ChatSnapshot, plan: ChatWritePlan): void {
+    finishChatWork(this.commitSteps(plan))
+  }
+
+  commitCooperatively(snapshot: ChatSnapshot, plan: ChatWritePlan): Promise<void> {
+    if (plan.kind === 'rewrite' && plan.content.length > IMMEDIATE_CHAT_LENGTH)
+      return finishChatWorkCooperatively(this.commitSteps(plan))
+    this.commit(snapshot, plan)
+    return Promise.resolve()
+  }
+
+  private *commitSteps(plan: ChatWritePlan): Generator<void, void> {
     if (plan.kind === 'noop') return
-    if (plan.kind === 'rewrite') this.forget()
+    // Keep the old checkpoint available until an entire replacement is ready.
+    const target = plan.kind === 'rewrite' ? new ChatLogWriter() : this
 
     const written = plan.kind === 'rewrite' ? plan.content : plan.data
-    for (const line of written.split('\n')) {
+    for (const line of logLines(written)) {
       // V8 can keep split results as slices of the entire plan, including large tool results.
       // Re-serialize only retained records to independent strings; parse ids from those copies
       // too, so neither map keys nor values keep the plan buffer alive.
       if (isMetadataLine(line)) {
-        const previous = parseChatMetadata(this.metaLine)
-        this.metaLine = metaLine(
+        const previous = parseChatMetadata(target.metaLine)
+        target.metaLine = metaLine(
           mergeMetadataEvidence(applyMetadataRecord(JSON.parse(line), previous), previous)
         )
       } else if (line.startsWith(MSG_START)) {
         const message = JSON.parse(line) as { id: string }
-        this.messageLines.set(message.id, JSON.stringify(message))
-        this.committedMessages.set(message.id, JSON.parse(this.messageLines.get(message.id)))
+        target.messageLines.set(message.id, JSON.stringify(message))
+        target.committedMessages.set(message.id, message)
       } else if (line.startsWith('{"k":"int"')) {
-        this.internalLines.push(JSON.stringify(JSON.parse(line)))
-        this.internalCount++
+        target.internalLines.push(JSON.stringify(JSON.parse(line)))
+        target.internalCount++
       }
+      yield
     }
-    this.records = plan.records
-    this.clean = true
+    target.records = plan.records
+    target.clean = true
+    if (target !== this) Object.assign(this, target)
   }
 }
 

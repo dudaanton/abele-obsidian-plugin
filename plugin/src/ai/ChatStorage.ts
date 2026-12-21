@@ -988,8 +988,9 @@ export class ChatStorage {
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
       if (
         plan.kind === 'rewrite' &&
-        checkpoint?.content !== undefined &&
-        prepared.content !== checkpoint.content
+        (checkpoint?.content !== undefined
+          ? prepared.content !== checkpoint.content
+          : plan.compactObsoleteRecords && !matchesRevision?.(prepared.snapshot))
       )
         throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (
@@ -1105,6 +1106,8 @@ export class ChatStorage {
       const size = existingFile.stat.size
       const modifications = this.modificationCounts.get(existingFile) ?? 0
       const committedContent = plan.kind === 'append' ? previous + plan.data : plan.content
+      const writeStarted = performance.now()
+      let writePath: string
       if (plan.kind === 'append' && (checkpoint || revalidateAppend || isDiscussion(metadata))) {
         const check = (current: string) => {
           if (
@@ -1117,6 +1120,7 @@ export class ChatStorage {
           }
         }
         if (checkpoint || revalidateAppend) {
+          writePath = checkpoint ? 'checkpoint rewrite' : 'revalidated rewrite'
           // Vault.process rewrites the file. Keep a recovery copy before performing
           // the exact-byte check inside its write lock.
           await rewriteChat(
@@ -1129,13 +1133,17 @@ export class ChatStorage {
             disk.torn || disk.damaged ? undefined : previous
           )
         } else {
+          writePath = 'discussion process'
           await app.vault.process(existingFile, (current) => {
             check(current)
             return committedContent
           })
         }
-      } else if (plan.kind === 'append') await app.vault.append(existingFile, plan.data)
-      else
+      } else if (plan.kind === 'append') {
+        writePath = 'append'
+        await app.vault.append(existingFile, plan.data)
+      } else {
+        writePath = 'rewrite'
         await rewriteChat(
           app,
           existingFile,
@@ -1143,6 +1151,13 @@ export class ChatStorage {
           isDiscussion(metadata) ? () => {} : undefined,
           guarded || existingFile.stat.size >= PAGED_CHAT_MIN_BYTES ? previous : undefined
         )
+      }
+      console.debug('[Abele] Chat disk write', {
+        path: writePath,
+        previousVersion: verifiedSnapshot?.version,
+        previousBytes: size,
+        elapsedMs: performance.now() - writeStarted,
+      })
       const readBackRevision = this.pageRevision(existingFile)
       const expectedGrowth =
         checkpoint &&
