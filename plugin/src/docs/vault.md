@@ -4242,4 +4242,5 @@ IndexedDB inbox for the vault. The chat stores wake references. Other installati
 do not inherit the local inbox or its command ownership.
 
 The local output limit is 8 MiB per command and 32 MiB per vault inbox. If collection
-reaches a limit, the node journal cursor stays at the last committed page.
+reaches a limit, consumed output can free space. If no space is available, the inbox
+records an output gap and continues collecting the command’s exit.

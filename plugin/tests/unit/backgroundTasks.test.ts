@@ -155,7 +155,59 @@ it('replays the same read on retry, keeps wake order, and records an offline sto
   expect(await tasks.claim('chat')).toEqual(batch)
 })
 
-it('keeps the previous journal checkpoint when output reaches local capacity', async () => {
+it('advances the unread position on a contiguous paged tool read', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const tasks = new BackgroundTasks({
+    async update(change) {
+      return change(state)
+    },
+  })
+  await tasks.registerCommand(
+    'job',
+    'owner',
+    { wake: 'completion' },
+    { node: 'node', nodeIdentity: 'node', stream: 'stream', path: 'sample.abchat' },
+    0
+  )
+  await tasks.ingest('job', 0, 1, [
+    { kind: 'stdout', text: 'first' },
+    { kind: 'stdout', text: 'second' },
+  ])
+  const first = await tasks.readCommand('owner', 'job', undefined, 0, 'first-call')
+  await tasks.readCommand('owner', 'job', first.through, first.offset, 'second-call')
+  expect((await tasks.commands('owner'))[0].unread).toBe(0)
+  expect(
+    (await tasks.readCommand('owner', 'job', undefined, 0, 'third-call')).record
+  ).toBeUndefined()
+})
+
+it.each([5, 37, 91])('keeps the renamed owner across interrupted admission (%i)', async (seed) => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const store: TaskStore = {
+    async update(change) {
+      return change(state)
+    },
+  }
+  const policy = { wake: 'completion' as const }
+  const initial = { node: 'node', nodeIdentity: 'identity', stream: '', path: 'old.abchat' }
+  let tasks = new BackgroundTasks(store)
+  await tasks.registerCommand('job', 'stable-owner', policy, initial, 0)
+  for (let iteration = 0; iteration < 4; iteration++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    if (seed % 2 === 0) tasks = new BackgroundTasks(store)
+    await tasks.movedChat(
+      iteration === 0 ? initial.path : `sample-${iteration - 1}.abchat`,
+      `sample-${iteration}.abchat`
+    )
+  }
+  await tasks.registerCommand('job', 'stable-owner', policy, { ...initial, stream: 'stream' }, 9)
+  expect((await tasks.commands('stable-owner'))[0]).toMatchObject({
+    cursor: 9,
+    command: { path: 'sample-3.abchat', stream: 'stream' },
+  })
+})
+
+it('records a gap and delivers the exit when output reaches local capacity', async () => {
   let state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
   const tasks = new BackgroundTasks({
     async update(change) {
@@ -167,9 +219,30 @@ it('keeps the previous journal checkpoint when output reaches local capacity', a
   })
   await tasks.register('job', 'chat', { wake: 'output' })
   await tasks.ingest('job', 0, 1, [{ kind: 'stdout', text: 'first' }])
-  await expect(
-    tasks.ingest('job', 1, 2, [{ kind: 'stderr', text: 'x'.repeat(8 * 1024 * 1024) }])
-  ).rejects.toThrow('storage is full')
-  expect((await tasks.checkpoint('job'))?.cursor).toBe(1)
-  expect((await tasks.claim('chat'))?.sequences).toEqual([1])
+  await tasks.ingest('job', 1, 2, [{ kind: 'stderr', text: 'x'.repeat(8 * 1024 * 1024) }])
+  expect((await tasks.checkpoint('job'))?.cursor).toBe(2)
+  await tasks.ingest('job', 2, 3, [{ kind: 'exit', code: 0 }])
+  expect(state.inbox.map((row) => row.record.kind)).toEqual(['stdout', 'gap', 'exit'])
+  expect((await tasks.claim('chat'))?.sequences).toEqual([1, 2, 3])
+})
+
+it('parks a reserved wake when switching branches and recovers it after reopen', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const store: TaskStore = {
+    async update(change) {
+      return change(state)
+    },
+  }
+  const tasks = new BackgroundTasks(store)
+  for (const id of ['first', 'second']) {
+    await tasks.register(id, 'chat', { wake: 'completion' })
+    await tasks.ingest(id, 0, 1, [{ kind: 'exit', code: 0 }])
+  }
+  const a = await tasks.claim('chat', new Set(['first']))
+  expect(a?.sequences).toEqual([1])
+  const reopened = new BackgroundTasks(store)
+  const b = await reopened.claim('chat', new Set(['second']))
+  expect(b?.sequences).toEqual([2])
+  await reopened.acknowledge('chat', b!.id)
+  expect(await reopened.claim('chat', new Set(['first']))).toEqual(a)
 })

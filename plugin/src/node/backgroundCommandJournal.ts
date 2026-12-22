@@ -13,6 +13,7 @@ export interface CommandCheckpoint {
   cursor: number
   stdout: string
   stderr: string
+  fragmentOrder?: ('stdout' | 'stderr')[]
 }
 
 interface CommandEvent {
@@ -38,7 +39,11 @@ export function decodeCommandPage(
   previous: CommandCheckpoint,
   events: readonly CommandEvent[]
 ): { checkpoint: CommandCheckpoint; records: TaskRecord[] } {
-  const checkpoint = { ...previous }
+  const fragmentOrder = [
+    ...(previous.fragmentOrder ??
+      (['stdout', 'stderr'] as const).filter((stream) => previous[stream])),
+  ]
+  const checkpoint = { ...previous, fragmentOrder }
   const records: TaskRecord[] = []
   for (const [index, event] of events.entries()) {
     if (event.node_id !== identity.node || event.stream_id !== identity.stream)
@@ -56,6 +61,11 @@ export function decodeCommandPage(
     ) {
       const lines = (checkpoint[stream] + text).split('\n')
       checkpoint[stream] = lines.pop() ?? ''
+      if (lines.length || !checkpoint[stream]) {
+        const previousIndex = fragmentOrder.indexOf(stream)
+        if (previousIndex >= 0) fragmentOrder.splice(previousIndex, 1)
+      }
+      if (checkpoint[stream] && !fragmentOrder.includes(stream)) fragmentOrder.push(stream)
       for (const line of lines) records.push({ kind: stream, text: line.replace(/\r$/, '') })
     }
     if (
@@ -63,10 +73,11 @@ export function decodeCommandPage(
       typeof state === 'string' &&
       terminalStates.has(state)
     ) {
-      for (const kind of ['stdout', 'stderr'] as const) {
+      for (const kind of fragmentOrder) {
         if (checkpoint[kind]) records.push({ kind, text: checkpoint[kind] })
         checkpoint[kind] = ''
       }
+      fragmentOrder.length = 0
       records.push({ kind: 'exit', code: typeof exit_code === 'number' ? exit_code : null })
       break
     }

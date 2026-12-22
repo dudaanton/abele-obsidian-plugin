@@ -374,3 +374,34 @@ describe('the note picker', () => {
     ])
   })
 })
+
+it('retries a saved background marker whose turn never started', async () => {
+  const marker = {
+    id: 'background-wake-1',
+    sessionMark: { kind: 'notice', taskWake: { sequences: [1], started: false } },
+  }
+  const sendMessage = vi.fn(async () => {
+    marker.sessionMark.taskWake.started = true
+  })
+  const fixture = {
+    delegationParentId: 'owner',
+    allChatMessages: [marker],
+    backgroundWakeChecks: new WeakMap(),
+    fileTriggerOwnerId: 'owner',
+    resolveModel: () => ({}),
+    saveForRelease: async () => {},
+    admitAutomaticWake: async (run: (wake: object) => Promise<boolean>) => run({}),
+    sendMessage,
+  }
+  const wake = () =>
+    ChatSession.prototype.wakeForBackgroundTasks.call(
+      fixture as unknown as ChatSession,
+      'owner',
+      { id: '1', sequences: [1] },
+      () => true
+    )
+  expect(await wake()).toBe(true)
+  expect(sendMessage).toHaveBeenCalledOnce()
+  expect(await wake()).toBe(true)
+  expect(sendMessage).toHaveBeenCalledOnce()
+})

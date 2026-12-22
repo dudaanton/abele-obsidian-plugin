@@ -9,6 +9,7 @@ export interface WakePolicy {
 
 export type TaskRecord =
   | { kind: 'stdout' | 'stderr'; text: string }
+  | { kind: 'gap'; text: string }
   | { kind: 'exit'; code: number | null }
 
 export interface BackgroundCommandIntent {
@@ -29,6 +30,12 @@ interface OutputPosition {
   offset: number
 }
 
+interface OutputFragments {
+  stdout: string
+  stderr: string
+  fragmentOrder?: ('stdout' | 'stderr')[]
+}
+
 interface Task {
   chat: string
   cursor: number
@@ -36,10 +43,11 @@ interface Task {
   command?: BackgroundCommandIntent
   observedState?: string
   gap?: boolean
+  outputGap?: boolean
   readPosition?: OutputPosition
   readCalls?: Map<string, OutputPosition>
   bytes?: number
-  partial?: { stdout: string; stderr: string }
+  partial?: OutputFragments
   terminal?: TaskRecord & { kind: 'exit' }
 }
 
@@ -87,6 +95,7 @@ export interface TaskState {
 /** Apply a synchronous mutation atomically and resolve only after commit. */
 export interface TaskStore {
   update<T>(change: (state: TaskState) => T): Promise<T>
+  inspect?<T>(read: (state: TaskState) => T): Promise<T>
 }
 
 export interface BackgroundChat {
@@ -117,22 +126,33 @@ export class BackgroundTasks {
     return this.store.update((state) => {
       const current = state.tasks.get(id)
       if (current) {
+        if (current.command?.stopRequested) throw new Error('Background command was stopped')
         if (
           current.chat !== chat ||
-          current.command?.stream !== command.stream ||
+          (current.command?.stream && current.command.stream !== command.stream) ||
           current.command?.node !== command.node
         )
           throw new Error('Background command identity changed')
+        if (current.command && !current.command.stream && command.stream) {
+          current.command.stream = command.stream
+          current.cursor = baseline
+        }
         return
       }
       state.tasks.set(id, { chat, policy, command, cursor: baseline })
     })
   }
 
+  private inspect<T>(read: (state: TaskState) => T): Promise<T> {
+    return this.store.inspect ? this.store.inspect(read) : this.store.update(read)
+  }
+
   commands(chat?: string) {
-    return this.store.update((state) => {
+    return this.inspect((state) => {
       const unread = new Map<string, number>()
+      const pending = new Set<string>()
       for (const row of state.inbox) {
+        if (row.pending) pending.add(row.task)
         const through = state.tasks.get(row.task)?.readPosition?.through ?? 0
         if (row.sequence > through) unread.set(row.task, (unread.get(row.task) ?? 0) + 1)
       }
@@ -140,6 +160,7 @@ export class BackgroundTasks {
         id,
         ...task,
         unread: unread.get(id) ?? 0,
+        hasPending: pending.has(id),
         wakePaused: state.rates?.get(task.chat)?.paused ?? false,
       })).filter((task) => task.command && (chat === undefined || task.chat === chat))
     })
@@ -196,7 +217,12 @@ export class BackgroundTasks {
           : ((call ? task.readCalls?.get(call) : undefined) ??
             task.readPosition ?? { through: 0, offset: 0 })
       const page = outputPage(state.inbox, id, position)
-      if (call && after === undefined && page.record) {
+      if (
+        call &&
+        page.record &&
+        (after === undefined ||
+          (after === task.readPosition?.through && offset === task.readPosition.offset))
+      ) {
         const calls = (task.readCalls ??= new Map())
         if (!calls.has(call)) {
           calls.set(call, position)
@@ -215,8 +241,8 @@ export class BackgroundTasks {
     })
   }
 
-  checkpoint(id: string): Promise<{ cursor: number; stdout: string; stderr: string } | undefined> {
-    return this.store.update((state) => {
+  checkpoint(id: string): Promise<({ cursor: number } & OutputFragments) | undefined> {
+    return this.inspect((state) => {
       const task = state.tasks.get(id)
       if (!task || task.terminal) return undefined
       return { cursor: task.cursor, stdout: '', stderr: '', ...task.partial }
@@ -228,7 +254,7 @@ export class BackgroundTasks {
     after: number,
     through: number,
     records: readonly TaskRecord[],
-    partial?: { stdout: string; stderr: string }
+    partial?: OutputFragments
   ): Promise<void> {
     return this.store.update((state) => {
       const task = state.tasks.get(id)
@@ -238,8 +264,8 @@ export class BackgroundTasks {
       if (after !== task.cursor) throw new Error('Task journal cursor mismatch')
       const size = (text: string) => new TextEncoder().encode(text).byteLength
       const previousPartial = task.partial ?? { stdout: '', stderr: '' }
-      const nextPartial = partial ?? previousPartial
-      const delta =
+      let nextPartial = partial ?? previousPartial
+      let delta =
         size(nextPartial.stdout) +
         size(nextPartial.stderr) -
         size(previousPartial.stdout) -
@@ -248,18 +274,47 @@ export class BackgroundTasks {
           (sum, record) => sum + (record.kind === 'exit' ? 0 : size(record.text) + 32),
           0
         )
-      const taskBytes = (task.bytes ?? 0) + delta
-      const vaultBytes = (state.bytes ?? 0) + delta
-      if (taskBytes > MAX_TASK_OUTPUT || vaultBytes > MAX_VAULT_OUTPUT)
-        throw new Error('Background output storage is full')
-      task.bytes = taskBytes
-      state.bytes = vaultBytes
+      if (
+        (task.bytes ?? 0) + delta > MAX_TASK_OUTPUT ||
+        (state.bytes ?? 0) + delta > MAX_VAULT_OUTPUT
+      ) {
+        state.inbox = state.inbox.filter((row) => {
+          const owner = state.tasks.get(row.task)
+          if (
+            row.pending ||
+            row.record.kind === 'exit' ||
+            row.record.kind === 'gap' ||
+            !owner ||
+            row.sequence > (owner.readPosition?.through ?? 0)
+          )
+            return true
+          const bytes = size(row.record.text) + 32
+          owner.bytes = Math.max(0, (owner.bytes ?? 0) - bytes)
+          state.bytes = Math.max(0, (state.bytes ?? 0) - bytes)
+          return false
+        })
+      }
+      if (
+        (task.bytes ?? 0) + delta > MAX_TASK_OUTPUT ||
+        (state.bytes ?? 0) + delta > MAX_VAULT_OUTPUT
+      ) {
+        const exit = records.filter((record) => record.kind === 'exit')
+        records = task.outputGap
+          ? exit
+          : [{ kind: 'gap', text: 'Output omitted because local storage is full' }, ...exit]
+        task.outputGap = true
+        nextPartial = { stdout: '', stderr: '' }
+        delta = -size(previousPartial.stdout) - size(previousPartial.stderr)
+      }
+      task.bytes = (task.bytes ?? 0) + delta
+      state.bytes = (state.bytes ?? 0) + delta
       for (const record of records) {
         if (task.terminal) throw new Error('Record after task termination')
         const policy = task.policy
         const pending =
           !task.command?.stopRequested &&
           (record.kind === 'exit' ||
+            record.kind === 'gap' ||
             (policy.wake === 'output' &&
               (!policy.stream || policy.stream === 'both' || policy.stream === record.kind) &&
               record.text.includes(policy.contains ?? '')))
@@ -267,25 +322,41 @@ export class BackgroundTasks {
         state.inbox.push({ task: id, sequence: ++state.sequence, record: { ...record }, pending })
       }
       task.cursor = through
-      if (partial) task.partial = { stdout: partial.stdout, stderr: partial.stderr }
+      if (partial || nextPartial !== previousPartial)
+        task.partial = {
+          stdout: nextPartial.stdout,
+          stderr: nextPartial.stderr,
+          ...(nextPartial.fragmentOrder ? { fragmentOrder: [...nextPartial.fragmentOrder] } : {}),
+        }
     })
   }
 
-  claim(chat: string): Promise<WakeBatch | undefined> {
+  claim(chat: string, eligible?: ReadonlySet<string>): Promise<WakeBatch | undefined> {
     return this.store.update((state) => {
       const rate = state.rates?.get(chat)
       if (rate?.paused) return undefined
-      let batch = state.batches.get(chat)
+      const prefix = JSON.stringify(chat) + ':'
+      const parked = [...state.batches].filter(([key]) => key === chat || key.startsWith(prefix))
+      let batch = parked.find(
+        ([, candidate]) => !eligible || candidate.taskIds?.every((id) => eligible.has(id))
+      )?.[1]
       if (!batch) {
         if (rate) {
           const now = this.now()
           const recent = rate.turns.filter((time) => now - time < 600_000)
           if (recent.length >= 20 && now - recent[recent.length - 1] < 30_000) return undefined
         }
+        const reserved = new Set(parked.flatMap(([, candidate]) => candidate.sequences))
         const sequences: number[] = []
         const taskIds = new Set<string>()
         for (const record of state.inbox) {
-          if (record.pending && state.tasks.get(record.task)?.chat === chat) {
+          if (
+            record.pending &&
+            !reserved.has(record.sequence) &&
+            (!eligible || eligible.has(record.task)) &&
+            (!eligible || taskIds.size === 0 || taskIds.has(record.task)) &&
+            state.tasks.get(record.task)?.chat === chat
+          ) {
             sequences.push(record.sequence)
             taskIds.add(record.task)
             if (sequences.length === 32) break
@@ -293,7 +364,7 @@ export class BackgroundTasks {
         }
         if (!sequences.length) return undefined
         batch = { id: String(sequences[0]), sequences, taskIds: [...taskIds] }
-        state.batches.set(chat, batch)
+        state.batches.set(prefix + batch.id, batch)
       }
       return { ...batch, sequences: [...batch.sequences], taskIds: batch.taskIds?.slice() }
     })
@@ -301,13 +372,16 @@ export class BackgroundTasks {
 
   acknowledge(chat: string, id: string): Promise<void> {
     return this.store.update((state) => {
-      const batch = state.batches.get(chat)
+      const key = state.batches.has(JSON.stringify(chat) + ':' + id)
+        ? JSON.stringify(chat) + ':' + id
+        : chat
+      const batch = state.batches.get(key)
       if (batch?.id !== id) return
       const sequences = new Set(batch.sequences)
       for (const record of state.inbox) {
         if (sequences.has(record.sequence)) record.pending = false
       }
-      state.batches.delete(chat)
+      state.batches.delete(key)
       const now = this.now()
       const rates = (state.rates ??= new Map<string, WakeRate>())
       const previous = rates.get(chat)
@@ -317,8 +391,12 @@ export class BackgroundTasks {
     })
   }
 
-  async deliver(chat: string, target: BackgroundChat): Promise<boolean> {
-    const batch = await this.claim(chat)
+  async deliver(
+    chat: string,
+    target: BackgroundChat,
+    eligible?: ReadonlySet<string>
+  ): Promise<boolean> {
+    const batch = await this.claim(chat, eligible)
     if (!batch || !(await target.admit(chat, batch))) return false
     await this.acknowledge(chat, batch.id)
     return true

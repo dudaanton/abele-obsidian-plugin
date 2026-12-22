@@ -64,3 +64,35 @@ it('starts each fetch from the last committed source cursor', async () => {
   expect(calls).toEqual([15, 271, 527])
   expect(commits).toEqual([271, 527, 600])
 })
+
+it('flushes final fragments in source order across pages', () => {
+  const identity = { node: 'node', stream: 'stream', run: 'run' }
+  const base = { node_id: 'node', stream_id: 'stream' }
+  const first = decodeCommandPage(identity, { cursor: 0, stdout: '', stderr: '' }, [
+    {
+      ...base,
+      seq: 1,
+      type: 'command.output',
+      data: { run_id: 'run', stream: 'stderr', text: 'first' },
+    },
+  ])
+  const second = decodeCommandPage(identity, first.checkpoint, [
+    {
+      ...base,
+      seq: 2,
+      type: 'command.output',
+      data: { run_id: 'run', stream: 'stdout', text: 'second' },
+    },
+    {
+      ...base,
+      seq: 3,
+      type: 'command.updated',
+      data: { run_id: 'run', state: 'exited', exit_code: 0 },
+    },
+  ])
+  expect(second.records).toEqual([
+    { kind: 'stderr', text: 'first' },
+    { kind: 'stdout', text: 'second' },
+    { kind: 'exit', code: 0 },
+  ])
+})

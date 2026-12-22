@@ -3162,7 +3162,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const marker = `background-wake-${batch.id}`
     return (await this.admitAutomaticWake(async (wake) => {
       if (this.delegationParentId !== owner || !verify()) return false
-      if (this.allChatMessages.some((message) => message.id === marker)) {
+      if (this.allChatMessages.some((message) => message.id === marker && message.sessionMark?.taskWake?.started === true)) {
         await this.saveForRelease()
         return true
       }
@@ -3176,7 +3176,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         undefined,
         wake
       )
-      return this.allChatMessages.some((message) => message.id === marker)
+      return this.allChatMessages.some((message) => message.id === marker && message.sessionMark?.taskWake?.started === true)
     })) === true
   }
 
@@ -3323,19 +3323,22 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.activeMessageTurns++
     try {
       if (delegationWake?.taskWakeId) {
-        const bubble = this.userBubble(content, undefined, undefined, undefined, true)
-        bubble.id = delegationWake.taskWakeId
-        bubble.sessionMark = {
-          kind: 'notice',
-          text: t('chat.backgroundWake'),
-          taskWake: { sequences: delegationWake.taskWakeSequences ?? [] },
+        const marker = delegationWake.taskWakeId
+        if (!this.allChatMessages.some((message) => message.id === marker)) {
+          const bubble = this.userBubble(content, undefined, undefined, undefined, true)
+          bubble.id = delegationWake.taskWakeId
+          bubble.sessionMark = {
+            kind: 'notice',
+            text: t('chat.backgroundWake'),
+            taskWake: { sequences: delegationWake.taskWakeSequences ?? [] },
+          }
+          const message = await this.modelMessage(bubble, false)
+          if (!isCurrent?.()) return
+          this.publishUserMessage(bubble, false)
+          this.rememberInternal(message)
         }
-        const message = await this.modelMessage(bubble, false)
-        if (!isCurrent?.()) return
-        this.publishUserMessage(bubble, false)
-        this.rememberInternal(message)
         await this.saveForRelease()
-        if (!isCurrent()) return
+        if (!isCurrent() || !this.resolveModel()) return
       } else {
         const message = await this.userMessage(
           content,
@@ -3352,6 +3355,18 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       await this.runAgentLoop(!!delegationWake)
 
       if (gen !== this.generation) return
+
+      if (delegationWake?.taskWakeId) {
+        this.updateChatMessage(
+          (message) => message.id === delegationWake.taskWakeId,
+          (message) => message.sessionMark?.taskWake
+            ? { ...message, sessionMark: { ...message.sessionMark, taskWake: {
+                ...message.sessionMark.taskWake, started: true,
+              } } }
+            : message
+        )
+        await this.saveForRelease()
+      }
 
       // A turn just ended: a natural point to be sure the disk has it.
       await this.save()

@@ -124,57 +124,59 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       if (!ready() || !AbeleConfig.getInstance().ai.enabled || registry !== tasks) return
       for (const task of commands) {
         const source = task.command
-        if (!source || delivering.has(task.chat)) continue
+        if (!source || !task.hasPending || delivering.has(task.chat)) continue
         delivering.add(task.chat)
-        void tasks
-          .deliver(task.chat, {
-            async admit(owner, batch) {
-              if (registry !== tasks) return false
-              const service = ChatService.getInstance()
-              let session = service.getSessionByFile(source.path)
-              if (!session) {
-                const file = app.vault.getAbstractFileByPath(source.path)
-                if (!(file instanceof TFile) || !service.canCreateTab) return false
-                await service.openChatFile(file, () => registry === tasks)
-                session = service.getSessionByFile(source.path)
-              }
-              if (registry !== tasks || !session || session.delegationParentId !== owner)
-                return false
-              const current = session
-              const verify = () => {
-                if (
-                  registry !== tasks ||
-                  current.delegationParentId !== owner ||
-                  current.getToolMode('node_command_run') === 'off' ||
-                  NodeService.hasPendingManagerApproval(owner)
-                )
-                  return false
-                for (const command of commands) {
-                  if (
-                    command.chat !== owner ||
-                    !command.command ||
-                    (batch.taskIds && !batch.taskIds.includes(command.id))
-                  )
-                    continue
-                  const descriptor = command.command
-                  if (!current.ownsBackgroundBranch(descriptor.branchAnchor)) return false
-                  try {
-                    requireDelegationScope(
-                      current,
-                      descriptor.nodeIdentity,
-                      descriptor.project,
-                      descriptor.workspace,
-                      descriptor.worktree
-                    )
-                  } catch {
-                    return false
-                  }
-                }
-                return true
-              }
-              return current.wakeForBackgroundTasks(owner, batch, verify)
+        void (async () => {
+          const service = ChatService.getInstance()
+          let session = service
+            .getAllSessions()
+            .find((candidate) => candidate.delegationParentId === task.chat)
+          if (!session) {
+            const file = app.vault.getAbstractFileByPath(source.path)
+            if (!(file instanceof TFile) || !service.canCreateTab) return
+            await service.openChatFile(file, () => registry === tasks)
+            session = service.getSessionByFile(file.path)
+          }
+          if (registry !== tasks || !session || session.delegationParentId !== task.chat) return
+          const current = session
+          const canDeliver = (id: string) => {
+            const descriptor = commands.find((command) => command.id === id)?.command
+            if (!descriptor || !current.ownsBackgroundBranch(descriptor.branchAnchor)) return false
+            try {
+              requireDelegationScope(
+                current,
+                descriptor.nodeIdentity,
+                descriptor.project,
+                descriptor.workspace,
+                descriptor.worktree
+              )
+              return true
+            } catch {
+              return false
+            }
+          }
+          const eligible = new Set(
+            commands
+              .filter((command) => command.chat === task.chat && canDeliver(command.id))
+              .map((command) => command.id)
+          )
+          if (!eligible.size) return
+          await tasks.deliver(
+            task.chat,
+            {
+              admit(owner, batch) {
+                const verify = () =>
+                  registry === tasks &&
+                  current.delegationParentId === owner &&
+                  current.getToolMode('node_command_run') !== 'off' &&
+                  !NodeService.hasPendingManagerApproval(owner) &&
+                  (batch.taskIds?.every(canDeliver) ?? false)
+                return current.wakeForBackgroundTasks(owner, batch, verify)
+              },
             },
-          })
+            eligible
+          )
+        })()
           .catch((error) => console.debug('[Abele] Background wake awaits admission', error))
           .finally(() => delivering.delete(task.chat))
       }
