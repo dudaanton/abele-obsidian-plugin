@@ -9,7 +9,7 @@
     @mousedown.stop
     @mouseup.stop
     @pointerdown.stop
-    @touchstart.stop
+    @touchstart.stop.passive
     @touchend.stop
     @click="press($event, action.cls)"
   />
@@ -30,6 +30,8 @@ import Icon from '../obsidian/Icon.vue'
  * opens it. Nor the box's, which while the part is changed cancels every touch it hears — and
  * Safari makes no click out of a finger's lift that was cancelled, so the buttons would not
  * answer a finger.
+ * The touchstart listener shares Icon's passive listener so Vue runs both handlers even when
+ * the first touch arrives in the same millisecond the button was mounted.
  */
 const props = defineProps<{ adjusting: boolean }>()
 

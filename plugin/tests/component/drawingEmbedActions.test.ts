@@ -12,7 +12,10 @@ import { renderKit, unrenderKit } from '@/components/obsidian/mount'
 const names = (el: HTMLElement) =>
   Array.from(el.children).map((b) => /abele-drawing-embed__(\w+)/.exec(b.className)?.[1])
 
-afterEach(() => document.body.replaceChildren())
+afterEach(() => {
+  vi.restoreAllMocks()
+  document.body.replaceChildren()
+})
 
 function bar(props: Record<string, unknown> = {}) {
   const el = document.body.createDiv({ cls: 'abele-drawing-embed__actions' })
@@ -46,6 +49,8 @@ describe('the drawing embed buttons', () => {
   })
 
   it('says which was pressed, and keeps the press from the note', () => {
+    // A touch can arrive in the same clock tick as Vue attaches the button listeners.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now())
     const on = {
       onAdjust: vi.fn(),
       onOpen: vi.fn(),
