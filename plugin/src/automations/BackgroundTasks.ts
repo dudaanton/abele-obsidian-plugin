@@ -1,0 +1,109 @@
+export interface WakePolicy {
+  wake: 'completion' | 'output'
+  contains?: string
+  stream?: 'stdout' | 'stderr' | 'both'
+}
+
+export type TaskRecord =
+  | { kind: 'stdout' | 'stderr'; text: string }
+  | { kind: 'exit'; code: number | null }
+
+interface Task {
+  chat: string
+  cursor: number
+  policy: WakePolicy
+  terminal?: TaskRecord & { kind: 'exit' }
+}
+
+interface InboxRecord {
+  task: string
+  sequence: number
+  record: TaskRecord
+  pending: boolean
+}
+
+interface WakeBatch {
+  id: string
+  sequences: number[]
+}
+
+export interface TaskState {
+  tasks: Map<string, Task>
+  inbox: InboxRecord[]
+  sequence: number
+  batches: Map<string, WakeBatch>
+}
+
+/** Apply a synchronous mutation atomically and resolve only after commit. */
+export interface TaskStore {
+  update<T>(change: (state: TaskState) => T): Promise<T>
+}
+
+export class BackgroundTasks {
+  constructor(private readonly store: TaskStore) {}
+
+  register(id: string, chat: string, policy: WakePolicy): Promise<void> {
+    return this.store.update((state) => {
+      if (state.tasks.has(id)) throw new Error('Task is already registered')
+      state.tasks.set(id, { chat, cursor: 0, policy: { ...policy } })
+    })
+  }
+
+  ingest(
+    id: string,
+    after: number,
+    through: number,
+    records: readonly TaskRecord[]
+  ): Promise<void> {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      if (!task) throw new Error('Unknown background task')
+      if (!Number.isSafeInteger(through) || through <= after) throw new Error('Invalid task page')
+      if (through <= task.cursor) return
+      if (after !== task.cursor) throw new Error('Task journal cursor mismatch')
+      for (const record of records) {
+        if (task.terminal) throw new Error('Record after task termination')
+        const policy = task.policy
+        const pending =
+          record.kind === 'exit' ||
+          (policy.wake === 'output' &&
+            (!policy.stream || policy.stream === 'both' || policy.stream === record.kind) &&
+            record.text.includes(policy.contains ?? ''))
+        if (record.kind === 'exit') task.terminal = { ...record }
+        state.inbox.push({ task: id, sequence: ++state.sequence, record: { ...record }, pending })
+      }
+      task.cursor = through
+    })
+  }
+
+  claim(chat: string): Promise<WakeBatch | undefined> {
+    return this.store.update((state) => {
+      let batch = state.batches.get(chat)
+      if (!batch) {
+        const sequences: number[] = []
+        for (const record of state.inbox) {
+          if (record.pending && state.tasks.get(record.task)?.chat === chat) {
+            sequences.push(record.sequence)
+            if (sequences.length === 32) break
+          }
+        }
+        if (!sequences.length) return undefined
+        batch = { id: String(sequences[0]), sequences }
+        state.batches.set(chat, batch)
+      }
+      return { id: batch.id, sequences: [...batch.sequences] }
+    })
+  }
+
+  acknowledge(chat: string, id: string): Promise<void> {
+    return this.store.update((state) => {
+      const batch = state.batches.get(chat)
+      if (batch?.id !== id) return
+      const sequences = new Set(batch.sequences)
+      for (const record of state.inbox) {
+        if (sequences.has(record.sequence)) record.pending = false
+      }
+      state.batches.delete(chat)
+    })
+  }
+}
