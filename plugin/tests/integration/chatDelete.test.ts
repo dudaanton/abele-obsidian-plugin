@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
+import { serializeChat } from '@/ai/ChatLog'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { CommentService } from '@/ai/CommentService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -215,4 +216,37 @@ describe('deleting a chat that was a comment', () => {
     expect(app.vault.getAbstractFileByPath(comments.commentPath(commentId))).toBeNull()
     expect(ChatService.getInstance().getSession(session.id)).toBeNull()
   })
+})
+
+it('yields during delegated run discovery when deleting a large conversation', async () => {
+  const file = await app.vault.create(
+    'Sample.abchat',
+    serializeChat({
+      metadata: { type: 'abele-chat' },
+      messages: [{ id: 'root', role: 'user', content: 'Sample', timestamp: 1 }],
+      internalMessages: [{ role: 'user', content: 'Sample context'.repeat(5000), timestamp: 2 }],
+    })
+  )
+  const post = vi.fn()
+  const NativeChannel = MessageChannel
+  vi.stubGlobal(
+    'MessageChannel',
+    class extends NativeChannel {
+      constructor() {
+        super()
+        const send = this.port2.postMessage.bind(this.port2)
+        this.port2.postMessage = (message) => {
+          post()
+          send(message)
+        }
+      }
+    }
+  )
+  try {
+    await ChatStorage.getInstance().deleteChat(file.path)
+    expect(post).toHaveBeenCalled()
+    expect(app.vault.getAbstractFileByPath(file.path)).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

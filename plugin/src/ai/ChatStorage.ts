@@ -1774,7 +1774,7 @@ export class ChatStorage {
   private async deleteRunsOf(file: TFile): Promise<void> {
     const { app } = GlobalStore.getInstance()
     try {
-      const data = parseChat(await app.vault.read(file))
+      const data = await parseChatCooperatively(await app.vault.read(file), true)
       const runIds = (data.messages ?? [])
         .map((m) => m.subAgentRun?.runId)
         .filter((id): id is string => Boolean(id))
