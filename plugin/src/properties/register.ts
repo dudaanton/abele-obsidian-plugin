@@ -12,7 +12,6 @@ import { assignFileKeys, bindPropertyDefaults, type PropertyDefaults } from './t
 import { PropertyWidgets, redrawProperties } from './widgets'
 
 export function registerPropertyWidgets(plugin: Plugin): void {
-  plugin.register(bindPropertyDefaults(plugin.app, plugin as Plugin & PropertyDefaults))
   const config = AbeleConfig.getInstance()
   const widgets = new PropertyWidgets(plugin.app, {
     counterKeys: () => config.counterProperties,
@@ -23,6 +22,7 @@ export function registerPropertyWidgets(plugin: Plugin): void {
     groupKeys: () => config.groupProperties,
   })
   if (!widgets.load()) return
+  plugin.register(bindPropertyDefaults(plugin.app, plugin as Plugin & PropertyDefaults))
   const lists = () =>
     [
       config.counterProperties,
