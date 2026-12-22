@@ -409,3 +409,13 @@ it('confirms a large discussion without a synchronous transcript parse', async (
   expect(result.snapshot.messages).toHaveLength(1)
   expect(parse.mock.calls.filter(([value]) => value.length > 64000)).toHaveLength(0)
 })
+
+it('yields before scanning a large append for metadata', async () => {
+  const { appendedChatMetadata } = await import('@/ai/ChatLog')
+  const data = '{"k":"int","role":"user","content":"Sample"}\n'.repeat(30000)
+  const metadata = { type: 'abele-chat' as const, title: 'Example' }
+  const pending = appendedChatMetadata(data, metadata)
+  expect(pending).toBeInstanceOf(Promise)
+  expect(await Promise.race([pending, Promise.resolve('yielded')])).toBe('yielded')
+  expect(await pending).toEqual(metadata)
+})

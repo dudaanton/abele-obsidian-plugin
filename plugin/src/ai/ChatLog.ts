@@ -378,8 +378,16 @@ export function parseChatMetadata(content: string): ChatMetadata | null {
   return finishChatWork(chatMetadataSteps(content))
 }
 
-export function appendedChatMetadata(data: string, previous: ChatMetadata): ChatMetadata {
-  return finishChatWork(chatMetadataSteps(data, previous)) ?? previous
+export async function appendedChatMetadata(
+  data: string,
+  previous: ChatMetadata
+): Promise<ChatMetadata> {
+  const steps = chatMetadataSteps(data, previous)
+  return (
+    (data.length <= IMMEDIATE_CHAT_LENGTH
+      ? finishChatWork(steps)
+      : await finishChatWorkCooperatively(steps)) ?? previous
+  )
 }
 
 export function parseChatMetadataCooperatively(content: string): Promise<ChatMetadata | null> {
