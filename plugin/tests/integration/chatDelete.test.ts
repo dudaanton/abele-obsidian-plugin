@@ -9,9 +9,10 @@
  * can never be opened again.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { TFile } from 'obsidian'
+import { TFile, type App } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
-import { serializeChat } from '@/ai/ChatLog'
+import * as chatLog from '@/ai/ChatLog'
+import { RunStorage } from '@/ai/RunStorage'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { CommentService } from '@/ai/CommentService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -28,10 +29,10 @@ vi.mock('@/editor/CommentPlugin', () => ({
 const NOTE = 'Notes/A.md'
 const QUOTE = 'The selected passage'
 
-let app: FakeApp
+let app: FakeApp & App
 
 beforeEach(() => {
-  app = useVault([{ path: NOTE, content: `${QUOTE} and more.` }])
+  app = useVault([{ path: NOTE, content: `${QUOTE} and more.` }]) as FakeApp & App
   AgentRegistry.destroy()
   ChatStorage.destroy()
   CommentService.getInstance().destroy()
@@ -221,7 +222,7 @@ describe('deleting a chat that was a comment', () => {
 it('yields during delegated run discovery when deleting a large conversation', async () => {
   const file = await app.vault.create(
     'Sample.abchat',
-    serializeChat({
+    chatLog.serializeChat({
       metadata: { type: 'abele-chat' },
       messages: [{ id: 'root', role: 'user', content: 'Sample', timestamp: 1 }],
       internalMessages: [{ role: 'user', content: 'Sample context'.repeat(5000), timestamp: 2 }],
@@ -250,3 +251,79 @@ it('yields during delegated run discovery when deleting a large conversation', a
     vi.unstubAllGlobals()
   }
 })
+
+it.each(['replacement', 'revision', 'modify event', 'during run cleanup', 'while reading run'])(
+  'stops deleting a changed chat on %s',
+  async (race) => {
+    const path = 'Sample.abchat'
+    const file = await app.vault.create(
+      path,
+      chatLog.serializeChat({
+        metadata: { type: 'abele-chat' },
+        messages: [
+          {
+            id: 'root',
+            role: 'assistant',
+            content: 'Sample'.repeat(5000),
+            timestamp: 1,
+            subAgentRun: {
+              runId: 'sample-run',
+              agentId: 'sample',
+              agentName: 'Sample',
+              path: 'SampleRun.abchat',
+              status: 'done',
+              branchCount: 1,
+            },
+          },
+        ],
+        internalMessages: [],
+      })
+    )
+    const change = async () => {
+      if (race === 'replacement') {
+        await app.vault.delete(file)
+        const replacement = await app.vault.create(path, 'Replacement')
+        Object.assign(replacement.stat, file.stat)
+      } else {
+        await app.vault.modify(file, 'Replacement')
+        if (race === 'modify event') app.emit('vault', 'modify', file)
+        else file.stat.mtime++
+      }
+    }
+    const parse = chatLog.parseChatCooperatively
+    const parsing = vi
+      .spyOn(chatLog, 'parseChatCooperatively')
+      .mockImplementationOnce(async (...args) => {
+        const result = parse(...args)
+        if (race !== 'during run cleanup' && race !== 'while reading run') await change()
+        return result
+      })
+    const storage = RunStorage.getInstance()
+    const runs = vi.spyOn(storage, 'deleteRuns')
+    const load = vi.spyOn(storage, 'load')
+    if (race === 'during run cleanup') runs.mockImplementationOnce(change)
+    if (race === 'while reading run') {
+      await app.vault.create(storage.runPath('sample-run'), '{}')
+      load.mockImplementationOnce(async () => {
+        await change()
+        return null
+      })
+    }
+    const trash = vi.spyOn(app.fileManager, 'trashFile')
+    try {
+      await expect(ChatStorage.getInstance().deleteChat(path)).rejects.toThrow(/changed elsewhere/)
+      if (race === 'during run cleanup' || race === 'while reading run')
+        expect(runs.mock.calls[0][0]).toEqual(['sample-run'])
+      else expect(runs).not.toHaveBeenCalled()
+      expect(trash).not.toHaveBeenCalled()
+      expect(await app.vault.read(app.vault.getAbstractFileByPath(path) as TFile)).toBe(
+        'Replacement'
+      )
+    } finally {
+      parsing.mockRestore()
+      load.mockRestore()
+      runs.mockRestore()
+      trash.mockRestore()
+    }
+  }
+)

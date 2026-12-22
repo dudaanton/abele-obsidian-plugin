@@ -1763,24 +1763,41 @@ export class ChatStorage {
     const { app } = GlobalStore.getInstance()
     const file = app.vault.getAbstractFileByPath(path)
     if (file instanceof TFile) {
-      // Delegated runs live in sidecar files reachable only through this chat. Left behind,
-      // they would be unreachable clutter that nothing ever cleans up.
-      await this.deleteRunsOf(file)
+      this.bindDiscussionVault()
+      const revision = this.pageRevision(file)
+      const changes = this.modificationCounts.get(toRaw(file))
+      const assertCurrent = () => {
+        if (
+          file.path !== path ||
+          toRaw(app.vault.getAbstractFileByPath(path)) !== toRaw(file) ||
+          this.pageRevision(file) !== revision ||
+          this.modificationCounts.get(toRaw(file)) !== changes
+        )
+          throw new UiError(uiMessage('streamBError.c85c1160fb'))
+      }
+
+      // Both discovery and walking the delegated tree can yield to a replacement.
+      const runIds = await this.delegatedRunIds(file)
+      if (runIds.length) {
+        assertCurrent()
+        await RunStorage.getInstance().deleteRuns(runIds, assertCurrent)
+      }
+      assertCurrent()
       await app.fileManager.trashFile(file)
     }
     this.removeHistoryEntry(path)
   }
 
-  private async deleteRunsOf(file: TFile): Promise<void> {
+  private async delegatedRunIds(file: TFile): Promise<string[]> {
     const { app } = GlobalStore.getInstance()
     try {
       const data = await parseChatCooperatively(await app.vault.read(file), true)
-      const runIds = (data.messages ?? [])
+      return (data.messages ?? [])
         .map((m) => m.subAgentRun?.runId)
         .filter((id): id is string => Boolean(id))
-      if (runIds.length) await RunStorage.getInstance().deleteRuns(runIds)
     } catch {
       // An unreadable chat file has no runs we can identify; deleting it is still correct.
+      return []
     }
   }
 

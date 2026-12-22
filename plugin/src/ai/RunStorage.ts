@@ -165,7 +165,7 @@ export class RunStorage {
   }
 
   /** Removes a chat's delegated tree, including work delegated by those runs. */
-  async deleteRuns(runIds: string[]): Promise<void> {
+  async deleteRuns(runIds: string[], assertOwnerCurrent?: () => void): Promise<void> {
     const { app } = GlobalStore.getInstance()
     const pending = [...runIds]
     const seen = new Set<string>()
@@ -187,6 +187,7 @@ export class RunStorage {
       } catch (err) {
         console.error('[Abele] Failed to read nested runs for deletion', runId, err)
       }
+      assertOwnerCurrent?.()
       try {
         await app.fileManager.trashFile(file)
       } catch (err) {
