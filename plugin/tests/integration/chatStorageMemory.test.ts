@@ -421,6 +421,11 @@ it('yields before scanning a large append for metadata', async () => {
 })
 
 it.each([
+  'short result',
+  'split result',
+  'conflicting result',
+  'missing parent',
+  'rename retry',
   'changed middle',
   'renamed',
   'later append',
@@ -441,6 +446,17 @@ it.each([
     messages: [{ id: 'one', role: 'user', timestamp: 1, content: 'a'.repeat(100000) + 'end' }],
     internalMessages: [],
   }
+  if (scenario.endsWith('result'))
+    snapshot.messages.push({
+      id: 'call',
+      role: 'tool-call',
+      toolName: 'read',
+      toolStatus: 'pending',
+      content: '',
+      timestamp: 2,
+    })
+  if (scenario === 'missing parent')
+    snapshot.messages.push({ id: 'parent', role: 'assistant', content: 'Context', timestamp: 2 })
   const original = serializeChat(snapshot)
   const file = await app.vault.create('Sample.abchat', original)
   file.stat.size = Buffer.byteLength(original)
@@ -498,12 +514,27 @@ it.each([
     if (scenario === 'renamed') await app.vault.modify(file, foreign)
     if (scenario === 'replacement') await app.vault.modify(file, edited)
     if (scenario === 'external append') await app.vault.append(file, extra)
+    if (scenario === 'conflicting result')
+      await app.vault.append(
+        file,
+        JSON.stringify({ k: 'msg', ...snapshot.messages[1], toolResult: 'Other' }) + '\n'
+      )
+    if (scenario === 'missing parent')
+      await app.vault.modify(file, original.slice(0, original.lastIndexOf('{"k":"msg"')))
+    if (scenario === 'split result') {
+      const encoded = new TextEncoder().encode(data)
+      const cut = encoded.slice(0, encoded.indexOf(0xf0) + 2)
+      const raw = new Uint8Array([...new TextEncoder().encode(original), ...cut])
+      vi.spyOn(app.vault, 'readBinary').mockResolvedValue(raw.buffer)
+      data = new TextDecoder().decode(cut)
+    }
+    if (scenario === 'short result') data = data.slice(0, data.indexOf('"toolResult"') + 6)
     await app.vault.append(file, scenario.startsWith('torn') ? data.slice(0, -8) : data)
     if (scenario === 'later append') await app.vault.append(file, extra)
     change++
     file.stat.size = Buffer.byteLength(await read(file))
     file.stat.mtime++
-    if (scenario === 'uncertain') throw Error('after write')
+    if (scenario === 'uncertain' || scenario === 'rename retry') throw Error('after write')
   })
   Object.assign(app.vault.adapter, { append, reconcileInternalFile: async () => {} })
   writer.adopt(await storage.loadChat(file))
@@ -515,10 +546,44 @@ it.each([
   const fullRead = vi.spyOn(app.vault, 'read')
   const process = vi.spyOn(app.vault, 'process')
   if (scenario === 'same stamp') await app.vault.modify(file, edited)
-  snapshot.messages.push({ id: 'local', role: 'user', content: 'Reply 🌱', timestamp: 3 })
+  if (scenario.endsWith('result'))
+    Object.assign(snapshot.messages[1], { toolStatus: 'approved', toolResult: 'Local 🌱' })
+  else
+    snapshot.messages.push({
+      id: 'local',
+      role: 'user',
+      content: 'Reply 🌱',
+      timestamp: 3,
+      ...(scenario === 'missing parent' ? { parentId: 'parent' } : {}),
+    })
+  if (scenario === 'rename retry')
+    snapshot.internalMessages.push({ role: 'user', timestamp: 3, content: 'Model input' })
   const plan = writer.plan(snapshot)
   if (plan.kind !== 'append') throw Error('Expected append')
   const saving = storage.saveChat(snapshot, plan, file)
+  if (scenario === 'conflicting result' || scenario === 'missing parent') {
+    await expect(saving).rejects.toThrow()
+    writer.interrupted()
+    await expect(storage.saveChat(snapshot, writer.plan(snapshot), file)).rejects.toThrow()
+    if (scenario === 'conflicting result')
+      expect(await read(file)).toContain('"toolResult":"Other"')
+    return
+  }
+  if (scenario === 'short result' || scenario === 'split result' || scenario === 'rename retry') {
+    await expect(saving).rejects.toThrow()
+    writer.interrupted()
+    if (scenario === 'rename retry') await app.vault.rename(file, 'Moved.abchat')
+    const retry = writer.plan(snapshot)
+    await storage.saveChat(snapshot, retry, file)
+    writer.commit(snapshot, retry)
+    expect(writer.plan(snapshot).kind).toBe('noop')
+    const parsed = await storage.loadChat(file)
+    expect(parsed.internalMessages).toEqual(snapshot.internalMessages)
+    expect(parsed.messages).toEqual(snapshot.messages)
+    expect(parsed.damaged).toBe(0)
+    if (scenario === 'rename retry') expect(process).not.toHaveBeenCalled()
+    return
+  }
   if (scenario === 'changed middle' || scenario === 'renamed') {
     await expect(saving).rejects.toThrow()
     expect(await read(file)).toEqual(

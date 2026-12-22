@@ -103,6 +103,13 @@ export interface ParsedChat {
   torn: boolean
 }
 
+// A retry can have a new plan (and a new path) while still belonging to
+// the same writer revision. Keep that identity out of serialized plans.
+const appendOwners = new WeakMap<object, object>()
+export function appendOwner(plan: ChatWritePlan) {
+  return appendOwners.get(plan)
+}
+
 type ChatAppendPlan = { kind: 'append'; data: string; records: number; unqualified?: true }
 
 export type ChatWritePlan =
@@ -834,6 +841,7 @@ export class ChatLogWriter {
   private compactOnNextWrite = false
   private compactionSource: ReturnType<typeof sha256.create> | undefined = sha256.create()
   private legacySnapshot: string | null = null
+  private appendOwner = {}
   /** Whether the file is known to end with a whole line, so an append may start right there. */
   private clean = true
 
@@ -891,6 +899,7 @@ export class ChatLogWriter {
       typeof parsed.compactionSource === 'string'
         ? yield* extendSource(parsed.compactionSource)
         : parsed.compactionSource
+    this.appendOwner = {}
     // Publish only the complete checkpoint; no caller can observe a partially seeded writer.
     this.legacySnapshot = null
     this.metaLine = metadata
@@ -921,6 +930,7 @@ export class ChatLogWriter {
 
   /** Forgets the file, so the next save writes the whole conversation. */
   forget(): void {
+    this.appendOwner = {}
     this.legacySnapshot = null
     this.metaLine = ''
     this.messageLines = new Map()
@@ -1046,6 +1056,7 @@ export class ChatLogWriter {
       data: start + lines.join('\n') + '\n',
       records,
     }
+    appendOwners.set(append, this.appendOwner)
     if (
       this.compactionSource !== undefined &&
       (this.compactOnNextWrite || records > live * COMPACTION_RATIO)

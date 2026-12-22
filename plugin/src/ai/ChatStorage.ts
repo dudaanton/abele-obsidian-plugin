@@ -36,7 +36,12 @@ import {
   rewriteChat,
   transformChat,
 } from './chatCopy'
-import { chatPrefix, type ChatPrefix } from './chatRewriteIdentity'
+import {
+  chatPrefix,
+  encodeRewriteCopy,
+  identifyRewriteBytes,
+  type ChatPrefix,
+} from './chatRewriteIdentity'
 import { ChatService } from './ChatService'
 import {
   ChatPages,
@@ -46,6 +51,7 @@ import {
   type ChatPageChanges,
 } from './chatPages'
 import {
+  appendOwner,
   appendedChatMetadata,
   finishChatWorkCooperatively,
   compactionDigest,
@@ -183,7 +189,8 @@ async function appendOrdinary(
   stamp: string | undefined,
   prior: ChatPrefix,
   next: ChatPrefix,
-  backup: string
+  backup: string,
+  onWrite: () => void
 ) {
   const adapter = vault.adapter as Vault['adapter'] & {
     queue?<T>(action: () => Promise<T>): Promise<T>
@@ -245,6 +252,7 @@ async function appendOrdinary(
           !current()
         )
           return
+        onWrite()
         attempted = true
         const { bytesWritten } = await handle.write(bytes, 0, bytes.length, null)
         const after = await identity(handle)
@@ -283,9 +291,10 @@ async function appendOrdinary(
 }
 
 export class ChatStorage {
-  private readonly appendSources = new WeakMap<
-    TFile,
-    { path: string; source: string; chars: number }
+  private readonly appendSources = new WeakMap<TFile, { source: string; chars: number }>()
+  private readonly uncertain = new WeakMap<
+    object,
+    { source: string; chars: number; data: string }
   >()
   private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
   private readonly ordinaryAppends = new WeakSet<TFile>()
@@ -303,7 +312,6 @@ export class ChatStorage {
       if (previous) previous.prefix = undefined
       checkpoint.source = bytesToHex(checkpoint.prefix.state.clone().digest())
       this.appendSources.set(file, {
-        path: checkpoint.path,
         source: checkpoint.source,
         chars: checkpoint.prefix.chars,
       })
@@ -1142,12 +1150,15 @@ export class ChatStorage {
     return this.withDiscussionFile(file, async () => {
       const baseRevision = this.pageRevision(file)
       const checkpoint = this.appendCheckpoints.get(file)
+      const owner = appendOwner(plan) ?? file
+      const interrupted = this.uncertain.get(owner)
       let revalidateAppend =
         plan.kind === 'append' &&
-        file.stat.size >= PAGED_CHAT_MIN_BYTES &&
+        (interrupted || file.stat.size >= PAGED_CHAT_MIN_BYTES) &&
         !isDiscussion(snapshot.metadata)
       if (
         plan.kind === 'append' &&
+        !interrupted &&
         checkpoint?.prefix !== undefined &&
         checkpoint?.revision === baseRevision &&
         checkpoint.path === file.path &&
@@ -1157,6 +1168,8 @@ export class ChatStorage {
         this.ordinaryAppends.add(file)
         const attemptedSnapshot = { ...snapshot }
         const attemptedPlan = { ...plan }
+        const chars = checkpoint.prefix.chars
+        const source = checkpoint.source
         try {
           const saved = await this.savePreparedChat(
             attemptedSnapshot,
@@ -1166,8 +1179,14 @@ export class ChatStorage {
             undefined,
             undefined,
             baseRevision,
-            { ...checkpoint, prefix: checkpoint.prefix }
+            { ...checkpoint, prefix: checkpoint.prefix },
+            false,
+            undefined,
+            () => {
+              if (source) this.uncertain.set(owner, { chars, source, data: attemptedPlan.data })
+            }
           )
+          this.uncertain.delete(owner)
           snapshot.metadata = attemptedSnapshot.metadata
           Object.assign(plan, attemptedPlan)
           return saved
@@ -1182,15 +1201,46 @@ export class ChatStorage {
       }
       if (revalidateAppend && plan.kind === 'append') {
         const { app } = GlobalStore.getInstance()
-        const content = await app.vault.read(file)
+        let content = await app.vault.read(file)
         assertChatTarget(content)
-        const parsed = await parseChatCooperatively(content)
-        const base = this.appendSources.get(file)
+        const attempt = this.uncertain.get(owner)
+        const base = attempt ?? this.appendSources.get(file)
         const known =
           base &&
-          base.path === file.path &&
           content.length >= base.chars &&
           (await compactionDigest(content.slice(0, base.chars))) === base.source
+        if (attempt && content.length < attempt.chars)
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        // Only a strict prefix of this exact write can be completed without
+        // merging. Compare under the guarded rewrite lock before repairing it.
+        if (known && attempt) {
+          const tail = content.slice(attempt.chars)
+          let partial =
+            tail.length > 0 && tail.length < attempt.data.length && attempt.data.startsWith(tail)
+          // A split UTF-8 character decodes as a replacement character. Only
+          // repair it if the actual bytes match our exact interrupted write.
+          if (tail.endsWith('\uFFFD')) {
+            const original = content.slice(0, attempt.chars)
+            const expected = await encodeRewriteCopy(file.path, original, original + attempt.data)
+            const bytes = new Uint8Array(await app.vault.readBinary(file))
+            partial =
+              bytes.length > expected.original.bytes &&
+              (await identifyRewriteBytes(expected, bytes)) === 'torn'
+          }
+          if (partial) {
+            content = await rewriteChat(
+              app,
+              file,
+              content.slice(0, attempt.chars) + attempt.data,
+              () => {
+                if (toRaw(app.vault.getAbstractFileByPath(file.path)) !== file)
+                  throw new UiError(uiMessage('streamBError.0550ea75bd'))
+              },
+              content
+            )
+          }
+        }
+        const parsed = await parseChatCooperatively(content)
         const unchanged = known && content.length === base.chars
         if (
           !parsed.metadata ||
@@ -1204,6 +1254,10 @@ export class ChatStorage {
         if (!unchanged) {
           const stored = new Map(parsed.messages.map((message) => [message.id, message]))
           const { messages } = await writtenChatMessages(plan)
+          const local = new Map(messages.map((message) => [message.id, message]))
+          for (const message of messages)
+            if (message.parentId && !stored.has(message.parentId) && !local.has(message.parentId))
+              throw new UiError(uiMessage('streamBError.0550ea75bd'))
           const identical = new Set<string>()
           for (const message of messages) {
             const disk = stored.get(message.id)
@@ -1215,14 +1269,29 @@ export class ChatStorage {
           // The writer must still commit the complete delta, including records
           // persisted before a failed confirmation. Only publish missing lines.
           const records = new Map<string, number>()
-          if (known)
-            for (const line of content.slice(base.chars).split('\n'))
-              if (line) records.set(line, (records.get(line) ?? 0) + 1)
+          if (known) {
+            // Last-wins parsing alone hides a conflicting update immediately
+            // before our own. Inspect every record past the verified boundary.
+            const intended = new Set(plan.data.split('\n'))
+            for (const line of content.slice(base.chars).split('\n')) {
+              if (!line) continue
+              if (line.startsWith('{"k":"msg"') && !intended.has(line)) {
+                let id: string
+                try {
+                  id = JSON.parse(line).id
+                } catch {
+                  throw new UiError(uiMessage('streamBError.0550ea75bd'))
+                }
+                if (local.has(id)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
+              }
+              records.set(line, (records.get(line) ?? 0) + 1)
+            }
+          }
           if (!known && content.endsWith(plan.data))
             for (const line of plan.data.split('\n'))
               if (line) records.set(line, (records.get(line) ?? 0) + 1)
           missing = (data) =>
-            data
+            (attempt && data.startsWith('\n') ? data.slice(1) : data)
               .split('\n')
               .filter((line) => {
                 const count = records.get(line)
@@ -1235,7 +1304,7 @@ export class ChatStorage {
               .join('\n')
           plan.unqualified = true
         }
-        return this.savePreparedChat(
+        const saved = await this.savePreparedChat(
           snapshot,
           plan,
           file,
@@ -1247,6 +1316,8 @@ export class ChatStorage {
           true,
           missing
         )
+        this.uncertain.delete(owner)
+        return saved
       }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
       const digest =
@@ -1315,7 +1386,8 @@ export class ChatStorage {
     baseRevision?: string,
     checkpoint?: AppendCheckpoint & { prefix: ChatPrefix },
     revalidateAppend = false,
-    missing?: (data: string) => string
+    missing?: (data: string) => string,
+    onWrite?: () => void
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1391,7 +1463,14 @@ export class ChatStorage {
       }
       if (missing && plan.kind === 'append') {
         const data = missing(plan.data)
-        if (!data) return existingFile
+        if (!data) {
+          if (
+            (await app.vault.read(existingFile)) !== previous ||
+            toRaw(app.vault.getAbstractFileByPath(existingFile.path)) !== existingFile
+          )
+            throw new UiError(uiMessage('streamBError.0550ea75bd'))
+          return existingFile
+        }
         // Keep the incomplete record as evidence and start the retry on a new line.
         plan = { ...plan, data: disk.torn && !data.startsWith('\n') ? '\n' + data : data }
       }
@@ -1438,7 +1517,8 @@ export class ChatStorage {
             checkpoint.stamp,
             checkpoint.prefix,
             nextPrefix,
-            chatCopyPath(app, path)
+            chatCopyPath(app, path),
+            () => onWrite?.()
           )
           if (appended) {
             writePath = 'tail append'
