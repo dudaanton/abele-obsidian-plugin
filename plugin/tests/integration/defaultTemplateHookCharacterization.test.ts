@@ -91,9 +91,13 @@ async function setup(workspaceEvents = false) {
   ready.forEach((fn) => fn())
   // The deferred startup indexes use a timer even when their steps are disabled here.
   await vi.runOnlyPendingTimersAsync()
-  const callback = on.mock.calls.find(([name]) => name === 'create')![1] as (
-    file: TAbstractFile
-  ) => Promise<void>
+  // The fake vault records registrations. Dispatch to every listener, as Obsidian does.
+  const listeners = on.mock.calls
+    .filter(([name]) => name === 'create')
+    .map(([, listener]) => listener as (file: TAbstractFile) => void | Promise<void>)
+  const callback = async (file: TAbstractFile) => {
+    await Promise.all(listeners.map((listener) => listener(file)))
+  }
   return { ...env, callback, workspaceOn, file: env.app.vault.getFileByPath('Notes/empty.md')! }
 }
 

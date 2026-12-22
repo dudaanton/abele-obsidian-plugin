@@ -10,6 +10,10 @@ function owners(): Record<string, string> {
 export function ownsDelegationIdentity(id: string, path: string): boolean {
   return owners()[id] === path
 }
+export function canClaimDelegationIdentity(id: string, path: string): boolean {
+  const owner = owners()[id]
+  return !owner || owner === path
+}
 export function claimDelegationIdentity(id: string, path: string): boolean {
   const current = owners()
   if (current[id] && current[id] !== path) return false

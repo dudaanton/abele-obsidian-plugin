@@ -70,7 +70,7 @@ import {
 import { projectBranchCuts } from './chatBranchCuts'
 import { ChatStorage } from './ChatStorage'
 import { cloneChatPath } from './chatClone'
-import { claimDelegationIdentity, ownsDelegationIdentity } from './delegationIdentity'
+import { canClaimDelegationIdentity, claimDelegationIdentity, ownsDelegationIdentity } from './delegationIdentity'
 import { NODE_AGENT_TOOL_NAMES, NODE_MUTATION_TOOLS } from './tools/node/agent'
 import { reconcileNodeScopeApproval } from './tools/node/owner'
 import { nodeRepositoryToolsHost } from './tools/node'
@@ -4536,6 +4536,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const operation = Promise.resolve().then(async () => {
       check()
       const existing = this.chatIdentity
+      let chatId: string = crypto.randomUUID()
       // An older identity may predate the device-local owner binding. Never adopt
       // ambiguous file metadata: two physical files cannot claim one parent grant.
       if (existing) {
@@ -4553,12 +4554,18 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           }
         }
         check()
-        if (!duplicated && claimDelegationIdentity(existing, file.path)) {
-          this.bindLocalNodeActionModes(existing)
-          return existing
+        if (!duplicated && canClaimDelegationIdentity(existing, file.path)) {
+          // A trigger may already have allocated an in-memory identity. Publish it
+          // to the transcript before binding node authority to it.
+          const saved = await ChatStorage.getInstance().loadChat(file)
+          check()
+          if (saved.metadata?.chatId === existing && claimDelegationIdentity(existing, file.path)) {
+            this.bindLocalNodeActionModes(existing)
+            return existing
+          }
+          if (canClaimDelegationIdentity(existing, file.path)) chatId = existing
         }
       }
-      const chatId = crypto.randomUUID()
       const snapshot = this.snapshot()
       await this.rewriteReply(
         file,
@@ -4570,7 +4577,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         check
       )
       check()
-      claimDelegationIdentity(chatId, file.path)
+      if (!claimDelegationIdentity(chatId, file.path))
+        throw new UiError(uiMessage('streamBError.132388cd4d'))
       this.bindLocalNodeActionModes(chatId)
       this.chatIdentity = chatId
       return chatId
