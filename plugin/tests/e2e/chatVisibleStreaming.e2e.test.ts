@@ -24,6 +24,13 @@ it('streams and saves a response in a visible 63.1 MB vault chat', async () => {
   expect(result.savedReply).toBe(true)
   expect(result.keys).toBeGreaterThan(0)
   report = result
+  expect(result.saves.length).toBeGreaterThan(0)
+  for (const save of result.saves) {
+    expect(save.append).toBeGreaterThan(0)
+    expect(save.written).toBe(save.append)
+    expect(save.read).toBe(save.append + 2 * 8192)
+    expect(save.journal).toBe(0)
+  }
 }, 260000)
 
 it.fails('BUG: keeps visible large-chat work under 50 ms during send and streaming', () => {
@@ -46,6 +53,7 @@ function visibleStream() {
     const debug = contents.debugger
     const attached = debug.isAttached()
     const realFetch = window.fetch
+    const restore = []
     const fake = 'https://sample-visible-provider.invalid/v1'
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
@@ -98,6 +106,46 @@ function visibleStream() {
         "node_command_run", "node_edit"]
       const rounds = []
       let completedTools = 0
+      const saves = []
+      const wrap = (owner, key, wrapper) => {
+        const original = owner[key], own = Object.hasOwn(owner, key)
+        owner[key] = wrapper(original)
+        restore.push(() => { if (own) owner[key] = original; else delete owner[key] })
+      }
+      let active
+      wrap(console, 'debug', original => function(...args) {
+        if (active && args[0] === '[Abele] Chat tail verified') active.read += args[1].readBytes
+        return original.apply(this, args)
+      })
+      wrap(window.__abeleTest.ChatStorage.getInstance(), 'saveChat', original => async function(...args) {
+        if (args[2]?.path !== path) return original.apply(this, args)
+        const start = performance.now()
+        active = { tools: completedTools, chunks, kind: args[1].kind, read: 0, written: 0, journal: 0, append: 0 }
+        try { return await original.apply(this, args) }
+        finally { saves.push({ ...active, ms: performance.now() - start }); active = null }
+      })
+      for (const method of ['read','process']) wrap(app.vault, method, original => async function(target, ...args) {
+        const save = active && target.path === path && active
+        if (save) save.read += target.stat.size
+        const result = await original.call(this, target, ...args)
+        if (save && method === 'process') save.written += target.stat.size
+        return result
+      })
+      for (const method of ['write','append','appendBinary','readBinary','read']) wrap(app.vault.adapter, method, original => async function(target, ...args) {
+        const save = active
+        const result = await original.call(this, target, ...args)
+        if (save && target === path && method === 'append') {
+          const bytes = new TextEncoder().encode(args[0]).length
+          save.append += bytes
+          save.written += bytes
+        }
+        if (save && target.includes('/chat-backups/')) {
+          const value = method.startsWith('read') ? result : args[0]
+          const bytes = typeof value === 'string' ? new TextEncoder().encode(value).length : value.byteLength
+          save.journal += bytes
+        }
+        return result
+      })
       const compactionChecks = []
       const checkCompaction = session.summarizer.autoCompactIfNeeded.bind(session.summarizer)
       session.summarizer.autoCompactIfNeeded = async (...args) => {
@@ -223,6 +271,7 @@ function visibleStream() {
         .map(([id, count]) => ({ frame: nodes.get(id), count }))
       return JSON.stringify({
         messages,
+        saves,
         photoBytes: photo.size,
         screenshots,
         transcriptBytes,
@@ -257,6 +306,7 @@ function visibleStream() {
         session.abort()
         await turn.catch(() => {})
       }
+      for (const undo of restore.reverse()) undo()
       window.fetch = realFetch
       if (profiling) await debug.sendCommand('Profiler.stop').catch(() => {})
       if (!attached && debug.isAttached()) debug.detach()
