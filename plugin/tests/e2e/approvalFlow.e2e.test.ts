@@ -34,6 +34,8 @@ export const approvalScript = (screen: string) => `(async () => {
   const root = 'ApprovalSample'
   if (app.vault.getAbstractFileByPath(root)) throw Error('sample folder already exists')
   let session, observer, frame = 0
+  const downloads = []
+  const downloadHops = []
   let plan = [], requested = false, stage = ''
   const report = { listed: [], executed: [], cards: [], frames: [], persisted: [], shots: [], chatViews: 0, transportCalls: 0, correctHeader: false, redacted: false, readback: false, noPlaintext: false, mcpChangedPending: false, mcpSeparatelyAllowed: false, skippedWrite: false, unreadablePending: false, error: '', transitions: [] }
   const state = () => ({ stage, session: session?.id, active: chats.activeTabId.value, streaming: session?.isStreaming.value, executing: session?.isExecutingTool.value, compacting: session?.isCompacting.value, pending: session?.pendingToolCalls.value.map(c=>c.id),
@@ -104,6 +106,16 @@ export const approvalScript = (screen: string) => `(async () => {
     await config.saveSettings()
     app.saveLocalStorage('abele-key-destinations-v1', {})
     api.networkSecurity.setRequestTransport(async request => {
+      const url = new URL(request.url)
+      if (url.origin === 'https://attachments.sample.example') {
+        downloadHops.push(request.headers.Authorization === expectedHeader ? 'authenticated' : 'missing key')
+        return { status: 302, headers: { location: 'https://cdn.sample.example/image.png?signed=sample' }, arrayBuffer: new ArrayBuffer(0) }
+      }
+      if (url.origin === 'https://cdn.sample.example') {
+        downloadHops.push(request.headers.Authorization ? 'leaked key' : 'signed redirect')
+        const png = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL4sAAAAASUVORK5CYII=')
+        return { status: 200, headers: { 'content-type': 'image/png' }, arrayBuffer: Uint8Array.from(png, c => c.charCodeAt(0)).buffer }
+      }
       if (new URL(request.url).origin !== 'https://api.sample.example') throw Error('unexpected synthetic recipient')
       report.transportCalls++; report.correctHeader = request.headers.Authorization === expectedHeader
       return { status: 200, headers: { 'content-type': 'text/plain' }, text: request.headers.Authorization, arrayBuffer: new ArrayBuffer(0) }
@@ -121,16 +133,24 @@ export const approvalScript = (screen: string) => `(async () => {
     session.scopeResolver.clear()
     session.scopeResolver.addFile(root + '/Nested/visible.md')
     session.permissionMode.value = 'confirm-all'
-    session.toolModes.value = { eval_js: 'ask', fetch: 'auto' }
+    session.toolModes.value = { eval_js: 'ask', fetch: 'auto', download_image: 'ask' }
     // A fresh tab, as if its agent had opened Web: fetch is a section tool by default.
     session.inheritToolSections(['web'])
     const registered = session.getTools()
     const ls = registered.find(t => t.name === 'ls'), fetch = registered.find(t => t.name === 'fetch')
-    if (!ls || !fetch) throw Error('registered scoped tools missing')
+    const download = registered.find(t => t.name === 'download_image')
+    if (!ls || !fetch || !download) throw Error('registered scoped tools missing')
     const synthetic = name => ({ name, permissionKey: name === 'mcp_sample_read' ? 'mcp:' + JSON.stringify(['sample-mcp', 'read']) : undefined, destinationKey: name === 'mcp_sample_read' ? JSON.stringify(['http', 'https://mcp.sample.example/rpc']) : undefined, label: name, description: 'Synthetic sample; no transport or credential access', parameters: {}, execute: async (id) => {
       report.executed.push(id); await wait(100); return { content: [{ type: 'text', text: 'done' }] }
     } })
-    session.getTools = () => [ls, synthetic('eval_js'), synthetic('mcp_sample_read'), { ...fetch, execute: async (...args) => { report.executed.push(args[0]); return fetch.execute(...args) } }]
+    session.getTools = () => [ls, synthetic('eval_js'), synthetic('mcp_sample_read'), { ...fetch, execute: async (...args) => { report.executed.push(args[0]); return fetch.execute(...args) } }, {
+      ...download, execute: async (...args) => {
+        const result = await download.execute(...args)
+        const text = result.content[0]?.text
+        if (text?.startsWith('Saved: ')) downloads.push(text.slice(7))
+        return result
+      }
+    }]
     await chats.revealSidebar()
     await wait(200)
     // A workspace can show the same active chat in a tab and sidebar simultaneously.
@@ -178,6 +198,16 @@ export const approvalScript = (screen: string) => `(async () => {
     await config.reloadSettings()
     report.readback = config.ai.secrets.find(s => s.keyId === keyId)?.allowedOrigins.includes('https://api.sample.example')
     await shot('key-settled')
+    const imageCall = id => toolCall(id, 'download_image', {
+      ...keyArgs, url: 'https://attachments.sample.example/' + id, filename: 'sample-approval-' + id
+    })
+    await start('image', [imageCall('image-first')])
+    await shot('image')
+    await click('Allow this address for these keys')
+    await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card() && downloads.length === 1)
+    await config.reloadSettings()
+    await start('image-repeat', [imageCall('image-next')])
+    if (card() || downloads.length !== 2) throw Error('remembered image download did not finish')
     await start('batch', [toolCall('batch-first', 'eval_js', { code: 'sample-first' }), toolCall('batch-second', 'eval_js', { code: 'sample-second' }), toolCall('batch-third', 'eval_js', { code: 'sample-third' }), toolCall('uncovered', 'fetch', { ...keyArgs, url: 'https://other.example/data' })])
     await until(() => !!card())
     await shot('batch')
@@ -244,6 +274,10 @@ export const approvalScript = (screen: string) => `(async () => {
     await config.loadSettings()
     if (ownedKey) { store.remove(keyId); await store.flush() }
     if (oldTab) chats.activeTabId.value = oldTab
+    for (const path of downloads) {
+      const file = app.vault.getAbstractFileByPath(path)
+      if (file) await app.vault.delete(file, true)
+    }
     const folder = app.vault.getAbstractFileByPath(root)
     if (folder) await app.vault.delete(folder, true)
     config.applySettings(previous); await config.saveSettings(); await config.reloadSettings()
@@ -252,7 +286,7 @@ export const approvalScript = (screen: string) => `(async () => {
     // The unreadable-settings case raises the plugin's own warning; it is this file's to close.
     for (const notice of document.querySelectorAll('.notice')) if (notice.textContent.includes('could not read its settings file')) notice.click()
   }
-  return report
+  return { ...report, downloadHops }
 })()`
 
 describe('approval transitions in the running chat', () => {
@@ -277,6 +311,12 @@ describe('approval transitions in the running chat', () => {
         expect(report.persisted).toEqual(['https://api.sample.example'])
         expect(report.correctHeader).toBe(true)
         expect(report.transportCalls).toBe(1)
+        expect(report.downloadHops).toEqual([
+          'authenticated',
+          'signed redirect',
+          'authenticated',
+          'signed redirect',
+        ])
         expect(report.redacted).toBe(true)
         expect(report.readback).toBe(true)
         expect(report.noPlaintext).toBe(true)
@@ -288,6 +328,7 @@ describe('approval transitions in the running chat', () => {
         expect(report.cards).toEqual(
           [
             'key:key-first',
+            'image:image-first',
             'batch:batch-first',
             'batch:uncovered',
             'mcp:mcp-first',
@@ -297,12 +338,13 @@ describe('approval transitions in the running chat', () => {
         expect(report.frames.length).toBeGreaterThan(0)
         expect([...new Set(report.frames)]).toEqual([
           'key:key-first',
+          'image:image-first',
           'batch:batch-first',
           'batch:uncovered',
           'mcp:mcp-first',
           'unreadable:unreadable-first',
         ])
-        expect(report.shots).toHaveLength(7)
+        expect(report.shots).toHaveLength(8)
         expect(report.shots.some((path: string) => path.startsWith('no picture:'))).toBe(false)
       } finally {
         if (screen === 'mobile') await restoreDesktopWindow()

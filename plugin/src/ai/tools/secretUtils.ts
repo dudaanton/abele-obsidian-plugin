@@ -20,8 +20,12 @@ export function secretNames(value: unknown): string[] {
   return []
 }
 export function secretRequestForTool(tool: string, args: unknown): SecretRequest | null {
-  if (KEY_TOOLS.has(tool))
-    return args && typeof args === 'object' ? snapshotSecretRequest(args as SecretRequest) : null
+  if (KEY_TOOLS.has(tool)) {
+    if (!args || typeof args !== 'object') return null
+    const request = snapshotSecretRequest(args as SecretRequest)
+    if (tool === 'download_image') delete request.body
+    return request
+  }
   if (tool.startsWith('mcp_')) {
     const server = mcpToolBindings(AbeleConfig.getInstance().ai?.mcpServers).find(
       (binding) => binding.name === tool
@@ -31,8 +35,13 @@ export function secretRequestForTool(tool: string, args: unknown): SecretRequest
   return null
 }
 export function needsSecretApproval(tool: string, args: unknown): boolean {
+  return savedKeyApproval(tool, args) === true
+}
+
+/** Whether the saved keys need consent, or null when the tool call uses no named key. */
+export function savedKeyApproval(tool: string, args: unknown): boolean | null {
   const request = secretRequestForTool(tool, args)
-  if (!request || !secretNames(request).length) return false
+  if (!request || !secretNames(request).length) return null
   try {
     return secretRequestInfo(request).missing.length > 0
   } catch {
@@ -52,7 +61,11 @@ export function snapshotSecretRequest(request: SecretRequest): SecretRequest {
     url: request.url,
     headers: { ...request.headers },
     body: request.body,
-    ...(request.basicAuth ? { basicAuth: { ...request.basicAuth } } : {}),
+    ...(request.basicAuth
+      ? {
+          basicAuth: { username: request.basicAuth.username, password: request.basicAuth.password },
+        }
+      : {}),
   }
 }
 function named(name: string) {

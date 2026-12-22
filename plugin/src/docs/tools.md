@@ -637,7 +637,8 @@ fixed, then edit the rest by hand — and read a note again before editing it af
 `${abele_key:name}` substitutions require an allowed origin for that named key, confirmed on
 this device. The approval shows the names and recipient, never key values, and offers to allow
 an address. Allowing it is remembered: later requests to that origin with those keys do not
-need another key approval. Ordinary tool permissions still apply; approving just a tool call
+need another key approval. For enabled download tools, this also covers the download question
+in Ask mode. Other tool permissions still apply. Approving just a tool call
 does not change the keys' allowed-address lists. Imported allowed origins still need confirmation
 on this device. Interceptor policies cannot approve unconfirmed recipients; unattended agent
 runs refuse them. MCP tools whose configured headers substitute named keys follow the same rule. Ordinary keyless local requests and discussion

@@ -69,13 +69,13 @@ let session: ChatSession
 const active = shallowRef<ChatSession | null>(null)
 let view: ReturnType<typeof mount>
 let executed: string[]
-const makeSession = () => {
+const makeSession = (name = 'fetch') => {
   const s = new ChatSession(ChatService.getInstance())
   vi.spyOn(s, 'save').mockResolvedValue()
-  s.toolModes.value = { fetch: 'auto' }
+  s.toolModes.value = { [name]: name === 'fetch' ? 'auto' : 'ask' }
   vi.spyOn(s as unknown as { getTools(): AgentTool[] }, 'getTools').mockReturnValue([
     {
-      name: 'fetch',
+      name,
       label: 'Fetch',
       description: 'Synthetic request; no transport or key values',
       parameters: {},
@@ -329,6 +329,30 @@ describe('resolved requests and actual settings adapter outcomes', () => {
 })
 
 describe('trusting the current saved-key origin', () => {
+  it.each(['download_image', 'download_file'])(
+    'continues a keyed %s after consent and reuses trust after reloading in another chat',
+    async (name) => {
+      active.value = session = makeSession(name)
+      const adapter = await installRealSettings()
+      await start({ ...call('first'), name })
+      await button('Allow this address for these keys').trigger('click')
+      await flushPromises()
+      expect(executed).toEqual([`${session.id}:first`])
+      expect(adapter.read().ai.secrets[0].allowedOrigins).toEqual(['https://api.sample.example'])
+
+      await AbeleConfig.getInstance().reloadSettings()
+      active.value = session = makeSession(name)
+      const next = { ...request, url: 'https://api.sample.example/next' }
+      planned = [{ ...call('next', next), name }]
+      await session.sendMessage('Download the next sample')
+      await flushPromises()
+      expect(executed.at(-1)).toBe(`${session.id}:next`)
+      expect(view.findComponent(AiToolApproval).exists()).toBe(false)
+      expect(session.needsApproval(name, { url: next.url })).toBe(true)
+      expect(session.needsApproval(name, { ...next, url: 'https://other.example/next' })).toBe(true)
+    }
+  )
+
   it('settles the first call exactly once without a second Send once card', async () => {
     await start(call('first'))
     await button('Allow this address for these keys').trigger('click')

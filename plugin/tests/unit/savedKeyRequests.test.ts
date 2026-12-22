@@ -31,6 +31,34 @@ const req = {
 }
 
 describe('saved-key request destinations', () => {
+  it('does not count a placeholder in a field that the download will ignore', async () => {
+    const session = new ChatSession(ChatService.getInstance(), 'sample-download')
+    session.toolModes.value = { download_image: 'ask', download_file: 'ask' }
+    await allowSecretOrigin('sample', req.url)
+    expect(
+      session.needsApproval('download_image', { url: req.url, body: '${abele_key:sample}' })
+    ).toBe(true)
+    expect(
+      session.needsApproval('download_file', {
+        url: req.url,
+        basicAuth: { username: 'sample', password: 'synthetic', ignored: '${abele_key:sample}' },
+      })
+    ).toBe(true)
+  })
+  it.each(['download_image', 'download_file'])(
+    'uses confirmed recipient consent for a keyed %s in ask mode',
+    async (tool) => {
+      const session = new ChatSession(ChatService.getInstance(), 'sample-download')
+      session.toolModes.value = { [tool]: 'ask' }
+      expect(session.needsApproval(tool, req)).toBe(true)
+      await allowSecretOrigin('sample', req.url)
+      expect(session.needsApproval(tool, req)).toBe(false)
+      expect(session.needsApproval(tool, { url: req.url })).toBe(true)
+      expect(session.needsApproval(tool, { ...req, url: 'https://other.example/' })).toBe(true)
+      session.toolModes.value = { [tool]: 'off' }
+      expect(session.needsApproval(tool, req)).toBe(true)
+    }
+  )
   it('holds a named key until its allowed-address list includes the recipient', async () => {
     expect(() => prepareSecretRequest(req)).toThrow(/allowed|configured/i)
     await allowSecretOrigin('sample', req.url)
@@ -63,7 +91,11 @@ describe('saved-key request destinations', () => {
       ).toBe(true)
       expect(needsSecretApproval(tool, { ...req, url: 'https://other.example/next' })).toBe(true)
       AbeleConfig.getInstance().ai.secrets.push({ name: 'other', keyId: 'other-key' })
-      expect(needsSecretApproval(tool, { ...req, body: '${abele_key:other}' })).toBe(true)
+      const secondKey =
+        tool === 'download_image'
+          ? { headers: { ...req.headers, 'X-Other': '${abele_key:other}' } }
+          : { body: '${abele_key:other}' }
+      expect(needsSecretApproval(tool, { ...req, ...secondKey })).toBe(true)
     }
   )
   it('requires confirmation for an unapproved saved-key request, not ordinary local requests', () => {
