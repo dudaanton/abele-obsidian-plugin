@@ -1,3 +1,6 @@
+const MAX_TASK_OUTPUT = 8 * 1024 * 1024
+const MAX_VAULT_OUTPUT = 32 * 1024 * 1024
+
 export interface WakePolicy {
   wake: 'completion' | 'output'
   contains?: string
@@ -34,6 +37,7 @@ interface Task {
   gap?: boolean
   readPosition?: OutputPosition
   readCalls?: Map<string, OutputPosition>
+  bytes?: number
   partial?: { stdout: string; stderr: string }
   terminal?: TaskRecord & { kind: 'exit' }
 }
@@ -69,6 +73,7 @@ export interface TaskState {
   tasks: Map<string, Task>
   inbox: InboxRecord[]
   sequence: number
+  bytes?: number
   batches: Map<string, WakeBatch>
   rates?: Map<string, { turns: number[]; paused: boolean }>
 }
@@ -129,6 +134,7 @@ export class BackgroundTasks {
         id,
         ...task,
         unread: unread.get(id) ?? 0,
+        wakePaused: state.rates?.get(task.chat)?.paused ?? false,
       })).filter((task) => task.command && (chat === undefined || task.chat === chat))
     })
   }
@@ -158,8 +164,10 @@ export class BackgroundTasks {
     return this.store.update((state) => {
       for (const task of state.tasks.values()) {
         const command = task.command
-        if (command && (command.path === path || command.path.startsWith(path + '/')))
+        if (command && (command.path === path || command.path.startsWith(path + '/'))) {
           command.stopRequested = true
+          command.path = ''
+        }
       }
     })
   }
@@ -222,6 +230,24 @@ export class BackgroundTasks {
       if (!Number.isSafeInteger(through) || through <= after) throw new Error('Invalid task page')
       if (through <= task.cursor) return
       if (after !== task.cursor) throw new Error('Task journal cursor mismatch')
+      const size = (text: string) => new TextEncoder().encode(text).byteLength
+      const previousPartial = task.partial ?? { stdout: '', stderr: '' }
+      const nextPartial = partial ?? previousPartial
+      const delta =
+        size(nextPartial.stdout) +
+        size(nextPartial.stderr) -
+        size(previousPartial.stdout) -
+        size(previousPartial.stderr) +
+        records.reduce(
+          (sum, record) => sum + (record.kind === 'exit' ? 0 : size(record.text) + 32),
+          0
+        )
+      const taskBytes = (task.bytes ?? 0) + delta
+      const vaultBytes = (state.bytes ?? 0) + delta
+      if (taskBytes > MAX_TASK_OUTPUT || vaultBytes > MAX_VAULT_OUTPUT)
+        throw new Error('Background output storage is full')
+      task.bytes = taskBytes
+      state.bytes = vaultBytes
       for (const record of records) {
         if (task.terminal) throw new Error('Record after task termination')
         const policy = task.policy
@@ -241,10 +267,10 @@ export class BackgroundTasks {
 
   claim(chat: string): Promise<WakeBatch | undefined> {
     return this.store.update((state) => {
+      const rate = state.rates?.get(chat)
+      if (rate?.paused) return undefined
       let batch = state.batches.get(chat)
       if (!batch) {
-        const rate = state.rates?.get(chat)
-        if (rate?.paused) return undefined
         if (rate) {
           const now = this.now()
           const recent = rate.turns.filter((time) => now - time < 600_000)
@@ -278,9 +304,10 @@ export class BackgroundTasks {
       state.batches.delete(chat)
       const now = this.now()
       const rates = (state.rates ??= new Map())
-      const turns = (rates.get(chat)?.turns ?? []).filter((time) => now - time < 3_600_000)
+      const previous = rates.get(chat)
+      const turns = (previous?.turns ?? []).filter((time) => now - time < 3_600_000)
       turns.push(now)
-      rates.set(chat, { turns, paused: turns.length >= 120 })
+      rates.set(chat, { turns, paused: previous?.paused === true || turns.length >= 120 })
     })
   }
 
@@ -289,6 +316,13 @@ export class BackgroundTasks {
     if (!batch || !(await target.admit(chat, batch))) return false
     await this.acknowledge(chat, batch.id)
     return true
+  }
+
+  pause(chat: string): Promise<void> {
+    return this.store.update((state) => {
+      const rates = (state.rates ??= new Map())
+      rates.set(chat, { turns: rates.get(chat)?.turns ?? [], paused: true })
+    })
   }
 
   resume(chat: string): Promise<void> {

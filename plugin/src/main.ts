@@ -651,7 +651,9 @@ export default class AbelePlugin extends Plugin {
         // Restore saved presentations without enabling model execution or optional AI tools.
         let tabsReady = false
         this.register(startVaultFileTriggers(this.app, () => tabsReady))
-        this.register(startVaultBackgroundCommands(this.app, () => tabsReady))
+        startupStep('background commands', () =>
+          this.register(startVaultBackgroundCommands(this.app, () => tabsReady))
+        )
         void startupStepAsync('chat tabs', async () => {
           try {
             await ChatService.getInstance().restoreTabs()

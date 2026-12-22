@@ -25,16 +25,16 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
     parameters: {
       type: 'object',
       properties: {
-        action: { enum: ['list', 'read', 'watch', 'stop'] },
+        action: { type: 'string', enum: ['list', 'read', 'watch', 'stop'] },
         task_id: { type: 'string' },
         after: { type: 'integer' },
         offset: { type: 'integer' },
         background: {
           type: 'object',
           properties: {
-            wake: { enum: ['completion', 'output'] },
+            wake: { type: 'string', enum: ['completion', 'output'] },
             contains: { type: 'string', maxLength: 256 },
-            stream: { enum: ['stdout', 'stderr', 'both'] },
+            stream: { type: 'string', enum: ['stdout', 'stderr', 'both'] },
           },
         },
       },
@@ -48,6 +48,8 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
       const { action, task_id, after, offset, background } = options.parse(input)
       const registry = vaultBackgroundCommands()
       const tasks = await registry.commands(chat)
+      if (signal?.aborted || session.delegationParentId !== chat)
+        throw new Error('Background task call was interrupted')
       const allowed = tasks.filter(({ command }) => {
         if (!command || !session.ownsBackgroundBranch(command.branchAnchor)) return false
         try {

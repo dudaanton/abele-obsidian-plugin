@@ -1,4 +1,4 @@
-import { resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
+import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
 import { attributeTriggerWrites, identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
@@ -3076,13 +3076,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return true
   }
 
+  private readonly backgroundWakeChecks = new WeakMap<DelegationWakeFence, () => boolean>()
+
   private isDelegationWakeCurrent(wake: DelegationWakeFence): boolean {
     return (
       !this.destroyed &&
       !this.delegationWakeStopped &&
       wake.sessionId === this.id &&
       wake.generation === this.generation &&
-      wake.stopEpoch === this.delegationStopEpoch
+      wake.stopEpoch === this.delegationStopEpoch &&
+      (!wake.taskWakeId || this.backgroundWakeChecks.get(wake)?.() === true)
     )
   }
 
@@ -3138,6 +3141,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
   }
 
+  resumeBackgroundTaskTurns(): void {
+    this.resumeDelegationWake()
+  }
+
   ownsBackgroundBranch(anchor?: string): boolean {
     return !anchor || (this.activeLeafId !== null &&
       getPathToLeaf(this.allChatMessages, this.activeLeafId).some((message) => message.id === anchor))
@@ -3149,16 +3156,19 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   async wakeForBackgroundTasks(
     owner: string,
-    batch: { id: string; sequences: number[] }
+    batch: { id: string; sequences: number[] },
+    verify: () => boolean
   ): Promise<boolean> {
     const marker = `background-wake-${batch.id}`
     return (await this.admitAutomaticWake(async (wake) => {
-      if (this.delegationParentId !== owner) return false
+      if (this.delegationParentId !== owner || !verify()) return false
       if (this.allChatMessages.some((message) => message.id === marker)) {
         await this.saveForRelease()
         return true
       }
+      if (!this.resolveModel()) return false
       wake.taskWakeId = marker
+      this.backgroundWakeChecks.set(wake, verify)
       wake.taskWakeSequences = [...batch.sequences]
       wake.fileTriggerChain = [this.fileTriggerOwnerId]
       await this.sendMessage(
@@ -3269,6 +3279,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // Busy is not a reason to lose what was typed: it waits its turn instead. `takeQueued`
     // hands it to the loop that is already running, at its next iteration; `drainQueue` gives
     // it a turn of its own when the one it waited behind ends without another iteration.
+    if (delegationWake?.taskWakeId && this.fileWakeBlocked) return
     if (this.isBusy) {
       const wasRetrying = this.retrying.value !== null || this.autoRetryInProgress
       this.queuedMessages.value = [
@@ -4069,6 +4080,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.delegationWakeStopped = true
     ++this.delegationStopEpoch
     const parent = this.delegationParentId
+    if (parent && wasRunning) pauseBackgroundWakes(parent)
     if (parent)
       void NodeService.stopDelegationWaiters(parent).catch((error) => {
         console.error('[Abele] Could not clear delegation waiters on Stop', error)

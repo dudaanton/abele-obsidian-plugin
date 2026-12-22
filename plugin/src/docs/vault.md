@@ -4240,3 +4240,6 @@ The chat log records the delivered paths and any additional event counts with th
 Background node command checkpoints, output and queued wakes live in a local
 IndexedDB inbox for the vault. The chat stores wake references. Other installations
 do not inherit the local inbox or its command ownership.
+
+The local output limit is 8 MiB per command and 32 MiB per vault inbox. If collection
+reaches a limit, the node journal cursor stays at the last committed page.

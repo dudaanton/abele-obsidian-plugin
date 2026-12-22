@@ -147,5 +147,29 @@ it('replays the same read on retry, keeps wake order, and records an offline sto
   await tasks.stopCommand('chat', 'job')
   expect((await tasks.commands('chat'))[0].command?.stopRequested).toBe(true)
   await tasks.ingest('job', 51, 52, [{ kind: 'exit', code: null }])
-  expect((await tasks.claim('chat'))?.sequences).toEqual([1, 2])
+  const batch = await tasks.claim('chat')
+  expect(batch?.sequences).toEqual([1, 2])
+  await tasks.pause('chat')
+  expect(await tasks.claim('chat')).toBeUndefined()
+  await tasks.resume('chat')
+  expect(await tasks.claim('chat')).toEqual(batch)
+})
+
+it('keeps the previous journal checkpoint when output reaches local capacity', async () => {
+  let state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const tasks = new BackgroundTasks({
+    async update(change) {
+      const next = structuredClone(state)
+      const result = change(next)
+      state = next
+      return result
+    },
+  })
+  await tasks.register('job', 'chat', { wake: 'output' })
+  await tasks.ingest('job', 0, 1, [{ kind: 'stdout', text: 'first' }])
+  await expect(
+    tasks.ingest('job', 1, 2, [{ kind: 'stderr', text: 'x'.repeat(8 * 1024 * 1024) }])
+  ).rejects.toThrow('storage is full')
+  expect((await tasks.checkpoint('job'))?.cursor).toBe(1)
+  expect((await tasks.claim('chat'))?.sequences).toEqual([1])
 })

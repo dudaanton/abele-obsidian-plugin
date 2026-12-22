@@ -126,12 +126,14 @@ export async function collectBackgroundCommand(
   tasks: BackgroundTasks,
   taskId: string,
   identity: CommandStream,
-  journal: CommandJournal
+  journal: CommandJournal,
+  current = () => true
 ): Promise<void> {
   const start = await tasks.checkpoint(taskId)
-  if (!start) return
+  if (!start || !current()) return
   let after = start.cursor
   await drainCommandJournal(journal, identity, start, async (checkpoint, records) => {
+    if (!current()) throw new Error('Background command reader closed')
     await tasks.ingest(taskId, after, checkpoint.cursor, records, checkpoint)
     after = checkpoint.cursor
   })

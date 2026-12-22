@@ -16,10 +16,24 @@ export const backgroundCommandEntries = shallowRef<
 
 let registry: BackgroundTasks | undefined
 
+export function pauseBackgroundWakes(chat: string): void {
+  void registry
+    ?.pause(chat)
+    .catch((error) => console.error('[Abele] Could not pause background wakes', error))
+}
+
 export function resumeBackgroundWakes(chat: string): void {
   void registry
     ?.resume(chat)
     .catch((error) => console.error('[Abele] Could not reset background wake pacing', error))
+}
+
+export async function resumeVaultBackgroundWakes(chat: string): Promise<void> {
+  await vaultBackgroundCommands().resume(chat)
+  ChatService.getInstance()
+    .getAllSessions()
+    .find((session) => session.delegationParentId === chat)
+    ?.resumeBackgroundTaskTurns()
 }
 
 export function vaultBackgroundCommands(): BackgroundTasks {
@@ -49,13 +63,31 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         const source = task.command
         if (!source || task.terminal || registry !== tasks) continue
         try {
+          let stopRequested = source.stopRequested
+          const session = ChatService.getInstance().getSessionByFile(source.path)
+          if (session?.delegationParentId === task.chat && !stopRequested) {
+            try {
+              requireDelegationScope(
+                session,
+                source.nodeIdentity,
+                source.project,
+                source.workspace,
+                source.worktree
+              )
+            } catch {
+              await tasks.stopCommand(task.chat, task.id)
+              stopRequested = true
+            }
+          }
           const service = NodeService.getInstance()
           if (!service.nodes.value.some((node) => node.id === source.node)) continue
           const connection = service.connection(source.node)
           await connection.connect()
+          if (registry !== tasks) return
           const receipt = await connection.manager.backgroundReceipt(task.chat, task.id)
+          if (registry !== tasks) return
           if (!receipt || receipt.session_id !== source.stream) continue
-          if (source.stopRequested) {
+          if (stopRequested) {
             await connection.manager.mutate(
               task.chat,
               'command.v1.cancel',
@@ -71,16 +103,21 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
               stream: source.stream,
               run: receipt.run_id,
             },
-            commandJournal(connection.client)
+            commandJournal(connection.client),
+            () => registry === tasks
           )
           if (receipt.state !== task.observedState || task.gap)
             await tasks.observeCommand(task.id, receipt.state)
         } catch (error) {
+          if (registry !== tasks) return
           const gap = /journal gap|head moved backwards|resync_required|identity mismatch/i.test(
             String(error)
           )
-          if (task.gap !== gap || task.observedState !== 'waiting_for_node')
-            await tasks.observeCommand(task.id, 'waiting_for_node', gap)
+          const state = /storage is full|QuotaExceededError/i.test(String(error))
+            ? 'storage_full'
+            : 'waiting_for_node'
+          if (task.gap !== gap || task.observedState !== state)
+            await tasks.observeCommand(task.id, state, gap)
           console.debug('[Abele] Background command awaits journal recovery', task.id, error)
         }
       }
@@ -103,25 +140,38 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
               }
               if (registry !== tasks || !session || session.delegationParentId !== owner)
                 return false
-              if (session.getToolMode('node_command_run') === 'off') return false
-              for (const command of commands) {
+              const current = session
+              const verify = () => {
                 if (
-                  command.chat !== owner ||
-                  !command.command ||
-                  (batch.taskIds && !batch.taskIds.includes(command.id))
+                  registry !== tasks ||
+                  current.delegationParentId !== owner ||
+                  current.getToolMode('node_command_run') === 'off'
                 )
-                  continue
-                const descriptor = command.command
-                if (!session.ownsBackgroundBranch(descriptor.branchAnchor)) return false
-                requireDelegationScope(
-                  session,
-                  descriptor.nodeIdentity,
-                  descriptor.project,
-                  descriptor.workspace,
-                  descriptor.worktree
-                )
+                  return false
+                for (const command of commands) {
+                  if (
+                    command.chat !== owner ||
+                    !command.command ||
+                    (batch.taskIds && !batch.taskIds.includes(command.id))
+                  )
+                    continue
+                  const descriptor = command.command
+                  if (!current.ownsBackgroundBranch(descriptor.branchAnchor)) return false
+                  try {
+                    requireDelegationScope(
+                      current,
+                      descriptor.nodeIdentity,
+                      descriptor.project,
+                      descriptor.workspace,
+                      descriptor.worktree
+                    )
+                  } catch {
+                    return false
+                  }
+                }
+                return true
               }
-              return session.wakeForBackgroundTasks(owner, batch)
+              return current.wakeForBackgroundTasks(owner, batch, verify)
             },
           })
           .catch((error) => console.debug('[Abele] Background wake awaits admission', error))
@@ -143,6 +193,9 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       )
   })
   const deletion = vault.on('delete', (file) => {
+    backgroundCommandEntries.value = backgroundCommandEntries.value.filter(
+      (task) => task.command?.path !== file.path && !task.command?.path.startsWith(file.path + '/')
+    )
     void tasks
       .deletedChat(file.path)
       .catch((error) =>

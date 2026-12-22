@@ -78,9 +78,9 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
                 description:
                   'Return after admission. An empty object wakes on completion. Output wakes on matching lines and completion.',
                 properties: {
-                  wake: { enum: ['completion', 'output'] },
+                  wake: { type: 'string', enum: ['completion', 'output'] },
                   contains: { type: 'string', maxLength: 256 },
-                  stream: { enum: ['stdout', 'stderr', 'both'] },
+                  stream: { type: 'string', enum: ['stdout', 'stderr', 'both'] },
                 },
                 additionalProperties: false,
               },
@@ -205,6 +205,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           : undefined
       if (storedTarget) Object.assign(params, storedTarget)
       let backgroundWorkspace: string | undefined
+      let backgroundResolvedProject: string | undefined
       const guards: (() => void)[] = [permission]
       const entries = nodeScopeEntries(parent).filter(
         (entry) => entry.node_id === nodeId && entry.access === 'run'
@@ -251,6 +252,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
               entry.target.worktree_id === worktree
           )
           if (exact && exact.kind === 'target') {
+            if (worktree === params.worktree_id) backgroundResolvedProject = exact.project_id
             guards.push(
               requireDelegationScope(parent, nodeId, exact.project_id, undefined, worktree)
             )
@@ -269,6 +271,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
               })
               const row = page.entries.find((row) => row.worktree_id === worktree)
               if (row) {
+                if (worktree === params.worktree_id) backgroundResolvedProject = project
                 guards.push(
                   requireDelegationScope(
                     parent,
@@ -295,14 +298,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
       const backgroundWorktree =
         typeof params.worktree_id === 'string' ? params.worktree_id : undefined
       const backgroundProject =
-        typeof params.project_id === 'string'
-          ? params.project_id
-          : entries.find(
-              (entry) =>
-                entry.kind === 'target' &&
-                entry.target.kind === 'worktree' &&
-                entry.target.worktree_id === backgroundWorktree
-            )
+        typeof params.project_id === 'string' ? params.project_id : backgroundResolvedProject
       const guard = () => {
         if (signal?.aborted) throw new Error('Manager call cancelled')
         guards.forEach((check) => check())
@@ -322,8 +318,11 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
         )
         parent.recordNodeCommandOperation(_call, operation)
         try {
+          const branchAnchor = parent.branchLeafId ?? undefined
           const admissionGuard = () => {
             guard()
+            if (background && !parent.ownsBackgroundBranch(branchAnchor))
+              throw new Error(t('node.manager.permissionChanged'))
             if (mode === 'bypass' && parent.permissionMode?.value !== 'allow-all')
               throw new Error(t('node.manager.permissionChanged'))
           }
@@ -332,40 +331,49 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             const path = parent.currentChatFile.value?.path
             if (!path) throw new Error('Background commands require a saved chat')
             const registry = vaultBackgroundCommands()
-            const run = await connection.manager.command(
-              parentId,
-              params,
-              operation,
-              undefined,
-              mode,
-              justification!,
-              admissionGuard,
-              async (stream) => {
-                const baseline = await connection.client.head(stream)
-                admissionGuard()
-                await registry.registerCommand(
-                  operation,
-                  parentId,
-                  background,
-                  {
-                    node: matches[0].id,
-                    nodeIdentity: nodeId,
-                    stream,
-                    path,
-                    branchAnchor: parent.branchLeafId ?? undefined,
-                    worktree: backgroundWorktree,
-                    workspace: backgroundWorkspace,
-                    project:
-                      typeof backgroundProject === 'string'
-                        ? backgroundProject
-                        : backgroundProject && backgroundProject.kind !== 'node'
-                          ? backgroundProject.project_id
-                          : undefined,
-                  },
-                  baseline
-                )
-              }
-            )
+            let intentSaved = false
+            const stopAdmission = () => {
+              if (intentSaved)
+                void registry
+                  .stopCommand(parentId, operation)
+                  .catch((error) =>
+                    console.error('[Abele] Could not save background command cancellation', error)
+                  )
+            }
+            signal?.addEventListener('abort', stopAdmission, { once: true })
+            const run = await connection.manager
+              .command(
+                parentId,
+                params,
+                operation,
+                undefined,
+                mode,
+                justification!,
+                admissionGuard,
+                async (stream) => {
+                  const baseline = await connection.client.head(stream)
+                  admissionGuard()
+                  await registry.registerCommand(
+                    operation,
+                    parentId,
+                    background,
+                    {
+                      node: matches[0].id,
+                      nodeIdentity: nodeId,
+                      stream,
+                      path,
+                      branchAnchor,
+                      worktree: backgroundWorktree,
+                      workspace: backgroundWorkspace,
+                      project: backgroundProject,
+                    },
+                    baseline
+                  )
+                  intentSaved = true
+                  if (signal?.aborted) await registry.stopCommand(parentId, operation)
+                }
+              )
+              .finally(() => signal?.removeEventListener('abort', stopAdmission))
             if (signal?.aborted) {
               await registry.stopCommand(parentId, operation)
               throw new Error('Manager call cancelled')
@@ -381,6 +389,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
                     source: 'node_command',
                     state: run.state,
                     wake: background,
+                    next_after: 0,
                   }),
                 },
               ],
