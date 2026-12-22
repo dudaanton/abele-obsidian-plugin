@@ -3102,6 +3102,29 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     )
   }
 
+  private automaticWakeAdmitting = false
+
+  private async admitAutomaticWake<T>(
+    deliver: (wake: DelegationWakeFence) => T | Promise<T>
+  ): Promise<T | false | undefined> {
+    if (this.destroyed || this.delegationWakeStopped) return
+    if (this.automaticWakeAdmitting || this.fileWakeBlocked) return false
+    this.automaticWakeAdmitting = true
+    try {
+      const wake: DelegationWakeFence = {
+        sessionId: this.id,
+        generation: this.generation,
+        stopEpoch: this.delegationStopEpoch,
+      }
+      if (this.displayPages) await this.ensureCompleteHistory()
+      if (!this.isDelegationWakeCurrent(wake)) return
+      if (this.fileWakeBlocked) return false
+      return await deliver(wake)
+    } finally {
+      this.automaticWakeAdmitting = false
+    }
+  }
+
   async wakeForFileTriggers(
     changes: FileChange[],
     batch?: FileWakeBatch
@@ -3112,16 +3135,14 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.getToolMode('set_file_trigger') === 'off'
     )
       return
-    if (this.fileWakeBlocked) return false
-    const wake: DelegationWakeFence = {
-      sessionId: this.id,
-      generation: this.generation,
-      stopEpoch: this.delegationStopEpoch,
-    }
-    if (this.displayPages) await this.ensureCompleteHistory()
-    if (!this.isDelegationWakeCurrent(wake)) return
-    if (this.fileWakeBlocked) return false
+    return this.admitAutomaticWake((wake) => this.deliverFileWake(wake, changes, batch))
+  }
 
+  private deliverFileWake(
+    wake: DelegationWakeFence,
+    changes: FileChange[],
+    batch?: FileWakeBatch
+  ): FileChange[] | undefined {
     const visible: FileChange[] = []
     const delivered: FileChange[] = []
     const chain = new Set<string>()

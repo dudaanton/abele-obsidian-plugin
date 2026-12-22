@@ -32,6 +32,7 @@ export interface TaskState {
   inbox: InboxRecord[]
   sequence: number
   batches: Map<string, WakeBatch>
+  rates?: Map<string, { turns: number[]; paused: boolean }>
 }
 
 /** Apply a synchronous mutation atomically and resolve only after commit. */
@@ -40,7 +41,10 @@ export interface TaskStore {
 }
 
 export class BackgroundTasks {
-  constructor(private readonly store: TaskStore) {}
+  constructor(
+    private readonly store: TaskStore,
+    private readonly now: () => number = Date.now
+  ) {}
 
   register(id: string, chat: string, policy: WakePolicy): Promise<void> {
     return this.store.update((state) => {
@@ -80,6 +84,13 @@ export class BackgroundTasks {
     return this.store.update((state) => {
       let batch = state.batches.get(chat)
       if (!batch) {
+        const rate = state.rates?.get(chat)
+        if (rate?.paused) return undefined
+        if (rate) {
+          const now = this.now()
+          const recent = rate.turns.filter((time) => now - time < 600_000)
+          if (recent.length >= 20 && now - recent[recent.length - 1] < 30_000) return undefined
+        }
         const sequences: number[] = []
         for (const record of state.inbox) {
           if (record.pending && state.tasks.get(record.task)?.chat === chat) {
@@ -104,6 +115,17 @@ export class BackgroundTasks {
         if (sequences.has(record.sequence)) record.pending = false
       }
       state.batches.delete(chat)
+      const now = this.now()
+      const rates = (state.rates ??= new Map())
+      const turns = (rates.get(chat)?.turns ?? []).filter((time) => now - time < 3_600_000)
+      turns.push(now)
+      rates.set(chat, { turns, paused: turns.length >= 120 })
+    })
+  }
+
+  resume(chat: string): Promise<void> {
+    return this.store.update((state) => {
+      state.rates?.delete(chat)
     })
   }
 }

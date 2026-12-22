@@ -45,3 +45,36 @@ it.each([12, 57, 283])('preserves ordered wake claims across interruptions (%i)'
   expect(state.inbox).toHaveLength(434)
   expect(state.tasks.get('run')?.cursor).toBe(433)
 })
+
+it('paces automatic turns and preserves the paused backlog', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  let now = 0
+  const tasks = new BackgroundTasks(
+    {
+      async update(change) {
+        return change(state)
+      },
+    },
+    () => now
+  )
+  await tasks.register('run', 'chat', { wake: 'output' })
+  for (let cursor = 1; cursor <= 121; cursor++) {
+    await tasks.ingest('run', cursor - 1, cursor, [{ kind: 'stdout', text: 'line' }])
+    const batch = await tasks.claim('chat')
+    if (cursor === 21) {
+      expect(batch).toBeUndefined()
+      now += 30_000
+      const paced = await tasks.claim('chat')
+      expect(paced?.sequences).toEqual([21])
+      await tasks.acknowledge('chat', paced!.id)
+    } else if (cursor === 121) {
+      expect(batch).toBeUndefined()
+    } else {
+      expect(batch?.sequences).toEqual([cursor])
+      await tasks.acknowledge('chat', batch!.id)
+    }
+    if (cursor >= 21) now += 30_000
+  }
+  await tasks.resume('chat')
+  expect((await tasks.claim('chat'))?.sequences).toEqual([121])
+})
