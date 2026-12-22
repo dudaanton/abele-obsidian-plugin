@@ -1137,6 +1137,12 @@ watch(
         )
     );
   }
+
+  body.is-phone.is-sidebar-web-view.has-native-chrome .workspace-drawer & {
+    flex: 0 0 auto;
+    height: calc(100% - max(0px, var(--abele-sidebar-inset, 0px) - var(--abele-bottom-gap, 0px)));
+    padding-bottom: 0;
+  }
   .abele-chat-msg__diff,
   .abele-chat-msg__new-file {
     max-height: none;

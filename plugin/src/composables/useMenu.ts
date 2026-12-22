@@ -26,6 +26,7 @@ export function useMenu(
 ) {
   let rootMenu: Menu | null = null
   const allMenus: Menu[] = []
+  let menuDocument: Document | undefined
   let menuPosition = { x: 0, y: 0 }
 
   const cleanup = () => {
@@ -35,7 +36,7 @@ export function useMenu(
   }
 
   const buildMenu = (menuChoices: Choice[]): Menu => {
-    const menu = new Menu().setUseNativeMenu(false)
+    const menu = new Menu()
     allMenus.push(menu)
 
     for (const choice of menuChoices) {
@@ -51,7 +52,7 @@ export function useMenu(
         if (choice.subMenu) {
           const subMenu = buildMenu(choice.subMenu)
           item.onClick(() => {
-            subMenu.showAtPosition(menuPosition)
+            subMenu.showAtPosition(menuPosition, menuDocument)
           })
         } else if (choice.event) {
           item.onClick(() => {
@@ -79,7 +80,8 @@ export function useMenu(
     if (!rootMenu || !buttonRef.value) return
     const pos = buttonRef.value.$el.getBoundingClientRect()
     menuPosition = { x: pos.left, y: pos.bottom + 4 }
-    rootMenu.showAtPosition({ x: pos.left, y: pos.bottom + 4 })
+    menuDocument = buttonRef.value.$el.ownerDocument
+    rootMenu.showAtPosition(menuPosition, menuDocument)
   }
 
   onUnmounted(cleanup)

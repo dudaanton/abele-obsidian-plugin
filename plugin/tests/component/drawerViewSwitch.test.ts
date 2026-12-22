@@ -203,3 +203,13 @@ it('puts a section lead before its heading and actions', () => {
   expect(row.firstElementChild?.className).toBe('sample-switch')
   expect(row.lastElementChild?.querySelector('.sample-action')).toBeTruthy()
 })
+
+it('leaves the view switcher to the native sidebar', async () => {
+  document.body.classList.add('is-sidebar-web-view', 'has-native-chrome')
+  try {
+    const { wrapper } = await render(true, true)
+    expect(wrapper.find('.is-shown').exists()).toBe(false)
+  } finally {
+    document.body.classList.remove('is-sidebar-web-view', 'has-native-chrome')
+  }
+})

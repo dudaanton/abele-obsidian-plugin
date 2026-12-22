@@ -136,3 +136,19 @@ describe('the room under the chat, for the keyboard', () => {
     expect(el.style.getPropertyValue('--abele-bottom-gap')).toBe('')
   })
 })
+
+it('reserves the larger of the floating sidebar bar and keyboard even if focus stays put', async () => {
+  panel.classList.add('workspace-drawer')
+  document.body.classList.add('is-sidebar-web-view', 'has-native-chrome', 'is-phone')
+  try {
+    panelShown = true
+    const wrapper = open()
+    await nextTick()
+    const inset = chat(wrapper).style.getPropertyValue('--abele-sidebar-inset')
+    expect(inset).toContain('max(var(--native-toolbar-clearance')
+    expect(inset).toContain('var(--keyboard-height')
+    expect(inset).not.toContain('mobile-toolbar-height')
+  } finally {
+    document.body.classList.remove('is-sidebar-web-view', 'has-native-chrome', 'is-phone')
+  }
+})

@@ -103,3 +103,10 @@ it('keeps unsectioned actions in their place instead of letting Obsidian move th
   expect(sections.every(Boolean)).toBe(true)
   expect([...new Set(sections)]).toEqual([sections[0], 'file', 'danger'])
 })
+
+it('lets the host present actions natively in the sidebar document', async () => {
+  const override = vi.spyOn(Menu.prototype, 'setUseNativeMenu')
+  const trigger = await open()
+  expect(override).not.toHaveBeenCalledWith(false)
+  expect(Menu.prototype.showAtPosition).toHaveBeenCalledWith(expect.anything(), trigger.ownerDocument)
+})

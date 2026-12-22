@@ -49,7 +49,8 @@ let observer: MutationObserver | undefined
 onMounted(() => {
   if (!Platform.isPhone) return
   const update = () => {
-    shown.value = !!(el.value ?? probe.value)?.closest('.workspace-drawer')
+    const drawer = (el.value ?? probe.value)?.closest('.workspace-drawer')
+    shown.value = !!drawer && !drawer.closest('body.is-sidebar-web-view.has-native-chrome')
   }
   update()
   // A restored or dragged leaf can move without remounting its Vue tree.
@@ -91,7 +92,7 @@ function open() {
   if (!root) return
   menu?.hide()
   menu?.unload()
-  menu = new Menu().setUseNativeMenu(false)
+  menu = new Menu()
   const choices = menu
   // Inactive drawer leaves can have detached DOM; workspace ownership is authoritative.
   leaves.forEach((leaf) => {

@@ -51,6 +51,18 @@ export function useChatKeyboardGap(container: Ref<HTMLElement | null>) {
   const measure = () => {
     const el = container.value
     if (!el || !Platform.isMobile) return
+    // A native drawer overlays the panel. Its keyboard inset already includes the
+    // bottom safe area and the note editor toolbar does not sit over this view.
+    const drawer = el.closest('.workspace-drawer')
+    const body = el.ownerDocument.body
+    if (drawer && body.matches('.is-phone.is-sidebar-web-view.has-native-chrome')) {
+      const bar = body.matches('.is-android')
+        ? drawer.matches('.has-native-bottom-bar')
+          ? 'calc(var(--page-inset-bottom, 0px) + 72px)'
+          : '0px'
+        : 'var(--native-toolbar-clearance, 76px)'
+      el.style.setProperty('--abele-sidebar-inset', `max(${bar}, var(--keyboard-height, 0px))`)
+    } else el.style.removeProperty('--abele-sidebar-inset')
     const gap = bottomGapOf(el)
     if (gap !== null) el.style.setProperty(BOTTOM_GAP_VAR, `${gap}px`)
   }

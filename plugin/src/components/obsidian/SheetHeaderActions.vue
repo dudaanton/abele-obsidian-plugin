@@ -55,7 +55,7 @@ const openMenu = () => {
   // Programmatic activation does not focus a button. Give the native menu the same
   // return point as a pointer/keyboard activation, not the previously focused row.
   trigger.focus()
-  menu = new Menu().setUseNativeMenu(false)
+  menu = new Menu()
   for (const action of props.actions ?? [])
     menu.addItem((item) => {
       item
