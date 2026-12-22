@@ -3925,6 +3925,7 @@ export const es = {
   'node.manager.truncated': 'La salida anterior se ha truncado.',
   'settings.metadata.nodeManagerRun': 'Ejecutar comando',
   'settings.metadata.nodeManagerStatus': 'Comprobar comando',
+  'settings.metadata.manageBackgroundTasks': 'Tareas en segundo plano',
   'settings.metadata.nodeManagerCancel': 'Cancelar comando',
   'settings.metadata.nodeManagerIntegrate': 'Integrar rama',
   'node.manager.pending': 'Esperando aprobación',

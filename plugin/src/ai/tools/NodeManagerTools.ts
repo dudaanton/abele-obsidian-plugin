@@ -14,11 +14,8 @@ import { managerCapability } from '@/node/NodeManagerController'
 import { waitNodeCommand } from '@/node/waitNodeCommand'
 import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
 
-export const backgroundPolicy = z.strictObject({
-  wake: z.enum(['completion', 'output']).default('completion'),
-  contains: z.string().max(256).optional(),
-  stream: z.enum(['stdout', 'stderr', 'both']).optional(),
-})
+import { backgroundPolicy } from './backgroundPolicy'
+
 const id = z.string().min(1).max(128)
 const targets = z.looseObject({ node: id, session_id: id.optional(), operation_id: id.optional() })
 export const NODE_COMMAND_TOOLS = [

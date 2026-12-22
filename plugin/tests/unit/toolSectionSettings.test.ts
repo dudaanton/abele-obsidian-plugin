@@ -135,6 +135,7 @@ describe('what each node action holds', () => {
         'node_command_run',
         'node_command_status',
         'node_command_cancel',
+        'manage_background_tasks',
         'node_git_integrate',
         'node_delegate',
         'node_delegation_cancel',

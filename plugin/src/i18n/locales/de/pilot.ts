@@ -3894,6 +3894,7 @@ export const de = {
   'node.manager.truncated': 'Frühere Ausgabe wurde gekürzt.',
   'settings.metadata.nodeManagerRun': 'Befehl ausführen',
   'settings.metadata.nodeManagerStatus': 'Befehl prüfen',
+  'settings.metadata.manageBackgroundTasks': 'Hintergrundaufgaben',
   'settings.metadata.nodeManagerCancel': 'Befehl abbrechen',
   'settings.metadata.nodeManagerIntegrate': 'Branch integrieren',
   'node.manager.pending': 'Wartet auf Freigabe',

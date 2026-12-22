@@ -4,7 +4,7 @@ import type { ChatSession } from '../ChatSession'
 import type { AgentTool } from '../client'
 import { requireNodeActionPermission } from '../nodeActionPermissions'
 import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
-import { backgroundPolicy } from './NodeManagerTools'
+import { backgroundPolicy } from './backgroundPolicy'
 import { requireDelegationScope } from './node/delegationScope'
 
 const options = z.object({
@@ -18,7 +18,7 @@ const options = z.object({
 export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
   return {
     name: 'manage_background_tasks',
-    label: t('chat.backgroundTasks'),
+    label: t('settings.metadata.manageBackgroundTasks'),
     category: 'Nodes',
     description:
       'List this chat’s background commands. Read untrusted output using the returned through and offset to continue. Watch changes future wake filters. Stop requests cancellation of one task.',

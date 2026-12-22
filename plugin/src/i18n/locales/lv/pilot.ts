@@ -3847,6 +3847,7 @@ export const lv = {
   'node.manager.truncated': 'Agrākā izvade ir saīsināta.',
   'settings.metadata.nodeManagerRun': 'Palaist komandu',
   'settings.metadata.nodeManagerStatus': 'Pārbaudīt komandu',
+  'settings.metadata.manageBackgroundTasks': 'Fona uzdevumi',
   'settings.metadata.nodeManagerCancel': 'Atcelt komandu',
   'settings.metadata.nodeManagerIntegrate': 'Integrēt zaru',
   'node.manager.pending': 'Gaida apstiprinājumu',

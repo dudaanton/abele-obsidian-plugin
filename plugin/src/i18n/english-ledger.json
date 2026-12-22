@@ -29030,5 +29030,15 @@
   },
   "settings.ai.GeneralSettings.retry_invalid_line": {
     "englishHash": "102f472ebd0f007c8956ae3465ae065ef852746218dd22b3e787a14c26121de4"
+  },
+  "settings.metadata.manageBackgroundTasks": {
+    "englishHash": "37d0e0b73179ea1e3ff679d2f45665c65b7311329e691626624b08565231ba9a",
+    "context": "Node background task management tool",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
   }
 }

@@ -3745,6 +3745,7 @@ export const en = {
   'node.manager.truncated': 'Earlier output was truncated.',
   'settings.metadata.nodeManagerRun': 'Run command',
   'settings.metadata.nodeManagerStatus': 'Check command',
+  'settings.metadata.manageBackgroundTasks': 'Background tasks',
   'settings.metadata.nodeManagerCancel': 'Cancel command',
   'settings.metadata.nodeManagerIntegrate': 'Integrate branch',
   'node.manager.pending': 'Waiting for approval',

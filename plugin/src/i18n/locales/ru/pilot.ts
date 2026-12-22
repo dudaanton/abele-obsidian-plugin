@@ -3917,6 +3917,7 @@ export const ru = {
   'node.manager.truncated': 'Начало вывода сокращено.',
   'settings.metadata.nodeManagerRun': 'Запустить команду',
   'settings.metadata.nodeManagerStatus': 'Проверить команду',
+  'settings.metadata.manageBackgroundTasks': 'Фоновые задачи',
   'settings.metadata.nodeManagerCancel': 'Отменить команду',
   'settings.metadata.nodeManagerIntegrate': 'Включить ветку',
   'node.manager.pending': 'Ожидает подтверждения',

@@ -466,7 +466,7 @@ export function nodeAction(name: string): (typeof NODE_ACTIONS)[number]['id'] {
   if (name === 'node_git_commit') return 'edit'
   if (NODE_EDIT_TOOL.test(name)) return 'edit'
   if (NODE_WORKTREE_TOOL.test(name)) return 'worktrees'
-  if (NODE_DELEGATE_TOOL.test(name)) return 'delegate'
+  if (name === 'manage_background_tasks' || NODE_DELEGATE_TOOL.test(name)) return 'delegate'
   if (NODE_DEBUGGER_TOOL.test(name)) return 'debugger'
   return 'read'
 }
