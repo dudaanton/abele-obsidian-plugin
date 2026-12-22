@@ -4882,7 +4882,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         snapshot,
         plan,
         this.currentChatFile.value || undefined,
-        (parsed) => this.log.matchesDiscussionRevision(parsed)
+        (parsed) => this.log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite')
       )
       if (file) await this.log.commitCooperatively(snapshot, plan)
     } finally {

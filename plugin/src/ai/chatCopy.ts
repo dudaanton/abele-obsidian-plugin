@@ -237,6 +237,7 @@ export async function readChatSnapshot(
   validate?: (content: string) => void
 ): Promise<{ content: string; parsed: ParsedChat }> {
   let parsed: ParsedChat | undefined
+  let parsedContent: string | undefined
   const content = await readChatText(
     app,
     file,
@@ -245,11 +246,13 @@ export async function readChatSnapshot(
       const copy = parseChat(backup)
       const recover = recoverableChat(text, current, copy)
       parsed = recover ? copy : current
+      parsedContent = recover ? backup : text
       return recover
     },
     validate
   )
-  return { content, parsed: parsed ?? (await parseChatCooperatively(content)) }
+  if (parsed && parsedContent === content) return { content, parsed }
+  return { content, parsed: await parseChatCooperatively(content) }
 }
 
 /**
@@ -303,6 +306,7 @@ async function recoverCopy(
   validate?: (content: string) => void
 ): Promise<string> {
   const { adapter } = app.vault
+  const path = file.path
   const text = await app.vault.read(file)
   validate?.(text)
   if (!(await adapter.exists(copyPath))) return text
@@ -314,7 +318,7 @@ async function recoverCopy(
   }
   if (journal) return settleRewriteCopy(app, file, copyPath, journal, text)
   const cut = raw.indexOf('\n')
-  const sameFile = cut !== -1 && raw.slice(0, cut) === file.path
+  const sameFile = cut !== -1 && raw.slice(0, cut) === path
   if (!sameFile) {
     await setAside(app, copyPath)
     return text
@@ -324,9 +328,22 @@ async function recoverCopy(
     await setAside(app, copyPath)
     return text
   }
-  console.warn(`[Abele] ${file.path}: a rewrite was cut short, restored from its copy`)
-  await app.vault.modify(file, content)
+  const changed = recoveryError()
+  let latest = text
+  try {
+    await app.vault.process(file, (current) => {
+      latest = current
+      if (current !== text || file.path !== path) throw changed
+      return content
+    })
+  } catch (error) {
+    if (error !== changed) throw error
+    await setAside(app, copyPath)
+    validate?.(latest)
+    return latest
+  }
   if (!(await exactRewriteText(await app.vault.read(file), content))) throw recoveryError()
+  console.warn(`[Abele] ${file.path}: a rewrite was cut short, restored from its copy`)
   await adapter.remove(copyPath)
   return content
 }

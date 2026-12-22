@@ -907,7 +907,7 @@ export class ChatLogWriter {
   }
 
   /** Discussion writes merge monotone attention, but never arbitrate concurrent content edits. */
-  matchesDiscussionRevision(parsed: ParsedChat): boolean {
+  matchesDiscussionRevision(parsed: ParsedChat, comparePendingCalls = false): boolean {
     const previous = this.legacySnapshot
       ? (JSON.parse(this.legacySnapshot)[0] as ChatMetadata | null)
       : parseChatMetadata(this.metaLine)
@@ -917,7 +917,9 @@ export class ChatLogWriter {
       metadata: {
         ...parsed.metadata,
         attention: previous.attention,
-        pendingToolCalls: previous.pendingToolCalls,
+        pendingToolCalls: comparePendingCalls
+          ? parsed.metadata.pendingToolCalls
+          : previous.pendingToolCalls,
       },
     })
   }

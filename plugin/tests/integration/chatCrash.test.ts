@@ -137,6 +137,24 @@ async function reopen(file: TFile): Promise<ChatSession> {
 
 const shown = (session: ChatSession) => session.messages.value.map((m) => m.id)
 
+it('preserves a pending approval added before a legacy chat migration', async () => {
+  const snapshot = snapshotOf(chain(4))
+  const file = await chatFile(JSON.stringify(snapshot))
+  const session = await reopen(file)
+  const external = JSON.stringify({
+    ...snapshot,
+    metadata: {
+      ...snapshot.metadata,
+      pendingToolCalls: [{ id: 'sample-call', name: 'read_file', arguments: {} }],
+    },
+  })
+  await app.vault.modify(file, external)
+
+  await session.save()
+
+  expect(await app.vault.read(file)).toBe(external)
+})
+
 describe('a rewrite the app was killed in the middle of', () => {
   /**
    * Obsidian's write as a kill leaves it: the file emptied, and only the pieces that landed
@@ -202,6 +220,29 @@ describe('a rewrite the app was killed in the middle of', () => {
 
     expect(shown(session)).toEqual(['m1', 'm2', 'm3', 'm4'])
     expect(await app.vault.adapter.exists(backupOf())).toBe(false)
+  })
+
+  it('sets aside a legacy copy when a newer transcript arrives during recovery', async () => {
+    const file = await chatFile('')
+    const copy = `${PATH}\n${serializeChat(snapshotOf(chain(4)))}`
+    const newer = serializeChat(snapshotOf(chain(8)))
+    await app.vault.adapter.mkdir(backupDir())
+    await app.vault.adapter.write(backupOf(), copy)
+    const readBackup = app.vault.adapter.read.bind(app.vault.adapter)
+    vi.spyOn(app.vault.adapter, 'read').mockImplementationOnce(async (path) => {
+      const content = await readBackup(path)
+      await app.vault.modify(file, newer)
+      return content
+    })
+
+    const session = await reopen(file)
+
+    expect(await app.vault.read(file)).toBe(newer)
+    expect(shown(session)).toHaveLength(8)
+    const { files } = await app.vault.adapter.list(backupDir())
+    const retained = files.find((path) => path.startsWith(backupOf()) && path.endsWith('.retained'))
+    expect(retained).toBeDefined()
+    expect(await app.vault.adapter.read(retained!)).toBe(copy)
   })
 
   it('does not take an old copy over a file that has grown since', async () => {
