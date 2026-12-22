@@ -90,7 +90,10 @@ async function runBackgroundScenario(layout: string) {
       const history=await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Finished (1)"]'));
       history.click();
       window.__sampleBackgroundShowDividers = async () => {
-        document.querySelector('.abele-file-trigger-modal .modal-close-button').click();
+        const close=await until(()=>[...(document.querySelector('.abele-file-trigger-modal')
+          ?.closest('.modal-container')?.querySelectorAll('.modal-header-button, .modal-close-button') ?? [])]
+          .find(button=>button.getBoundingClientRect().width));
+        close.click();
         await until(()=>!document.querySelector('.abele-file-trigger-modal'));
         const labels=()=>[...document.querySelectorAll('.abele-session-mark__text')]
           .filter(label=>label.getClientRects().length)
