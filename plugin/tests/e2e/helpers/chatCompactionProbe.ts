@@ -32,21 +32,7 @@ export function chatCompactionProbe(progressPath?: string) {
       if (oldTab) chats.switchTab(oldTab);
       for (let compact = 1; compact <= 200; compact++) {
         if (compact % 10 === 0) mark('seed', {compact});
-        const question = append('user', compact === 1 ? 'Sample opening question.' : 'Inspect the sample project.');
-        session.rememberInternal({ role: 'user', content: question.content, timestamp: serial, chatMessageId: question.id });
-        for (let tool = 0; tool < 500; tool++) {
-          const call = append('tool-call', '', { toolName: 'node_read', toolStatus: 'approved',
-            toolCallId: 'call-' + serial, toolParams: { path: 'Sample/file.ts' }, toolResult: 'Sample result. '.repeat(100) });
-          completedTools[call.toolCallId] = 'done';
-          session.rememberInternal({ role: 'assistant', content: [{ type: 'toolCall', id: call.toolCallId,
-            name: 'node_read', arguments: call.toolParams }], timestamp: serial, chatMessageId: call.id },
-            { role: 'toolResult', toolCallId: call.toolCallId, toolName: 'node_read', content: [{ type: 'text', text: call.toolResult }],
-              timestamp: serial, chatMessageId: call.id });
-        }
-        const answer = append('assistant', 'Sample response.');
-        session.rememberInternal({ role: 'assistant', content: [{ type: 'text', text: answer.content }], timestamp: serial, chatMessageId: answer.id });
-        session.applyCompactSummary('Sample compaction summary. '.repeat(100));
-        await wait(0);
+        ${compactionRound}
         if (compact !== 1 && compact !== 50 && compact !== 200) continue;
         session.attention.value = { ...session.attention.value, tools: { ...completedTools } };
         mark('save', {compact});
@@ -133,3 +119,21 @@ export function chatCompactionProbe(progressPath?: string) {
     progressPath
   )
 }
+
+export const compactionRound = `
+        const question = append('user', compact === 1 ? 'Sample opening question.' : 'Inspect the sample project.');
+        session.rememberInternal({ role: 'user', content: question.content, timestamp: serial, chatMessageId: question.id });
+        for (let tool = 0; tool < 500; tool++) {
+          const call = append('tool-call', '', { toolName: 'node_read', toolStatus: 'approved',
+            toolCallId: 'call-' + serial, toolParams: { path: 'Sample/file.ts' }, toolResult: 'Sample result. '.repeat(100) });
+          completedTools[call.toolCallId] = 'done';
+          session.rememberInternal({ role: 'assistant', content: [{ type: 'toolCall', id: call.toolCallId,
+            name: 'node_read', arguments: call.toolParams }], timestamp: serial, chatMessageId: call.id },
+            { role: 'toolResult', toolCallId: call.toolCallId, toolName: 'node_read', content: [{ type: 'text', text: call.toolResult }],
+              timestamp: serial, chatMessageId: call.id });
+        }
+        const answer = append('assistant', 'Sample response.');
+        session.rememberInternal({ role: 'assistant', content: [{ type: 'text', text: answer.content }], timestamp: serial, chatMessageId: answer.id });
+        session.applyCompactSummary('Sample compaction summary. '.repeat(100));
+        await wait(0);
+`
