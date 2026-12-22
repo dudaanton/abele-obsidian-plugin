@@ -241,7 +241,7 @@ function openingCases(mobile: boolean): void {
       if (${onPhone()}) {
         for(const type of ['pointerdown','pointerup']) image.dispatchEvent(new PointerEvent(type,{pointerId:1,pointerType:'touch',clientX:30,clientY:20,bubbles:true,cancelable:true}))
       } else image.click()
-      await until(() => leaf.view.getViewType() === 'abele-canvas-image' && leaf.view.contentEl.querySelector('.abele-gallery-viewer__image'))
+      await until(() => !leaf.working && leaf.view.getViewType() === 'abele-canvas-image' && leaf.view.contentEl.querySelector('.abele-gallery-viewer__image'))
       const action = leaf.view.containerEl.querySelector('.view-header [data-icon="pencil"], .view-action[aria-label="Edit"]')
       if(!action) throw Error('Missing Edit header action')
       return true
@@ -251,25 +251,26 @@ function openingCases(mobile: boolean): void {
     expect(
       run<boolean>(`
       const leaf = window.__canvasEmbedLeaf
+      // The view type can change before Obsidian finishes recording leaf history.
       let phase = 'edit'
-      const until = async test => { for(let i=0;i<100;i++){if(test())return;await wait(100)}throw Error('Back navigation timed out at '+phase+': '+leaf.view.getViewType()) }
+      const until = async test => { for(let i=0;i<100;i++){if(test())return;await wait(100)}throw Error('Back navigation timed out at '+phase+': '+leaf.view.getViewType()+' (working='+leaf.working+')') }
       const action = leaf.view.containerEl.querySelector('.view-header [data-icon="pencil"], .view-action[aria-label="Edit"]')
       action.closest('.clickable-icon').click()
-      await until(() => leaf.view.getViewType() === 'abele-canvas')
+      await until(() => !leaf.working && leaf.view.getViewType() === 'abele-canvas')
       phase = 'canvas to image'
       await leaf.history.back()
-      await until(() => leaf.view.getViewType() === 'abele-canvas-image' && leaf.view.contentEl.querySelector('.abele-gallery-viewer__image'))
+      await until(() => !leaf.working && leaf.view.getViewType() === 'abele-canvas-image' && leaf.view.contentEl.querySelector('.abele-gallery-viewer__image'))
       phase = 'image to note'
       await leaf.history.back()
-      await until(() => leaf.view.getViewType() === 'markdown')
+      await until(() => !leaf.working && leaf.view.getViewType() === 'markdown')
       await until(() => leaf.view.containerEl.querySelector('.abele-canvas-embed-picture[src]'))
       const image = leaf.view.containerEl.querySelector('.abele-canvas-embed-picture')
       if (${onPhone()}) {
         for(let i=0;i<2;i++) for(const type of ['pointerdown','pointerup']) image.dispatchEvent(new PointerEvent(type,{pointerId:1,pointerType:'touch',clientX:30,clientY:20,bubbles:true,cancelable:true}))
       } else { image.click(); image.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true})) }
-      await until(() => leaf.view.getViewType() === 'abele-canvas')
+      await until(() => !leaf.working && leaf.view.getViewType() === 'abele-canvas')
       await leaf.history.back()
-      await until(() => leaf.view.getViewType() === 'markdown')
+      await until(() => !leaf.working && leaf.view.getViewType() === 'markdown')
       delete window.__canvasEmbedLeaf
       return leaf.view.file.path.endsWith('/sample-embed.md')
     `)
