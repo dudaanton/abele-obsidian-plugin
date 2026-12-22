@@ -58,8 +58,11 @@ export const renameChatScript = (screen: string) => `(async () => {
     await until(allow)
     if (!card().textContent.includes(old) || !card().textContent.includes(title)) throw Error('Approval is missing the titles')
     const shot = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(screen)} + '-approval.png'
-    const image = await require('@electron/remote').getCurrentWindow().webContents.capturePage()
-    require('fs').writeFileSync(shot, image.toPNG())
+    if (window.__e2eHost) await window.__e2eHost.shot(shot)
+    else {
+      const image = await require('@electron/remote').getCurrentWindow().webContents.capturePage()
+      require('fs').writeFileSync(shot, image.toPNG())
+    }
     allow().click()
     await first
     await until(() => requests === 2 && !session.isBusy && !session.pendingToolCalls.value.length)

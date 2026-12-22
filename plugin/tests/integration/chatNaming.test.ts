@@ -162,6 +162,22 @@ it('renames only the owning chat and persists later appends to the renamed file'
   expect(createAgentTools({ session }).some(({ name }) => name === 'rename_chat')).toBe(false)
 })
 
+it('renames the display title when manual renames preserve a fixed filename', async () => {
+  AbeleConfig.getInstance().ai.chatFolder = 'Sample chats/Fixed'
+  const session = service.getSession(service.createTab())!
+  await session.createInDirectory('Sample chats')
+  const file = session.currentChatFile.value!
+  const originalPath = file.path
+  const tool = createAgentTools({ session }).find(({ name }) => name === 'rename_chat')!
+  await tool.execute('sample', { title: 'Sample display title' })
+  expect(file.path).toBe(originalPath)
+  const { vault } = GlobalStore.getInstance().app
+  expect(parseChat(await vault.read(file)).metadata).toMatchObject({
+    title: 'Sample display title',
+    manualTitle: true,
+  })
+})
+
 it('continues a streamed turn and saves the tool result after approval', async () => {
   const session = service.getSession(service.createTab())!
   session.chatTitle.value = 'Sample opening'

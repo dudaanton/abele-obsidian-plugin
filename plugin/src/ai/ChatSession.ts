@@ -4816,9 +4816,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   get canRenameChat(): boolean {
-    return (
-      this.kind === 'chat' && !this.commentId && ChatStorage.getInstance().usesChatTitleInFilename()
-    )
+    return this.kind === 'chat' && !this.commentId
   }
 
   get titleForRename(): string {
