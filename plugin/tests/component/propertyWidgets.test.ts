@@ -517,3 +517,12 @@ describe('a counter property', () => {
     expect(field(el).type).toBe('number')
   })
 })
+
+it.each(['file', FILES_TYPE])('lets the host finish a %s card before switching notes', (type) => {
+  widgets.load()
+  widgets.apply(true)
+  const row = table[type].render(host.createDiv(), [], ctx('attachment')) as {
+    finishPopoverEdit(): void
+  }
+  expect(() => row.finishPopoverEdit()).not.toThrow()
+})

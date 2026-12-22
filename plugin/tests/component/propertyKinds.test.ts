@@ -339,3 +339,16 @@ describe('switched off', () => {
     expect(draw('multitext', ['a'], ctx('labels')).querySelector('.stock-multitext')).not.toBeNull()
   })
 })
+
+it.each([
+  ['date', 'due', '2030-01-01'],
+  ['text', 'priority', 'low'],
+  ['multitext', 'labels', ['sample']],
+] as const)('lets the host finish a %s row before switching notes', (type, key, value) => {
+  const changes: unknown[] = []
+  const row = table[type].render(host.createDiv(), value, ctx(key, changes)) as {
+    finishPopoverEdit(): void
+  }
+  row.finishPopoverEdit()
+  expect(changes).toEqual([])
+})

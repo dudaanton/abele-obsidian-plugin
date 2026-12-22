@@ -106,6 +106,14 @@ function stopSweeping(): void {
   sweep(true)
 }
 
+// The host finishes pending popover edits on every row before switching notes.
+// Custom rows have no host popover. Keep the native hook on reused editors.
+function propertyRow(row: unknown): unknown {
+  if (row && typeof row === 'object' && !('finishPopoverEdit' in row))
+    Object.assign(row, { finishPopoverEdit() {} })
+  return row
+}
+
 /** A row drawn with the file cards; returns the widget object the panel keeps for it. */
 function renderFiles(
   el: HTMLElement,
@@ -133,7 +141,7 @@ function renderFiles(
   })
   mounted.set(el, vue)
   sweepSoon()
-  return {
+  return propertyRow({
     containerEl: el,
     type: opts.type,
     focus: () => host.querySelector<HTMLElement>('.abele-card, button')?.focus(),
@@ -141,7 +149,7 @@ function renderFiles(
     setValue: (next: unknown) => {
       state.entries = fileEntries(next)
     },
-  }
+  })
 }
 
 /**
@@ -417,7 +425,7 @@ export class PropertyWidgets {
     forgetBadge(el)
     mounted.get(el)?.unmount()
     mounted.delete(el)
-    return draw(el, value, ctx, type, (t) => this.stocks.get(t) ?? null)
+    return propertyRow(draw(el, value, ctx, type, (t) => this.stocks.get(t) ?? null))
   }
 
   get active(): boolean {
