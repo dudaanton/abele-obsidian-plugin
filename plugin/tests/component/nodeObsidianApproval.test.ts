@@ -9,6 +9,8 @@ import { useVault } from '../helpers/testEnv'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { needsSecretApproval } from '@/ai/tools/secretUtils'
+import { initializeLocale, t } from '@/i18n'
+import { catalogs } from '@/i18n/catalogs'
 const prompt: Prompt = {
   kind: 'permission',
   prompt_id: 'sample-prompt',
@@ -31,62 +33,79 @@ const prompt: Prompt = {
     revision: 'sample-revision',
   },
 }
-it.each([false, true])('handles node download bindings (mismatch=%s)', async (mismatch) => {
-  const app = useVault([])
-  const config = AbeleConfig.getInstance()
-  config.ai = { ...DEFAULT_AI_SETTINGS, secrets: [{ name: 'sample', keyId: 'sample-key' }] }
-  app.secretStorage.setSecret('sample-key', 'fake-sample-key-value')
-  vi.spyOn(config, 'settingsUnreadable', 'get').mockReturnValue(false)
-  vi.spyOn(config, 'saveSettings').mockResolvedValue()
-  const name = 'download_image'
-  const args = {
-    url: 'https://attachments.sample.example/image.png',
-    headers: { Authorization: 'Bearer ${abele_key:sample}' },
-  }
-  const view = mount(NodePermissionCard, {
-    props: {
-      disabled: false,
-      prompt: {
-        ...prompt,
-        tool_name: name,
-        input: {
-          ...prompt.input,
+it.each([
+  ...(['en', 'de', 'es', 'lv', 'ru'] as const).map((locale) => ({ locale, mismatch: false })),
+  { locale: 'en' as const, mismatch: true },
+])(
+  'handles node download bindings in $locale (mismatch=$mismatch)',
+  async ({ locale, mismatch }) => {
+    const app = useVault([])
+    const config = AbeleConfig.getInstance()
+    config.ai = { ...DEFAULT_AI_SETTINGS, secrets: [{ name: 'sample', keyId: 'sample-key' }] }
+    app.secretStorage.setSecret('sample-key', 'fake-sample-key-value')
+    vi.spyOn(config, 'settingsUnreadable', 'get').mockReturnValue(false)
+    vi.spyOn(config, 'saveSettings').mockResolvedValue()
+    const name = 'download_image'
+    const args = {
+      url: 'https://attachments.sample.example/image.png',
+      headers: { Authorization: 'Bearer ${abele_key:sample}' },
+    }
+    initializeLocale(locale, catalogs[locale])
+    const view = mount(NodePermissionCard, {
+      props: {
+        disabled: false,
+        prompt: {
+          ...prompt,
           tool_name: name,
-          arguments: args,
-          preview: {
-            downloadKeyRecipient: {
-              origin: 'https://attachments.sample.example',
-              bindings: [{ name: 'sample', keyId: mismatch ? 'other-key' : 'sample-key' }],
+          input: {
+            ...prompt.input,
+            tool_name: name,
+            arguments: args,
+            preview: {
+              downloadKeyRecipient: {
+                origin: 'https://attachments.sample.example',
+                bindings: [{ name: 'sample', keyId: mismatch ? 'other-key' : 'sample-key' }],
+              },
             },
           },
         },
       },
-    },
-  })
-  try {
-    const buttons = view.findAll('button')
-    expect(
-      buttons.find((button) => button.text() === 'Allow')?.attributes('disabled')
-    ).toBeDefined()
-    if (mismatch) {
-      expect(view.text()).toContain('The saved key or address differs')
-      expect(buttons.some((button) => button.text() === 'Allow this address for these keys')).toBe(
-        false
+    })
+    try {
+      const buttons = view.findAll('button')
+      expect(
+        buttons
+          .find((button) => button.text() === t('streamB.allow.e213c1'))
+          ?.attributes('disabled')
+      ).toBeDefined()
+      if (mismatch) {
+        expect(view.text()).toContain('The saved key or address differs')
+        expect(
+          buttons.some((button) => button.text() === 'Allow this address for these keys')
+        ).toBe(false)
+        expect(view.emitted('answer')).toBeUndefined()
+        return
+      }
+      const summary = view.get('.abele-tool-approval__key-summary')
+      expect(summary.text()).toBe(
+        t('streamBMeta.0621e57a02', { p0: 'sample', p1: 'https://attachments.sample.example' })
       )
-      expect(view.emitted('answer')).toBeUndefined()
-      return
+      const hint = view.get('.abele-tool-approval__key-hint')
+      expect(hint.text()).toBe(t('streamB.allowThisAddressRemembersItForThese.668613'))
+      expect(summary.element.nextElementSibling).toBe(hint.element)
+      await buttons
+        .find((button) => button.text() === t('streamB.allowThisAddressForTheseKeys.b0828e'))!
+        .trigger('click')
+      await flushPromises()
+      expect(view.emitted('answer')).toEqual([['allow', undefined]])
+      expect(needsSecretApproval(name, args)).toBe(false)
+    } finally {
+      view.unmount()
+      initializeLocale('en')
+      vi.restoreAllMocks()
     }
-    await buttons
-      .find((button) => button.text() === 'Allow this address for these keys')!
-      .trigger('click')
-    await flushPromises()
-    expect(view.emitted('answer')).toEqual([['allow', undefined]])
-    expect(needsSecretApproval(name, args)).toBe(false)
-  } finally {
-    view.unmount()
-    vi.restoreAllMocks()
   }
-})
+)
 it('uses the ordinary approval card and routes answers without accessing an active vault chat', async () => {
   useVault([{ path: 'sample.md', content: 'Unrelated local text' }])
   const activeChat = vi.spyOn(ChatService, 'getInstance').mockImplementation(() => {

@@ -395,14 +395,18 @@
       </div>
     </template>
 
-    <div v-if="keyInfo?.names.length" class="abele-tool-approval__param">
-      <span>{{
-        t('streamBMeta.0621e57a02', {
-          p0: String(keyInfo.names.join(', ')),
-          p1: String(keyInfo.origin),
-        })
-      }}</span>
-      <span>{{ t('streamB.allowThisAddressRemembersItForThese.668613') }}</span>
+    <div v-if="keyInfo?.names.length" class="abele-tool-approval__param abele-tool-approval__keys">
+      <div class="abele-tool-approval__key-summary">
+        {{
+          t('streamBMeta.0621e57a02', {
+            p0: String(keyInfo.names.join(', ')),
+            p1: String(keyInfo.origin),
+          })
+        }}
+      </div>
+      <div class="abele-tool-approval__key-hint">
+        {{ t('streamB.allowThisAddressRemembersItForThese.668613') }}
+      </div>
       <Button
         v-if="keyInfo.missing.length"
         :text="t('streamB.allowThisAddressForTheseKeys.b0828e')"
@@ -1564,6 +1568,17 @@ code[data-manager-command] {
       content: ':';
     }
   }
+}
+
+.abele-tool-approval__keys {
+  display: grid;
+  justify-items: start;
+  gap: var(--size-4-2);
+}
+
+.abele-tool-approval__key-hint {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
 }
 
 .abele-tool-approval__editor {

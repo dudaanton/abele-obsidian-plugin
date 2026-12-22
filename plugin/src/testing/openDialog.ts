@@ -275,7 +275,8 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
                 )
             },
           }),
-          {}
+          {},
+          mismatch ? 'download-node-mismatch' : 'download-node-approval'
         )
       },
     ])

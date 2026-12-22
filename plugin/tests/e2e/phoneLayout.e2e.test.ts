@@ -1581,9 +1581,25 @@ const probeScript = layoutFixtureScript(
       const label = 'dialog ' + dialogName
       const fixtureTiming = { label: 'fixture ' + dialogName, startedMs: Math.round(performance.now() - probeStarted) }
       trace.states.push(fixtureTiming)
-      const restoreRecipients = dialogName === 'key-destinations' ? recipientFixture() : null
+      let restoreRecipients = dialogName === 'key-destinations' ? recipientFixture() : null
       let fixtureCompletion, openingError
       try {
+        if (dialogName === 'download-node-approval' || dialogName === 'download-node-mismatch') {
+          const api = window.__abeleTest
+          const settings = api.AbeleConfig.getInstance().ai
+          const original = settings.secrets
+          const store = api.secrets()
+          const keyId = 'sample-approval-key'
+          if (store.get(keyId)) throw Error('Sample approval key slot is occupied')
+          restoreRecipients = async () => {
+            settings.secrets = original
+            store.remove(keyId)
+            await store.flush()
+          }
+          store.set(keyId, 'fake-sample-layout-key')
+          await store.flush()
+          settings.secrets = [{ name: 'sample', keyId }]
+        }
         fixtureCompletion = window.__abeleTest.openDialog(dialogName)
         // These contract fixtures prepare retained content before mounting, unlike approval
         // fixtures whose completion waits for the user to close them.
@@ -1596,6 +1612,16 @@ const probeScript = layoutFixtureScript(
         if (openingError) throw openingError
         const modal = opened()
         await settle(modal)
+        if (dialogName === 'download-node-approval' || dialogName === 'download-node-mismatch') {
+          const buttons = [...modal.querySelectorAll('button')]
+          const grant = buttons.find(button => button.textContent.trim() === 'Allow this address for these keys')
+          const allow = buttons.find(button => button.textContent.trim() === 'Allow')
+          const warning = modal.textContent.includes('The saved key or address differs')
+          if (dialogName === 'download-node-approval' && (!grant || grant.disabled || warning))
+            throw Error('Matching node card must offer an enabled address grant')
+          if (dialogName === 'download-node-mismatch' && (grant || !allow?.disabled || !warning))
+            throw Error('Mismatched node card must explain the mismatch and disable Allow')
+        }
         if (dialogName === 'sync-scope-capture' && !(await until(() => modal.querySelector('.abele-device-scope .abele-share-picker input'), 5000)))
           throw new Error('Device scope picker did not finish preflight')
         if (dialogName === 'github-connections') {
