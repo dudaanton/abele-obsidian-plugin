@@ -1011,7 +1011,9 @@ export class NodeManagerController {
                 )
               : undefined,
           justification: entry.justification,
-          backgroundPolicy: entry.request?.backgroundPolicy,
+          ...(entry.request?.backgroundPolicy !== undefined
+            ? { backgroundPolicy: entry.request.backgroundPolicy }
+            : {}),
           title:
             typeof display.command === 'string'
               ? display.command

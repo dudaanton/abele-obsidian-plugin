@@ -40,7 +40,7 @@ export class BackgroundTaskStore implements TaskStore {
 
   update<T>(change: (state: TaskState) => T): Promise<T> {
     const operation = this.queue.then(() => this.apply(change))
-    this.queue = operation.catch(() => undefined)
+    this.queue = operation.catch((): undefined => undefined)
     return operation
   }
 
