@@ -189,12 +189,24 @@ export class BackgroundTasks {
 
   deletedChat(path: string): Promise<void> {
     return this.store.update((state) => {
-      for (const task of state.tasks.values()) {
+      const deleted = new Set<string>()
+      for (const [id, task] of state.tasks) {
         const command = task.command
         if (command && (command.path === path || command.path.startsWith(path + '/'))) {
           command.stopRequested = true
           command.path = ''
+          deleted.add(id)
+          state.bytes = Math.max(0, (state.bytes ?? 0) - (task.bytes ?? 0))
+          task.bytes = 0
+          delete task.partial
+          delete task.readCalls
+          delete task.readPosition
         }
+      }
+      if (!deleted.size) return
+      state.inbox = state.inbox.filter((row) => !deleted.has(row.task))
+      for (const [key, batch] of state.batches) {
+        if (batch.taskIds?.some((id) => deleted.has(id))) state.batches.delete(key)
       }
     })
   }
@@ -262,6 +274,11 @@ export class BackgroundTasks {
       if (!Number.isSafeInteger(through) || through <= after) throw new Error('Invalid task page')
       if (through <= task.cursor) return
       if (after !== task.cursor) throw new Error('Task journal cursor mismatch')
+      if (task.command?.path === '') {
+        task.cursor = through
+        task.terminal = records.find((record) => record.kind === 'exit')
+        return
+      }
       const size = (text: string) => new TextEncoder().encode(text).byteLength
       const previousPartial = task.partial ?? { stdout: '', stderr: '' }
       let nextPartial = partial ?? previousPartial

@@ -264,3 +264,26 @@ it('does not jump over another eligible task when batching a wake', async () => 
   await tasks.acknowledge('chat', first!.id)
   expect((await tasks.claim('chat', eligible))?.sequences).toEqual([2])
 })
+
+it('reclaims deleted chat output while keeping the cancellation intent', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const tasks = new BackgroundTasks({
+    async update(change) {
+      return change(state)
+    },
+  })
+  await tasks.registerCommand(
+    'job',
+    'owner',
+    { wake: 'output' },
+    { node: 'node', nodeIdentity: 'node', stream: 'stream', path: 'sample.abchat' },
+    0
+  )
+  await tasks.ingest('job', 0, 1, [{ kind: 'stdout', text: 'first' }])
+  await tasks.claim('owner')
+  await tasks.deletedChat('sample.abchat')
+  expect(state.bytes).toBe(0)
+  expect(state.inbox).toEqual([])
+  expect(await tasks.claim('owner')).toBeUndefined()
+  expect((await tasks.commands('owner'))[0].command?.stopRequested).toBe(true)
+})
