@@ -8,10 +8,11 @@ import { watch } from 'vue'
 import type { Plugin } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { forgetThumbnails } from './thumbnails'
-import { assignFileKeys } from './types'
+import { assignFileKeys, bindPropertyDefaults, type PropertyDefaults } from './types'
 import { PropertyWidgets, redrawProperties } from './widgets'
 
 export function registerPropertyWidgets(plugin: Plugin): void {
+  plugin.register(bindPropertyDefaults(plugin.app, plugin as Plugin & PropertyDefaults))
   const config = AbeleConfig.getInstance()
   const widgets = new PropertyWidgets(plugin.app, {
     counterKeys: () => config.counterProperties,

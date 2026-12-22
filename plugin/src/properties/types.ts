@@ -6,10 +6,21 @@
  * - `file` and `files` are drawn as file cards out of the box: while the plugin draws properties,
  *   `file` is a File and `files` the plugin's own Files.
  *
- * A type already chosen, by the person or before, is left alone. The type lives in the vault's
- * `types.json`, like any chosen by hand.
+ * A type already chosen is left alone. Prefer a default scoped to the loaded plugin.
  */
 import type { App } from 'obsidian'
+
+export interface PropertyDefaults {
+  registerPropertyType?: (key: string, type: string) => void
+}
+
+const defaults = new WeakMap<App, PropertyDefaults>()
+
+/** Reader notes may request the same default after startup, even with custom widgets off. */
+export function bindPropertyDefaults(app: App, plugin: PropertyDefaults): () => void {
+  defaults.set(app, plugin)
+  return () => defaults.delete(app)
+}
 
 interface TypeManager {
   registeredTypeWidgets?: Record<string, unknown>
@@ -23,9 +34,11 @@ export const FILE_KEYS: Record<string, string> = { file: 'file', files: 'files' 
 function assignType(app: App, key: string, type: string): void {
   try {
     const manager = (app as unknown as { metadataTypeManager?: TypeManager }).metadataTypeManager
-    if (!manager?.setType || !manager.getAssignedWidget || !manager.registeredTypeWidgets?.[type])
-      return
+    if (!manager?.getAssignedWidget || !manager.registeredTypeWidgets?.[type]) return
     if (manager.getAssignedWidget(key)) return
+    const plugin = defaults.get(app)
+    if (plugin?.registerPropertyType) return plugin.registerPropertyType(key, type)
+    if (!manager.setType) return
     void Promise.resolve(manager.setType(key, type)).catch((err: unknown) =>
       console.debug('[Abele] could not make', key, 'a', type, 'property', err)
     )

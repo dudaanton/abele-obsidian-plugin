@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import type { App } from 'obsidian'
-import { assignFileKeys } from '@/properties/types'
+import { assignFileKeys, bindPropertyDefaults } from '@/properties/types'
 
 function fakeApp(assigned: Record<string, string>, registered = ['text', 'file', 'files']) {
   const set: [string, string][] = []
@@ -47,4 +47,19 @@ describe('file and files drawn as cards out of the box', () => {
     assignFileKeys(app)
     expect(set).toEqual([['file', 'file']])
   })
+})
+
+it('registers plugin defaults without saving user types when supported', () => {
+  const { app, set } = fakeApp({ file: 'text' })
+  const defaults: string[] = []
+  const plugin = {
+    registerPropertyType(name: string, type: string) {
+      defaults.push(name + '=' + type)
+    },
+  }
+  const release = bindPropertyDefaults(app, plugin)
+  assignFileKeys(app)
+  release()
+  expect(defaults).toEqual(['files=files'])
+  expect(set).toEqual([])
 })
