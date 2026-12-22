@@ -65,11 +65,8 @@ it.each([false, true])(
         await leaf.setViewState({ type: 'abele-ai-sidebar-view', active: true })
         await app.workspace.revealLeaf(leaf)
         document.activeElement?.blur()
-        ;(await until(button, 'indicator')).click()
-        await until(dialog, 'empty list')
-        await shot('empty')
-        closeDialog()
-        await until(() => !dialog(), 'close empty list')
+        await until(() => root().querySelector('.abele-ai-chat__header-actions'), 'chat header')
+        if (button()) throw Error('Empty trigger indicator is visible')
         await set.execute('one', { paths: [path, otherPath] })
         await until(() => button()?.textContent.trim() === '1', 'one trigger in indicator')
         await shot('indicator')
@@ -115,12 +112,18 @@ it.each([false, true])(
         await until(() => !dialog()?.querySelector('.abele-file-trigger-resume'), 'resume clears pause')
         const remove = document.querySelectorAll('.abele-file-trigger-modal .setting-item .clickable-icon')
         remove.forEach(icon => icon.click())
-        await until(() => rows().length === 0, 'removal clears the list')
+        await until(
+          () => dialog()?.textContent.includes('No file triggers') && !button(),
+          'removal leaves the empty list open and hides the indicator'
+        )
+        await shot('empty')
         if ((await list()).length) throw Error('UI did not remove the triggers')
         await app.vault.modify(file, 'Sample edit after removal')
         await pause(800)
         if (turns !== 21) throw Error('Removed trigger still fired')
         closeDialog()
+        await until(() => !dialog(), 'close empty list')
+        if (button()) throw Error('Empty trigger indicator is visible after closing the list')
         await shot('indicator-empty')
       } finally {
         closeDialog()

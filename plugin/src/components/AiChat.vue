@@ -60,7 +60,6 @@
             v-if="session?.currentChatFile.value"
             :key="session.currentChatFile.value.path"
             :chat="session.currentChatFile.value.path"
-            show-empty
           />
           <AgentsButton v-if="agentsNeedYou" :count="agentsNeedYou" />
           <!-- Only over a comment: the way back to the passage it was written against. It

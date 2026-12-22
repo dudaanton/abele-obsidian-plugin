@@ -1,6 +1,7 @@
 <template>
-  <span v-if="showEmpty || entries.length" class="abele-file-trigger-indicator" @click.stop>
+  <span v-if="entries.length || open" class="abele-file-trigger-indicator" @click.stop>
     <Icon
+      v-if="entries.length"
       icon="eye"
       :text-right="String(entries.length)"
       :label="t('chat.fileTriggersCount', { count: entries.length })"
@@ -56,7 +57,7 @@ import Icon from './obsidian/Icon.vue'
 import Modal from './obsidian/Modal.vue'
 import Setting from './obsidian/Setting.vue'
 
-const props = defineProps<{ chat?: string; showEmpty?: boolean }>()
+const props = defineProps<{ chat?: string }>()
 const open = ref(false)
 const entries = computed(() =>
   fileTriggerEntries.value.filter((entry) => entry.chat === props.chat)
