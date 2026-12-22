@@ -1,4 +1,16 @@
 {
+  "chat.fileWakeCreated": {
+    "englishHash": "29c500aa52e3b072fda407abe066bae89b5fa8571ab404f85da0e9d811448b80"
+  },
+  "chat.fileWakeDeleted": {
+    "englishHash": "0c0098328f50f7fa85345c549cf3e7efd7e03e775a24056f3506f77d866636f1"
+  },
+  "chat.fileWakeRenamed": {
+    "englishHash": "944b77e1f0524ab57bbe2dd26a1040efad126e56449a1f396e443838e51b4629"
+  },
+  "chat.fileWakeMore": {
+    "englishHash": "cca79ae18e4f924b4fea6d47d9129be891c875c199a7f4ce77aed23d1fcf03aa"
+  },
   "chat.fileTriggerPaused": {
     "englishHash": "03be296a7fc9065df5fea9298325c7f9a160b7afb0ca13c7404e27c79c5c395d"
   },

@@ -1,4 +1,8 @@
 export const chat = {
+  'chat.fileWakeCreated': '{name} (izveidots)',
+  'chat.fileWakeDeleted': '{name} (dzēsts)',
+  'chat.fileWakeRenamed': '{name} (pārdēvēts)',
+  'chat.fileWakeMore': '{name} un vēl {count}',
   'chat.fileTriggerPaused': 'Apturēts: pārāk bieža aktivizēšana',
   'chat.resumeFileTrigger': 'Atsākt failu trigeri',
   'chat.fileTriggers': 'Failu trigeri',

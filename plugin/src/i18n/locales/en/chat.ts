@@ -1,4 +1,8 @@
 export const chat = {
+  'chat.fileWakeCreated': '{name} (created)',
+  'chat.fileWakeDeleted': '{name} (deleted)',
+  'chat.fileWakeRenamed': '{name} (renamed)',
+  'chat.fileWakeMore': '{name} and {count} more',
   'chat.fileTriggerPaused': 'Paused: fired too often',
   'chat.resumeFileTrigger': 'Resume file trigger',
   'chat.fileTriggers': 'File triggers',

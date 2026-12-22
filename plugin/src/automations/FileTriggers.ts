@@ -4,6 +4,11 @@ export interface FileChange {
   oldPath?: string
 }
 
+export interface FileWake {
+  changes: FileChange[]
+  additional?: Partial<Record<FileChange['kind'], number>>
+}
+
 export interface FileTrigger {
   id: string
   chat: string

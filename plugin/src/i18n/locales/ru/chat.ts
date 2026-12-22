@@ -1,4 +1,8 @@
 export const chat = {
+  'chat.fileWakeCreated': '{name} (создан)',
+  'chat.fileWakeDeleted': '{name} (удалён)',
+  'chat.fileWakeRenamed': '{name} (переименован)',
+  'chat.fileWakeMore': '{name} и ещё {count}',
   'chat.fileTriggerPaused': 'На паузе: слишком частые срабатывания',
   'chat.resumeFileTrigger': 'Возобновить файловый триггер',
   'chat.fileTriggers': 'Файловые триггеры',

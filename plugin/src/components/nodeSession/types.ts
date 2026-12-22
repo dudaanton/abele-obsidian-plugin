@@ -7,7 +7,7 @@ import { presentUiField } from '@/i18n/streamBErrors'
 
 /** Transcript dividers only: queued wake rows must retain their visible system notice. */
 export function hiddenTranscriptDivider(mark?: SessionMark): boolean {
-  if (mark?.kind !== 'notice') return false
+  if (mark?.kind !== 'notice' || mark.fileWake?.changes.length) return false
   const text = presentUiField(mark, 'text')
   return !text || text === t('chat.nodeActivityNotice')
 }

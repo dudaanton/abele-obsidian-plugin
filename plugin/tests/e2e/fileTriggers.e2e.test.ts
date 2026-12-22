@@ -37,13 +37,17 @@ it.each([false, true])(
         if (window.__e2eHost) await window.__e2eHost.shot(path)
         else require('fs').writeFileSync(path, (await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG())
       }
-      let file, transcript
+      const wakeLabels = () => [...root().querySelectorAll('.abele-session-mark_file-wake .abele-session-mark__text')]
+      let file, other, transcript
       const path = 'sample-file-trigger-' + Date.now() + '.md'
+      const otherPath = 'sample-companion-' + Date.now() + '.md'
       try {
         file = await app.vault.create(path, 'Sample content')
+        other = await app.vault.create(otherPath, 'Sample companion')
         await chat.addUserNote('Sample file watcher')
         transcript = chat.currentChatFile.value
         chat.scopeResolver.addFile(path)
+        chat.scopeResolver.addFile(otherPath)
         chat.toolModes.value = { ...chat.toolModes.value, set_file_trigger: 'auto', manage_file_triggers: 'auto' }
         chat.inheritToolSections(['delegation'])
         const set = chat.getTools().find(tool => tool.name === 'set_file_trigger')
@@ -66,7 +70,7 @@ it.each([false, true])(
         await shot('empty')
         closeDialog()
         await until(() => !dialog(), 'close empty list')
-        await set.execute('one', { paths: [path] })
+        await set.execute('one', { paths: [path, otherPath] })
         await until(() => button()?.textContent.trim() === '1', 'one trigger in indicator')
         await shot('indicator')
         button().click()
@@ -75,13 +79,27 @@ it.each([false, true])(
         await set.execute('many', { paths: ['Sample/', 'Sample/' + 'long-example-'.repeat(20) + '*.md'] })
         await until(() => rows().length === 2, 'two triggers in list')
         await shot('many-long-path')
+        closeDialog()
+        await until(() => !dialog(), 'close populated list')
         await app.vault.modify(file, 'Sample edit')
         await until(() => turns === 1, 'vault change wakes the chat')
         const updated = await list()
         if (!updated[0].lastFired) throw Error('Trigger did not record its wake')
         if (!chat.allMessages.value.some(message => message.content.includes(path) && message.content.includes('modified')))
           throw Error('Changed path and kind are missing from the wake')
-        for (let count = 2; count <= 21; count++) {
+        await until(() => wakeLabels().some(label => label.textContent.trim() === path), 'single wake divider')
+        await shot('wake-single')
+        await app.vault.modify(file, 'Sample edit 2')
+        await app.vault.modify(other, 'Sample companion edit')
+        await until(() => turns === 2, 'two files wake together')
+        await until(() => wakeLabels().some(label =>
+          label.textContent.trim() === path + ' and 1 more' ||
+          label.textContent.trim() === otherPath + ' and 1 more'
+        ), 'batched wake divider')
+        await shot('wake-several')
+        button().click()
+        await until(dialog, 'reopen trigger list')
+        for (let count = 3; count <= 21; count++) {
           await app.vault.modify(file, 'Sample edit ' + count)
           await until(() => turns === count, 'wake ' + count)
         }
@@ -108,6 +126,7 @@ it.each([false, true])(
         closeDialog()
         await chats.closeTab(chat.id)
         if (file) await app.vault.delete(file)
+        if (other) await app.vault.delete(other)
         if (transcript) await app.vault.delete(transcript)
         chats.activeTabId.value = prior
         await leaf.detach()

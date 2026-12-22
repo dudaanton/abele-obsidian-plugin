@@ -4228,3 +4228,4 @@ contains the owning chat path, watched vault-relative paths or globs, and its
 creation and most recent wake timestamps. Device-local storage also holds the recent
 wake timestamps used for pausing, the pause state, and pending file changes with their
 watch IDs and causal chat IDs.
+The chat log records the delivered paths and any additional event counts with the wake divider.

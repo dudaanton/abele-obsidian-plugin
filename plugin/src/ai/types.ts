@@ -1,3 +1,4 @@
+import type { FileWake } from '@/automations/FileTriggers'
 import type { SessionMark, SessionPlanEntry } from '@/node/sessionLive'
 import type { NodeAccessRefusal } from './tools/node/accessRefusal'
 import { DEFAULT_REQUEST_TIMEOUT_SECONDS } from './requestTimeout'
@@ -32,7 +33,7 @@ export interface ChatDraft {
 
 /** An automatic mailbox wake is valid only in the session/conversation that queued it. */
 export interface DelegationWakeFence {
-  fileTrigger?: true
+  fileWake?: FileWake
   fileTriggerChain?: string[]
   sessionId: string
   generation: number

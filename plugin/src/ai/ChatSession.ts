@@ -1,4 +1,4 @@
-import type { FileChange, FileWakeBatch } from '@/automations/FileTriggers'
+import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
 import { attributeTriggerWrites, identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import { resolveChatEffort, type ReasoningEffort } from './chatEffort'
@@ -3095,7 +3095,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       return
     if (this.fileWakeBlocked) return false
     const wake: DelegationWakeFence = {
-      fileTrigger: true,
       sessionId: this.id,
       generation: this.generation,
       stopEpoch: this.delegationStopEpoch,
@@ -3129,7 +3128,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
     if (!delivered.length) return
     wake.fileTriggerChain = [...chain, this.fileTriggerOwnerId]
-    const payload = Object.keys(rest).length ? { changes: visible, additional: rest } : visible
+    wake.fileWake = { changes: visible, additional: rest }
+    const payload = Object.keys(rest).length ? wake.fileWake : visible
     void this.sendMessage(
       t('chat.fileTriggerWake', { changes: JSON.stringify(payload) }),
       undefined,
@@ -3231,7 +3231,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         !isCurrent && !fromChat,
         replyTo,
         fromChat,
-        delegationWake?.fileTrigger ? 'file-trigger' : !!delegationWake
+        delegationWake?.fileWake ?? !!delegationWake
       )
       // Stop may arrive while attachments/message preparation is awaiting I/O.
       if (isCurrent && !isCurrent()) return
@@ -3449,7 +3449,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     attachments?: string[],
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
-    automaticNotice: boolean | 'file-trigger' = false
+    automaticNotice: boolean | FileWake = false
   ): ChatMessage {
     const userMsg: ChatMessage = {
       id: nanoid(),
@@ -3459,8 +3459,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             sessionMark: {
               kind: 'notice' as const,
               text: t(
-                automaticNotice === 'file-trigger' ? 'chat.fileTriggers' : 'chat.nodeActivityNotice'
+                typeof automaticNotice === 'object' ? 'chat.fileTriggers' : 'chat.nodeActivityNotice'
               ),
+              ...(typeof automaticNotice === 'object' ? { fileWake: automaticNotice } : {}),
             },
           }
         : {}),
@@ -3514,7 +3515,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     review = true,
     replyTo?: ChatReplyTo[],
     fromChat?: LetterChat,
-    automaticNotice: boolean | 'file-trigger' = false,
+    automaticNotice: boolean | FileWake = false,
     deferPublication?: (bubble: ChatMessage) => void
   ): Promise<Message> {
     const bubble = this.userBubble(content, attachments, replyTo, fromChat, automaticNotice)

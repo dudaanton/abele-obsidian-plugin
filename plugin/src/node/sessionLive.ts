@@ -1,3 +1,4 @@
+import type { FileWake } from '@/automations/FileTriggers'
 /**
  * A long-lived session on a node, as its chat shows it: how it runs (model, effort, account,
  * permissions), how full its context is, what it keeps running between answers, where it came
@@ -88,6 +89,7 @@ export interface SessionMark {
   text?: string
   /** Diagnostic evidence shown on hover, separate from the plain notice text. */
   detail?: string
+  fileWake?: FileWake
 }
 
 /** One step of the plan an agent keeps while it works. */

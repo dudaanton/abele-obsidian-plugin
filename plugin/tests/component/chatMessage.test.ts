@@ -570,3 +570,45 @@ describe('rewinding from a user message', () => {
     expect((await actionMenu(none)).items.map((item) => item.title)).not.toContain('Rewind')
   })
 })
+
+it('shows file wakes as a compact divider with full paths in the details', async () => {
+  const wrapper = render({
+    role: 'system',
+    sessionMark: {
+      kind: 'notice',
+      text: 'File triggers',
+      fileWake: {
+        changes: [
+          { kind: 'renamed', path: 'Notes/new.md', oldPath: 'Notes/old.md' },
+          { kind: 'deleted', path: 'Archive/sample.md' },
+        ],
+        additional: { modified: 3 },
+      },
+    },
+  })
+  await flushPromises()
+  const label = wrapper.get('.abele-session-mark__label')
+  expect(label.text()).toContain('new.md (renamed) and 4 more')
+  expect(label.text()).not.toContain('Notes/')
+  expect(label.attributes('aria-label')).toContain('Notes/old.md → Notes/new.md')
+  await label.trigger('click')
+  expect(wrapper.get('.abele-session-mark__summary').text()).toContain('Notes/old.md')
+  expect(wrapper.get('.abele-session-mark__summary').text()).toContain('Archive/sample.md')
+  wrapper.unmount()
+})
+
+it.each([
+  ['modified', 'note.md'],
+  ['created', 'note.md (created)'],
+  ['deleted', 'note.md (deleted)'],
+] as const)('shows a single %s file by basename', async (kind, expected) => {
+  const wrapper = render({
+    role: 'system',
+    sessionMark: { kind: 'notice', fileWake: { changes: [{ kind, path: 'Folder/note.md' }] } },
+  })
+  await flushPromises()
+  const label = wrapper.get('.abele-session-mark__label')
+  expect(label.text()).toBe(expected)
+  expect(label.attributes('aria-label')).toContain('Folder/note.md')
+  wrapper.unmount()
+})
