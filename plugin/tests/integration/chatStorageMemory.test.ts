@@ -356,3 +356,34 @@ it('releases the previous large checkpoint while retaining its rewrite fence', a
   ).rejects.toThrow()
   expect(await app.vault.read(first)).toBe(changed)
 })
+
+it('approves an existing tool after another large chat evicts its prefix', async () => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const storage = ChatStorage.getInstance()
+  const snapshot: ChatSnapshot = {
+    metadata: { type: 'abele-chat', chatId: 'sample-task', title: 'Sample' },
+    messages: [
+      {
+        id: 'call',
+        role: 'tool-call',
+        content: 'x'.repeat(80000),
+        timestamp: 1,
+        toolName: 'read',
+        toolStatus: 'pending',
+      },
+    ],
+    internalMessages: [],
+  }
+  const original = serializeChat(snapshot)
+  const first = await app.vault.create('Pending.abchat', original)
+  const other = await app.vault.create('Other.abchat', original)
+  first.stat.size = other.stat.size = original.length
+  const writer = new ChatLogWriter()
+  writer.adopt(await storage.loadChat(first))
+  await storage.loadChat(other)
+  snapshot.messages[0].toolStatus = 'approved'
+  await storage.saveChat(snapshot, writer.plan(snapshot), first)
+  expect((await storage.loadChat(first)).messages[0].toolStatus).toBe('approved')
+})
