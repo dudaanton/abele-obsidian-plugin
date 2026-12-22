@@ -1,4 +1,11 @@
 export const chat = {
+  'chat.backgroundTasks': 'Fona uzdevumi',
+  'chat.backgroundActivity': 'Fona darbība',
+  'chat.backgroundExit': 'Izejas kods {code}',
+  'chat.backgroundStopping': 'Apturēšana',
+  'chat.backgroundWaitingNode': 'Gaida mezglu',
+  'chat.backgroundOutput': 'Rādīt izvadi',
+  'chat.backgroundWake': 'Fona uzdevuma izvade',
   'chat.fileWakeCreated': '{name} (izveidots)',
   'chat.fileWakeDeleted': '{name} (dzēsts)',
   'chat.fileWakeRenamed': '{name} (pārdēvēts)',

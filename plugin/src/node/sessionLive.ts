@@ -90,6 +90,7 @@ export interface SessionMark {
   /** Diagnostic evidence shown on hover, separate from the plain notice text. */
   detail?: string
   fileWake?: FileWake
+  taskWake?: { sequences: number[] }
 }
 
 /** One step of the plan an agent keeps while it works. */

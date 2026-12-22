@@ -52,6 +52,7 @@ export interface AssistantMessage {
 }
 
 export interface ToolResultMessage {
+  backgroundOutputReference?: string
   role: 'toolResult'
   toolCallId: string
   toolName: string

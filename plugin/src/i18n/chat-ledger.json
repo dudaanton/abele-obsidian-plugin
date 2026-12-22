@@ -1,4 +1,25 @@
 {
+  "chat.backgroundTasks": {
+    "englishHash": "bbf7b03b1ce36e24a26da011d7e5d7be23871db8b5eae14789385fca86500af8"
+  },
+  "chat.backgroundActivity": {
+    "englishHash": "d95112e4a178c1ff2c1da09603aba7d43ad3d91148efaf9fc4f38b87ad9253da"
+  },
+  "chat.backgroundExit": {
+    "englishHash": "ee8abe5a6520e1d66e735c7c75f793a2fc96dd7ff53e0caee3d1a141f929763b"
+  },
+  "chat.backgroundStopping": {
+    "englishHash": "24a54b7783c68b9d52dc3c119daeac39e570d3bee5575b8a4cf55ada95399702"
+  },
+  "chat.backgroundWaitingNode": {
+    "englishHash": "bff05224d1930f64371bcb3b8ab7aa9d866e697454bddf039b1427ee1a1f72e9"
+  },
+  "chat.backgroundOutput": {
+    "englishHash": "061f1c99471ca4144d9edd9ee149d5ac03f02cacccc6fafe6b2bd7d80a241f04"
+  },
+  "chat.backgroundWake": {
+    "englishHash": "c625465896eabd99d54596b5448557e24fb1d3ddb5a39944586925271a168349"
+  },
   "chat.fileWakeCreated": {
     "englishHash": "29c500aa52e3b072fda407abe066bae89b5fa8571ab404f85da0e9d811448b80"
   },

@@ -1,4 +1,11 @@
 export const chat = {
+  'chat.backgroundTasks': 'Фоновые задачи',
+  'chat.backgroundActivity': 'Фоновая активность',
+  'chat.backgroundExit': 'Код завершения {code}',
+  'chat.backgroundStopping': 'Остановка',
+  'chat.backgroundWaitingNode': 'Ожидание узла',
+  'chat.backgroundOutput': 'Показать вывод',
+  'chat.backgroundWake': 'Вывод фоновой задачи',
   'chat.fileWakeCreated': '{name} (создан)',
   'chat.fileWakeDeleted': '{name} (удалён)',
   'chat.fileWakeRenamed': '{name} (переименован)',

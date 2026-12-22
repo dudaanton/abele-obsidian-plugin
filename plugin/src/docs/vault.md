@@ -4236,3 +4236,7 @@ creation and most recent wake timestamps. Device-local storage also holds the re
 wake timestamps used for pausing, the pause state, and pending file changes with their
 watch IDs and causal chat IDs.
 The chat log records the delivered paths and any additional event counts with the wake divider.
+
+Background node command checkpoints, output and queued wakes live in a local
+IndexedDB inbox for the vault. The chat stores wake references. Other installations
+do not inherit the local inbox or its command ownership.

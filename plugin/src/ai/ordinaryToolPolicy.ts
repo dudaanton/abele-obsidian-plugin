@@ -70,6 +70,9 @@ export function ordinaryNeedsApproval(
     return policy.permissionMode !== 'allow-all'
   // The node asks once with the resolved folder and exact command before execution.
   if (toolName === 'node_command_run' || toolName === 'node_git_integrate') return false
+  if (toolName === 'manage_background_tasks')
+    return policy.permissionMode !== 'allow-all' &&
+      (args?.action === 'watch' || args?.action === 'stop')
   if (NODE_ACTION_TOOLS.includes(toolName))
     return (
       policy.permissionMode !== 'allow-all' &&

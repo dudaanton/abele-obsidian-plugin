@@ -33,6 +33,8 @@ export interface ChatDraft {
 
 /** An automatic mailbox wake is valid only in the session/conversation that queued it. */
 export interface DelegationWakeFence {
+  taskWakeId?: string
+  taskWakeSequences?: number[]
   fileWake?: FileWake
   fileTriggerChain?: string[]
   sessionId: string
@@ -558,6 +560,7 @@ export const NODE_ACTION_TOOLS = [
   'node_command_run',
   'node_command_status',
   'node_command_cancel',
+  'manage_background_tasks',
   'node_git_integrate',
 ]
 /** Node tools that only act on what their parent tool started, and follow its permission. */
@@ -568,6 +571,7 @@ export const NODE_ACTION_PARENTS: Record<string, string> = {
   node_delegation_cancel: 'node_delegate',
   node_command_status: 'node_command_run',
   node_command_cancel: 'node_command_run',
+  manage_background_tasks: 'node_command_run',
 }
 export const NODE_ACTION_DEFAULTS: Record<string, ToolMode> = Object.fromEntries(
   NODE_ACTION_TOOLS.map((name) => [name, 'off'])

@@ -8,10 +8,32 @@ export type TaskRecord =
   | { kind: 'stdout' | 'stderr'; text: string }
   | { kind: 'exit'; code: number | null }
 
+export interface BackgroundCommandIntent {
+  node: string
+  nodeIdentity: string
+  stream: string
+  project?: string
+  worktree?: string
+  workspace?: string
+  path: string
+  branchAnchor?: string
+  stopRequested?: boolean
+}
+
+interface OutputPosition {
+  through: number
+  offset: number
+}
+
 interface Task {
   chat: string
   cursor: number
   policy: WakePolicy
+  command?: BackgroundCommandIntent
+  observedState?: string
+  gap?: boolean
+  readPosition?: OutputPosition
+  readCalls?: Map<string, OutputPosition>
   partial?: { stdout: string; stderr: string }
   terminal?: TaskRecord & { kind: 'exit' }
 }
@@ -23,9 +45,24 @@ interface InboxRecord {
   pending: boolean
 }
 
+function outputPage(rows: readonly InboxRecord[], task: string, position: OutputPosition) {
+  const { through, offset } = position
+  const matching = rows.filter((row) => row.task === task && row.sequence > through)
+  const first = matching[0]
+  if (!first) return { through, offset: 0, more: false }
+  if (first.record.kind === 'exit')
+    return { record: first.record, through: first.sequence, offset: 0, more: matching.length > 1 }
+  let end = offset + 1024
+  if (/[\uD800-\uDBFF]/.test(first.record.text.charAt(end - 1))) end--
+  const record = { ...first.record, text: first.record.text.slice(offset, end) }
+  if (end < first.record.text.length) return { record, through, offset: end, more: true }
+  return { record, through: first.sequence, offset: 0, more: matching.length > 1 }
+}
+
 export interface WakeBatch {
   id: string
   sequences: number[]
+  taskIds?: string[]
 }
 
 export interface TaskState {
@@ -59,6 +96,111 @@ export class BackgroundTasks {
     })
   }
 
+  registerCommand(
+    id: string,
+    chat: string,
+    policy: WakePolicy,
+    command: BackgroundCommandIntent,
+    baseline: number
+  ): Promise<void> {
+    return this.store.update((state) => {
+      const current = state.tasks.get(id)
+      if (current) {
+        if (
+          current.chat !== chat ||
+          current.command?.stream !== command.stream ||
+          current.command?.node !== command.node
+        )
+          throw new Error('Background command identity changed')
+        return
+      }
+      state.tasks.set(id, { chat, policy, command, cursor: baseline })
+    })
+  }
+
+  commands(chat?: string) {
+    return this.store.update((state) => {
+      const unread = new Map<string, number>()
+      for (const row of state.inbox) {
+        const through = state.tasks.get(row.task)?.readPosition?.through ?? 0
+        if (row.sequence > through) unread.set(row.task, (unread.get(row.task) ?? 0) + 1)
+      }
+      return Array.from(state.tasks, ([id, task]) => ({
+        id,
+        ...task,
+        unread: unread.get(id) ?? 0,
+      })).filter((task) => task.command && (chat === undefined || task.chat === chat))
+    })
+  }
+
+  observeCommand(id: string, value: string, gap = false): Promise<void> {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      if (task && !task.terminal) {
+        task.observedState = value
+        task.gap = gap
+      }
+    })
+  }
+
+  movedChat(before: string, after: string): Promise<void> {
+    return this.store.update((state) => {
+      for (const task of state.tasks.values()) {
+        const command = task.command
+        if (!command) continue
+        if (command.path === before || command.path.startsWith(before + '/'))
+          command.path = after + command.path.slice(before.length)
+      }
+    })
+  }
+
+  deletedChat(path: string): Promise<void> {
+    return this.store.update((state) => {
+      for (const task of state.tasks.values()) {
+        const command = task.command
+        if (command && (command.path === path || command.path.startsWith(path + '/')))
+          command.stopRequested = true
+      }
+    })
+  }
+
+  watchCommand(chat: string, id: string, policy: WakePolicy): Promise<void> {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      if (!task?.command || task.chat !== chat) throw new Error('Unknown background command')
+      task.policy = policy
+    })
+  }
+
+  readCommand(chat: string, id: string, after?: number, offset = 0, call?: string) {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      if (!task?.command || task.chat !== chat) throw new Error('Unknown background command')
+      const position =
+        after !== undefined
+          ? { through: after, offset }
+          : ((call ? task.readCalls?.get(call) : undefined) ??
+            task.readPosition ?? { through: 0, offset: 0 })
+      const page = outputPage(state.inbox, id, position)
+      if (call && after === undefined && page.record) {
+        const calls = (task.readCalls ??= new Map())
+        if (!calls.has(call)) {
+          calls.set(call, position)
+          task.readPosition = { through: page.through, offset: page.offset }
+        }
+      }
+      return page
+    })
+  }
+
+  stopCommand(chat: string, id: string): Promise<void> {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      if (!task?.command || task.chat !== chat) throw new Error('Unknown background command')
+      task.command.stopRequested = true
+    })
+  }
+
   checkpoint(id: string): Promise<{ cursor: number; stdout: string; stderr: string } | undefined> {
     return this.store.update((state) => {
       const task = state.tasks.get(id)
@@ -84,10 +226,11 @@ export class BackgroundTasks {
         if (task.terminal) throw new Error('Record after task termination')
         const policy = task.policy
         const pending =
-          record.kind === 'exit' ||
-          (policy.wake === 'output' &&
-            (!policy.stream || policy.stream === 'both' || policy.stream === record.kind) &&
-            record.text.includes(policy.contains ?? ''))
+          !task.command?.stopRequested &&
+          (record.kind === 'exit' ||
+            (policy.wake === 'output' &&
+              (!policy.stream || policy.stream === 'both' || policy.stream === record.kind) &&
+              record.text.includes(policy.contains ?? '')))
         if (record.kind === 'exit') task.terminal = { ...record }
         state.inbox.push({ task: id, sequence: ++state.sequence, record: { ...record }, pending })
       }
@@ -108,17 +251,19 @@ export class BackgroundTasks {
           if (recent.length >= 20 && now - recent[recent.length - 1] < 30_000) return undefined
         }
         const sequences: number[] = []
+        const taskIds = new Set<string>()
         for (const record of state.inbox) {
           if (record.pending && state.tasks.get(record.task)?.chat === chat) {
             sequences.push(record.sequence)
+            taskIds.add(record.task)
             if (sequences.length === 32) break
           }
         }
         if (!sequences.length) return undefined
-        batch = { id: String(sequences[0]), sequences }
+        batch = { id: String(sequences[0]), sequences, taskIds: [...taskIds] }
         state.batches.set(chat, batch)
       }
-      return { id: batch.id, sequences: [...batch.sequences] }
+      return { ...batch, sequences: [...batch.sequences], taskIds: batch.taskIds?.slice() }
     })
   }
 

@@ -1,4 +1,11 @@
 export const chat = {
+  'chat.backgroundTasks': 'Hintergrundaufgaben',
+  'chat.backgroundActivity': 'Hintergrundaktivität',
+  'chat.backgroundExit': 'Exitcode {code}',
+  'chat.backgroundStopping': 'Wird beendet',
+  'chat.backgroundWaitingNode': 'Warten auf den Knoten',
+  'chat.backgroundOutput': 'Ausgabe anzeigen',
+  'chat.backgroundWake': 'Ausgabe der Hintergrundaufgabe',
   'chat.fileWakeCreated': '{name} (erstellt)',
   'chat.fileWakeDeleted': '{name} (gelöscht)',
   'chat.fileWakeRenamed': '{name} (umbenannt)',

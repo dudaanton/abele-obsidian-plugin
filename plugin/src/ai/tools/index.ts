@@ -38,6 +38,7 @@ import { createDelegateTool } from './DelegateTool'
 import { createRenameChatTool } from './RenameChatTool'
 import { createFileTriggerTools } from './FileTriggerTools'
 import { createChatMessagingTools } from './ChatMessagingTools'
+import { createBackgroundTaskTool } from './BackgroundTaskTools'
 import { createNodeManagerTools } from './NodeManagerTools'
 import { createNodeDelegationTools } from './NodeDelegationTools'
 import { createScriptTools, createAnswerFormTool } from './ScriptTool'
@@ -347,6 +348,7 @@ function buildAgentTools(options: AgentToolsOptions = {}, everything = false): A
     createRenameChatTool(options.session),
     ...createNodeDelegationTools(options.session),
     ...createNodeManagerTools(options.session),
+    createBackgroundTaskTool(options.session),
     createReplaceTool(),
     createWriteFileTool(),
     createOpenFileTool(),

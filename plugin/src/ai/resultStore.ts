@@ -114,6 +114,7 @@ export class ResultStore {
 
   /** Stores `result` and shortens what it sends, when it is too big to send whole. */
   keep(toolName: string, callId: string, result: AgentToolResult): void {
+    if (toolName === 'manage_background_tasks') return
     if (toolName === READ_RESULT || result.seen || result.stored) return
     const text = result.content.map((c) => c.text).join('')
     // No script has fewer characters than tokens, so a short text cannot be over.

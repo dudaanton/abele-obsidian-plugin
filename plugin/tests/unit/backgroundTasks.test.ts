@@ -115,3 +115,37 @@ it('reconciles an admitted marker after an acknowledgement interruption', async 
   expect(await restarted.claim('chat')).toBeUndefined()
   expect([...markers]).toEqual(['1'])
 })
+
+it('replays the same read on retry, keeps wake order, and records an offline stop', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const tasks = new BackgroundTasks({
+    async update(change) {
+      return change(state)
+    },
+  })
+  await tasks.registerCommand(
+    'job',
+    'chat',
+    { wake: 'output' },
+    {
+      node: 'sample',
+      nodeIdentity: 'sample-node',
+      stream: 'sample-stream',
+      path: 'sample.abchat',
+    },
+    50
+  )
+  await tasks.ingest('job', 50, 51, [
+    { kind: 'stdout', text: 'first' },
+    { kind: 'stdout', text: 'second' },
+  ])
+  const one = await tasks.readCommand('chat', 'job', undefined, 0, 'call-one')
+  const two = await tasks.readCommand('chat', 'job', undefined, 0, 'call-two')
+  expect(one.record).toEqual({ kind: 'stdout', text: 'first' })
+  expect(two.record).toEqual({ kind: 'stdout', text: 'second' })
+  expect(await tasks.readCommand('chat', 'job', undefined, 0, 'call-one')).toEqual(one)
+  await tasks.stopCommand('chat', 'job')
+  expect((await tasks.commands('chat'))[0].command?.stopRequested).toBe(true)
+  await tasks.ingest('job', 51, 52, [{ kind: 'exit', code: null }])
+  expect((await tasks.claim('chat'))?.sequences).toEqual([1, 2])
+})

@@ -12,6 +12,13 @@ import { nodeMutationKey } from './node/mutations'
 import { commandJustification } from '@/node/commandJustification'
 import { managerCapability } from '@/node/NodeManagerController'
 import { waitNodeCommand } from '@/node/waitNodeCommand'
+import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
+
+export const backgroundPolicy = z.strictObject({
+  wake: z.enum(['completion', 'output']).default('completion'),
+  contains: z.string().max(256).optional(),
+  stream: z.enum(['stdout', 'stderr', 'both']).optional(),
+})
 const id = z.string().min(1).max(128)
 const targets = z.looseObject({ node: id, session_id: id.optional(), operation_id: id.optional() })
 export const NODE_COMMAND_TOOLS = [
@@ -35,7 +42,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
     category: 'Nodes',
     description:
       name === 'node_command_run'
-        ? 'Run argv (literal arguments) OR command in an accessible project_id, worktree_id or delegation workspace_id. Ordinary chats need no provider session, delegation or terminal binding. With one scoped folder it may be inferred; otherwise choose an explicit target. A specific worktree takes precedence over project_id. Requires node 0.4.47+ with command_context_v1. Required justification: one short sentence in the chat language explaining what you want to do and why (max 200 characters). Command text and each argv item are limited to 32768 characters; split longer commands, and use node_edit for file changes rather than embedding whole files. Optional cwd, timeout_ms and output_bytes (1024–16384 per stream). The owner mode controls execution: Ask waits for the owner to allow or deny the exact approval and executes nothing before Allow; bypass runs without a card. Never supply or change permission_mode. Owner answers in chat; never answer prompts yourself. This tool waits for approval and command completion, returning the final exit code and bounded output. After ten minutes of execution it returns wait_expired with the still-running receipt; use node_command_status to wait/read that same run, never start a replacement. A receipt is not execution success. Preserve exact body and operation_id after uncertainty; poll node_command_status with the receipt session_id (context journal, not a provider session) and run_id for exit_code, stdout/stderr and truncation flags. Use node_git_status, node_git_diff and node_git_log for read-only Git inspection.'
+        ? 'Run argv (literal arguments) OR command in an accessible project_id, worktree_id or delegation workspace_id. Ordinary chats need no provider session, delegation or terminal binding. With one scoped folder it may be inferred; otherwise choose an explicit target. A specific worktree takes precedence over project_id. Requires node 0.4.47+ with command_context_v1. Required justification: one short sentence in the chat language explaining what you want to do and why (max 200 characters). Command text and each argv item are limited to 32768 characters; split longer commands, and use node_edit for file changes rather than embedding whole files. Optional cwd, timeout_ms and output_bytes (1024–16384 per stream). The owner mode controls execution: Ask waits for the owner to allow or deny the exact approval and executes nothing before Allow; bypass runs without a card. Never supply or change permission_mode. Owner answers in chat; never answer prompts yourself. Pass background: {} to return a task ID for completion wakes, or background: {wake: "output", contains: "literal", stream: "stdout"} for matching output and completion. Use manage_background_tasks to read its untrusted output. Without background this tool waits for approval and command completion, returning the final exit code and bounded output. After ten minutes of execution it returns wait_expired with the still-running receipt; use node_command_status to wait/read that same run, never start a replacement. A receipt is not execution success. Preserve exact body and operation_id after uncertainty; poll node_command_status with the receipt session_id (context journal, not a provider session) and run_id for exit_code, stdout/stderr and truncation flags. Use node_git_status, node_git_diff and node_git_log for read-only Git inspection.'
         : name === 'node_git_integrate'
           ? 'Integrate source_worktree_id (or source_workspace_id from delegation) into worktree_id (or workspace_id) using integration_context_v1 when advertised, otherwise the legacy exact approval. No provider session is required on context-capable nodes. Supply target_branch, source_branch and full expected_target_head/expected_source_head from fresh status reads. rebase defaults false (fast-forward only); true rebases the developer in its own worktree first. Ask mode creates an exact owner approval; without-asking mode must not show an approval card on nodes that support it. Poll node_command_status. After successful integration, report the retained developer worktree and offer removal; never remove it without the owner. Show conflicting_files and outcome_unknown plainly; inspect both heads before a new attempt, never retry blindly. Older nodes retain existing git tools; do not emulate integration with a shell command or create unmanaged worktrees through commands.'
           : name === 'node_command_status'
@@ -64,6 +71,21 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           ].map((key) => [key, { type: 'string' }])
         ),
         argv: { type: 'array', items: { type: 'string' } },
+        ...(name === 'node_command_run'
+          ? {
+              background: {
+                type: 'object',
+                description:
+                  'Return after admission. An empty object wakes on completion. Output wakes on matching lines and completion.',
+                properties: {
+                  wake: { enum: ['completion', 'output'] },
+                  contains: { type: 'string', maxLength: 256 },
+                  stream: { enum: ['stdout', 'stderr', 'both'] },
+                },
+                additionalProperties: false,
+              },
+            }
+          : {}),
         timeout_ms: { type: 'integer' },
         output_bytes: { type: 'integer' },
         rebase: { type: 'boolean' },
@@ -103,6 +125,11 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
       const parentId = await parent.ensureDelegationParentId()
       permission()
       const { node, operation_id, ...input } = targets.parse(raw)
+      const background =
+        input.background === undefined || name !== 'node_command_run'
+          ? undefined
+          : backgroundPolicy.parse(input.background)
+      delete input.background
       let justification: string | undefined
       if (['node_command_run', 'node_git_integrate'].includes(name)) {
         justification = commandJustification.parse(input.justification)
@@ -177,6 +204,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           ? await connection.manager.targetFor(parentId, sessionId, id.parse(params.run_id))
           : undefined
       if (storedTarget) Object.assign(params, storedTarget)
+      let backgroundWorkspace: string | undefined
       const guards: (() => void)[] = [permission]
       const entries = nodeScopeEntries(parent).filter(
         (entry) => entry.node_id === nodeId && entry.access === 'run'
@@ -209,6 +237,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             nodeId,
             params.project_id
           )
+          backgroundWorkspace = rootWorkspace
           guards.push(requireDelegationScope(parent, nodeId, params.project_id, rootWorkspace))
         }
         for (const worktree of [params.worktree_id, params.source_worktree_id]) {
@@ -263,6 +292,17 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             )
         }
       }
+      const backgroundWorktree =
+        typeof params.worktree_id === 'string' ? params.worktree_id : undefined
+      const backgroundProject =
+        typeof params.project_id === 'string'
+          ? params.project_id
+          : entries.find(
+              (entry) =>
+                entry.kind === 'target' &&
+                entry.target.kind === 'worktree' &&
+                entry.target.worktree_id === backgroundWorktree
+            )
       const guard = () => {
         if (signal?.aborted) throw new Error('Manager call cancelled')
         guards.forEach((check) => check())
@@ -274,9 +314,78 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
       else if (name === 'node_command_run' || modernIntegration) {
         if (!operation_id) throw new Error('A stable operation_id is required')
         const mode = parent.permissionMode?.value === 'allow-all' ? 'bypass' : 'ask'
-        const operation = nodeMutationKey(parentId, name, operation_id, params)
+        const operation = nodeMutationKey(
+          parentId,
+          name,
+          operation_id,
+          background ? { ...params, background, node: nodeId } : params
+        )
         parent.recordNodeCommandOperation(_call, operation)
         try {
+          const admissionGuard = () => {
+            guard()
+            if (mode === 'bypass' && parent.permissionMode?.value !== 'allow-all')
+              throw new Error(t('node.manager.permissionChanged'))
+          }
+          if (background) {
+            if (parent.isAutomaticTurn) throw new Error('Background launches require a human turn')
+            const path = parent.currentChatFile.value?.path
+            if (!path) throw new Error('Background commands require a saved chat')
+            const registry = vaultBackgroundCommands()
+            const run = await connection.manager.command(
+              parentId,
+              params,
+              operation,
+              undefined,
+              mode,
+              justification!,
+              admissionGuard,
+              async (stream) => {
+                const baseline = await connection.client.head(stream)
+                admissionGuard()
+                await registry.registerCommand(
+                  operation,
+                  parentId,
+                  background,
+                  {
+                    node: matches[0].id,
+                    nodeIdentity: nodeId,
+                    stream,
+                    path,
+                    branchAnchor: parent.branchLeafId ?? undefined,
+                    worktree: backgroundWorktree,
+                    workspace: backgroundWorkspace,
+                    project:
+                      typeof backgroundProject === 'string'
+                        ? backgroundProject
+                        : backgroundProject && backgroundProject.kind !== 'node'
+                          ? backgroundProject.project_id
+                          : undefined,
+                  },
+                  baseline
+                )
+              }
+            )
+            if (signal?.aborted) {
+              await registry.stopCommand(parentId, operation)
+              throw new Error('Manager call cancelled')
+            }
+            await connection.refreshDelegations()
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    task_id: operation,
+                    owner: parentId,
+                    source: 'node_command',
+                    state: run.state,
+                    wake: background,
+                  }),
+                },
+              ],
+            }
+          }
           value = await connection.manager[modernIntegration ? 'integration' : 'command'](
             parentId,
             params,
@@ -284,11 +393,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
             operation_id,
             mode,
             justification!,
-            () => {
-              guard()
-              if (mode === 'bypass' && parent.permissionMode?.value !== 'allow-all')
-                throw new Error(t('node.manager.permissionChanged'))
-            }
+            admissionGuard
           )
         } catch (error) {
           await connection
