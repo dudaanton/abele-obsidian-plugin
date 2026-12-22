@@ -134,7 +134,7 @@ function open(event?: MouseEvent): void {
   }
   // Over the control that opened it, as from a keyboard as from a press.
   const at = el.value?.getBoundingClientRect()
-  if (at) menu.showAtPosition({ x: at.left, y: at.top })
+  if (at) menu.showAtPosition({ x: at.left, y: at.top }, el.value?.ownerDocument)
   else if (event) menu.showAtMouseEvent(event)
 }
 defineExpose({ open })

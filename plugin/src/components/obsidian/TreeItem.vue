@@ -83,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { setIcon } from 'obsidian'
 
@@ -223,9 +224,9 @@ const stopWaitingForMenu = () => {
   menuObserver = undefined
   stopSheetTransition?.()
   stopSheetTransition = undefined
-  window.clearInterval(sheetPoll)
+  uiTimers.clearInterval(sheetPoll)
   sheetPoll = undefined
-  if (sheetFrame !== undefined) window.cancelAnimationFrame(sheetFrame)
+  if (sheetFrame !== undefined) viewWindow(rowRoot.value).cancelAnimationFrame(sheetFrame)
   sheetFrame = undefined
 }
 onBeforeUnmount(() => {
@@ -382,9 +383,9 @@ watch(
       }
       sheet.addEventListener('transitionend', done)
       sheet.addEventListener('transitioncancel', done)
-      const timer = window.setTimeout(() => done(), duration + 50)
+      const timer = uiTimers.setTimeout(() => done(), duration + 50)
       stopSheetTransition = () => {
-        window.clearTimeout(timer)
+        uiTimers.clearTimeout(timer)
         sheet.removeEventListener('transitionend', done)
         sheet.removeEventListener('transitioncancel', done)
       }
@@ -442,15 +443,16 @@ watch(
       selection?.removeAllRanges()
       selection?.addRange(range)
     }
-    sheetPoll = window.setInterval(() => void focusEditor(), 50)
+    sheetPoll = uiTimers.setInterval(() => void focusEditor(), 50)
     const onFrame = (time: number) => {
       sheetFrame = undefined
       frame += 1
       frameTime = time
       void focusEditor()
-      if (props.renaming && !renameReady.value) sheetFrame = window.requestAnimationFrame(onFrame)
+      if (props.renaming && !renameReady.value)
+        sheetFrame = viewWindow(rowRoot.value).requestAnimationFrame(onFrame)
     }
-    sheetFrame = window.requestAnimationFrame(onFrame)
+    sheetFrame = viewWindow(rowRoot.value).requestAnimationFrame(onFrame)
     if (menuOpen() || sheetDisplaced()) {
       menuObserver = new MutationObserver(() => {
         void focusEditor()

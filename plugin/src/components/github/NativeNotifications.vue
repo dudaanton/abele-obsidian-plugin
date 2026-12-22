@@ -84,6 +84,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Keymap } from 'obsidian'
 import type { NativeInbox, NativeInboxSnapshot, NativeNotification } from '@/forge/forgejoInbox'
@@ -174,11 +175,11 @@ watch([() => props.inbox, () => props.state.which], () => {
 })
 onMounted(() => {
   void refresh()
-  timer = window.setInterval(() => void refresh(), 60_000)
+  timer = uiTimers.setInterval(() => void refresh(), 60_000)
 })
 onBeforeUnmount(() => {
   active = false
   ++serial
-  window.clearInterval(timer)
+  uiTimers.clearInterval(timer)
 })
 </script>

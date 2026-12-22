@@ -26,6 +26,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 
 /**
@@ -73,15 +74,15 @@ watch(
   () => props.model.turns,
   (turns) => {
     if (!state.on || !flashDue(turns, state.refreshEvery)) return
-    window.clearTimeout(timer)
+    uiTimers.clearTimeout(timer)
     flash.value = 'ink'
-    timer = window.setTimeout(() => {
+    timer = uiTimers.setTimeout(() => {
       flash.value = 'paper'
-      timer = window.setTimeout(() => (flash.value = null), FLASH_MS)
+      timer = uiTimers.setTimeout(() => (flash.value = null), FLASH_MS)
     }, FLASH_MS)
   }
 )
-onBeforeUnmount(() => window.clearTimeout(timer))
+onBeforeUnmount(() => uiTimers.clearTimeout(timer))
 </script>
 
 <style lang="scss">

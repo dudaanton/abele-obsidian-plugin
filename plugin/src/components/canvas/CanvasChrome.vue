@@ -331,6 +331,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import { streamCLabel, streamCTitle } from '@/i18n/streamCLabels'
 import { t } from '@/i18n'
 
@@ -457,9 +458,9 @@ watch(labelling, async (id) => {
   const el = labelEl.value
   if (!el) return
   el.focus()
-  const range = document.createRange()
+  const range = el.ownerDocument.createRange()
   range.selectNodeContents(el)
-  const sel = document.getSelection()
+  const sel = el.ownerDocument.getSelection()
   sel?.removeAllRanges()
   sel?.addRange(range)
 })
@@ -858,7 +859,7 @@ const watchCamera = () => {
     placeField()
   }
   markWritten()
-  frame = window.requestAnimationFrame(watchCamera)
+  frame = viewWindow(barEl.value).requestAnimationFrame(watchCamera)
 }
 let dropShown: unknown = null
 const off = shallowRef<() => void>()
@@ -891,12 +892,12 @@ onMounted(() => {
     } else if (!drop) dropShown = null
   })
   c.textField().addEventListener('input', placeField)
-  frame = window.requestAnimationFrame(watchCamera)
+  frame = viewWindow(barEl.value).requestAnimationFrame(watchCamera)
 })
 onBeforeUnmount(() => {
   off.value?.()
   c.textField().removeEventListener('input', placeField)
-  cancelAnimationFrame(frame)
+  viewWindow(barEl.value).cancelAnimationFrame(frame)
   props.viewer.el.classList.remove('abele-canvas-view_chrome')
   props.viewer.groupLabels = false
 })

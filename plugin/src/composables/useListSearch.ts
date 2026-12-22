@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { computed, onScopeDispose, ref, toRaw, watch, type ComputedRef, type Ref } from 'vue'
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -64,10 +65,10 @@ export function useListSearch<T extends object>(
   const settled = ref('')
   let timer: number | undefined
   watch(query, (value) => {
-    window.clearTimeout(timer)
-    timer = window.setTimeout(() => (settled.value = value), options.delay ?? SEARCH_DELAY_MS)
+    uiTimers.clearTimeout(timer)
+    timer = uiTimers.setTimeout(() => (settled.value = value), options.delay ?? SEARCH_DELAY_MS)
   })
-  onScopeDispose(() => window.clearTimeout(timer))
+  onScopeDispose(() => uiTimers.clearTimeout(timer))
   const terms = computed(() => (open.value ? searchTerms(settled.value) : []))
 
   const index = new WeakMap<object, Indexed>()
@@ -134,7 +135,7 @@ export function useListSearch<T extends object>(
   const close = (): void => {
     open.value = false
     query.value = ''
-    window.clearTimeout(timer)
+    uiTimers.clearTimeout(timer)
     settled.value = ''
     run++
   }

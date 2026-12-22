@@ -48,4 +48,17 @@ body.is-phone .workspace-split.mod-root .abele-sidebar-panel {
 .is-mobile .workspace-split.mod-root .abele-sidebar-panel {
   padding-bottom: calc(var(--size-4-4) + var(--view-bottom-spacing, 0px));
 }
+// Absolute panels bypass the host's padding on the surrounding view content.
+body.is-phone.is-sidebar-web-view.has-native-chrome:not(.is-android)
+  .workspace-drawer
+  .abele-sidebar-panel {
+  padding-bottom: calc(
+    var(--size-4-4) + max(var(--native-toolbar-clearance, 76px), var(--keyboard-height, 0px))
+  );
+}
+body.is-phone.is-sidebar-web-view.has-native-chrome.is-android
+  .workspace-drawer.has-native-bottom-bar
+  .abele-sidebar-panel {
+  padding-bottom: calc(var(--size-4-4) + 72px + var(--safe-area-inset-bottom, 0px));
+}
 </style>

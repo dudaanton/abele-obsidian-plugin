@@ -17,6 +17,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow, viewDocument } from '@/helpers/viewDocument'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 /** Where the place in the text is on the screen, in the window's pixels. */
@@ -34,7 +35,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: [] }>()
 
-const to = computed(() => props.to ?? 'body')
+const to = computed(() => props.to ?? viewDocument().body)
 const card = ref<HTMLElement>()
 const height = ref(0)
 
@@ -65,7 +66,7 @@ const outside = async (e: PointerEvent) => {
 onMounted(async () => {
   await nextTick()
   measure()
-  resize = new ResizeObserver(measure)
+  resize = new (viewWindow(card.value).ResizeObserver)(measure)
   if (card.value) resize.observe(card.value)
   card.value?.ownerDocument.addEventListener('pointerdown', outside, true)
 })

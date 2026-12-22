@@ -88,7 +88,6 @@ const selectDate = (date: dayjs.Dayjs) => {
 const onDateRightClick = (date: dayjs.Dayjs, event: MouseEvent) => {
   event.preventDefault()
   const menu = new Menu()
-  menu.setUseNativeMenu(false)
   menu.addItem((item) => {
     item.setTitle(t('area.eventDate'))
     item.setIcon('calendar-days')

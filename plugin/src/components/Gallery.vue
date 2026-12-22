@@ -281,6 +281,7 @@
 </template>
 
 <script lang="ts">
+import { viewWindow, uiTimers } from '@/helpers/viewDocument'
 /** Track which galleries are in edit mode (survives widget recreation on doc change) */
 const editModeFiles = new Set<string>()
 </script>
@@ -427,7 +428,7 @@ async function observeImages() {
     })
     return
   }
-  observer = new IntersectionObserver((entries) => {
+  observer = new (viewWindow(galleryEl.value).IntersectionObserver)((entries) => {
     for (const entry of entries)
       if (entry.isIntersecting) {
         observer?.unobserve(entry.target)
@@ -442,13 +443,13 @@ async function observeImages() {
 }
 onMounted(() => {
   void observeImages()
-  rescueTimer = window.setInterval(rescueVisibleImages, 500)
+  rescueTimer = uiTimers.setInterval(rescueVisibleImages, 500)
 })
 watch(() => props.gallery.images, observeImages, { deep: true })
 onBeforeUnmount(() => {
   disposed = true
   observer?.disconnect()
-  if (rescueTimer !== null) window.clearInterval(rescueTimer)
+  if (rescueTimer !== null) uiTimers.clearInterval(rescueTimer)
   for (const key of retainedThumbnails) releaseGalleryThumbnail(key)
 })
 const editMode = ref(editModeFiles.has(props.gallery.filePath))

@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import Input from '../obsidian/Input.vue'
@@ -70,8 +71,8 @@ const run = () => {
 
 const onInput = (value: string) => {
   query.value = value
-  window.clearTimeout(timer)
-  timer = window.setTimeout(run, 120)
+  uiTimers.clearTimeout(timer)
+  timer = uiTimers.setTimeout(run, 120)
 }
 
 const toggleCase = () => {
@@ -84,7 +85,7 @@ const step = async (delta: 1 | -1) => {
   if (!f) return
   // Enter straight after typing: search what is typed now, not what was typed 120 ms ago.
   if (timer) {
-    window.clearTimeout(timer)
+    uiTimers.clearTimeout(timer)
     timer = 0
     f.search(query.value, caseSensitive.value)
   }
@@ -120,7 +121,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  window.clearTimeout(timer)
+  uiTimers.clearTimeout(timer)
   finder.value?.clear()
 })
 

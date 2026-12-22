@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t, currentLocale, relativeFormatter } from '@/i18n'
 import { streamBLabel } from '@/i18n/streamBLabels'
 import { computed, onBeforeUnmount, ref } from 'vue'
@@ -81,7 +82,7 @@ let start = { x: 0, y: 0 }
 /** The commit's author, date, sha and whole message, after a long press or a right click. */
 const detailsOpen = ref(false)
 const cancel = () => {
-  window.clearTimeout(timer)
+  uiTimers.clearTimeout(timer)
   timer = undefined
 }
 const showDetails = () => {
@@ -98,7 +99,7 @@ const press = (e: PointerEvent) => {
   held = false
   if (e.pointerType === 'mouse' || e.button !== 0) return
   start = { x: e.clientX, y: e.clientY }
-  timer = window.setTimeout(showDetails, 500)
+  timer = uiTimers.setTimeout(showDetails, 500)
 }
 const move = (e: PointerEvent) => {
   if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) cancel()

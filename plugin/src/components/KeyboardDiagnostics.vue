@@ -1,5 +1,5 @@
 <template>
-  <div class="abele-keyboard-diagnostics" :style="FRAME" aria-hidden="true">
+  <div ref="rootEl" class="abele-keyboard-diagnostics" :style="FRAME" aria-hidden="true">
     <div v-for="line in lines" :key="line" class="abele-keyboard-diagnostics__line">
       {{ line }}
     </div>
@@ -12,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow, viewDocument } from '@/helpers/viewDocument'
 /**
  * What the page reports about the on-screen keyboard, live, for a screenshot from a phone.
  *
@@ -66,22 +67,22 @@ const cssVar = (el: Element, name: string) =>
   getComputedStyle(el).getPropertyValue(name).trim() || '—'
 
 function read(): string[] {
-  const root = document.documentElement
-  const viewport = window.visualViewport
-  const containers = document.querySelectorAll('.modal-container')
+  const root = doc.documentElement
+  const viewport = win.visualViewport
+  const containers = doc.querySelectorAll('.modal-container')
   const container = containers.item(containers.length - 1)
   const modal = container?.querySelector('.modal') ?? null
-  const active = document.activeElement
-  const focused = active && active !== document.body ? active : null
+  const active = doc.activeElement
+  const focused = active && active !== doc.body ? active : null
   const report = keyboardRoomReport.last
   const out = [
-    `inner ${window.innerWidth}×${window.innerHeight}  outer ${window.outerWidth}×${window.outerHeight}  client h ${root.clientHeight}`,
+    `inner ${win.innerWidth}×${win.innerHeight}  outer ${win.outerWidth}×${win.outerHeight}  client h ${root.clientHeight}`,
     viewport
       ? `visualViewport h ${round(viewport.height)} w ${round(viewport.width)} offsetTop ${round(viewport.offsetTop)} pageTop ${round(viewport.pageTop)}`
       : 'visualViewport none',
-    `${KEYBOARD_VAR} inline ${root.style.getPropertyValue(KEYBOARD_VAR) || '—'} computed ${cssVar(root, KEYBOARD_VAR)} (${keyboardVar(document)})`,
-    `safe-area top ${cssVar(document.body, '--safe-area-inset-top')} bottom ${cssVar(document.body, '--safe-area-inset-bottom')}  scrollY ${round(window.scrollY)}`,
-    `body ${[...document.body.classList].filter((c) => TELLING.test(c)).join(' ') || '—'}`,
+    `${KEYBOARD_VAR} inline ${root.style.getPropertyValue(KEYBOARD_VAR) || '—'} computed ${cssVar(root, KEYBOARD_VAR)} (${keyboardVar(doc)})`,
+    `safe-area top ${cssVar(doc.body, '--safe-area-inset-top')} bottom ${cssVar(doc.body, '--safe-area-inset-bottom')}  scrollY ${round(win.scrollY)}`,
+    `body ${[...doc.body.classList].filter((c) => TELLING.test(c)).join(' ') || '—'}`,
     `.modal-container ${rect(container)}${container?.classList.contains('abele-keyboard-room') ? ' FITTED' : ''}${container?.classList.contains('abele-keyboard-cover') ? ' COVERED' : ''}${container?.classList.contains('abele-keyboard-lift') ? ' LIFTED' : ''}`,
     `.modal ${rect(modal)}`,
     `focus ${describe(focused)} ${focused ? rect(focused) : ''}`,
@@ -118,20 +119,20 @@ const onKeyboard = (event: Event) => {
 }
 const onViewport = (event: Event) =>
   log(
-    `vv.${event.type} h ${round(window.visualViewport?.height ?? 0)} top ${round(window.visualViewport?.offsetTop ?? 0)}`
+    `vv.${event.type} h ${round(win.visualViewport?.height ?? 0)} top ${round(win.visualViewport?.offsetTop ?? 0)}`
   )
-const onResize = () => log(`window.resize inner h ${window.innerHeight}`)
+const onResize = () => log(`window.resize inner h ${win.innerHeight}`)
 const onFocus = (event: FocusEvent) => log(`${event.type} ${describe(event.target as Element)}`)
 
 let lastVar = ''
 let lastClasses = ''
 const observer = new MutationObserver(() => {
-  const value = document.documentElement.style.getPropertyValue(KEYBOARD_VAR)
+  const value = doc.documentElement.style.getPropertyValue(KEYBOARD_VAR)
   if (value !== lastVar) {
     lastVar = value
     log(`${KEYBOARD_VAR} → ${value || '(removed)'}`)
   }
-  const classes = [...document.body.classList].filter((c) => TELLING.test(c)).join(' ')
+  const classes = [...doc.body.classList].filter((c) => TELLING.test(c)).join(' ')
   if (classes !== lastClasses) {
     lastClasses = classes
     log(`body → ${classes || '—'}`)
@@ -140,32 +141,37 @@ const observer = new MutationObserver(() => {
 
 let timer = 0
 
+const rootEl = ref<HTMLElement>()
+let doc: Document
+let win: Window
 onMounted(() => {
-  lastVar = document.documentElement.style.getPropertyValue(KEYBOARD_VAR)
-  lastClasses = [...document.body.classList].filter((c) => TELLING.test(c)).join(' ')
-  for (const name of KEYBOARD_EVENTS) window.addEventListener(name, onKeyboard)
-  window.visualViewport?.addEventListener('resize', onViewport)
-  window.visualViewport?.addEventListener('scroll', onViewport)
-  window.addEventListener('resize', onResize)
-  document.addEventListener('focusin', onFocus)
-  document.addEventListener('focusout', onFocus)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
-  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+  doc = viewDocument(rootEl.value)
+  win = viewWindow(rootEl.value)
+  lastVar = doc.documentElement.style.getPropertyValue(KEYBOARD_VAR)
+  lastClasses = [...doc.body.classList].filter((c) => TELLING.test(c)).join(' ')
+  for (const name of KEYBOARD_EVENTS) win.addEventListener(name, onKeyboard)
+  win.visualViewport?.addEventListener('resize', onViewport)
+  win.visualViewport?.addEventListener('scroll', onViewport)
+  win.addEventListener('resize', onResize)
+  doc.addEventListener('focusin', onFocus)
+  doc.addEventListener('focusout', onFocus)
+  observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['style'] })
+  observer.observe(doc.body, { attributes: true, attributeFilter: ['class'] })
   // Sizes change with no event at all — a dialog sliding in, a field scrolled — so the panel
   // also reads everything a few times a second.
-  timer = window.setInterval(refresh, 250)
+  timer = win.setInterval(refresh, 250)
   refresh()
 })
 
 onBeforeUnmount(() => {
-  for (const name of KEYBOARD_EVENTS) window.removeEventListener(name, onKeyboard)
-  window.visualViewport?.removeEventListener('resize', onViewport)
-  window.visualViewport?.removeEventListener('scroll', onViewport)
-  window.removeEventListener('resize', onResize)
-  document.removeEventListener('focusin', onFocus)
-  document.removeEventListener('focusout', onFocus)
+  for (const name of KEYBOARD_EVENTS) win.removeEventListener(name, onKeyboard)
+  win.visualViewport?.removeEventListener('resize', onViewport)
+  win.visualViewport?.removeEventListener('scroll', onViewport)
+  win.removeEventListener('resize', onResize)
+  doc.removeEventListener('focusin', onFocus)
+  doc.removeEventListener('focusout', onFocus)
   observer.disconnect()
-  window.clearInterval(timer)
+  win.clearInterval(timer)
 })
 
 // Read once before mounting too, so the first frame already says something.

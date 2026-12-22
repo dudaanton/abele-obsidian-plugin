@@ -104,7 +104,7 @@ export function chatNotesMenu(session: ChatSession): Menu {
   const { app } = GlobalStore.getInstance()
   // Drawn by the page, like every other menu the plugin opens from its own views: the native
   // one on a Mac is a different widget from the sidebar it came out of, and a phone has none.
-  const menu = new Menu().setUseNativeMenu(false)
+  const menu = new Menu()
   const chatPath = session.currentChatFile.value?.path
   if (!chatPath) return menu
 

@@ -709,7 +709,7 @@ function showActions(event: MouseEvent) {
   const button = event.currentTarget as HTMLElement
   const rect = button.getBoundingClientRect()
   menu.onHide(() => button.focus({ preventScroll: true }))
-  menu.showAtPosition({ x: rect.left, y: rect.bottom })
+  menu.showAtPosition({ x: rect.left, y: rect.bottom }, button?.ownerDocument)
 }
 
 const {

@@ -113,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import NodeErrorText from '@/components/NodeErrorText.vue'
 import { streamBCount } from '@/i18n/streamBCounts'
 import { t } from '@/i18n'
@@ -253,7 +254,7 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => window.setTimeout(() => field.value?.inputRef?.focus()))
+onMounted(() => uiTimers.setTimeout(() => field.value?.inputRef?.focus()))
 </script>
 
 <style lang="scss">

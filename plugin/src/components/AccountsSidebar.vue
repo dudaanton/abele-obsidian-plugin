@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
 import { computed, reactive, toRaw, toRef, unref } from 'vue'
 import dayjs from 'dayjs'
@@ -136,8 +137,8 @@ let saveTimer: number | null = null
 function update(change: Partial<AccountsListSettings>) {
   Object.assign(options, change)
   config.accountsList = normalizeAccountsList(toRaw(options))
-  if (saveTimer !== null) window.clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(() => {
+  if (saveTimer !== null) uiTimers.clearTimeout(saveTimer)
+  saveTimer = uiTimers.setTimeout(() => {
     saveTimer = null
     void config.saveSettings()
   }, 500)

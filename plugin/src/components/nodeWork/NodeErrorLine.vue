@@ -18,6 +18,7 @@
   </StateLine>
 </template>
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { computed, inject, onUnmounted, ref, watch } from 'vue'
 import { NODE_ERROR_CONTEXT } from '@/node/errorContext'
 import StateLine from '@/components/obsidian/StateLine.vue'
@@ -61,16 +62,16 @@ let clock: number | undefined
 watch(
   () => props.slowSince,
   (since) => {
-    window.clearInterval(clock)
+    uiTimers.clearInterval(clock)
     now.value = Date.now()
     if (since)
-      clock = window.setInterval(() => {
+      clock = uiTimers.setInterval(() => {
         now.value = Date.now()
       }, 1000)
   },
   { immediate: true }
 )
-onUnmounted(() => window.clearInterval(clock))
+onUnmounted(() => uiTimers.clearInterval(clock))
 watch(
   () => props.error,
   () => {

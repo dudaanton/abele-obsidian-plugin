@@ -90,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { streamBLabel } from '@/i18n/streamBLabels'
 import { presentUiField, presentUiError } from '@/i18n/streamBErrors'
 import { streamBWord } from '@/i18n/streamBCounts'
@@ -212,7 +213,7 @@ const summary = computed(() => {
 })
 
 const run = async () => {
-  window.clearTimeout(nameTimer)
+  uiTimers.clearTimeout(nameTimer)
   const text = query.value.trim()
   if (!text) return
   if (!props.ready) {
@@ -298,12 +299,12 @@ watch(
 // Debounce edits and cancel stale work immediately, before the next search starts.
 let nameTimer = 0
 watch([query, scope, glob, caseSensitive, wholeWord, regex], () => {
-  window.clearTimeout(nameTimer)
+  uiTimers.clearTimeout(nameTimer)
   cancel()
   results.value = null
   error.value = ''
   if (!query.value.trim()) return
-  nameTimer = window.setTimeout((): void => void run(), 250)
+  nameTimer = uiTimers.setTimeout((): void => void run(), 250)
 })
 
 // A search asked for before the item loaded runs once it has.
@@ -340,7 +341,7 @@ onMounted(() => {
   if (!props.request) focus()
 })
 onBeforeUnmount(() => {
-  window.clearTimeout(nameTimer)
+  uiTimers.clearTimeout(nameTimer)
   cancel()
 })
 

@@ -398,7 +398,10 @@ const showMore = (_day: string, rest: PlacedItem[], event: MouseEvent | Keyboard
   if (event instanceof MouseEvent) menu.showAtMouseEvent(event)
   else {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    menu.showAtPosition({ x: box.left, y: box.bottom })
+    menu.showAtPosition(
+      { x: box.left, y: box.bottom },
+      (event.currentTarget as HTMLElement)?.ownerDocument
+    )
   }
 }
 

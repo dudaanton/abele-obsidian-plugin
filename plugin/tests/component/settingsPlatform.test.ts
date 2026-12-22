@@ -83,7 +83,10 @@ describe('the settings screen', () => {
     expect(wrapper.find('.page-stub').exists()).toBe(true)
 
     // Picking a page must not take the strip away: a tablet has no back button to bring it back.
-    await wrapper.findAll('.abele-tabs__tab').find((t) => t.text() === 'Journals')!.trigger('click')
+    await wrapper
+      .findAll('.abele-tabs__tab')
+      .find((t) => t.text() === 'Journals')!
+      .trigger('click')
     expect(wrapper.find('.abele-settings__nav').exists()).toBe(true)
     expect(wrapper.find('.page-stub').exists()).toBe(true)
   })
@@ -114,4 +117,17 @@ describe('the sidebar width settings', () => {
 
     expect(document.body.classList.contains('abele-half-width-sidebars')).toBe(true)
   })
+})
+
+it('returns from a phone page when the host only provides a native title', async () => {
+  pretendToBe('phone')
+  const wrapper = openSettings()
+  await wrapper
+    .findAll('.abele-tabs__tab')
+    .find((t) => t.text() === 'Journals')!
+    .trigger('click')
+  expect(wrapper.find('.abele-settings__nav').exists()).toBe(false)
+  await wrapper.get('.abele-settings__back').trigger('click')
+  expect(wrapper.find('.abele-settings__nav').exists()).toBe(true)
+  wrapper.unmount()
 })

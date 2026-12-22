@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import {
   Platform,
   type App,
@@ -76,7 +77,7 @@ export async function loadDeferredSidebarViews(
 /** How long a phone's drawer takes to finish closing, and so how long a reveal waits to settle. */
 const DRAWER_SETTLE_MS = 500
 
-const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
+const pause = (ms: number) => new Promise<void>((resolve) => uiTimers.setTimeout(resolve, ms))
 
 const onScreen = (split: WorkspaceSidedock) =>
   ((split as unknown as { containerEl?: HTMLElement }).containerEl?.offsetWidth ?? 1) > 0

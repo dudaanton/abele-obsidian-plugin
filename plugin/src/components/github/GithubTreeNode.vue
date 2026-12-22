@@ -50,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TreeItem from '../obsidian/TreeItem.vue'
@@ -86,7 +87,7 @@ const observe = () => {
   if (props.node.kind === 'dir' || !props.changes?.has(`${props.node.kind}:${props.node.path}`))
     return
   if (typeof IntersectionObserver === 'undefined') return emit('visible', props.node.path)
-  observer = new IntersectionObserver((entries) => {
+  observer = new (viewWindow(row.value?.$el).IntersectionObserver)((entries) => {
     if (entries.some((entry) => entry.isIntersecting)) {
       emit('visible', props.node.path)
       observer?.disconnect()

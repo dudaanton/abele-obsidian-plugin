@@ -22,6 +22,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 /**
  * The quick button: a round button floating at the edge of a phone's screen that opens the
  * quick menu for whatever is in front — see `src/quickButton/`.
@@ -83,7 +84,7 @@ const onMove = (event: PointerEvent) => {
   if (away.value) return
   if (!dragging.value && Math.hypot(dx, dy) < SLOP) return
   dragging.value = true
-  const max = window.innerHeight - button.offsetHeight
+  const max = viewWindow(button).innerHeight - button.offsetHeight
   top = Math.min(max, Math.max(0, start.top + dy))
   button.style.setProperty('--abele-floating-button-top', `${Math.round(top)}px`)
   button.style.setProperty('--abele-floating-button-shift', `${Math.round(dx)}px`)
@@ -115,10 +116,13 @@ const onUp = (event: PointerEvent) => {
   tapped = !wasDrag
   if (!wasDrag || !button) return
   const rect = button.getBoundingClientRect()
-  const gap = parseFloat(getComputedStyle(document.body).getPropertyValue('--size-4-3')) || 12
+  const gap =
+    parseFloat(
+      viewWindow(button).getComputedStyle(button.ownerDocument.body).getPropertyValue('--size-4-3')
+    ) || 12
   const next = {
     ...settings.value,
-    side: sideFor(rect.left + rect.width / 2, window.innerWidth),
+    side: sideFor(rect.left + rect.width / 2, viewWindow(button).innerWidth),
     lift: liftFor({ top, line: line.value, size: button.offsetHeight, gap }),
   }
   button.style.removeProperty('--abele-floating-button-shift')

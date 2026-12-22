@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { ref, type Ref } from 'vue'
 import { Menu, TFile, Notice } from 'obsidian'
 import { isHeicImport } from '@/media/imageImport'
@@ -112,7 +113,7 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
   const onDragOver = () => {
     if (props.textOnly) return
     if (dragLeaveTimer) {
-      window.clearTimeout(dragLeaveTimer)
+      uiTimers.clearTimeout(dragLeaveTimer)
       dragLeaveTimer = null
     }
     isDragging.value = true
@@ -120,7 +121,7 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
 
   const onDragLeave = () => {
     // Small delay to prevent flicker when moving between child elements
-    dragLeaveTimer = window.setTimeout(() => {
+    dragLeaveTimer = uiTimers.setTimeout(() => {
       isDragging.value = false
     }, 50)
   }

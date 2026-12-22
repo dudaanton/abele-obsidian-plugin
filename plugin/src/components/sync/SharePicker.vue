@@ -143,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewDocument } from '@/helpers/viewDocument'
 /**
  * What goes into a share: Obsidian's pills above the field, each the item's kind as a glyph, its
  * name and where it lies, with a way to take it out; the field finds more by typing. Full at
@@ -225,8 +226,8 @@ const full = computed(() => taken().length >= SHARE_LIMIT)
 const phone =
   Platform.isPhone ||
   Platform.isMobile ||
-  document.body.classList.contains('is-mobile') ||
-  document.body.classList.contains('is-phone')
+  viewDocument().body.classList.contains('is-mobile') ||
+  viewDocument().body.classList.contains('is-phone')
 const query = ref('')
 const focused = ref(false)
 const moreResults = ref(false)

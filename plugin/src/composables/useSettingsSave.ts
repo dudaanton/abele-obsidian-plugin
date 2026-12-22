@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { onBeforeUnmount, watch } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 
@@ -26,8 +27,8 @@ export function useSettingsSave(apply: () => void, reseed: () => void) {
 
   const save = () => {
     config.editSettings(apply)
-    if (timer !== null) window.clearTimeout(timer)
-    timer = window.setTimeout(() => {
+    if (timer !== null) uiTimers.clearTimeout(timer)
+    timer = uiTimers.setTimeout(() => {
       timer = null
       write()
     }, 500)
@@ -35,7 +36,7 @@ export function useSettingsSave(apply: () => void, reseed: () => void) {
 
   onBeforeUnmount(() => {
     if (timer === null) return
-    window.clearTimeout(timer)
+    uiTimers.clearTimeout(timer)
     timer = null
     write()
   })

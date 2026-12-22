@@ -44,6 +44,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { ref, computed, onMounted, onBeforeUnmount, useTemplateRef } from 'vue'
 import { TFile } from 'obsidian'
@@ -86,12 +87,12 @@ const rootEl = useTemplateRef<HTMLElement>('rootEl')
 let focusTimer = 0
 
 onMounted(() => {
-  focusTimer = window.setTimeout(() => {
+  focusTimer = uiTimers.setTimeout(() => {
     rootEl.value?.querySelector<HTMLInputElement>('input')?.focus()
   }, 100)
 })
 
-onBeforeUnmount(() => window.clearTimeout(focusTimer))
+onBeforeUnmount(() => uiTimers.clearTimeout(focusTimer))
 
 const skills = computed(() => discoverSkills())
 

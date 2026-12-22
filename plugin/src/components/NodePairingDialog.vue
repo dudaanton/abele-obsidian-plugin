@@ -137,6 +137,7 @@
   </Modal>
 </template>
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import NodeErrorText from '@/components/NodeErrorText.vue'
 import { presentUiError } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
@@ -216,7 +217,7 @@ const resume = async (device: EnrollingDevice) => {
   }
 }
 const reset = () => {
-  window.clearTimeout(timer)
+  uiTimers.clearTimeout(timer)
   invite.value = undefined
   node.value = undefined
   deviceFingerprint.value = ''
@@ -272,7 +273,7 @@ const pair = async () => {
 }
 const check = async () => {
   if (!node.value || busy.value || closed) return
-  window.clearTimeout(timer)
+  uiTimers.clearTimeout(timer)
   busy.value = true
   let retry = true
   try {
@@ -299,7 +300,7 @@ const check = async () => {
   } finally {
     busy.value = false
     if (!closed && !connected.value && retry)
-      timer = window.setTimeout(() => {
+      timer = uiTimers.setTimeout(() => {
         void check()
       }, 2000)
   }
@@ -333,7 +334,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   closed = true
-  window.clearTimeout(timer)
+  uiTimers.clearTimeout(timer)
 })
 </script>
 <style lang="scss">

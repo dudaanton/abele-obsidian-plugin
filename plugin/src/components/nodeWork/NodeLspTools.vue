@@ -44,6 +44,7 @@
   />
 </template>
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Menu } from 'obsidian'
 import StatusDot from '../obsidian/StatusDot.vue'
@@ -598,10 +599,10 @@ function triggerRevision() {
 watch(
   () => props.text,
   (_text, _old, cleanup) => {
-    const timer = window.setTimeout(() => {
+    const timer = uiTimers.setTimeout(() => {
       void refresh()
     }, 150)
-    cleanup(() => window.clearTimeout(timer))
+    cleanup(() => uiTimers.clearTimeout(timer))
   }
 )
 onBeforeUnmount(() => {

@@ -108,5 +108,8 @@ it('lets the host present actions natively in the sidebar document', async () =>
   const override = vi.spyOn(Menu.prototype, 'setUseNativeMenu')
   const trigger = await open()
   expect(override).not.toHaveBeenCalledWith(false)
-  expect(Menu.prototype.showAtPosition).toHaveBeenCalledWith(expect.anything(), trigger.ownerDocument)
+  expect(Menu.prototype.showAtPosition).toHaveBeenCalledWith(
+    expect.anything(),
+    trigger.ownerDocument
+  )
 })

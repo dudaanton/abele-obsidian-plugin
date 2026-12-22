@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import { registerTestComponent } from '@/testing/componentAccess'
 import { t } from '@/i18n'
 /**
@@ -122,7 +123,7 @@ let visibility: IntersectionObserver | undefined
 let visible = true
 
 function stopTracking() {
-  if (animation !== undefined) window.cancelAnimationFrame(animation)
+  if (animation !== undefined) viewWindow(host.value).cancelAnimationFrame(animation)
   animation = undefined
   visibility?.disconnect()
   observer?.disconnect()
@@ -207,7 +208,7 @@ function ready() {
   if (!frame.value) return
   const doc = frame.value?.contentDocument
   if (!doc?.body) {
-    animation = window.requestAnimationFrame(ready)
+    animation = viewWindow(host.value).requestAnimationFrame(ready)
     return
   }
   measure()
@@ -247,24 +248,25 @@ function ready() {
       return
     }
     syncLinks()
-    animation = window.requestAnimationFrame(track)
+    animation = viewWindow(host.value).requestAnimationFrame(track)
   }
   if (typeof IntersectionObserver !== 'undefined' && frame.value) {
-    visibility = new IntersectionObserver(([entry]) => {
+    visibility = new (viewWindow(host.value).IntersectionObserver)(([entry]) => {
       if (frame.value?.contentDocument !== doc) {
         ready()
         return
       }
       visible = entry.isIntersecting
-      if (visible && animation === undefined) animation = window.requestAnimationFrame(track)
+      if (visible && animation === undefined)
+        animation = viewWindow(host.value).requestAnimationFrame(track)
       else if (!visible && animation !== undefined) {
-        window.cancelAnimationFrame(animation)
+        viewWindow(host.value).cancelAnimationFrame(animation)
         animation = undefined
       }
     })
     visibility.observe(frame.value)
   }
-  animation = window.requestAnimationFrame(track)
+  animation = viewWindow(host.value).requestAnimationFrame(track)
 }
 
 function routeLink(anchor: Element) {
@@ -402,11 +404,11 @@ async function copy() {
 onMounted(() => {
   // Obsidian keeps its theme on the body: the block may still be drawn off the page here, so the
   // theme is read from there rather than from where the view stands.
-  const host = document.body
-  theme.value = themeOf(host)
+  const body = viewWindow(host.value).document.body
+  theme.value = themeOf(body)
   // The theme changing redraws the view in it.
-  themeWatch = new MutationObserver(() => (theme.value = themeOf(host)))
-  themeWatch.observe(host, { attributes: true, attributeFilter: ['class', 'style'] })
+  themeWatch = new MutationObserver(() => (theme.value = themeOf(body)))
+  themeWatch.observe(body, { attributes: true, attributeFilter: ['class', 'style'] })
 })
 onBeforeUnmount(() => {
   stopTracking()

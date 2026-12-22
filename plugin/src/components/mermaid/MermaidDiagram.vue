@@ -484,7 +484,7 @@ const copyPng = async () => {
 
 const openCopyMenu = (event: MouseEvent) => {
   // Drawn by Obsidian in the page, as the plugin's other menus are, not the system's own.
-  const menu = new Menu().setUseNativeMenu(false)
+  const menu = new Menu()
   menu.addItem((item) =>
     item
       .setTitle(t('streamC.9ea1fed5d2c1a18d'))

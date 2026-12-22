@@ -1,3 +1,4 @@
+import { viewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { ref, nextTick, onMounted, onUnmounted, type Ref } from 'vue'
 import { TFile, type Scope } from 'obsidian'
@@ -256,7 +257,7 @@ export function useChatInputEditor(options: InputEditorOptions) {
   let lastWidth = -1
   const watchDrawn = () => {
     const el = inputEl.value
-    const View = el?.ownerDocument.defaultView?.ResizeObserver ?? window.ResizeObserver
+    const View = viewWindow(el).ResizeObserver
     if (!el || !View) return
     drawn = new View((entries) => {
       const width = entries[entries.length - 1]?.contentRect.width ?? 0
@@ -267,8 +268,10 @@ export function useChatInputEditor(options: InputEditorOptions) {
     drawn.observe(el)
   }
 
+  let keyWindow: Window | undefined
   onMounted(() => {
-    window.addEventListener('keydown', onCaptureKeydown, true)
+    keyWindow = viewWindow(editorHost.value ?? inputEl.value)
+    keyWindow.addEventListener('keydown', onCaptureKeydown, true)
     if (fallback.value) {
       watchDrawn()
       return
@@ -279,7 +282,7 @@ export function useChatInputEditor(options: InputEditorOptions) {
   })
 
   onUnmounted(() => {
-    window.removeEventListener('keydown', onCaptureKeydown, true)
+    keyWindow?.removeEventListener('keydown', onCaptureKeydown, true)
     drawn?.disconnect()
     editor?.destroy()
     editor = null

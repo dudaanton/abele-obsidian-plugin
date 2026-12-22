@@ -47,6 +47,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { TimeEntry } from '@/entities/TimeEntry'
@@ -79,12 +80,12 @@ onMounted(() => {
   props.entry.load()
   if (props.entry.isActive) {
     updateElapsed()
-    interval = window.setInterval(updateElapsed, 1000)
+    interval = uiTimers.setInterval(updateElapsed, 1000)
   }
 })
 
 onUnmounted(() => {
-  if (interval) window.clearInterval(interval)
+  if (interval) uiTimers.clearInterval(interval)
 })
 
 const durationText = computed(() => formatDuration(props.entry.duration))

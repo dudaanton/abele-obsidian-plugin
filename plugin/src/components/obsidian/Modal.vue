@@ -107,7 +107,7 @@ onBeforeMount(() => {
 })
 
 onMounted(() => {
-  emit('expose-id', id.value)
+  if (wrapper.value) emit('expose-id', id.value, wrapper.value)
 })
 
 let destroying = false
@@ -120,7 +120,7 @@ onUnmounted(() => {
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'expose-id', id: string): void
+  (e: 'expose-id', id: string, body: HTMLElement): void
 }>()
 </script>
 

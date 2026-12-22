@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { streamBCount } from '@/i18n/streamBCounts'
 import { t } from '@/i18n'
 import {
@@ -327,7 +328,7 @@ const searchMessages = async (words: string) => {
 }
 
 watch([query, contentSearch], ([words, enabled]) => {
-  window.clearTimeout(searchTimer)
+  uiTimers.clearTimeout(searchTimer)
   // Invalidate a pending read immediately, not after the next debounce. No stale snippets or
   // message destinations survive a changed query or a switch back to metadata-only search.
   generation++
@@ -335,12 +336,12 @@ watch([query, contentSearch], ([words, enabled]) => {
   hitsFor = ''
   reading.value = null
   if (enabled) {
-    searchTimer = window.setTimeout(() => void searchMessages(words), CONTENT_SEARCH_DELAY_MS)
+    searchTimer = uiTimers.setTimeout(() => void searchMessages(words), CONTENT_SEARCH_DELAY_MS)
   }
 })
 
 onBeforeUnmount(() => {
-  window.clearTimeout(searchTimer)
+  uiTimers.clearTimeout(searchTimer)
   generation++
 })
 
@@ -380,7 +381,7 @@ const watchCard = (card: Element | ComponentPublicInstance | null, chat: AiChatH
   const el = (card as ComponentPublicInstance | null)?.$el as Element | undefined
   if (!el || observed.has(el) || !needsSummary(chat)) return
   if (!cardObserver && typeof IntersectionObserver !== 'undefined') {
-    cardObserver = new IntersectionObserver((entries) => {
+    cardObserver = new (viewWindow(el).IntersectionObserver)((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
         const seen = observed.get(entry.target)

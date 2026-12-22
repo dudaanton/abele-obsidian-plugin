@@ -457,7 +457,7 @@ function modeMenu(event: MouseEvent) {
     )
   const button = event.currentTarget as HTMLElement
   const rect = button.getBoundingClientRect()
-  menu.showAtPosition({ x: rect.left, y: rect.bottom })
+  menu.showAtPosition({ x: rect.left, y: rect.bottom }, button?.ownerDocument)
 }
 
 const query = ref('')

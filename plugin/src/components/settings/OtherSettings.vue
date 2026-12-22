@@ -163,6 +163,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewDocument } from '@/helpers/viewDocument'
 import { settingsOptions } from '@/i18n/settingsLabels'
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
@@ -251,11 +252,17 @@ const rememberNotePlaces = ref(config.rememberNotePlaces)
 const counterProperties = ref((config.counterProperties ?? []).join(', '))
 
 const applyClass = (enabled: boolean) => {
-  document.body.classList.toggle('abele-full-width-sidebars', enabled)
+  viewDocument(GlobalStore.getInstance().app.workspace.containerEl).body.classList.toggle(
+    'abele-full-width-sidebars',
+    enabled
+  )
 }
 
 const applyHalfClass = (enabled: boolean) => {
-  document.body.classList.toggle('abele-half-width-sidebars', enabled)
+  viewDocument(GlobalStore.getInstance().app.workspace.containerEl).body.classList.toggle(
+    'abele-half-width-sidebars',
+    enabled
+  )
 }
 
 // Apply on mount

@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { canEditNodeFile } from '@/node/fileEditContext'
 import { ANALYSIS_HEADER, type AnalysisHeader } from '@/node/analysisHeader'
 import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
@@ -241,7 +242,7 @@ export class NodePathMainView extends ItemView {
       // own setState is overridden by the admission still under way.
       this.saved = parsed
       await super.setState(raw, result)
-      window.setTimeout(() => {
+      uiTimers.setTimeout(() => {
         void Promise.resolve()
           .then(() =>
             this.leaf.setViewState({

@@ -120,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 
 // Every view of the run is worked out on the node and comes small: a step's values as rows with
@@ -175,8 +176,8 @@ const FILTERS: { id: Filter; icon: string; tooltip: string }[] = [
 ]
 const query = ref('')
 watch(query, (q, _old, cleanup) => {
-  const timer = window.setTimeout(() => emit('search', q), q.trim() ? 200 : 0)
-  cleanup(() => window.clearTimeout(timer))
+  const timer = uiTimers.setTimeout(() => emit('search', q), q.trim() ? 200 : 0)
+  cleanup(() => uiTimers.clearTimeout(timer))
 })
 const filter = ref<Filter | null>(null)
 const stepLabel = (s: TraceStep) => {

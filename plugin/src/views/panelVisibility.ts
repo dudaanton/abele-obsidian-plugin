@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { ItemView, WorkspaceItem } from 'obsidian'
 
@@ -53,7 +54,7 @@ export function registerPanelElement(id: string, el: HTMLElement): void {
   elements.value = new Map(elements.value).set(id, el)
   // A panel still open and still empty a while later was never drawn. That is how the sidebars
   // used to fail, with nothing in the console at all; now it says so.
-  window.setTimeout(() => {
+  uiTimers.setTimeout(() => {
     const current = GlobalStore.getInstance().panelElements.value.get(id)
     if (current === el && el.isConnected && !el.childElementCount) {
       console.warn(

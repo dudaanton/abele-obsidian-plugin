@@ -538,7 +538,10 @@ const externalMenu = (event?: MouseEvent | KeyboardEvent) => {
   if (event && 'clientX' in event) menu.showAtMouseEvent(event)
   else {
     const rect = (event?.currentTarget as HTMLElement | null)?.getBoundingClientRect()
-    menu.showAtPosition({ x: rect?.left ?? 0, y: rect?.bottom ?? 0 })
+    menu.showAtPosition(
+      { x: rect?.left ?? 0, y: rect?.bottom ?? 0 },
+      (event?.currentTarget as HTMLElement | null)?.ownerDocument
+    )
   }
 }
 const historyOpen = ref(false),

@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { ItemView, WorkspaceLeaf, type ViewStateResult } from 'obsidian'
 import { nanoid } from 'nanoid'
@@ -187,15 +188,15 @@ export class ScriptView extends ItemView {
       ([, , state], [, , before]) => {
         this.refreshHeader()
         if (state !== before) {
-          if (timer !== null) window.clearTimeout(timer)
-          timer = window.setTimeout(() => app.workspace.requestSaveLayout(), 500)
+          if (timer !== null) uiTimers.clearTimeout(timer)
+          timer = uiTimers.setTimeout(() => app.workspace.requestSaveLayout(), 500)
         }
       }
     )
     // A save still pending when the tab closes would write a layout without it; drop it.
     this.stopWatching = () => {
       stop()
-      if (timer !== null) window.clearTimeout(timer)
+      if (timer !== null) uiTimers.clearTimeout(timer)
       timer = null
     }
   }

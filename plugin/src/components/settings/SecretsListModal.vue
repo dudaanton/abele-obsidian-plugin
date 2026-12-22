@@ -99,6 +99,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { settingsCount } from '@/i18n/settingsCounts'
 import { t } from '@/i18n'
 /**
@@ -211,7 +212,7 @@ const timers = new Map<string, number>()
 function hide(id: string): void {
   shown.delete(id)
   const timer = timers.get(id)
-  if (timer !== undefined) window.clearTimeout(timer)
+  if (timer !== undefined) uiTimers.clearTimeout(timer)
   timers.delete(id)
 }
 
@@ -224,7 +225,7 @@ function toggle(id: string): void {
   shown.add(id)
   timers.set(
     id,
-    window.setTimeout(() => hide(id), SHOW_FOR_MS)
+    uiTimers.setTimeout(() => hide(id), SHOW_FOR_MS)
   )
 }
 

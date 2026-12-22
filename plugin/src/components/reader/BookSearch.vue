@@ -32,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 
 /**
@@ -64,8 +65,8 @@ watch(
 /** A search runs a moment after typing stops: a whole book is slow to go through. */
 const onInput = (value: string) => {
   query.value = value
-  window.clearTimeout(timer)
-  timer = window.setTimeout(() => emit('search', value), 400)
+  uiTimers.clearTimeout(timer)
+  timer = uiTimers.setTimeout(() => emit('search', value), 400)
 }
 
 onMounted(() => {

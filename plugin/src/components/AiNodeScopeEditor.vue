@@ -147,6 +147,7 @@
   </Section>
 </template>
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { computed, ref, shallowRef, onMounted, onUnmounted, watch } from 'vue'
 import {
@@ -566,7 +567,7 @@ function remove(entry: NodeScopeEntry) {
 let statusTimer: number | undefined
 onMounted(async () => {
   try {
-    statusTimer = window.setInterval(refreshStatus, 1000)
+    statusTimer = uiTimers.setInterval(refreshStatus, 1000)
     await loadNodes()
     const want = pendingNodeAccess.value
     if (!want) return
@@ -603,7 +604,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   generation++
-  if (statusTimer) window.clearInterval(statusTimer)
+  if (statusTimer) uiTimers.clearInterval(statusTimer)
 })
 </script>
 

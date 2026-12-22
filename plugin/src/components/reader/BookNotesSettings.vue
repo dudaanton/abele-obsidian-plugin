@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * Where highlights go: for every book in Settings → Books, and — given a book's key — for that
@@ -180,7 +181,7 @@ const setTo = (value: string) => save('notesTo', value)
 let timer = 0
 let pending: [Field, string] | null = null
 const flush = () => {
-  window.clearTimeout(timer)
+  uiTimers.clearTimeout(timer)
   timer = 0
   if (pending) save(...pending)
   pending = null
@@ -190,8 +191,8 @@ const type = (field: Field, value: string) => {
   else template.value = value
   if (pending && pending[0] !== field) flush()
   pending = [field, value.trim()]
-  window.clearTimeout(timer)
-  timer = window.setTimeout(flush, 500)
+  uiTimers.clearTimeout(timer)
+  timer = uiTimers.setTimeout(flush, 500)
 }
 // Closed while typing: what was typed is kept.
 onBeforeUnmount(flush)

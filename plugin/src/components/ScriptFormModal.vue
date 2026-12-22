@@ -82,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 
 import { computed, reactive, onMounted, onBeforeUnmount, useTemplateRef } from 'vue'
@@ -179,12 +180,12 @@ const formEl = useTemplateRef<HTMLFormElement>('formEl')
 let focusTimer = 0
 
 onMounted(() => {
-  focusTimer = window.setTimeout(() => {
+  focusTimer = uiTimers.setTimeout(() => {
     formEl.value?.querySelector<HTMLInputElement>('.abele-script-form__input')?.focus()
   }, 100)
 })
 
-onBeforeUnmount(() => window.clearTimeout(focusTimer))
+onBeforeUnmount(() => uiTimers.clearTimeout(focusTimer))
 
 /**
  * A picker answers the way an agent would: one path, or a JSON list of them. The script's

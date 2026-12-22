@@ -305,7 +305,11 @@ function more(event: MouseEvent) {
       .onClick(() => void removeThread())
   )
   const box = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect()
-  if (box) menu.showAtPosition({ x: box.left, y: box.bottom })
+  if (box)
+    menu.showAtPosition(
+      { x: box.left, y: box.bottom },
+      (event.currentTarget as HTMLElement)?.ownerDocument
+    )
   else menu.showAtMouseEvent(event)
 }
 

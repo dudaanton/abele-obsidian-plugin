@@ -66,9 +66,7 @@ export function useFinanceCharts(options: FinanceChartOptions) {
             center: ['50%', '50%'],
             itemStyle: {
               borderWidth: 2,
-              borderColor: getComputedStyle(document.body)
-                .getPropertyValue('--background-primary')
-                .trim(),
+              borderColor: colors.bgPrimary,
             },
             emphasis: { disabled: true },
             // The labels stand against the chart's edges rather than at the end of a fixed-length

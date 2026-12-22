@@ -53,6 +53,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 // A new worktree of a repository: a branch, and the branch it starts from. Typing the name of a
 // branch that is already there checks that one out instead, and the line under the name says
@@ -108,7 +109,7 @@ const where = computed(() =>
 function create() {
   if (!props.busy && name.value && !problem.value) emit('create', name.value, props.base)
 }
-onMounted(() => window.setTimeout(() => field.value?.inputRef?.focus()))
+onMounted(() => uiTimers.setTimeout(() => field.value?.inputRef?.focus()))
 </script>
 
 <style lang="scss">

@@ -84,8 +84,8 @@ import ReplacementPreviewPanel from './ReplacementPreviewPanel.vue'
 
 const emit = defineEmits<{ close: [] }>()
 const scrollContainer = ref<HTMLElement | null>(null)
-const setScrollContainer = (id: string) => {
-  scrollContainer.value = document.querySelector(`.modal-content:has(#${id})`)?.parentElement
+const setScrollContainer = (_id: string, body: HTMLElement) => {
+  scrollContainer.value = body.closest('.modal-content')?.parentElement
 }
 const criteria = ref<Criterion[]>([new Criterion()])
 const addCriterion = () => criteria.value.push(new Criterion())

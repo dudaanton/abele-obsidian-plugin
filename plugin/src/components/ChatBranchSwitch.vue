@@ -98,7 +98,7 @@ function showAll() {
   menu.onHide(() => {
     if (button.isConnected) button.focus({ preventScroll: true })
   })
-  menu.showAtPosition({ x: box.left, y: box.bottom })
+  menu.showAtPosition({ x: box.left, y: box.bottom }, button?.ownerDocument)
 }
 </script>
 

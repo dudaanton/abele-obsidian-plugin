@@ -265,6 +265,7 @@
   </NodePanel>
 </template>
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import NodeErrorText from '@/components/NodeErrorText.vue'
 import { presentUiField } from '@/i18n/streamBErrors'
 import { streamBWord } from '@/i18n/streamBCounts'
@@ -387,18 +388,18 @@ let loadingClock: number | undefined
 watch(
   () => [loading.value, props.model?.current.value?.id] as const,
   ([active]) => {
-    window.clearInterval(loadingClock)
+    uiTimers.clearInterval(loadingClock)
     elapsed.value = 0
     if (active) {
       const since = Date.now()
-      loadingClock = window.setInterval(() => {
+      loadingClock = uiTimers.setInterval(() => {
         elapsed.value = Date.now() - since
       }, 1000)
     }
   },
   { immediate: true }
 )
-onUnmounted(() => window.clearInterval(loadingClock))
+onUnmounted(() => uiTimers.clearInterval(loadingClock))
 const slowLoading = computed(() => loading.value && (!!props.slowSince || elapsed.value >= 3000))
 const loadingFooter = computed(() => {
   if (slowLoading.value)

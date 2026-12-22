@@ -2,7 +2,7 @@
   <!-- Over words selected in code or a file, the way a note's selection gets its menu: named
        actions with glyphs. In the body, as Obsidian's own menus are:
        a pane's containment would otherwise shift where a fixed bar lands. -->
-  <Teleport v-if="picked" to="body">
+  <Teleport v-if="picked && scope" :to="scope.ownerDocument.body">
     <div
       ref="bar"
       class="abele-selection-bar"
@@ -27,13 +27,14 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 // Words selected inside `scope` — part of a line, several lines — and what can be done with them:
 // ask the agent, add them to the open chat, insert them into a note, whatever the host adds. The
 // bar says which action was picked, with the words and, inside a code view, the lines they span.
 // It waits for a drag or the phone's handles to settle, stands above the words with a mouse and
 // under them with a finger, clear of the system's own menu, and a right-click offers the same.
-import { nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { nextTick, watch, reactive, ref, shallowRef } from 'vue'
 import { Platform } from 'obsidian'
 import { EditorView } from '@codemirror/view'
 import { SettledSelection } from '@/helpers/settledSelection'
@@ -86,7 +87,7 @@ function lines(range: Range): Pick<Selected, 'from' | 'to'> {
 
 /** The selection, if it is words inside the scope. */
 function read(): { selected: Selected; range: Range } | null {
-  const sel = window.getSelection()
+  const sel = props.scope?.ownerDocument.getSelection()
   const scope = props.scope
   if (!sel || !scope || !sel.rangeCount || sel.isCollapsed) return null
   const range = sel.getRangeAt(0)
@@ -113,7 +114,7 @@ function ceiling(range: Range, words: DOMRect): number {
   const start = range.startContainer
   for (
     let el: Element | null = start.instanceOf(Element) ? start : start.parentElement;
-    el && el !== document.body;
+    el && el !== start.ownerDocument.body;
     el = el.parentElement
   ) {
     const overflow = getComputedStyle(el).overflowY
@@ -134,7 +135,11 @@ async function position(range: Range) {
   const spot = placeSelectionBar(
     { top: box.top, bottom: box.bottom, left: box.left },
     { width: el.offsetWidth, height: el.offsetHeight },
-    { width: window.innerWidth, top: ceiling(range, box), bottom: window.innerHeight },
+    {
+      width: viewWindow(el).innerWidth,
+      top: ceiling(range, box),
+      bottom: viewWindow(el).innerHeight,
+    },
     touch
   )
   at.top = spot.top
@@ -146,7 +151,7 @@ let pressing = false
 /** A press on the bar must not count as the selection going: a finger's tap lets it go first. */
 function onPress() {
   pressing = true
-  window.setTimeout(() => (pressing = false), 600)
+  uiTimers.setTimeout(() => (pressing = false), 600)
 }
 
 function update() {
@@ -162,29 +167,34 @@ function pick(action: string) {
   picked.value = null
   if (!p) return
   emit('pick', action, p)
-  window.getSelection()?.removeAllRanges()
+  props.scope?.ownerDocument.getSelection()?.removeAllRanges()
 }
 
-let watcher: SettledSelection | null = null
 const onScroll = () => {
   const now = picked.value && read()
   if (now) void position(now.range)
 }
-onMounted(() => {
-  watcher = new SettledSelection(document, {
-    scope: () => props.scope,
-    settled: update,
-    cleared: () => {
-      if (!pressing) picked.value = null
-    },
-    ignore: (node) => !!bar.value?.contains(node),
-  })
-  document.addEventListener('scroll', onScroll, true)
-})
-onBeforeUnmount(() => {
-  watcher?.destroy()
-  document.removeEventListener('scroll', onScroll, true)
-})
+watch(
+  () => props.scope?.ownerDocument,
+  (doc, _, cleanup) => {
+    picked.value = null
+    if (!doc) return
+    const watcher = new SettledSelection(doc, {
+      scope: () => props.scope,
+      settled: update,
+      cleared: () => {
+        if (!pressing) picked.value = null
+      },
+      ignore: (node) => !!bar.value?.contains(node),
+    })
+    doc.addEventListener('scroll', onScroll, true)
+    cleanup(() => {
+      watcher.destroy()
+      doc.removeEventListener('scroll', onScroll, true)
+    })
+  },
+  { immediate: true }
+)
 </script>
 
 <style lang="scss">

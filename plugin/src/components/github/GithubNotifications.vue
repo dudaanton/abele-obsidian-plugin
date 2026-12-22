@@ -149,6 +149,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { presentUiError } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
@@ -471,12 +472,12 @@ let timer = 0
 onMounted(() => {
   void refresh()
   // Round again when GitHub's interval comes up; an unchanged list answers 304 and costs nothing.
-  timer = window.setInterval(() => {
+  timer = uiTimers.setInterval(() => {
     now.value = Date.now()
     if (!busy.value && inbox().waitSeconds(props.state.which) === 0) void refresh()
   }, 15_000)
 })
-onBeforeUnmount(() => window.clearInterval(timer))
+onBeforeUnmount(() => uiTimers.clearInterval(timer))
 
 defineExpose({ refresh })
 

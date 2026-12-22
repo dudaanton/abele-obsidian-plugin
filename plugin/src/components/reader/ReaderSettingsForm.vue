@@ -266,6 +266,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * How books are laid out and lettered. Shown in the plugin's settings and, from a book's tab, in a
@@ -452,14 +453,14 @@ watch(
 )
 let placesTimer = 0
 const savePlacesPath = () => {
-  window.clearTimeout(placesTimer)
+  uiTimers.clearTimeout(placesTimer)
   placesTimer = 0
   if (placesPath.value.trim() !== settings.placesPath) set('placesPath', placesPath.value.trim())
 }
 const setPlacesPath = (value: string) => {
   placesPath.value = value
-  window.clearTimeout(placesTimer)
-  placesTimer = window.setTimeout(savePlacesPath, 500)
+  uiTimers.clearTimeout(placesTimer)
+  placesTimer = uiTimers.setTimeout(savePlacesPath, 500)
 }
 // Settings closed while typing: what was typed is kept.
 onBeforeUnmount(() => placesTimer && savePlacesPath())
@@ -472,15 +473,15 @@ watch(
 )
 let fontsTimer = 0
 const saveFontsFolder = () => {
-  window.clearTimeout(fontsTimer)
+  uiTimers.clearTimeout(fontsTimer)
   fontsTimer = 0
   if (fontsFolder.value.trim() !== settings.fontsFolder)
     set('fontsFolder', fontsFolder.value.trim())
 }
 const setFontsFolder = (value: string) => {
   fontsFolder.value = value
-  window.clearTimeout(fontsTimer)
-  fontsTimer = window.setTimeout(saveFontsFolder, 500)
+  uiTimers.clearTimeout(fontsTimer)
+  fontsTimer = uiTimers.setTimeout(saveFontsFolder, 500)
 }
 onBeforeUnmount(() => fontsTimer && saveFontsFolder())
 

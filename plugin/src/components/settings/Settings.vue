@@ -29,6 +29,14 @@
       <div class="abele-settings__content" :class="{ 'abele-settings__content_phone': isPhone }">
         <template v-if="!isPhone || !isMenuOpen">
           <!-- Small and inside the page it documents, not a button above the tab strip. -->
+          <Icon
+            v-if="isPhone && !legacyBack"
+            class="abele-settings__back"
+            icon="chevron-left"
+            :text-right="activeLabel"
+            :tooltip="activeLabel"
+            @click="isMenuOpen = true"
+          />
           <div class="abele-settings__docs">
             <Icon
               icon="life-buoy"
@@ -154,7 +162,7 @@ const { app, settingsContainer } = GlobalStore.getInstance()
 
 // Settings can be rendered in a separate window since Obsidian 1.13, so any
 // lookup around the settings UI must go through that window's own document.
-const settingsDoc = () => settingsContainer.value?.doc ?? document
+const legacyBack = ref<HTMLElement | null>(null)
 
 const activeComponent = computed(
   () => (tabs.find((t) => t.id === activeTab.value) ?? tabs[0]).component
@@ -179,25 +187,27 @@ onUnmounted(() => restoreHeaderRoom?.())
 // Phone back button handling
 onMounted(() => {
   if (Platform.isPhone) {
-    const backBtn = settingsDoc().querySelector('.modal-setting-back-button')
+    const backBtn = settingsContainer.value
+      ?.closest('.mod-settings')
+      ?.querySelector<HTMLElement>('.modal-setting-back-button')
     if (backBtn) {
       const pane = settingsContainer.value?.closest<HTMLElement>('.vertical-tab-content')
       const header = backBtn.parentElement
       if (pane && header) restoreHeaderRoom = settingsHeaderRoom(pane, header)
       const newBackBtn = backBtn.cloneNode(true) as HTMLElement
       backBtn.parentNode?.replaceChild(newBackBtn, backBtn)
-      isMenuOpen.value = !initialTab
+      legacyBack.value = newBackBtn
     }
   }
 })
 
 // Update phone back button behavior
 watch(
-  [isMenuOpen, activeTab],
+  [isMenuOpen, activeTab, legacyBack],
   () => {
     if (!Platform.isPhone) return
 
-    const backBtn = settingsDoc().querySelector('.modal-setting-back-button')
+    const backBtn = legacyBack.value
     if (!backBtn) return
 
     const titleEl = backBtn.parentElement?.lastChild as HTMLElement

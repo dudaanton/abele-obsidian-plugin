@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { Platform } from 'obsidian'
@@ -220,7 +221,7 @@ let watcher: SettledSelection | null = null
 let frame = 0
 const onScroll = () => {
   if (!shown.value || frame) return
-  frame = window.requestAnimationFrame(() => {
+  frame = viewWindow(props.scroller).requestAnimationFrame(() => {
     frame = 0
     void position()
   })
@@ -246,7 +247,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   watcher?.destroy()
   props.scroller.removeEventListener('scroll', onScroll)
-  if (frame) window.cancelAnimationFrame(frame)
+  if (frame) viewWindow(props.scroller).cancelAnimationFrame(frame)
 })
 </script>
 

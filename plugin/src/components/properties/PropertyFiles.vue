@@ -163,7 +163,7 @@ function actionsMenu(index: number, entry: Entry, event: MouseEvent | KeyboardEv
   if (event instanceof MouseEvent) menu.showAtMouseEvent(event)
   else {
     const r = (event.target as HTMLElement).getBoundingClientRect()
-    menu.showAtPosition({ x: r.left, y: r.bottom })
+    menu.showAtPosition({ x: r.left, y: r.bottom }, (event.target as HTMLElement)?.ownerDocument)
   }
 }
 

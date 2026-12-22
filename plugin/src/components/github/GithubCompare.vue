@@ -165,7 +165,10 @@ const chooseMode = (event?: MouseEvent | KeyboardEvent) => {
         })
     )
   const rect = (event?.currentTarget as HTMLElement | null)?.getBoundingClientRect()
-  menu.showAtPosition({ x: rect?.left ?? 0, y: rect?.bottom ?? 0 })
+  menu.showAtPosition(
+    { x: rect?.left ?? 0, y: rect?.bottom ?? 0 },
+    (event?.currentTarget as HTMLElement | null)?.ownerDocument
+  )
 }
 const chooseBase = () =>
   new RefPicker(

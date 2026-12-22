@@ -17,3 +17,13 @@ describe('sidebar shell', () => {
     view.unmount()
   })
 })
+
+it('keeps the last row clear of the native bar on both mobile layouts', async () => {
+  const { default: panel } = await import('@/components/obsidian/SidebarPanel.vue?raw')
+  expect(panel).toMatch(
+    /is-sidebar-web-view[\s\S]*\.abele-sidebar-panel\s*\{[^}]*--native-toolbar-clearance/
+  )
+  expect(panel).toMatch(
+    /has-native-bottom-bar[\s\S]*\.abele-sidebar-panel\s*\{[^}]*--safe-area-inset-bottom/
+  )
+})

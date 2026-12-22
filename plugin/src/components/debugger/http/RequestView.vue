@@ -466,6 +466,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 import NodeErrorText from '@/components/NodeErrorText.vue'
 import { t } from '@/i18n'
 
@@ -725,7 +726,7 @@ watch(
     if (now?.kind !== 'answered' || before?.kind !== 'answered') answerTab.value = 'body'
     if (phone && before?.kind === 'sending' && now?.kind !== 'sending')
       void nextTick(() =>
-        window.requestAnimationFrame(() =>
+        viewWindow(answer.value).requestAnimationFrame(() =>
           answer.value?.scrollIntoView?.({ block: 'start', behavior: 'auto' })
         )
       )

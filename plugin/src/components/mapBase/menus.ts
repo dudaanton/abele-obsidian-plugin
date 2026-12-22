@@ -19,18 +19,21 @@ export function placeMenu(place: MapPlace, actions: PlaceMenuActions, withCard =
   const menu = new Menu()
   menu.addItem((i) =>
     i
+      .setSection('open')
       .setTitle(t('maps.tab'))
       .setIcon('file-plus')
       .onClick(() => actions.open(place, 'tab'))
   )
   menu.addItem((i) =>
     i
+      .setSection('open')
       .setTitle(t('maps.split'))
       .setIcon('separator-vertical')
       .onClick(() => actions.open(place, 'split'))
   )
   menu.addItem((i) =>
     i
+      .setSection('open')
       .setTitle(t('maps.window'))
       .setIcon('picture-in-picture-2')
       .onClick(() => actions.open(place, 'window'))

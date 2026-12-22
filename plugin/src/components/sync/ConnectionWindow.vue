@@ -166,6 +166,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow, uiTimers } from '@/helpers/viewDocument'
 /**
  * One connection, opened from its row: what it is doing, what it could not send, the conflict
  * copies it saved, what waits for the person, what this device takes, and the last few things
@@ -322,13 +323,13 @@ watch(liveActivity, (next) => {
     activity.value = next
     return
   }
-  redraw = window.setTimeout(() => {
+  redraw = uiTimers.setTimeout(() => {
     redraw = undefined
     shownAt = Date.now()
     activity.value = liveActivity.value
   }, wait)
 })
-onBeforeUnmount(() => window.clearTimeout(redraw))
+onBeforeUnmount(() => uiTimers.clearTimeout(redraw))
 const name = computed(() => (row.value ? new URL(row.value.address).host : ''))
 const line = computed(() =>
   row.value && (activity.value?.notSynced?.length || activity.value?.notSyncedError)
@@ -390,7 +391,7 @@ const changes = ref<ChangeItem[]>([])
 // files that are not synced: the window opens at its top and nothing is focused instead.
 const windowEl = ref<HTMLElement>()
 onMounted(async () => {
-  window.requestAnimationFrame(() => {
+  viewWindow(windowEl.value).requestAnimationFrame(() => {
     const focused = windowEl.value?.ownerDocument.activeElement
     if (focused?.instanceOf(HTMLElement) && windowEl.value?.contains(focused)) focused.blur()
     windowEl.value?.closest('.modal-content')?.scrollTo({ top: 0 })

@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { DATE_FORMAT } from '@/constants/dates'
 import type { Transaction } from '@/entities/Transaction'
 import type { TransactionsList } from '@/entities/TransactionsList'
@@ -157,12 +158,12 @@ export function useFinanceLedger(
   // Trailing, and restarted by every change, so a burst settles into one rebuild.
   let timer: number | null = null
   const cancelRebuild = (): void => {
-    if (timer !== null) window.clearTimeout(timer)
+    if (timer !== null) uiTimers.clearTimeout(timer)
     timer = null
   }
   const scheduleRebuild = (): void => {
     cancelRebuild()
-    timer = window.setTimeout(() => {
+    timer = uiTimers.setTimeout(() => {
       timer = null
       rebuild()
     }, settleMs)

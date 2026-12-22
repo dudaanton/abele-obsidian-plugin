@@ -117,6 +117,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow, viewDocument } from '@/helpers/viewDocument'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { t } from '@/i18n'
 import EmptyState from './obsidian/EmptyState.vue'
@@ -302,7 +303,7 @@ async function copyImage() {
     // `fetch`, not `requestUrl`: this URL is often an `app://` vault resource for a local
     // image, which `requestUrl` does not serve. Named on `window` for the same reason the
     // timers are — it is the window's own implementation that is wanted.
-    const response = await window.fetch(displayUrl.value)
+    const response = await viewWindow(frame.value).fetch(displayUrl.value)
     const blob = await response.blob()
     const pngBlob = blob.type === 'image/png' ? blob : await convertToPng(displayUrl.value)
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
@@ -584,14 +585,16 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+let galleryDoc: Document | undefined
 onMounted(() => {
   // Blur active element to prevent keyboard popup on mobile
-  ;(document.activeElement as HTMLElement)?.blur()
-  document.addEventListener('keydown', onKeydown, true)
+  galleryDoc = viewDocument(frame.value)
+  ;(galleryDoc.activeElement as HTMLElement)?.blur()
+  galleryDoc.addEventListener('keydown', onKeydown, true)
 })
 
 onUnmounted(() => {
-  document.removeEventListener('keydown', onKeydown, true)
+  galleryDoc?.removeEventListener('keydown', onKeydown, true)
 })
 </script>
 

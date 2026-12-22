@@ -529,7 +529,7 @@ const chooseAgent = () => {
     })
   }
   const rect = button.getBoundingClientRect()
-  menu.showAtPosition({ x: rect.left, y: rect.bottom })
+  menu.showAtPosition({ x: rect.left, y: rect.bottom }, button?.ownerDocument)
 }
 const offline = computed(() => props.presenter.connection.state.value !== 'connected')
 provide(obsidianConversationPresentation, {
@@ -871,8 +871,9 @@ const openMenu = (event: MouseEvent | KeyboardEvent) => {
           permissionFixture.value = !permissionFixture.value
         })
     )
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  menu.showAtPosition({ x: rect.left, y: rect.bottom })
+  const button = event.currentTarget as HTMLElement
+  const rect = button.getBoundingClientRect()
+  menu.showAtPosition({ x: rect.left, y: rect.bottom }, button?.ownerDocument)
 }
 const send = async (text: string, _files: string[] = [], replyTo?: ChatReplyTo[]) => {
   if (live.value && /^\/(rename|stop|model|effort|mode)(\s|$)/.test(text.trim())) {

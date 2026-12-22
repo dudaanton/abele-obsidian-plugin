@@ -134,3 +134,21 @@ it('stands under words on the first line rather than over what sits above the te
   await flushPromises()
   expect(bar()!.style.top).toBe('126px')
 })
+
+it('listens and displays actions in the selected pane document', async () => {
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const doc = frame.contentDocument!
+  const scope = doc.createElement('div')
+  doc.body.append(scope)
+  scope.textContent = 'Sample selection'
+  wrapper = mount(SelectionBar, { props: { scope, actions: [ASK] }, attachTo: document.body })
+  const range = doc.createRange()
+  range.selectNodeContents(scope)
+  doc.getSelection()!.addRange(range)
+  doc.dispatchEvent(new Event('selectionchange'))
+  await settle()
+  await flushPromises()
+  expect(doc.querySelector('.abele-selection-bar')).toBeTruthy()
+  expect(bar()).toBeNull()
+})

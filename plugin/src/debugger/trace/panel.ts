@@ -61,7 +61,7 @@ export function marginMenu(
     .knownBreakpoints()
     .find((b) => b.sourceId === sourceId && b.line === line)
   const record = trace?.pointAt(sourceId, line)
-  const menu = new Menu().setUseNativeMenu(false)
+  const menu = new Menu()
   if (!known) {
     menu.addItem((i) =>
       i

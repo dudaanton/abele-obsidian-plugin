@@ -541,6 +541,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { findModelEntry, modelEntryKey } from '@/ai/modelEntries'
 import { CHAT_IMAGE_GALLERY, resolveChatImages } from '@/composables/useChatImageGallery'
 
@@ -1701,7 +1702,7 @@ const revealMessage = async (
     target.classList.remove('abele-footnote-flash')
     void target.offsetWidth
     target.classList.add('abele-footnote-flash')
-    window.setTimeout(() => target.classList.remove('abele-footnote-flash'), 2500)
+    uiTimers.setTimeout(() => target.classList.remove('abele-footnote-flash'), 2500)
   }
   return !!selected
 }

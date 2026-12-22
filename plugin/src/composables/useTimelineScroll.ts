@@ -1,3 +1,4 @@
+import { viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
 
 /** The sidebar owns its scroll; under a note the very same list belongs to the editor's scroll. */
@@ -107,12 +108,12 @@ export function useTimelineScroll(
     recordSettleProbe('write: align settled drop')
   }
   const clearFinishDeadline = () => {
-    window.clearTimeout(finishDeadline)
+    uiTimers.clearTimeout(finishDeadline)
     finishDeadline = 0
   }
   const armFinishDeadline = () => {
     clearFinishDeadline()
-    finishDeadline = window.setTimeout(() => {
+    finishDeadline = uiTimers.setTimeout(() => {
       stopHolding()
       if (finishPending) settleDrop()
     }, 800)
@@ -245,7 +246,7 @@ export function useTimelineScroll(
     }
     let timer = 0
     const cleanup = () => {
-      window.clearTimeout(timer)
+      uiTimers.clearTimeout(timer)
       settling = false
       root.classList.remove('abele-timeline__settling-leading')
       root.style.removeProperty('padding-top')
@@ -261,7 +262,7 @@ export function useTimelineScroll(
       recordSettleProbe('settled')
     }
     const cancel = () => {
-      window.clearTimeout(timer)
+      uiTimers.clearTimeout(timer)
       const currentLeading = remaining ? parseFloat(getComputedStyle(root).paddingTop) || 0 : 0
       const currentTrailing =
         hasTrailing && space ? parseFloat(getComputedStyle(space).height) || 0 : 0
@@ -287,7 +288,7 @@ export function useTimelineScroll(
     if (remaining) root.classList.add('abele-timeline__settling-leading')
     if (hasTrailing && space && !retainTrailing)
       space.classList.add('abele-timeline__settling-trailing')
-    timer = window.setTimeout(cleanup, 200)
+    timer = uiTimers.setTimeout(cleanup, 200)
     alignSettledDrop()
     recordSettleProbe('settling')
   }
@@ -462,8 +463,8 @@ export function useTimelineScroll(
     let live = true
     let timeout = 0
     const extend = () => {
-      window.clearTimeout(timeout)
-      timeout = window.setTimeout(() => stopHolding(), 800)
+      uiTimers.clearTimeout(timeout)
+      timeout = uiTimers.setTimeout(() => stopHolding(), 800)
     }
     const align = () => {
       if (!live || !items.value) return
@@ -535,7 +536,7 @@ export function useTimelineScroll(
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
-        : new ResizeObserver(() => {
+        : new (viewWindow(root).ResizeObserver)(() => {
             resizeCallbacks++
             lastResizeAt = performance.now()
             align()
@@ -543,7 +544,7 @@ export function useTimelineScroll(
           })
     observer?.observe(root)
     if (requested) observer?.observe(owner)
-    const frame = window.requestAnimationFrame(align)
+    const frame = viewWindow(root).requestAnimationFrame(align)
     extend()
     stopHolding = (replacement = false) => {
       if (!live) return
@@ -561,8 +562,8 @@ export function useTimelineScroll(
         owner.style.setProperty('overflow-anchor', browserAnchor, browserAnchorPriority)
       else owner.style.removeProperty('overflow-anchor')
       observer?.disconnect()
-      window.cancelAnimationFrame(frame)
-      window.clearTimeout(timeout)
+      viewWindow(root).cancelAnimationFrame(frame)
+      uiTimers.clearTimeout(timeout)
       if (finishPending && !replacement) settleDrop()
       recordSettleProbe('hold stopped')
     }
@@ -646,7 +647,7 @@ export function useTimelineScroll(
       const followFrame = () => {
         positionStrip()
         positionFrame =
-          performance.now() < followUntil ? window.requestAnimationFrame(followFrame) : 0
+          performance.now() < followUntil ? viewWindow(root).requestAnimationFrame(followFrame) : 0
       }
       const followChrome = () => {
         releaseUnusedSpace(owner)
@@ -655,9 +656,12 @@ export function useTimelineScroll(
         // Native navigation also moves via JS transforms, without resize/transitionend.
         // Follow only its finite settling interval, never keep a permanent animation loop.
         followUntil = performance.now() + 500
-        if (!positionFrame) positionFrame = window.requestAnimationFrame(followFrame)
+        if (!positionFrame) positionFrame = viewWindow(root).requestAnimationFrame(followFrame)
       }
-      const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(followChrome)
+      const resize =
+        typeof ResizeObserver === 'undefined'
+          ? null
+          : new (viewWindow(root).ResizeObserver)(followChrome)
       resize?.observe(owner)
       resize?.observe(root)
       const chrome = owner.closest('.workspace-leaf')
@@ -727,7 +731,7 @@ export function useTimelineScroll(
       disposeInput = () => {
         resize?.disconnect()
         chrome?.removeEventListener('transitionend', followChrome)
-        window.cancelAnimationFrame(positionFrame)
+        viewWindow(root).cancelAnimationFrame(positionFrame)
         owner.removeEventListener('wheel', releaseHold)
         owner.removeEventListener('touchstart', releaseHold)
         owner.removeEventListener('touchmove', releaseHold)

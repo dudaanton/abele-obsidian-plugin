@@ -177,6 +177,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { areaDate } from '@/helpers/areaDateFormat'
 import { t } from '@/i18n'
 import { useOwnerVisibility } from '@/composables/useOwnerVisibility'
@@ -284,7 +285,7 @@ const onDayClick = (date: dayjs.Dayjs) => {
 
 const onTouchStart = (date: dayjs.Dayjs, event: TouchEvent) => {
   longPressFired = false
-  longPressTimer = window.setTimeout(() => {
+  longPressTimer = uiTimers.setTimeout(() => {
     longPressFired = true
     const touch = event.touches[0]
     emit(
@@ -303,7 +304,7 @@ const onContextMenu = (date: dayjs.Dayjs, event: MouseEvent) => {
 
 const onTouchEnd = () => {
   if (longPressTimer) {
-    window.clearTimeout(longPressTimer)
+    uiTimers.clearTimeout(longPressTimer)
     longPressTimer = null
   }
 }

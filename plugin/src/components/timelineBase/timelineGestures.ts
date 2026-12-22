@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * What a hand does to the history timeline: a mouse drags it along and a finger too, the wheel
@@ -93,7 +94,7 @@ export function createGestures(h: GestureHost) {
     begin: () => {
       pinchBase = current()
       drag = null
-      window.clearTimeout(longPress)
+      uiTimers.clearTimeout(longPress)
     },
     move: (from, to) => {
       const base = pinchBase
@@ -159,9 +160,9 @@ export function createGestures(h: GestureHost) {
       overview: inOverview(p.y),
     }
     if (drag.overview) centreOnOverview(p.x)
-    window.clearTimeout(longPress)
+    uiTimers.clearTimeout(longPress)
     if (touch)
-      longPress = window.setTimeout(() => {
+      longPress = uiTimers.setTimeout(() => {
         if (!drag || drag.moved) return
         const at = drag
         drag = null
@@ -178,7 +179,7 @@ export function createGestures(h: GestureHost) {
       const dy = p.y - drag.lastY
       if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) > (drag.touch ? 8 : 4)) {
         drag.moved = true
-        window.clearTimeout(longPress)
+        uiTimers.clearTimeout(longPress)
       }
       if (drag.moved) {
         if (drag.overview) centreOnOverview(p.x)
@@ -202,7 +203,7 @@ export function createGestures(h: GestureHost) {
 
   function onUp(e: PointerEvent) {
     const touch = e.pointerType === 'touch'
-    window.clearTimeout(longPress)
+    uiTimers.clearTimeout(longPress)
     if (touch && pinch.touch('end', [{ id: e.pointerId, x: e.clientX, y: e.clientY }])) {
       drag = null
       return
@@ -214,7 +215,7 @@ export function createGestures(h: GestureHost) {
   }
 
   function onCancel(e: PointerEvent) {
-    window.clearTimeout(longPress)
+    uiTimers.clearTimeout(longPress)
     if (e.pointerType === 'touch')
       pinch.touch('cancel', [{ id: e.pointerId, x: e.clientX, y: e.clientY }])
     drag = null
@@ -368,6 +369,6 @@ export function createGestures(h: GestureHost) {
     onMenu,
     onWheel,
     onKey,
-    dispose: () => window.clearTimeout(longPress),
+    dispose: () => uiTimers.clearTimeout(longPress),
   }
 }

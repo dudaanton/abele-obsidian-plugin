@@ -1,3 +1,4 @@
+import { uiTimers } from '@/helpers/viewDocument'
 import { computed, ref, unref, watch, onUnmounted, Ref, ComputedRef } from 'vue'
 import dayjs from 'dayjs'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -74,12 +75,12 @@ export function useTimerButton(
   const startElapsedTimer = () => {
     stopElapsedTimer()
     updateElapsed()
-    timerInterval = window.setInterval(updateElapsed, 1000)
+    timerInterval = uiTimers.setInterval(updateElapsed, 1000)
   }
 
   const stopElapsedTimer = () => {
     if (timerInterval) {
-      window.clearInterval(timerInterval)
+      uiTimers.clearInterval(timerInterval)
       timerInterval = null
     }
   }

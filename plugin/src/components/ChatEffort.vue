@@ -49,7 +49,7 @@ function open() {
   if (!s || !box) return
   const menu = new Menu()
   addEffortItems(menu, s, true)
-  menu.showAtPosition({ x: box.left, y: box.top })
+  menu.showAtPosition({ x: box.left, y: box.top }, el.value?.$el?.ownerDocument)
 }
 </script>
 

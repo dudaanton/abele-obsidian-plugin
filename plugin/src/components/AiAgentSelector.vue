@@ -210,7 +210,7 @@ function showModels() {
       })
   )
   const box = el.getBoundingClientRect()
-  menu.showAtPosition({ x: box.left, y: box.bottom })
+  menu.showAtPosition({ x: box.left, y: box.bottom }, el?.ownerDocument)
 }
 
 const onSelect = (agentId: string) => {

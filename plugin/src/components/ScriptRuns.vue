@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import { uiTimers } from '@/helpers/viewDocument'
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
 
@@ -190,7 +191,7 @@ const heading = pausedWhileHidden(active, () => {
 const now = ref(Date.now())
 let ticker: number | null = null
 const stopTicker = () => {
-  if (ticker !== null) window.clearInterval(ticker)
+  if (ticker !== null) uiTimers.clearInterval(ticker)
   ticker = null
 }
 watch(
@@ -199,7 +200,7 @@ watch(
     stopTicker()
     if (running) {
       now.value = Date.now()
-      ticker = window.setInterval(() => {
+      ticker = uiTimers.setInterval(() => {
         now.value = Date.now()
       }, 1000)
     }

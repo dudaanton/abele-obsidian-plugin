@@ -404,9 +404,7 @@ function renderGroupsPieChart(groupsPieChart: EChartsType) {
           center: ['50%', '50%'],
           itemStyle: {
             borderWidth: 2,
-            borderColor: getComputedStyle(document.body)
-              .getPropertyValue('--background-primary')
-              .trim(),
+            borderColor: colors.bgPrimary,
           },
           emphasis: { disabled: true },
           label: {

@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+import { viewWindow } from '@/helpers/viewDocument'
 /**
  * The connection's recent activity, in time order. A component of its own so that progress
  * ticks of the window around it do not touch these rows: it renders again only when the
@@ -65,7 +66,7 @@ onMounted(() => {
   owner.addEventListener('scroll', rememberScroll, { passive: true })
 })
 onBeforeUnmount(() => {
-  if (settleFrame) window.cancelAnimationFrame(settleFrame)
+  if (settleFrame) viewWindow(list.value).cancelAnimationFrame(settleFrame)
   if (!owner) return
   owner.removeEventListener('scroll', rememberScroll)
   owner.classList.toggle(scrollClass, alreadyOwned)
@@ -95,8 +96,8 @@ watch(
       // Status and progress rows in the surrounding window can finish layout after
       // the event list renders. Align once more against the final frame geometry.
       if (!following && anchor) {
-        if (settleFrame) window.cancelAnimationFrame(settleFrame)
-        settleFrame = window.requestAnimationFrame(() => {
+        if (settleFrame) viewWindow(list.value).cancelAnimationFrame(settleFrame)
+        settleFrame = viewWindow(list.value).requestAnimationFrame(() => {
           settleFrame = 0
           if (owner === parent && parent.isConnected && !following && anchor) alignReader(parent)
         })

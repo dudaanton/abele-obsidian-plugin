@@ -1,3 +1,4 @@
+import { viewWindow } from '@/helpers/viewDocument'
 import { streamCLabel } from '@/i18n/streamCLabels'
 import { t } from '@/i18n'
 import { canvasMenu } from '@/canvas/menu'
@@ -31,14 +32,17 @@ export interface PickedView {
 /** A menu opens at the button that was pressed, under it, or over it at the foot. */
 export function showAt(menu: Menu, e: MouseEvent): void {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  const low = r.top > window.innerHeight / 2
-  menu.showAtPosition({
-    x: r.left,
-    y: low ? r.top : r.bottom,
-    left: false,
-    overlap: false,
-    width: r.width,
-  })
+  const low = r.top > viewWindow(e.currentTarget as HTMLElement).innerHeight / 2
+  menu.showAtPosition(
+    {
+      x: r.left,
+      y: low ? r.top : r.bottom,
+      left: false,
+      overlap: false,
+      width: r.width,
+    },
+    (e.currentTarget as HTMLElement).ownerDocument
+  )
 }
 
 /** Something the menu offers that the prototype does not do yet: it says so and does nothing. */
