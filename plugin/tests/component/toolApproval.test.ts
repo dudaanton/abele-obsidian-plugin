@@ -554,3 +554,31 @@ describe('the answer that stops confirming every write', () => {
     expect(buttonSaying(wrapper, 'Approve all')).toBeUndefined()
   })
 })
+
+it('passes the displayed binding when approving a download with remembered consent', async () => {
+  const config = AbeleConfig.getInstance()
+  const url = 'https://downloads.sample.example/sample.png'
+  config.ai = { ...DEFAULT_AI_SETTINGS, secrets: [{ name: 'sample', keyId: 'sample-key' }] }
+  app.secretStorage.setSecret('sample-key', 'fake-sample-value')
+  vi.spyOn(config, 'settingsUnreadable', 'get').mockReturnValue(false)
+  vi.spyOn(config, 'saveSettings').mockResolvedValue()
+  await allowSecretOrigin('sample', url)
+  const approveToolCall = vi.fn()
+  vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({
+    value: { approveToolCall, getToolMode: () => 'ask', permissionMode: ref('confirm-all') },
+  } as never)
+  const wrapper = approval('download_image', {
+    url,
+    headers: { Authorization: 'Bearer ${abele_key:sample}' },
+  })
+  try {
+    await buttonSaying(wrapper, 'Send once')!.find('button').trigger('click')
+    expect(approveToolCall).toHaveBeenCalledWith(undefined, false, undefined, {
+      origin: new URL(url).origin,
+      bindings: [{ name: 'sample', keyId: 'sample-key' }],
+      requireRemembered: true,
+    })
+  } finally {
+    wrapper.unmount()
+  }
+})

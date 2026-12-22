@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useVault } from '../helpers/testEnv'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -8,6 +8,8 @@ import type { ObsidianInvocation } from '@/node/NodeObsidianExecutor'
 import { NodeObsidianExecutor } from '@/node/NodeObsidianExecutor'
 import { NodeObsidianDelegate } from '@/node/NodeObsidianDelegate'
 import { NodeClientStore } from '@/node/NodeClientStore'
+import { allowSecretOrigin } from '@/ai/tools/secretUtils'
+import { setRequestTransport } from '@/helpers/http'
 import { IDBFactory } from 'fake-indexeddb'
 import type { NodeClient } from '@abele/node-client'
 
@@ -145,5 +147,46 @@ it('admits an enabled local delegation through the ordinary target resolver', as
     ).rejects.toThrow(/not found/i)
   } finally {
     store.close()
+  }
+})
+
+it('refuses a saved key rebound during node execution preparation', async () => {
+  const url = 'https://downloads.sample.example/sample.png'
+  const app = useVault([])
+  app.secretStorage.setSecret('sample-first', 'fake-first-value')
+  app.secretStorage.setSecret('sample-second', 'fake-second-value')
+  const config = AbeleConfig.getInstance()
+  vi.spyOn(config, 'settingsUnreadable', 'get').mockReturnValue(false)
+  vi.spyOn(config, 'saveSettings').mockResolvedValue()
+  config.ai.secrets = [{ name: 'sample', keyId: 'sample-first' }]
+  await allowSecretOrigin('sample', url)
+  const first = config.ai.secrets[0]
+  config.ai.secrets = [{ name: 'sample', keyId: 'sample-second' }]
+  await allowSecretOrigin('sample', url)
+  const second = config.ai.secrets[0]
+  config.ai.secrets = [first]
+  AgentRegistry.getInstance().update(agentId, { toolModes: { download_image: 'auto' } })
+  adapter.destroy()
+  adapter = new NodeObsidianAdapter(agentId, 'revision-1', async () => {
+    config.ai.secrets = [second]
+    return []
+  })
+  const invocation = call('download_image', {
+    url,
+    path: 'sample.png',
+    headers: { Authorization: 'Bearer ${abele_key:sample}' },
+  })
+  const { preview } = await adapter.prepare(invocation)
+  const send = vi.fn(async () => {
+    throw new Error('Unexpected download request')
+  })
+  setRequestTransport(send)
+  try {
+    await expect(
+      adapter.execute({ ...invocation, preview }, false, new AbortController().signal)
+    ).rejects.toThrow(/saved key binding changed/i)
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    setRequestTransport(undefined)
   }
 })

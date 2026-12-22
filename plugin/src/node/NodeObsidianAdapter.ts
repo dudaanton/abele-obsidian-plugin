@@ -7,6 +7,7 @@ import { ScopeResolver } from '@/ai/ScopeResolver'
 import { ordinaryNeedsApproval, ORDINARY_SCOPED_TOOLS } from '@/ai/ordinaryToolPolicy'
 import {
   downloadKeyRecipient,
+  DownloadKeyBindingChanged,
   needsSecretApproval,
   type DownloadKeyRecipient,
 } from '@/ai/tools/secretUtils'
@@ -263,7 +264,8 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
     // supplied by the node, never an argument controlled by the provider.
     if (!bypass && prepared.needsApproval && !i.preview)
       throw new ObsidianNotExecuted('This action needs an exact approval before execution')
-    if (prepared.preview.downloadKeyRecipient && needsSecretApproval(tool.name, i.arguments))
+    const recipient = prepared.preview.downloadKeyRecipient
+    if (recipient && needsSecretApproval(tool.name, i.arguments))
       throw new ObsidianNotExecuted(
         'Allow the saved key address on the device running this download.'
       )
@@ -282,6 +284,7 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
         agentId: this.agentId,
         interactive: true,
         approved: true,
+        downloadKeyConsent: recipient && { ...recipient, requireRemembered: true },
         validateWrite: () => {
           signal.throwIfAborted()
           this.tool(i, permissionMode)
@@ -290,6 +293,9 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
       await this.guard.record(tool.name, i.arguments, result)
       this.results.keep(tool.name, i.invocation_id, result)
       return { ...result }
+    } catch (error) {
+      if (error instanceof DownloadKeyBindingChanged) throw new ObsidianNotExecuted(error.message)
+      throw error
     } finally {
       scope.destroy()
     }

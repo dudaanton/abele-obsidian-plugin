@@ -405,7 +405,13 @@
         }}
       </div>
       <div class="abele-tool-approval__key-hint">
-        {{ t('streamB.allowThisAddressRemembersItForThese.668613') }}
+        {{
+          t(
+            nodePrompt
+              ? 'streamB.nodeDownloadKeyHint'
+              : 'streamB.allowThisAddressRemembersItForThese.668613'
+          )
+        }}
       </div>
       <Button
         v-if="keyInfo.missing.length"
@@ -1064,7 +1070,14 @@ const allowKeyAddress = async () => {
       JSON.stringify(effectiveParams.value) === JSON.stringify(args) &&
       !s.needsApproval(name, args)
     )
-      await s.approveToolCall(isEditing.value ? args : undefined)
+      await s.approveToolCall(
+        isEditing.value ? args : undefined,
+        false,
+        tc.id,
+        downloadKeyRequest.value
+          ? { origin: info.origin, bindings: info.bindings, requireRemembered: true }
+          : undefined
+      )
   } catch {
     keyRevision.value++
     if (!unmounted) parseError.value = t('streamB.couldNotSaveKeyPermissionReviewThe.0d67e9')
@@ -1285,9 +1298,14 @@ const approve = () => {
     parseError.value = t('streamB.thisMcpCallHasNoRecordedIdentity.da54ff')
     return
   }
-  const once =
-    downloadKeyRequest.value && keyInfo.value?.missing.length
-      ? { origin: keyInfo.value.origin, bindings: keyInfo.value.bindings }
+  const info = keyInfo.value
+  const keyApproval =
+    downloadKeyRequest.value && info
+      ? {
+          origin: info.origin,
+          bindings: info.bindings,
+          requireRemembered: info.missing.length ? undefined : (true as const),
+        }
       : undefined
   if (isEditing.value) {
     try {
@@ -1297,7 +1315,7 @@ const approve = () => {
         modified,
         false,
         props.message.toolCallId,
-        ...(once ? [once] : [])
+        ...(keyApproval ? [keyApproval] : [])
       )
     } catch (err: unknown) {
       parseError.value = t('streamB.invalidJson.2a60dd', {
@@ -1310,7 +1328,7 @@ const approve = () => {
       undefined,
       false,
       props.message.toolCallId,
-      ...(once ? [once] : [])
+      ...(keyApproval ? [keyApproval] : [])
     )
   }
 }

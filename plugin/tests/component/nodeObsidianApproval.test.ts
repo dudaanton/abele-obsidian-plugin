@@ -91,7 +91,7 @@ it.each([
         t('streamBMeta.0621e57a02', { p0: 'sample', p1: 'https://attachments.sample.example' })
       )
       const hint = view.get('.abele-tool-approval__key-hint')
-      expect(hint.text()).toBe(t('streamB.allowThisAddressRemembersItForThese.668613'))
+      expect(hint.text()).toBe(t('streamB.nodeDownloadKeyHint'))
       expect(summary.element.nextElementSibling).toBe(hint.element)
       await buttons
         .find((button) => button.text() === t('streamB.allowThisAddressForTheseKeys.b0828e'))!

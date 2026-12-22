@@ -22,6 +22,13 @@ export interface DownloadKeyRecipient {
   bindings: NamedKeyBinding[]
 }
 
+export interface DownloadKeyApproval extends DownloadKeyRecipient {
+  /** Require existing destination permission while still enforcing the approved identity. */
+  requireRemembered?: true
+}
+
+export class DownloadKeyBindingChanged extends Error {}
+
 export function downloadKeyRecipient(
   name: string,
   args: unknown
@@ -168,7 +175,7 @@ export function allowSecretRequestOrigins(
 
 export function prepareSecretRequest(
   request: SecretRequest,
-  once?: DownloadKeyRecipient
+  approval?: DownloadKeyApproval
 ): SecretRequest & {
   headers: Record<string, string>
   secretValues: string[]
@@ -176,26 +183,35 @@ export function prepareSecretRequest(
 } {
   request = snapshotSecretRequest(request)
   const info = secretRequestInfo(request)
-  if (once) {
-    if (once.origin !== info.origin) throw new Error('The saved key recipient changed')
-    validateSecretBindings(request, once.bindings)
+  if (approval) {
+    if (approval.origin !== info.origin)
+      throw new DownloadKeyBindingChanged(
+        'The saved key recipient changed; review the request again'
+      )
+    if (JSON.stringify(info.bindings) !== JSON.stringify(approval.bindings))
+      throw new DownloadKeyBindingChanged('The saved key binding changed; review the request again')
   }
-  const keyConsent = once && {
-    origin: once.origin,
-    keyIds: once.bindings.map(({ keyId }) => keyId),
-  }
+  const keyConsent =
+    approval && !approval.requireRemembered
+      ? {
+          origin: approval.origin,
+          keyIds: approval.bindings.map(({ keyId }) => keyId),
+        }
+      : undefined
   if (keyConsent) checkKeyTransport(info.origin)
   const config = AbeleConfig.getInstance()
   if (info.names.length) initializeDestinations(config)
   const values = new Map<string, string>()
-  for (const name of info.names) {
+  for (const { name, keyId } of info.bindings) {
     const secret = named(name)
+    if (secret.keyId !== keyId)
+      throw new DownloadKeyBindingChanged('The saved key binding changed; review the request again')
     if (!keyConsent) {
       if (!(secret.allowedOrigins ?? []).includes(info.origin))
         throw new Error(`Saved key ${name} is not allowed at ${info.origin}`)
     }
-    checkKeyDestination(secret.keyId, info.origin, config, keyConsent)
-    const value = secrets().get(secret.keyId)
+    checkKeyDestination(keyId, info.origin, config, keyConsent)
+    const value = secrets().get(keyId)
     if (!value) throw new Error(`Saved key ${name} has no value on this device`)
     values.set(name, value)
   }

@@ -595,6 +595,7 @@ export const streamB = {
   'streamB.letTheAgentDoExactlyThisOnce.db2a63': 'Let the agent do exactly this, once',
   'streamB.stop.cae7d5': 'Stop',
   'streamB.denyAndStopTheAgent.7e1188': 'Deny and stop the agent',
+  'streamB.nodeDownloadKeyHint': 'Allow this address remembers it for these keys on this device.',
   'streamB.nodeDownloadKeyMismatch':
     'The saved key or address differs from the download prepared on the other device. Review the keys on that device before trying again.',
   'streamB.theRequestChanged.5f08c5': 'The request changed',

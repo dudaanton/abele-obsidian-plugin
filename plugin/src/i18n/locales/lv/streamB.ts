@@ -606,6 +606,7 @@ export const streamB = {
   'streamB.letTheAgentDoExactlyThisOnce.db2a63': 'Ļaujiet aģentam vienu reizi izdarīt tieši to',
   'streamB.stop.cae7d5': 'Apturiet',
   'streamB.denyAndStopTheAgent.7e1188': 'Aizliegt un apturēt aģentu',
+  'streamB.nodeDownloadKeyHint': 'Atļaujot šo adresi, tā šīm atslēgām tiek saglabāta šajā ierīcē.',
   'streamB.nodeDownloadKeyMismatch':
     'Saglabātā atslēga vai adrese atšķiras no otrā ierīcē sagatavotās lejupielādes. Pirms atkārtota mēģinājuma pārbaudi atslēgas šajā ierīcē.',
   'streamB.theRequestChanged.5f08c5': 'Pieprasījums ir mainīts',
