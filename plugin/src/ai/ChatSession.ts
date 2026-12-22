@@ -3069,7 +3069,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     )
   }
 
-  async wakeForFileTriggers(changes: FileChange[], batch?: FileWakeBatch): Promise<FileChange[] | false | undefined> {
+  async wakeForFileTriggers(
+    changes: FileChange[],
+    batch?: FileWakeBatch
+  ): Promise<FileChange[] | false | undefined> {
     if (
       this.destroyed ||
       this.delegationWakeStopped ||
@@ -3092,7 +3095,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const chain = new Set<string>()
     const rest: Partial<Record<FileChange['kind'], number>> = {}
     let paths = 0
-    const active = batch?.current() ?? changes.map((event) => ({ event, chain: [] }))
+    const active = batch?.current() ?? changes.map((event): { event: FileChange; chain: string[] } => ({ event, chain: [] }))
     for (const { event, chain: writers } of active) {
       const current = this.scopeResolver.canObserveFileChange(event.path)
       const previous = event.oldPath && this.scopeResolver.canObserveFileChange(event.oldPath)
