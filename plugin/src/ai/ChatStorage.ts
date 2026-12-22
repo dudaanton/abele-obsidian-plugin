@@ -1029,7 +1029,10 @@ export class ChatStorage {
           (snapshot.metadata.chatId
             ? parsed.metadata.chatId !== snapshot.metadata.chatId
             : !matchesRevision?.(parsed)) ||
-          messages.some((message) => storedIds.has(message.id))
+          (messages.some((message) => storedIds.has(message.id)) &&
+            (!checkpoint?.source ||
+              checkpoint.path !== file.path ||
+              (await compactionDigest(content)) !== checkpoint.source))
         )
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
         return this.savePreparedChat(
