@@ -12,6 +12,12 @@ it.each(['screenshots', 'compactions'])(
     const result = JSON.parse(await evalLong(heapProbe(fixture), 900000))
     console.info('CHAT_HEAP', fixture, JSON.stringify(result))
     expect(result.sends).toBe(30)
+    expect(Math.max(...result.peaks)).toBeLessThan(2 * result.bytes)
+    if (fixture === 'compactions') {
+      for (const send of [0, 1, 10, 30])
+        expect(result.retained[send]).toBeLessThan(2.5 * result.bytes)
+      expect(result.retained[30] - result.retained[10]).toBeLessThan(0.25 * result.bytes)
+    }
     if (fixture === 'screenshots') {
       expect(result.bytes).toBe(63100000)
       expect(result.retained[30]).toBeLessThan(3 * result.bytes)
@@ -95,7 +101,7 @@ function heapProbe(fixture: string) {
         let peak = start
         const timer = setInterval(() => { peak = Math.max(peak, require('v8').getHeapStatistics().used_heap_size) }, 10)
         try { await session.saveForRelease() } finally { clearInterval(timer) }
-        peaks.push(peak - start)
+        peaks.push(Math.max(peak, require('v8').getHeapStatistics().used_heap_size) - start)
         if ([1,10,30].includes(send)) retained[send] = await heap() - baseline
       }
       const {profile} = await debug.sendCommand('HeapProfiler.stopSampling')
