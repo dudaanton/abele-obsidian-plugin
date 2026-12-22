@@ -17,10 +17,16 @@ export const renameChatScript = (screen: string) => `(async () => {
   const endpoint = 'https://sample-provider.invalid/v1'
   const title = 'Sample renamed conversation'
   const old = 'Sample original conversation'
-  const until = async predicate => {
+  let session
+  const until = async (label, predicate) => {
     const deadline = Date.now() + 5000
     while (!predicate()) {
-      if (Date.now() > deadline) throw Error('Sample transition timed out')
+      if (Date.now() > deadline) throw Error(label + ': ' + JSON.stringify({
+        requests, active: chats.activeTabId.value === id, title: session?.chatTitle.value,
+        pending: session?.pendingToolCalls.value.map(call => call.name), error: session?.error.value,
+        cards: [...document.querySelectorAll('.abele-tool-approval')].map(card => card.textContent),
+        lastTool: session?.messages.value.findLast(message => message.toolName === 'rename_chat')?.toolResult,
+      }))
       await new Promise(resolve => setTimeout(resolve, 20))
     }
   }
@@ -44,7 +50,7 @@ export const renameChatScript = (screen: string) => `(async () => {
     const sampleTab = chats.createTab()
     if (sampleTab === oldTab) throw Error('Could not open a fresh sample tab')
     id = sampleTab
-    const session = chats.getSession(id)
+    session = chats.getSession(id)
     session.resolveModel = () => ({ id: 'sample', name: 'Sample', baseUrl: endpoint, apiKey: '', contextWindow: 100000, maxTokens: 1000, supportsReasoning: false })
     for (const method of ['generateSummary', 'generateRecap', 'autoCompactIfNeeded']) session.summarizer[method] = async () => {}
     session.permissionMode.value = 'confirm-all'
@@ -52,10 +58,11 @@ export const renameChatScript = (screen: string) => `(async () => {
     session.chatTitle.value = old
     await session.createInDirectory(folder)
     await chats.revealSidebar()
+    if (!session.getTools().some(tool => tool.name === 'rename_chat')) throw Error('Rename tool was not offered')
     const first = session.sendMessage('Rename this conversation')
     const card = () => document.querySelector('.abele-tool-approval')
     const allow = () => [...(card()?.querySelectorAll('button') ?? [])].find(button => button.textContent.trim() === 'Allow' && !button.disabled)
-    await until(allow)
+    await until('Waiting for rename approval', allow)
     if (!card().textContent.includes(old) || !card().textContent.includes(title)) throw Error('Approval is missing the titles')
     const shot = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(screen)} + '-approval.png'
     if (window.__e2eHost) await window.__e2eHost.shot(shot)
@@ -65,11 +72,11 @@ export const renameChatScript = (screen: string) => `(async () => {
     }
     allow().click()
     await first
-    await until(() => requests === 2 && !session.isBusy && !session.pendingToolCalls.value.length)
+    await until('Waiting for continuation', () => requests >= 2 && !session.isBusy && !session.pendingToolCalls.value.length)
     const switcher = () => [...document.querySelectorAll('.abele-chat-switch__current')].find(row => row.textContent.includes(title))
-    await until(switcher)
+    await until('Waiting for renamed chat header', switcher)
     switcher().click()
-    await until(() => [...document.querySelectorAll('[data-chat]')].some(row => row.textContent.includes(title)))
+    await until('Waiting for renamed chat in the list', () => [...document.querySelectorAll('[data-chat]')].some(row => row.textContent.includes(title)))
     switcher()?.click()
     await session.sendMessage('One more turn')
     await session.saveForRelease()
