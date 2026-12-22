@@ -299,7 +299,8 @@ export class NodeManagerController {
     legacyAlias: string | undefined,
     mode: 'ask' | 'bypass',
     justification: string,
-    guard: () => void = () => {}
+    guard: () => void = () => {},
+    beforeBackgroundPrepare?: (stream: string) => Promise<void>
   ) {
     return this.prepareContext(
       parent,
@@ -309,7 +310,8 @@ export class NodeManagerController {
       justification,
       guard,
       'command',
-      legacyAlias
+      legacyAlias,
+      beforeBackgroundPrepare
     )
   }
   async integration(
@@ -340,7 +342,8 @@ export class NodeManagerController {
     justification: string,
     guard: () => void = () => {},
     kind: 'command' | 'integration' = 'command',
-    legacyAlias?: string
+    legacyAlias?: string,
+    beforeBackgroundPrepare?: (stream: string) => Promise<void>
   ) {
     try {
       await this.enableContexts(kind)
@@ -422,6 +425,11 @@ export class NodeManagerController {
           )
         })
         if (matching) operation = legacyAlias
+      }
+      if (beforeBackgroundPrepare) {
+        await beforeBackgroundPrepare(context.stream_id)
+        guard()
+        presentation = { ...presentation, background: true }
       }
       const run = responseSchema(ContextRunSchema).parse(
         await this.contextOperation(
@@ -611,6 +619,15 @@ export class NodeManagerController {
       }
     })
   }
+  async backgroundReceipt(parent: string, operation: string): Promise<Run | undefined> {
+    return this.store.read((state) => {
+      const entry = state.managerOperations?.[operation]
+      if (entry?.parent !== parent || entry.request?.background !== true) return
+      const receipt = parsedRun(state.results[operation])
+      return receipt.success ? retainedRun(entry, receipt.data) : entry.run
+    })
+  }
+
   async wakeDelivered(wake: (parent: string, notice: string) => boolean) {
     const entries = await this.store.transaction((s) => {
       for (const [operation, entry] of Object.entries(snapshotOf(s.managerOperations ?? {}))) {
@@ -620,7 +637,11 @@ export class NodeManagerController {
       }
       return Object.entries(snapshotOf(s.managerOperations ?? {}))
         .filter(
-          ([, entry]) => !entry.notified && !entry.stopped && entry.method !== 'command.v1.cancel'
+          ([, entry]) =>
+            !entry.notified &&
+            !entry.stopped &&
+            entry.request?.background !== true &&
+            entry.method !== 'command.v1.cancel'
         )
         .map(([operation, entry]) => [operation, { parent: entry.parent }] as const)
     })

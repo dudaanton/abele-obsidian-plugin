@@ -819,3 +819,38 @@ it('requires fresh local permission for an owner decision and routes cancel thro
     f.store.close()
   }
 })
+
+it('records a background baseline before command preparation and suppresses the legacy wake', async () => {
+  const f = fixture(true, 'command')
+  const baseline = vi.fn(async () => {
+    expect(f.request.mock.calls.some(([method]) => method === 'command.context.v1.prepare')).toBe(
+      false
+    )
+  })
+  try {
+    await f.controller.command(
+      'sample-parent',
+      { ...contextTarget, command: 'pwd' },
+      'sample-background',
+      undefined,
+      'ask',
+      'Check the sample target.',
+      undefined,
+      baseline
+    )
+    expect(baseline).toHaveBeenCalledOnce()
+    expect(
+      await f.controller.backgroundReceipt('sample-parent', 'sample-background')
+    ).toMatchObject({ context_id: 'sample-context' })
+    expect(
+      await f.controller.backgroundReceipt('other-parent', 'sample-background')
+    ).toBeUndefined()
+    expect(
+      await f.store.read(
+        (state) => state.managerOperations?.['sample-background']?.request?.background
+      )
+    ).toBe(true)
+  } finally {
+    f.store.close()
+  }
+})
