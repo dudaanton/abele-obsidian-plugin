@@ -21,7 +21,7 @@
       @close="open = false"
     >
       <Section v-if="tasks.length" :title="t('chat.backgroundTasks')">
-        <Setting v-for="task in tasks" :key="task.id" :name="t('chat.command')">
+        <Setting v-for="task in tasks" :key="task.id" :name="task.command?.title || t('chat.command')">
           <template #desc>
             <div>{{ status(task) }}</div>
             <div v-if="task.wakePaused">{{ t('chat.backgroundWakesPaused') }}</div>

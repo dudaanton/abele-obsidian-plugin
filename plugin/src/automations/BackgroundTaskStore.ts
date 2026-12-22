@@ -40,7 +40,7 @@ export class BackgroundTaskStore implements TaskStore {
         )
       request.onsuccess = () => {
         try {
-          const state = (request.result as TaskState | undefined) ?? {
+          const state: TaskState = (request.result as TaskState | undefined) ?? {
             tasks: new Map(),
             inbox: [],
             sequence: 0,

@@ -363,6 +363,7 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
                       stream,
                       path,
                       branchAnchor,
+                    title: justification,
                       worktree: backgroundWorktree,
                       workspace: backgroundWorkspace,
                       project: backgroundProject,

@@ -20,6 +20,7 @@ export interface BackgroundCommandIntent {
   workspace?: string
   path: string
   branchAnchor?: string
+  title?: string
   stopRequested?: boolean
 }
 
@@ -69,13 +70,18 @@ export interface WakeBatch {
   taskIds?: string[]
 }
 
+interface WakeRate {
+  turns: number[]
+  paused: boolean
+}
+
 export interface TaskState {
   tasks: Map<string, Task>
   inbox: InboxRecord[]
   sequence: number
   bytes?: number
   batches: Map<string, WakeBatch>
-  rates?: Map<string, { turns: number[]; paused: boolean }>
+  rates?: Map<string, WakeRate>
 }
 
 /** Apply a synchronous mutation atomically and resolve only after commit. */
@@ -303,7 +309,7 @@ export class BackgroundTasks {
       }
       state.batches.delete(chat)
       const now = this.now()
-      const rates = (state.rates ??= new Map())
+      const rates = (state.rates ??= new Map<string, WakeRate>())
       const previous = rates.get(chat)
       const turns = (previous?.turns ?? []).filter((time) => now - time < 3_600_000)
       turns.push(now)
@@ -320,7 +326,7 @@ export class BackgroundTasks {
 
   pause(chat: string): Promise<void> {
     return this.store.update((state) => {
-      const rates = (state.rates ??= new Map())
+      const rates = (state.rates ??= new Map<string, WakeRate>())
       rates.set(chat, { turns: rates.get(chat)?.turns ?? [], paused: true })
     })
   }
