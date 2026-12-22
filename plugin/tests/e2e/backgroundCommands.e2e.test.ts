@@ -89,7 +89,23 @@ async function runBackgroundScenario(layout: string) {
       await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
       const history=await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Finished (1)"]'));
       history.click();
+      window.__sampleBackgroundShowDividers = async () => {
+        document.querySelector('.abele-file-trigger-modal .modal-close-button').click();
+        await until(()=>!document.querySelector('.abele-file-trigger-modal'));
+        const labels=()=>[...document.querySelectorAll('.abele-session-mark__text')]
+          .filter(label=>label.getClientRects().length)
+          .map(label=>label.textContent.trim());
+        await until(()=>{
+          const visible=labels();
+          return visible.includes(args.justification+' · New lines: 1') &&
+            visible.includes(args.justification+' · New lines: 3') &&
+            visible.includes(args.justification+' · Finished');
+        });
+        return true;
+      };
       window.__sampleBackgroundStop = async () => {
+        (await until(indicator)).click();
+        await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
         document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]').click();
         await until(async()=> (await invoke(manage,{action:'list'})).some(task=>task.task_id===stopped.task_id&&task.state==='finished'));
         await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Stopped'));
@@ -173,7 +189,7 @@ async function runBackgroundScenario(layout: string) {
       (await until(indicator)).click();
       await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
       await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Running'));
-      if(app.isMobile) {
+      if(${layout !== 'desktop'}) {
         const modal=document.querySelector('.abele-file-trigger-modal');
         if(!modal.classList.contains('mod-lg')) throw Error('Background dialog is not a tall sheet');
         const stop=modal.querySelector('[aria-label="Stop this task"]').getBoundingClientRect();
@@ -192,6 +208,8 @@ async function runBackgroundScenario(layout: string) {
     columnShot(`${shots}/${layout}-one-running.png`)
     expect(await evalLong('window.__sampleBackgroundProof()', 90000)).toBe('true')
     columnShot(`${shots}/${layout}-several.png`)
+    expect(await evalLong('window.__sampleBackgroundShowDividers()', 30000)).toBe('true')
+    columnShot(`${shots}/${layout}-wake-dividers.png`)
     expect(await evalLong('window.__sampleBackgroundStop()', 30000)).toBe('true')
     columnShot(`${shots}/${layout}-stopped.png`)
     expect(await evalLong('window.__sampleBackgroundExtra()', 30000)).toBe('true')
@@ -269,6 +287,7 @@ async function runBackgroundScenario(layout: string) {
       delete window.__sampleBackgroundWaitOffline;
       delete window.__sampleBackgroundStopOffline;
       delete window.__sampleBackgroundOfflineSettled;
+      delete window.__sampleBackgroundShowDividers;
       delete window.__sampleBackgroundStop;
       delete window.__sampleBackgroundReload;
     })()`).catch(() => undefined)
