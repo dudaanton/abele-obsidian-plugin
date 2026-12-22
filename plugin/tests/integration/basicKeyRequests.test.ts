@@ -158,6 +158,9 @@ describe('public Basic requests with real configuration persistence', () => {
       await expect(networkRequest({ ...request, method: 'POST' })).rejects.toThrow(
         'original JSON bytes'
       )
+      await expect(
+        networkRequest({ ...request, headers: { cOoKiE: 'sample=private' } })
+      ).rejects.toThrow(/preserve.*cOoKiE/i)
       expect(fetch).toHaveBeenCalledTimes(1)
     } finally {
       vi.unstubAllGlobals()

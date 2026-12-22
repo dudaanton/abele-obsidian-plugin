@@ -276,6 +276,21 @@ async function exactJsonGet(
   maxBytes: number,
   signal: AbortSignal
 ): Promise<RequestUrlResponse> {
+  // Fetch silently drops forbidden request headers. A retry without them can return
+  // a different document, even when both requests succeed.
+  const forbidden =
+    /^(?:accept-charset|accept-encoding|access-control-request-(?:headers|method)|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|user-agent|via|proxy-.*|sec-.*)$/i
+  for (const [name, value] of Object.entries(request.headers ?? {})) {
+    const overridesMethod = /^x-(?:http-method-override|http-method|method-override)$/i.test(name)
+    if (
+      forbidden.test(name) ||
+      (overridesMethod &&
+        value.split(',').some((method) => /^(?:CONNECT|TRACE|TRACK)$/i.test(method.trim())))
+    )
+      throw new NativeJsonBytesUnavailable(
+        `Could not read the original JSON bytes: the browser retry cannot preserve the ${name} header.`
+      )
+  }
   let response: Response
   try {
     // The browser can reject a redirect before forwarding credentials.
