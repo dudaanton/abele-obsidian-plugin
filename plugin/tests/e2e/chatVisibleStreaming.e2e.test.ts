@@ -114,7 +114,11 @@ function visibleStream() {
       }
       let active
       wrap(console, 'debug', original => function(...args) {
-        if (active && args[0] === '[Abele] Chat tail verified') active.read += args[1].readBytes
+        if (active && args[0] === '[Abele] Chat tail verified') {
+          active.read += args[1].readBytes
+          active.append += args[1].writtenBytes
+          active.written += args[1].writtenBytes
+        }
         return original.apply(this, args)
       })
       wrap(window.__abeleTest.ChatStorage.getInstance(), 'saveChat', original => async function(...args) {
