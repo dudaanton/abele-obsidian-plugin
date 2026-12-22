@@ -1,20 +1,16 @@
+import { traceCompaction } from './compactionTrace'
 import { acquirePerformanceMetrics, releasePerformanceMetrics } from './performanceMetricsLease'
 
 /** Real session persistence and compaction boundaries, with invented completed tool exchanges. */
 export function chatCompactionProbe(progressPath?: string) {
-  return `(async () => {
+  return traceCompaction(
+    `(async () => {
     const api = window.__abeleTest, chats = api.ChatService.getInstance();
     const config = api.AbeleConfig.getInstance(), registry = api.AgentRegistry.getInstance();
     const before = JSON.parse(JSON.stringify(config.exportSettings()));
     const oldTab = chats.activeTabId.value, collapsed = app.workspace.rightSplit.collapsed;
     const root = 'SampleCompactionProbe-' + crypto.randomUUID();
     const reports = [];
-    const progressPath = ${JSON.stringify(progressPath ?? null)};
-    const mark = async (compact, phase) => {
-      if (progressPath) await require('node:fs').promises.appendFile(
-        progressPath, JSON.stringify({compact, phase, at:performance.now()}) + '\\n'
-      );
-    };
     const completedTools = {};
     let owned, file, session, serial = 0;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -31,8 +27,11 @@ export function chatCompactionProbe(progressPath?: string) {
       await app.vault.createFolder(root); await app.vault.createFolder(root + '/Chats');
       if (!chats.canCreateTab) throw Error('No fixture tab available');
       owned = chats.createTab(); session = chats.getSession(owned);
+      trace(Object.getPrototypeOf(session), 'ChatSession', ['load', 'ensureCompleteHistory', 'prepareHistorySearch', 'loadOlderPage', 'writeNow']);
+      trace(Object.getPrototypeOf(session.log), 'ChatLogWriter', ['planCooperatively', 'adoptCooperatively', 'commitCooperatively']);
       if (oldTab) chats.switchTab(oldTab);
       for (let compact = 1; compact <= 200; compact++) {
+        if (compact % 10 === 0) mark('seed', {compact});
         const question = append('user', compact === 1 ? 'Sample opening question.' : 'Inspect the sample project.');
         session.rememberInternal({ role: 'user', content: question.content, timestamp: serial, chatMessageId: question.id });
         for (let tool = 0; tool < 500; tool++) {
@@ -50,10 +49,10 @@ export function chatCompactionProbe(progressPath?: string) {
         await wait(0);
         if (compact !== 1 && compact !== 50 && compact !== 200) continue;
         session.attention.value = { ...session.attention.value, tools: { ...completedTools } };
-        await mark(compact, 'save');
+        mark('save', {compact});
         await session.save(); file = session.currentChatFile.value;
         if (!file) throw Error('Synthetic conversation was not saved');
-        await mark(compact, 'close');
+        mark('close', {compact});
         await chats.closeTab(owned); owned = undefined;
         const debuggerApi = require('@electron/remote').getCurrentWebContents().debugger;
         const attached = debuggerApi.isAttached();
@@ -69,14 +68,14 @@ export function chatCompactionProbe(progressPath?: string) {
           await debuggerApi.sendCommand('Profiler.setSamplingInterval', { interval: 500 });
           await debuggerApi.sendCommand('Profiler.start'); profiling = true;
           observer.observe({ type: 'longtask' });
-          await mark(compact, 'open');
+          mark('open', {compact});
           let start = performance.now();
           owned = chats.createTab(); session = chats.getSession(owned);
           await session.load(file); await chats.revealSidebar({ focus: false }); await frame();
           const loadedAtOpen = session.messages.value.length, archivedAtOpen = session.archivedMessageCount.value;
           const toolFactsAtOpen = Object.keys(session.attention.value.tools || {}).length;
           phases.push({ name: 'open', start, end: performance.now() });
-          await mark(compact, 'opened');
+          mark('opened', {compact});
           start = performance.now(); await wait(2000);
           phases.push({ name: 'idle', start, end: performance.now() });
           const button = document.querySelector('.abele-chat-input__expand');
@@ -88,9 +87,11 @@ export function chatCompactionProbe(progressPath?: string) {
           tasks.push(...observer.takeRecords().map(e => ({ start: e.startTime, duration: e.duration })));
           observer.disconnect();
           const { profile } = await debuggerApi.sendCommand('Profiler.stop'); profiling = false;
+          mark('screenshot', {compact});
           const screenshot = (await debuggerApi.sendCommand('Page.captureScreenshot', {
             format: 'png', fromSurface: true, captureBeyondViewport: false,
           })).data;
+          mark('archive', {compact});
           const archivedBefore = session.archivedMessageCount.value;
           const marker = document.querySelector('.abele-ai-chat__older .clickable-icon');
           if (!marker) throw Error('Archived history marker missing');
@@ -99,6 +100,7 @@ export function chatCompactionProbe(progressPath?: string) {
             await wait(50);
           }
           const archivePageReachable = session.archivedMessageCount.value < archivedBefore;
+          mark('find', {compact});
           chats.findRequest.value = true; await frame();
           const findInput = document.querySelector('.abele-chat-find input');
           if (!findInput) throw Error('Chat search did not open');
@@ -108,7 +110,7 @@ export function chatCompactionProbe(progressPath?: string) {
           const historyReachable = !!document.querySelector('[data-message-id="sample-0"]');
           findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           reports.push({ compact, count: session.messages.value.length, loadedAtOpen, archivedAtOpen, toolFactsAtOpen, completedToolCount: Object.keys(completedTools).length, screenshot, phases, tasks, profile, navigationStart, historyReachable, archivePageReachable });
-          await mark(compact, 'checked');
+          mark('checked', {compact});
         } finally {
           observer.disconnect();
           if (profiling) await debuggerApi.sendCommand('Profiler.stop');
@@ -119,6 +121,7 @@ export function chatCompactionProbe(progressPath?: string) {
       }
       return reports;
     } finally {
+      mark('cleanup');
       if (owned) await chats.deleteChat(owned);
       if (oldTab) chats.switchTab(oldTab);
       const folder = app.vault.getAbstractFileByPath(root);
@@ -126,5 +129,7 @@ export function chatCompactionProbe(progressPath?: string) {
       config.applySettings(before); registry.notifyConfigReloaded(); await config.saveSettings();
       if (collapsed) app.workspace.rightSplit.collapse();
     }
-  })()`
+  })()`,
+    progressPath
+  )
 }

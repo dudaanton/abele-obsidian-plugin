@@ -1,3 +1,4 @@
+import { traceCompaction } from './compactionTrace'
 import { acquirePerformanceMetrics, releasePerformanceMetrics } from './performanceMetricsLease'
 
 /** Seed committed log records without invoking a session save or creating display pages. */
@@ -42,13 +43,13 @@ export function coldCompactionFixture(path: string, compactions = 50, stream = f
 
 /** Measure opening separately from file creation and any later save. */
 export function coldCompactionOpen(path: string, progressPath?: string) {
-  return `(async () => {
+  return traceCompaction(
+    `(async () => {
     const api = window.__abeleTest, chats = api.ChatService.getInstance();
-    const progressPath = ${JSON.stringify(progressPath ?? null)};
-    const mark = phase => require('node:fs').promises.appendFile(progressPath, phase + '\\n');
+    mark('cold open');
     const file = app.vault.getAbstractFileByPath(${JSON.stringify(path)});
     if (!file) throw Error('Cold transcript missing after reload');
-    if (progressPath) await mark('checking display pages');
+    mark('checking display pages');
     if (await api.ChatStorage.getInstance().recentPages(file)) throw Error('Cold transcript already indexed');
     const prior = chats.activeTabId.value;
     const collapsed = app.workspace.rightSplit.collapsed;
@@ -69,17 +70,17 @@ export function coldCompactionOpen(path: string, progressPath?: string) {
       await debuggerApi.sendCommand('Profiler.start');
       profiling = true;
       observer.observe({type:'longtask'});
-      if (progressPath) await mark('opening uncached transcript');
+      mark('opening uncached transcript');
       const start = performance.now();
       tab = chats.createTab();
       await chats.openChatInTab(tab, file);
-      if (progressPath) await mark('tab opened');
+      mark('tab opened');
       const session = chats.getSession(tab);
       if (session.currentChatFile.value?.path !== file.path)
         throw Error('Cold transcript did not open in the requested tab');
       await chats.revealSidebar({focus:false});
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      if (progressPath) await mark('sidebar painted');
+      mark('sidebar painted');
       const end = performance.now();
       collect(observer.takeRecords());
       observer.disconnect();
@@ -96,5 +97,7 @@ export function coldCompactionOpen(path: string, progressPath?: string) {
       if (prior) chats.switchTab(prior);
       if (collapsed) app.workspace.rightSplit.collapse();
     }
-  })()`
+  })()`,
+    progressPath
+  )
 }

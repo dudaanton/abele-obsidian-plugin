@@ -23,7 +23,8 @@ it('profiles the first open of a compacted chat before display pages exist', asy
   try {
     await evalLong(coldCompactionFixture(path), 600000)
     await reloadApp()
-    const result = JSON.parse(await evalLong(coldCompactionOpen(path), 600000)) as {
+    const progress = join(shotDir('abele-compaction'), 'cold-phases.jsonl')
+    const result = JSON.parse(await evalLong(coldCompactionOpen(path, progress), 600000)) as {
       profile: Parameters<typeof ownScrollTaskCpu>[0]
       navigationStart: number
       tasks: Parameters<typeof ownScrollTaskCpu>[1]
