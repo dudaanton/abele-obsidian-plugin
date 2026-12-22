@@ -42,6 +42,10 @@ describe('startup mark boundaries', () => {
         markLoad: (name: string) => events.push(name),
         primeVaultMutationEvents: () => events.push('vault epoch events'),
         beginStartup: noop,
+        startVaultFileTriggers: () => {
+          events.push('file triggers')
+          return noop
+        },
         yieldSyncTask: async () => {},
         dayjs: { extend: noop },
         weekday: {},
@@ -96,6 +100,7 @@ describe('startup mark boundaries', () => {
         app: { workspace },
         starting: true,
         addSettingTab: noop,
+        register: noop,
         syncTimeline: { mark: (phase: string) => events.push(`sync:${phase}`) },
       }
       await load.call(instance)
@@ -139,6 +144,7 @@ describe('startup mark boundaries', () => {
       before('settings', 'settings section source')
       before('layoutStart', 'layoutEnd')
       before('sync:onload', 'sync:layout-ready')
+      before('file triggers', 'chat tabs')
       before('links', 'onloadEnd')
       before('layoutEnd', 'tasks index')
       before('onloadEnd', 'tasks index')
