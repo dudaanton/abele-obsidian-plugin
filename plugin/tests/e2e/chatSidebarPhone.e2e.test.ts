@@ -44,7 +44,9 @@ const script = `(async () => {
       if (!el) throw Error('Missing chat control')
       const box = el.getBoundingClientRect()
       const x = Math.round(box.left + box.width / 2), y = Math.round(box.top + box.height / 2)
-      if (!box.width || !box.height || !el.contains(doc.elementFromPoint(x,y)))
+      // An empty composer disables Send through pointer-events, so its row takes the hit there.
+      const target = win.getComputedStyle(el).pointerEvents === 'none' ? el.parentElement : el
+      if (!box.width || !box.height || !target.contains(doc.elementFromPoint(x,y)))
         throw Error('Covered chat control ' + el.className)
       return {x,y,bottom:box.bottom}
     }
