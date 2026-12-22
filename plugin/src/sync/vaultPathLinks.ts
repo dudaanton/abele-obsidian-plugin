@@ -637,7 +637,8 @@ export function guardedVaultAdapter(adapter: DataAdapter): DataAdapter {
               .slice(root.length)
               .replace(/^\//, '')
             const cut = local.lastIndexOf('/')
-            if (cut > 0) await ensureVaultDirectory(adapter, local.slice(0, cut))
+            if (cut > 0 && args[1] !== 'append-existing')
+              await ensureVaultDirectory(adapter, local.slice(0, cut))
           }
           // Recheck after awaited parent preparation, immediately before the operation.
           for (const arg of args.slice(0, count))
@@ -982,6 +983,7 @@ async function openNoFollow(
       'Native no-follow opens are unavailable (accessor: adapter.fsPromises; missing: lstat)'
     )
   const modes: Record<string, number> = {
+    'append-existing': constants.O_RDWR | constants.O_APPEND,
     r: constants.O_RDONLY,
     'r+': constants.O_RDWR,
     w: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC,
@@ -1444,6 +1446,7 @@ export function nativeChunkPort(adapter: DataAdapter) {
         path: string,
         flags: string
       ): Promise<{
+        stat?(options: { bigint: true }): Promise<import('node:fs').BigIntStats>
         read(
           bytes: Uint8Array,
           offset: number,
