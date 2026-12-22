@@ -152,3 +152,34 @@ it('reserves the larger of the floating sidebar bar and keyboard even if focus s
     document.body.classList.remove('is-sidebar-web-view', 'has-native-chrome', 'is-phone')
   }
 })
+
+it('rebinds keyboard measurements when the host adopts an existing chat into a drawer', async () => {
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const doc = frame.contentDocument!
+  doc.body.className = 'is-phone is-sidebar-web-view has-native-chrome'
+  let migrate: ((win: Window) => void) | undefined
+  const stop = vi.fn()
+  const prior = HTMLElement.prototype.onWindowMigrated
+  HTMLElement.prototype.onWindowMigrated = function (listener) {
+    if (this.classList.contains('abele-ai-chat')) migrate = listener
+    return stop
+  }
+  try {
+    panel.classList.add('workspace-drawer')
+    const wrapper = open()
+    await nextTick()
+    doc.body.append(panel)
+    migrate?.(frame.contentWindow!)
+    await nextTick()
+    expect(chat(wrapper).style.getPropertyValue('--abele-sidebar-inset')).toContain(
+      '--keyboard-height'
+    )
+    wrapper.unmount()
+    mounted.length = 0
+    expect(stop).toHaveBeenCalled()
+  } finally {
+    HTMLElement.prototype.onWindowMigrated = prior
+    frame.remove()
+  }
+})

@@ -1,4 +1,4 @@
-import type { Plugin } from 'obsidian'
+import { Component, Platform, type Plugin } from 'obsidian'
 
 /**
  * Giving up a field's focus when the user taps somewhere else.
@@ -90,18 +90,19 @@ export const RELEASE_AFTER_MS = 400
  * are passive — nothing here cancels anything — and capturing, so they run before a handler
  * that stops the event from propagating can hide the tap.
  */
-export function registerFocusRelease(plugin: Plugin): void {
+export function registerFocusRelease(plugin: Component, doc: Document = document): void {
+  if (doc === document && Platform.isMobile && 'app' in plugin) followDrawerFocus(plugin as Plugin)
   let began: { x: number; y: number; active: HTMLElement } | null = null
   const options = { capture: true, passive: true }
 
   plugin.registerDomEvent(
-    document,
+    doc,
     'touchstart',
     (event) => {
       began = null
       const target = event.target
-      const active = document.activeElement
-      if (!(target instanceof Element)) return
+      const active = doc.activeElement
+      if (!(target instanceof (doc.defaultView?.Element ?? Element))) return
       if (!releasesFocus(target, active)) return
       const touch = event.touches?.[0]
       began = { x: touch?.clientX ?? 0, y: touch?.clientY ?? 0, active: active as HTMLElement }
@@ -110,7 +111,7 @@ export function registerFocusRelease(plugin: Plugin): void {
   )
 
   plugin.registerDomEvent(
-    document,
+    doc,
     'touchend',
     (event) => {
       const tap = began
@@ -120,14 +121,14 @@ export function registerFocusRelease(plugin: Plugin): void {
       if (touch && Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) > TAP_SLOP_PX) return
       // Still the field that was focused when the finger landed — a press on another field
       // in between has already moved the focus itself.
-      if (document.activeElement !== tap.active) return
+      if (doc.activeElement !== tap.active) return
       releaseAfterClick(tap.active)
     },
     options
   )
 
   plugin.registerDomEvent(
-    document,
+    doc,
     'touchcancel',
     () => {
       began = null
@@ -138,16 +139,47 @@ export function registerFocusRelease(plugin: Plugin): void {
 
 /** Lets go of `field` once the click that follows a tap has been handled, or without one. */
 function releaseAfterClick(field: HTMLElement): void {
+  const doc = field.ownerDocument
   let done = false
   const release = () => {
     if (done) return
     done = true
     window.clearTimeout(timer)
-    document.removeEventListener('click', onClick, true)
-    if (document.activeElement === field) field.blur()
+    doc.removeEventListener('click', onClick, true)
+    if (doc.activeElement === field) field.blur()
   }
   // After the click's own handlers, which run once this capturing listener has returned.
   const onClick = () => window.setTimeout(release, 0)
-  document.addEventListener('click', onClick, { capture: true, once: true })
+  doc.addEventListener('click', onClick, { capture: true, once: true })
   const timer = window.setTimeout(release, RELEASE_AFTER_MS)
+}
+
+// A phone drawer can adopt its content into another page after startup.
+function followDrawerFocus(plugin: Plugin): void {
+  const workspace = plugin.app.workspace
+  const owners = new Map<Document, Component>()
+  const update = () => {
+    const docs = new Set<Document>()
+    for (const split of [workspace.leftSplit, workspace.rightSplit]) {
+      const doc = (split as { containerEl?: HTMLElement })?.containerEl?.ownerDocument
+      if (!doc || doc === document) continue
+      docs.add(doc)
+      if (owners.has(doc)) continue
+      const owner = plugin.addChild(new Component())
+      owners.set(doc, owner)
+      registerFocusRelease(owner, doc)
+    }
+    for (const [doc, owner] of owners) {
+      if (docs.has(doc)) continue
+      owners.delete(doc)
+      plugin.removeChild(owner)
+    }
+  }
+  for (const split of [workspace.leftSplit, workspace.rightSplit]) {
+    const el = (split as { containerEl?: HTMLElement })?.containerEl
+    if (el?.onWindowMigrated) plugin.register(el.onWindowMigrated(update))
+  }
+  plugin.registerEvent(workspace.on('layout-change', update))
+  plugin.registerEvent(workspace.on('active-leaf-change', update))
+  update()
 }

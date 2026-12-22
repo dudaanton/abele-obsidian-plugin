@@ -1,4 +1,4 @@
-import { viewWindow } from '@/helpers/viewDocument'
+import { followViewWindow, viewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { ref, nextTick, onMounted, onUnmounted, type Ref } from 'vue'
 import { TFile, type Scope } from 'obsidian'
@@ -268,10 +268,14 @@ export function useChatInputEditor(options: InputEditorOptions) {
     drawn.observe(el)
   }
 
-  let keyWindow: Window | undefined
+  let stopKeys: (() => void) | undefined
   onMounted(() => {
-    keyWindow = viewWindow(editorHost.value ?? inputEl.value)
-    keyWindow.addEventListener('keydown', onCaptureKeydown, true)
+    const host = editorHost.value ?? inputEl.value
+    if (host)
+      stopKeys = followViewWindow(host, (win) => {
+        win.addEventListener('keydown', onCaptureKeydown, true)
+        return () => win.removeEventListener('keydown', onCaptureKeydown, true)
+      })
     if (fallback.value) {
       watchDrawn()
       return
@@ -282,7 +286,7 @@ export function useChatInputEditor(options: InputEditorOptions) {
   })
 
   onUnmounted(() => {
-    keyWindow?.removeEventListener('keydown', onCaptureKeydown, true)
+    stopKeys?.()
     drawn?.disconnect()
     editor?.destroy()
     editor = null

@@ -15,3 +15,16 @@ export const uiTimers = {
   setInterval: (callback: () => void, delay?: number) => window.setInterval(callback, delay),
   clearInterval: (id?: number) => window.clearInterval(id),
 }
+
+/** Obsidian can adopt the same DOM into another window without a Vue remount. */
+export function followViewWindow(el: HTMLElement, attach: (win: Window) => () => void) {
+  let detach = attach(viewWindow(el))
+  const stop = el.onWindowMigrated?.((win) => {
+    detach()
+    detach = attach(win)
+  })
+  return () => {
+    stop?.()
+    detach()
+  }
+}

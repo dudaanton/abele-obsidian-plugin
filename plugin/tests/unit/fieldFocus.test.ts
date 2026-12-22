@@ -165,6 +165,25 @@ describe('the listener', () => {
   // On an iPhone, letting go of the field as the finger lifts cost the tap its click: the
   // attached chat that was tapped did not open, the button did nothing. So the focus goes once
   // the click has been delivered, and the element tapped gets it with the field still focused.
+  it('releases the field in a separate sidebar after its click', () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const doc = frame.contentDocument!
+    const pane = doc.createElement('div')
+    pane.className = 'abele-sample'
+    const field = doc.createElement('input')
+    const blank = doc.createElement('span')
+    pane.append(field, blank)
+    doc.body.append(pane)
+    const { plugin, registered } = pluginSpy()
+    registerFocusRelease(plugin, doc)
+    field.focus()
+    expect(doc.activeElement).toBe(field)
+    touch(registered, blank, [1, 1])
+    expect(doc.activeElement).not.toBe(field)
+    frame.remove()
+  })
+
   it('lets the click the tap brings arrive before the focus goes', () => {
     const { field, blank } = screen()
     const { plugin, registered } = pluginSpy()

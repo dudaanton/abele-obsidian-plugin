@@ -2,7 +2,7 @@
   <!-- What «/» at the start of a message can be: the chat's own commands, then skills, then
        prompts. Obsidian's suggestion list, standing over the field the way the `[[` one does;
        what each is goes into a glyph at the row's end, its description under its name. -->
-  <div v-if="items.length" class="suggestion-container abele-chat-slash" role="listbox">
+  <div v-if="items.length" ref="list" class="suggestion-container abele-chat-slash" role="listbox">
     <div class="suggestion">
       <div
         v-for="(item, i) in items"
@@ -122,6 +122,7 @@ const items = computed(() => {
   )
 })
 
+const list = ref<HTMLElement>()
 const selected = ref(0)
 watch(items, () => (selected.value = 0))
 
@@ -139,9 +140,7 @@ const key = (e: KeyboardEvent): boolean => {
   e.preventDefault()
   e.stopPropagation()
   void nextTick(() =>
-    document
-      .querySelector('.abele-chat-slash .suggestion-item.is-selected')
-      ?.scrollIntoView({ block: 'nearest' })
+    list.value?.querySelector('.suggestion-item.is-selected')?.scrollIntoView({ block: 'nearest' })
   )
   return true
 }

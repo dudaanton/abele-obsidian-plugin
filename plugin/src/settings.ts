@@ -1,4 +1,5 @@
-import { type App, PluginSettingTab } from 'obsidian'
+import { registerFocusRelease } from './helpers/fieldFocus'
+import { type App, Component, PluginSettingTab } from 'obsidian'
 import type AbelePlugin from './main'
 import { GlobalStore } from './stores/GlobalStore'
 import { genid } from './helpers/vueUtils'
@@ -12,6 +13,7 @@ import { genid } from './helpers/vueUtils'
  */
 export class AbeleSettingTab extends PluginSettingTab {
   plugin: AbelePlugin
+  private focusOwner?: Component
   private container: HTMLElement | null = null
 
   constructor(app: App, plugin: AbelePlugin) {
@@ -22,6 +24,12 @@ export class AbeleSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this
 
+    if (this.focusOwner) this.plugin.removeChild(this.focusOwner)
+    this.focusOwner = undefined
+    if (containerEl.ownerDocument !== document) {
+      this.focusOwner = this.plugin.addChild(new Component())
+      registerFocusRelease(this.focusOwner, containerEl.ownerDocument)
+    }
     containerEl.empty()
 
     // Since 1.13 settings may live in a separate window with its own document,
@@ -39,6 +47,8 @@ export class AbeleSettingTab extends PluginSettingTab {
       store.settingsContainer.value = null
     }
     this.container = null
+    if (this.focusOwner) this.plugin.removeChild(this.focusOwner)
+    this.focusOwner = undefined
     super.hide()
   }
 }

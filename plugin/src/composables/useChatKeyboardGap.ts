@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import { nextTick, onMounted, onUnmounted, type Ref } from 'vue'
 import { Platform } from 'obsidian'
 
@@ -67,19 +68,20 @@ export function useChatKeyboardGap(container: Ref<HTMLElement | null>) {
     if (gap !== null) el.style.setProperty(BOTTOM_GAP_VAR, `${gap}px`)
   }
 
-  let win: Window | null = null
+  let stop: (() => void) | undefined
   onMounted(() => {
-    if (!Platform.isMobile) return
-    win = container.value?.ownerDocument.defaultView ?? null
-    for (const name of KEYBOARD_EVENTS) win?.addEventListener(name, measure)
-    win?.addEventListener('resize', measure)
-    void nextTick(measure)
+    if (!Platform.isMobile || !container.value) return
+    stop = followViewWindow(container.value, (win) => {
+      for (const name of KEYBOARD_EVENTS) win.addEventListener(name, measure)
+      win.addEventListener('resize', measure)
+      void nextTick(measure)
+      return () => {
+        for (const name of KEYBOARD_EVENTS) win.removeEventListener(name, measure)
+        win.removeEventListener('resize', measure)
+      }
+    })
   })
-  onUnmounted(() => {
-    for (const name of KEYBOARD_EVENTS) win?.removeEventListener(name, measure)
-    win?.removeEventListener('resize', measure)
-    win = null
-  })
+  onUnmounted(() => stop?.())
 
   return { measure }
 }

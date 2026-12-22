@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import { computed, watch, nextTick, onUnmounted, type Ref } from 'vue'
 import type { ChatMessage } from '@/ai/types'
 import { useChatRenderWindow } from './useChatRenderWindow'
@@ -976,6 +977,7 @@ export function useChatScroll(options: ChatScrollOptions) {
       (measured?.scrollHeight ?? el.scrollHeight) - (measured?.scrollTop ?? el.scrollTop) - height
   }
 
+  let stopTouches: (() => void) | undefined
   let observedContainer: HTMLElement | null = null
   const touchContacts = new Set<number>()
   const captureTouch = (event: TouchEvent) => {
@@ -1011,8 +1013,13 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
   const observe = (el: HTMLElement) => {
     observedContainer = el
-    for (const type of touchEvents)
-      el.win.addEventListener(type, captureTouch, { capture: true, passive: true })
+    stopTouches = followViewWindow(el, (win) => {
+      for (const type of touchEvents)
+        win.addEventListener(type, captureTouch, { capture: true, passive: true })
+      return () => {
+        for (const type of touchEvents) win.removeEventListener(type, captureTouch, true)
+      }
+    })
     followedHeight = null
     el.addEventListener('scrollend', onNativeScrollEnd)
     let mutationQueued = false
@@ -1104,8 +1111,8 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
 
   const unobserve = () => {
-    for (const type of touchEvents)
-      observedContainer?.win.removeEventListener(type, captureTouch, true)
+    stopTouches?.()
+    stopTouches = undefined
     touchContacts.clear()
     // Initial observer attachment can follow the first bubbling touchstart.
     // Only retire contact state when an actual observed viewport is leaving.
