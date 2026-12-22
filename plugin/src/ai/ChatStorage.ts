@@ -1,3 +1,5 @@
+import { nativeChunkPort } from '@/sync/vaultPathLinks'
+import { sha256 } from '@noble/hashes/sha2'
 import { bytesToHex } from '@noble/hashes/utils'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 
@@ -5,7 +7,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { AgentsService } from '@/agents/AgentsService'
 import { mergeAttentionTruth, settledAttention } from '@/agents/attention'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { TFile, TFolder, type EventRef, type Vault } from 'obsidian'
+import { Platform, TFile, TFolder, type EventRef, type Vault } from 'obsidian'
 import { toRaw } from 'vue'
 import { nanoid } from 'nanoid'
 import dayjs from 'dayjs'
@@ -131,6 +133,100 @@ function inlineImages(messages: ChatSnapshot['internalMessages']) {
 }
 
 class ChatAppendRevisionChanged extends Error {}
+
+const TAIL_BYTES = 8192
+
+function tailDigest(prefix: ChatPrefix) {
+  let tail = ''
+  for (let i = prefix.parts.length - 1; i >= 0 && tail.length < TAIL_BYTES; i--)
+    tail = prefix.parts[i].slice(-TAIL_BYTES) + tail
+  return bytesToHex(sha256(new TextEncoder().encode(tail).subarray(-TAIL_BYTES)))
+}
+
+// Undefined means no append was attempted. Once append begins, never replay on
+// uncertainty: another process can append or replace the file between the last
+// check and append. Opening in append mode preserves its bytes as well as ours.
+async function appendOrdinary(
+  vault: Vault,
+  file: TFile,
+  path: string,
+  revision: string,
+  prior: ChatPrefix,
+  next: ChatPrefix,
+  data: string,
+  backup: string
+): Promise<'confirmed' | 'changed' | undefined> {
+  const adapter = vault.adapter
+  if (Platform.isMobile || typeof adapter.append !== 'function') return
+  const port = nativeChunkPort(adapter)
+  if (!port.open || !port.fullPath) return
+  const open = port.open,
+    full = port.fullPath
+  const current = () => file.path === path && toRaw(vault.getAbstractFileByPath(path)) === file
+  const stamp = async () => {
+    const stat = await adapter.stat(path)
+    return stat?.type === 'file' && Number.isFinite(stat.mtime) && stat.mtime > 0 ? stat : null
+  }
+  const digest = tailDigest(prior)
+  let readBytes = 0
+  const verify = async (after: boolean) => {
+    const handle = await open(full(path), 'r')
+    try {
+      const read = async (offset: number, length: number) => {
+        const bytes = new Uint8Array(length)
+        const result = await handle.read(bytes, 0, length, offset)
+        readBytes += result.bytesRead
+        if (result.bytesRead !== length) throw new Error('Short chat tail read')
+        return bytes
+      }
+      if (bytesToHex(sha256(await read(prior.bytes - TAIL_BYTES, TAIL_BYTES))) !== digest)
+        return false
+      if (!after) return true
+      const hash = prior.state.clone()
+      for (let offset = prior.bytes; offset < next.bytes; offset += 128 * 1024)
+        hash.update(await read(offset, Math.min(next.bytes - offset, 128 * 1024)))
+      return bytesToHex(hash.digest()) === bytesToHex(next.state.clone().digest())
+    } finally {
+      await handle.close()
+    }
+  }
+  try {
+    const before = await stamp()
+    if (
+      !before ||
+      prior.bytes < TAIL_BYTES ||
+      before.size !== prior.bytes ||
+      String(before.mtime) + ':' + before.size !== revision ||
+      (await adapter.exists(backup)) ||
+      !(await verify(false))
+    )
+      return
+    const checked = await stamp()
+    if (!current() || checked?.mtime !== before.mtime || checked.size !== before.size) return
+  } catch {
+    return
+  }
+  await adapter.append(path, data)
+  try {
+    const after = await stamp()
+    if (after?.size === next.bytes && (await verify(true))) {
+      const final = await stamp()
+      if (current() && final?.mtime === after.mtime && final.size === after.size) {
+        console.debug('[Abele] Chat tail verified', {
+          readBytes,
+          writtenBytes: next.bytes - prior.bytes,
+        })
+        return 'confirmed'
+      }
+    }
+  } catch {
+    /* Confirm independently below without replaying the append. */
+  }
+  const content = await vault.read(file)
+  assertChatTarget(content)
+  if (!current() || !content.endsWith(data)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
+  return 'changed'
+}
 
 export class ChatStorage {
   private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
@@ -1210,6 +1306,7 @@ export class ChatStorage {
       const writeStarted = performance.now()
       let writePath: string
       let verifiedWrite: string | undefined
+      let appended: 'confirmed' | 'changed' | undefined
       if (plan.kind === 'append' && (checkpoint || revalidateAppend || isDiscussion(metadata))) {
         const check = (current: string) => {
           if (
@@ -1222,18 +1319,33 @@ export class ChatStorage {
           }
         }
         if (checkpoint?.prefix && nextPrefix) {
-          writePath = 'checkpoint rewrite'
-          verifiedWrite = await rewriteChat(
-            app,
+          appended = await appendOrdinary(
+            app.vault,
             existingFile,
-            {
-              prior: checkpoint.prefix,
-              next: nextPrefix,
-              data: plan.data,
-              changed: new ChatAppendRevisionChanged(),
-            },
-            check
+            path,
+            checkpoint.revision,
+            checkpoint.prefix,
+            nextPrefix,
+            plan.data,
+            chatCopyPath(app, path)
           )
+          if (appended) {
+            writePath = 'tail append'
+            if (appended === 'changed') plan.unqualified = true
+          } else {
+            writePath = 'checkpoint rewrite'
+            verifiedWrite = await rewriteChat(
+              app,
+              existingFile,
+              {
+                prior: checkpoint.prefix,
+                next: nextPrefix,
+                data: plan.data,
+                changed: new ChatAppendRevisionChanged(),
+              },
+              check
+            )
+          }
         } else {
           writePath = revalidateAppend ? 'revalidated rewrite' : 'discussion process'
           verifiedWrite = await rewriteChat(app, existingFile, committedContent, check, previous)
@@ -1252,16 +1364,10 @@ export class ChatStorage {
         elapsedMs: performance.now() - writeStarted,
       })
       const readBackRevision = this.pageRevision(existingFile)
-      const expectedGrowth =
-        checkpoint &&
-        plan.kind === 'append' &&
-        existingFile.stat.size === size + new TextEncoder().encode(plan.data).byteLength
-      // Some hosts publish the stat later than process resolves. In that case
-      // confirm the persisted bytes before advancing the cache.
-      const recordedContent =
-        checkpoint && expectedGrowth
-          ? undefined
-          : (verifiedWrite ?? (await app.vault.read(existingFile)))
+      // Both guarded writes and tail appends have already confirmed the bytes.
+      const recordedContent = checkpoint
+        ? undefined
+        : (verifiedWrite ?? (await app.vault.read(existingFile)))
       const cacheRevision =
         readBackRevision === this.pageRevision(existingFile) ? readBackRevision : undefined
       // A successful host append at the expected file and byte size can advance
@@ -1270,13 +1376,13 @@ export class ChatStorage {
         checkpoint && plan.kind === 'append'
           ? path === existingFile.path &&
             toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
-            (expectedGrowth || (nextPrefix && recordedContent === verifiedWrite)) &&
+            (appended === 'confirmed' || verifiedWrite !== undefined) &&
             (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
           : recordedContent === committedContent
       const recorded =
         checkpoint && plan.kind === 'append'
           ? exactWrite
-            ? appendedChatMetadata(plan.data, checkpoint.metadata)
+            ? await appendedChatMetadata(plan.data, checkpoint.metadata)
             : await parseChatMetadataCooperatively(await app.vault.read(existingFile))
           : await parseChatMetadataCooperatively(recordedContent ?? '')
       const verifiedOrdinary =
