@@ -56,19 +56,107 @@ export function exactRewriteText(a: string, b: string): Promise<boolean> {
   return a.length === b.length ? run(a.length, prefix(a, b)) : Promise.resolve(false)
 }
 
-export function encodeRewriteCopy(
-  path: string,
-  original: string,
-  target: string,
-  known?: DigestState
+// Keep independent chunks for the locked comparison. A slice would pin the entire
+// two-byte source even when almost every chunk consists of ASCII image data.
+export interface ChatPrefix extends DigestState {
+  chars: number
+  parts: string[]
+}
+
+// A screenshot already has a stable owner in the model history. Reuse its
+// exact URL when it appears verbatim, keeping the surrounding JSON independent.
+function* prefixParts(text: string, images?: ReadonlyMap<string, string>) {
+  let offset = 0
+  if (images?.size) {
+    for (let at = text.indexOf('"data:image/'); at !== -1; at = text.indexOf('"data:image/', at)) {
+      const start = at + 1
+      at = text.indexOf('"', start)
+      if (at === -1) break
+      const url = images.get(text.slice(start, at))
+      if (url) {
+        yield* encodedChunks(text.slice(offset, start))
+        yield url
+        offset = at
+      }
+    }
+  }
+  yield* encodedChunks(text.slice(offset))
+}
+
+export function chatPrefix(
+  text: string,
+  previous?: ChatPrefix,
+  images?: ReadonlyMap<string, string>
 ) {
+  function* build() {
+    const state = previous?.state.clone() ?? sha256.create()
+    const parts = previous?.parts.slice() ?? []
+    let bytes = previous?.bytes ?? 0
+    const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+    let offset = 0
+    for (const chunk of prefixParts(text, images)) {
+      if (typeof chunk === 'string') {
+        bytes += yield* update(state, chunk)
+        parts.push(chunk)
+        offset += chunk.length
+        continue
+      }
+      const part = decoder.decode(chunk)
+      if (part !== text.slice(offset, offset + part.length))
+        throw new Error('Invalid Unicode in chat checkpoint')
+      offset += part.length
+      state.update(chunk)
+      bytes += chunk.length
+      parts.push(part)
+      yield
+    }
+    return { state, parts, bytes, chars: (previous?.chars ?? 0) + text.length }
+  }
+  return run(text.length, build())
+}
+
+export function matchesPrefix(text: string, prefix: ChatPrefix) {
+  if (text.length !== prefix.chars) return false
+  let offset = 0
+  for (const part of prefix.parts) {
+    if (text.slice(offset, offset + part.length) !== part) return false
+    offset += part.length
+  }
+  return true
+}
+
+export function appendCopy(path: string, prior: ChatPrefix, next: ChatPrefix): RewriteCopy {
+  const identity = ({ chars, bytes, state }: ChatPrefix) => ({
+    chars,
+    bytes,
+    hash: bytesToHex(state.clone().digest()),
+  })
+  const header = { path, shared: true, original: identity(prior), target: identity(next) }
+  const preamble = marker + JSON.stringify(header) + '\n'
+  return {
+    ...header,
+    preamble,
+    body: next.parts,
+    get raw() {
+      return preamble + next.parts.join('')
+    },
+    get originalText() {
+      return prior.parts.join('')
+    },
+    get targetText() {
+      return next.parts.join('')
+    },
+  }
+}
+
+export function encodeRewriteCopy(path: string, original: string, target: string) {
   function* encode() {
     // Appends implemented through a protected rewrite share their entire old prefix.
     const last = original.charCodeAt(original.length - 1)
     const shared = !(last >= 0xd800 && last <= 0xdbff) && (yield* prefix(target, original))
     const suffix = shared ? target.slice(original.length) : target
-    const priorHash = known?.state.clone() ?? sha256.create()
-    const priorBytes = known?.bytes ?? (yield* update(priorHash, original))
+    const priorHash = sha256.create()
+    const priorBytes = yield* update(priorHash, original)
     const targetHash = shared ? priorHash.clone() : sha256.create()
     const targetBytes = (shared ? priorBytes : 0) + (yield* update(targetHash, suffix))
     const header = {
@@ -92,7 +180,6 @@ export function encodeRewriteCopy(
       ...header,
       originalText: original,
       targetText: target,
-      digest: { state: targetHash, bytes: targetBytes },
     }
   }
   return run(original.length + target.length, encode())

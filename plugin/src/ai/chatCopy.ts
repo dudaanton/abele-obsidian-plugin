@@ -1,8 +1,16 @@
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import type { App, TFile } from 'obsidian'
 import { nanoid } from 'nanoid'
-import { parseChat, parseChatCooperatively, type ParsedChat } from './ChatLog'
 import {
+  finishChatWorkCooperatively,
+  parseChat,
+  parseChatCooperatively,
+  type ParsedChat,
+} from './ChatLog'
+import {
+  appendCopy,
+  matchesPrefix,
+  type ChatPrefix,
   decodeRewriteCopy,
   encodeRewriteCopy,
   exactRewriteText,
@@ -23,15 +31,8 @@ export function chatCopyPath(app: App, chatPath: string): string {
 
 const activeByVault = new WeakMap<App['vault'], Set<string>>()
 const recoveriesByVault = new WeakMap<App['vault'], Map<string, Promise<string>>>()
-// Keep at most one digest per vault. Repeated protected appends can hash just the new suffix.
-const lastRewrite = new WeakMap<
-  App['vault'],
-  {
-    path: string
-    text: string
-    digest: RewriteCopy['digest']
-  }
->()
+type CheckedAppend = { prior: ChatPrefix; next: ChatPrefix; data: string; changed: Error }
+
 function activeFor(app: App) {
   let active = activeByVault.get(app.vault)
   if (!active) activeByVault.set(app.vault, (active = new Set()))
@@ -42,7 +43,7 @@ function activeFor(app: App) {
 export async function rewriteChat(
   app: App,
   file: TFile,
-  content: string,
+  content: string | CheckedAppend,
   check?: (previous: string) => void,
   expected?: string,
   retainPublication = false
@@ -65,35 +66,48 @@ async function writeRecoveryCopy(app: App, path: string, journal: RewriteCopy): 
   const { adapter } = app.vault
   const limit = 4 * 1024 * 1024
   const length = journal.body.reduce((size, text) => size + text.length, journal.preamble.length)
-  const encoder = new TextEncoder()
-  const bytes =
-    encoder.encode(journal.preamble).length +
-    journal.target.bytes +
-    (journal.shared ? 0 : journal.original.bytes)
-  if (bytes <= limit || typeof adapter.append !== 'function') {
+  if (length <= limit || typeof adapter.append !== 'function') {
     const raw = journal.raw
     await adapter.write(path, raw)
     if (!(await exactRewriteText(await adapter.read(path), raw))) throw recoveryError()
     return
   }
   await adapter.write(path, journal.preamble)
-  const buffer = new Uint8Array(limit)
+  let batch = ''
   for (const text of journal.body) {
+    if (batch.length + text.length > limit && batch) {
+      await adapter.append(path, batch)
+      batch = ''
+    }
+    if (text.length <= limit) {
+      batch += text
+      continue
+    }
     for (let start = 0; start < text.length; ) {
-      // encodeInto consumes whole code points and reports the UTF-16 slice that fits.
-      const { read } = encoder.encodeInto(text.slice(start, start + limit), buffer)
-      await adapter.append(path, text.slice(start, start + read))
-      start += read
+      let end = Math.min(start + limit, text.length)
+      const last = text.charCodeAt(end - 1)
+      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--
+      await adapter.append(path, text.slice(start, end))
+      start = end
     }
   }
+  if (batch) await adapter.append(path, batch)
   const recorded = await adapter.read(path)
   if (recorded.length !== length || !recorded.startsWith(journal.preamble)) throw recoveryError()
-  let offset = journal.preamble.length
-  for (const text of journal.body) {
-    if (!(await exactRewriteText(recorded.slice(offset, offset + text.length), text)))
-      throw recoveryError()
-    offset += text.length
-  }
+  await finishChatWorkCooperatively(
+    (function* () {
+      let offset = journal.preamble.length
+      for (const text of journal.body) {
+        for (let start = 0; start < text.length; start += 128 * 1024) {
+          const end = Math.min(start + 128 * 1024, text.length)
+          if (recorded.slice(offset + start, offset + end) !== text.slice(start, end))
+            throw recoveryError()
+          yield
+        }
+        offset += text.length
+      }
+    })()
+  )
 }
 
 async function publishRewrite(
@@ -101,18 +115,18 @@ async function publishRewrite(
   file: TFile,
   path: string,
   copy: string,
-  content: string,
+  content: string | CheckedAppend,
   check: ((previous: string) => void) | undefined,
   expected: string | undefined,
   retainPublication: boolean
 ): Promise<string> {
   const { adapter } = app.vault
-  const prior = expected ?? (await app.vault.read(file))
+  const prior = typeof content === 'string' ? (expected ?? (await app.vault.read(file))) : undefined
   if (await adapter.exists(copy)) throw recoveryError()
-  const last = lastRewrite.get(app.vault)
-  const known =
-    last?.path === path && (await exactRewriteText(last.text, prior)) ? last.digest : undefined
-  const journal = await encodeRewriteCopy(path, prior, content, known)
+  const journal =
+    typeof content === 'string'
+      ? await encodeRewriteCopy(path, prior ?? '', content)
+      : appendCopy(path, content.prior, content.next)
   try {
     const folder = copy.slice(0, copy.lastIndexOf('/'))
     if (!(await adapter.exists(folder))) await adapter.mkdir(folder)
@@ -126,9 +140,12 @@ async function publishRewrite(
   try {
     await app.vault.process(file, (current) => {
       check?.(current)
-      if (file.path !== path || current !== prior) throw recoveryError()
+      if (file.path !== path) throw recoveryError()
+      if (typeof content === 'string') {
+        if (current !== prior) throw recoveryError()
+      } else if (!matchesPrefix(current, content.prior)) throw content.changed
       started = true
-      return content
+      return typeof content === 'string' ? content : current + content.data
     })
   } catch (error) {
     if ((!retainPublication || !started) && (await adapter.exists(copy))) {
@@ -141,8 +158,12 @@ async function publishRewrite(
     throw error
   }
   const recorded = await app.vault.read(file)
-  if (!(await exactRewriteText(recorded, content))) throw recoveryError()
-  lastRewrite.set(app.vault, { path, text: recorded, digest: journal.digest })
+  if (
+    typeof content === 'string'
+      ? !(await exactRewriteText(recorded, content))
+      : !matchesPrefix(recorded, content.next)
+  )
+    throw recoveryError()
   await adapter.remove(copy).catch(() => {})
   return recorded
 }

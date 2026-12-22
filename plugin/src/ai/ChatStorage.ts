@@ -1,3 +1,4 @@
+import { bytesToHex } from '@noble/hashes/utils'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -33,6 +34,7 @@ import {
   rewriteChat,
   transformChat,
 } from './chatCopy'
+import { chatPrefix, type ChatPrefix } from './chatRewriteIdentity'
 import { ChatService } from './ChatService'
 import {
   ChatPages,
@@ -108,9 +110,24 @@ interface AppendCheckpoint {
   metadata: ChatMetadata
   toolResolutions: Set<string>
   helperMessages: Map<string, ChatMessage>
-  content?: string
+  source?: string
+  prefix?: ChatPrefix
   awaitingModify?: boolean
   published?: boolean
+}
+
+function inlineImages(messages: ChatSnapshot['internalMessages']) {
+  const images = new Map<string, string>()
+  for (const message of messages) {
+    if (message.role !== 'user' || !Array.isArray(message.content)) continue
+    for (const part of message.content) {
+      if (part?.type !== 'image_url') continue
+      const url = part.image_url?.url
+      if (typeof url === 'string' && url.length >= 4096 && url.startsWith('data:image/'))
+        images.set(url, url)
+    }
+  }
+  return images
 }
 
 class ChatAppendRevisionChanged extends Error {}
@@ -121,6 +138,20 @@ export class ChatStorage {
   private readonly modificationCounts = new WeakMap<TFile, number>()
   private readonly pageDisk = browserChatPageDisk()
   private readonly pages = this.pageDisk ? new ChatPages(this.pageDisk) : null
+
+  // The vault owns TFiles even after their tabs close. Only the most recently
+  // used checkpoint needs chunks for the locked append. Other files revalidate.
+  private latestPrefix?: WeakRef<AppendCheckpoint>
+
+  private publishCheckpoint(file: TFile, checkpoint: AppendCheckpoint) {
+    if (checkpoint.prefix) {
+      const previous = this.latestPrefix?.deref()
+      if (previous) previous.prefix = undefined
+      checkpoint.source = bytesToHex(checkpoint.prefix.state.clone().digest())
+      this.latestPrefix = new WeakRef(checkpoint)
+    }
+    this.appendCheckpoints.set(file, checkpoint)
+  }
 
   private pageKey(file: TFile): string {
     const vault = GlobalStore.getInstance().app.vault
@@ -953,7 +984,7 @@ export class ChatStorage {
         !isDiscussion(snapshot.metadata)
       if (
         plan.kind === 'append' &&
-        checkpoint?.content !== undefined &&
+        checkpoint?.prefix !== undefined &&
         checkpoint?.revision === baseRevision &&
         checkpoint.path === file.path &&
         !isDiscussion(snapshot.metadata) &&
@@ -971,7 +1002,7 @@ export class ChatStorage {
             undefined,
             undefined,
             baseRevision,
-            checkpoint
+            { ...checkpoint, prefix: checkpoint.prefix }
           )
           snapshot.metadata = attemptedSnapshot.metadata
           Object.assign(plan, attemptedPlan)
@@ -1015,7 +1046,7 @@ export class ChatStorage {
       }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
       const digest =
-        plan.kind === 'rewrite' && plan.compaction
+        plan.kind === 'rewrite' && (plan.compaction || checkpoint?.source)
           ? await compactionDigest(prepared.content)
           : undefined
       let downgraded = false
@@ -1045,7 +1076,7 @@ export class ChatStorage {
       }
       if (
         plan.kind === 'rewrite' &&
-        ((checkpoint?.content !== undefined && prepared.content !== checkpoint.content) ||
+        ((checkpoint?.source !== undefined && digest !== checkpoint.source) ||
           ((plan.compaction || plan.migration) && !matchesRevision?.(prepared.snapshot)))
       )
         throw new UiError(uiMessage('streamBError.0550ea75bd'))
@@ -1078,7 +1109,7 @@ export class ChatStorage {
     newDirectory?: string,
     verifiedSnapshot?: ParsedChat,
     baseRevision?: string,
-    checkpoint?: AppendCheckpoint,
+    checkpoint?: AppendCheckpoint & { prefix: ChatPrefix },
     revalidateAppend = false
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
@@ -1092,9 +1123,8 @@ export class ChatStorage {
       // when its file-change notification has not reached the view yet.
       // Never replace the verified revision with a newer unverified read. The protected
       // write compares these exact bytes, including for a compaction or metadata-only append.
-      const previous =
-        checkpoint?.content ?? verifiedContent ?? (await app.vault.read(existingFile))
-      assertChatTarget(previous)
+      const previous = checkpoint ? '' : (verifiedContent ?? (await app.vault.read(existingFile)))
+      if (!checkpoint) assertChatTarget(previous)
       const disk: Pick<
         ParsedChat,
         'metadata' | 'torn' | 'damaged' | 'messages' | 'internalMessages'
@@ -1159,13 +1189,23 @@ export class ChatStorage {
       const size = existingFile.stat.size
       const modifications = this.modificationCounts.get(existingFile) ?? 0
       const committedContent = plan.kind === 'append' ? previous + plan.data : plan.content
+      const nextPrefix =
+        checkpoint?.prefix && plan.kind === 'append'
+          ? await chatPrefix(
+              plan.data,
+              checkpoint.prefix,
+              plan.data.includes('"data:image/')
+                ? inlineImages(snapshot.internalMessages)
+                : undefined
+            )
+          : undefined
       const writeStarted = performance.now()
       let writePath: string
       let verifiedWrite: string | undefined
       if (plan.kind === 'append' && (checkpoint || revalidateAppend || isDiscussion(metadata))) {
         const check = (current: string) => {
           if (
-            current !== previous ||
+            (!checkpoint && current !== previous) ||
             existingFile.path !== path ||
             toRaw(app.vault.getAbstractFileByPath(path)) !== existingFile
           ) {
@@ -1173,13 +1213,21 @@ export class ChatStorage {
             throw new UiError(uiMessage('streamBError.0550ea75bd'))
           }
         }
-        if (checkpoint || revalidateAppend) {
-          writePath = checkpoint ? 'checkpoint rewrite' : 'revalidated rewrite'
-          // Vault.process rewrites the file. Keep a recovery copy before performing
-          // the exact-byte check inside its write lock.
-          verifiedWrite = await rewriteChat(app, existingFile, committedContent, check, previous)
+        if (checkpoint?.prefix && nextPrefix) {
+          writePath = 'checkpoint rewrite'
+          verifiedWrite = await rewriteChat(
+            app,
+            existingFile,
+            {
+              prior: checkpoint.prefix,
+              next: nextPrefix,
+              data: plan.data,
+              changed: new ChatAppendRevisionChanged(),
+            },
+            check
+          )
         } else {
-          writePath = 'discussion process'
+          writePath = revalidateAppend ? 'revalidated rewrite' : 'discussion process'
           verifiedWrite = await rewriteChat(app, existingFile, committedContent, check, previous)
         }
       } else if (plan.kind === 'append') {
@@ -1214,7 +1262,7 @@ export class ChatStorage {
         checkpoint && plan.kind === 'append'
           ? path === existingFile.path &&
             toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
-            (expectedGrowth || recordedContent === committedContent) &&
+            (expectedGrowth || (nextPrefix && recordedContent === verifiedWrite)) &&
             (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
           : recordedContent === committedContent
       const recorded =
@@ -1233,6 +1281,15 @@ export class ChatStorage {
         !disk.damaged &&
         !disk.torn
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
+      const prefix =
+        verifiedOrdinary && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES
+          ? (nextPrefix ??
+            (await chatPrefix(
+              committedContent,
+              undefined,
+              inlineImages(snapshot.internalMessages)
+            )))
+          : undefined
       const toolResolutions = checkpoint?.toolResolutions ?? new Set<string>()
       const helperMessages = checkpoint?.helperMessages ?? new Map<string, ChatMessage>()
       if (
@@ -1249,13 +1306,13 @@ export class ChatStorage {
         }
         this.addToolResolutions(toolResolutions, written.messages)
         this.updateHelperMessages(helperMessages, written.messages)
-        this.appendCheckpoints.set(existingFile, {
+        this.publishCheckpoint(existingFile, {
           path,
           revision: cacheRevision,
           metadata: recorded,
           toolResolutions,
           helperMessages,
-          content: existingFile.stat.size >= PAGED_CHAT_MIN_BYTES ? committedContent : undefined,
+          prefix,
           awaitingModify:
             plan.kind === 'append' &&
             (this.modificationCounts.get(existingFile) ?? 0) === modifications,
@@ -1463,14 +1520,25 @@ export class ChatStorage {
       const helperMessages = new Map<string, ChatMessage>()
       this.addToolResolutions(toolResolutions, parsed.messages)
       this.updateHelperMessages(helperMessages, parsed.messages)
-      this.appendCheckpoints.set(file, {
-        path,
-        revision,
-        metadata: parsed.metadata,
-        toolResolutions,
-        helperMessages,
-        content: file.stat.size >= PAGED_CHAT_MIN_BYTES ? verified.content : undefined,
-      })
+      const prefix =
+        file.stat.size >= PAGED_CHAT_MIN_BYTES
+          ? await chatPrefix(verified.content, undefined, inlineImages(parsed.internalMessages))
+          : undefined
+      if (prefix && parsed.compactionSource === verified.content)
+        parsed.compactionSource = prefix.state
+      if (
+        revision === this.pageRevision(file) &&
+        modifications === this.modificationCounts.get(file) &&
+        path === file.path
+      )
+        this.publishCheckpoint(file, {
+          path,
+          revision,
+          metadata: parsed.metadata,
+          toolResolutions,
+          helperMessages,
+          prefix,
+        })
     }
 
     if (parsed.damaged) {

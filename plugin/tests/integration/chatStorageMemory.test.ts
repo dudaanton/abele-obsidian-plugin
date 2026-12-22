@@ -329,3 +329,30 @@ it('opens an uncached linear transcript on its latest page and keeps the archive
   expect(session.messages.value).toEqual(snapshot.messages)
   expect(await app.vault.read(file)).toBe(bytes)
 })
+
+it('releases the previous large checkpoint while retaining its rewrite fence', async () => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const storage = ChatStorage.getInstance()
+  const snapshot: ChatSnapshot = {
+    metadata: { type: 'abele-chat', chatId: 'sample-chat', title: 'Sample' },
+    messages: [{ id: 'entry', role: 'user', content: 'a'.repeat(100000), timestamp: 1 }],
+    internalMessages: [],
+  }
+  const original = serializeChat(snapshot)
+  const first = await app.vault.create('First.abchat', original)
+  const second = await app.vault.create('Second.abchat', original)
+  first.stat.size = second.stat.size = original.length
+  await storage.loadChat(first)
+  await storage.loadChat(second)
+  const checkpoint = storage['appendCheckpoints'].get(first)
+  expect(checkpoint).toBeDefined()
+  expect(JSON.stringify(checkpoint).length).toBeLessThan(2048)
+  const changed = original.replace('aaaa', 'abaa')
+  await app.vault.modify(first, changed)
+  await expect(
+    storage.saveChat(snapshot, { kind: 'rewrite', content: original, records: 2 }, first)
+  ).rejects.toThrow()
+  expect(await app.vault.read(first)).toBe(changed)
+})

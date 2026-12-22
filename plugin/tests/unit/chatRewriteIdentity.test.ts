@@ -44,3 +44,26 @@ it('recognizes a complete target even when it is a strict prefix of the original
   expect(await identifyRewriteText(copy, copy.targetText)).toBe('complete')
   expect(await identifyRewriteText(copy, 'fir')).toBe('torn')
 })
+
+it('extends a chunked checkpoint without copying the transcript into the journal', async () => {
+  const { chatPrefix, matchesPrefix, appendCopy } = await import('@/ai/chatRewriteIdentity')
+  const original = 'a'.repeat(128 * 1024 - 1) + '🌱' + '\ufeff' + 'b'.repeat(500000) + '\n'
+  const extra = 'Sample reply\n'
+  const prior = await chatPrefix(original)
+  const next = await chatPrefix(extra, prior)
+  expect(matchesPrefix(original, prior)).toBe(true)
+  expect(matchesPrefix(original.replace('b', 'c'), prior)).toBe(false)
+  expect(matchesPrefix(original + extra, next)).toBe(true)
+  const copy = appendCopy('Sample.abchat', prior, next)
+  expect(Math.max(...copy.body.map((part) => part.length))).toBeLessThan(150000)
+  expect(copy.raw).toBe((await encodeRewriteCopy('Sample.abchat', original, original + extra)).raw)
+})
+
+it('uses the parsed image as one checkpoint part even across chunk boundaries', async () => {
+  const { chatPrefix, matchesPrefix } = await import('@/ai/chatRewriteIdentity')
+  const url = 'data:image/png;base64,' + 'A'.repeat(450000)
+  const text = JSON.stringify({ content: [{ type: 'image_url', image_url: { url } }] }) + '\n'
+  const prefix = await chatPrefix(text, undefined, new Map([[url, url]]))
+  expect(prefix.parts.includes(url)).toBe(true)
+  expect(matchesPrefix(text, prefix)).toBe(true)
+})
