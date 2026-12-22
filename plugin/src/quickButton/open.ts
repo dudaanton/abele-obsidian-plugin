@@ -69,6 +69,6 @@ export function openQuickMenu(app: App, at: { x: number; y: number }, onHide?: (
     noteActions: (m, file) => noteQuickActions(app, m, file),
   })
   if (onHide) menu.onHide(onHide)
-  menu.showAtPosition(at)
+  menu.showAtPosition(at, view?.containerEl.ownerDocument)
   return menu
 }

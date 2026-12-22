@@ -49,7 +49,9 @@ function step(doc: Document, name: string, fallback: number): number {
 }
 
 export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefined>) {
-  const doc = document
+  let doc = document
+  let win = window
+  const drawerBody = shallowRef<HTMLElement | null>(null)
   const settings = settingsSlice((config) => quickButtonSettingsFrom(config.quickButton))
 
   const context = shallowRef<QuickContext>({ view: null, drawer: 'closed' })
@@ -114,7 +116,14 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
     observeLayout(bars)
     const shown = bars.filter((o) => o.getClientRects().length > 0)
     // Above the home indicator where nothing else is at the bottom — a tablet has no navigation bar.
-    const bottom = window.innerHeight - insetBottom
+    const nativeBar = doc.body.matches('.is-sidebar-web-view.has-native-chrome')
+      ? doc.body.matches('.is-android')
+        ? doc.querySelector('.has-native-bottom-bar')
+          ? insetBottom + 72
+          : 0
+        : step(doc, '--native-toolbar-clearance', 76)
+      : 0
+    const bottom = win.innerHeight - Math.max(nativeBar, insetBottom)
     line.value = restLine(shown.map(boxOf), column, bottom)
     const header = context.value.view?.containerEl.querySelector<HTMLElement>('.view-header')
     const ceiling = Math.max(0, header ? header.getBoundingClientRect().bottom : 0) + gap
@@ -125,7 +134,7 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
   let frame = 0
   const schedule = () => {
     if (frame) return
-    frame = window.requestAnimationFrame(() => {
+    frame = win.requestAnimationFrame(() => {
       frame = 0
       if (gone.value || doc.visibilityState === 'hidden') {
         sizeWatch.disconnect()
@@ -148,6 +157,16 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
     }
     if (next.view !== context.value.view || next.drawer !== context.value.drawer)
       context.value = next
+    const target =
+      next.drawer === 'quick' ? (next.view?.containerEl.ownerDocument ?? document) : document
+    if (target !== doc) {
+      detach()
+      doc = target
+      win = doc.defaultView ?? window
+      drawerBody.value = doc === document ? null : doc.body
+      heightSeen = false
+      attach()
+    }
     schedule()
   }
 
@@ -227,7 +246,7 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
   const layoutSelector =
     '.mobile-navbar, .mobile-toolbar, .abele-book-reader__foot, .abele-chat-input, .view-header'
   const sized = new Set<HTMLElement>()
-  const sizeWatch = new ResizeObserver(schedule)
+  let sizeWatch: ResizeObserver
   const observeLayout = (bars: HTMLElement[]) => {
     const root = context.value.view?.containerEl
     const header = root?.querySelector<HTMLElement>('.view-header')
@@ -264,13 +283,11 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
     if (doc.visibilityState !== 'hidden') refreshContext()
   }
 
-  onMounted(() => {
-    const { workspace } = app
-    events.push(workspace.on('active-leaf-change', refreshContext))
-    events.push(workspace.on('layout-change', refreshContext))
-    for (const name of KEYBOARD_EVENTS) window.addEventListener(name, readKeyboard)
-    window.addEventListener('resize', onResize)
-    window.visualViewport?.addEventListener('resize', schedule)
+  const attach = () => {
+    sizeWatch = new win.ResizeObserver(schedule)
+    for (const name of KEYBOARD_EVENTS) win.addEventListener(name, readKeyboard)
+    win.addEventListener('resize', onResize)
+    win.visualViewport?.addEventListener('resize', schedule)
     doc.addEventListener('focusin', readTyping)
     doc.addEventListener('focusout', readTyping)
     doc.addEventListener('selectionchange', readSelection)
@@ -292,13 +309,12 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
     readKeyboard()
     readSelection()
     readBody()
-  })
+  }
 
-  onBeforeUnmount(() => {
-    for (const ref of events) app.workspace.offref(ref)
-    for (const name of KEYBOARD_EVENTS) window.removeEventListener(name, readKeyboard)
-    window.removeEventListener('resize', onResize)
-    window.visualViewport?.removeEventListener('resize', schedule)
+  const detach = () => {
+    for (const name of KEYBOARD_EVENTS) win.removeEventListener(name, readKeyboard)
+    win.removeEventListener('resize', onResize)
+    win.visualViewport?.removeEventListener('resize', schedule)
     doc.removeEventListener('focusin', readTyping)
     doc.removeEventListener('focusout', readTyping)
     doc.removeEventListener('selectionchange', readSelection)
@@ -310,7 +326,22 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
     doc.removeEventListener('visibilitychange', onVisibility)
     doc.removeEventListener('transitionend', onLayoutMotion, true)
     doc.removeEventListener('animationend', onLayoutMotion, true)
-    if (frame) window.cancelAnimationFrame(frame)
+    if (frame) win.cancelAnimationFrame(frame)
+    frame = 0
+    sized.clear()
+  }
+
+  onMounted(() => {
+    const { workspace } = app
+    events.push(workspace.on('active-leaf-change', refreshContext))
+    events.push(workspace.on('layout-change', refreshContext))
+    events.push(workspace.on('resize', refreshContext))
+    attach()
+  })
+
+  onBeforeUnmount(() => {
+    for (const ref of events) app.workspace.offref(ref)
+    detach()
   })
 
   /** Pressed while tucked: it comes back, the menu opening over it. */
@@ -333,6 +364,7 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
   }
 
   return {
+    drawerBody,
     settings,
     gone,
     tucked,

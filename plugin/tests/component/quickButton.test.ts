@@ -517,3 +517,24 @@ describe('the kit’s floating button', () => {
     expect(wrapper.find('.abele-floating-button__icon').attributes('data-icon')).toBe('zap')
   })
 })
+
+it('moves the quick button and keyboard listeners into the active sidebar document', async () => {
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  const doc = iframe.contentDocument!
+  doc.body.className = 'is-sidebar-web-view has-native-chrome'
+  workspace.rightSplit.collapsed = false
+  const chat = viewIn(workspace.rightSplit, { fillQuickMenu: () => {} })
+  doc.body.append(chat.containerEl)
+  chat.containerEl.getBoundingClientRect = () => ({ width: 320, height: 720 }) as DOMRect
+  await mountButton()
+  expect(doc.querySelector('.abele-floating-button')).toBeTruthy()
+  expect(buttonEl()).toBeNull()
+  doc.documentElement.style.setProperty('--keyboard-height', '280px')
+  await settle()
+  expect(doc.querySelector('.abele-floating-button')).toBeNull()
+  workspace.rightSplit.collapsed = true
+  doc.body.append(doc.createElement('div'))
+  await settle()
+  expect(buttonEl()).toBeTruthy()
+})

@@ -1,24 +1,26 @@
 <template>
-  <FloatingButton
-    v-if="!gone"
-    ref="floating"
-    icon="zap"
-    label="Open the quick menu"
-    :side="side"
-    :tucked="tucked && !dragging && !menuOpen"
-    :dragging="dragging"
-    :expanded="menuOpen"
-    @pointerdown="onDown"
-    @pointermove="onMove"
-    @pointerup="onUp"
-    @pointercancel="onCancel"
-    @touchstart.stop
-    @touchmove.stop
-    @touchend.stop
-    @click="onClick"
-    @keydown.enter.prevent="openMenu"
-    @keydown.space.prevent="openMenu"
-  />
+  <Teleport :to="drawerBody ?? 'body'" :disabled="!drawerBody">
+    <FloatingButton
+      v-if="!gone"
+      ref="floating"
+      icon="zap"
+      label="Open the quick menu"
+      :side="side"
+      :tucked="tucked && !dragging && !menuOpen"
+      :dragging="dragging"
+      :expanded="menuOpen"
+      @pointerdown="onDown"
+      @pointermove="onMove"
+      @pointerup="onUp"
+      @pointercancel="onCancel"
+      @touchstart.stop
+      @touchmove.stop
+      @touchend.stop
+      @click="onClick"
+      @keydown.enter.prevent="openMenu"
+      @keydown.space.prevent="openMenu"
+    />
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -48,7 +50,8 @@ const config = AbeleConfig.getInstance()
 
 const floating = ref<{ el?: HTMLElement } | null>(null)
 const el = computed(() => floating.value?.el ?? null)
-const { settings, gone, tucked, away, line, untuck, putAway, bringBack } = useQuickButton(app, el)
+const { drawerBody, settings, gone, tucked, away, line, untuck, putAway, bringBack } =
+  useQuickButton(app, el)
 
 const side = computed(() => settings.value.side)
 const menuOpen = ref(false)
