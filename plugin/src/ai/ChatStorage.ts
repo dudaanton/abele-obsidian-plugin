@@ -208,7 +208,7 @@ async function appendOrdinary(
     const bytes = new Uint8Array(next.bytes - prior.bytes)
     const encoder = new TextEncoder()
     await finishChatWorkCooperatively(
-      (function* () {
+      (function* (): Generator<void, void> {
         let offset = 0
         for (let i = prior.parts.length; i < next.parts.length; i++) {
           const part = next.parts[i]
