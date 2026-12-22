@@ -201,3 +201,54 @@ it.each([false, true])(
     )
   }
 )
+
+it('shares a pending cold read with concurrent inventory scans only until a modify event', async () => {
+  const path = 'SampleChats/Concurrent.abchat'
+  const content = (title: string) =>
+    chatLog.serializeChat({
+      metadata: { type: 'abele-chat', title },
+      messages: Array.from({ length: 600 }, (_, index) => ({
+        id: 'sample-' + index,
+        parentId: index ? 'sample-' + (index - 1) : undefined,
+        role: 'user',
+        content: 'Sample message '.repeat(10),
+        timestamp: index,
+      })),
+      internalMessages: [],
+    })
+  const original = content('First')
+  const app = useVault([{ path, content: original }])
+  const file = app.vault.getAbstractFileByPath(path) as TFile
+  file.stat.size = original.length
+  AbeleConfig.getInstance().ai = {
+    ...DEFAULT_AI_SETTINGS,
+    chatFolder: 'SampleChats',
+    chatHistory: [],
+  }
+  const storage = ChatStorage.getInstance()
+  let release!: () => void
+  const pause = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const read = vi.spyOn(app.vault, 'read').mockImplementation(async () => {
+    await pause
+    return original
+  })
+  const opening = storage.openDisplayPages(file)
+  await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+  const scans = [storage.refreshHistory(), storage.discussionFiles(), storage.refreshHistory()]
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const concurrent = read.mock.calls.length
+  // Same size and timestamp, but the host has invalidated the in-flight bytes.
+  const newer = content('Later')
+  read.mockResolvedValue(newer)
+  app.emit('vault', 'modify', file)
+  const fresh = storage.openDisplayPages(file)
+  release()
+  await Promise.all(scans)
+  expect(await opening).toBeNull()
+  expect((await fresh)?.snapshot.metadata?.title).toBe('Later')
+  expect(concurrent).toBe(1)
+  await storage.refreshHistory()
+  expect(storage.getHistory()[0]?.title).toBe('Later')
+})

@@ -216,7 +216,7 @@ export class ChatStorage {
     const hasCopy = () => app.vault.adapter.exists(chatCopyPath(app, path))
     // Let the authoritative loader inspect and recover an interrupted rewrite.
     if (await hasCopy()) return null
-    const display = await parseColdChatDisplay(await app.vault.read(file))
+    const display = await parseColdChatDisplay(await this.readNavigationFile(file))
     if (!display) return null
     const { parsed, hasInternalMessages } = display
     if (
@@ -252,10 +252,29 @@ export class ChatStorage {
       console.debug('[Abele] Could not cache chat display pages', error)
     }
   }
+  // Share only overlapping projections. Write verification and recovery must always
+  // read independently, and no resolved transcript belongs in this map.
+  private readonly projections = new WeakMap<
+    TFile,
+    { path: string; revision: string; read: Promise<string> }
+  >()
+
   /** Content access for the navigation's chat metadata and folder policy files. */
   readNavigationFile(file: TFile, cached = false): Promise<string> {
     const vault = GlobalStore.getInstance().app.vault
-    return cached ? vault.cachedRead(file) : vault.read(file)
+    if (file.extension !== 'abchat' || file.stat.size < PAGED_CHAT_MIN_BYTES)
+      return cached ? vault.cachedRead(file) : vault.read(file)
+    this.bindDiscussionVault()
+    file = toRaw(file)
+    const path = file.path
+    const revision = this.pageRevision(file)
+    const pending = this.projections.get(file)
+    if (pending?.path === path && pending.revision === revision) return pending.read
+    const read = vault.read(file).finally(() => {
+      if (this.projections.get(file)?.read === read) this.projections.delete(file)
+    })
+    this.projections.set(file, { path, revision, read })
+    return read
   }
 
   async writeFolderAccess(path: string, content: string): Promise<void> {
@@ -295,6 +314,7 @@ export class ChatStorage {
     this.invalidateDiscussion()
     const changed = (file: import('obsidian').TAbstractFile, modified = false) => {
       if (this.discussionVault === vault && file instanceof TFile && file.extension === 'abchat') {
+        this.projections.delete(file)
         const checkpoint = this.appendCheckpoints.get(file)
         // The host may deliver one matching modify notification after resolving append.
         // A different revision or another notification invalidates the checkpoint.
@@ -341,6 +361,7 @@ export class ChatStorage {
   noteDiscussionRename(file: TFile, oldPath: string): void {
     this.bindDiscussionVault()
     file = toRaw(file)
+    this.projections.delete(file)
     this.appendCheckpoints.delete(file)
     if (file.path === oldPath) return
     if (!this.discussionRenames.has(file))
@@ -417,7 +438,7 @@ export class ChatStorage {
         try {
           data =
             (await this.navigationCheckpoint(file))?.metadata ??
-            (await parseChatMetadataCooperatively(await vault.read(file)))
+            (await parseChatMetadataCooperatively(await this.readNavigationFile(file)))
         } catch (error) {
           this.forgetDiscussionObservation(path)
           this.discussionDirty.add(path)
@@ -1558,11 +1579,17 @@ export class ChatStorage {
         // Only the metadata is needed here, and in a log that is one line out of thousands.
         const mtime = file.stat.mtime,
           size = file.stat.size
-        const content = await app.vault.read(file)
+        const changes = this.modificationCounts.get(file)
+        const content = await this.readNavigationFile(file)
         const metadata = await parseChatMetadataCooperatively(content)
         if (metadata?.type !== 'abele-chat' || metadata.kind === 'comment') continue
         const times = await messageTimesCooperatively(content)
-        if (file.stat.mtime !== mtime || file.stat.size !== size) continue
+        if (
+          file.stat.mtime !== mtime ||
+          file.stat.size !== size ||
+          changes !== this.modificationCounts.get(file)
+        )
+          continue
         // Another refresh or an open chat may have published while this read was pending.
         if (config.ai.chatHistory.some((entry) => entry.path === file.path)) continue
         config.ai.chatHistory.push({
@@ -1634,20 +1661,24 @@ export class ChatStorage {
    * pay for an index write: the index is one JSON file holding every chat's entry.
    */
   private async syncEntry(entry: AiChatHistoryEntry, file: TFile): Promise<boolean> {
-    const { app } = GlobalStore.getInstance()
-
+    const changes = this.modificationCounts.get(file)
     let metadata
     let times
     const mtime = file.stat.mtime,
       size = file.stat.size
     try {
-      const content = await app.vault.read(file)
+      const content = await this.readNavigationFile(file)
       metadata = await parseChatMetadataCooperatively(content)
       times = await messageTimesCooperatively(content)
     } catch {
       return false
     }
-    if (file.stat.mtime !== mtime || file.stat.size !== size) return false
+    if (
+      file.stat.mtime !== mtime ||
+      file.stat.size !== size ||
+      changes !== this.modificationCounts.get(file)
+    )
+      return false
     // The clock is recorded either way: a file that cannot be parsed as a chat is not a file
     // to try again on every refresh.
     const seen = entry.mtime

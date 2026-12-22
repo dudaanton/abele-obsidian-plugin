@@ -338,7 +338,7 @@ export class AgentsService {
       await attentionIdle()
       if (this.disposed) throw new UiError(uiMessage('streamB.attentionDiscoveryStopped.fc2dc9'))
     }
-    const text = await app.vault.read(file)
+    const text = await ChatStorage.getInstance().readNavigationFile(file)
     let parsed = await this.reader.read(text, yieldControl)
     const main = !!parsed.metadata && !parsed.damaged && !parsed.torn
     let committed = main
