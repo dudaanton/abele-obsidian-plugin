@@ -15,7 +15,10 @@ afterEach(() => vi.restoreAllMocks())
 it('keeps approval and progress reachable in a live turn, then folds completion before the answer', async () => {
   useVault([])
   AbeleConfig.getInstance().ai = structuredClone(DEFAULT_AI_SETTINGS)
-  const card = nodeManagerFixture('pending_approval')
+  const card = {
+    ...nodeManagerFixture('pending_approval'),
+    backgroundPolicy: { wake: 'output', stream: 'stdout', contains: 'sample-ready' },
+  }
   const messages = ref<ChatMessage[]>([
     { id: 'sample-question', role: 'user', content: 'Check the sample runtime', timestamp: 1 },
     {
@@ -29,7 +32,9 @@ it('keeps approval and progress reachable in a live turn, then folds completion 
       nodeCommandOperation: card.operation,
     },
   ])
-  const managerCards = ref({ 'sample-parent': [card] })
+  const managerCards = ref<{ [owner: string]: ReturnType<typeof nodeManagerFixture>[] }>({
+    'sample-parent': [card],
+  })
   const connection = { state: ref('connected'), delegationCards: ref({}), managerCards }
   vi.spyOn(NodeService, 'getInstance').mockReturnValue({
     nodes: ref([{ id: 'sample-node', label: 'Sample node' }]),
@@ -52,6 +57,8 @@ it('keeps approval and progress reachable in a live turn, then folds completion 
     expect(view.findAll('.abele-tool-approval')).toHaveLength(1)
     expect(view.get('.abele-tool-approval').text()).toContain('Allow')
     expect(view.get('.abele-tool-approval').text()).toContain('Deny')
+    expect(view.get('.abele-tool-approval').text()).toContain('Background tasks')
+    expect(view.get('.abele-tool-approval').text()).toContain('sample-ready')
     const commandBranch = messages.value
     messages.value = [
       commandBranch[0],

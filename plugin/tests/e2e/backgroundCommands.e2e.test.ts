@@ -102,6 +102,15 @@ it('wakes a saved chat from real command output and exit, and stops a second com
           background:{},
         });
         await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.exit_code===3));
+        const call = crypto.randomUUID();
+        const read = {action:'read',task_id:task.task_id,after:0};
+        session.handleAgentEvent({type:'tool_start',toolCallId:call,toolName:manage.name,args:read});
+        const result = await manage.execute(call,read,undefined,{session});
+        session.handleAgentEvent({type:'tool_end',toolCallId:call,toolName:manage.name,result,isError:false});
+        if (!result.content[0].text.includes('sample output '.repeat(8))) throw Error('The tool did not read command output');
+        await session.saveForRelease();
+        if ((await app.vault.read(session.currentChatFile.value)).includes('sample output '.repeat(8)))
+          throw Error('Background output entered the saved chat');
         return true;
       };
       window.__sampleBackgroundShowOutput = async () => {
