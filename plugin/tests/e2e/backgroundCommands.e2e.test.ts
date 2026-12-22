@@ -91,6 +91,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       window.__sampleBackgroundStop = async () => {
         document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]').click();
         await until(async()=> (await invoke(manage,{action:'list'})).some(task=>task.task_id===stopped.task_id&&task.state==='finished'));
+        await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Stopped'));
         if (wakes!==3) throw Error('Stopping caused an automatic turn');
         return true;
       };
@@ -111,6 +112,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
         await session.saveForRelease();
         if ((await app.vault.read(session.currentChatFile.value)).includes('sample output '.repeat(8)))
           throw Error('Background output entered the saved chat');
+        await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Exit code 3'));
         return true;
       };
       window.__sampleBackgroundShowOutput = async () => {
@@ -138,6 +140,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
         await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='running'));
         window.__sampleBackgroundWaitOffline = async () => {
           await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='waiting_for_node'));
+          await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Waiting for the node'));
           return true;
         };
         window.__sampleBackgroundStopOffline = async () => {
@@ -168,6 +171,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       };
       (await until(indicator)).click();
       await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
+      await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('1 running'));
       return true;
       };
       return true;
