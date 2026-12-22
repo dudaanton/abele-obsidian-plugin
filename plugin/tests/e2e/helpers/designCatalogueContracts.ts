@@ -107,11 +107,14 @@ export const PHONE_CATALOGUE_CONTRACTS: Contract[] = [
     async () => {
       const size = JSON.parse(
         await evalLong(
-          `(async()=>{try{window.__abeleTest.openDesignCatalogue('controls');await new Promise(r=>setTimeout(r,150));const el=document.querySelector('.abele-design-catalogue [role="checkbox"]'),paint=el.querySelector('.abele-checkbox__paint')||el;return {hit:el.getBoundingClientRect().height,paint:paint.getBoundingClientRect().height}}finally{window.__abeleTest.closeDesignCatalogue()}})()`
+          `(async()=>{try{window.__abeleTest.openDesignCatalogue('controls');await new Promise(r=>setTimeout(r,150));const el=document.querySelector('.abele-design-catalogue [role="checkbox"]'),paint=el.querySelector('.abele-checkbox__paint')||el;
+          const native=document.createElement('div');native.className='checkbox-container';el.parentElement.append(native);
+          return {native:native.getBoundingClientRect().height,hit:el.getBoundingClientRect().height,paint:paint.getBoundingClientRect().height}}finally{window.__abeleTest.closeDesignCatalogue()}})()`
         )
       )
       expect(size.hit).toBeGreaterThanOrEqual(44)
-      expect(size.paint).toBe(30)
+      expect(size.native).toBeGreaterThan(0)
+      expect(size.paint).toBe(size.native)
     },
   ],
   [
@@ -151,8 +154,11 @@ export const PHONE_CATALOGUE_CONTRACTS: Contract[] = [
         );
         const underlinePadding=getComputedStyle(document.querySelector('.abele-swatch-picker__underline')).padding;
         window.__abeleTest.openDesignCatalogue('controls');await new Promise(r=>setTimeout(r,300));
-        const slider=document.querySelector('input[type="range"]'),dropdown=document.querySelector('.abele-obsidian-dropdown');
-        const geometry={slider:slider.getBoundingClientRect().height,track:getComputedStyle(slider,'::-webkit-slider-runnable-track').height,radius:parseFloat(getComputedStyle(slider).borderTopLeftRadius),overflow:dropdown.scrollWidth-dropdown.clientWidth};
+        const slider=document.querySelector('.abele-design-catalogue input.abele-slider'),dropdown=document.querySelector('.abele-obsidian-dropdown');
+        const nativeSlider=document.createElement('input');nativeSlider.type='range';nativeSlider.className='slider';slider.parentElement.append(nativeSlider);
+        const nativeTrack=getComputedStyle(nativeSlider,'::-webkit-slider-runnable-track').height;
+        nativeSlider.remove();
+        const geometry={nativeTrack,slider:slider.getBoundingClientRect().height,track:getComputedStyle(slider,'::-webkit-slider-runnable-track').height,radius:parseFloat(getComputedStyle(slider).borderTopLeftRadius),overflow:dropdown.scrollWidth-dropdown.clientWidth};
         const input=document.querySelector('.abele-design-catalogue .search-input-container input');
         if(!input)throw Error('Catalogue search input is missing');
         const beforePadding=parseFloat(getComputedStyle(input).paddingLeft);
@@ -165,7 +171,13 @@ export const PHONE_CATALOGUE_CONTRACTS: Contract[] = [
       ) as {
         choices: { hit: number; padding: string }[]
         underlinePadding: string
-        geometry: { slider: number; track: string; radius: number; overflow: number }
+        geometry: {
+          nativeTrack: string
+          slider: number
+          track: string
+          radius: number
+          overflow: number
+        }
         snapshot: DesignSnapshot
       }
       expect(result.choices).toHaveLength(KIT_COLORS.length + 6)
@@ -175,7 +187,8 @@ export const PHONE_CATALOGUE_CONTRACTS: Contract[] = [
       ).toBe(true)
       expect(result.underlinePadding).toBe('4px')
       expect(result.geometry.slider).toBeGreaterThanOrEqual(44)
-      expect(result.geometry.track).toBe('6px')
+      expect(parseFloat(result.geometry.nativeTrack)).toBeGreaterThan(0)
+      expect(result.geometry.track).toBe(result.geometry.nativeTrack)
       expect(result.geometry.radius).toBe(parseFloat(result.geometry.track) / 2)
       expect(result.geometry.overflow).toBeLessThanOrEqual(1)
       expect(
