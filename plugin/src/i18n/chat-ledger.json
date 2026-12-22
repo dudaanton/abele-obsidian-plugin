@@ -1,4 +1,25 @@
 {
+  "chat.backgroundFinished": {
+    "englishHash": "945549ce5f71003c6c3b4350a404d155506dfd7c53cb88f69a8df16b47b2de97"
+  },
+  "chat.backgroundClear": {
+    "englishHash": "3e827180be48f4f2957b51fb6ebbce1db34c7cf82545f610be5d02eafe6510a9"
+  },
+  "chat.backgroundSeconds": {
+    "englishHash": "727873dffeb2d7d0c54c9aa3891ae3912f2113ddfbb5593048a4cb0fddc3a3cb"
+  },
+  "chat.backgroundFinishedState": {
+    "englishHash": "1d299617f7c8a9affa7e06f72558b30d2f6597da7aeee86868609b3bcee9d051"
+  },
+  "chat.backgroundFailedState": {
+    "englishHash": "f2a04a2bb383f333ac1afde4677a25098da60b6243e2d3830f865826ce6dee7e"
+  },
+  "chat.backgroundRunningState": {
+    "englishHash": "15ce6468cd8f7458f52541e6498a50165e519d5c3cc14abb274d337670d73417"
+  },
+  "chat.backgroundNewLines": {
+    "englishHash": "fefec8e547be1316a85ef525560f477cf6ecae2d76fe355eeff3af59b237626e"
+  },
   "chat.backgroundWakesPaused": {
     "englishHash": "e9dfcaad622534f60609086fcb610dfaec510e8c269efeb9855691d91d1e4a3c"
   },

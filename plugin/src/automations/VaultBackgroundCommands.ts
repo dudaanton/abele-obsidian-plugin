@@ -149,6 +149,8 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
           }
           if (registry !== tasks || !session || session.delegationParentId !== task.chat) return
           const current = session
+          await current.prepareBackgroundBranch()
+          if (registry !== tasks || current.delegationParentId !== task.chat) return
           const canDeliver = (id: string) => {
             const descriptor = commands.find((command) => command.id === id)?.command
             if (!descriptor || !current.ownsBackgroundBranch(descriptor.branchAnchor)) return false

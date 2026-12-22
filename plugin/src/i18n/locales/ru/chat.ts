@@ -1,4 +1,11 @@
 export const chat = {
+  'chat.backgroundFinished': 'Завершённые ({count})',
+  'chat.backgroundClear': 'Очистить завершённые задачи',
+  'chat.backgroundSeconds': '{count} с',
+  'chat.backgroundFinishedState': 'Завершено',
+  'chat.backgroundFailedState': 'Ошибка, код {code}',
+  'chat.backgroundRunningState': 'Выполняется',
+  'chat.backgroundNewLines': 'Новых строк: {count}',
   'chat.backgroundWakesPaused': 'Автоматические пробуждения приостановлены',
   'chat.backgroundUnread': 'Непрочитанных записей: {count}',
   'chat.backgroundResume': 'Возобновить пробуждения',

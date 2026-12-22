@@ -1,13 +1,9 @@
 <template>
-  <span
-    v-if="entries.length || tasks.length || open"
-    class="abele-file-trigger-indicator"
-    @click.stop
-  >
+  <span v-if="visible || open" class="abele-file-trigger-indicator" @click.stop>
     <Icon
-      v-if="entries.length || tasks.length"
+      v-if="visible"
       icon="eye"
-      :text-right="String(entries.length + tasks.length)"
+      :text-right="String(entries.length + active.length)"
       :label="label"
       :tooltip="label"
       @click="open = true"
@@ -21,35 +17,52 @@
       @close="open = false"
     >
       <Section v-if="tasks.length" :title="t('chat.backgroundTasks')">
-        <Setting
-          v-for="task in tasks"
-          :key="task.id"
-          :name="task.command?.title || t('chat.command')"
-        >
-          <template #desc>
-            <div>{{ status(task) }}</div>
-            <div v-if="task.wakePaused">{{ t('chat.backgroundWakesPaused') }}</div>
-            <div v-if="task.unread">{{ t('chat.backgroundUnread', { count: task.unread }) }}</div>
-            <pre v-if="output?.id === task.id" class="abele-background-output">{{
-              output.text
-            }}</pre>
-          </template>
-          <Icon
-            v-if="task.wakePaused"
-            icon="play"
-            :tooltip="t('chat.backgroundResume')"
-            @click="resume(task.chat)"
-          />
-          <Icon icon="terminal" :tooltip="t('chat.backgroundOutput')" @click="showOutput(task)" />
-          <Icon
-            v-if="!task.terminal && !task.command?.stopRequested"
-            icon="square"
-            :tooltip="t('chat.stopTask')"
-            @click="stop(task)"
-          />
-        </Setting>
+        <template v-for="task in shown" :key="task?.id ?? 'finished'">
+          <Setting v-if="!task" :name="t('chat.backgroundFinished', { count: finished.length })">
+            <Icon
+              :icon="historyOpen ? 'chevron-up' : 'chevron-down'"
+              :label="t('chat.backgroundFinished', { count: finished.length })"
+              @click="historyOpen = !historyOpen"
+            />
+            <Icon icon="trash-2" :label="t('chat.backgroundClear')" @click="clearFinished" />
+          </Setting>
+          <Setting v-else :name="task.command?.title || t('chat.command')">
+            <template #desc>
+              <code
+                v-if="task.command?.commandLine"
+                class="abele-background-command-text"
+                :class="{ 'abele-background-command': output?.id !== task.id }"
+                >{{ task.command.commandLine }}</code
+              >
+              <div class="abele-background-meta">
+                <span class="abele-background-state" :class="stateClass(task)" />
+                {{ metadata(task) }}
+              </div>
+              <pre
+                v-if="output?.id === task.id"
+                class="abele-background-output"
+                :ref="scrollOutput"
+                >{{ output.text }}</pre
+              >
+            </template>
+            <Icon
+              v-if="task.wakePaused"
+              icon="play"
+              :tooltip="t('chat.backgroundResume')"
+              @click="resume(task.chat)"
+            />
+            <Icon icon="terminal" :tooltip="t('chat.backgroundOutput')" @click="showOutput(task)" />
+            <Icon
+              v-if="!task.terminal && !task.command?.stopRequested"
+              icon="square"
+              class="abele-background-stop"
+              :tooltip="t('chat.stopTask')"
+              @click="stop(task)"
+            />
+          </Setting>
+        </template>
       </Section>
-      <Section :title="t('chat.fileTriggers')">
+      <Section v-if="entries.length || !tasks.length" :title="t('chat.fileTriggers')">
         <EmptyState v-if="!entries.length" :text="t('chat.fileTriggersEmpty')" />
         <Setting v-for="entry in entries" :key="entry.id" :name="entry.paths.join(', ')">
           <template #name>
@@ -83,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Notice, Platform } from 'obsidian'
 import { fileTriggerEntries, vaultFileTriggers } from '@/automations/VaultFileTriggers'
 import {
@@ -104,22 +117,64 @@ const entries = computed(() =>
   fileTriggerEntries.value.filter((entry) => entry.chat === props.chat)
 )
 const tasks = computed(() =>
-  backgroundCommandEntries.value.filter((task) => task.command?.path === props.chat)
+  backgroundCommandEntries.value.filter((task) => task.command?.path === props.chat && !task.hidden)
 )
+const historyOpen = ref(false)
+const newest = (a: (typeof tasks.value)[number], b: (typeof tasks.value)[number]) =>
+  (b.createdAt ?? 0) - (a.createdAt ?? 0)
+const active = computed(() => tasks.value.filter((task) => !task.terminal).sort(newest))
+const finished = computed(() => tasks.value.filter((task) => task.terminal).sort(newest))
+const shown = computed(() => [
+  ...active.value,
+  ...(finished.value.length ? [null] : []),
+  ...(historyOpen.value ? finished.value : []),
+])
+const visible = computed(() =>
+  Boolean(entries.value.length || active.value.length || finished.value.some((task) => task.unread))
+)
+async function clearFinished() {
+  if (props.chat) await vaultBackgroundCommands().clearFinished(props.chat)
+}
+function stateClass(task: (typeof tasks.value)[number]) {
+  if (task.command?.stopRequested) return 'is-stopped'
+  if (task.gap || task.outputGap || (task.terminal && task.terminal.code !== 0)) return 'is-failed'
+  if (task.terminal || task.observedState === 'running') return 'is-active'
+  return 'is-waiting'
+}
+function metadata(task: (typeof tasks.value)[number]): string {
+  const end = task.finishedAt ?? Date.now()
+  const seconds = task.createdAt
+    ? Math.max(0, Math.round((end - task.createdAt) / 1000))
+    : undefined
+  const duration =
+    seconds === undefined ? undefined : t('chat.backgroundSeconds', { count: seconds })
+  return [
+    status(task),
+    task.command?.nodeLabel ?? task.command?.node,
+    task.finishedAt ? new Date(task.finishedAt).toLocaleTimeString() : undefined,
+    duration,
+    task.wakePaused ? t('chat.backgroundWakesPaused') : undefined,
+    task.terminal && (task.gap || task.outputGap) ? t('chat.backgroundGap') : undefined,
+    task.unread ? t('chat.backgroundUnread', { count: task.unread }) : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 const label = computed(() => {
   const watches = t('chat.fileTriggersCount', { count: entries.value.length })
-  if (!tasks.value.length) return watches
-  const commands = t('chat.backgroundCount', { count: tasks.value.length })
+  if (!active.value.length && entries.value.length) return watches
+  const commands = t('chat.backgroundCount', { count: active.value.length })
   return entries.value.length ? `${commands} · ${watches}` : commands
 })
 function status(task: (typeof tasks.value)[number]) {
   if (task.command?.stopRequested)
     return task.terminal ? t('chat.stopped') : t('chat.backgroundStopping')
-  if (task.terminal) return t('chat.backgroundExit', { code: task.terminal.code ?? '?' })
+  if (task.terminal?.code === 0) return t('chat.backgroundFinishedState')
+  if (task.terminal) return t('chat.backgroundFailedState', { code: task.terminal.code ?? '?' })
   if (task.gap || task.outputGap) return t('chat.backgroundGap')
   if (task.observedState === 'storage_full') return t('chat.backgroundStorageFull')
   if (task.observedState === 'pending_approval') return t('chat.backgroundWaiting', { count: 1 })
-  if (task.observedState === 'running') return t('chat.backgroundRunning', { count: 1 })
+  if (task.observedState === 'running') return t('chat.backgroundRunningState')
   return t('chat.backgroundWaitingNode')
 }
 
@@ -131,30 +186,33 @@ async function resume(chat: string) {
   }
 }
 
-const output = ref<{ id: string; text: string; after: number; offset: number }>()
-async function showOutput(task: { id: string; chat: string }) {
-  const prior = output.value?.id === task.id ? output.value : undefined
+const output = ref<{ id: string; text: string; follow: boolean }>()
+function scrollOutput(element: unknown) {
+  if (element instanceof HTMLElement && output.value?.follow)
+    element.scrollTop = element.scrollHeight
+}
+async function showOutput(task: (typeof tasks.value)[number]) {
+  if (output.value?.id === task.id) {
+    output.value = undefined
+    return
+  }
   try {
-    const page = await vaultBackgroundCommands().readCommand(
-      task.chat,
-      task.id,
-      prior?.after ?? 0,
-      prior?.offset ?? 0
-    )
-    if (!page.record) return
     output.value = {
       id: task.id,
-      text:
-        page.record.kind === 'exit'
-          ? t('chat.backgroundExit', { code: page.record.code ?? '?' })
-          : `[${page.record.kind}] ${page.record.text}`,
-      after: page.through,
-      offset: page.offset,
+      text: await vaultBackgroundCommands().previewCommand(task.chat, task.id),
+      follow: !task.terminal,
     }
   } catch (error) {
     new Notice(String(error))
   }
 }
+watch(backgroundCommandEntries, async () => {
+  const current = output.value
+  const task = tasks.value.find((row) => row.id === current?.id)
+  if (!current?.follow || !task) return
+  const text = await vaultBackgroundCommands().previewCommand(task.chat, task.id)
+  if (output.value === current) output.value = { ...current, text, follow: !task.terminal }
+})
 async function stop(task: { id: string; chat: string }) {
   try {
     await vaultBackgroundCommands().stopCommand(task.chat, task.id)
@@ -176,9 +234,40 @@ const date = (timestamp: number) => new Date(timestamp).toLocaleString()
   overflow-wrap: anywhere;
 }
 .abele-background-output {
-  max-height: 12em;
+  line-height: 1.4;
+  max-height: 11.2em;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.abele-background-command-text {
+  overflow-wrap: anywhere;
+}
+.abele-background-command,
+.abele-background-meta {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.abele-background-state {
+  display: inline-block;
+  background: var(--text-muted);
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  margin-inline-end: var(--size-2-2);
+}
+.abele-background-state.is-active {
+  background: var(--text-success);
+}
+.abele-background-state.is-failed {
+  background: var(--text-error);
+}
+.abele-background-state.is-waiting {
+  background: var(--text-warning);
+}
+.abele-background-stop :deep(rect) {
+  fill: currentColor;
 }
 </style>

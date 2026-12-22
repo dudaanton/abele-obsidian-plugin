@@ -385,6 +385,7 @@ it('retries a saved background marker whose turn never started', async () => {
   })
   const fixture = {
     delegationParentId: 'owner',
+    ownsBackgroundBranch: () => true,
     allChatMessages: [marker],
     backgroundWakeChecks: new WeakMap(),
     fileTriggerOwnerId: 'owner',
@@ -404,4 +405,53 @@ it('retries a saved background marker whose turn never started', async () => {
   expect(sendMessage).toHaveBeenCalledOnce()
   expect(await wake()).toBe(true)
   expect(sendMessage).toHaveBeenCalledOnce()
+})
+
+it.each([5, 37, 91])(
+  'does not acknowledge a background marker on a reopened sibling branch (%i)',
+  async (seed) => {
+    const marker = {
+      id: `background-wake-${seed}`,
+      sessionMark: { kind: 'notice', taskWake: { sequences: [seed], started: true } },
+    }
+    const sendMessage = vi.fn(async () => {})
+    const fixture = {
+      delegationParentId: 'owner',
+      ownsBackgroundBranch: () => false,
+      allChatMessages: [marker],
+      backgroundWakeChecks: new WeakMap(),
+      fileTriggerOwnerId: 'owner',
+      resolveModel: () => ({}),
+      saveForRelease: async () => {},
+      admitAutomaticWake: async (run: (wake: object) => Promise<boolean>) => run({}),
+      sendMessage,
+    }
+    expect(
+      await ChatSession.prototype.wakeForBackgroundTasks.call(
+        fixture as unknown as ChatSession,
+        'owner',
+        { id: String(seed), sequences: [seed] },
+        () => true
+      )
+    ).toBe(false)
+    expect(sendMessage).toHaveBeenCalledOnce()
+  }
+)
+
+it.each([13, 77, 319])('loads a paged launch ancestry after reopening (%i)', async (seed) => {
+  const ancestry = [{ id: 'anchor' }, { id: 'leaf', parentId: 'anchor' }]
+  const visible = seed % 3 === 0 ? [] : ancestry.slice(1)
+  const chat = {
+    displayPages: { some: 'page' },
+    allChatMessages: visible,
+    activeLeafId: 'leaf',
+    ensureCompleteHistory: vi.fn(async () => {
+      chat.allChatMessages = ancestry
+    }),
+  }
+  const session = chat as unknown as ChatSession
+  expect(ChatSession.prototype.ownsBackgroundBranch.call(session, 'anchor')).toBe(false)
+  await ChatSession.prototype.prepareBackgroundBranch.call(session)
+  expect(ChatSession.prototype.ownsBackgroundBranch.call(session, 'anchor')).toBe(true)
+  expect(chat.ensureCompleteHistory).toHaveBeenCalledOnce()
 })

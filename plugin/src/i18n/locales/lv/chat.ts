@@ -1,4 +1,11 @@
 export const chat = {
+  'chat.backgroundFinished': 'Pabeigtie ({count})',
+  'chat.backgroundClear': 'Notīrīt pabeigtos uzdevumus',
+  'chat.backgroundSeconds': '{count} s',
+  'chat.backgroundFinishedState': 'Pabeigts',
+  'chat.backgroundFailedState': 'Kļūda, kods {code}',
+  'chat.backgroundRunningState': 'Darbojas',
+  'chat.backgroundNewLines': 'Jaunas rindas: {count}',
   'chat.backgroundWakesPaused': 'Automātiskā pamodināšana apturēta',
   'chat.backgroundUnread': 'Nelasīti: {count}',
   'chat.backgroundResume': 'Atsākt automātisko pamodināšanu',

@@ -35,6 +35,7 @@ export interface ChatDraft {
 export interface DelegationWakeFence {
   taskWakeId?: string
   taskWakeSequences?: number[]
+  taskWakeText?: string
   fileWake?: FileWake
   fileTriggerChain?: string[]
   sessionId: string

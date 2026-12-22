@@ -339,6 +339,13 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
               stream: '',
               branchAnchor,
               title: justification,
+              commandLine:
+                typeof params.command === 'string'
+                  ? params.command
+                  : Array.isArray(params.argv)
+                    ? params.argv.map((arg) => JSON.stringify(arg)).join(' ')
+                    : undefined,
+              nodeLabel: matches[0].label,
               worktree: backgroundWorktree,
               workspace: backgroundWorkspace,
               project: backgroundProject,

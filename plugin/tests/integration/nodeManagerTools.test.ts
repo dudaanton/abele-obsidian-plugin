@@ -1,3 +1,5 @@
+import { BackgroundTasks, type TaskState } from '@/automations/BackgroundTasks'
+import * as vaultBackground from '@/automations/VaultBackgroundCommands'
 // Folder execution levels replace the former separate action switches.
 import { ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -835,3 +837,72 @@ it.each(['allowed', 'source-outside', 'revoked'] as const)(
     }
   }
 )
+
+it('retries the real background tool after its first baseline was saved', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const registry = new BackgroundTasks({
+    async update(change) {
+      return change(state)
+    },
+  })
+  vi.spyOn(vaultBackground, 'vaultBackgroundCommands').mockReturnValue(registry)
+  const command = vi.fn(async (...args: unknown[]) => {
+    await (args[7] as (stream: string) => Promise<void>)('sample-stream')
+    if (command.mock.calls.length === 1) throw new Error('disconnected after intent')
+    return { state: 'running' }
+  })
+  vi.spyOn(NodeService, 'getInstance').mockReturnValue({
+    nodes: { value: [{ id: 'sample-node' }] },
+    connection: () => ({
+      connect: async () => {},
+      client: {
+        describe: async () => ({
+          capabilities: { capabilities: { command_context_v1: { status: 'supported' } } },
+        }),
+        head: async () => 10,
+        getWorkspace: async () => ({
+          workspace_id: 'sample-folder',
+          project_id: 'sample-project',
+          kind: 'root',
+          state: 'ready',
+        }),
+        getProject: async () => ({ project_id: 'sample-project', repository_path: null }),
+      },
+      manager: { command },
+      refreshDelegations: async () => {},
+    }),
+  } as never)
+  const owner = {
+    overrides: ref({
+      nodeScope: [
+        {
+          kind: 'target',
+          node_id: 'sample-node',
+          project_id: 'sample-project',
+          target: { kind: 'workspace', workspace_id: 'sample-folder' },
+          access: 'run',
+        },
+      ],
+    }),
+    permissionMode: ref('allow-all'),
+    getToolMode: () => 'auto',
+    recordNodeCommandOperation: vi.fn(),
+    ensureDelegationParentId: async () => 'sample-parent',
+    delegationParentId: 'sample-parent',
+    currentChatFile: ref({ path: 'sample.abchat' }),
+    saveForRelease: async () => {},
+    ownsBackgroundBranch: () => true,
+  } as unknown as ChatSession
+  const tool = createNodeManagerTools(owner)[0]
+  const args = {
+    node: 'sample-node',
+    argv: ['pwd'],
+    operation_id: 'sample-operation',
+    justification: 'Check the sample folder.',
+    background: {},
+  }
+  await expect(tool.execute('first', args)).rejects.toThrow('disconnected after intent')
+  await expect(tool.execute('retry', args)).resolves.toBeDefined()
+  expect(command.mock.calls[0][2]).toBe(command.mock.calls[1][2])
+  expect(state.tasks.size).toBe(1)
+})

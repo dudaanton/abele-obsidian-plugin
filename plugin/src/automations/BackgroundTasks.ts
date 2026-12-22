@@ -22,6 +22,8 @@ export interface BackgroundCommandIntent {
   path: string
   branchAnchor?: string
   title?: string
+  commandLine?: string
+  nodeLabel?: string
   stopRequested?: boolean
 }
 
@@ -41,6 +43,9 @@ interface Task {
   cursor: number
   policy: WakePolicy
   command?: BackgroundCommandIntent
+  createdAt?: number
+  finishedAt?: number
+  hidden?: boolean
   observedState?: string
   gap?: boolean
   outputGap?: boolean
@@ -76,6 +81,7 @@ export interface WakeBatch {
   id: string
   sequences: number[]
   taskIds?: string[]
+  summary?: { title: string; exitCode?: number | null; lines: number }
 }
 
 interface WakeRate {
@@ -129,7 +135,9 @@ export class BackgroundTasks {
         if (current.command?.stopRequested) throw new Error('Background command was stopped')
         if (
           current.chat !== chat ||
-          (current.command?.stream && current.command.stream !== command.stream) ||
+          (command.stream &&
+            current.command?.stream &&
+            current.command.stream !== command.stream) ||
           current.command?.node !== command.node
         )
           throw new Error('Background command identity changed')
@@ -139,7 +147,7 @@ export class BackgroundTasks {
         }
         return
       }
-      state.tasks.set(id, { chat, policy, command, cursor: baseline })
+      state.tasks.set(id, { chat, policy, command, cursor: baseline, createdAt: this.now() })
     })
   }
 
@@ -233,7 +241,8 @@ export class BackgroundTasks {
         call &&
         page.record &&
         (after === undefined ||
-          (after === task.readPosition?.through && offset === task.readPosition.offset))
+          (after === (task.readPosition?.through ?? 0) &&
+            offset === (task.readPosition?.offset ?? 0)))
       ) {
         const calls = (task.readCalls ??= new Map())
         if (!calls.has(call)) {
@@ -242,6 +251,29 @@ export class BackgroundTasks {
         }
       }
       return page
+    })
+  }
+
+  clearFinished(path: string): Promise<void> {
+    return this.store.update((state) => {
+      for (const task of state.tasks.values())
+        if (task.command?.path === path && task.terminal) task.hidden = true
+    })
+  }
+
+  previewCommand(chat: string, id: string): Promise<string> {
+    return this.inspect((state) => {
+      if (state.tasks.get(id)?.chat !== chat) throw new Error('Unknown background command')
+      const lines: string[] = []
+      let size = 0
+      for (let index = state.inbox.length - 1; index >= 0 && size < 8000; index--) {
+        const row = state.inbox[index]
+        if (row.task !== id || row.record.kind === 'exit') continue
+        const line = `[${row.record.kind}] ${row.record.text.slice(-8000)}`
+        lines.push(line)
+        size += line.length
+      }
+      return lines.reverse().join('\n').slice(-8000)
     })
   }
 
@@ -335,7 +367,10 @@ export class BackgroundTasks {
             (policy.wake === 'output' &&
               (!policy.stream || policy.stream === 'both' || policy.stream === record.kind) &&
               record.text.includes(policy.contains ?? '')))
-        if (record.kind === 'exit') task.terminal = { ...record }
+        if (record.kind === 'exit') {
+          task.terminal = { ...record }
+          task.finishedAt = this.now()
+        }
         state.inbox.push({ task: id, sequence: ++state.sequence, record: { ...record }, pending })
       }
       task.cursor = through
@@ -383,7 +418,19 @@ export class BackgroundTasks {
         batch = { id: String(sequences[0]), sequences, taskIds: [...taskIds] }
         state.batches.set(prefix + batch.id, batch)
       }
-      return { ...batch, sequences: [...batch.sequences], taskIds: batch.taskIds?.slice() }
+      const result = { ...batch, sequences: [...batch.sequences], taskIds: batch.taskIds?.slice() }
+      const command = batch.taskIds?.[0] ? state.tasks.get(batch.taskIds[0])?.command : undefined
+      if (command) {
+        const sequences = new Set(batch.sequences)
+        const records = state.inbox.filter((row) => sequences.has(row.sequence))
+        const exit = records.find((row) => row.record.kind === 'exit')?.record
+        result.summary = {
+          title: (command.commandLine ?? command.title ?? '').slice(0, 60),
+          ...(exit?.kind === 'exit' ? { exitCode: exit.code } : {}),
+          lines: records.filter((row) => row.record.kind !== 'exit').length,
+        }
+      }
+      return result
     })
   }
 

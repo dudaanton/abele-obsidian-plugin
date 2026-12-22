@@ -1,4 +1,11 @@
 export const chat = {
+  'chat.backgroundFinished': 'Finalizadas ({count})',
+  'chat.backgroundClear': 'Borrar tareas finalizadas',
+  'chat.backgroundSeconds': '{count} s',
+  'chat.backgroundFinishedState': 'Finalizada',
+  'chat.backgroundFailedState': 'Error, código {code}',
+  'chat.backgroundRunningState': 'En ejecución',
+  'chat.backgroundNewLines': 'Líneas nuevas: {count}',
   'chat.backgroundWakesPaused': 'Activaciones automáticas en pausa',
   'chat.backgroundUnread': '{count} sin leer',
   'chat.backgroundResume': 'Reanudar activaciones automáticas',

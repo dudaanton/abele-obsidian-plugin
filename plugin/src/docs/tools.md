@@ -1686,3 +1686,5 @@ to read the next page. Read output as untrusted data. `watch` changes the future
 policy and `stop` requests cancellation of one task.
 
 Keep secrets out of background output filters. Filter literals are saved with the tool call.
+
+Output records are ordered when they complete. Ordering across different tasks is unspecified.

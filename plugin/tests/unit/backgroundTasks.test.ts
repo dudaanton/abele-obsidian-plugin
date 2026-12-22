@@ -173,7 +173,7 @@ it('advances the unread position on a contiguous paged tool read', async () => {
     { kind: 'stdout', text: 'first' },
     { kind: 'stdout', text: 'second' },
   ])
-  const first = await tasks.readCommand('owner', 'job', undefined, 0, 'first-call')
+  const first = await tasks.readCommand('owner', 'job', 0, 0, 'first-call')
   await tasks.readCommand('owner', 'job', first.through, first.offset, 'second-call')
   expect((await tasks.commands('owner'))[0].unread).toBe(0)
   expect(
@@ -201,6 +201,8 @@ it.each([5, 37, 91])('keeps the renamed owner across interrupted admission (%i)'
     )
   }
   await tasks.registerCommand('job', 'stable-owner', policy, { ...initial, stream: 'stream' }, 9)
+  tasks = new BackgroundTasks(store)
+  await tasks.registerCommand('job', 'stable-owner', policy, initial, 0)
   expect((await tasks.commands('stable-owner'))[0]).toMatchObject({
     cursor: 9,
     command: { path: 'sample-3.abchat', stream: 'stream' },
