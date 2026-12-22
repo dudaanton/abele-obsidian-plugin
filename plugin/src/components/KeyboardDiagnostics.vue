@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-import { viewWindow, viewDocument } from '@/helpers/viewDocument'
+import { followViewWindow, viewWindow } from '@/helpers/viewDocument'
 /**
  * What the page reports about the on-screen keyboard, live, for a screenshot from a phone.
  *
@@ -64,7 +64,7 @@ const clock = () => {
 }
 
 const cssVar = (el: Element, name: string) =>
-  getComputedStyle(el).getPropertyValue(name).trim() || '—'
+  win.getComputedStyle(el).getPropertyValue(name).trim() || '—'
 
 function read(): string[] {
   const root = doc.documentElement
@@ -139,43 +139,45 @@ const observer = new MutationObserver(() => {
   }
 })
 
-let timer = 0
+let stop: (() => void) | undefined
 
 const rootEl = ref<HTMLElement>()
-let doc: Document
-let win: Window
-onMounted(() => {
-  doc = viewDocument(rootEl.value)
-  win = viewWindow(rootEl.value)
-  lastVar = doc.documentElement.style.getPropertyValue(KEYBOARD_VAR)
-  lastClasses = [...doc.body.classList].filter((c) => TELLING.test(c)).join(' ')
-  for (const name of KEYBOARD_EVENTS) win.addEventListener(name, onKeyboard)
-  win.visualViewport?.addEventListener('resize', onViewport)
-  win.visualViewport?.addEventListener('scroll', onViewport)
-  win.addEventListener('resize', onResize)
-  doc.addEventListener('focusin', onFocus)
-  doc.addEventListener('focusout', onFocus)
-  observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['style'] })
-  observer.observe(doc.body, { attributes: true, attributeFilter: ['class'] })
-  // Sizes change with no event at all — a dialog sliding in, a field scrolled — so the panel
-  // also reads everything a few times a second.
-  timer = win.setInterval(refresh, 250)
-  refresh()
-})
-
-onBeforeUnmount(() => {
-  for (const name of KEYBOARD_EVENTS) win.removeEventListener(name, onKeyboard)
-  win.visualViewport?.removeEventListener('resize', onViewport)
-  win.visualViewport?.removeEventListener('scroll', onViewport)
-  win.removeEventListener('resize', onResize)
-  doc.removeEventListener('focusin', onFocus)
-  doc.removeEventListener('focusout', onFocus)
-  observer.disconnect()
-  win.clearInterval(timer)
-})
-
-// Read once before mounting too, so the first frame already says something.
+// Render immediately, then follow the actual host once the root exists.
+let win: Window = viewWindow()
+let doc = win.document
 refresh()
+
+onMounted(() => {
+  stop = followViewWindow(rootEl.value, (owner) => {
+    win = owner
+    doc = owner.document
+    lastVar = doc.documentElement.style.getPropertyValue(KEYBOARD_VAR)
+    lastClasses = [...doc.body.classList].filter((c) => TELLING.test(c)).join(' ')
+    for (const name of KEYBOARD_EVENTS) win.addEventListener(name, onKeyboard)
+    win.visualViewport?.addEventListener('resize', onViewport)
+    win.visualViewport?.addEventListener('scroll', onViewport)
+    win.addEventListener('resize', onResize)
+    doc.addEventListener('focusin', onFocus)
+    doc.addEventListener('focusout', onFocus)
+    observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['style'] })
+    observer.observe(doc.body, { attributes: true, attributeFilter: ['class'] })
+    // Sizes change with no event at all — a dialog sliding in, a field scrolled — so the panel
+    // also reads everything a few times a second.
+    const timer = win.setInterval(refresh, 250)
+    refresh()
+    return () => {
+      for (const name of KEYBOARD_EVENTS) win.removeEventListener(name, onKeyboard)
+      win.visualViewport?.removeEventListener('resize', onViewport)
+      win.visualViewport?.removeEventListener('scroll', onViewport)
+      win.removeEventListener('resize', onResize)
+      doc.removeEventListener('focusin', onFocus)
+      doc.removeEventListener('focusout', onFocus)
+      observer.disconnect()
+      win.clearInterval(timer)
+    }
+  })
+})
+onBeforeUnmount(() => stop?.())
 </script>
 
 <style lang="scss">

@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 /**
  * A fictional chat contains selectable text. A long press starts selection and then extends it.
  * "Ask here" must remain hidden while the selection moves and appear below it only after the
@@ -183,4 +184,25 @@ describe('the message on a phone', () => {
     expect(shown).not.toHaveBeenCalled()
     message.unmount()
   })
+})
+
+it('reads selections after the mounted chat moves', async () => {
+  vi.useRealTimers()
+  wrapper.unmount()
+  const migration = trackMigration()
+  try {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const parent = scroller.parentElement!
+    wrapper = mount(ChatSelectionBar, { attachTo: parent, props: { scroller } })
+    migration.move(parent, frame.contentWindow!)
+    const doc = frame.contentDocument!
+    const range = doc.createRange()
+    range.selectNodeContents(scroller.querySelector('p')!.firstChild!)
+    doc.getSelection()!.addRange(range)
+    doc.dispatchEvent(new Event('selectionchange'))
+    await vi.waitFor(() => expect(bar().exists()).toBe(true))
+  } finally {
+    migration.restore()
+  }
 })

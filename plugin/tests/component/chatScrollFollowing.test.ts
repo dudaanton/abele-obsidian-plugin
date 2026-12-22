@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, h, nextTick, onUpdated, ref } from 'vue'
@@ -806,4 +807,21 @@ it('does not walk ten thousand message ids for a streamed text delta', async () 
   await nextTick()
   console.info('CHAT_STREAM_HISTORY_ID_READS', reads)
   expect(reads).toBeLessThan(100)
+})
+
+it('can follow growth after adoption interrupts a touch', async () => {
+  const migration = trackMigration()
+  try {
+    const { box, scroll, grow } = await open()
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    scroll.fingerOn(new Event('touchstart'))
+    migration.move(box, frame.contentWindow!)
+    expect(scroll.shouldAutoScroll).toBe(true)
+    await grow()
+    await advance(100)
+    expect(box.scrollTop).toBe(box.scrollHeight - box.clientHeight)
+  } finally {
+    migration.restore()
+  }
 })

@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 /**
  * The canvas's controls answer a finger. The canvas under them cancels every touch, so the page
  * does not scroll under a pen; a touch on a control used to be cancelled too, and a cancelled
@@ -167,4 +168,24 @@ describe('the canvas controls under a finger', () => {
     wrapper.element.ownerDocument.querySelector<HTMLElement>('[aria-label="Pen (P)"]')!.click()
     expect(editor.controls.tool()).toBe('pen')
   })
+})
+
+it('cancels the camera frame in the adopted canvas window without a selection', () => {
+  const migration = trackMigration()
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  try {
+    const { viewer } = canvas()
+    const win = frame.contentWindow!
+    const request = vi.spyOn(win, 'requestAnimationFrame').mockReturnValue(123)
+    const cancel = vi.spyOn(win, 'cancelAnimationFrame')
+    migration.move(viewer.el, win)
+    cleanups.pop()!()
+    expect(cancel).toHaveBeenCalledWith(123)
+    request.mock.calls[0][0](0)
+    expect(request).toHaveBeenCalledTimes(1)
+  } finally {
+    migration.restore()
+    frame.remove()
+  }
 })

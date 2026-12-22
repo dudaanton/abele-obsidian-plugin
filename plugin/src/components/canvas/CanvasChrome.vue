@@ -331,7 +331,7 @@
 </template>
 
 <script setup lang="ts">
-import { viewWindow } from '@/helpers/viewDocument'
+import { followViewWindow } from '@/helpers/viewDocument'
 import { streamCLabel, streamCTitle } from '@/i18n/streamCLabels'
 import { t } from '@/i18n'
 
@@ -844,7 +844,7 @@ const placeField = () => {
     text.setCssProps({ '--abele-shape-pad': `${Math.max(0, (room - text.scrollHeight) / 2)}px` })
   } else text.style.removeProperty('--abele-shape-pad')
 }
-let frame = 0
+let stopCamera: (() => void) | undefined
 let seen = ''
 let seenGraph: unknown = null
 // The camera and the scene drawn: a frame carried or resized is a new scene each frame, and its
@@ -859,7 +859,6 @@ const watchCamera = () => {
     placeField()
   }
   markWritten()
-  frame = viewWindow(barEl.value).requestAnimationFrame(watchCamera)
 }
 let dropShown: unknown = null
 const off = shallowRef<() => void>()
@@ -892,12 +891,24 @@ onMounted(() => {
     } else if (!drop) dropShown = null
   })
   c.textField().addEventListener('input', placeField)
-  frame = viewWindow(barEl.value).requestAnimationFrame(watchCamera)
+  stopCamera = followViewWindow(props.viewer.el, (win) => {
+    let active = true
+    const tickCamera = () => {
+      if (!active) return
+      watchCamera()
+      if (active) frame = win.requestAnimationFrame(tickCamera)
+    }
+    let frame = win.requestAnimationFrame(tickCamera)
+    return () => {
+      active = false
+      win.cancelAnimationFrame(frame)
+    }
+  })
 })
 onBeforeUnmount(() => {
   off.value?.()
   c.textField().removeEventListener('input', placeField)
-  viewWindow(barEl.value).cancelAnimationFrame(frame)
+  stopCamera?.()
   props.viewer.el.classList.remove('abele-canvas-view_chrome')
   props.viewer.groupLabels = false
 })

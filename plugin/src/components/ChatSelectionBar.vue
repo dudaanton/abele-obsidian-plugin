@@ -39,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { viewWindow } from '@/helpers/viewDocument'
+import { followViewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { Platform } from 'obsidian'
@@ -98,7 +98,7 @@ const shown = shallowRef<Asked | null>(null)
 const bar = ref<HTMLElement>()
 const place = reactive({ top: 0, left: 0 })
 const placed = ref(false)
-const doc = props.scroller.ownerDocument
+let doc: Document
 // Narrow layouts use a single searchable native list, not a long menu above the handles.
 const pinned = computed(() =>
   !Platform.isPhone && props.scroller.clientWidth >= 600 && (shown.value?.scripts.length ?? 0) <= 3
@@ -217,38 +217,43 @@ function highlight() {
   doc.getSelection()?.removeAllRanges()
 }
 
-let watcher: SettledSelection | null = null
-let frame = 0
-const onScroll = () => {
-  if (!shown.value || frame) return
-  frame = viewWindow(props.scroller).requestAnimationFrame(() => {
-    frame = 0
-    void position()
-  })
-}
-
+let stop: (() => void) | undefined
 onMounted(() => {
   if (!Platform.isMobile) return
-  watcher = new SettledSelection(doc, {
-    settled: () => {
-      const asked = read()
-      shown.value = asked
-      placed.value = false
-      if (asked) void nextTick(position)
-    },
-    cleared: () => {
-      if (!pressing) shown.value = null
-    },
-    ignore: (node) => !!bar.value?.contains(node),
-  })
-  props.scroller.addEventListener('scroll', onScroll, { passive: true })
-})
+  stop = followViewWindow(props.scroller, (win) => {
+    doc = win.document
+    let frame = 0
+    const onScroll = () => {
+      if (!shown.value || frame) return
+      frame = win.requestAnimationFrame(() => {
+        frame = 0
+        void position()
+      })
+    }
 
-onBeforeUnmount(() => {
-  watcher?.destroy()
-  props.scroller.removeEventListener('scroll', onScroll)
-  if (frame) viewWindow(props.scroller).cancelAnimationFrame(frame)
+    const watcher = new SettledSelection(doc, {
+      settled: () => {
+        const asked = read()
+        shown.value = asked
+        placed.value = false
+        if (asked) void nextTick(position)
+      },
+      cleared: () => {
+        if (!pressing) shown.value = null
+      },
+      ignore: (node) => !!bar.value?.contains(node),
+    })
+    props.scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      watcher.destroy()
+      shown.value = null
+      pressing = false
+      props.scroller.removeEventListener('scroll', onScroll)
+      if (frame) win.cancelAnimationFrame(frame)
+    }
+  })
 })
+onBeforeUnmount(() => stop?.())
 </script>
 
 <style lang="scss">

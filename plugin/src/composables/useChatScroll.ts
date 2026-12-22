@@ -1013,11 +1013,21 @@ export function useChatScroll(options: ChatScrollOptions) {
   }
   const observe = (el: HTMLElement) => {
     observedContainer = el
+    let interrupted = false
     stopTouches = followViewWindow(el, (win) => {
+      // Resume at the tail only if the reader had not scrolled away.
+      if (interrupted) fingerOff()
       for (const type of touchEvents)
         win.addEventListener(type, captureTouch, { capture: true, passive: true })
       return () => {
         for (const type of touchEvents) win.removeEventListener(type, captureTouch, true)
+        // The original window may never deliver touchend after adoption.
+        interrupted = fingerDown
+        touchContacts.clear()
+        fingerDown = false
+        touchY = null
+        touchTravel = 0
+        touchPageLeadPx = 0
       }
     })
     followedHeight = null
@@ -1113,14 +1123,6 @@ export function useChatScroll(options: ChatScrollOptions) {
   const unobserve = () => {
     stopTouches?.()
     stopTouches = undefined
-    touchContacts.clear()
-    // Initial observer attachment can follow the first bubbling touchstart.
-    // Only retire contact state when an actual observed viewport is leaving.
-    if (observedContainer) {
-      fingerDown = false
-      touchY = null
-      touchTravel = 0
-    }
     cancelIdlePrefetch()
     observedContainer?.removeEventListener('scrollend', onNativeScrollEnd)
     observedContainer = null

@@ -28,10 +28,13 @@ export function captureCommentSelection(view: MarkdownView): CommentSelection | 
 /** Registered even when every AI feature is disabled. */
 export function registerTextComments(plugin: Plugin): TextComments {
   const comments = new TextComments(plugin.app)
-  const listen = (doc: Document) =>
-    plugin.registerDomEvent(doc, 'pointerdown', comments.onPress, { capture: true })
-  listen(document)
-  plugin.registerEvent(plugin.app.workspace.on('window-open', (_root, win) => listen(win.document)))
+  comments.listen(document)
+  plugin.registerEvent(
+    plugin.app.workspace.on('window-open', (_root, win) => comments.listen(win.document))
+  )
+  plugin.registerEvent(
+    plugin.app.workspace.on('window-close', (_root, win) => comments.unlisten(win.document))
+  )
   setTextCommentInfoSource(comments)
   setTextCommentClickHandler((ids) => {
     void comments.open(ids)

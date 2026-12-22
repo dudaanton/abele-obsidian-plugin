@@ -102,3 +102,21 @@ describe('vault human comment presentation adapter', () => {
     m.comments.destroy()
   })
 })
+
+it('releases pointer listeners on window close and unload', () => {
+  const { comments } = setup()
+  const first = document.implementation.createHTMLDocument()
+  const closed = vi.spyOn(first, 'removeEventListener')
+  const main = vi.spyOn(document, 'removeEventListener')
+  try {
+    comments.listen(document)
+    comments.listen(first)
+    comments.unlisten(first)
+    expect(closed).toHaveBeenCalledWith('pointerdown', comments.onPress, true)
+    comments.destroy()
+    expect(closed).toHaveBeenCalledTimes(1)
+    expect(main).toHaveBeenCalledWith('pointerdown', comments.onPress, true)
+  } finally {
+    main.mockRestore()
+  }
+})

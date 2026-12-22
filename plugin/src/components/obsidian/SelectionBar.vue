@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { viewWindow, uiTimers } from '@/helpers/viewDocument'
+import { followViewWindow, viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 // Words selected inside `scope` — part of a line, several lines — and what can be done with them:
 // ask the agent, add them to the open chat, insert them into a note, whatever the host adds. The
@@ -175,23 +175,29 @@ const onScroll = () => {
   if (now) void position(now.range)
 }
 watch(
-  () => props.scope?.ownerDocument,
-  (doc, _, cleanup) => {
-    picked.value = null
-    if (!doc) return
-    const watcher = new SettledSelection(doc, {
-      scope: () => props.scope,
-      settled: update,
-      cleared: () => {
-        if (!pressing) picked.value = null
-      },
-      ignore: (node) => !!bar.value?.contains(node),
-    })
-    doc.addEventListener('scroll', onScroll, true)
-    cleanup(() => {
-      watcher.destroy()
-      doc.removeEventListener('scroll', onScroll, true)
-    })
+  () => props.scope,
+  (scope, _, cleanup) => {
+    if (!scope) return
+    cleanup(
+      followViewWindow(scope, (win) => {
+        const doc = win.document
+        const watcher = new SettledSelection(doc, {
+          scope: () => props.scope,
+          settled: update,
+          cleared: () => {
+            if (!pressing) picked.value = null
+          },
+          ignore: (node) => !!bar.value?.contains(node),
+        })
+        doc.addEventListener('scroll', onScroll, true)
+        return () => {
+          picked.value = null
+          pressing = false
+          watcher.destroy()
+          doc.removeEventListener('scroll', onScroll, true)
+        }
+      })
+    )
   },
   { immediate: true }
 )

@@ -27,6 +27,19 @@ export class TextComments implements CommentInfoSource {
   private dead = false
   /** What was pressed last, so a thread opened from its mark stands by that mark. */
   private pressed: Element | null = null
+  private readonly documents = new Set<Document>()
+
+  listen(doc: Document) {
+    this.documents.add(doc)
+    doc.addEventListener('pointerdown', this.onPress, true)
+  }
+
+  unlisten(doc: Document) {
+    if (!this.documents.delete(doc)) return
+    doc.removeEventListener('pointerdown', this.onPress, true)
+    if (this.pressed?.ownerDocument === doc) this.pressed = null
+  }
+
   readonly onPress = (e: PointerEvent) => {
     const target = e.target as Node | null
     this.pressed = target?.instanceOf(Element) ? (target as Element) : null
@@ -246,6 +259,7 @@ export class TextComments implements CommentInfoSource {
   }
   destroy(): void {
     this.dead = true
+    for (const doc of this.documents) this.unlisten(doc)
     for (const close of [...this.dialogs]) close()
     this.cache.clear()
     this.notes.clear()

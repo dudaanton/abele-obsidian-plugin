@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 /**
  * The bar over selected words: it comes up for words inside its scope, only inside code when told
  * to, and says which action was picked with the words.
@@ -151,4 +152,26 @@ it('listens and displays actions in the selected pane document', async () => {
   await flushPromises()
   expect(doc.querySelector('.abele-selection-bar')).toBeTruthy()
   expect(bar()).toBeNull()
+})
+
+it('follows a mounted file scope into another document', async () => {
+  const migration = trackMigration()
+  try {
+    const frame = document.createElement('iframe')
+    const scope = document.createElement('div')
+    document.body.append(frame, scope)
+    scope.textContent = 'Sample selection'
+    wrapper = mount(SelectionBar, { props: { scope, actions: [ASK] }, attachTo: document.body })
+    migration.move(scope, frame.contentWindow!)
+    const doc = frame.contentDocument!
+    const range = doc.createRange()
+    range.selectNodeContents(scope)
+    doc.getSelection()!.addRange(range)
+    doc.dispatchEvent(new Event('selectionchange'))
+    await settle()
+    await flushPromises()
+    expect(doc.querySelector('.abele-selection-bar')).toBeTruthy()
+  } finally {
+    migration.restore()
+  }
 })
