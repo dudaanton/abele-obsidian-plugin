@@ -137,7 +137,10 @@ export function serializeMetadata(metadata: ChatMetadata, previous?: ChatMetadat
 
 // Clone before extending: a pending append must not advance the committed fence.
 // Invalid Unicode cannot be represented losslessly in the UTF-8 recovery copy.
-function* extendSource(text: string, previous = sha256.create()) {
+function* extendSource(
+  text: string,
+  previous = sha256.create()
+): Generator<void, ReturnType<typeof sha256.create> | undefined> {
   const state = previous.clone()
   const encoder = new TextEncoder()
   for (let start = 0; start < text.length; ) {

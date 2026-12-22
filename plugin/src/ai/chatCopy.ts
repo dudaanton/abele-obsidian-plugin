@@ -95,7 +95,7 @@ async function writeRecoveryCopy(app: App, path: string, journal: RewriteCopy): 
   const recorded = await adapter.read(path)
   if (recorded.length !== length || !recorded.startsWith(journal.preamble)) throw recoveryError()
   await finishChatWorkCooperatively(
-    (function* () {
+    (function* (): Generator<void, void> {
       let offset = journal.preamble.length
       for (const text of journal.body) {
         for (let start = 0; start < text.length; start += 128 * 1024) {
