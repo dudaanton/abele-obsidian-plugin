@@ -354,9 +354,9 @@ export class BackgroundTasks {
             record.pending &&
             !reserved.has(record.sequence) &&
             (!eligible || eligible.has(record.task)) &&
-            (!eligible || taskIds.size === 0 || taskIds.has(record.task)) &&
             state.tasks.get(record.task)?.chat === chat
           ) {
+            if (eligible && taskIds.size && !taskIds.has(record.task)) break
             sequences.push(record.sequence)
             taskIds.add(record.task)
             if (sequences.length === 32) break

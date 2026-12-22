@@ -246,3 +246,21 @@ it('parks a reserved wake when switching branches and recovers it after reopen',
   await reopened.acknowledge('chat', b!.id)
   expect(await reopened.claim('chat', new Set(['first']))).toEqual(a)
 })
+
+it('does not jump over another eligible task when batching a wake', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const tasks = new BackgroundTasks({
+    async update(change) {
+      return change(state)
+    },
+  })
+  for (const id of ['one', 'two']) await tasks.register(id, 'chat', { wake: 'output' })
+  await tasks.ingest('one', 0, 1, [{ kind: 'stdout', text: 'first' }])
+  await tasks.ingest('two', 0, 1, [{ kind: 'stdout', text: 'second' }])
+  await tasks.ingest('one', 1, 2, [{ kind: 'stdout', text: 'third' }])
+  const eligible = new Set(['one', 'two'])
+  const first = await tasks.claim('chat', eligible)
+  expect(first?.sequences).toEqual([1])
+  await tasks.acknowledge('chat', first!.id)
+  expect((await tasks.claim('chat', eligible))?.sequences).toEqual([2])
+})
