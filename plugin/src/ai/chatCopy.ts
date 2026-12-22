@@ -46,7 +46,8 @@ export async function rewriteChat(
   content: string | CheckedAppend,
   check?: (previous: string) => void,
   expected?: string,
-  retainPublication = false
+  retainPublication = false,
+  beforeConfirmation?: () => Promise<void>
 ): Promise<string> {
   const activeCopies = activeFor(app)
   const path = file.path
@@ -54,7 +55,17 @@ export async function rewriteChat(
   if (activeCopies.has(copy)) throw recoveryError()
   activeCopies.add(copy)
   try {
-    return await publishRewrite(app, file, path, copy, content, check, expected, retainPublication)
+    return await publishRewrite(
+      app,
+      file,
+      path,
+      copy,
+      content,
+      check,
+      expected,
+      retainPublication,
+      beforeConfirmation
+    )
   } finally {
     activeCopies.delete(copy)
   }
@@ -154,7 +165,8 @@ async function publishRewrite(
   content: string | CheckedAppend,
   check: ((previous: string) => void) | undefined,
   expected: string | undefined,
-  retainPublication: boolean
+  retainPublication: boolean,
+  beforeConfirmation?: () => Promise<void>
 ): Promise<string> {
   const { adapter } = app.vault
   const prior = typeof content === 'string' ? (expected ?? (await app.vault.read(file))) : undefined
@@ -193,6 +205,7 @@ async function publishRewrite(
     }
     throw error
   }
+  await beforeConfirmation?.()
   const recorded = await app.vault.read(file)
   if (
     typeof content === 'string'

@@ -47,6 +47,7 @@ import {
 } from './chatPages'
 import {
   appendedChatMetadata,
+  finishChatWorkCooperatively,
   compactionDigest,
   parseChat,
   parseChatCooperatively,
@@ -112,6 +113,7 @@ interface AppendCheckpoint {
   metadata: ChatMetadata
   toolResolutions: Set<string>
   helperMessages: Map<string, ChatMessage>
+  stamp?: string
   source?: string
   prefix?: ChatPrefix
   awaitingModify?: boolean
@@ -143,92 +145,148 @@ function tailDigest(prefix: ChatPrefix) {
   return bytesToHex(sha256(new TextEncoder().encode(tail).subarray(-TAIL_BYTES)))
 }
 
-// Undefined means no append was attempted. Once append begins, never replay on
-// uncertainty: another process can append or replace the file between the last
-// check and append. Opening in append mode preserves its bytes as well as ours.
+type ChatHandle = Awaited<ReturnType<NonNullable<ReturnType<typeof nativeChunkPort>['open']>>>
+
+async function identity(handle: ChatHandle) {
+  if (!handle.stat) return
+  const stat = await handle.stat({ bigint: true })
+  if (!stat.ino || !stat.ctimeNs || !stat.mtimeNs) return
+  return {
+    key: [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':'),
+    size: Number(stat.size),
+  }
+}
+
+async function chatStamp(vault: Vault, path: string) {
+  if (Platform.isMobile) return
+  try {
+    const { open, fullPath } = nativeChunkPort(vault.adapter)
+    if (!open || !fullPath) return
+    const handle = await open(fullPath(path), 'r')
+    try {
+      return await identity(handle)
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    return
+  }
+}
+
+// O_APPEND without O_CREAT pins the destination across renames. A concurrent
+// append preserves both records. On any uncertain outcome reconcile the plan
+// against the current path instead of replaying it on a replacement inode.
 async function appendOrdinary(
   vault: Vault,
   file: TFile,
   path: string,
-  revision: string,
+  stamp: string | undefined,
   prior: ChatPrefix,
   next: ChatPrefix,
-  data: string,
   backup: string
-): Promise<'confirmed' | 'changed' | undefined> {
-  const adapter = vault.adapter
-  if (Platform.isMobile || typeof adapter.append !== 'function') return
-  const port = nativeChunkPort(adapter)
-  if (!port.open || !port.fullPath) return
-  const open = port.open,
-    full = port.fullPath
+) {
+  const adapter = vault.adapter as Vault['adapter'] & {
+    queue?<T>(action: () => Promise<T>): Promise<T>
+    reconcileInternalFile?(path: string): Promise<void>
+  }
+  if (
+    !stamp ||
+    Platform.isMobile ||
+    !adapter.queue ||
+    !adapter.reconcileInternalFile ||
+    prior.bytes < TAIL_BYTES
+  )
+    return
   const current = () => file.path === path && toRaw(vault.getAbstractFileByPath(path)) === file
-  const stamp = async () => {
-    const stat = await adapter.stat(path)
-    return stat?.type === 'file' && Number.isFinite(stat.mtime) && stat.mtime > 0 ? stat : null
-  }
-  const digest = tailDigest(prior)
-  let readBytes = 0
-  const verify = async (after: boolean) => {
-    const handle = await open(full(path), 'r')
-    try {
-      const read = async (offset: number, length: number) => {
-        const bytes = new Uint8Array(length)
-        const result = await handle.read(bytes, 0, length, offset)
-        readBytes += result.bytesRead
-        if (result.bytesRead !== length) throw new Error('Short chat tail read')
-        return bytes
-      }
-      if (bytesToHex(sha256(await read(prior.bytes - TAIL_BYTES, TAIL_BYTES))) !== digest)
-        return false
-      if (!after) return true
-      const hash = prior.state.clone()
-      for (let offset = prior.bytes; offset < next.bytes; offset += 128 * 1024)
-        hash.update(await read(offset, Math.min(next.bytes - offset, 128 * 1024)))
-      return bytesToHex(hash.digest()) === bytesToHex(next.state.clone().digest())
-    } finally {
-      await handle.close()
-    }
-  }
+  let attempted = false
   try {
-    const before = await stamp()
-    if (
-      !before ||
-      prior.bytes < TAIL_BYTES ||
-      before.size !== prior.bytes ||
-      String(before.mtime) + ':' + before.size !== revision ||
-      (await adapter.exists(backup)) ||
-      !(await verify(false))
+    if (await adapter.exists(backup)) return
+    const { open, fullPath } = nativeChunkPort(adapter)
+    if (!open || !fullPath) return
+    const digest = tailDigest(prior)
+    // Keep a single append syscall even for a multi-record plan.
+    const bytes = new Uint8Array(next.bytes - prior.bytes)
+    const encoder = new TextEncoder()
+    await finishChatWorkCooperatively(
+      (function* () {
+        let offset = 0
+        for (let i = prior.parts.length; i < next.parts.length; i++) {
+          const part = next.parts[i]
+          for (let start = 0; start < part.length; ) {
+            let end = Math.min(start + 131072, part.length)
+            if (end < part.length && /[\uD800-\uDBFF]/.test(part[end - 1])) end++
+            offset += encoder.encodeInto(part.slice(start, end), bytes.subarray(offset)).written
+            start = end
+            yield
+          }
+        }
+        if (offset !== bytes.length) throw Error('Chat byte count changed')
+      })()
     )
-      return
-    const checked = await stamp()
-    if (!current() || checked?.mtime !== before.mtime || checked.size !== before.size) return
-  } catch {
+    let readBytes = 0
+    const result = await adapter.queue(async () => {
+      const handle = await open(fullPath(path), 'append-existing')
+      try {
+        const read = async (offset: number, length: number) => {
+          const block = new Uint8Array(length)
+          const result = await handle.read(block, 0, length, offset)
+          if (result.bytesRead !== length) throw Error('Short chat tail read')
+          readBytes += length
+          return block
+        }
+        const tailMatches = async () =>
+          bytesToHex(sha256(await read(prior.bytes - TAIL_BYTES, TAIL_BYTES))) === digest
+        const before = await identity(handle)
+        if (
+          before?.key !== stamp ||
+          before.size !== prior.bytes ||
+          !(await tailMatches()) ||
+          (await identity(handle))?.key !== stamp ||
+          !current()
+        )
+          return
+        attempted = true
+        const { bytesWritten } = await handle.write(bytes, 0, bytes.length, null)
+        const after = await identity(handle)
+        if (
+          bytesWritten !== bytes.length ||
+          (after && after.size > prior.bytes && after.size < next.bytes)
+        )
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        if (after?.size !== next.bytes || !(await tailMatches()))
+          throw new ChatAppendRevisionChanged()
+        const hash = prior.state.clone()
+        for (let offset = prior.bytes; offset < next.bytes; offset += 131072)
+          hash.update(await read(offset, Math.min(next.bytes - offset, 131072)))
+        if (
+          bytesToHex(hash.digest()) !== bytesToHex(next.state.clone().digest()) ||
+          (await identity(handle))?.key !== after.key ||
+          (await chatStamp(vault, path))?.key !== after.key ||
+          !current()
+        )
+          throw new ChatAppendRevisionChanged()
+        return after.key
+      } finally {
+        await handle.close()
+      }
+    })
+    if (!result) return
+    await adapter.reconcileInternalFile(path)
+    if (!current() || (await chatStamp(vault, path))?.key !== result)
+      throw new ChatAppendRevisionChanged()
+    console.debug('[Abele] Chat tail verified', { readBytes, writtenBytes: bytes.length })
+    return result
+  } catch (error) {
+    if (attempted) throw error
     return
   }
-  await adapter.append(path, data)
-  try {
-    const after = await stamp()
-    if (after?.size === next.bytes && (await verify(true))) {
-      const final = await stamp()
-      if (current() && final?.mtime === after.mtime && final.size === after.size) {
-        console.debug('[Abele] Chat tail verified', {
-          readBytes,
-          writtenBytes: next.bytes - prior.bytes,
-        })
-        return 'confirmed'
-      }
-    }
-  } catch {
-    /* Confirm independently below without replaying the append. */
-  }
-  const content = await vault.read(file)
-  assertChatTarget(content)
-  if (!current() || !content.endsWith(data)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
-  return 'changed'
 }
 
 export class ChatStorage {
+  private readonly appendSources = new WeakMap<
+    TFile,
+    { path: string; source: string; chars: number }
+  >()
   private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
   private readonly ordinaryAppends = new WeakSet<TFile>()
   private readonly modificationCounts = new WeakMap<TFile, number>()
@@ -244,6 +302,11 @@ export class ChatStorage {
       const previous = this.latestPrefix?.deref()
       if (previous) previous.prefix = undefined
       checkpoint.source = bytesToHex(checkpoint.prefix.state.clone().digest())
+      this.appendSources.set(file, {
+        path: checkpoint.path,
+        source: checkpoint.source,
+        chars: checkpoint.prefix.chars,
+      })
       this.latestPrefix = new WeakRef(checkpoint)
     }
     this.appendCheckpoints.set(file, checkpoint)
@@ -1110,6 +1173,8 @@ export class ChatStorage {
           return saved
         } catch (error) {
           if (!(error instanceof ChatAppendRevisionChanged)) throw error
+          snapshot.metadata = attemptedSnapshot.metadata
+          Object.assign(plan, attemptedPlan)
           revalidateAppend = true
         } finally {
           this.ordinaryAppends.delete(file)
@@ -1120,22 +1185,56 @@ export class ChatStorage {
         const content = await app.vault.read(file)
         assertChatTarget(content)
         const parsed = await parseChatCooperatively(content)
-        const storedIds = new Set(parsed.messages.map((message) => message.id))
-        const { messages } = await writtenChatMessages(plan)
-        // A pure append can preserve an independently edited prefix. An update to
-        // an existing record needs reconciliation before it can replace disk data.
+        const base = this.appendSources.get(file)
+        const known =
+          base &&
+          base.path === file.path &&
+          content.length >= base.chars &&
+          (await compactionDigest(content.slice(0, base.chars))) === base.source
+        const unchanged = known && content.length === base.chars
         if (
           !parsed.metadata ||
           isDiscussion(parsed.metadata) ||
-          (snapshot.metadata.chatId
+          (parsed.metadata.chatId
             ? parsed.metadata.chatId !== snapshot.metadata.chatId
-            : !matchesRevision?.(parsed)) ||
-          (messages.some((message) => storedIds.has(message.id)) &&
-            (!checkpoint?.source ||
-              checkpoint.path !== file.path ||
-              (await compactionDigest(content)) !== checkpoint.source))
+            : !known && !matchesRevision?.(parsed))
         )
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        let missing: ((data: string) => string) | undefined
+        if (!unchanged) {
+          const stored = new Map(parsed.messages.map((message) => [message.id, message]))
+          const { messages } = await writtenChatMessages(plan)
+          const identical = new Set<string>()
+          for (const message of messages) {
+            const disk = stored.get(message.id)
+            if (!disk) continue
+            if (JSON.stringify(disk) !== JSON.stringify(message))
+              throw new UiError(uiMessage('streamBError.0550ea75bd'))
+            identical.add(message.id)
+          }
+          // The writer must still commit the complete delta, including records
+          // persisted before a failed confirmation. Only publish missing lines.
+          const records = new Map<string, number>()
+          if (known)
+            for (const line of content.slice(base.chars).split('\n'))
+              if (line) records.set(line, (records.get(line) ?? 0) + 1)
+          if (!known && content.endsWith(plan.data))
+            for (const line of plan.data.split('\n'))
+              if (line) records.set(line, (records.get(line) ?? 0) + 1)
+          missing = (data) =>
+            data
+              .split('\n')
+              .filter((line) => {
+                const count = records.get(line)
+                if (count) {
+                  records.set(line, count - 1)
+                  return false
+                }
+                return !line.startsWith('{"k":"msg"') || !identical.has(JSON.parse(line).id)
+              })
+              .join('\n')
+          plan.unqualified = true
+        }
         return this.savePreparedChat(
           snapshot,
           plan,
@@ -1145,7 +1244,8 @@ export class ChatStorage {
           parsed,
           undefined,
           undefined,
-          true
+          true,
+          missing
         )
       }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
@@ -1214,7 +1314,8 @@ export class ChatStorage {
     verifiedSnapshot?: ParsedChat,
     baseRevision?: string,
     checkpoint?: AppendCheckpoint & { prefix: ChatPrefix },
-    revalidateAppend = false
+    revalidateAppend = false,
+    missing?: (data: string) => string
   ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     let { metadata } = snapshot
@@ -1288,6 +1389,12 @@ export class ChatStorage {
         } else plan.content = serializeChat({ ...snapshot, metadata: next })
         snapshot.metadata = metadata = next
       }
+      if (missing && plan.kind === 'append') {
+        const data = missing(plan.data)
+        if (!data) return existingFile
+        // Keep the incomplete record as evidence and start the retry on a new line.
+        plan = { ...plan, data: disk.torn && !data.startsWith('\n') ? '\n' + data : data }
+      }
       this.appendCheckpoints.delete(existingFile)
       const path = existingFile.path
       const size = existingFile.stat.size
@@ -1306,7 +1413,12 @@ export class ChatStorage {
       const writeStarted = performance.now()
       let writePath: string
       let verifiedWrite: string | undefined
-      let appended: 'confirmed' | 'changed' | undefined
+      let appended: string | undefined
+      let confirmedStamp: string | undefined
+      const beforeConfirmation = async () => {
+        if (!isDiscussion(metadata) && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES)
+          confirmedStamp = (await chatStamp(app.vault, path))?.key
+      }
       if (plan.kind === 'append' && (checkpoint || revalidateAppend || isDiscussion(metadata))) {
         const check = (current: string) => {
           if (
@@ -1323,15 +1435,13 @@ export class ChatStorage {
             app.vault,
             existingFile,
             path,
-            checkpoint.revision,
+            checkpoint.stamp,
             checkpoint.prefix,
             nextPrefix,
-            plan.data,
             chatCopyPath(app, path)
           )
           if (appended) {
             writePath = 'tail append'
-            if (appended === 'changed') plan.unqualified = true
           } else {
             writePath = 'checkpoint rewrite'
             verifiedWrite = await rewriteChat(
@@ -1343,19 +1453,38 @@ export class ChatStorage {
                 data: plan.data,
                 changed: new ChatAppendRevisionChanged(),
               },
-              check
+              check,
+              undefined,
+              false,
+              beforeConfirmation
             )
           }
         } else {
           writePath = revalidateAppend ? 'revalidated rewrite' : 'discussion process'
-          verifiedWrite = await rewriteChat(app, existingFile, committedContent, check, previous)
+          verifiedWrite = await rewriteChat(
+            app,
+            existingFile,
+            committedContent,
+            check,
+            previous,
+            false,
+            beforeConfirmation
+          )
         }
       } else if (plan.kind === 'append') {
         writePath = 'append'
         await app.vault.append(existingFile, plan.data)
       } else {
         writePath = 'rewrite'
-        verifiedWrite = await rewriteChat(app, existingFile, plan.content, undefined, previous)
+        verifiedWrite = await rewriteChat(
+          app,
+          existingFile,
+          plan.content,
+          undefined,
+          previous,
+          false,
+          beforeConfirmation
+        )
       }
       console.debug('[Abele] Chat disk write', {
         path: writePath,
@@ -1376,7 +1505,7 @@ export class ChatStorage {
         checkpoint && plan.kind === 'append'
           ? path === existingFile.path &&
             toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
-            (appended === 'confirmed' || verifiedWrite !== undefined) &&
+            (!!appended || verifiedWrite !== undefined) &&
             (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
           : recordedContent === committedContent
       const recorded =
@@ -1423,6 +1552,7 @@ export class ChatStorage {
         this.publishCheckpoint(existingFile, {
           path,
           revision: cacheRevision,
+          stamp: appended ?? confirmedStamp,
           metadata: recorded,
           toolResolutions,
           helperMessages,
@@ -1594,6 +1724,8 @@ export class ChatStorage {
     const revision = this.pageRevision(file)
     const path = file.path
     const modifications = this.modificationCounts.get(file)
+    const stamp =
+      file.stat.size >= PAGED_CHAT_MIN_BYTES ? await chatStamp(app.vault, path) : undefined
     // Reuse only an ordinary chat's prepared snapshot, after reset has finished and an
     // exact-byte read proves no sync edit or replacement occurred in the meantime.
     let verified: PreparedDiscussion | undefined
@@ -1648,6 +1780,7 @@ export class ChatStorage {
         this.publishCheckpoint(file, {
           path,
           revision,
+          stamp: stamp?.key,
           metadata: parsed.metadata,
           toolResolutions,
           helperMessages,

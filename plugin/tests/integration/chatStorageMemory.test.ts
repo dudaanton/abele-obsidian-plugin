@@ -420,96 +420,200 @@ it('yields before scanning a large append for metadata', async () => {
   expect(await pending).toEqual(metadata)
 })
 
-it.each(['ordinary', 'replacement', 'external append', 'torn', 'same stamp'] as const)(
-  'checks bounded tails around an ordinary append with %s',
-  async (scenario) => {
-    const app = useVault([])
-    AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
-    vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
-    const storage = ChatStorage.getInstance()
-    const snapshot: ChatSnapshot = {
-      metadata: { type: 'abele-chat', title: 'Example', chatId: 'example-id' },
-      messages: [{ id: 'one', role: 'user', timestamp: 1, content: 'a'.repeat(100000) + 'end' }],
-      internalMessages: [],
-    }
-    const original = serializeChat(snapshot)
-    const file = await app.vault.create('Sample.abchat', original)
-    file.stat.size = Buffer.byteLength(original)
-    file.stat.mtime = 100
-    const writer = new ChatLogWriter()
-    writer.adopt(await storage.loadChat(file))
-    const read = app.vault.read.bind(app.vault)
-    const edited = original.replace('end"', 'new"')
-    const extra =
-      JSON.stringify({
-        k: 'msg',
-        id: 'foreign',
-        role: 'assistant',
-        content: 'Other',
-        timestamp: 2,
-      }) + '\n'
-    const range = vi.fn(
-      async (dest: Uint8Array, offset: number, length: number, position: number) => {
-        const bytes = Buffer.from(await read(file)).subarray(position, position + length)
-        dest.set(bytes, offset)
-        return { bytesRead: bytes.length }
-      }
-    )
-    vi.spyOn(await import('@/sync/vaultPathLinks'), 'nativeChunkPort').mockReturnValue({
-      fullPath: (path: string) => path,
-      available: true,
-      open: async () => ({ read: range, close: async () => {} }),
-    } as never)
-    vi.spyOn(app.vault.adapter, 'stat').mockImplementation(async () => ({
-      type: 'file',
-      ...file.stat,
-    }))
-    const append = vi.fn(async (_path: string, data: string) => {
-      // Another writer wins after our final stat, before the actual append.
-      if (scenario === 'replacement') await app.vault.modify(file, edited)
-      if (scenario === 'external append') await app.vault.append(file, extra)
-      await app.vault.append(file, scenario === 'torn' ? data.slice(0, -8) : data)
-      file.stat.size = Buffer.byteLength(await read(file))
-      file.stat.mtime++
-    })
-    Object.assign(app.vault.adapter, { append })
-    const fullRead = vi.spyOn(app.vault, 'read')
-    const process = vi.spyOn(app.vault, 'process')
-    if (scenario === 'same stamp') await app.vault.modify(file, edited)
-    snapshot.messages.push({ id: 'local', role: 'user', content: 'Reply 🌱', timestamp: 3 })
-    const plan = writer.plan(snapshot)
-    if (plan.kind !== 'append') throw Error('Expected append')
-    const saving = storage.saveChat(snapshot, plan, file)
-    if (scenario === 'torn') {
-      await expect(saving).rejects.toThrow()
-      expect(append).toHaveBeenCalledOnce()
-      ChatStorage.destroy()
-      const reopened = ChatStorage.getInstance()
-      const parsed = await reopened.loadChat(file)
-      expect(parsed.torn).toBe(true)
-      writer.adopt(parsed)
-      await reopened.saveChat(snapshot, writer.plan(snapshot), file)
-      expect((await reopened.loadChat(file)).messages).toEqual(snapshot.messages)
-      return
-    }
-    await saving
-    if (scenario === 'same stamp') {
-      expect(append).not.toHaveBeenCalled()
-      expect(process).toHaveBeenCalled()
-    } else {
-      expect(append).toHaveBeenCalledOnce()
-      expect(process).not.toHaveBeenCalled()
-    }
-    if (scenario === 'ordinary') {
-      expect(fullRead).not.toHaveBeenCalled()
-      expect(range.mock.calls.reduce((sum, c) => sum + c[2], 0)).toBeLessThan(20000)
-    }
-    const prior =
-      scenario === 'replacement' || scenario === 'same stamp'
-        ? edited
-        : scenario === 'external append'
-          ? original + extra
-          : original
-    expect((await read(file)) === prior + plan.data).toBe(true)
+it.each([
+  'changed middle',
+  'renamed',
+  'later append',
+  'uncertain',
+  'ordinary',
+  'replacement',
+  'external append',
+  'torn',
+  'torn retry',
+  'same stamp',
+] as const)('checks bounded tails around an ordinary append with %s', async (scenario) => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const storage = ChatStorage.getInstance()
+  const snapshot: ChatSnapshot = {
+    metadata: { type: 'abele-chat', title: 'Example', chatId: 'example-id' },
+    messages: [{ id: 'one', role: 'user', timestamp: 1, content: 'a'.repeat(100000) + 'end' }],
+    internalMessages: [],
   }
-)
+  const original = serializeChat(snapshot)
+  const file = await app.vault.create('Sample.abchat', original)
+  file.stat.size = Buffer.byteLength(original)
+  file.stat.mtime = 100
+  const writer = new ChatLogWriter()
+  const read = app.vault.read.bind(app.vault)
+  const edited = original.replace('end"', 'new"')
+  const extra =
+    JSON.stringify({
+      k: 'msg',
+      id: 'foreign',
+      role: 'assistant',
+      content: 'Other',
+      timestamp: 2,
+    }) + '\n'
+  const range = vi.fn(
+    async (dest: Uint8Array, offset: number, length: number, position: number) => {
+      const bytes = Buffer.from(await read(file)).subarray(position, position + length)
+      dest.set(bytes, offset)
+      return { bytesRead: bytes.length }
+    }
+  )
+  let inode = 1,
+    change = 1
+  const foreign = original.replace('example-id', 'foreign-id')
+  const stamp = () => ({
+    dev: 1n,
+    ino: BigInt(inode),
+    mtimeNs: BigInt(file.stat.mtime),
+    ctimeNs: BigInt(change),
+    size: BigInt(file.stat.size),
+  })
+  vi.spyOn(await import('@/sync/vaultPathLinks'), 'nativeChunkPort').mockReturnValue({
+    fullPath: (path: string) => path,
+    available: true,
+    open: async () => ({
+      read: range,
+      stat: async () => stamp(),
+      close: async () => {},
+      write: async (bytes: Uint8Array) => {
+        if (scenario === 'renamed') {
+          inode++
+          await app.vault.modify(file, foreign)
+        } else await append(file.path, new TextDecoder().decode(bytes))
+        return { bytesWritten: bytes.length }
+      },
+    }),
+  } as never)
+  vi.spyOn(app.vault.adapter, 'stat').mockImplementation(async () => ({
+    type: 'file',
+    ...file.stat,
+  }))
+  const append = vi.fn(async (_path: string, data: string) => {
+    // Another writer wins after our final stat, before the actual append.
+    if (scenario === 'renamed') await app.vault.modify(file, foreign)
+    if (scenario === 'replacement') await app.vault.modify(file, edited)
+    if (scenario === 'external append') await app.vault.append(file, extra)
+    await app.vault.append(file, scenario.startsWith('torn') ? data.slice(0, -8) : data)
+    if (scenario === 'later append') await app.vault.append(file, extra)
+    change++
+    file.stat.size = Buffer.byteLength(await read(file))
+    file.stat.mtime++
+    if (scenario === 'uncertain') throw Error('after write')
+  })
+  Object.assign(app.vault.adapter, { append, reconcileInternalFile: async () => {} })
+  writer.adopt(await storage.loadChat(file))
+  if (scenario === 'changed middle') {
+    change++
+    await app.vault.modify(file, original.replace('aaaa', 'bbbb'))
+    snapshot.messages[0].content = 'Local'
+  }
+  const fullRead = vi.spyOn(app.vault, 'read')
+  const process = vi.spyOn(app.vault, 'process')
+  if (scenario === 'same stamp') await app.vault.modify(file, edited)
+  snapshot.messages.push({ id: 'local', role: 'user', content: 'Reply 🌱', timestamp: 3 })
+  const plan = writer.plan(snapshot)
+  if (plan.kind !== 'append') throw Error('Expected append')
+  const saving = storage.saveChat(snapshot, plan, file)
+  if (scenario === 'changed middle' || scenario === 'renamed') {
+    await expect(saving).rejects.toThrow()
+    expect(await read(file)).toEqual(
+      scenario === 'renamed' ? foreign : original.replace('aaaa', 'bbbb')
+    )
+    return
+  }
+  if (scenario === 'later append' || scenario === 'uncertain') {
+    if (scenario === 'uncertain') await expect(saving).rejects.toThrow()
+    else await saving
+    snapshot.messages.push({ id: 'later', role: 'assistant', content: 'Done', timestamp: 4 })
+    const retry = writer.plan(snapshot)
+    await storage.saveChat(snapshot, retry, file)
+    writer.commit(snapshot, retry)
+    expect(writer.plan(snapshot).kind).toBe('noop')
+    expect((await read(file)).match(/"id":"local"/g)).toHaveLength(1)
+    expect(await read(file)).toContain('"id":"later"')
+    if (scenario === 'later append') expect(await read(file)).toContain(extra)
+    return
+  }
+  if (scenario === 'torn retry') {
+    await expect(saving).rejects.toThrow()
+    const retry = writer.plan(snapshot)
+    await storage.saveChat(snapshot, retry, file)
+    writer.commit(snapshot, retry)
+    expect(writer.plan(snapshot).kind).toBe('noop')
+    expect((await storage.loadChat(file)).messages).toEqual(snapshot.messages)
+    expect((await read(file)).match(/"id":"local"/g)).toHaveLength(1)
+    return
+  }
+  if (scenario === 'torn') {
+    await expect(saving).rejects.toThrow()
+    expect(append).toHaveBeenCalledOnce()
+    ChatStorage.destroy()
+    const reopened = ChatStorage.getInstance()
+    const parsed = await reopened.loadChat(file)
+    expect(parsed.torn).toBe(true)
+    writer.adopt(parsed)
+    await reopened.saveChat(snapshot, writer.plan(snapshot), file)
+    expect((await reopened.loadChat(file)).messages).toEqual(snapshot.messages)
+    return
+  }
+  await saving
+  if (scenario === 'same stamp') {
+    expect(append).not.toHaveBeenCalled()
+    expect(process).toHaveBeenCalled()
+  } else {
+    expect(append).toHaveBeenCalledOnce()
+    expect(process).not.toHaveBeenCalled()
+  }
+  if (scenario === 'ordinary') {
+    expect(fullRead).not.toHaveBeenCalled()
+    expect(range.mock.calls.reduce((sum, c) => sum + c[2], 0)).toBeLessThan(20000)
+  }
+  const prior =
+    scenario === 'replacement' || scenario === 'same stamp'
+      ? edited
+      : scenario === 'external append'
+        ? original + extra
+        : original
+  expect((await read(file)) === prior + plan.data).toBe(true)
+})
+
+it('persists the first chat ID after eviction and reconciles a partial retry', async () => {
+  const app = useVault([])
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  const storage = ChatStorage.getInstance()
+  const snapshot: ChatSnapshot = {
+    metadata: { type: 'abele-chat', title: 'Sample' },
+    messages: [{ id: 'one', role: 'user', timestamp: 1, content: 'a'.repeat(80000) }],
+    internalMessages: [],
+  }
+  const original = serializeChat(snapshot)
+  const file = await app.vault.create('First.abchat', original)
+  const other = await app.vault.create('Second.abchat', original)
+  file.stat.size = other.stat.size = original.length
+  const writer = new ChatLogWriter()
+  writer.adopt(await storage.loadChat(file))
+  await storage.loadChat(other)
+  snapshot.metadata.chatId = 'new-id'
+  const initial = writer.plan(snapshot)
+  await storage.saveChat(snapshot, initial, file)
+  writer.commit(snapshot, initial)
+  expect((await storage.loadChat(file)).metadata?.chatId).toBe('new-id')
+  await storage.loadChat(other)
+  snapshot.messages.push({ id: 'two', role: 'user', timestamp: 2, content: 'Two' })
+  const partial = writer.plan(snapshot)
+  if (partial.kind !== 'append') throw Error('Expected append')
+  await app.vault.append(file, partial.data)
+  snapshot.messages.push({ id: 'three', role: 'assistant', timestamp: 3, content: 'Three' })
+  const retry = writer.plan(snapshot)
+  await storage.saveChat(snapshot, retry, file)
+  writer.commit(snapshot, retry)
+  expect(writer.plan(snapshot).kind).toBe('noop')
+  expect((await app.vault.read(file)).match(/"id":"two"/g)).toHaveLength(1)
+  expect(await app.vault.read(file)).toContain('"id":"three"')
+})
