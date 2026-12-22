@@ -278,6 +278,7 @@ async function exactJsonGet(
 ): Promise<RequestUrlResponse> {
   let response: Response
   try {
+    // eslint-disable-next-line no-restricted-globals -- requestUrl cannot reject redirects before forwarding credentials.
     response = await fetch(request.url, {
       headers: request.headers,
       redirect: 'error',
