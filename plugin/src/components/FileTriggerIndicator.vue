@@ -35,13 +35,19 @@
                 >{{ task.command.commandLine }}</code
               >
               <div class="abele-background-meta">
-                <span class="abele-background-state" :class="stateClass(task)" />
-                {{ metadata(task) }}
+                <span><span class="abele-background-state" :class="stateClass(task)" />{{ status(task) }}</span>
+                <template v-if="task.command">
+                  <span aria-hidden="true">·</span>
+                  <span class="abele-background-node" :title="task.command.nodeLabel ?? task.command.node">
+                    {{ task.command.nodeLabel ?? task.command.node }}
+                  </span>
+                </template>
+                <span v-if="metadata(task)">· {{ metadata(task) }}</span>
               </div>
               <pre
                 v-if="output?.id === task.id"
-                class="abele-background-output"
                 :ref="scrollOutput"
+                class="abele-background-output"
                 >{{ output.text }}</pre
               >
             </template>
@@ -149,13 +155,13 @@ function metadata(task: (typeof tasks.value)[number]): string {
   const duration =
     seconds === undefined ? undefined : t('chat.backgroundSeconds', { count: seconds })
   return [
-    status(task),
-    task.command?.nodeLabel ?? task.command?.node,
-    task.finishedAt ? new Date(task.finishedAt).toLocaleTimeString() : undefined,
+    task.finishedAt
+      ? new Date(task.finishedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+      : undefined,
     duration,
+    task.unread ? t('chat.backgroundUnread', { count: task.unread }) : undefined,
     task.wakePaused ? t('chat.backgroundWakesPaused') : undefined,
     task.terminal && (task.gap || task.outputGap) ? t('chat.backgroundGap') : undefined,
-    task.unread ? t('chat.backgroundUnread', { count: task.unread }) : undefined,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -244,11 +250,20 @@ const date = (timestamp: number) => new Date(timestamp).toLocaleString()
   overflow-wrap: anywhere;
 }
 .abele-background-command,
-.abele-background-meta {
+.abele-background-node {
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.abele-background-meta {
+  display: flex;
+  gap: var(--size-2-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.abele-background-meta > :not(.abele-background-node) {
+  flex: none;
 }
 .abele-background-state {
   display: inline-block;

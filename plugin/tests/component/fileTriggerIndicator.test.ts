@@ -83,3 +83,44 @@ it('counts file watches and commands together and stops the selected task', asyn
     backgroundCommandEntries.value = []
   }
 })
+
+it('keeps task timing and unread count separate from the node name', async () => {
+  const chat = 'Chats/sample.abchat'
+  const wrapper = mount(FileTriggerIndicator, {
+    props: { chat },
+    global: { stubs: { Modal: { template: '<div><slot /></div>' } } },
+  })
+  try {
+    backgroundCommandEntries.value = [
+      {
+        id: 'job',
+        chat: 'owner',
+        cursor: 15,
+        observedState: 'running',
+        unread: 2,
+        wakePaused: false,
+        hasPending: false,
+        createdAt: Date.now() - 15000,
+        policy: { wake: 'completion' },
+        command: {
+          node: 'node',
+          nodeLabel: 'Sample node with a long display name',
+          nodeIdentity: 'sample-node',
+          stream: 'stream',
+          path: chat,
+        },
+      },
+    ]
+    await nextTick()
+    await wrapper.get('.abele-file-trigger-indicator .clickable-icon').trigger('click')
+    const metadata = wrapper.get('.abele-background-meta')
+    const node = metadata.get('[title="Sample node with a long display name"]')
+    expect(node.text()).toContain('Sample node with a long display name')
+    expect(node.text()).not.toContain('unread')
+    expect(metadata.text()).toContain('15 s')
+    expect(metadata.text()).toContain('2 unread')
+  } finally {
+    wrapper.unmount()
+    backgroundCommandEntries.value = []
+  }
+})
