@@ -58,6 +58,7 @@ const files = [
   'stlViewer',
   'autoRetrySettings',
   'chatOpenPhone',
+  'chatSidebarPhone',
   'pdfExport',
   'galleryPdfPhone',
 ]
