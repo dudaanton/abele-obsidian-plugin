@@ -133,7 +133,9 @@ async function runBackgroundScenario(layout: string) {
         return true;
       };
       window.__sampleBackgroundShowOutput = async () => {
-        const output=[...document.querySelectorAll('.abele-file-trigger-modal [aria-label="Show output"]')].at(-1);
+        const output=await until(()=>[...document.querySelectorAll('.abele-file-trigger-modal .setting-item')]
+          .find(row=>row.querySelector('.setting-item-name')?.textContent.trim()==='Validate the generated report')
+          ?.querySelector('[aria-label="Show output"]'));
         output.click();
         await until(()=>document.querySelector('.abele-background-output')?.textContent.includes('sample output'));
         return true;
