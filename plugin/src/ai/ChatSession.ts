@@ -904,10 +904,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   })
   public readonly ownToolModes = computed(() =>
     nodeActionModes(
-      {
-        rename_chat: this.agent.value?.toolModes.rename_chat ?? 'ask',
-        ...(this.overrides.value.toolModes ?? this.agent.value?.toolModes),
-      },
+      this.overrides.value.toolModes ?? this.agent.value?.toolModes ?? {},
       localNodeActionModes(this.nodeScopeIdentity ?? this.id, this.agentId.value),
       this.agent.value?.toolModes ?? {}
     )
@@ -1604,6 +1601,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       return nodeAccess ? (this.needsApproval(toolName) ? 'ask' : 'auto') : 'off'
     const saved = this.toolModes.value[this.getToolPermissionKey(toolName, toolCallId)]
     if (saved !== undefined) return saved
+    if (toolName === 'rename_chat') return this.agent.value?.toolModes.rename_chat ?? 'ask'
     return 'off'
   }
 
@@ -1681,7 +1679,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // Overrides win over the agent's own tool modes, so a chat that narrowed its permissions
     // stays narrowed. Falls back to the agent when nothing was overridden here.
     const effective = agent
-      ? { ...agent, toolModes: this.toolModes.value, maxDelegateDepth: agent.maxDelegateDepth }
+      ? {
+          ...agent,
+          toolModes: { ...this.toolModes.value, rename_chat: this.getToolMode('rename_chat') },
+        }
       : null
     const filtered = effective
       ? AgentRegistry.getInstance().filterTools(effective, allTools)
