@@ -46,6 +46,8 @@ export class SettledSelection {
     doc.addEventListener('pointerup', (e) => this.pressed(e, false), opts)
     doc.addEventListener('pointercancel', (e) => this.pressed(e, false), opts)
     doc.addEventListener('keydown', () => (this.last = 'key'), opts)
+    // A parent can select text before Vue passes its mounted scope down to the bar.
+    if (on.scope?.()?.contains(doc.getSelection()?.anchorNode)) this.wait()
   }
 
   private get down(): boolean {
