@@ -166,7 +166,14 @@ it('advances the unread position on a contiguous paged tool read', async () => {
     'job',
     'owner',
     { wake: 'completion' },
-    { node: 'node', nodeIdentity: 'node', stream: 'stream', path: 'sample.abchat' },
+    {
+      node: 'node',
+      nodeIdentity: 'node',
+      stream: 'stream',
+      path: 'sample.abchat',
+      title: 'Validate the report',
+      commandLine: 'node -e "console.log(123)"',
+    },
     0
   )
   await tasks.ingest('job', 0, 1, [
@@ -179,6 +186,12 @@ it('advances the unread position on a contiguous paged tool read', async () => {
   expect(
     (await tasks.readCommand('owner', 'job', undefined, 0, 'third-call')).record
   ).toBeUndefined()
+  await tasks.ingest('job', 1, 2, [{ kind: 'exit', code: 3 }])
+  expect((await tasks.claim('owner'))?.summary).toEqual({
+    title: 'Validate the report',
+    exitCode: 3,
+    lines: 0,
+  })
 })
 
 it.each([5, 37, 91])('keeps the renamed owner across interrupted admission (%i)', async (seed) => {

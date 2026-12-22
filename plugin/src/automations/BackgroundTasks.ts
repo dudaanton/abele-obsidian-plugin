@@ -425,7 +425,7 @@ export class BackgroundTasks {
         const records = state.inbox.filter((row) => sequences.has(row.sequence))
         const exit = records.find((row) => row.record.kind === 'exit')?.record
         result.summary = {
-          title: (command.commandLine ?? command.title ?? '').slice(0, 60),
+          title: (command.title || command.commandLine || '').slice(0, 60),
           ...(exit?.kind === 'exit' ? { exitCode: exit.code } : {}),
           lines: records.filter((row) => row.record.kind !== 'exit').length,
         }
