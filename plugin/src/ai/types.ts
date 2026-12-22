@@ -915,6 +915,7 @@ export interface ChatMetadata {
   modelId: string
   created: string
   title?: string
+  pendingAutomaticTurn?: boolean
   pendingToolCalls?: Array<{
     id: string
     name: string

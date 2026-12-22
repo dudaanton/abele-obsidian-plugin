@@ -95,6 +95,11 @@ API model retain independent names, reasoning effort and other options. Provider
 include these keys. Older settings receive keys automatically; legacy API-id references
 continue resolving to the first matching entry within the selected provider.
 
+## Pending chat turns
+
+Chat metadata records whether a turn with pending tool calls was unattended. Pending turns
+saved before this field existed are treated as unattended when reopened.
+
 ## Chat compaction
 
 A compaction divider stores the continuation summary as a visible system message and an internal

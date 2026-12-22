@@ -345,3 +345,22 @@ describe('loading a chat saved before agents existed', () => {
     expect(session.activeModelId.value).toBe('small')
   })
 })
+
+it.each([true, false])(
+  'preserves automaticTurn=%s across a restart with pending calls',
+  async (automatic) => {
+    seedAgent()
+    const session = newSession()
+    const turn = (chat: ChatSession) => chat as unknown as { automaticTurn: boolean }
+    turn(session).automaticTurn = automatic
+    session.pendingToolCalls.value = [
+      { type: 'toolCall', id: 'sample-call', name: 'download_file', arguments: {} },
+    ]
+    await saveWithOneMessage(session)
+    storedChat = { metadata: savedMetadata, messages: [] }
+    const reopened = newSession()
+    await reopened.load(FAKE_FILE)
+    expect(reopened.pendingToolCalls.value).toHaveLength(1)
+    expect(turn(reopened).automaticTurn).toBe(automatic)
+  }
+)

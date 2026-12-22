@@ -637,7 +637,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         const restored = metadata.pendingToolCalls
           .filter((tc) => !settled.has(tc.id) && !this.attention.value.tools?.[tc.id])
           .map((tc) => ({ ...tc, type: 'toolCall' as const }))
-        if (restored.length) this.pendingToolCalls.value = restored
+        if (restored.length) {
+          this.automaticTurn = metadata.pendingAutomaticTurn ?? true
+          this.pendingToolCalls.value = restored
+        }
       }
     } finally {
       this.restoringAttention = previous
@@ -4932,6 +4935,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       created: this.chatCreated || (this.chatCreated = dayjs().format('YYYY-MM-DD')),
       title: this.chatTitle.value || this.fallbackTitle(),
       manualTitle: this.manualTitle.value || undefined,
+      pendingAutomaticTurn: this.pendingToolCalls.value.length ? this.automaticTurn : undefined,
       pendingToolCalls:
         this.pendingToolCalls.value.length > 0
           ? this.pendingToolCalls.value.map((tc) => ({
@@ -5367,6 +5371,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.customSystemPromptNotePath.value = result.metadata?.customSystemPromptNotePath || ''
     this.restoreInterceptor(result.metadata)
 
+    // Older pending turns lack provenance. Keep their remembered keys behind Ask.
+    this.automaticTurn = result.metadata?.pendingToolCalls?.length
+      ? (result.metadata.pendingAutomaticTurn ?? true)
+      : false
     // Restore pending tool calls
     if (result.metadata?.pendingToolCalls?.length) {
       const settled = settledAttention(this.attention.value)

@@ -987,6 +987,9 @@ export class ChatLogWriter {
       metadata: {
         ...parsed.metadata,
         attention: previous.attention,
+        pendingAutomaticTurn: comparePendingCalls
+          ? parsed.metadata.pendingAutomaticTurn
+          : previous.pendingAutomaticTurn,
         pendingToolCalls: comparePendingCalls
           ? parsed.metadata.pendingToolCalls
           : previous.pendingToolCalls,
