@@ -312,9 +312,13 @@ async function exactJsonGet(
       offset += chunk.byteLength
     }
     const arrayBuffer = bytes.buffer
+    const headers: Record<string, string> = {}
+    response.headers.forEach((value, name) => {
+      headers[name] = value
+    })
     return {
       status: response.status,
-      headers: Object.fromEntries(response.headers),
+      headers,
       arrayBuffer,
       get text() {
         return new TextDecoder().decode(arrayBuffer)
