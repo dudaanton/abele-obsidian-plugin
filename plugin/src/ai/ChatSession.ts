@@ -3149,7 +3149,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const started = performance.now()
     const history = this.displayPages ? 'paged' : 'loaded'
     try {
-      await this.sendMessageInternal(content, attachments, delegationWake, replyTo, fromChat)
+      await this.sendMessageInternal(
+        content, attachments, delegationWake, replyTo, fromChat, causalChain
+      )
     } finally {
       console.debug('[Abele] Chat send', { history, elapsedMs: performance.now() - started })
     }
@@ -3160,7 +3162,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     attachments?: string[],
     delegationWake?: DelegationWakeFence,
     replyTo?: ChatReplyTo[],
-    fromChat?: LetterChat
+    fromChat?: LetterChat,
+    causalChain?: readonly string[]
   ): Promise<void> {
     const conversation = this.generation
     if (this.displayPages) await this.ensureCompleteHistory()
