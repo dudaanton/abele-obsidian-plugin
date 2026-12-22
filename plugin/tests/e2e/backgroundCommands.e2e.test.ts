@@ -1,0 +1,248 @@
+import { expect, it } from 'vitest'
+import { evalLong, reloadApp } from './helpers/obsidianCli'
+import { startPairedNode } from './helpers/pairedNode'
+import { onPhone, targets } from './helpers/target'
+import { columnShot } from './helpers/columnShots'
+import { shotDir } from './helpers/shots'
+
+targets('desktop', 'phone')
+
+it('wakes a saved chat from real command output and exit, and stops a second command', async () => {
+  const node = await startPairedNode({ allowBypass: true })
+  const shots = shotDir('abele-background-commands')
+  const layout = onPhone() ? 'phone' : 'desktop'
+  let reloading: { path: string; task: string; enabled: boolean; watch?: string } | undefined
+  try {
+    expect(
+      await evalLong(
+        `(async () => {
+      const api = window.__abeleTest, chats = api.ChatService.getInstance();
+      const config = api.AbeleConfig.getInstance();
+      window.__sampleBackgroundAiEnabled = config.ai.enabled;
+      config.ai.enabled = true;
+      const session = chats.getSession(chats.createTab());
+      window.__sampleBackgroundSession = session.id;
+      let wakes = 0;
+      session.runAgentLoop = async () => { wakes++ };
+      session.afterTurn = async () => {};
+      session.checkAnswer = async () => {};
+      session.resolveModel = () => ({ id: 'fake', name: 'Fake', baseUrl: 'https://example.invalid/v1', apiKey: 'none' });
+      await session.addUserNote('Sample background command');
+      await session.saveForRelease();
+      await chats.revealSidebar({focus:false});
+      const connection = api.NodeService.getInstance().connection(${JSON.stringify(node.registration)});
+      const client = connection.client;
+      const project = (await client.listProjects())[0];
+      const tree = (await client.repository.worktrees({ project_id: project.project_id, limit: 256 })).entries[0];
+      const target = { kind:'worktree', worktree_id:tree.worktree_id };
+      await client.nodePath.execution({project_id:project.project_id,target,enabled:true});
+      await api.giveNodeChatAccess(session,{kind:'target',node_id:${JSON.stringify(node.node)},project_id:project.project_id,target,access:'run'});
+      session.permissionMode.value = 'allow-all';
+      const run = session.getTools().find(tool => tool.name === 'node_command_run');
+      const manage = session.getTools().find(tool => tool.name === 'manage_background_tasks');
+      const args = { node:${JSON.stringify(node.registration)}, worktree_id:tree.worktree_id, justification:'Check a sample command.' };
+      const invoke = async (tool, input) => JSON.parse((await tool.execute(crypto.randomUUID(), input, undefined, {session})).content[0].text);
+      const until = async (probe) => {
+        for(let i=0;i<200;i++){
+          const value=await probe();
+          if(value) return value;
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        throw Error('Sample background condition timed out');
+      };
+      const indicator=()=>[...document.querySelectorAll('.abele-file-trigger-indicator .clickable-icon')].find(el=>el.getClientRects().length);
+      window.__sampleBackgroundStart = async () => {
+      const running = await invoke(run, {
+        ...args,
+        operation_id:crypto.randomUUID(),
+        argv:['node','-e',"setTimeout(()=>console.log('sample-ready'),500);setTimeout(()=>console.log('sample-ready-a'),10500);setTimeout(()=>console.log('sample-ready-b'),10600);setTimeout(()=>console.log('sample-ready-c'),10700);setTimeout(()=>{},16500)"],
+        background:{wake:'output',contains:'sample-ready'},
+      });
+      if (!running.task_id) throw Error('Background command returned no task ID');
+      window.__sampleBackgroundProof = async () => {
+      await until(()=>wakes===1);
+      const line=await invoke(manage,{action:'read',task_id:running.task_id});
+      if(line.record?.text!=='sample-ready') throw Error('Matching line is missing');
+      const pending=session.pendingToolCalls.value;
+      session.pendingToolCalls.value=[{id:'sample-pending',name:'edit',arguments:{}}];
+      let next=line;
+      const queued=[];
+      for(let index=0;index<3;index++) {
+        const after=next.through;
+        next=await until(async()=>{
+          const page=await invoke(manage,{action:'read',task_id:running.task_id,after});
+          return page.record ? page : null;
+        });
+        queued.push(next.record.text);
+      }
+      if(wakes!==1 || queued.join(',')!=='sample-ready-a,sample-ready-b,sample-ready-c')
+        throw Error('Pending approval did not preserve ordered output');
+      session.pendingToolCalls.value=pending;
+      await until(()=>wakes===2);
+      await until(()=>wakes===3);
+      const exit=await invoke(manage,{action:'read',task_id:running.task_id,after:next.through});
+      if(exit.record?.code!==0) throw Error('Exit is missing');
+      session.automaticTurn=false;
+      const stopped=await invoke(run,{
+        ...args,operation_id:crypto.randomUUID(),argv:['node','-e','setTimeout(()=>{},60000)'],background:{},
+      });
+      if(!document.querySelector('.abele-file-trigger-modal')) (await until(indicator)).click();
+      await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
+      window.__sampleBackgroundStop = async () => {
+        document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]').click();
+        await until(async()=> (await invoke(manage,{action:'list'})).some(task=>task.task_id===stopped.task_id&&task.state==='finished'));
+        if (wakes!==3) throw Error('Stopping caused an automatic turn');
+        return true;
+      };
+      window.__sampleBackgroundExtra = async () => {
+        session.automaticTurn=false;
+        const task=await invoke(run,{
+          ...args,operation_id:crypto.randomUUID(),
+          argv:['node','-e',"console.error('sample output '.repeat(500)); process.exitCode=3"],
+          background:{},
+        });
+        await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.exit_code===3));
+        return true;
+      };
+      window.__sampleBackgroundShowOutput = async () => {
+        const output=[...document.querySelectorAll('.abele-file-trigger-modal [aria-label="Show output"]')].at(-1);
+        output.click();
+        await until(()=>document.querySelector('.abele-background-output')?.textContent.includes('sample output'));
+        return true;
+      };
+      window.__sampleBackgroundFileWatch = async () => {
+        const file=await app.vault.create('sample-background-watch-'+crypto.randomUUID()+'.md','Sample watch');
+        window.__sampleBackgroundWatch=file.path;
+        session.scopeResolver.addFile(file.path);
+        session.toolModes.value={...session.toolModes.value,set_file_trigger:'auto',manage_file_triggers:'auto'};
+        session.inheritToolSections(['delegation']);
+        const tool=session.getTools().find(tool=>tool.name==='set_file_trigger');
+        await invoke(tool,{paths:[file.path]});
+        await until(()=>document.querySelector('.abele-file-trigger-paths')?.textContent.includes(file.path));
+        return true;
+      };
+      window.__sampleBackgroundOffline = async () => {
+        session.automaticTurn=false;
+        const task=await invoke(run,{
+          ...args,operation_id:crypto.randomUUID(),argv:['node','-e','setTimeout(()=>{},60000)'],background:{},
+        });
+        await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='running'));
+        window.__sampleBackgroundWaitOffline = async () => {
+          await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='waiting_for_node'));
+          return true;
+        };
+        window.__sampleBackgroundStopOffline = async () => {
+          [...document.querySelectorAll('.abele-file-trigger-modal [aria-label="Stop this task"]')].at(-1).click();
+          await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='stopping'));
+          return true;
+        };
+        return true;
+      };
+      window.__sampleBackgroundReload = async () => {
+        config.ai.enabled=false;
+        await config.saveSettings();
+        session.automaticTurn=false;
+        const task=await invoke(run,{
+          ...args,operation_id:crypto.randomUUID(),
+          argv:['node','-e',"console.log('sample-once');setTimeout(()=>console.log('sample-later'),5000);setTimeout(()=>{},5500)"],
+          background:{},
+        });
+        await session.saveForRelease();
+        return JSON.stringify({path:session.currentChatFile.value.path,task:task.task_id,enabled:window.__sampleBackgroundAiEnabled,watch:window.__sampleBackgroundWatch});
+      };
+      return true;
+      };
+      (await until(indicator)).click();
+      await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
+      return true;
+      };
+      return true;
+    })()`,
+        90000
+      )
+    ).toBe('true')
+    columnShot(`${shots}/${layout}-no-tasks.png`)
+    expect(await evalLong('window.__sampleBackgroundStart()', 30000)).toBe('true')
+    columnShot(`${shots}/${layout}-one-running.png`)
+    expect(await evalLong('window.__sampleBackgroundProof()', 90000)).toBe('true')
+    columnShot(`${shots}/${layout}-several.png`)
+    expect(await evalLong('window.__sampleBackgroundStop()', 30000)).toBe('true')
+    columnShot(`${shots}/${layout}-stopped.png`)
+    expect(await evalLong('window.__sampleBackgroundExtra()', 30000)).toBe('true')
+    columnShot(`${shots}/${layout}-failed.png`)
+    expect(await evalLong('window.__sampleBackgroundShowOutput()')).toBe('true')
+    columnShot(`${shots}/${layout}-long-output.png`)
+    expect(await evalLong('window.__sampleBackgroundFileWatch()')).toBe('true')
+    columnShot(`${shots}/${layout}-with-file-watch.png`)
+    expect(await evalLong('window.__sampleBackgroundOffline()', 30000)).toBe('true')
+    node.disconnect()
+    try {
+      expect(await evalLong('window.__sampleBackgroundWaitOffline()', 30000)).toBe('true')
+      columnShot(`${shots}/${layout}-waiting.png`)
+      expect(await evalLong('window.__sampleBackgroundStopOffline()', 30000)).toBe('true')
+    } finally {
+      node.reconnect()
+    }
+    reloading = JSON.parse(await evalLong('window.__sampleBackgroundReload()', 30000))
+    await reloadApp()
+    const result = await evalLong(
+      `(async()=>{
+      const api=window.__abeleTest,chats=api.ChatService.getInstance(),config=api.AbeleConfig.getInstance();
+      const saved=${JSON.stringify(reloading)};
+      const file=app.vault.getAbstractFileByPath(saved.path);
+      if(!file) throw Error('Saved background chat is missing');
+      await chats.openChatFile(file);
+      const session=chats.getSessionByFile(saved.path);
+      window.__sampleBackgroundSession=session.id;
+      let wakes=0;
+      session.runAgentLoop=async()=>{wakes++};
+      session.afterTurn=async()=>{};
+      session.checkAnswer=async()=>{};
+      session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'});
+      config.ai.enabled=true;
+      for(let index=0;index<200 && wakes===0;index++) await new Promise(resolve=>setTimeout(resolve,100));
+      const manage=session.getTools().find(tool=>tool.name==='manage_background_tasks');
+      const read=async after=>JSON.parse((await manage.execute(crypto.randomUUID(),{action:'read',task_id:saved.task,after},undefined,{session})).content[0].text);
+      const first=await read(0),second=await read(first.through),exit=await read(second.through);
+      const trailing=await read(exit.through);
+      return JSON.stringify({wakes,first:first.record?.text,second:second.record?.text,exit:exit.record?.code,extra:Boolean(trailing.record)});
+    })()`,
+      60000
+    )
+    expect(JSON.parse(result)).toEqual({
+      wakes: 1,
+      first: 'sample-once',
+      second: 'sample-later',
+      exit: 0,
+      extra: false,
+    })
+  } finally {
+    await evalLong(`(async()=>{
+      const chats=window.__abeleTest.ChatService.getInstance();
+      const watched=window.__sampleBackgroundWatch ?? ${JSON.stringify(reloading?.watch)};
+      const watch=watched && app.vault.getAbstractFileByPath(watched);
+      if(watch) await app.vault.delete(watch);
+      if(window.__sampleBackgroundSession) await chats.deleteChat(window.__sampleBackgroundSession);
+      const enabled=${JSON.stringify(reloading?.enabled)} ?? window.__sampleBackgroundAiEnabled;
+      if(typeof enabled === 'boolean') {
+        const config=window.__abeleTest.AbeleConfig.getInstance();
+        config.ai.enabled=enabled;
+        await config.saveSettings();
+      }
+      delete window.__sampleBackgroundAiEnabled;
+      delete window.__sampleBackgroundSession;
+      delete window.__sampleBackgroundStart;
+      delete window.__sampleBackgroundProof;
+      delete window.__sampleBackgroundWatch;
+      delete window.__sampleBackgroundExtra;
+      delete window.__sampleBackgroundShowOutput;
+      delete window.__sampleBackgroundFileWatch;
+      delete window.__sampleBackgroundOffline;
+      delete window.__sampleBackgroundWaitOffline;
+      delete window.__sampleBackgroundStopOffline;
+      delete window.__sampleBackgroundStop;
+      delete window.__sampleBackgroundReload;
+    })()`).catch(() => undefined)
+    await node.close()
+  }
+}, 240000)

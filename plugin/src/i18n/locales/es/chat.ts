@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundWakesPaused': 'Activaciones automáticas en pausa',
+  'chat.backgroundUnread': '{count} sin leer',
+  'chat.backgroundResume': 'Reanudar activaciones automáticas',
+  'chat.backgroundGap': 'Faltan entradas en el registro de salida',
+  'chat.backgroundStorageFull': 'El almacenamiento local de salida está lleno',
   'chat.backgroundTasks': 'Tareas en segundo plano',
   'chat.backgroundActivity': 'Actividad en segundo plano',
   'chat.backgroundExit': 'Código de salida {code}',

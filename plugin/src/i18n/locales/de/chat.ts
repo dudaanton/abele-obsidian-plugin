@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundWakesPaused': 'Automatisches Aufwecken pausiert',
+  'chat.backgroundUnread': '{count} ungelesen',
+  'chat.backgroundResume': 'Automatisches Aufwecken fortsetzen',
+  'chat.backgroundGap': 'Das Ausgabejournal hat eine Lücke',
+  'chat.backgroundStorageFull': 'Der lokale Ausgabespeicher ist voll',
   'chat.backgroundTasks': 'Hintergrundaufgaben',
   'chat.backgroundActivity': 'Hintergrundaktivität',
   'chat.backgroundExit': 'Exitcode {code}',

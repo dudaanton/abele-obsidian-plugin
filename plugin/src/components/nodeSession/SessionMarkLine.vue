@@ -32,6 +32,9 @@
     <ul v-if="mark.fileWake">
       <li v-for="(path, index) in filePaths" :key="index">{{ path }}</li>
     </ul>
+    <ol v-else-if="mark.taskWake">
+      <li v-for="sequence in mark.taskWake.sequences" :key="sequence">{{ sequence }}</li>
+    </ol>
     <Markdown v-else-if="summary" :text="summary" />
   </div>
 </template>
@@ -49,7 +52,11 @@ import { tokens, type SessionMark } from './types'
 
 const props = defineProps<{ mark: SessionMark; summary?: string }>()
 const open = ref(false)
-const expandable = computed(() => Boolean(props.summary || props.mark.fileWake?.changes.length))
+const expandable = computed(() =>
+  Boolean(
+    props.summary || props.mark.fileWake?.changes.length || props.mark.taskWake?.sequences.length
+  )
+)
 
 const KIND_LABEL = {
   created: 'chat.fileWakeCreated',

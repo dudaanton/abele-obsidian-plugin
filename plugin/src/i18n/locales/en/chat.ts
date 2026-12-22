@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundWakesPaused': 'Automatic wakes paused',
+  'chat.backgroundUnread': '{count} unread',
+  'chat.backgroundResume': 'Resume automatic wakes',
+  'chat.backgroundGap': 'Output journal has a gap',
+  'chat.backgroundStorageFull': 'Local output storage is full',
   'chat.backgroundTasks': 'Background tasks',
   'chat.backgroundActivity': 'Background activity',
   'chat.backgroundExit': 'Exit code {code}',

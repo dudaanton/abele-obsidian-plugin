@@ -1,4 +1,19 @@
 {
+  "chat.backgroundWakesPaused": {
+    "englishHash": "e9dfcaad622534f60609086fcb610dfaec510e8c269efeb9855691d91d1e4a3c"
+  },
+  "chat.backgroundUnread": {
+    "englishHash": "605f74198f65457f01fed215114dc165659c99401f50c7d5a0479bc277c1cad2"
+  },
+  "chat.backgroundResume": {
+    "englishHash": "4b98bde82ea295447344ed5cbcdedc1c61ea1618c9d5badf0b314533c9009536"
+  },
+  "chat.backgroundGap": {
+    "englishHash": "e37d10dadffdef5a6eeb7043108e359cbd1309c117f357f8bcf82b199ba9f0d7"
+  },
+  "chat.backgroundStorageFull": {
+    "englishHash": "4a514cd7c35746a35350fb24a83d31dfdc83e24c76dadcce4d153a33e92f3ef0"
+  },
   "chat.backgroundTasks": {
     "englishHash": "bbf7b03b1ce36e24a26da011d7e5d7be23871db8b5eae14789385fca86500af8"
   },

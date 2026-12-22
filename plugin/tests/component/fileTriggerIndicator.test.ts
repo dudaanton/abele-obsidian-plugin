@@ -2,12 +2,22 @@ import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { fileTriggerEntries } from '@/automations/VaultFileTriggers'
+import { backgroundCommandEntries } from '@/automations/VaultBackgroundCommands'
 import FileTriggerIndicator from '@/components/FileTriggerIndicator.vue'
 import Modal from '@/components/obsidian/Modal.vue'
 
 vi.mock('@/automations/VaultFileTriggers', async () => {
   const { shallowRef } = await import('vue')
   return { fileTriggerEntries: shallowRef([]) }
+})
+
+const { stopCommand } = vi.hoisted(() => ({ stopCommand: vi.fn(async () => {}) }))
+vi.mock('@/automations/VaultBackgroundCommands', async () => {
+  const { shallowRef } = await import('vue')
+  return {
+    backgroundCommandEntries: shallowRef([]),
+    vaultBackgroundCommands: () => ({ stopCommand }),
+  }
 })
 
 it('shows a positive count and keeps the open list after the final trigger is removed', async () => {
@@ -37,5 +47,38 @@ it('shows a positive count and keeps the open list after the final trigger is re
   } finally {
     wrapper.unmount()
     fileTriggerEntries.value = []
+  }
+})
+
+it('counts file watches and commands together and stops the selected task', async () => {
+  const chat = 'Chats/sample.abchat'
+  const wrapper = mount(FileTriggerIndicator, {
+    props: { chat },
+    global: { stubs: { Modal: { template: '<div><slot /></div>' } } },
+  })
+  try {
+    fileTriggerEntries.value = [{ id: 'watch', chat, paths: ['sample.md'], createdAt: 0 }]
+    backgroundCommandEntries.value = [
+      {
+        id: 'job',
+        chat: 'owner',
+        cursor: 15,
+        observedState: 'running',
+        unread: 0,
+        wakePaused: false,
+        policy: { wake: 'completion' },
+        command: { node: 'node', nodeIdentity: 'sample-node', stream: 'stream', path: chat },
+      },
+    ]
+    await nextTick()
+    const icon = wrapper.get('.abele-file-trigger-indicator .clickable-icon')
+    expect(icon.attributes('aria-label')).toBe('1 in the background · File triggers (1)')
+    await icon.trigger('click')
+    await wrapper.get('[aria-label="Stop this task"]').trigger('click')
+    expect(stopCommand).toHaveBeenCalledExactlyOnceWith('owner', 'job')
+  } finally {
+    wrapper.unmount()
+    fileTriggerEntries.value = []
+    backgroundCommandEntries.value = []
   }
 })

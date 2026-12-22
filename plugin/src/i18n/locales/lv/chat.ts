@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundWakesPaused': 'Automātiskā pamodināšana apturēta',
+  'chat.backgroundUnread': 'Nelasīti: {count}',
+  'chat.backgroundResume': 'Atsākt automātisko pamodināšanu',
+  'chat.backgroundGap': 'Izvades žurnālā trūkst ierakstu',
+  'chat.backgroundStorageFull': 'Vietējā izvades krātuve ir pilna',
   'chat.backgroundTasks': 'Fona uzdevumi',
   'chat.backgroundActivity': 'Fona darbība',
   'chat.backgroundExit': 'Izejas kods {code}',

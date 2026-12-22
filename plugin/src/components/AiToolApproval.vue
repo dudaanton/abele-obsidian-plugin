@@ -93,6 +93,9 @@
       </div>
     </template>
     <template v-else-if="nodePrompt && !obsidianCall">
+      <div v-if="backgroundWake" class="mod-muted">
+        {{ t('chat.backgroundTasks') }} · {{ backgroundWake }}
+      </div>
       <div v-if="location && !justification" class="abele-tool-approval__path">
         {{ managerApproval ? visibleText(location) : location }}
       </div>
@@ -835,6 +838,18 @@ const justification = computed(() => {
     return ''
   const text = params.value.justification
   return typeof text === 'string' ? displayCommandJustification(text) : ''
+})
+const backgroundWake = computed(() => {
+  if (props.message.toolName !== 'node_command_run') return ''
+  const policy = props.message.toolParams?.background as {
+    wake?: string
+    contains?: string
+    stream?: string
+  } | undefined
+  if (!policy) return ''
+  return policy.wake === 'output'
+    ? [t('chat.backgroundWake'), policy.stream, policy.contains].filter(Boolean).join(' · ')
+    : t('chat.backgroundDone', { count: 1 })
 })
 const exactCommand = computed(() =>
   Array.isArray(params.value.argv)

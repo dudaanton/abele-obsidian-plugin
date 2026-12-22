@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundWakesPaused': 'Автоматические пробуждения приостановлены',
+  'chat.backgroundUnread': 'Непрочитанных записей: {count}',
+  'chat.backgroundResume': 'Возобновить пробуждения',
+  'chat.backgroundGap': 'В журнале вывода есть пропуск',
+  'chat.backgroundStorageFull': 'Локальное хранилище вывода заполнено',
   'chat.backgroundTasks': 'Фоновые задачи',
   'chat.backgroundActivity': 'Фоновая активность',
   'chat.backgroundExit': 'Код завершения {code}',
