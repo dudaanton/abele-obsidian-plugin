@@ -81,8 +81,14 @@ export function encodeRewriteCopy(
         hash: bytesToHex(targetHash.clone().digest()),
       },
     }
+    const preamble = marker + JSON.stringify(header) + '\n'
+    const body = shared ? [target] : [original, target]
     return {
-      raw: marker + JSON.stringify(header) + '\n' + original + suffix,
+      preamble,
+      body,
+      get raw() {
+        return preamble + original + suffix
+      },
       ...header,
       originalText: original,
       targetText: target,

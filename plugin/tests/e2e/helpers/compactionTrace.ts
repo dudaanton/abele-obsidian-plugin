@@ -19,10 +19,12 @@ export function traceCompaction(program: string, progressPath?: string) {
         const own = Object.hasOwn(object, key);
         const phase = name + '.' + key;
         const wrapped = function(...args) {
+          if (object === app.vault.adapter && !String(args[0]).endsWith('.abchat'))
+            return original.apply(this, args);
           if (object === app.vault && args[0]?.extension !== 'abchat')
             return original.apply(this, args);
           const id = ++serial;
-          mark(phase, {id, size: args[0]?.stat?.size});
+          mark(phase, {id, size: args[0]?.stat?.size, chars: typeof args[1] === "string" ? args[1].length : undefined});
           const result = original.apply(this, args);
           const end = () => mark(phase + ' returned', {id});
           if (result?.then) result.then(end, () => mark(phase + ' rejected', {id}));
@@ -45,6 +47,7 @@ export function traceCompaction(program: string, progressPath?: string) {
           'savePreparedChat', 'prepareDiscussionLocked', 'cachePages', 'refreshHistory', 'deleteRunsOf']);
         trace(storage.pages, 'ChatPages', ['open', 'write', 'append']);
         trace(api.AgentsService?.getInstance(), 'AgentsService', ['inspect', 'acceptDisk']);
+        trace(app.vault.adapter, 'adapter', ['exists', 'write', 'read', 'append']);
         trace(app.vault, 'vault', ['read', 'cachedRead', 'process', 'append']);
       }
       return await ${program};

@@ -59,6 +59,38 @@ export async function rewriteChat(
   }
 }
 
+// A protected append can already hold the original, the delta and the combined
+// transcript. Avoid flattening another complete journal for the adapter and verifier.
+async function writeRecoveryCopy(app: App, path: string, journal: RewriteCopy): Promise<void> {
+  const { adapter } = app.vault
+  const limit = 4 * 1024 * 1024
+  const length = journal.body.reduce((size, text) => size + text.length, journal.preamble.length)
+  if (length <= limit || typeof adapter.append !== 'function') {
+    const raw = journal.raw
+    await adapter.write(path, raw)
+    if (!(await exactRewriteText(await adapter.read(path), raw))) throw recoveryError()
+    return
+  }
+  await adapter.write(path, journal.preamble)
+  for (const text of journal.body) {
+    for (let start = 0; start < text.length; ) {
+      let end = Math.min(start + limit, text.length)
+      const last = text.charCodeAt(end - 1)
+      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--
+      await adapter.append(path, text.slice(start, end))
+      start = end
+    }
+  }
+  const recorded = await adapter.read(path)
+  if (recorded.length !== length || !recorded.startsWith(journal.preamble)) throw recoveryError()
+  let offset = journal.preamble.length
+  for (const text of journal.body) {
+    if (!(await exactRewriteText(recorded.slice(offset, offset + text.length), text)))
+      throw recoveryError()
+    offset += text.length
+  }
+}
+
 async function publishRewrite(
   app: App,
   file: TFile,
@@ -79,8 +111,7 @@ async function publishRewrite(
   try {
     const folder = copy.slice(0, copy.lastIndexOf('/'))
     if (!(await adapter.exists(folder))) await adapter.mkdir(folder)
-    await adapter.write(copy, journal.raw)
-    if (!(await exactRewriteText(await adapter.read(copy), journal.raw))) throw recoveryError()
+    await writeRecoveryCopy(app, copy, journal)
   } catch (error) {
     if (await adapter.exists(copy)) await setAside(app, copy)
     throw error

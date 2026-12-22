@@ -156,3 +156,39 @@ it.each(['v1', 'v2'])('checks the owning v1 revision before migration over %s', 
   ).rejects.toThrow()
   expect(await app.vault.read(file)).toBe(external)
 })
+
+it.each([false, true])(
+  'bounds recovery writes and verifies the last chunk (damaged: %s)',
+  async (damaged) => {
+    const app = useVault([])
+    const file = await app.vault.create('Sample.abchat', original)
+    const copy = chatCopyPath(app, file.path)
+    const adapter = app.vault.adapter
+    const write = adapter.write.bind(adapter)
+    const sizes: number[] = []
+    vi.spyOn(adapter, 'write').mockImplementation(async (path, data) => {
+      sizes.push(data.length)
+      await write(path, data)
+    })
+    let raw = ''
+    Object.assign(adapter, {
+      append: async (path: string, data: string) => {
+        sizes.push(data.length)
+        raw = (await adapter.read(path)) + data
+        await write(path, damaged ? raw.slice(0, -1) : raw)
+      },
+    })
+    const next = original + 'x'.repeat(4 * 1024 * 1024 - original.length - 1) + '🌱end'
+    const publication = rewriteChat(app, file, next)
+    if (damaged) {
+      await expect(publication).rejects.toThrow()
+      expect(await app.vault.read(file)).toBe(original)
+    } else {
+      await publication
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(4 * 1024 * 1024)
+      expect(raw).toBe((await encodeRewriteCopy(file.path, original, next)).raw)
+      expect(await app.vault.read(file)).toBe(next)
+    }
+    expect(await adapter.exists(copy)).toBe(false)
+  }
+)
