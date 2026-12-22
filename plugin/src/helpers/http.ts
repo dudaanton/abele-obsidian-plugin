@@ -1,5 +1,7 @@
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian'
 import { desktopTransport, getDesktopNet, type RequestTransport } from './netTransport'
+import type { RequestKeyConsent } from '@/secrets/destinations'
+import { singleHopRequest } from '@/github/transport'
 
 export interface NetworkRequest extends RequestUrlParam {
   /** Values substituted into arbitrary headers, URL or body. Never included in errors. */
@@ -8,6 +10,9 @@ export interface NetworkRequest extends RequestUrlParam {
   /** Zero disables the total deadline; omitted uses the normal network default. */
   timeoutMs?: number
   signal?: AbortSignal
+  keyConsent?: RequestKeyConsent
+  /** Credential-bearing downloads need redirect control on every platform. */
+  requireManualRedirects?: boolean
   maxBytes?: number
 }
 
@@ -74,12 +79,12 @@ export async function readTextLimited(response: Response, max: number): Promise<
   }
 }
 
-let requestGuard: ((request: RequestUrlParam) => string[]) | undefined
+let requestGuard: ((request: RequestUrlParam, consent?: RequestKeyConsent) => string[]) | undefined
 export function setRequestGuard(guard: typeof requestGuard): void {
   requestGuard = guard
 }
-export function checkRequest(request: RequestUrlParam): string[] {
-  return requestGuard?.(request) ?? []
+export function checkRequest(request: RequestUrlParam, consent?: RequestKeyConsent): string[] {
+  return requestGuard?.(request, consent) ?? []
 }
 
 let transportOverride: RequestTransport | undefined
@@ -128,10 +133,11 @@ export async function requestText(
 
 /**
  * Desktop: follow redirects explicitly, dropping keys on a change of origin.
- * Mobile: Obsidian's native transport does not expose redirect control; see user docs.
+ * Mobile: downloads carrying saved keys use the single-hop native bridge.
  */
 export async function request(options: NetworkRequest): Promise<RequestUrlResponse> {
-  const carried = checkRequest(options)
+  const { keyConsent, ...requestOptions } = options
+  const carried = checkRequest(requestOptions, keyConsent)
   const controller = new AbortController()
   options.signal?.throwIfAborted()
   const abort = () => controller.abort(options.signal?.reason)
@@ -151,7 +157,7 @@ export async function request(options: NetworkRequest): Promise<RequestUrlRespon
         once: true,
       })
     })
-    const work = sendRequest({ ...options, secretValues: values }, controller.signal)
+    const work = sendRequest({ ...requestOptions, secretValues: values }, controller.signal)
     const pending = Promise.race([work, cancelled])
     return await (ms === 0 ? pending : withDeadline(pending, ms, () => controller.abort()))
   } catch (error) {
@@ -181,10 +187,17 @@ async function sendRequest(
     timeoutMs: _timeout,
     signal: _signal,
     maxBytes = DEFAULT_MAX_BYTES,
+    requireManualRedirects,
     ...params
   } = options
   const net = getDesktopNet()
-  const send = transportOverride ?? (net ? desktopTransport(net, maxBytes, signal) : null)
+  const send =
+    transportOverride ??
+    (net
+      ? desktopTransport(net, maxBytes, signal)
+      : requireManualRedirects
+        ? singleHopRequest
+        : null)
   if (!send) {
     const answer = await requestUrl(params)
     checkSize(answer, maxBytes)

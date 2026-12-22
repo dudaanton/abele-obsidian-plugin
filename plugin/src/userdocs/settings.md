@@ -199,8 +199,8 @@ cannot receive keys. Services needing no key can still use HTTP.
 
 On desktop, a service redirect to another origin no longer receives the request's
 Authorization, API-key or cookie headers. Requests with a saved key in the redirected URL or
-body stop instead. Mobile's native request transport does not expose redirect control, so
-this protection is not yet available there. GitHub uses a separate transport.
+body stop instead. Saved-key downloads use redirect-controlled networking on mobile too.
+GitHub connections also use redirect-controlled networking.
 
 A map style written in an `abele-map` block must use a public HTTPS address without a username
 or password. A local or HTTP style in a note shows an error instead of loading. Your map style

@@ -625,7 +625,9 @@ export default class AbelePlugin extends Plugin {
       )
       if (this.unloaded) return
       initializeDestinations(AbeleConfig.getInstance())
-      setRequestGuard((request) => checkRequestDestinations(request, AbeleConfig.getInstance()))
+      setRequestGuard((request, consent) =>
+        checkRequestDestinations(request, AbeleConfig.getInstance(), consent)
+      )
       // Under every tool that writes, so a chat can take back what its agent changed.
       startupStep('change tracker', () => ChangeTracker.install(this.app))
 

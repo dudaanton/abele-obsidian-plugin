@@ -173,7 +173,8 @@ export class NodeObsidianExecutor {
     if (
       i.action === 'prepare' ||
       !equal(i.preview, prepared.preview) ||
-      (i.prepared_needs_approval ?? false) !== prepared.needsApproval
+      ((i.prepared_needs_approval ?? false) !== prepared.needsApproval &&
+        !(i.prepared_needs_approval && prepared.preview.downloadKeyRecipient))
     ) {
       await this.host.request(method('prepare'), {
         invocation_id: i.invocation_id,

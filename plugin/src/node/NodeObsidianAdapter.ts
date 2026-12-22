@@ -5,6 +5,7 @@ import { resolveTargetAgent } from '@/ai/DelegateRun'
 import { ObsidianDelegateArgumentsSchema, QuestionnaireQuestionsSchema } from '@abele/node-protocol'
 import { ScopeResolver } from '@/ai/ScopeResolver'
 import { ordinaryNeedsApproval, ORDINARY_SCOPED_TOOLS } from '@/ai/ordinaryToolPolicy'
+import { downloadKeyRecipient, type DownloadKeyRecipient } from '@/ai/tools/secretUtils'
 import { createAgentTools, getToolRegistry } from '@/ai/tools'
 import { skillNeedsApproval } from '@/ai/tools/SkillTool'
 import { CORE_TOOLS, NODE_ACTION_TOOLS, type PermissionMode } from '@/ai/types'
@@ -201,9 +202,15 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
         : typeof args.from === 'string'
           ? args.from
           : undefined
-    const preview: Record<string, unknown> = {
+    const preview: Record<string, unknown> & { downloadKeyRecipient?: DownloadKeyRecipient } = {
       tool_name: tool.name,
       device: obsidianDeviceName(),
+    }
+    try {
+      const keyRecipient = downloadKeyRecipient(tool.name, args)
+      if (keyRecipient) preview.downloadKeyRecipient = keyRecipient
+    } catch (error) {
+      throw new ObsidianNotExecuted(String(error))
     }
     if (path) {
       preview.path = path
@@ -267,6 +274,10 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
         agentId: this.agentId,
         interactive: true,
         approved: true,
+        downloadKeyConsent:
+          !bypass && i.prepared_needs_approval && i.preview
+            ? prepared.preview.downloadKeyRecipient
+            : undefined,
         validateWrite: () => {
           signal.throwIfAborted()
           this.tool(i, permissionMode)

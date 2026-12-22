@@ -35,7 +35,10 @@ export async function nativeRequest(
   const r = await bridge.request({
     url: request.url,
     method: request.method ?? 'GET',
-    headers: request.headers ?? {},
+    headers: {
+      ...request.headers,
+      ...(request.contentType ? { 'Content-Type': request.contentType } : {}),
+    },
     data: request.body,
     responseType: 'arraybuffer',
     disableRedirects: true,

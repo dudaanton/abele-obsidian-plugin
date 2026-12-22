@@ -243,6 +243,7 @@ interface ApprovedCall {
   /** Approval belongs to this immutable request, never a later queue head. */
   id: string
   args: Record<string, unknown>
+  downloadKeyConsent?: ToolContext['downloadKeyConsent']
 }
 
 const copyToolArgs = (args: Record<string, unknown>): Record<string, unknown> =>
@@ -1863,6 +1864,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           },
           skillCeiling: this.skillCeiling,
           interactive: this.kind !== 'run',
+          downloadKeyConsent: callerCtx?.downloadKeyConsent,
           approved:
             callerCtx?.approved === true ||
             (tool.name !== 'node_propose_edit' &&
@@ -2765,7 +2767,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             this.markDirty()
             return
           }
-          await this.executeCurrentPendingTool(tc, args, controller.signal, !!head)
+          await this.executeCurrentPendingTool(
+            tc,
+            args,
+            controller.signal,
+            !!head,
+            head?.downloadKeyConsent
+          )
         } finally {
           this.toolAbortController = null
         }
@@ -2860,7 +2868,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     tc: ToolCallContent,
     args: Record<string, unknown>,
     signal?: AbortSignal,
-    approved = false
+    approved = false,
+    downloadKeyConsent?: ToolContext['downloadKeyConsent']
   ): Promise<void> {
     if (!this.samePendingCall(tc)) {
       this.showRemainingPending()
@@ -2926,6 +2935,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           session: this,
           interactive: this.kind !== 'run',
           approved,
+          downloadKeyConsent,
         }),
         signal
       )
@@ -3654,7 +3664,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   async approveToolCall(
     modifiedArgs?: Record<string, unknown>,
     alwaysAllow = false,
-    expectedCallId?: string
+    expectedCallId?: string,
+    downloadKeyConsent?: ToolContext['downloadKeyConsent']
   ): Promise<void> {
     if (this.displayPages) await this.ensureCompleteHistory()
     if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
@@ -3680,7 +3691,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
 
     try {
-      await this.processAllPendingToolCalls(identityRefusal ? undefined : { id: tc.id, args })
+      await this.processAllPendingToolCalls(
+        identityRefusal ? undefined : { id: tc.id, args, downloadKeyConsent }
+      )
       this.markDirty()
       await this.checkAnswer()
     } finally {

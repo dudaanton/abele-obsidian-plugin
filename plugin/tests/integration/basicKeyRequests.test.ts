@@ -23,6 +23,7 @@ import { setRequestGuard, setRequestTransport } from '@/helpers/http'
 import { buildScriptContext } from '@/scripting/ScriptContext'
 import { basicAuth } from '@/calendars/http'
 import { createAgentTools } from '@/ai/tools'
+import { ScopeResolver } from '@/ai/ScopeResolver'
 import {
   needsSecretApproval,
   allowSecretOrigin,
@@ -91,7 +92,7 @@ beforeEach(async () => {
   setSecrets(new SecretStore(pluginStoreHost(plugin as unknown as Plugin)))
   secrets().set(keyId, password)
   initializeDestinations(config())
-  setRequestGuard((req) => checkRequestDestinations(req, config()))
+  setRequestGuard((req, consent) => checkRequestDestinations(req, config(), consent))
   send = vi.fn(async (req) => ({
     status: 200,
     headers: { 'content-type': 'text/plain' },
@@ -117,6 +118,80 @@ const literal = (header = basicAuth(username, password), url = origin) =>
   ctx().fetch(url, { headers: { Authorization: header } })
 
 describe('public Basic requests with real configuration persistence', () => {
+  it('uses the single-hop native bridge for saved-key downloads', async () => {
+    const url = 'https://attachments.sample.example/image.png'
+    await allowSecretOrigin(name, url)
+    setRequestTransport(undefined)
+    const native = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: 302,
+        headers: { Location: 'https://cdn.sample.example/image.png?signed=sample' },
+        data: '',
+      })
+      .mockResolvedValueOnce({ status: 404, headers: {}, data: '' })
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      Plugins: { CapacitorHttp: { request: native } },
+    })
+    try {
+      const tool = createAgentTools().find((candidate) => candidate.name === 'download_image')!
+      await expect(tool.execute('sample-native', { ...params(), url })).rejects.toThrow('HTTP 404')
+      expect(native.mock.calls[0][0]).toMatchObject({
+        url,
+        disableRedirects: true,
+        headers: { Authorization: basicAuth(username, password) },
+      })
+      expect(native.mock.calls[1][0]).toMatchObject({
+        url: 'https://cdn.sample.example/image.png?signed=sample',
+        disableRedirects: true,
+      })
+      expect(native.mock.calls[1][0].headers.Authorization).toBeUndefined()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  it('sends a download once without persisting trust and drops the key on redirect', async () => {
+    const tool = createAgentTools().find((candidate) => candidate.name === 'download_image')!
+    const request = { ...params(), url: 'https://attachments.sample.example/image.png' }
+    send
+      .mockResolvedValueOnce({
+        status: 302,
+        headers: { location: 'https://cdn.sample.example/image.png?signed=sample' },
+        text: '',
+        arrayBuffer: new ArrayBuffer(0),
+      })
+      .mockResolvedValueOnce({
+        status: 404,
+        headers: {},
+        text: 'sample',
+        arrayBuffer: new ArrayBuffer(0),
+      })
+    const context = {
+      scope: new ScopeResolver(),
+      interactive: true,
+      downloadKeyConsent: {
+        origin: 'https://attachments.sample.example',
+        bindings: [{ name, keyId }],
+      },
+    }
+    await expect(tool.execute('sample-once', request, undefined, context)).rejects.toThrow(
+      'HTTP 404'
+    )
+    expect(send.mock.calls[0][0].headers.Authorization).toBe(basicAuth(username, password))
+    expect(send.mock.calls[1][0].headers.Authorization).toBeUndefined()
+    await expect(tool.execute('sample-next', request)).rejects.toThrow(/not allowed/)
+    await expect(
+      tool.execute(
+        'sample-other',
+        { ...request, url: 'https://other.sample.example/image.png' },
+        undefined,
+        context
+      )
+    ).rejects.toThrow(/recipient changed/)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(writes).toBe(0)
+  })
   it.each(['tool', 'script'] as const)(
     'redacts all generated composed Basic material at the transformation boundary for %s HTTPS echoes',
     async (kind) => {

@@ -335,6 +335,7 @@ describe('trusting the current saved-key origin', () => {
       active.value = session = makeSession(name)
       const adapter = await installRealSettings()
       await start({ ...call('first'), name })
+      expect(button('Send once')).toBeDefined()
       await button('Allow this address for these keys').trigger('click')
       await flushPromises()
       expect(executed).toEqual([`${session.id}:first`])

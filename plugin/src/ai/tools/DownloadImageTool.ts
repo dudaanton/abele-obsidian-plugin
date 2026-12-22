@@ -1,5 +1,5 @@
 import type { AgentTool } from '../client'
-import { request as requestUrl, type NetworkRequest } from '@/helpers/http'
+import { request as requestUrl, headerValue, type NetworkRequest } from '@/helpers/http'
 import { getAttachmentFolder } from './imageUtils'
 import { appOf, type ToolContext } from '../toolContext'
 import { nanoid } from 'nanoid'
@@ -65,7 +65,10 @@ async function downloadToVault(
   limits?: Pick<NetworkRequest, 'maxBytes' | 'timeoutMs'>
 ): Promise<string> {
   signal?.throwIfAborted()
-  const prepared = prepareSecretRequest({ url: rawUrl, headers: rawHeaders, body, basicAuth })
+  const prepared = prepareSecretRequest(
+    { url: rawUrl, headers: rawHeaders, body, basicAuth },
+    ctx?.downloadKeyConsent
+  )
   const { url, headers } = prepared
 
   const reqOpts: NetworkRequest = {
@@ -73,6 +76,8 @@ async function downloadToVault(
     signal,
     url,
     secretValues: prepared.secretValues,
+    keyConsent: prepared.keyConsent,
+    requireManualRedirects: prepared.secretValues.length > 0,
     method: method || 'GET',
     throw: false,
   }
@@ -91,7 +96,7 @@ async function downloadToVault(
     throw new Error(`HTTP ${response.status}: ${text}`)
   }
 
-  const contentType = response.headers['content-type'] || ''
+  const contentType = headerValue(response.headers, 'content-type') || ''
   const ext = overrideExt || extFromContentType(contentType) || extFromUrl(url) || defaultExt
 
   const app = appOf(ctx)

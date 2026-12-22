@@ -10,6 +10,10 @@ import { httpOrigin, type Destination } from './DestinationPolicy'
 import { destinationPolicy as policy } from './destinationStorage'
 import { mcpSecretIds } from '@/ai/mcp/headerSecrets'
 export type { Destination } from './DestinationPolicy'
+export interface RequestKeyConsent {
+  origin: string
+  keyIds: readonly string[]
+}
 
 /** The configured recipient of every service key, excluding GitHub's separate transport. */
 export function keyDestinations(settings: AbeleSettings): Destination[] {
@@ -76,7 +80,8 @@ export function checkKeyDestination(keyId: string, url: string, settings: AbeleS
 /** Also protects service clients passed a cached or manually assembled credential header. */
 export function checkRequestDestinations(
   request: RequestUrlParam,
-  settings: AbeleSettings
+  settings: AbeleSettings,
+  consent?: RequestKeyConsent
 ): string[] {
   const carried: string[] = []
   const entries = Object.entries(request.headers ?? {})
@@ -112,7 +117,9 @@ export function checkRequestDestinations(
       basics.some(({ header }) => header === value) ||
       matchedBasic.length
     ) {
-      checkKeyDestination(keyId, request.url, settings)
+      if (consent?.origin === httpOrigin(request.url) && consent.keyIds.includes(keyId))
+        checkKeyTransport(request.url)
+      else checkKeyDestination(keyId, request.url, settings)
       carried.push(value)
       for (const { header, credentials } of matchedBasic) {
         recognised.add(header)

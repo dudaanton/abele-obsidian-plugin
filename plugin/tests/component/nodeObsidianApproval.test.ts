@@ -1,11 +1,14 @@
 import { expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import type { Prompt } from '@abele/node-client'
 import NodePermissionCard from '@/components/NodePermissionCard.vue'
 import AiToolApproval from '@/components/AiToolApproval.vue'
 import { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { ChatService } from '@/ai/ChatService'
 import { useVault } from '../helpers/testEnv'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { DEFAULT_AI_SETTINGS } from '@/ai/types'
+import { needsSecretApproval } from '@/ai/tools/secretUtils'
 const prompt: Prompt = {
   kind: 'permission',
   prompt_id: 'sample-prompt',
@@ -28,6 +31,52 @@ const prompt: Prompt = {
     revision: 'sample-revision',
   },
 }
+it('allows the exact saved-key address from the node download prompt', async () => {
+  const app = useVault([])
+  const config = AbeleConfig.getInstance()
+  config.ai = { ...DEFAULT_AI_SETTINGS, secrets: [{ name: 'sample', keyId: 'sample-key' }] }
+  app.secretStorage.setSecret('sample-key', 'fake-sample-key-value')
+  vi.spyOn(config, 'settingsUnreadable', 'get').mockReturnValue(false)
+  vi.spyOn(config, 'saveSettings').mockResolvedValue()
+  const name = 'download_image'
+  const args = {
+    url: 'https://attachments.sample.example/image.png',
+    headers: { Authorization: 'Bearer ${abele_key:sample}' },
+  }
+  const view = mount(NodePermissionCard, {
+    props: {
+      disabled: false,
+      prompt: {
+        ...prompt,
+        tool_name: name,
+        input: {
+          ...prompt.input,
+          tool_name: name,
+          arguments: args,
+          preview: {
+            downloadKeyRecipient: {
+              origin: 'https://attachments.sample.example',
+              bindings: [{ name: 'sample', keyId: 'sample-key' }],
+            },
+          },
+        },
+      },
+    },
+  })
+  try {
+    const buttons = view.findAll('button')
+    expect(buttons.some((button) => button.text() === 'Send once')).toBe(true)
+    await buttons
+      .find((button) => button.text() === 'Allow this address for these keys')!
+      .trigger('click')
+    await flushPromises()
+    expect(view.emitted('answer')).toEqual([['allow', undefined]])
+    expect(needsSecretApproval(name, args)).toBe(false)
+  } finally {
+    view.unmount()
+    vi.restoreAllMocks()
+  }
+})
 it('uses the ordinary approval card and routes answers without accessing an active vault chat', async () => {
   useVault([{ path: 'sample.md', content: 'Unrelated local text' }])
   const activeChat = vi.spyOn(ChatService, 'getInstance').mockImplementation(() => {

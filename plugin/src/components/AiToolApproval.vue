@@ -482,7 +482,7 @@
       />
       <Button
         :text="
-          keyInfo && !keyInfo.missing.length
+          keyInfo && (downloadKeyRequest || !keyInfo.missing.length)
             ? t('streamB.sendOnce.477fa5')
             : isEditing
               ? t('streamB.allowAsEdited.0a3da0')
@@ -519,6 +519,8 @@ import {
   secretRequestInfo,
   secretRequestForTool,
   allowSecretRequestOrigins,
+  type DownloadKeyRecipient,
+  isDownloadTool,
 } from '@/ai/tools/secretUtils'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
@@ -917,17 +919,33 @@ watch(
 // The summary and action share the same unresolved snapshot. Unsaved MCP edits must
 // not silently replace the request the person saw before clicking trust.
 const resolvedKeyRequest = computed(() => {
-  if (props.nodePrompt) return null
+  if (props.nodePrompt && (!obsidianCall.value || !downloadKeyRequest.value)) return null
   void keyRevision.value
   void AbeleConfig.getInstance().version.value
   return secretRequestForTool(props.message.toolName ?? '', effectiveParams.value)
 })
+const downloadKeyRequest = computed(() => isDownloadTool(props.message.toolName ?? ''))
 const keyRequest = computed(() => secretNames(resolvedKeyRequest.value).length > 0)
 const keyInfo = computed(() => {
   void keyRevision.value
   if (!keyRequest.value) return null
   try {
-    return secretRequestInfo(resolvedKeyRequest.value)
+    const info = secretRequestInfo(resolvedKeyRequest.value)
+    if (props.nodePrompt) {
+      const preview = props.nodePrompt.input?.preview as Record<string, unknown> | undefined
+      const recipient = preview?.downloadKeyRecipient as Partial<DownloadKeyRecipient> | undefined
+      if (
+        recipient?.origin !== info.origin ||
+        !Array.isArray(recipient.bindings) ||
+        recipient.bindings.length !== info.bindings.length ||
+        !info.bindings.every(
+          ({ name, keyId }, index) =>
+            recipient.bindings?.[index]?.name === name && recipient.bindings[index].keyId === keyId
+        )
+      )
+        return null
+    }
+    return info
   } catch {
     return null
   }
@@ -949,6 +967,7 @@ const allowKeyAddress = async () => {
   const s = session.value
   const tc = s?.pendingToolCalls?.value[0]
   const messageId = props.message.id
+  const prompt = props.nodePrompt
   if (
     keyApprovalBusy.value ||
     (tc &&
@@ -979,6 +998,8 @@ const allowKeyAddress = async () => {
       controller.signal,
       () => {
         if (
+          props.nodePrompt !== prompt ||
+          (prompt && (props.disabled || props.answerState || prompt.state !== 'pending')) ||
           JSON.stringify(
             secretRequestForTool(props.message.toolName ?? '', effectiveParams.value)
           ) !== binding
@@ -989,6 +1010,16 @@ const allowKeyAddress = async () => {
         keyRevision.value++
       }
     )
+    if (
+      prompt &&
+      props.nodePrompt === prompt &&
+      prompt.state === 'pending' &&
+      !controller.signal.aborted &&
+      !unmounted
+    ) {
+      approve()
+      return
+    }
     // MCP recipients and headers come from settings, not tool arguments. Recheck the
     // resolved request at continuation too, after the consent transaction has settled.
     const currentRequest = secretRequestForTool(name, effectiveParams.value)
@@ -1231,11 +1262,20 @@ const approve = () => {
     parseError.value = t('streamB.thisMcpCallHasNoRecordedIdentity.da54ff')
     return
   }
+  const once =
+    downloadKeyRequest.value && keyInfo.value?.missing.length
+      ? { origin: keyInfo.value.origin, bindings: keyInfo.value.bindings }
+      : undefined
   if (isEditing.value) {
     try {
       const modified = editedParams()
       parseError.value = ''
-      session.value?.approveToolCall(modified, false, props.message.toolCallId)
+      session.value?.approveToolCall(
+        modified,
+        false,
+        props.message.toolCallId,
+        ...(once ? [once] : [])
+      )
     } catch (err: unknown) {
       parseError.value = t('streamB.invalidJson.2a60dd', {
         v0: String(presentUiError(err)),
@@ -1243,7 +1283,12 @@ const approve = () => {
       return
     }
   } else {
-    session.value?.approveToolCall(undefined, false, props.message.toolCallId)
+    session.value?.approveToolCall(
+      undefined,
+      false,
+      props.message.toolCallId,
+      ...(once ? [once] : [])
+    )
   }
 }
 

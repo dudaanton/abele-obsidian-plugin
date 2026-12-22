@@ -4,7 +4,7 @@ import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 
 it('waits for the previous continuation before replacing the next fake response', async () => {
-  const source = readFileSync('tests/e2e/approvalFlow.e2e.test.ts', 'utf8')
+  const source = readFileSync('tests/e2e/helpers/approvalFlowScript.ts', 'utf8')
   const tree = ts.createSourceFile('approval.ts', source, ts.ScriptTarget.Latest, true)
   let template = ''
   const visit = (node: ts.Node) => {
@@ -13,7 +13,11 @@ it('waits for the previous continuation before replacing the next fake response'
     ts.forEachChild(node, visit)
   }
   visit(tree)
-  const script = new Function('shots', 'screen', `return ${template}`)('', 'sample')
+  const script = new Function('shots', 'screen', 'localRedirect', `return ${template}`)(
+    '',
+    'sample',
+    true
+  )
   expect(() => new Function(script)).not.toThrow()
   const emitted = ts.createSourceFile('emitted.js', script, ts.ScriptTarget.Latest, true)
   let start = ''

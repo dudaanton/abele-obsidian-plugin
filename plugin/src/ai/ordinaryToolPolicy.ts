@@ -1,6 +1,6 @@
 import { isNodeDelegateInstruction, NODE_REPOSITORY_READ_TOOLS } from './nodeAccess'
 import { NODE_AGENT_TOOL_NAMES, NODE_EDIT_TOOLS, NODE_FILE_OPERATIONS } from './tools/node/agent'
-import { savedKeyApproval } from './tools/secretUtils'
+import { isDownloadTool, savedKeyApproval } from './tools/secretUtils'
 import { REPLY_REVISION_TOOL } from './tools/ReplyRevisionTool'
 import { isSectionToolName } from './toolSections'
 import { READ_RESULT } from './resultStore'
@@ -137,11 +137,6 @@ export function ordinaryNeedsApproval(
   // Feature tools: governed by toolModes
   const toolMode = permissionKey ? policy.toolModes[permissionKey] : policy.getToolMode(toolName)
   // For enabled downloads, consent to every named key's recipient covers the download question.
-  if (
-    toolMode === 'ask' &&
-    keyApproval === false &&
-    (toolName === 'download_image' || toolName === 'download_file')
-  )
-    return false
+  if (toolMode === 'ask' && keyApproval === false && isDownloadTool(toolName)) return false
   return toolMode !== 'auto'
 }

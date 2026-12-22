@@ -12,6 +12,8 @@ export interface ToolContext {
   interactive: boolean
   /** A person approved this particular call. */
   approved?: boolean
+  /** Bindings captured by the owner-approved download call. */
+  downloadKeyConsent?: import('./tools/secretUtils').DownloadKeyRecipient
   /** Original host and live invocation/write validity, currently consumed by create-only ZIP. */
   app?: App
   validateWrite?: () => void

@@ -5,6 +5,7 @@ import {
   checkKeyDestination,
   checkRequestDestinations,
   initializeDestinations,
+  type RequestKeyConsent,
 } from '@/secrets/destinations'
 import { httpOrigin } from '@/secrets/DestinationPolicy'
 import { encodeBasicCredentials } from '@/secrets/basicAuth'
@@ -13,6 +14,24 @@ import { checkKeyTransport } from '@/secrets/keyTransport'
 
 const PLACEHOLDER = /\$\{abele_key:([^}]+)\}/g
 const KEY_TOOLS = new Set(['fetch', 'download_image', 'download_file'])
+export const isDownloadTool = (name: string): boolean =>
+  name === 'download_image' || name === 'download_file'
+
+export interface DownloadKeyRecipient {
+  origin: string
+  bindings: NamedKeyBinding[]
+}
+
+export function downloadKeyRecipient(
+  name: string,
+  args: unknown
+): DownloadKeyRecipient | undefined {
+  if (!isDownloadTool(name)) return
+  const request = secretRequestForTool(name, args)
+  if (!request || !secretNames(request).length) return
+  const { origin, bindings } = secretRequestInfo(request)
+  return { origin, bindings }
+}
 export function secretNames(value: unknown): string[] {
   if (typeof value === 'string') return [...value.matchAll(PLACEHOLDER)].map((m) => m[1])
   if (value && typeof value === 'object')
@@ -148,18 +167,34 @@ export function allowSecretRequestOrigins(
 }
 
 export function prepareSecretRequest(
-  request: SecretRequest
-): SecretRequest & { headers: Record<string, string>; secretValues: string[] } {
+  request: SecretRequest,
+  once?: DownloadKeyRecipient
+): SecretRequest & {
+  headers: Record<string, string>
+  secretValues: string[]
+  keyConsent?: RequestKeyConsent
+} {
   request = snapshotSecretRequest(request)
   const info = secretRequestInfo(request)
+  if (once) {
+    if (once.origin !== info.origin) throw new Error('The saved key recipient changed')
+    validateSecretBindings(request, once.bindings)
+  }
+  const keyConsent = once && {
+    origin: once.origin,
+    keyIds: once.bindings.map(({ keyId }) => keyId),
+  }
+  if (keyConsent) checkKeyTransport(info.origin)
   const config = AbeleConfig.getInstance()
   if (info.names.length) initializeDestinations(config)
   const values = new Map<string, string>()
   for (const name of info.names) {
     const secret = named(name)
-    if (!(secret.allowedOrigins ?? []).includes(info.origin))
-      throw new Error(`Saved key ${name} is not allowed at ${info.origin}`)
-    checkKeyDestination(secret.keyId, info.origin, config)
+    if (!keyConsent) {
+      if (!(secret.allowedOrigins ?? []).includes(info.origin))
+        throw new Error(`Saved key ${name} is not allowed at ${info.origin}`)
+      checkKeyDestination(secret.keyId, info.origin, config)
+    }
     const value = secrets().get(secret.keyId)
     if (!value) throw new Error(`Saved key ${name} has no value on this device`)
     values.set(name, value)
@@ -188,8 +223,13 @@ export function prepareSecretRequest(
   }
   return {
     ...prepared,
+    ...(keyConsent ? { keyConsent } : {}),
     secretValues: [
-      ...new Set([...values.values(), ...derived, ...checkRequestDestinations(prepared, config)]),
+      ...new Set([
+        ...values.values(),
+        ...derived,
+        ...checkRequestDestinations(prepared, config, keyConsent),
+      ]),
     ],
   }
 }
