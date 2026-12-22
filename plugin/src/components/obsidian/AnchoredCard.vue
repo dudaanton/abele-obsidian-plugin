@@ -21,7 +21,7 @@ import { viewWindow, viewDocument } from '@/helpers/viewDocument'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 /** Where the place in the text is on the screen, in the window's pixels. */
-export type CardAnchor = { left: number; top: number; bottom: number }
+export type CardAnchor = { doc?: Document; left: number; top: number; bottom: number }
 
 // The card is drawn into the window, so what the caller sets on it goes on the card itself.
 defineOptions({ inheritAttrs: false })
@@ -35,7 +35,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: [] }>()
 
-const to = computed(() => props.to ?? viewDocument().body)
+const to = computed(() => props.to ?? (props.anchor.doc ?? viewDocument()).body)
 const card = ref<HTMLElement>()
 const height = ref(0)
 

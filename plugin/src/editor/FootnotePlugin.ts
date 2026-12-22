@@ -1,3 +1,4 @@
+import { viewWindow } from '@/helpers/viewDocument'
 import { EditorView, ViewPlugin, ViewUpdate, Decoration, DecorationSet } from '@codemirror/view'
 import { EditorState, RangeSetBuilder } from '@codemirror/state'
 import { editorLivePreviewField, editorInfoField } from 'obsidian'
@@ -225,7 +226,7 @@ export class FootnoteProvider {
 
     this.rebuildOverlay()
     // A frame that lands after the view is gone must not build a layer on a torn-down scroller.
-    window.requestAnimationFrame(() => {
+    viewWindow(this.view.dom).requestAnimationFrame(() => {
       if (this.destroyed) return
       marginOverlayFor(this.view).position()
     })
@@ -277,7 +278,7 @@ export class FootnoteProvider {
     this.closePeek()
     const box = ref.getBoundingClientRect()
     const left = this.view.contentDOM.getBoundingClientRect().left
-    const host = document.body.createDiv()
+    const host = ref.ownerDocument.body.createDiv()
     const footnote = new Footnote({
       id: `peek-${fn.label}`,
       label: fn.label,
@@ -291,7 +292,7 @@ export class FootnoteProvider {
       FootnotePeek,
       {
         footnote,
-        anchor: { left, top: box.top, bottom: box.bottom },
+        anchor: { doc: ref.ownerDocument, left, top: box.top, bottom: box.bottom },
         onClose: () => this.closePeek(),
       },
       { remove: true }
@@ -336,7 +337,7 @@ export class FootnoteProvider {
     }
 
     if (update.geometryChanged || update.viewportChanged || update.docChanged) {
-      window.requestAnimationFrame(() => {
+      viewWindow(this.view.dom).requestAnimationFrame(() => {
         if (this.destroyed) return
         marginOverlayFor(this.view).position()
       })

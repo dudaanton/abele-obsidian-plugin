@@ -1,3 +1,4 @@
+import { viewDocument } from '@/helpers/viewDocument'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import NodeFilesDialog from '@/components/NodeFilesDialog.vue'
 import { mountKit } from '@/components/obsidian/mount'
@@ -14,7 +15,7 @@ export function openNodeFiles(
 ): void {
   const close = () => ui.unmount()
   const ui = mountKit(
-    document.body.createDiv(),
+    viewDocument().body.createDiv(),
     NodeFilesDialog,
     {
       model,

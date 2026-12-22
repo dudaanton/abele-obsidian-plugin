@@ -1,3 +1,4 @@
+import { viewDocument } from '@/helpers/viewDocument'
 /**
  * What the top of a side discussion shows: the words it is about, where they live, and what the
  * agent is given besides them. Plain data, so the view stays small and tests can check each case.
@@ -215,11 +216,12 @@ let resolver: Resolver = async (session) => {
 }
 
 async function openDiscussionAgent(agentId: string): Promise<void> {
+  const doc = viewDocument()
   const [{ default: AgentEditorModal }, { mountKit }] = await Promise.all([
     import('@/components/settings/ai/AgentEditorModal.vue'),
     import('@/components/obsidian/mount'),
   ])
-  const host = document.body.createDiv()
+  const host = doc.body.createDiv()
   const mounted = mountKit(
     host,
     AgentEditorModal,

@@ -1,3 +1,4 @@
+import { viewDocument } from '@/helpers/viewDocument'
 import { MarkdownView, Notice, Platform, SuggestModal, TFile, type App } from 'obsidian'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { newCommentId, parseMarkers, resolveQuote, stripMarkers } from '@/editor/commentMarkers'
@@ -26,7 +27,7 @@ export class TextComments implements CommentInfoSource {
   private dead = false
   /** What was pressed last, so a thread opened from its mark stands by that mark. */
   private pressed: Element | null = null
-  private readonly onPress = (e: PointerEvent) => {
+  readonly onPress = (e: PointerEvent) => {
     const target = e.target as Node | null
     this.pressed = target?.instanceOf(Element) ? (target as Element) : null
   }
@@ -39,7 +40,6 @@ export class TextComments implements CommentInfoSource {
       () => new Date().toISOString(),
       newCommentId
     )
-    document.addEventListener('pointerdown', this.onPress, true)
   }
   get(id: string): CommentInfo | undefined {
     if (!this.human.has(id)) return undefined
@@ -180,6 +180,7 @@ export class TextComments implements CommentInfoSource {
     beforeWrite?: () => Promise<void>
   }): Promise<void> {
     if (this.dead) return
+    const doc = viewDocument()
     const initial = options.initial
     let unresolved = false
     let orphan = false
@@ -190,8 +191,8 @@ export class TextComments implements CommentInfoSource {
       orphan = !marker
       unresolved = !marker || !resolveQuote(text, marker, initial.thread.anchor.quote)
     }
-    const anchor = this.anchor()
-    const host = document.body.createDiv()
+    const anchor = this.anchor(doc)
+    const host = doc.body.createDiv()
     const close = () => {
       if (!this.dialogs.delete(close)) return
       vue.unmount()
@@ -220,12 +221,17 @@ export class TextComments implements CommentInfoSource {
   }
   /** Where the passage is: the selected words, else the mark that was pressed; a phone has
    * no place beside it and opens the sheet. The card lines up with the start of the text. */
-  private anchor(): { left: number; top: number; bottom: number } | undefined {
+  private anchor(
+    doc: Document
+  ): { doc: Document; left: number; top: number; bottom: number } | undefined {
     if (Platform.isPhone) return undefined
-    const selection = document.getSelection()
+    const selection = doc.getSelection()
     const range = selection && !selection.isCollapsed ? selection.getRangeAt(0) : null
     const rects = range ? Array.from(range.getClientRects()) : []
-    const pressed = this.pressed?.closest('.abele-comment-marker, mark, .cm-line, p, li') ?? null
+    const pressed =
+      this.pressed?.ownerDocument === doc
+        ? this.pressed.closest('.abele-comment-marker, mark, .cm-line, p, li')
+        : null
     const box =
       rects.length > 0
         ? { top: rects[0].top, bottom: rects[rects.length - 1].bottom }
@@ -236,10 +242,9 @@ export class TextComments implements CommentInfoSource {
       '.cm-content, .markdown-preview-sizer, .markdown-rendered'
     )
     const left = line?.getBoundingClientRect().left ?? rects[0]?.left ?? 0
-    return { left, top: box.top, bottom: box.bottom }
+    return { doc, left, top: box.top, bottom: box.bottom }
   }
   destroy(): void {
-    document.removeEventListener('pointerdown', this.onPress, true)
     this.dead = true
     for (const close of [...this.dialogs]) close()
     this.cache.clear()

@@ -1,11 +1,17 @@
 import { expect, it } from 'vitest'
 import { parseForESLint } from '@typescript-eslint/parser'
 
-const sources = import.meta.glob<string>('../../src/{views,components,composables}/**/*.{vue,ts}', {
-  eager: true,
-  query: '?raw',
-  import: 'default',
-})
+const sources = import.meta.glob<string>(
+  [
+    '../../src/{views,components,composables}/**/*.{vue,ts}',
+    '../../src/{agents/openAgents,ai/discussionAnchor,node/openFiles,node/openNodeAgentSettings,comments/TextComments,editor/FootnotePlugin}.ts',
+  ],
+  {
+    eager: true,
+    query: '?raw',
+    import: 'default',
+  }
+)
 
 it('views use their own document and window', () => {
   const offenders: string[] = []

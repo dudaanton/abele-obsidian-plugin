@@ -1,3 +1,4 @@
+import { viewDocument } from '@/helpers/viewDocument'
 import { mountKit } from '@/components/obsidian/mount'
 import { ensureNodeAgents } from './nodeAgentTools'
 
@@ -13,7 +14,7 @@ export async function openNodeAgentSettings(
   )
   const agent = ensureNodeAgents(nodeId, name, [provider])[0]
   if (!agent) return
-  const host = document.body.createDiv()
+  const host = viewDocument().body.createDiv()
   const modal = mountKit(
     host,
     AgentEditorModal,
