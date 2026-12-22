@@ -1332,8 +1332,11 @@ const probeScript = layoutFixtureScript(
       await screen('message actions menu', document.querySelector('.menu'), document.querySelector('.menu'))
       report['message actions menu'].labels = [...document.querySelectorAll('.menu-item-title')].map(item=>item.textContent.trim())
       await closeDialog()
+      // Escape can dismiss the emulated drawer as well as the menu.
+      await actionService.revealSidebar({ focus: false })
       actionService.getSession(actionSourceId).preparingClone.value = true
-      await wait(200)
+      if (!await until(() => [...document.querySelectorAll('.abele-ai-chat')].some(root => root.getBoundingClientRect().width && root.querySelector('[role="status"]')), 5000))
+        throw Error('Pending chat copy did not appear')
       const pendingChat = [...document.querySelectorAll('.abele-ai-chat')].find(root=>root.getBoundingClientRect().width)
       await screen('chat copy pending', pendingChat, pendingChat)
       report['chat copy pending'].inputs = pendingChat.querySelectorAll('.abele-chat-input, .abele-ai-chat__header').length
