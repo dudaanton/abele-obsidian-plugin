@@ -23,7 +23,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       const session = chats.getSession(chats.createTab());
       window.__sampleBackgroundSession = session.id;
       let wakes = 0;
-      session.runAgentLoop = async () => { wakes++ };
+      session.runAgentLoop = async (started) => { await started?.(); wakes++ };
       session.afterTurn = async () => {};
       session.checkAnswer = async () => {};
       session.resolveModel = () => ({ id: 'fake', name: 'Fake', baseUrl: 'https://example.invalid/v1', apiKey: 'none' });
@@ -195,7 +195,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       const session=chats.getSessionByFile(saved.path);
       window.__sampleBackgroundSession=session.id;
       let wakes=0;
-      session.runAgentLoop=async()=>{wakes++};
+      session.runAgentLoop=async(started)=>{await started?.();wakes++};
       session.afterTurn=async()=>{};
       session.checkAnswer=async()=>{};
       session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'});

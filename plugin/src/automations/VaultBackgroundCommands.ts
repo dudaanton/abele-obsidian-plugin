@@ -8,6 +8,7 @@ import { collectBackgroundCommand, commandJournal } from '@/node/backgroundComma
 import { TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { delegationIdentityPath } from '@/ai/delegationIdentity'
 import { requireDelegationScope } from '@/ai/tools/node/delegationScope'
 
 export const backgroundCommandEntries = shallowRef<
@@ -132,7 +133,8 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             .getAllSessions()
             .find((candidate) => candidate.delegationParentId === task.chat)
           if (!session) {
-            const file = app.vault.getAbstractFileByPath(source.path)
+            const path = delegationIdentityPath(task.chat) ?? source.path
+            const file = app.vault.getAbstractFileByPath(path)
             if (!(file instanceof TFile) || !service.canCreateTab) return
             await service.openChatFile(file, () => registry === tasks)
             session = service.getSessionByFile(file.path)

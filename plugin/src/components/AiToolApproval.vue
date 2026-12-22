@@ -840,7 +840,7 @@ const justification = computed(() => {
   return typeof text === 'string' ? displayCommandJustification(text) : ''
 })
 const backgroundWake = computed(() => {
-  if (props.message.toolName !== 'node_command_run') return ''
+  if (!managerApproval.value && props.message.toolName !== 'node_command_run') return ''
   const policy = props.message.toolParams?.background as {
     wake?: string
     contains?: string

@@ -38,12 +38,14 @@ let requests: Message[][]
 
 beforeEach(() => {
   requests = []
-  vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(
-    async function* (_model, _system, messages) {
-      requests.push([...(messages as Message[])])
-      yield { type: 'done' as const, message: assistant(`answer ${requests.length}`) }
-    } as never
-  )
+  vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(async function* (
+    _model,
+    _system,
+    messages
+  ) {
+    requests.push([...(messages as Message[])])
+    yield { type: 'done' as const, message: assistant(`answer ${requests.length}`) }
+  } as never)
 })
 
 const run = (opts: Partial<Parameters<AgentLoop['run']>[0]> = {}) =>
@@ -92,4 +94,19 @@ describe('messages handed to a loop already running', () => {
 
     expect(requests[0].map((m) => m.content)).toEqual(['summarise these notes'])
   })
+})
+
+it('records the first assistant turn after publishing its history', async () => {
+  const order: string[] = []
+  await run({
+    onHistory: () => {
+      order.push('history')
+    },
+    onFirstAssistantTurn: async () => {
+      expect(requests).toHaveLength(1)
+      order.push('durable acknowledgement')
+    },
+  })
+  expect(order.indexOf('history')).toBeLessThan(order.indexOf('durable acknowledgement'))
+  expect(order.filter((event) => event === 'durable acknowledgement')).toHaveLength(1)
 })

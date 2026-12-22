@@ -38,6 +38,7 @@ export interface AgentLoopOptions {
   streamOptions?: StreamOptions
   /** Publish accumulated history after each completed message, not only a whole tool batch. */
   onHistory?: (messages: Message[]) => void
+  onFirstAssistantTurn?: () => Promise<void>
   /** Called before tool execution. Return { block, pause, modifiedArgs } to control. */
   beforeToolCall?: (
     toolName: string,
@@ -143,6 +144,7 @@ export class AgentLoop {
 
     try {
       let maxTurns = AgentLoop.MAX_TURNS
+      let firstAssistantTurn = opts.onFirstAssistantTurn
       while (maxTurns-- > 0) {
         if (signal.aborted) break
 
@@ -180,6 +182,15 @@ export class AgentLoop {
         if (assistantMsg.stopReason !== 'error') messages.push(assistantMsg)
         this.emit({ type: 'message_end', message: assistantMsg })
         this.publishHistory(opts, messages)
+        if (
+          firstAssistantTurn &&
+          !signal.aborted &&
+          assistantMsg.stopReason !== 'error' &&
+          assistantMsg.stopReason !== 'aborted'
+        ) {
+          await firstAssistantTurn()
+          firstAssistantTurn = undefined
+        }
 
         // Stop conditions
         if (assistantMsg.stopReason === 'error' || assistantMsg.stopReason === 'aborted') break

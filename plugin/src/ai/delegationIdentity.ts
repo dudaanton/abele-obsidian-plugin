@@ -6,6 +6,10 @@ function owners(): Record<string, string> {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, string> : {}
 }
 
+export function delegationIdentityPath(id: string): string | undefined {
+  return owners()[id]
+}
+
 /** Authority is device-local and bound to the originating file, not transferable metadata. */
 export function ownsDelegationIdentity(id: string, path: string): boolean {
   return owners()[id] === path

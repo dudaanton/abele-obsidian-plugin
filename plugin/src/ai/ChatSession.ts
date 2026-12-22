@@ -2284,7 +2284,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * dropped connection is worth another go, a rejected key is not — that would be the same
    * refusal five times over with a growing wait between them.
    */
-  private async runAgentLoop(unattended = false): Promise<void> {
+  private async runAgentLoop(unattended = false, onFirstAssistantTurn?: () => Promise<void>): Promise<void> {
     await this.ensureCompleteHistory()
     this.turnStartedAt = Date.now()
     this.activeAgentTurns.value++
@@ -2310,7 +2310,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.retryHasOutput = false
         this.requestRetryHandled = false
         this.autoRetryInProgress = attempt > 0
-        await this.runAgentLoopOnce(unattended)
+        await this.runAgentLoopOnce(unattended, onFirstAssistantTurn)
         this.autoRetryInProgress = false
 
         const failure = this.error.value
@@ -2429,7 +2429,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.retryCancel?.()
   }
 
-  private async runAgentLoopOnce(unattended: boolean): Promise<void> {
+  private async runAgentLoopOnce(unattended: boolean, onFirstAssistantTurn?: () => Promise<void>): Promise<void> {
     const controller = new AbortController()
     this.turnAbortController = controller
     this.turnAborted = false
@@ -2498,6 +2498,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         hiddenTool: (name) => this.hiddenTool(name),
         missingTool: (name) => this.missingToolHint(name),
         messages: toSend,
+        onFirstAssistantTurn,
         onHistory: (messages) => {
           if (this.destroyed || generation !== this.generation) return
           checkpoint(messages)
@@ -3352,13 +3353,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         if (isCurrent && !isCurrent()) return
         this.rememberInternal(message)
       }
-      await this.runAgentLoop(!!delegationWake)
-
-      if (gen !== this.generation) return
-
-      if (delegationWake?.taskWakeId) {
+      const taskWakeId = delegationWake?.taskWakeId
+      await this.runAgentLoop(!!delegationWake, taskWakeId ? async () => {
+        if (gen !== this.generation) throw new Error('Background turn changed')
         this.updateChatMessage(
-          (message) => message.id === delegationWake.taskWakeId,
+          (message) => message.id === taskWakeId,
           (message) => message.sessionMark?.taskWake
             ? { ...message, sessionMark: { ...message.sessionMark, taskWake: {
                 ...message.sessionMark.taskWake, started: true,
@@ -3366,7 +3365,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             : message
         )
         await this.saveForRelease()
-      }
+      } : undefined)
+
+      if (gen !== this.generation) return
 
       // A turn just ended: a natural point to be sure the disk has it.
       await this.save()
