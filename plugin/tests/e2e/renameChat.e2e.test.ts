@@ -31,17 +31,27 @@ export const renameChatScript = (screen: string) => `(async () => {
     }
   }
   const oldTab = chats.activeTabId.value
-  let requests = 0, id
+  let requests = 0, continued = false, id
   window.fetch = async (url, init) => {
     if (typeof url !== 'string' || !url.startsWith(endpoint)) return fetch(url, init)
-    const choices = ++requests === 1
+    requests++
+    const { messages } = JSON.parse(init.body)
+    const lastUser = messages.findLast(message => message.role === 'user')?.content
+    const hasResult = messages.some(message =>
+      message.role === 'tool' && message.tool_call_id === 'sample-rename' &&
+      message.content.includes('Chat renamed.')
+    )
+    const initialTurn = JSON.stringify(lastUser ?? '').includes('Rename this conversation')
+    const resume = initialTurn && hasResult
+    if (resume) continued = true
+    const choices = initialTurn && !hasResult
       ? [
           { delta: { content: 'Before rename.' } },
           { delta: { tool_calls: [{ index: 0, id: 'sample-rename', type: 'function',
             function: { name: 'rename_chat', arguments: JSON.stringify({ title }) } }] } },
           { delta: {}, finish_reason: 'tool_calls' },
         ]
-      : [{ delta: { content: requests === 2 ? 'After rename.' : 'Next answer.' }, finish_reason: 'stop' }]
+      : [{ delta: { content: resume ? 'After rename.' : 'Next answer.' }, finish_reason: 'stop' }]
     return new Response(choices.map(choice => 'data: ' + JSON.stringify({ choices: [choice] }) + '\\n\\n').join('') + 'data: [DONE]\\n\\n',
       { headers: { 'Content-Type': 'text/event-stream' } })
   }
@@ -52,7 +62,7 @@ export const renameChatScript = (screen: string) => `(async () => {
     id = sampleTab
     session = chats.getSession(id)
     session.resolveModel = () => ({ id: 'sample', name: 'Sample', baseUrl: endpoint, apiKey: '', contextWindow: 100000, maxTokens: 1000, supportsReasoning: false })
-    for (const method of ['generateSummary', 'generateRecap', 'autoCompactIfNeeded']) session.summarizer[method] = async () => {}
+    for (const method of ['generateTitle', 'generateSummary', 'generateRecap', 'autoCompactIfNeeded']) session.summarizer[method] = async () => {}
     session.permissionMode.value = 'confirm-all'
     session.toolModes.value = { rename_chat: 'ask' }
     session.chatTitle.value = old
@@ -72,7 +82,7 @@ export const renameChatScript = (screen: string) => `(async () => {
     }
     allow().click()
     await first
-    await until('Waiting for continuation', () => requests >= 2 && !session.isBusy && !session.pendingToolCalls.value.length)
+    await until('Waiting for continuation', () => continued && !session.isBusy && !session.pendingToolCalls.value.length)
     const switcher = () => [...document.querySelectorAll('.abele-chat-switch__current')].find(row => row.textContent.includes(title))
     await until('Waiting for renamed chat header', switcher)
     switcher().click()
@@ -108,6 +118,12 @@ describe('renaming the active chat during a tool call', () => {
         const report = JSON.parse(raw)
         expect(report.title).toBe('Sample renamed conversation')
         expect(report.manual).toBe(true)
+        const contents = JSON.parse(report.messages)
+          .map(
+            (message: { content?: string; toolResult?: string }) =>
+              message.toolResult ?? message.content
+          )
+          .filter(Boolean)
         for (const text of [
           'Before rename.',
           'Chat renamed.',
@@ -115,7 +131,10 @@ describe('renaming the active chat during a tool call', () => {
           'One more turn',
           'Next answer.',
         ])
-          expect(report.messages).toContain(text)
+          expect(
+            contents.some((content: string) => content.includes(text)),
+            JSON.stringify(contents)
+          ).toBe(true)
         console.info(report.shot)
       } finally {
         if (screen === 'mobile') await restoreDesktopWindow()
