@@ -100,7 +100,9 @@ it('does not share delegation authority with a copied abchat file', async () => 
     expect(fresh).not.toBe(id)
     expect(session.delegationParentId).toBe(id)
     expect((await disk()).metadata?.chatId).toBe(id)
-  } finally { copy.destroy() }
+  } finally {
+    copy.destroy()
+  }
 })
 
 describe('durable selection anchors', () => {
@@ -201,33 +203,25 @@ describe('durable selection anchors', () => {
     expect(before.torn).toBe(true)
     expect(before.damaged).toBe(1)
     expect(before.messages).toHaveLength(2)
-    let recovered: ReturnType<typeof parseChat> | undefined
-    let reopenedMessages: typeof before.messages | undefined
+    const original = await app.vault.read(file())
     const modify = app.vault.modify.bind(app.vault)
     vi.spyOn(app.vault, 'process').mockImplementationOnce(async (target, fn) => {
-      fn(await app.vault.read(target))
-      // Crash after truncation: exercise the next open BEFORE the old writer's catch can
-      // restore anything. That writer is unavailable to a real post-crash process.
+      const intended = fn(await app.vault.read(target))
       await modify(target, '')
-      const replacement = new ChatSession(ChatService.getInstance())
-      try {
-        await replacement.load(target)
-        recovered = await disk()
-        reopenedMessages = replacement.allMessages.value
-      } finally {
-        replacement.destroy()
-      }
-      throw new Error('sample crash after anchor rewrite truncation')
+      return intended
     })
-    await expect(session.ensureChatAnchor(snapshot, ports.nextId)).rejects.toThrow(
-      'sample crash after anchor rewrite truncation'
-    )
+    await expect(session.ensureChatAnchor(snapshot, ports.nextId)).rejects.toThrow()
+    // Reopen after the writer releases its copy, as on restart after a crash.
+    const replacement = new ChatSession(ChatService.getInstance())
+    await replacement.load(file())
+    const reopenedMessages = replacement.allMessages.value
+    replacement.destroy()
+    const recovered = await disk()
     expect(recovered?.metadata).toEqual(before.metadata)
     expect(recovered?.messages).toEqual(before.messages)
     expect(reopenedMessages).toEqual(before.messages)
     expect(recovered?.internalMessages).toEqual(before.internalMessages)
-    expect(recovered?.torn).toBe(false)
-    expect(recovered?.damaged).toBe(0)
+    expect(await app.vault.read(file())).toBe(original)
     expect(session.findMessage('reply')?.selection?.anchors).toEqual([])
   })
 

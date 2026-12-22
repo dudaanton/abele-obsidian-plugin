@@ -88,6 +88,8 @@ export interface ParsedChat {
   records: number
   /** Character count of superseded message records in a complete, recognized log. */
   obsoleteMessageLength?: number
+  /** Exact source of a fully recognized log, used to fence compaction. */
+  compactionSource?: string
   version: 1 | 2
   /** Lines that could not be parsed — a torn final write, or a bad hand-edit. */
   damaged: number
@@ -99,10 +101,18 @@ export interface ParsedChat {
   torn: boolean
 }
 
+type ChatAppendPlan = { kind: 'append'; data: string; records: number; unqualified?: true }
+
 export type ChatWritePlan =
   | { kind: 'noop' }
-  | { kind: 'append'; data: string; records: number }
-  | { kind: 'rewrite'; content: string; records: number; compaction?: true; migration?: true }
+  | ChatAppendPlan
+  | {
+      kind: 'rewrite'
+      content: string
+      records: number
+      compaction?: { source: string; append: ChatAppendPlan; addedRecords: number }
+      migration?: true
+    }
 
 /** How a metadata record starts, which is what makes it findable without parsing every line. */
 const META_PREFIX = `{"v":${CHAT_FORMAT_VERSION},"k":"meta"`
@@ -678,6 +688,7 @@ function* parseLog(
     internalMessages,
     records,
     obsoleteMessageLength: knownFormat && messageLengths ? obsoleteMessageLength : undefined,
+    compactionSource: knownFormat && messageLengths ? content : undefined,
     version: 2,
     damaged,
     torn: isTorn(content),
@@ -776,6 +787,7 @@ export class ChatLogWriter {
   private internalLines: string[] = []
   private records = 0
   private compactOnNextWrite = false
+  private compactionSource: string | undefined = ''
   private legacySnapshot: string | null = null
   /** Whether the file is known to end with a whole line, so an append may start right there. */
   private clean = true
@@ -832,6 +844,7 @@ export class ChatLogWriter {
     this.internalCount = parsed.internalMessages.length
     this.internalLines = internalLines
     this.records = parsed.records
+    this.compactionSource = parsed.compactionSource
     // Superseded screenshots can dominate the file even when the obsolete record count
     // is low. Leave metadata-only logs on their existing append path.
     const obsoleteLength = parsed.obsoleteMessageLength ?? 0
@@ -861,6 +874,7 @@ export class ChatLogWriter {
     this.internalLines = []
     this.records = 0
     this.compactOnNextWrite = false
+    this.compactionSource = ''
     this.clean = true
   }
 
@@ -964,18 +978,26 @@ export class ChatLogWriter {
     if (lines.length === 0) return { kind: 'noop' }
 
     const records = this.records + lines.length
-    if (this.compactOnNextWrite || records > live * COMPACTION_RATIO) {
+    const start = this.clean ? '' : '\n'
+    const append: ChatAppendPlan = {
+      kind: 'append',
+      data: start + lines.join('\n') + '\n',
+      records,
+    }
+    if (
+      this.compactionSource !== undefined &&
+      (this.compactOnNextWrite || records > live * COMPACTION_RATIO)
+    ) {
       return {
         kind: 'rewrite',
         content: yield* serializeChatSteps(snapshot),
         records: live,
-        compaction: true,
+        compaction: { source: this.compactionSource, append, addedRecords: lines.length },
       }
     }
 
     // A blank line costs nothing to read back; a record glued to a torn one is lost with it.
-    const start = this.clean ? '' : '\n'
-    return { kind: 'append', data: start + lines.join('\n') + '\n', records }
+    return append
   }
 
   /**
@@ -1020,6 +1042,12 @@ export class ChatLogWriter {
       yield
     }
     target.records = plan.records
+    target.compactionSource =
+      plan.kind === 'rewrite'
+        ? written
+        : plan.unqualified || target.compactionSource === undefined
+          ? undefined
+          : target.compactionSource + written
     target.clean = true
     if (target !== this) Object.assign(this, target)
   }

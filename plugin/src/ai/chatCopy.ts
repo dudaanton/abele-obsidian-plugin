@@ -22,6 +22,7 @@ export function chatCopyPath(app: App, chatPath: string): string {
 }
 
 const activeByVault = new WeakMap<App['vault'], Set<string>>()
+const recoveriesByVault = new WeakMap<App['vault'], Map<string, Promise<string>>>()
 // Keep at most one digest per vault. Repeated protected appends can hash just the new suffix.
 const lastRewrite = new WeakMap<
   App['vault'],
@@ -194,24 +195,6 @@ function recoverableChat(text: string, current: ParsedChat, copy: ParsedChat): b
   )
 }
 
-/** Older compaction copies carried a length but no target bytes. */
-function legacyCompactionCopy(raw: string, start: number, current: string) {
-  if (!raw.startsWith('compaction ', start)) return undefined
-  const end = raw.indexOf('\n', start)
-  const lengths = /^compaction (\d+) (\d+)$/.exec(raw.slice(start, end))
-  const previous = raw.slice(end + 1)
-  if (end < 0 || !lengths || previous.length !== Number(lengths[1])) return null
-  const expectedLength = Number(lengths[2])
-  // A failed restoration can leave a prefix of the longer original, too.
-  const incomplete =
-    current !== previous &&
-    (current.length < expectedLength ||
-      (current.length !== expectedLength &&
-        current.length < previous.length &&
-        previous.startsWith(current)))
-  return { previous, incomplete }
-}
-
 /** Main-file inspection only: a torn file is not a committed snapshot of the session. */
 export async function inspectMainChat(app: App, file: TFile): Promise<ParsedChat | null> {
   const text = await app.vault.read(file)
@@ -234,9 +217,6 @@ export async function inspectChat(app: App, file: TFile): Promise<ParsedChat> {
       : current
   const cut = raw.indexOf('\n')
   if (cut === -1 || raw.slice(0, cut) !== file.path) return current
-  const compaction = legacyCompactionCopy(raw, cut + 1, text)
-  if (compaction === null) return current
-  if (compaction) return compaction.incomplete ? parseChat(compaction.previous) : current
   if (!tornChat(text, current)) return current
   const copy = parseChat(raw.slice(cut + 1))
   return recoverableChat(text, current, copy) ? copy : current
@@ -282,17 +262,35 @@ export async function readChatText(
   recover: (current: string, backup: string) => boolean,
   validate?: (content: string) => void
 ): Promise<string> {
-  const text = await app.vault.read(file)
-  validate?.(text)
   const adapter = app.vault.adapter
   const copyPath = chatCopyPath(app, file.path)
   const activeCopies = activeFor(app)
-  if (activeCopies.has(copyPath) || !(await adapter.exists(copyPath)) || activeCopies.has(copyPath))
+  let recoveries = recoveriesByVault.get(app.vault)
+  if (!recoveries) recoveriesByVault.set(app.vault, (recoveries = new Map()))
+  const existingRecovery = recoveries.get(copyPath)
+  const text = existingRecovery !== undefined ? await existingRecovery : await app.vault.read(file)
+  if (existingRecovery !== undefined) {
+    validate?.(text)
     return text
+  }
+  const exists = activeCopies.has(copyPath) || (await adapter.exists(copyPath))
+  const pending = recoveries.get(copyPath)
+  if (pending !== undefined) {
+    const recovered = await pending
+    validate?.(recovered)
+    return recovered
+  }
+  if (!exists || activeCopies.has(copyPath)) {
+    validate?.(text)
+    return text
+  }
   activeCopies.add(copyPath)
+  const recovery = recoverCopy(app, file, copyPath, recover, validate)
+  recoveries.set(copyPath, recovery)
   try {
-    return await recoverCopy(app, file, copyPath, recover, validate)
+    return await recovery
   } finally {
+    recoveries.delete(copyPath)
     activeCopies.delete(copyPath)
   }
 }
@@ -307,6 +305,7 @@ async function recoverCopy(
   const { adapter } = app.vault
   const text = await app.vault.read(file)
   validate?.(text)
+  if (!(await adapter.exists(copyPath))) return text
   const raw = await adapter.read(copyPath)
   const journal = await decodeRewriteCopy(raw, file.path)
   if (journal === null) {
@@ -316,28 +315,18 @@ async function recoverCopy(
   if (journal) return settleRewriteCopy(app, file, copyPath, journal, text)
   const cut = raw.indexOf('\n')
   const sameFile = cut !== -1 && raw.slice(0, cut) === file.path
-  const compaction = sameFile ? legacyCompactionCopy(raw, cut + 1, text) : undefined
-  if (!sameFile || compaction === null) {
+  if (!sameFile) {
     await setAside(app, copyPath)
     return text
   }
-  const content = compaction?.previous ?? raw.slice(cut + 1)
-  if (!(compaction ? compaction.incomplete : recover(text, content))) {
+  const content = raw.slice(cut + 1)
+  if (!recover(text, content)) {
     await setAside(app, copyPath)
     return text
   }
   console.warn(`[Abele] ${file.path}: a rewrite was cut short, restored from its copy`)
-  if (compaction) {
-    await app.vault.process(file, (current) => {
-      if (current !== text) throw new UiError(uiMessage('streamBError.065c492383'))
-      return content
-    })
-    if ((await app.vault.read(file)) !== content)
-      throw new UiError(uiMessage('streamBError.065c492383'))
-  } else {
-    await app.vault.modify(file, content)
-    if (!(await exactRewriteText(await app.vault.read(file), content))) throw recoveryError()
-  }
+  await app.vault.modify(file, content)
+  if (!(await exactRewriteText(await app.vault.read(file), content))) throw recoveryError()
   await adapter.remove(copyPath)
   return content
 }

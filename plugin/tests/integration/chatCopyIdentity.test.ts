@@ -21,6 +21,32 @@ const target = serializeChat({
   messages: [{ ...state.messages[0], content: 'Sample replacement' }],
 })
 
+it('waits for another reader to restore the interrupted main file', async () => {
+  const app = useVault([])
+  const file = await app.vault.create('Sample.abchat', target.slice(0, target.indexOf('\n') + 1))
+  const copy = chatCopyPath(app, file.path)
+  await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+  await app.vault.adapter.write(copy, (await encodeRewriteCopy(file.path, original, target)).raw)
+  let markEntered!: () => void
+  let release!: () => void
+  const entered = new Promise<void>((resolve) => (markEntered = resolve))
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const process = app.vault.process.bind(app.vault)
+  vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, update) => {
+    markEntered()
+    await gate
+    return process(file, update)
+  })
+  const first = readChat(app, file)
+  await entered
+  const second = readChat(app, file)
+  await Promise.resolve()
+  await Promise.resolve()
+  release()
+  for (const result of await Promise.all([first, second]))
+    expect(result.messages).toEqual(state.messages)
+})
+
 it('keeps the active recovery copy when a reader opens the original before publication', async () => {
   const app = useVault([])
   const file = await app.vault.create('Sample.abchat', original)

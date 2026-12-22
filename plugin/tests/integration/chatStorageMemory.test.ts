@@ -25,6 +25,10 @@ it.each([
   ['records', 'newer branch'],
   ['records', 'backup failure'],
   ['records', 'record-boundary truncation'],
+  ['bytes', 'unknown record'],
+  ['records', 'unknown record'],
+  ['records', 'existing unknown record'],
+  ['bytes', 'newer redundant record'],
 ] as const)('protects compaction by %s against %s', async (threshold, failure) => {
   const app = useVault([])
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
@@ -42,16 +46,33 @@ it.each([
     threshold === 'bytes'
       ? serializeChat(snapshot).replace('Sample reply', 'x'.repeat(5_000_000)) + reply
       : serializeChat(snapshot) + reply.repeat(12)
-  const file = await app.vault.create('Sample.abchat', original)
+  const future = '{"k":"sample-future","value":1}\n'
+  const onDisk = failure === 'existing unknown record' ? original + future : original
+  const file = await app.vault.create('Sample.abchat', onDisk)
   file.stat.size = Buffer.byteLength(original)
   const storage = ChatStorage.getInstance()
   const writer = new ChatLogWriter()
   await writer.adoptCooperatively(await storage.loadChat(file))
   snapshot.messages.push({ id: 'next', role: 'user', content: 'Next', timestamp: 3 })
   const plan = await writer.planCooperatively(snapshot)
+  if (failure === 'existing unknown record') {
+    expect(plan.kind).toBe('append')
+    await storage.saveChat(snapshot, plan, file, (disk) => writer.matches(disk))
+    expect(await app.vault.read(file)).toContain(future)
+    return
+  }
   expect(plan.kind).toBe('rewrite')
   let expected = original
-  if (failure === 'newer branch') {
+  if (failure === 'unknown record' || failure === 'newer redundant record') {
+    expected += failure === 'unknown record' ? '{"k":"sample-future","value":1}\n' : reply
+    await app.vault.modify(file, expected)
+    app.emit('vault', 'modify', file)
+    await storage.saveChat(snapshot, plan, file, (disk) => writer.matches(disk))
+    if (plan.kind !== 'append') throw new Error('Expected a safe append')
+    expect(plan.data).toContain('"id":"next"')
+    expect((await app.vault.read(file)) === expected + plan.data).toBe(true)
+    return
+  } else if (failure === 'newer branch') {
     expected +=
       JSON.stringify({
         k: 'msg',
@@ -63,6 +84,11 @@ it.each([
       }) + '\n'
     await app.vault.modify(file, expected)
     await storage.loadChat(file)
+    await storage.saveChat(snapshot, plan, file, (disk) => writer.matches(disk))
+    if (plan.kind !== 'append') throw new Error('Expected a safe append')
+    expect(plan.data).toContain('"id":"next"')
+    expect((await app.vault.read(file)) === expected + plan.data).toBe(true)
+    return
   } else if (failure === 'backup failure') {
     vi.spyOn(app.vault.adapter, 'write').mockRejectedValueOnce(new Error('Backup unavailable'))
   } else {
@@ -189,6 +215,7 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
     app.emit('vault', 'modify', file)
   }
   notifyModify()
+  await expect.poll(() => agents.updating.value).toBe(false)
   read.mockClear()
   const cpu = process.cpuUsage()
   for (let turn = 0; turn < 3; turn++) {

@@ -986,6 +986,32 @@ export class ChatStorage {
         )
       }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
+      let downgraded = false
+      if (
+        plan.kind === 'rewrite' &&
+        plan.compaction &&
+        (prepared.snapshot.compactionSource === undefined ||
+          prepared.content !== plan.compaction.source)
+      ) {
+        const { append, addedRecords } = plan.compaction
+        const { messages } = await writtenChatMessages(append)
+        const ids = new Set(prepared.snapshot.messages.map((message) => message.id))
+        if (
+          prepared.snapshot.version !== 2 ||
+          (!matchesRevision?.(prepared.snapshot) &&
+            (!snapshot.metadata.chatId ||
+              snapshot.metadata.chatId !== prepared.snapshot.metadata?.chatId ||
+              messages.some((message) => ids.has(message.id))))
+        )
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        if (prepared.snapshot.torn && !append.data.startsWith('\n'))
+          append.data = '\n' + append.data
+        Object.assign(plan, append, {
+          records: prepared.snapshot.records + addedRecords,
+          unqualified: true,
+        })
+        downgraded = true
+      }
       if (
         plan.kind === 'rewrite' &&
         ((checkpoint?.content !== undefined && prepared.content !== checkpoint.content) ||
@@ -1006,7 +1032,9 @@ export class ChatStorage {
         prepared.content,
         undefined,
         prepared.snapshot,
-        baseRevision === this.pageRevision(file) ? baseRevision : undefined
+        baseRevision === this.pageRevision(file) ? baseRevision : undefined,
+        undefined,
+        downgraded
       )
     })
   }
