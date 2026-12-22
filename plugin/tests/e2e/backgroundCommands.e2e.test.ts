@@ -145,6 +145,10 @@ it('wakes a saved chat from real command output and exit, and stops a second com
           await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='stopping'));
           return true;
         };
+        window.__sampleBackgroundOfflineSettled = async () => {
+          await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='finished'));
+          return true;
+        };
         return true;
       };
       window.__sampleBackgroundReload = async () => {
@@ -156,6 +160,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
           argv:['node','-e',"console.log('sample-once');setTimeout(()=>console.log('sample-later'),5000);setTimeout(()=>{},5500)"],
           background:{},
         });
+        await until(async()=> (await invoke(manage,{action:'read',task_id:task.task_id,after:0})).record?.text==='sample-once');
         await session.saveForRelease();
         return JSON.stringify({path:session.currentChatFile.value.path,task:task.task_id,enabled:window.__sampleBackgroundAiEnabled,watch:window.__sampleBackgroundWatch});
       };
@@ -192,8 +197,10 @@ it('wakes a saved chat from real command output and exit, and stops a second com
     } finally {
       node.reconnect()
     }
+    expect(await evalLong('window.__sampleBackgroundOfflineSettled()', 30000)).toBe('true')
     reloading = JSON.parse(await evalLong('window.__sampleBackgroundReload()', 30000))
     await reloadApp()
+    await node.restoreTransport()
     const result = await evalLong(
       `(async()=>{
       const api=window.__abeleTest,chats=api.ChatService.getInstance(),config=api.AbeleConfig.getInstance();
@@ -249,6 +256,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       delete window.__sampleBackgroundOffline;
       delete window.__sampleBackgroundWaitOffline;
       delete window.__sampleBackgroundStopOffline;
+      delete window.__sampleBackgroundOfflineSettled;
       delete window.__sampleBackgroundStop;
       delete window.__sampleBackgroundReload;
     })()`).catch(() => undefined)
