@@ -70,16 +70,30 @@ export const renameChatScript = (screen: string) => `(async () => {
     await chats.revealSidebar()
     if (!session.getTools().some(tool => tool.name === 'rename_chat')) throw Error('Rename tool was not offered')
     const first = session.sendMessage('Rename this conversation')
-    const card = () => document.querySelector('.abele-tool-approval')
+    const card = () => [...document.querySelectorAll('.abele-tool-approval')].find(
+      element => element.getClientRects().length && getComputedStyle(element).visibility === 'visible'
+    )
+    const inViewport = () => {
+      const element = card()
+      if (!element) return false
+      const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
+      return width > 0 && height > 0 && left >= 0 && top >= 0 &&
+        right <= document.documentElement.clientWidth && bottom <= document.documentElement.clientHeight &&
+        element.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+    }
     const allow = () => [...(card()?.querySelectorAll('button') ?? [])].find(button => button.textContent.trim() === 'Allow' && !button.disabled)
     await until('Waiting for rename approval', allow)
     if (!card().textContent.includes(old) || !card().textContent.includes(title)) throw Error('Approval is missing the titles')
-    const shot = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(screen)} + '-approval.png'
-    if (window.__e2eHost) await window.__e2eHost.shot(shot)
-    else {
-      const image = await require('@electron/remote').getCurrentWindow().webContents.capturePage()
-      require('fs').writeFileSync(shot, image.toPNG())
-    }
+    card().scrollIntoView({ block: 'center', behavior: 'instant' })
+    await until('Waiting for visible rename approval inside the viewport', inViewport)
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    if (!inViewport()) throw Error('Rename approval moved outside the viewport before capture')
+    if (![...document.querySelectorAll('.abele-chat-run')].some(row => row.textContent.includes('Asked to rename chat')))
+      throw Error('Rename approval has the wrong run summary')
+    const shot = ${JSON.stringify(shots)} + '/' + ${JSON.stringify(screen)} + '-visible-approval.png'
+    const image = await require('@electron/remote').getCurrentWindow().webContents.capturePage()
+    if (!inViewport()) throw Error('Rename approval moved outside the viewport during capture')
+    require('fs').writeFileSync(shot, image.toPNG())
     allow().click()
     await first
     await until('Waiting for continuation', () => continued && !session.isBusy && !session.pendingToolCalls.value.length)

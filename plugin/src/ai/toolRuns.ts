@@ -20,6 +20,7 @@ export type ToolKind =
   | 'search'
   | 'read'
   | 'write'
+  | 'renameChat'
   | 'move'
   | 'delete'
   | 'run'
@@ -29,6 +30,7 @@ export type ToolKind =
 const KINDS: [RegExp, ToolKind][] = [
   // A node tool that starts another session or a worker; its name may carry its server's prefix.
   [/(^|__)start_(session|worker)$/, 'start'],
+  [/(^|__)rename_chat$/, 'renameChat'],
   [/move|rename|^mv(_|$)/i, 'move'],
   [/delete|remove|trash|^rm(_|$)/i, 'delete'],
   [/search|grep|find|glob|query|list|^ls$/i, 'search'],
@@ -47,6 +49,7 @@ export const KIND_ICON: Record<ToolKind, string> = {
   search: 'search',
   read: 'file-text',
   write: 'pencil',
+  renameChat: 'pencil',
   move: 'file-symlink',
   delete: 'trash-2',
   run: 'square-terminal',
@@ -55,6 +58,11 @@ export const KIND_ICON: Record<ToolKind, string> = {
 }
 
 const KIND_WORDS = {
+  renameChat: [
+    'streamB.runSummary.renameChat.done',
+    'streamB.runSummary.renameChat.running',
+    'streamB.runSummary.renameChat.waiting',
+  ],
   move: [
     'streamB.runSummary.move.done',
     'streamB.runSummary.move.running',

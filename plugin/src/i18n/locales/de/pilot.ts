@@ -175,6 +175,9 @@ export const de = {
   'node.tools.unknown':
     'Das Ergebnis der Aktion konnte nicht bestätigt werden. Prüfe die betroffenen Dateien, bevor du sie erneut anforderst.',
   'node.actionDeniedByOwner': 'Der Benutzer hat diese Aktion abgelehnt',
+  'streamB.runSummary.renameChat.done': 'Chat umbenannt',
+  'streamB.runSummary.renameChat.running': 'Benennt den Chat um',
+  'streamB.runSummary.renameChat.waiting': 'Bittet darum, den Chat umzubenennen',
   'streamB.runSummary.move.done': 'Verschoben',
   'streamB.runSummary.move.running': 'Verschieben',
   'streamB.runSummary.move.waiting': 'Verschieben angefragt',

@@ -176,6 +176,9 @@ export const es = {
   'node.tools.unknown':
     'No se pudo confirmar el resultado de la acción. Revisa los archivos afectados antes de solicitarla de nuevo.',
   'node.actionDeniedByOwner': 'El usuario rechazó esta acción',
+  'streamB.runSummary.renameChat.done': 'Cambió el nombre del chat',
+  'streamB.runSummary.renameChat.running': 'Cambiando el nombre del chat',
+  'streamB.runSummary.renameChat.waiting': 'Pidió cambiar el nombre del chat',
   'streamB.runSummary.move.done': 'Movido',
   'streamB.runSummary.move.running': 'Moviendo',
   'streamB.runSummary.move.waiting': 'Movimiento solicitado',

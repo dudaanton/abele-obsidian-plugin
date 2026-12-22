@@ -27,8 +27,10 @@ export function createRenameChatTool(
       const session = owner ?? ctx?.session
       const title = validateChatTitle(params.title)
       if (rename) await rename(title, signal)
-      else if (session?.canRenameChat) await session.renameChat(title, signal)
-      else throw new Error('This chat cannot be renamed')
+      else if (session?.canRenameChat) {
+        if (title === session.titleForRename) throw new Error('This chat already has that title')
+        await session.renameChat(title, signal)
+      } else throw new Error('This chat cannot be renamed')
       return { content: [{ type: 'text', text: 'Chat renamed.' }] }
     },
   }

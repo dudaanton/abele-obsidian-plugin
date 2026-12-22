@@ -7,6 +7,7 @@
     :class="[
       `abele-chat-run_${state}`,
       { 'abele-chat-run_inline-file': fileCalls.length && !open },
+      { 'abele-chat-run_rename': kind === 'renameChat' },
     ]"
     :icon="icon"
     :text="summary"
@@ -102,8 +103,9 @@ const STATE_LABEL: Record<RunState, string> = {
 }
 
 const state = computed(() => runState(props.calls))
+const kind = computed(() => runKind(props.calls))
 const icon = computed(() =>
-  state.value === 'running' ? 'loader' : KIND_ICON[runKind(props.calls)]
+  state.value === 'running' && kind.value !== 'renameChat' ? 'loader' : KIND_ICON[kind.value]
 )
 const summary = computed(() => runSummary(props.calls))
 const fileCalls = computed(() => {
@@ -145,7 +147,7 @@ watchEffect(
     margin-inline-start: var(--size-4-2);
   }
 }
-.abele-chat-run_running > .tree-item-self .abele-tree-item__glyph svg {
+.abele-chat-run_running:not(.abele-chat-run_rename) > .tree-item-self .abele-tree-item__glyph svg {
   animation: abele-chat-run-spin 1.2s linear infinite;
 }
 .abele-chat-run_inline-file > .tree-item-self {
@@ -210,7 +212,10 @@ watchEffect(
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .abele-chat-run_running > .tree-item-self .abele-tree-item__glyph svg {
+  .abele-chat-run_running:not(.abele-chat-run_rename)
+    > .tree-item-self
+    .abele-tree-item__glyph
+    svg {
     animation: none;
   }
 }

@@ -219,7 +219,6 @@ import {
 } from './chatTree'
 
 import type { ChatService } from './ChatService'
-import { validateChatTitle } from './tools/RenameChatTool'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -4823,12 +4822,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return this.chatTitle.value || this.fallbackTitle()
   }
 
-  async renameChat(input: string, signal?: AbortSignal): Promise<void> {
-    const title = validateChatTitle(input)
-
+  async renameChat(title: string, signal?: AbortSignal): Promise<void> {
     while (this.writing) await this.writing.catch(() => {})
     signal?.throwIfAborted()
-    if (title === this.titleForRename) throw new Error('This chat already has that title')
 
     await this.moveChatTitle(title, true)
     // Stop owns the final checkpoint and may be waiting for this tool to settle.

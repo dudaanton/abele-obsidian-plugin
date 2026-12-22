@@ -171,6 +171,9 @@ export const ru = {
   'node.tools.unknown':
     'Не удалось подтвердить результат действия. Проверьте затронутые файлы, прежде чем запрашивать его снова.',
   'node.actionDeniedByOwner': 'Пользователь отклонил действие',
+  'streamB.runSummary.renameChat.done': 'Чат переименован',
+  'streamB.runSummary.renameChat.running': 'Переименовывает чат',
+  'streamB.runSummary.renameChat.waiting': 'Просит переименовать чат',
   'streamB.runSummary.move.done': 'Перемещено',
   'streamB.runSummary.move.running': 'Перемещение',
   'streamB.runSummary.move.waiting': 'Запрошено перемещение',

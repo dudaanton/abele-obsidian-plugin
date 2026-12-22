@@ -168,6 +168,9 @@ export const en = {
   'node.tools.unknown':
     'The action outcome could not be confirmed. Check the affected files before requesting it again.',
   'node.actionDeniedByOwner': 'User rejected this action',
+  'streamB.runSummary.renameChat.done': 'Renamed chat',
+  'streamB.runSummary.renameChat.running': 'Renaming chat',
+  'streamB.runSummary.renameChat.waiting': 'Asked to rename chat',
   'streamB.runSummary.move.done': 'Moved',
   'streamB.runSummary.move.running': 'Moving',
   'streamB.runSummary.move.waiting': 'Asked to move',

@@ -9,7 +9,7 @@ import { useVault } from '../helpers/testEnv'
 import type { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { parseChat, serializeChat } from '@/ai/ChatLog'
-import { TFile } from 'obsidian'
+import { Notice, TFile } from 'obsidian'
 import { NodeService } from '@/node/NodeService'
 import * as dialogs from '@/components/obsidian/dialogs'
 import { RunStorage } from '@/ai/RunStorage'
@@ -585,6 +585,36 @@ it('renames a chat and its title-based transcript while retaining its manual tit
       parseChat(await GlobalStore.getInstance().app.vault.read(session.currentChatFile.value!))
         .metadata?.manualTitle
     ).toBe(true)
+  } finally {
+    rename.mockRestore()
+  }
+})
+
+it('preserves a long Cyrillic manual title while shortening its filename', async () => {
+  const id = service.createTab()
+  const session = service.getSession(id)!
+  await session.createInDirectory(service.folders.path(''))
+  const title = 'Ж'.repeat(140)
+  service.tree.rename(id, title)
+  await vi.waitFor(() => expect(session.chatTitle.value).toBe(title))
+  const file = session.currentChatFile.value!
+  expect(file.basename).toMatch(/ 2$/)
+  expect(new TextEncoder().encode(file.name).length).toBeLessThanOrEqual(250)
+})
+
+it('shows a notice if the vault refuses the manual rename', async () => {
+  const { app } = GlobalStore.getInstance()
+  const id = service.createTab()
+  const session = service.getSession(id)!
+  await session.createInDirectory(service.folders.path(''))
+  const rename = vi
+    .spyOn(app.fileManager, 'renameFile')
+    .mockRejectedValueOnce(new Error('Sample file is busy'))
+  try {
+    service.tree.rename(id, 'Sample revised title')
+    await vi.waitFor(() =>
+      expect((Notice as unknown as { shown: string[] }).shown).toContain('Sample file is busy')
+    )
   } finally {
     rename.mockRestore()
   }

@@ -164,10 +164,13 @@ export async function getAvailablePath(
   const cleanedFileName = cleanFileName(originalFileName)
   const initialPath = parentDir ? `${parentDir}/${cleanedFileName}` : cleanedFileName
 
+  const encoder = new TextEncoder()
+  const filenameFits = encoder.encode(cleanedFileName).length <= MAX_FILENAME_LENGTH
+
   // 3. Immediately check if the cleaned path is available and has a valid length.
   if (
     suitablePath === initialPath ||
-    (!(await vault.adapter.exists(initialPath)) && cleanedFileName.length <= MAX_FILENAME_LENGTH)
+    (filenameFits && !(await vault.adapter.exists(initialPath)))
   ) {
     return initialPath
   }
@@ -175,11 +178,7 @@ export async function getAvailablePath(
   // A case-insensitive file system (macOS, Windows) reports the suitable file itself as
   // taking a name that differs from its own only in letter case. Unless the vault really
   // holds a different file under exactly that name, the name is the suitable file's.
-  if (
-    suitablePath &&
-    suitablePath.toLowerCase() === initialPath.toLowerCase() &&
-    cleanedFileName.length <= MAX_FILENAME_LENGTH
-  ) {
+  if (suitablePath && suitablePath.toLowerCase() === initialPath.toLowerCase() && filenameFits) {
     const holder = vault.getAbstractFileByPath(initialPath)
     if (!holder || holder.path === suitablePath) return initialPath
   }
@@ -196,11 +195,16 @@ export async function getAvailablePath(
   // 5. Truncate the baseName to ensure it will fit with a suffix like " (999)".
   // We reserve space for the suffix and potential extension.
   const suffixPlaceholder = suffixStyle === 'space' ? ' 999' : ' (999)'
-  const maxBaseNameLength = MAX_FILENAME_LENGTH - extension.length - suffixPlaceholder.length
-
-  if (baseName.length > maxBaseNameLength) {
-    baseName = baseName.substring(0, maxBaseNameLength).trimEnd()
+  const maxBaseNameBytes =
+    MAX_FILENAME_LENGTH - encoder.encode(extension + suffixPlaceholder).length
+  let bytes = 0
+  let end = 0
+  for (const character of baseName) {
+    bytes += encoder.encode(character).length
+    if (bytes > maxBaseNameBytes) break
+    end += character.length
   }
+  baseName = baseName.slice(0, end).trimEnd()
 
   // 6. Loop to find the first available path with a numeric suffix.
   let counter = suffixStyle === 'space' ? 2 : 1

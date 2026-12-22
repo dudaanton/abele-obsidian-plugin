@@ -1,7 +1,16 @@
+import { obsidianCallMessage } from '@/node/obsidianPresentation'
 import { catalogs as testCatalogs } from '@/i18n/catalogs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { initializeLocale } from '@/i18n'
-import { chatBlocks, ownLine, runKind, runState, runSummary, toolKind } from '@/ai/toolRuns'
+import {
+  KIND_ICON,
+  chatBlocks,
+  ownLine,
+  runKind,
+  runState,
+  runSummary,
+  toolKind,
+} from '@/ai/toolRuns'
 import type { ChatMessage } from '@/ai/types'
 import { readableToolName } from '@/ai/toolLine'
 
@@ -234,4 +243,24 @@ describe('a chat as drawn', () => {
       'message',
     ])
   })
+})
+
+it.each([
+  ['awaiting_approval', 'Asked to rename chat'],
+  ['executing', 'Renaming chat'],
+  ['succeeded', 'Renamed chat'],
+  ['failed', 'Rename chat'],
+])('uses chat rename wording and a pencil for a node invocation in state %s', (state, words) => {
+  const message = obsidianCallMessage(
+    {
+      invocation_id: 'sample',
+      tool_name: 'rename_chat',
+      arguments: { title: 'Sample title' },
+      state,
+      result: { content: [{ type: 'text', text: 'Sample result' }] },
+    },
+    0
+  )!
+  expect(KIND_ICON[runKind([message])]).toBe('pencil')
+  expect(runSummary([message])).toContain(words)
 })

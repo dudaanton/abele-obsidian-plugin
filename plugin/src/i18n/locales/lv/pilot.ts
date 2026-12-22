@@ -170,6 +170,9 @@ export const lv = {
   'node.tools.unknown':
     'Darbības rezultātu nevarēja apstiprināt. Pirms atkārtota pieprasījuma pārbaudiet skartos failus.',
   'node.actionDeniedByOwner': 'Lietotājs noraidīja šo darbību',
+  'streamB.runSummary.renameChat.done': 'Pārdēvēja sarunu',
+  'streamB.runSummary.renameChat.running': 'Pārdēvē sarunu',
+  'streamB.runSummary.renameChat.waiting': 'Lūdza pārdēvēt sarunu',
   'streamB.runSummary.move.done': 'Pārvietots',
   'streamB.runSummary.move.running': 'Pārvieto',
   'streamB.runSummary.move.waiting': 'Pieprasīta pārvietošana',

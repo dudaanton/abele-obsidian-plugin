@@ -26999,6 +26999,36 @@
       "de"
     ]
   },
+  "streamB.runSummary.renameChat.done": {
+    "englishHash": "91586226db86efdfab860c562306e9dca5103ce027ce2b972465abc8bbec98ae",
+    "context": "Chat rename tool status",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "streamB.runSummary.renameChat.running": {
+    "englishHash": "7558b22bc5215a7f19776bf8080528a7f059a7f745bf4e6e2f5fda6fc264f9c7",
+    "context": "Chat rename tool status",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "streamB.runSummary.renameChat.waiting": {
+    "englishHash": "c36cf2bbbc31980b4935c4d8466594836fd2e2bcaaa7d817e0d51910482bce15",
+    "context": "Chat rename tool status",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "streamB.runSummary.move.done": {
     "englishHash": "7e2ce3482af7b4b515d30da83d6cca8ec1db90b38c3ecac4ed6147566e9f3bcb",
     "context": "Node recovery or debugger action outcome",
