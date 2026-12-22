@@ -24,11 +24,19 @@ export function vaultFileTriggers(): FileTriggers {
   return current
 }
 
-export function attributeTriggerWrites(app: App, chat: string, chain: readonly string[] = []): App {
+export function attributeTriggerWrites(
+  app: App,
+  ownerId: string,
+  chain: readonly string[] = []
+): App {
   if (!writes) return app
-  const attributed = writes.forChat(app, [...new Set([...chain, chat])])
+  const attributed = writes.forChat(app, [...new Set([...chain, ownerId])])
   ChangeTracker.aliasApp(app, attributed)
   return attributed
+}
+
+export function identifyFileTriggerChat(chat: string, id: string): void {
+  current?.identifyChat(chat, id)
 }
 
 export function resetFileTriggerRate(chat: string): void {

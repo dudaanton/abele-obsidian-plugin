@@ -28,7 +28,7 @@ export function openMessagingChats(): LetterEndpoint[] {
     return {
       ...chat,
       path: session?.currentChatFile.value?.path,
-      receive: async (message, from, signal) => {
+      receive: async (message, from, signal, chain) => {
         if (!session) {
           if (!node || service.getNodeSession(chat.id) !== node)
             throw new LetterRefusal('closed', chat.title)
@@ -36,7 +36,9 @@ export function openMessagingChats(): LetterEndpoint[] {
         }
         if (session.conversationVersion.value !== version)
           throw new Error('The target chat changed before the message was delivered')
-        return session.receiveChatLetter(message, from, signal)
+        return chain?.length
+          ? session.receiveChatLetter(message, from, signal, chain)
+          : session.receiveChatLetter(message, from, signal)
       },
     } satisfies LetterEndpoint
   })

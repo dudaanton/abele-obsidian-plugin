@@ -634,8 +634,11 @@ it('delivers and persists both ends using the receiving session permissions', as
   await a.addUserNote('A question source')
   a.permissionMode.value = 'allow-all'
   b.permissionMode.value = 'confirm-all'
-  const answer = await chatMessaging.send(a.id, b.id, 'Explain the example')
+  const answer = await chatMessaging.send(a.id, b.id, 'Explain the example', undefined, undefined, [
+    a.fileTriggerOwnerId,
+  ])
   expect(answer).toBe('A sample answer')
+  expect(b.fileTriggerCauses()).toContain(a.fileTriggerOwnerId)
   expect(b.messages.value.find((m) => m.role === 'user')?.fromSession?.id).toBe(a.id)
   expect(b.messages.value.findLast((m) => m.role === 'assistant')?.sentTo?.id).toBe(a.id)
   expect(b.permissionMode.value).toBe('confirm-all')

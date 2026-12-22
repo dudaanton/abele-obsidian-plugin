@@ -1,3 +1,4 @@
+import { scopedVaultWrites } from '@/automations/scopedVaultWrites'
 import { TFile, type App } from 'obsidian'
 import { expect, it, vi } from 'vitest'
 
@@ -56,4 +57,32 @@ it('routes vault changes to the owning chat and suppresses writes through its to
     vi.useRealTimers()
   }
   expect(handlers.size).toBe(0)
+})
+
+it('attributes referring notes changed by a vault rename', async () => {
+  vi.useFakeTimers()
+  try {
+    const writes = scopedVaultWrites()
+    const observed: string[][] = []
+    const app = {
+      metadataCache: {
+        resolvedLinks: { 'referrer.md': { 'old.md': 1 }, 'other.md': { 'elsewhere.md': 1 } },
+      },
+      vault: {},
+      fileManager: {
+        renameFile: async () => {
+          observed.push(writes.writers('referrer.md'), writes.writers('other.md'))
+        },
+      },
+    } as unknown as App
+    await writes
+      .forChat(app, ['stable-id'])
+      .fileManager.renameFile(Object.assign(new TFile(), { path: 'old.md' }), 'new.md')
+    expect(observed).toEqual([['stable-id'], []])
+    expect(writes.writers('referrer.md')).toEqual(['stable-id'])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(writes.writers('referrer.md')).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
 })

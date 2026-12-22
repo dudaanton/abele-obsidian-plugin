@@ -13,6 +13,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { ChatSession } from '@/ai/ChatSession'
+import { TFile } from 'obsidian'
+import * as triggerHost from '@/automations/VaultFileTriggers'
 import { FileTriggers } from '@/automations/FileTriggers'
 import { ChatService } from '@/ai/ChatService'
 import { AgentLoop } from '@/ai/client/AgentLoop'
@@ -422,4 +424,23 @@ it('limits paths in the wake and counts the remaining scoped events by kind', as
   await send.mock.results[0]?.value
   expect(send.mock.calls[0][0]).toContain('"additional":{"modified":3}')
   expect(send.mock.calls[0][0]).not.toContain('note-50.md')
+})
+
+it('resets the watch rate when an interceptor releases the user message', async () => {
+  fakeLoop(() => false)
+  const reset = vi.spyOn(triggerHost, 'resetFileTriggerRate')
+  session.currentChatFile.value = Object.assign(new TFile(), { path: 'Sample.abchat' })
+  try {
+    await Reflect.apply(Reflect.get(session, 'runTurnFor'), session, [
+      {
+        id: 'draft',
+        role: 'user',
+        content: 'Sample input',
+        timestamp: 1,
+      },
+    ])
+    expect(reset).toHaveBeenCalledWith('Sample.abchat')
+  } finally {
+    reset.mockRestore()
+  }
 })

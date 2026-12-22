@@ -104,6 +104,7 @@ export class DelegateRun {
       agentId: agent.id,
       depth: parent.depth + 1,
       root: parent.root,
+      fileTriggerChain: parent.fileTriggerCauses(),
       parent: { sessionId: parent.id, toolCallId: parentToolCallId },
       onPersist: () => this.schedulePersist(),
     })

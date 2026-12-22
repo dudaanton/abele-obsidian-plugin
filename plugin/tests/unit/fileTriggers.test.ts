@@ -128,3 +128,39 @@ it('rechecks removal during chat loading and excludes every writer in the causal
     vi.useRealTimers()
   }
 })
+
+it('retains a rejected batch for a backoff retry', async () => {
+  vi.useFakeTimers()
+  const wake = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('stale history'))
+    .mockImplementation(async (_chat, changes) => changes)
+  const triggers = new FileTriggers([], () => {}, wake)
+  try {
+    triggers.add('chat', ['note.md'])
+    triggers.receive({ kind: 'modified', path: 'note.md' })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wake).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wake).toHaveBeenCalledTimes(2)
+  } finally {
+    triggers.stop()
+    vi.useRealTimers()
+  }
+})
+
+it('recognizes a prior causal chat after its transcript is renamed', async () => {
+  vi.useFakeTimers()
+  const wake = vi.fn()
+  const triggers = new FileTriggers([], () => {}, wake)
+  try {
+    triggers.add('old-chat', ['note.md'], 'stable-id')
+    triggers.moveChat('old-chat', 'new-chat')
+    triggers.receive({ kind: 'modified', path: 'note.md' }, ['stable-id'])
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wake).not.toHaveBeenCalled()
+  } finally {
+    triggers.stop()
+    vi.useRealTimers()
+  }
+})

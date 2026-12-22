@@ -34,7 +34,7 @@ export function createFileTriggerTools(owner?: ChatSession): AgentTool[] {
           throw new Error('paths must be an array of strings')
         const session = ctx?.session ?? owner
         const chat = chatPath(session)
-        return result(vaultFileTriggers().add(chat, paths))
+        return result(vaultFileTriggers().add(chat, paths, session?.fileTriggerOwnerId))
       },
     },
     {

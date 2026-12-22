@@ -1,5 +1,5 @@
 import type { FileChange, FileWakeBatch } from '@/automations/FileTriggers'
-import { attributeTriggerWrites, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
+import { attributeTriggerWrites, identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import { resolveChatEffort, type ReasoningEffort } from './chatEffort'
 import {
@@ -268,6 +268,7 @@ export interface SessionOptions {
   agentId?: string
   depth?: number
   root?: ChatSession
+  fileTriggerChain?: string[]
   parent?: SessionParent
   /** Called instead of writing a chat file, for a run whose coordinator owns persistence. */
   onPersist?: () => void
@@ -440,6 +441,18 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   public readonly chatTitle = ref('')
   public readonly manualTitle = ref(false)
   private chatCreated = ''
+  get fileTriggerOwnerId(): string {
+    const owner = this.root
+    const id = (owner.chatIdentity ??= crypto.randomUUID())
+    const chat = owner.currentChatFile.value?.path
+    if (chat) identifyFileTriggerChat(chat, id)
+    return id
+  }
+
+  fileTriggerCauses(): string[] {
+    return [...new Set([...this.fileTriggerChain, this.fileTriggerOwnerId])]
+  }
+
   private readonly chatIdentityRef = ref<string>()
   private get chatIdentity(): string | undefined {
     return this.chatIdentityRef.value
@@ -1015,6 +1028,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.kindRef = shallowRef(options.kind ?? 'chat')
     this.depth = options.depth ?? 0
     this.root = options.root ?? this
+    this.fileTriggerChain = options.fileTriggerChain ?? []
     this.parent = options.parent ?? null
     this.onPersist = options.onPersist ?? null
     this.scopeResolver = new ScopeResolver()
@@ -1864,7 +1878,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         )
         const chatFile = this.root.currentChatFile.value?.path
         ctx.app = chatFile
-          ? attributeTriggerWrites(recording.app, chatFile, this.root.fileTriggerChain)
+          ? attributeTriggerWrites(recording.app, this.fileTriggerOwnerId, this.fileTriggerChain)
           : recording.app
         try {
           // Before anything is written, so a refused call changes nothing at all.
@@ -3114,7 +3128,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       } else rest[change.kind] = (rest[change.kind] ?? 0) + 1
     }
     if (!delivered.length) return
-    wake.fileTriggerChain = [...chain]
+    wake.fileTriggerChain = [...chain, this.fileTriggerOwnerId]
     const payload = Object.keys(rest).length ? { changes: visible, additional: rest } : visible
     void this.sendMessage(
       t('chat.fileTriggerWake', { changes: JSON.stringify(payload) }),
@@ -3129,7 +3143,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     attachments?: string[],
     delegationWake?: DelegationWakeFence,
     replyTo?: ChatReplyTo[],
-    fromChat?: LetterChat
+    fromChat?: LetterChat,
+    causalChain?: readonly string[]
   ): Promise<void> {
     const started = performance.now()
     const history = this.displayPages ? 'paged' : 'loaded'
@@ -3203,7 +3218,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.wroteThisTurn = false
     this.turnPolicy.clear()
 
-    this.fileTriggerChain = delegationWake?.fileTriggerChain ?? []
+    if (this.kind !== 'run')
+      this.fileTriggerChain = [...(causalChain ?? delegationWake?.fileTriggerChain ?? [])]
     this.activeMessageTurns++
     try {
       const message = await this.userMessage(
@@ -3454,12 +3470,15 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return userMsg
   }
 
+  private acceptUserFileTriggerMessage(message: ChatMessage): void {
+    if (message.role !== 'user' || message.fromSession || this.kind === 'run') return
+    this.fileTriggerChain = []
+    const chat = this.currentChatFile.value?.path
+    if (chat) resetFileTriggerRate(chat)
+  }
+
   private publishUserMessage(userMsg: ChatMessage, review: boolean): void {
-    if (userMsg.role === 'user' && !userMsg.fromSession && !userMsg.draft) {
-      this.fileTriggerChain = []
-      const chat = this.currentChatFile.value?.path
-      if (chat) resetFileTriggerRate(chat)
-    }
+    if (!userMsg.draft) this.acceptUserFileTriggerMessage(userMsg)
     const content = userMsg.content
     const attachments = userMsg.attachments
     // Reply-only interceptors comment beside it, one after another, the turn never waiting.
@@ -5588,7 +5607,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   async receiveChatLetter(
     content: string,
     from: LetterChat,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    causalChain?: readonly string[]
   ): Promise<string> {
     if (this.displayPages) await this.ensureCompleteHistory()
     const version = this.conversationVersion.value
@@ -5598,7 +5618,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           if (signal?.aborted || this.destroyed || this.conversationVersion.value !== version) {
             cleanup()
             reject(new Error('The message was cancelled or the target chat closed'))
-          } else if (!this.isBusy && !this.isMidTurn) {
+          } else if (!this.fileWakeBlocked) {
             cleanup()
             resolve()
           }
@@ -5619,7 +5639,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     try {
       const before = new Set(this.messages.value.map((m) => m.id))
       const generation = this.generation
-      await this.sendMessage(content, undefined, undefined, undefined, from)
+      await this.sendMessage(content, undefined, undefined, undefined, from, causalChain)
       // A model turn may return at an approval; the answer belongs to the continuation.
       await waitUntilIdle()
       if (this.generation !== generation || this.error.value) {
@@ -5802,7 +5822,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.wroteThisTurn = false
     this.turnPolicy.set(policy)
 
-    this.fileTriggerChain = []
+    this.acceptUserFileTriggerMessage(bubble)
     this.activeMessageTurns++
     try {
       this.rememberInternal(await this.modelMessage(bubble))

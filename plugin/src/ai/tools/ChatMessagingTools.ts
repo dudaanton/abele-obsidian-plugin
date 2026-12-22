@@ -52,6 +52,7 @@ export function createChatMessagingTools(owner?: ChatSession, metadata = false):
         try {
           if (ctx && session.letterAuthority(params).length && !ctx.approved)
             throw new Error('Sending to this chat requires owner approval')
+          const chain = session.fileTriggerCauses()
           if (params.wait === false) {
             if (signal?.aborted) throw new Error('Message cancelled')
             const version = session.conversationVersion.value
@@ -59,10 +60,17 @@ export function createChatMessagingTools(owner?: ChatSession, metadata = false):
             await new Promise<void>((resolve, reject) => {
               // Once accepted, the handoff belongs to the target, not the sender's turn signal.
               void chatMessaging
-                .send(session.id, to.id, params.message as string, undefined, () => {
-                  queued = true
-                  resolve()
-                })
+                .send(
+                  session.id,
+                  to.id,
+                  params.message as string,
+                  undefined,
+                  () => {
+                    queued = true
+                    resolve()
+                  },
+                  chain
+                )
                 .then(
                   async (reply) => {
                     if (session.conversationVersion.value !== version) return
@@ -96,7 +104,14 @@ export function createChatMessagingTools(owner?: ChatSession, metadata = false):
               ],
             }
           }
-          const reply = await chatMessaging.send(session.id, to.id, params.message, signal)
+          const reply = await chatMessaging.send(
+            session.id,
+            to.id,
+            params.message,
+            signal,
+            undefined,
+            chain
+          )
           to.path =
             chatMessaging.list(session.id).find((chat) => chat.id === to.id)?.path ?? to.path
           session.attachChatLetter(id, { to, reply })

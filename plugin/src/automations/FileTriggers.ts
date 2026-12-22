@@ -7,6 +7,7 @@ export interface FileChange {
 export interface FileTrigger {
   id: string
   chat: string
+  ownerId?: string
   paths: string[]
   createdAt: number
   lastFired?: number
@@ -75,6 +76,7 @@ interface PendingWake {
   timer?: number
   running: boolean
   started: number
+  failures: number
 }
 
 export class FileTriggers {
@@ -104,7 +106,7 @@ export class FileTriggers {
     return this.entries.filter((trigger) => trigger.chat === chat)
   }
 
-  add(chat: string, paths: string[]): FileTrigger {
+  add(chat: string, paths: string[], ownerId?: string): FileTrigger {
     if (
       !paths.length ||
       paths.some(
@@ -120,6 +122,7 @@ export class FileTriggers {
     const trigger = {
       id: crypto.randomUUID(),
       chat,
+      ownerId,
       paths: [...new Set(paths)],
       createdAt: Date.now(),
     }
@@ -136,7 +139,9 @@ export class FileTriggers {
   }
 
   moveChat(from: string, to: string): void {
-    if (!this.entries.some((trigger) => trigger.chat === from)) return
+    const owners = this.list(from)
+    if (!owners.length) return
+    this.replacePendingCause(from, owners.find((entry) => entry.ownerId)?.ownerId ?? to)
     this.update(
       this.entries.map((trigger) => (trigger.chat === from ? { ...trigger, chat: to } : trigger))
     )
@@ -151,6 +156,23 @@ export class FileTriggers {
 
   forgetChat(chat: string): void {
     for (const trigger of this.list(chat)) this.remove(chat, trigger.id)
+  }
+
+  private replacePendingCause(from: string, to: string): void {
+    for (const pending of this.pending.values()) {
+      for (const change of pending.changes.values()) {
+        if (change.chain.includes(from)) {
+          change.chain = [...new Set(change.chain.map((cause) => (cause === from ? to : cause)))]
+          this.savePending()
+        }
+      }
+    }
+  }
+
+  identifyChat(chat: string, ownerId: string): void {
+    if (!this.entries.some((entry) => entry.chat === chat && entry.ownerId !== ownerId)) return
+    this.replacePendingCause(chat, ownerId)
+    this.update(this.entries.map((entry) => (entry.chat === chat ? { ...entry, ownerId } : entry)))
   }
 
   resume(chat: string, id: string): void {
@@ -172,7 +194,7 @@ export class FileTriggers {
 
   receive(event: FileChange, writers: readonly string[] = []): void {
     for (const trigger of this.entries) {
-      if (trigger.paused || writers.includes(trigger.chat)) continue
+      if (trigger.paused || writers.includes(trigger.ownerId ?? trigger.chat)) continue
       if (
         !this.patterns
           .get(trigger.id)
@@ -192,6 +214,7 @@ export class FileTriggers {
       changes: new Map(),
       running: false,
       started: Date.now(),
+      failures: 0,
     }
     this.pending.set(chat, pending)
     const key = JSON.stringify([event.kind, event.path, event.oldPath])
@@ -206,7 +229,8 @@ export class FileTriggers {
           }
         : change
     )
-    if (!pending.running) {
+    if (!pending.running && (!pending.failures || pending.timer === undefined)) {
+      pending.failures = 0
       window.clearTimeout(pending.timer)
       this.schedule(pending, Math.max(0, Math.min(500, pending.started + 2000 - Date.now())))
     }
@@ -232,6 +256,7 @@ export class FileTriggers {
 
   private schedule(pending: PendingWake, delay: number): void {
     pending.timer = window.setTimeout(() => {
+      pending.timer = undefined
       void this.flush(pending).catch((error) =>
         console.error('[Abele] File trigger wake failed', error)
       )
@@ -255,6 +280,7 @@ export class FileTriggers {
       },
     }
     let retry = false
+    let delay = 500
     try {
       const current = batch.current()
       if (!current.length) return
@@ -262,7 +288,17 @@ export class FileTriggers {
         chat,
         current.map(({ event }) => event),
         batch
-      )
+      ).catch((error: unknown) => {
+        pending.failures++
+        delay = pending.failures <= 5 ? 1000 * 2 ** (pending.failures - 1) : 0
+        console.debug(
+          '[Abele] File trigger wake rejected',
+          { chat, attempt: pending.failures, retryInMs: delay || undefined },
+          error
+        )
+        return false as const
+      })
+      if (delay === 500) pending.failures = 0
       retry = delivered === false || (!delivered && chat !== pending.chat)
       if (!delivered || this.stopped) return
       const events = new Set(delivered)
@@ -293,7 +329,7 @@ export class FileTriggers {
           }
         if (pending.changes.size) {
           pending.started = Date.now()
-          this.schedule(pending, 500)
+          if (delay) this.schedule(pending, delay)
         } else this.pending.delete(pending.chat)
         this.savePending()
       }

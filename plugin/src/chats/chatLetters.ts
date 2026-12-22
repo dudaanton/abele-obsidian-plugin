@@ -35,7 +35,12 @@ export interface ChatLetter {
 export interface LetterEndpoint extends LetterChat {
   agent: { id: string; name: string } | null
   state: 'idle' | 'waiting' | 'working' | 'failed'
-  receive(message: string, from: LetterChat, signal?: AbortSignal): Promise<string>
+  receive(
+    message: string,
+    from: LetterChat,
+    signal?: AbortSignal,
+    chain?: readonly string[]
+  ): Promise<string>
 }
 
 export class ChatLetters {
@@ -65,7 +70,8 @@ export class ChatLetters {
     target: string,
     message: string,
     signal?: AbortSignal,
-    onQueued?: () => void
+    onQueued?: () => void,
+    causes: readonly string[] = []
   ): Promise<string> {
     if (caller === target) throw new LetterRefusal('self')
     const chats = this.openChats()
@@ -91,16 +97,16 @@ export class ChatLetters {
     targets.set(target, (targets.get(target) ?? 0) + 1)
     this.waiting.set(caller, targets)
     // The receiver owns its turn until it settles, even if a queued sender stops waiting.
+    const chain = [...causes]
     const delivery = (this.receiving.get(target) ?? Promise.resolve()).then(() => {
       if (signal?.aborted) throw new Error('Message cancelled')
       const open = this.openChats()
       if (!open.some((chat) => chat.id === caller) || !open.some((chat) => chat.id === target))
         throw new LetterRefusal('closed', to.title)
-      return to.receive(
-        message,
-        { id: from.id, title: from.title, folder: from.folder, path: from.path },
-        signal
-      )
+      const sender = { id: from.id, title: from.title, folder: from.folder, path: from.path }
+      return chain.length
+        ? to.receive(message, sender, signal, chain)
+        : to.receive(message, sender, signal)
     })
     const tail = delivery.then(
       (): void => undefined,

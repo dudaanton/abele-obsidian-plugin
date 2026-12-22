@@ -146,3 +146,13 @@ describe('chat letters', () => {
     await expect(second).rejects.toThrow('cancelled')
   })
 })
+
+it('carries a frozen causal chain through a queued letter', async () => {
+  const receive = vi.fn(async () => 'Answer')
+  const letters = new ChatLetters(() => [endpoint('a'), endpoint('b', receive)])
+  const chain = ['stable-a']
+  const reply = letters.send('a', 'b', 'Sample request', undefined, undefined, chain)
+  chain.push('unrelated-chat')
+  await reply
+  expect(receive.mock.calls[0]?.[3]).toEqual(['stable-a'])
+})
