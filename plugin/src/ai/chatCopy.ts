@@ -65,20 +65,25 @@ async function writeRecoveryCopy(app: App, path: string, journal: RewriteCopy): 
   const { adapter } = app.vault
   const limit = 4 * 1024 * 1024
   const length = journal.body.reduce((size, text) => size + text.length, journal.preamble.length)
-  if (length <= limit || typeof adapter.append !== 'function') {
+  const encoder = new TextEncoder()
+  const bytes =
+    encoder.encode(journal.preamble).length +
+    journal.target.bytes +
+    (journal.shared ? 0 : journal.original.bytes)
+  if (bytes <= limit || typeof adapter.append !== 'function') {
     const raw = journal.raw
     await adapter.write(path, raw)
     if (!(await exactRewriteText(await adapter.read(path), raw))) throw recoveryError()
     return
   }
   await adapter.write(path, journal.preamble)
+  const buffer = new Uint8Array(limit)
   for (const text of journal.body) {
     for (let start = 0; start < text.length; ) {
-      let end = Math.min(start + limit, text.length)
-      const last = text.charCodeAt(end - 1)
-      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--
-      await adapter.append(path, text.slice(start, end))
-      start = end
+      // encodeInto consumes whole code points and reports the UTF-16 slice that fits.
+      const { read } = encoder.encodeInto(text.slice(start, start + limit), buffer)
+      await adapter.append(path, text.slice(start, start + read))
+      start += read
     }
   }
   const recorded = await adapter.read(path)

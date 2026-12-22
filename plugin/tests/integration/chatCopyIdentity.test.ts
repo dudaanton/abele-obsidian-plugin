@@ -157,9 +157,14 @@ it.each(['v1', 'v2'])('checks the owning v1 revision before migration over %s', 
   expect(await app.vault.read(file)).toBe(external)
 })
 
-it.each([false, true])(
-  'bounds recovery writes and verifies the last chunk (damaged: %s)',
-  async (damaged) => {
+it.each([
+  { damaged: false, symbol: 'x', count: 4 * 1024 * 1024 - original.length - 1 },
+  { damaged: true, symbol: 'x', count: 4 * 1024 * 1024 - original.length - 1 },
+  { damaged: false, symbol: '界', count: 1_500_000 },
+  { damaged: false, symbol: '界', count: 4_300_000 },
+])(
+  'bounds recovery writes and verifies the last chunk (%j)',
+  async ({ damaged, symbol, count }) => {
     const app = useVault([])
     const file = await app.vault.create('Sample.abchat', original)
     const copy = chatCopyPath(app, file.path)
@@ -167,18 +172,19 @@ it.each([false, true])(
     const write = adapter.write.bind(adapter)
     const sizes: number[] = []
     vi.spyOn(adapter, 'write').mockImplementation(async (path, data) => {
-      sizes.push(data.length)
+      sizes.push(Buffer.byteLength(data))
       await write(path, data)
     })
     let raw = ''
     Object.assign(adapter, {
       append: async (path: string, data: string) => {
-        sizes.push(data.length)
+        sizes.push(Buffer.byteLength(data))
+        expect(data.isWellFormed()).toBe(true)
         raw = (await adapter.read(path)) + data
         await write(path, damaged ? raw.slice(0, -1) : raw)
       },
     })
-    const next = original + 'x'.repeat(4 * 1024 * 1024 - original.length - 1) + '🌱end'
+    const next = original + symbol.repeat(count) + '🌱end'
     const publication = rewriteChat(app, file, next)
     if (damaged) {
       await expect(publication).rejects.toThrow()
