@@ -50,6 +50,9 @@ async function runBackgroundScenario(layout: string) {
         throw Error('Sample background condition timed out');
       };
       const indicator=()=>[...document.querySelectorAll('.abele-file-trigger-indicator .clickable-icon')].find(el=>el.getClientRects().length);
+      const reportOutput=()=>[...document.querySelectorAll('.abele-file-trigger-modal .setting-item')]
+        .find(row=>row.querySelector('.setting-item-name')?.textContent.trim()==='Validate the generated report')
+        ?.querySelector('[aria-label="Show output"]');
       window.__sampleBackgroundStart = async () => {
       const running = await invoke(run, {
         ...args,
@@ -136,14 +139,14 @@ async function runBackgroundScenario(layout: string) {
         return true;
       };
       window.__sampleBackgroundShowOutput = async () => {
-        const output=await until(()=>[...document.querySelectorAll('.abele-file-trigger-modal .setting-item')]
-          .find(row=>row.querySelector('.setting-item-name')?.textContent.trim()==='Validate the generated report')
-          ?.querySelector('[aria-label="Show output"]'));
+        const output=await until(reportOutput);
         output.click();
         await until(()=>document.querySelector('.abele-background-output')?.textContent.includes('sample output'));
         return true;
       };
       window.__sampleBackgroundFileWatch = async () => {
+        (await until(reportOutput)).click();
+        (await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Finished (3)"]'))).click();
         const file=await app.vault.create('sample-background-watch-'+crypto.randomUUID()+'.md','Sample watch');
         window.__sampleBackgroundWatch=file.path;
         session.scopeResolver.addFile(file.path);
@@ -151,7 +154,13 @@ async function runBackgroundScenario(layout: string) {
         session.inheritToolSections(['delegation']);
         const tool=session.getTools().find(tool=>tool.name==='set_file_trigger');
         await invoke(tool,{paths:[file.path]});
-        await until(()=>document.querySelector('.abele-file-trigger-paths')?.textContent.includes(file.path));
+        const watch=await until(()=>[...document.querySelectorAll('.abele-file-trigger-paths')]
+          .find(row=>row.textContent.includes(file.path)));
+        watch.scrollIntoView({block:'nearest'});
+        await until(()=>{
+          const box=watch.getBoundingClientRect();
+          return box.height>0 && box.top>=0 && box.bottom<=innerHeight+1;
+        });
         return true;
       };
       window.__sampleBackgroundOffline = async () => {
@@ -221,9 +230,9 @@ async function runBackgroundScenario(layout: string) {
     columnShot(`${shots}/${layout}-failed.png`)
     expect(await evalLong('window.__sampleBackgroundShowOutput()')).toBe('true')
     columnShot(`${shots}/${layout}-long-output.png`)
+    expect(await evalLong('window.__sampleBackgroundOffline()', 30000)).toBe('true')
     expect(await evalLong('window.__sampleBackgroundFileWatch()')).toBe('true')
     columnShot(`${shots}/${layout}-with-file-watch.png`)
-    expect(await evalLong('window.__sampleBackgroundOffline()', 30000)).toBe('true')
     node.disconnect()
     try {
       expect(await evalLong('window.__sampleBackgroundWaitOffline()', 30000)).toBe('true')
