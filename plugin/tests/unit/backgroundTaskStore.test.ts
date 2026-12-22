@@ -15,13 +15,17 @@ it('recovers committed claims across database reopen and rolls back incomplete p
       { kind: 'stdout', text: 'invalid' },
     ])
   ).rejects.toThrow('Record after task termination')
-  await tasks.ingest('task', 0, 1, [{ kind: 'stdout', text: 'first' }])
+  await tasks.ingest('task', 0, 1, [{ kind: 'stdout', text: 'first' }], {
+    stdout: 'partial',
+    stderr: '',
+  })
   const batch = await tasks.claim('chat')
   expect(batch?.sequences).toEqual([1])
   await store.close()
 
   const reopened = new BackgroundTaskStore(factory, 'example')
   const recovered = new BackgroundTasks(reopened)
+  expect(await recovered.checkpoint('task')).toEqual({ cursor: 1, stdout: 'partial', stderr: '' })
   expect(await recovered.claim('chat')).toEqual(batch)
   await recovered.acknowledge('chat', batch!.id)
   expect(await recovered.claim('chat')).toBeUndefined()

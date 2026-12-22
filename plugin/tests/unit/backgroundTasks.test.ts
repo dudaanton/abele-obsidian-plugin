@@ -78,3 +78,40 @@ it('paces automatic turns and preserves the paused backlog', async () => {
   await tasks.resume('chat')
   expect((await tasks.claim('chat'))?.sequences).toEqual([121])
 })
+
+it('reconciles an admitted marker after an acknowledgement interruption', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  let fail = false
+  const store: TaskStore = {
+    async update(change) {
+      if (fail) throw new Error('interrupted')
+      return change(state)
+    },
+  }
+  const tasks = new BackgroundTasks(store)
+  await tasks.register('task', 'chat', { wake: 'completion' })
+  await tasks.ingest('task', 0, 1, [{ kind: 'exit', code: 0 }])
+  await expect(
+    tasks.deliver('chat', {
+      async admit() {
+        return false
+      },
+    })
+  ).resolves.toBe(false)
+  const markers = new Set<string>()
+  const target = {
+    async admit(_chat: string, batch: { id: string }) {
+      if (!markers.has(batch.id)) {
+        markers.add(batch.id)
+        fail = true
+      }
+      return true
+    },
+  }
+  await expect(tasks.deliver('chat', target)).rejects.toThrow('interrupted')
+  fail = false
+  const restarted = new BackgroundTasks(store)
+  expect(await restarted.deliver('chat', target)).toBe(true)
+  expect(await restarted.claim('chat')).toBeUndefined()
+  expect([...markers]).toEqual(['1'])
+})

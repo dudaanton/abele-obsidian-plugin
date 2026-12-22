@@ -12,6 +12,7 @@ interface Task {
   chat: string
   cursor: number
   policy: WakePolicy
+  partial?: { stdout: string; stderr: string }
   terminal?: TaskRecord & { kind: 'exit' }
 }
 
@@ -22,7 +23,7 @@ interface InboxRecord {
   pending: boolean
 }
 
-interface WakeBatch {
+export interface WakeBatch {
   id: string
   sequences: number[]
 }
@@ -40,6 +41,11 @@ export interface TaskStore {
   update<T>(change: (state: TaskState) => T): Promise<T>
 }
 
+export interface BackgroundChat {
+  /** Return true after the marker is saved, including when a prior attempt saved it. */
+  admit(chat: string, batch: WakeBatch): Promise<boolean>
+}
+
 export class BackgroundTasks {
   constructor(
     private readonly store: TaskStore,
@@ -53,11 +59,20 @@ export class BackgroundTasks {
     })
   }
 
+  checkpoint(id: string): Promise<{ cursor: number; stdout: string; stderr: string } | undefined> {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      if (!task || task.terminal) return undefined
+      return { cursor: task.cursor, stdout: '', stderr: '', ...task.partial }
+    })
+  }
+
   ingest(
     id: string,
     after: number,
     through: number,
-    records: readonly TaskRecord[]
+    records: readonly TaskRecord[],
+    partial?: { stdout: string; stderr: string }
   ): Promise<void> {
     return this.store.update((state) => {
       const task = state.tasks.get(id)
@@ -77,6 +92,7 @@ export class BackgroundTasks {
         state.inbox.push({ task: id, sequence: ++state.sequence, record: { ...record }, pending })
       }
       task.cursor = through
+      if (partial) task.partial = { stdout: partial.stdout, stderr: partial.stderr }
     })
   }
 
@@ -121,6 +137,13 @@ export class BackgroundTasks {
       turns.push(now)
       rates.set(chat, { turns, paused: turns.length >= 120 })
     })
+  }
+
+  async deliver(chat: string, target: BackgroundChat): Promise<boolean> {
+    const batch = await this.claim(chat)
+    if (!batch || !(await target.admit(chat, batch))) return false
+    await this.acknowledge(chat, batch.id)
+    return true
   }
 
   resume(chat: string): Promise<void> {
