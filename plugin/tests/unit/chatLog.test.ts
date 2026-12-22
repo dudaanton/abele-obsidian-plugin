@@ -537,3 +537,33 @@ describe('append preparation work', () => {
     if (next.kind === 'append') expect(next.data).toContain('after')
   })
 })
+
+it('yields before checkpointing a large append and publishes only committed records', async () => {
+  const writer = new ChatLogWriter()
+  const original = snapshot()
+  const before = parseChat(serializeChat(original))
+  writer.adopt(before)
+  const next = snapshot({
+    metadata: metadata({ title: 'Sample continuation' }),
+    messages: [
+      ...original.messages,
+      ...Array.from({ length: 500 }, (_, i) =>
+        message('sample-' + i, 'Sample output '.repeat(100))
+      ),
+    ],
+    internalMessages: [...original.internalMessages, internal('Sample summary')],
+  })
+  const plan = writer.plan(next)
+  if (plan.kind !== 'append') throw new Error('Expected an append')
+  const pending = writer.commitCooperatively(next, plan)
+  await Promise.resolve()
+  const unchanged = writer.matches(before)
+  next.messages.push(message('sample-in-flight'))
+  await pending
+  expect(unchanged).toBe(true)
+  expect(writer.matches(parseChat(serializeChat(original) + plan.data))).toBe(true)
+  const remaining = writer.plan(next)
+  if (remaining.kind !== 'append') throw new Error('Expected outstanding work')
+  expect(remaining.data.trim().split('\n')).toHaveLength(1)
+  expect(remaining.data).toContain('sample-in-flight')
+})

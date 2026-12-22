@@ -1012,10 +1012,29 @@ export class ChatLogWriter {
   }
 
   commitCooperatively(snapshot: ChatSnapshot, plan: ChatWritePlan): Promise<void> {
+    if (plan.kind === 'append' && plan.data.length > IMMEDIATE_CHAT_LENGTH)
+      return finishChatWorkCooperatively(this.commitAppendSteps(plan))
     if (plan.kind === 'rewrite' && plan.content.length > IMMEDIATE_CHAT_LENGTH)
       return finishChatWorkCooperatively(this.commitSteps(plan))
     this.commit(snapshot, plan)
     return Promise.resolve()
+  }
+
+  /** Decode only the delta across tasks. Readers still see the previous checkpoint
+   * until all records are ready, without copying the entire existing history. */
+  private *commitAppendSteps(plan: ChatAppendPlan): Generator<void, void> {
+    const delta = new ChatLogWriter()
+    delta.metaLine = this.metaLine
+    delta.compactionSource = this.compactionSource
+    yield* delta.commitSteps(plan)
+    for (const [id, line] of delta.messageLines) this.messageLines.set(id, line)
+    for (const [id, message] of delta.committedMessages) this.committedMessages.set(id, message)
+    for (const line of delta.internalLines) this.internalLines.push(line)
+    this.internalCount += delta.internalCount
+    this.metaLine = delta.metaLine
+    this.records = delta.records
+    this.compactionSource = delta.compactionSource
+    this.clean = true
   }
 
   private *commitSteps(plan: ChatWritePlan): Generator<void, void> {
