@@ -49,7 +49,8 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     id = crypto.randomUUID()
     app.saveLocalStorage(key, id)
   }
-  const store = new BackgroundTaskStore(indexedDB, id)
+  let schedule: () => void
+  const store = new BackgroundTaskStore(indexedDB, id, () => schedule())
   const tasks = new BackgroundTasks(store)
   registry = tasks
   let polling = false
@@ -60,9 +61,16 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     try {
       const commands = await tasks.commands()
       backgroundCommandEntries.value = commands
+      if (
+        commands.some(
+          (task) =>
+            (task.command?.stream && !task.terminal) || (task.hasPending && !task.wakePaused)
+        )
+      )
+        schedule()
       for (const task of commands) {
         const source = task.command
-        if (!source || task.terminal || registry !== tasks) continue
+        if (!source?.stream || task.terminal || registry !== tasks) continue
         try {
           let stopRequested = source.stopRequested
           const session = ChatService.getInstance().getSessionByFile(source.path)
@@ -125,7 +133,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       if (!ready() || !AbeleConfig.getInstance().ai.enabled || registry !== tasks) return
       for (const task of commands) {
         const source = task.command
-        if (!source || !task.hasPending || delivering.has(task.chat)) continue
+        if (!source || !task.hasPending || task.wakePaused || delivering.has(task.chat)) continue
         delivering.add(task.chat)
         void (async () => {
           const service = ChatService.getInstance()
@@ -186,9 +194,19 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       polling = false
     }
   }
-  const timer = window.setInterval(() => {
-    void poll().catch((error) => console.error('[Abele] Background inbox poll failed', error))
-  }, 1000)
+  let timer: number | undefined
+  schedule = () => {
+    if (timer !== undefined || registry !== tasks) return
+    timer = window.setTimeout(() => {
+      timer = undefined
+      if (polling) {
+        schedule()
+        return
+      }
+      void poll().catch((error) => console.error('[Abele] Background inbox poll failed', error))
+    }, 1000)
+  }
+  schedule()
   const vault = app.vault
   const rename = vault.on('rename', (file, before) => {
     void tasks
@@ -210,7 +228,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   return () => {
     vault.offref(rename)
     vault.offref(deletion)
-    window.clearInterval(timer)
+    if (timer !== undefined) window.clearTimeout(timer)
     if (registry === tasks) {
       registry = undefined
       backgroundCommandEntries.value = []

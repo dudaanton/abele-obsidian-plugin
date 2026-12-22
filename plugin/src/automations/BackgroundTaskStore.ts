@@ -5,7 +5,8 @@ export class BackgroundTaskStore implements TaskStore {
 
   constructor(
     private readonly factory: IDBFactory,
-    private readonly vaultId: string
+    private readonly vaultId: string,
+    private readonly onCommit?: () => void
   ) {}
 
   private open(): Promise<IDBDatabase> {
@@ -74,6 +75,7 @@ export class BackgroundTaskStore implements TaskStore {
       })
       this.inline = false
       this.state = next
+      this.onCommit?.()
     }
     return result
   }

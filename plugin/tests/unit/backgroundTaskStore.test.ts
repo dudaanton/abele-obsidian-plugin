@@ -33,7 +33,8 @@ it('recovers committed claims across database reopen and rolls back incomplete p
 })
 
 it('does no disk work for unchanged snapshots and appends only new output', async () => {
-  const store = new BackgroundTaskStore(new IDBFactory(), 'example')
+  const committed = vi.fn()
+  const store = new BackgroundTaskStore(new IDBFactory(), 'example', committed)
   const tasks = new BackgroundTasks(store)
   const writes = vi.spyOn(IDBObjectStore.prototype, 'put')
   const reads = vi.spyOn(IDBObjectStore.prototype, 'get')
@@ -42,12 +43,15 @@ it('does no disk work for unchanged snapshots and appends only new output', asyn
     await tasks.ingest('task', 0, 1, [{ kind: 'stdout', text: 'first' }])
     writes.mockClear()
     reads.mockClear()
+    committed.mockClear()
     await tasks.checkpoint('task')
     await tasks.commands()
     await tasks.claim('chat')
     expect(writes).not.toHaveBeenCalled()
     expect(reads).not.toHaveBeenCalled()
+    expect(committed).not.toHaveBeenCalled()
     await tasks.ingest('task', 1, 2, [{ kind: 'stdout', text: 'second' }])
+    expect(committed).toHaveBeenCalledOnce()
     expect(writes.mock.calls.map(([, key]) => key)).toEqual(['state', 2])
   } finally {
     writes.mockRestore()
