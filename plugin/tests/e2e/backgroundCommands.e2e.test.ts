@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { evalLong, reloadApp } from './helpers/obsidianCli'
+import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
 import { startPairedNode } from './helpers/pairedNode'
 import { onPhone, targets } from './helpers/target'
 import { columnShot } from './helpers/columnShots'
@@ -7,10 +7,9 @@ import { shotDir } from './helpers/shots'
 
 targets('desktop', 'phone')
 
-it('wakes a saved chat from real command output and exit, and stops a second command', async () => {
+async function runBackgroundScenario(layout: string) {
   const node = await startPairedNode({ allowBypass: true })
   const shots = shotDir('abele-background-commands')
-  const layout = onPhone() ? 'phone' : 'desktop'
   let reloading: { path: string; task: string; enabled: boolean; watch?: string } | undefined
   try {
     expect(
@@ -40,7 +39,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       session.permissionMode.value = 'allow-all';
       const run = session.getTools().find(tool => tool.name === 'node_command_run');
       const manage = session.getTools().find(tool => tool.name === 'manage_background_tasks');
-      const args = { node:${JSON.stringify(node.registration)}, worktree_id:tree.worktree_id, justification:'Check a sample command.' };
+      const args = { node:${JSON.stringify(node.registration)}, worktree_id:tree.worktree_id, justification:'Проверить подготовку отчёта' };
       const invoke = async (tool, input) => JSON.parse((await tool.execute(crypto.randomUUID(), input, undefined, {session})).content[0].text);
       const until = async (probe) => {
         for(let i=0;i<200;i++){
@@ -84,10 +83,12 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       if(exit.record?.code!==0) throw Error('Exit is missing');
       session.automaticTurn=false;
       const stopped=await invoke(run,{
-        ...args,operation_id:crypto.randomUUID(),argv:['node','-e','setTimeout(()=>{},60000)'],background:{},
+        ...args,justification:'Keep the preview service running',operation_id:crypto.randomUUID(),argv:['node','-e','setTimeout(()=>{},60000)'],background:{},
       });
       if(!document.querySelector('.abele-file-trigger-modal')) (await until(indicator)).click();
       await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
+      const history=await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Finished (1)"]'));
+      history.click();
       window.__sampleBackgroundStop = async () => {
         document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]').click();
         await until(async()=> (await invoke(manage,{action:'list'})).some(task=>task.task_id===stopped.task_id&&task.state==='finished'));
@@ -99,7 +100,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
         session.automaticTurn=false;
         const task=await invoke(run,{
           ...args,operation_id:crypto.randomUUID(),
-          argv:['node','-e',"console.error('sample output '.repeat(500)); process.exitCode=3"],
+          justification:'Validate the generated report',argv:['node','-e',"console.error('sample output '.repeat(500)); process.exitCode=3",'--','sample-long-command-'.repeat(16)],
           background:{},
         });
         await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.exit_code===3));
@@ -112,7 +113,7 @@ it('wakes a saved chat from real command output and exit, and stops a second com
         await session.saveForRelease();
         if ((await app.vault.read(session.currentChatFile.value)).includes('sample output '.repeat(8)))
           throw Error('Background output entered the saved chat');
-        await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Exit code 3'));
+        await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Failed, code 3'));
         return true;
       };
       window.__sampleBackgroundShowOutput = async () => {
@@ -171,7 +172,14 @@ it('wakes a saved chat from real command output and exit, and stops a second com
       };
       (await until(indicator)).click();
       await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
-      await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('1 running'));
+      await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Running'));
+      if(app.isMobile) {
+        const modal=document.querySelector('.abele-file-trigger-modal');
+        if(!modal.classList.contains('mod-lg')) throw Error('Background dialog is not a tall sheet');
+        const stop=modal.querySelector('[aria-label="Stop this task"]').getBoundingClientRect();
+        if(stop.left<0||stop.top<0||stop.right>innerWidth+1||stop.bottom>innerHeight+1)
+          throw Error('Stop is outside the visible phone viewport');
+      }
       return true;
       };
       return true;
@@ -266,4 +274,21 @@ it('wakes a saved chat from real command output and exit, and stops a second com
     })()`).catch(() => undefined)
     await node.close()
   }
-}, 240000)
+}
+
+it(
+  'wakes a saved chat from real command output and exit, and stops a second command',
+  () => runBackgroundScenario(onPhone() ? 'phone' : 'desktop'),
+  240000
+)
+
+if (!onPhone()) {
+  it('keeps background controls within the emulated phone dialog', async () => {
+    await enterPhone(390, 844)
+    try {
+      await runBackgroundScenario('phone-emulated')
+    } finally {
+      await reloadApp('app.emulateMobile(false)')
+    }
+  }, 300000)
+}
