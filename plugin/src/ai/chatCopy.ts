@@ -83,11 +83,15 @@ async function writeRecoveryCopy(app: App, path: string, journal: RewriteCopy): 
   const { adapter } = app.vault
   const limit = 4 * 1024 * 1024
   const length = journal.body.reduce((size, text) => size + text.length, journal.preamble.length)
-  if (length > limit && typeof adapter.appendBinary === 'function') {
+  const encoder = new TextEncoder()
+  const encodedLength =
+    encoder.encode(journal.preamble).length +
+    journal.target.bytes +
+    (journal.shared ? 0 : journal.original.bytes)
+  if (encodedLength > limit && typeof adapter.appendBinary === 'function') {
     await adapter.write(path, journal.preamble)
     // Keep the journal in UTF-8 through the adapter. A single non-Latin
     // character otherwise widens the entire read-back in the renderer.
-    const encoder = new TextEncoder()
     const buffer = new Uint8Array(limit)
     let used = 0
     for (const part of journal.body) {
@@ -109,32 +113,21 @@ async function writeRecoveryCopy(app: App, path: string, journal: RewriteCopy): 
     await finishChatWorkCooperatively(verifyRecoveryBytes(bytes, journal))
     return
   }
-  if (length <= limit || typeof adapter.append !== 'function') {
+  if (encodedLength <= limit || typeof adapter.append !== 'function') {
     const raw = journal.raw
     await adapter.write(path, raw)
     if (!(await exactRewriteText(await adapter.read(path), raw))) throw recoveryError()
     return
   }
   await adapter.write(path, journal.preamble)
-  let batch = ''
+  const buffer = new Uint8Array(limit)
   for (const text of journal.body) {
-    if (batch.length + text.length > limit && batch) {
-      await adapter.append(path, batch)
-      batch = ''
-    }
-    if (text.length <= limit) {
-      batch += text
-      continue
-    }
     for (let start = 0; start < text.length; ) {
-      let end = Math.min(start + limit, text.length)
-      const last = text.charCodeAt(end - 1)
-      if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--
-      await adapter.append(path, text.slice(start, end))
-      start = end
+      const { read } = encoder.encodeInto(text.slice(start), buffer)
+      await adapter.append(path, text.slice(start, start + read))
+      start += read
     }
   }
-  if (batch) await adapter.append(path, batch)
   const recorded = await adapter.read(path)
   if (recorded.length !== length || !recorded.startsWith(journal.preamble)) throw recoveryError()
   await finishChatWorkCooperatively(
