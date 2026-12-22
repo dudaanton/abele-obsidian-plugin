@@ -259,6 +259,10 @@ export const approvalScript = (
         if (fixture.endsWith('mismatch')
           ? grant || !buttons.some(button => button.textContent === 'Allow' && button.disabled)
           : !grant || grant.disabled) throw Error('unexpected node key actions')
+        await until(() => {
+          const bounds = modal.querySelector('.abele-tool-approval').getBoundingClientRect()
+          return bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight + 1
+        })
         await shot(fixture)
         modal.querySelector('.modal-close-button, .modal-header-button').click()
         await closed
