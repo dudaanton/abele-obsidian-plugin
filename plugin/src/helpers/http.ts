@@ -1,7 +1,7 @@
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian'
 import { desktopTransport, getDesktopNet, type RequestTransport } from './netTransport'
 import type { RequestKeyConsent } from '@/secrets/destinations'
-import { singleHopRequest } from '@/github/transport'
+import { NativeJsonBytesUnavailable, singleHopRequest } from '@/github/transport'
 
 export interface NetworkRequest extends RequestUrlParam {
   /** Values substituted into arbitrary headers, URL or body. Never included in errors. */
@@ -157,7 +157,10 @@ export async function request(options: NetworkRequest): Promise<RequestUrlRespon
         once: true,
       })
     })
-    const work = sendRequest({ ...requestOptions, secretValues: values }, controller.signal)
+    const work = sendRequest(
+      { ...requestOptions, timeoutMs: ms, secretValues: values },
+      controller.signal
+    )
     const pending = Promise.race([work, cancelled])
     return await (ms === 0 ? pending : withDeadline(pending, ms, () => controller.abort()))
   } catch (error) {
@@ -184,10 +187,10 @@ async function sendRequest(
   const {
     secretValues = [],
     maxRedirects = 5,
-    timeoutMs: _timeout,
     signal: _signal,
     maxBytes = DEFAULT_MAX_BYTES,
     requireManualRedirects,
+    timeoutMs,
     ...params
   } = options
   const net = getDesktopNet()
@@ -196,7 +199,7 @@ async function sendRequest(
     (net
       ? desktopTransport(net, maxBytes, signal)
       : requireManualRedirects
-        ? singleHopRequest
+        ? (request) => singleHopRequest(request, { maxBytes, signal, timeoutMs, exactBytes: true })
         : null)
   if (!send) {
     const answer = await requestUrl(params)
@@ -219,7 +222,15 @@ async function sendRequest(
   let current = { ...params, headers: { ...params.headers }, throw: false }
   for (let hop = 0; ; hop++) {
     signal.throwIfAborted()
-    const answer = await send(current)
+    let answer: RequestUrlResponse
+    try {
+      answer = await send(current)
+    } catch (error) {
+      if (!(error instanceof NativeJsonBytesUnavailable)) throw error
+      if (hop !== 0 || (current.method ?? 'GET').toUpperCase() !== 'GET' || current.body)
+        throw error
+      return exactJsonGet(current, maxBytes, signal)
+    }
     signal.throwIfAborted()
     checkSize(answer, maxBytes)
     const location = headerValue(answer.headers, 'location')
@@ -257,5 +268,61 @@ async function sendRequest(
       body,
       contentType: toGet ? undefined : current.contentType,
     }
+  }
+}
+
+async function exactJsonGet(
+  request: RequestUrlParam,
+  maxBytes: number,
+  signal: AbortSignal
+): Promise<RequestUrlResponse> {
+  let response: Response
+  try {
+    response = await fetch(request.url, {
+      headers: request.headers,
+      redirect: 'error',
+      credentials: 'omit',
+      signal,
+    })
+  } catch {
+    signal.throwIfAborted()
+    throw new NativeJsonBytesUnavailable(
+      'Could not read the original JSON bytes without following redirects.'
+    )
+  }
+  const reader = response.body?.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    if (Number(response.headers.get('content-length')) > maxBytes)
+      throw new Error(`Response too large (limit ${maxBytes} bytes)`)
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > maxBytes) throw new Error(`Response too large (limit ${maxBytes} bytes)`)
+      chunks.push(value)
+    }
+    signal.throwIfAborted()
+    const bytes = new Uint8Array(size)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    const arrayBuffer = bytes.buffer
+    return {
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      arrayBuffer,
+      get text() {
+        return new TextDecoder().decode(arrayBuffer)
+      },
+      get json() {
+        return JSON.parse(this.text) as unknown
+      },
+    }
+  } finally {
+    void reader?.cancel().catch(() => {})
   }
 }

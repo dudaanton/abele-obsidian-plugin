@@ -193,8 +193,8 @@ export function prepareSecretRequest(
     if (!keyConsent) {
       if (!(secret.allowedOrigins ?? []).includes(info.origin))
         throw new Error(`Saved key ${name} is not allowed at ${info.origin}`)
-      checkKeyDestination(secret.keyId, info.origin, config)
     }
+    checkKeyDestination(secret.keyId, info.origin, config, keyConsent)
     const value = secrets().get(secret.keyId)
     if (!value) throw new Error(`Saved key ${name} has no value on this device`)
     values.set(name, value)

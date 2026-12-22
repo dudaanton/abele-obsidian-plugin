@@ -613,6 +613,8 @@ export const streamB = {
     'Deje que el agente haga exactamente esto, una vez',
   'streamB.stop.cae7d5': 'Detener',
   'streamB.denyAndStopTheAgent.7e1188': 'Denegar y detener al agente',
+  'streamB.nodeDownloadKeyMismatch':
+    'La clave guardada o la dirección difiere de la descarga preparada en el otro dispositivo. Revisa las claves allí antes de volver a intentarlo.',
   'streamB.theRequestChanged.5f08c5': 'La solicitud cambió',
   'streamB.couldNotSaveKeyPermissionReviewThe.0d67e9':
     'No se pudo guardar el permiso de clave. Revise la solicitud actual y los destinos clave, luego vuelva a intentarlo.',

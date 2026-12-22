@@ -13,11 +13,13 @@ it('waits for the previous continuation before replacing the next fake response'
     ts.forEachChild(node, visit)
   }
   visit(tree)
-  const script = new Function('shots', 'screen', 'localRedirect', `return ${template}`)(
-    '',
-    'sample',
-    true
-  )
+  const script = new Function(
+    'shots',
+    'screen',
+    'localRedirect',
+    'phoneOrigin',
+    `return ${template}`
+  )('', 'sample', true, '')
   expect(() => new Function(script)).not.toThrow()
   const emitted = ts.createSourceFile('emitted.js', script, ts.ScriptTarget.Latest, true)
   let start = ''

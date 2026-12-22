@@ -213,6 +213,71 @@ const mountNodeQuestion = (kind: 'select' | 'input') =>
 
 const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise<void>> = {
   ...Object.fromEntries(
+    [false, true].map((mismatch) => [
+      mismatch ? 'download-node-mismatch' : 'download-node-approval',
+      () => {
+        const name = 'download_image'
+        const origin = 'https://node-attachments.sample.example'
+        const args = {
+          url: origin + '/image.png',
+          headers: { Authorization: 'Bearer ${abele_key:sample}' },
+        }
+        return mountAlone(
+          defineComponent({
+            setup(_, { emit }) {
+              return () =>
+                h(Modal, { title: 'Download approval', onClose: () => emit('close') }, () =>
+                  h(AiToolApproval, {
+                    message: {
+                      id: 'sample-invocation',
+                      toolCallId: 'sample-invocation',
+                      toolName: name,
+                      toolParams: args,
+                      toolStatus: 'pending',
+                      role: 'tool-call',
+                      content: '',
+                      timestamp: 1,
+                    },
+                    nodePrompt: {
+                      kind: 'permission',
+                      prompt_id: 'sample-prompt',
+                      run_id: 'obsidian:sample-invocation',
+                      session_id: 'sample-session',
+                      revision: 1,
+                      action_digest: 'a'.repeat(64),
+                      expires_at: Number.MAX_SAFE_INTEGER,
+                      state: 'pending',
+                      choice: null,
+                      installation_id: null,
+                      delivered: false,
+                      tool_name: name,
+                      input: {
+                        invocation_id: 'sample-invocation',
+                        tool_name: name,
+                        arguments: args,
+                        preview: {
+                          downloadKeyRecipient: {
+                            origin,
+                            bindings: [
+                              {
+                                name: 'sample',
+                                keyId: mismatch ? 'other-sample-key' : 'sample-approval-key',
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  })
+                )
+            },
+          }),
+          {}
+        )
+      },
+    ])
+  ),
+  ...Object.fromEntries(
     Array.from({ length: 11 }, (_, i) => [
       `sync-sections-${i + 1}`,
       () => mountAlone(SyncInspectionFixture, { area: 'sections', step: i + 1 }),

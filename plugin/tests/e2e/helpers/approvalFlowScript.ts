@@ -5,7 +5,11 @@ const shots = shotDir('abele-approval-flow')
 // Model responses and credential transport are controlled; the real chat, registered Fetch
 // tool, protected synthetic slot and settings adapter still run. No credential-bearing traffic
 // leaves the app. Permission metadata is read back from the actual plugin settings file.
-export const approvalScript = (screen: string, localRedirect = false) => `(async () => {
+export const approvalScript = (
+  screen: string,
+  localRedirect = false,
+  phoneOrigin = ''
+) => `(async () => {
   const api = window.__abeleTest
   const chats = api.ChatService.getInstance()
   const config = api.AbeleConfig.getInstance()
@@ -26,7 +30,8 @@ export const approvalScript = (screen: string, localRedirect = false) => `(async
   const downloads = []
   const downloadHops = []
   const servers = []
-  let downloadOrigin = 'https://attachments.sample.example'
+  const phoneOrigin = ${JSON.stringify(phoneOrigin)}
+  let downloadOrigin = phoneOrigin || 'https://attachments.sample.example'
   let plan = [], requested = false, stage = ''
   const report = { listed: [], executed: [], cards: [], frames: [], persisted: [], shots: [], chatViews: 0, transportCalls: 0, correctHeader: false, redacted: false, readback: false, noPlaintext: false, mcpChangedPending: false, mcpSeparatelyAllowed: false, skippedWrite: false, unreadablePending: false, error: '', transitions: [] }
   const state = () => ({ stage, session: session?.id, active: chats.activeTabId.value, streaming: session?.isStreaming.value, executing: session?.isExecutingTool.value, compacting: session?.isCompacting.value, pending: session?.pendingToolCalls.value.map(c=>c.id),
@@ -34,8 +39,8 @@ export const approvalScript = (screen: string, localRedirect = false) => `(async
     actions: [...document.querySelectorAll('.abele-tool-approval button')].map(button => ({ text: button.textContent, disabled: button.disabled })) })
   const fake = 'https://sample-provider.invalid/v1'
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const until = async fn => {
-    const deadline = Date.now() + 5000
+  const until = async (fn, timeoutMs = 5000) => {
+    const deadline = Date.now() + timeoutMs
     while (!fn()) { if (Date.now() > deadline) throw Error('sample transition timed out: ' + JSON.stringify(state())); await wait(20) }
   }
   const toolCall = (id, name, args) => ({ id, name, args })
@@ -124,24 +129,25 @@ export const approvalScript = (screen: string, localRedirect = false) => `(async
     session.scopeResolver.clear()
     session.scopeResolver.addFile(root + '/Nested/visible.md')
     session.permissionMode.value = 'confirm-all'
-    session.toolModes.value = { eval_js: 'ask', fetch: 'auto', download_image: 'ask' }
+    session.toolModes.value = { eval_js: 'ask', fetch: 'auto', download_image: 'ask', download_file: 'ask' }
     // A fresh tab, as if its agent had opened Web: fetch is a section tool by default.
     session.inheritToolSections(['web'])
     const registered = session.getTools()
     const ls = registered.find(t => t.name === 'ls'), fetch = registered.find(t => t.name === 'fetch')
     const download = registered.find(t => t.name === 'download_image')
+    const downloadFile = registered.find(t => t.name === 'download_file')
     if (!ls || !fetch || !download) throw Error('registered scoped tools missing')
     const synthetic = name => ({ name, permissionKey: name === 'mcp_sample_read' ? 'mcp:' + JSON.stringify(['sample-mcp', 'read']) : undefined, destinationKey: name === 'mcp_sample_read' ? JSON.stringify(['http', 'https://mcp.sample.example/rpc']) : undefined, label: name, description: 'Synthetic sample; no transport or credential access', parameters: {}, execute: async (id) => {
       report.executed.push(id); await wait(100); return { content: [{ type: 'text', text: 'done' }] }
     } })
-    session.getTools = () => [ls, synthetic('eval_js'), synthetic('mcp_sample_read'), { ...fetch, execute: async (...args) => { report.executed.push(args[0]); return fetch.execute(...args) } }, {
-      ...download, execute: async (...args) => {
-        const result = await download.execute(...args)
+    session.getTools = () => [ls, synthetic('eval_js'), synthetic('mcp_sample_read'), { ...fetch, execute: async (...args) => { report.executed.push(args[0]); return fetch.execute(...args) } }, ...[download, downloadFile].filter(Boolean).map(tool => ({
+      ...tool, execute: async (...args) => {
+        const result = await tool.execute(...args)
         const text = result.content[0]?.text
         if (text?.startsWith('Saved: ')) downloads.push(text.slice(7))
         return result
       }
-    }]
+    }))]
     await chats.revealSidebar()
     await wait(200)
     // A workspace can show the same active chat in a tab and sidebar simultaneously.
@@ -200,6 +206,7 @@ export const approvalScript = (screen: string, localRedirect = false) => `(async
         })
         return 'http://127.0.0.1:' + server.address().port
       }
+      if (!phoneOrigin) {
       const target = await listen((request, response) => {
         downloadHops.push(request.headers.authorization ? 'leaked key' : 'signed redirect')
         response.writeHead(200, { 'Content-Type': 'image/png' })
@@ -210,6 +217,7 @@ export const approvalScript = (screen: string, localRedirect = false) => `(async
         response.writeHead(302, { Location: target + '/image.png?signed=sample' })
         response.end()
       })
+      }
     }
     const imageCall = id => toolCall(id, 'download_image', {
       ...keyArgs, url: downloadOrigin + '/' + id, filename: 'sample-approval-' + id
@@ -218,19 +226,45 @@ export const approvalScript = (screen: string, localRedirect = false) => `(async
       await start('image-once', [imageCall('image-once')])
       await shot('image-once')
       await click('Send once')
-      await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card() && downloads.length === 1)
+      await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card() && downloads.length === 1, 20000)
       if (config.ai.secrets[0].allowedOrigins.includes(downloadOrigin)) throw Error('Send once persisted consent')
+      await shot('sent-once')
     }
     await start('image', [imageCall('image-first')])
     await shot('image')
     await click('Allow this address for these keys')
-    await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card() && downloads.length === (${localRedirect} ? 2 : 1))
+    await until(() => !session.isBusy && !session.pendingToolCalls.value.length && !card() && downloads.length === (${localRedirect} ? 2 : 1), 20000)
     await config.reloadSettings()
     await start('image-repeat', [imageCall('image-next')])
     if (card() || downloads.length !== (${localRedirect} ? 3 : 2)) throw Error('remembered image download did not finish')
     if (${localRedirect}) {
       await shot('image-allowed')
-      return { shots: report.shots, downloadHops, cards: report.cards }
+      if (phoneOrigin) {
+        await start('json-file', [toolCall('json-file', 'download_file', {
+          ...keyArgs, url: phoneOrigin + '/sample.json', filename: 'sample-approval-json', extension: 'json'
+        })])
+      }
+      const bytes = []
+      for (const path of downloads) {
+        const file = app.vault.getAbstractFileByPath(path)
+        bytes.push(btoa(String.fromCharCode(...new Uint8Array(await app.vault.readBinary(file)))))
+      }
+      observer.disconnect()
+      for (const fixture of ['download-node-approval', 'download-node-mismatch']) {
+        const closed = api.openDialog(fixture)
+        await until(() => !!document.querySelector('.modal .abele-tool-approval'))
+        const modal = document.querySelector('.modal .abele-tool-approval').closest('.modal')
+        const buttons = [...modal.querySelectorAll('button')]
+        const grant = buttons.find(button => button.textContent === 'Allow this address for these keys')
+        if (fixture.endsWith('mismatch')
+          ? grant || !buttons.some(button => button.textContent === 'Allow' && button.disabled)
+          : !grant || grant.disabled) throw Error('unexpected node key actions')
+        await shot(fixture)
+        modal.querySelector('.modal-close-button, .modal-header-button').click()
+        await closed
+        await until(() => !document.querySelector('.modal .abele-tool-approval'))
+      }
+      return { shots: report.shots, downloadHops, cards: report.cards, bytes }
     }
     await start('batch', [toolCall('batch-first', 'eval_js', { code: 'sample-first' }), toolCall('batch-second', 'eval_js', { code: 'sample-second' }), toolCall('batch-third', 'eval_js', { code: 'sample-third' }), toolCall('uncovered', 'fetch', { ...keyArgs, url: 'https://other.example/data' })])
     await until(() => !!card())

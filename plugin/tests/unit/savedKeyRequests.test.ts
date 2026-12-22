@@ -45,6 +45,13 @@ describe('saved-key request destinations', () => {
       })
     ).toBe(true)
   })
+  it('keeps keyed downloads in Ask mode for unattended runs', async () => {
+    const run = new ChatSession(ChatService.getInstance(), 'sample-run', { kind: 'run' })
+    run.toolModes.value = { download_image: 'ask', download_file: 'ask' }
+    await allowSecretOrigin('sample', req.url)
+    expect(run.needsApproval('download_image', req)).toBe(true)
+    expect(run.needsApproval('download_file', req)).toBe(true)
+  })
   it.each(['download_image', 'download_file'])(
     'uses confirmed recipient consent for a keyed %s in ask mode',
     async (tool) => {

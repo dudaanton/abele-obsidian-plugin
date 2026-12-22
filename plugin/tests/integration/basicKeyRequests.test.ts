@@ -19,7 +19,7 @@ import {
   destinationAccepted,
   acceptDestinations,
 } from '@/secrets/destinations'
-import { setRequestGuard, setRequestTransport } from '@/helpers/http'
+import { request as networkRequest, setRequestGuard, setRequestTransport } from '@/helpers/http'
 import { buildScriptContext } from '@/scripting/ScriptContext'
 import { basicAuth } from '@/calendars/http'
 import { createAgentTools } from '@/ai/tools'
@@ -118,6 +118,51 @@ const literal = (header = basicAuth(username, password), url = origin) =>
   ctx().fetch(url, { headers: { Authorization: header } })
 
 describe('public Basic requests with real configuration persistence', () => {
+  it('refuses once consent for the encryption key before reaching transport', async () => {
+    const protectedId = 'abele-store-key-sample'
+    config().ai.secrets = [{ name, keyId: protectedId }]
+    const url = 'https://attachments.sample.example/image.png'
+    const tool = createAgentTools().find((candidate) => candidate.name === 'download_image')!
+    await expect(
+      tool.execute('sample-protected', { ...params(), url }, undefined, {
+        scope: new ScopeResolver(),
+        interactive: true,
+        downloadKeyConsent: {
+          origin: new URL(url).origin,
+          bindings: [{ name, keyId: protectedId }],
+        },
+      })
+    ).rejects.toThrow('The secret store key cannot be sent')
+    expect(send).not.toHaveBeenCalled()
+  })
+  it('recovers the exact JSON bytes only for a direct native GET', async () => {
+    setRequestTransport(undefined)
+    const url = 'https://downloads.sample.example/formatted.json'
+    const json = '{\n  "sample": 9007199254740993\n}\n'
+    const native = vi.fn(async () => ({
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+      data: JSON.parse(json),
+    }))
+    const fetch = vi.fn(async () => new Response(json))
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      Plugins: { CapacitorHttp: { request: native } },
+    })
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const request = { url, requireManualRedirects: true }
+      const response = await networkRequest(request)
+      expect(new TextDecoder().decode(response.arrayBuffer)).toBe(json)
+      expect(fetch).toHaveBeenCalledWith(url, expect.objectContaining({ redirect: 'error' }))
+      await expect(networkRequest({ ...request, method: 'POST' })).rejects.toThrow(
+        'original JSON bytes'
+      )
+      expect(fetch).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it('uses the single-hop native bridge for saved-key downloads', async () => {
     const url = 'https://attachments.sample.example/image.png'
     await allowSecretOrigin(name, url)

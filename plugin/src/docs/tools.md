@@ -638,8 +638,11 @@ fixed, then edit the rest by hand — and read a note again before editing it af
 this device. The approval shows the names and recipient, never key values, and offers to allow
 an address. Allowing it is remembered: later requests to that origin with those keys do not
 need another key approval. For enabled download tools, this also covers the download question
-in Ask mode. A download can also be sent once without saving the address. A cross-origin
-redirect drops saved download keys, so a signed download URL needs no second consent.
+in interactive chat Ask mode. A chat download can also be sent once without saving the address.
+For node downloads, confirm the address on the device running the download. A cross-origin
+redirect drops saved download keys, so a signed download URL needs no second consent. Downloads
+require the original bytes. If the mobile bridge returns parsed JSON, a direct GET can retry
+with redirects disabled. If the original bytes are unavailable, the download fails.
 Other tool permissions still apply. Approving just a tool call
 does not change the keys' allowed-address lists. Imported allowed origins still need confirmation
 on this device. Interceptor policies cannot approve unconfirmed recipients; unattended agent

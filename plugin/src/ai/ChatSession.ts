@@ -315,6 +315,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private readonly activeAgentTurns = ref(0)
   private activeMessageTurns = 0
   private fileTriggerChain: string[] = []
+  private automaticTurn = false
   private retryTimer: number | null = null
   private retryCancel: (() => void) | null = null
   private autoRetryInProgress = false
@@ -1960,6 +1961,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (toolName === 'send_message_to_chat' && this.letterAuthority(args).length) return true
     return ordinaryNeedsApproval(
       {
+        interactive: this.kind !== 'run' && !this.automaticTurn,
         permissionMode: this.permissionMode.value,
         toolModes: this.toolModes.value,
         getToolMode: (name) => this.getToolMode(name),
@@ -3231,6 +3233,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.wroteThisTurn = false
     this.turnPolicy.clear()
 
+    this.automaticTurn = !!(delegationWake || fromChat || causalChain?.length)
     if (this.kind !== 'run')
       this.fileTriggerChain = [...(causalChain ?? delegationWake?.fileTriggerChain ?? [])]
     this.activeMessageTurns++
@@ -3623,6 +3626,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       const messages: Message[] = []
       // No awaits between publishing the batch and returning it to the loop.
       this.turnPolicy.clear()
+      let humanMessage = false
       for (const { q, bubble, message } of prepared) {
         if (
           !current.has(q.id) ||
@@ -3630,6 +3634,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         )
           continue
         if (bubble) this.publishUserMessage(bubble, !q.delegationWake)
+        if (!q.delegationWake) humanMessage = true
         this.readGuard.note(message.role === 'user' ? (message.reads ?? []) : [])
         for (const path of q.attachments ?? []) {
           if (isImagePath(path) || isHeicImport(path)) this.scopeResolver.addFile(path)
@@ -3638,6 +3643,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       }
       const consumed = new Set(taken.map((q) => q.id))
       this.queuedMessages.value = this.queuedMessages.value.filter((q) => !consumed.has(q.id))
+      if (messages.length) this.automaticTurn = !humanMessage
       return messages
     } catch (error) {
       if (signal.aborted) return []

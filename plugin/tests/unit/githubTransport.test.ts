@@ -96,4 +96,23 @@ describe('single-hop GitHub native transport', () => {
     expect(r.status).toBe(302)
     expect(new Uint8Array(r.arrayBuffer)).toEqual(new Uint8Array([120]))
   })
+
+  it('rejects native oversize data before decoding and drops a cancelled reply', async () => {
+    const url = 'https://downloads.sample.example/file'
+    const request = vi.fn(async () => ({ status: 200, headers: {}, data: '!!!!!!!!' }))
+    await expect(
+      nativeRequest({ url }, { request }, { maxBytes: 2, timeoutMs: 200 })
+    ).rejects.toThrow('Response too large')
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ connectTimeout: 200, readTimeout: 200 })
+    )
+    const controller = new AbortController()
+    request.mockImplementationOnce(async () => {
+      controller.abort()
+      return { status: 200, headers: {}, data: 'eA==' }
+    })
+    await expect(
+      nativeRequest({ url }, { request }, { signal: controller.signal })
+    ).rejects.toHaveProperty('name', 'AbortError')
+  })
 })

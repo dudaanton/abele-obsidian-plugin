@@ -10,19 +10,33 @@ interface NativeHttp {
   ): Promise<{ status: number; headers: Record<string, string>; data: unknown }>
 }
 
+interface HopLimits {
+  signal?: AbortSignal
+  maxBytes?: number
+  timeoutMs?: number
+  exactBytes?: boolean
+}
+
+export class NativeJsonBytesUnavailable extends Error {}
+
+function checkSize(size: number, max = Infinity): void {
+  if (size > max) throw new Error(`Response too large (limit ${max} bytes)`)
+}
+
 function response(
   status: number,
   headers: Record<string, string>,
   bytes: Uint8Array
 ): RequestUrlResponse {
-  const text = new TextDecoder().decode(bytes)
   return {
     status,
     headers,
-    text,
+    get text() {
+      return new TextDecoder().decode(bytes)
+    },
     arrayBuffer: bytes.slice().buffer,
     get json() {
-      return JSON.parse(text) as unknown
+      return JSON.parse(this.text) as unknown
     },
   }
 }
@@ -30,8 +44,10 @@ function response(
 /** CapacitorHttp (not App.requestUrl) exposes the native redirect switch on iOS/Android. */
 export async function nativeRequest(
   request: RequestUrlParam,
-  bridge: NativeHttp
+  bridge: NativeHttp,
+  limits: HopLimits = {}
 ): Promise<RequestUrlResponse> {
+  limits.signal?.throwIfAborted()
   const r = await bridge.request({
     url: request.url,
     method: request.method ?? 'GET',
@@ -42,20 +58,32 @@ export async function nativeRequest(
     data: request.body,
     responseType: 'arraybuffer',
     disableRedirects: true,
-    connectTimeout: 30_000,
-    readTimeout: 60_000,
+    connectTimeout: Math.min(limits.timeoutMs || Infinity, 30_000),
+    readTimeout: Math.min(limits.timeoutMs || Infinity, 60_000),
   })
+  limits.signal?.throwIfAborted()
+  const declared = Object.entries(r.headers ?? {}).find(
+    ([name]) => name.toLowerCase() === 'content-length'
+  )?.[1]
+  checkSize(Number(declared), limits.maxBytes)
   // CapacitorHttp decodes application/json itself on iOS even when arraybuffer was requested.
   const type =
     Object.entries(r.headers ?? {}).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ??
     ''
   if (type.toLowerCase().includes('json')) {
+    if (limits.exactBytes && r.status >= 200 && r.status < 300)
+      throw new NativeJsonBytesUnavailable(
+        'The native HTTP bridge did not return the original JSON bytes.'
+      )
     return response(r.status, r.headers ?? {}, new TextEncoder().encode(JSON.stringify(r.data)))
   }
   if (r.data !== undefined && r.data !== null && typeof r.data !== 'string') {
     throw new Error('Native HTTP returned an unsupported binary response.')
   }
-  const binary = atob((r.data as string | undefined) ?? '')
+  const encoded = (r.data as string | undefined) ?? ''
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0
+  checkSize(Math.floor((encoded.length * 3) / 4) - padding, limits.maxBytes)
+  const binary = atob(encoded)
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0))
   return response(r.status, r.headers ?? {}, bytes)
 }
@@ -76,8 +104,9 @@ function nodeBuiltin(name: string): unknown {
 const USER_AGENT = 'Abele-Obsidian-Plugin (+https://github.com/dudaanton/abele-obsidian-plugin)'
 
 /** Node HTTP does not follow redirects; keep this request bound to its exact URL. */
-function desktopRequest(request: RequestUrlParam): Promise<RequestUrlResponse> {
+function desktopRequest(request: RequestUrlParam, limits: HopLimits): Promise<RequestUrlResponse> {
   return new Promise((resolve, reject) => {
+    limits.signal?.throwIfAborted()
     const url = new URL(request.url)
     const headers = { ...request.headers }
     if (!Object.keys(headers).some((name) => name.toLowerCase() === 'user-agent'))
@@ -92,11 +121,19 @@ function desktopRequest(request: RequestUrlParam): Promise<RequestUrlResponse> {
       return
     }
     const call = http.request(url, { method: request.method ?? 'GET', headers }, (r) => {
+      if (Number(r.headers['content-length']) > (limits.maxBytes ?? Infinity)) {
+        call.destroy(new Error(`Response too large (limit ${limits.maxBytes} bytes)`))
+        return
+      }
       const chunks: Uint8Array[] = []
       let length = 0
       r.on('data', (chunk: Uint8Array) => {
         chunks.push(chunk)
         length += chunk.length
+        if (length > (limits.maxBytes ?? Infinity)) {
+          call.destroy(new Error(`Response too large (limit ${limits.maxBytes} bytes)`))
+          return
+        }
       })
       r.on('error', reject)
       r.on('end', () => {
@@ -121,9 +158,26 @@ function desktopRequest(request: RequestUrlParam): Promise<RequestUrlResponse> {
               .map((s) => s.trim())
               .reverse()) {
               if (method === 'gzip' || method === 'x-gzip')
-                decoded = new Uint8Array(zlib.gunzipSync(decoded))
-              else if (method === 'deflate') decoded = new Uint8Array(zlib.inflateSync(decoded))
-              else if (method === 'br') decoded = new Uint8Array(zlib.brotliDecompressSync(decoded))
+                decoded = new Uint8Array(
+                  zlib.gunzipSync(
+                    decoded,
+                    limits.maxBytes ? { maxOutputLength: limits.maxBytes } : undefined
+                  )
+                )
+              else if (method === 'deflate')
+                decoded = new Uint8Array(
+                  zlib.inflateSync(
+                    decoded,
+                    limits.maxBytes ? { maxOutputLength: limits.maxBytes } : undefined
+                  )
+                )
+              else if (method === 'br')
+                decoded = new Uint8Array(
+                  zlib.brotliDecompressSync(
+                    decoded,
+                    limits.maxBytes ? { maxOutputLength: limits.maxBytes } : undefined
+                  )
+                )
               else if (method !== 'identity') throw new Error('Unsupported HTTP content encoding.')
             }
           }
@@ -133,7 +187,12 @@ function desktopRequest(request: RequestUrlParam): Promise<RequestUrlResponse> {
         }
       })
     })
-    call.setTimeout(60_000, () => call.destroy(new Error('Request timed out')))
+    const abort = () => call.destroy(new Error('Request aborted'))
+    limits.signal?.addEventListener('abort', abort, { once: true })
+    call.once('close', () => limits.signal?.removeEventListener('abort', abort))
+    call.setTimeout(Math.min(limits.timeoutMs || Infinity, 60_000), () =>
+      call.destroy(new Error('Request timed out'))
+    )
     call.on('error', reject)
     if (request.body !== undefined)
       call.write(typeof request.body === 'string' ? request.body : new Uint8Array(request.body))
@@ -141,17 +200,21 @@ function desktopRequest(request: RequestUrlParam): Promise<RequestUrlResponse> {
   })
 }
 
-export function singleHopRequest(request: RequestUrlParam): Promise<RequestUrlResponse> {
+export function singleHopRequest(
+  request: RequestUrlParam,
+  limits: HopLimits = {}
+): Promise<RequestUrlResponse> {
   const bridge = (
     window as typeof window & {
       Capacitor?: { isNativePlatform?(): boolean; Plugins?: { CapacitorHttp?: NativeHttp } }
     }
   ).Capacitor
   if (bridge?.isNativePlatform?.()) {
-    if (bridge.Plugins?.CapacitorHttp) return nativeRequest(request, bridge.Plugins.CapacitorHttp)
+    if (bridge.Plugins?.CapacitorHttp)
+      return nativeRequest(request, bridge.Plugins.CapacitorHttp, limits)
     return Promise.reject(new Error('A redirect-controlled native HTTP transport is unavailable.'))
   }
-  if (typeof require === 'function') return desktopRequest(request)
+  if (typeof require === 'function') return desktopRequest(request, limits)
   // Never fall back to the unsafe auto-redirecting transport if a native bridge is absent.
   return Promise.reject(new Error('A redirect-controlled HTTP transport is unavailable.'))
 }

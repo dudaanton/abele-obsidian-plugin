@@ -602,6 +602,8 @@ export const streamB = {
   'streamB.letTheAgentDoExactlyThisOnce.db2a63': 'Пусть агент сделает именно это, один раз',
   'streamB.stop.cae7d5': 'Стоп',
   'streamB.denyAndStopTheAgent.7e1188': 'Запретить и остановить агента',
+  'streamB.nodeDownloadKeyMismatch':
+    'Сохранённый ключ или адрес отличается от запроса, подготовленного на другом устройстве. Проверьте ключи на том устройстве и повторите попытку.',
   'streamB.theRequestChanged.5f08c5': 'Запрос изменен',
   'streamB.couldNotSaveKeyPermissionReviewThe.0d67e9':
     'Не удалось сохранить разрешение ключа. Просмотрите текущий запрос и ключевые пункты назначения, затем повторите попытку.',

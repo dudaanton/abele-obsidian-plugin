@@ -415,6 +415,10 @@
       />
     </div>
 
+    <div v-if="nodeKeyMismatch" role="status">
+      {{ t('streamB.nodeDownloadKeyMismatch') }}
+    </div>
+
     <!-- Edit JSON (toggle) -->
     <div v-if="isEditing" class="abele-tool-approval__editor">
       <Input
@@ -482,14 +486,20 @@
       />
       <Button
         :text="
-          keyInfo && (downloadKeyRequest || !keyInfo.missing.length)
+          keyInfo && !nodePrompt && (downloadKeyRequest || !keyInfo.missing.length)
             ? t('streamB.sendOnce.477fa5')
             : isEditing
               ? t('streamB.allowAsEdited.0a3da0')
               : t('streamB.allow.e213c1')
         "
         accent
-        :disabled="keyApprovalBusy || disabled || commitBlocked || !!(nodePrompt && answerState)"
+        :disabled="
+          keyApprovalBusy ||
+          disabled ||
+          commitBlocked ||
+          nodeKeyBlocked ||
+          !!(nodePrompt && answerState)
+        "
         :tooltip="t('streamB.letTheAgentDoExactlyThisOnce.db2a63')"
         @click="approve"
       />
@@ -951,6 +961,15 @@ const keyInfo = computed(() => {
   }
 })
 const keyApprovalBusy = ref(false)
+const nodeKeyMismatch = computed(() => {
+  const preview = props.nodePrompt?.input?.preview as Record<string, unknown> | undefined
+  return (
+    !!props.nodePrompt && (keyRequest.value || !!preview?.downloadKeyRecipient) && !keyInfo.value
+  )
+})
+const nodeKeyBlocked = computed(
+  () => nodeKeyMismatch.value || (!!props.nodePrompt && !!keyInfo.value?.missing.length)
+)
 let keyApprovalController: AbortController | null = null
 let unmounted = false
 onUnmounted(() => {
@@ -1247,7 +1266,7 @@ const settingsWrite = computed(() => {
 const parseError = ref('')
 
 const approve = () => {
-  if (commitBlocked.value) return
+  if (commitBlocked.value || nodeKeyBlocked.value) return
   if (props.nodePrompt) {
     if (!props.disabled && !props.answerState)
       emit(

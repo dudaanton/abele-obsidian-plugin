@@ -64,10 +64,11 @@ export class DestinationPolicy {
       ({ keyId, origin }) => !Object.hasOwn(accepted, keyId) || !accepted[keyId].includes(origin)
     )
   }
-  check(keyId: string, url: string, configured: Destination[]): void {
+  check(keyId: string, url: string, configured: Destination[], approvedOnce = false): void {
     const origin = httpOrigin(url)
     if (!origin) throw new Error('A key requires a valid HTTP(S) address without URL credentials')
     if (keyId.startsWith('abele-store-key')) throw new Error('The secret store key cannot be sent')
+    if (approvedOnce) return
     const matching = configured.filter((d) => d.keyId === keyId && d.origin === origin)
     if (!matching.length) throw new Error('This key is not configured for that address')
     if (this.pending(matching).length)

@@ -627,6 +627,8 @@ export const streamB = {
   'streamB.letTheAgentDoExactlyThisOnce.db2a63': 'Lassen Sie den Agent genau dies einmal tun',
   'streamB.stop.cae7d5': 'Stopp',
   'streamB.denyAndStopTheAgent.7e1188': 'Den Agenten ablehnen und stoppen',
+  'streamB.nodeDownloadKeyMismatch':
+    'Der gespeicherte Schlüssel oder die Adresse stimmt nicht mit dem auf dem anderen Gerät vorbereiteten Download überein. Prüfe dort die Schlüssel und versuche es erneut.',
   'streamB.theRequestChanged.5f08c5': 'Die Anfrage wurde geändert',
   'streamB.couldNotSaveKeyPermissionReviewThe.0d67e9':
     'Die Schlüsselberechtigung konnte nicht gespeichert werden. Überprüfen Sie die aktuelle Anfrage und die wichtigsten Ziele und versuchen Sie es dann erneut.',

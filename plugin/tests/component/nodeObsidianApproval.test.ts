@@ -31,7 +31,7 @@ const prompt: Prompt = {
     revision: 'sample-revision',
   },
 }
-it('allows the exact saved-key address from the node download prompt', async () => {
+it.each([false, true])('handles node download bindings (mismatch=%s)', async (mismatch) => {
   const app = useVault([])
   const config = AbeleConfig.getInstance()
   config.ai = { ...DEFAULT_AI_SETTINGS, secrets: [{ name: 'sample', keyId: 'sample-key' }] }
@@ -56,7 +56,7 @@ it('allows the exact saved-key address from the node download prompt', async () 
           preview: {
             downloadKeyRecipient: {
               origin: 'https://attachments.sample.example',
-              bindings: [{ name: 'sample', keyId: 'sample-key' }],
+              bindings: [{ name: 'sample', keyId: mismatch ? 'other-key' : 'sample-key' }],
             },
           },
         },
@@ -65,7 +65,17 @@ it('allows the exact saved-key address from the node download prompt', async () 
   })
   try {
     const buttons = view.findAll('button')
-    expect(buttons.some((button) => button.text() === 'Send once')).toBe(true)
+    expect(
+      buttons.find((button) => button.text() === 'Allow')?.attributes('disabled')
+    ).toBeDefined()
+    if (mismatch) {
+      expect(view.text()).toContain('The saved key or address differs')
+      expect(buttons.some((button) => button.text() === 'Allow this address for these keys')).toBe(
+        false
+      )
+      expect(view.emitted('answer')).toBeUndefined()
+      return
+    }
     await buttons
       .find((button) => button.text() === 'Allow this address for these keys')!
       .trigger('click')

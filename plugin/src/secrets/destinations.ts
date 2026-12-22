@@ -73,9 +73,15 @@ export function acceptIntroducedDestinations(before: Destination[], after: Desti
   const previous = new Set(before.map((d) => JSON.stringify([d.keyId, d.origin])))
   acceptDestinations(after.filter((d) => !previous.has(JSON.stringify([d.keyId, d.origin]))))
 }
-export function checkKeyDestination(keyId: string, url: string, settings: AbeleSettings): void {
+export function checkKeyDestination(
+  keyId: string,
+  url: string,
+  settings: AbeleSettings,
+  consent?: RequestKeyConsent
+): void {
   checkKeyTransport(url)
-  policy().check(keyId, url, keyDestinations(settings))
+  const approvedOnce = consent?.origin === httpOrigin(url) && consent.keyIds.includes(keyId)
+  policy().check(keyId, url, keyDestinations(settings), approvedOnce)
 }
 /** Also protects service clients passed a cached or manually assembled credential header. */
 export function checkRequestDestinations(
@@ -117,9 +123,7 @@ export function checkRequestDestinations(
       basics.some(({ header }) => header === value) ||
       matchedBasic.length
     ) {
-      if (consent?.origin === httpOrigin(request.url) && consent.keyIds.includes(keyId))
-        checkKeyTransport(request.url)
-      else checkKeyDestination(keyId, request.url, settings)
+      checkKeyDestination(keyId, request.url, settings, consent)
       carried.push(value)
       for (const { header, credentials } of matchedBasic) {
         recognised.add(header)

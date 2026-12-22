@@ -15,6 +15,7 @@ import {
 } from './types'
 
 export interface OrdinaryToolPolicy {
+  interactive?: boolean
   permissionMode: PermissionMode
   toolModes: Record<string, ToolMode>
   getToolMode(name: string): ToolMode
@@ -137,6 +138,7 @@ export function ordinaryNeedsApproval(
   // Feature tools: governed by toolModes
   const toolMode = permissionKey ? policy.toolModes[permissionKey] : policy.getToolMode(toolName)
   // For enabled downloads, consent to every named key's recipient covers the download question.
-  if (toolMode === 'ask' && keyApproval === false && isDownloadTool(toolName)) return false
+  if (policy.interactive && toolMode === 'ask' && keyApproval === false && isDownloadTool(toolName))
+    return false
   return toolMode !== 'auto'
 }

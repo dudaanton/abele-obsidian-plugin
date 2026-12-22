@@ -5,7 +5,11 @@ import { resolveTargetAgent } from '@/ai/DelegateRun'
 import { ObsidianDelegateArgumentsSchema, QuestionnaireQuestionsSchema } from '@abele/node-protocol'
 import { ScopeResolver } from '@/ai/ScopeResolver'
 import { ordinaryNeedsApproval, ORDINARY_SCOPED_TOOLS } from '@/ai/ordinaryToolPolicy'
-import { downloadKeyRecipient, type DownloadKeyRecipient } from '@/ai/tools/secretUtils'
+import {
+  downloadKeyRecipient,
+  needsSecretApproval,
+  type DownloadKeyRecipient,
+} from '@/ai/tools/secretUtils'
 import { createAgentTools, getToolRegistry } from '@/ai/tools'
 import { skillNeedsApproval } from '@/ai/tools/SkillTool'
 import { CORE_TOOLS, NODE_ACTION_TOOLS, type PermissionMode } from '@/ai/types'
@@ -259,6 +263,10 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
     // supplied by the node, never an argument controlled by the provider.
     if (!bypass && prepared.needsApproval && !i.preview)
       throw new ObsidianNotExecuted('This action needs an exact approval before execution')
+    if (prepared.preview.downloadKeyRecipient && needsSecretApproval(tool.name, i.arguments))
+      throw new ObsidianNotExecuted(
+        'Allow the saved key address on the device running this download.'
+      )
     this.guard.settle()
     this.guard.note(await this.marks(i.session_id, i.run_id))
     const refused = await this.guard.check(tool.name, i.arguments)
@@ -274,10 +282,6 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
         agentId: this.agentId,
         interactive: true,
         approved: true,
-        downloadKeyConsent:
-          !bypass && i.prepared_needs_approval && i.preview
-            ? prepared.preview.downloadKeyRecipient
-            : undefined,
         validateWrite: () => {
           signal.throwIfAborted()
           this.tool(i, permissionMode)
