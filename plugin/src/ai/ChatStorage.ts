@@ -290,12 +290,108 @@ async function appendOrdinary(
   }
 }
 
+interface PendingAppend {
+  chars: number
+  source: string
+  data: string
+  history: Map<string, string[]>
+  counts: Map<string, number>
+}
+
+function* prefixLines(parts: string[]) {
+  let carry = ''
+  for (const part of parts) {
+    let start = 0
+    for (let end = part.indexOf('\n'); end >= 0; end = part.indexOf('\n', start)) {
+      yield carry + part.slice(start, end)
+      carry = ''
+      start = end + 1
+    }
+    carry += part.slice(start)
+  }
+  if (carry) yield carry
+}
+
+function recordId(line: string): string | undefined {
+  if (!line.startsWith('{"k":"msg"')) return
+  try {
+    return JSON.parse(line).id
+  } catch {
+    throw new UiError(uiMessage('streamBError.0550ea75bd'))
+  }
+}
+
+const fingerprint = (line: string) => bytesToHex(sha256(new TextEncoder().encode(line)))
+
+// Only a failed native write needs historical evidence. Keep counts for
+// repeated internal records and ordered fingerprints for affected message IDs,
+// so an uncertain writer cannot pin a second transcript after eviction.
+function* pendingAppend(
+  prefix: Pick<ChatPrefix, 'parts' | 'chars'>,
+  source: string,
+  data: string
+): Generator<void, PendingAppend> {
+  const history = new Map<string, string[]>()
+  const counts = new Map<string, number>()
+  for (const line of data.split('\n')) {
+    const id = recordId(line)
+    if (id) history.set(id, [])
+    else if (line) counts.set(line, 0)
+  }
+  for (const line of prefixLines(prefix.parts)) {
+    yield
+    const id = recordId(line)
+    if (id) history.get(id)?.push(fingerprint(line))
+    else if (counts.has(line)) counts.set(line, (counts.get(line) ?? 0) + 1)
+  }
+  return { chars: prefix.chars, source, data, history, counts }
+}
+
+// Compare the raw history before consulting the last-wins projection. An
+// unrelated edit can move every offset, including the end of our old prefix.
+function* reconcileAttempt(
+  attempt: PendingAppend,
+  content: string,
+  known: boolean
+): Generator<void, Map<string, number>> {
+  const records = new Map<string, number>()
+  const intended = new Set(attempt.data.split('\n'))
+  const positions = new Map<string, number>()
+  const counts = new Map(attempt.counts)
+  for (const line of prefixLines([known ? content.slice(attempt.chars) : content])) {
+    yield
+    if (!line) continue
+    const id = recordId(line)
+    const prior = id && attempt.history.get(id)
+    if (id && prior) {
+      const index = positions.get(id) ?? 0
+      if (!known && index < prior.length) {
+        if (prior[index] !== fingerprint(line))
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        positions.set(id, index + 1)
+        continue
+      }
+      if (!intended.has(line)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
+    } else if (!known) {
+      if (!intended.has(line)) continue
+      const old = counts.get(line) ?? 0
+      if (old) {
+        counts.set(line, old - 1)
+        continue
+      }
+    }
+    records.set(line, (records.get(line) ?? 0) + 1)
+  }
+  if (!known)
+    for (const [id, lines] of attempt.history)
+      if ((positions.get(id) ?? 0) !== lines.length)
+        throw new UiError(uiMessage('streamBError.0550ea75bd'))
+  return records
+}
+
 export class ChatStorage {
   private readonly appendSources = new WeakMap<TFile, { source: string; chars: number }>()
-  private readonly uncertain = new WeakMap<
-    object,
-    { source: string; chars: number; data: string }
-  >()
+  private readonly uncertain = new WeakMap<object, PendingAppend>()
   private readonly appendCheckpoints = new WeakMap<TFile, AppendCheckpoint>()
   private readonly ordinaryAppends = new WeakSet<TFile>()
   private readonly modificationCounts = new WeakMap<TFile, number>()
@@ -1168,7 +1264,8 @@ export class ChatStorage {
         this.ordinaryAppends.add(file)
         const attemptedSnapshot = { ...snapshot }
         const attemptedPlan = { ...plan }
-        const chars = checkpoint.prefix.chars
+        const prefix = checkpoint.prefix
+        let attempted = false
         const source = checkpoint.source
         try {
           const saved = await this.savePreparedChat(
@@ -1183,7 +1280,7 @@ export class ChatStorage {
             false,
             undefined,
             () => {
-              if (source) this.uncertain.set(owner, { chars, source, data: attemptedPlan.data })
+              attempted = true
             }
           )
           this.uncertain.delete(owner)
@@ -1191,6 +1288,11 @@ export class ChatStorage {
           Object.assign(plan, attemptedPlan)
           return saved
         } catch (error) {
+          if (attempted && source)
+            this.uncertain.set(
+              owner,
+              await finishChatWorkCooperatively(pendingAppend(prefix, source, attemptedPlan.data))
+            )
           if (!(error instanceof ChatAppendRevisionChanged)) throw error
           snapshot.metadata = attemptedSnapshot.metadata
           Object.assign(plan, attemptedPlan)
@@ -1251,6 +1353,8 @@ export class ChatStorage {
         )
           throw new UiError(uiMessage('streamBError.0550ea75bd'))
         let missing: ((data: string) => string) | undefined
+        let remainder = ''
+        const ownTail = attempt && known && content.slice(attempt.chars) === attempt.data
         if (!unchanged) {
           const stored = new Map(parsed.messages.map((message) => [message.id, message]))
           const { messages } = await writtenChatMessages(plan)
@@ -1258,40 +1362,40 @@ export class ChatStorage {
           for (const message of messages)
             if (message.parentId && !stored.has(message.parentId) && !local.has(message.parentId))
               throw new UiError(uiMessage('streamBError.0550ea75bd'))
+          const records = attempt
+            ? await finishChatWorkCooperatively(reconcileAttempt(attempt, content, !!known))
+            : new Map<string, number>()
           const identical = new Set<string>()
           for (const message of messages) {
             const disk = stored.get(message.id)
             if (!disk) continue
+            // The previous progress record is the writer's own verified
+            // intermediate state. Publish a newer result only after settling it.
+            if (attempt?.history.has(message.id)) continue
             if (JSON.stringify(disk) !== JSON.stringify(message))
               throw new UiError(uiMessage('streamBError.0550ea75bd'))
             identical.add(message.id)
           }
           // The writer must still commit the complete delta, including records
           // persisted before a failed confirmation. Only publish missing lines.
-          const records = new Map<string, number>()
-          if (known) {
+          if (known && !attempt) {
             // Last-wins parsing alone hides a conflicting update immediately
             // before our own. Inspect every record past the verified boundary.
             const intended = new Set(plan.data.split('\n'))
             for (const line of content.slice(base.chars).split('\n')) {
               if (!line) continue
               if (line.startsWith('{"k":"msg"') && !intended.has(line)) {
-                let id: string
-                try {
-                  id = JSON.parse(line).id
-                } catch {
-                  throw new UiError(uiMessage('streamBError.0550ea75bd'))
-                }
-                if (local.has(id)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
+                const id = recordId(line)
+                if (id && local.has(id)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
               }
               records.set(line, (records.get(line) ?? 0) + 1)
             }
           }
-          if (!known && content.endsWith(plan.data))
+          if (!attempt && !known && content.endsWith(plan.data))
             for (const line of plan.data.split('\n'))
               if (line) records.set(line, (records.get(line) ?? 0) + 1)
-          missing = (data) =>
-            (attempt && data.startsWith('\n') ? data.slice(1) : data)
+          missing = (data) => {
+            remainder = (attempt && data.startsWith('\n') ? data.slice(1) : data)
               .split('\n')
               .filter((line) => {
                 const count = records.get(line)
@@ -1302,20 +1406,51 @@ export class ChatStorage {
                 return !line.startsWith('{"k":"msg"') || !identical.has(JSON.parse(line).id)
               })
               .join('\n')
-          plan.unqualified = true
+            return remainder
+          }
+          if (!ownTail) plan.unqualified = true
         }
-        const saved = await this.savePreparedChat(
-          snapshot,
-          plan,
-          file,
-          content,
-          undefined,
-          parsed,
-          undefined,
-          undefined,
-          true,
-          missing
-        )
+        let publishing = false
+        let saved: TFile | null
+        try {
+          saved = await this.savePreparedChat(
+            snapshot,
+            plan,
+            file,
+            content,
+            undefined,
+            parsed,
+            undefined,
+            undefined,
+            true,
+            missing,
+            () => {
+              publishing = true
+            }
+          )
+        } catch (error) {
+          // A guarded retry can itself reach disk before confirmation fails.
+          // Only extend the contiguous evidence after the locked comparison.
+          if (publishing && attempt && (ownTail || unchanged)) {
+            const data = ownTail ? attempt.data + remainder : plan.data
+            const prefix = { chars: attempt.chars, parts: [content.slice(0, attempt.chars)] }
+            this.uncertain.set(
+              owner,
+              await finishChatWorkCooperatively(pendingAppend(prefix, attempt.source, data))
+            )
+          }
+          throw error
+        }
+        // Commit the intermediate state before the later records. The
+        // resulting writer digest then describes exactly what reached disk.
+        if (ownTail) {
+          plan.data = attempt.data + remainder
+          plan.records = parsed.records + remainder.split('\n').filter(Boolean).length
+        }
+        if (interrupted && !unchanged && !remainder) {
+          const source = await compactionDigest(content)
+          if (source) this.appendSources.set(file, { source, chars: content.length })
+        }
         this.uncertain.delete(owner)
         return saved
       }
@@ -1508,6 +1643,7 @@ export class ChatStorage {
             if (checkpoint) throw new ChatAppendRevisionChanged()
             throw new UiError(uiMessage('streamBError.0550ea75bd'))
           }
+          if (revalidateAppend) onWrite?.()
         }
         if (checkpoint?.prefix && nextPrefix) {
           appended = await appendOrdinary(

@@ -421,6 +421,10 @@ it('yields before scanning a large append for metadata', async () => {
 })
 
 it.each([
+  'progress result',
+  'repeated result',
+  'edited result',
+  'edited history',
   'short result',
   'split result',
   'conflicting result',
@@ -436,7 +440,37 @@ it.each([
   'torn',
   'torn retry',
   'same stamp',
-] as const)('checks bounded tails around an ordinary append with %s', async (scenario) => {
+] as const)('checks bounded tails around an ordinary append with %s', (scenario) =>
+  runAppend(scenario)
+)
+
+it('reconciles seeded interruptions across progress, results and independent edits', async () => {
+  for (const seed of [413, 9021, 10837, 17011]) {
+    let state = seed
+    const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32
+    for (let i = 0; i < 60; i++) {
+      try {
+        await runAppend('random result', random)
+      } catch (cause) {
+        throw new Error('seed ' + seed + ' iteration ' + i, { cause })
+      } finally {
+        AgentsService.destroyCurrent()
+        ChatStorage.destroy()
+        vi.restoreAllMocks()
+      }
+    }
+  }
+}, 60000)
+
+async function runAppend(scenario: string, random?: () => number) {
+  const mode = random ? Math.floor(random() * 3) : 2
+  const advance =
+    scenario === 'progress result' || scenario === 'repeated result' || (random && random() < 0.75)
+  const rename = random && random() < 0.5
+  const edit = scenario === 'edited history' || (random && mode !== 1 && random() < 0.5)
+  const foreignWrite = scenario === 'edited history' || (random && mode !== 1 && random() < 0.5)
+  const interrupt = random || advance || edit
+  let injected = false
   const app = useVault([])
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, chatHistory: [] }
   vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
@@ -512,6 +546,16 @@ it.each([
   const append = vi.fn(async (_path: string, data: string) => {
     // Another writer wins after our final stat, before the actual append.
     if (scenario === 'renamed') await app.vault.modify(file, foreign)
+    if (scenario === 'edited result')
+      await app.vault.modify(file, original.replace('"pending"', '"rejected"'))
+    if (interrupt && !injected) {
+      injected = true
+      const length =
+        mode === 0 ? 0 : mode === 1 ? 1 + Math.floor(random!() * (data.length - 1)) : data.length
+      if (length) await app.vault.append(file, data.slice(0, length))
+      file.stat.size = Buffer.byteLength(await read(file))
+      throw Error('interrupted')
+    }
     if (scenario === 'replacement') await app.vault.modify(file, edited)
     if (scenario === 'external append') await app.vault.append(file, extra)
     if (scenario === 'conflicting result')
@@ -544,10 +588,14 @@ it.each([
     snapshot.messages[0].content = 'Local'
   }
   const fullRead = vi.spyOn(app.vault, 'read')
+  const originalProcess = app.vault.process.bind(app.vault)
   const process = vi.spyOn(app.vault, 'process')
   if (scenario === 'same stamp') await app.vault.modify(file, edited)
   if (scenario.endsWith('result'))
-    Object.assign(snapshot.messages[1], { toolStatus: 'approved', toolResult: 'Local 🌱' })
+    Object.assign(snapshot.messages[1], {
+      toolStatus: 'approved',
+      toolResult: random || advance ? 'Progress' : 'Local 🌱',
+    })
   else
     snapshot.messages.push({
       id: 'local',
@@ -556,12 +604,58 @@ it.each([
       timestamp: 3,
       ...(scenario === 'missing parent' ? { parentId: 'parent' } : {}),
     })
-  if (scenario === 'rename retry')
+  if (scenario === 'rename retry' || interrupt)
     snapshot.internalMessages.push({ role: 'user', timestamp: 3, content: 'Model input' })
   const plan = writer.plan(snapshot)
   if (plan.kind !== 'append') throw Error('Expected append')
   const saving = storage.saveChat(snapshot, plan, file)
-  if (scenario === 'conflicting result' || scenario === 'missing parent') {
+  if (interrupt) {
+    await expect(saving).rejects.toThrow('interrupted')
+    writer.interrupted()
+    if (rename) await app.vault.rename(file, 'Moved.abchat')
+    if (edit) await app.vault.modify(file, (await read(file)).replace('end"', 'updated"'))
+    if (foreignWrite) await app.vault.append(file, extra)
+    if (advance) {
+      snapshot.messages[1].toolResult = 'Final'
+      snapshot.internalMessages.push({ role: 'user', timestamp: 4, content: 'Final input' })
+    }
+    const save = async () => {
+      const retry = writer.plan(snapshot)
+      await storage.saveChat(snapshot, retry, file)
+      writer.commit(snapshot, retry)
+      expect(writer.plan(snapshot).kind).toBe('noop')
+    }
+    if (scenario === 'repeated result') {
+      process.mockImplementationOnce(async (target, update) => {
+        await originalProcess.call(app.vault, target, update)
+        throw Error('second interruption')
+      })
+      await expect(save()).rejects.toThrow('second interruption')
+      writer.interrupted()
+    }
+    await save()
+    snapshot.messages.push({ id: 'after', role: 'assistant', content: 'Done', timestamp: 5 })
+    await save()
+    const parsed = await storage.loadChat(file)
+    expect(parsed.damaged).toBe(0)
+    expect(parsed.internalMessages).toEqual(snapshot.internalMessages)
+    if (edit) expect(parsed.messages[0].content.endsWith('updated')).toBe(true)
+    if (foreignWrite) expect(parsed.messages.some((m) => m.id === 'foreign')).toBe(true)
+    const raw = await read(file)
+    expect(raw.match(/"id":"after"/g)).toHaveLength(1)
+    if (scenario.endsWith('result')) {
+      const results = Array.from(raw.matchAll(/"toolResult":"([^"]+)"/g), (m) => m[1])
+      expect(results).toEqual(
+        advance ? (mode === 0 ? ['Final'] : ['Progress', 'Final']) : ['Progress']
+      )
+    }
+    return
+  }
+  if (
+    scenario === 'edited result' ||
+    scenario === 'conflicting result' ||
+    scenario === 'missing parent'
+  ) {
     await expect(saving).rejects.toThrow()
     writer.interrupted()
     await expect(storage.saveChat(snapshot, writer.plan(snapshot), file)).rejects.toThrow()
@@ -645,7 +739,7 @@ it.each([
         ? original + extra
         : original
   expect((await read(file)) === prior + plan.data).toBe(true)
-})
+}
 
 it('persists the first chat ID after eviction and reconciles a partial retry', async () => {
   const app = useVault([])
