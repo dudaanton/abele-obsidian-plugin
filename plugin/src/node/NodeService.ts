@@ -656,6 +656,13 @@ export class NodeService {
   static connectionIfKnown(id: string): NodeConnection | undefined {
     return this.instance?.connections.get(id)
   }
+  static hasPendingManagerApproval(parent: string): boolean {
+    for (const connection of this.instance?.connections.values() ?? []) {
+      if (connection.managerCards.value[parent]?.some(({ run }) => run.state === 'pending_approval'))
+        return true
+    }
+    return false
+  }
   /** Stop must not create new services/connections just to remove old waiters. */
   static stopDelegationWaiters(parent: string): Promise<void> {
     const connections = this.instance ? [...this.instance.connections.values()] : []

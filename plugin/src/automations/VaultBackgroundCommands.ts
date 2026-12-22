@@ -145,7 +145,8 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
                 if (
                   registry !== tasks ||
                   current.delegationParentId !== owner ||
-                  current.getToolMode('node_command_run') === 'off'
+                  current.getToolMode('node_command_run') === 'off' ||
+                  NodeService.hasPendingManagerApproval(owner)
                 )
                   return false
                 for (const command of commands) {
