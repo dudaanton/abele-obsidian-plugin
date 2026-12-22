@@ -11,6 +11,7 @@ import {
 import { approvalScript } from './helpers/approvalFlowScript'
 import { onPhone, targets } from './helpers/target'
 import { exposeToPhone } from './helpers/phone'
+import { rebindFixtureListener } from './helpers/fixtureRebind'
 
 targets('desktop', 'phone')
 const png =
@@ -46,7 +47,7 @@ it.runIf(onPhone())(
         response.setHeader('Access-Control-Allow-Origin', '*')
         response.setHeader('Access-Control-Allow-Headers', 'Authorization')
         response.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
-      response.setHeader('Access-Control-Allow-Private-Network', 'true')
+        response.setHeader('Access-Control-Allow-Private-Network', 'true')
         if (request.method === 'OPTIONS' || request.url === '/') {
           response.end('ready')
           return
@@ -63,7 +64,15 @@ it.runIf(onPhone())(
         }
       })
       servers.push(source.server)
-      for (const port of [target.port, source.port]) stops.push(await exposeToPhone(port))
+      const attempted = new Set([target.port, source.port])
+      for (const endpoint of [target, source]) {
+        stops.push(
+          await exposeToPhone(endpoint.port, 20_000, true, async () => {
+            endpoint.port = await rebindFixtureListener(endpoint.server, attempted)
+            return endpoint.port
+          })
+        )
+      }
       const report = JSON.parse(
         await evalLong(
           approvalScript('phone-redirect', true, 'http://127.0.0.1:' + source.port),
