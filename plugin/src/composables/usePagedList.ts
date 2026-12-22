@@ -1,3 +1,4 @@
+import { isDomElement } from '@/helpers/viewDocument'
 import { computed, hasInjectionContext, inject, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { PRINT_MODE } from '@/markdown/printMode'
 import { useEventListener, useIntersectionObserver } from '@vueuse/core'
@@ -111,8 +112,7 @@ export function usePagedList<T>(
     (event: Event) => {
       const element = sentinel.value
       const target = event.target
-      if (!element || !hasMore.value || !(target instanceof Element) || !target.contains(element))
-        return
+      if (!element || !hasMore.value || !isDomElement(target) || !target.contains(element)) return
       const box = element.getBoundingClientRect()
       const clip = target.getBoundingClientRect()
       const view = element.ownerDocument.defaultView

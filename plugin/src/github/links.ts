@@ -1,3 +1,4 @@
+import { isDomElement } from '@/helpers/viewDocument'
 /**
  * Finding which URL a click in a note landed on.
  *
@@ -60,7 +61,7 @@ export interface ClickedLink {
 
 /** What was clicked, when it was a web link; null for anything else. */
 export function linkAtClick(target: EventTarget | null): ClickedLink | null {
-  if (!(target instanceof Element)) return null
+  if (!isDomElement(target)) return null
 
   const anchor = target.closest('a[href], .external-link[data-href]')
   if (anchor) {

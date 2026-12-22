@@ -28,3 +28,16 @@ export function followViewWindow(el: HTMLElement, attach: (win: Window) => () =>
     detach()
   }
 }
+
+// A node keeps its original realm's prototype even after adoption.
+export function isDomNode(value: unknown): value is Node {
+  return typeof (value as Node | null)?.nodeType === 'number'
+}
+
+export function isDomElement(value: unknown): value is Element {
+  return (value as Node | null)?.nodeType === 1
+}
+
+export function isHtmlElement(value: unknown): value is HTMLElement {
+  return isDomElement(value) && value.namespaceURI === 'http://www.w3.org/1999/xhtml'
+}

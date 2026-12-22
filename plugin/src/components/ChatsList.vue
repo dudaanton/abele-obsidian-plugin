@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { computed } from 'vue'
 import type { ChatLink } from '@/entities/ChatLink'
@@ -68,7 +69,7 @@ const metaOf = (chat: ChatLink): string[] => (chat.touchedAt ? [compactDate(chat
 /** Who the chat is with is a fact for the pointer, not a coloured label on every card. */
 const describe = (card: unknown, chat: ChatLink) => {
   const el = (card as { $el?: unknown } | null)?.$el
-  if (el instanceof HTMLElement && chat.agentName)
+  if (isHtmlElement(el) && chat.agentName)
     setTooltip(el, t('streamB.agent.c60697', { v0: String(chat.agentName) }))
 }
 

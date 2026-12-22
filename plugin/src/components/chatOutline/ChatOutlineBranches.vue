@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { computed } from 'vue'
 import { setTooltip } from 'obsidian'
 import TreeItem from '../obsidian/TreeItem.vue'
@@ -85,7 +86,7 @@ const others = computed(() =>
 )
 const contents = (id: string) => branchPath(all.value, id)
 const tip = (el: unknown, text: string) => {
-  if (el instanceof HTMLElement) setTooltip(el, text)
+  if (isHtmlElement(el)) setTooltip(el, text)
 }
 </script>
 

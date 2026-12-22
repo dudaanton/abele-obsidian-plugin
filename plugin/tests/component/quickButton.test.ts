@@ -538,3 +538,38 @@ it('moves the quick button and keyboard listeners into the active sidebar docume
   await settle()
   expect(buttonEl()).toBeTruthy()
 })
+
+it('tucks and returns on scrolls from a sidebar list', async () => {
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  const doc = iframe.contentDocument!
+  doc.body.className = 'is-sidebar-web-view has-native-chrome'
+  workspace.rightSplit.collapsed = false
+  const chat = viewIn(workspace.rightSplit, { fillQuickMenu: () => {} })
+  doc.body.append(chat.containerEl)
+  chat.containerEl.getBoundingClientRect = () => ({ width: 320, height: 720 }) as DOMRect
+  const list = doc.createElement('div')
+  chat.containerEl.append(list)
+  await mountButton()
+  const scroll = async (top: number) => {
+    list.scrollTop = top
+    // The test DOM otherwise shares constructors across frames.
+    vi.stubGlobal('HTMLElement', class extends HTMLElement {})
+    try {
+      list.dispatchEvent(new Event('scroll'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    await settle()
+    return doc
+      .querySelector('.abele-floating-button')!
+      .classList.contains('abele-floating-button_tucked')
+  }
+  await scroll(0)
+  expect(await scroll(240)).toBe(true)
+  expect(await scroll(0)).toBe(false)
+  workspace.rightSplit.collapsed = true
+  doc.body.append(doc.createElement('div'))
+  await settle()
+  expect(buttonEl()).toBeTruthy()
+})

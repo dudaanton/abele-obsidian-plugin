@@ -1,3 +1,4 @@
+import { isDomElement, isHtmlElement } from '@/helpers/viewDocument'
 /**
  * Everything the quick button watches to know whether it is there, whether it is tucked away,
  * and where it rests. `QuickButton.vue` draws it and handles the finger.
@@ -203,7 +204,7 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
   let nextKey = 0
   const onScroll = (event: Event) => {
     const target = event.target as HTMLElement | Document | null
-    const el = target instanceof HTMLElement ? target : null
+    const el = isHtmlElement(target) ? target : null
     const root = context.value.view?.containerEl
     if (!el || !root || !root.contains(el)) return
     let key = keys.get(el)
@@ -277,7 +278,7 @@ export function useQuickButton(app: App, button: Ref<HTMLElement | null | undefi
       schedule()
   })
   const onLayoutMotion = (event: Event) => {
-    if (event.target instanceof Element && event.target.matches(layoutSelector)) schedule()
+    if (isDomElement(event.target) && event.target.matches(layoutSelector)) schedule()
   }
   const onVisibility = () => {
     if (doc.visibilityState !== 'hidden') refreshContext()

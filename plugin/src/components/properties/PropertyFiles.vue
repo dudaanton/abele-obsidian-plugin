@@ -160,7 +160,7 @@ function actionsMenu(index: number, entry: Entry, event: MouseEvent | KeyboardEv
       .setWarning(true)
       .onClick(() => remove(index))
   )
-  if (event instanceof MouseEvent) menu.showAtMouseEvent(event)
+  if ('clientX' in event) menu.showAtMouseEvent(event)
   else {
     const r = (event.target as HTMLElement).getBoundingClientRect()
     menu.showAtPosition({ x: r.left, y: r.bottom }, (event.target as HTMLElement)?.ownerDocument)

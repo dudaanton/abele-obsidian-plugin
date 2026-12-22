@@ -157,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { Menu, Platform, setIcon } from 'obsidian'
@@ -195,7 +196,7 @@ const emit = defineEmits<{
 
 /** The new folder's fold arrow, drawn as a folder row's, so its name starts where theirs do. */
 const chevron = (el: unknown) => {
-  if (el instanceof HTMLElement && !el.firstChild) setIcon(el, 'right-triangle')
+  if (isHtmlElement(el) && !el.firstChild) setIcon(el, 'right-triangle')
 }
 const treeSource = useChatTreeSource()
 const source = computed(() => treeSource.value!)

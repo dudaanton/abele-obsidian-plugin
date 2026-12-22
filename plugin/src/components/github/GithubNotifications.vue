@@ -458,7 +458,7 @@ async function markAllRead() {
  * Mod in a new tab, Alt on GitHub. It stays unread: opening is not Read or Done.
  */
 async function open(n: GithubNotification, event: MouseEvent | KeyboardEvent) {
-  const pane = event instanceof MouseEvent ? paneForClick(event, false) : false
+  const pane = 'clientX' in event ? paneForClick(event, false) : false
   const client = reader().client
   const source = displayedInbox.value
   if (!source) return

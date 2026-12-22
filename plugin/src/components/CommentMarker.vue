@@ -54,7 +54,7 @@ const rootEl = ref<HTMLElement>()
 const iconEl = ref<HTMLElement>()
 
 const press = (event: Event) => {
-  if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return
+  if ('key' in event && event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
   event.stopPropagation()
   props.onPress(props.ids)

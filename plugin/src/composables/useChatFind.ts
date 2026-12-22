@@ -1,3 +1,4 @@
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type { ChatMessage } from '@/ai/types'
 import {
@@ -187,8 +188,7 @@ export function useChatFind(host: ChatFindHost) {
     const boxRect = box.getBoundingClientRect()
     const inView = rect.top >= boxRect.top + EDGE_PX && rect.bottom <= boxRect.bottom - EDGE_PX
     if (inView) return
-    const holder =
-      range?.startContainer.parentElement ?? (target instanceof HTMLElement ? target : null)
+    const holder = range?.startContainer.parentElement ?? (isHtmlElement(target) ? target : null)
     if (!holder) return
     const inside = rect.top - holder.getBoundingClientRect().top
     host.holdInView(holder, box.clientHeight * VIEW_AT - inside)

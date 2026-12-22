@@ -93,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * The history timeline of a base: the header — go to a year or a name, how far out, a new
@@ -343,7 +344,7 @@ const onHover = (
   const changed = at?.item !== hover.value?.item
   hover.value = at
   // Obsidian's own page preview, as over any link; it decides whether Mod is needed.
-  if (at && changed && event?.target instanceof HTMLElement)
+  if (at && changed && isHtmlElement(event?.target))
     props.instance.hover(at.item, event, event.target)
 }
 

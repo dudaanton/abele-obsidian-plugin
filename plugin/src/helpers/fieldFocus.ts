@@ -1,3 +1,4 @@
+import { isDomElement } from '@/helpers/viewDocument'
 import { Component, Platform, type Plugin } from 'obsidian'
 
 /**
@@ -102,7 +103,7 @@ export function registerFocusRelease(plugin: Component, doc: Document = document
       began = null
       const target = event.target
       const active = doc.activeElement
-      if (!(target instanceof (doc.defaultView?.Element ?? Element))) return
+      if (!isDomElement(target)) return
       if (!releasesFocus(target, active)) return
       const touch = event.touches?.[0]
       began = { x: touch?.clientX ?? 0, y: touch?.clientY ?? 0, active: active as HTMLElement }

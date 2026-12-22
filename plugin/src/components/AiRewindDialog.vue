@@ -86,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { presentUiField, presentUiError } from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
@@ -202,8 +203,7 @@ function stateOf(item: RestoreItem): { tone: 'orange' | 'red'; label: string } |
 
 function describe(row: unknown, item: RestoreItem): void {
   const el = (row as { $el?: unknown } | null)?.$el
-  const self =
-    el instanceof HTMLElement ? el.querySelector<HTMLElement>('.abele-tree-item__glyph') : null
+  const self = isHtmlElement(el) ? el.querySelector<HTMLElement>('.abele-tree-item__glyph') : null
   if (self) setTooltip(self, flairOf(item))
 }
 

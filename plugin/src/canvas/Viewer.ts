@@ -1,3 +1,4 @@
+import { isDomNode } from '@/helpers/viewDocument'
 import { streamCUI } from '@/i18n/streamCLabels'
 
 import { t } from '@/i18n'
@@ -247,7 +248,7 @@ export class CanvasViewer {
     this.listen(this.stage, 'pointerleave', (e) => this.leave(e as PointerEvent))
     this.listen(this.stage, 'pointerout', (e) => {
       const to = (e as PointerEvent).relatedTarget
-      if (!(to instanceof Node) || !this.stage.contains(to)) this.leave(e as PointerEvent)
+      if (!isDomNode(to) || !this.stage.contains(to)) this.leave(e as PointerEvent)
     })
     this.listen(this.stage, 'wheel', (e) => this.wheel(e as WheelEvent), { passive: false })
     this.resize = new ResizeObserver(() => {

@@ -1,3 +1,4 @@
+import { isDomNode } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * Go to definition in a GitHub code viewer, the way an editor does it: Mod-click on a name jumps
@@ -107,7 +108,7 @@ function importAt(view: EditorView, pos: number) {
 }
 
 function importUnder(view: EditorView, e: MouseEvent) {
-  if (!(e.target instanceof Node) || !view.contentDOM.contains(e.target)) return null
+  if (!isDomNode(e.target) || !view.contentDOM.contains(e.target)) return null
   const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false)
   return pos === null ? null : importAt(view, pos)
 }
@@ -122,13 +123,13 @@ function menuTarget(view: EditorView, pos: number) {
 }
 
 function menuUnder(view: EditorView, e: MouseEvent) {
-  if (!(e.target instanceof Node) || !view.contentDOM.contains(e.target)) return null
+  if (!isDomNode(e.target) || !view.contentDOM.contains(e.target)) return null
   const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false)
   return pos === null ? null : menuTarget(view, pos)
 }
 
 function wordUnder(view: EditorView, e: MouseEvent) {
-  if (!(e.target instanceof Node) || !view.contentDOM.contains(e.target)) return null
+  if (!isDomNode(e.target) || !view.contentDOM.contains(e.target)) return null
   const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false)
   return pos === null ? null : wordAt(view, pos)
 }

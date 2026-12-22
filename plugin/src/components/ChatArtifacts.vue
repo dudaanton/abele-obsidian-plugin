@@ -140,6 +140,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { storedFileExists } from '@/helpers/vaultUtils'
 import { t } from '@/i18n'
 import Diff from './Diff.vue'
@@ -305,7 +306,7 @@ const when = (artifact: ChatArtifact) => {
   return time.today ? time.clock : time.day
 }
 const describe = (el: unknown, artifact: ChatArtifact) => {
-  if (!(el instanceof HTMLElement)) return
+  if (!isHtmlElement(el)) return
   const origins = [...new Set(artifact.sources.map((s) => IMAGE_ORIGIN[s.origin]).filter(Boolean))]
   const words = available(artifact.path) ? origins.join(', ') : t('streamB.fileMissing.f52ede')
   setTooltip(el, [title(artifact.path), words, when(artifact)].filter(Boolean).join(' · '))

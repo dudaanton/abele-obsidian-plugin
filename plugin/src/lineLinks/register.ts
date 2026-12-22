@@ -1,3 +1,4 @@
+import { isDomElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * Links to lines of a note, wired into Obsidian: the click on one in a note, its hover preview,
@@ -73,7 +74,7 @@ function editorOf(el: Element): EditorView | null {
 
 /** The internal link a click or the pointer landed on, read view or editor; null for anything else. */
 export function noteLinkAt(target: EventTarget | null): ClickedNoteLink | null {
-  if (!(target instanceof Element)) return null
+  if (!isDomElement(target)) return null
 
   const anchor = target.closest('a.internal-link')
   if (anchor) {

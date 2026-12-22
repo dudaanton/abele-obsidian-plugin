@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { resolveNodeCodeLink } from '@/node/codeLinks'
 import { t } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -123,7 +124,7 @@ const pick = (index: number, event: MouseEvent) => {
 
 const contents: HTMLElement[] = []
 const setContent = (i: number, el: unknown) => {
-  if (el instanceof HTMLElement) contents[i] = el
+  if (isHtmlElement(el)) contents[i] = el
 }
 
 let component: Component | null = null

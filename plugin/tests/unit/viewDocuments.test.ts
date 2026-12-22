@@ -30,3 +30,14 @@ it('views use their own document and window', () => {
   }
   expect([...new Set(offenders)]).toEqual([])
 })
+
+it('recognizes DOM objects from other windows without main window constructors', () => {
+  const files = import.meta.glob<string>('../../src/**/*.{ts,vue}', {
+    eager: true,
+    query: '?raw',
+    import: 'default',
+  })
+  const pattern =
+    /^(?!\s*(?:\/\/|\*)).*\binstanceof\s+(?:HTML\w+|SVG\w+|Element|Node|Document|Window|\w*Event|Range)\b/m
+  expect(Object.keys(files).filter((file) => pattern.test(files[file]))).toEqual([])
+})

@@ -270,12 +270,7 @@ export function createGestures(h: GestureHost) {
 
   /** Obsidian's own menu: what can be done with the note under the point, and a note at its year. */
   function showMenu(x: number, y: number, e: MouseEvent | PointerEvent) {
-    const hit = hitAt(
-      h.hits(),
-      x,
-      y,
-      e instanceof PointerEvent && e.pointerType === 'touch' ? 12 : 2
-    )
+    const hit = hitAt(h.hits(), x, y, 'pointerType' in e && e.pointerType === 'touch' ? 12 : 2)
     const menu = new Menu()
     if (hit && hit.kind !== 'cluster') {
       const item = hit.item

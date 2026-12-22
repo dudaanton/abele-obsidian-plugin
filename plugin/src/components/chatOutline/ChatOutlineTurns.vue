@@ -127,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 // The questions of one stretch of a chat, by day, each with what followed it folded under it.
 // Used for the conversation as it is now and again, inside a branch row, for another branch.
 import { computed } from 'vue'
@@ -214,7 +215,7 @@ const hasBody = (turn: NavigationTurn, i: number) =>
   )
 
 const tip = (el: unknown, text: string) => {
-  if (el instanceof HTMLElement) setTooltip(el, text)
+  if (isHtmlElement(el)) setTooltip(el, text)
 }
 
 /** A code opens its question's row where it is, rather than jumping away and closing the outline. */

@@ -392,10 +392,10 @@ const showMore = (_day: string, rest: PlacedItem[], event: MouseEvent | Keyboard
       item
         .setTitle(placed.item.title)
         .setIcon(placed.item.kind === 'event' ? 'calendar' : 'file-text')
-        .onClick((clicked) => open(placed, clicked instanceof MouseEvent ? clicked : event))
+        .onClick((clicked) => open(placed, clicked && 'clientX' in clicked ? clicked : event))
     )
   }
-  if (event instanceof MouseEvent) menu.showAtMouseEvent(event)
+  if ('clientX' in event) menu.showAtMouseEvent(event)
   else {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
     menu.showAtPosition(

@@ -1,3 +1,4 @@
+import { isDomElement } from '@/helpers/viewDocument'
 import { streamCUI } from '@/i18n/streamCLabels'
 
 import { t } from '@/i18n'
@@ -1861,7 +1862,7 @@ export class CanvasEditor {
       this.naming ||
       this.labelling ||
       event.isComposing ||
-      (event.target instanceof Element && event.target.closest('button'))
+      (isDomElement(event.target) && event.target.closest('button'))
     )
       return false
     if (event.key === ' ' && this.viewer.step === null) {

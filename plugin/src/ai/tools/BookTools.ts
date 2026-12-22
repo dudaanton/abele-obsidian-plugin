@@ -221,8 +221,8 @@ export function createBookReadTool(): AgentTool {
       if (fromPlace && part.doc) {
         const anchor = resolverOf(loaded.book)(fromPlace)?.anchor?.(part.doc)
         if (anchor) {
-          const range = anchor instanceof Range ? anchor : part.doc.createRange()
-          if (!(anchor instanceof Range)) range.selectNode(anchor)
+          const range = 'startContainer' in anchor ? anchor : part.doc.createRange()
+          if (!('startContainer' in anchor)) range.selectNode(anchor)
           const at = offsetOf(part, range)
           // From the start of the paragraph the place is in, so the words come with their context.
           start = Math.max(0, part.text.lastIndexOf('\n', at) + 1)

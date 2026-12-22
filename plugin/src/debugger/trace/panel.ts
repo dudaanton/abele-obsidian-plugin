@@ -1,3 +1,4 @@
+import { isDomElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { javascriptLanguage } from '@codemirror/lang-javascript'
 import type { SyntaxNode } from '@lezer/common'
@@ -166,14 +167,14 @@ export function marginMenu(
           () => void binding.controller.setBreakpointEnabled(known.id, !known.enabled).catch(fail)
         )
     )
-  const anchor = event.currentTarget instanceof Element ? event.currentTarget : event.target
-  if (!event.clientX && !event.clientY && anchor instanceof Element) {
+  const anchor = isDomElement(event.currentTarget) ? event.currentTarget : event.target
+  if (!event.clientX && !event.clientY && isDomElement(anchor)) {
     const rect = anchor.getBoundingClientRect()
     menu.showAtPosition({ x: rect.left, y: rect.bottom })
   } else menu.showAtMouseEvent(event)
   // The menu is visible before the host loads its keyboard scope on the next timer turn.
   // Catch Escape now, then hide after that load so no hidden scope is left behind.
-  const win = (anchor instanceof Element ? anchor.ownerDocument.defaultView : null) ?? window
+  const win = (isDomElement(anchor) ? anchor.ownerDocument.defaultView : null) ?? window
   let closing: number | undefined
   const escape = (key: KeyboardEvent) => {
     if (key.key !== 'Escape') return

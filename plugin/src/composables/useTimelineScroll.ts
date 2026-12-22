@@ -1,4 +1,4 @@
-import { viewWindow, uiTimers } from '@/helpers/viewDocument'
+import { isDomElement, viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { nextTick, onScopeDispose, watch, type Ref } from 'vue'
 
 /** The sidebar owns its scroll; under a note the very same list belongs to the editor's scroll. */
@@ -707,7 +707,7 @@ export function useTimelineScroll(
         const target = event.target
         if (
           (event.type === 'touchstart' || event.type === 'pointerdown') &&
-          target instanceof Element &&
+          isDomElement(target) &&
           root.contains(target) &&
           target.closest('button, [role="button"], [role="switch"], a, input')
         )

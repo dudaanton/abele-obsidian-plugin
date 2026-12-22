@@ -71,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 // What followed one question: its answers and the agent's work in order, then where the chat
 // branches off it and the discussions held on it.
 import { computed } from 'vue'
@@ -102,7 +103,7 @@ const emit = defineEmits<{
 const outline = useOutline()
 const children = computed(() => turnChildren(props.turn))
 const tip = (el: unknown, text: string) => {
-  if (el instanceof HTMLElement) setTooltip(el, text)
+  if (isHtmlElement(el)) setTooltip(el, text)
 }
 </script>
 

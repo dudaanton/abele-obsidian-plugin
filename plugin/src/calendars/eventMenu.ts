@@ -46,7 +46,7 @@ export function openEventMenu(event: CalendarEvent, day: string, e: MouseEvent |
         .onClick(() => openExternal(event.url, '_blank'))
     )
   }
-  if (e instanceof MouseEvent) menu.showAtMouseEvent(e)
+  if ('clientX' in e) menu.showAtMouseEvent(e)
   else {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
     menu.showAtPosition({ x: box.left, y: box.bottom })

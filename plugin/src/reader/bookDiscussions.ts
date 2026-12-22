@@ -99,8 +99,8 @@ async function textAround(
   let at = 0
   const anchor = part.doc ? resolved.anchor?.(part.doc) : null
   if (anchor && part.doc) {
-    const range = anchor instanceof Range ? anchor : part.doc.createRange()
-    if (!(anchor instanceof Range)) range.selectNode(anchor)
+    const range = 'startContainer' in anchor ? anchor : part.doc.createRange()
+    if (!('startContainer' in anchor)) range.selectNode(anchor)
     at = offsetOf(part, range)
   }
   const from = Math.max(0, at - AROUND)

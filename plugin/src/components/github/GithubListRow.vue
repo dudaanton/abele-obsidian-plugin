@@ -71,7 +71,7 @@ const glyph = computed(
 )
 
 const open = (event: MouseEvent | KeyboardEvent) => {
-  const pane = event instanceof MouseEvent ? paneForClick(event, false) : false
+  const pane = 'clientX' in event ? paneForClick(event, false) : false
   if (pane === null) openExternal(props.item.url)
   else emit('open', props.item.url, pane)
 }

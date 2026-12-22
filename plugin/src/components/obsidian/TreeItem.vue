@@ -83,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { viewWindow, uiTimers } from '@/helpers/viewDocument'
+import { isDomElement, viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { setIcon } from 'obsidian'
 
@@ -479,7 +479,7 @@ const keyClick = (e: KeyboardEvent) =>
 
 /** A control in the row's actions is its own: its click and its Enter never navigate the row. */
 const fromAction = (e: Event) =>
-  e.target instanceof Element && !!e.target.closest('.abele-tree-item__actions')
+  isDomElement(e.target) && !!e.target.closest('.abele-tree-item__actions')
 
 const rowClick = (e: MouseEvent) => {
   if (!props.renaming && !inert.value && !fromAction(e)) emit('click', e)

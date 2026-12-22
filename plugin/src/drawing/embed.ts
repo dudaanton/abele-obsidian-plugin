@@ -1,3 +1,4 @@
+import { isDomNode } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * A drawing in a note — its embed, `![[Sketch.svg]]`, the part of it to show named in the link
@@ -302,7 +303,7 @@ export class DrawingEmbed extends MarkdownRenderChild {
   private revealOnTap(): void {
     const start = (touch: boolean, e: Event) => {
       // The corner that resizes is always there and always the finger's.
-      if (e.target instanceof Node && this.handle.contains(e.target)) return
+      if (isDomNode(e.target) && this.handle.contains(e.target)) return
       if (touch && !this.revealing && !this.adjusting && !this.box.classList.contains(SHOWN))
         this.revealing = true
       if (this.revealing) e.stopPropagation()
@@ -338,7 +339,7 @@ export class DrawingEmbed extends MarkdownRenderChild {
       this.box.ownerDocument,
       'pointerdown',
       (e) => {
-        if (!(e.target instanceof Node) || !this.box.contains(e.target)) this.hideButtons()
+        if (!isDomNode(e.target) || !this.box.contains(e.target)) this.hideButtons()
       },
       { capture: true }
     )

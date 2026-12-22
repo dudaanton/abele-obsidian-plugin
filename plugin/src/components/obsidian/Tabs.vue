@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import { isHtmlElement } from '@/helpers/viewDocument'
 import { computed, type ComponentPublicInstance } from 'vue'
 import { setTooltip } from 'obsidian'
 import Icon from './Icon.vue'
@@ -58,7 +59,7 @@ function applyTooltip(
   el: Element | ComponentPublicInstance | null,
   tooltip: string | undefined
 ): void {
-  if (el instanceof HTMLElement) setTooltip(el, tooltip ?? '')
+  if (isHtmlElement(el)) setTooltip(el, tooltip ?? '')
 }
 
 const props = withDefaults(

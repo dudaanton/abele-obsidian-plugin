@@ -144,7 +144,7 @@ const safeHref = computed(() =>
  */
 const open = (event: Event) => {
   if (!props.clickable || fromControl(event)) return
-  if (event instanceof KeyboardEvent) event.preventDefault()
+  if ('key' in event) event.preventDefault()
   emit('click', event as MouseEvent | KeyboardEvent)
 }
 </script>
