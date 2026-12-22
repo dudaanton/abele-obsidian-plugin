@@ -758,7 +758,10 @@ export class ChatStorage {
         // Legacy JSON cannot accept a log record; encode its entire recognized snapshot.
         const content =
           snapshot.version === 1
-            ? serializeChat({ ...(project ? parseChat(previous) : snapshot), metadata: next })
+            ? serializeChat({
+                ...(project ? await parseChatCooperatively(previous) : snapshot),
+                metadata: next,
+              })
             : previous + (previous.endsWith('\n') ? '' : '\n') + serializeMetadata(next, metadata)
         let changed = false
         try {
@@ -805,6 +808,8 @@ export class ChatStorage {
         if ([...(this.discussionIds.get(identity) ?? [])].some((owner) => owner !== path))
           throw new DiscussionIdentityConflict(uiMessage('streamBError.a32bd46d12'), identity)
       }
+      const confirmedSnapshot =
+        project || committed === previous ? snapshot : await parseChatCooperatively(committed)
       // Index reconciliation itself awaits I/O. A rename or sync replacement during that
       // final await must be reread before returning the committed snapshot to an adopter.
       if (file.path !== path || (await app.vault.read(file)) !== committed) continue
@@ -812,7 +817,7 @@ export class ChatStorage {
         throw new UiError(uiMessage('streamBError.653067e964'))
       if (this.discussionRenames.get(file) === rename) this.discussionRenames.delete(file)
       return {
-        snapshot: project ? snapshot : parseChat(committed),
+        snapshot: confirmedSnapshot,
         identity,
         revision,
         content: committed,

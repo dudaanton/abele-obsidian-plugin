@@ -387,3 +387,25 @@ it('approves an existing tool after another large chat evicts its prefix', async
   await storage.saveChat(snapshot, writer.plan(snapshot), first)
   expect((await storage.loadChat(first)).messages[0].toolStatus).toBe('approved')
 })
+
+it('confirms a large discussion without a synchronous transcript parse', async () => {
+  const app = useVault([])
+  const path = 'Sample/Discussion.abchat'
+  const text = serializeChat({
+    metadata: {
+      type: 'abele-chat',
+      title: 'Example',
+      kind: 'comment',
+      commentId: 'sample-id',
+      commentLocation: path,
+      anchor: { note: 'Sample.md', quote: 'Example' },
+    },
+    messages: [{ id: 'sample', role: 'user', timestamp: 1, content: 'a'.repeat(80000) }],
+    internalMessages: [],
+  })
+  const file = await app.vault.create(path, text)
+  const parse = vi.spyOn(await import('@/ai/ChatLog'), 'parseChat')
+  const result = await ChatStorage.getInstance().prepareDiscussion(file)
+  expect(result.snapshot.messages).toHaveLength(1)
+  expect(parse.mock.calls.filter(([value]) => value.length > 64000)).toHaveLength(0)
+})
