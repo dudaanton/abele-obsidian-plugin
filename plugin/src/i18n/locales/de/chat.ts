@@ -12,6 +12,8 @@ export const chat = {
   'chat.fileTriggerLastFired': 'Zuletzt ausgelöst: {date}',
   'chat.removeFileTrigger': 'Dateiauslöser entfernen',
   'chat.fileTriggerWake': 'Überwachte Tresordateien wurden geändert. Änderungen: {changes}',
+  'settings.metadata.renameChat': 'Chat umbenennen',
+  'chat.renameApproval': '„{from}“ in „{to}“ umbenennen?',
   'settings.metadata.setFileTrigger': 'Dateien überwachen',
   'settings.metadata.manageFileTriggers': 'Dateiauslöser verwalten',
   'chatTree.nodeFolderMissingTip':

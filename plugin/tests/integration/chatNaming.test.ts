@@ -6,6 +6,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { chatsOf } from '@/chats/chatTree'
+import { createAgentTools } from '@/ai/tools'
 import { parseChat } from '@/ai/ChatLog'
 import { useVault } from '../helpers/testEnv'
 
@@ -122,4 +123,106 @@ it('names the first exchange in the tab and tree and retains it on reopen', asyn
   expect(saved.metadata?.title).toBe('Sample garden plan')
   await session.load(file)
   expect(service.listOpenChats().find((chat) => chat.id === id)?.title).toBe('Sample garden plan')
+})
+
+it('renames only the owning chat and persists later appends to the renamed file', async () => {
+  const other = service.getSession(service.createTab())!
+  other.chatTitle.value = 'Sample occupied'
+  await other.createInDirectory('Sample chats')
+  const session = service.getSession(service.createTab())!
+  session.chatTitle.value = 'Sample opening'
+  await session.createInDirectory('Sample chats')
+  await session.addUserNote('Opening note')
+  const tool = createAgentTools({ session }).find(({ name }) => name === 'rename_chat')!
+  expect(session.needsApproval(tool.name)).toBe(true)
+  await Promise.all([session.save(), tool.execute('sample', { title: ' Sample revised ' })])
+  await session.addUserNote('Next note')
+  await session.saveForRelease()
+  const { vault } = GlobalStore.getInstance().app
+  const files = vault.getFiles().filter(({ extension }) => extension === 'abchat')
+  expect(files).toHaveLength(2)
+  expect(other.manualTitle.value).toBe(false)
+  const file = session.currentChatFile.value!
+  expect(file.path).toBe('Sample chats/Sample revised.abchat')
+  const saved = parseChat(await vault.read(file))
+  expect(saved.metadata).toMatchObject({ title: 'Sample revised', manualTitle: true })
+  expect(saved.messages.map(({ content }) => content)).toEqual(['Opening note', 'Next note'])
+  await expect(tool.execute('sample', { title: 'Sample revised' })).rejects.toThrow('already')
+  for (const title of ['', '   ', 'first\nsecond', 'x'.repeat(181)]) {
+    await expect(tool.execute('sample', { title })).rejects.toThrow()
+  }
+  await tool.execute('sample', { title: 'Sample occupied' })
+  expect(session.currentChatFile.value?.basename).toBe('Sample occupied 2')
+  expect(other.currentChatFile.value?.basename).toBe('Sample occupied')
+  await tool.execute('sample', { title: 'Sample / revised' })
+  expect(session.currentChatFile.value?.basename).toBe('Sample - revised')
+  session.kind = 'comment'
+  expect(createAgentTools({ session }).some(({ name }) => name === 'rename_chat')).toBe(false)
+  session.kind = 'run'
+  expect(createAgentTools({ session }).some(({ name }) => name === 'rename_chat')).toBe(false)
+})
+
+it('continues a streamed turn and saves the tool result after approval', async () => {
+  const session = service.getSession(service.createTab())!
+  session.chatTitle.value = 'Sample opening'
+  await session.createInDirectory('Sample chats')
+  let callSent = false
+  vi.mocked(OpenAIClient.prototype.stream).mockImplementation(async function* (model, system) {
+    const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2 }
+    if (system === 'Sample assistant' && !callSent) {
+      callSent = true
+      yield {
+        type: 'done',
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'toolCall',
+              id: 'sample-rename',
+              name: 'rename_chat',
+              arguments: { title: 'Sample finished' },
+            },
+          ],
+          model: model.id,
+          usage,
+          stopReason: 'toolUse',
+          timestamp: 1,
+        },
+      }
+      return
+    }
+    const text = system === 'Sample assistant' ? 'Sample continuation' : 'Auxiliary response'
+    yield { type: 'text_delta', delta: text }
+    yield {
+      type: 'done',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text }],
+        model: model.id,
+        usage,
+        stopReason: 'stop',
+        timestamp: 2,
+      },
+    }
+  })
+
+  await session.sendMessage('Rename this conversation')
+  expect(session.pendingToolCalls.value[0]?.name).toBe('rename_chat')
+  await session.approveToolCall()
+  await session.sendMessage('Next turn')
+  await session.saveForRelease()
+  const { vault } = GlobalStore.getInstance().app
+  const files = vault.getFiles().filter(({ extension }) => extension === 'abchat')
+  expect(files.map(({ basename }) => basename)).toEqual(['Sample finished'])
+  const saved = parseChat(await vault.read(files[0]))
+  expect(saved.messages).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        toolName: 'rename_chat',
+        toolResult: expect.stringContaining('Chat renamed.'),
+      }),
+      expect.objectContaining({ content: 'Sample continuation' }),
+      expect.objectContaining({ content: 'Next turn' }),
+    ])
+  )
 })

@@ -12,6 +12,8 @@ export const chat = {
   'chat.fileTriggerLastFired': 'Última activación: {date}',
   'chat.removeFileTrigger': 'Eliminar disparador de archivos',
   'chat.fileTriggerWake': 'Han cambiado los archivos observados. Cambios: {changes}',
+  'settings.metadata.renameChat': 'Cambiar el nombre del chat',
+  'chat.renameApproval': '¿Cambiar el nombre de «{from}» a «{to}»?',
   'settings.metadata.setFileTrigger': 'Observar archivos',
   'settings.metadata.manageFileTriggers': 'Gestionar disparadores de archivos',
   'chatTree.nodeFolderMissingTip':

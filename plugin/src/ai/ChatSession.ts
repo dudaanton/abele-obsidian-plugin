@@ -219,6 +219,7 @@ import {
 } from './chatTree'
 
 import type { ChatService } from './ChatService'
+import { validateChatTitle } from './tools/RenameChatTool'
 
 /**
  * How long changes are gathered before they are written. Short enough that a crash costs at
@@ -904,7 +905,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   })
   public readonly ownToolModes = computed(() =>
     nodeActionModes(
-      this.overrides.value.toolModes ?? this.agent.value?.toolModes ?? {},
+      {
+        rename_chat: this.agent.value?.toolModes.rename_chat ?? 'ask',
+        ...(this.overrides.value.toolModes ?? this.agent.value?.toolModes),
+      },
       localNodeActionModes(this.nodeScopeIdentity ?? this.id, this.agentId.value),
       this.agent.value?.toolModes ?? {}
     )
@@ -1763,7 +1767,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
     // Context tools belong to the passage or the conversation, not to a section. The node tools
     // a scope brings wait in the node section, open from the start (`openToolSections`).
-    const context = new Set([REPLY_REVISION_TOOL, READ_RESULT])
+    const context = new Set([REPLY_REVISION_TOOL, READ_RESULT, 'rename_chat'])
     if (offered) context.add(EDIT_SELECTION_TOOL)
     if (this.bookAnchored()) for (const name of BOOK_READ_TOOLS) context.add(name)
     const offer = offerSections({
@@ -2273,7 +2277,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * dropped connection is worth another go, a rejected key is not — that would be the same
    * refusal five times over with a growing wait between them.
    */
-  private async runAgentLoop(): Promise<void> {
+  private async runAgentLoop(unattended = false): Promise<void> {
     await this.ensureCompleteHistory()
     this.turnStartedAt = Date.now()
     this.activeAgentTurns.value++
@@ -2299,7 +2303,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.retryHasOutput = false
         this.requestRetryHandled = false
         this.autoRetryInProgress = attempt > 0
-        await this.runAgentLoopOnce()
+        await this.runAgentLoopOnce(unattended)
         this.autoRetryInProgress = false
 
         const failure = this.error.value
@@ -2418,7 +2422,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.retryCancel?.()
   }
 
-  private async runAgentLoopOnce(): Promise<void> {
+  private async runAgentLoopOnce(unattended: boolean): Promise<void> {
     const controller = new AbortController()
     this.turnAbortController = controller
     this.turnAborted = false
@@ -2586,7 +2590,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
           // A run has nobody to ask, so a tool that would need approval is refused with a
           // reason the agent can read and work around, rather than hanging forever.
-          if (this.kind === 'run') {
+          if (this.kind === 'run' || (unattended && toolName === 'rename_chat')) {
             return { block: true, reason: this.refusalReason(toolName, args) }
           }
           const decided = await this.policyFor(_id, toolName, args, permissionKey, destinationKey)
@@ -3252,7 +3256,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       // Stop may arrive while attachments/message preparation is awaiting I/O.
       if (isCurrent && !isCurrent()) return
       this.rememberInternal(message)
-      await this.runAgentLoop()
+      await this.runAgentLoop(!!delegationWake)
 
       if (gen !== this.generation) return
 
@@ -4809,6 +4813,55 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     } finally {
       this.writing = null
     }
+  }
+
+  get canRenameChat(): boolean {
+    return (
+      this.kind === 'chat' && !this.commentId && ChatStorage.getInstance().usesChatTitleInFilename()
+    )
+  }
+
+  get titleForRename(): string {
+    return this.chatTitle.value || this.fallbackTitle()
+  }
+
+  async renameChat(input: string, signal?: AbortSignal): Promise<void> {
+    const title = validateChatTitle(input)
+
+    while (this.writing) await this.writing.catch(() => {})
+    signal?.throwIfAborted()
+    if (title === this.titleForRename) throw new Error('This chat already has that title')
+
+    await this.moveChatTitle(title, true)
+    // Stop owns the final checkpoint and may be waiting for this tool to settle.
+    if (!signal?.aborted) await this.saveForRelease()
+  }
+
+  async applyAutomaticTitle(title: string): Promise<void> {
+    while (this.writing) await this.writing.catch(() => {})
+    if (!this.manualTitle.value) await this.moveChatTitle(title, false)
+  }
+
+  private async moveChatTitle(title: string, manual: boolean): Promise<void> {
+    // Hold off append checkpoints while Obsidian moves the file.
+    this.writing = this.applyChatTitle(title, manual)
+    try {
+      await this.writing
+    } finally {
+      this.writing = null
+    }
+  }
+
+  private async applyChatTitle(title: string, manual: boolean): Promise<void> {
+    const file = this.currentChatFile.value
+    if (file) {
+      const renamed = await ChatStorage.getInstance().renameChat(file, title, manual)
+      if (renamed) this.currentChatFile.value = renamed
+    }
+    if (manual) this.manualTitle.value = true
+    this.chatTitle.value = title
+    this.markDirty()
+    this.chatService.saveTabs()
   }
 
   /** Marks the chat changed and writes it immediately. */

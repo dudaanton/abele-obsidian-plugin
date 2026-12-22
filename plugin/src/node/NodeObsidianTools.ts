@@ -238,7 +238,14 @@ export class NodeObsidianTools {
             ownerMode,
             this.sessionModes.get(session)
           ) as PermissionMode
-        }
+        },
+        typeof this.client.getSession === 'function' &&
+        typeof this.client.renameSession === 'function'
+          ? {
+              read: async () => (await this.client.getSession(session)).title,
+              rename: (title) => this.client.renameSession(session, title),
+            }
+          : undefined
       )
       this.adapters.set(key, adapter)
     }

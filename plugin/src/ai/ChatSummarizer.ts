@@ -45,6 +45,7 @@ export interface SummarizerHost {
   /** Records the summary as a visible divider and as an internal marker in one step. */
   applyCompactSummary(summary: string, retained?: Message[]): void
   backgroundSignal(): AbortSignal
+  applyAutomaticTitle?(title: string): Promise<void>
   save(): Promise<void>
   /** Asks for a write soon, riding along with whatever the chat writes next. */
   markDirty(): void
@@ -121,6 +122,10 @@ export class ChatSummarizer {
 
       if (this.host.manualTitle?.value || !title || title === this.host.chatTitle.value) return
 
+      if (this.host.applyAutomaticTitle) {
+        await this.host.applyAutomaticTitle(title)
+        return
+      }
       this.host.chatTitle.value = title
       // The turn was saved before this background request. Queue its metadata change
       // with the incremental writer, without starting another write or retrying a failure.

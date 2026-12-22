@@ -1,3 +1,4 @@
+import { validateChatTitle } from '@/ai/tools/RenameChatTool'
 import { computed, ref, shallowRef, watch, type WatchStopHandle } from 'vue'
 import { Notice, TFile } from 'obsidian'
 import { ChatStorage } from '@/ai/ChatStorage'
@@ -563,13 +564,9 @@ export class ChatTreeModel implements ChatTreeSource {
       }
       const session = this.service.getSession(id)
       if (session) {
-        session.manualTitle.value = true
-        session.chatTitle.value = title
-        await session.save()
-        if (session.currentChatFile.value)
-          await ChatStorage.getInstance().renameChat(session.currentChatFile.value, title, true)
-        this.service.saveTabs()
+        if (title !== session.titleForRename) await session.renameChat(name)
       } else {
+        validateChatTitle(name)
         const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(id)
         if (file instanceof TFile) {
           await ChatStorage.getInstance().transformDiscussion(file, (content) => {

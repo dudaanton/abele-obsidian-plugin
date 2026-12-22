@@ -12,6 +12,8 @@ export const chat = {
   'chat.fileTriggerLastFired': 'Pēdējā aktivizācija: {date}',
   'chat.removeFileTrigger': 'Noņemt faila trigeri',
   'chat.fileTriggerWake': 'Novērotie glabātuves faili ir mainīti. Izmaiņas: {changes}',
+  'settings.metadata.renameChat': 'Pārdēvēt sarunu',
+  'chat.renameApproval': 'Pārdēvēt “{from}” par “{to}”?',
   'settings.metadata.setFileTrigger': 'Novērot failus',
   'settings.metadata.manageFileTriggers': 'Pārvaldīt failu trigerus',
   'chatTree.nodeFolderMissingTip':

@@ -1,6 +1,7 @@
 import { createAnalyticsTools } from './AnalyticsTools'
 import type { AgentTool } from '../client'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { t } from '@/i18n'
 import { EDIT_SELECTION_TOOL } from '../types'
 import {
   GROUP_ORDER,
@@ -34,6 +35,7 @@ import { createEvalJsTool } from './EvalJsTool'
 import { createListTemplatesTool, createApplyTemplateTool } from './TemplateTool'
 import { createDownloadImageTool, createDownloadFileTool } from './DownloadImageTool'
 import { createDelegateTool } from './DelegateTool'
+import { createRenameChatTool } from './RenameChatTool'
 import { createFileTriggerTools } from './FileTriggerTools'
 import { createChatMessagingTools } from './ChatMessagingTools'
 import { createNodeManagerTools } from './NodeManagerTools'
@@ -153,6 +155,7 @@ export function getToolRegistry(tools: AgentTool[] = buildAgentTools()): ToolInf
     eval_js: { label: 'Eval JS', category: 'App view' },
     questions: { label: 'Questions', category: 'Basics' },
     delegate: { label: 'Delegate', category: 'Delegation' },
+    rename_chat: { label: t('settings.metadata.renameChat'), category: 'Delegation' },
     set_file_trigger: { label: 'Watch files', category: 'Delegation' },
     manage_file_triggers: { label: 'Manage file triggers', category: 'Delegation' },
     list_chats: { label: 'List chats', category: 'Delegation' },
@@ -275,7 +278,9 @@ export interface AgentToolsOptions {
  */
 export function createAgentTools(options: AgentToolsOptions = {}): AgentTool[] {
   const tools = buildAgentTools(options).filter(
-    (tool) => tool.name !== 'send_message_to_chat' || options.session?.canSendChatLetter
+    (tool) =>
+      (tool.name !== 'send_message_to_chat' || options.session?.canSendChatLetter) &&
+      (tool.name !== 'rename_chat' || options.session?.canRenameChat)
   )
   const overrides = AbeleConfig.getInstance().ai.prompts?.toolDescriptions ?? {}
   for (const tool of tools) {
@@ -339,6 +344,7 @@ function buildAgentTools(options: AgentToolsOptions = {}, everything = false): A
     createDelegateTool(options.session),
     ...createChatMessagingTools(options.session, true),
     ...createFileTriggerTools(options.session),
+    createRenameChatTool(options.session),
     ...createNodeDelegationTools(options.session),
     ...createNodeManagerTools(options.session),
     createReplaceTool(),

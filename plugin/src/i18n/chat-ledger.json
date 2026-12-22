@@ -38,6 +38,12 @@
   "chat.fileTriggerWake": {
     "englishHash": "cf8012e7a9de180273b85c6439f67a1e85f272e3c46b50810750914647d0d3e9"
   },
+  "settings.metadata.renameChat": {
+    "englishHash": "e706626cd4d54da82de8c709744474c1d8907f1e3066c334e696e30a237838cc"
+  },
+  "chat.renameApproval": {
+    "englishHash": "1d437df53e5c29c4d9a38d275692b4620e8ee27ead2d23a83ad7215a0c606de4"
+  },
   "settings.metadata.setFileTrigger": {
     "englishHash": "9983e227babaf798b465828cadfa3c5ea93cc8049b2cff28d0bb4700e332fa83"
   },

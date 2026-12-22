@@ -12,6 +12,8 @@ export const chat = {
   'chat.fileTriggerLastFired': 'Last fired {date}',
   'chat.removeFileTrigger': 'Remove file trigger',
   'chat.fileTriggerWake': 'Watched vault files changed. Changes: {changes}',
+  'settings.metadata.renameChat': 'Rename chat',
+  'chat.renameApproval': 'Rename “{from}” to “{to}”?',
   'settings.metadata.setFileTrigger': 'Watch files',
   'settings.metadata.manageFileTriggers': 'Manage file triggers',
   'chatTree.nodeFolderMissingTip':

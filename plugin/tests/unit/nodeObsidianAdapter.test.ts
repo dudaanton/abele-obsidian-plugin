@@ -59,6 +59,36 @@ it('uses the session effective mode for action preparation without changing the 
     (await adapter.prepare(call('create', { path: 'created.md', content: 'Sample' }))).needsApproval
   ).toBe(true)
 })
+it('previews and renames the session bound to the bridge', async () => {
+  expect(adapter.tools().some(({ name }) => name === 'rename_chat')).toBe(false)
+  adapter.destroy()
+  let title = 'Original sample'
+  adapter = new NodeObsidianAdapter(
+    agentId,
+    'revision-1',
+    async () => [],
+    undefined,
+    undefined,
+    undefined,
+    {
+      read: async () => title,
+      rename: async (proposed) => {
+        title = proposed
+      },
+    }
+  )
+  expect(adapter.tools().find(({ name }) => name === 'rename_chat')?.mode).toBe('ask')
+  const invocation = call('rename_chat', { title: 'Revised sample' })
+  const { preview, needsApproval } = await adapter.prepare(invocation)
+  expect(needsApproval).toBe(true)
+  expect(preview.diff).toEqual({ old: 'Original sample', new: 'Revised sample' })
+  const signal = new AbortController().signal
+  await expect(adapter.execute(invocation, false, signal)).rejects.toThrow('approval')
+  expect(title).toBe('Original sample')
+  await adapter.execute({ ...invocation, preview }, false, signal)
+  expect(title).toBe('Revised sample')
+})
+
 it('exports ordinary schemas and effective core permissions, including default-Off feature tools', () => {
   const snapshot = adapter.tools()
   expect(snapshot.find((tool) => tool.name === 'read')?.mode).toBe('auto')

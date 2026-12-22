@@ -869,8 +869,10 @@ it('adds missing messaging defaults without replacing an explicit permission cho
   const ai = AbeleConfig.getInstance().ai
   const agent = AgentRegistry.getInstance().defaultAgent()!
   delete agent.toolModes.list_chats
+  delete agent.toolModes.rename_chat
   agent.toolModes.send_message_to_chat = 'off'
   migrateAgents(ai)
   expect(agent.toolModes.list_chats).toBe('auto')
+  expect(agent.toolModes.rename_chat).toBe('ask')
   expect(agent.toolModes.send_message_to_chat).toBe('off')
 })

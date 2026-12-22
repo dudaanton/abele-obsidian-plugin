@@ -45,8 +45,16 @@
       <code>{{ message.toolName }}</code>
     </Disclosure>
 
+    <p v-if="message.toolName === 'rename_chat'">
+      {{
+        t('chat.renameApproval', {
+          from: message.toolDiff?.old ?? session?.titleForRename ?? '',
+          to: String(params.title ?? '').trim(),
+        })
+      }}
+    </p>
     <template
-      v-if="
+      v-else-if="
         !nodePrompt && ['node_command_run', 'node_git_integrate'].includes(message.toolName ?? '')
       "
     >

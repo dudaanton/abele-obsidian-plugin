@@ -12,6 +12,7 @@ import {
   type DownloadKeyRecipient,
 } from '@/ai/tools/secretUtils'
 import { createAgentTools, getToolRegistry } from '@/ai/tools'
+import { createRenameChatTool, validateChatTitle } from '@/ai/tools/RenameChatTool'
 import { skillNeedsApproval } from '@/ai/tools/SkillTool'
 import { CORE_TOOLS, NODE_ACTION_TOOLS, type PermissionMode } from '@/ai/types'
 import { contentHash, ReadGuard } from '@/ai/readGuard'
@@ -52,7 +53,11 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
       session: string
     ) => Promise<AgentToolResult[]> = async () => [],
     private readonly effectivePermissionMode?: () => PermissionMode | undefined,
-    private readonly readOwnerMode?: () => Promise<PermissionMode>
+    private readonly readOwnerMode?: () => Promise<PermissionMode>,
+    private readonly sessionTitle?: {
+      read: () => Promise<string>
+      rename: (title: string) => Promise<unknown>
+    }
   ) {
     this.guardScope.setFullVaultAccess(true)
   }
@@ -71,12 +76,21 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
     return mode ? { ...agent, permissionMode: mode } : agent
   }
   private registry(permissionMode?: PermissionMode): AgentTool[] {
+    const sessionTitle = this.sessionTitle
     return [
       ...createAgentTools({
         agentId: this.agentId,
         scope: this.scope,
         githubAgent: () => this.agent(true, permissionMode),
       }),
+      ...(sessionTitle
+        ? [
+            createRenameChatTool(undefined, async (title, signal) => {
+              signal?.throwIfAborted()
+              await sessionTitle.rename(title)
+            }),
+          ]
+        : []),
       createReadResultTool(this.results),
     ]
   }
@@ -216,6 +230,12 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
       if (keyRecipient) preview.downloadKeyRecipient = keyRecipient
     } catch (error) {
       throw new ObsidianNotExecuted(String(error))
+    }
+    if (tool.name === 'rename_chat' && this.sessionTitle) {
+      const old = await this.sessionTitle.read()
+      const title = validateChatTitle(args.title)
+      if (old === title) throw new ObsidianNotExecuted('This chat already has that title')
+      preview.diff = { old, new: title }
     }
     if (path) {
       preview.path = path
