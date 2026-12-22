@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha2'
+import { bytesToHex } from '@noble/hashes/utils'
 import type { ChatMessage, ChatMetadata } from './types'
 import { MetadataRecordReader, applyMetadataRecord, metadataDelta } from './chatMetadataRecord'
 import type { Message, AgentToolResult } from './client'
@@ -89,7 +91,7 @@ export interface ParsedChat {
   /** Character count of superseded message records in a complete, recognized log. */
   obsoleteMessageLength?: number
   /** Exact source of a fully recognized log, used to fence compaction. */
-  compactionSource?: string
+  compactionSource?: string | ReturnType<typeof sha256.create>
   version: 1 | 2
   /** Lines that could not be parsed — a torn final write, or a bad hand-edit. */
   damaged: number
@@ -131,6 +133,36 @@ const metaLine = (metadata: ChatMetadata): string =>
  */
 export function serializeMetadata(metadata: ChatMetadata, previous?: ChatMetadata): string {
   return previous ? metadataDelta(metadata, previous) : metaLine(metadata) + '\n'
+}
+
+// Clone before extending: a pending append must not advance the committed fence.
+// Invalid Unicode cannot be represented losslessly in the UTF-8 recovery copy.
+function* extendSource(text: string, previous = sha256.create()) {
+  const state = previous.clone()
+  const encoder = new TextEncoder()
+  for (let start = 0; start < text.length; ) {
+    let end = Math.min(start + 128 * 1024, text.length)
+    const last = text.charCodeAt(end - 1)
+    if (end < text.length && last >= 0xd800 && last <= 0xdbff) end++
+    const chunk = text.slice(start, end)
+    if (/\p{Surrogate}/u.test(chunk)) return undefined
+    state.update(encoder.encode(chunk))
+    start = end
+    yield
+  }
+  return state
+}
+
+export async function compactionDigest(text: string) {
+  const state = await finishChatWorkCooperatively(extendSource(text))
+  return state && bytesToHex(state.digest())
+}
+
+// Canonical JSON records escape lone surrogates. Small lines cost less to keep directly.
+function* lineEvidence(line: string) {
+  if (line.length < 2048) return line
+  const hash = yield* extendSource(line)
+  return hash ? line.length + ':' + bytesToHex(hash.digest()) : line
 }
 
 /** Optional selections, retained versions and decoration evidence stay on the winning msg.
@@ -780,14 +812,16 @@ function sameRecord(left: unknown, right: unknown, recordRoot = false): boolean 
  */
 export class ChatLogWriter {
   private metaLine = ''
+  // Large records already have an independent committed object. Recreate their
+  // canonical JSON only for a revision check, never on a normal append.
   private messageLines = new Map<string, string>()
   private committedMessages = new Map<string, unknown>()
   private internalCount = 0
-  /** Exact committed internal records: equal counts alone cannot detect sync edits. */
+  /** Committed internal record identities: equal counts alone cannot detect sync edits. */
   private internalLines: string[] = []
   private records = 0
   private compactOnNextWrite = false
-  private compactionSource: string | undefined = ''
+  private compactionSource: ReturnType<typeof sha256.create> | undefined = sha256.create()
   private legacySnapshot: string | null = null
   /** Whether the file is known to end with a whole line, so an append may start right there. */
   private clean = true
@@ -825,17 +859,27 @@ export class ChatLogWriter {
     let liveLength = metadata.length + 1
     for (const message of parsed.messages) {
       const line = messageLine(message)
-      messageLines.set(message.id, line)
-      committedMessages.set(message.id, JSON.parse(line))
+      messageLines.set(message.id, line.length < 1024 ? line : '')
+      const committed = JSON.parse(line) as ChatMessage
+      // Immutable payloads can share storage even though nested objects must
+      // remain independent of in-place edits in the live transcript.
+      if (committed.content === message.content) committed.content = message.content
+      if (committed.toolResult && committed.toolResult === message.toolResult)
+        committed.toolResult = message.toolResult
+      committedMessages.set(message.id, committed)
       liveLength += line.length + 1
       yield
     }
     for (const message of parsed.internalMessages) {
       const line = internalLine(message)
-      internalLines.push(line)
+      internalLines.push(yield* lineEvidence(line))
       liveLength += line.length + 1
       yield
     }
+    const source =
+      typeof parsed.compactionSource === 'string'
+        ? yield* extendSource(parsed.compactionSource)
+        : parsed.compactionSource
     // Publish only the complete checkpoint; no caller can observe a partially seeded writer.
     this.legacySnapshot = null
     this.metaLine = metadata
@@ -844,7 +888,7 @@ export class ChatLogWriter {
     this.internalCount = parsed.internalMessages.length
     this.internalLines = internalLines
     this.records = parsed.records
-    this.compactionSource = parsed.compactionSource
+    this.compactionSource = source
     // Superseded screenshots can dominate the file even when the obsolete record count
     // is low. Leave metadata-only logs on their existing append path.
     const obsoleteLength = parsed.obsoleteMessageLength ?? 0
@@ -874,7 +918,7 @@ export class ChatLogWriter {
     this.internalLines = []
     this.records = 0
     this.compactOnNextWrite = false
-    this.compactionSource = ''
+    this.compactionSource = sha256.create()
     this.clean = true
   }
 
@@ -893,9 +937,14 @@ export class ChatLogWriter {
       parsed.messages.length === this.messageLines.size &&
       parsed.internalMessages.length === this.internalCount &&
       parsed.internalMessages.every(
-        (message, i) => this.internalLines[i] === internalLine(message)
+        (message, i) =>
+          this.internalLines[i] === finishChatWork(lineEvidence(internalLine(message)))
       ) &&
-      parsed.messages.every((message) => this.messageLines.get(message.id) === messageLine(message))
+      parsed.messages.every(
+        (message) =>
+          (this.messageLines.get(message.id) ||
+            JSON.stringify(this.committedMessages.get(message.id))) === messageLine(message)
+      )
     )
   }
 
@@ -994,7 +1043,11 @@ export class ChatLogWriter {
         kind: 'rewrite',
         content: yield* serializeChatSteps(snapshot),
         records: live,
-        compaction: { source: this.compactionSource, append, addedRecords: lines.length },
+        compaction: {
+          source: bytesToHex(this.compactionSource.clone().digest()),
+          append,
+          addedRecords: lines.length,
+        },
       }
     }
 
@@ -1054,10 +1107,10 @@ export class ChatLogWriter {
         )
       } else if (line.startsWith(MSG_START)) {
         const message = JSON.parse(line) as { id: string }
-        target.messageLines.set(message.id, JSON.stringify(message))
+        target.messageLines.set(message.id, line.length < 1024 ? JSON.stringify(message) : '')
         target.committedMessages.set(message.id, message)
       } else if (line.startsWith('{"k":"int"')) {
-        target.internalLines.push(JSON.stringify(JSON.parse(line)))
+        target.internalLines.push(yield* lineEvidence(JSON.stringify(JSON.parse(line))))
         target.internalCount++
       }
       yield
@@ -1065,10 +1118,10 @@ export class ChatLogWriter {
     target.records = plan.records
     target.compactionSource =
       plan.kind === 'rewrite'
-        ? written
+        ? yield* extendSource(written)
         : plan.unqualified || target.compactionSource === undefined
           ? undefined
-          : target.compactionSource + written
+          : yield* extendSource(written, target.compactionSource)
     target.clean = true
     if (target !== this) Object.assign(this, target)
   }

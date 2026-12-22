@@ -567,3 +567,23 @@ it('yields before checkpointing a large append and publishes only committed reco
   expect(remaining.data.trim().split('\n')).toHaveLength(1)
   expect(remaining.data).toContain('sample-in-flight')
 })
+
+it('keeps bounded writer evidence for large private records and detects same-length edits', () => {
+  const snapshot: ChatSnapshot = {
+    metadata: metadata(),
+    messages: [message('sample')],
+    internalMessages: [{ role: 'user', content: 'A'.repeat(500_000), timestamp: 1 }],
+  }
+  const writer = new ChatLogWriter()
+  const original = serializeChat(snapshot)
+  writer.adopt(parseChat(original))
+  const changed = original.replace('AAAA', 'ABAA')
+  expect(writer.matches(parseChat(changed))).toBe(false)
+  expect(writer.matches(parseChat(original))).toBe(true)
+  expect(JSON.stringify(writer).length).toBeLessThan(8192)
+  snapshot.internalMessages.push({ role: 'user', content: 'B'.repeat(500_000), timestamp: 2 })
+  const plan = writer.plan(snapshot)
+  writer.commit(snapshot, plan)
+  expect(writer.matches(parseChat(serializeChat(snapshot)))).toBe(true)
+  expect(JSON.stringify(writer).length).toBeLessThan(8192)
+})

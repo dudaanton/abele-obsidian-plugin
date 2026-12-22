@@ -43,6 +43,7 @@ import {
 } from './chatPages'
 import {
   appendedChatMetadata,
+  compactionDigest,
   parseChat,
   parseChatCooperatively,
   parseColdChatDisplay,
@@ -1013,12 +1014,15 @@ export class ChatStorage {
         )
       }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
+      const digest =
+        plan.kind === 'rewrite' && plan.compaction
+          ? await compactionDigest(prepared.content)
+          : undefined
       let downgraded = false
       if (
         plan.kind === 'rewrite' &&
         plan.compaction &&
-        (prepared.snapshot.compactionSource === undefined ||
-          prepared.content !== plan.compaction.source)
+        (prepared.snapshot.compactionSource === undefined || digest !== plan.compaction.source)
       ) {
         const { append, addedRecords } = plan.compaction
         const { messages } = await writtenChatMessages(append)
