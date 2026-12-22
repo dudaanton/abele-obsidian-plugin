@@ -146,10 +146,17 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   const file = await app.vault.create('SampleChats/Synthetic.abchat', text)
   file.stat.size = Buffer.byteLength(text)
   text = ''
-  const read = vi.spyOn(app.vault, 'read')
+  const readStacks: (string | undefined)[] = []
+  const vaultRead = app.vault.read.bind(app.vault)
+  const read = vi.spyOn(app.vault, 'read').mockImplementation((target) => {
+    readStacks.push(new Error('Transcript read').stack)
+    return vaultRead(target)
+  })
   const storage = ChatStorage.getInstance()
   const guardTimes: number[] = []
   let navigation: ReturnType<ChatStorage['navigationCheckpoint']> | undefined
+  let inspectDuringWrite = false
+  let racingInspection: Promise<void> | undefined
   const processInVault = app.vault.process.bind(app.vault)
   const checkedWrite = vi.spyOn(app.vault, 'process').mockImplementation(async (target, update) => {
     const written = await processInVault(target, (current) => {
@@ -164,6 +171,10 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
     target.stat.size = Buffer.byteLength(written)
     target.stat.mtime++
     navigation = storage.navigationCheckpoint(target)
+    if (inspectDuringWrite) {
+      inspectDuringWrite = false
+      racingInspection = AgentsService.getInstance().updateFile(target)
+    }
     return written
   })
   const before = performance.now()
@@ -217,6 +228,8 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   notifyModify()
   await expect.poll(() => agents.updating.value).toBe(false)
   read.mockClear()
+  readStacks.length = 0
+  inspectDuringWrite = true
   const cpu = process.cpuUsage()
   for (let turn = 0; turn < 3; turn++) {
     next.messages.push({
@@ -239,7 +252,10 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   })
   expect(Math.max(...guardTimes)).toBeLessThanOrEqual(50)
   await expect.poll(() => agents.updating.value).toBe(false)
+  expect(racingInspection).toBeDefined()
+  await racingInspection
   // Each protected whole-file write needs one independent read-back. Indexing must add none.
+  if (read.mock.calls.length !== 3) console.info('Transcript reader stacks', readStacks)
   expect(read).toHaveBeenCalledTimes(3)
   await storage.discussionFiles()
   expect(read).toHaveBeenCalledTimes(3)

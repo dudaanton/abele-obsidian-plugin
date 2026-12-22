@@ -141,11 +141,17 @@ export class ChatStorage {
     return this.currentAppendCheckpoint(file)?.published === true
   }
 
+  pendingOrdinaryAppend(file: TFile): Promise<unknown> | undefined {
+    file = toRaw(file)
+    if (this.ordinaryAppends.has(file)) return this.discussionWrites.get(file)
+  }
+
   async navigationCheckpoint(file: TFile) {
     file = toRaw(file)
     let checkpoint = this.currentAppendCheckpoint(file)
-    if (!checkpoint && this.ordinaryAppends.has(file)) {
-      await this.discussionWrites.get(file)?.catch(() => {})
+    const pending = this.pendingOrdinaryAppend(file)
+    if (!checkpoint && pending !== undefined) {
+      await pending.catch(() => {})
       checkpoint = this.currentAppendCheckpoint(file)
     }
     if (checkpoint)

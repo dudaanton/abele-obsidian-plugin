@@ -708,7 +708,17 @@ export class AgentsService {
   }
   /** A changed file costs one read, not a vault scan on every streamed token. */
   async updateFile(file: TFile, oldPath?: string): Promise<void> {
-    if (oldPath) ChatStorage.getInstance().noteDiscussionRename(file, oldPath)
+    const storage = ChatStorage.getInstance()
+    if (!oldPath) {
+      // The writer publishes attention after verifying its write. A scan triggered in
+      // that window can reuse this evidence, or inspect normally if the write failed.
+      const pending = storage.pendingOrdinaryAppend(file)
+      if (pending !== undefined) {
+        await pending.catch(() => {})
+        if (this.disposed || storage.hasPublishedLocalRevision(file)) return
+      }
+    }
+    if (oldPath) storage.noteDiscussionRename(file, oldPath)
     if (oldPath && oldPath !== file.path) {
       // Move the only durable evidence before I/O; never publish a delete-then-rebuild gap.
       const previous = this.files.get(oldPath)
