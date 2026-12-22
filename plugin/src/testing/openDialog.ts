@@ -226,49 +226,52 @@ const DIALOGS: Record<string, (options?: DialogFixtureOptions) => void | Promise
           defineComponent({
             setup(_, { emit }) {
               return () =>
-                h(Modal, { title: 'Download approval', onClose: () => emit('close') }, () =>
-                  h(AiToolApproval, {
-                    message: {
-                      id: 'sample-invocation',
-                      toolCallId: 'sample-invocation',
-                      toolName: name,
-                      toolParams: args,
-                      toolStatus: 'pending',
-                      role: 'tool-call',
-                      content: '',
-                      timestamp: 1,
-                    },
-                    nodePrompt: {
-                      kind: 'permission',
-                      prompt_id: 'sample-prompt',
-                      run_id: 'obsidian:sample-invocation',
-                      session_id: 'sample-session',
-                      revision: 1,
-                      action_digest: 'a'.repeat(64),
-                      expires_at: Number.MAX_SAFE_INTEGER,
-                      state: 'pending',
-                      choice: null,
-                      installation_id: null,
-                      delivered: false,
-                      tool_name: name,
-                      input: {
-                        invocation_id: 'sample-invocation',
+                h(
+                  Modal,
+                  { title: 'Download approval', size: 'tall', onClose: () => emit('close') },
+                  () =>
+                    h(AiToolApproval, {
+                      message: {
+                        id: 'sample-invocation',
+                        toolCallId: 'sample-invocation',
+                        toolName: name,
+                        toolParams: args,
+                        toolStatus: 'pending',
+                        role: 'tool-call',
+                        content: '',
+                        timestamp: 1,
+                      },
+                      nodePrompt: {
+                        kind: 'permission',
+                        prompt_id: 'sample-prompt',
+                        run_id: 'obsidian:sample-invocation',
+                        session_id: 'sample-session',
+                        revision: 1,
+                        action_digest: 'a'.repeat(64),
+                        expires_at: Number.MAX_SAFE_INTEGER,
+                        state: 'pending',
+                        choice: null,
+                        installation_id: null,
+                        delivered: false,
                         tool_name: name,
-                        arguments: args,
-                        preview: {
-                          downloadKeyRecipient: {
-                            origin,
-                            bindings: [
-                              {
-                                name: 'sample',
-                                keyId: mismatch ? 'other-sample-key' : 'sample-approval-key',
-                              },
-                            ],
+                        input: {
+                          invocation_id: 'sample-invocation',
+                          tool_name: name,
+                          arguments: args,
+                          preview: {
+                            downloadKeyRecipient: {
+                              origin,
+                              bindings: [
+                                {
+                                  name: 'sample',
+                                  keyId: mismatch ? 'other-sample-key' : 'sample-approval-key',
+                                },
+                              ],
+                            },
                           },
                         },
                       },
-                    },
-                  })
+                    })
                 )
             },
           }),

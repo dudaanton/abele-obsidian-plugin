@@ -120,6 +120,8 @@ const SHOTS = shotDir('abele-phone')
  * differ.
  */
 const DIALOGS = [
+  'download-node-approval',
+  'download-node-mismatch',
   ...Array.from({ length: 11 }, (_, i) => `sync-sections-${i + 1}`),
   ...Array.from({ length: 8 }, (_, i) => `sync-check-${i + 1}`),
   'file-approval-comparison',
