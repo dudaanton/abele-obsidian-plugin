@@ -22,20 +22,7 @@ export class AttentionReader {
       return parseChatAttention(content, yieldControl)
     if (!this.worker) {
       try {
-        this.worker = new AttentionWorker()
-        this.worker.onmessage = (
-          event: MessageEvent<{
-            id: number
-            snapshot: ChatAttentionSnapshot
-            error?: string
-          }>
-        ) => {
-          const pending = this.pending.get(event.data.id)
-          this.pending.delete(event.data.id)
-          if (event.data.error) pending?.reject(new Error(event.data.error))
-          else pending?.resolve(event.data.snapshot)
-        }
-        this.worker.onerror = () => this.stopWorker()
+        this.worker = this.startWorker()
       } catch {
         this.unavailable = true
         return parseChatAttention(content, yieldControl)
@@ -52,6 +39,27 @@ export class AttentionReader {
       }
     })
   }
+
+  // The handlers live as long as the worker. Construct them outside read()
+  // so they cannot share the postMessage callback's captured transcript.
+  private startWorker(): Worker {
+    const worker = new AttentionWorker()
+    worker.onmessage = (
+      event: MessageEvent<{
+        id: number
+        snapshot: ChatAttentionSnapshot
+        error?: string
+      }>
+    ) => {
+      const pending = this.pending.get(event.data.id)
+      this.pending.delete(event.data.id)
+      if (event.data.error) pending?.reject(new Error(event.data.error))
+      else pending?.resolve(event.data.snapshot)
+    }
+    worker.onerror = () => this.stopWorker()
+    return worker
+  }
+
   private stopWorker(): void {
     this.worker?.terminate()
     this.worker = undefined

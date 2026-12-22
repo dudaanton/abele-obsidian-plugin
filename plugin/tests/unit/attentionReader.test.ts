@@ -52,3 +52,28 @@ it('falls back cooperatively after a worker failure instead of leaking a reader'
   expect(yieldControl).toHaveBeenCalled()
   reader.destroy()
 })
+
+it('releases the first transcript while its attention worker is still active', async () => {
+  vi.stubGlobal('Worker', class {})
+  const { setFlagsFromString } = await import('node:v8')
+  const { runInNewContext } = await import('node:vm')
+  setFlagsFromString('--expose-gc')
+  const collect = runInNewContext('gc') as () => void
+  const reader = new AttentionReader()
+  const readOnce = async () => {
+    // A boxed string makes the lifetime of the argument observable with WeakRef.
+    const text = Object('x'.repeat(300000)) as string & object
+    const reading = reader.read(text as string, async () => {})
+    const worker = host.worker!
+    worker.postMessage.mockClear()
+    worker.onmessage!({ data: { id: 1, snapshot: { records: 0 } } })
+    await reading
+    return new WeakRef(text)
+  }
+  const reference = await readOnce()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  collect()
+  expect(reference.deref() === undefined).toBe(true)
+  expect(host.worker!.terminate).not.toHaveBeenCalled()
+  reader.destroy()
+})
