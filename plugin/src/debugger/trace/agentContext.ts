@@ -204,8 +204,8 @@ function traceContextFor(
       )
         throw new Error(`Record point removal could not be confirmed at ${file}:${line}`)
     },
-    writeNote: (runId) =>
-      writeRunNote({ registrationId: binding.registrationId, projectId, runId }, trace.rpc),
+    writeNote: (runId, app) =>
+      writeRunNote({ registrationId: binding.registrationId, projectId, runId }, trace.rpc, app),
   }
 }
 

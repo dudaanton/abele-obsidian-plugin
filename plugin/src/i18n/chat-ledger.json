@@ -1,4 +1,10 @@
 {
+  "chat.fileTriggerPaused": {
+    "englishHash": "03be296a7fc9065df5fea9298325c7f9a160b7afb0ca13c7404e27c79c5c395d"
+  },
+  "chat.resumeFileTrigger": {
+    "englishHash": "3268aeb0cfdb5179d547436f7d051f9c919e1156c4517dc4a5fafac0a1af75e8"
+  },
   "chat.fileTriggers": {
     "englishHash": "9f7353e9a03b06416bc0f5fe564b1d9910514ba15d2608cf830d4cf9ee3363a0"
   },

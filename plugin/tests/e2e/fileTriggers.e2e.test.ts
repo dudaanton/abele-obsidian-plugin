@@ -81,13 +81,27 @@ it.each([false, true])(
         if (!updated[0].lastFired) throw Error('Trigger did not record its wake')
         if (!chat.allMessages.value.some(message => message.content.includes(path) && message.content.includes('modified')))
           throw Error('Changed path and kind are missing from the wake')
+        for (let count = 2; count <= 21; count++) {
+          await app.vault.modify(file, 'Sample edit ' + count)
+          await until(() => turns === count, 'wake ' + count)
+        }
+        const resume = await until(
+          () => dialog()?.querySelector('.abele-file-trigger-resume'),
+          'repeated wakes pause the trigger'
+        )
+        await shot('paused')
+        await app.vault.modify(file, 'Sample edit while paused')
+        await pause(800)
+        if (turns !== 21) throw Error('Paused trigger still fired')
+        resume.click()
+        await until(() => !dialog()?.querySelector('.abele-file-trigger-resume'), 'resume clears pause')
         const remove = document.querySelectorAll('.abele-file-trigger-modal .setting-item .clickable-icon')
         remove.forEach(icon => icon.click())
         await until(() => rows().length === 0, 'removal clears the list')
         if ((await list()).length) throw Error('UI did not remove the triggers')
         await app.vault.modify(file, 'Sample edit after removal')
         await pause(800)
-        if (turns !== 1) throw Error('Removed trigger still fired')
+        if (turns !== 21) throw Error('Removed trigger still fired')
         closeDialog()
         await shot('indicator-empty')
       } finally {

@@ -19,12 +19,12 @@ it('restores a watch, skips its own writes and queues a batched wake while busy'
     triggers.receive(renamed)
     triggers.receive(created)
     await vi.advanceTimersByTimeAsync(500)
-    expect(wake).toHaveBeenCalledExactlyOnceWith('chat-a', [renamed, created])
-    wake.mockResolvedValue(true)
+    expect(wake).toHaveBeenCalledExactlyOnceWith('chat-a', [renamed, created], expect.any(Object))
+    wake.mockImplementation(async (_chat, changes) => changes)
     const deleted = { kind: 'deleted', path: 'notes/sub/other.md' } as const
     triggers.receive(deleted)
     await vi.advanceTimersByTimeAsync(500)
-    expect(wake).toHaveBeenLastCalledWith('chat-a', [renamed, created, deleted])
+    expect(wake).toHaveBeenLastCalledWith('chat-a', [renamed, created, deleted], expect.any(Object))
     expect(saved[0].lastFired).toBeTypeOf('number')
     triggers.stop()
   } finally {
@@ -34,7 +34,7 @@ it('restores a watch, skips its own writes and queues a batched wake while busy'
 
 it('delivers an already queued wake to the renamed chat', async () => {
   vi.useFakeTimers()
-  const wake = vi.fn().mockResolvedValue(true)
+  const wake = vi.fn().mockImplementation(async (_chat, changes) => changes)
   const triggers = new FileTriggers([], () => {}, wake)
   try {
     triggers.add('old-chat', ['note.md'])
@@ -42,8 +42,88 @@ it('delivers an already queued wake to the renamed chat', async () => {
     triggers.receive(event)
     triggers.moveChat('old-chat', 'new-chat')
     await vi.advanceTimersByTimeAsync(500)
-    expect(wake).toHaveBeenCalledExactlyOnceWith('new-chat', [event])
+    expect(wake).toHaveBeenCalledExactlyOnceWith('new-chat', [event], expect.any(Object))
   } finally {
+    triggers.stop()
+    vi.useRealTimers()
+  }
+})
+
+it('persists a queued event and pauses after repeated wakes', async () => {
+  vi.useFakeTimers()
+  try {
+    let events: import('../../src/automations/FileTriggers').QueuedFileChange[] = []
+    const wake = vi.fn().mockImplementation(async (_chat, changes) => changes)
+    const first = new FileTriggers(
+      [],
+      () => {},
+      wake,
+      [],
+      (pending) => {
+        events = pending
+      }
+    )
+    const trigger = first.add('chat', ['notes/'])
+    const event = { kind: 'modified', path: 'notes/note.md' } as const
+    first.receive(event)
+    first.stop()
+    const restored = new FileTriggers(
+      [trigger],
+      () => {},
+      wake,
+      events,
+      (pending) => {
+        events = pending
+      }
+    )
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wake).toHaveBeenCalledTimes(1)
+    for (let index = 0; index < 21; index++) {
+      restored.receive(event)
+      await vi.advanceTimersByTimeAsync(500)
+    }
+    expect(restored.list('chat')[0].paused).toBe(true)
+    expect(wake).toHaveBeenCalledTimes(21)
+    restored.resume('chat', trigger.id)
+    expect(restored.list('chat')[0].paused).toBe(false)
+    restored.stop()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('rechecks removal during chat loading and excludes every writer in the causal chain', async () => {
+  vi.useFakeTimers()
+  const entered = vi.fn()
+  let release!: () => void
+  const loaded = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const delivered = vi.fn()
+  const triggers = new FileTriggers(
+    [],
+    () => {},
+    async (chat, _changes, batch) => {
+      entered(chat)
+      await loaded
+      const changes = batch.current()
+      if (changes.length) delivered(changes)
+      return changes.map(({ event }) => event)
+    }
+  )
+  try {
+    triggers.add('first-chat', ['Sample/'])
+    triggers.add('second-chat', ['Sample/'])
+    const third = triggers.add('third-chat', ['Sample/'])
+    triggers.receive({ kind: 'created', path: 'Sample/report.md' }, ['first-chat', 'second-chat'])
+    await vi.advanceTimersByTimeAsync(500)
+    expect(entered).toHaveBeenCalledExactlyOnceWith('third-chat')
+    triggers.remove('third-chat', third.id)
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(delivered).not.toHaveBeenCalled()
+  } finally {
+    release()
     triggers.stop()
     vi.useRealTimers()
   }

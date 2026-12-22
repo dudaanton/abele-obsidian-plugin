@@ -1,9 +1,9 @@
 import { workspaceTab } from '../../helpers/workspaceTab'
 import type { AgentTool, UserContentPart } from '../client'
-import type { WorkspaceLeaf } from 'obsidian'
+import type { App, WorkspaceLeaf } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { ScopeResolver } from '../ScopeResolver'
-import { scopeOf } from '../toolContext'
+import { appOf, scopeOf } from '../toolContext'
 import { TFile } from 'obsidian'
 import domtoimage from 'dom-to-image-more'
 import { findScriptView } from './scriptViewLookup'
@@ -105,8 +105,15 @@ function electronRemote(): RemoteLike | null {
  * the result is what the chat reads it back from. The model gets the same picture in the
  * conversation.
  */
-async function picture(label: string, nameHint: string, dataUrl: string, scope: ScopeResolver) {
-  const path = await saveImageToVault(dataUrl, nameHint)
+async function picture(
+  label: string,
+  nameHint: string,
+  dataUrl: string,
+  scope: ScopeResolver,
+  app: App,
+  signal?: AbortSignal
+) {
+  const path = await saveImageToVault(dataUrl, nameHint, signal, app)
   scope.addFile(path)
   return {
     content: [{ type: 'text' as const, text: `Screenshot saved: ${path}` }],
@@ -168,7 +175,9 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
               `[Presentation: ${file.path}, slide ${index + 1}. ${report.unverified.join(' ')}]`,
               shotName(`${file.basename} slide ${index + 1}`),
               dataUrl,
-              scopeOf(ctx)
+              scopeOf(ctx),
+              appOf(ctx),
+              signal
             )
             result.content[0].text += '\n' + JSON.stringify(report)
             return result
@@ -201,7 +210,9 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
           `[Screenshot: view "${view.title}" — the visible part of the tab, ${rect.width}×${rect.height}]`,
           shotName(view.title),
           dataUrl,
-          scopeOf(ctx)
+          scopeOf(ctx),
+          appOf(ctx),
+          signal
         )
       }
 
@@ -235,7 +246,14 @@ export function createScreenshotTool(capture: Capturer = captureVisible): AgentT
         },
       })
 
-      return picture(`[Screenshot: ${path}]`, shotName(file.basename), dataUrl, scopeOf(ctx))
+      return picture(
+        `[Screenshot: ${path}]`,
+        shotName(file.basename),
+        dataUrl,
+        scopeOf(ctx),
+        appOf(ctx),
+        signal
+      )
     },
   }
 }

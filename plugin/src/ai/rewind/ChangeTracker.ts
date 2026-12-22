@@ -182,6 +182,11 @@ export class ChangeTracker {
     return tracker
   }
 
+  static aliasApp(app: App, alias: App): void {
+    const tracker = ChangeTracker.get(app)
+    if (tracker) ChangeTracker.scopes.set(alias, tracker)
+  }
+
   static get(app?: App): ChangeTracker | null {
     return (
       (app && ChangeTracker.scopes.get(app)) ??

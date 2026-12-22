@@ -24,10 +24,18 @@
         </template>
         <template #desc>
           <div>{{ t('chat.fileTriggerSince', { date: date(entry.createdAt) }) }}</div>
+          <div v-if="entry.paused">{{ t('chat.fileTriggerPaused') }}</div>
           <div v-if="entry.lastFired">
             {{ t('chat.fileTriggerLastFired', { date: date(entry.lastFired) }) }}
           </div>
         </template>
+        <Icon
+          v-if="entry.paused"
+          icon="play"
+          class="abele-file-trigger-resume"
+          :tooltip="t('chat.resumeFileTrigger')"
+          @click="vaultFileTriggers().resume(entry.chat, entry.id)"
+        />
         <Icon
           icon="trash-2"
           :tooltip="t('chat.removeFileTrigger')"

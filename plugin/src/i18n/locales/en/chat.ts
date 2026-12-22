@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.fileTriggerPaused': 'Paused: fired too often',
+  'chat.resumeFileTrigger': 'Resume file trigger',
   'chat.fileTriggers': 'File triggers',
   'chat.fileTriggersCount': 'File triggers ({count})',
   'chat.fileTriggersEmpty': 'No file triggers',

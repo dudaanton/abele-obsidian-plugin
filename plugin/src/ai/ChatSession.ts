@@ -1,5 +1,5 @@
-import type { FileChange } from '@/automations/FileTriggers'
-import { attributeTriggerWrites } from '@/automations/VaultFileTriggers'
+import type { FileChange, FileWakeBatch } from '@/automations/FileTriggers'
+import { attributeTriggerWrites, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import { resolveChatEffort, type ReasoningEffort } from './chatEffort'
 import {
@@ -312,6 +312,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   /** A retry countdown handing back to its loop is still the same unfinished turn. */
   private readonly activeAgentTurns = ref(0)
   private activeMessageTurns = 0
+  private fileTriggerChain: string[] = []
   private retryTimer: number | null = null
   private retryCancel: (() => void) | null = null
   private autoRetryInProgress = false
@@ -1862,7 +1863,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           isCurrent
         )
         const chatFile = this.root.currentChatFile.value?.path
-        ctx.app = chatFile ? attributeTriggerWrites(recording.app, chatFile) : recording.app
+        ctx.app = chatFile
+          ? attributeTriggerWrites(recording.app, chatFile, this.root.fileTriggerChain)
+          : recording.app
         try {
           // Before anything is written, so a refused call changes nothing at all.
           const refused = await this.readGuard.check(tool.name, params)
@@ -3066,7 +3069,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     )
   }
 
-  async wakeForFileTriggers(changes: FileChange[]): Promise<boolean | undefined> {
+  async wakeForFileTriggers(changes: FileChange[], batch?: FileWakeBatch): Promise<FileChange[] | false | undefined> {
     if (
       this.destroyed ||
       this.delegationWakeStopped ||
@@ -3085,24 +3088,37 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (this.fileWakeBlocked) return false
 
     const visible: FileChange[] = []
-    for (const change of changes) {
-      const current = this.scopeResolver.canObserveFileChange(change.path)
-      const previous = change.oldPath && this.scopeResolver.canObserveFileChange(change.oldPath)
-      if (current && previous) visible.push(change)
+    const delivered: FileChange[] = []
+    const chain = new Set<string>()
+    const rest: Partial<Record<FileChange['kind'], number>> = {}
+    let paths = 0
+    const active = batch?.current() ?? changes.map((event) => ({ event, chain: [] }))
+    for (const { event, chain: writers } of active) {
+      const current = this.scopeResolver.canObserveFileChange(event.path)
+      const previous = event.oldPath && this.scopeResolver.canObserveFileChange(event.oldPath)
+      let change: FileChange
+      if (current && previous) change = event
       else if (current)
-        visible.push({
-          kind: change.kind === 'renamed' ? 'created' : change.kind,
-          path: change.path,
-        })
-      else if (previous && change.oldPath) visible.push({ kind: 'deleted', path: change.oldPath })
+        change = { kind: event.kind === 'renamed' ? 'created' : event.kind, path: event.path }
+      else if (previous && event.oldPath) change = { kind: 'deleted', path: event.oldPath }
+      else continue
+      delivered.push(event)
+      for (const writer of writers) chain.add(writer)
+      const count = change.oldPath ? 2 : 1
+      if (paths + count <= 50) {
+        paths += count
+        visible.push(change)
+      } else rest[change.kind] = (rest[change.kind] ?? 0) + 1
     }
-    if (!visible.length) return
+    if (!delivered.length) return
+    wake.fileTriggerChain = [...chain]
+    const payload = Object.keys(rest).length ? { changes: visible, additional: rest } : visible
     void this.sendMessage(
-      t('chat.fileTriggerWake', { changes: JSON.stringify(visible) }),
+      t('chat.fileTriggerWake', { changes: JSON.stringify(payload) }),
       undefined,
       wake
     ).catch((error) => console.error('[Abele] File trigger notification failed', error))
-    return true
+    return delivered
   }
 
   async sendMessage(
@@ -3184,6 +3200,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.wroteThisTurn = false
     this.turnPolicy.clear()
 
+    this.fileTriggerChain = delegationWake?.fileTriggerChain ?? []
     this.activeMessageTurns++
     try {
       const message = await this.userMessage(
@@ -3435,6 +3452,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   private publishUserMessage(userMsg: ChatMessage, review: boolean): void {
+    if (userMsg.role === 'user' && !userMsg.fromSession && !userMsg.draft) {
+      this.fileTriggerChain = []
+      const chat = this.currentChatFile.value?.path
+      if (chat) resetFileTriggerRate(chat)
+    }
     const content = userMsg.content
     const attachments = userMsg.attachments
     // Reply-only interceptors comment beside it, one after another, the turn never waiting.
@@ -5777,6 +5799,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.wroteThisTurn = false
     this.turnPolicy.set(policy)
 
+    this.fileTriggerChain = []
     this.activeMessageTurns++
     try {
       this.rememberInternal(await this.modelMessage(bubble))

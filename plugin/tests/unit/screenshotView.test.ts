@@ -1,3 +1,5 @@
+import { scopedVaultWrites } from '@/automations/scopedVaultWrites'
+import { ScopeResolver } from '@/ai/ScopeResolver'
 /**
  * `screenshot` with a `view` argument: a picture of the script view as it is on screen.
  *
@@ -123,7 +125,21 @@ describe('screenshot of a script view', () => {
     const { content, el } = leaf({ left: 300, top: 40, right: 1000, bottom: 640 })
     GlobalStore.getInstance().scriptViews.value = [tab({ view, el })]
 
-    const result = await createScreenshotTool(capture).execute('1', { view: 'feed script' })
+    const app = GlobalStore.getInstance().app
+    const writes = scopedVaultWrites()
+    const create = app.vault.createBinary.bind(app.vault)
+    const observed: string[][] = []
+    const spy = vi.spyOn(app.vault, 'createBinary').mockImplementation(async (path, data) => {
+      observed.push(writes.writers(path))
+      return create(path, data)
+    })
+    const result = await createScreenshotTool(capture).execute('1', { view: 'feed script' }, undefined, {
+      app: writes.forChat(app, ['earlier-chat', 'screenshot-chat']),
+      interactive: true,
+      scope: ScopeResolver.getInstance(),
+    })
+    spy.mockRestore()
+    expect(observed).toEqual([['earlier-chat', 'screenshot-chat']])
 
     expect(shots).toHaveLength(1)
     expect(shots[0].el).toBe(content)

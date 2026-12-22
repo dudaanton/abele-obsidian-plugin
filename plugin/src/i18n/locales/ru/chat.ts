@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.fileTriggerPaused': 'На паузе: слишком частые срабатывания',
+  'chat.resumeFileTrigger': 'Возобновить файловый триггер',
   'chat.fileTriggers': 'Файловые триггеры',
   'chat.fileTriggersCount': 'Файловые триггеры ({count})',
   'chat.fileTriggersEmpty': 'Нет файловых триггеров',

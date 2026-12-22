@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.fileTriggerPaused': 'Apturēts: pārāk bieža aktivizēšana',
+  'chat.resumeFileTrigger': 'Atsākt failu trigeri',
   'chat.fileTriggers': 'Failu trigeri',
   'chat.fileTriggersCount': 'Failu trigeri ({count})',
   'chat.fileTriggersEmpty': 'Nav failu trigeru',

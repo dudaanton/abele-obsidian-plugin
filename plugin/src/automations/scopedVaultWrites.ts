@@ -2,14 +2,18 @@ import type { App } from 'obsidian'
 import { FILE_MANAGER_METHODS, pathOf, VAULT_METHODS } from './LocalWrites'
 
 export interface WriteScope {
-  forChat(app: App, chat: string): App
+  forChat(app: App, chain: readonly string[]): App
   writers(path: string): string[]
 }
 
 /** Attribute the event during the actual write, including concurrent writes by other chats. */
 export function scopedVaultWrites(): WriteScope {
   const active = new Map<string, Map<string, number>>()
-  const wrap = <T extends object>(target: T, methods: Record<string, number[]>, chat: string): T =>
+  const wrap = <T extends object>(
+    target: T,
+    methods: Record<string, number[]>,
+    chain: readonly string[]
+  ): T =>
     new Proxy(target, {
       get(object, key) {
         const method = Reflect.get(object, key)
@@ -22,7 +26,7 @@ export function scopedVaultWrites(): WriteScope {
           for (const path of paths) {
             if (!path) continue
             const writers = active.get(path) ?? new Map<string, number>()
-            writers.set(chat, (writers.get(chat) ?? 0) + 1)
+            for (const chat of chain) writers.set(chat, (writers.get(chat) ?? 0) + 1)
             active.set(path, writers)
           }
           try {
@@ -32,9 +36,11 @@ export function scopedVaultWrites(): WriteScope {
               if (!path) continue
               const writers = active.get(path)
               if (!writers) continue
-              const left = (writers.get(chat) ?? 1) - 1
-              if (left) writers.set(chat, left)
-              else writers.delete(chat)
+              for (const chat of chain) {
+                const left = (writers.get(chat) ?? 1) - 1
+                if (left) writers.set(chat, left)
+                else writers.delete(chat)
+              }
               if (!writers.size) active.delete(path)
             }
           }
@@ -43,9 +49,9 @@ export function scopedVaultWrites(): WriteScope {
     })
   return {
     writers: (path) => [...(active.get(path)?.keys() ?? [])],
-    forChat(app, chat) {
-      const vault = wrap(app.vault, VAULT_METHODS, chat)
-      const fileManager = app.fileManager && wrap(app.fileManager, FILE_MANAGER_METHODS, chat)
+    forChat(app, chain) {
+      const vault = wrap(app.vault, VAULT_METHODS, chain)
+      const fileManager = app.fileManager && wrap(app.fileManager, FILE_MANAGER_METHODS, chain)
       return new Proxy(app, {
         get(object, key) {
           if (key === 'vault') return vault

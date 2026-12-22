@@ -646,9 +646,14 @@ export default class AbelePlugin extends Plugin {
         void startupStepAsync('css snippets', () => SnippetService.getInstance().init())
         startupStep('node mailboxes', () => NodeService.getInstance().resumeDelegations())
         // Restore saved presentations without enabling model execution or optional AI tools.
+        let tabsReady = false
+        this.register(startVaultFileTriggers(this.app, () => tabsReady))
         void startupStepAsync('chat tabs', async () => {
-          await ChatService.getInstance().restoreTabs()
-          if (!this.unloaded) this.register(startVaultFileTriggers(this.app))
+          try {
+            await ChatService.getInstance().restoreTabs()
+          } finally {
+            tabsReady = true
+          }
         })
       })
 

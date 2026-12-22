@@ -1,6 +1,12 @@
 import { TFile, TFolder, Vault, type App, type TAbstractFile } from 'obsidian'
 import { shallowRef } from 'vue'
-import { FileTriggers, type FileChange, type FileTrigger } from './FileTriggers'
+import {
+  FileTriggers,
+  type FileChange,
+  type FileTrigger,
+  type QueuedFileChange,
+} from './FileTriggers'
+import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 import { isChatLog } from '@/ai/chatText'
 import { CommentService } from '@/ai/CommentService'
 import { ChatService } from '@/ai/ChatService'
@@ -8,6 +14,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { scopedVaultWrites, type WriteScope } from './scopedVaultWrites'
 
 const storageKey = 'abele-file-triggers'
+const pendingKey = 'abele-file-trigger-pending'
 export const fileTriggerEntries = shallowRef<FileTrigger[]>([])
 let current: FileTriggers | undefined
 let writes: WriteScope | undefined
@@ -17,22 +24,31 @@ export function vaultFileTriggers(): FileTriggers {
   return current
 }
 
-export function attributeTriggerWrites(app: App, chat: string): App {
-  return writes?.forChat(app, chat) ?? app
+export function attributeTriggerWrites(app: App, chat: string, chain: readonly string[] = []): App {
+  if (!writes) return app
+  const attributed = writes.forChat(app, [...new Set([...chain, chat])])
+  ChangeTracker.aliasApp(app, attributed)
+  return attributed
 }
 
-export function startVaultFileTriggers(app: App): () => void {
+export function resetFileTriggerRate(chat: string): void {
+  current?.userMessage(chat)
+}
+
+export function startVaultFileTriggers(app: App, ready = () => true): () => void {
   const writeScope = scopedVaultWrites()
   writes = writeScope
   const saved = app.loadLocalStorage(storageKey) as FileTrigger[] | null
   fileTriggerEntries.value = Array.isArray(saved) ? saved : []
+  const queued = app.loadLocalStorage(pendingKey) as QueuedFileChange[] | null
   const triggers: FileTriggers = new FileTriggers(
     fileTriggerEntries.value,
     (entries) => {
       app.saveLocalStorage(storageKey, entries)
       fileTriggerEntries.value = entries
     },
-    async (chat, changes) => {
+    async (chat, changes, batch) => {
+      if (!ready()) return false
       if (!AbeleConfig.getInstance().ai.enabled) return
       const service = ChatService.getInstance()
       let session =
@@ -44,8 +60,10 @@ export function startVaultFileTriggers(app: App): () => void {
         await service.openChatFile(file, () => current === triggers)
         session = service.getSessionByFile(chat)
       }
-      return current === triggers && !!session && session.wakeForFileTriggers(changes)
-    }
+      if (current === triggers) return session ? session.wakeForFileTriggers(changes, batch) : false
+    },
+    Array.isArray(queued) ? queued : [],
+    (pending) => app.saveLocalStorage(pendingKey, pending)
   )
   current = triggers
   const isTranscript = (path: string) =>

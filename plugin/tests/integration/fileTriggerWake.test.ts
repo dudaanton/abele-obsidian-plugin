@@ -36,7 +36,7 @@ it('routes vault changes to the owning chat and suppresses writes through its to
   }
   const app = { vault, loadLocalStorage: () => null, saveLocalStorage: vi.fn() } as unknown as App
   getSessionByFile.mockReturnValue({ wakeForFileTriggers: wake })
-  wake.mockResolvedValue(true)
+  wake.mockImplementation(async (changes) => changes)
   const stop = startVaultFileTriggers(app)
   try {
     vaultFileTriggers().add('sample-chat', ['Sample/'])
@@ -47,7 +47,10 @@ it('routes vault changes to the owning chat and suppresses writes through its to
     await vault.modify(file)
     await vi.advanceTimersByTimeAsync(500)
     expect(getSessionByFile).toHaveBeenCalledExactlyOnceWith('sample-chat')
-    expect(wake).toHaveBeenCalledExactlyOnceWith([{ kind: 'modified', path: file.path }])
+    expect(wake).toHaveBeenCalledExactlyOnceWith(
+      [{ kind: 'modified', path: file.path }],
+      expect.any(Object)
+    )
   } finally {
     stop()
     vi.useRealTimers()

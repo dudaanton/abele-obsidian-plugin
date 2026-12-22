@@ -1608,7 +1608,7 @@ string for an unfiled chat. This is independent of the transcript file directory
 
 # Messages between chats
 
-`set_file_trigger` takes `paths`, a list of vault-relative files, folders ending in `/`, or globs using `*`, `**`, and `?`. It asks for approval by default. A burst of changes starts one turn in the same chat with the changed paths and event types allowed by its current vault access. Watches persist on this device. The owner can remove watches from the chat or tree.
+`set_file_trigger` takes `paths`, a list of vault-relative files, folders ending in `/`, or globs using `*`, `**`, and `?`. It asks for approval by default. A burst of changes starts one turn in the same chat with the changed paths and event types allowed by its current vault access. A watch runs only on the device where it was set, while Obsidian is open. Pending changes resume after restart. A watch pauses after more than 20 wakes in 10 minutes without a new user message in the chat. The owner can resume it from the trigger list. The owner can remove watches from the chat or tree.
 
 `manage_file_triggers` lists this chat’s watches or removes one by `remove_id`.
 

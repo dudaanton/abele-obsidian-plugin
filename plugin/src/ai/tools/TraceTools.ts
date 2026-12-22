@@ -1,6 +1,7 @@
 // Tools over a run the debugger recorded, for the agent to read it a little at a time. The run
 // lives on the node; every answer is one of its bounded views, at the agent's ceiling (80 lines,
 // 6 KB), which no parameter lifts. There is no tool that shows a run or a value whole.
+import type { App } from 'obsidian'
 import { nodeProjectGuard } from './node/projectAccess'
 import type { AgentTool, AgentToolResult } from '../client'
 import type { TraceRpc, WireStep } from '@/debugger/trace/wire'
@@ -37,7 +38,7 @@ export interface TraceToolContext {
     guard?: () => void
   ): Promise<void | { recording: boolean; reason?: string }>
   removePoint(file: string, line: number, guard?: () => void): Promise<void>
-  writeNote(runId: string): Promise<string>
+  writeNote(runId: string, app?: App): Promise<string>
 }
 
 const text = (t: string): AgentToolResult => ({ content: [{ type: 'text', text: t }] })
@@ -172,6 +173,7 @@ export function createTraceTools(resolve: () => TraceToolContext | undefined): A
       const result = await run(
         {
           ...c,
+          writeNote: (runId) => ctx?.app ? c.writeNote(runId, ctx.app) : c.writeNote(runId),
           removePoint: (file, line) =>
             c.removePoint(file, line, () => {
               _signal?.throwIfAborted()

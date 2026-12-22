@@ -2,7 +2,7 @@ import { workspaceTab } from '../../helpers/workspaceTab'
 import { t } from '@/i18n'
 // Writes the note about a run into the folder the settings name, in the vault or anywhere on this
 // computer, and opens it. A note already there is left alone: a new one is made next to it.
-import { Notice, TFile } from 'obsidian'
+import { Notice, TFile, type App } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { NodeService } from '@/node/NodeService'
@@ -47,12 +47,12 @@ const safeName = (name: string) =>
 
 const pendingNotes = new Map<string, Promise<string>>()
 
-export function writeRunNote(state: TraceRunState, rpc?: TraceRpc): Promise<string> {
+export function writeRunNote(state: TraceRunState, rpc?: TraceRpc, app = GlobalStore.getInstance().app): Promise<string> {
   const key = JSON.stringify([state.registrationId, state.projectId, state.runId])
   const existing = pendingNotes.get(key)
   if (existing !== undefined) return existing
   const notice = new Notice(t('debug.writingRunNote'), 0)
-  const pending = writeNote(state, rpc).finally(() => {
+  const pending = writeNote(state, rpc, app).finally(() => {
     pendingNotes.delete(key)
     notice.hide()
   })
@@ -60,7 +60,7 @@ export function writeRunNote(state: TraceRunState, rpc?: TraceRpc): Promise<stri
   return pending
 }
 
-async function writeNote(state: TraceRunState, rpc?: TraceRpc): Promise<string> {
+async function writeNote(state: TraceRunState, rpc: TraceRpc | undefined, app: App): Promise<string> {
   const connection = NodeService.getInstance().connection(state.registrationId)
   rpc ??= new TraceRpc(async (method, params) => {
     await connection.connect()
@@ -72,7 +72,6 @@ async function writeNote(state: TraceRunState, rpc?: TraceRpc): Promise<string> 
     values,
     link: (t) => traceLink({ ...state, ...t }),
   })
-  const app = GlobalStore.getInstance().app
   const { path, outside } = await saveRunNote(
     app,
     AbeleConfig.getInstance().traceNotesFolder,

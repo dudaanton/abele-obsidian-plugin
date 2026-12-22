@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.fileTriggerPaused': 'En pausa: demasiadas activaciones',
+  'chat.resumeFileTrigger': 'Reanudar disparador de archivos',
   'chat.fileTriggers': 'Disparadores de archivos',
   'chat.fileTriggersCount': 'Disparadores de archivos ({count})',
   'chat.fileTriggersEmpty': 'No hay disparadores de archivos',

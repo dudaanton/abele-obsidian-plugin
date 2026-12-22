@@ -10,33 +10,68 @@ export interface FileTrigger {
   paths: string[]
   createdAt: number
   lastFired?: number
+  paused?: boolean
+  recentFires?: number[]
 }
 
-function matcher(path: string): RegExp {
+const maxPatternLength = 1024
+
+// A bounded automaton scans the path once without trying wildcard decompositions.
+function matcher(path: string): (input: string) => boolean {
   const pattern = path.endsWith('/') ? path + '**' : path
-  const source = pattern
-    .split(/(\*\*\/|\*\*|\*|\?)/)
-    .map((part) => {
-      switch (part) {
-        case '**/':
-          return '(?:.*/)?'
-        case '**':
-          return '.*'
-        case '*':
-          return '[^/]*'
-        case '?':
-          return '[^/]'
-        default:
-          return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (pattern.length > maxPatternLength) return () => false
+  if (!pattern.includes('*') && !pattern.includes('?')) return (input) => input === pattern
+  const tokens = pattern.match(/\*\*\/|\*\*|[\s\S]/g) ?? []
+  return (input) => {
+    let states = new Uint8Array(tokens.length + 1)
+    let next = new Uint8Array(states.length)
+    states[0] = 1
+    for (let offset = 0; offset <= input.length; offset++) {
+      const character = input[offset]
+      next.fill(0)
+      for (let index = 0; index < tokens.length; index++) {
+        const token = tokens[index]
+        if (token === '**/') {
+          if (states[index] & 1) states[index + 1] |= 1
+          if (states[index] && character !== undefined) {
+            next[index] |= 2
+            if (character === '/') next[index + 1] |= 1
+          }
+        } else if (states[index]) {
+          if (token === '*' || token === '**') {
+            states[index + 1] |= 1
+            if (character !== undefined && (token === '**' || character !== '/')) next[index] |= 1
+          } else if (
+            character === token ||
+            (token === '?' && character !== undefined && character !== '/')
+          ) {
+            next[index + 1] |= 1
+          }
+        }
       }
-    })
-    .join('')
-  return new RegExp('^' + source + '$')
+      if (character === undefined) return Boolean(states[tokens.length])
+      const previous = states
+      states = next
+      next = previous
+    }
+    return false
+  }
+}
+
+export interface QueuedFileChange {
+  chat: string
+  event: FileChange
+  triggers: string[]
+  chain: string[]
+}
+
+export interface FileWakeBatch {
+  current(): QueuedFileChange[]
 }
 
 interface PendingWake {
   chat: string
-  changes: Map<string, { event: FileChange; triggers: Set<string> }>
+  changes: Map<string, QueuedFileChange>
   timer?: number
   running: boolean
   started: number
@@ -44,17 +79,25 @@ interface PendingWake {
 
 export class FileTriggers {
   private entries: FileTrigger[]
-  private readonly patterns = new Map<string, RegExp[]>()
+  private readonly patterns = new Map<string, ReturnType<typeof matcher>[]>()
   private readonly pending = new Map<string, PendingWake>()
   private stopped = false
+  private persistenceQueued = false
 
   constructor(
     restored: FileTrigger[],
     private readonly persist: (entries: FileTrigger[]) => void,
-    private readonly wake: (chat: string, changes: FileChange[]) => Promise<boolean | undefined>
+    private readonly wake: (
+      chat: string,
+      changes: FileChange[],
+      batch: FileWakeBatch
+    ) => Promise<FileChange[] | false | undefined>,
+    pending: QueuedFileChange[] = [],
+    private readonly persistPending: (pending: QueuedFileChange[]) => void = () => {}
   ) {
     this.entries = restored
     for (const trigger of restored) this.patterns.set(trigger.id, trigger.paths.map(matcher))
+    for (const change of pending) this.enqueue(change)
   }
 
   list(chat: string): FileTrigger[] {
@@ -67,6 +110,7 @@ export class FileTriggers {
       paths.some(
         (path) =>
           !path.trim() ||
+          path.length >= maxPatternLength ||
           path.startsWith('/') ||
           path.includes('\\') ||
           path.split('/').includes('..')
@@ -101,6 +145,7 @@ export class FileTriggers {
       this.pending.delete(from)
       pending.chat = to
       this.pending.set(to, pending)
+      this.savePending()
     }
   }
 
@@ -108,35 +153,81 @@ export class FileTriggers {
     for (const trigger of this.list(chat)) this.remove(chat, trigger.id)
   }
 
+  resume(chat: string, id: string): void {
+    this.update(
+      this.entries.map((entry) =>
+        entry.chat === chat && entry.id === id
+          ? { ...entry, paused: false, recentFires: [] }
+          : entry
+      )
+    )
+  }
+
+  userMessage(chat: string): void {
+    if (this.entries.some((entry) => entry.chat === chat && entry.recentFires?.length))
+      this.update(
+        this.entries.map((entry) => (entry.chat === chat ? { ...entry, recentFires: [] } : entry))
+      )
+  }
+
   receive(event: FileChange, writers: readonly string[] = []): void {
     for (const trigger of this.entries) {
-      if (writers.includes(trigger.chat)) continue
+      if (trigger.paused || writers.includes(trigger.chat)) continue
       if (
         !this.patterns
           .get(trigger.id)
           ?.some(
-            (pattern) =>
-              pattern.test(event.path) ||
-              (event.oldPath !== undefined && pattern.test(event.oldPath))
+            (match) => match(event.path) || (event.oldPath !== undefined && match(event.oldPath))
           )
       )
         continue
-      const pending: PendingWake = this.pending.get(trigger.chat) ?? {
-        chat: trigger.chat,
-        changes: new Map(),
-        running: false,
-        started: Date.now(),
-      }
-      this.pending.set(trigger.chat, pending)
-      const key = JSON.stringify([event.kind, event.path, event.oldPath])
-      const change = pending.changes.get(key) ?? { event, triggers: new Set<string>() }
-      change.triggers.add(trigger.id)
-      pending.changes.set(key, change)
-      if (!pending.running) {
-        window.clearTimeout(pending.timer)
-        this.schedule(pending, Math.max(0, Math.min(500, pending.started + 2000 - Date.now())))
-      }
+      this.enqueue({ chat: trigger.chat, event, triggers: [trigger.id], chain: [...writers] })
     }
+  }
+
+  private enqueue(change: QueuedFileChange): void {
+    const { chat, event } = change
+    const pending: PendingWake = this.pending.get(chat) ?? {
+      chat,
+      changes: new Map(),
+      running: false,
+      started: Date.now(),
+    }
+    this.pending.set(chat, pending)
+    const key = JSON.stringify([event.kind, event.path, event.oldPath])
+    const previous = pending.changes.get(key)
+    pending.changes.set(
+      key,
+      previous
+        ? {
+            ...change,
+            triggers: [...new Set([...previous.triggers, ...change.triggers])],
+            chain: [...new Set([...previous.chain, ...change.chain])],
+          }
+        : change
+    )
+    if (!pending.running) {
+      window.clearTimeout(pending.timer)
+      this.schedule(pending, Math.max(0, Math.min(500, pending.started + 2000 - Date.now())))
+    }
+    this.savePending()
+  }
+
+  private savePending(): void {
+    if (this.persistenceQueued) return
+    this.persistenceQueued = true
+    queueMicrotask(() => {
+      this.persistenceQueued = false
+      if (!this.stopped) this.writePending()
+    })
+  }
+
+  private writePending(): void {
+    this.persistPending(
+      [...this.pending.values()].flatMap((pending) =>
+        [...pending.changes.values()].map((change) => ({ ...change, chat: pending.chat }))
+      )
+    )
   }
 
   private schedule(pending: PendingWake, delay: number): void {
@@ -149,40 +240,63 @@ export class FileTriggers {
 
   private async flush(pending: PendingWake): Promise<void> {
     pending.running = true
-    const changes = pending.changes
-    pending.changes = new Map()
-    const active = [...changes.values()].filter((change) =>
-      [...change.triggers].some((id) => this.patterns.has(id))
-    )
-    try {
-      if (!active.length) return
-      const chat = pending.chat
-      const accepted = await this.wake(
-        chat,
-        active.map(({ event }) => event)
-      )
-      if (accepted === false || (!accepted && chat !== pending.chat)) {
-        for (const [key, change] of pending.changes) {
-          const previous = changes.get(key)
-          if (previous) for (const id of change.triggers) previous.triggers.add(id)
-          else changes.set(key, change)
-        }
-        pending.changes = changes
-        return
-      }
-      if (!accepted || this.stopped) return
-      const fired = new Set(active.flatMap((change) => [...change.triggers]))
-      this.update(
-        this.entries.map((trigger) =>
-          fired.has(trigger.id) ? { ...trigger, lastFired: Date.now() } : trigger
+    const snapshot = new Map(pending.changes)
+    const chat = pending.chat
+    const batch: FileWakeBatch = {
+      current: () => {
+        if (this.stopped || chat !== pending.chat) return []
+        const ids = new Set(
+          this.entries.filter((entry) => entry.chat === chat && !entry.paused).map(({ id }) => id)
         )
+        return [...snapshot.values()].flatMap((change) => {
+          const triggers = change.triggers.filter((id) => ids.has(id))
+          return triggers.length ? [{ ...change, triggers }] : []
+        })
+      },
+    }
+    let retry = false
+    try {
+      const current = batch.current()
+      if (!current.length) return
+      const delivered = await this.wake(
+        chat,
+        current.map(({ event }) => event),
+        batch
+      )
+      retry = delivered === false || (!delivered && chat !== pending.chat)
+      if (!delivered || this.stopped) return
+      const events = new Set(delivered)
+      const fired = new Set(
+        current.flatMap((change) => (events.has(change.event) ? change.triggers : []))
+      )
+      if (!fired.size) return
+      const now = Date.now()
+      this.update(
+        this.entries.map((entry) => {
+          if (!fired.has(entry.id)) return entry
+          const recentFires = [...(entry.recentFires ?? []).filter((at) => at > now - 600000), now]
+          const paused = recentFires.length > 20
+          if (paused)
+            console.debug(
+              '[Abele] File trigger paused after more than 20 wakes in 10 minutes',
+              entry.id
+            )
+          return { ...entry, lastFired: now, recentFires, paused }
+        })
       )
     } finally {
       pending.running = false
-      if (!this.stopped && pending.changes.size) {
-        pending.started = Date.now()
-        this.schedule(pending, 500)
-      } else this.pending.delete(pending.chat)
+      if (!this.stopped) {
+        if (!retry)
+          for (const [key, change] of snapshot) {
+            if (pending.changes.get(key) === change) pending.changes.delete(key)
+          }
+        if (pending.changes.size) {
+          pending.started = Date.now()
+          this.schedule(pending, 500)
+        } else this.pending.delete(pending.chat)
+        this.savePending()
+      }
     }
   }
 
@@ -192,6 +306,7 @@ export class FileTriggers {
   }
 
   stop(): void {
+    this.writePending()
     this.stopped = true
     for (const pending of this.pending.values()) window.clearTimeout(pending.timer)
     this.pending.clear()

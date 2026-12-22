@@ -341,10 +341,11 @@ it('delivers batched file changes in a new turn after this chat becomes idle', a
   const triggers = new FileTriggers(
     [],
     () => {},
-    (_chat, changes) => session.wakeForFileTriggers(changes)
+    (_chat, changes, batch) => session.wakeForFileTriggers(changes, batch)
   )
   try {
-    triggers.add('sample-chat', ['Sample/'])
+    const visible = triggers.add('sample-chat', ['Sample/note.md'])
+    const hidden = triggers.add('sample-chat', ['Sample/hidden.md'])
     triggers.receive({ kind: 'created', path: 'Sample/note.md' })
     triggers.receive({ kind: 'modified', path: 'Sample/hidden.md' })
     await vi.advanceTimersByTimeAsync(500)
@@ -355,6 +356,12 @@ it('delivers batched file changes in a new turn after this chat becomes idle', a
     await vi.advanceTimersByTimeAsync(500)
     await send.mock.results[0]?.value
     expect(calls).toHaveBeenCalledTimes(1)
+    expect(triggers.list('sample-chat').find(({ id }) => id === visible.id)?.lastFired).toBeTypeOf(
+      'number'
+    )
+    expect(
+      triggers.list('sample-chat').find(({ id }) => id === hidden.id)?.lastFired
+    ).toBeUndefined()
     const changes = JSON.stringify([
       { kind: 'created', path: 'Sample/note.md' },
       { kind: 'modified', path: 'Sample/note.md' },
@@ -400,4 +407,19 @@ it('defers a file wake until the current turn finishes saving', async () => {
     release()
     await turn
   }
+})
+
+it('limits paths in the wake and counts the remaining scoped events by kind', async () => {
+  fakeLoop(() => false)
+  const send = vi.spyOn(session, 'sendMessage')
+  session.scopeResolver.addFolder('Sample')
+  const events = Array.from({ length: 53 }, (_, index) => {
+    const path = `Sample/note-${index}.md`
+    session.scopeResolver.addFile(path)
+    return { kind: 'modified' as const, path }
+  })
+  expect(await session.wakeForFileTriggers(events)).toEqual(events)
+  await send.mock.results[0]?.value
+  expect(send.mock.calls[0][0]).toContain('"additional":{"modified":3}')
+  expect(send.mock.calls[0][0]).not.toContain('note-50.md')
 })

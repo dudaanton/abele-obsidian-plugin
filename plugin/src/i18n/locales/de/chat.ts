@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.fileTriggerPaused': 'Pausiert: zu oft ausgelöst',
+  'chat.resumeFileTrigger': 'Dateiauslöser fortsetzen',
   'chat.fileTriggers': 'Dateiauslöser',
   'chat.fileTriggersCount': 'Dateiauslöser ({count})',
   'chat.fileTriggersEmpty': 'Keine Dateiauslöser',
