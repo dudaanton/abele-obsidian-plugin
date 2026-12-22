@@ -66,6 +66,7 @@ it('counts file watches and commands together and stops the selected task', asyn
         observedState: 'running',
         unread: 0,
         wakePaused: false,
+        hasPending: false,
         policy: { wake: 'completion' },
         command: { node: 'node', nodeIdentity: 'sample-node', stream: 'stream', path: chat },
       },

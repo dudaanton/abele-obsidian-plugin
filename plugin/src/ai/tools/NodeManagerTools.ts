@@ -328,17 +328,31 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
           }
           if (background) {
             if (parent.isAutomaticTurn) throw new Error('Background launches require a human turn')
-            const path = parent.currentChatFile.value?.path
-            if (!path) throw new Error('Background commands require a saved chat')
+            const file = parent.currentChatFile.value
+            if (!file) throw new Error('Background commands require a saved chat')
+            await parent.saveForRelease()
+            admissionGuard()
+            if (parent.currentChatFile.value !== file || parent.delegationParentId !== parentId)
+              throw new Error(t('node.manager.permissionChanged'))
             const registry = vaultBackgroundCommands()
-            let intentSaved = false
+            const descriptor = {
+              node: matches[0].id,
+              nodeIdentity: nodeId,
+              path: file.path,
+              stream: '',
+              branchAnchor,
+              title: justification,
+              worktree: backgroundWorktree,
+              workspace: backgroundWorkspace,
+              project: backgroundProject,
+            }
+            await registry.registerCommand(operation, parentId, background, descriptor, 0)
             const stopAdmission = () => {
-              if (intentSaved)
-                void registry
-                  .stopCommand(parentId, operation)
-                  .catch((error) =>
-                    console.error('[Abele] Could not save background command cancellation', error)
-                  )
+              void registry
+                .stopCommand(parentId, operation)
+                .catch((error) =>
+                  console.error('[Abele] Could not save background command cancellation', error)
+                )
             }
             signal?.addEventListener('abort', stopAdmission, { once: true })
             const run = await connection.manager
@@ -357,22 +371,12 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
                     operation,
                     parentId,
                     background,
-                    {
-                      node: matches[0].id,
-                      nodeIdentity: nodeId,
-                      stream,
-                      path,
-                      branchAnchor,
-                    title: justification,
-                      worktree: backgroundWorktree,
-                      workspace: backgroundWorkspace,
-                      project: backgroundProject,
-                    },
+                    { ...descriptor, path: file.path, stream },
                     baseline
                   )
-                  intentSaved = true
                   if (signal?.aborted) await registry.stopCommand(parentId, operation)
-                }
+                },
+                background
               )
               .finally(() => signal?.removeEventListener('abort', stopAdmission))
             if (signal?.aborted) {

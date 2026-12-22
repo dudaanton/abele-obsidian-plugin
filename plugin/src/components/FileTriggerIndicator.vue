@@ -116,7 +116,7 @@ function status(task: (typeof tasks.value)[number]) {
   if (task.command?.stopRequested)
     return task.terminal ? t('chat.stopped') : t('chat.backgroundStopping')
   if (task.terminal) return t('chat.backgroundExit', { code: task.terminal.code ?? '?' })
-  if (task.gap) return t('chat.backgroundGap')
+  if (task.gap || task.outputGap) return t('chat.backgroundGap')
   if (task.observedState === 'storage_full') return t('chat.backgroundStorageFull')
   if (task.observedState === 'pending_approval') return t('chat.backgroundWaiting', { count: 1 })
   if (task.observedState === 'running') return t('chat.backgroundRunning', { count: 1 })

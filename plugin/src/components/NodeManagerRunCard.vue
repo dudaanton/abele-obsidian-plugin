@@ -244,7 +244,7 @@ const message = (prompt: Prompt) =>
     role: 'tool-call',
     content: '',
     toolName: prompt.tool_name,
-    toolParams: { ...prompt.input, justification: props.card.justification },
+    toolParams: { ...prompt.input, justification: props.card.justification, background: props.card.backgroundPolicy },
   }) as ChatMessage
 </script>
 <style scoped>

@@ -854,3 +854,28 @@ it('records a background baseline before command preparation and suppresses the 
     f.store.close()
   }
 })
+
+it('reattaches a background receipt after an earlier baseline refusal', async () => {
+  const f = fixture(true, 'command')
+  const baseline = vi.fn(async () => {}).mockRejectedValueOnce(new Error('disconnected'))
+  const run = () =>
+    f.controller.command(
+      'sample-parent',
+      { ...contextTarget, command: 'pwd' },
+      'retry-background',
+      undefined,
+      'ask',
+      'Check the sample target.',
+      undefined,
+      baseline
+    )
+  try {
+    await expect(run()).rejects.toThrow('disconnected')
+    await run()
+    expect(await f.controller.backgroundReceipt('sample-parent', 'retry-background')).toMatchObject(
+      { context_id: 'sample-context' }
+    )
+  } finally {
+    f.store.close()
+  }
+})

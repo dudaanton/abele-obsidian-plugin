@@ -277,6 +277,8 @@ export class NodeManagerController {
           justification,
           request,
         }
+      if (entry && request?.background === true && entry.request?.background !== true)
+        entry.request = { ...entry.request, ...request }
       if (!s.results[operation] && !pending) {
         ;(s.operationRequests ??= {})[operation] = { method, params }
         s.outbox.push({ operation_id: operation, method, params })
@@ -300,7 +302,8 @@ export class NodeManagerController {
     mode: 'ask' | 'bypass',
     justification: string,
     guard: () => void = () => {},
-    beforeBackgroundPrepare?: (stream: string) => Promise<void>
+    beforeBackgroundPrepare?: (stream: string) => Promise<void>,
+    backgroundPolicy?: unknown
   ) {
     return this.prepareContext(
       parent,
@@ -311,7 +314,8 @@ export class NodeManagerController {
       guard,
       'command',
       legacyAlias,
-      beforeBackgroundPrepare
+      beforeBackgroundPrepare,
+      backgroundPolicy
     )
   }
   async integration(
@@ -343,7 +347,8 @@ export class NodeManagerController {
     guard: () => void = () => {},
     kind: 'command' | 'integration' = 'command',
     legacyAlias?: string,
-    beforeBackgroundPrepare?: (stream: string) => Promise<void>
+    beforeBackgroundPrepare?: (stream: string) => Promise<void>,
+    backgroundPolicy?: unknown
   ) {
     try {
       await this.enableContexts(kind)
@@ -429,7 +434,7 @@ export class NodeManagerController {
       if (beforeBackgroundPrepare) {
         await beforeBackgroundPrepare(context.stream_id)
         guard()
-        presentation = { ...presentation, background: true }
+        presentation = { ...presentation, background: true, backgroundPolicy }
       }
       const run = responseSchema(ContextRunSchema).parse(
         await this.contextOperation(
@@ -451,7 +456,15 @@ export class NodeManagerController {
         .catch((error) => console.debug('[Abele node] command context subscription pending', error))
       return run
     } catch (error) {
-      return this.refuse(parent, raw, operation, mode, justification, error, kind)
+      return this.refuse(
+        parent,
+        beforeBackgroundPrepare ? { ...raw, background: true, backgroundPolicy } : raw,
+        operation,
+        mode,
+        justification,
+        error,
+        kind
+      )
     }
   }
   async refuse(
@@ -998,6 +1011,7 @@ export class NodeManagerController {
                 )
               : undefined,
           justification: entry.justification,
+          backgroundPolicy: entry.request?.backgroundPolicy,
           title:
             typeof display.command === 'string'
               ? display.command
