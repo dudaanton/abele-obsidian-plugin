@@ -198,3 +198,38 @@ it.each([
     expect(await adapter.exists(copy)).toBe(false)
   }
 )
+
+it.each([true, false])(
+  'checks large recovery bytes without decoding a second full transcript (corrupt: %s)',
+  async (corrupt) => {
+    const app = useVault([])
+    const file = await app.vault.create('Sample.abchat', original)
+    const adapter = app.vault.adapter
+    const path = chatCopyPath(app, file.path)
+    const read = vi.spyOn(adapter, 'read')
+    const chunks: number[] = []
+    Object.assign(adapter, {
+      appendBinary: async (target: string, data: ArrayBuffer) => {
+        chunks.push(data.byteLength)
+        const prior = new Uint8Array(await adapter.readBinary(target))
+        const joined = new Uint8Array(prior.length + data.byteLength)
+        joined.set(prior)
+        joined.set(new Uint8Array(data), prior.length)
+        if (corrupt && chunks.length === 2) joined[joined.length - 1] ^= 1
+        await adapter.writeBinary(target, joined.buffer)
+      },
+    })
+    const next = original + 'x'.repeat(4 * 1024 * 1024 - original.length - 1) + '🌱end'
+    const publication = rewriteChat(app, file, next)
+    if (corrupt) {
+      await expect(publication).rejects.toThrow()
+      expect(await app.vault.read(file)).toBe(original)
+    } else {
+      await publication
+      expect(await app.vault.read(file)).toBe(next)
+    }
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(Math.max(...chunks)).toBeLessThanOrEqual(4 * 1024 * 1024)
+    expect(read).not.toHaveBeenCalledWith(path)
+  }
+)

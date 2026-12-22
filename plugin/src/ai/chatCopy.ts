@@ -60,12 +60,55 @@ export async function rewriteChat(
   }
 }
 
+function* verifyRecoveryBytes(bytes: Uint8Array, journal: RewriteCopy): Generator<void, void> {
+  const encoder = new TextEncoder()
+  const buffer = new Uint8Array(128 * 1024)
+  let offset = 0
+  for (const text of [journal.preamble, ...journal.body]) {
+    for (let start = 0; start < text.length; ) {
+      const { read, written } = encoder.encodeInto(text.slice(start), buffer)
+      if (/\p{Surrogate}/u.test(text.slice(start, start + read))) throw recoveryError()
+      for (let i = 0; i < written; i++) if (bytes[offset + i] !== buffer[i]) throw recoveryError()
+      start += read
+      offset += written
+      yield
+    }
+  }
+  if (offset !== bytes.length) throw recoveryError()
+}
+
 // A protected append can already hold the original, the delta and the combined
 // transcript. Avoid flattening another complete journal for the adapter and verifier.
 async function writeRecoveryCopy(app: App, path: string, journal: RewriteCopy): Promise<void> {
   const { adapter } = app.vault
   const limit = 4 * 1024 * 1024
   const length = journal.body.reduce((size, text) => size + text.length, journal.preamble.length)
+  if (length > limit && typeof adapter.appendBinary === 'function') {
+    await adapter.write(path, journal.preamble)
+    // Keep the journal in UTF-8 through the adapter. A single non-Latin
+    // character otherwise widens the entire read-back in the renderer.
+    const encoder = new TextEncoder()
+    const buffer = new Uint8Array(limit)
+    let used = 0
+    for (const part of journal.body) {
+      for (let at = 0; at < part.length; ) {
+        const { read, written } = encoder.encodeInto(part.slice(at), buffer.subarray(used))
+        used += written
+        at += read
+        if (used === limit || at < part.length) {
+          await adapter.appendBinary(
+            path,
+            used === limit ? buffer.buffer : buffer.slice(0, used).buffer
+          )
+          used = 0
+        }
+      }
+    }
+    if (used) await adapter.appendBinary(path, buffer.slice(0, used).buffer)
+    const bytes = new Uint8Array(await adapter.readBinary(path))
+    await finishChatWorkCooperatively(verifyRecoveryBytes(bytes, journal))
+    return
+  }
   if (length <= limit || typeof adapter.append !== 'function') {
     const raw = journal.raw
     await adapter.write(path, raw)
