@@ -1,3 +1,4 @@
+import { logToolException } from './toolException'
 import { OpenAIClient } from './OpenAIClient'
 import { abortable } from './abortable'
 import { interruptedToolResult, type ToolInterruption } from './toolInterruption'
@@ -622,6 +623,7 @@ export class AgentLoop {
  * the chat to show beside the call (a node refusal's place and way through).
  */
 export function failedToolResult(err: unknown): AgentToolResult {
+  logToolException(err)
   const text = err instanceof Error ? err.message : String(err)
   const details = (err as { toolDetails?: unknown } | null)?.toolDetails
   return { content: [{ type: 'text', text }], ...(details ? { details } : {}) }
