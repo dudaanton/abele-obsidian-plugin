@@ -59,7 +59,7 @@ it('lists a connected node by what its sessions do, never as offline', async () 
   const r = JSON.parse(
     await evalLong(
       `(async()=>{${PAIRED_PRELUDE}
-      const close=async()=>{for(const b of (${modalDismiss})(document, true))b.click();await wait(200)};
+      const close=async()=>{for(const doc of window.__e2eHost?.surfaces.pages() ?? [document])for(const b of (${modalDismiss})(doc, true))b.click();await wait(200)};
       const presenter=chats.getNodeSession(${JSON.stringify(tab)});
       await until(()=>presenter.binding.value!==undefined,'The session target');
       await presenter.send('slow');
@@ -70,7 +70,7 @@ it('lists a connected node by what its sessions do, never as offline', async () 
       if(!started)throw Error('Slow turn did not start: '+JSON.stringify({state:await client.sessionState(${JSON.stringify(busy)}),error:presenter.error.value,notice:presenter.draftNotice.value,messages:presenter.messages.value}));
       await close();
       app.commands.executeCommandById('abele:agents');
-      const root=await until(()=>document.querySelector('.abele-agents'),'The agents list');
+      const root=await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents'),'The agents list');
       try{
         await until(()=>root.textContent.includes('Sample busy session'),'The busy session in the list',30000);
       }catch(error){
@@ -85,7 +85,7 @@ it('lists a connected node by what its sessions do, never as offline', async () 
       else require('fs').writeFileSync(path,(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
       const row=[...root.querySelectorAll('.abele-agents__row')].find(e=>e.textContent.includes('Sample busy session'));
       row.click();
-      await until(()=>!document.querySelector('.abele-agents'),'The list closing on open');
+      await until(()=>!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents'),'The list closing on open');
       const active=chats.activeTabId.value;
       try{await presenter.interrupt?.()}catch{}
       return JSON.stringify({sections,offline:text.includes('Offline'),cannot:text.includes("Can't load"),quiet:text.includes('Sample quiet session'),active})})()`,

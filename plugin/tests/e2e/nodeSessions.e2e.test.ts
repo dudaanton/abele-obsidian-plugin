@@ -23,12 +23,13 @@ const shot = async (name) => {
   require('fs').writeFileSync(path, (await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
   return 'saved';
 };
-const escape = async () => { await window.__e2eHost?.surfaces.hideMenus(); for (let i = 0; i < 3 && document.querySelector('.menu, .modal'); i++) { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); await wait(150) } };
-const chat = () => document.querySelector('.abele-node-chat');
+const escape = async () => { await window.__e2eHost?.surfaces.hideMenus(); for (let i = 0; i < 3 && (window.__e2eHost?.surfaces ?? document).querySelector('.menu, .modal'); i++) { ((window.__e2eHost?.surfaces ?? document).querySelector('.modal')?.ownerDocument ?? document).body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); await wait(150) } };
+const items = () => window.__e2eHost?.surfaces.menuItems() ?? [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu .menu-item')];
+const chat = () => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-chat');
 const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } };
 const outside = root => [...root.querySelectorAll('button,[role="button"],textarea,.clickable-icon')].flatMap(el => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1) ? [el.getAttribute('aria-label') || el.className] : [] });
-const menuTitles = () => [...document.querySelectorAll('.menu .menu-item')].map(i => ({ title: i.querySelector('.menu-item-title')?.textContent.trim(), disabled: i.classList.contains('is-disabled') }));
-const pick = async title => { const item = [...document.querySelectorAll('.menu .menu-item')].find(i => i.querySelector('.menu-item-title')?.textContent.trim().startsWith(title)); if (!item) throw Error('No menu item ' + title); item.click(); await wait(200) };
+const menuTitles = () => items().map(i => ({ title: i.querySelector('.menu-item-title')?.textContent.trim(), disabled: i.classList.contains('is-disabled') }));
+const pick = async title => { const item = items().find(i => i.querySelector('.menu-item-title')?.textContent.trim().startsWith(title)); if (!item) throw Error('No menu item ' + title); item.click(); await wait(200) };
 const open = async (state, bypass = true) => {
   await window.__abeleTest.openNodeSessionFixture(state, bypass);
   return until(() => chat()?.querySelector('.abele-session-settings') && chat(), 'The session chat');
@@ -101,7 +102,7 @@ it('shows shared agent work, commands, unavailable agents and permission questio
     const permission = [...asking.querySelectorAll('button')].some(b => b.textContent.trim() === 'Approve');
     await window.__abeleTest.openAgentPickerFixture();
     await wait(250);
-    const picker = document.querySelector('.prompt')?.textContent ?? document.querySelector('.modal-container')?.textContent ?? '';
+    const picker = (window.__e2eHost?.surfaces ?? document).querySelector('.prompt')?.textContent ?? (window.__e2eHost?.surfaces ?? document).querySelector('.modal-container')?.textContent ?? '';
     await shot('node-agent-picker');
     window.__abeleTest.closeAgentPickerFixture();
     return JSON.stringify({ outside: overflow, plan, commands, picker, permission });
@@ -261,7 +262,7 @@ it('sets the session from its control, bypass off where the node forbids it', as
   }>(`
     let root = await open('working');
     root.querySelector('.abele-session-settings').click();
-    await until(() => document.querySelector('.menu'), 'The settings menu');
+    await until(() => items().length, 'The settings menu');
     await wait(300);
     const titles = menuTitles();
     const picture = await shot('node-sessions-settings-menu');
@@ -272,7 +273,7 @@ it('sets the session from its control, bypass off where the node forbids it', as
     await escape();
     root = await open('idle', false);
     root.querySelector('.abele-session-settings').click();
-    await until(() => document.querySelector('.menu'), 'The settings menu');
+    await until(() => items().length, 'The settings menu');
     const forbidden = menuTitles().filter(t => t.title?.startsWith('Bypass'));
     return JSON.stringify({ titles, sent, forbidden, shot: picture });`)
   const titles = r.titles.map((t) => t.title)
@@ -292,14 +293,14 @@ it('compacts from «/compact» with a focus, and the session commands lead the �
     const field = root.querySelector('.abele-chat-input textarea, .abele-chat-input [contenteditable]');
     field.focus();
     if (field.tagName === 'TEXTAREA') { field.value = '/'; field.dispatchEvent(new Event('input', { bubbles: true })) }
-    else document.execCommand('insertText', false, '/');
-    await until(() => document.querySelector('.abele-chat-slash .suggestion-item'), 'The «/» list');
+    else field.ownerDocument.execCommand('insertText', false, '/');
+    await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-slash .suggestion-item'), 'The «/» list');
     await wait(200);
-    const list = [...document.querySelectorAll('.abele-chat-slash .suggestion-item')].map(i => i.textContent.trim());
+    const list = [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-chat-slash .suggestion-item')].map(i => i.textContent.trim());
     await shot('node-sessions-slash');
     // The list takes a press as Obsidian's suggestions do, on the pointer going down.
-    document.querySelector('.abele-chat-slash .suggestion-item').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    const modal = await until(() => document.querySelector('.modal'), 'The compact dialog');
+    ;(window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-slash .suggestion-item').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    const modal = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.modal'), 'The compact dialog');
     const focus = modal.querySelector('textarea');
     focus.value = 'the title search';
     focus.dispatchEvent(new Event('input', { bubbles: true }));
@@ -321,24 +322,24 @@ it('stops the whole session from ⋯ after saying what stops, and renames it', a
   const r = await run<{ said: string; sent: { method: string; params: unknown[] }[] }>(`
     const root = await open('working');
     root.querySelector('[aria-label="More chat actions"]').click();
-    await until(() => document.querySelector('.menu'), 'The session menu');
+    await until(() => items().length, 'The session menu');
     await pick('Stop the session…');
-    const modal = await until(() => document.querySelector('.modal'), 'The stop dialog');
+    const modal = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.modal'), 'The stop dialog');
     await wait(200);
     const said = modal.textContent;
     await shot('node-sessions-stop-confirm');
     [...modal.querySelectorAll('button')].find(b => b.textContent.trim() === 'Stop').click();
-    await until(() => window.__abeleTest.nodeSessionCalls.some(c => c.method === 'session.stop') && !document.querySelector('.modal'), 'The stopped session');
+    await until(() => window.__abeleTest.nodeSessionCalls.some(c => c.method === 'session.stop') && !(window.__e2eHost?.surfaces ?? document).querySelector('.modal'), 'The stopped session');
     root.querySelector('[aria-label="More chat actions"]').click();
-    await until(() => document.querySelector('.menu'), 'The session menu');
+    await until(() => items().length, 'The session menu');
     await pick('Rename…');
     let input;
     try {
-      input = await until(() => document.querySelector('.is-being-renamed [contenteditable]'), 'The tree rename field');
+      input = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.is-being-renamed [contenteditable]'), 'The tree rename field');
     } catch {
-      const target = document.querySelector('.is-being-renamed');
+      const target = (window.__e2eHost?.surfaces ?? document).querySelector('.is-being-renamed');
       const row = target?.closest('.abele-tree-item');
-      const sheet = row?.closest('.modal') || document.querySelector('.modal');
+      const sheet = row?.closest('.modal') || (window.__e2eHost?.surfaces ?? document).querySelector('.modal');
       const style = sheet && getComputedStyle(sheet);
       const animations = sheet?.getAnimations?.().map(animation => ({
         playState: animation.playState,

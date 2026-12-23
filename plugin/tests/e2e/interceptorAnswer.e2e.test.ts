@@ -57,7 +57,7 @@ const prelude = `
   const P = (window.__abeleAnswerProbe ||= { requests: [], createdDirs: [] })
   const session = () => chats.getSessionByFile(${JSON.stringify(CHAT)})
   const answers = () => session().messages.value.filter((m) => m.role === 'assistant')
-  const qa = (sel) => [...document.querySelectorAll(sel)]
+  const qa = (sel) => [...(window.__e2eHost?.surfaces ?? document).querySelectorAll(sel)]
   const lastAnswerEl = () => qa('.abele-chat-msg_assistant').at(-1)
   // Moves the window's own pointer onto an element's middle, or to the window's corner for null.
   const pointAt = async (target) => {
@@ -142,16 +142,16 @@ const setup = `(async () => {
   globalThis.__abeleAnswerGate = null
 
   // The chat's own settings: the Checks row under the interceptor.
-  const chat = await until(() => document.querySelector('.abele-ai-chat'), 5000, 'the chat view')
+  const chat = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat'), 5000, 'the chat view')
   chat.querySelector('[aria-label="More chat actions"]').click()
-  await wait(300)
-  qa('.menu-item').find((item) => (item.querySelector('.menu-item-title')?.textContent ?? item.textContent).trim() === 'Access, tools and chat settings').click()
+  const setupAction = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? qa('.menu-item')).find((item) => (item.querySelector('.menu-item-title')?.textContent ?? item.textContent).trim() === 'Access, tools and chat settings'), 5000, 'chat settings action')
+  setupAction.click()
   await until(() => qa('.abele-chat-setup .abele-tabs__tab').length, 5000, 'chat setup')
   qa('.abele-chat-setup .abele-tabs__tab').find((tab) => tab.textContent.trim() === 'Chat').click()
   await wait(400)
   // The chat's own list keeps its entry closed; opened, it shows what it checks.
-  const name = await until(() => document.querySelector('.abele-chat-setup .abele-interceptors__name'), 5000, 'the chat list')
-  if (!document.querySelector('.abele-chat-setup .abele-interceptors__settings')) name.click()
+  const name = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-setup .abele-interceptors__name'), 5000, 'the chat list')
+  if (!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-setup .abele-interceptors__settings')) name.click()
   await wait(300)
   const row = await until(() => qa('.setting-item').find((r) => r.querySelector('.setting-item-name')?.textContent === 'Checks'), 5000, 'the Checks row')
   row.scrollIntoView({ block: 'center' })
@@ -195,7 +195,7 @@ const checking = `(async () => {
   return JSON.stringify({
     muted: el.classList.contains('abele-chat-msg_checking'),
     glyph: el.querySelector('.abele-chat-msg__checking')?.getAttribute('aria-label') ?? '',
-    stop: !!document.querySelector('.abele-chat-input__stop'),
+    stop: !!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-input__stop'),
     queued: qa('.abele-ai-chat__queued-item').length,
     requests: P.requests.length,
   })
@@ -209,7 +209,7 @@ const replaced = `(async () => {
   await P.first
   globalThis.__abeleAnswerGate = null
   const first = answers()[0]
-  const el = document.querySelector('[data-message-id="' + first.id + '"]') ?? qa('.abele-chat-msg_assistant')[0]
+  const el = (window.__e2eHost?.surfaces ?? document).querySelector('[data-message-id="' + first.id + '"]') ?? qa('.abele-chat-msg_assistant')[0]
   el.scrollIntoView({ block: 'center' })
   ${onPhone() ? '' : 'await pointAt(null)'}
   await wait(400)
@@ -237,7 +237,7 @@ const replaced = `(async () => {
 /** The real pointer over the replaced answer's middle (a computer only): a hover, not a class. */
 const hovered = `(async () => {
   ${prelude}
-  const el = document.querySelector('[data-message-id="' + answers()[0].id + '"]') ?? qa('.abele-chat-msg_assistant')[0]
+  const el = (window.__e2eHost?.surfaces ?? document).querySelector('[data-message-id="' + answers()[0].id + '"]') ?? qa('.abele-chat-msg_assistant')[0]
   await pointAt(el)
   await wait(300)
   return JSON.stringify({
@@ -255,9 +255,9 @@ const pointerAway = `(async () => {
 const original = `(async () => {
   ${prelude}
   const first = answers()[0]
-  const el = document.querySelector('[data-message-id="' + first.id + '"]') ?? qa('.abele-chat-msg_assistant')[0]
+  const el = (window.__e2eHost?.surfaces ?? document).querySelector('[data-message-id="' + first.id + '"]') ?? qa('.abele-chat-msg_assistant')[0]
   el.querySelector('.abele-chat-msg__replaced').click()
-  const modal = await until(() => document.querySelector('.abele-reply-original'), 5000, 'the original reply window')
+  const modal = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-reply-original'), 5000, 'the original reply window')
   await wait(400)
   const shown = modal.closest('.modal')?.textContent ?? ''
   return JSON.stringify({
@@ -269,7 +269,7 @@ const original = `(async () => {
 const undo = `(async () => {
   ${prelude}
   qa('.modal button').find((b) => b.textContent.trim() === 'Undo last change').click()
-  await until(() => !document.querySelector('.abele-reply-original'), 5000, 'the window to close')
+  await until(() => !(window.__e2eHost?.surfaces ?? document).querySelector('.abele-reply-original'), 5000, 'the window to close')
   await until(() => answers()[0].content.includes('lantern'), 5000, 'the undo')
   return JSON.stringify({ content: answers()[0].content })
 })()`
@@ -293,8 +293,8 @@ const stopped = `(async () => {
   ${prelude}
   const s = session()
   const sent = s.sendMessage('Is it out?')
-  await until(() => s.answerCheck.value && document.querySelector('.abele-chat-input__stop'), 10000, 'the check to start')
-  document.querySelector('.abele-chat-input__stop').click()
+  await until(() => s.answerCheck.value && (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-input__stop'), 10000, 'the check to start')
+  ;(window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-input__stop').click()
   await sent
   await wait(400)
   const el = lastAnswerEl()
@@ -310,7 +310,8 @@ const cleanup = `(async () => {
   globalThis.__abeleAnswerGate = null
   const errors = []
   try {
-    for (const button of [...(${modalDismiss})(document, true)].reverse()) button.click()
+    for (const doc of window.__e2eHost?.surfaces.pages() ?? [document])
+      for (const button of [...(${modalDismiss})(doc, true)].reverse()) button.click()
     if (P.realFetch) window.fetch = P.realFetch
     const s = session()
     if (s) { s.abort(); await chats.deleteChat(s.id) }

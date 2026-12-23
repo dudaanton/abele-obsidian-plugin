@@ -22,7 +22,7 @@ const LATENCY_MS = 40
 const PRELUDE = `const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,what,ms=60000)=>{const end=Date.now()+ms;while(Date.now()<end){const v=fn();if(v)return v;await wait(25)}throw Error(what+' did not happen')};
 const api=window.__abeleTest,nodes=api.NodeService.getInstance(),chats=api.ChatService.getInstance();
-const chat=()=>[...document.querySelectorAll('.abele-node-chat')].find(r=>r.getBoundingClientRect().width>0);
+const chat=()=>[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-chat')].find(r=>r.getBoundingClientRect().width>0);
 const heap=()=>performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null;
 const frame=()=>new Promise(r=>requestAnimationFrame(()=>r(performance.now())));`
 

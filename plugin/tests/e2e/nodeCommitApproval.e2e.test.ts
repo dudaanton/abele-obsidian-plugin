@@ -37,14 +37,14 @@ async function inspectCommit(label: string) {
       const report = JSON.parse(
         await evalLong(`(async()=>{
         for(let i=0;i<300;i++){
-          const root=document.querySelector('.abele-ai-chat .abele-tool-approval');
+          const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat .abele-tool-approval');
           if(root?.textContent.includes(${JSON.stringify(expected)})){
             root.scrollIntoView({block:'center'});
             return JSON.stringify({text:root.textContent,overflow:root.scrollWidth>root.clientWidth+1,files:root.querySelectorAll('[data-node-commit-diff]').length});
           }
           await new Promise(r=>setTimeout(r,50));
         }
-        throw Error('Commit preview did not settle: '+document.querySelector('.abele-tool-approval')?.textContent);
+        throw Error('Commit preview did not settle: '+(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval')?.textContent);
       })()`)
       ) as { text: string; overflow: boolean; files: number }
       expect(report.overflow).toBe(false)
@@ -63,7 +63,7 @@ async function inspectCommit(label: string) {
     expect(loaded.files).toBe(2)
     expect(loaded.text).not.toContain('+Sample changed content')
     await evalLong(
-      `document.querySelector('[data-node-commit-diff] .abele-disclosure__control').click()`
+      `(window.__e2eHost?.surfaces ?? document).querySelector('[data-node-commit-diff] .abele-disclosure__control').click()`
     )
     await inspect('diff-open', '+Sample')
     writeFileSync(join(project, 'sample.bin'), Buffer.from([0, 1, 2, 3]))
@@ -73,7 +73,7 @@ async function inspectCommit(label: string) {
     )
     expect((await inspect('binary-folded', 'sample.bin')).files).toBe(3)
     const binary = await evalLong(`(async()=>{
-      const row=[...document.querySelectorAll('[data-node-commit-diff]')].find(el=>el.textContent.includes('sample.bin'));
+      const row=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('[data-node-commit-diff]')].find(el=>el.textContent.includes('sample.bin'));
       row.querySelector('.abele-disclosure__control').click();
       for(let i=0;i<300;i++){
         const content=row.querySelector('.abele-disclosure__content');
@@ -90,7 +90,7 @@ async function inspectCommit(label: string) {
     await inspect('stale', 'The folder or worktree has changed')
     const stale = JSON.parse(
       await evalLong(`(()=>{
-      const card=document.querySelector('.abele-ai-chat .abele-tool-approval');
+      const card=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat .abele-tool-approval');
         const refresh=[...card.querySelectorAll('button')].find(button=>button.textContent.trim()==='Refresh');
         const deny=[...card.querySelectorAll('button')].find(button=>button.textContent.trim()==='Deny');
         return JSON.stringify({text:card.textContent,disabled:card.querySelector('button.mod-cta').disabled,refresh:!!refresh,compact:refresh?.getBoundingClientRect().width<card.getBoundingClientRect().width*.6,plain:refresh?.classList.contains('clickable-icon'),sameHeight:Math.abs(refresh.getBoundingClientRect().height-deny.getBoundingClientRect().height)<=1});

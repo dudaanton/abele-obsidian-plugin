@@ -131,7 +131,7 @@ describe.skipIf(!available)('agent deck authoring and inspection', () => {
       ${PRELUDE}
       ${DEVICE_INTENT_FIXTURE}
       const report=JSON.parse((await call('deck_check',{path:${JSON.stringify(PATH)}})).content[0].text)
-      return JSON.stringify({slides:report.slides,executed:!!window.__sampleDeckExecuted,consent:await deviceIntentFixture('abele-slide-network:'+${JSON.stringify(PATH)})??null,dialogs:document.querySelectorAll('.modal-container').length,hosts:document.querySelectorAll('body > div[aria-hidden="true"] .abele-deck').length})
+      return JSON.stringify({slides:report.slides,executed:!!window.__sampleDeckExecuted,consent:await deviceIntentFixture('abele-slide-network:'+${JSON.stringify(PATH)})??null,dialogs:(window.__e2eHost?.surfaces ?? document).querySelectorAll('.modal-container').length,hosts:(window.__e2eHost?.surfaces ?? document).querySelectorAll('body > div[aria-hidden="true"] .abele-deck').length})
     })()`)
     )
     expect(result.slides).toHaveLength(4)
@@ -226,14 +226,14 @@ describe.skipIf(!available)('agent deck authoring and inspection', () => {
         session.pendingToolCalls.value=[{id:'sample-deck-call',name:'deck_edit',type:'toolCall',arguments:{}}]
         await chats.revealSidebar({focus:false})
         const until=async fn=>{for(let i=0;i<40;i++){const value=fn();if(value)return value;await new Promise(r=>setTimeout(r,100))}throw Error('Approval did not settle')}
-        const card=await until(()=>document.querySelector('.abele-tool-approval'))
+        const card=await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval'))
         await until(()=>{
           const diff=card.querySelector('.abele-diff__body')
           return diff && diff.textContent.includes('Proposed title')
         })
         // No text entry is part of this preview probe. Dismiss a composer keyboard left
         // by sidebar adoption before measuring the approval actions or photographing them.
-        document.activeElement?.blur()
+        card.ownerDocument.activeElement?.blur()
         await new Promise(r=>setTimeout(r,500))
         card.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,300))
         const box=card.getBoundingClientRect(),buttons=[...card.querySelectorAll('button')]
@@ -265,7 +265,7 @@ describe.skipIf(!available)('agent deck authoring and inspection', () => {
       try {
         let asked=false
         for(let i=0;i<40;i++) {
-          const button=[...document.querySelectorAll('.modal-container button')].find(b=>b.textContent.includes('Keep offline'))
+          const button=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.modal-container button')].find(b=>b.textContent.includes('Keep offline'))
           if(button){asked=true;button.click();break}
           if(done)break
           await new Promise(r=>setTimeout(r,100))

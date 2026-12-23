@@ -22,11 +22,11 @@ async function inspectDialog(name: string, picture = name) {
     await evalLong(
       `(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    if (document.querySelector('.modal')) throw Error('Another dialog is open');
+    if ((window.__e2eHost?.surfaces ?? document).querySelector('.modal')) throw Error('Another dialog is open');
     window.__abeleTest.openDialog(${JSON.stringify(name)});
     let modal;
     try {
-      for (let i=0; i<100 && !modal; i++) { await wait(50); modal = document.querySelector('.modal.abele-modal') }
+      for (let i=0; i<100 && !modal; i++) { await wait(50); modal = (window.__e2eHost?.surfaces ?? document).querySelector('.modal.abele-modal') }
       if (!modal) throw Error('Node dialog did not open');
       await wait(400);
       const body = modal.querySelector('.abele-modal__body');
@@ -47,7 +47,7 @@ async function inspectDialog(name: string, picture = name) {
         const action=modal.querySelector('[aria-label="Pairing, debugger access, remove"]'), box=action.getBoundingClientRect();
         action.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:box.x+box.width/2,clientY:box.y+box.height/2}));
         await wait(150);
-        const menu = [...document.querySelectorAll('.menu-item-title')].map(el => el.textContent);
+        const menu = (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu-item-title')]).map(el => el.textContent);
         if (menu.includes('Delegation grants')) throw Error('Separate delegation permission is still offered');
         if (!menu.includes('Remove')) throw Error('Node row menu did not open');
       }
@@ -61,8 +61,8 @@ async function inspectDialog(name: string, picture = name) {
       return JSON.stringify({ outside, text, shot, actionLabels, controls: modal.querySelectorAll('input,textarea,select,button').length });
     } finally {
       modal?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
-      for (let i=0; i<100 && document.querySelector('.modal'); i++) await wait(20);
-      if (document.querySelector('.modal')) throw Error('Node dialog did not close');
+      for (let i=0; i<100 && (window.__e2eHost?.surfaces ?? document).querySelector('.modal'); i++) await wait(20);
+      if ((window.__e2eHost?.surfaces ?? document).querySelector('.modal')) throw Error('Node dialog did not close');
     }
   })()`,
       60000
@@ -116,7 +116,7 @@ it('the node panel fits a real screen with readable identity and usable controls
     await evalLong(
       `(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    if (document.querySelector('.modal')) throw Error('Another dialog is open');
+    if ((window.__e2eHost?.surfaces ?? document).querySelector('.modal')) throw Error('Another dialog is open');
     ${NODE_PANEL_FIXTURE}
     const outsideOf = (root, where) => [...root.querySelectorAll('input,textarea,select,button,[role="button"],[role="tab"]')].flatMap(field => {
       const r = field.getBoundingClientRect();

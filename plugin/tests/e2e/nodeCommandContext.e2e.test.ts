@@ -11,7 +11,7 @@ const shots = shotDir('abele-command-context')
 
 async function closeCard() {
   await evalLong(
-    `(async()=>{const root=document.querySelector('.abele-node-manager-run');const close=[...((${modalDismiss})(root?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);close?.click();for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Command dialog did not close')})()`
+    `(async()=>{const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-manager-run');const close=[...((${modalDismiss})(root?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);close?.click();for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Command dialog did not close')})()`
   )
 }
 async function inspect(label: string) {
@@ -90,8 +90,8 @@ async function inspect(label: string) {
       )
       const report = JSON.parse(
         await evalLong(`(async()=>{
-        for(let i=0;i<100&&!document.querySelector('[data-manager-command]');i++)await new Promise(r=>setTimeout(r,50));
-        const card=document.querySelector('.abele-node-manager-run');
+        for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('[data-manager-command]');i++)await new Promise(r=>setTimeout(r,50));
+        const card=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-manager-run');
         const command=card.querySelector('[data-manager-command]'),log=card.querySelector('[role=log]'),stop=card.querySelector('[data-manager-stop] button');
         const reason=card.querySelector('[data-command-justification]'),glyph=reason?.previousElementSibling;
         await new Promise(r=>setTimeout(r,50));
@@ -132,7 +132,7 @@ async function inspect(label: string) {
       if (name === 'long-justification') {
         const expanded = JSON.parse(
           await evalLong(
-            `(async()=>{const b=document.querySelector('[data-command-justification]');b.click();await new Promise(r=>setTimeout(r,50));return JSON.stringify({open:b.getAttribute('aria-expanded'),text:b.textContent,glyphTop:Math.abs(b.getBoundingClientRect().top-b.previousElementSibling.getBoundingClientRect().top)})})()`
+            `(async()=>{const b=(window.__e2eHost?.surfaces ?? document).querySelector('[data-command-justification]');b.click();await new Promise(r=>setTimeout(r,50));return JSON.stringify({open:b.getAttribute('aria-expanded'),text:b.textContent,glyphTop:Math.abs(b.getBoundingClientRect().top-b.previousElementSibling.getBoundingClientRect().top)})})()`
           )
         ) as { open: string; text: string; glyphTop: number }
         expect(expanded.open).toBe('true')
@@ -143,7 +143,7 @@ async function inspect(label: string) {
         columnShot(`${shots}/${label}-long-justification-expanded.png`)
         expect(
           await evalLong(
-            `(async()=>{const b=document.querySelector('[data-command-justification]');b.click();await new Promise(r=>setTimeout(r,50));return b.getAttribute('aria-expanded')})()`
+            `(async()=>{const b=(window.__e2eHost?.surfaces ?? document).querySelector('[data-command-justification]');b.click();await new Promise(r=>setTimeout(r,50));return b.getAttribute('aria-expanded')})()`
           )
         ).toBe('false')
       }
@@ -208,9 +208,9 @@ async function runLive(label: string) {
       let result;for(let i=0;i<200;i++){result=(await connection.manager.cards(parent))[0]?.run;if(result?.state==='pending_approval')break;await new Promise(r=>setTimeout(r,50))}
       if(window.__sampleCommandSettled)throw Error('Command returned before approval');
       window.__sampleCommandRun=result;
-      for(let i=0;i<100&&!document.querySelector('.abele-tool-approval');i++)await new Promise(r=>setTimeout(r,50));
-      const argv=document.querySelector('.abele-tool-approval [data-manager-command]');
-      return JSON.stringify({state:result.state,cards:document.querySelectorAll('.abele-tool-approval').length,context:!!result.context_id,sessions:(await client.listSessions()).length,command:argv?.textContent.trim()});
+      for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval');i++)await new Promise(r=>setTimeout(r,50));
+      const argv=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval [data-manager-command]');
+      return JSON.stringify({state:result.state,cards:(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-tool-approval').length,context:!!result.context_id,sessions:(await client.listSessions()).length,command:argv?.textContent.trim()});
     })()`,
         90000
       )
@@ -230,7 +230,7 @@ async function runLive(label: string) {
     })
     columnShot(`${shots}/${label}-live-ask.png`)
     await evalLong(
-      `(()=>{const button=[...document.querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow');if(!button)throw Error('Approval missing');button.click()})()`
+      `(()=>{const button=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow');if(!button)throw Error('Approval missing');button.click()})()`
     )
     const completed = JSON.parse(
       await evalLong(
@@ -247,7 +247,7 @@ async function runLive(label: string) {
     )
     const folded = JSON.parse(
       await evalLong(
-        `(()=>{const runs=[...document.querySelectorAll('.abele-chat-run')];return JSON.stringify({folded:runs.length===1&&runs[0].classList.contains('is-collapsed'),cards:document.querySelectorAll('.abele-node-manager-run').length})})()`
+        `(()=>{const runs=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-chat-run')];return JSON.stringify({folded:runs.length===1&&runs[0].classList.contains('is-collapsed'),cards:(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-manager-run').length})})()`
       )
     )
     expect(folded).toEqual({ folded: true, cards: 0 })
@@ -262,8 +262,8 @@ async function runLive(label: string) {
       session.overrides.value={...session.overrides.value,nodeScope:session.overrides.value.nodeScope.map(e=>({...e,access:'edit'}))};
       let refused='';try{await tool.execute('sample-off',{...args,operation_id:crypto.randomUUID()},undefined,{session})}catch(error){refused=error.message}
       await connection.refreshDelegations();await new Promise(r=>setTimeout(r,150));
-      document.querySelectorAll('.abele-chat-run.is-collapsed > .tree-item-self').forEach(row=>row.click());await new Promise(r=>setTimeout(r,150));
-      return JSON.stringify({cards:document.querySelectorAll('.abele-tool-approval').length,mode:bypass.permission_mode,approval:bypass.approval,refused,cwd:final.stdout,expectedCwd:window.__sampleCommandRun.approval.input.cwd,reused:bypass.context_id===window.__sampleCommandRun.context_id,gap:(()=>{const r=[...document.querySelectorAll('.abele-node-manager-run')];return r[1].getBoundingClientRect().top-r[0].getBoundingClientRect().bottom})(),emptyNotices:[...document.querySelectorAll('.abele-chat-msg_line')].filter(e=>!e.textContent.trim()).length});
+      ;(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-chat-run.is-collapsed > .tree-item-self').forEach(row=>row.click());await new Promise(r=>setTimeout(r,150));
+      return JSON.stringify({cards:(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-tool-approval').length,mode:bypass.permission_mode,approval:bypass.approval,refused,cwd:final.stdout,expectedCwd:window.__sampleCommandRun.approval.input.cwd,reused:bypass.context_id===window.__sampleCommandRun.context_id,gap:(()=>{const r=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-manager-run')];return r[1].getBoundingClientRect().top-r[0].getBoundingClientRect().bottom})(),emptyNotices:[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-chat-msg_line')].filter(e=>!e.textContent.trim()).length});
     })()`,
         60000
       )
@@ -295,8 +295,8 @@ async function runLive(label: string) {
       const tool=session.getTools().find(t=>t.name==='node_command_run');
       let reason='';try{await window.__sampleExecuteCommand('sample-missing-cwd',{...window.__sampleCommandArgs,operation_id:crypto.randomUUID(),cwd:'sample-missing-folder',justification:'Check access to the selected subfolder.'})}catch(error){reason=error.message}
       await connection.refreshDelegations();await new Promise(r=>setTimeout(r,150));
-      document.querySelectorAll('.abele-chat-run.is-collapsed > .tree-item-self').forEach(row=>row.click());await new Promise(r=>setTimeout(r,150));
-      const cards=[...document.querySelectorAll('.abele-tool-approval')],runs=[...document.querySelectorAll('.abele-node-manager-run')];
+      ;(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-chat-run.is-collapsed > .tree-item-self').forEach(row=>row.click());await new Promise(r=>setTimeout(r,150));
+      const cards=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-tool-approval')],runs=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-manager-run')];
       return JSON.stringify({reason,cards:cards.length,text:runs.at(-1)?.textContent});
     })()`,
         60000

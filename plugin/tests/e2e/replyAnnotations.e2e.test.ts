@@ -34,22 +34,26 @@ const script = `(async () => {
   }
   const tap=async el=>{
     if(!window.__e2eHost){el.click();return}
+    if(!el.isConnected && window.__e2eHost.surfaces.menuItems().includes(el)){
+      await window.__e2eHost.tapLabel(el.querySelector('.menu-item-title').textContent.trim())
+      return
+    }
     const r=el.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2)
-    const hit=document.elementFromPoint(x,y)
+    const hit=el.ownerDocument.elementFromPoint(x,y)
     report.taps.push({phase,x,y,hit:hit?.outerHTML?.slice(0,300),target:el.outerHTML.slice(0,300)})
     if(!hit || !(hit===el || el.contains(hit)))throw Error('native tap misses '+phase+': '+JSON.stringify(report.taps.at(-1)))
     await window.__e2eHost.tap(x,y)
   }
   const saved=async file=>(await app.vault.read(file)).trim().split('\\n').map(line=>JSON.parse(line)).filter(r=>r.k==='msg'&&r.id==='sample-reply').at(-1)
-  const item=title=>[...document.querySelectorAll('.menu .menu-item')].find(el=>el.querySelector('.menu-item-title')?.textContent.trim()===title)
-  const message=()=>document.querySelector('[data-ask-message="sample-reply"]')
+  const item=title=>(window.__e2eHost?.surfaces.menuItems('.menu-item') ?? [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu .menu-item')]).find(el=>el.querySelector('.menu-item-title')?.textContent.trim()===title)
+  const message=()=>(window.__e2eHost?.surfaces ?? document).querySelector('[data-ask-message="sample-reply"]')
   const select=words=>{
-    const root=message(), walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT), nodes=[]
+    const root=message(), doc=root.ownerDocument, walker=doc.createTreeWalker(root,NodeFilter.SHOW_TEXT), nodes=[]
     let node, text=''; while(node=walker.nextNode()){nodes.push({node,start:text.length});text+=node.textContent}
     const from=text.indexOf(words), to=from+words.length; if(from<0)throw new Error('No selected words')
     const a=nodes.find(n=>n.start+n.node.length>from), b=nodes.find(n=>n.start+n.node.length>=to)
-    const range=document.createRange(); range.setStart(a.node,from-a.start);range.setEnd(b.node,to-b.start)
-    const selection=document.getSelection();selection.removeAllRanges();selection.addRange(range);document.dispatchEvent(new Event('selectionchange'))
+    const range=doc.createRange(); range.setStart(a.node,from-a.start);range.setEnd(b.node,to-b.start)
+    const selection=doc.getSelection();selection.removeAllRanges();selection.addRange(range);doc.dispatchEvent(new Event('selectionchange'))
   }
   try {
     for(const dir of ['AI','AI/Chats'])if(!app.vault.getAbstractFileByPath(dir)){await app.vault.createFolder(dir);made.unshift(dir)}
@@ -63,7 +67,7 @@ const script = `(async () => {
     parent.isStreaming.value=true
     phase='selection bar'
     select('small lantern')
-    const bar=await until(()=>document.querySelector('.abele-chat-selection_placed'))
+    const bar=await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-selection_placed'))
     const box=bar.getBoundingClientRect()
     report.bar={left:box.left,right:box.right,width:innerWidth,colours:bar.querySelectorAll('[data-highlight-color]').length,actions:bar.querySelectorAll('[data-highlight-action]').length}
     await shot('selection-highlight')
@@ -74,8 +78,8 @@ const script = `(async () => {
     report.highlighted=[...message().querySelectorAll('[data-reply-highlight]')].map(el=>el.textContent).join('')
     await tap(message().querySelector('[data-reply-highlight]'))
     await until(()=>item('Make it purple'))
-    report.controls=[...document.querySelectorAll('.menu .menu-item-title')].map(el=>el.textContent.trim())
-    report.selectionMenu=!!document.querySelector('.abele-chat-selection_placed')
+    report.controls=(window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu .menu-item-title')]).map(el=>el.textContent.trim())
+    report.selectionMenu=!!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-selection_placed')
     await shot('highlight-controls')
     phase='recolor highlight'
     await tap(item('Make it purple'))
@@ -111,10 +115,10 @@ const script = `(async () => {
     report.unchanged=parent.messages.value[0].content===source
     // Finish fixture writes before selecting the saved discussion whose controls are measured.
     if(!await comments.showInSidebar(child.commentId))throw Error('Revision discussion was not presented')
-    const review=await until(()=>document.querySelector('.abele-ai-chat .abele-chat-msg__proposal .tree-item-self'))
+    const review=await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat .abele-chat-msg__proposal .tree-item-self'))
     review.click()
     phase='opening revision dialog'
-    const dialog=await until(()=>document.querySelector('.abele-reply-revision'))
+    const dialog=await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-reply-revision'))
     phase='rendering passage diff'
     await until(()=>{
       const diff=dialog.querySelector('.abele-diff__body')
@@ -128,13 +132,13 @@ const script = `(async () => {
     await until(()=>parent.messages.value[0].content.includes('bright lamp'))
     report.accepted=parent.messages.value[0].content
     report.original=parent.messages.value[0].revisions[0].before
-    await until(()=>!document.querySelector('.abele-reply-revision'))
+    await until(()=>!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-reply-revision'))
     chats.switchTab(parent.id);await until(message);await wait(300);await shot('edited-reply')
-    ;document.querySelector('.abele-ai-chat .abele-chat-msg__edited').click()
-    const original=await until(()=>document.querySelector('.modal .abele-reply-original'))
+    ;(window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat .abele-chat-msg__edited').click()
+    const original=await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('.modal .abele-reply-original'))
     ;[...original.querySelectorAll('.abele-tabs__tab')].find(t=>t.textContent.trim()==='Original').click()
     await until(()=>original.querySelector('.abele-markdown'));await wait(300);await shot('original-reply')
-    ;[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Undo last change').click()
+    ;[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Undo last change').click()
     await until(()=>parent.messages.value[0].content===source)
     report.undone=parent.messages.value[0].highlights.length
   } catch(error) {
@@ -144,7 +148,7 @@ const script = `(async () => {
     report.viewport={width:innerWidth,height:innerHeight,keyboard:parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height'))||0,message:messageBox?.toJSON(),pane:pane?.toJSON()}
   } finally {
     if(parent)parent.isStreaming.value=false
-    document.getSelection().removeAllRanges()
+    for(const doc of window.__e2eHost?.surfaces.pages() ?? [document])doc.getSelection()?.removeAllRanges()
     document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
     if(child?.commentId)await comments.remove(child.commentId)
     const session=chats.getSessionByFile(PATH);if(session)await chats.closeTab(session.id)
