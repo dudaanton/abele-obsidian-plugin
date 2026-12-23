@@ -303,3 +303,22 @@ it('retries a resumable poll after the body connection fails', async () => {
   expect(openHttpStream).toHaveBeenCalledTimes(2)
   expect(state.tasks.get('stream')?.observedState).toBe('http_paused')
 })
+
+it('retains the response status when a one-shot request gets HTTP 503', async () => {
+  const { reopen, state } = inbox()
+  const tasks = reopen()
+  await tasks.registerHttp('stream', 'chat', { wake: 'completion' }, intent)
+  vi.mocked(openHttpStream).mockResolvedValueOnce(new Response(null, { status: 503 }))
+  await runBackgroundHttp(
+    tasks,
+    'stream',
+    { request, format: 'lines', idleMs: 0, bindings: [] },
+    'GET',
+    new AbortController().signal,
+    () => true
+  )
+  expect(state.tasks.get('stream')).toMatchObject({
+    observedState: 'http_status_503',
+    terminal: { code: 1 },
+  })
+})

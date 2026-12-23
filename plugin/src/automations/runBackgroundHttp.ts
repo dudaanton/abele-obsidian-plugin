@@ -132,6 +132,8 @@ export async function runBackgroundHttp(
     while (!signal.aborted) {
       const checkpoint = await tasks.checkpoint(id)
       if (!checkpoint) return
+      failureState = 'http_lost'
+      reason = 'HTTP interrupted. Some output may be missing.'
       if (checkpoint.stopping) {
         await finishHttp(tasks, id, 0)
         return
@@ -241,11 +243,11 @@ export async function runBackgroundHttp(
         }
         body = response.body
         watchdog.touch()
-        if (response.status === 429 || response.status >= 500)
-          throw new RetryHttp(retryAfter(response.headers))
         if (response.status < 200 || response.status >= 300) {
           failureState = `http_status_${response.status}`
           reason = `HTTP failed with status ${response.status}. Some output may be missing.`
+          if (response.status === 429 || response.status >= 500)
+            throw new RetryHttp(retryAfter(response.headers))
           break
         }
         await tasks.observeCommand(id, 'running')
