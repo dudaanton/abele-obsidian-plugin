@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Platform } from 'obsidian'
 import type { Plugin, WorkspaceLeaf } from 'obsidian'
 import { registerZen } from '@/zen/registerZen'
 
@@ -8,20 +9,23 @@ const config = vi.hoisted(() => ({
 }))
 vi.mock('@/services/AbeleConfig', () => ({ AbeleConfig: { getInstance: () => config } }))
 
+const local = new Map<string, unknown>()
 let dispose: (() => void)[] = []
 afterEach(() => {
   dispose.reverse().forEach((run) => run())
   dispose = []
+  local.clear()
+  Object.assign(Platform, { isPhone: false })
   document.body.replaceChildren()
   config.zen = { width: 700, windows: {} }
 })
 
-function fixture() {
+function fixture(setup?: (make: any, workspace: any) => void) {
   const events: Record<string, (...args: any[]) => void> = {}
   let command: () => Promise<void>
   const root = {}
   const leaves: any[] = []
-  const makeLeaf = (type = 'markdown', doc = document) => {
+  const makeLeaf = (type = 'markdown', doc = document, parent = root) => {
     const containerEl = doc.createElement('div')
     doc.body.append(containerEl)
     const view = {
@@ -33,16 +37,24 @@ function fixture() {
     const leaf: any = {
       view,
       getContainer: () => ({ id: 'sample-window' }),
-      getRoot: () => root,
+      getRoot: () => parent,
       getViewState: () => ({ type, state: { sample: true } }),
-      setViewState: vi.fn(async () => {}),
-      detach: vi.fn(),
+      setViewState: vi.fn(async (value: { type: string }) => {
+        type = value.type
+      }),
+      detach: vi.fn(() => {
+        leaves.splice(leaves.indexOf(leaf), 1)
+      }),
     }
     leaves.push(leaf)
     return leaf
   }
   const workspace: any = {
     activeLeaf: makeLeaf(),
+    rootSplit: root,
+    getLeftLeaf: () => makeLeaf('chat', document, workspace.leftSplit),
+    getRightLeaf: () => makeLeaf('chat', document, workspace.rightSplit),
+    revealLeaf: vi.fn(),
     leftSplit: {},
     rightSplit: {},
     on: (name: string, run: (...args: any[]) => void) => {
@@ -56,15 +68,20 @@ function fixture() {
     },
   }
   const plugin = {
-    app: { workspace },
+    app: {
+      workspace,
+      loadLocalStorage: (key: string) => local.get(key),
+      saveLocalStorage: (key: string, value: unknown) => local.set(key, value),
+    },
     register: (run: () => void) => dispose.push(run),
     registerEvent: vi.fn(),
     addCommand: (value: any) => {
       command = value.callback
     },
   } as unknown as Plugin
+  setup?.(makeLeaf, workspace)
   registerZen(plugin)
-  return { workspace, events, makeLeaf, toggle: () => command!() }
+  return { leaves, workspace, events, makeLeaf, toggle: () => command!() }
 }
 
 describe('window zen controller', () => {
@@ -115,16 +132,137 @@ describe('window zen controller', () => {
     expect(document.body.classList).toContain('abele-zen')
   })
 
-  it('moves a sidebar selected while zen is already on into the main area', async () => {
+  it('keeps the original zen tab when sidebars activate and layout changes', async () => {
     const { workspace, events, makeLeaf, toggle } = fixture()
+    const tab = workspace.activeLeaf
     await toggle()
-    const sidebar = makeLeaf('chat')
-    sidebar.getRoot = () => workspace.rightSplit
-    events['active-leaf-change'](sidebar)
+    for (const root of [workspace.leftSplit, workspace.rightSplit]) {
+      const sidebar = makeLeaf('search', document, root)
+      workspace.activeLeaf = sidebar
+      events['active-leaf-change'](sidebar)
+      events['layout-change']()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(sidebar.detach).not.toHaveBeenCalled()
+      expect(document.body.classList).toContain(
+        root === workspace.leftSplit ? 'abele-zen-left' : 'abele-zen-right'
+      )
+      expect(tab.view.containerEl.querySelector('.abele-zen')).not.toBeNull()
+    }
+  })
+
+  it.each(['Escape', 'command', 'action', 'menu'])(
+    'returns a separate-document panel to its original side via %s',
+    async (exit) => {
+      const { workspace, makeLeaf, toggle, leaves, events } = fixture()
+      const frame = document.body.appendChild(document.createElement('iframe'))
+      const source = makeLeaf('chat', frame.contentDocument!, workspace.leftSplit)
+      workspace.activeLeaf = source
+      await toggle()
+      const tab = workspace.activeLeaf
+      expect(config.zen.windows).toEqual({ main: true })
+      expect(tab.view.addAction).toHaveBeenCalledOnce()
+      events['layout-change']()
+      if (exit === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      if (exit === 'command') await toggle()
+      if (exit === 'action') await tab.view.addAction.mock.calls[0][2]()
+      if (exit === 'menu') {
+        let click!: () => Promise<void>
+        const item = {
+          setTitle: () => item,
+          setIcon: () => item,
+          onClick: (fn: typeof click) => {
+            click = fn
+          },
+        }
+        tab.view.onPaneMenu({ addItem: (fn: any) => fn(item) })
+        await click()
+      }
+      await vi.waitFor(() => expect(tab.detach).toHaveBeenCalledOnce())
+      expect(leaves.at(-1).getRoot()).toBe(workspace.leftSplit)
+      expect(leaves.at(-1).setViewState).toHaveBeenCalledWith(tab.getViewState())
+      expect(document.body.classList).not.toContain('abele-zen')
+    }
+  )
+
+  it('restores a temporary tab without moving it and returns it on exit', async () => {
+    const first = fixture()
+    first.workspace.activeLeaf = first.makeLeaf('chat', document, first.workspace.leftSplit)
+    await first.toggle()
+    dispose.reverse().forEach((run) => run())
+    dispose = []
+    const second = fixture((make, w) => {
+      w.activeLeaf = make('chat')
+    })
+    expect(second.workspace.activeLeaf.detach).not.toHaveBeenCalled()
+    expect(second.workspace.activeLeaf.view.addAction).toHaveBeenCalledOnce()
+    await second.toggle()
+    expect(second.leaves.at(-1).getRoot()).toBe(second.workspace.leftSplit)
+  })
+
+  it('never restores zen onto a missing temporary tab', async () => {
+    const first = fixture()
+    first.workspace.activeLeaf = first.makeLeaf('chat', document, first.workspace.leftSplit)
+    await first.toggle()
+    dispose.reverse().forEach((run) => run())
+    dispose = []
+    fixture()
+    expect(document.body.classList).not.toContain('abele-zen')
+  })
+
+  it('removes zen chrome when the temporary tab is closed', async () => {
+    const { workspace, events, makeLeaf, toggle } = fixture()
+    const note = workspace.activeLeaf
+    workspace.activeLeaf = makeLeaf('chat', document, workspace.rightSplit)
+    await toggle()
+    workspace.activeLeaf.detach()
+    workspace.activeLeaf = note
+    events['layout-change']()
+    expect(document.body.classList).not.toContain('abele-zen')
+    expect(note.detach).not.toHaveBeenCalled()
+  })
+
+  it('forgets closed window ids and drops legacy flags without enabling zen', async () => {
+    config.zen.windows = { main: true, old: true }
+    const { workspace, makeLeaf, events, toggle } = fixture()
+    expect(config.zen.windows).toEqual({})
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    workspace.activeLeaf = makeLeaf('canvas', frame.contentDocument!)
+    await toggle()
+    events['window-close']({}, frame.contentWindow)
+    expect(config.zen.windows).toEqual({})
+  })
+
+  it('repairs only misplaced phone panels once and keeps stateful duplicates', async () => {
+    Object.assign(Platform, { isPhone: true })
+    config.zen.windows = { drawer: true }
+    const seed = (make: any, w: any) => {
+      make('file-explorer')
+      make('abele-ai-sidebar-view')
+      make('search', document, w.leftSplit)
+      make('search')
+      make('search').getViewState = () => ({ type: 'search', state: {} })
+      make('canvas')
+    }
+    const { leaves, workspace } = fixture(seed)
+    await vi.waitFor(() =>
+      expect(
+        leaves.filter((l) => l.getRoot() === workspace.rootSplit).map((l) => l.view.getViewType())
+      ).toEqual(['markdown', 'search', 'canvas'])
+    )
+    for (const [type, root] of [
+      ['file-explorer', workspace.leftSplit],
+      ['abele-ai-sidebar-view', workspace.rightSplit],
+    ]) {
+      expect(leaves.find((l) => l.setViewState.mock.calls[0]?.[0].type === type)?.getRoot()).toBe(
+        root
+      )
+    }
+    config.zen.windows = { drawer: true }
+    const second = fixture(seed)
     await Promise.resolve()
-    await Promise.resolve()
-    expect(sidebar.detach).toHaveBeenCalledOnce()
-    expect(workspace.activeLeaf.setViewState).toHaveBeenCalledWith(sidebar.getViewState())
+    expect(second.leaves).toHaveLength(7)
+    expect(second.leaves.every((l) => !l.detach.mock.calls.length)).toBe(true)
   })
 
   it('keeps zen for an overlay Escape, then leaves with the next Escape', async () => {

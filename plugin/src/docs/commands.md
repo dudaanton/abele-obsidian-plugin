@@ -42,7 +42,8 @@ genuinely theirs to take. Every one is prefixed **Abele:** in the palette.
 
 - Toggle zen mode — hide window chrome around the active tab; no default hotkey. Also available
   as Zen mode in every tab menu. Escape exits after overlays close. One shared, persisted page
-  width, independent window state; surfaces remain full width.
+  width, independent window state. Surfaces remain full width. Starting Zen in a sidebar
+  opens that panel in a temporary tab. Leaving Zen returns it to its original side.
 
 - Show timeline sidebar · Show todo sidebar · Show AI chat sidebar
 - Agents — lists conversations needing an explicit approval, an answer or acknowledgement of a

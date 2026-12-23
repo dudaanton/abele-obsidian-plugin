@@ -366,7 +366,6 @@ export default class AbelePlugin extends Plugin {
 
       await startupStepAsync('settings', () => AbeleConfig.getInstance().loadSettings())
       if (this.unloaded) return
-      startupStep('zen mode', () => registerZen(this))
       startupStep('mobile background', () => {
         if (!Platform.isMobile) return
         this.register(bindAppSuspension(appSuspension, document, window))
@@ -681,6 +680,7 @@ export default class AbelePlugin extends Plugin {
 
       // GitHub issues, pull requests, discussions and files in tabs of their own; off by default.
       startupStep('github', () => registerGithub(this))
+      startupStep('zen mode', () => registerZen(this))
 
       // Books from the vault — `.epub` — in a reader tab of their own.
       startupStep('books', () => registerReader(this))

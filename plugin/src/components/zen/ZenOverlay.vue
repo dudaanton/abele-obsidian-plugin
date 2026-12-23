@@ -127,8 +127,8 @@ onUnmounted(() => {
 // the window's title bar, the other panes of a split; on a phone, the bottom bar.
 body.abele-zen {
   .workspace-ribbon,
-  .workspace-split.mod-left-split,
-  .workspace-split.mod-right-split,
+  &:not(.abele-zen-left) .workspace-split.mod-left-split,
+  &:not(.abele-zen-right) .workspace-split.mod-right-split,
   .workspace-split.mod-root .workspace-tab-header-container,
   .status-bar,
   .titlebar,

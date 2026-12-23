@@ -1,4 +1,6 @@
-import { workspaceTab } from '../helpers/workspaceTab'
+import { Platform } from 'obsidian'
+import { defaultSide, movePanel, repairSidebars, sideOf, type Side } from './sidebar'
+
 import { onPluginLayoutReady } from '@/helpers/pluginLayoutReady'
 import { t } from '@/i18n'
 import type { ItemView, Menu, Plugin, View, WorkspaceLeaf } from 'obsidian'
@@ -9,8 +11,15 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { zenWide, zenWidth } from './zenLayout'
 import { zenEscapeBlocked, zenSettings } from './zenSession'
 
+const LOCAL = 'abele-zen-main'
+const REPAIRED = 'abele-zen-sidebars-repaired'
+const leafId = (leaf: WorkspaceLeaf) => (leaf as WorkspaceLeaf & { id?: string }).id
+
 interface WindowZen {
   key: string
+  origin?: Side
+  type?: string
+  busy?: boolean
   leaf?: WorkspaceLeaf
   view?: View
   mount?: KitMount
@@ -30,15 +39,18 @@ export function registerZen(plugin: Plugin): void {
   const workspace = plugin.app.workspace
   const config = AbeleConfig.getInstance()
   config.zen = zenSettings(config.zen)
+  const legacy = Object.values(config.zen.windows).some(Boolean)
+  config.zen.windows = {}
   const windows = new Map<Document, WindowZen>()
   const menus = new WeakSet<Menu>()
   const patched = new Map<View, View['onPaneMenu']>()
-  const moving = new WeakSet<WorkspaceLeaf>()
+  let entering = false
   let alive = true
   const save = () => {
     void config.saveSettings()
   }
   const unmount = (state: WindowZen) => {
+    state.props.document.body.classList.remove('abele-zen-left', 'abele-zen-right')
     state.mount?.unmount()
     state.mount = undefined
     state.action?.remove()
@@ -72,14 +84,12 @@ export function registerZen(plugin: Plugin): void {
     }
     windows.set(doc, state)
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !config.zen.windows[key]) return
+      if (event.key !== 'Escape' || !state!.mount) return
       const blocked = zenEscapeBlocked(doc)
       // Let the view and its own search/selection handlers consume Escape first.
       queueMicrotask(() => {
         if (blocked || event.defaultPrevented) return
-        config.zen.windows[key] = false
-        unmount(state!)
-        save()
+        void leave(state!)
       })
     }
     doc.addEventListener('keydown', onKey, true)
@@ -93,31 +103,44 @@ export function registerZen(plugin: Plugin): void {
     }
     return state
   }
-  const show = (leaf: WorkspaceLeaf) => {
-    if (!alive) return
-    const state = session(leaf)
-    if (!config.zen.windows[state.key]) return
-    if (leaf.getRoot() === workspace.leftSplit || leaf.getRoot() === workspace.rightSplit) {
-      if (moving.has(leaf)) return
-      moving.add(leaf)
-      const tab = workspaceTab(workspace)
-      void tab
-        .setViewState(leaf.getViewState())
-        .then(() => {
-          if (!alive) return
-          workspace.setActiveLeaf(tab, { focus: true })
-          leaf.detach()
-          show(tab)
-        })
-        .catch((error: unknown) => console.error('[Abele zen] Could not move sidebar view', error))
-        .finally(() => moving.delete(leaf))
-      return
+  const stop = (state: WindowZen) => {
+    config.zen.windows[state.key] = false
+    if (state.key === 'main') plugin.app.saveLocalStorage(LOCAL, null)
+    unmount(state)
+    state.leaf = undefined
+    state.view = undefined
+    state.origin = undefined
+  }
+  const leave = async (state: WindowZen) => {
+    if (!state.mount || state.busy) return
+    const source = state.leaf!
+    const side = state.origin
+    let returned: WorkspaceLeaf | undefined
+    if (side && !sideOf(workspace, source) && source.getViewState().type === state.type) {
+      state.busy = true
+      try {
+        returned = await movePanel(workspace, source, () => alive, side)
+      } finally {
+        state.busy = false
+      }
+      if (!alive) return
     }
+    stop(state)
+    if (returned) await workspace.revealLeaf(returned)
+  }
+  const show = (leaf: WorkspaceLeaf, origin?: Side) => {
+    if (!alive || sideOf(workspace, leaf)) return
     const doc = leaf.view.containerEl.ownerDocument
-    if (state.leaf === leaf && state.view === leaf.view && state.mount) return
+    const state = session(leaf)
+    if (state.busy || (state.leaf === leaf && state.view === leaf.view && state.mount)) return
     unmount(state)
     state.leaf = leaf
     state.view = leaf.view
+    state.type = leaf.getViewState().type
+    state.origin = origin
+    config.zen.windows[state.key] = true
+    if (doc === document)
+      plugin.app.saveLocalStorage(LOCAL, { id: leafId(leaf), type: state.type, origin })
     state.props.wide = zenWide(leaf.view.getViewType())
     state.props.width = zenWidth(config.zen.width, doc.defaultView!.innerWidth)
     const host = doc.body.createDiv()
@@ -130,28 +153,44 @@ export function registerZen(plugin: Plugin): void {
       null,
       { remove: true }
     )
-    state.action = (leaf.view as ItemView).addAction?.('minimize-2', 'Exit zen mode', () => {
-      config.zen.windows[state.key] = false
-      unmount(state)
-      save()
-    })
+    state.action = (leaf.view as ItemView).addAction?.('minimize-2', 'Exit zen mode', () =>
+      leave(state)
+    )
   }
   const toggle = async (leaf: WorkspaceLeaf | null) => {
-    if (!leaf) return
-    const state = session(leaf)
-    const on = !config.zen.windows[state.key]
-    if (on && (leaf.getRoot() === workspace.leftSplit || leaf.getRoot() === workspace.rightSplit)) {
-      const previous = leaf
-      leaf = workspaceTab(workspace)
-      await leaf.setViewState(previous.getViewState())
-      if (!alive) return
-      workspace.setActiveLeaf(leaf, { focus: true })
-      previous.detach()
+    if (!leaf || entering) return
+    const side = sideOf(workspace, leaf)
+    const current = windows.get(side ? document : leaf.view.containerEl.ownerDocument)
+    if (current?.mount) return leave(current)
+    if (!side) return show(leaf, defaultSide(leaf.getViewState().type))
+    entering = true
+    try {
+      const tab = await movePanel(workspace, leaf, () => alive)
+      if (!tab || !alive) return
+      if (Platform.isMobile)
+        (side === 'left' ? workspace.leftSplit : workspace.rightSplit).collapse()
+      workspace.setActiveLeaf(tab, { focus: true })
+      show(tab, side)
+    } finally {
+      entering = false
     }
-    config.zen.windows[state.key] = on
-    if (on) show(leaf)
-    else unmount(state)
-    save()
+  }
+  const refresh = (leaf: WorkspaceLeaf | null) => {
+    if (!leaf) return
+    const side = sideOf(workspace, leaf)
+    const state = windows.get(side ? document : leaf.view.containerEl.ownerDocument)
+    if (!state?.mount || state.busy) return
+    const classes = state.props.document.body.classList
+    classes.toggle('abele-zen-left', side === 'left')
+    classes.toggle('abele-zen-right', side === 'right')
+    if (side) return
+    if (
+      state.origin &&
+      state.leaf !== leaf &&
+      (!leafId(leaf) || leafId(leaf) !== leafId(state.leaf!))
+    )
+      return
+    show(leaf, state.type === leaf.getViewState().type ? state.origin : undefined)
   }
   const addMenu = (menu: Menu, leaf: WorkspaceLeaf) => {
     if (menus.has(menu)) return
@@ -195,13 +234,30 @@ export function registerZen(plugin: Plugin): void {
   plugin.registerEvent(
     workspace.on('active-leaf-change', (leaf) => {
       scan()
-      if (leaf) show(leaf)
+      refresh(leaf)
     })
   )
   plugin.registerEvent(
     workspace.on('layout-change', () => {
       scan()
-      if (workspace.activeLeaf) show(workspace.activeLeaf)
+      refresh(workspace.activeLeaf)
+      for (const state of windows.values()) {
+        if (!state.mount || state.busy || patched.has(state.view!)) continue
+        // changeLayout can replace every leaf while retaining their layout ids.
+        const id = leafId(state.leaf!)
+        let replacement: WorkspaceLeaf | undefined
+        if (id)
+          workspace.iterateAllLeaves((leaf) => {
+            if (
+              leafId(leaf) === id &&
+              !sideOf(workspace, leaf) &&
+              leaf.view.containerEl.ownerDocument === state.props.document
+            )
+              replacement = leaf
+          })
+        if (replacement) refresh(replacement)
+        else stop(state)
+      }
     })
   )
   plugin.registerEvent(
@@ -209,6 +265,7 @@ export function registerZen(plugin: Plugin): void {
       const state = windows.get(win.document)
       if (state) {
         unmount(state)
+        delete config.zen.windows[state.key]
         state.dispose()
       }
       windows.delete(win.document)
@@ -216,19 +273,36 @@ export function registerZen(plugin: Plugin): void {
   )
   onPluginLayoutReady(plugin, () => {
     scan()
+    if (legacy && Platform.isPhone && !plugin.app.loadLocalStorage(REPAIRED)) {
+      plugin.app.saveLocalStorage(REPAIRED, true)
+      void repairSidebars(workspace, () => alive)
+    }
+    const saved = plugin.app.loadLocalStorage(LOCAL) as {
+      id?: string
+      type: string
+      origin?: Side
+    } | null
+    if (!saved) return
+    let tab: WorkspaceLeaf | undefined
     workspace.iterateAllLeaves((leaf) => {
       if (
-        leaf.view.containerEl.ownerDocument !== document &&
-        leaf.view.containerEl.closest('.mod-active')
+        leaf.getRoot() === workspace.rootSplit &&
+        leaf.view.containerEl.ownerDocument === document &&
+        (leaf === workspace.activeLeaf || leaf.view.containerEl.closest('.mod-active')) &&
+        (!saved.origin ||
+          ((!saved.id || leafId(leaf) === saved.id) && leaf.getViewState().type === saved.type))
       )
-        show(leaf)
+        tab = leaf
     })
-    if (workspace.activeLeaf) show(workspace.activeLeaf)
+    if (tab && typeof (tab.view as ItemView).addAction === 'function') {
+      show(tab, saved.origin ?? defaultSide(tab.getViewState().type))
+    } else plugin.app.saveLocalStorage(LOCAL, null)
   })
   plugin.register(() => {
     alive = false
     for (const state of windows.values()) {
       unmount(state)
+      delete config.zen.windows[state.key]
       state.dispose()
     }
     for (const [view, original] of patched) view.onPaneMenu = original

@@ -3854,9 +3854,11 @@ deleting history from device storage. Branches keep the source conversation inta
 
 ## Zen preferences
 
-Plugin settings store `zen.width` (the shared page width, default 700 pixels) and
-`zen.windows` (on/off by workspace window id; `main` for the main window). The Other settings
-transfer section carries these preferences. Zen mode does not change note or canvas files.
+Plugin settings and the Other transfer section share only `zen.width` (default 700 pixels).
+The main window remembers its Zen tab and original sidebar in vault-local device storage.
+Pop-out sessions end when their windows close. On phones, legacy window flags trigger a
+one-time repair of misplaced sidebar panels, recorded locally. Zen leaves note and canvas
+files unchanged.
 
 ## Saved HTTP request script assignments
 
