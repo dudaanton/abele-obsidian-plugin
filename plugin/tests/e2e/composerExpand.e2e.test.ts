@@ -1059,7 +1059,8 @@ describe.skipIf(!available)('the chat composer, opened out', () => {
       expect(tapAreas).toHaveLength(3)
       for (const area of tapAreas) {
         expect(area.gaps, area.shot).toHaveLength(4)
-        for (const gap of area.gaps) expect(gap, area.shot).toBeLessThanOrEqual(1)
+        const geometry = area.shot + ' left/top/right/bottom: ' + JSON.stringify(area.gaps)
+        for (const gap of area.gaps) expect(gap, geometry).toBeLessThanOrEqual(1)
         expect(area.misses, area.shot).toEqual([])
       }
     })

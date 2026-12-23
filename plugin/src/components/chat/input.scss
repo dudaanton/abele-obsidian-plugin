@@ -146,6 +146,9 @@
   // The whole writing area belongs to the editable, including the space around the text.
   // Native touch selection and the edit callout need an editable target there.
   .markdown-source-view.mod-cm6 .cm-content {
+    // The scroller aligns children to the top. An auto-height field can have
+    // extra room below a short line even with a percentage minimum height.
+    align-self: stretch;
     padding: var(--size-4-2) var(--size-4-3) var(--size-2-2);
     min-height: 100%;
     box-sizing: border-box;
@@ -154,6 +157,7 @@
   // A note centres a readable column in a wide pane; a field is the column.
   .markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer,
   .markdown-source-view.mod-cm6 .cm-sizer {
+    --editor-bottom-space: var(--size-2-2);
     max-width: none;
     margin: 0;
     padding: 0;

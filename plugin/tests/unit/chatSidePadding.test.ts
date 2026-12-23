@@ -30,3 +30,9 @@ it('keeps the host reserved scrollbar gutter out of the editable tap area', () =
     /\.abele-chat-input__editor\s*\{[^}]*\.cm-scroller\s*\{[^}]*scrollbar-gutter: auto/
   )
 })
+
+it('includes the bottom spacing of the composer in the editable box', () => {
+  const input = readFileSync('src/components/chat/input.scss', 'utf8')
+  expect(input).toMatch(/\.cm-content\s*\{[^}]*align-self: stretch/)
+  expect(input).toMatch(/\.cm-sizer\s*\{[^}]*--editor-bottom-space: var\(--size-2-2\)/)
+})
