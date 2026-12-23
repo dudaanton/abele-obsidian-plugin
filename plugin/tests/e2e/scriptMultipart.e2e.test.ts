@@ -107,7 +107,7 @@ it('uploads to a slow receiver with bounded memory', async () => {
           try{
             if(script)await app.vault.delete(script);
             if(file)await app.vault.delete(file);
-            if(directory&&!directory.children.length)await app.vault.delete(directory);
+            if(directory&&!directory.children.length)await app.vault.delete(directory,true);
           }finally{await restoreScriptFixture(snapshot)}
         }
       })()`,
