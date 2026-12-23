@@ -56,7 +56,7 @@ const NATIVE_TOUCH = `
       // received back from the keyboard proves delivery of the labelled tap.
       if(mobile.keyboard.mode !== 'format') {
         const format = mobile.bar.format
-        if(format.el.getBoundingClientRect().width) await tap(format.el)
+        if(format.el.getBoundingClientRect().width && getComputedStyle(format.el).visibility === 'visible') await tap(format.el)
         else await host.tapLabel(format.title)
         if(!await until(()=>mobile.keyboard.mode === 'format')) throw Error('Formatting keyboard did not open')
       }

@@ -175,10 +175,16 @@ const comesBack = (): Record<string, Back> & { error?: string } =>
       out[m] = { left, back, later: scrollOf(leaf) }
       // Scrolled elsewhere and the tab closed at once, before anything saved it on its own.
       const left2 = await (async () => {
+        // A reader's wheel releases the restoration anchor. As in scrollTo, the host
+        // may need another layout pass, but closing must beat the one-second sampler.
+        leaf.view.containerEl.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -120 }))
         leaf.view.currentMode.applyScroll(300)
-        // Stay inside the one-second sampling interval: closing must save this place itself.
-        if (!(await until(() => Math.abs(scrollOf(leaf) - 300) < 3, 500)))
-          throw Error('The close-time scroll did not land before periodic sampling')
+        if (!(await until(() => {
+          if (Math.abs(scrollOf(leaf) - 300) < 3) return true
+          leaf.view.currentMode.applyScroll(300)
+          return false
+        }, 500, 100)))
+          throw Error('The close-time scroll did not land before periodic sampling: ' + m + ' at ' + scrollOf(leaf))
         return scrollOf(leaf)
       })()
       leaf.detach()

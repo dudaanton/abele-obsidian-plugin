@@ -86,6 +86,7 @@ it('ignores a closing sheet after its footer has unmounted', () => {
   const root = document.createElement('div')
   const container = root.appendChild(document.createElement('div'))
   container.className = 'modal-container is-closing'
-  container.appendChild(document.createElement('div')).className = 'modal abele-modal_footer-dismiss'
+  container.appendChild(document.createElement('div')).className =
+    'modal abele-modal_footer-dismiss'
   expect(modalDismiss(root, true)).toEqual([])
 })
