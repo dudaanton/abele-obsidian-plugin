@@ -154,17 +154,22 @@ it('measures full synthetic 47MB storage load and append without a real vault', 
   })
   const storage = ChatStorage.getInstance()
   const guardTimes: number[] = []
+  // The vault's synchronous callback occupies this thread. Process CPU also
+  // includes concurrent work such as V8's background compilation and GC.
+  const guardCpuUsage = (
+    process as NodeJS.Process & { threadCpuUsage(previous?: NodeJS.CpuUsage): NodeJS.CpuUsage }
+  ).threadCpuUsage.bind(process)
   let navigation: ReturnType<ChatStorage['navigationCheckpoint']> | undefined
   let inspectDuringWrite = false
   let racingInspection: Promise<void> | undefined
   const processInVault = app.vault.process.bind(app.vault)
   const checkedWrite = vi.spyOn(app.vault, 'process').mockImplementation(async (target, update) => {
     const written = await processInVault(target, (current) => {
-      const start = process.cpuUsage()
+      const start = guardCpuUsage()
       try {
         return update(current)
       } finally {
-        const time = process.cpuUsage(start)
+        const time = guardCpuUsage(start)
         guardTimes.push((time.user + time.system) / 1000)
       }
     })
