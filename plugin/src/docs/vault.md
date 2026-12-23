@@ -4283,3 +4283,7 @@ The chat transcript includes the external data delivered to the model, with the
 wake ID, sequences and external, started and completed markers. A saved completion
 can settle a pending batch after interruption. Copies of the transcript carry no
 authority to run a listener. Stop keeps the local backlog and clears the startup flag.
+Starting again with the same script path and parameters keeps that position and backlog.
+A different script or parameters replace the stopped subscription and discard its local
+backlog without acknowledging it. Deleting the chat removes the local subscription.
+The device-local inbox does not move with the chat to another device.
