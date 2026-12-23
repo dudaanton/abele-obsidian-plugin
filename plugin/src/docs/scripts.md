@@ -319,7 +319,8 @@ The toolbar is the same idea for notes. A script whose header has `// @toolbar`,
 person pinned from the script library (`ai.toolbarScripts`, by name), is an icon on Obsidian's
 left ribbon on a computer — its own icon, its name as the tooltip, pressed it runs on the note in
 front and whatever is selected in it, as from the command palette — and is put at the start of the phone's
-toolbar above the keyboard, Obsidian's own `mobileToolbarCommands`. That list belongs to the person
+toolbar above the keyboard, in `mobileToolbarCommands` and the separate `mobileToolbarButtons`
+strip where available. Each list belongs to the person
 as much as to the plugin: only what the plugin put there is taken off again, and a script the
 person took off by hand is not put back unless it is pinned again. Every script is a command
 (`Script: <name>`) whether or not it is on the toolbar, so it can have a hotkey and be put on the

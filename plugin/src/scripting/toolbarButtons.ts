@@ -30,7 +30,10 @@ import {
 
 /** What this device has put on the phone's toolbar, command to script file. */
 const OFFERED_KEY = 'abele-script-toolbar-offered'
-const PHONE_TOOLBAR = 'mobileToolbarCommands'
+const PHONE_LISTS = [
+  ['mobileToolbarCommands', OFFERED_KEY],
+  ['mobileToolbarButtons', 'abele-script-toolbar-buttons-offered'],
+] as const
 
 /** The class on each ribbon icon, so tests and styles find them. */
 export const SCRIPT_RIBBON_CLASS = 'abele-script-ribbon'
@@ -163,32 +166,37 @@ export class ScriptToolbar {
     const plugin = AbeleConfig.getInstance().plugin
     if (!plugin) return
     const app = GlobalStore.getInstance().app as unknown as AppConfig
-    const current = app.vault.getConfig(PHONE_TOOLBAR)
-    if (!Array.isArray(current)) return
-    const offered = offeredFrom(app.loadLocalStorage(OFFERED_KEY))
     const wanted = currentToolbarScripts(this.service).map((s) => ({
       id: toolbarCommandId(plugin.manifest.id, s),
       path: s.path,
     }))
-    const next = mobileToolbarNext(current as string[], wanted, offered)
-    const offeredChanged = JSON.stringify(next.offered) !== JSON.stringify(offered)
-    if (!next.changed && !offeredChanged) return
-    if (next.changed) app.vault.setConfig(PHONE_TOOLBAR, next.commands)
-    // The host config saves asynchronously; local storage does not. Recording an offer
-    // first would mistake a replaced/unsaved command list for a deliberate manual removal.
+    // Some hosts have separate command and button lists. Each can be reordered
+    // or edited by hand, so neither owns the other's removal history.
+    const changes = PHONE_LISTS.flatMap(([key, record]) => {
+      const current = app.vault.getConfig(key)
+      if (!Array.isArray(current)) return []
+      const offered = offeredFrom(app.loadLocalStorage(record))
+      const next = mobileToolbarNext(current, wanted, offered)
+      const offeredChanged = JSON.stringify(next.offered) !== JSON.stringify(offered)
+      return next.changed || offeredChanged ? [{ key, record, offered, next, offeredChanged }] : []
+    })
+    if (!changes.length) return
+    for (const { key, next } of changes) {
+      if (next.changed) app.vault.setConfig(key, next.commands)
+    }
+    // Only record offers after a successful save of the same command lists.
     await app.vault.saveConfig()
     if (this.stopped) return
-    if (
-      JSON.stringify(app.vault.getConfig(PHONE_TOOLBAR)) !== JSON.stringify(next.commands) ||
-      JSON.stringify(offeredFrom(app.loadLocalStorage(OFFERED_KEY))) !== JSON.stringify(offered)
-    ) {
-      // Reconcile from the last committed offers, including an explicit re-pin made
-      // during this save. Never commit authority for a list which did not survive it.
-      this.phoneAgain = true
-      return
-    }
-    if (offeredChanged) {
-      app.saveLocalStorage(OFFERED_KEY, Object.keys(next.offered).length ? next.offered : null)
+    for (const { key, record, offered, next, offeredChanged } of changes) {
+      if (
+        JSON.stringify(app.vault.getConfig(key)) !== JSON.stringify(next.commands) ||
+        JSON.stringify(offeredFrom(app.loadLocalStorage(record))) !== JSON.stringify(offered)
+      ) {
+        this.phoneAgain = true
+        continue
+      }
+      if (offeredChanged)
+        app.saveLocalStorage(record, Object.keys(next.offered).length ? next.offered : null)
     }
   }
 
@@ -199,9 +207,12 @@ export class ScriptToolbar {
    */
   forgetOffered(path: string): void {
     const app = GlobalStore.getInstance().app as unknown as AppConfig
-    const offered = offeredFrom(app.loadLocalStorage(OFFERED_KEY))
-    const kept = Object.fromEntries(Object.entries(offered).filter(([, p]) => p !== path))
-    app.saveLocalStorage(OFFERED_KEY, Object.keys(kept).length ? kept : null)
+    for (const [, record] of PHONE_LISTS) {
+      const offered = offeredFrom(app.loadLocalStorage(record))
+      if (!Object.values(offered).includes(path)) continue
+      const kept = Object.fromEntries(Object.entries(offered).filter(([, p]) => p !== path))
+      app.saveLocalStorage(record, Object.keys(kept).length ? kept : null)
+    }
   }
 }
 

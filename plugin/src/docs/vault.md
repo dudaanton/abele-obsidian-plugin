@@ -588,7 +588,9 @@ can still delete IndexedDB without opening it; the surviving marker makes a new 
 empty bootstrap, not magically undo that unsupported old deletion.
 
 The device-local `abele-script-toolbar-offered` record maps phone toolbar command IDs to
-script paths. Reconciliation saves the host's `mobileToolbarCommands` list before recording
+script paths for `mobileToolbarCommands`. Where the host provides a separate
+`mobileToolbarButtons` strip, `abele-script-toolbar-buttons-offered` tracks its offers
+independently. Reconciliation saves each host list before recording
 an offer, verifies the list still matches, and serializes subsequent updates. A replaced
 list or failed save keeps the previous offered record; a manual removal after a completed
 offer stays removed. Stopping the toolbar prevents a pending save from publishing offers.

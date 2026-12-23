@@ -46,7 +46,7 @@ export const SCRIPT_FIXTURE =
     await app.vault.createFolder(folder)
     await app.vault.create(folder + '/' + fixtureFolderMarker, fixtureFolderSignature)
   }
-  const fixtureKeys = ['abele-script-trust', 'abele-script-local-upgrade', 'abele-script-provenance', 'abele-script-toolbar-offered']
+  const fixtureKeys = ['abele-script-trust', 'abele-script-local-upgrade', 'abele-script-provenance', 'abele-script-toolbar-offered', 'abele-script-toolbar-buttons-offered']
   const fixtureMarker = '.abele-script-managed'
   const fixtureSyncKeys = ['abele-sync-connections-v2', 'abele-sync-connection']
   const fixtureSyncOwner = Symbol.for('abele.test.script-fixture-sync')
@@ -112,6 +112,7 @@ export const SCRIPT_FIXTURE =
       ai: fixtureClone(window.__abeleTest.AbeleConfig.getInstance().ai), local,
       marker: await app.vault.adapter.exists(fixtureMarker) ? [...new Uint8Array(await app.vault.adapter.readBinary(fixtureMarker))] : null,
       meta: id ? await fixtureDatabase(id, db => fixtureMeta(db)) : null,
+      buttons: fixtureClone(app.vault.getConfig('mobileToolbarButtons')),
       phone: fixtureClone(app.vault.getConfig('mobileToolbarCommands')),
       sync: Object.fromEntries(fixtureSyncKeys.map(key => [key, fixtureClone(app.loadLocalStorage(key))])),
     }
@@ -208,6 +209,7 @@ export const SCRIPT_FIXTURE =
     for (const key of fixtureKeys) app.saveLocalStorage(key, snapshot.local[key])
     T.ScriptTrust.reset()
     app.vault.setConfig('mobileToolbarCommands', snapshot.phone ?? undefined)
+    if (Array.isArray(snapshot.buttons)) app.vault.setConfig('mobileToolbarButtons', snapshot.buttons)
     await app.vault.saveConfig()
     } catch (error) { errors.push(error) }
     // Restore both keys even when script cleanup fails, and only after discovery
@@ -238,6 +240,7 @@ export interface ScriptFixtureSnapshot {
   local: Record<string, unknown>
   marker: number[] | null
   meta: unknown[] | null
+  buttons?: unknown
   phone: unknown
   sync: Record<string, unknown>
 }

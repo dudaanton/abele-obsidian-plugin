@@ -308,15 +308,16 @@ describe.skipIf(!available)('scripts on the toolbar', () => {
       leaf.view.editor.focus()
       leaf.view.editor.setSelection({ line: 0, ch: 0 }, { line: 0, ch: 4 })
       const bar = await until(() => {
-        const el = app.mobileToolbar?.optionsListEl
+        const el = app.mobileToolbar?.barEl ?? app.mobileToolbar?.optionsListEl
         return el && el.isConnected && el.children.length ? el : null
       }, 8000)
-      const icons = bar ? [...bar.children].map((o) => o.querySelector('svg')?.getAttribute('class') ?? '') : []
+      const options = bar ? [...bar.querySelectorAll('.mobile-toolbar-option')] : []
+      const icons = bar ? options.map((o) => o.querySelector('svg')?.getAttribute('class') ?? '') : []
       await wait(300)
       const img = await require('@electron/remote').getCurrentWebContents().capturePage()
       require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
       require('fs').writeFileSync(${JSON.stringify(SHOTS)} + '/script-toolbar.png', img.toPNG())
-      const rocket = bar && [...bar.children].find((o) => o.querySelector('svg.lucide-rocket'))
+      const rocket = bar && options.find((o) => o.querySelector('svg.lucide-rocket'))
       const before = lastRun()?.id
       rocket?.click()
       const field = await answerForm()

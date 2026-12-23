@@ -25,7 +25,7 @@ function fixture(name = 'old', offered: Record<string, string> = {}) {
   state.app = {
     workspace: {},
     vault: {
-      getConfig: () => [...commands],
+      getConfig: (key: string) => (key === 'mobileToolbarCommands' ? [...commands] : undefined),
       setConfig: (_key: string, value: string[]) => {
         commands = [...value]
       },
@@ -153,5 +153,30 @@ it('keeps the renamed id when an earlier toolbar config arrives during its save'
   f.toolbar.sync()
   await settle()
   expect(f.commands()).toEqual([HAND])
+  f.toolbar.stop()
+})
+
+it('offers a script independently on the button strip and respects removal from only that strip', async () => {
+  const f = fixture()
+  const lists: Record<string, string[]> = {
+    mobileToolbarCommands: [HAND],
+    mobileToolbarButtons: ['editor:undo'],
+  }
+  state.app.vault.getConfig = (key: string) => lists[key]
+  state.app.vault.setConfig = (key: string, value: string[]) => {
+    lists[key] = value
+  }
+  f.toolbar.sync()
+  await settle()
+  expect(lists.mobileToolbarButtons).toEqual([OLD, 'editor:undo'])
+  lists.mobileToolbarButtons = ['editor:undo']
+  f.toolbar.sync()
+  await settle()
+  expect(lists.mobileToolbarButtons).toEqual(['editor:undo'])
+  expect(lists.mobileToolbarCommands).toEqual([OLD, HAND])
+  f.toolbar.forgetOffered('Scripts/sample.js')
+  f.toolbar.sync()
+  await settle()
+  expect(lists.mobileToolbarButtons).toEqual([OLD, 'editor:undo'])
   f.toolbar.stop()
 })
