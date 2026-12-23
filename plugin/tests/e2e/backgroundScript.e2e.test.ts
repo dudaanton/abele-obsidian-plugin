@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, it } from 'vitest'
@@ -9,14 +10,14 @@ import { targets } from './helpers/target'
 targets('desktop')
 
 async function exercise(layout: string) {
+  let shipmentResponse: ServerResponse | undefined
   const server = createServer((_request, response) => {
     response.writeHead(200, {
       'Content-Type': 'text/plain',
       'Access-Control-Allow-Origin': '*',
     })
     response.write('shipment ready\n')
-    const timer = setTimeout(() => response.end('report finished\n'), 15_000)
-    response.on('close', () => clearTimeout(timer))
+    shipmentResponse = response
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/shipments`
@@ -96,7 +97,9 @@ async function exercise(layout: string) {
       root.click();
       const modal=()=>root.ownerDocument.querySelector('.abele-file-trigger-modal') ??
         app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
-      await until(()=>modal()?.textContent.includes('Running'));
+      await until(()=>modal()?.textContent.includes('Running')).catch(async()=>{
+        throw Error('Missing running script row: '+JSON.stringify({modal:modal()?.textContent,tasks:await invoke('manage_background_tasks',{action:'list'})}));
+      });
       if(${layout === 'phone-emulated'}) {
         await until(()=>{
           const sheet=modal();
@@ -152,6 +155,7 @@ async function exercise(layout: string) {
     columnShot(`${shots}/${layout}-script-running.png`)
     expect(await evalLong('window.__sampleScriptWait()', 40000)).toBe('true')
     columnShot(`${shots}/${layout}-script-waiting.png`)
+    shipmentResponse?.end('report finished\n')
     expect(await evalLong('window.__sampleScriptFinish()', 40000)).toBe('true')
     columnShot(`${shots}/${layout}-script-finished.png`)
     expect(await evalLong('window.__sampleScriptFail()', 40000)).toBe('true')
