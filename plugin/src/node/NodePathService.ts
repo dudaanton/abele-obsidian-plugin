@@ -20,19 +20,27 @@ export class NodePathService {
   }
   private models = new Map<string, NodePathModel>()
   private stops = new Map<string, WatchStopHandle>()
-  private loads = new Map<string, Promise<void>>()
+  private loads = new Map<string, { done: Promise<void>; retire: () => void }>()
   private cacheStops = new Map<string, WatchStopHandle>()
   private debugStops = new Map<string, WatchStopHandle>()
   private readonly seen = new Map<string, string>()
-  private stopNodes: WatchStopHandle
+  private registrations?: NodeService['nodes']
+  private stopNodes?: WatchStopHandle
   private constructor() {
     const app = GlobalStore.getInstance().app
     const saved: unknown = app.loadLocalStorage('abele-node-path-seen')
     if (saved && typeof saved === 'object' && !Array.isArray(saved))
       for (const [key, id] of Object.entries(saved))
         if (typeof id === 'string') this.seen.set(key, id)
+    this.watchRegistrations(NodeService.getInstance().nodes)
+  }
+  private watchRegistrations(registrations: NodeService['nodes']): void {
+    if (this.registrations === registrations) return
+    this.stopNodes?.()
+    this.registrations = registrations
+    const app = GlobalStore.getInstance().app
     this.stopNodes = watch(
-      NodeService.getInstance().nodes,
+      registrations,
       (nodes) => {
         pruneNodePathCaches(app, new Set(nodes.map((node) => node.id)))
         for (const id of this.models.keys())
@@ -49,6 +57,7 @@ export class NodePathService {
     this.models.delete(id)
     this.stops.get(id)?.()
     this.stops.delete(id)
+    this.loads.get(id)?.retire()
     this.loads.delete(id)
     this.cacheStops.get(id)?.()
     this.cacheStops.delete(id)
@@ -56,8 +65,9 @@ export class NodePathService {
     this.debugStops.delete(id)
   }
   model(registrationId: string): NodePathModel {
-    const service = NodeService.getInstance(),
-      node = service.nodes.value.find((n) => n.id === registrationId)
+    const service = NodeService.getInstance()
+    this.watchRegistrations(service.nodes)
+    const node = service.nodes.value.find((n) => n.id === registrationId)
     if (!node) throw new UiError(uiMessage('streamBError.29f8c77828'))
     const connection = service.connection(registrationId)
     const existing = this.models.get(registrationId)
@@ -147,21 +157,30 @@ export class NodePathService {
         }
       )
     )
-    this.loads.set(
-      registrationId,
-      connection
-        .connect()
-        .then(() => model.start())
-        .catch((e) => model.report(e))
-    )
+    const loading = connection
+      .connect()
+      .then(() => model.start())
+      .catch((e) => model.report(e))
+    // A disconnected client may never finish loading. Wake its waiters on replacement.
+    let retire!: () => void
+    const retired = new Promise<void>((resolve) => {
+      retire = resolve
+    })
+    this.loads.set(registrationId, { done: Promise.race([loading, retired]), retire })
     return model
   }
-  ready(registrationId: string): Promise<void> {
+  async ready(registrationId: string): Promise<void> {
     this.model(registrationId)
-    return this.loads.get(registrationId) ?? Promise.resolve()
+    let load = this.loads.get(registrationId)
+    while (load) {
+      await load.done
+      const current = this.loads.get(registrationId)
+      if (current === load) return
+      load = current
+    }
   }
   destroy(): void {
-    this.stopNodes()
+    this.stopNodes?.()
     for (const id of this.models.keys()) this.release(id)
   }
 }

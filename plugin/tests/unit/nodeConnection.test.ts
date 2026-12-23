@@ -1,3 +1,4 @@
+import { deferred } from '../helpers/deferred'
 import { expect, it, vi } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { NodeClientStore } from '@/node/NodeClientStore'
@@ -856,6 +857,81 @@ it('replaces a cached path model when the registration gets a new client', async
     expect(Reflect.get(next.port, 'client')).toBe(current.client)
     expect(destroy).toHaveBeenCalledOnce()
     await paths.ready('sample-registration')
+  } finally {
+    NodePathService.destroyCurrent()
+    start.mockRestore()
+    service.mockRestore()
+  }
+})
+
+const pathRegistration = 'sample-registration'
+function pathFixture() {
+  const connection = { state: ref('connected'), client: {}, connect: async () => {} }
+  return {
+    nodes: ref([{ id: pathRegistration, expectedNodeId: 'sample-node' }]),
+    connection: () => connection,
+  }
+}
+
+it.each(['old', 'current'])(
+  'waits for the current catalogue when the %s load finishes first',
+  async (first) => {
+    useVault([])
+    NodePathService.destroyCurrent()
+    const nodes = pathFixture()
+    const service = vi.spyOn(NodeService, 'getInstance').mockReturnValue(nodes as never)
+    const old = deferred(),
+      current = deferred()
+    const start = vi
+      .spyOn(NodePathModel.prototype, 'start')
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise)
+    try {
+      const paths = NodePathService.getInstance()
+      const ready = vi.fn()
+      const waiting = paths.ready(pathRegistration).then(ready)
+      await flushPromises()
+      nodes.connection = pathFixture().connection
+      paths.model(pathRegistration)
+      await flushPromises()
+      expect(start).toHaveBeenCalledTimes(2)
+      if (first === 'old') old.resolve()
+      await flushPromises()
+      expect(ready).not.toHaveBeenCalled()
+      current.resolve()
+      await flushPromises()
+      expect(ready).toHaveBeenCalledOnce()
+      await waiting
+    } finally {
+      old.resolve()
+      current.resolve()
+      NodePathService.destroyCurrent()
+      start.mockRestore()
+      service.mockRestore()
+    }
+  }
+)
+
+it('retires path watchers on removal from a recreated node service', async () => {
+  useVault([])
+  NodePathService.destroyCurrent()
+  const old = pathFixture(),
+    current = pathFixture()
+  const service = vi.spyOn(NodeService, 'getInstance').mockReturnValue(old as never)
+  const start = vi.spyOn(NodePathModel.prototype, 'start').mockResolvedValue()
+  try {
+    const paths = NodePathService.getInstance()
+    await paths.ready(pathRegistration)
+    service.mockReturnValue(current as never)
+    const replacement = paths.model(pathRegistration)
+    await paths.ready(pathRegistration)
+    const destroy = vi.spyOn(replacement, 'destroy')
+    current.nodes.value = []
+    await flushPromises()
+    expect(destroy).toHaveBeenCalledOnce()
+    current.connection().state.value = 'offline'
+    await flushPromises()
+    expect(replacement.online.value).toBe(true)
   } finally {
     NodePathService.destroyCurrent()
     start.mockRestore()
