@@ -45,7 +45,7 @@ export async function phoneGestureDelivery<T>(
   const visibleHit = (doc: Document) =>
     doc.visibilityState === 'visible' ? doc.elementFromPoint(x, y) : null
   let page = documents[0]
-  const hits = new Map<Document, Element | null>()
+  const eligible = new Set<Document>()
   const types = ['touchstart', 'pointerdown', 'mousedown', 'wheel', 'click']
   let received = false
   let clicked = false
@@ -53,14 +53,8 @@ export async function phoneGestureDelivery<T>(
   const listeners = new Map<Document, (event: Event) => void>()
   const listen = (doc: Document) => {
     const record = (event: Event) => {
-      if (!event.isTrusted) return
-      const target = hits.get(doc)
-      if (
-        hits.has(doc) &&
-        (!target ||
-          (event.target && event.target !== target && !target.contains?.(event.target as Node)))
-      )
-        return
+      if (!event.isTrusted || !eligible.has(doc)) return
+      if (doc === page && event.target !== hit && !hit?.contains?.(event.target as Node)) return
       if (receipt && receipt !== doc) return
       receipt = doc
       received = true
@@ -101,27 +95,26 @@ export async function phoneGestureDelivery<T>(
   }
   if (!hit || stable < 3)
     throw new Error(`Phone ${gesture} has no settled visible hit target at ${x},${y}`)
-  for (const doc of [...documents]) {
-    const hit = visibleHit(doc)
-    hits.set(doc, hit)
-    if (hit?.tagName === 'IFRAME') {
-      try {
-        const frame = (hit as HTMLIFrameElement).contentDocument
-        if (frame && !documents.includes(frame)) documents.push(frame)
-      } catch {
-        /* Cross-origin frame. */
-      }
+  // Only the settled surface and its embedded content can acknowledge the gesture.
+  eligible.add(page)
+  const includeFrame = (frame?: Document | null) => {
+    if (!frame) return
+    eligible.add(frame)
+    if (!documents.includes(frame)) documents.push(frame)
+  }
+  if (hit.tagName === 'IFRAME') {
+    try {
+      includeFrame((hit as HTMLIFrameElement).contentDocument)
+    } catch {
+      /* Cross-origin frame. */
     }
-    // The reader's iframe is behind closed shadow roots, but its view exposes
-    // the loaded documents through the renderer.
-    if (hit?.tagName.startsWith('FOLIATE-VIEW')) {
-      const view = hit as Element & {
-        renderer?: { getContents?: () => { doc?: Document }[] }
-      }
-      for (const { doc } of view.renderer?.getContents?.() ?? []) {
-        if (doc && !documents.includes(doc)) documents.push(doc)
-      }
+  }
+  // The reader exposes its documents through a closed shadow root.
+  if (hit.tagName.startsWith('FOLIATE-VIEW')) {
+    const view = hit as Element & {
+      renderer?: { getContents?: () => { doc?: Document }[] }
     }
+    for (const { doc } of view.renderer?.getContents?.() ?? []) includeFrame(doc)
   }
   for (const doc of documents) listen(doc)
   try {

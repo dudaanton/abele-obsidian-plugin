@@ -272,3 +272,22 @@ it('reports the settings hit and focus and rejects an unrelated tap in that docu
     phoneGestureDelivery('tap', 20, 30, send, phonePages(main.document), async () => {})
   ).rejects.toThrow(/"watchedDocuments":3.*"active":"INPUT","hit":"LABEL"/)
 })
+
+it.each([undefined, 'click'] as const)('rejects a covered page receipt (%s)', async (required) => {
+  const drawer = page()
+  const main = page()
+  const send = vi.fn(async () => main.dispatch('click', true))
+  await expect(
+    phoneGestureDelivery(
+      'tap',
+      20,
+      30,
+      send,
+      [drawer.document, main.document],
+      async () => {},
+      required
+    )
+  ).rejects.toThrow(/not delivered to page/)
+  expect(send).toHaveBeenCalledOnce()
+  expect(main.listeners.size + drawer.listeners.size).toBe(0)
+})
