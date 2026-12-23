@@ -119,8 +119,7 @@ interface DiscussionObservation {
 
 interface AppendCheckpoint {
   path: string
-  // Without a revision the prefix is only usable for a locked byte comparison.
-  revision?: string
+  revision: string
   metadata: ChatMetadata
   toolResolutions: Set<string>
   helperMessages: Map<string, ChatMessage>
@@ -648,16 +647,7 @@ export class ChatStorage {
           checkpoint.awaitingModify = false
           return
         }
-        if (
-          modified &&
-          Platform.isPhone &&
-          checkpoint?.prefix?.bytes === file.stat.size &&
-          (checkpoint.awaitingModify || checkpoint.revision === undefined) &&
-          checkpoint.path === file.path
-        ) {
-          checkpoint.revision = undefined
-          checkpoint.awaitingModify = false
-        } else this.appendCheckpoints.delete(file)
+        this.appendCheckpoints.delete(file)
         this.modificationCounts.set(file, (this.modificationCounts.get(file) ?? 0) + 1)
         this.invalidateDiscussion(file.path)
       }
@@ -1308,8 +1298,7 @@ export class ChatStorage {
         plan.kind === 'append' &&
         !interrupted &&
         checkpoint?.prefix !== undefined &&
-        (checkpoint.revision === baseRevision ||
-          (Platform.isPhone && checkpoint.revision === undefined)) &&
+        checkpoint.revision === baseRevision &&
         checkpoint.path === file.path &&
         !isDiscussion(snapshot.metadata) &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
@@ -1761,10 +1750,8 @@ export class ChatStorage {
         previousBytes: size,
         elapsedMs: performance.now() - writeStarted,
       })
-      // A phone can confirm the exact bytes before the vault reports their
-      // size. Keep that prefix for the next locked comparison even if the
-      // notifications overlap. Only a current revision may serve navigation.
-      const phoneAppend = Platform.isPhone && nextPrefix && verifiedWrite !== undefined
+      // Never use a stale prefix to prepare a recovery copy. A delayed stat or
+      // overlapping notifications require fresh verification on the next save.
       const eventsCurrent = () =>
         (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
       const readBackRevision = this.pageRevision(existingFile)
@@ -1781,7 +1768,7 @@ export class ChatStorage {
           ? path === existingFile.path &&
             toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
             (!!appended || verifiedWrite !== undefined) &&
-            (phoneAppend || eventsCurrent())
+            eventsCurrent()
           : recordedContent === committedContent
       const recorded =
         checkpoint && plan.kind === 'append'
@@ -1794,7 +1781,8 @@ export class ChatStorage {
         !isDiscussion(recorded) &&
         exactWrite &&
         cacheRevision &&
-        (phoneAppend || (cacheRevision === this.pageRevision(existingFile) && eventsCurrent())) &&
+        cacheRevision === this.pageRevision(existingFile) &&
+        eventsCurrent() &&
         !disk.damaged &&
         !disk.torn
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
@@ -1812,9 +1800,11 @@ export class ChatStorage {
       if (
         verifiedOrdinary &&
         written &&
+        (!Platform.isPhone || !nextPrefix || existingFile.stat.size === nextPrefix.bytes) &&
         cacheRevision &&
         recorded &&
-        (phoneAppend || (cacheRevision === this.pageRevision(existingFile) && eventsCurrent()))
+        cacheRevision === this.pageRevision(existingFile) &&
+        eventsCurrent()
       ) {
         if (!checkpoint && plan.kind === 'append') {
           this.addToolResolutions(toolResolutions, disk.messages)
@@ -1824,13 +1814,7 @@ export class ChatStorage {
         this.updateHelperMessages(helperMessages, written.messages)
         this.publishCheckpoint(existingFile, {
           path,
-          revision:
-            phoneAppend &&
-            (!eventsCurrent() ||
-              cacheRevision !== this.pageRevision(existingFile) ||
-              existingFile.stat.size !== nextPrefix.bytes)
-              ? undefined
-              : cacheRevision,
+          revision: cacheRevision,
           stamp: appended ?? confirmedStamp,
           metadata: recorded,
           toolResolutions,

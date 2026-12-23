@@ -567,3 +567,39 @@ it('saves a manual title change from the open phone session', async () => {
     session.destroy()
   }
 })
+
+it('discards the phone checkpoint after sync rolls back a confirmed append', async () => {
+  const { app, file } = fixture()
+  const original =
+    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+    JSON.stringify({ k: 'msg', role: 'user', id: 'first', content: 'x'.repeat(80000) }) +
+    '\n'
+  await app.vault.modify(file, original)
+  file.stat.size = original.length
+  const storage = ChatStorage.getInstance()
+  const parsed = await storage.loadChat(file)
+  const writer = new ChatLogWriter()
+  writer.adopt(parsed)
+  const snapshot = {
+    metadata: parsed.metadata!,
+    messages: [
+      ...parsed.messages,
+      { id: 'removed', role: 'user' as const, content: 'Removed', timestamp: 2 },
+    ],
+    internalMessages: [],
+  }
+  const read = app.vault.read.bind(app.vault)
+  vi.spyOn(app.vault, 'read').mockImplementation(async (target) => {
+    const text = await read(target)
+    if (target.path === file.path && text.includes('Removed')) {
+      app.emit('vault', 'modify', file)
+      await app.vault.modify(file, original)
+      file.stat.mtime++
+      app.emit('vault', 'modify', file)
+    }
+    return text
+  })
+  await storage.saveChat(snapshot, writer.plan(snapshot), file)
+  expect(await read(file)).toEqual(original)
+  expect(storage['appendCheckpoints'].get(file)).toBeUndefined()
+})
