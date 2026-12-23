@@ -1,3 +1,5 @@
+import { hashScriptFile } from './uploadFiles'
+import { multipartFetch, type Multipart } from './multipart'
 import { workspaceTab } from '../helpers/workspaceTab'
 import { assertExternalDestinationAvailable } from '@/sync/external/destination'
 import { MarkdownView, Notice, TFile } from 'obsidian'
@@ -68,6 +70,29 @@ export interface ScriptNetworkOptions {
   maxBytes?: number
   /** Milliseconds; nonpositive or omitted uses five minutes, maximum thirty minutes. */
   timeout?: number
+}
+
+function fetchResult(
+  response: { status: number; headers: Record<string, string>; text: string },
+  secretValues: string[]
+) {
+  const contentType = (
+    Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ??
+    ''
+  ).toLowerCase()
+  const text = redactSecrets(response.text, secretValues)
+  let data: any = text
+  if (contentType.includes('application/json')) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      /* keep text */
+    }
+  }
+  const headers = Object.fromEntries(
+    Object.entries(response.headers).map(([k, v]) => [k, redactSecrets(v, secretValues)])
+  )
+  return { status: response.status, headers, data, text }
 }
 
 type ScriptFetchBody = string | ArrayBuffer | ArrayBufferView | Blob
@@ -562,17 +587,35 @@ export function buildScriptContext(opts: {
 
     // ── Network ──
 
+    async hashFile(path: string, algorithm: 'SHA-256') {
+      return hashScriptFile(appOf(opts.toolContext), path, algorithm, s)
+    },
+
     async fetch(
       url: string,
       fetchOpts?: ScriptNetworkOptions & {
         method?: string
         headers?: Record<string, string>
         body?: ScriptFetchBody
+        multipart?: Multipart
+        maxUploadBytes?: number
+        signal?: AbortSignal
         basicAuth?: SecretRequest['basicAuth']
         onChunk?: (text: string) => void | Promise<void>
       }
     ): Promise<{ status: number; headers: Record<string, string>; data: any; text: string }> {
       const limits = networkOptions(fetchOpts)
+      if (fetchOpts?.multipart !== undefined || fetchOpts?.maxUploadBytes !== undefined) {
+        const { response, secretValues } = await multipartFetch(
+          appOf(opts.toolContext),
+          url,
+          fetchOpts,
+          limits,
+          s,
+          !!background
+        )
+        return fetchResult(response, secretValues)
+      }
       const body = fetchOpts?.body
       // Only text participates in saved-key approval and substitution.
       const raw = snapshotSecretRequest({
@@ -691,27 +734,7 @@ export function buildScriptContext(opts: {
           response.status,
           new Headers(response.headers).get('retry-after') ?? undefined
         )
-      const contentType = (
-        Object.entries(response.headers).find(
-          ([name]) => name.toLowerCase() === 'content-type'
-        )?.[1] ?? ''
-      ).toLowerCase()
-      const text = redactSecrets(response.text, prepared.secretValues)
-      let data: any = text
-      if (contentType.includes('application/json')) {
-        try {
-          data = JSON.parse(text)
-        } catch {
-          /* keep text */
-        }
-      }
-      const headers = Object.fromEntries(
-        Object.entries(response.headers).map(([k, v]) => [
-          k,
-          redactSecrets(v, prepared.secretValues),
-        ])
-      )
-      return { status: response.status, headers, data, text }
+      return fetchResult(response, prepared.secretValues)
     },
 
     async downloadImage(
@@ -1064,6 +1087,7 @@ export function buildScriptContext(opts: {
     'applyTemplate',
     'createFromTemplate',
     'fetch',
+    'hashFile',
     'downloadImage',
     'downloadFile',
     'agent',
