@@ -8,8 +8,81 @@ import { shotDir } from './helpers/shots'
 import { onPhone, targets } from './helpers/target'
 import { exposeToPhone } from './helpers/phone'
 import { rebindFixtureListener } from './helpers/fixtureRebind'
+import { SCRIPT_FIXTURE } from './helpers/scriptFixture'
 
 targets('desktop', 'phone')
+
+it('sends a script multipart upload with exact binary bytes', async () => {
+  const file = Buffer.concat([Buffer.from([0, 255, 13, 10]), Buffer.from('${abele_key:sample}')])
+  const prefix =
+    '--sample\r\nContent-Disposition: form-data; name="file"; filename="sample.bin"\r\n\r\n'
+  const suffix = '\r\n--sample--\r\n'
+  const contentType = 'multipart/form-data; boundary=sample'
+  const received: unknown[] = []
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(chunk)
+    received.push([req.method, req.headers['content-type'], Buffer.concat(chunks)])
+    res.end('received')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  let port = (server.address() as AddressInfo).port
+  let unexpose: (() => Promise<void>) | undefined
+  try {
+    if (onPhone()) {
+      const excluded = new Set([port])
+      unexpose = await exposeToPhone(port, 20000, true, async () => {
+        port = await rebindFixtureListener(server, excluded)
+        return port
+      })
+    }
+    const source = `// @name Sample multipart upload
+      const file = app.vault.getAbstractFileByPath("SampleMultipartFixture/sample.bin");
+      const bytes = await app.vault.readBinary(file);
+      const body = await new Blob([${JSON.stringify(prefix)}, bytes, ${JSON.stringify(suffix)}]).arrayBuffer();
+      const response = await ctx.fetch("http://127.0.0.1:${port}/upload", {
+        method: "POST", headers: { "Content-Type": ${JSON.stringify(contentType)} }, body
+      });
+      return response.text;`
+    expect(
+      await evalLong(
+        `(async () => {
+      ${SCRIPT_FIXTURE}
+      const snapshot = await saveScriptFixture();
+      const folder = 'SampleMultipartFixture', path = folder + '/sample-upload.js';
+      let directory, script, binary;
+      try {
+        directory = await app.vault.createFolder(folder);
+        const source = ${JSON.stringify(source)};
+        script = await app.vault.create(path, source);
+        binary = await app.vault.createBinary(folder + '/sample.bin', new Uint8Array(${JSON.stringify([...file])}).buffer);
+        await enableScriptFixture(folder);
+        await approveScriptFixture(path, source);
+        const result = await window.__abeleTest.ScriptService.getInstance().executeForAgent(path, {});
+        return result.kind === 'done' && result.output === 'received';
+      } finally {
+        try {
+          if (binary) await app.vault.delete(binary);
+          if (script) await app.vault.delete(script);
+          if (directory && !directory.children.length) await app.vault.delete(directory);
+        } finally { await restoreScriptFixture(snapshot); }
+      }
+    })()`,
+        60_000
+      )
+    ).toBe('true')
+    expect(received).toEqual([
+      ['POST', contentType, Buffer.concat([Buffer.from(prefix), file, Buffer.from(suffix)])],
+    ])
+  } finally {
+    try {
+      await unexpose?.()
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}, 90_000)
 
 async function exercise(layout: string) {
   let shipmentResponse: ServerResponse | undefined

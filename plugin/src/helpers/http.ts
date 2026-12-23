@@ -13,6 +13,8 @@ export interface NetworkRequest extends RequestUrlParam {
   keyConsent?: RequestKeyConsent
   /** Credential-bearing downloads need redirect control on every platform. */
   requireManualRedirects?: boolean
+  /** Script uploads are opaque bytes, including during redirect handling. */
+  opaqueBody?: boolean
   maxBytes?: number
 }
 
@@ -195,6 +197,7 @@ async function sendRequest(
     signal: _signal,
     maxBytes = DEFAULT_MAX_BYTES,
     requireManualRedirects,
+    opaqueBody,
     timeoutMs,
     ...params
   } = options
@@ -262,8 +265,11 @@ async function sendRequest(
       for (const [name, value] of Object.entries(headers))
         if (credentialHeader.test(name) || containsKey(value)) delete headers[name]
       if (containsKey(next.href)) throw new Error('A redirect cannot carry a key in its address')
-      const bodyText = typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : ''
-      if (containsKey(bodyText)) throw new Error('A redirect cannot carry a key in its body')
+      if (!opaqueBody) {
+        const bodyText =
+          typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : ''
+        if (containsKey(bodyText)) throw new Error('A redirect cannot carry a key in its body')
+      }
     }
     current = {
       ...current,

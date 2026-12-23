@@ -70,6 +70,18 @@ export interface ScriptNetworkOptions {
   timeout?: number
 }
 
+type ScriptFetchBody = string | ArrayBuffer | ArrayBufferView | Blob
+
+async function binaryFetchBody(body: unknown): Promise<ArrayBuffer> {
+  if (body instanceof ArrayBuffer) return body.slice(0)
+  if (ArrayBuffer.isView(body))
+    return new Uint8Array(body.buffer, body.byteOffset, body.byteLength).slice().buffer
+  if (body instanceof Blob) return body.arrayBuffer()
+  throw new Error(
+    'Unsupported script fetch body. Use a string, ArrayBuffer, typed array, DataView or Blob.'
+  )
+}
+
 function networkOptions(opts?: ScriptNetworkOptions) {
   const maxBytes = opts?.maxBytes === undefined ? 20 * 1024 * 1024 : opts.maxBytes
   const timeoutMs = opts?.timeout && opts.timeout > 0 ? opts.timeout : 300_000
@@ -555,16 +567,18 @@ export function buildScriptContext(opts: {
       fetchOpts?: ScriptNetworkOptions & {
         method?: string
         headers?: Record<string, string>
-        body?: string
+        body?: ScriptFetchBody
         basicAuth?: SecretRequest['basicAuth']
         onChunk?: (text: string) => void | Promise<void>
       }
     ): Promise<{ status: number; headers: Record<string, string>; data: any; text: string }> {
       const limits = networkOptions(fetchOpts)
+      const body = fetchOpts?.body
+      // Only text participates in saved-key approval and substitution.
       const raw = snapshotSecretRequest({
         url,
         headers: fetchOpts?.headers,
-        body: fetchOpts?.body,
+        body: typeof body === 'string' ? body : undefined,
         basicAuth: fetchOpts?.basicAuth,
       })
       if (opts.listener) {
@@ -572,10 +586,14 @@ export function buildScriptContext(opts: {
         raw[scriptKeyPattern] = new RegExp('[$][{]' + prefix + ':([^}]+)[}]', 'g')
       }
       const method = fetchOpts?.method || 'GET'
+      const binary =
+        body !== undefined && typeof body !== 'string' ? await binaryFetchBody(body) : undefined
+      s.throwIfAborted()
       const bindings = secretRequestInfo(raw).bindings
       if (!background || opts.listener?.interactive) await approveScriptKeyRequest(raw, s)
       validateSecretBindings(raw, bindings)
-      const prepared = prepareSecretRequest(raw)
+      const resolved = prepareSecretRequest(raw)
+      const prepared = { ...resolved, body: binary ?? resolved.body }
       const onChunk = fetchOpts?.onChunk
       if (onChunk) {
         if (!background) throw new Error('Streaming fetch requires a background script')
@@ -646,6 +664,7 @@ export function buildScriptContext(opts: {
               () =>
                 requestUrl({
                   ...prepared,
+                  ...(binary ? { opaqueBody: true } : {}),
                   method,
                   throw: false,
                   ...limits,

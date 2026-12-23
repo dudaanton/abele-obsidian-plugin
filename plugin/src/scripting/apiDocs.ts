@@ -179,6 +179,11 @@ List values can contain \`;\` separator to add/remove multiple items at once.
 | \`downloadFile(url, opts?)\` | \`string\` | Download any file to vault, returns saved path |
 
 \`fetch\` options: \`{ method?, headers?, body?, timeout?, maxBytes? }\`
+\`body\` accepts a string, \`ArrayBuffer\`, typed array, \`DataView\` or \`Blob\`. Use
+\`JSON.stringify\` for JSON and set \`Content-Type\` in \`headers\`. A binary body sends its
+exact bytes (only the selected range for views), with no saved-key substitution in
+those bytes. Uploads are buffered and have no Script API size cap. Device memory,
+transport and server limits apply. \`maxBytes\` limits the response.
 All three network methods accept \`timeout\` (milliseconds, maximum 1800000; missing, zero or negative values use the default 300000) and \`maxBytes\` (positive integer bytes, default 20971520, maximum 209715200).
 For example: \`await fetch(url, { timeout: 1200000, maxBytes: 100 * 1024 * 1024 })\`.
 Invalid options fail before sending. Deadlines include redirects. Desktop stops reading at

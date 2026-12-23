@@ -39,6 +39,16 @@ headers, their Base64 payloads and raw passwords are redacted in results and net
 
 ## Network limits
 
+`ctx.fetch` accepts strings, `ArrayBuffer`, typed arrays, `DataView` and `Blob` as request
+bodies. Serialize JSON explicitly with `JSON.stringify`. Binary bodies are sent byte for
+byte, including only the selected range of a view. Set the request `Content-Type` in
+`headers`, including the boundary for multipart bodies. Saved-key placeholders still
+work in headers and text bodies. Binary bodies are opaque and any placeholder bytes
+they contain are sent literally.
+
+Uploads are buffered in memory. The Script API imposes no request size limit. Memory,
+platform and server limits still apply. `maxBytes` limits the response.
+
 `ctx.fetch`, `ctx.downloadFile` and `ctx.downloadImage` accept the same limits:
 
 - `maxBytes`: positive integer bytes, default 20971520 (20 MiB), maximum 209715200 (200 MiB).
