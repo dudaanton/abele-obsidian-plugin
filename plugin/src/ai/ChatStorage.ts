@@ -119,7 +119,8 @@ interface DiscussionObservation {
 
 interface AppendCheckpoint {
   path: string
-  revision: string
+  // Without a revision the prefix is only usable for a locked byte comparison.
+  revision?: string
   metadata: ChatMetadata
   toolResolutions: Set<string>
   helperMessages: Map<string, ChatMessage>
@@ -647,7 +648,16 @@ export class ChatStorage {
           checkpoint.awaitingModify = false
           return
         }
-        this.appendCheckpoints.delete(file)
+        if (
+          modified &&
+          Platform.isPhone &&
+          checkpoint?.prefix?.bytes === file.stat.size &&
+          (checkpoint.awaitingModify || checkpoint.revision === undefined) &&
+          checkpoint.path === file.path
+        ) {
+          checkpoint.revision = undefined
+          checkpoint.awaitingModify = false
+        } else this.appendCheckpoints.delete(file)
         this.modificationCounts.set(file, (this.modificationCounts.get(file) ?? 0) + 1)
         this.invalidateDiscussion(file.path)
       }
@@ -1298,7 +1308,8 @@ export class ChatStorage {
         plan.kind === 'append' &&
         !interrupted &&
         checkpoint?.prefix !== undefined &&
-        checkpoint?.revision === baseRevision &&
+        (checkpoint.revision === baseRevision ||
+          (Platform.isPhone && checkpoint.revision === undefined)) &&
         checkpoint.path === file.path &&
         !isDiscussion(snapshot.metadata) &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
@@ -1317,7 +1328,7 @@ export class ChatStorage {
             undefined,
             undefined,
             undefined,
-            baseRevision,
+            checkpoint.revision,
             { ...checkpoint, prefix: checkpoint.prefix },
             false,
             undefined,
@@ -1671,15 +1682,7 @@ export class ChatStorage {
       let verifiedWrite: string | undefined
       let appended: string | undefined
       let confirmedStamp: string | undefined
-      let modificationLimit = modifications + 1
       const beforeConfirmation = async () => {
-        // A phone process can notify more than once. The independent read about
-        // to verify every byte covers all notifications before that read.
-        if (Platform.isPhone && nextPrefix)
-          modificationLimit = Math.max(
-            modificationLimit,
-            this.modificationCounts.get(existingFile) ?? 0
-          )
         if (!isDiscussion(metadata) && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES)
           confirmedStamp = (await chatStamp(app.vault, path))?.key
       }
@@ -1700,7 +1703,7 @@ export class ChatStorage {
             app.vault,
             existingFile,
             path,
-            checkpoint.stamp,
+            checkpoint.revision ? checkpoint.stamp : undefined,
             checkpoint.prefix,
             nextPrefix,
             chatCopyPath(app, path),
@@ -1758,13 +1761,12 @@ export class ChatStorage {
         previousBytes: size,
         elapsedMs: performance.now() - writeStarted,
       })
-      // Even if a later event invalidates the cache, retain the confirmed
-      // boundary. Revalidation hashes the disk prefix before trusting it.
-      if (Platform.isPhone && nextPrefix && verifiedWrite !== undefined)
-        this.appendSources.set(existingFile, {
-          source: bytesToHex(nextPrefix.state.clone().digest()),
-          chars: nextPrefix.chars,
-        })
+      // A phone can confirm the exact bytes before the vault reports their
+      // size. Keep that prefix for the next locked comparison even if the
+      // notifications overlap. Only a current revision may serve navigation.
+      const phoneAppend = Platform.isPhone && nextPrefix && verifiedWrite !== undefined
+      const eventsCurrent = () =>
+        (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
       const readBackRevision = this.pageRevision(existingFile)
       // Both guarded writes and tail appends have already confirmed the bytes.
       const recordedContent = checkpoint
@@ -1779,7 +1781,7 @@ export class ChatStorage {
           ? path === existingFile.path &&
             toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
             (!!appended || verifiedWrite !== undefined) &&
-            (this.modificationCounts.get(existingFile) ?? 0) <= modificationLimit
+            (phoneAppend || eventsCurrent())
           : recordedContent === committedContent
       const recorded =
         checkpoint && plan.kind === 'append'
@@ -1792,8 +1794,7 @@ export class ChatStorage {
         !isDiscussion(recorded) &&
         exactWrite &&
         cacheRevision &&
-        cacheRevision === this.pageRevision(existingFile) &&
-        (this.modificationCounts.get(existingFile) ?? 0) <= modificationLimit &&
+        (phoneAppend || (cacheRevision === this.pageRevision(existingFile) && eventsCurrent())) &&
         !disk.damaged &&
         !disk.torn
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
@@ -1813,8 +1814,7 @@ export class ChatStorage {
         written &&
         cacheRevision &&
         recorded &&
-        cacheRevision === this.pageRevision(existingFile) &&
-        (this.modificationCounts.get(existingFile) ?? 0) <= modificationLimit
+        (phoneAppend || (cacheRevision === this.pageRevision(existingFile) && eventsCurrent()))
       ) {
         if (!checkpoint && plan.kind === 'append') {
           this.addToolResolutions(toolResolutions, disk.messages)
@@ -1824,7 +1824,13 @@ export class ChatStorage {
         this.updateHelperMessages(helperMessages, written.messages)
         this.publishCheckpoint(existingFile, {
           path,
-          revision: cacheRevision,
+          revision:
+            phoneAppend &&
+            (!eventsCurrent() ||
+              cacheRevision !== this.pageRevision(existingFile) ||
+              existingFile.stat.size !== nextPrefix.bytes)
+              ? undefined
+              : cacheRevision,
           stamp: appended ?? confirmedStamp,
           metadata: recorded,
           toolResolutions,
