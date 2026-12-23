@@ -1671,7 +1671,15 @@ export class ChatStorage {
       let verifiedWrite: string | undefined
       let appended: string | undefined
       let confirmedStamp: string | undefined
+      let modificationLimit = modifications + 1
       const beforeConfirmation = async () => {
+        // A phone process can notify more than once. The independent read about
+        // to verify every byte covers all notifications before that read.
+        if (Platform.isPhone && nextPrefix)
+          modificationLimit = Math.max(
+            modificationLimit,
+            this.modificationCounts.get(existingFile) ?? 0
+          )
         if (!isDiscussion(metadata) && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES)
           confirmedStamp = (await chatStamp(app.vault, path))?.key
       }
@@ -1750,6 +1758,13 @@ export class ChatStorage {
         previousBytes: size,
         elapsedMs: performance.now() - writeStarted,
       })
+      // Even if a later event invalidates the cache, retain the confirmed
+      // boundary. Revalidation hashes the disk prefix before trusting it.
+      if (Platform.isPhone && nextPrefix && verifiedWrite !== undefined)
+        this.appendSources.set(existingFile, {
+          source: bytesToHex(nextPrefix.state.clone().digest()),
+          chars: nextPrefix.chars,
+        })
       const readBackRevision = this.pageRevision(existingFile)
       // Both guarded writes and tail appends have already confirmed the bytes.
       const recordedContent = checkpoint
@@ -1764,7 +1779,7 @@ export class ChatStorage {
           ? path === existingFile.path &&
             toRaw(app.vault.getAbstractFileByPath(path)) === existingFile &&
             (!!appended || verifiedWrite !== undefined) &&
-            (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
+            (this.modificationCounts.get(existingFile) ?? 0) <= modificationLimit
           : recordedContent === committedContent
       const recorded =
         checkpoint && plan.kind === 'append'
@@ -1778,7 +1793,7 @@ export class ChatStorage {
         exactWrite &&
         cacheRevision &&
         cacheRevision === this.pageRevision(existingFile) &&
-        (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1 &&
+        (this.modificationCounts.get(existingFile) ?? 0) <= modificationLimit &&
         !disk.damaged &&
         !disk.torn
       const written = verifiedOrdinary ? await writtenChatMessages(plan) : undefined
@@ -1799,7 +1814,7 @@ export class ChatStorage {
         cacheRevision &&
         recorded &&
         cacheRevision === this.pageRevision(existingFile) &&
-        (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
+        (this.modificationCounts.get(existingFile) ?? 0) <= modificationLimit
       ) {
         if (!checkpoint && plan.kind === 'append') {
           this.addToolResolutions(toolResolutions, disk.messages)

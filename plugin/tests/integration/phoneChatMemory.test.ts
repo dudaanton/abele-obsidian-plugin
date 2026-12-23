@@ -468,3 +468,73 @@ it('uses preview folder membership on a cold phone reload', async () => {
   await folders.reload()
   expect(folders.membershipOf(path)).toBe('sample-folder')
 })
+
+it('saves every change to an opened large phone chat across reopen', async () => {
+  const { app, file } = fixture()
+  const original =
+    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+    JSON.stringify({
+      k: 'msg',
+      id: 'first',
+      role: 'user',
+      content: 'a'.repeat(5000000),
+      timestamp: 1,
+    }) +
+    '\n'
+  await app.vault.modify(file, original)
+  file.stat.size = original.length
+  const chats = ChatService.getInstance()
+  const session = new ChatSession(chats)
+  const reopened = new ChatSession(chats)
+  const process = app.vault.process.bind(app.vault)
+  vi.spyOn(app.vault, 'process').mockImplementation(async (target, edit) => {
+    const written = await process(target, edit)
+    target.stat.size = Buffer.byteLength(written)
+    target.stat.mtime++
+    app.emit('vault', 'modify', file)
+    app.emit('vault', 'modify', file)
+    return written
+  })
+  try {
+    await session.load(file)
+    const append = async (message: import('@/ai/types').ChatMessage) => {
+      session['appendChatMessage'](message)
+      session['updateVisibleMessages']()
+      await session.save()
+    }
+    await append({ role: 'user', id: 'send', content: 'Another question', timestamp: 2 })
+    const read = vi.spyOn(app.vault, 'read')
+    await append({ role: 'assistant', id: 'reply', content: 'Partial answer', timestamp: 3 })
+    expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(1)
+    session['updateChatMessage'](
+      (m) => m.id === 'reply',
+      (m) => ({ ...m, content: 'Finished answer' })
+    )
+    await session.save()
+    await append({
+      role: 'tool-call',
+      id: 'call',
+      content: '',
+      timestamp: 4,
+      toolName: 'node_read',
+      toolCallId: 'sample-result',
+      toolStatus: 'approved',
+    })
+    session['updateChatMessage'](
+      (m) => m.id === 'call',
+      (m) => ({ ...m, toolResult: 'Sample output' })
+    )
+    await session.save()
+    const saved = await app.vault.read(file)
+    expect.soft(saved.includes('Finished answer')).toBe(true)
+    expect.soft(saved.includes('Sample output')).toBe(true)
+    session.destroy()
+    await reopened.load(file)
+    expect(reopened.messages.value.slice(-3).map((m) => m.id)).toEqual(['send', 'reply', 'call'])
+    expect(reopened.messages.value.at(-2)?.content).toBe('Finished answer')
+    expect(reopened.messages.value.at(-1)?.toolResult).toBe('Sample output')
+  } finally {
+    session.destroy()
+    reopened.destroy()
+  }
+}, 60000)
