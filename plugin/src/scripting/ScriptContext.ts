@@ -342,7 +342,8 @@ export function buildScriptContext(opts: {
           },
           onDispose: (stop) => booksDisposalFor(AbeleConfig.getInstance().plugin)(stop),
         } satisfies BooksHost
-      })()
+      })(),
+      background ? s : undefined
     ),
     /** The message an interceptor script is deciding about; `null` for every other run. */
     message: opts.intercept?.message ?? null,

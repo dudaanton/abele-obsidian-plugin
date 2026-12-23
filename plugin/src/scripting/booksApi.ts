@@ -28,7 +28,7 @@ export interface BooksHost {
   onDispose?(stop: () => void): () => void
 }
 
-export function createBooksApi(host: BooksHost) {
+export function createBooksApi(host: BooksHost, lifetime?: AbortSignal) {
   const library = new ReaderLibrary({
     files: (): ReaderFile[] => host.files().map((f) => ({ path: f.path, format: f.extension })),
     places: { snapshot: () => host.places?.snapshot() ?? Promise.resolve(new Map()) },
@@ -39,6 +39,7 @@ export function createBooksApi(host: BooksHost) {
     list: () => library.list(),
     get: (path: string) => library.get(path),
     async open(path: string): Promise<void> {
+      lifetime?.throwIfAborted()
       const file = host.getFile(path)
       if (!file || !(await library.get(path))) throw new Error(`Reader file not found: ${path}`)
       const leaf =
@@ -46,12 +47,14 @@ export function createBooksApi(host: BooksHost) {
         host.newLeaf()
       if ((leaf.view as { file?: FileRef }).file?.path !== path)
         await leaf.setViewState({ type: BOOK_VIEW_TYPE, state: { file: path }, active: true })
+      lifetime?.throwIfAborted()
       await host.reveal(leaf)
       // The reader itself restores its current CFI, including one newer than this query.
     },
     onChange(listener: () => void | Promise<void>, options: { signal: AbortSignal }): () => void {
       if (!options?.signal) throw new Error('books.onChange requires a lifetime signal')
-      if (options.signal.aborted) return () => {}
+      const signal = lifetime ? AbortSignal.any([lifetime, options.signal]) : options.signal
+      if (signal.aborted) return () => {}
       const notify = () => {
         try {
           void Promise.resolve(listener()).catch((e) =>
@@ -74,9 +77,9 @@ export function createBooksApi(host: BooksHost) {
         stopReaders?.()
         stopDispose?.()
         stopDispose = undefined
-        options.signal.removeEventListener('abort', stop)
+        signal.removeEventListener('abort', stop)
       }
-      options.signal.addEventListener('abort', stop, { once: true })
+      signal.addEventListener('abort', stop, { once: true })
       stopDispose = host.onDispose?.(stop)
       // An already-unloaded host can stop synchronously while registering.
       if (!active) {

@@ -21,6 +21,7 @@ beforeEach(async () => {
   ])
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, scriptsFolder: 'Scripts' }
   ;(AbeleConfig.getInstance() as unknown as { plugin: unknown }).plugin = {
+    register: vi.fn(),
     addCommand: vi.fn(),
     removeCommand: vi.fn(),
     addStatusBarItem: () => document.createElement('div'),
@@ -150,7 +151,8 @@ describe('common exact-byte script execution gate', () => {
       await new Promise(resolve => {
         void ctx.fetch("https://sample.invalid/stream", { onChunk: resolve })
       })
-      setTimeout(() => { globalThis.sampleBackgroundTimer = true }, 0)
+      window.setTimeout(() => { globalThis.sampleBackgroundTimer = true }, 0)
+        globalThis.setTimeout(() => { globalThis.sampleGlobalTimer = true }, 0)
       return "done"
     `
     )
@@ -168,6 +170,44 @@ describe('common exact-byte script execution gate', () => {
     expect(cancelled).toHaveBeenCalledOnce()
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(globalThis).not.toHaveProperty('sampleBackgroundTimer')
+    expect(globalThis).not.toHaveProperty('sampleGlobalTimer')
+  })
+
+  it('disposes books listeners when their background run returns', async () => {
+    const off = vi.spyOn(app.vault, 'offref')
+    await app.vault.modify(
+      app.vault.getAbstractFileByPath('Scripts/sample.js') as never,
+      '// @name Sample\nctx.books.onChange(() => {}, { signal: new AbortController().signal })'
+    )
+    await service.refreshForReview()
+    const revision = service.getAll().find((script) => script.path === 'Scripts/sample.js')!.hash
+    const before = off.mock.calls.length
+    await service.execute(
+      'Scripts/sample.js',
+      {},
+      {
+        background: { id: 'sample-task', revision, log: vi.fn(), stop: vi.fn() },
+      }
+    )
+    expect(off.mock.calls.length - before).toBe(4)
+  })
+
+  it('serializes a background result once', async () => {
+    await app.vault.modify(
+      app.vault.getAbstractFileByPath('Scripts/sample.js') as never,
+      '// @name Sample\nlet n = 0; return { toJSON() { return ++n === 1 ? "ok" : "too late" } }'
+    )
+    await service.refreshForReview()
+    const revision = service.getAll().find((script) => script.path === 'Scripts/sample.js')!.hash
+    await expect(
+      service.execute(
+        'Scripts/sample.js',
+        {},
+        {
+          background: { id: 'sample-task', revision, log: vi.fn(), stop: vi.fn() },
+        }
+      )
+    ).resolves.toBe('"ok"')
   })
 
   it('runs current full bytes, not discovery-cached code', async () => {

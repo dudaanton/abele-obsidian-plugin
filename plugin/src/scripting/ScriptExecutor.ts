@@ -264,10 +264,8 @@ export class ScriptExecutor {
     }
     if (opts.background && script.hash !== opts.background.revision)
       throw new Error('The script changed before its background run could start')
-    const { value, output } = await this.run(script, params, opts)
-    const resultStr =
-      value !== undefined ? (typeof value === 'object' ? safeJson(value) : String(value)) : ''
-    return opts.background ? resultStr : output + resultStr
+    const { resultText, output } = await this.run(script, params, opts)
+    return opts.background ? resultText : output + resultText
   }
 
   /**
@@ -334,7 +332,7 @@ export class ScriptExecutor {
     script: ParsedScript,
     params: Record<string, unknown>,
     opts: ExecuteOptions
-  ): Promise<{ value: unknown; output: string }> {
+  ): Promise<{ value: unknown; output: string; resultText: string }> {
     const path = script.path
     opts.signal?.throwIfAborted()
     const combinedController = new AbortController()
@@ -430,7 +428,7 @@ export class ScriptExecutor {
         opts.signal?.throwIfAborted()
       }
       runs.finish(runId, output + (opts.background ? resultStr.slice(0, 2048) : resultStr))
-      return { value: result, output }
+      return { value: result, output, resultText: resultStr }
     } catch (err) {
       // A script that was told to stop threw the same way a broken one does; the list should
       // not read the two alike, and only the controller knows which happened.

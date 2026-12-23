@@ -115,6 +115,9 @@ export function compile(
       'clearTimeout',
       'setInterval',
       'clearInterval',
+      'window',
+      'globalThis',
+      'self',
       `"use strict";
       const { event, book, selection, books, analytics, vocabulary, message, chat } = ctx;
       return (async () => {
@@ -124,12 +127,30 @@ export function compile(
     ) as (ctx: ScriptContext, ...timers: unknown[]) => Promise<unknown>
     return (ctx) => {
       const timers = scriptTimers(lifetime)
+      const scope = <T extends object>(target: T): T =>
+        lifetime
+          ? new Proxy(target, {
+              get(object, key, receiver) {
+                if (key === 'window' || key === 'self' || key === 'globalThis') return receiver
+                if (Object.prototype.hasOwnProperty.call(timers, key))
+                  return Reflect.get(timers, key)
+                const value: unknown = Reflect.get(object, key, object)
+                return typeof value === 'function' && !Object.hasOwn(value, 'prototype')
+                  ? value.bind(object)
+                  : value
+              },
+            })
+          : target
+      const scriptWindow = scope(window)
       return run(
         ctx,
         timers.setTimeout.bind(window),
         timers.clearTimeout.bind(window),
         timers.setInterval.bind(window),
-        timers.clearInterval.bind(window)
+        timers.clearInterval.bind(window),
+        scriptWindow,
+        scriptWindow,
+        scriptWindow
       )
     }
   } catch (err) {
