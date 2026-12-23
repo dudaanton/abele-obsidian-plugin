@@ -5,6 +5,27 @@ import { BookPlaces } from '@/reader/positions'
 const places = () => new BookPlaces({ read: async () => '{}', write: async () => {} })
 
 describe('script reader books', () => {
+  it('does not create a reader when the run ends during lookup', async () => {
+    const file = { path: 'Sample/book.pdf', extension: 'pdf' }
+    const lifetime = new AbortController()
+    const newLeaf = vi.fn(() => ({ view: {}, setViewState: async () => {} }))
+    const api = createBooksApi(
+      {
+        files: () => [file],
+        places: places(),
+        getFile: () => file,
+        leaves: () => [],
+        newLeaf,
+        reveal: async () => {},
+      },
+      lifetime.signal
+    )
+    const opening = api.open(file.path)
+    lifetime.abort()
+    await expect(opening).rejects.toMatchObject({ name: 'AbortError' })
+    expect(newLeaf).not.toHaveBeenCalled()
+  })
+
   it('removes aborted subscriptions from plugin disposal rather than retaining closed views', () => {
     const pending = new Set<() => void>()
     const removed = vi.fn()

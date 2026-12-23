@@ -42,6 +42,7 @@ export function createBooksApi(host: BooksHost, lifetime?: AbortSignal) {
       lifetime?.throwIfAborted()
       const file = host.getFile(path)
       if (!file || !(await library.get(path))) throw new Error(`Reader file not found: ${path}`)
+      lifetime?.throwIfAborted()
       const leaf =
         host.leaves().find((l) => (l.view as { file?: FileRef }).file?.path === path) ??
         host.newLeaf()
