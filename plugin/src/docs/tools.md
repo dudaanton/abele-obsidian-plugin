@@ -1748,7 +1748,10 @@ In Background activity → Background tasks, Stop clears Start with Obsidian.
 Approval covers the displayed script revision. A changed revision requires a new
 approval. Start resumes this device's saved position. Closing the tab leaves the listener
 running. Hiding the chat folder stops it. A copy has no subscription. Changing
-branches pauses it. Reopen the original branch to resume.
+branches pauses it. Reopen the original branch to resume. Registering the same
+subscription on a branch without the original setup discards the old local backlog,
+even if setup is then interrupted. The service must redeliver unconfirmed items
+from the last confirmed cursor.
 For handover, drain and stop here, then approve setup on the other device with
 its local saved key. Local storage alone cannot enforce an exclusive lease across
 devices. The service must keep the confirmed position or replay outstanding items.

@@ -4286,6 +4286,8 @@ authority to run a listener. Stop keeps the local backlog and clears the startup
 Starting again with the same script path and parameters on the original branch keeps
 that position and backlog. On a branch without the original setup, the new listener
 drops the old local pending copy and requests replay from the last confirmed cursor.
+Once registration commits, cancelling setup or returning to the original branch
+cannot restore that copy. The service must redeliver all unconfirmed items.
 A different script or parameters replace the stopped subscription and discard its local
 backlog without acknowledging it. Deleting the chat removes the local subscription.
 The device-local inbox does not move with the chat to another device.
