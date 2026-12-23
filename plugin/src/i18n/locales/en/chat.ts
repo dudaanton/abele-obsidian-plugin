@@ -1,4 +1,7 @@
 export const chat = {
+  'chat.loadWhole': 'Load the whole chat',
+  'chat.loadWarning':
+    'This action needs the whole chat. Loading it may cause Obsidian to close on this phone.',
   'chat.largeDesktop': 'This action needs the full chat history. Open this chat on a computer.',
   'chat.backgroundScriptFailed': 'Script failed',
   'chat.backgroundScriptInterrupted': 'Script interrupted by restart',

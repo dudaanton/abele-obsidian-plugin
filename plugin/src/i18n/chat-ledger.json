@@ -1,4 +1,10 @@
 {
+  "chat.loadWhole": {
+    "englishHash": "750a2b9e6a4c513b733d85246d6d27d7c1eb3bd9524573f5f26b9eb6c517473c"
+  },
+  "chat.loadWarning": {
+    "englishHash": "63dd46e05dc1b2c37a58383683ec19d536f425c323002fcd7df74bdeccd0ad1e"
+  },
   "chat.largeDesktop": {
     "englishHash": "c4c377f92d17dbd596c1c5be6a638c667d0bbb472caba3272a7b174ddbf4df44"
   },
