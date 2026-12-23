@@ -50,7 +50,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
           : ['New chat', 'New folder', 'Access…', 'Rename…', visibility, 'Delete']
         if (JSON.stringify(labels) !== JSON.stringify(expected)) throw Error('Folder menu order: ' + JSON.stringify(labels))
       }
-      const action = text => menuAction((window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')), text)
+      const action = text => menuAction((window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')), text, window.__e2eHost?.surfaces.menus())
       const make = async title => {
         const id = await service.newTab(); ids.push(id)
         const session = service.getSession(id)

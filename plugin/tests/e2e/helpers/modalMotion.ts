@@ -52,9 +52,13 @@ export async function modalDetached(container: HTMLElement | null): Promise<void
   }
 }
 
-export async function menuAction(menu: HTMLElement | null, label: string): Promise<void> {
+export async function menuAction(
+  menu: HTMLElement | null,
+  label: string,
+  registered: HTMLElement[] = []
+): Promise<void> {
   if (!menu) throw Error('Menu did not open')
-  await modalReady(menu)
+  if (menu.isConnected || !registered.includes(menu)) await modalReady(menu)
   const item = [...menu.querySelectorAll<HTMLElement>('.menu-item')].find(
     (element) => element.textContent?.trim() === label
   )

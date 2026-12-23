@@ -127,3 +127,14 @@ it('ignores indefinite status motion but waits for finite chrome motion', () => 
     ] as Animation[]
   expect(modalIsMoving(modal)).toBe(true)
 })
+
+it('chooses a registered native menu item without waiting for a detached root to animate', async () => {
+  const menu = document.createElement('div')
+  const item = menu.appendChild(document.createElement('button'))
+  item.className = 'menu-item'
+  item.textContent = 'Sample'
+  const click = vi.fn()
+  item.onclick = click
+  await menuAction(menu, 'Sample', [menu])
+  expect(click).toHaveBeenCalledOnce()
+})
