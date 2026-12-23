@@ -11,6 +11,42 @@ const visibleMenu = [
 const labels = ['Open sample', 'Duplicate sample', 'Remove sample']
 const pause = async () => {}
 
+it.each([
+  { reversed: false, stalled: false, starts: [650] },
+  { reversed: true, stalled: false, starts: [550] },
+  { reversed: false, stalled: true, starts: [650, 550] },
+])(
+  'reaches the target with reversed=$reversed and stalled=$stalled',
+  async ({ reversed, starts }) => {
+    const rows = reversed ? labels.slice(0, 2).reverse() : labels.slice(0, 2)
+    let scrolled = false
+    const swipeStarts: number[] = []
+    const driver = vi.fn(async ([command, , y, , endY]: string[]) => {
+      if (command === 'source') {
+        const visible = scrolled ? [labels[2], ...rows] : rows
+        return [
+          windowFrame,
+          ...visible.map(
+            (label, index) => `Button, {{90, ${525 + index * 100}}, {250, 50}}, label: '${label}'`
+          ),
+        ].join('\n')
+      }
+      if (command === 'swipe') {
+        swipeStarts.push(Number(y))
+        expect(Math.abs(Number(y) - Number(endY))).toBe(100)
+        scrolled = swipeStarts.length >= starts.length && starts.at(-1) === Number(y)
+        return 'ok'
+      }
+      if (command === 'exists') return JSON.stringify({ exists: scrolled })
+      expect(scrolled).toBe(true)
+      return 'ok'
+    })
+    await tapNativeMenuItem(driver, 'Remove sample', labels, pause)
+    expect(swipeStarts).toEqual(starts)
+    expect(driver.mock.calls.filter(([[command]]) => command === 'tap')).toHaveLength(1)
+  }
+)
+
 it.each([true, false])(
   'reports visible labels when a swipe closes the menu: %s',
   async (closes) => {
@@ -24,7 +60,7 @@ it.each([true, false])(
       throw new Error('Unexpected native input: ' + command)
     })
     await expect(tapNativeMenuItem(driver, 'Remove sample', labels, pause)).rejects.toThrow(
-      `Native menu item "Remove sample" was not reachable after ${closes ? 1 : 5} swipes. Visible labels: Open sample, Duplicate sample`
+      `Native menu item "Remove sample" was not reachable after ${closes ? 1 : 5} swipes. Visible labels: Open sample, Duplicate sample | after swipe 1 (up): ${closes ? '(none)' : 'Open sample, Duplicate sample | after swipe 2 (down): Open sample, Duplicate sample'}`
     )
     expect(swipes).toBe(closes ? 1 : 5)
   }
