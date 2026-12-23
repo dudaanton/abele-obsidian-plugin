@@ -40,7 +40,8 @@ export async function movePanel(
   w: Workspace,
   source: WorkspaceLeaf,
   alive: () => boolean,
-  side?: Side
+  side?: Side,
+  background = false
 ) {
   const state = source.getViewState()
   const original = source.getRoot()
@@ -52,7 +53,7 @@ export async function movePanel(
         : workspacePane(w, 'tab')
   if (!target || target === source) return
   try {
-    await target.setViewState(state)
+    await target.setViewState(background ? { ...state, active: false } : state)
     if (
       !alive() ||
       source.getRoot() !== original ||
@@ -71,20 +72,40 @@ export async function movePanel(
   }
 }
 
-export async function repairSidebars(w: Workspace, alive: () => boolean) {
+// Live chat panels share a session. A saved layout may identify a particular chat.
+function chatIdentity(state?: Record<string, unknown>) {
+  return state?.chatId ?? state?.sessionId ?? state?.activeTabId ?? state?.file
+}
+
+export async function repairSidebars(w: Workspace, alive: () => boolean, legacy: boolean) {
   const existing = new Set<string>()
+  const chats = new Set<unknown>()
+  const types = new Set<string>()
   const tabs: WorkspaceLeaf[] = []
   w.iterateAllLeaves((leaf) => {
-    if (sideOf(w, leaf)) existing.add(leaf.getViewState().type)
-    else if (leaf.getRoot() === w.rootSplit) tabs.push(leaf)
+    const { type, state } = leaf.getViewState()
+    if (!defaultSide(type)) return
+    if (sideOf(w, leaf)) {
+      existing.add(type)
+      if (type === AI_SIDEBAR_VIEW_TYPE) chats.add(chatIdentity(state))
+    } else if (leaf.getRoot() === w.rootSplit) {
+      types.add(type)
+      tabs.push(leaf)
+    }
   })
+  // Another device may already have saved settings without the old window flags.
+  if (!legacy && types.size < 2) return
   for (const tab of tabs) {
     if (!alive()) return
     const { type, state, pinned, group } = tab.getViewState()
     const side = defaultSide(type)
     if (!side || tab.getRoot() !== w.rootSplit) continue
     if (existing.has(type)) {
-      if (!pinned && !group && !Object.keys(state ?? {}).length) tab.detach()
-    } else if (await movePanel(w, tab, alive, side)) existing.add(type)
+      if (!pinned && !group && (type !== AI_SIDEBAR_VIEW_TYPE || chats.has(chatIdentity(state))))
+        tab.detach()
+    } else if (await movePanel(w, tab, alive, side, true)) {
+      existing.add(type)
+      if (type === AI_SIDEBAR_VIEW_TYPE) chats.add(chatIdentity(state))
+    }
   }
 }

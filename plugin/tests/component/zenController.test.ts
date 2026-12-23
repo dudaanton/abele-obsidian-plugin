@@ -233,7 +233,91 @@ describe('window zen controller', () => {
     expect(config.zen.windows).toEqual({})
   })
 
-  it('repairs only misplaced phone panels once and keeps stateful duplicates', async () => {
+  it.each([2, 3])(
+    'repairs %i distinct phone panels without a flag and keeps note focus and order',
+    async (count) => {
+      Object.assign(Platform, { isPhone: true })
+      const remaining: any[] = []
+      const { workspace, leaves } = fixture((make, w) => {
+        remaining.push(w.activeLeaf)
+        make('bookmarks')
+        w.activeLeaf = make('markdown')
+        remaining.push(w.activeLeaf)
+        make('outline')
+        remaining.push(make('canvas'))
+        if (count === 3) make('tag')
+        remaining.push(make('markdown'))
+      })
+      await vi.waitFor(() =>
+        expect(leaves.filter((l) => l.getRoot() === workspace.rootSplit)).toEqual(remaining)
+      )
+      expect(workspace.activeLeaf).toBe(remaining[1])
+      expect(
+        remaining.every((l) => !l.detach.mock.calls.length && !l.setViewState.mock.calls.length)
+      ).toBe(true)
+      for (const leaf of leaves.filter((l) => l.getRoot() !== workspace.rootSplit)) {
+        expect(leaf.getRoot()).toBe(
+          leaf.view.getViewType() === 'bookmarks' ? workspace.leftSplit : workspace.rightSplit
+        )
+        expect(leaf.setViewState.mock.calls[0][0].active).toBe(false)
+      }
+      expect(leaves).toHaveLength(remaining.length + count)
+    }
+  )
+
+  it('leaves one panel alone and records the phone check even without a repair', async () => {
+    Object.assign(Platform, { isPhone: true })
+    const first = fixture((make) => make('search'))
+    await Promise.resolve()
+    expect(first.leaves[1].view.getViewType()).toBe('search')
+    expect(first.leaves[1].getRoot()).toBe(first.workspace.rootSplit)
+    config.zen.windows = { drawer: true }
+    const second = fixture((make) => {
+      make('search')
+      make('outline')
+    })
+    await vi.waitFor(() => expect(local.get('abele-zen-sidebars-repaired')).toBe(true))
+    await Promise.resolve()
+    expect(second.leaves.every((l) => l.getRoot() === second.workspace.rootSplit)).toBe(true)
+  })
+
+  it('counts panel types once and still repairs one when flagged', async () => {
+    Object.assign(Platform, { isPhone: true })
+    const first = fixture((make) => {
+      make('search')
+      make('search')
+    })
+    await Promise.resolve()
+    expect(first.leaves.every((l) => l.getRoot() === first.workspace.rootSplit)).toBe(true)
+    local.clear()
+    config.zen.windows = { main: true }
+    const second = fixture((make) => make('search'))
+    await vi.waitFor(() => expect(second.leaves[1].getRoot()).toBe(second.workspace.leftSplit))
+  })
+
+  it('keeps pinned, grouped and different-chat duplicates only', async () => {
+    Object.assign(Platform, { isPhone: true })
+    const chat = 'abele-ai-sidebar-view'
+    const { leaves, workspace } = fixture((make, w) => {
+      const host = make('search', document, w.leftSplit)
+      make('search').getViewState = () => ({ type: 'search', pinned: true })
+      make('search').getViewState = () => ({ type: 'search', group: host })
+      make('search')
+      make(chat, document, w.rightSplit).getViewState = () => ({
+        type: chat,
+        state: { chatId: 'sample-a' },
+      })
+      for (const chatId of ['sample-a', 'sample-b'])
+        make(chat).getViewState = () => ({ type: chat, state: { chatId } })
+    })
+    await vi.waitFor(() => expect(leaves).toHaveLength(6))
+    const main = leaves.filter((l) => l.getRoot() === workspace.rootSplit)
+    expect(main[1].getViewState().pinned).toBe(true)
+    expect(main[2].getViewState().group).toBeTruthy()
+    expect(main[3].getViewState().state.chatId).toBe('sample-b')
+  })
+
+  it('repairs misplaced phone panels once and closes stateful host duplicates', async () => {
     Object.assign(Platform, { isPhone: true })
     config.zen.windows = { drawer: true }
     const seed = (make: any, w: any) => {
@@ -248,7 +332,7 @@ describe('window zen controller', () => {
     await vi.waitFor(() =>
       expect(
         leaves.filter((l) => l.getRoot() === workspace.rootSplit).map((l) => l.view.getViewType())
-      ).toEqual(['markdown', 'search', 'canvas'])
+      ).toEqual(['markdown', 'canvas'])
     )
     for (const [type, root] of [
       ['file-explorer', workspace.leftSplit],

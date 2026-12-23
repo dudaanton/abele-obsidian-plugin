@@ -273,9 +273,12 @@ export function registerZen(plugin: Plugin): void {
   )
   onPluginLayoutReady(plugin, () => {
     scan()
-    if (legacy && Platform.isPhone && !plugin.app.loadLocalStorage(REPAIRED)) {
-      plugin.app.saveLocalStorage(REPAIRED, true)
-      void repairSidebars(workspace, () => alive)
+    if (Platform.isPhone && !plugin.app.loadLocalStorage(REPAIRED)) {
+      void repairSidebars(workspace, () => alive, legacy)
+        .then(() => {
+          if (alive) plugin.app.saveLocalStorage(REPAIRED, true)
+        })
+        .catch((error: unknown) => console.error('[Abele zen] Could not repair sidebars', error))
     }
     const saved = plugin.app.loadLocalStorage(LOCAL) as {
       id?: string

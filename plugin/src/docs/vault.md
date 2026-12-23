@@ -3856,9 +3856,9 @@ deleting history from device storage. Branches keep the source conversation inta
 
 Plugin settings and the Other transfer section share only `zen.width` (default 700 pixels).
 The main window remembers its Zen tab and original sidebar in vault-local device storage.
-Pop-out sessions end when their windows close. On phones, legacy window flags trigger a
-one-time repair of misplaced sidebar panels, recorded locally. Zen leaves note and canvas
-files unchanged.
+Pop-out sessions end when their windows close. Phones check the layout once and record completion
+locally. A legacy Zen flag or at least two distinct sidebar panel types in the main area
+trigger repair. Zen leaves note and canvas files unchanged.
 
 ## Saved HTTP request script assignments
 
