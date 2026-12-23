@@ -1,0 +1,82 @@
+import { expect, it } from 'vitest'
+import { BackgroundTasks, type TaskState } from '../../src/automations/BackgroundTasks'
+
+function fixture() {
+  let state: TaskState = { tasks: new Map(), batches: new Map(), sequence: 0, inbox: [] }
+  return () =>
+    new BackgroundTasks({
+      async update(change) {
+        const next = structuredClone(state)
+        const result = change(next)
+        state = next
+        return result
+      },
+    })
+}
+
+const definition = {
+  script: 'sample.js',
+  revision: 'v1',
+  params: { key: 'sample-a' },
+  device: 'sample',
+}
+const command = {
+  node: '',
+  nodeIdentity: '',
+  stream: '',
+  path: 'a',
+  scriptTool: 'script_sample',
+  branchAnchor: 'root',
+}
+const page = (cursor: string, count = 1) => ({
+  cursor,
+  more: false,
+  items: Array.from({ length: count }, (_, i) => ({ id: String(i), data: cursor })),
+})
+
+it('confirms pages in order after all their turns succeed across restarts', async () => {
+  const open = fixture()
+  const tasks = open()
+  await tasks.registerListener('a', 'chat', command, definition)
+  await tasks.receivePage('a', undefined, page('first', 33))
+  const batch = await open().claim('chat')
+  expect(batch?.external).toHaveLength(32)
+  await tasks.receivePage('a', 'first', page('second', 0))
+  expect(await open().deliver('chat', { admit: async () => false })).toBe(false)
+  expect(await open().claim('chat')).toEqual(batch)
+  await open().deliver('chat', { admit: async () => true })
+  expect(await tasks.nextConfirmation('a')).toBeUndefined()
+  await open().deliver('chat', { admit: async () => true })
+  expect(await tasks.nextConfirmation('a')).toBe('first')
+  await expect(tasks.confirmPage('a', 'second')).rejects.toThrow()
+  await tasks.confirmPage('a', 'first')
+  expect(await open().nextConfirmation('a')).toBe('second')
+  await tasks.confirmPage('a', 'second')
+  expect(await tasks.nextConfirmation('a')).toBeUndefined()
+})
+
+it('isolates overlapping ids, stop and cursors, and rejects partial or stale pages', async () => {
+  const tasks = fixture()()
+  await tasks.registerListener('a', 'chat', command, definition)
+  await tasks.registerListener(
+    'b',
+    'other',
+    { ...command, path: 'b' },
+    { ...definition, params: { key: 'sample-b' } }
+  )
+  await tasks.receivePage('a', undefined, page('first'))
+  await tasks.receivePage('a', 'first', page('second'))
+  await expect(tasks.receivePage('a', 'first', page('stale'))).rejects.toThrow()
+  await expect(
+    tasks.receivePage('b', undefined, {
+      ...page('bad'),
+      items: [...page('bad').items, { id: '', data: 1 }],
+    })
+  ).rejects.toThrow()
+  await tasks.receivePage('b', undefined, page('other'))
+  expect((await tasks.claim('chat'))?.external).toHaveLength(1)
+  await tasks.stopCommand('chat', 'a')
+  expect(await tasks.claim('chat')).toBeUndefined()
+  expect((await tasks.claim('other'))?.external).toEqual([{ id: '0', data: 'other' }])
+  expect((await tasks.commands('other'))[0].listener?.received).toBe('other')
+})

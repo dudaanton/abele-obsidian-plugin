@@ -455,3 +455,31 @@ it.each([13, 77, 319])('loads a paged launch ancestry after reopening (%i)', asy
   expect(ChatSession.prototype.ownsBackgroundBranch.call(session, 'anchor')).toBe(true)
   expect(chat.ensureCompleteHistory).toHaveBeenCalledOnce()
 })
+
+it('requires a saved completion for external events even if the turn started', async () => {
+  const taskWake = { sequences: [1], started: true, completed: false }
+  const sendMessage = vi.fn(async () => {})
+  const fixture = {
+    delegationParentId: 'owner',
+    ownsBackgroundBranch: () => true,
+    allChatMessages: [{ id: 'background-wake-sample', sessionMark: { kind: 'notice', taskWake } }],
+    backgroundWakeChecks: new WeakMap(),
+    fileTriggerOwnerId: 'owner',
+    resolveModel: () => ({}),
+    saveForRelease: async () => {},
+    admitAutomaticWake: async (run: (wake: object) => Promise<boolean>) => run({}),
+    sendMessage,
+  }
+  const wake = () =>
+    ChatSession.prototype.wakeForBackgroundTasks.call(
+      fixture as unknown as ChatSession,
+      'owner',
+      { id: 'sample', sequences: [1], external: [{ id: 'one', data: 'sample' }] },
+      () => true
+    )
+  expect(await wake()).toBe(false)
+  expect(sendMessage).toHaveBeenCalledOnce()
+  taskWake.completed = true
+  expect(await wake()).toBe(true)
+  expect(sendMessage).toHaveBeenCalledOnce()
+})

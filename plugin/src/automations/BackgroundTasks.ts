@@ -43,7 +43,38 @@ interface OutputFragments {
   fragmentOrder?: ('stdout' | 'stderr')[]
 }
 
+export interface ListenerDefinition {
+  script: string
+  revision: string
+  params: Record<string, unknown>
+  device: string
+}
+
+export interface ListenerPage {
+  cursor: string
+  more: boolean
+  items: { id: string; data: unknown }[]
+}
+
+interface ListenerState extends ListenerDefinition {
+  autoStart: boolean
+  received?: string
+  confirmed?: string
+  lastPoll?: number
+  pages: { cursor: string; sequences: number[]; bytes: number }[]
+  recent: string[]
+}
+
+function readyPage(state: TaskState, id: string) {
+  const task = state.tasks.get(id)
+  const page = task?.listener?.pages[0]
+  if (!page || task?.command?.stopRequested) return
+  const sequences = new Set(page.sequences)
+  if (!state.inbox.some((row) => row.pending && sequences.has(row.sequence))) return page
+}
+
 interface Task {
+  listener?: ListenerState
   chat: string
   cursor: number
   policy: WakePolicy
@@ -65,6 +96,7 @@ interface Task {
 }
 
 interface InboxRecord {
+  itemId?: string
   task: string
   sequence: number
   record: TaskRecord
@@ -86,6 +118,7 @@ function outputPage(rows: readonly InboxRecord[], task: string, position: Output
 }
 
 export interface WakeBatch {
+  external?: ListenerPage['items']
   id: string
   sequences: number[]
   taskIds?: string[]
@@ -130,6 +163,115 @@ export class BackgroundTasks {
     private readonly now: () => number = Date.now,
     private readonly cancelSource?: (id: string) => void
   ) {}
+
+  registerListener(
+    id: string,
+    chat: string,
+    command: BackgroundCommandIntent,
+    definition: ListenerDefinition
+  ) {
+    return this.store.update((state) => {
+      if (
+        state.tasks.has(id) ||
+        [...state.tasks.values()].some((t) => t.chat === chat && t.listener)
+      )
+        throw new Error('This chat already has a listener')
+      state.tasks.set(id, {
+        chat,
+        command: structuredClone(command),
+        cursor: 0,
+        createdAt: this.now(),
+        policy: { wake: 'output' },
+        listener: { ...structuredClone(definition), pages: [], recent: [], autoStart: true },
+      })
+    })
+  }
+
+  receivePage(id: string, after: string | undefined, page: ListenerPage) {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      const listener = task?.listener
+      if (!task || !listener || task.command?.stopRequested || listener.received !== after)
+        throw new Error('Stale listener page')
+      if (
+        !page ||
+        typeof page.cursor !== 'string' ||
+        page.cursor.length > 4096 ||
+        typeof page.more !== 'boolean' ||
+        !Array.isArray(page.items) ||
+        (page.cursor === after && (page.items.length || page.more))
+      )
+        throw new Error('Invalid listener page')
+      listener.lastPoll = this.now()
+      if (page.cursor === after) return
+      const seen = new Set(listener.recent)
+      for (const row of state.inbox) if (row.task === id && row.itemId) seen.add(row.itemId)
+      const rows: InboxRecord[] = []
+      let bytes = new TextEncoder().encode(page.cursor).length + 32
+      for (const item of page.items) {
+        if (
+          !item ||
+          typeof item.id !== 'string' ||
+          !item.id ||
+          item.id.length > 256 ||
+          item.data === undefined
+        )
+          throw new Error('Invalid listener item')
+        if (seen.has(item.id)) continue
+        seen.add(item.id)
+        const text = JSON.stringify({ id: item.id, data: item.data })
+        bytes += new TextEncoder().encode(text).length + 32
+        rows.push({
+          task: id,
+          itemId: item.id,
+          sequence: ++state.sequence,
+          pending: true,
+          record: { kind: 'stdout', text },
+        })
+      }
+      if (
+        (task.bytes ?? 0) + bytes > MAX_TASK_OUTPUT ||
+        (state.bytes ?? 0) + bytes > MAX_VAULT_OUTPUT ||
+        listener.pages.length >= 1024 ||
+        seen.size > 9216
+      )
+        throw new Error('Listener queue full')
+      task.bytes = (task.bytes ?? 0) + bytes
+      state.bytes = (state.bytes ?? 0) + bytes
+      state.inbox.push(...rows)
+      listener.received = page.cursor
+      listener.pages.push({
+        cursor: page.cursor,
+        sequences: rows.map((row) => row.sequence),
+        bytes,
+      })
+    })
+  }
+
+  nextConfirmation(id: string) {
+    return this.inspect((state) => readyPage(state, id)?.cursor)
+  }
+
+  confirmPage(id: string, cursor: string) {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      const page = readyPage(state, id)
+      if (!task?.listener || !page || page.cursor !== cursor)
+        throw new Error('Stale listener confirmation')
+      const listener = task.listener
+      const sequences = new Set(page.sequences)
+      state.inbox = state.inbox.filter((row) => {
+        if (!sequences.has(row.sequence)) return true
+        if (row.itemId) listener.recent.push(row.itemId)
+        return false
+      })
+      listener.recent = listener.recent.slice(-1024)
+      listener.confirmed = cursor
+      listener.pages.shift()
+      task.bytes = (task.bytes ?? 0) - page.bytes
+      state.bytes = (state.bytes ?? 0) - page.bytes
+    })
+  }
 
   register(id: string, chat: string, policy: WakePolicy): Promise<void> {
     return this.store.update((state) => {
@@ -250,6 +392,7 @@ export class BackgroundTasks {
           delete task.readCalls
           delete task.readPosition
           delete task.httpSeen
+          delete task.listener
           delete task.httpCursor
           delete task.httpIndexBytes
           if (command.http) delete command.http.resumable
@@ -330,6 +473,7 @@ export class BackgroundTasks {
     await this.store.update((state) => {
       const task = state.tasks.get(id)
       if (!task?.command || task.chat !== chat) throw new Error('Unknown background command')
+      if (task.listener) task.listener.autoStart = false
       if (!task.terminal) task.command.stopRequested = true
     })
     this.cancelSource?.(id)
@@ -405,6 +549,7 @@ export class BackgroundTasks {
           const owner = state.tasks.get(row.task)
           if (
             row.pending ||
+            owner?.listener ||
             row.record.kind === 'exit' ||
             row.record.kind === 'gap' ||
             !owner ||
@@ -476,10 +621,14 @@ export class BackgroundTasks {
     return this.store.update((state) => {
       const rate = state.rates?.get(chat)
       if (rate?.paused) return undefined
+      const available = (id: string) => {
+        const task = state.tasks.get(id)
+        return (!eligible || eligible.has(id)) && !(task?.listener && task.command?.stopRequested)
+      }
       const prefix = JSON.stringify(chat) + ':'
       const parked = [...state.batches].filter(([key]) => key === chat || key.startsWith(prefix))
       let batch = parked.find(
-        ([, candidate]) => !eligible || candidate.taskIds?.every((id) => eligible.has(id))
+        ([, candidate]) => candidate.taskIds?.every(available) ?? !eligible
       )?.[1]
       if (!batch) {
         if (rate) {
@@ -494,17 +643,27 @@ export class BackgroundTasks {
           if (
             record.pending &&
             !reserved.has(record.sequence) &&
-            (!eligible || eligible.has(record.task)) &&
+            available(record.task) &&
             state.tasks.get(record.task)?.chat === chat
           ) {
-            if (eligible && taskIds.size && !taskIds.has(record.task)) break
+            if (
+              taskIds.size &&
+              !taskIds.has(record.task) &&
+              (eligible || record.itemId || state.tasks.get([...taskIds][0])?.listener)
+            )
+              break
             sequences.push(record.sequence)
             taskIds.add(record.task)
             if (sequences.length === 32) break
           }
         }
         if (!sequences.length) return undefined
-        batch = { id: String(sequences[0]), sequences, taskIds: [...taskIds] }
+        const first = [...taskIds][0]
+        batch = {
+          id: state.tasks.get(first)?.listener ? first + ':' + sequences[0] : String(sequences[0]),
+          sequences,
+          taskIds: [...taskIds],
+        }
         state.batches.set(prefix + batch.id, batch)
       }
       const result = { ...batch, sequences: [...batch.sequences], taskIds: batch.taskIds?.slice() }
@@ -513,6 +672,13 @@ export class BackgroundTasks {
       if (command) {
         const sequences = new Set(batch.sequences)
         const records = state.inbox.filter((row) => sequences.has(row.sequence))
+        if (task?.listener)
+          result.external = records.map(
+            (row) =>
+              JSON.parse(
+                row.record.kind === 'stdout' ? row.record.text : ''
+              ) as ListenerPage['items'][number]
+          )
         const exit = records.find((row) => row.record.kind === 'exit')?.record
         result.summary = {
           title: (command.title || command.commandLine || '').slice(0, 60),
