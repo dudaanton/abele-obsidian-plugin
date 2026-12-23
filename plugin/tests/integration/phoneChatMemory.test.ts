@@ -443,3 +443,18 @@ it('refuses a large nested phone run before trashing any delegated transcript', 
   expect(app.vault.getFileByPath(parent.path)).toBe(parent)
   expect(app.vault.getFileByPath(child.path)).toBe(child)
 })
+
+it('keeps a renamed phone note link when the preview still names its old path', async () => {
+  const { file } = previewFixture(
+    {},
+    { v: 2, k: 'meta', type: 'abele-chat', touched: [{ path: 'Before.md', at: '2030-01-01' }] }
+  )
+  const storage = ChatStorage.getInstance()
+  vi.spyOn(AbeleConfig.getInstance(), 'saveChatIndex').mockResolvedValue(undefined)
+  await storage.refreshHistory()
+  await storage.handleNoteRename('Before.md', 'After.md')
+  expect(storage.getHistory()[0].notes?.[0].path).toBe('After.md')
+  await storage.refreshEntry(file)
+  await storage.refreshHistory()
+  expect(storage.getHistory()[0].notes?.[0].path).toBe('After.md')
+})

@@ -2270,7 +2270,21 @@ export class ChatStorage {
       if (metadata.title) entry.title = metadata.title
       if (metadata.created) entry.created = metadata.created
       if (metadata.agentId) entry.agentId = metadata.agentId
-      if (metadata.touched?.length) entry.notes = metadata.touched
+      // A rename can update the index without rewriting the closed transcript.
+      if (metadata.touched?.length) {
+        const known = entry.notes
+        entry.notes = !known?.length
+          ? metadata.touched
+          : metadata.touched.map((note, index) => {
+              const priorLink = known[index]
+              return priorLink &&
+                priorLink.at === note.at &&
+                priorLink.path !== note.path &&
+                !app.vault.getFileByPath(note.path)
+                ? priorLink
+                : note
+            })
+      }
       if (metadata.summary) entry.summary = metadata.summary
       if (metadata.recap) entry.recap = metadata.recap
       if (metadata.treeFolderId !== undefined) entry.treeFolderId = metadata.treeFolderId
