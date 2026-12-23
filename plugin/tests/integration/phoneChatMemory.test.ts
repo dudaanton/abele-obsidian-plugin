@@ -538,3 +538,17 @@ it('saves every change to an opened large phone chat across reopen', async () =>
     reopened.destroy()
   }
 }, 60000)
+
+it('saves a manual title change from the open phone session', async () => {
+  const { app, file } = fixture()
+  AbeleConfig.getInstance().ai.chatFolder = 'SampleChats/{{name}}'
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    await session.renameChat('Updated')
+    expect(file.path).toBe('SampleChats/Updated.abchat')
+    expect(await app.vault.read(file)).toContain('Updated')
+  } finally {
+    session.destroy()
+  }
+})

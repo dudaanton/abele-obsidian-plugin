@@ -2403,13 +2403,21 @@ export class ChatStorage {
     return !same || seen !== entry.mtime || seenSize !== entry.size
   }
 
-  async renameChat(file: TFile, newTitle: string, manual = false): Promise<TFile | null> {
+  async renameChat(
+    file: TFile,
+    newTitle: string,
+    manual = false,
+    opened = false
+  ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     if (manual && !AbeleConfig.getInstance().ai.chatFolder.split('/').at(-1)?.includes('{{name}}'))
       return null
     if (manual) {
-      requireSmallChat(file)
-      const metadata = parseChatMetadata(await this.readNavigationFile(file))
+      const metadata = parseChatMetadata(
+        opened && Platform.isPhone
+          ? await app.vault.read(file)
+          : await this.readNavigationFile(file)
+      )
       if (metadata?.commentId || metadata?.kind === 'comment') return null
     }
     const oldPath = file.path

@@ -5083,7 +5083,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private async applyChatTitle(title: string, manual: boolean): Promise<void> {
     const file = this.currentChatFile.value
     if (file) {
-      const renamed = await ChatStorage.getInstance().renameChat(file, title, manual)
+      const renamed = await ChatStorage.getInstance().renameChat(file, title, manual, true)
       if (renamed) this.currentChatFile.value = renamed
     }
     if (manual) this.manualTitle.value = true
