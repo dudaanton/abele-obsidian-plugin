@@ -1001,6 +1001,12 @@
   "chat.listenerApproval": {
     "englishHash": "391c7b8065ba4bc00d8b1aaae85db804457ffe980ea36f08066c1871115961c9"
   },
+  "chat.listenerStartTitle": {
+    "englishHash": "1affe9e3c7dcb4354894e71b7daa621ed869dcc9b8b9926ddbb57c6fb211f7e8"
+  },
+  "chat.listenerShowMore": {
+    "englishHash": "3d03fa58f31316792f0f82eb8f96a605e2059d70094ae81adc8628b25d5e0cc4"
+  },
   "chat.listenerScript": {
     "englishHash": "5eb4f3e073f257de7c2e36b520ccec3cb6227342d442fa9c916dc8326034c4bc"
   },

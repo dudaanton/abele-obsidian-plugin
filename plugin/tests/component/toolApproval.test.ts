@@ -583,13 +583,19 @@ it('passes the displayed binding when approving a download with remembered conse
   }
 })
 
-it('explains device startup in listener setup', () => {
+it('explains device startup in listener setup', async () => {
+  const file = await app.vault.create('sample.js', 'return true')
+  const openFile = vi.fn()
+  Object.assign(app.workspace, { getLeaf: () => ({ openFile }) })
   const wrapper = approval('manage_background_tasks', {
     action: 'start_listener',
     script: 'sample.js',
     params: { key: 'sample-a' },
   })
   expect(wrapper.text()).toContain('sample.js')
+  expect(wrapper.get('.abele-tool-approval__what').text()).toBe('Start listener')
+  await wrapper.get('.internal-link').trigger('click')
+  expect(openFile).toHaveBeenCalledWith(file)
   expect(wrapper.text()).toContain('sample-a')
   expect(wrapper.text()).toContain('starts with Obsidian on this device')
   wrapper.unmount()
@@ -608,6 +614,6 @@ it('shows a changed listener revision before a second approval', () => {
     script: 'sample.js',
   })
   expect(wrapper.text()).toContain('script changed')
-  expect(wrapper.text()).toContain('sample-revision')
+  expect(wrapper.text()).not.toContain('sample-revision')
   wrapper.unmount()
 })

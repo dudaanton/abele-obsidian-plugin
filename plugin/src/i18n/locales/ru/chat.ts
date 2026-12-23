@@ -20,6 +20,8 @@ export const chat = {
   'chat.listenerChanged':
     'Скрипт изменился или требует повторной проверки. Проверьте эту версию перед подтверждением.',
   'chat.listenerApproval': 'Слушатель будет запускаться вместе с Obsidian на этом устройстве.',
+  'chat.listenerStartTitle': 'Запустить слушатель',
+  'chat.listenerShowMore': 'Показать ещё',
   'chat.listenerScript': 'Скрипт',
   'chat.listenerParams': 'Параметры',
   'chat.listenerExternal': 'Внешние данные',

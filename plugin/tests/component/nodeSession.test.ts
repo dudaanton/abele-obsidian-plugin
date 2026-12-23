@@ -163,6 +163,35 @@ describe('SessionTree', () => {
 })
 
 describe('SessionMarkLine', () => {
+  it('discloses inert listener items and expands only the long item on request', async () => {
+    const items = [
+      { id: 'first', data: '<img src=x> **hello**' },
+      { id: 'second', data: { body: 'x'.repeat(5000) + 'tail' } },
+    ]
+    const view = mount(SessionMarkLine, {
+      props: {
+        mark: {
+          kind: 'notice',
+          text: 'External data',
+          taskWake: { sequences: [1, 2], external: true },
+        },
+        incoming: 'Policy\n' + JSON.stringify(items),
+      },
+    })
+    expect(view.text()).not.toContain('first')
+    const label = view.get('[aria-expanded="false"]')
+    await label.trigger('click')
+    expect(view.text()).toContain('first')
+    expect(view.text()).toContain('<img src=x> **hello**')
+    expect(view.find('img').exists()).toBe(false)
+    expect(view.text()).not.toContain('Policy')
+    expect(view.text()).not.toContain('tail')
+    await view.get('button').trigger('click')
+    expect(view.text()).toContain('tail')
+    await label.trigger('click')
+    expect(view.text()).not.toContain('first')
+  })
+
   it('says how much a compacting kept', () => {
     const view = mount(SessionMarkLine, {
       props: { mark: { kind: 'compacted', before: 812_000, after: 64_000 } },

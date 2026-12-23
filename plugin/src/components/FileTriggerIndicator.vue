@@ -31,7 +31,9 @@
               <template #desc>
                 <div class="abele-listener-state">{{ listenerStatus(task) }}</div>
                 <div>
-                  {{ t('chat.listenerPending', { count: task.pendingCount ?? 0 }) }} ·
+                  <template v-if="task.pendingCount"
+                    >{{ t('chat.listenerPending', { count: task.pendingCount }) }} ·
+                  </template>
                   {{
                     task.listener.lastPoll
                       ? t('chat.listenerLast', { date: date(task.listener.lastPoll) })

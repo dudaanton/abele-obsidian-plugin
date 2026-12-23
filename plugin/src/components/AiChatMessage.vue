@@ -244,6 +244,7 @@
         <SessionMarkLine
           v-if="message.sessionMark"
           :mark="message.sessionMark"
+          :incoming="message.sessionMark.taskWake?.external ? message.content : undefined"
           :summary="
             message.sessionMark.kind === 'notice' ? undefined : message.content || undefined
           "

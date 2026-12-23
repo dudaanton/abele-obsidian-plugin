@@ -21,6 +21,8 @@ export const chat = {
   'chat.listenerChanged':
     'El script cambió o requiere otra revisión. Revisa esta versión antes de permitirla.',
   'chat.listenerApproval': 'El receptor se iniciará con Obsidian en este dispositivo.',
+  'chat.listenerStartTitle': 'Iniciar escucha',
+  'chat.listenerShowMore': 'Mostrar más',
   'chat.listenerScript': 'Script',
   'chat.listenerParams': 'Parámetros',
   'chat.listenerExternal': 'Datos externos',

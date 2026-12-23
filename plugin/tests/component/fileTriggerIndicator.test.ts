@@ -172,6 +172,9 @@ it.each([
     await wrapper.get('.clickable-icon').trigger('click')
     expect(wrapper.text()).toContain(label)
     expect(wrapper.text()).toContain('3 pending')
+    backgroundCommandEntries.value = [{ ...backgroundCommandEntries.value[0], pendingCount: 0 }]
+    await nextTick()
+    expect(wrapper.text()).not.toContain('0 pending')
     expect(wrapper.text()).toContain('Last poll')
     expect(wrapper.text()).toContain('Start with Obsidian')
     expect(

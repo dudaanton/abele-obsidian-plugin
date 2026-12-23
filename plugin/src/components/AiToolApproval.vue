@@ -74,21 +74,20 @@
         <pre class="abele-tool-approval__code"><code>{{ visibleJson(params, 2) }}</code></pre>
       </Disclosure>
     </template>
-    <template
-      v-else-if="
-        message.toolName === 'manage_background_tasks' && params.action === 'start_listener'
-      "
-    >
+    <template v-else-if="listenerStart">
       <div class="abele-tool-approval__note">{{ t('chat.listenerApproval') }}</div>
       <div class="abele-tool-approval__path">
-        {{ t('chat.listenerScript') }} · {{ params.script }}
+        {{ t('chat.listenerScript') }} ·
+        <a
+          class="internal-link"
+          :href="promptString(params.script)"
+          @click.stop.prevent="openListenerScript"
+          >{{ params.script }}</a
+        >
       </div>
-      <template v-if="session?.listenerReview?.value">
-        <div v-if="listenerChanged" class="abele-tool-approval__note">
-          {{ t('chat.listenerChanged') }}
-        </div>
-        <div class="abele-tool-approval__path">{{ session.listenerReview.value.revision }}</div>
-      </template>
+      <div v-if="listenerChanged" class="abele-tool-approval__note">
+        {{ t('chat.listenerChanged') }}
+      </div>
       <div>{{ t('chat.listenerParams') }}</div>
       <pre
         class="abele-tool-approval__code"
@@ -587,7 +586,8 @@ import Disclosure from './obsidian/Disclosure.vue'
 import { ChatService } from '@/ai/ChatService'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { Menu, TFile } from 'obsidian'
+import { workspaceTab } from '@/helpers/workspaceTab'
+import { Menu, Notice, TFile } from 'obsidian'
 import { KIND_ICON, toolKind } from '@/ai/toolRuns'
 import { commandText, readableToolName, toolSummary } from '@/ai/toolLine'
 import { WRITE_TOOLS, DECK_WRITE_TOOLS, type ChatMessage } from '@/ai/types'
@@ -1189,7 +1189,19 @@ function moreMenu(event?: MouseEvent) {
   }
 }
 
+const listenerStart = computed(
+  () =>
+    props.message.toolName === 'manage_background_tasks' && params.value.action === 'start_listener'
+)
+async function openListenerScript() {
+  const { app } = GlobalStore.getInstance()
+  const path = promptString(params.value.script)
+  const file = app.vault.getAbstractFileByPath(path)
+  if (file instanceof TFile) await workspaceTab(app.workspace).openFile(file)
+  else new Notice(t('streamC.19d98bc58c1adb89', { v1: path }))
+}
 const headerText = computed(() => {
+  if (listenerStart.value) return t('chat.listenerStartTitle')
   if (props.nodePrompt && !obsidianCall.value) {
     if (props.nodePrompt.tool_name === 'codex.command') return t('node.manager.command')
     const title = props.nodePrompt.title || props.nodePrompt.tool_name

@@ -22,6 +22,12 @@
       @click="expandable && (open = !open)"
       @keydown.enter.prevent="expandable && (open = !open)"
     >
+      <Icon
+        v-if="incoming"
+        :icon="open ? 'chevron-down' : 'chevron-right'"
+        size="xs"
+        :interactive="false"
+      />
       <Icon :icon="glyph" size="xs" :interactive="false" />
       <NodeErrorText v-if="mark.kind === 'failed' || mark.level === 'error'" :error="said" />
       <span v-else class="abele-session-mark__text">{{ said }}</span>
@@ -32,6 +38,19 @@
     <ul v-if="mark.fileWake">
       <li v-for="(path, index) in filePaths" :key="index">{{ path }}</li>
     </ul>
+    <ol v-else-if="items.length" class="abele-session-mark__items">
+      <li v-for="(item, index) in items" :key="index">
+        <span>{{
+          revealed.has(index) || item.length <= preview ? item : item.slice(0, preview) + '…'
+        }}</span>
+        <Button
+          v-if="item.length > preview && !revealed.has(index)"
+          quiet
+          :text="t('chat.listenerShowMore')"
+          @click="revealed.add(index)"
+        />
+      </li>
+    </ol>
     <ol v-else-if="mark.taskWake">
       <li v-for="sequence in mark.taskWake.sequences" :key="sequence">{{ sequence }}</li>
     </ol>
@@ -46,15 +65,36 @@ import type { FileChange } from '@/automations/FileTriggers'
 import { presentUiField } from '@/i18n/streamBErrors'
 import { computed, ref, watchEffect } from 'vue'
 import { setTooltip } from 'obsidian'
+import Button from '../obsidian/Button.vue'
 import Icon from '../obsidian/Icon.vue'
 import Markdown from '../obsidian/Markdown.vue'
 import { tokens, type SessionMark } from './types'
 
-const props = defineProps<{ mark: SessionMark; summary?: string }>()
+const props = defineProps<{ mark: SessionMark; summary?: string; incoming?: string }>()
 const open = ref(false)
+const preview = 1000
+const revealed = ref(new Set<number>())
+// Listener turns store their JSON array on the line after the policy header.
+// Decode only when expanded. Older or damaged records retain the sequence list.
+const items = computed<string[]>(() => {
+  if (!props.incoming) return []
+  try {
+    const rows = JSON.parse(props.incoming.slice(props.incoming.indexOf('\n') + 1))
+    if (!Array.isArray(rows)) return []
+    return rows.map(
+      ({ id, data }) =>
+        id + ' · ' + (typeof data === 'string' ? data : JSON.stringify(data, null, 2))
+    )
+  } catch {
+    return []
+  }
+})
 const expandable = computed(() =>
   Boolean(
-    props.summary || props.mark.fileWake?.changes.length || props.mark.taskWake?.sequences.length
+    props.incoming ||
+      props.summary ||
+      props.mark.fileWake?.changes.length ||
+      props.mark.taskWake?.sequences.length
   )
 )
 
@@ -166,6 +206,9 @@ watchEffect(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.abele-session-mark__items li > span {
+  white-space: pre-wrap;
 }
 .abele-session-mark__summary li {
   overflow-wrap: anywhere;
