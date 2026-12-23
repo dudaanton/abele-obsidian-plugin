@@ -13,7 +13,10 @@ it('uses the same token colours as Obsidian for shell, TypeScript and diffs', as
       await evalLong(`window.__abeleTest.openDialog('node-syntax-${kind}')`)
       const result = JSON.parse(
         await evalLong(`(async()=>{
-        const root=document.querySelector('.abele-syntax-fixture'),wait=ms=>new Promise(r=>setTimeout(r,ms));
+        const pages=window.__e2eHost?.surfaces ?? document,wait=ms=>new Promise(r=>setTimeout(r,ms));
+        let root
+        for(let i=0;i<100 && !root;i++){root=pages.querySelector('.abele-syntax-fixture');if(!root)await wait(50)}
+        if(!root)throw Error('Syntax fixture did not open')
         for(let i=0;i<100&&!root.querySelector('.markdown-rendered .token');i++)await wait(50);
         const ref=root.querySelector('.markdown-rendered .token.keyword');
         const code=root.querySelector('.cm-content .token.keyword,.abele-diff .token.keyword');
@@ -27,11 +30,13 @@ it('uses the same token colours as Obsidian for shell, TypeScript and diffs', as
       expect(result.tool).toBe(result.reference)
       columnShot(`${shots}/${kind}.png`)
       evalRaw(
-        `document.querySelector('.abele-syntax-fixture .markdown-rendered')?.scrollIntoView({block:'end'})`
+        `(window.__e2eHost?.surfaces ?? document).querySelector('.abele-syntax-fixture .markdown-rendered')?.scrollIntoView({block:'end'})`
       )
       columnShot(`${shots}/${kind}-reference.png`)
     } finally {
-      evalRaw(`(${modalDismiss})(document)?.click()`)
+      evalRaw(
+        `(${modalDismiss})((window.__e2eHost?.surfaces ?? document).querySelector('.abele-syntax-fixture')?.closest('.modal-container'))?.click()`
+      )
     }
   }
 }, 60000)

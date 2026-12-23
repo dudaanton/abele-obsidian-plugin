@@ -100,7 +100,10 @@ describe.skipIf(!available)('single-screen desktop presentation', () => {
         const input=doc.createElement('input');viewer.viewport.querySelector('.abele-slide:not([hidden])').append(input)
         input.focus();input.dispatchEvent(new win.KeyboardEvent('keydown',{key:' ',bubbles:true}))
         const video=viewer.viewport.querySelector('video')
-        const result={otherDocument:doc!==document,foreignInput:!(input instanceof Element),foreignVideo:!(video instanceof HTMLVideoElement),index:viewer.index,controls:video.controls,loop:video.loop}
+        // The host can expose both documents through the same JS constructors.
+        // Verify the live controls belong to the popout, including its browsing context.
+        const inPopout=el=>el.isConnected && el.ownerDocument===doc && win!==window && win.document===doc
+        const result={otherDocument:doc!==document,foreignInput:inPopout(input) && input.matches('input'),foreignVideo:inPopout(video) && video.matches('video'),index:viewer.index,controls:video.controls,loop:video.loop}
         viewer.root.focus();viewer.root.dispatchEvent(new win.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))
         await viewer.ready;result.navigation=viewer.index===1
         return JSON.stringify(result)
