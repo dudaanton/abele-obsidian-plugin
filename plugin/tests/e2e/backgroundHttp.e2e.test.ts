@@ -1,0 +1,155 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { expect, it } from 'vitest'
+import { columnShot } from './helpers/columnShots'
+import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
+import { shotDir } from './helpers/shots'
+import { targets } from './helpers/target'
+
+targets('desktop')
+
+async function exercise(layout: string) {
+  let closed = false
+  const server = createServer((request, response) => {
+    if (request.url === '/stream') {
+      const first = setTimeout(() => {
+        response.writeHead(200, {
+          'Content-Type': 'application/x-ndjson',
+          'Access-Control-Allow-Origin': '*',
+        })
+        response.write('{"message":"ready"}\n')
+      }, 31_000)
+      const later = setTimeout(() => response.write('{"message":"later"}\n'), 61_000)
+      response.on('close', () => {
+        closed = true
+        clearTimeout(first)
+        clearTimeout(later)
+      })
+    } else {
+      response.writeHead(request.url === '/waiting' ? 503 : 404, {
+        'Access-Control-Allow-Origin': '*',
+        'Retry-After': '60',
+      })
+      response.end()
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const shots = shotDir('abele-background-http')
+  try {
+    expect(
+      await evalLong(
+        `(async () => {
+      const api=window.__abeleTest, chats=api.ChatService.getInstance();
+      const config=api.AbeleConfig.getInstance();
+      const enabled=config.ai.enabled;
+      const session=chats.getSession(chats.createTab());
+      const cleanup=async()=>{config.ai.enabled=enabled; await chats.deleteChat(session.id)};
+      window.__sampleHttpCleanup=cleanup;
+      config.ai.enabled=true;
+      let wakes=0;
+      session.runAgentLoop=async(started)=>{await started?.();wakes++};
+      session.afterTurn=async()=>{};
+      session.checkAnswer=async()=>{};
+      session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'});
+      await session.addUserNote('Sample HTTP conversation');
+      await session.saveForRelease();
+      await chats.revealSidebar({focus:false});
+      session.permissionMode.value='allow-all';
+      session.toolModes.value={...session.toolModes.value,fetch:'auto',manage_background_tasks:'auto'};
+      session.inheritToolSections(['web','delegation']);
+      const fetchTool=session.getTools().find(tool=>tool.name==='fetch');
+      const manage=session.getTools().find(tool=>tool.name==='manage_background_tasks');
+      const invoke=async(tool,input)=>JSON.parse((await tool.execute(crypto.randomUUID(),input,undefined,{session})).content[0].text);
+      const until=async(probe,ms=20000)=>{
+        const deadline=Date.now()+ms;
+        do {
+          const value=await probe();
+          if(value) return value;
+          await new Promise(resolve=>setTimeout(resolve,100));
+        } while(Date.now()<deadline);
+        throw Error('Sample HTTP condition timed out');
+      };
+      const start=(path,background)=>invoke(fetchTool,{url:${JSON.stringify(url)}+path,background});
+      const stream=await start('/stream',{format:'ndjson',wake:'output',contains:'ready'});
+      const first=await until(async()=>{
+        const page=await invoke(manage,{action:'read',task_id:stream.task_id,after:0});
+        return page.record?.text.includes('ready') ? page : null;
+      },45000);
+      await until(()=>wakes===1);
+      const root=await until(()=>{
+        const doc=app.workspace.containerEl.ownerDocument;
+        const leaf=app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(row=>row.view.containerEl.getBoundingClientRect().width);
+        return leaf?.view.containerEl.ownerDocument.querySelector('.abele-file-trigger-indicator .clickable-icon') ??
+          doc.querySelector('.abele-file-trigger-indicator .clickable-icon');
+      });
+      root.click();
+      const modal=()=>root.ownerDocument.querySelector('.abele-file-trigger-modal') ??
+        app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
+      await until(()=>modal()?.textContent.includes('Running'));
+      if(${layout === 'phone-emulated'}) {
+        const sheet=modal();
+        const viewport=sheet.ownerDocument.defaultView;
+        const stop=sheet.querySelector('[aria-label="Stop this task"]').getBoundingClientRect();
+        if(!sheet.classList.contains('mod-lg') || stop.top<0 || stop.bottom>viewport.innerHeight+1)
+          throw Error('HTTP Stop is outside the phone sheet');
+      }
+      window.__sampleHttpWait=async()=>{
+        const second=await until(async()=>{
+          const page=await invoke(manage,{action:'read',task_id:stream.task_id,after:first.through});
+          return page.record?.text.includes('later') ? page : null;
+        },45000);
+        if(second.record.kind!=='stdout') throw Error('Second frame missing before EOF');
+        const stop=modal().querySelector('[aria-label="Stop this task"]');
+        if(!stop.getBoundingClientRect().width) throw Error('Stop is unavailable');
+        stop.click();
+        await until(()=>modal()?.textContent.includes('Stopped'));
+        session.automaticTurn=false;
+        const waiting=await start('/waiting',{format:'sse',resume:{}});
+        await until(async()=> (await invoke(manage,{action:'list'})).some(
+          task=>task.task_id===waiting.task_id&&task.state==='waiting_for_http'));
+        await until(()=>modal()?.textContent.includes('Waiting for the HTTP service'));
+        return true;
+      };
+      window.__sampleHttpFail=async()=>{
+        session.automaticTurn=false;
+        const failed=await start('/failed',{format:'lines'});
+        await until(async()=> (await invoke(manage,{action:'list'})).some(
+          task=>task.task_id===failed.task_id&&task.state==='finished'));
+        (await until(()=>modal()?.querySelector('[aria-label="Finished (2)"]'))).click();
+        await until(()=>modal()?.textContent.includes('Failed, code 1'));
+        return true;
+      };
+      return true;
+    })()`,
+        90_000
+      )
+    ).toBe('true')
+    expect(closed).toBe(false)
+    columnShot(`${shots}/${layout}-http-running.png`)
+    expect(await evalLong('window.__sampleHttpWait()', 90_000)).toBe('true')
+    expect(closed).toBe(true)
+    columnShot(`${shots}/${layout}-http-waiting.png`)
+    expect(await evalLong('window.__sampleHttpFail()', 30_000)).toBe('true')
+    columnShot(`${shots}/${layout}-http-failed.png`)
+  } finally {
+    await evalLong('window.__sampleHttpCleanup?.()').catch(() => undefined)
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+}
+
+it(
+  'delivers background HTTP before EOF and stops the connection on desktop',
+  () => exercise('desktop'),
+  240_000
+)
+
+it('shows HTTP task states on a 390 by 844 phone', async () => {
+  await enterPhone(390, 844)
+  try {
+    await exercise('phone-emulated')
+  } finally {
+    await reloadApp('app.emulateMobile(false)')
+  }
+}, 300_000)
