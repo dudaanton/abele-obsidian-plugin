@@ -178,67 +178,81 @@ it('renames the display title when manual renames preserve a fixed filename', as
   })
 })
 
-it('continues a streamed turn and saves the tool result after approval', async () => {
-  const session = service.getSession(service.createTab())!
-  session.chatTitle.value = 'Sample opening'
-  await session.createInDirectory('Sample chats')
-  let callSent = false
-  vi.mocked(OpenAIClient.prototype.stream).mockImplementation(async function* (model, system) {
-    const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2 }
-    if (system === 'Sample assistant' && !callSent) {
-      callSent = true
+it.each([false, true])(
+  'handles a streamed rename request (background wake: %s)',
+  async (background) => {
+    const session = service.getSession(service.createTab())!
+    session.chatTitle.value = 'Sample opening'
+    await session.createInDirectory('Sample chats')
+    let callSent = false
+    vi.mocked(OpenAIClient.prototype.stream).mockImplementation(async function* (model, system) {
+      const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2 }
+      if (system === 'Sample assistant' && !callSent) {
+        callSent = true
+        yield {
+          type: 'done',
+          message: {
+            role: 'assistant',
+            content: [
+              {
+                type: 'toolCall',
+                id: 'sample-rename',
+                name: 'rename_chat',
+                arguments: { title: 'Sample finished' },
+              },
+            ],
+            model: model.id,
+            usage,
+            stopReason: 'toolUse',
+            timestamp: 1,
+          },
+        }
+        return
+      }
+      const text = system === 'Sample assistant' ? 'Sample continuation' : 'Auxiliary response'
+      yield { type: 'text_delta', delta: text }
       yield {
         type: 'done',
         message: {
           role: 'assistant',
-          content: [
-            {
-              type: 'toolCall',
-              id: 'sample-rename',
-              name: 'rename_chat',
-              arguments: { title: 'Sample finished' },
-            },
-          ],
+          content: [{ type: 'text', text }],
           model: model.id,
           usage,
-          stopReason: 'toolUse',
-          timestamp: 1,
+          stopReason: 'stop',
+          timestamp: 2,
         },
       }
+    })
+
+    if (background) {
+      const rename = vi.spyOn(session, 'renameChat')
+      const owner = await session.ensureDelegationParentId()
+      expect(
+        await session.wakeForBackgroundTasks(owner, { id: 'sample', sequences: [1] }, () => true)
+      ).toBe(true)
+      expect(callSent).toBe(true)
+      expect(session.pendingToolCalls.value).toHaveLength(0)
+      expect(rename).not.toHaveBeenCalled()
       return
     }
-    const text = system === 'Sample assistant' ? 'Sample continuation' : 'Auxiliary response'
-    yield { type: 'text_delta', delta: text }
-    yield {
-      type: 'done',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text }],
-        model: model.id,
-        usage,
-        stopReason: 'stop',
-        timestamp: 2,
-      },
-    }
-  })
-
-  await session.sendMessage('Rename this conversation')
-  expect(session.pendingToolCalls.value[0]?.name).toBe('rename_chat')
-  await session.approveToolCall()
-  await session.sendMessage('Next turn')
-  await session.saveForRelease()
-  const { vault } = GlobalStore.getInstance().app
-  const files = vault.getFiles().filter(({ extension }) => extension === 'abchat')
-  expect(files.map(({ basename }) => basename)).toEqual(['Sample finished'])
-  const saved = parseChat(await vault.read(files[0]))
-  expect(saved.messages).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        toolName: 'rename_chat',
-        toolResult: expect.stringContaining('Chat renamed.'),
-      }),
-      expect.objectContaining({ content: 'Sample continuation' }),
-      expect.objectContaining({ content: 'Next turn' }),
-    ])
-  )
-})
+    await session.sendMessage('Rename this conversation')
+    expect(session.pendingToolCalls.value[0]?.name).toBe('rename_chat')
+    await session.approveToolCall()
+    await session.sendMessage('Next turn')
+    await session.saveForRelease()
+    const { vault } = GlobalStore.getInstance().app
+    const files = vault.getFiles().filter(({ extension }) => extension === 'abchat')
+    expect(files.map(({ basename }) => basename)).toEqual(['Sample finished'])
+    const saved = parseChat(await vault.read(files[0]))
+    expect(saved.messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          toolName: 'rename_chat',
+          toolResult: expect.stringContaining('Chat renamed.'),
+        }),
+        expect.objectContaining({ content: 'Sample continuation' }),
+        expect.objectContaining({ content: 'Next turn' }),
+      ])
+    )
+  }
+)

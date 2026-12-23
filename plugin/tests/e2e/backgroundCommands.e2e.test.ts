@@ -22,7 +22,7 @@ async function runBackgroundScenario(layout: string) {
       const session = chats.getSession(chats.createTab());
       window.__sampleBackgroundSession = session.id;
       let wakes = 0;
-      session.runAgentLoop = async (started) => { await started?.(); wakes++ };
+      session.runAgentLoop = async (unattended, started) => { if (!unattended) throw Error('Background wake must be unattended'); await started?.(); wakes++ };
       session.afterTurn = async () => {};
       session.checkAnswer = async () => {};
       session.resolveModel = () => ({ id: 'fake', name: 'Fake', baseUrl: 'https://example.invalid/v1', apiKey: 'none' });
@@ -262,7 +262,7 @@ async function runBackgroundScenario(layout: string) {
       const session=chats.getSessionByFile(saved.path);
       window.__sampleBackgroundSession=session.id;
       let wakes=0;
-      session.runAgentLoop=async(started)=>{await started?.();wakes++};
+      session.runAgentLoop=async(unattended,started)=>{if(!unattended)throw Error('Background wake must be unattended');await started?.();wakes++};
       session.afterTurn=async()=>{};
       session.checkAnswer=async()=>{};
       session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'});

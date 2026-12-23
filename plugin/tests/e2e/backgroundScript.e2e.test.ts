@@ -44,7 +44,7 @@ async function exercise(layout: string) {
       window.__sampleScriptCleanup=cleanup;
       config.ai.enabled=true;
       let wakes=0;
-      session.runAgentLoop=async(started)=>{await started?.();wakes++};
+      session.runAgentLoop=async(unattended,started)=>{if(!unattended)throw Error('Background wake must be unattended');await started?.();wakes++};
       session.afterTurn=async()=>{};
       session.checkAnswer=async()=>{};
       session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'});

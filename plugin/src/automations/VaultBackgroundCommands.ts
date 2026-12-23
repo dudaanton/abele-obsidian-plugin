@@ -1,3 +1,4 @@
+import { viewDocument, viewWindow } from '@/helpers/viewDocument'
 import { shallowRef } from 'vue'
 import type { App } from 'obsidian'
 import { BackgroundTasks } from './BackgroundTasks'
@@ -149,14 +150,14 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     id = crypto.randomUUID()
     app.saveLocalStorage(key, id)
   }
-  const document = app.workspace.containerEl.ownerDocument
-  const viewWindow = document.defaultView ?? window
+  const document = viewDocument(app.workspace.containerEl)
+  const ownerWindow = viewWindow(app.workspace.containerEl)
   let schedule: () => void
   let publishTimer: number | undefined
   const store = new BackgroundTaskStore(indexedDB, id, () => {
     schedule()
     if (publishTimer !== undefined) return
-    publishTimer = viewWindow.setTimeout(() => {
+    publishTimer = ownerWindow.setTimeout(() => {
       publishTimer = undefined
       void tasks
         .commands()
@@ -376,7 +377,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   let timer: number | undefined
   schedule = () => {
     if (timer !== undefined || registry !== tasks) return
-    timer = viewWindow.setTimeout(() => {
+    timer = ownerWindow.setTimeout(() => {
       timer = undefined
       if (polling) {
         schedule()
@@ -408,11 +409,11 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       )
   })
   return () => {
-    viewWindow.clearTimeout(publishTimer)
+    ownerWindow.clearTimeout(publishTimer)
     document.removeEventListener('visibilitychange', visibility)
     vault.offref(rename)
     vault.offref(deletion)
-    if (timer !== undefined) viewWindow.clearTimeout(timer)
+    if (timer !== undefined) ownerWindow.clearTimeout(timer)
     if (registry === tasks) {
       for (const { controller } of activeHttp.values()) controller.abort('unload')
       activeHttp.clear()
