@@ -40,6 +40,7 @@ it('waits for the settings command before reopening and clearing the fixture', a
     'until',
     'wait',
     'menuTitles',
+    'items',
     'shot',
     'pick',
     'window',
@@ -54,6 +55,7 @@ it('waits for the settings command before reopening and clearing the fixture', a
     until,
     wait,
     () => [],
+    () => [{}],
     async () => 'saved',
     async () => {
       // Owner intent persistence can finish after the old menu's fixed 200ms delay.
