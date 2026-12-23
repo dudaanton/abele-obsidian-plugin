@@ -1,3 +1,9 @@
+import { RunStorage } from '@/ai/RunStorage'
+import { IDBFactory } from 'fake-indexeddb'
+import {
+  startVaultBackgroundCommands,
+  vaultBackgroundCommands,
+} from '@/automations/VaultBackgroundCommands'
 import { startVaultFileTriggers, vaultFileTriggers } from '@/automations/VaultFileTriggers'
 import { chatCopyPath } from '@/ai/chatCopy'
 import { CommentService } from '@/ai/CommentService'
@@ -160,6 +166,7 @@ it.each([true, false])(
       expect(sizes.some((n) => n > 1024 * 1024)).toBe(!isPhone)
       expect(raw.mock.calls.some(([p]) => p === copy)).toBe(!isPhone)
       if (isPhone) {
+        expect(raw.mock.calls.some(([p]) => p === path)).toBe(false)
         expect(binary.mock.calls.filter(([p]) => p === copy || p === path)).toEqual([])
         expect(await app.vault.adapter.exists(copy)).toBe(true)
       }
@@ -194,3 +201,61 @@ it('retains a file wake until the large phone chat opens', async () => {
     vi.useRealTimers()
   }
 })
+
+it('does not hydrate a closed delegated transcript for an automatic preview', async () => {
+  const { app } = fixture()
+  const storage = RunStorage.getInstance()
+  const file = await app.vault.create(
+    storage.runPath('sample'),
+    JSON.stringify({ type: 'abele-run', runId: 'sample', status: 'done', branches: [] })
+  )
+  file.stat.size = 60000000
+  const reads = vi.spyOn(app.vault, 'read')
+  expect(await storage.load('sample', { passive: true })).toBeNull()
+  expect(reads).not.toHaveBeenCalled()
+  expect(await storage.load('sample')).toMatchObject({ runId: 'sample' })
+})
+
+it('keeps command output pending until the large phone discussion has an owner', async () => {
+  const { app, path } = fixture()
+  AbeleConfig.getInstance().ai.enabled = true
+  Object.assign(app.workspace, { containerEl: document.body })
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  const service = ChatService.getInstance()
+  const open = vi.spyOn(service, 'openChatFile').mockResolvedValue(undefined)
+  const stop = startVaultBackgroundCommands(app)
+  const comments = CommentService.getInstance()
+  try {
+    const tasks = vaultBackgroundCommands()
+    await tasks.registerHttp(
+      'task',
+      'owner',
+      { wake: 'output' },
+      { path, node: '', nodeIdentity: '', stream: '', scriptTool: 'sample' }
+    )
+    await tasks.ingest('task', 0, 2, [
+      { kind: 'stdout', text: 'Sample' },
+      { kind: 'exit', code: 0 },
+    ])
+    const poll = vi.spyOn(service, 'getAllSessions')
+    await vi.waitFor(() => expect(poll).toHaveBeenCalled(), { timeout: 3000 })
+    expect(open).not.toHaveBeenCalled()
+    expect((await tasks.commands())[0].hasPending).toBe(true)
+    const wake = vi.fn(async () => true)
+    vi.spyOn(comments, 'getSessionByFile').mockReturnValue({
+      delegationParentId: 'owner',
+      prepareBackgroundBranch: async () => {},
+      ownsBackgroundBranch: () => true,
+      getToolMode: () => 'auto',
+      wakeForBackgroundTasks: wake,
+    } as unknown as ChatSession)
+    await vi.waitFor(async () => expect((await tasks.commands())[0].hasPending).toBe(false), {
+      timeout: 3500,
+    })
+    expect(wake).toHaveBeenCalledOnce()
+  } finally {
+    stop()
+    comments.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 8000)

@@ -2,7 +2,7 @@ import { requireSmallChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { ref, shallowReactive, watch, type Ref, type WatchStopHandle } from 'vue'
-import { Notice, TFile, TFolder } from 'obsidian'
+import { Notice, Platform, TFile, TFolder } from 'obsidian'
 import dayjs from 'dayjs'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -669,7 +669,8 @@ export class CommentService implements CommentInfoSource {
     )
     if (!unseen.length) return
 
-    for (const id of unseen) this.batch.push(this.load(id, undefined, true))
+    for (const id of unseen)
+      this.batch.push(Platform.isPhone ? this.load(id, undefined, true) : this.load(id))
     this.pendingNotes.add(notePath)
     this.scheduleRepaint()
   }
@@ -1133,7 +1134,8 @@ export class CommentService implements CommentInfoSource {
     // the person left behind must not fetch the file back.
     this.generations.set(id, (this.generations.get(id) ?? 0) + 1)
     this.missing.add(id)
-    const validated = await ChatStorage.getInstance().findDiscussion(id, true)
+    const passive = !this.sessionFor(id)
+    const validated = await ChatStorage.getInstance().findDiscussion(id, passive)
     if (!validated) return
 
     const session = this.sessionFor(id)
@@ -1172,8 +1174,8 @@ export class CommentService implements CommentInfoSource {
     })
 
     // Revalidate immediately before deletion too: a sync arrival may have changed ownership.
-    if ((await ChatStorage.getInstance().findDiscussion(id, true)) === validated)
-      await ChatStorage.getInstance().deleteChat(validated.path)
+    if ((await ChatStorage.getInstance().findDiscussion(id, passive)) === validated)
+      await ChatStorage.getInstance().deleteChat(validated.path, passive ? undefined : validated)
     if (notePath) dispatchCommentsChanged(notePath)
   }
 

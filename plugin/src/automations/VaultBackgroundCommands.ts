@@ -8,6 +8,7 @@ import { NodeService } from '@/node/NodeService'
 import { collectBackgroundCommand, commandJournal } from '@/node/backgroundCommandJournal'
 
 import { Platform, TFile } from 'obsidian'
+import { CommentService } from '@/ai/CommentService'
 import { ChatService } from '@/ai/ChatService'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { delegationIdentityPath } from '@/ai/delegationIdentity'
@@ -314,11 +315,13 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         delivering.add(task.chat)
         void (async () => {
           const service = ChatService.getInstance()
-          let session = service
-            .getAllSessions()
-            .find((candidate) => candidate.delegationParentId === task.chat)
+          const path = delegationIdentityPath(task.chat) ?? source.path
+          let session =
+            service
+              .getAllSessions()
+              .find((candidate) => candidate.delegationParentId === task.chat) ??
+            (Platform.isPhone ? CommentService.getInstance().getSessionByFile(path) : null)
           if (!session) {
-            const path = delegationIdentityPath(task.chat) ?? source.path
             const file = app.vault.getAbstractFileByPath(path)
             if (
               !(file instanceof TFile) ||

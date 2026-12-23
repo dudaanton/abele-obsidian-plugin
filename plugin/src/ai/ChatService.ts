@@ -937,9 +937,10 @@ export class ChatService {
     // can still say which they are.
     await comments.removeCommentsOn(path)
 
+    const opened = session.currentChatFile.value
     this.dropTab(tabId)
     session.destroy()
-    await ChatStorage.getInstance().deleteChat(path)
+    await ChatStorage.getInstance().deleteChat(path, opened ?? undefined)
     return true
   }
 

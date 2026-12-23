@@ -4,7 +4,7 @@ import { TFile, TFolder } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import type { ChatMessage } from './types'
-import { readChatText, rewriteChat } from './chatCopy'
+import { deferRecovery, readChatText, rewriteChat } from './chatCopy'
 
 export type RunStatus = 'running' | 'done' | 'error' | 'aborted'
 
@@ -118,12 +118,16 @@ export class RunStorage {
     }
   }
 
-  async load(runId: string, options: { readOnly?: boolean } = {}): Promise<RunFile | null> {
+  async load(
+    runId: string,
+    options: { readOnly?: boolean; passive?: boolean } = {}
+  ): Promise<RunFile | null> {
     const { app } = GlobalStore.getInstance()
     const file = app.vault.getAbstractFileByPath(this.runPath(runId))
     if (!(file instanceof TFile)) return null
 
     try {
+      if (options.passive && (await deferRecovery(app, file))) return null
       if (options.readOnly) requireSmallChat(file)
       // A clone is a reader, not an owner recovering this run or removing its safety copy.
       const content = options.readOnly ? await app.vault.read(file) : await this.readContent(file)

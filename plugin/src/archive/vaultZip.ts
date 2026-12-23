@@ -1,3 +1,4 @@
+import { requireSmallChat } from '@/ai/chatReadPolicy'
 import { assertExternalDestinationAvailable } from '@/sync/external/destination'
 import { prepareExternalFile } from '@/sync/external/fileAccess'
 import { TFile, TFolder, type App, type EventRef } from 'obsidian'
@@ -194,6 +195,7 @@ export async function createVaultZip(value: unknown, context: VaultZipContext): 
       yieldTask: () => new Promise<void>((resolve) => window.setTimeout(resolve, 0)),
       read: async (source) => {
         checkSources()
+        requireSmallChat(source.file)
         const bytes = await vault.readBinary(source.file)
         checkSources()
         if (bytes.byteLength !== source.size)

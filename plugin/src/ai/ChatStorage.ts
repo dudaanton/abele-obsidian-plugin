@@ -2337,7 +2337,7 @@ export class ChatStorage {
     return app.vault.getFileByPath(availablePath)
   }
 
-  async deleteChat(path: string): Promise<void> {
+  async deleteChat(path: string, opened?: TFile): Promise<void> {
     const { app } = GlobalStore.getInstance()
     const file = app.vault.getAbstractFileByPath(path)
     if (file instanceof TFile) {
@@ -2354,7 +2354,7 @@ export class ChatStorage {
           throw new UiError(uiMessage('streamBError.c85c1160fb'))
       }
 
-      requireSmallChat(file)
+      if (toRaw(opened) !== toRaw(file)) requireSmallChat(file)
       // Both discovery and walking the delegated tree can yield to a replacement.
       const runIds = await this.delegatedRunIds(file)
       if (runIds.length) {

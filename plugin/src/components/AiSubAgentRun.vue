@@ -66,7 +66,7 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
-import { Notice, setTooltip } from 'obsidian'
+import { Notice, Platform, setTooltip } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import TreeItem from './obsidian/TreeItem.vue'
 import EmptyState from './obsidian/EmptyState.vue'
@@ -116,13 +116,17 @@ onMounted(() => {
 
 async function toggle(): Promise<void> {
   expanded.value = !expanded.value
-  if (expanded.value && !branches.value.length) await load()
+  if (expanded.value && !branches.value.length) await load(false)
 }
 
-async function load(): Promise<void> {
+async function load(passive = true): Promise<void> {
   loading.value = true
   try {
-    const file = await RunStorage.getInstance().load(props.run.runId)
+    const storage = RunStorage.getInstance()
+    const file =
+      passive && Platform.isPhone
+        ? await storage.load(props.run.runId, { passive })
+        : await storage.load(props.run.runId)
     branches.value = file?.branches ?? []
   } finally {
     loading.value = false

@@ -1,3 +1,4 @@
+import { requireSmallChat } from '../chatReadPolicy'
 import { assertExternalDestinationAvailable } from '@/sync/external/destination'
 import { prepareExternalFile } from '@/sync/external/fileAccess'
 import type { AgentTool } from '../client'
@@ -48,6 +49,7 @@ export function createCopyFileTool(opts?: {
       if (app.vault.getAbstractFileByPath(safeTo)) {
         throw new Error(`Destination exists: ${safeTo}`)
       }
+      requireSmallChat(file)
       const content = chatCopyBytes(file.path, file.basename, await app.vault.readBinary(file))
       signal?.throwIfAborted()
       // Ordinary attachments keep their bytes; a chat never exports its private fields.
