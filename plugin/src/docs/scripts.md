@@ -446,3 +446,5 @@ Agent script tools accept `_background: {wake: "output", contains: "ready"}`. Om
 A background script runs as a single task. Put shared logic in functions instead of calling `ctx.runScript` from it. A background script cannot open a view. When the run ends, its pending fetches and timers are cancelled and its `ctx.books.onChange` listeners are removed.
 
 While running in the background, call `await ctx.fetch(url, {onChunk: async (line) => ctx.log(line)})` to receive redacted lines before EOF. The callback provides backpressure. Streaming has no default overall timeout. Set a positive `timeout` to bound it. The returned status and headers describe the response while text and data are empty because the callback received the body. Buffered fetch keeps its usual limits.
+
+For a short-line `text/plain` stream, configure the server to send `X-Content-Type-Options: nosniff`. Chromium can otherwise buffer the first lines while detecting the content type.

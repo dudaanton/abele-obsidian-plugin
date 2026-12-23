@@ -283,12 +283,13 @@ async function retryHttp(id: string) {
 }
 .abele-background-meta {
   display: flex;
-  gap: var(--size-2-2);
-  overflow: hidden;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  column-gap: var(--size-2-2);
+  white-space: normal;
 }
 .abele-background-meta > :not(.abele-background-node) {
-  flex: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .abele-background-state {
   display: inline-block;

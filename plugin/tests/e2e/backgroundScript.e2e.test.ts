@@ -14,6 +14,7 @@ async function exercise(layout: string) {
   const server = createServer((_request, response) => {
     response.writeHead(200, {
       'Content-Type': 'text/plain',
+      'X-Content-Type-Options': 'nosniff',
       'Access-Control-Allow-Origin': '*',
     })
     response.write('shipment ready\n')
@@ -85,7 +86,12 @@ async function exercise(layout: string) {
       };
       const start=(name)=>invoke(name,{_background:{wake:'output'}});
       const shipment=await start('script_shipment-report');
-      await until(()=>wakes===1);
+      await until(()=>wakes===1).catch(async()=>{
+        const tasks=await invoke('manage_background_tasks',{action:'list'});
+        const output=await invoke('manage_background_tasks',{action:'read',task_id:shipment.task_id,after:0});
+        const run=api.ScriptRuns.getInstance().find(shipment.run_id);
+        throw Error('Missing shipment output wake: '+JSON.stringify({wakes,tasks,output,run}));
+      });
       const output=await invoke('manage_background_tasks',{action:'read',task_id:shipment.task_id});
       if(output.record?.text!=='shipment ready') throw Error('Script output was missing');
       const root=await until(()=>{
@@ -97,6 +103,15 @@ async function exercise(layout: string) {
       root.click();
       const modal=()=>root.ownerDocument.querySelector('.abele-file-trigger-modal') ??
         app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
+      const visibleRow=(name)=>{
+        const row=[...(modal()?.querySelectorAll('.setting-item') ?? [])]
+          .find(item=>item.querySelector('.setting-item-name')?.textContent.trim()===name);
+        const viewport=row?.ownerDocument.defaultView;
+        const box=row?.getBoundingClientRect();
+        const meta=row?.querySelector('.abele-background-meta');
+        return box?.height && box.top>=0 && box.bottom<=viewport.innerHeight+1 &&
+          (!meta || meta.scrollWidth<=meta.clientWidth+1);
+      };
       await until(()=>modal()?.textContent.includes('Running')).catch(async()=>{
         throw Error('Missing running script row: '+JSON.stringify({modal:modal()?.textContent,tasks:await invoke('manage_background_tasks',{action:'list'})}));
       });
@@ -114,7 +129,8 @@ async function exercise(layout: string) {
       window.__sampleScriptWait=async()=>{
         session.automaticTurn=false;
         waiting=await start('script_wait-for-shipments');
-        await until(()=>modal()?.textContent.includes('Waiting for script output'));
+        await until(()=>modal()?.textContent.includes('Waiting for script output') &&
+          visibleRow('Wait for shipments') && visibleRow('Shipment report'));
         return true;
       };
       window.__sampleScriptFinish=async()=>{
@@ -123,13 +139,13 @@ async function exercise(layout: string) {
           message.sessionMark.taskWake?.started),30000);
         const history=await until(()=>modal()?.querySelector('[aria-label="Finished (1)"]'));
         history.click();
-        await until(()=>modal()?.textContent.includes('Shipment report'));
+        await until(()=>visibleRow('Shipment report'));
         return true;
       };
       window.__sampleScriptFail=async()=>{
         session.automaticTurn=false;
         await start('script_validate-inventory');
-        await until(()=>modal()?.textContent.includes('Script failed'));
+        await until(()=>modal()?.textContent.includes('Script failed') && visibleRow('Validate inventory'));
         return true;
       };
       window.__sampleScriptStop=async()=>{

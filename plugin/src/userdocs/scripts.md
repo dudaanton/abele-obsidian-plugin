@@ -342,3 +342,5 @@ An agent can start a script in the background to keep the chat available while i
 A background script can use `ctx.fetch(url, {onChunk: (line) => ctx.log(line)})` to read redacted output as it arrives. This mode has no overall timeout unless the script supplies one. Background scripts need approved keys in advance and cannot open forms. Stop takes effect at an asynchronous boundary and prevents later calls through the script context.
 
 Use functions to share logic within a background script. `ctx.runScript` is available in foreground scripts. A background script cannot open a view. Its pending script fetches and timers are cancelled when the run ends.
+
+For a short-line `text/plain` stream, configure the server to send `X-Content-Type-Options: nosniff`. Chromium can otherwise buffer the first lines while detecting the content type.
