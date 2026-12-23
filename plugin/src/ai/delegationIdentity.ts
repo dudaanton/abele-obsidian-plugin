@@ -29,7 +29,10 @@ export function renameDelegationIdentity(from: string, to: string): void {
   const current = owners()
   let changed = false
   for (const [id, path] of Object.entries(current)) {
-    if (path === from) { current[id] = to; changed = true }
+    if (path === from || path.startsWith(from + '/')) {
+      current[id] = to + path.slice(from.length)
+      changed = true
+    }
   }
   if (changed) GlobalStore.getInstance().app.saveLocalStorage(KEY, current)
 }

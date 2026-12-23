@@ -149,6 +149,7 @@ export function registerAiFeatures(
 
   plugin.registerEvent(
     plugin.app.vault.on('rename', (file, oldPath) => {
+      if (file instanceof TFolder) renameDelegationIdentity(oldPath, file.path)
       if (!(file instanceof TFile)) return
       // A chat is renamed after its title; comments on its answers name it by path.
       if (file.extension === 'abchat') {
