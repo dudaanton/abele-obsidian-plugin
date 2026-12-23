@@ -198,6 +198,11 @@ export function phoneSurfaces(
     all,
     query: (selector: string) => all(selector)[0],
     menus,
+    // A view can register its own actions alongside the menu opened by a tap.
+    openedMenu: (before: HTMLElement[]) =>
+      menus()
+        .filter((menu) => !before.includes(menu) && menu.querySelector('.menu-item'))
+        .at(-1),
     menuItems: (selector = '.menu-item') =>
       menus().flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>(selector))),
     // Native controls have no CSS boxes. Keep the same actions for the separate

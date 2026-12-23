@@ -382,3 +382,18 @@ it('uses the host page presentation of the same menu for DOM layout checks', () 
   expect(menu.setUseNativeMenu).toHaveBeenCalledWith(false)
   expect(menu.showAtPosition).toHaveBeenCalledWith(expect.anything(), document)
 })
+
+it('reads one newly opened menu without mixing in the registered view actions', () => {
+  const menu = (title: string) => {
+    const dom = document.createElement('div')
+    const row = dom.appendChild(document.createElement('div'))
+    row.className = 'menu-item'
+    row.textContent = title
+    return { doc: document, menu: { nativeHandle: {}, dom } }
+  }
+  const entries = new Map([[1, menu('View')]])
+  const surfaces = phoneSurfaces(() => [document], { nativeChrome: { menus: { menus: entries } } })
+  const before = surfaces.menus()
+  entries.set(2, menu('Word'))
+  expect(surfaces.openedMenu(before)?.textContent).toBe('Word')
+})

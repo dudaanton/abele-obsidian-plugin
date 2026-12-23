@@ -116,7 +116,16 @@ const PRELUDE = `
     const target = doc.elementFromPoint(x, y) ?? doc.body
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: doc.defaultView, clientX: x, clientY: y }))
   }
-  const titles = () => { const t = (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu .menu-item-title')]).map((e) => e.textContent); return t.length ? t : null }
+  const wordMenu = async (doc, rect) => {
+    const host = window.__e2eHost?.surfaces
+    const before = host?.menus()
+    tapAt(doc, rect)
+    return until(() => {
+      const menu = host ? host.openedMenu(before) : document.querySelector('.menu')
+      const titles = [...(menu?.querySelectorAll('.menu-item-title') ?? [])].map(e => e.textContent)
+      return titles.length ? titles : null
+    }, 3000)
+  }
   const closeMenu = async () => {
     if (window.__e2eHost) return window.__e2eHost.surfaces.hideMenus()
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -394,16 +403,14 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const h = view.model.highlights.find((x) => x.text === 'kaķis')
       const anchor = view.engine.resolveNavigation(h.cfi).anchor(doc)
       await anchorReady(view, anchor, true)
-      tapAt(doc, anchor.getClientRects()[0])
-      const onHighlight = await until(titles, 3000)
+      const onHighlight = await wordMenu(doc, anchor.getClientRects()[0])
       await closeMenu(); view.model.active = null
       await ready(() => !(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')) && !view.contentEl.querySelector('.abele-book-selection'), 'highlight menu and bar closed')
       const last = [...doc.querySelectorAll('p')].reverse().find((x) => x.textContent.includes('kaķis'))
       const lastNode = [...last.childNodes].reverse().find((n) => n.nodeType === 3 && n.data.includes('kaķis'))
       const other = doc.createRange(); other.setStart(lastNode, lastNode.data.lastIndexOf('kaķis')); other.setEnd(lastNode, lastNode.data.lastIndexOf('kaķis') + 5)
       await anchorReady(view, other, true)
-      tapAt(doc, other.getClientRects()[0])
-      const elsewhere = await until(titles, 3000)
+      const elsewhere = await wordMenu(doc, other.getClientRects()[0])
       await closeMenu()
       return { onHighlight, elsewhere }
     `)

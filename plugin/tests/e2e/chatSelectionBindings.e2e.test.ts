@@ -27,7 +27,8 @@ const available = isObsidianRunning() && hasTestApi()
 const SHOTS = shotDir('chat-selection-bindings')
 // Host chrome remains visible when the phone closes its file-explorer pane.
 const nativeChrome = {
-  nativeSelector: '.mobile-navbar-action, .workspace-tab-header-inner, .view-header-title',
+  nativeSelector:
+    '.mobile-navbar-action, .workspace-tab-header-inner, .view-header-title, .workspace-drawer-header-name, .inline-title, .nav-file-title',
 }
 const revealNativeChrome = async () => {
   const result = await evalLong(

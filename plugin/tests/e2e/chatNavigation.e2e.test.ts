@@ -245,6 +245,10 @@ const script = (layout: string) => `(async () => {
     // Finish the preceding find excursion before capturing a separate branch-return point.
     // Back intentionally retains the original bookmark until it is used.
     await open(); await choose('Back to where you were'); await wait(1800)
+    // Dismissing search can also collapse the native drawer. Reveal the existing
+    // session before sending scroll events to its message list.
+    if (!box()) await chats.revealSidebar({ focus: false })
+    await until(box)
     phase('alternate branch and deferred navigation')
     const originalLeaf = owner.branchLeafId
     await (${scrollBackToChatMessage.toString()})(box, 'q80', wait)
