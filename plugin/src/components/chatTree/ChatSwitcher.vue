@@ -37,8 +37,9 @@
 </template>
 
 <script setup lang="ts">
+import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Platform, setTooltip } from 'obsidian'
 import Icon from '../obsidian/Icon.vue'
 import ObsidianModal from '../obsidian/Modal.vue'
@@ -85,17 +86,19 @@ const outside = (e: PointerEvent) => {
   const t = e.target as HTMLElement
   if (!root.value?.contains(t) && !t.closest('.menu, .modal-container')) open.value = false
 }
-let listeningDocument: Document | null = null
 watch(open, (on) => {
   if (on)
     void source.value
       ?.refresh?.()
       .catch((error: unknown) => console.debug('[Abele] Could not refresh the chat tree', error))
-  listeningDocument?.removeEventListener('pointerdown', outside, true)
-  listeningDocument = on && !phone ? (root.value?.ownerDocument ?? activeDocument) : null
-  listeningDocument?.addEventListener('pointerdown', outside, true)
 })
-onBeforeUnmount(() => listeningDocument?.removeEventListener('pointerdown', outside, true))
+useViewWindow(
+  () => (open.value && !phone ? root.value : null),
+  (_, { document: doc }) => {
+    doc.addEventListener('pointerdown', outside, true)
+    return () => doc.removeEventListener('pointerdown', outside, true)
+  }
+)
 const close = () => {
   open.value = false
   current.value?.focus()

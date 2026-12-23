@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import ChangeOverview from '@/components/obsidian/ChangeOverview.vue'
@@ -7,6 +8,30 @@ import { EditorState } from '@codemirror/state'
 import { h } from 'vue'
 
 afterEach(() => vi.restoreAllMocks())
+
+it('moves the overview into the document that owns the diff', async () => {
+  const frame = document.createElement('iframe')
+  const root = document.createElement('div')
+  document.body.append(frame, root)
+  const migration = trackMigration()
+  vi.spyOn(root, 'getBoundingClientRect').mockReturnValue(bounds(0, 500))
+  const view = mount(ChangeOverview, {
+    props: { root, totalLines: 200, changes: [{ from: 1, to: 5, kind: 'added' }] },
+  })
+  try {
+    await flushPromises()
+    expect(document.querySelector('.abele-change-overview')).toBeTruthy()
+    const win = frame.contentWindow!
+    migration.move(root, win)
+    await flushPromises()
+    expect(win.document.querySelector('.abele-change-overview')).toBeTruthy()
+  } finally {
+    view.unmount()
+    migration.restore()
+    root.remove()
+    frame.remove()
+  }
+})
 const bounds = (top: number, height: number) => ({
   top,
   bottom: top + height,

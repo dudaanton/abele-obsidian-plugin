@@ -115,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
 import GalleryViewer from '../GalleryViewer.vue'
 import { useFileImageGallery } from '@/composables/useFileImageGallery'
@@ -126,7 +127,7 @@ import { pinIntoView, LINE_CONTEXT } from '@/github/scrollTo'
 // code editor and the arrows to the previous and next changed file. Selected text — in the
 // comparison or in the file — gets a small bar over it to ask the agent about it or add it to the
 // chat or insert it into a note, on a phone as on a computer.
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { FILE_NAVIGATION, MARKDOWN_FILE_NAVIGATION } from '@/node/fileNavigation'
 import type { RepositorySource } from '@/repository/source'
 import { REPOSITORY_SOURCE } from '@/repository/context'
@@ -305,19 +306,17 @@ watch(
 )
 
 let lastSelection: FileSelection | null = null
-let selectionDocument: Document | undefined
 function rememberSelection() {
   const selection = root.value
     ? fileSelection(root.value, root.value.ownerDocument.getSelection())
     : null
   if (selection) lastSelection = selection
 }
-onMounted(() => {
-  selectionDocument = root.value?.ownerDocument
-  selectionDocument?.addEventListener('selectionchange', rememberSelection)
+useViewWindow(root, (_, { document: doc }) => {
+  doc.addEventListener('selectionchange', rememberSelection)
+  return () => doc.removeEventListener('selectionchange', rememberSelection)
 })
 onBeforeUnmount(() => {
-  selectionDocument?.removeEventListener('selectionchange', rememberSelection)
   stopped = true
   unpin?.()
   releaseImage()

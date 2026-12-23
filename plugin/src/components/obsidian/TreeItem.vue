@@ -83,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+import { useViewWindow } from '@/composables/useViewWindow'
 import { isDomElement, viewWindow, uiTimers } from '@/helpers/viewDocument'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { setIcon } from 'obsidian'
@@ -204,17 +205,10 @@ const renameKey = (event: KeyboardEvent) => {
   if (event.key === 'Enter') finishRename(undefined, true)
   else cancelRename()
 }
-let renameWindow: Window | null = null
-const detachRenameKey = () => renameWindow?.removeEventListener('keydown', renameKey, true)
-watch(
-  editor,
-  (element) => {
-    detachRenameKey()
-    renameWindow = element?.ownerDocument.defaultView ?? null
-    renameWindow?.addEventListener('keydown', renameKey, true)
-  },
-  { flush: 'post' }
-)
+useViewWindow(editor, (_, win) => {
+  win.addEventListener('keydown', renameKey, true)
+  return () => win.removeEventListener('keydown', renameKey, true)
+})
 let menuObserver: MutationObserver | undefined
 let stopSheetTransition: (() => void) | undefined
 let sheetPoll: number | undefined
@@ -230,7 +224,6 @@ const stopWaitingForMenu = () => {
   sheetFrame = undefined
 }
 onBeforeUnmount(() => {
-  detachRenameKey()
   stopWaitingForMenu()
 })
 watch(
@@ -243,7 +236,7 @@ watch(
     renameText.value = props.text
     if (!glyph.value) await nextTick()
     if (!props.renaming) return
-    const doc = renameWindow?.document ?? glyph.value?.ownerDocument
+    const doc = editor.value?.ownerDocument ?? glyph.value?.ownerDocument
     if (!doc) return
     const menuOpen = () =>
       Array.from(doc.querySelectorAll('.menu')).some((menu) => {

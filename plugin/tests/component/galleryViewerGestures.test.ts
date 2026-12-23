@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import GalleryViewer from '@/components/GalleryViewer.vue'
@@ -32,22 +33,16 @@ async function open() {
 it('moves gallery keyboard navigation to the new document', async () => {
   const frame = document.createElement('iframe')
   document.body.append(frame)
-  const prior = HTMLElement.prototype.onWindowMigrated
-  const listeners = new Set<(win: Window) => void>()
-  HTMLElement.prototype.onWindowMigrated = (fn) => {
-    listeners.add(fn)
-    return () => listeners.delete(fn)
-  }
+  const migration = trackMigration()
   try {
     const viewer = await open()
     const win = frame.contentWindow!
-    win.document.body.append(viewer.element)
-    listeners.forEach((fn) => fn(win))
+    migration.move(viewer.element as HTMLElement, win)
     win.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
     await flushPromises()
     expect(viewer.find('img').attributes('alt')).toBe('Sample 1')
   } finally {
-    HTMLElement.prototype.onWindowMigrated = prior
+    migration.restore()
     frame.remove()
   }
 })

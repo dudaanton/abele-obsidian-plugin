@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 /**
  * Find in a chat: a bar over the messages, the count of matches and which one is shown, and the
  * way down and up through them — reaching the messages not mounted yet at the start of a long
@@ -25,6 +26,23 @@ describe('the find bar', () => {
     })
 
   afterEach(() => document.body.replaceChildren())
+
+  it('still catches Enter after moving into a sidebar document', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const migration = trackMigration()
+    const view = bar()
+    try {
+      const win = frame.contentWindow!
+      migration.move(view.element as HTMLElement, win)
+      await view.get('input').trigger('keydown', { key: 'Enter' })
+      expect(view.emitted('next')).toHaveLength(1)
+    } finally {
+      view.unmount()
+      migration.restore()
+      frame.remove()
+    }
+  })
 
   it('says where the match shown stands, and when there is none', () => {
     expect(

@@ -46,7 +46,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
+import { useViewWindow } from '@/composables/useViewWindow'
 import { useResizeObserver } from '@vueuse/core'
 import { setTooltip } from 'obsidian'
 import { t } from '@/i18n'
@@ -144,17 +145,23 @@ function measure() {
 function schedule() {
   if (!frame && win) frame = win.requestAnimationFrame(measure)
 }
-function bind() {
-  win?.removeEventListener('scroll', schedule, true)
-  win?.removeEventListener('resize', schedule)
-  if (frame) win?.cancelAnimationFrame(frame)
-  frame = 0
-  measured = undefined
-  win = props.root?.ownerDocument.defaultView ?? undefined
-  win?.addEventListener('scroll', schedule, true)
-  win?.addEventListener('resize', schedule)
-  measure()
-}
+useViewWindow(
+  () => props.root,
+  (_, owner) => {
+    win = owner
+    measured = undefined
+    owner.addEventListener('scroll', schedule, true)
+    owner.addEventListener('resize', schedule)
+    measure()
+    return () => {
+      owner.removeEventListener('scroll', schedule, true)
+      owner.removeEventListener('resize', schedule)
+      if (frame) owner.cancelAnimationFrame(frame)
+      frame = 0
+      win = undefined
+    }
+  }
+)
 function navigate(event: PointerEvent) {
   const box = strip.value?.getBoundingClientRect()
   if (box?.height)
@@ -205,13 +212,6 @@ function tooltip(el: HTMLElement | null, change: OverviewChange) {
 useResizeObserver(() => props.root, schedule)
 watch(() => [props.root, props.changes, props.totalLines, props.layoutVersion], schedule, {
   flush: 'post',
-})
-watch(() => props.root, bind, { flush: 'post' })
-onMounted(bind)
-onBeforeUnmount(() => {
-  win?.removeEventListener('scroll', schedule, true)
-  win?.removeEventListener('resize', schedule)
-  if (frame) win?.cancelAnimationFrame(frame)
 })
 </script>
 

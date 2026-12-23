@@ -81,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
 
 // What a record point takes, set up where it is: the names the editor sees on its line are
@@ -136,7 +137,6 @@ const measureWidth = () => {
   const width = root.value?.getBoundingClientRect().width ?? 0
   narrow.value = width > 0 && width <= 280
 }
-let keyWindow: Window | null = null
 const keydown = (event: KeyboardEvent) => {
   if (!root.value?.contains(event.target as Node) || event.isComposing) return
   if (event.key !== 'Enter' && event.key !== 'Escape') return
@@ -146,14 +146,16 @@ const keydown = (event: KeyboardEvent) => {
   if (event.target === adding.value && added.value.trim()) add(added.value)
   else save()
 }
+useViewWindow(root, (_, win) => {
+  win.addEventListener('keydown', keydown, true)
+  return () => win.removeEventListener('keydown', keydown, true)
+})
 onMounted(() => {
   measureWidth()
   if (typeof ResizeObserver !== 'undefined' && root.value) {
     sizeObserver = new ResizeObserver(measureWidth)
     sizeObserver.observe(root.value)
   }
-  keyWindow = root.value?.ownerDocument.defaultView ?? null
-  keyWindow?.addEventListener('keydown', keydown, true)
   adding.value?.focus({ preventScroll: true })
   const scroller = root.value?.closest('.cm-scroller')
   const left = scroller?.scrollLeft
@@ -162,7 +164,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   sizeObserver?.disconnect()
-  keyWindow?.removeEventListener('keydown', keydown, true)
 })
 </script>
 

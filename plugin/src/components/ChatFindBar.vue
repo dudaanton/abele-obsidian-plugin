@@ -31,6 +31,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { followViewWindow } from '@/helpers/viewDocument'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Search from './obsidian/Search.vue'
 import Icon from './obsidian/Icon.vue'
@@ -93,13 +94,17 @@ const focus = () => {
   inputRef.value?.select()
 }
 
-let keyWindow: Window | null = null
+let stopKeys: (() => void) | undefined
 onMounted(() => {
-  keyWindow = (inputRef.value?.$el as HTMLElement | undefined)?.ownerDocument.defaultView ?? null
-  keyWindow?.addEventListener('keydown', onKey, true)
+  const el = inputRef.value?.$el as HTMLElement | undefined
+  if (el)
+    stopKeys = followViewWindow(el, (win) => {
+      win.addEventListener('keydown', onKey, true)
+      return () => win.removeEventListener('keydown', onKey, true)
+    })
   if (props.autofocus !== false) focus()
 })
-onUnmounted(() => keyWindow?.removeEventListener('keydown', onKey, true))
+onUnmounted(() => stopKeys?.())
 watch(() => props.focusRequest, focus)
 
 defineExpose({ focus })
