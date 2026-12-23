@@ -1,5 +1,3 @@
-import { deferChat } from './chatReadPolicy'
-import { needsDesktop } from './phoneChatPages'
 import type { ChatSession } from './ChatSession'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { readChatSnapshot } from './chatCopy'
@@ -11,13 +9,9 @@ export async function copyFullChatLog(
 ): Promise<void> {
   const file = session.currentChatFile.value
   if (!file) throw new Error('No saved chat to export')
-  if (deferChat(file)) {
-    if (session.historyIsPaged) await session.ensureCompleteHistory()
-    needsDesktop()
-  }
+  if (session.phoneHistoryPaged) await session.ensureCompleteHistory()
   await session.saveForRelease()
   if (session.currentChatFile.value !== file) throw new Error('Chat changed while saving')
-  if (deferChat(file)) needsDesktop()
   const { content } = await readChatSnapshot(GlobalStore.getInstance().app, file)
   await clipboard.writeText(content)
 }

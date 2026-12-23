@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha2'
+import { confirmDialog } from '@/components/obsidian/dialogs'
+import { t } from '@/i18n'
 import type { ChunkSource } from '@abele/sync-sdk/core'
 import type { Vault } from 'obsidian'
 import { previewReader } from './chatPreview'
@@ -17,7 +20,18 @@ export function needsDesktop(): never {
   throw new UiError(uiMessage('chat.largeDesktop'))
 }
 
+export async function confirmWholeChat(): Promise<null> {
+  const title = t('chat.loadWhole')
+  if (!(await confirmDialog({ title, message: t('chat.loadWarning'), confirmText: title })))
+    throw new DOMException('Cancelled', 'AbortError')
+  return null
+}
+
 export interface PhoneHistory {
+  onLinearPath?(id: string): boolean
+  userCount?: number
+  earlier?: ChatMessage[]
+  opening?: ChatMessage[]
   prepare?(): Promise<OpenChatPages>
   cached?: boolean
   readonly writable: boolean
@@ -110,7 +124,7 @@ async function* legacyRows(source: ChunkSource, first: Uint8Array) {
 
 // Split bytes before decoding. UTF-8 characters and JSON strings can cross blocks.
 // A private image record need never become a JS string.
-async function* lines(source: ChunkSource, tail: Uint8Array) {
+async function* lines(source: ChunkSource, digest?: ReturnType<typeof sha256.create>) {
   let offset = 0
   let parts: Uint8Array[] = []
   let skipping = false
@@ -118,11 +132,7 @@ async function* lines(source: ChunkSource, tail: Uint8Array) {
   const decoder = new TextDecoder('utf-8', { fatal: true })
   for (let at = 0; at < source.size; at += BLOCK) {
     const bytes = await source.read(at, Math.min(BLOCK, source.size - at))
-    // A separate tail lookup can require another complete pass on a
-    // sequential bridge. Keep the final bytes of this exact revision.
-    const from = Math.max(at, source.size - tail.length)
-    if (from < at + bytes.length)
-      tail.set(bytes.subarray(from - at), from + tail.length - source.size)
+    digest?.update(bytes)
     if (
       !at &&
       /^\s*\{\s*"(metadata|messages|internalMessages)"/.test(
@@ -181,8 +191,12 @@ function messageOf(record: Record<string, unknown>): ChatMessage {
   return message as unknown as ChatMessage
 }
 
-async function index(source: ChunkSource, expected: Uint8Array) {
+async function index(source: ChunkSource, expected: ReturnType<typeof sha256.create>) {
   const positions = new Map<string, Position>()
+  const special = new Map<string, ChatMessage>()
+  const exchanges = new Map<string, ChatMessage>()
+  const users = new Set<string>()
+  let specialBytes = 0
   const tail = new Map<string, ChatMessage>()
   const runs = new Map<string, NonNullable<ReturnType<typeof nodeCommandIdentity>>>()
   const reader = new MetadataRecordReader()
@@ -204,16 +218,17 @@ async function index(source: ChunkSource, expected: Uint8Array) {
       continue
     }
     if (!text.trim()) continue
-    if (text.startsWith('{"v":2,"k":"meta')) {
+    const record = text.startsWith('{"v":2,"k":"meta') ? reader.read(text) : JSON.parse(text)
+    if (record.k === 'meta' || record.k === 'meta-delta') {
+      if (record.v !== 2) return null
       try {
-        metadata = mergeMetadataEvidence(applyMetadataRecord(reader.read(text), metadata), metadata)
+        metadata = mergeMetadataEvidence(applyMetadataRecord(record, metadata), metadata)
       } catch {
         // The ordinary loader counts and skips damaged metadata records.
         return null
       }
       continue
     }
-    const record = JSON.parse(text)
     if (record.k === 'int') {
       hasInternalMessages = true
       if (
@@ -238,6 +253,31 @@ async function index(source: ChunkSource, expected: Uint8Array) {
     } else if (record.k === 'msg' && record.id) {
       const message = messageOf(record)
       const id = message.id
+      if (message.role === 'user') users.add(id)
+      else users.delete(id)
+      if (message.role === 'user' || message.role === 'assistant') {
+        if (exchanges.size < 6 || exchanges.has(id))
+          exchanges.set(id, {
+            id,
+            role: message.role,
+            content: message.content.slice(0, 401),
+            timestamp: message.timestamp,
+          })
+      }
+      if (special.delete(id)) specialBytes -= positions.get(id).length
+      if (
+        message.revisions?.length ||
+        message.decorationOperations?.length ||
+        message.chatLetter ||
+        message.toolName === 'fetch' ||
+        message.sessionMark?.taskWake ||
+        message.toolExecution ||
+        message.branchCutAfter
+      ) {
+        specialBytes += length
+        if (specialBytes > LIMIT) needsDesktop()
+        special.set(id, message)
+      }
       if (!positions.has(id) || tail.has(id)) {
         tailBytes += length - (positions.get(id)?.length ?? 0)
         tail.set(id, message)
@@ -249,7 +289,7 @@ async function index(source: ChunkSource, expected: Uint8Array) {
         tailBytes -= positions.get(first).length
         tail.delete(first)
       }
-    } else if (record.k === 'msg' || record.k === 'meta' || !record.k) return null
+    } else if (record.k === 'msg' || !record.k) return null
   }
   if (
     metadata?.type !== 'abele-chat' ||
@@ -272,6 +312,9 @@ async function index(source: ChunkSource, expected: Uint8Array) {
   if (metadata.activeLeafId && metadata.activeLeafId !== parent) branched = true
   return {
     branched,
+    special,
+    userCount: users.size,
+    opening: [...exchanges.values()],
     unlinked,
     metadata,
     context,
@@ -298,8 +341,7 @@ export async function phoneChatPages(
   const io = previewReader(vault)
   const source = await io.openRead(path())
   let size = source.size
-  const tailSize = 4096
-  let expected = new Uint8Array(tailSize)
+  const expected = sha256.create()
   let data: Awaited<ReturnType<typeof index>>
   try {
     try {
@@ -313,14 +355,19 @@ export async function phoneChatPages(
   } finally {
     await source.close()
   }
-  if (!data || !current() || size < tailSize) return null
-  async function readTail() {
-    const archive = await io.openRead(path())
+  if (!data?.writable || !current()) return null
+  const conflict = () => new UiError(uiMessage('streamBError.c85c1160fb'))
+  async function compare(target: string, bytes: number, digest: Uint8Array) {
+    const archive = await io.openRead(target)
     try {
-      if (archive.size !== size) throw new UiError(uiMessage('streamBError.c85c1160fb'))
-      const bytes = await archive.read(size - tailSize, tailSize)
+      if (archive.size !== bytes) throw conflict()
+      const actual = sha256.create()
+      for (let i = 0; i < bytes; i += BLOCK) {
+        actual.update(await archive.read(i, Math.min(BLOCK, bytes - i)))
+      }
       await archive.assertUnchanged()
-      return bytes
+      if (!actual.digest().every((b, i) => digest[i] === b)) throw conflict()
+      return archive.stamp
     } finally {
       await archive.close()
     }
@@ -340,7 +387,7 @@ export async function phoneChatPages(
     return message
   }
   const ids = [...positions.keys()]
-  let writable = data.writable
+  let writable: boolean = data.writable
   const contextIds = new Set(data.context.map((m) => m.chatMessageId).filter(Boolean))
   if ([...contextIds].some((id) => !positions.has(id))) writable = false
   const firstLinked = ids.findIndex((id) => contextIds.has(id))
@@ -362,40 +409,21 @@ export async function phoneChatPages(
       if (!writable) needsDesktop()
       check()
       const target = path()
-      const prior = await readTail()
+      await compare(target, size, expected.clone().digest())
       check()
-      if (target !== path() || !expected.every((byte, i) => prior[i] === byte))
-        throw new UiError(uiMessage('streamBError.c85c1160fb'))
+      if (target !== path()) throw conflict()
       const delta = new TextEncoder().encode(text)
       // If the host loses the acknowledgement, only a reopen can establish
       // what reached disk. Retrying an uncertain append can duplicate a turn.
       uncertain = true
       await write()
-      const after = await io.openRead(target)
-      try {
-        if (after.size !== size + delta.length)
-          throw new UiError(uiMessage('streamBError.c85c1160fb'))
-        const priorTail = await after.read(size - tailSize, tailSize)
-        if (!expected.every((byte, i) => priorTail[i] === byte))
-          throw new UiError(uiMessage('streamBError.c85c1160fb'))
-        for (let i = 0; i < delta.length; i += BLOCK) {
-          const bytes = await after.read(size + i, Math.min(BLOCK, delta.length - i))
-          if (!bytes.every((byte, j) => delta[i + j] === byte))
-            throw new UiError(uiMessage('streamBError.c85c1160fb'))
-        }
-        await after.assertUnchanged()
-      } finally {
-        await after.close()
-      }
-      if (delta.length >= tailSize) expected = delta.slice(-tailSize)
-      else {
-        expected.copyWithin(0, delta.length)
-        expected.set(delta, tailSize - delta.length)
-      }
+      expected.update(delta)
+      const stamp = await compare(target, size + delta.length, expected.clone().digest())
+      if (target !== path()) throw conflict()
       size += delta.length
       publish(size)
       uncertain = false
-      return after.stamp
+      return stamp
     },
   }
   const messages = [...tail.values()].map(link)
@@ -462,6 +490,36 @@ export async function phoneChatPages(
     while (pages.remaining > start) messages.unshift(...(await pages.older()))
     archived.clear()
   }
+  if (!writable) return null
+  if (!data.branched) {
+    phone.onLinearPath = (id) => positions.has(id)
+    phone.userCount = data.userCount
+    phone.opening = data.opening
+    phone.earlier = ids
+      .slice(0, pages.remaining)
+      .flatMap((id) => (data.special.has(id) ? [link(data.special.get(id))] : []))
+  }
   check()
   return pages
+}
+
+export async function phoneChatReferences(vault: Vault, path: string) {
+  let metadata: ChatMetadata | null = null
+  const source = await previewReader(vault).openRead(path)
+  const ids = new Map<string, string>()
+  try {
+    for await (const { text } of lines(source)) {
+      if (!text?.trim()) continue
+      const record = JSON.parse(text)
+      if (record.k === 'meta' || record.k === 'meta-delta')
+        metadata = applyMetadataRecord(record, metadata)
+      if (record.k !== 'msg') continue
+      if (record.subAgentRun?.runId) ids.set(record.id, record.subAgentRun.runId)
+      else ids.delete(record.id)
+    }
+    await source.assertUnchanged()
+    return { runs: [...ids.values()], metadata }
+  } finally {
+    await source.close()
+  }
 }

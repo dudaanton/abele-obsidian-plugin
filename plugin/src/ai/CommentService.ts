@@ -736,10 +736,19 @@ export class CommentService implements CommentInfoSource {
     }
   }
 
-  async load(id: string, sourceFile?: TFile, passive = false): Promise<ChatSession | null> {
+  async load(
+    id: string,
+    sourceFile?: TFile,
+    passive = false,
+    prepared?: Awaited<ReturnType<ChatStorage['prepareDiscussion']>>
+  ): Promise<ChatSession | null> {
     id = this.canonicalId(id)
     const generation = this.generations.get(id) ?? 0
-    const validated = sourceFile ?? (await ChatStorage.getInstance().findDiscussion(id, passive))
+    const validated =
+      sourceFile ??
+      (await ChatStorage.getInstance().findDiscussion(id, passive, (value) => {
+        prepared = value
+      }))
     if (!validated) {
       this.missing.add(id)
       return null
@@ -776,7 +785,7 @@ export class CommentService implements CommentInfoSource {
       const session = new ChatSession(ChatService.getInstance(), undefined, { kind: 'comment' })
       let resolvedId: string | undefined
       try {
-        await session.load(file)
+        await session.load(file, prepared)
         resolvedId = session.commentId ?? undefined
       } catch (e) {
         // A file that will not parse is a file no repeat will fix, and the marker asks again

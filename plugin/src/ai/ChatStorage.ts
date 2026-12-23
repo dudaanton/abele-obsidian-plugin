@@ -1,7 +1,13 @@
-import { phoneChatPages, needsDesktop, type PhoneHistory } from './phoneChatPages'
+import {
+  confirmWholeChat,
+  phoneChatReferences,
+  phoneChatPages,
+  needsDesktop,
+  type PhoneHistory,
+} from './phoneChatPages'
 import { chatPreview } from './chatPreview'
-import { requireSmallChat } from './chatReadPolicy'
-import { nativeChunkPort } from '@/sync/vaultPathLinks'
+import { pageOpenChat, requireSmallChat } from './chatReadPolicy'
+import { adapterEngineReceiver, adapterPathGate, nativeChunkPort } from '@/sync/vaultPathLinks'
 import { sha256 } from '@noble/hashes/sha2'
 import { bytesToHex } from '@noble/hashes/utils'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
@@ -473,13 +479,23 @@ export class ChatStorage {
         ids.add(message.toolCallId)
   }
 
+  private async largeRecovery(file: TFile) {
+    if (!Platform.isPhone) return false
+    const { app } = GlobalStore.getInstance()
+    const adapter = app.vault.adapter
+    const path = chatCopyPath(app, file.path)
+    if (!(await adapter.exists(path))) return false
+    const stat = await adapter.stat(path)
+    return !stat || pageOpenChat({ stat })
+  }
+
   async recentPages(file: TFile): Promise<OpenChatPages | null> {
-    if (deferChat(file)) {
+    if (pageOpenChat(file)) {
       file = toRaw(file)
       this.bindDiscussionVault()
       const { app } = GlobalStore.getInstance()
       const copy = () => app.vault.adapter.exists(chatCopyPath(app, file.path))
-      if (await copy()) needsDesktop()
+      if (await copy()) return confirmWholeChat()
       let revision = this.pageRevision(file)
       let changes = this.modificationCounts.get(file)
       let lateSize: number | undefined
@@ -500,7 +516,7 @@ export class ChatStorage {
         needsDesktop()
       }
       const cached = await this.cachedPages(file)
-      if (cached && current()) {
+      if (cached && !isDiscussion(cached.snapshot.metadata) && current()) {
         const count = cached.remaining + cached.snapshot.messages.length
         const older = cached.older.bind(cached)
         cached.phone = {
@@ -534,8 +550,9 @@ export class ChatStorage {
       } catch (error) {
         console.debug('[Abele] Bounded chat open failed', error)
       }
-      needsDesktop()
+      return confirmWholeChat()
     }
+    if (await this.largeRecovery(file)) return confirmWholeChat()
     return this.cachedPages(file)
   }
 
@@ -573,7 +590,7 @@ export class ChatStorage {
 
   async openDisplayPages(file: TFile): Promise<OpenChatPages | null> {
     const recent = await this.recentPages(file)
-    if (recent || file.stat.size < PAGED_CHAT_MIN_BYTES) return recent
+    if (recent || pageOpenChat(file) || file.stat.size < PAGED_CHAT_MIN_BYTES) return recent
     file = toRaw(file)
     const { app } = GlobalStore.getInstance()
     const path = file.path
@@ -1263,7 +1280,11 @@ export class ChatStorage {
   }
 
   /** Even an explicit opening must validate the candidate's declared identity. */
-  async findDiscussion(id: string, passive = false): Promise<TFile | null> {
+  async findDiscussion(
+    id: string,
+    passive = false,
+    onPrepared?: (prepared: PreparedDiscussion) => void
+  ): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     await this.refreshDiscussionIndex(true)
     for (const entry of [...this.discussionPaths.values()]) {
@@ -1298,7 +1319,12 @@ export class ChatStorage {
     if (!(file instanceof TFile)) return null
     if (passive && (await deferRecovery(app, file))) return null
     try {
-      return (await this.prepareDiscussion(file)).identity === id ? file : null
+      if (onPrepared && (pageOpenChat(file) || (await this.largeRecovery(file))))
+        await confirmWholeChat()
+      const prepared = await this.prepareDiscussion(file)
+      if (prepared.identity !== id) return null
+      onPrepared?.(prepared)
+      return file
     } catch {
       return null
     }
@@ -1313,13 +1339,22 @@ export class ChatStorage {
   }
 
   /** Rebuild from all chat files, not history: unopened and nested discussions count too. */
+  async selectionIdentity(file: TFile): Promise<string | undefined> {
+    const { app } = GlobalStore.getInstance()
+    if (deferChat(file) && !(await app.vault.adapter.exists(chatCopyPath(app, file.path)))) {
+      const { metadata } = await phoneChatReferences(app.vault, file.path)
+      return metadata?.type === 'abele-chat' ? metadata.chatId : undefined
+    }
+    if (pageOpenChat(file) || (await this.largeRecovery(file))) await confirmWholeChat()
+    const { metadata } = await inspectChat(app, file)
+    return metadata?.type === 'abele-chat' ? metadata.chatId : undefined
+  }
+
   async selectionIdentityIndex(): Promise<{ path: string; chatId?: string }[]> {
     const { app } = GlobalStore.getInstance()
     const next = new Map<string, string | undefined>()
     for (const file of app.vault.getFiles().filter((file) => file.extension === 'abchat')) {
-      if (await deferRecovery(app, file)) throw new UiError(uiMessage('streamBError.3fe6722d6b'))
-      const { metadata } = await inspectChat(app, file)
-      next.set(file.path, metadata?.type === 'abele-chat' ? metadata.chatId : undefined)
+      next.set(file.path, await this.selectionIdentity(file))
     }
     this.selectionIdentities = next
     return [...this.selectionIdentities].map(([path, chatId]) => ({ path, chatId }))
@@ -1362,7 +1397,23 @@ export class ChatStorage {
         )
           needsDesktop()
         const base = this.pageRevision(file)
-        const stamp = await phone.append(plan.data, () => app.vault.append(file, plan.data))
+        const { vault } = app
+        const path = file.path
+        const backup = chatCopyPath(app, path)
+        // Share the publication lock with adapter writers. Only this append's
+        // receiver already owns the gate. Other vault calls still queue behind it.
+        const stamp = await adapterPathGate(vault.adapter).run([path, backup], async () => {
+          if (file.path !== path || (await vault.adapter.exists(backup)))
+            throw new UiError(uiMessage('streamBError.c85c1160fb'))
+          const receiver = new Proxy(vault, {
+            get(target, key) {
+              return key === 'adapter'
+                ? adapterEngineReceiver(target.adapter)
+                : Reflect.get(target, key)
+            },
+          })
+          return phone.append(plan.data, () => receiver.append(file, plan.data))
+        })
         // The adapter can confirm the append while the vault still reports the
         // old size. Publish only under the revision of the verified bytes.
         const revision =
@@ -2508,7 +2559,7 @@ export class ChatStorage {
     const { app } = GlobalStore.getInstance()
     if (manual && !AbeleConfig.getInstance().ai.chatFolder.split('/').at(-1)?.includes('{{name}}'))
       return null
-    if (manual && !(opened && deferChat(file))) {
+    if (manual && !(opened && pageOpenChat(file))) {
       const metadata = parseChatMetadata(
         opened && Platform.isPhone
           ? await app.vault.read(file)
@@ -2578,6 +2629,7 @@ export class ChatStorage {
 
   private async delegatedRunIds(file: TFile): Promise<string[]> {
     const { app } = GlobalStore.getInstance()
+    if (pageOpenChat(file)) return (await phoneChatReferences(app.vault, file.path)).runs
     try {
       const data = await parseChatCooperatively(await app.vault.read(file), true)
       return (data.messages ?? [])

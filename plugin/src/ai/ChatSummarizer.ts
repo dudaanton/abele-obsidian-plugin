@@ -19,6 +19,7 @@ import { isReplyCorrection } from './replyAnnotations'
  * them from a small fake instead of standing up a whole session and its agent loop.
  */
 export interface SummarizerHost {
+  summaryMessages?(): ChatMessage[]
   messages: Ref<ChatMessage[]>
   chatTitle: Ref<string>
   manualTitle?: Ref<boolean>
@@ -115,7 +116,7 @@ export class ChatSummarizer {
     this.host.isGeneratingTitle.value = true
     try {
       const title = await generateChatTitle(
-        this.host.messages.value,
+        this.host.summaryMessages?.() ?? this.host.messages.value,
         this.host.auxiliaryModel(),
         this.host.backgroundSignal()
       )
@@ -217,7 +218,7 @@ export class ChatSummarizer {
   async generateSummary(): Promise<void> {
     try {
       const summary = await requestSummary(
-        conversationLines(this.host.messages.value),
+        conversationLines(this.host.summaryMessages?.() ?? this.host.messages.value),
         this.host.auxiliaryModel(),
         this.host.backgroundSignal()
       )

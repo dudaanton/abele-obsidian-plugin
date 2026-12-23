@@ -1305,7 +1305,8 @@ export class ChatService {
           : await ChatStorage.getInstance().prepareDiscussion(file)
         const identity = prepared?.identity
         let session: ChatSession | null = null
-        if (identity) session = await CommentService.getInstance().load(identity, file)
+        if (identity)
+          session = await CommentService.getInstance().load(identity, file, false, prepared)
         else {
           session =
             this.mutatePresentation(() => {

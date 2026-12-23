@@ -1,3 +1,5 @@
+import { adapterPathGate } from '@/sync/vaultPathLinks'
+import * as dialogs from '@/components/obsidian/dialogs'
 import * as skills from '@/ai/tools/SkillTool'
 import { copyFullChatLog } from '@/ai/chatOwnerExport'
 import { AgentLoop } from '@/ai/client/AgentLoop'
@@ -644,12 +646,21 @@ it('uses preview folder membership on a cold phone reload', async () => {
   expect(folders.membershipOf(path)).toBe('sample-folder')
 })
 
-it.each([false, true])(
-  'saves every change to an opened large phone chat across reopen (late stat %s)',
-  async (late) => {
+const padding = (JSON.stringify({ k: 'future', value: 'p'.repeat(1024 * 1024) }) + '\n').repeat(17)
+const header = '{"v":2,"k":"meta","type":"abele-chat"}\n'
+const row = '{"k":"msg","role":"user","id":"one","content":"Sample","timestamp":1}\n'
+it.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+])(
+  'saves every change to an opened large phone chat across reopen (late stat %s, paged %s)',
+  async (late, paged) => {
     const { app, file } = fixture()
     const original =
-      '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+      header +
+      (paged ? padding : '') +
       JSON.stringify({
         k: 'msg',
         id: 'first',
@@ -666,6 +677,7 @@ it.each([false, true])(
     const { notify } = ranges({ app, file, path: file.path }, original, late)
     try {
       await session.load(file)
+      expect(session.phoneHistoryPaged).toBe(paged)
       const append = async (message: import('@/ai/types').ChatMessage) => {
         session['appendChatMessage'](message)
         session['updateVisibleMessages']()
@@ -675,7 +687,9 @@ it.each([false, true])(
       if (late) notify()
       const read = vi.spyOn(app.vault, 'read')
       await append({ role: 'assistant', id: 'reply', content: 'Partial answer', timestamp: 3 })
-      expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
+      if (paged)
+        expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
+      else expect(read).toHaveBeenCalledWith(file)
       session['updateChatMessage'](
         (m) => m.id === 'reply',
         (m) => ({ ...m, content: 'Finished answer' })
@@ -696,7 +710,9 @@ it.each([false, true])(
         (m) => ({ ...m, toolResult: 'Sample output' })
       )
       await session.save()
-      expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
+      if (paged)
+        expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
+      else expect(read).toHaveBeenCalledWith(file)
       const saved = await app.vault.read(file)
       expect.soft(saved.includes('Finished answer')).toBe(true)
       expect.soft(saved.includes('Sample output')).toBe(true)
@@ -717,7 +733,8 @@ it('saves a manual title change from the open phone session', async () => {
   const { app, file } = fixture()
   ranges(
     { app, file, path: file.path },
-    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+    header +
+      padding +
       JSON.stringify({ k: 'msg', id: 'one', role: 'user', content: 'x'.repeat(5000000) }) +
       '\n'
   )
@@ -769,24 +786,30 @@ it('discards the phone checkpoint after sync rolls back a confirmed append', asy
   expect(storage['appendCheckpoints'].get(file)).toBeUndefined()
 })
 
-it('pages legacy arrays with additional top-level fields without migrating', async () => {
+it('asks before loading legacy arrays and never moves a file on cancellation', async () => {
   const sample = fixture()
   const { file, app } = sample
-  ranges(
-    sample,
-    JSON.stringify({
-      metadata: { type: 'abele-chat' },
-      attachments: [],
-      messages: [{ id: 'one', role: 'user', content: 'Sample' }],
-      internalMessages: [{ role: 'user', content: 'x'.repeat(5000000) }],
-    })
-  )
+  const original = JSON.stringify({
+    metadata: { type: 'abele-chat' },
+    attachments: [],
+    messages: [{ id: 'one', role: 'user', content: 'Sample' }],
+    internalMessages: [{ role: 'user', content: 'x'.repeat(17000000) }],
+  })
+  await app.vault.modify(file, original)
+  ranges(sample, original)
   const session = new ChatSession(ChatService.getInstance())
   try {
+    const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+    AbeleConfig.getInstance().ai.chatFolder = 'SampleChats/{{name}}'
+    await expect(session.load(file)).rejects.toThrow()
+    expect(ask).toHaveBeenCalledOnce()
+    expect(file.path).toBe(sample.path)
+    ask.mockResolvedValue(true)
     await session.load(file)
     expect(session.messages.value[0].content).toBe('Sample')
+    expect(await app.vault.read(file)).toEqual(original)
     await session.saveForRelease()
-    await expect(session.sendMessage('Continue')).rejects.toThrow(/computer/)
+    expect(session.historyIsPaged).toBe(false)
     expect(app.vault.append).not.toHaveBeenCalled()
   } finally {
     session.destroy()
@@ -798,7 +821,8 @@ it('refuses full phone export before saving or reading the log', async () => {
   const { file, app } = sample
   ranges(
     sample,
-    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+    header +
+      padding +
       JSON.stringify({ k: 'msg', role: 'user', id: 'one', content: 'x'.repeat(5000000) }) +
       '\n'
   )
@@ -806,7 +830,9 @@ it('refuses full phone export before saving or reading the log', async () => {
   try {
     await session.load(file)
     const read = vi.spyOn(app.vault, 'read')
-    await expect(copyFullChatLog(session, { writeText: vi.fn() })).rejects.toThrow(/computer/)
+    const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+    await expect(copyFullChatLog(session, { writeText: vi.fn() })).rejects.toThrow()
+    expect(ask).toHaveBeenCalledOnce()
     expect(read).not.toHaveBeenCalled()
     expect(app.vault.append).not.toHaveBeenCalled()
   } finally {
@@ -819,7 +845,8 @@ it('takes the append fence from the opening scan and never replays an unacknowle
   const { file, app } = sample
   const disk = ranges(
     sample,
-    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+    header +
+      padding +
       JSON.stringify({ k: 'msg', role: 'user', id: 'one', content: 'x'.repeat(5000000) }) +
       '\n'
   )
@@ -866,6 +893,7 @@ it.each([false, true])(
     const line = (row: object) => JSON.stringify(row) + '\n'
     const original =
       line({ v: 2, k: 'meta', ...metadata }) +
+      padding +
       messages.map((m) => line({ k: 'msg', ...m })).join('') +
       line({ k: 'int', role: 'user', content: 'x'.repeat(5000000) }) +
       line({
@@ -905,3 +933,356 @@ it.each([false, true])(
     }
   }
 )
+
+it('opens exactly 16 MiB normally while passive inventory remains deferred', async () => {
+  const sample = fixture()
+  const log = header + row
+  sample.file.stat.size = 16 * 1024 * 1024
+  await sample.app.vault.modify(sample.file, log.padEnd(16 * 1024 * 1024 - 1) + '\n')
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    expect(ChatStorage.getInstance().deferInventory(sample.file)).toBe(true)
+    await session.load(sample.file)
+    expect(session.historyIsPaged).toBe(false)
+    expect(session.messages.value[0].content).toBe('Sample')
+  } finally {
+    session.destroy()
+  }
+})
+
+it.each(['replacement', 'queue', 'identity', 'delete', 'confirm', 'metadata', 'rename'])(
+  'protects paged %s',
+  async (mode) => {
+    const sample = fixture()
+    const { file, app } = sample
+    const log =
+      header +
+      row +
+      padding +
+      (mode === 'metadata' ? '{"v":2,"k":"meta-extension","value":1}\n' : '')
+    await app.vault.modify(file, log)
+    const disk = ranges(sample, log)
+    const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(true)
+    const session = new ChatSession(ChatService.getInstance())
+    try {
+      await session.load(file)
+      const read = vi.spyOn(app.vault, 'read')
+      if (mode === 'replacement') {
+        disk.bytes()[log.indexOf('Sample')] = 65
+        session['appendChatMessage']({ role: 'user', id: 'next', content: 'Next', timestamp: 2 })
+        await expect(session.saveForRelease()).rejects.toThrow()
+        expect(app.vault.append).not.toHaveBeenCalled()
+      } else if (mode === 'identity') {
+        expect(await session.ensureDelegationParentId()).toBeTruthy()
+        expect(app.vault.append).toHaveBeenCalledOnce()
+      } else if (mode === 'delete') {
+        await ChatStorage.getInstance().deleteChat(file.path, file)
+        expect(app.vault.getFileByPath(sample.path)).toBeNull()
+      } else if (mode === 'confirm') {
+        session['appendChatMessage']({ role: 'user', id: 'next', content: 'Next', timestamp: 2 })
+        await session.saveForRelease()
+        await session.ensureCompleteHistory()
+        expect(ask).toHaveBeenCalledOnce()
+        expect(session.historyIsPaged).toBe(false)
+        expect(session['allChatMessages'].map((m) => m.id)).toEqual(['one', 'next'])
+        return
+      } else if (mode === 'queue') {
+        session.isStreaming.value = true
+        const append = vi.mocked(app.vault.append).getMockImplementation()!
+        let follow: Promise<void>
+        vi.mocked(app.vault.append).mockImplementationOnce(async (f, data) => {
+          follow = session.sendMessage('Waiting')
+          void follow.catch(() => {})
+          await append(f, data)
+        })
+        session['appendChatMessage']({
+          role: 'assistant',
+          id: 'next',
+          content: 'Next',
+          timestamp: 2,
+        })
+        await session.save()
+        await follow!
+        await session.saveForRelease()
+        expect(session.queuedMessages.value[0].content).toBe('Waiting')
+      } else if (mode === 'rename') {
+        AbeleConfig.getInstance().ai.chatFolder = 'SampleChats/{{name}}'
+        app.emit('vault', 'modify', file)
+        await expect(session.renameChat('Moved')).rejects.toThrow()
+        expect(file.path).toBe(sample.path)
+      } else expect(session.messages.value[0].content).toBe('Sample')
+      expect(ask).not.toHaveBeenCalled()
+      expect(read.mock.calls.filter(([target]) => target === file)).toHaveLength(0)
+    } finally {
+      session.destroy()
+    }
+  },
+  30000
+)
+
+it('keeps pages already read when an archive search is cancelled', async () => {
+  const sample = fixture()
+  const rows = Array.from(
+    { length: 400 },
+    (_, i) =>
+      JSON.stringify({
+        k: 'msg',
+        role: 'user',
+        content: 'x'.repeat(49000),
+        id: String(i),
+        parentId: i ? String(i - 1) : undefined,
+      }) + '\n'
+  )
+  ranges(sample, header + rows.join(''))
+  vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(sample.file)
+    await expect(session.prepareHistorySearch()).rejects.toThrow()
+    expect(session.messages.value).toHaveLength(240)
+    expect(session.messages.value[0].id).toBe('160')
+    expect(session.archivedMessageCount.value).toBe(160)
+  } finally {
+    session.destroy()
+  }
+})
+
+it.each([false, true])(
+  'matches the ordinary model before and after scrolling (cached %s)',
+  async (cached) => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    const sample = fixture()
+    const { file, app } = sample
+    const line = (o: object) => JSON.stringify(o) + '\n'
+    const metadata = {
+      type: 'abele-chat' as const,
+      title: 'Sample',
+      created: '2000-01-01',
+      activeLeafId: '1200',
+    }
+    const messages = Array.from({ length: 1201 }, (_, i) => ({
+      id: String(i),
+      parentId: i ? String(i - 1) : undefined,
+      role: i === 0 ? 'user' : [2, 3, 1200].includes(i) ? 'tool-call' : 'assistant',
+      timestamp: i,
+      content: i === 1 ? '[[Sample]]' : 'Row ' + i,
+      ...(i === 1
+        ? {
+            revisions: [{ at: 5 }],
+            decorationOperations: [
+              {
+                publishedContent: '[[Sample]]',
+                targetPath: 'Example.md',
+                patch: { range: { start: 0 }, before: 'Sample', after: '[[Sample]]' },
+              },
+            ],
+          }
+        : {}),
+      ...(i === 2
+        ? { toolCallId: 'earlier', toolName: 'chat_letter', chatLetter: { reply: 'Earlier reply' } }
+        : {}),
+      ...(i === 3
+        ? { toolCallId: 'missing', toolName: 'sample', toolExecution: 'interrupted' }
+        : {}),
+      ...(i === 1200
+        ? { toolCallId: 'letter', toolName: 'chat_letter', chatLetter: { reply: 'Answer' } }
+        : {}),
+    }))
+    const log =
+      line({ v: 2, k: 'meta', ...metadata }) +
+      padding +
+      messages.map((m) => line({ k: 'msg', ...m })).join('') +
+      line({ k: 'int', role: 'user', chatMessageId: '0', content: 'Old' }) +
+      line({
+        k: 'int',
+        role: 'system',
+        chatMessageId: '1198',
+        content: '[Conversation compacted] Summary',
+      }) +
+      line({
+        k: 'int',
+        role: 'assistant',
+        chatMessageId: '1199',
+        content: ['earlier', 'letter', 'missing'].map((id) => ({
+          type: 'toolCall',
+          id,
+          name: 'chat_letter',
+          arguments: {},
+        })),
+      })
+    await app.vault.modify(file, log)
+    const storage = ChatStorage.getInstance()
+    const ordinary = new ChatSession(ChatService.getInstance())
+    const session = new ChatSession(ChatService.getInstance())
+    try {
+      const full = await storage.loadChat(file)
+      await ordinary['restoreLoadedChat'](file, full, { readOnly: true })
+      const expected = ordinary['getMessagesForModel']()
+      for (const term of ['Owner-reviewed', 'Example.md', 'Answer', 'Earlier reply', 'interrupted'])
+        expect(JSON.stringify(expected)).toContain(term)
+      ranges(sample, log)
+      if (cached)
+        await storage['cachePages'](file, {
+          metadata,
+          messages: full.messages,
+          internalMessages: [],
+        })
+      await session.load(file)
+      await session.prepareBackgroundBranch()
+      expect.soft(session['userMessageCount']).toBe(1)
+      expect.soft(session['getMessagesForModel']()).toEqual(expected)
+      await session.prepareHistorySearch()
+      expect(session['getMessagesForModel']()).toEqual(expected)
+    } finally {
+      ordinary.destroy()
+      session.destroy()
+      vi.unstubAllGlobals()
+    }
+  },
+  30000
+)
+
+it('reads identity and metadata deltas without loading history for selection links', async () => {
+  const sample = fixture()
+  const log =
+    header +
+    row +
+    padding +
+    '{"v":2,"k":"meta-delta","delta":{"set":{"title":"Updated","chatId":"sample-id"},"remove":[]}}\n'
+  ranges(sample, log)
+  const storage = ChatStorage.getInstance()
+  const read = vi.spyOn(sample.app.vault, 'read')
+  const pages = await storage.recentPages(sample.file)
+  expect.soft(pages?.snapshot.metadata.title).toBe('Updated')
+  expect(await storage.selectionIdentityIndex()).toEqual([
+    { path: sample.path, chatId: 'sample-id' },
+  ])
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('asks before reading a large recovery copy beside a small torn main file', async () => {
+  const sample = fixture()
+  const { app, file, path } = sample
+  file.stat.size = 4
+  const copy = chatCopyPath(app, path)
+  await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+  await app.vault.adapter.write(copy, path + '\n' + header + row + padding)
+  const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  const read = vi.spyOn(app.vault.adapter, 'read')
+  await expect(ChatStorage.getInstance().openDisplayPages(file)).rejects.toMatchObject({
+    name: 'AbortError',
+  })
+  expect(ask).toHaveBeenCalledOnce()
+  expect(read.mock.calls.some(([target]) => target === copy)).toBe(false)
+})
+
+it('holds the adapter gate over comparison, append and verification', async () => {
+  const sample = fixture()
+  const { app, file } = sample
+  ranges(sample, header + row + padding)
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    const gate = adapterPathGate(app.vault.adapter)
+    const open = vi.mocked(BoundedVaultIo.prototype.openRead)
+    const real = open.getMockImplementation()!
+    const states: boolean[] = []
+    open.mockImplementation(async (...args) => {
+      states.push(gate.snapshot().active.length === 1)
+      return real(...args)
+    })
+    const append = vi.mocked(app.vault.append).getMockImplementation()!
+    vi.mocked(app.vault.append).mockImplementationOnce(async (f, data) => {
+      states.push(gate.snapshot().active.length === 1)
+      await append(f, data)
+    })
+    session['appendChatMessage']({ role: 'user', id: 'next', content: 'Next', timestamp: 2 })
+    await session.saveForRelease()
+    expect(states.slice(0, 3)).toEqual([true, true, true])
+    expect(gate.snapshot().active).toHaveLength(0)
+  } finally {
+    session.destroy()
+  }
+})
+
+it('does not duplicate later private input when recovering an earlier letter before full load', async () => {
+  const sample = fixture()
+  const { file, app } = sample
+  const line = (o: object) => JSON.stringify(o) + '\n'
+  const original =
+    header +
+    padding +
+    row +
+    line({
+      k: 'msg',
+      role: 'tool-call',
+      id: 'two',
+      parentId: 'one',
+      toolCallId: 'letter',
+      content: '',
+      timestamp: 2,
+      chatLetter: { reply: 'Answer' },
+    }) +
+    line({ k: 'msg', role: 'user', id: 'three', parentId: 'two', content: 'Later', timestamp: 3 }) +
+    line({
+      k: 'int',
+      role: 'assistant',
+      chatMessageId: 'two',
+      content: [{ type: 'toolCall', name: 'chat_letter', id: 'letter', arguments: {} }],
+    }) +
+    line({ k: 'int', role: 'user', content: 'Later', chatMessageId: 'three', timestamp: 3 })
+  await app.vault.modify(file, original)
+  ranges(sample, original)
+  vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(true)
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    await session.saveForRelease()
+    await session.ensureCompleteHistory()
+    expect(session['getMessagesForModel']().map((m) => m.role)).toEqual([
+      'assistant',
+      'toolResult',
+      'user',
+    ])
+  } finally {
+    session.destroy()
+  }
+}, 30000)
+
+it('recognizes archived background anchors and HTTP provenance on a linear chat', async () => {
+  const sample = fixture()
+  const log =
+    header +
+    padding +
+    Array.from(
+      { length: 120 },
+      (_, i) =>
+        JSON.stringify({
+          k: 'msg',
+          role: i === 1 ? 'tool-call' : 'assistant',
+          id: String(i),
+          parentId: i ? String(i - 1) : undefined,
+          content: 'Row',
+          timestamp: i,
+          ...(i === 1
+            ? {
+                toolName: 'fetch',
+                toolCallId: 'request',
+                toolParams: { url: 'https://example.invalid/' },
+              }
+            : {}),
+        }) + '\n'
+    ).join('')
+  ranges(sample, log)
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(sample.file)
+    await session.prepareBackgroundBranch()
+    expect.soft(session.ownsBackgroundBranch('0')).toBe(true)
+    expect.soft(session.hasBackgroundRequestUrl('request', 'https://example.invalid/')).toBe(true)
+    expect(session.ownsBackgroundBranch('unknown')).toBe(false)
+    expect(session.hasBackgroundRequestUrl('request', 'https://other.invalid/')).toBe(false)
+  } finally {
+    session.destroy()
+  }
+})
