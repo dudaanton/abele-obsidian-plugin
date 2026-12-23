@@ -95,7 +95,11 @@ export function chatCompactionProbe(progressPath?: string) {
           for (let attempt = 0; attempt < 100 && !document.querySelector('[data-message-id="sample-0"]'); attempt++) await wait(50);
           const historyReachable = !!document.querySelector('[data-message-id="sample-0"]');
           findInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-          reports.push({ compact, count: session.messages.value.length, loadedAtOpen, archivedAtOpen, toolFactsAtOpen, completedToolCount: Object.keys(completedTools).length, screenshot, phases, tasks, profile, navigationStart, historyReachable, archivePageReachable });
+          const count = session.messages.value.length;
+          const storage = api.ChatStorage.getInstance();
+          const head = JSON.parse(await storage.pageDisk?.read(storage.pageKey(file) + '/head') || 'null');
+          const cache = { count: head?.count, revision: head?.revision, current: storage.pageRevision(file) };
+          reports.push({ compact, cache, count, loadedAtOpen, archivedAtOpen, toolFactsAtOpen, completedToolCount: Object.keys(completedTools).length, screenshot, phases, tasks, profile, navigationStart, historyReachable, archivePageReachable });
           mark('checked', {compact});
         } finally {
           observer.disconnect();

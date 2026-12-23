@@ -22,7 +22,7 @@ export interface PhoneHistory {
   cached?: boolean
   readonly writable: boolean
   readonly archived: Set<string>
-  append(data: string, write: () => Promise<void>): Promise<void>
+  append(data: string, write: () => Promise<void>): Promise<ChunkSource['stamp']>
   check(): void
 }
 type Position = { offset: number; length: number; parentId?: string }
@@ -395,6 +395,7 @@ export async function phoneChatPages(
       size += delta.length
       publish(size)
       uncertain = false
+      return after.stamp
     },
   }
   const messages = [...tail.values()].map(link)

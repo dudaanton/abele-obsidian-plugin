@@ -65,6 +65,7 @@ it.each(['desktop', 'phone'])(
       const reports = JSON.parse(await evalLong(chatCompactionProbe(progress), 600000)) as {
         compact: number
         count: number
+        cache: { count?: number; revision?: string; current: string }
         loadedAtOpen: number
         archivedAtOpen: number
         toolFactsAtOpen: number
@@ -90,7 +91,16 @@ it.each(['desktop', 'phone'])(
         )
       )
       expect(reports.map((report) => report.compact)).toEqual([1, 50, 200])
-      expect(reports.map((report) => report.count)).toEqual([503, 25150, 100600])
+      expect(
+        reports.map((report) => report.count),
+        JSON.stringify(
+          reports.map(({ loadedAtOpen, archivedAtOpen, cache }) => ({
+            loadedAtOpen,
+            archivedAtOpen,
+            cache,
+          }))
+        )
+      ).toEqual([503, 25150, 100600])
       const firstOpen = reports[0].phases.find((phase) => phase.name === 'open')!
       const firstOpenMs = firstOpen.end - firstOpen.start
       for (const report of reports) {

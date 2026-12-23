@@ -1362,8 +1362,13 @@ export class ChatStorage {
         )
           needsDesktop()
         const base = this.pageRevision(file)
-        await phone.append(plan.data, () => app.vault.append(file, plan.data))
-        const revision = this.pageRevision(file)
+        const stamp = await phone.append(plan.data, () => app.vault.append(file, plan.data))
+        // The adapter can confirm the append while the vault still reports the
+        // old size. Publish only under the revision of the verified bytes.
+        const revision =
+          stamp && stamp.size !== file.stat.size
+            ? `${stamp.mtime}:${stamp.size}`
+            : this.pageRevision(file)
         if (this.pages && phone.cached && base !== revision) {
           try {
             const written = await writtenChatMessages(plan)
@@ -1374,7 +1379,7 @@ export class ChatStorage {
               snapshot.metadata,
               written.messages,
               written.hasInternalMessages,
-              () => this.pageRevision(file) === revision
+              () => this.pageRevision(file) === revision || this.pageRevision(file) === base
             )
           } catch (error) {
             console.debug('[Abele] Could not advance phone display pages', error)
