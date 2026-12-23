@@ -2,6 +2,8 @@ import { logicalPathExists } from '@/sync/external/destination'
 import { prepareExternalFile } from '@/sync/external/fileAccess'
 import { TFile, type App } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { logToolException } from '../client/toolException'
+import type { ScopeResolver } from '../ScopeResolver'
 import { nanoid } from 'nanoid'
 import { arrayBufferToBase64, getMime } from '@/ai/imagePrep'
 import { createImportedBinary } from '@/media/importImageFile'
@@ -77,4 +79,13 @@ export async function readImageAsDataUrl(path: string): Promise<string> {
   const binary = await app.vault.readBinary(file)
   const mime = getMime(file.extension)
   return `data:${mime};base64,${arrayBufferToBase64(binary)}`
+}
+
+/** The file is already durable. A scope update failure must not invite another generation. */
+export function includeSavedImage(scope: ScopeResolver, path: string): void {
+  try {
+    scope.addFile(path)
+  } catch (error) {
+    logToolException(error)
+  }
 }

@@ -1,6 +1,6 @@
 import type { AgentTool } from '../client'
 import { appOf, scopeOf } from '../toolContext'
-import { saveImageToVault } from './imageUtils'
+import { includeSavedImage, saveImageToVault } from './imageUtils'
 import { callImageApi, imageModelParameter } from './imageApi'
 
 export function createGenerateImageTool(): AgentTool {
@@ -30,7 +30,7 @@ export function createGenerateImageTool(): AgentTool {
       }
 
       const savedPath = await saveImageToVault(result.dataUrl, undefined, signal, appOf(ctx))
-      scopeOf(ctx).addFile(savedPath)
+      includeSavedImage(scopeOf(ctx), savedPath)
       const text = result.text
         ? `${result.text}\n\nImage saved: ${savedPath}`
         : `Image saved: ${savedPath}`

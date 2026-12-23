@@ -5,6 +5,9 @@ import { request as requestUrl } from '@/helpers/http'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { IMAGE_API_DEFAULTS, ImageProvider, ImageModelConfig2, resolveImageModel } from '../types'
 
+// A 15 MiB PNG alone occupies 20 MiB in base64. Leave room for JSON and model text.
+const IMAGE_RESPONSE_BYTES = 21 * 1024 * 1024
+
 interface ImageApiRequest {
   prompt: string
   signal?: AbortSignal
@@ -134,6 +137,7 @@ async function callOpenAi(
 
     response = await requestUrl({
       url: endpoint,
+      maxBytes: IMAGE_RESPONSE_BYTES,
       timeoutMs: imageTimeoutMs(),
       signal: req.signal,
       method: 'POST',
@@ -157,6 +161,7 @@ async function callOpenAi(
 
     response = await requestUrl({
       url: endpoint,
+      maxBytes: IMAGE_RESPONSE_BYTES,
       timeoutMs: imageTimeoutMs(),
       signal: req.signal,
       method: 'POST',
@@ -208,6 +213,7 @@ async function callOpenRouter(
 
   const response = await requestUrl({
     url: endpoint,
+    maxBytes: IMAGE_RESPONSE_BYTES,
     timeoutMs: imageTimeoutMs(),
     signal: req.signal,
     method: 'POST',
