@@ -397,3 +397,21 @@ it('reads one newly opened menu without mixing in the registered view actions', 
   entries.set(2, menu('Word'))
   expect(surfaces.openedMenu(before)?.textContent).toBe('Word')
 })
+
+it.each([true, false])(
+  'keeps hit tests local and translates only native sheet gestures (%s)',
+  async (sheet) => {
+    const surface = page()
+    const body = document.createElement('body')
+    body.classList.toggle('is-native-sheet', sheet)
+    Object.assign(surface.document, {
+      body,
+      defaultView: { innerHeight: 700, screen: { height: 760 } },
+    })
+    const hit = vi.spyOn(surface.document, 'elementFromPoint')
+    const send = vi.fn(async (_offset: number) => surface.dispatch('touchstart', true))
+    await phoneGestureDelivery('tap', 32, 90, send, surface.document, async () => {})
+    expect(hit).toHaveBeenLastCalledWith(32, 90)
+    expect(send).toHaveBeenCalledExactlyOnceWith(sheet ? 60 : 0)
+  }
+)

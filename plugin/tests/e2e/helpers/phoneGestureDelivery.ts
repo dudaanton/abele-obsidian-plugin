@@ -35,7 +35,7 @@ export async function phoneGestureDelivery<T>(
   gesture: 'tap' | 'swipe' | 'longpress' | 'pinch',
   x: number,
   y: number,
-  send: () => Promise<T>,
+  send: (offsetY: number) => Promise<T>,
   pages: Document | Document[] = document,
   pause: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
   requiredEvent?: 'click',
@@ -124,7 +124,14 @@ export async function phoneGestureDelivery<T>(
       geometry() !== previousGeometry
     )
       throw new Error(`Phone ${gesture} hit target moved before native input at ${x},${y}`)
-    const answer = await send()
+    // A native sheet owns a bottom-aligned WebView. Hit testing and receipt stay
+    // in client coordinates. Only the physical gesture uses screen coordinates.
+    const win = page.defaultView
+    const offsetY =
+      win && page.body?.classList.contains('is-native-sheet')
+        ? Math.max(0, win.screen.height - win.innerHeight)
+        : 0
+    const answer = await send(offsetY)
     // A native callback may precede WebKit's event dispatch by several frames.
     if (!received || (requiredEvent === 'click' && !clicked)) await pause(150)
     if (!received || (requiredEvent === 'click' && !clicked)) await pause(250)
