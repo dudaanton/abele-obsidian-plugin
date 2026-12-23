@@ -153,8 +153,7 @@ export function createFetchTool(): AgentTool {
         const resumable = options.resume ? launch : undefined
         if (
           resumable &&
-          (redactSecrets(JSON.stringify({ ...request, url: undefined }), keyValues) !==
-            JSON.stringify({ ...request, url: undefined }) ||
+          (redactSecrets(JSON.stringify(request), keyValues) !== JSON.stringify(request) ||
             request.body !== undefined ||
             Object.entries(request.headers ?? {}).some(
               ([name, value]) =>
@@ -164,7 +163,7 @@ export function createFetchTool(): AgentTool {
             (request.basicAuth && !/^\$\{abele_key:[^}]+\}$/.test(request.basicAuth.password)))
         )
           throw new Error(
-            'Replay requires a request template without raw credentials in headers or the body'
+            'Replay requires a request template without raw credentials in the URL, headers or body'
           )
         const anchor = session.branchLeafId ?? undefined
         const owner = await session.ensureDelegationParentId()

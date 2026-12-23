@@ -352,6 +352,11 @@ export class ScriptExecutor {
       )
     }
 
+    const finishOperations = async () => {
+      combinedController.abort()
+      await Promise.allSettled([...pending])
+    }
+
     const runs = ScriptRuns.getInstance()
     const runId = runs.start({
       id: opts.background?.id,
@@ -411,25 +416,35 @@ export class ScriptExecutor {
       // The common gate checked the current full-byte snapshot and its managed provenance.
       // All commands, nested calls, views, agents and automations compile only that snapshot.
       assertScriptContext(GlobalStore.getInstance().app, script)
-      const fn = compile(script.code)
+      const fn = compile(script.code, opts.background ? signal : undefined)
 
       const result = await waitForScript(() => fn(ctx), signal)
       signal.throwIfAborted()
       const output = logs.length ? logs.join('\n') + '\n' : ''
       const resultStr =
         result !== undefined ? (typeof result === 'object' ? safeJson(result) : String(result)) : ''
-      runs.finish(runId, output + resultStr)
+      if (opts.background) {
+        if (new TextEncoder().encode(resultStr).byteLength > 65536)
+          throw new Error('Script result exceeds the background output limit')
+        await finishOperations()
+        opts.signal?.throwIfAborted()
+      }
+      runs.finish(runId, output + (opts.background ? resultStr.slice(0, 2048) : resultStr))
       return { value: result, output }
     } catch (err) {
       // A script that was told to stop threw the same way a broken one does; the list should
       // not read the two alike, and only the controller knows which happened.
-      if (signal.aborted) {
+      const stopped = opts.background ? opts.signal?.aborted : signal.aborted
+      if (stopped) {
         // Obsidian cannot cancel an issued vault mutation. Keep the row running until all
         // admitted operations settle; the revoked context prevents any further admissions.
         if (pending.size) runs.setNote(runId, 'Stopping…')
-        await Promise.allSettled([...pending])
+        await finishOperations()
         runs.markStopped(runId)
-      } else runs.fail(runId, err instanceof Error ? err.message : String(err))
+      } else {
+        if (opts.background) await finishOperations()
+        runs.fail(runId, err instanceof Error ? err.message : String(err))
+      }
       throw err
     } finally {
       this.renderStatusBar()

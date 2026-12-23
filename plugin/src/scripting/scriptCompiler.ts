@@ -61,6 +61,41 @@ export function safeJson(value: unknown): string {
   }
 }
 
+function scriptTimers(signal?: AbortSignal) {
+  if (!signal) return window
+  const timers = new Set<number>()
+  const clear = (id: number) => {
+    window.clearTimeout(id)
+    timers.delete(id)
+  }
+  signal.addEventListener(
+    'abort',
+    () => {
+      for (const id of timers) clear(id)
+    },
+    { once: true }
+  )
+  return {
+    setTimeout(callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) {
+      signal.throwIfAborted()
+      const id = window.setTimeout(() => {
+        timers.delete(id)
+        callback(...args)
+      }, delay)
+      timers.add(id)
+      return id
+    },
+    setInterval(callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) {
+      signal.throwIfAborted()
+      const id = window.setInterval(() => callback(...args), delay)
+      timers.add(id)
+      return id
+    },
+    clearTimeout: clear,
+    clearInterval: clear,
+  }
+}
+
 /**
  * The script as a function of its context. Throws what the engine threw, said better.
  *
@@ -69,17 +104,34 @@ export function safeJson(value: unknown): string {
  * and all are ordinary names for a variable. Declared out there, a script's own `const event`
  * simply shadows it.
  */
-export function compile(code: string): (ctx: ScriptContext) => Promise<unknown> {
+export function compile(
+  code: string,
+  lifetime?: AbortSignal
+): (ctx: ScriptContext) => Promise<unknown> {
   try {
-    return new Function(
+    const run = new Function(
       'ctx',
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
       `"use strict";
       const { event, book, selection, books, analytics, vocabulary, message, chat } = ctx;
       return (async () => {
         const { ${SCRIPT_GLOBALS.join(', ')} } = ctx;
         ${code}
       })()`
-    ) as (ctx: ScriptContext) => Promise<unknown>
+    ) as (ctx: ScriptContext, ...timers: unknown[]) => Promise<unknown>
+    return (ctx) => {
+      const timers = scriptTimers(lifetime)
+      return run(
+        ctx,
+        timers.setTimeout.bind(window),
+        timers.clearTimeout.bind(window),
+        timers.setInterval.bind(window),
+        timers.clearInterval.bind(window)
+      )
+    }
   } catch (err) {
     const name = err instanceof SyntaxError ? REDECLARED.exec(err.message)?.[1] : undefined
     if (name && SCRIPT_GLOBALS.includes(name)) {

@@ -34,6 +34,7 @@ export function attachBackgroundScript(
   let queued = 0
   let writes = Promise.resolve()
   let lost = false
+  let writeFailed = false
   let printed = false
   const log = (text: string) => {
     if (controller.signal.aborted || registry !== tasks || lost) return
@@ -45,7 +46,7 @@ export function attachBackgroundScript(
     queued++
     writes = writes
       .then(async () => {
-        if (registry !== tasks) return
+        if (registry !== tasks || writeFailed) return
         const current = await tasks.checkpoint(id)
         if (current && !current.stopping) {
           if (!printed) {
@@ -59,10 +60,14 @@ export function attachBackgroundScript(
           }
         }
       })
+      .catch(() => {
+        writeFailed = true
+        lost = true
+        controller.abort('output-write-failed')
+      })
       .finally(() => {
         queued--
       })
-    void writes.catch((): void => {})
   }
   void (async () => {
     let failed = false
@@ -76,8 +81,10 @@ export function attachBackgroundScript(
       failed = !controller.signal.aborted
     }
     await writes
+    controller.abort('finished')
     if (registry !== tasks) return
-    if (lost || failed) await tasks.observeCommand(id, lost ? 'storage_full' : 'script_failed')
+    if (lost || failed)
+      await tasks.observeCommand(id, lost && !writeFailed ? 'storage_full' : 'script_failed')
     await finishHttp(
       tasks,
       id,

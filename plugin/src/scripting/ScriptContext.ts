@@ -923,6 +923,7 @@ export function buildScriptContext(opts: {
      * rebuilds, so it alone receives the saved state.
      */
     view(viewOpts: ViewOptions): View {
+      if (background) throw new Error('Background scripts cannot open views')
       const restore = views.length === 0 ? opts.restore : undefined
       const host = opts.viewHost ?? defaultViewHost()
       const v = new View(

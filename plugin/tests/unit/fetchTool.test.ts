@@ -65,21 +65,28 @@ it('keeps expanded keys out of a background task label and replay template', asy
     currentChatFile: { value: { path: 'Sample.abchat' } },
     getToolMode: () => 'auto',
     ownsBackgroundBranch: () => true,
-    hasBackgroundRequestUrl: vi.fn(() => false),
+    hasBackgroundRequestUrl: vi.fn((_id?: string, _value?: string) => false),
     ensureDelegationParentId: async () => 'chat',
     saveForRelease: async () => {},
   }
   const tool = createFetchTool()
   const context = { session } as unknown as Parameters<typeof tool.execute>[3]
   const url = 'https://sample-private-token.example.invalid/'
+  session.hasBackgroundRequestUrl.mockImplementation(
+    (_id?: string, value?: string) => value === url
+  )
   await expect(
     tool.execute(
       'sample',
-      { url, background: { purpose: 'Read shipment events', format: 'sse', resume: {} } },
+      {
+        url,
+        headers: { Authorization: 'Bearer ${abele_key:token}' },
+        background: { purpose: 'Read shipment events', format: 'sse', resume: {} },
+      },
       undefined,
       context
     )
-  ).rejects.toThrow('original URL in the saved tool call')
+  ).rejects.toThrow('without raw credentials')
   expect(registerHttp).not.toHaveBeenCalled()
   await expect(
     tool.execute(
