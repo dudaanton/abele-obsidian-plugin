@@ -3,7 +3,8 @@ export function modalDismiss(root: ParentNode | null | undefined, all: true): HT
 export function modalDismiss(root: ParentNode | null | undefined): HTMLElement | undefined
 export function modalDismiss(root: ParentNode | null | undefined, all = false) {
   const visible = (button: HTMLElement) => {
-    if (button.matches('.mod-cta, .mod-done, .mod-warning, :disabled, [aria-disabled="true"]'))
+    if (button.matches('.mod-warning, :disabled, [aria-disabled="true"]')) return false
+    if (button.matches('.mod-cta, .mod-done') && !button.hasAttribute('data-abele-dismiss'))
       return false
     const style = button.ownerDocument.defaultView?.getComputedStyle(button)
     return (

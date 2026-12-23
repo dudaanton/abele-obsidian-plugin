@@ -32,6 +32,7 @@
     <template #footer>
       <Button
         v-if="report || failure || !drawings.length"
+        data-abele-dismiss
         text="Done"
         tooltip="Close this window"
         accent

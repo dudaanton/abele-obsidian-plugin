@@ -90,3 +90,27 @@ it('ignores a closing sheet after its footer has unmounted', () => {
     'modal abele-modal_footer-dismiss'
   expect(modalDismiss(root, true)).toEqual([])
 })
+
+it('accepts a marked accent exit on a finished report without choosing an unmarked action', () => {
+  const root = document.createElement('div')
+  const modal = root.appendChild(document.createElement('div'))
+  modal.className = 'abele-modal_footer-dismiss'
+  const footer = modal.appendChild(document.createElement('div'))
+  footer.className = 'abele-modal__footer'
+  const save = footer.appendChild(document.createElement('button'))
+  save.className = 'mod-cta'
+  save.textContent = 'Save'
+  const done = footer.appendChild(document.createElement('button'))
+  done.className = 'mod-cta'
+  done.dataset.abeleDismiss = ''
+  done.textContent = 'Done'
+  expect(() => modalDismiss(root)).toThrow(/dismiss/i)
+  document.body.append(root)
+  try {
+    expect(modalDismiss(root)).toBe(root.querySelector('[data-abele-dismiss]'))
+    root.querySelector('[data-abele-dismiss]')?.remove()
+    expect(() => modalDismiss(root)).toThrow(/dismiss/i)
+  } finally {
+    root.remove()
+  }
+})
