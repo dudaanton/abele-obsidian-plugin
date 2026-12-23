@@ -160,6 +160,9 @@ export const chat = {
   'chat.letterAsked': 'Asked {title}',
   'chat.letterSent': 'Sent to {title}',
   'chat.letterFrom': 'From {title}',
+  'chat.restorePaused': 'This chat will load when you open it.',
+  'chat.openSaved': 'Open chat',
+  'chat.restoreFailed': 'Could not open this chat.',
   'chat.letterOpen': 'Open {title}',
   'chat.letterInterrupted':
     'The request was interrupted by a reload. Open the target chat to check its work before asking again.',

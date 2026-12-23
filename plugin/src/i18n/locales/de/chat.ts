@@ -163,6 +163,9 @@ export const chat = {
   'chat.letterAsked': '{title} gefragt',
   'chat.letterSent': 'An {title} gesendet',
   'chat.letterFrom': 'Von {title}',
+  'chat.restorePaused': 'Dieser Chat wird beim Öffnen geladen.',
+  'chat.openSaved': 'Chat öffnen',
+  'chat.restoreFailed': 'Dieser Chat konnte nicht geöffnet werden.',
   'chat.letterOpen': '{title} öffnen',
   'chat.letterInterrupted':
     'Die Anfrage wurde durch Neuladen unterbrochen. Prüfe die Arbeit im Zielchat, bevor du erneut fragst.',

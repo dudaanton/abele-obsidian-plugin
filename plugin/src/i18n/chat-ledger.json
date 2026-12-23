@@ -686,6 +686,15 @@
   "chat.letterFrom": {
     "englishHash": "2a552ee3b1d7921e2c6d54227f9873df6869fb7931df8aab23b38d4492e0820d"
   },
+  "chat.restorePaused": {
+    "englishHash": "a94dd30cbbd10c2f762fa2e850eaf944bf394c58beedde7f3531680a900aad7f"
+  },
+  "chat.openSaved": {
+    "englishHash": "0d756a3e417a4cb49a57a5607357282032c731f4ce7bf8e1f344068fc4d7c546"
+  },
+  "chat.restoreFailed": {
+    "englishHash": "db75de7461746d2ff5e95a5a24666ac011b7e9d56ac37647e409167ebed00f2c"
+  },
   "chat.letterOpen": {
     "englishHash": "2ff02ed91f54235c413d07d147e480e1835fec40ab3c39d3e3dce7b15693e535"
   },

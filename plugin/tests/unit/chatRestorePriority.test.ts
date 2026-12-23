@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
-import { TFile } from 'obsidian'
+import { Platform, TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { ChatSession } from '@/ai/ChatSession'
 import { CommentService } from '@/ai/CommentService'
@@ -202,4 +202,115 @@ it('preserves the saved layout when a destroyed service receives a late persiste
   // A final chat flush can finish after synchronous plugin unload has cleared the tabs.
   service.saveTabs()
   expect(app.loadLocalStorage('abele-agent-tabs')).toEqual(saved)
+})
+
+it('keeps phone background tabs asleep and waits for a tap after interrupted restore', async () => {
+  Object.assign(Platform, { isPhone: true })
+  try {
+    const paths = ['Sample/Other.abchat', 'Sample/Active.abchat']
+    const app = useVault(
+      paths.map((path) => ({ path, content: '{"v":2,"k":"meta","type":"abele-chat"}\n' }))
+    )
+    AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, enabled: true, agents: [] }
+    ChatService.getInstance().destroy()
+    const service = ChatService.getInstance()
+    app.saveLocalStorage('abele-agent-tabs', {
+      tabs: paths.map((chatFilePath) => ({ chatFilePath })),
+      activeIndex: 1,
+    })
+    const loads: string[] = []
+    const markers: unknown[] = []
+    vi.spyOn(ChatSession.prototype, 'load').mockImplementation(async function (file) {
+      loads.push(file.path)
+      markers.push(app.loadLocalStorage('abele-restoring-chat'))
+      this.currentChatFile.value = file
+    })
+    await service.restoreTabs()
+    expect(loads).toEqual([paths[1]])
+    expect(markers).toEqual([paths[1]])
+    expect(service.tabOrder.value).toHaveLength(2)
+    service.switchTab(service.tabOrder.value[0])
+    await vi.waitFor(() =>
+      expect(service.activeSession.value?.currentChatFile.value?.path).toBe(paths[0])
+    )
+    expect(loads).toEqual([paths[1], paths[0]])
+    app.saveLocalStorage('abele-restoring-chat', paths[0])
+    await service.restoreTabs()
+    expect(loads).toHaveLength(2)
+    expect(service.activeSession.value).toBeNull()
+    expect(service.getPresentation(service.activeTabId.value!)?.label.value).toBe('Other')
+    await service.openDeferredTab(service.activeTabId.value!)
+    expect(service.activeSession.value?.currentChatFile.value?.path).toBe(paths[0])
+    expect(loads).toHaveLength(3)
+    expect(service.tabOrder.value).toHaveLength(2)
+    const background = app.vault.getFileByPath(paths[1])!
+    expect(await service.openContextualChatFile(background)).toBe(true)
+    expect(service.activeSession.value?.currentChatFile.value?.path).toBe(paths[1])
+    expect(service.tabOrder.value).toHaveLength(2)
+  } finally {
+    Object.assign(Platform, { isPhone: false })
+  }
+})
+
+it('waits for a restoring phone tab before revealing a concurrent file link', async () => {
+  Object.assign(Platform, { isPhone: true })
+  try {
+    const path = 'Sample/Concurrent.abchat'
+    const app = useVault([{ path, content: '{"v":2,"k":"meta","type":"abele-chat"}\n' }])
+    AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, enabled: true, agents: [] }
+    ChatService.getInstance().destroy()
+    const service = ChatService.getInstance()
+    app.saveLocalStorage('abele-agent-tabs', { tabs: [{ chatFilePath: path }], activeIndex: 0 })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const load = vi.spyOn(ChatSession.prototype, 'load').mockImplementation(async function (file) {
+      await gate
+      this.currentChatFile.value = file
+    })
+    const restoring = service.restoreTabs()
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce())
+    const reveal = service.openContextualChatFile(app.vault.getFileByPath(path)!)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    release()
+    await restoring
+    expect(await reveal).toBe(true)
+    expect(load).toHaveBeenCalledOnce()
+  } finally {
+    Object.assign(Platform, { isPhone: false })
+  }
+})
+
+it.each([true, false])('restores large and interrupted chats on phone=%s', async (isPhone) => {
+  Object.assign(Platform, { isPhone })
+  try {
+    const paths = ['Sample/Large.abchat', 'Sample/Small.abchat']
+    const app = useVault(
+      paths.map((path) => ({ path, content: '{"v":2,"k":"meta","type":"abele-chat"}\n' }))
+    )
+    app.vault.getFileByPath(paths[0])!.stat.size = 5000000
+    AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, enabled: true, agents: [] }
+    ChatService.getInstance().destroy()
+    const service = ChatService.getInstance()
+    const load = vi.spyOn(ChatSession.prototype, 'load').mockImplementation(async function (file) {
+      this.currentChatFile.value = file
+    })
+    const tabs = paths.map((chatFilePath) => ({ chatFilePath }))
+    app.saveLocalStorage('abele-agent-tabs', { tabs, activeIndex: 0 })
+    await service.restoreTabs()
+    expect(load).toHaveBeenCalledTimes(isPhone ? 0 : 2)
+    if (isPhone) {
+      expect(service.deferredTab?.label.value).toBe('Large')
+      await service.openDeferredTab(service.activeTabId.value!)
+      expect(load).toHaveBeenCalledOnce()
+    }
+    load.mockClear()
+    app.saveLocalStorage('abele-restoring-chat', paths[0])
+    app.saveLocalStorage('abele-agent-tabs', { tabs, activeIndex: 1 })
+    await service.restoreTabs()
+    expect(load).toHaveBeenCalledTimes(isPhone ? 0 : 2)
+  } finally {
+    Object.assign(Platform, { isPhone: false })
+  }
 })
