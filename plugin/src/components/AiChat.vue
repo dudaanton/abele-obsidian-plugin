@@ -27,27 +27,7 @@
       :resolution="anchorHistory.resolution"
       @close="anchorHistory = null"
     />
-    <template v-if="chatService.deferredTab">
-      <div class="abele-ai-chat__header abele-ai-chat__header_tree">
-        <DrawerViewSwitch icon="bot" :name="t('streamB.abeleAiChat.08f891')" />
-        <ChatSwitcher :title="chatService.deferredTab.label.value" />
-        <Icon icon="plus" :tooltip="t('streamB.startANewChat.61025e')" @click="onNewTab" />
-      </div>
-      <EmptyState v-if="chatService.openingDeferredTab" variant="loading" />
-      <EmptyState
-        v-else
-        :text="t('chat.restorePaused')"
-        :title="chatService.deferredTab.label.value"
-      >
-        <template #action>
-          <Button
-            :text="t('chat.openSaved')"
-            @click="chatService.openDeferredTab(chatService.deferredTab.id)"
-          />
-        </template>
-      </EmptyState>
-    </template>
-    <AiRunView v-else-if="activeRun" :run="activeRun" />
+    <AiRunView v-if="activeRun" :run="activeRun" />
     <NodeSidebarChat
       v-else-if="nodeSession"
       :key="nodeSession.id"

@@ -160,9 +160,6 @@ export const chat = {
   'chat.letterAsked': 'Спросил {title}',
   'chat.letterSent': 'Отправлено в {title}',
   'chat.letterFrom': 'Из чата {title}',
-  'chat.restorePaused': 'Чат загрузится, когда вы его откроете.',
-  'chat.openSaved': 'Открыть чат',
-  'chat.restoreFailed': 'Не удалось открыть чат.',
   'chat.letterOpen': 'Открыть {title}',
   'chat.letterInterrupted':
     'Запрос прерван перезагрузкой. Проверьте работу в целевом чате, прежде чем спрашивать снова.',

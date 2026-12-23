@@ -160,9 +160,6 @@ export const chat = {
   'chat.letterAsked': 'Jautāts {title}',
   'chat.letterSent': 'Nosūtīts uz {title}',
   'chat.letterFrom': 'No {title}',
-  'chat.restorePaused': 'Saruna tiks ielādēta, kad to atvērsiet.',
-  'chat.openSaved': 'Atvērt sarunu',
-  'chat.restoreFailed': 'Neizdevās atvērt sarunu.',
   'chat.letterOpen': 'Atvērt {title}',
   'chat.letterInterrupted':
     'Pieprasījumu pārtrauca pārlāde. Pirms jautāt vēlreiz, pārbaudiet darbu mērķa tērzēšanā.',

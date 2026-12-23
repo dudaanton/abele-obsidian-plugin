@@ -5,12 +5,12 @@ import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { providerKey } from '@/secrets/destinations'
 import { TabIntentQueue, type TabIntent } from './TabIntentQueue'
-import { ref, computed, shallowReactive, shallowRef, toRaw, watch } from 'vue'
+import { ref, computed, shallowRef, toRaw, watch } from 'vue'
 import { nanoid } from 'nanoid'
 import { copyChatData } from './chatClone'
 import { serializeChat } from './ChatLog'
 import { type ChatMessage, DEFAULT_AI_SETTINGS } from './types'
-import { App, Notice, Platform, TFile } from 'obsidian'
+import { App, Notice, TFile } from 'obsidian'
 import dayjs from 'dayjs'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -40,7 +40,6 @@ import { chatTreeSource } from '@/chats/chatTree'
 
 /** How many chats the sidebar holds open at once. */
 export const MAX_TABS = 20
-const RESTORING = 'abele-restoring-chat'
 const STORAGE_KEY = 'abele-agent-tabs'
 
 export interface OpenChatInfo {
@@ -94,116 +93,8 @@ export class ChatService {
   }
   private static instance: ChatService | null = null
 
-  private readonly deferred = shallowReactive(new Map<string, ChatPresentationSession>())
-  private readonly opening = shallowReactive(new Map<string, Promise<void>>())
-  private restoreTimer?: number
-
-  get deferredTab() {
-    return this.deferred.get(this.activeTabId.value ?? '')
-  }
-
-  get openingDeferredTab() {
-    return this.opening.has(this.activeTabId.value ?? '')
-  }
-
-  private deferredPresentation(reference: ChatReference, label: string): ChatPresentationSession {
-    const id =
-      reference.kind === 'node-session'
-        ? `node:${reference.registrationId}:${reference.sessionId}`
-        : nanoid()
-    return {
-      id,
-      reference,
-      label: ref(label),
-      messages: shallowRef([]),
-      isStreaming: ref(false),
-      capabilities: {
-        branches: false,
-        rewind: false,
-        editHistory: false,
-        attachments: false,
-        vaultResources: false,
-      },
-      send: async () => {
-        throw new Error('Chat has not loaded')
-      },
-    }
-  }
-
-  async openDeferredTab(id: string): Promise<void> {
-    const existing = this.opening.get(id)
-    if (existing !== undefined) return existing
-    const pending = this.deferred.get(id)
-    if (!pending) return
-    const loading = this.loadDeferredTab(id, pending)
-    this.opening.set(id, loading)
-    try {
-      await loading
-    } finally {
-      this.opening.delete(id)
-    }
-  }
-
-  private async loadDeferredTab(id: string, pending: ChatPresentationSession): Promise<void> {
-    const { app } = GlobalStore.getInstance()
-    const tab = pending.reference
-    const key = tab.kind === 'local-chat' ? tab.chatFilePath : id
-    const current = () => this.deferred.get(id) === pending
-    let created: ChatSession | undefined
-    try {
-      window.clearTimeout(this.restoreTimer)
-      app.saveLocalStorage(RESTORING, key)
-      let session: ChatSession | NodeChatPresenter
-      if (tab.kind === 'node-session') {
-        session = new NodeChatPresenter(
-          tab,
-          NodeService.getInstance().connection(tab.registrationId)
-        )
-      } else {
-        const file = app.vault.getFileByPath(tab.chatFilePath)
-        if (!file) throw new Error(t('chatTree.missing'))
-        session = await this.loadFile(file, () => (created = new ChatSession(this)), current)
-        if (!session) return
-      }
-      this.mutatePresentation(() => {
-        if (!current()) {
-          if (session === created && !this.sessions.has(session.id)) session.destroy()
-          return
-        }
-        if (session instanceof NodeChatPresenter) {
-          this.nodeSessions.set(id, this.linkNodeSessions(session))
-          void session
-            .load()
-            .catch((error: unknown) =>
-              console.error('[Abele] Node history could not be loaded', error)
-            )
-        } else {
-          this.sessions.set(session.id, session)
-          CommentService.getInstance().showPresentationNow(session, this.activeTabId.value === id)
-        }
-        this.tabOrder.value = [
-          ...new Set(this.tabOrder.value.map((slot) => (slot === id ? session.id : slot))),
-        ]
-        if (this.activeTabId.value === id) this.activeTabId.value = session.id
-        this.deferred.delete(id)
-        this.saveTabs()
-        // Include first paint and the work it schedules in the crash window.
-        window.clearTimeout(this.restoreTimer)
-        this.restoreTimer = window.setTimeout(() => {
-          if (app.loadLocalStorage(RESTORING) === key) app.saveLocalStorage(RESTORING, null)
-        }, 15000)
-      })
-    } catch (error) {
-      if (created && !this.sessions.has(created.id)) created.destroy()
-      console.error('[Abele] Deferred chat could not be opened', error)
-      if (current()) new Notice(t('chat.restoreFailed'))
-    }
-  }
-
   private sessions = new Map<string, ChatSession>()
-  private nodeSessions = Platform.isPhone
-    ? shallowReactive(new Map<string, NodeChatPresenter>())
-    : new Map<string, NodeChatPresenter>()
+  private nodeSessions = new Map<string, NodeChatPresenter>()
   /**
    * Read-only tabs showing a delegated run.
    *
@@ -374,8 +265,6 @@ export class ChatService {
     this.mutatePresentation(() => {
       for (const session of this.sessions.values()) session.destroy()
       this.sessions.clear()
-      this.deferred.clear()
-      window.clearTimeout(this.restoreTimer)
       for (const presenter of this.nodeSessions.values()) presenter.destroy()
       this.nodeSessions.clear()
       this.tabOrder.value = []
@@ -392,10 +281,7 @@ export class ChatService {
       const activeIndex = Math.max(0, Math.min(state.activeIndex || 0, state.tabs.length - 1))
       const order = [activeIndex, ...state.tabs.map((_, i) => i).filter((i) => i !== activeIndex)]
       const slots: Array<string | undefined> = []
-      const publish = (
-        index: number,
-        session: ChatSession | NodeChatPresenter | ChatPresentationSession
-      ) =>
+      const publish = (index: number, session: ChatSession | NodeChatPresenter) =>
         this.mutatePresentation(() => {
           if (
             generation !== this.restoreGeneration ||
@@ -406,11 +292,9 @@ export class ChatService {
           slots[index] = session.id
           if (session instanceof NodeChatPresenter)
             this.nodeSessions.set(session.id, this.linkNodeSessions(session))
-          else if (session instanceof ChatSession) this.sessions.set(session.id, session)
-          else this.deferred.set(session.id, session)
+          else this.sessions.set(session.id, session)
           const restored = slots.filter(
-            (id): id is string =>
-              !!id && (this.sessions.has(id) || this.nodeSessions.has(id) || this.deferred.has(id))
+            (id): id is string => !!id && (this.sessions.has(id) || this.nodeSessions.has(id))
           )
           // Tabs opened while restoration was reading stay after the saved layout.
           this.tabOrder.value = [...new Set([...restored, ...this.tabOrder.value])]
@@ -425,7 +309,7 @@ export class ChatService {
         })
 
       for (const index of order) {
-        if (!Platform.isPhone && index !== activeIndex) {
+        if (index !== activeIndex) {
           // One conversation per turn after the active one is usable, not a chain of parses
           // that delays its first frame. Completion still means every saved tab is hydrated.
           await new Promise<void>((resolve) => {
@@ -441,29 +325,6 @@ export class ChatService {
         }
         if (generation !== this.restoreGeneration) return
         const tab = state.tabs[index]
-        if (Platform.isPhone && ('sessionId' in tab || tab.chatFilePath)) {
-          const file = 'sessionId' in tab ? null : app.vault.getFileByPath(tab.chatFilePath)
-          if (!file && !('sessionId' in tab)) continue
-          const pending =
-            'sessionId' in tab
-              ? this.deferredPresentation(tab, tab.title)
-              : this.deferredPresentation(
-                  { kind: 'local-chat', chatFilePath: file.path },
-                  ChatStorage.getInstance()
-                    .getHistory()
-                    .find((entry) => entry.path === file.path)?.title || file.basename
-                )
-          if (this.deferred.has(pending.id) || !publish(index, pending)) continue
-          if (
-            index === activeIndex &&
-            !app.loadLocalStorage(RESTORING) &&
-            (!file || !ChatStorage.getInstance().deferInventory(file))
-          )
-            await this.openDeferredTab(pending.id)
-          if (generation !== this.restoreGeneration) return
-          if (index === activeIndex) slots[index] = this.tabOrder.value[0]
-          continue
-        }
         if ('sessionId' in tab) {
           try {
             const presenter = new NodeChatPresenter(
@@ -759,8 +620,6 @@ export class ChatService {
    * one file are two writers on one log.
    */
   async openChatInTab(tabId: string, file: TFile): Promise<void> {
-    const pending = this.selectDeferredFile(file)
-    if (pending !== undefined) return pending
     this.tabSelectionRevision++
     const intent = this.presentations.begin(file.path, false)
     const current = this.intentGuard(intent)
@@ -942,10 +801,6 @@ export class ChatService {
   }
 
   async closeTab(tabId: string, visited = new Set<string>()): Promise<void> {
-    if (this.deferred.has(tabId)) {
-      this.dropTab(tabId)
-      return
-    }
     if (visited.has(tabId)) return
     visited.add(tabId)
     const parentPath = this.sessions.get(tabId)?.currentChatFile.value?.path
@@ -1230,8 +1085,7 @@ export class ChatService {
 
   private dropTabNow(tabId: string, keepBlank = true): void {
     const session = this.sessions.get(tabId)
-    const removed =
-      this.sessions.delete(tabId) || this.nodeSessions.delete(tabId) || this.deferred.delete(tabId)
+    const removed = this.sessions.delete(tabId) || this.nodeSessions.delete(tabId)
     if (!removed) return
     this.tabUse.delete(tabId)
     if (session) CommentService.getInstance().releasePresentationNow(session)
@@ -1246,7 +1100,6 @@ export class ChatService {
 
     if (this.activeTabId.value === tabId) {
       this.activeTabId.value = this.tabOrder.value[this.tabOrder.value.length - 1]
-      if (this.deferredTab) void this.openDeferredTab(this.activeTabId.value)
     }
     this.saveTabs()
   }
@@ -1259,12 +1112,6 @@ export class ChatService {
   }
 
   private switchTabNow(tabId: string): void {
-    if (this.deferred.has(tabId)) {
-      this.activeTabId.value = tabId
-      this.saveTabs()
-      void this.openDeferredTab(tabId)
-      return
-    }
     if (this.runTabs.has(tabId)) this.tabSelectionRevision++
     if (
       this.activeTabId.value === tabId &&
@@ -1312,7 +1159,7 @@ export class ChatService {
     const node = this.nodeSessions.get(tabId)
     if (node) return node
     const local = this.sessions.get(tabId)
-    return local ? new LocalChatPresenter(local) : (this.deferred.get(tabId) ?? null)
+    return local ? new LocalChatPresenter(local) : null
   }
 
   async openNodeSession(
@@ -1325,7 +1172,7 @@ export class ChatService {
       this.folders.membershipOf(id) !== undefined ? id : (this.nodeParentPaths.value[id] ?? id)
     )
     const presenter = this.presentations.apply(intent, () => {
-      if (this.nodeSessions.has(id) || this.deferred.has(id)) {
+      if (this.nodeSessions.has(id)) {
         this.switchTabNow(id)
         return null
       }
@@ -1538,25 +1385,8 @@ export class ChatService {
     return this.presentations.valid(intent) && !!this.getSessionByFile(file.path)
   }
 
-  private selectDeferredFile(file: TFile): Promise<void> | undefined {
-    for (const [id, pending] of this.deferred) {
-      if (pending.reference.kind === 'local-chat' && pending.reference.chatFilePath === file.path) {
-        this.tabSelectionRevision++
-        const intent =
-          this.contextualLoads.get(toRaw(file)) ?? this.presentations.begin(file.path, true)
-        this.presentations.apply(intent, () => {
-          this.activeTabId.value = id
-          this.saveTabs()
-        })
-        return this.openDeferredTab(id)
-      }
-    }
-  }
-
   /** Open a chat file in the sidebar: reuse existing tab, load into empty tab, or create new */
   async openChatFile(file: TFile, selectionReturn?: () => boolean): Promise<void> {
-    const pending = selectionReturn ? undefined : this.selectDeferredFile(file)
-    if (pending !== undefined) return pending
     if (selectionReturn && !selectionReturn()) return
     this.tabSelectionRevision++
     const intent =
@@ -1980,8 +1810,6 @@ export class ChatService {
 
   destroy(): void {
     this.stopTabUse()
-    window.clearTimeout(this.restoreTimer)
-    this.deferred.clear()
     this.chatTree?.destroy()
     if (chatTreeSource.value === this.chatTree) chatTreeSource.value = null
     this.chatFolders?.destroy()

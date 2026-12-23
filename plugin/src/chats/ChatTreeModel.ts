@@ -243,10 +243,7 @@ export class ChatTreeModel implements ChatTreeSource {
     for (const info of this.service.listOpenChats()) {
       const session = this.service.getSession(info.id)
       const presentation = this.service.getPresentation(info.id)!
-      const path =
-        session?.currentChatFile.value?.path ??
-        (presentation.reference.kind === 'local-chat' ? presentation.reference.chatFilePath : '') ??
-        ''
+      const path = session?.currentChatFile.value?.path ?? ''
       const chat: ChatTreeChat = {
         kind: 'chat',
         id: info.id,
