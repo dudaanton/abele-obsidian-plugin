@@ -118,7 +118,7 @@ export function mobileToolbarNext(
     const at = commands.indexOf(id)
     const renamed = wanted.find((w) => w.path === path && !(w.id in offered) && !(w.id in next))
     if (renamed) {
-      next[renamed.id] = path
+      if (!commands.includes(renamed.id)) next[renamed.id] = path
       if (at >= 0) {
         if (commands.includes(renamed.id)) commands.splice(at, 1)
         else commands[at] = renamed.id
@@ -132,8 +132,8 @@ export function mobileToolbarNext(
   // is a scroll away. The person moves them from there if they like.
   const added: string[] = []
   for (const w of wanted) {
-    if (w.id in next) continue
-    if (!commands.includes(w.id)) added.push(w.id)
+    if (w.id in next || commands.includes(w.id)) continue
+    added.push(w.id)
     next[w.id] = w.path
   }
   commands.unshift(...added)

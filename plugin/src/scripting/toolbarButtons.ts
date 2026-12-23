@@ -68,6 +68,9 @@ export function currentToolbarScripts(service: ScriptService): ParsedScript[] {
 export class ScriptToolbar {
   private stopWatch: WatchStopHandle | null = null
   private stopped = false
+  // setConfig updates memory before saveConfig resolves. Remember our insertions
+  // across a failed save without claiming commands already in the host list.
+  private pendingOffers = new Map<string, Record<string, string>>()
   private phoneSaving = false
   private phoneAgain = false
   /** The ribbon icons drawn, by id, and what each was drawn for. */
@@ -176,13 +179,23 @@ export class ScriptToolbar {
       const current = app.vault.getConfig(key)
       if (!Array.isArray(current)) return []
       const offered = offeredFrom(app.loadLocalStorage(record))
-      const next = mobileToolbarNext(current, wanted, offered)
+      const pending = this.pendingOffers.get(record) ?? {}
+      const applied = Object.fromEntries(
+        Object.entries(pending).filter(([id]) => current.includes(id))
+      )
+      if (!Object.keys(applied).length) this.pendingOffers.delete(record)
+      const next = mobileToolbarNext(current, wanted, { ...applied, ...offered })
       const offeredChanged = JSON.stringify(next.offered) !== JSON.stringify(offered)
       return next.changed || offeredChanged ? [{ key, record, offered, next, offeredChanged }] : []
     })
     if (!changes.length) return
-    for (const { key, next } of changes) {
-      if (next.changed) app.vault.setConfig(key, next.commands)
+    for (const { key, record, offered, next } of changes) {
+      if (!next.changed) continue
+      app.vault.setConfig(key, next.commands)
+      this.pendingOffers.set(
+        record,
+        Object.fromEntries(Object.entries(next.offered).filter(([id]) => !(id in offered)))
+      )
     }
     // Only record offers after a successful save of the same command lists.
     await app.vault.saveConfig()
@@ -197,6 +210,7 @@ export class ScriptToolbar {
       }
       if (offeredChanged)
         app.saveLocalStorage(record, Object.keys(next.offered).length ? next.offered : null)
+      this.pendingOffers.delete(record)
     }
   }
 
@@ -207,10 +221,15 @@ export class ScriptToolbar {
    */
   forgetOffered(path: string): void {
     const app = GlobalStore.getInstance().app as unknown as AppConfig
-    for (const [, record] of PHONE_LISTS) {
+    for (const [key, record] of PHONE_LISTS) {
       const offered = offeredFrom(app.loadLocalStorage(record))
       if (!Object.values(offered).includes(path)) continue
-      const kept = Object.fromEntries(Object.entries(offered).filter(([, p]) => p !== path))
+      const current = app.vault.getConfig(key)
+      const kept = Object.fromEntries(
+        Object.entries(offered).filter(
+          ([id, p]) => p !== path || (Array.isArray(current) && current.includes(id))
+        )
+      )
       app.saveLocalStorage(record, Object.keys(kept).length ? kept : null)
     }
   }

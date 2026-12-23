@@ -49,6 +49,9 @@ function fixture(name = 'old', offered: Record<string, string> = {}) {
   const toolbar = new ScriptToolbar(service as unknown as ScriptService)
   return {
     toolbar,
+    unpin: () => {
+      service.scriptList.value[0].meta.toolbar = false
+    },
     local,
     saveConfig,
     commands: () => commands,
@@ -177,6 +180,28 @@ it('offers a script independently on the button strip and respects removal from 
   f.toolbar.forgetOffered('Scripts/sample.js')
   f.toolbar.sync()
   await settle()
+  expect(lists.mobileToolbarButtons).toEqual([OLD, 'editor:undo'])
+  f.toolbar.stop()
+})
+
+it('preserves a pre-existing script on both phone lists after pin and unpin', async () => {
+  const f = fixture()
+  const lists: Record<string, string[]> = {
+    mobileToolbarCommands: [HAND, OLD],
+    mobileToolbarButtons: [OLD, 'editor:undo'],
+  }
+  state.app.vault.getConfig = (key: string) => lists[key]
+  state.app.vault.setConfig = (key: string, value: string[]) => {
+    lists[key] = value
+  }
+  f.toolbar.sync()
+  await settle()
+  expect(f.local[OFFERED]).toEqual({})
+  expect(f.local['abele-script-toolbar-buttons-offered']).toBeUndefined()
+  f.unpin()
+  f.toolbar.sync()
+  await settle()
+  expect(lists.mobileToolbarCommands).toEqual([HAND, OLD])
   expect(lists.mobileToolbarButtons).toEqual([OLD, 'editor:undo'])
   f.toolbar.stop()
 })

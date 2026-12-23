@@ -164,3 +164,11 @@ describe('the phone toolbar', () => {
     expect(next.offered).toEqual({ 's:new': 'a.js' })
   })
 })
+
+it('does not claim a manually installed rename target', () => {
+  const next = mobileToolbarNext(['s:old', 's:new'], [{ id: 's:new', path: 'a.js' }], {
+    's:old': 'a.js',
+  })
+  expect(next.commands).toEqual(['s:new'])
+  expect(next.offered).toEqual({})
+})
