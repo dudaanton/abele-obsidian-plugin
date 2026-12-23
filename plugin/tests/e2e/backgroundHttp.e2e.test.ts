@@ -103,7 +103,9 @@ async function exercise(layout: string) {
         const stop=modal().querySelector('[aria-label="Stop this task"]');
         if(!stop.getBoundingClientRect().width) throw Error('Stop is unavailable');
         stop.click();
-        await until(()=>modal()?.textContent.includes('Stopped'));
+        await until(async()=> (await invoke(manage,{action:'list'})).some(
+          task=>task.task_id===stream.task_id&&task.state==='finished'));
+        await until(()=>modal()?.querySelector('[aria-label="Finished (1)"]'));
         session.automaticTurn=false;
         const waiting=await start('/waiting',{format:'sse',resume:{}});
         await until(async()=> (await invoke(manage,{action:'list'})).some(
