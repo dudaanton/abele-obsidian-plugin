@@ -113,37 +113,48 @@ return op==='ack'?true:reply.data`
     const sessions={},turns={a:0,b:0}
     const fixture=window.__sampleInbox={sessions,turns}
     const blocked=new Promise(resolve=>fixture.release=resolve)
-    for(const k of keys){
-      const session=sessions[k]=chats.getSession(chats.createTab())
-      session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'})
-      session.runAgentLoop=async(auto,start)=>{
-        if(!auto)throw Error('Unexpected manual turn')
-        session.turnAborted=false
-        await start()
+    const realFetch=window.fetch, fake='https://sample-inbox.invalid/', plans={}
+    fixture.restore=()=>{window.fetch=realFetch}
+    window.fetch=async(url,init)=>{
+      if(typeof url!=='string'||!url.startsWith(fake))return realFetch(url,init)
+      const k=url.slice(fake.length).split('/')[0], plan=plans[k]
+      const step=plan.step++
+      if(step>=2){
         turns[k]++
         if(k==='a'&&turns.a===1)await blocked
-        session.allInternalMessages.push({role:'assistant',content:[{type:'text',text:'Done'}],stopReason:'stop',timestamp:Date.now()})
       }
-      session.afterTurn=async()=>{}
-      session.checkAnswer=async()=>{}
+      const chunks=step===0?[
+        {choices:[{delta:{tool_calls:[{index:0,id:'sample-'+k,type:'function',function:{name:'manage_background_tasks',arguments:JSON.stringify(plan.args)}}]}}]},
+        {choices:[{delta:{},finish_reason:'tool_calls'}]}
+      ]:[{choices:[{delta:{content:'Sample complete'},finish_reason:'stop'}]}]
+      return new Response(chunks.map(c=>'data: '+JSON.stringify(c)+'\\n\\n').join('')+'data: [DONE]\\n\\n',{headers:{'Content-Type':'text/event-stream'}})
+    }
+    for(const k of keys){
+      const session=sessions[k]=chats.getSession(chats.createTab())
+      session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:fake+k+'/v1',apiKey:'none',contextWindow:100000,maxTokens:1000,supportsReasoning:false})
+      for(const name of ['generateTitle','generateSummary','generateRecap','autoCompactIfNeeded'])session.summarizer[name]=async()=>{}
+      session.permissionMode.value='confirm-all'
       session.inheritToolSections(['web','delegation','scripts'])
       session.toolModes.value={...session.toolModes.value,manage_background_tasks:'ask','script_sample-inbox':'auto',fetch:'auto'}
       await session.addUserNote('Sample inbox '+k)
       await session.saveForRelease()
       backup.paths.push(session.currentChatFile.value.path);save()
       const args={action:'start_listener',script:path,params:{key:'sample-inbox-'+k}}
-      const tool=session.getTools().find(t=>t.name==='manage_background_tasks')
-      const start=()=>tool.execute(crypto.randomUUID(),args,undefined,{session,interactive:true,approved:true})
-      if(k==='b'){await start();continue}
+      plans[k]={step:0,args}
       await chats.revealSidebar({focus:false})
-      session.pendingToolCalls.value=[{id:'sample-call',name:tool.name,arguments:args,type:'toolCall'}]
-      session.messages.value.push({id:'sample-call',toolCallId:'sample-call',role:'tool-call',toolName:tool.name,toolParams:args,toolStatus:'pending',content:'',timestamp:Date.now()})
       const doc=app.workspace.containerEl.ownerDocument
-      await until(()=>[...doc.querySelectorAll('.abele-tool-approval__note')].some(el=>el.textContent.includes('Obsidian')))
+      await session.sendMessage('Start sample inbox '+k)
+      const allow=()=>[...doc.querySelectorAll('.abele-tool-approval button')].find(b=>b.textContent.trim()==='Allow'&&!b.disabled)
+      await until(()=>session.pendingToolCalls.value[0]?.name==='manage_background_tasks'&&allow())
+      const approve=async()=>{
+        const button=allow()
+        button.click()
+        await until(()=>plans[k].step===2&&!session.pendingToolCalls.value.length&&!session.isBusy&&session.messages.value.some(m=>m.role==='assistant'&&m.content.includes('Sample complete')))
+        if(session.error.value)throw Error(session.error.value)
+      }
+      if(k==='b'){await approve();continue}
       fixture.start=async()=>{
-        session.pendingToolCalls.value=[]
-        session.updateVisibleMessages()
-        await start()
+        await approve()
         const icon=()=>doc.querySelector('.abele-file-trigger-indicator .clickable-icon')
         await until(icon)
         icon().click()
@@ -229,6 +240,7 @@ return op==='ack'?true:reply.data`
       if(!f)return
       window.__sampleInbox?.hide?.(false)
       window.__sampleInbox?.release?.()
+      window.__sampleInbox?.restore?.()
       delete window.__sampleInbox
       const api=window.__abeleTest,config=api.AbeleConfig.getInstance(),chats=api.ChatService.getInstance(),store=api.secrets()
       for(const path of f.paths){

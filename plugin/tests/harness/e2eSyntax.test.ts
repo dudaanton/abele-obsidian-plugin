@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import ts from 'typescript'
 
@@ -25,3 +25,10 @@ it('keeps every e2e file free of grammar errors', () => {
     })
   expect(errors).toEqual([])
 }, 60_000)
+
+it('drives listener approval through the visible chat and real model loop', () => {
+  const source = readFileSync('tests/e2e/helpers/listenerFixture.ts', 'utf8')
+  expect(source).not.toMatch(/runAgentLoop\s*=|pendingToolCalls\.value\s*=|approved:\s*true/)
+  expect(source).toContain('session.sendMessage(')
+  expect(source).toContain('button.click()')
+})
