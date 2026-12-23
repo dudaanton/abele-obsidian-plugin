@@ -23,7 +23,7 @@ it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
     const until = async (fn, what) => {
       for(let i=0;i<200;i++){if(fn())return;await wait(50)}
       await shot('node-streaming-error');
-      const drawn=[...document.querySelectorAll('.abele-node-chat [data-node-message]')].map(el=>({id:el.dataset.nodeMessage,text:el.querySelector('.abele-markdown')?.textContent}));
+      const drawn=[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-chat [data-node-message]')].map(el=>({id:el.dataset.nodeMessage,text:el.querySelector('.abele-markdown')?.textContent}));
       throw Error(what + ' did not render: ' + JSON.stringify(drawn));
     };
     const chats = window.__abeleTest.ChatService.getInstance(), active = chats.activeTabId.value;
@@ -35,7 +35,7 @@ it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
     };
     try {
       await window.__abeleTest.openNodeSessionFixture('empty');
-      const p=chats.getNodeSession(chats.activeTabId.value),root=()=>document.querySelector('.abele-node-chat');
+      const p=chats.getNodeSession(chats.activeTabId.value),root=()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-chat');
       const session=p.reference.sessionId,store=p.connection.client.store;
       const events=[await store.transaction(s=>s.events[session][0])];
       const append=(type,data)=>events.push({kind:'event',node_id:p.reference.nodeId,stream_id:session,seq:events.length+1,type,data,actor:type==='session.update'?{kind:'provider',provider:'claude',session_id:session}:{kind:'node'},at:new Date().toISOString()});
@@ -62,7 +62,7 @@ it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
       else {
         const p=picker.getBoundingClientRect(),g=glyph.getBoundingClientRect(),bar=picker.closest('.abele-chat-input__toolbar').getBoundingClientRect();
         if(g.left<p.left-1||g.right>p.right+1)pickerFailures.push('Glyph escapes its control');
-        if(p.left<bar.left-1||p.right>bar.right+1||p.right>innerWidth+1)pickerFailures.push('Picker escapes the composer');
+        if(p.left<bar.left-1||p.right>bar.right+1||p.right>root().ownerDocument.defaultView.innerWidth+1)pickerFailures.push('Picker escapes the composer');
       }
       root().querySelector('.abele-ai-chat__messages').scrollTop=1e6;
       await wait(150);await shot('node-streaming-messages');
@@ -76,7 +76,7 @@ it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
       const card=root().querySelector('.abele-node-permission');
       const readable=card.querySelector('.abele-tool-approval__header').textContent.trim()==='Debugger: status';
       const nativeDetails=!!card.querySelector('details');
-      const clipped=[...card.querySelectorAll('button,.clickable-icon')].some(el=>{const r=el.getBoundingClientRect();return r.width&&(r.left<0||r.right>innerWidth+1)});
+      const clipped=[...card.querySelectorAll('button,.clickable-icon')].some(el=>{const r=el.getBoundingClientRect();return r.width&&(r.left<0||r.right>root().ownerDocument.defaultView.innerWidth+1)});
       append('prompt.resolved',{...permission,state:'resolved',choice:'allow',delivered:true});await publish();
       await until(()=>root().querySelector('.abele-node-permission .abele-result-mark'), 'The decision outcome');
       await shot('node-streaming-permission-delivered');

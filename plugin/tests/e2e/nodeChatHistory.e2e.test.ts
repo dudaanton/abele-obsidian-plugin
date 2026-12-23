@@ -16,8 +16,12 @@ it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
           `(async()=>{
         const wait=ms=>new Promise(r=>setTimeout(r,ms));
         const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await wait(50)}throw Error('History state not rendered: '+fn.toString())};
+        const pages = window.__e2eHost?.surfaces ?? document;
         const chats=window.__abeleTest.ChatService.getInstance(),active=chats.activeTabId.value;
-        const shot=async name=>{await until(()=>document.querySelector("[data-history-confirm]").getBoundingClientRect().bottom<=innerHeight-8);await wait(100);const path=${JSON.stringify(shots)}+'/'+name+(app.isMobile?'-phone':'-desktop')+'.png';if(window.__e2eHost){const r=await window.__e2eHost.shot(path);if(String(r).startsWith('no picture:'))throw Error(r)}else{const fs=require('fs');fs.mkdirSync(${JSON.stringify(shots)},{recursive:true});fs.writeFileSync(path,(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG())}};
+        const shot=async name=>{await until(()=>{
+          const button=pages.querySelector('[data-history-confirm]');
+          return button && button.getBoundingClientRect().bottom<=button.ownerDocument.defaultView.innerHeight-8
+        });await wait(100);const path=${JSON.stringify(shots)}+'/'+name+(app.isMobile?'-phone':'-desktop')+'.png';if(window.__e2eHost){const r=await window.__e2eHost.shot(path);if(String(r).startsWith('no picture:'))throw Error(r)}else{const fs=require('fs');fs.mkdirSync(${JSON.stringify(shots)},{recursive:true});fs.writeFileSync(path,(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG())}};
         try{
           await window.__abeleTest.openNodeSessionFixture('empty');
           const p=chats.getNodeSession(chats.activeTabId.value),session=p.reference.sessionId,client=p.connection.client,store=client.store;
@@ -38,23 +42,32 @@ it.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])(
           p.binding.value={project_id:'sample-project',target:{kind:'worktree',worktree_id:'sample-tree'},incarnation:'sample-binding'};
           p.nodeDescription.value={...p.nodeDescription.value};await p.history.read();
           await until(()=>p.historyState('input:sample-input')?.reason==='');
-          const open=async(label='Rewind',ready=true)=>{const button=document.querySelector('.abele-node-chat .abele-chat-msg_user [aria-haspopup="menu"]');if(!button)throw Error('Missing user history menu');button.click();await until(()=>[...document.querySelectorAll('.menu-item')].some(el=>el.textContent.trim()===label));[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()===label).click();await until(()=>document.querySelector('[data-history-confirm]')&&(!ready||!document.querySelector('[data-history-confirm]').disabled))};
-          const close=async()=>{document.querySelector('[data-history-cancel]').click();await until(()=>!document.querySelector('[data-history-confirm]'));await wait(100)};
+          const open=async(label='Rewind',ready=true)=>{
+            const button=pages.querySelector('.abele-node-chat .abele-chat-msg_user [aria-haspopup="menu"]');
+            if(!button)throw Error('Missing user history menu');
+            const choice=()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()===label);
+            button.click();
+            await until(choice);
+            choice().click();
+            const confirm=()=>pages.querySelector('[data-history-confirm]');
+            await until(()=>confirm()&&(!ready||!confirm().disabled));
+          };
+          const close=async()=>{pages.querySelector('[data-history-cancel]').click();await until(()=>!pages.querySelector('[data-history-confirm]'));await wait(100)};
           await open();
-          const untouched=calls.length===0&&!document.querySelector('.abele-node-rewind .checkbox-container').classList.contains('is-enabled');
-          document.querySelector('.abele-node-rewind .tree-item-self').click();await wait(150);await shot('rewind-preview');
+          const untouched=calls.length===0&&!pages.querySelector('.abele-node-rewind .checkbox-container').classList.contains('is-enabled');
+          pages.querySelector('.abele-node-rewind .tree-item-self').click();await wait(150);await shot('rewind-preview');
           await close();
           const canceled=calls.length===0;
-          await open();document.querySelector('.abele-node-rewind .tree-item-self').click();document.querySelector('.abele-node-rewind .checkbox-container').click();await wait(100);await shot('rewind-explicit-files');
-          const confirmedLabel=document.querySelector('[data-history-confirm]').textContent.includes('Put files back');
-          document.querySelector('[data-history-confirm]').click();await until(()=>calls.length===1);await wait(100);
-          await until(()=>!document.querySelector('[data-history-confirm]')&&!p.historyBusy.value);
+          await open();pages.querySelector('.abele-node-rewind .tree-item-self').click();pages.querySelector('.abele-node-rewind .checkbox-container').click();await wait(100);await shot('rewind-explicit-files');
+          const confirmedLabel=pages.querySelector('[data-history-confirm]').textContent.includes('Put files back');
+          pages.querySelector('[data-history-confirm]').click();await until(()=>calls.length===1);await wait(100);
+          await until(()=>!pages.querySelector('[data-history-confirm]')&&!p.historyBusy.value);
           client.chat.preview=async()=>({...preview,changes:[],files:[]});await open();await shot('rewind-empty');await close();
           const longPath='src/'+('sample-folder/').repeat(7)+'sample.ts';
           client.chat.preview=async()=>({...preview,changes:preview.changes.map(change=>({...change,path:longPath})),files:preview.files.map(file=>({...file,path:longPath,truncated:true}))});
-          await open();document.querySelector('.abele-node-rewind .tree-item-self').click();await wait(100);await shot('rewind-partial-long');await close();
-          client.chat.preview=async()=>{throw Error('The sample checkpoint preview is unavailable.')};await open('Rewind',false);await until(()=>document.querySelector('[data-history-refresh]'));await shot('rewind-error');await close();
-          await open('Edit');const area=document.querySelector('.abele-node-rewind textarea');if(!area)throw Error('Missing replacement message editor');area.value='Sample replacement message. '.repeat(60);area.dispatchEvent(new Event('input',{bubbles:true}));await wait(100);await shot('edit-long');await close();
+          await open();pages.querySelector('.abele-node-rewind .tree-item-self').click();await wait(100);await shot('rewind-partial-long');await close();
+          client.chat.preview=async()=>{throw Error('The sample checkpoint preview is unavailable.')};await open('Rewind',false);await until(()=>pages.querySelector('[data-history-refresh]'));await shot('rewind-error');await close();
+          await open('Edit');const area=pages.querySelector('.abele-node-rewind textarea');if(!area)throw Error('Missing replacement message editor');area.value='Sample replacement message. '.repeat(60);area.dispatchEvent(new Event('input',{bubbles:true}));await wait(100);await shot('edit-long');await close();
           if(calls.length!==1)throw Error('Preview, edit or cancel unexpectedly restored history');
           return JSON.stringify({untouched,canceled,confirmedLabel,exact:JSON.stringify(calls[0].restore_files)===JSON.stringify({preview_id:preview.preview_id,changes:preview.changes}),action:calls[0].action});
         }finally{await window.__abeleTest.closeNodeSessionFixture();chats.activeTabId.value=active}

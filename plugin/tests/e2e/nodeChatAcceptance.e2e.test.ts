@@ -39,7 +39,7 @@ describe.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])('%s', (lay
           const events=[{...first,data:{...first.data,provider:'pi'}}];
           const append=(type,data)=>events.push({kind:'event',node_id:p.reference.nodeId,stream_id:session,seq:events.length+1,type,data,actor:{kind:'node'},at:new Date().toISOString()});
           const publish=async trim=>{await store.transaction(s=>{s.events[session]=trim?events.slice(-trim):events.slice();s.cursors[session]=events.length});await p.refresh();await wait(80)};
-          const root=()=>document.querySelector('.abele-node-chat');
+          const root=()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-chat');
           await publish();
           await until(()=>root()?.querySelector('.abele-node-chat__agent')?.getAttribute('aria-label')==='Agent: pi. Start a chat with another');
           const emptyCorrect=!root().textContent.includes('Fake (non-executing)')&&root().querySelectorAll('.abele-chat-msg_user,.abele-chat-msg_assistant').length===0;
@@ -50,7 +50,13 @@ describe.each(onPhone() ? ['phone'] : ['desktop', 'phone emulation'])('%s', (lay
           await until(()=>root().querySelector('.abele-session-settings')?.getAttribute('aria-label')?.includes('GPT-9.7'));
           if(root().querySelector('.abele-session-settings__model')?.textContent==='gpt-9.7-sol')throw Error('Raw model id replaced its display family');
           await shot('node-chat-model-label');
-          if(app.isMobile&&!root().querySelector('.abele-ai-chat__header > .abele-drawer-switch.is-shown:first-child'))throw Error('Phone drawer switch is missing before the chat title');
+          if(app.isMobile){
+            const header=root().querySelector('.abele-ai-chat__header');
+            if(!header)throw Error('Missing chat header');
+            if(header.ownerDocument.body.matches('.is-sidebar-web-view.has-native-chrome')){
+              if(header.querySelector('.abele-drawer-switch.is-shown'))throw Error('Duplicate native drawer switch');
+            }else if(!header.querySelector(':scope > .abele-drawer-switch.is-shown:first-child'))throw Error('Phone drawer switch is missing before the chat title');
+          }
           p.control.state.value.settings.model = priorModel;
           const scope={run_id:'sample-process',runtime_generation:1};
           const input=(id,text)=>append('input.accepted',{input_id:id,text});
