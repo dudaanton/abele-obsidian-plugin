@@ -16,6 +16,8 @@ export const chat = {
   'chat.listenerStart': 'Sākt',
   'chat.listenerStop': 'Apturēt',
   'chat.listenerStartup': 'Palaist kopā ar Obsidian',
+  'chat.listenerChanged':
+    'Skripts mainījās vai jāpārbauda vēlreiz. Pirms atļaušanas pārbaudiet šo versiju.',
   'chat.listenerApproval': 'Klausītājs šajā ierīcē tiks palaists kopā ar Obsidian.',
   'chat.listenerScript': 'Skripts',
   'chat.listenerParams': 'Parametri',

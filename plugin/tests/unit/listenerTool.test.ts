@@ -61,9 +61,15 @@ it('starts only for the approving chat and keeps two copies of one script indepe
       'call',
       { action: 'start_listener', script: 'sample.js', params: { key: chat } },
       undefined,
-      { ...context(chat), approved }
+      { ...context(chat), approved, listenerRevision: 'approved' }
     )
   try {
+    await expect(
+      tool.execute('changed', { action: 'start_listener', script: 'sample.js' }, undefined, {
+        ...context('c'),
+        listenerRevision: 'old',
+      } as ToolContext)
+    ).rejects.toThrow('changed')
     await expect(start('a', false)).rejects.toThrow('approval')
     await Promise.all([start('a'), start('b')])
     expect(hasRunningListener('a')).toBe(true)

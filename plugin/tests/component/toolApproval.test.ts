@@ -594,3 +594,20 @@ it('explains device startup in listener setup', () => {
   expect(wrapper.text()).toContain('starts with Obsidian on this device')
   wrapper.unmount()
 })
+
+it('shows a changed listener revision before a second approval', () => {
+  vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({
+    value: {
+      listenerReview: ref({ changed: true, revision: 'sample-revision', path: 'sample.js' }),
+      getToolMode: () => 'ask',
+      permissionMode: ref('confirm-all'),
+    },
+  } as never)
+  const wrapper = approval('manage_background_tasks', {
+    action: 'start_listener',
+    script: 'sample.js',
+  })
+  expect(wrapper.text()).toContain('script changed')
+  expect(wrapper.text()).toContain('sample-revision')
+  wrapper.unmount()
+})

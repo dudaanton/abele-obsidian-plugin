@@ -70,6 +70,8 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         if (!selected?.hash || !selected.source)
           throw new Error('Unknown or unavailable listener script')
         const { path, hash: revision, source } = selected
+        if (context.listenerRevision !== revision)
+          throw new Error('Listener script changed. Request approval again.')
         const scriptTool = 'script_' + scriptSlug(selected.meta.name)
         const allowed = () =>
           session.getToolMode(scriptTool) !== 'off' ||
@@ -92,6 +94,7 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
           allowed()
         signal?.throwIfAborted()
         if (!anchor || !chatPath || !current()) throw new Error('Listener chat changed')
+        let replay = false
         const id = await registry.registerListener(
           crypto.randomUUID(),
           chat,
@@ -104,7 +107,11 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
             scriptTool,
             branchAnchor: anchor,
           },
-          { script: path, revision, params, device: Platform.isPhone ? 'phone' : 'desktop' }
+          { script: path, revision, params, device: Platform.isPhone ? 'phone' : 'desktop' },
+          (anchor) => session.ownsBackgroundBranch(anchor),
+          () => {
+            replay = true
+          }
         )
         if (signal?.aborted || !current()) {
           await registry.stopCommand(chat, id)
@@ -119,7 +126,22 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
           await registry.stopCommand(chat, id)
           throw error
         }
-        return { content: [{ type: 'text', text: JSON.stringify({ task_id: id }) }] }
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                task_id: id,
+                ...(replay
+                  ? {
+                      notice:
+                        'Different branch. Dropped the old local backlog without confirming it. Polling from the last confirmed cursor for service redelivery.',
+                    }
+                  : {}),
+              }),
+            },
+          ],
+        }
       }
       const chat = session?.delegationParentId
       if (!session || !chat || signal?.aborted)

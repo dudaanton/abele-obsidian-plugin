@@ -1745,7 +1745,8 @@ and Retry-After. A 409 waits for another device to release the listener. Invalid
 changed scripts and missing permissions need attention. Suspension can interrupt a
 phone's connection. Before moving, finish pending work and stop the old listener.
 In Background activity → Background tasks, Stop clears Start with Obsidian.
-Start resumes this device's saved position. Closing the tab leaves the listener
+Approval covers the displayed script revision. A changed revision requires a new
+approval. Start resumes this device's saved position. Closing the tab leaves the listener
 running. Hiding the chat folder stops it. A copy has no subscription. Changing
 branches pauses it. Reopen the original branch to resume.
 For handover, drain and stop here, then approve setup on the other device with

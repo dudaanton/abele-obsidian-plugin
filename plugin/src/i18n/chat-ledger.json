@@ -995,6 +995,9 @@
   "chat.listenerStartup": {
     "englishHash": "c7c7beddd7474224ab3261afce6382d9faa4c9979e6bd40776cfd68381c9713a"
   },
+  "chat.listenerChanged": {
+    "englishHash": "0fae370afd6c163dd16197446940e9f4cc286696c118080d99a68a3c0139561d"
+  },
   "chat.listenerApproval": {
     "englishHash": "391c7b8065ba4bc00d8b1aaae85db804457ffe980ea36f08066c1871115961c9"
   },

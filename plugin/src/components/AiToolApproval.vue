@@ -83,6 +83,12 @@
       <div class="abele-tool-approval__path">
         {{ t('chat.listenerScript') }} · {{ params.script }}
       </div>
+      <template v-if="session?.listenerReview?.value">
+        <div v-if="listenerChanged" class="abele-tool-approval__note">
+          {{ t('chat.listenerChanged') }}
+        </div>
+        <div class="abele-tool-approval__path">{{ session.listenerReview.value.revision }}</div>
+      </template>
       <div>{{ t('chat.listenerParams') }}</div>
       <pre
         class="abele-tool-approval__code"
@@ -551,6 +557,7 @@
 </template>
 
 <script setup lang="ts">
+import { ScriptService } from '@/scripting/ScriptService'
 import { commandLine, commandFolder } from '@/node/commandPresentation'
 import { displayCommandJustification } from '@/node/commandJustification'
 import { streamBLabel } from '@/i18n/streamBLabels'
@@ -755,6 +762,13 @@ const obsidianCall = computed(
 const session = computed(() =>
   props.nodePrompt ? undefined : ChatService.getInstance().activeSession.value
 )
+const listenerChanged = computed(() => {
+  const review = session.value?.listenerReview?.value
+  if (!review || review.changed) return !!review
+  const scripts = ScriptService.getInstance()
+  void scripts.scriptList.value
+  return scripts.get(review.path)?.hash !== review.revision
+})
 const isEditing = ref(false)
 const originalOpen = ref(false)
 const nodeCommand = computed(() => {

@@ -654,3 +654,35 @@ it('saves listener completion even if polling detaches during the answer', async
   expect(await session.wakeForBackgroundTasks(owner, batch, () => true)).toBe(true)
   expect(internals.runAgentLoop).toHaveBeenCalledOnce()
 })
+
+it('requires a new listener approval when the script changed while waiting', async () => {
+  const session = await openSession(await seedChat('Review script'))
+  const { ScriptService } = await import('@/scripting/ScriptService')
+  vi.spyOn(ScriptService, 'getInstance').mockReturnValue({
+    refreshForReview: async () => {},
+    get: () => ({ hash: 'new' }),
+  } as unknown as ReturnType<typeof ScriptService.getInstance>)
+  const args = { action: 'start_listener', script: 'sample.js' }
+  session.pendingToolCalls.value = [
+    { type: 'toolCall', id: 'sample', name: 'manage_background_tasks', arguments: args },
+  ]
+  session.listenerReview.value = {
+    call: 'sample',
+    path: 'sample.js',
+    revision: 'old',
+    changed: false,
+  }
+  const internals = session as unknown as {
+    processAllPendingToolCalls(): Promise<void>
+    checkAnswer(): Promise<void>
+  }
+  const process = vi.spyOn(internals, 'processAllPendingToolCalls').mockResolvedValue()
+  vi.spyOn(internals, 'checkAnswer').mockResolvedValue()
+  await session.approveToolCall()
+  expect(process).not.toHaveBeenCalled()
+  expect(session.listenerReview.value).toMatchObject({ revision: 'new', changed: true })
+  expect(session.pendingToolCalls.value).toHaveLength(1)
+  await session.approveToolCall()
+  expect(process).toHaveBeenCalledWith(expect.objectContaining({ listenerRevision: 'new' }))
+  await session.saveForRelease()
+})

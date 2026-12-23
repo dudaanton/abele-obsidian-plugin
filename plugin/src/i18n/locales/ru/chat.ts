@@ -17,6 +17,8 @@ export const chat = {
   'chat.listenerStart': 'Запустить',
   'chat.listenerStop': 'Остановить',
   'chat.listenerStartup': 'Запускать вместе с Obsidian',
+  'chat.listenerChanged':
+    'Скрипт изменился или требует повторной проверки. Проверьте эту версию перед подтверждением.',
   'chat.listenerApproval': 'Слушатель будет запускаться вместе с Obsidian на этом устройстве.',
   'chat.listenerScript': 'Скрипт',
   'chat.listenerParams': 'Параметры',

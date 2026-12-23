@@ -16,6 +16,8 @@ export const chat = {
   'chat.listenerStart': 'Start',
   'chat.listenerStop': 'Stop',
   'chat.listenerStartup': 'Start with Obsidian',
+  'chat.listenerChanged':
+    'The script changed or needs a fresh review. Check this revision before allowing it.',
   'chat.listenerApproval': 'This listener starts with Obsidian on this device.',
   'chat.listenerScript': 'Script',
   'chat.listenerParams': 'Parameters',

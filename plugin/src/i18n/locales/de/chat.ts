@@ -18,6 +18,8 @@ export const chat = {
   'chat.listenerStart': 'Starten',
   'chat.listenerStop': 'Stoppen',
   'chat.listenerStartup': 'Mit Obsidian starten',
+  'chat.listenerChanged':
+    'Das Skript wurde geändert oder muss erneut geprüft werden. Prüfe diese Version vor der Freigabe.',
   'chat.listenerApproval': 'Der Listener startet auf diesem Gerät mit Obsidian.',
   'chat.listenerScript': 'Skript',
   'chat.listenerParams': 'Parameter',

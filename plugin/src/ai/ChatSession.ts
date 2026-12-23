@@ -23,6 +23,7 @@ import { nodeCommandIdentity } from '@/node/commandIdentity'
 import { uiErrorMessage, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
+import { ScriptService } from '@/scripting/ScriptService'
 import type { ChatLetter, LetterChat } from '@/chats/chatLetters'
 import { restoreChatLetters } from './chatLetterRecovery'
 import {
@@ -258,6 +259,7 @@ function savedImagePath(result: AgentToolResult, isError: boolean): string | und
 
 /** The call at the head of the pending queue that the reader has just let through by hand. */
 interface ApprovedCall {
+  listenerRevision?: string
   /** Approval belongs to this immutable request, never a later queue head. */
   id: string
   args: Record<string, unknown>
@@ -710,6 +712,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   public readonly reconnecting = ref<'waiting' | 'connecting' | null>(null)
   public readonly streamingContent = ref('')
   public readonly streamingThinking = ref('')
+  readonly listenerReview = shallowRef<{
+    call: string
+    path: string
+    revision?: string
+    changed: boolean
+  }>()
   public readonly pendingToolCalls = ref<ToolCallContent[]>([])
   /**
    * Messages typed while the model was already working.
@@ -2046,6 +2054,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           },
           skillCeiling: this.skillCeiling,
           interactive: this.kind !== 'run',
+          listenerRevision: callerCtx?.listenerRevision,
           downloadKeyConsent: callerCtx?.downloadKeyConsent,
           approved:
             callerCtx?.approved === true ||
@@ -2930,6 +2939,15 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             continue
           }
           if (decided.kind === 'ask') {
+            if (tc.name === 'manage_background_tasks' && tc.arguments.action === 'start_listener') {
+              const path = typeof tc.arguments.script === 'string' ? tc.arguments.script : ''
+              this.listenerReview.value = {
+                call: tc.id,
+                path,
+                revision: ScriptService.getInstance().get(path)?.hash,
+                changed: false,
+              }
+            }
             this.ensurePendingToolCallMessage(tc)
             this.markDirty()
             return // Wait for user approve/reject
@@ -2986,7 +3004,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             args,
             controller.signal,
             !!head,
-            head?.downloadKeyConsent
+            head?.downloadKeyConsent,
+            head?.listenerRevision
           )
         } finally {
           this.toolAbortController = null
@@ -3083,7 +3102,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     args: Record<string, unknown>,
     signal?: AbortSignal,
     approved = false,
-    downloadKeyConsent?: ToolContext['downloadKeyConsent']
+    downloadKeyConsent?: ToolContext['downloadKeyConsent'],
+    listenerRevision?: string
   ): Promise<void> {
     if (!this.samePendingCall(tc)) {
       this.showRemainingPending()
@@ -3149,6 +3169,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           session: this,
           interactive: this.kind !== 'run',
           approved,
+          listenerRevision,
           downloadKeyConsent,
         }),
         signal
@@ -4167,6 +4188,27 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (!queued || (expectedCallId !== undefined && queued.id !== expectedCallId)) return
     const tc = copyPendingCall(queued)
     const args = copyToolArgs(modifiedArgs ?? tc.arguments)
+    let listenerRevision: string | undefined
+    if (tc.name === 'manage_background_tasks' && args.action === 'start_listener') {
+      const review = this.listenerReview.value
+      const path = typeof args.script === 'string' ? args.script : ''
+      const scripts = ScriptService.getInstance()
+      await scripts.refreshForReview()
+      if (
+        this.destroyed ||
+        this.pendingToolCalls.value[0] !== queued ||
+        this.isExecutingTool.value ||
+        this.listenerReview.value !== review ||
+        !this.samePendingCall(tc)
+      )
+        return
+      listenerRevision = scripts.get(path)?.hash
+      if (review?.call !== tc.id || review.path !== path || review.revision !== listenerRevision) {
+        this.listenerReview.value = { call: tc.id, path, revision: listenerRevision, changed: true }
+        return
+      }
+      this.listenerReview.value = undefined
+    }
 
     const identityRefusal = pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers)
     if (identityRefusal) {
@@ -4187,7 +4229,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     const listenerMarker = this.pendingListenerMarker()
     try {
       await this.processAllPendingToolCalls(
-        identityRefusal ? undefined : { id: tc.id, args, downloadKeyConsent }
+        identityRefusal ? undefined : { id: tc.id, args, downloadKeyConsent, listenerRevision }
       )
       this.markDirty()
       if (listenerMarker) await this.completeListenerTurn(listenerMarker)
