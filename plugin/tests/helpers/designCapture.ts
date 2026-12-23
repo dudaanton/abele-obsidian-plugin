@@ -10,7 +10,12 @@ export interface CaptureOptions {
   mobile?: boolean
 }
 /** Self-contained: stringify this function to execute in the renderer (no Node/Obsidian API). */
-export function captureDesign(selector: string, options: CaptureOptions = {}): DesignSnapshot {
+export function captureDesign(
+  selector: string,
+  options: CaptureOptions = {},
+  target?: Element
+): DesignSnapshot {
+  const doc = target?.ownerDocument ?? document
   const rows =
     options.rowSelector ??
     '[data-design-row], .abele-list-row__line, .tree-item-self, .nav-file-title, .search-result-file-title'
@@ -26,10 +31,11 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
   }
   const icons = options.iconSelector ?? 'svg, [data-design-icon]'
   const actions = options.actionSelector ?? '[data-design-action], .abele-list-row__actions'
-  const view = document.defaultView!
+  const view = doc.defaultView!
   const box = (r: DOMRect): Box => ({ x: r.x, y: r.y, width: r.width, height: r.height })
   const number = (s: string) => parseFloat(s) || 0
   const visible = (el: Element, measureOpacityOnlyIcon = false) => {
+    const view = el.ownerDocument.defaultView!
     const r = el.getBoundingClientRect()
     if (
       !r.width ||
@@ -61,7 +67,7 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
     el: Element,
     deep: boolean
   ): { text: string; lines: Box[]; firstLine?: Box } => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     const lines: Box[] = []
     const texts: string[] = []
     while (walker.nextNode()) {
@@ -69,7 +75,7 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
       if (!node.textContent?.trim() || (!deep && node.parentElement !== el)) continue
       if (node.parentElement?.closest('svg, .collapse-icon, [aria-hidden="true"]')) continue
       if (node.parentElement && !visible(node.parentElement)) continue
-      const range = document.createRange()
+      const range = el.ownerDocument.createRange()
       const raw = node.textContent
       const start = raw.search(/\S/),
         end = raw.trimEnd().length
@@ -100,9 +106,10 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
   // (search glyph room, em-based select insets, tree collapse gutter) is not a spacing step.
   // Its independent baseline remains measurable, and modified kit geometry still fails.
   const nativeStyle = (el: Element): CSSStyleDeclaration => {
+    const view = el.ownerDocument.defaultView!
     let child: Element | undefined
     let target: Element | undefined
-    for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
+    for (let p: Element | null = el; p && p !== el.ownerDocument.body; p = p.parentElement) {
       const clone = p.cloneNode(p === el) as Element
       for (const node of [clone, ...clone.querySelectorAll('*')]) {
         node.removeAttribute('id')
@@ -117,7 +124,7 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
     const probe = child as HTMLElement
     probe.setAttribute('data-design-native-probe', '')
     probe.style.cssText = 'position:fixed;left:-10000px;visibility:hidden;pointer-events:none;'
-    document.body.appendChild(probe)
+    el.ownerDocument.body.appendChild(probe)
     try {
       // Computed styles can be live objects; copy values before removing the probe.
       const s = view.getComputedStyle(target!)
@@ -138,6 +145,7 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
     }
   }
   const collect = (root: Element, nativeReference = false): MeasuredElement[] => {
+    const view = root.ownerDocument.defaultView!
     const all = [root, ...root.querySelectorAll('*')]
     const ids = new Map(all.map((el, i) => [el, 'e' + i]))
     const result: MeasuredElement[] = []
@@ -219,7 +227,7 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
       }
       const bg = `rgb(${composed.map(Math.round).join(', ')})`
       const fontSize = number(s.fontSize)
-      const canvas = document.createElement('canvas'),
+      const canvas = el.ownerDocument.createElement('canvas'),
         context = canvas.getContext('2d')
       if (context) context.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
       const m = context?.measureText('Mg')
@@ -356,12 +364,14 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
     }
     return result
   }
-  const root = [...document.querySelectorAll(selector)].find((el) => visible(el))
+  const root = (target ? [target] : [...doc.querySelectorAll(selector)]).find(
+    (el) => el.matches(selector) && visible(el)
+  )
   if (!root) throw new Error('No visible design-lint container: ' + selector)
   const style = view.getComputedStyle(root)
   const scale = [0]
   // Resolve theme tokens through a temporary inherited element; this handles calc/rem tokens.
-  const probe = document.createElement('div')
+  const probe = doc.createElement('div')
   probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;'
   root.appendChild(probe)
   try {
@@ -380,7 +390,7 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
   const snapshot: DesignSnapshot = {
     selector,
     viewport: { width: view.innerWidth, height: view.innerHeight },
-    mobile: options.mobile ?? document.body.classList.contains('is-mobile'),
+    mobile: options.mobile ?? doc.body.classList.contains('is-mobile'),
     scale: scale.sort((a, b) => a - b),
     elements,
   }
@@ -448,5 +458,9 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
         element.nativeRow = { padding: plainRow.padding, lineHeight: plainRow.lineHeight }
   return snapshot
 }
-export const designCaptureExpression = (selector: string, options: CaptureOptions = {}): string =>
-  `(${captureDesign.toString()})(${JSON.stringify(selector)}, ${JSON.stringify(options)})`
+export const designCaptureExpression = (
+  selector: string,
+  options: CaptureOptions = {},
+  targetExpression?: string
+): string =>
+  `(${captureDesign.toString()})(${JSON.stringify(selector)}, ${JSON.stringify(options)}${targetExpression ? ', ' + targetExpression : ''})`

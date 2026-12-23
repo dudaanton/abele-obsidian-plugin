@@ -475,3 +475,26 @@ describe('renderer design capture', () => {
     expect(s.elements.some((e: { level: string }) => e.level === 'title')).toBe(true)
   })
 })
+
+it('measures the selected dialog in its own viewport even when the main page has a match', () => {
+  fixture()
+  const frame = document.body.appendChild(document.createElement('iframe'))
+  const doc = frame.contentDocument!
+  const target = doc.body.appendChild(doc.createElement('div'))
+  target.id = 'surface'
+  doc.body.classList.add('is-mobile')
+  vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 8, 100, 40))
+  const styles = vi
+    .spyOn(frame.contentWindow!, 'getComputedStyle')
+    .mockImplementation(vi.mocked(window.getComputedStyle).getMockImplementation()!)
+  Object.defineProperty(frame.contentWindow!, 'innerWidth', { value: 320 })
+  const snapshot = runInNewContext(designCaptureExpression('#surface', {}, 'target'), {
+    document,
+    target,
+    NodeFilter,
+    Node,
+  })
+  expect(styles).toHaveBeenCalledWith(target)
+  expect(snapshot.viewport.width).toBe(320)
+  expect(snapshot.mobile).toBe(true)
+})

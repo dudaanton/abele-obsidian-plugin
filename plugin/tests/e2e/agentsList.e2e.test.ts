@@ -88,17 +88,19 @@ describe('real agents list on synthetic states', () => {
         ${close}
         window.__abeleTest.openDialog('agents', { agentsState: ${JSON.stringify(state)} })
         await new Promise(r => setTimeout(r, 400))
-        await document.fonts.ready
         const root = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents')
         if (!root) throw new Error('Agents list did not mount')
-        await modalReady(root.closest('.modal'))
-        const snapshot = ${designCaptureExpression('.modal.abele-modal', { nativeSelector: '.backlink-pane > .tree-item-self, .backlink-pane .search-result-file-title' })}
+        const dialog = root.closest('.modal')
+        const view = root.ownerDocument.defaultView
+        await root.ownerDocument.fonts.ready
+        await modalReady(dialog)
+        const snapshot = ${designCaptureExpression('.modal.abele-modal', { nativeSelector: '.backlink-pane > .tree-item-self, .backlink-pane .search-result-file-title' }, 'dialog')}
         const overflowing = [...root.querySelectorAll('*')].filter(el => {
           const r = el.getBoundingClientRect()
-          return r.width && (r.left < 0 || r.right > innerWidth + 1)
+          return r.width && (r.left < 0 || r.right > view.innerWidth + 1)
         }).map(el => el.className)
         const closes = [...(${modalDismiss})(root.closest('.modal'), true)]
-          .filter(button => button.getClientRects().length && getComputedStyle(button).visibility !== 'hidden').length
+          .filter(button => button.getClientRects().length && view.getComputedStyle(button).visibility !== 'hidden').length
         const searchFocused = root.querySelector('input') === root.ownerDocument.activeElement
         const rowEls = [...root.querySelectorAll('.abele-agents__row')]
         const rows = rowEls.length
@@ -124,7 +126,7 @@ describe('real agents list on synthetic states', () => {
           const body = root.closest('.abele-modal__body')
           body.scrollTop = body.scrollHeight
           await new Promise(r => setTimeout(r, 150))
-          bottomSnapshot = ${designCaptureExpression('.modal.abele-modal', { nativeSelector: '.backlink-pane > .tree-item-self, .backlink-pane .search-result-file-title' })}
+          bottomSnapshot = ${designCaptureExpression('.modal.abele-modal', { nativeSelector: '.backlink-pane > .tree-item-self, .backlink-pane .search-result-file-title' }, 'dialog')}
           await shot(${JSON.stringify(path.replace('.png', '-bottom.png'))})
         }
         return JSON.stringify({ snapshot, bottomSnapshot, overflowing, closes, searchFocused, rows, dotsOnTitleLine })
