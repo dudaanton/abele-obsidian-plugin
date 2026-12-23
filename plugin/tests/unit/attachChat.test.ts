@@ -519,6 +519,9 @@ it('persists listener completion when the final answer follows a tool approval',
     })
   })
   expect(session.isAutomaticTurn).toBe(true)
+  session.applyCompactSummary('Sample summary', [
+    { role: 'user', chatMessageId: 'image-tool', content: 'image', timestamp: 1 },
+  ])
   await session.approveToolCall()
   expect(internals.processAllPendingToolCalls).toHaveBeenCalledOnce()
   const saved = parseChat(await app.vault.read(file))
@@ -529,3 +532,81 @@ it('persists listener completion when the final answer follows a tool approval',
   expect(await session.wakeForBackgroundTasks(owner, batch, () => true)).toBe(true)
   expect(internals.runAgentLoop).toHaveBeenCalledOnce()
 })
+
+it('loads a listener without adding a tab and reuses the same session when opened', async () => {
+  const service = ChatService.getInstance()
+  const file = await seedChat('Sample listener')
+  const tabs = [...service.tabOrder.value]
+  const session = await service.loadListenerChat(file)
+  expect(session?.currentChatFile.value).toBe(file)
+  expect(service.tabOrder.value).toEqual(tabs)
+  await service.openChatFile(file)
+  expect(service.activeSession.value).toBe(session)
+  await session!.saveForRelease()
+})
+
+it('restores a closed listener silently and delivers saved items while polling is offline', async () => {
+  const { IDBFactory } = await import('fake-indexeddb')
+  const { startVaultBackgroundCommands, vaultBackgroundCommands, hasRunningListener } =
+    await import('@/automations/VaultBackgroundCommands')
+  const { ListenerHttpError } = await import('@/automations/runListener')
+  const { ScriptService } = await import('@/scripting/ScriptService')
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  Object.assign(app.workspace, { containerEl: document.body })
+  const service = ChatService.getInstance()
+  const file = await seedChat('Closed inbox')
+  const session = await openSession(file)
+  const chat = await session.ensureDelegationParentId()
+  await session.saveForRelease()
+  await service.closeTab(session.id)
+  const tabs = [...service.tabOrder.value]
+  vi.spyOn(ChatSession.prototype, 'getToolMode').mockReturnValue('auto')
+  const wake = vi.spyOn(ChatSession.prototype, 'wakeForBackgroundTasks').mockResolvedValue(false)
+  const execute = vi.fn(async () => {
+    throw new ListenerHttpError(503)
+  })
+  vi.spyOn(ScriptService, 'getInstance').mockReturnValue({
+    get: () => true,
+    getEnabledToolScripts: () => [{ path: 'sample.js', hash: 'approved' }],
+    execute,
+  } as unknown as ReturnType<typeof ScriptService.getInstance>)
+  const start = () => startVaultBackgroundCommands(GlobalStore.getInstance().app)
+  let stop = start()
+  try {
+    const tasks = vaultBackgroundCommands()
+    await tasks.registerListener(
+      'sample',
+      chat,
+      {
+        path: file.path,
+        node: '',
+        nodeIdentity: '',
+        stream: '',
+        scriptTool: 'script_sample',
+        branchAnchor: 'm1',
+      },
+      { script: 'sample.js', revision: 'approved', params: {}, device: 'desktop' }
+    )
+    await tasks.receivePage('sample', undefined, {
+      cursor: '1',
+      more: false,
+      items: [{ id: 'one', data: 'sample' }],
+    })
+    stop()
+    stop = start()
+    await vi.waitFor(() => expect(wake).toHaveBeenCalled(), { timeout: 5000 })
+    expect((await vaultBackgroundCommands().commands())[0].observedState).toBe('listener_offline')
+    expect(service.tabOrder.value).toEqual(tabs)
+    expect(hasRunningListener(chat)).toBe(true)
+    const hidden = service.getSessionByFile(file.path)
+    await service.openChatFile(file)
+    await service.closeTab(hidden!.id)
+    expect(service.getSessionByFile(file.path)).toBe(hidden)
+    expect(hidden?.isDestroyed).toBe(false)
+    await vaultBackgroundCommands().stopCommand(chat, 'sample')
+    expect(hasRunningListener(chat)).toBe(false)
+  } finally {
+    stop()
+    vi.unstubAllGlobals()
+  }
+}, 12000)

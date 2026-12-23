@@ -26,6 +26,44 @@
             />
             <Icon icon="trash-2" :label="t('chat.backgroundClear')" @click="clearFinished" />
           </Setting>
+          <template v-else-if="task.listener">
+            <Setting :name="task.command?.title || task.listener.script">
+              <template #desc>
+                <div class="abele-listener-state">{{ listenerStatus(task) }}</div>
+                <div>
+                  {{ t('chat.listenerPending', { count: task.pendingCount ?? 0 }) }} ·
+                  {{
+                    task.listener.lastPoll
+                      ? t('chat.listenerLast', { date: date(task.listener.lastPoll) })
+                      : t('chat.listenerNever')
+                  }}
+                </div>
+              </template>
+              <Icon
+                v-if="
+                  task.command?.stopRequested ||
+                  task.observedState === 'listener_attention' ||
+                  task.wakePaused
+                "
+                icon="play"
+                :label="t('chat.listenerStart')"
+                @click="start(task)"
+              />
+              <Icon
+                v-if="!task.command?.stopRequested"
+                icon="square"
+                :label="t('chat.listenerStop')"
+                @click="stop(task)"
+              />
+            </Setting>
+            <Setting :name="t('chat.listenerStartup')" :desc="t('chat.listenerMove')">
+              <Checkbox
+                :is-enabled="task.listener.autoStart"
+                :aria-label="t('chat.listenerStartup')"
+                @toggle="toggleStartup(task)"
+              />
+            </Setting>
+          </template>
           <Setting v-else :name="task.command?.title || t('chat.command')">
             <template #desc>
               <code
@@ -35,14 +73,24 @@
                 >{{ task.command.commandLine }}</code
               >
               <div class="abele-background-meta">
-                <span><span class="abele-background-state" :class="stateClass(task)" />{{ status(task) }}</span>
+                <span
+                  ><span class="abele-background-state" :class="stateClass(task)" />{{
+                    status(task)
+                  }}</span
+                >
                 <template v-if="task.command?.nodeLabel || task.command?.node">
                   <span aria-hidden="true">{{ '\u00a0· ' }}</span>
-                  <span class="abele-background-node" :title="task.command.nodeLabel ?? task.command.node">
+                  <span
+                    class="abele-background-node"
+                    :title="task.command.nodeLabel ?? task.command.node"
+                  >
                     {{ task.command.nodeLabel ?? task.command.node }}
                   </span>
                 </template>
-                <span v-if="metadata(task)"><span aria-hidden="true">{{ '\u00a0· ' }}</span>{{ metadata(task) }}</span>
+                <span v-if="metadata(task)"
+                  ><span aria-hidden="true">{{ '\u00a0· ' }}</span
+                  >{{ metadata(task) }}</span
+                >
               </div>
               <pre
                 v-if="output?.id === task.id"
@@ -113,11 +161,13 @@ import { Notice, Platform } from 'obsidian'
 import { fileTriggerEntries, vaultFileTriggers } from '@/automations/VaultFileTriggers'
 import {
   backgroundCommandEntries,
+  restartListener,
   resumeVaultBackgroundWakes,
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
 import { t } from '@/i18n'
 import { httpFailureLabel } from '@/automations/httpTaskLabel'
+import Checkbox from './obsidian/Checkbox.vue'
 import EmptyState from './obsidian/EmptyState.vue'
 import Icon from './obsidian/Icon.vue'
 import Modal from './obsidian/Modal.vue'
@@ -163,7 +213,10 @@ function metadata(task: (typeof tasks.value)[number]): string {
     seconds === undefined ? undefined : t('chat.backgroundSeconds', { count: seconds })
   return [
     task.finishedAt
-      ? new Date(task.finishedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+      ? new Date(task.finishedAt).toLocaleTimeString(undefined, {
+          hour: 'numeric',
+          minute: '2-digit',
+        })
       : undefined,
     duration,
     task.unread ? t('chat.backgroundUnread', { count: task.unread }) : undefined,
@@ -179,6 +232,53 @@ const label = computed(() => {
   const commands = t('chat.backgroundCount', { count: active.value.length })
   return entries.value.length ? `${commands} · ${watches}` : commands
 })
+type Task = (typeof tasks.value)[number]
+function listenerStatus(task: Task) {
+  if (task.observedState === 'listener_branch')
+    return t('chat.listenerAttention') + ' · ' + t('chat.listenerBranch')
+  if (task.command?.stopRequested || task.wakePaused || task.observedState === 'paused')
+    return t('chat.listenerPaused')
+  switch (task.observedState) {
+    case 'listener_offline':
+      return t('chat.listenerOffline')
+    case 'listener_conflict':
+      return t('chat.listenerConflict')
+    case 'listener_attention':
+      return (
+        t('chat.listenerAttention') +
+        ' · ' +
+        (task.listener?.httpStatus
+          ? t('chat.backgroundHttpStatus', { code: task.listener.httpStatus })
+          : t('chat.listenerCheck'))
+      )
+    case 'listener_full':
+      return t('chat.listenerFull')
+    case 'running':
+      return t('chat.listenerListening')
+    default:
+      return t('chat.listenerStarting')
+  }
+}
+async function start(task: Task) {
+  try {
+    if (task.wakePaused) await resumeVaultBackgroundWakes(task.chat)
+    if (
+      !task.wakePaused ||
+      task.command?.stopRequested ||
+      task.observedState === 'listener_attention'
+    )
+      await restartListener(task.id)
+  } catch (error) {
+    new Notice(String(error))
+  }
+}
+async function toggleStartup(task: Task) {
+  try {
+    await vaultBackgroundCommands().setListener(task.id, { autoStart: !task.listener?.autoStart })
+  } catch (error) {
+    new Notice(String(error))
+  }
+}
 function status(task: (typeof tasks.value)[number]) {
   if (task.command?.stopRequested)
     return task.terminal ? t('chat.stopped') : t('chat.backgroundStopping')

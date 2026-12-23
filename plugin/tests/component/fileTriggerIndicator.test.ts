@@ -124,3 +124,61 @@ it('keeps task timing and unread count separate from the node name', async () =>
     backgroundCommandEntries.value = []
   }
 })
+
+it.each([
+  ['running', 'Listening'],
+  ['listener_offline', 'Offline · retrying'],
+  ['listener_conflict', 'Waiting for another device'],
+  ['listener_attention', 'Needs attention'],
+  ['listener_full', 'Queue full'],
+  ['paused', 'Paused'],
+])('shows the listener state %s and controls', async (state, label) => {
+  const chat = 'Chats/sample.abchat'
+  backgroundCommandEntries.value = [
+    {
+      id: 'sample',
+      chat: 'owner',
+      cursor: 0,
+      observedState: state,
+      listener: {
+        script: 'sample.js',
+        revision: 'one',
+        params: {},
+        device: 'desktop',
+        pages: [],
+        recent: [],
+        autoStart: true,
+        lastPoll: 12345,
+      },
+      pendingCount: 3,
+      unread: 2,
+      hasPending: true,
+      wakePaused: false,
+      policy: { wake: 'output' },
+      command: {
+        node: '',
+        nodeIdentity: '',
+        stream: '',
+        path: chat,
+        stopRequested: state === 'paused',
+      },
+    },
+  ]
+  const wrapper = mount(FileTriggerIndicator, {
+    props: { chat },
+    global: { stubs: { Modal: { template: '<div><slot /></div>' } } },
+  })
+  try {
+    await wrapper.get('.clickable-icon').trigger('click')
+    expect(wrapper.text()).toContain(label)
+    expect(wrapper.text()).toContain('3 pending')
+    expect(wrapper.text()).toContain('Last poll')
+    expect(wrapper.text()).toContain('Start with Obsidian')
+    expect(
+      wrapper.find('[aria-label="' + (state === 'paused' ? 'Start' : 'Stop') + '"]').exists()
+    ).toBe(true)
+  } finally {
+    wrapper.unmount()
+    backgroundCommandEntries.value = []
+  }
+})

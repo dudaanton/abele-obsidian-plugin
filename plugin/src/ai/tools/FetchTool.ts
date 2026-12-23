@@ -3,6 +3,7 @@ import { DEFAULT_TIMEOUT_MS, request as requestUrl } from '@/helpers/http'
 import { savedKeysInUrl } from '@/secrets/destinations'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import {
+  fetchKeyParams,
   prepareSecretRequest,
   redactSecrets,
   secretRequestInfo,
@@ -38,7 +39,7 @@ function describe(): string {
   const secrets = AbeleConfig.getInstance().ai?.secrets ?? []
   const names = secrets.map((s) => s.name).filter(Boolean)
   if (names.length === 0) return FETCH_DESCRIPTION
-  return `${FETCH_DESCRIPTION}\n\nAvailable secrets for authentication (use as \${abele_key:name} in url, headers, or body — they will be substituted with actual values): ${names.join(', ')}`
+  return `${FETCH_DESCRIPTION}\n\nAvailable secrets for authentication (use as \${abele_key:name} in url, headers, or body. In chats with listener data use headers because request bodies stay literal): ${names.join(', ')}`
 }
 
 export function createFetchTool(): AgentTool {
@@ -98,12 +99,18 @@ export function createFetchTool(): AgentTool {
       const rawUrl = params.url as string
       if (!rawUrl) throw new Error('Missing required parameter: url')
       const method = ((params.method as string) || 'GET').toUpperCase()
-      const request = snapshotSecretRequest({
-        url: rawUrl,
-        headers: (params.headers as Record<string, string>) || {},
-        body: params.body as string | undefined,
-        basicAuth: params.basicAuth as SecretRequest['basicAuth'],
-      })
+      const request = snapshotSecretRequest(
+        fetchKeyParams(
+          'fetch',
+          {
+            url: rawUrl,
+            headers: (params.headers as Record<string, string>) || {},
+            body: params.body as string | undefined,
+            basicAuth: params.basicAuth as SecretRequest['basicAuth'],
+          },
+          context?.session
+        )
+      )
       if (params.background !== undefined) {
         if (params.timeout_ms !== undefined)
           throw new Error('timeout_ms is for foreground fetch. Background fetch uses idle_ms.')

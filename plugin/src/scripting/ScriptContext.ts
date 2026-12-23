@@ -27,6 +27,7 @@ import {
   prepareSecretRequest,
   redactSecrets,
   snapshotSecretRequest,
+  scriptKeyPattern,
   secretRequestInfo,
   validateSecretBindings,
   type SecretRequest,
@@ -181,6 +182,7 @@ export function buildScriptContext(opts: {
   logs: string[]
   background?: boolean
   listener?: ListenerCall
+  listenerPrefix?: string
   /** Track admitted operations until they settle, including calls a script did not await. */
   onOperation?: (work: Promise<unknown>) => void
   formHandler?: (fields: FormField[]) => Promise<Record<string, string> | null>
@@ -565,6 +567,10 @@ export function buildScriptContext(opts: {
         body: fetchOpts?.body,
         basicAuth: fetchOpts?.basicAuth,
       })
+      if (opts.listener) {
+        const prefix = opts.listenerPrefix ?? crypto.randomUUID()
+        raw[scriptKeyPattern] = new RegExp('[$][{]' + prefix + ':([^}]+)[}]', 'g')
+      }
       const method = fetchOpts?.method || 'GET'
       const bindings = secretRequestInfo(raw).bindings
       if (!background || opts.listener?.interactive) await approveScriptKeyRequest(raw, s)

@@ -373,7 +373,9 @@ export class ScriptExecutor {
 
     try {
       const handler = opts.formHandler
+      const listenerPrefix = opts.background?.listener ? crypto.randomUUID() : undefined
       const ctx = buildScriptContext({
+        listenerPrefix,
         toolContext: opts.toolContext,
         params,
         signal,
@@ -415,7 +417,10 @@ export class ScriptExecutor {
       // The common gate checked the current full-byte snapshot and its managed provenance.
       // All commands, nested calls, views, agents and automations compile only that snapshot.
       assertScriptContext(GlobalStore.getInstance().app, script)
-      const fn = compile(script.code, opts.background ? signal : undefined)
+      const code = listenerPrefix
+        ? script.code.replaceAll('${abele_key:', '${' + listenerPrefix + ':')
+        : script.code
+      const fn = compile(code, opts.background ? signal : undefined)
 
       const result = await waitForScript(() => fn(ctx), signal)
       signal.throwIfAborted()

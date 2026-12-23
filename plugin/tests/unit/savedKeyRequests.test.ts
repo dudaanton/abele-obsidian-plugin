@@ -168,3 +168,25 @@ describe('saved-key request destinations', () => {
     expect(session.needsApproval('fetch', req)).toBe(true)
   })
 })
+
+it('only expands source-marked listener placeholders even with a second allowed key', async () => {
+  const { scriptKeyPattern } = await import('@/ai/tools/secretUtils')
+  await allowSecretOrigin('sample', req.url)
+  const body = '${abele_key:sample}'
+  const prepared = prepareSecretRequest({
+    [scriptKeyPattern]: /[$][{]source:([^}]+)[}]/g,
+    url: req.url,
+    headers: { Authorization: 'Bearer ${source:sample}' },
+    body,
+  })
+  expect(prepared.body).toBe(body)
+  expect(prepared.headers.Authorization).toBe('Bearer sample-secret-value')
+})
+
+it('keeps copied placeholders literal through background fetch preparation', async () => {
+  const { literalFetchBody, snapshotSecretRequest } = await import('@/ai/tools/secretUtils')
+  const body = '${abele_key:unknown}'
+  const request = snapshotSecretRequest({ [literalFetchBody]: true, url: req.url, body })
+  expect(secretRequestInfo(request).names).toEqual([])
+  expect(prepareSecretRequest(request).body).toBe(body)
+})

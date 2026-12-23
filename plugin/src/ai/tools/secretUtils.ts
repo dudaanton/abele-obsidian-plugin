@@ -51,10 +51,14 @@ export function downloadKeyRecipient(
   const { origin, bindings } = secretRequestInfo(request)
   return { origin, bindings }
 }
-export function secretNames(value: unknown): string[] {
-  if (typeof value === 'string') return [...value.matchAll(PLACEHOLDER)].map((m) => m[1])
-  if (value && typeof value === 'object')
-    return [...new Set(Object.values(value).flatMap(secretNames))]
+export function secretNames(value: unknown, pattern = PLACEHOLDER): string[] {
+  if (typeof value === 'string') return [...value.matchAll(pattern)].map((m) => m[1])
+  if (value && typeof value === 'object') {
+    const fields = (value as SecretRequest)[literalFetchBody]
+      ? Object.values({ ...value, body: undefined })
+      : Object.values(value)
+    return [...new Set(fields.flatMap((field) => secretNames(field, pattern)))]
+  }
   return []
 }
 export function secretRequestForTool(tool: string, args: unknown): SecretRequest | null {
@@ -87,7 +91,24 @@ export function savedKeyApproval(tool: string, args: unknown): boolean | null {
     return true
   }
 }
+// Only code from the approved script gets the per-invocation placeholder prefix.
+export const scriptKeyPattern = Symbol('scriptKeyPattern')
+export const literalFetchBody = Symbol('literalFetchBody')
+export function fetchKeyParams<T extends Record<string, unknown> | undefined>(
+  name: string,
+  args: T,
+  session?: { readonly hasListenerData: boolean } | null
+): T {
+  return name === 'fetch' &&
+    typeof args?.body === 'string' &&
+    args.body.includes('${abele_key:') &&
+    session?.hasListenerData
+    ? { ...args, [literalFetchBody]: true }
+    : args
+}
 export interface SecretRequest {
+  [literalFetchBody]?: boolean
+  [scriptKeyPattern]?: RegExp
   url: string
   headers?: Record<string, string>
   body?: string
@@ -96,6 +117,8 @@ export interface SecretRequest {
 /** Keep the recipient and unresolved credentials fixed while a human question is pending. */
 export function snapshotSecretRequest(request: SecretRequest): SecretRequest {
   return {
+    ...(request[literalFetchBody] ? { [literalFetchBody]: true } : {}),
+    ...(request[scriptKeyPattern] ? { [scriptKeyPattern]: request[scriptKeyPattern] } : {}),
     url: request.url,
     headers: { ...request.headers },
     body: request.body,
@@ -118,7 +141,7 @@ export function secretRequestInfo(request: SecretRequest) {
     if (
       typeof username !== 'string' ||
       typeof password !== 'string' ||
-      secretNames(username).length
+      secretNames(username, request[scriptKeyPattern]).length
     )
       throw new Error(
         'Basic authentication requires a plain username and a password or saved-password placeholder'
@@ -127,7 +150,7 @@ export function secretRequestInfo(request: SecretRequest) {
       throw new Error('Choose Basic authentication or an Authorization header, not both')
     encodeBasicCredentials(username, password)
   }
-  const names = [...new Set(secretNames(request))]
+  const names = [...new Set(secretNames(request, request[scriptKeyPattern]))]
   const origin = httpOrigin(request.url)
   if (!origin && names.length)
     throw new Error('A saved key cannot choose the address or URL credentials')
@@ -228,7 +251,10 @@ export function prepareSecretRequest(
     values.set(name, value)
   }
   const fill = (text: string) =>
-    text.replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? '')
+    text.replace(
+      request[scriptKeyPattern] ?? PLACEHOLDER,
+      (_, name: string) => values.get(name) ?? ''
+    )
   const url = fill(request.url)
   if (info.names.length && httpOrigin(url) !== info.origin)
     throw new Error('A saved key cannot change the recipient')
@@ -247,7 +273,8 @@ export function prepareSecretRequest(
   const prepared = {
     url,
     headers,
-    body: request.body === undefined ? undefined : fill(request.body),
+    body:
+      request.body === undefined || request[literalFetchBody] ? request.body : fill(request.body),
   }
   return {
     ...prepared,

@@ -582,3 +582,15 @@ it('passes the displayed binding when approving a download with remembered conse
     wrapper.unmount()
   }
 })
+
+it('explains device startup in listener setup', () => {
+  const wrapper = approval('manage_background_tasks', {
+    action: 'start_listener',
+    script: 'sample.js',
+    params: { key: 'sample-a' },
+  })
+  expect(wrapper.text()).toContain('sample.js')
+  expect(wrapper.text()).toContain('sample-a')
+  expect(wrapper.text()).toContain('starts with Obsidian on this device')
+  wrapper.unmount()
+})

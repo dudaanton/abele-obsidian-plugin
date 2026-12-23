@@ -958,5 +958,65 @@
   },
   "chat.backgroundScriptFailed": {
     "englishHash": "5f7bedcd67971658da4302b108da0d3502821ed9039561aaf0d19df6ac1c2220"
+  },
+  "chat.listenerListening": {
+    "englishHash": "fe4ac96fe634dd614ef2c61202dc274ace20109a64070fed45662d30f6fa6b90"
+  },
+  "chat.listenerOffline": {
+    "englishHash": "cf302a886c6b4d59c32159a5b6a58099eff4d42634c4c3581ec8ba49e650c75f"
+  },
+  "chat.listenerConflict": {
+    "englishHash": "05966307c415f0c4dd0c31d0fdf511758cb79a1013bfde71231ad80d3819b56e"
+  },
+  "chat.listenerAttention": {
+    "englishHash": "f98f532ad04f9c380d1b339f57deb1cd97f4a8d3b4c25c659b9d0aaa703769ea"
+  },
+  "chat.listenerCheck": {
+    "englishHash": "32fb68a723df62ac9f735e6c6ff5cbe6b410832f8a50449254524f8488448c94"
+  },
+  "chat.listenerFull": {
+    "englishHash": "c772a73dc93c9f8ad22aa06734d1a2ef1b7cf63f7e66664a86065e01a99729a8"
+  },
+  "chat.listenerPaused": {
+    "englishHash": "b0c0000eeb008e928451aa5aedb4b37809c401b106a47f8d281806874ebc21fc"
+  },
+  "chat.listenerPending": {
+    "englishHash": "d3b25265a80efc8812c7f06ccdb47409eac3600759e130905158147500ead0aa"
+  },
+  "chat.listenerLast": {
+    "englishHash": "2f1197e93353534f9ce0a1b2c7b156c1360826a169f89dde201b66389fb81d3a"
+  },
+  "chat.listenerStart": {
+    "englishHash": "0a26a1e61c8256608c36cc49a5c5c2a45398f73717eed959402732656bd2b787"
+  },
+  "chat.listenerStop": {
+    "englishHash": "4a784e3e95a08715513ca46cee31eccacff2cae8533a976da4e173138d137776"
+  },
+  "chat.listenerStartup": {
+    "englishHash": "c7c7beddd7474224ab3261afce6382d9faa4c9979e6bd40776cfd68381c9713a"
+  },
+  "chat.listenerApproval": {
+    "englishHash": "391c7b8065ba4bc00d8b1aaae85db804457ffe980ea36f08066c1871115961c9"
+  },
+  "chat.listenerScript": {
+    "englishHash": "5eb4f3e073f257de7c2e36b520ccec3cb6227342d442fa9c916dc8326034c4bc"
+  },
+  "chat.listenerParams": {
+    "englishHash": "373b929318436fe3d709c2edd9dcb1f01d7a1b015ae52113396d8adb8f50d07f"
+  },
+  "chat.listenerExternal": {
+    "englishHash": "c25721bc752945af0848a26e0ee82a96df13b7cbbbbcb113052957024b69f9a1"
+  },
+  "chat.listenerStarting": {
+    "englishHash": "73a1a9af6beea88ec92c9de110e22142ea98e7781f9f3a94967f956724cd73d3"
+  },
+  "chat.listenerBranch": {
+    "englishHash": "128d55289296783545a1f23718e0593cb600652d8683b605a48335a2e0442b1a"
+  },
+  "chat.listenerNever": {
+    "englishHash": "64a97ec09cdb44ed197eeab40eee12128aa55bc7caca9d9eeec1c4a91ed8a4ec"
+  },
+  "chat.listenerMove": {
+    "englishHash": "18c3c41e5d7aad861eba5933d4834019b216a80da716ff4a562e58b897fb674a"
   }
 }

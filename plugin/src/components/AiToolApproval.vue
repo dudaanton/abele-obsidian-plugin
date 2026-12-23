@@ -74,6 +74,20 @@
         <pre class="abele-tool-approval__code"><code>{{ visibleJson(params, 2) }}</code></pre>
       </Disclosure>
     </template>
+    <template
+      v-else-if="
+        message.toolName === 'manage_background_tasks' && params.action === 'start_listener'
+      "
+    >
+      <div class="abele-tool-approval__note">{{ t('chat.listenerApproval') }}</div>
+      <div class="abele-tool-approval__path">
+        {{ t('chat.listenerScript') }} · {{ params.script }}
+      </div>
+      <div>{{ t('chat.listenerParams') }}</div>
+      <pre
+        class="abele-tool-approval__code"
+      ><code>{{ JSON.stringify(params.params ?? {}, null, 2) }}</code></pre>
+    </template>
     <template v-else-if="message.toolName === 'send_message_to_chat'">
       <div class="abele-tool-approval__path">
         {{ letterTarget?.title || params.chat_id
@@ -548,6 +562,7 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import {
   secretNames,
   secretRequestInfo,
+  fetchKeyParams,
   secretRequestForTool,
   allowSecretRequestOrigins,
   type DownloadKeyRecipient,
@@ -842,11 +857,13 @@ const justification = computed(() => {
 })
 const backgroundWake = computed(() => {
   if (!managerApproval.value && props.message.toolName !== 'node_command_run') return ''
-  const policy = props.message.toolParams?.background as {
-    wake?: string
-    contains?: string
-    stream?: string
-  } | undefined
+  const policy = props.message.toolParams?.background as
+    | {
+        wake?: string
+        contains?: string
+        stream?: string
+      }
+    | undefined
   if (!policy) return ''
   return policy.wake === 'output'
     ? [t('chat.backgroundWake'), policy.stream, policy.contains].filter(Boolean).join(' · ')
@@ -962,11 +979,15 @@ watch(
 )
 // The summary and action share the same unresolved snapshot. Unsaved MCP edits must
 // not silently replace the request the person saw before clicking trust.
+const currentKeyRequest = () => {
+  const name = props.message.toolName ?? ''
+  return secretRequestForTool(name, fetchKeyParams(name, effectiveParams.value, session.value))
+}
 const resolvedKeyRequest = computed(() => {
   if (props.nodePrompt && (!obsidianCall.value || !downloadKeyRequest.value)) return null
   void keyRevision.value
   void AbeleConfig.getInstance().version.value
-  return secretRequestForTool(props.message.toolName ?? '', effectiveParams.value)
+  return currentKeyRequest()
 })
 const downloadKeyRequest = computed(() =>
   props.nodePrompt
@@ -1057,9 +1078,7 @@ const allowKeyAddress = async () => {
         if (
           props.nodePrompt !== prompt ||
           (prompt && (props.disabled || props.answerState || prompt.state !== 'pending')) ||
-          JSON.stringify(
-            secretRequestForTool(props.message.toolName ?? '', effectiveParams.value)
-          ) !== binding
+          JSON.stringify(currentKeyRequest()) !== binding
         )
           throw new Error(t('streamB.theRequestChanged.5f08c5'))
       },
@@ -1079,7 +1098,7 @@ const allowKeyAddress = async () => {
     }
     // MCP recipients and headers come from settings, not tool arguments. Recheck the
     // resolved request at continuation too, after the consent transaction has settled.
-    const currentRequest = secretRequestForTool(name, effectiveParams.value)
+    const currentRequest = currentKeyRequest()
     if (
       s &&
       tc &&
