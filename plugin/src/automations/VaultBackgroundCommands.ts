@@ -89,7 +89,7 @@ export function attachBackgroundScript(
       tasks,
       id,
       lost || failed ? 1 : 0,
-      lost ? 'Some output may be missing.' : failed ? 'Background script failed.' : undefined
+      lost ? 'Some output may be missing.' : undefined
     )
   })()
     .catch(() => console.debug('[Abele] Background script could not commit its final state'))
@@ -149,12 +149,14 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     id = crypto.randomUUID()
     app.saveLocalStorage(key, id)
   }
+  const document = app.workspace.containerEl.ownerDocument
+  const viewWindow = document.defaultView ?? window
   let schedule: () => void
   let publishTimer: number | undefined
   const store = new BackgroundTaskStore(indexedDB, id, () => {
     schedule()
     if (publishTimer !== undefined) return
-    publishTimer = window.setTimeout(() => {
+    publishTimer = viewWindow.setTimeout(() => {
       publishTimer = undefined
       void tasks
         .commands()
@@ -177,7 +179,6 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         : task
     })
   }
-  const document = app.workspace.containerEl.ownerDocument
   const visibility = () => {
     if (Platform.isMobileApp && document.hidden)
       for (const [taskId, { controller, resumable }] of activeHttp) {
@@ -375,7 +376,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   let timer: number | undefined
   schedule = () => {
     if (timer !== undefined || registry !== tasks) return
-    timer = window.setTimeout(() => {
+    timer = viewWindow.setTimeout(() => {
       timer = undefined
       if (polling) {
         schedule()
@@ -407,11 +408,11 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       )
   })
   return () => {
-    window.clearTimeout(publishTimer)
+    viewWindow.clearTimeout(publishTimer)
     document.removeEventListener('visibilitychange', visibility)
     vault.offref(rename)
     vault.offref(deletion)
-    if (timer !== undefined) window.clearTimeout(timer)
+    if (timer !== undefined) viewWindow.clearTimeout(timer)
     if (registry === tasks) {
       for (const { controller } of activeHttp.values()) controller.abort('unload')
       activeHttp.clear()

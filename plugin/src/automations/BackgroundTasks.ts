@@ -309,13 +309,16 @@ export class BackgroundTasks {
 
   previewCommand(chat: string, id: string): Promise<string> {
     return this.inspect((state) => {
-      if (state.tasks.get(id)?.chat !== chat) throw new Error('Unknown background command')
+      const task = state.tasks.get(id)
+      if (task?.chat !== chat) throw new Error('Unknown background command')
       const lines: string[] = []
       let size = 0
       for (let index = state.inbox.length - 1; index >= 0 && size < 8000; index--) {
         const row = state.inbox[index]
         if (row.task !== id || row.record.kind === 'exit') continue
-        const line = `[${row.record.kind}] ${row.record.text.slice(-8000)}`
+        const prefix =
+          task.command?.scriptTool && row.record.kind === 'stdout' ? '' : `[${row.record.kind}] `
+        const line = prefix + row.record.text.slice(-8000)
         lines.push(line)
         size += line.length
       }

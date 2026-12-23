@@ -7,6 +7,46 @@ import {
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
 
+it('preserves script output without reporting a gap for an ordinary failure', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  const stop = startVaultBackgroundCommands(
+    {
+      loadLocalStorage: () => 'sample-vault',
+      workspace: { containerEl: document.body },
+      vault: { on: vi.fn(), offref: vi.fn() },
+    } as unknown as App,
+    () => false
+  )
+  try {
+    const tasks = vaultBackgroundCommands()
+    await tasks.registerHttp(
+      'script',
+      'chat',
+      { wake: 'output' },
+      {
+        node: '',
+        nodeIdentity: '',
+        stream: '',
+        path: 'Sample.abchat',
+        scriptTool: 'script_sample',
+      }
+    )
+    attachBackgroundScript('chat', 'script', async (_signal, log) => {
+      log('sample output')
+      throw new Error('sample failure')
+    })
+    await vi.waitFor(async () => {
+      const [task] = await tasks.commands('chat')
+      expect(task.terminal).toEqual({ kind: 'exit', code: 1 })
+      expect(task.gap).toBeFalsy()
+      expect(await tasks.previewCommand('chat', 'script')).toBe('sample output')
+    })
+  } finally {
+    stop()
+    vi.unstubAllGlobals()
+  }
+})
+
 it.each(['output', 'terminal'])(
   'records a gap and terminal failure after a failed %s write',
   async (failure) => {

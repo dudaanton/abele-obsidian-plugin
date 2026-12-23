@@ -42,7 +42,7 @@
                     {{ task.command.nodeLabel ?? task.command.node }}
                   </span>
                 </template>
-                <span v-if="metadata(task)">· {{ metadata(task) }}</span>
+                <span v-if="metadata(task)">{{ metadata(task) }}</span>
               </div>
               <pre
                 v-if="output?.id === task.id"
