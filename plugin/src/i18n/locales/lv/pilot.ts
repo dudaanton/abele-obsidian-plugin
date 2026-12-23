@@ -602,7 +602,7 @@ export const lv = {
     'Notikumi no Google, iCloud, Outlook vai jebkura CalDAV servera, kas tiek rādīti blakus uzdevumiem: sānjoslas kalendārā, laika skalā un ikdienas piezīmē. Tikai lasāms — nekad nekas netiek ierakstīts kalendārā, un netiek veikta piezīme, ja vien to nepieprasāt no pasākuma.',
   'settings.CalendarsSettings.read_every_minutes.f4ca625e': 'Lasīt katru (minūtes)',
   'settings.CalendarsSettings.when_obsidian_starts_then_this.44513cbf':
-    'Kad sākas Obsidiāns, tad bieži, kamēr tas ir atvērts. {value0} vismaz; Google pats atjaunina saiti tikai ik pēc dažām stundām.',
+    'Kalendāri tiek atjaunināti, atverot Obsidian, un pēc tam norādītajā intervālā. Minimālais intervāls ir {value0}. Google atjaunina saites datus tikai ik pēc dažām stundām.',
   'settings.CalendarsSettings.read_now.20d8b246': 'Lasiet tagad',
   'settings.CalendarsSettings.read_every_calendar_that_is.7c3924c9':
     'Lasiet katru kalendāru, kas tiek parādīts vēlreiz, tūlīt',
@@ -699,14 +699,14 @@ export const lv = {
     'Komatatdalītas valūtas, lai sānjoslā rādītu bilances kopsavilkumus. Kārtība tiek saglabāta.',
   'settings.FinanceSettings.e_g_eur_usd_gbp.768ebc64': 'piem. {literal0}',
   'settings.FinanceSettings.exchange_rates.a1875e41': 'Valūtas kursi',
-  'settings.FinanceSettings.fetch_today_s_rates.c175748e': 'Iegūstiet šodienas likmes',
+  'settings.FinanceSettings.fetch_today_s_rates.c175748e': 'Iegūt šodienas valūtu kursus',
   'settings.FinanceSettings.once_a_day_from_a.73d47942':
-    'Reizi dienā no publiska galda, kuram nav vajadzīga atslēga; nekas par krātuvi netiek nosūtīts. Tos izmanto vairāku valūtu summas un kontu secība pēc summām.',
+    'Valūtu kursi reizi dienā tiek iegūti no publiskas tabulas bez atslēgas. Krātuves dati netiek sūtīti. Kursus izmanto dažādu valūtu summēšanai un kontu kārtošanai pēc atlikuma.',
   'settings.FinanceSettings.show_sums_in.86b3b3d2': 'Rādīt summas',
   'settings.FinanceSettings.the_currency_a_sum_of.42c9988d':
     'Valūta, kurā tiek parādīta vairāku valūtu summa.',
-  'settings.FinanceSettings.rates.54dd2169': 'Likmes',
-  'settings.FinanceSettings.fetch_today_s_rates_now.68e35189': 'Iegūstiet šodienas cenas tūlīt',
+  'settings.FinanceSettings.rates.54dd2169': 'Valūtu kursi',
+  'settings.FinanceSettings.fetch_today_s_rates_now.68e35189': 'Iegūt šodienas valūtu kursus tagad',
   'settings.FinanceSettings.firefly_iii_migration.59031cf7': 'Firefly III migrācija',
   'settings.FinanceSettings.firefly_iii_url.3050cc31': 'Firefly III URL',
   'settings.FinanceSettings.base_url_of_your_firefly.f8d2bb5a': 'Firefly III instances bāzes URL.',
@@ -726,14 +726,14 @@ export const lv = {
     'Kategoriju piezīmju mape, kas izveidota migrēšanas laikā.',
   'settings.FinanceSettings.enter_categories_folder_path.306fac3f':
     'Ievadiet kategoriju mapes ceļu',
-  'settings.FinanceSettings.fetching_today_s_rates.1182bcb9': 'Notiek šodienas tarifu iegūšana…',
+  'settings.FinanceSettings.fetching_today_s_rates.1182bcb9': 'Iegūst šodienas valūtu kursus…',
   'settings.FinanceSettings.could_not_fetch_value.ae250f78': 'Nevarēja ienest: {value0}',
   'settings.FinanceSettings.not_fetched_yet.21ca804f': 'Vēl nav atnests.',
   'settings.FinanceSettings.could_not_update_since_value.9af0a0fc':
     'Nevarēja atjaunināt kopš {value0}{value1}',
   'settings.FinanceSettings.from_value_value.11c05045': 'No {value0}, {value1}',
   'settings.FinanceSettings.no_rate_for_value_left.b8718978':
-    'Nav likmes {value0}: nav iekļautas summās',
+    'Valūtai {value0} nav kursa. To neiekļauj summās.',
   'settings.GithubAccessReport.token.d2089be6': 'Marķieris',
   'settings.GithubAccessReport.sent.c16bc82b': 'Nosūtīts',
   'settings.GithubAccessReport.not_sent.cd5f943d': 'Nav nosūtīts',
@@ -879,7 +879,7 @@ export const lv = {
   'settings.GithubSettings.their_name_as_their_profile.2452b5a6':
     'Viņu vārds, kāds norādīts viņu profilā, vai viņu pieteikšanās. Otrs ir rīka padomos, un klikšķis vai pieskāriens personai maina abus turpat. Persona, kuras profilā nav vārda, tiek parādīta pēc pieteikšanās jebkurā gadījumā.',
   'settings.GithubSettings.kept_names_and_pictures.586c5b5f': 'Saglabāti vārdi un attēli',
-  'settings.GithubSettings.clear.83b12c22': 'Notīrīt atlasi',
+  'settings.GithubSettings.clear.83b12c22': 'Notīrīt',
   'settings.GithubSettings.forget_every_kept_name_and.ddf1b164':
     'Aizmirstiet katru saglabāto vārdu un attēlu; tos atkal prasa, jo cilvēki tiek rādīti',
   'settings.GithubSettings.nothing_is_kept_yet.7287d9c8': 'Nekas vēl nav saglabāts',
@@ -910,7 +910,7 @@ export const lv = {
   'settings.GithubSettings.preview.324b134f': 'Priekšskatījums',
   'settings.GithubSettings.code.340f4630': 'Kods',
   'settings.GithubSettings.name.dcd1d522': 'Nosaukums',
-  'settings.GithubSettings.login.9d6322c1': 'Pieteikties',
+  'settings.GithubSettings.login.9d6322c1': 'Lietotājvārds',
   'settings.GithubSettings.value_value_kept_on_this.ceefdd92': {
     zero: 'Šajā ierīcē saglabāto personu skaits: {count}. Notīriet sarakstu, lai vārdus un attēlus iegūtu no jauna, piemēram, ja kāds tos ir mainījis.',
     one: 'Šajā ierīcē saglabāta {count} persona. Notīriet sarakstu, lai vārdus un attēlus iegūtu no jauna, piemēram, ja kāds tos ir mainījis.',
@@ -935,7 +935,7 @@ export const lv = {
   'settings.ImageModelEditModal.output_format.93c53d37': 'Izvades formāts',
   'settings.ImageModelEditModal.delete_image_model.f28aaecc': 'Dzēst attēla modeli',
   'settings.ImageModelEditModal.delete_value_agents_using_it.c65217d0':
-    'Vai dzēst {value0}? Aģentiem, kas to izmanto, nebūs modeļa, kamēr tas nebūs pieejams\n        izvēlēts vēlreiz.',
+    'Vai dzēst {value0}? Aģentiem, kas izmanto šo modeli, nebūs modeļa, kamēr izvēlēsieties citu.',
   'settings.ImageModelEditModal.save.1509f561': 'Saglabāt',
   'settings.ImageModelEditModal.keep_these_settings_and_close.88a64dfa':
     'Saglabājiet šos iestatījumus un aizveriet',
@@ -983,14 +983,14 @@ export const lv = {
   'settings.KeyDestinationsModal.new_key_value.7a7e9552': 'Jauna atslēgas vērtība',
   'settings.KeyDestinationsModal.protected_storage_saved_only_when.86338477':
     'Aizsargāta uzglabāšana; tiek saglabāts tikai tad, kad apstiprināsit.',
-  'settings.KeyDestinationsModal.key_permissions.1f24b6b7': 'Galvenās atļaujas',
+  'settings.KeyDestinationsModal.key_permissions.1f24b6b7': 'Atslēgu nosūtīšanas atļaujas',
   'settings.KeyDestinationsModal.let_value_be_sent_to.3057160b':
     'Ļaujiet {value0} nosūtīt uz {value1} no šīs ierīces',
   'settings.KeyDestinationsModal.remove_key_permission.60713985': 'Noņemiet atslēgas atļauju',
   'settings.KeyDestinationsModal.stop_sending_value_to_value.c158dbdd':
     'Pārtraukt sūtīt {value0} uz {value1}; atslēga paliek saglabāta',
   'settings.KeyDestinationsModal.service_destinations_to_confirm.e397cae5':
-    'Pakalpojumu galamērķi, lai apstiprinātu',
+    'Apstiprināmās pakalpojumu adreses',
   'settings.KeyDestinationsModal.let_value_receive_its_key.90e1b8f2':
     'Ļaujiet {value0} saņemt atslēgu no šīs ierīces {value1}',
   'settings.KeyDestinationsModal.http_transport_on_this_device.caafbfd3':
@@ -1031,7 +1031,7 @@ export const lv = {
     'Apstiprināts {value0} → {value1}.',
   'settings.KeyDestinationsModal.http_exception_removed_keys_cannot.07f54f86':
     'HTTP izņēmums ir noņemts. Atslēgām nevar izmantot šo nešifrēto adresi.',
-  'settings.LinksSettings.links_that_run_things.6849bb37': 'Saites, kas vada lietas',
+  'settings.LinksSettings.links_that_run_things.6849bb37': 'Saites komandu un skriptu palaišanai',
   'settings.LinksSettings.each_one_is_an_obsidian.bcfd9260':
     'Katra no tām ir obsidian:// adrese, kas palaiž skriptu vai komandu, kad tā tiek atvērta — no grāmatzīmes, citas lietotnes vai saīsnes.',
   'settings.LinksSettings.untitled_link.be1c93df': 'Saite bez nosaukuma',
@@ -1048,7 +1048,7 @@ export const lv = {
   'settings.LinksSettings.the_part_of_the_address.2929fc21':
     'Adreses daļa aiz vārda=, ar vienkāršiem burtiem un defisēm.',
   'settings.LinksSettings.add_movie.2f79eca6': 'pievieno-filma',
-  'settings.LinksSettings.runs.848f54e8': 'Skrien',
+  'settings.LinksSettings.runs.848f54e8': 'Palaišana',
   'settings.LinksSettings.script.102acc10': 'Skripts',
   'settings.LinksSettings.choose_a_script.d8ff6dd0': 'Izvēlieties skriptu…',
   'settings.LinksSettings.search_the_scripts_for_the.e5119ad8':
@@ -1096,7 +1096,7 @@ export const lv = {
   'settings.LintRuleModal.only_notes_whose_type_is.a3e5cd66':
     'Tikai piezīmes, kuru veids ir viens no šiem.',
   'settings.LintRuleModal.any_type.b05fc1fe': 'Jebkura veida',
-  'settings.LintRuleModal.having_a_property.07dd0569': 'Ir īpašums',
+  'settings.LintRuleModal.having_a_property.07dd0569': 'Ar īpašību',
   'settings.LintRuleModal.only_notes_with_this_property.adbc72b9':
     'Tikai piezīmes ar šo īpašību — vienādas ar vērtību, kad tāda ir dota.',
   'settings.LintRuleModal.property.40040cb1': 'Īpašība',
@@ -1166,7 +1166,7 @@ export const lv = {
     'Kontrolē, cik daudz argumentācijas modelis veic. Atstājiet pēc noklusējuma modeļa pašas uzvedības dēļ.',
   'settings.ModelEditModal.delete_model.b7828ba0': 'Dzēst modeli',
   'settings.ModelEditModal.delete_value_agents_using_it.c65217d0':
-    'Vai dzēst {value0}? Aģentiem, kas to izmanto, nebūs modeļa, kamēr tas nebūs pieejams\n        izvēlēts vēlreiz.',
+    'Vai dzēst {value0}? Aģentiem, kas izmanto šo modeli, nebūs modeļa, kamēr izvēlēsieties citu.',
   'settings.ModelEditModal.save.1509f561': 'Saglabāt',
   'settings.ModelEditModal.keep_these_settings_and_close.88a64dfa':
     'Saglabājiet šos iestatījumus un aizveriet',
@@ -1175,7 +1175,7 @@ export const lv = {
     'Noņemiet šo modeli no pakalpojumu sniedzēja',
   'settings.ModelEditModal.enter_seconds_correct_this_value.508147a7':
     'Ievadiet 1–3600 sekundes. Pirms saglabāšanas labojiet šo vērtību.',
-  'settings.OtherSettings.look.a0de5719': 'Skaties',
+  'settings.OtherSettings.look.a0de5719': 'Izskats',
   'settings.OtherSettings.full_width_sidebars.bc7a2b4e': 'Pilna platuma sānjoslas',
   'settings.OtherSettings.make_sidebars_take_the_full.15d01abc':
     'Iestatiet, lai sānjoslas tālrunī aizņemtu pilnu ekrāna platumu.',
@@ -1187,8 +1187,9 @@ export const lv = {
   'settings.OtherSettings.vault_folder_with_css_files.063bfc1c':
     'Vault mape ar .css failiem, ko automātiski lietot kā stila fragmentus. Lai atspējotu, atstājiet tukšu.',
   'settings.OtherSettings.e_g_snippets.d1877812': 'piem. {literal0}',
-  'settings.OtherSettings.drawn_by_abele_in_a.3c7dbc19': 'Zīmējis Ābele notī',
-  'settings.OtherSettings.each_one_in_place_of.7bc5aa3f': 'Katrs paša Obsidiāna zīmējuma vietā.',
+  'settings.OtherSettings.drawn_by_abele_in_a.3c7dbc19': 'Piezīmju elementi, ko attēlo Abele',
+  'settings.OtherSettings.each_one_in_place_of.7bc5aa3f':
+    'Šos elementus Obsidian vietā attēlo Abele.',
   'settings.OtherSettings.own_drawing_of_properties.909062a8': 'Pašu īpašību rasējums',
   'settings.OtherSettings.in_a_note_s_properties.769ed541':
     'Piezīmes rekvizītos: maka atlikums blakus saitei uz to, skaitļu laukos izrakstītās summas un kartītes faila un faila rekvizītiem un vākam. Off ir paša Obsidiāna zīmējums.',
@@ -1205,15 +1206,15 @@ export const lv = {
   'settings.OtherSettings.editor_syntax_highlighting.9bbd35c2': 'Redaktora sintakses izcelšana',
   'settings.OtherSettings.highlight_more_fenced_code_languages.89e723bd':
     'Izceliet vairāk norobežotu koda valodu avota un tiešā priekšskatījumā, izmantojot paša Obsidiāna motīvu. Vietējā izcelšana un renderētie bloki paliek nemainīgi. Papildu izcelšana ir ierobežota līdz blokiem ar 32 768 rakstzīmēm un 1000 rindiņām.',
-  'settings.OtherSettings.opening_notes.d2eceee4': 'Sākuma piezīmes',
+  'settings.OtherSettings.opening_notes.d2eceee4': 'Piezīmju atvēršana',
   'settings.OtherSettings.remember_where_notes_were_left.1010d0b2':
     'Atcerieties, kur tika atstātas piezīmes',
   'settings.OtherSettings.open_each_note_at_the.c4f04706':
     'Atveriet katru piezīmi pie ritināšanas un kursora, pie kuras tā tika atstāta un tika saglabāta šajā ierīcē. Saite uz virsrakstu vai bloku, meklēšanas rezultātu vai grāmatas izcēlumu joprojām nonāk savā vietā.',
   'settings.OtherSettings.maps.119e66d1': 'Kartes',
-  'settings.OtherSettings.coordinates_property.afe852a5': 'Koordinē īpašumu',
+  'settings.OtherSettings.coordinates_property.afe852a5': 'Koordinātu īpašība',
   'settings.OtherSettings.note_property_holding_a_place.d3b2dd8b':
-    'Atzīmējiet īpašumu, kas ieņem vietu kā "lat, lon". Aģentam tiek likts rakstīt šajā.',
+    'Piezīmes īpašība koordinātām formātā “platums, garums”. Aģents saņem norādi ierakstīt koordinātas šajā īpašībā.',
   'settings.OtherSettings.coordinates.29abdbc9': 'koordinātas',
   'settings.OtherSettings.map_style.62a4d250': 'Kartes stils',
   'settings.OtherSettings.how_maps_in_notes_and.dc2e0608':
@@ -1233,7 +1234,7 @@ export const lv = {
   'settings.OtherSettings.date_properties.9201e6b8': 'Datuma rekvizīti',
   'settings.OtherSettings.comma_separated_property_names_drawn.2b3d1640':
     'Ar komatu atdalīti rekvizītu nosaukumi, kas zīmēti kā datums ar pogām dienu atpakaļ un atpakaļ, cik tālu tas ir, un poga līdz tā ikdienas piezīmei. Nepieciešams savs rekvizītu zīmējums.',
-  'settings.OtherSettings.priority_properties.21f4bae9': 'Prioritārie rekvizīti',
+  'settings.OtherSettings.priority_properties.21f4bae9': 'Prioritātes īpašības',
   'settings.OtherSettings.comma_separated_property_names_drawn.b31eb248':
     'Ar komatu atdalīti rekvizītu nosaukumi, kas zīmēti kā uzdevuma prioritāte — zema, vidēja vai augsta, ar pogām, lai to paceltu un pazeminātu. Nepieciešams savs rekvizītu zīmējums.',
   'settings.OtherSettings.label_properties.7ad8c49d': 'Etiķetes īpašības',
@@ -1303,7 +1304,7 @@ export const lv = {
   'settings.SavedKeyRequestModal.remember_value_for_these_keys.15742eb3':
     'Atcerieties {value0} par šīm atslēgām šajā ierīcē un pēc tam nosūtiet pieprasījumu',
   'settings.SavedKeyRequestModal.could_not_save_this_key.b1ac8a82':
-    'Nevarēja saglabāt šo atslēgas atļauju, tāpēc nekas netika nosūtīts. Pārbaudiet galvenos galamērķus un mēģiniet vēlreiz.',
+    'Neizdevās saglabāt atslēgas nosūtīšanas atļauju. Nekas netika nosūtīts. Pārbaudiet atslēgu saņēmējus un mēģiniet vēlreiz.',
   'settings.ScriptsSettings.library.dc20b3d5': 'Bibliotēka',
   'settings.ScriptsSettings.every_script_in_the_folder.8e2a3585':
     'Katrs mapē esošais skripts un tā darbība',
@@ -1425,7 +1426,7 @@ export const lv = {
     'Jaunā ieejas frāze, kas iestatīta citā ierīcē.',
   'settings.SecretStoreSettings.the_passphrase_chosen_when_synced.27696e36':
     'Ieejas frāze, kas izvēlēta, kad tika ieslēgtas sinhronizētās atslēgas.',
-  'settings.SecretStoreSettings.the_two_do_not_match.184006b7': 'Abi nesakrīt.',
+  'settings.SecretStoreSettings.the_two_do_not_match.184006b7': 'Ieejas frāzes nesakrīt.',
   'settings.SecretStoreSettings.at_least_value_characters.0bd5b7d6': 'Vismaz {value0} rakstzīmes.',
   'settings.SecretStoreSettings.synced_keys_are_on_value.406e7e86':
     'Sinhronizētās atslēgas ir ieslēgtas: {value0} atslēgas krātuvē.',
@@ -1451,7 +1452,7 @@ export const lv = {
   'settings.SecretsListModal.type_the_passphrase_first.397584ff':
     'Vispirms ierakstiet ieejas frāzi',
   'settings.SecretsListModal.the_synced_store_cannot_be.df30eba8':
-    'Sinhronizēto krātuvi nevar atšifrēt, tāpēc tajā nevar iekļaut tikai tajā esošās atslēgas. Tālāk ir norādīti šīs ierīces atslēgas.',
+    'Sinhronizēto krātuvi nevar atšifrēt. Redzamas tikai šajā ierīcē pieejamās atslēgas.',
   'settings.SecretsListModal.hide_the_key.46a22923': 'Paslēpt atslēgu',
   'settings.SecretsListModal.show_the_key.90d90eb7': 'Parādiet atslēgu',
   'settings.SecretsListModal.copy_the_key.30d7860a': 'Kopējiet atslēgu',
@@ -1459,7 +1460,7 @@ export const lv = {
     'Vēl nav atslēgu. Šeit ir norādīta atslēga, kas ievadīta jebkurā vietā spraudņa iestatījumos.',
   'settings.SecretsListModal.copy_all.96e3f09a': 'Kopēt visu',
   'settings.SecretsListModal.put_every_key_on_the.a26cf3c7':
-    'Ievietojiet katru taustiņu starpliktuvē pēc brīdinājuma',
+    'Pēc brīdinājuma kopēt visas atslēgas starpliktuvē',
   'settings.SecretsListModal.no_key_is_set.f4f5b239': 'Nav iestatīta atslēga',
   'settings.SecretsListModal.copy_every_key.2f918de3': 'Kopējiet katru atslēgu',
   'settings.SecretsListModal.on_this_device.38b9d88c': 'Šajā ierīcē',
@@ -1549,11 +1550,11 @@ export const lv = {
     'Etiķetes tiek nolasītas no uzdevuma rekvizīta, vienas vērtības vai to saraksta. Katrai etiķetei var būt krāsa; pārējās ir pelēkas.',
   'settings.TaskLabelsSettings.label_property.2b08cac9': 'Etiķetes īpašums',
   'settings.TaskLabelsSettings.the_task_property_labels_are.5b8a2eb7':
-    'Uzdevuma rekvizītu etiķetes tiek lasītas no (noklusējuma: "iezīmes").',
-  'settings.TaskLabelsSettings.priority_property.1588ceb0': 'Prioritārais īpašums',
+    'Uzdevuma īpašība, no kuras nolasa etiķetes. Noklusējums: labels.',
+  'settings.TaskLabelsSettings.priority_property.1588ceb0': 'Prioritātes īpašība',
   'settings.TaskLabelsSettings.the_task_property_priority_is.19d87f4b':
-    'Uzdevuma rekvizīta prioritāte tiek nolasīta un rakstīta (noklusējums: "prioritāte"). Nemaina to, kuriem rekvizītiem ir logrīki.',
-  'settings.TaskLabelsSettings.priority.3092a5f0': 'prioritāte',
+    'Uzdevuma īpašība prioritātes nolasīšanai un saglabāšanai. Noklusējums: priority. Tas nemaina īpašības, kurām ir logrīki.',
+  'settings.TaskLabelsSettings.priority.3092a5f0': 'priority',
   'settings.TaskLabelsSettings.add_a_label.43db67d6': 'Pievienojiet etiķeti',
   'settings.TaskLabelsSettings.to_colour_a_label_before.7f8888f5':
     'Lai nokrāsotu etiķeti, pirms to veic kāds uzdevums.',
@@ -1613,7 +1614,7 @@ export const lv = {
   'settings.TransferSettings.send_everything_listed_here.f1ac2a00': 'Nosūtiet visu šeit norādīto',
   'settings.TransferSettings.send_everything_under_value.1db19fa3': 'Sūtīt visu zem {value0}',
   'settings.TransferSettings.send_value.c229d699': 'Sūtīt {value0}',
-  'settings.TransferSettings.carries_a_key.0d090cb4': 'Nēsā ​​atslēgu',
+  'settings.TransferSettings.carries_a_key.0d090cb4': 'Ietver atslēgu',
   'settings.TransferSettings.send_all_of_the_value.f01a8818': 'Sūtīt visu {value0}',
   'settings.TransferSettings.nothing_here_can_be_transferred.49a46df4':
     'Šeit vēl neko nevar pārsūtīt.',
@@ -1641,7 +1642,7 @@ export const lv = {
   'settings.TransferSettings.nothing_selected_yet.d6f9822a': 'Vēl nekas nav atlasīts.',
   'settings.TransferSettings.fits_in_one_code.324a2a38': 'Ietilpst vienā kodā.',
   'settings.TransferSettings.takes_value_codes_shown_one.8b7b80a4':
-    'Paņem {value0} kodus, kas tiek rādīti viens pēc otra.',
+    'Vajadzīgi {value0} kodi, kas tiks rādīti cits pēc cita.',
   'settings.TransferSettings.takes_value_codes_too_many.304d8234':
     'Tiek izmantoti {value0} kodi — pārāk daudz, lai tos nofotografētu, tāpēc tas tiks izmantots kā teksts vai fails.',
   'settings.TransferSettings.applied_value.d4ffb612': 'Lietota {value0}.',
@@ -1672,7 +1673,7 @@ export const lv = {
     'Viņi lasa šī aģenta tērzēšanas sarunas šādā secībā, katrs ņemot vērā iepriekšējo\n              atgriezts: jūsu ziņojumi pirms aģenta, tā atbildes, pirms tie paliek, vai\n              gan. Aģents saka, ko domā; skripts izlemj. Tērzēšana var saglabāt savu sarakstu.',
   'settings.ai.AgentEditorModal.blocks_are_joined_in_order.b7a98cc9':
     'Bloki tiek savienoti secībā, starp tiem atstājot tukšu līniju. Izmantojiet {value0} šodienas datumam.',
-  'settings.ai.AgentEditorModal.block_value.dd05ec6a': 'Bloķēt {value0}',
+  'settings.ai.AgentEditorModal.block_value.dd05ec6a': 'Bloks {value0}',
   'settings.ai.AgentEditorModal.move_up.c66feb5e': 'Pārvietojieties uz augšu',
   'settings.ai.AgentEditorModal.move_down.40bb50da': 'Pārvietojieties uz leju',
   'settings.ai.AgentEditorModal.remove.c3812fc4': 'Noņemt',
@@ -1691,7 +1692,7 @@ export const lv = {
     'Ko šis aģents var darīt, neprasot.',
   'settings.ai.AgentEditorModal.github_connections.e95944e1': 'GitHub savienojumi',
   'settings.ai.AgentEditorModal.off_no_access_ask_approve.d4da8c61':
-    'Izslēgts: nav piekļuves. Jautāt: apstipriniet katru darbību interaktīvā tērzēšanā. Ieslēgts: izmantojiet bez prasīšanas. Katrā serverī sākas jauni savienojumi. Šīs izvēles neiespējo izslēgšanas rīku.',
+    'Izslēgts — nav piekļuves. Jautāt — katra darbība jāapstiprina sarunā. Ieslēgts — lietot bez apstiprinājuma. Katrā serverī jaunie savienojumi sākumā ir izslēgti. Šie iestatījumi neieslēdz izslēgtus rīkus.',
   'settings.ai.AgentEditorModal.github_com.3aeb0024': 'github.com',
   'settings.ai.AgentEditorModal.unavailable_connection_value.795252e1':
     'Nav pieejams savienojums: {value0}',
@@ -1761,7 +1762,7 @@ export const lv = {
   'settings.ai.AgentsSettings.make_this_the_default_agent.4e646862':
     'Padariet šo par noklusējuma aģentu jaunām tērzēšanas sarunām',
   'settings.ai.AgentsSettings.no_model.f62c7d17': 'nav modeļa',
-  'settings.ai.AgentsSettings.whole_vault.18d9a3b5': 'visa velve',
+  'settings.ai.AgentsSettings.whole_vault.18d9a3b5': 'visa krātuve',
   'settings.ai.AgentsSettings.no_scope.cc0ca29a': 'nav darbības jomas',
 
   'settings.ai.GeneralSettings.ai_agent.b48c8be3': 'MI aģents',
@@ -1777,10 +1778,10 @@ export const lv = {
     'Vienmēr turpiniet darboties fonā',
   'settings.ai.GeneralSettings.play_silent_audio_even_when.1582869f':
     'Atskaņojiet klusu audio pat tad, ja aģenti ir dīkstāvē. Pēc noklusējuma izslēgts; var izmantot vairāk akumulatora.',
-  'settings.ai.GeneralSettings.key_destinations.fe672569': 'Galvenie galamērķi',
+  'settings.ai.GeneralSettings.key_destinations.fe672569': 'Atļautie atslēgu saņēmēji',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
     'Pirms atslēgas nosūtīšanas pārskatiet ārpus šīs ierīces mainītās adreses.',
-  'settings.ai.GeneralSettings.review.aff0766a': 'Pārskats',
+  'settings.ai.GeneralSettings.review.aff0766a': 'Pārbaudīt',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
     'Pārskatiet un apstipriniet, kur šī ierīce sūta atslēgas',
   'settings.ai.GeneralSettings.chat_storage.b1ad73cf': 'Tērzēšanas krātuve',
@@ -1788,9 +1789,9 @@ export const lv = {
   'settings.ai.GeneralSettings.path_template_for_chat_files.68eb138e':
     'Ceļa veidne tērzēšanas failiem. Mainīgie: {value0}, {value1}.',
   'settings.ai.GeneralSettings.ai_chats.f579b34b': 'AI/tērzēšana',
-  'settings.ai.GeneralSettings.rewind_space_mb.a3eaae55': 'Attīšanas vieta (MB)',
+  'settings.ai.GeneralSettings.rewind_space_mb.a3eaae55': 'Vieta failu atjaunošanai (MB)',
   'settings.ai.GeneralSettings.how_much_room_on_this.f5c80989':
-    'Cik daudz vietas šajā ierīcē var aizņemt kopijas, lai tērzēšana atslogotu\n            faili, kuru aģents ir mainījis. Tērzēšanas sarunas, kas rakstītas vismaz nesen, vispirms pazaudē savu. 0 saglabā\n            nekas, un tērzēšanu nevar attīt atpakaļ.',
+    'Vieta šajā ierīcē aģenta mainīto failu kopijām. Vispirms tiek dzēstas to sarunu kopijas, kurās visilgāk nav rakstīts. Ja vērtība ir 0, kopijas netiek saglabātas un failus no sarunas nevar atjaunot.',
   'settings.ai.GeneralSettings.migrate_chats.cd7a094d': 'Migrēt tērzēšanas sarunas',
   'settings.ai.GeneralSettings.move_existing_chat_files_to.6ae0ce3b':
     'Pārvietojiet esošos tērzēšanas failus, lai tie atbilstu pašreizējai ceļa veidnei.',
@@ -1817,7 +1818,7 @@ export const lv = {
   'settings.ai.GeneralSettings.secrets.d8707d41': 'Noslēpumi',
 
   'settings.ai.GeneralSettings.unnamed.9edb143e': '(bez nosaukuma)',
-  'settings.ai.GeneralSettings.secret_name.5cdf573b': 'Slepenais vārds',
+  'settings.ai.GeneralSettings.secret_name.5cdf573b': 'Noslēpuma nosaukums',
   'settings.ai.GeneralSettings.value.fb2e2c72': 'Vērtība...',
   'settings.ai.GeneralSettings.allowed_addresses.0479f7eb': 'Atļautās adreses',
   'settings.ai.GeneralSettings.add_an_address_from_a.f1ab507c':
@@ -1852,10 +1853,10 @@ export const lv = {
     'Pievienojiet citu ar OpenAI saderīgu pakalpojumu sniedzēju',
   'settings.ai.GeneralSettings.background_model.eefa747e': 'Fona modelis',
   'settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa':
-    'Tērzēšanas modeļi tiek izvēlēti katram aģentam cilnē Aģenti. Šis tiek izmantots\n          paša spraudņa fona darbs — tērzēšanas sarunu nosaukumu piešķiršana un garu sarunu blīvēšana.',
+    'Sarunas modeli katram aģentam izvēlas cilnē “Aģenti”. Šo modeli spraudnis izmanto fonā, lai veidotu sarunu virsrakstus un saīsinātu garas sarunas.',
   'settings.ai.GeneralSettings.auxiliary_model.6c245762': 'Palīgmodelis',
   'settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143':
-    'Izmanto tērzēšanas virsrakstiem un blīvēšanai. Ja nav iestatīts, katrā tērzēšanas sarunā tiek izmantots modelis\n            jau runā ar; aģents var nosaukt vienu no saviem, kas to uzvar.',
+    'Sarunu virsrakstiem un saīsināšanai. Ja modelis nav izvēlēts, tiek izmantots sarunas modelis. Priekšroka ir aģenta iestatījumos norādītajam palīgmodelim.',
   'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7': 'Secīgā palīgierīce',
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Palaidiet palīguzdevumus pēc galvenā modeļa pabeigšanas. Iespējot vietējiem modeļiem ar ierobežotu caurlaidspēju.',
@@ -1880,7 +1881,7 @@ export const lv = {
   'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7': 'Mēģiniet vēlreiz automātiski',
   'settings.ai.GeneralSettings.how_many_further_tries_after.21ca31fd':
     'Cik daudz turpmāko mēģinājumu pēc pirmā.',
-  'settings.ai.GeneralSettings.first_wait.548b0480': 'Vispirms pagaidiet',
+  'settings.ai.GeneralSettings.first_wait.548b0480': 'Pauze pirms pirmā atkārtotā mēģinājuma',
   'settings.ai.GeneralSettings.seconds_before_the_first_retry.60ee00fb':
     'Sekundes pirms pirmā atkārtotā mēģinājuma. Katrs pēc tam to dubulto līdz minūtei.',
   'settings.ai.GeneralSettings.request_timeout_seconds.1b1b1d08': 'Pieprasīt taimautu (sekundēs)',
@@ -1897,7 +1898,7 @@ export const lv = {
   'settings.ai.GeneralSettings.vendor_model.ba723767': 'pārdevējs/modelis',
   'settings.ai.GeneralSettings.endpoint.3df9726c': 'Galapunkts',
   'settings.ai.GeneralSettings.left_empty_openrouter_s_chat.cfc34cb7':
-    'Atstāts tukšs, OpenRouter tērzēšana ir pabeigta.',
+    'Ja lauks ir tukšs, izmanto OpenRouter Chat Completions.',
   'settings.ai.GeneralSettings.language.a4fe6526': 'Valoda',
   'settings.ai.GeneralSettings.told_to_the_model_as.35170cef':
     'Pastāstīja modelei kā mājienu. Atstāt tukšu, tas tiek izvadīts no audio.',
@@ -1913,7 +1914,7 @@ export const lv = {
   'settings.ai.GeneralSettings.e_g_openai.e3ce2f3c': 'piem. {literal0}',
   'settings.ai.GeneralSettings.api_type.72e7cc4c': 'API tips',
   'settings.ai.GeneralSettings.openai_uses_v_images_generations.12e3117d':
-    'OpenAI izmanto /v1/images/generations, OpenRouter izmanto tērzēšanas pabeigšanas.',
+    'OpenAI izmanto /v1/images/generations, bet OpenRouter izmanto Chat Completions.',
   'settings.ai.GeneralSettings.leave_empty_for_default.ac9c8df3':
     'Pēc noklusējuma atstājiet tukšu: ',
   'settings.ai.GeneralSettings.add_model.b2609f7d': 'Pievienojiet modeli',
@@ -1930,7 +1931,7 @@ export const lv = {
     'Izmanto, ja aģents nenorāda modeli.',
   'settings.ai.GeneralSettings.prompts.5f2e66e6': 'Uzvednes',
   'settings.ai.GeneralSettings.what_the_plugin_says_to.b62716b4':
-    'Ko spraudnis saka modeļiem savam darbam. Katrs sākas kā savs spraudnis; mainiet tikai vienu, lai mainītu darba rezultātu.',
+    'Norādījumi, ko spraudnis nosūta modeļiem saviem uzdevumiem. Sākumā tiek izmantoti iebūvētie teksti. Mainiet tekstu, lai pielāgotu attiecīgā uzdevuma rezultātu.',
   'settings.ai.GeneralSettings.tool_descriptions.eb258712': 'Instrumentu apraksti',
   'settings.ai.GeneralSettings.what_each_tool_tells_the.577cc136':
     'Ko katrs rīks stāsta modelim par sevi, un to dalās katrs aģents. To, kādus rīkus aģents drīkst izmantot, nosaka katram aģentam.',
@@ -2059,7 +2060,7 @@ export const lv = {
     'Noņemt šo serveri; aģenti zaudē savus instrumentus',
   'settings.ai.McpServerModal.delete_mcp_server.1a969bef': 'Dzēst MCP serveri',
   'settings.ai.McpServerModal.delete_value_every_agent_loses.cf787f8d':
-    'Vai dzēst {value0}? Katrs aģents zaudē savus instrumentus.',
+    'Vai dzēst {value0}? Visi aģenti zaudēs piekļuvi šī servera rīkiem.',
 
   'settings.ai.McpServerModal.also_the_start_of_its.6f23c597':
     'Arī tā rīku nosaukumu sākums: mcp_{value0}_<tool>.',
@@ -2074,7 +2075,7 @@ export const lv = {
     'Pievienojiet MCP serveri pēc tā adreses',
   'settings.ai.McpSettings.delete_mcp_server.1a969bef': 'Dzēst MCP serveri',
   'settings.ai.McpSettings.delete_value_every_agent_loses.cf787f8d':
-    'Vai dzēst {value0}? Katrs aģents zaudē savus instrumentus.',
+    'Vai dzēst {value0}? Visi aģenti zaudēs piekļuvi šī servera rīkiem.',
   'settings.ai.McpSettings.off.ca7981b4': 'Izslēgts',
   'settings.ai.McpSettings.on.13001175': 'Ieslēgts',
   'settings.ai.McpSettings.on_tools_not_fetched_yet.28d5069f': 'Ieslēgts, rīki vēl nav iegūti',
@@ -2115,7 +2116,7 @@ export const lv = {
   'settings.ai.options.ask_before_every_change.f5fb08f2': 'Jautājiet pirms katras izmaiņas',
   'settings.ai.options.edit_files_without_asking.08674c9f': 'Rediģējiet failus bez prasīšanas',
   'settings.ai.options.everything_without_asking.d14adf38': 'Viss bez prasīšanas',
-  'settings.ai.options.value_utility.6fb6bae8': '{value0} · lietderība',
+  'settings.ai.options.value_utility.6fb6bae8': '{value0} · palīgaģents',
   'settings.ai.options.script_value_value.97c5d924': 'Skripts: {value0}{value1}',
   'settings.scripts.AutomationsEditor.automations.ad1fb9ec': 'Automatizācijas',
 
@@ -2134,11 +2135,11 @@ export const lv = {
     'Kam jānotiek, lai skripts darbotos.',
   'settings.scripts.AutomationsEditor.note_types.52d728fb': 'Piezīmju veidi',
   'settings.scripts.AutomationsEditor.comma_separated_only_notes_whose.e9a69ad4':
-    'Atdalīts ar komatu. Tikai piezīmes, kuru veids frontmatter ir viens no šiem. Tukša ir jebkura piezīme.',
+    'Īpašības type vērtības, atdalītas ar komatiem. Atstājiet tukšu, lai iekļautu visas piezīmes.',
   'settings.scripts.AutomationsEditor.e_g_movie_book.f621e5b4': 'piem. {literal0}',
   'settings.scripts.AutomationsEditor.folders.c4d6bb20': 'Mapes',
   'settings.scripts.AutomationsEditor.comma_separated_only_notes_anywhere.bc2a8774':
-    'Atdalīts ar komatu. Tikai piezīmes jebkur zem viena no tām. Tukšs ir jebkur.',
+    'Mapes, atdalītas ar komatiem. Iekļauj tikai šo mapju un apakšmapju piezīmes. Atstājiet tukšu, lai iekļautu visas mapes.',
   'settings.scripts.AutomationsEditor.e_g_tasks_work.3001dc3d': 'piem. {literal0}',
   'settings.scripts.AutomationsEditor.property.40040cb1': 'Īpašība',
   'settings.scripts.AutomationsEditor.only_notes_with_this_frontmatter.dd3e2c04':
@@ -2197,7 +2198,7 @@ export const lv = {
     'Pievienojiet galvenes pogu un iestatiet to',
   'settings.scripts.HeaderButtonsEditor.new_button.c499cbe3': 'Jauna poga',
   'settings.scripts.HeaderButtonsEditor.what_it_runs.ba619d80': 'Ko tas vada',
-  'settings.scripts.HeaderButtonsEditor.runs.848f54e8': 'Skrien',
+  'settings.scripts.HeaderButtonsEditor.runs.848f54e8': 'Palaist',
   'settings.scripts.HeaderButtonsEditor.a_command_from_anywhere_in.2b8a7412':
     'Komanda no jebkuras vietas Obsidian vai kāds no jūsu skriptiem.',
   'settings.scripts.HeaderButtonsEditor.name.dcd1d522': 'Nosaukums',
@@ -2218,7 +2219,7 @@ export const lv = {
     'Meklējiet katrā Obsidiāna komandā to, kuru palaiž šī poga',
   'settings.scripts.HeaderButtonsEditor.icon_only.7a047008': 'Tikai ikona',
   'settings.scripts.HeaderButtonsEditor.leave_the_name_off_the.b9311fa5':
-    'Atstājiet nosaukumu no galvenes, jo galvene jau ir pilna.',
+    'Paslēpt pogas nosaukumu, lai ietaupītu vietu galvenē.',
   'settings.scripts.HeaderButtonsEditor.script.102acc10': 'Skripts',
   'settings.scripts.HeaderButtonsEditor.script_the_button_runs.bd6df80c': 'Skripts poga darbojas.',
   'settings.scripts.HeaderButtonsEditor.choose_script.e582e7b2': 'Izvēlieties skriptu...',
@@ -2227,7 +2228,7 @@ export const lv = {
   'settings.scripts.HeaderButtonsEditor.this_script_takes_no_parameters.c613d6f9':
     'Šim skriptam nav nepieciešami parametri.',
   'settings.scripts.HeaderButtonsEditor.where_it_shows.3397c2f1': 'Kur tas rāda',
-  'settings.scripts.HeaderButtonsEditor.on_every_note.d761c688': 'Uz katras nots',
+  'settings.scripts.HeaderButtonsEditor.on_every_note.d761c688': 'Katrā piezīmē',
   'settings.scripts.HeaderButtonsEditor.whatever_its_type_tags_or.ed398572':
     'Neatkarīgi no tā veida, tagiem vai mapes.',
   'settings.scripts.HeaderButtonsEditor.note_types.52d728fb': 'Piezīmju veidi',
@@ -2246,7 +2247,7 @@ export const lv = {
   'settings.scripts.HeaderButtonsEditor.the_note_must_also_have.6119d754':
     'Piezīmei ir jābūt arī tās priekšgalā.',
   'settings.scripts.HeaderButtonsEditor.show_it_only_on_notes.d5cbb9eb':
-    'Rādiet to tikai uz piezīmēm, kuru priekšpuse ir piemērota, piemēram, statuss vai aizpildīšanas datums.',
+    'Rādīt tikai piezīmēs ar atbilstošām īpašībām, piemēram, noteiktu statusu vai aizpildītu datumu.',
   'settings.scripts.HeaderButtonsEditor.add_condition.60a0d835': 'Pievienot nosacījumu',
   'settings.scripts.HeaderButtonsEditor.ask_for_one_more_property.20378dfa':
     'Pieprasiet vēl vienu piezīmes īpašumu',
@@ -2264,13 +2265,13 @@ export const lv = {
     'Aizveriet šo logu; izmaiņas tiek saglabātas, tiklīdz tās veicat',
   'settings.scripts.HeaderButtonsEditor.delete_header_button.bf829880': 'Poga Dzēst galveni',
   'settings.scripts.HeaderButtonsEditor.delete_value_it_disappears_from.c2d5da26':
-    'Vai dzēst {value0}? Tas pazūd no katra\n        piezīmes galvene tas bija ieslēgts. Šo darbību nevar atsaukt.',
+    'Vai dzēst {value0}? Poga pazudīs no visu piezīmju galvenēm, kurās tā bija redzama. Šo darbību nevar atsaukt.',
   'settings.scripts.HeaderButtonsEditor.a_command.18e6a3ee': 'Komanda',
   'settings.scripts.HeaderButtonsEditor.a_script.1ccd820b': 'Skripts',
   'settings.scripts.HeaderButtonsEditor.no_command_chosen_yet.114ca4e7': 'Vēl nav izvēlēta komanda',
   'settings.scripts.HeaderButtonsEditor.no_script_chosen_yet.1662385a': 'Vēl nav izvēlēts skripts',
   'settings.scripts.HeaderButtonsEditor.comma_separated_notes_whose_type.15826848':
-    'Atdalīts ar komatu. Piezīmes, kuru veids ir frontmatter, parāda pogu.',
+    'Īpašības type vērtības, atdalītas ar komatiem. Poga parādās piezīmēs ar kādu no šīm vērtībām.',
   'settings.scripts.HeaderButtonsEditor.no_note_in_this_vault.c4ccaca3':
     'Nevienai piezīmei šajā krātuvē nav {value0}.',
   'settings.scripts.HeaderButtonsEditor.no_note_in_this_vault.0477bd78':
@@ -2295,13 +2296,13 @@ export const lv = {
   'settings.scripts.HeaderButtonsEditor.value_defaults_to_value.e824e925':
     '{value0} · noklusējuma vērtība ir {value1}',
   'settings.scripts.HeaderButtonsEditor.name_a_frontmatter_property_until.b0812819':
-    'Nosauciet frontmatter īpašumu; līdz tam šis nosacījums tiek ignorēts.',
+    'Norādiet piezīmes īpašību. Līdz tam šis nosacījums netiks ņemts vērā.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_filled.031bfe7b':
     'Piezīmes, kuru {value0} ir aizpildīta.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_empty.18f1876a':
     'Piezīmes, kuru lauks {value0} ir tukšs vai trūkst.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_anything.292370b0':
-    'Piezīmes, kuru {value0} ir nekas cits kā "{value1}", nav iekļautas.',
+    'Piezīmes, kurās īpašības {value0} vērtība nav “{value1}” vai šīs īpašības nav.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_value.20728e9f':
     'Piezīmes, kuru {value0} ir "{value1}", vai satur to sarakstā.',
   'settings.scripts.HeaderButtonsEditor.type_the_value_value_must.eb364908':
@@ -2459,7 +2460,7 @@ export const lv = {
   'settings.sync.SelectiveSync.files_bigger_than_this_are.ce27e6e7':
     'Faili, kas ir lielāki par šo, tiek izlaisti megabaitos. Atstājiet to tukšu, lai paņemtu visu.',
   'settings.sync.SelectiveSync.no_limit.f7fcff0d': 'Nav ierobežojumu',
-  'settings.sync.SelectiveSync.obsidian_settings.b1370814': 'Obsidiāna iestatījumi',
+  'settings.sync.SelectiveSync.obsidian_settings.b1370814': 'Obsidian iestatījumi',
   'settings.sync.SelectiveSync.folders_this_device_skips.f47a9f56': 'Mapes šī ierīce izlaiž',
   'settings.sync.SelectiveSync.nothing_under_a_folder_listed.6abc4f89':
     'Šajā ierīcē nekas nav augšupielādēts vai lejupielādēts šeit norādītajā mapē. Citas ierīces joprojām to tur.',
@@ -2515,10 +2516,10 @@ export const lv = {
   'settings.sync.SelectiveSync.nothing_was_changed_value.d24494c2':
     'Nekas netika mainīts: {value0}',
   'settings.transfer.TransferPreviewModal.what_will_be_sent.86f3f00c': 'Kas tiks nosūtīts',
-  'settings.transfer.TransferPreviewModal.carries_a_key.0d090cb4': 'Nēsā ​​atslēgu',
+  'settings.transfer.TransferPreviewModal.carries_a_key.0d090cb4': 'Ietver atslēgu',
   'settings.transfer.TransferPreviewModal.keys.f0d66a79': 'Atslēgas',
   'settings.transfer.TransferPreviewModal.shown_masked_here_they_travel.6de2d018':
-    'Šeit parādīts maskēts; viņi ceļo pilnībā, tāpēc pārsūtīšana ir bloķēta.',
+    'Atslēgas šeit ir paslēptas, bet tiek nosūtītas pilnībā. Tāpēc pārsūtījums ir aizsargāts ar kodu.',
   'settings.transfer.TransferScanModal.read_a_transfer.da2dcc0f': 'Nolasīt pārsūtījumu',
   'settings.transfer.TransferScanModal.use_the_camera.429bb22e': 'Izmantojiet kameru',
   'settings.transfer.TransferScanModal.point_the_camera_at_the.81f345ce':
@@ -2647,7 +2648,7 @@ export const lv = {
     'Skripts, kura pirmajās rindiņās ir rakstīts {slot0}, ir noteikums: tas atdod {slot1} — sarakstu ar nepareizo informāciju un var atdot {slot2} — piezīmes jauno tekstu. Tas ir norādīts iepriekš kopā ar citiem. Dokumentācijas lapā Skripti tiek parādīts viens.',
   'settings.rich.ae545f75ff9437be': 'Šajā krātuvē nav prasmju. Prasmes ir piezīmes ar {slot0}.',
   'settings.rich.3cf5061d7d4aaae2':
-    'Atslēgas un marķieri API pieprasījumiem. AI aģents ieneses zvanos izmanto {slot0}, kas tiek aizstāts ar faktisko vērtību. Droši uzglabāts atslēgu saišķī.',
+    'API pieprasījumu atslēgas un marķieri tiek droši glabāti atslēgu saišķī. AI aģents fetch izsaukumos izmanto {slot0}. Pirms nosūtīšanas tas tiek aizstāts ar īsto vērtību.',
   'settings.rich.59db234df027f515':
     'Skripti, kas darbojas paši, kad kaut kas notiek ar piezīmi: uzdevums ir pabeigts, kāda veida piezīme ir mainīta. Skripts lasa notikušo kā {slot0}. Parametri pieņem {slot1} un jebkuru piezīmes galveno lauku. Tie darbojas ierīcē, kurā tika veiktas izmaiņas; paša skripta raksti nekad vairs neiedarbina to pašu automatizāciju.',
   'settings.rich.5c124ccc61dc59ea':
@@ -2679,11 +2680,11 @@ export const lv = {
   'settings.metadata.d9e8263863cd7c1a': 'Grāmatu cilnes',
   'settings.metadata.c8e5758cffa93be0': 'Grāmatas saturs',
   'settings.metadata.3e6c3299627e72e5': 'Lasīt grāmatu',
-  'settings.metadata.efb806b8e248de86': 'Meklēt grāmatu',
+  'settings.metadata.efb806b8e248de86': 'Meklēt grāmatā',
   'settings.metadata.973b70df8c6835ab': 'Parādīt grāmatā',
   'settings.metadata.e1b19c0fcc092bb5': 'Saraksta grāmatas',
   'settings.metadata.3824a9f4dafe92c6': 'Audekls',
-  'settings.metadata.ca58ee75a82eb866': 'Diagrammu dokumenti',
+  'settings.metadata.ca58ee75a82eb866': 'Diagrammu dokumentācija',
   'settings.metadata.1f104d4e483afe57': 'Kopēt failu',
   'settings.metadata.f1eb5a8241e4bf26': 'Izveidot failu',
   'settings.metadata.016fc69b8f33e22e': 'Skripta API dokumenti',
@@ -2691,14 +2692,14 @@ export const lv = {
   'settings.metadata.cf8c8078d8db9550': 'Pašreizējā atrašanās vieta',
   'settings.metadata.1e814554ca1b586f': 'Lasīt klāju',
   'settings.metadata.cf31f39501ec79cc': 'Prezentācijas',
-  'settings.metadata.07bcab5dd6c2b3ac': 'Izveidojiet klāju',
+  'settings.metadata.07bcab5dd6c2b3ac': 'Izveidot prezentāciju',
   'settings.metadata.a34f02e3fb7f55ab': 'Rediģēt slaidu',
-  'settings.metadata.ee9a26182331bd59': 'Pārbaudiet klāja piemērotību',
+  'settings.metadata.ee9a26182331bd59': 'Pārbaudīt, vai saturs ietilpst slaidos',
   'settings.metadata.4c3cd91f9873a96b': 'Atvērt prezentāciju',
   'settings.metadata.3ecb6f7da6cd8b57': 'Deleģēt aģentam',
   'settings.metadata.e1e5fe2043bd3003': 'Dzēst failu',
   'settings.metadata.072bcdf480cf935b': 'Rediģēt Word dokumentu',
-  'settings.metadata.3a2860ece5a4ee0b': 'Vārds',
+  'settings.metadata.3a2860ece5a4ee0b': 'Word',
   'settings.metadata.d62c5e04e2041963': 'Word cilnes',
   'settings.metadata.fdbd5cb0402f63f0': 'Lasīt Word dokumentu',
   'settings.metadata.abcfc9b08f141d57': 'Meklēt Word dokumentā',
@@ -2708,7 +2709,7 @@ export const lv = {
   'settings.metadata.c769c50ec11b66ce': 'Rediģēt failu',
   'settings.metadata.5597753f9c2ffeb8': 'Rediģēt attēlu',
   'settings.metadata.b9aca9af90312aa4': 'Rediģēt atlasi',
-  'settings.metadata.529285444d7e58bf': 'Novērtējiet JavaScript',
+  'settings.metadata.529285444d7e58bf': 'Izpildīt JavaScript',
   'settings.metadata.e663529b7a08617b': 'Migrēt Excalidraw zīmējumus',
   'settings.metadata.014b08ed6d8976df': 'Ielādēt URL',
   'settings.metadata.d20890b1e4db1fa1': 'Atrodiet failus',
@@ -2718,14 +2719,14 @@ export const lv = {
   'settings.metadata.bf4c6dda970987a0': 'Atrodiet vietas',
   'settings.metadata.06cc7177f48987cc': 'Izveidojiet maršrutu',
   'settings.metadata.abce462b78197fc5': 'Pārbaudīt skatu',
-  'settings.metadata.1f728b52096a2eb0': 'Pūka piezīmes',
-  'settings.metadata.f0c84f13ed58b1d6': 'Novērsiet plūksnas problēmas',
+  'settings.metadata.1f728b52096a2eb0': 'Pārbaudīt piezīmes',
+  'settings.metadata.f0c84f13ed58b1d6': 'Labot kļūdas piezīmēs',
   'settings.metadata.ede087fd8f5ce83a': 'Saraksta darbvieta',
-  'settings.metadata.535843b2c2fee0eb': 'Saraksta direktorijs',
+  'settings.metadata.535843b2c2fee0eb': 'Parādīt mapes saturu',
   'settings.metadata.002cc66337cf3764': 'Pārvietot/pārdēvēt failu',
   'settings.metadata.7ac362063b9f2046': 'Mezgli',
   'settings.metadata.1e8d18f62f2d2a2f': 'Atveriet failu',
-  'settings.metadata.c0d019c19251efca': 'Pieprasīt dokumentus',
+  'settings.metadata.c0d019c19251efca': 'Meklēt dokumentācijā',
   'settings.metadata.9a72221a27476f3e': 'Jautājumi',
   'settings.metadata.fb9b615c6b482637': 'Lasīt failu',
   'settings.metadata.6562fb21e7fbb468': 'Lasīt attēlu',
@@ -2741,22 +2742,22 @@ export const lv = {
   'settings.metadata.17434a9251409137': 'Izlasiet iestatījumus',
   'settings.metadata.7fe866d491ae7890': 'Ierakstiet iestatījumus',
   'settings.metadata.6df1bb18a59ab97d': 'Prasme',
-  'settings.metadata.118469284c824130': 'Veidņu dokumenti',
-  'settings.metadata.f7b314c3f5d5dcea': 'Saraksta veidnes',
+  'settings.metadata.118469284c824130': 'Veidņu dokumentācija',
+  'settings.metadata.f7b314c3f5d5dcea': 'Parādīt veidņu sarakstu',
   'settings.metadata.23febe05ea52c943': 'Lietot veidni',
   'settings.metadata.d04fc7d7e19702f8': 'Meklēšana tīmeklī',
   'settings.metadata.d78cd87c20261047': 'Rakstīt failu',
   'settings.metadata.ff4e3889f363a511': 'Rakstīt darbgrāmatas šūnas',
   'settings.metadata.48d53635551c8fd4': 'Excel',
-  'settings.metadata.9a8eb492fd32afbe': 'Darba burtnīcas lapas',
+  'settings.metadata.9a8eb492fd32afbe': 'Darbgrāmatas lapas',
   'settings.metadata.51feedc6468c9521': 'Lasīt darbgrāmatas diapazonu',
   'settings.metadata.6b11523da566fd08': 'Meklēt darbgrāmatu',
   'settings.metadata.8463eb4799ceda94': 'Izveidojiet ZIP',
   'settings.metadata.ee52497854a67e54': 'Izlasiet GitHub failu',
-  'settings.metadata.7ba6f2c8e75022bd': 'GitHub apņemas',
-  'settings.metadata.c97212ae47ab4694': 'Grep kods versijā',
+  'settings.metadata.7ba6f2c8e75022bd': 'GitHub komiti',
+  'settings.metadata.c97212ae47ab4694': 'Meklēt kodā noteiktā versijā',
   'settings.metadata.eff04b0872a1b825': 'Izlasiet GitHub vienumu',
-  'settings.metadata.9632f6701a8ca357': 'Izvelciet pieprasījuma failus',
+  'settings.metadata.9632f6701a8ca357': 'Izmaiņu pieprasījuma faili',
   'settings.metadata.ff48a92c96b73fa8': 'Meklēt GitHub',
   'settings.metadata.f5db8240ba9c07c2': 'GitHub cilnes',
   'settings.metadata.0a876c393a858219': 'Rādīt cilnē GitHub',
@@ -2768,7 +2769,7 @@ export const lv = {
   'settings.metadata.28e18dc9db382d81': 'Dzēst failu',
   'settings.metadata.f83e6d79cd9c3e10': 'Pārvietot failu',
   'settings.metadata.b60f1c7ad15c2b04': 'Kopēt failu',
-  'settings.metadata.930a81591b83ad25': 'Saraksts direktorijā',
+  'settings.metadata.930a81591b83ad25': 'Parādīt mapes saturu',
   'settings.metadata.15d12bc10296dc2d': 'Atrodiet failus',
   'settings.metadata.87bb59ba2f92f2a5': 'Darbvieta',
   'settings.metadata.d515d2ee195fa943': 'Lasīt attēlu',
@@ -2782,7 +2783,7 @@ export const lv = {
   'settings.metadata.f911e414cf6bdfc5': 'GitHub',
   'settings.metadata.f7f0f6218e3ab3ce': 'Izlasiet izdevumu vai PR',
   'settings.metadata.046ceaf4f065a500': 'PR faili',
-  'settings.metadata.d09648c6058a4c84': 'Apņemas',
+  'settings.metadata.d09648c6058a4c84': 'Komiti',
   'settings.metadata.49c266baaaa70981': 'Meklēšana',
   'settings.metadata.b2cfbf5af10d5b5d': 'Rādīt cilnē',
   'settings.metadata.9da7f76bc81d2f4e': 'Grāmatas',
@@ -2790,14 +2791,14 @@ export const lv = {
   'settings.metadata.1c9c87eec07e453b': 'Ģenerēt attēlu',
   'settings.metadata.be7e2f20129365c2': 'Attēli',
   'settings.metadata.d9d12b04b3831c32': 'Rediģēt attēlu',
-  'settings.metadata.6bea010c8fb418a4': 'Evals JS',
+  'settings.metadata.6bea010c8fb418a4': 'Izpildīt JS',
   'settings.metadata.8fdd2ee8475e29bc': 'Pamati',
   'settings.metadata.760ed96061ace03e': 'Deleģēt',
   'settings.metadata.a6d910ba93b7f894': 'Delegācija',
   'settings.metadata.c3963aedaac6c83c': 'Atmiņa',
-  'settings.metadata.2e19427030d9d43c': 'Diagrammu dokumenti',
+  'settings.metadata.2e19427030d9d43c': 'Diagrammu dokumentācija',
   'settings.metadata.7af023c43013b9a5': 'Dokumenti',
-  'settings.metadata.5afdd3f5b60d4d59': 'Veidnes dokumenti',
+  'settings.metadata.5afdd3f5b60d4d59': 'Veidņu dokumentācija',
   'settings.metadata.9d45317393ff2163': 'Lasīt žurnālus',
   'settings.metadata.19b88504fa831ce1': 'Piezīmju dati',
   'settings.metadata.8c87f5ea162d2e65': 'Lasīt atpakaļsaites',
@@ -2805,7 +2806,7 @@ export const lv = {
   'settings.metadata.b696d75511dc16f2': 'Finanses',
   'settings.metadata.d340a6c01b6f5fee': 'Lasīt uzdevumus',
   'settings.metadata.b3a60e61a5233d05': 'Uzdevumi',
-  'settings.metadata.a249b2df7cba7a38': 'Saraksta veidnes',
+  'settings.metadata.a249b2df7cba7a38': 'Parādīt veidņu sarakstu',
   'settings.metadata.56b564b75c7fdb48': 'Veidnes',
   'settings.metadata.a0859ef85c0a0934': 'Lietot veidni',
   'settings.metadata.6dc2a1098225593e': 'Skripta API dokumenti',
@@ -2819,7 +2820,7 @@ export const lv = {
   'settings.metadata.562123f8976fe819': 'Rediģēt failus',
   'settings.metadata.aec2f93d67b7c4c5': 'Darba koki',
   'settings.metadata.e90a0f8d49e203ea': 'Uzticēt darbu mezgla aģentam',
-  'settings.metadata.b907a91b588b818c': 'Atkļūdotājs darbojas',
+  'settings.metadata.b907a91b588b818c': 'Atkļūdotāja palaišanas reizes',
   'settings.metadata.befc6e918047c85b': 'Jūsu ziņas',
   'settings.metadata.f39b199601422405': 'Aģenta atbildes',
   'settings.metadata.b6c1d862f9f75ec3': 'Abi',
@@ -2828,13 +2829,13 @@ export const lv = {
   'settings.metadata.87e460223959d06f': 'Pēdējās 10 ziņas',
   'settings.metadata.27ba0224f1937dcd': 'Visa saruna',
   'settings.metadata.abc9eb2fc4a07abf':
-    'Uz šo savienojumu ir nosūtīts lietotāja aģents. Tukšs saglabā noklusējuma vērtību. Mobilā straumēšana var to ignorēt.',
+    'Šī savienojuma User-Agent galvene. Atstājiet tukšu, lai izmantotu noklusējumu. Straumējot mobilajā ierīcē, galveni var ignorēt.',
   'settings.metadata.fcc01b1454819dec': 'Seko tēmai',
-  'settings.metadata.17ed08435ee39aec': 'Brīvība',
-  'settings.metadata.e4378e9c551f7f9c': 'Gaišs',
-  'settings.metadata.437b56da751ee02a': 'Pozitroni, klusi',
+  'settings.metadata.17ed08435ee39aec': 'Liberty',
+  'settings.metadata.e4378e9c551f7f9c': 'Bright',
+  'settings.metadata.437b56da751ee02a': 'Positron, neuzkrītošs',
   'settings.metadata.60acc53f13a5d1bf': 'Tumšs',
-  'settings.metadata.2620b9ac0d72c634': 'Fjords, tumši zils',
+  'settings.metadata.2620b9ac0d72c634': 'Fiord, tumši zils',
   'settings.metadata.3d5b0ed33cbfc204': 'Savs stils pēc URL',
   'settings.metadata.a57b3a3a34957437': 'Ir īpašības',
   'settings.metadata.fdd539aca215e393': 'Piezīme sākas ar rekvizītu bloku (--- tā pirmajā rindā).',
@@ -2888,7 +2889,7 @@ export const lv = {
   'settings.LinterSettings.script_value.c5efe1d1': ' Skripts: {value0}.',
   'settings.LinterSettings.only_value.e2625151': ' Tikai {value0}.',
 
-  'settings.SecretsListModal.value_set.f4c8f3b4': '{value0} komplekts',
+  'settings.SecretsListModal.value_set.f4c8f3b4': 'Iestatītas: {value0}',
   'settings.SecretsListModal.value_synced.1785a4d0': '{value0} sinhronizēts',
   'settings.TransferSettings.value_of_value.ca6c5e5f': '{value0} no {value1}',
   'settings.TransferSettings.value_selected.975acbfe': 'Atlasīts {value0}',
@@ -2897,7 +2898,7 @@ export const lv = {
 
   'settings.transfer.TransferPreviewModal.value_value_value_characters.3394d986':
     '{value0}…{value1} ({value2} rakstzīmes)',
-  'settings.transfer.TransferScanModal.value_at_value.92c9c89a': '{value0} un {value1}',
+  'settings.transfer.TransferScanModal.value_at_value.92c9c89a': '{value0} plkst. {value1}',
   'settings.count.item': {
     zero: '{count} vienumu',
     one: '{count} vienums',
@@ -3000,16 +3001,16 @@ export const lv = {
     'Noņemiet paziņojumu pilnvaru no atslēgu saišķa',
   'settings.ImageModelEditModal.delete_value.8782b778': 'Dzēst {value0}',
   'settings.ModelEditModal.delete_value.8782b778': 'Dzēst {value0}',
-  'settings.QuickButtonSettings.take_out.a7fc33e3': 'Izņem ārā',
+  'settings.QuickButtonSettings.take_out.a7fc33e3': 'Izņemt no izvēlnes',
   'settings.QuickButtonSettings.take_value_out_of_the.8b01b719': 'Izņemiet {value0} no izvēlnes',
   'settings.SecretsListModal.put_every_key_on_the.8118968c':
-    'Ievietojiet katru taustiņu starpliktuvē kā vienkāršu tekstu',
+    'Kopēt visas atslēgas starpliktuvē kā vienkāršu tekstu',
   'settings.ai.AgentsSettings.delete_value.8782b778': 'Dzēst {value0}',
   'settings.ai.McpServerModal.delete_value.8782b778': 'Dzēst {value0}',
   'settings.ai.McpSettings.delete_value.8782b778': 'Dzēst {value0}',
   'settings.scripts.AutomationsEditor.delete_value.8782b778': 'Dzēst {value0}',
   'settings.scripts.HeaderButtonsEditor.delete_value.8782b778': 'Dzēst {value0}',
-  'settings.scripts.SelectionScriptsSettings.take_off.c2ed15e8': 'Pacelieties',
+  'settings.scripts.SelectionScriptsSettings.take_off.c2ed15e8': 'Izņemt no izvēlnes',
   'settings.scripts.SelectionScriptsSettings.take_value_off_the_menu.83b6400c':
     'Izņemiet {value0} no izvēlnes',
   'settings.startup.computers': 'datoros',
@@ -3063,7 +3064,7 @@ export const lv = {
     'Šis marķieris ir bojāts vai nepilnīgs. Vēlreiz ielīmējiet visu marķieri.',
   'settings.sync.presentation.93754bdbbee0e2c4':
     'Serveris nav sasniedzams. Pārbaudiet savienojumu un mēģiniet vēlreiz.',
-  'settings.sync.presentation.f58e7749a37e75de': 'Piekļuve ir slēgta. Pieprasiet jaunu žetonu.',
+  'settings.sync.presentation.f58e7749a37e75de': 'Piekļuve liegta. Pieprasiet jaunu marķieri.',
   'settings.sync.presentation.c3dbee340e1c8ed3':
     'Grupa joprojām tiek gatavota. Failu apmaiņa nav sākusies.',
   'settings.sync.presentation.753e9b392eca8228':
@@ -3868,68 +3869,71 @@ export const lv = {
     'Atjauniniet mezglu līdz versijai 0.4.49 vai jaunākai, lai integrētu no šīs sarunas bez pārvaldnieka sesijas.',
   'settings.metadata.checkDiagram': 'Pārbaudīt diagrammu',
   'sync.status.notSynced': {
-    one: '{count} file not synced',
-    other: '{count} files not synced',
-    zero: '{count} files not synced',
+    one: '{count} fails nav sinhronizēts',
+    other: '{count} faili nav sinhronizēti',
+    zero: 'Nesinhronizētu failu skaits: {count}',
   },
   'sync.status.notSyncedLine': {
-    one: "{count} file isn't synced: see the connection",
-    other: "{count} files aren't synced: see the connection",
-    zero: "{count} files aren't synced: see the connection",
+    one: '{count} fails nav sinhronizēts — pārbaudiet savienojumu',
+    other: '{count} faili nav sinhronizēti — pārbaudiet savienojumu',
+    zero: 'Nesinhronizētu failu skaits: {count} — pārbaudiet savienojumu',
   },
-  'sync.notSynced.title': 'Not synced · {count}',
-  'sync.notSynced.titleBare': 'Not synced',
-  'sync.notSynced.unreadable': 'Could not read the list of files that are not synced.',
-  'sync.notSynced.out': 'On this device, not sent',
-  'sync.notSynced.in': 'On your other devices, not placed here',
-  'sync.notSynced.reveal': 'Show in system explorer',
-  'sync.notSynced.retry': 'Retry',
-  'sync.notSynced.retryAll': 'Retry all',
-  'sync.notSynced.more': '{count} more',
-  'sync.notSynced.on': 'on {devices}',
-  'sync.notSynced.since': 'since {when}',
-  'sync.notSynced.retryFailed': 'Retry could not finish. Your files remain held.',
-  'sync.notSynced.heldTitle': 'Held for safety',
+  'sync.notSynced.title': 'Nav sinhronizēts · {count}',
+  'sync.notSynced.titleBare': 'Nav sinhronizēts',
+  'sync.notSynced.unreadable': 'Neizdevās nolasīt nesinhronizēto failu sarakstu.',
+  'sync.notSynced.out': 'Šajā ierīcē, vēl nav nosūtīti',
+  'sync.notSynced.in': 'Citās ierīcēs, šeit nav saglabāti',
+  'sync.notSynced.reveal': 'Rādīt failu pārvaldniekā',
+  'sync.notSynced.retry': 'Mēģināt vēlreiz',
+  'sync.notSynced.retryAll': 'Mēģināt vēlreiz visiem failiem',
+  'sync.notSynced.more': 'Vēl {count}',
+  'sync.notSynced.on': 'ierīcēs: {devices}',
+  'sync.notSynced.since': 'kopš {when}',
+  'sync.notSynced.retryFailed':
+    'Atkārtots mēģinājums neizdevās. Failu sinhronizācija joprojām ir apturēta.',
+  'sync.notSynced.heldTitle': 'Apturēti drošības dēļ',
   'sync.notSynced.heldDesc':
-    'Sync was not sure what happened to these. Put things back as they were, then retry.',
-  'sync.notSynced.serverTitle': 'Refused by the server',
-  'sync.notSynced.serverDesc': 'The server would not take these. Retry once the reason is gone.',
-  'sync.notSynced.largeTitle': 'Too large for the server',
+    'Neizdevās noteikt, kas notika ar šiem failiem. Atjaunojiet iepriekšējo stāvokli un mēģiniet vēlreiz.',
+  'sync.notSynced.serverTitle': 'Serveris noraidīja failus',
+  'sync.notSynced.serverDesc':
+    'Serveris nepieņēma šos failus. Novērsiet cēloni un mēģiniet vēlreiz.',
+  'sync.notSynced.largeTitle': 'Pārāk lieli serverim',
   'sync.notSynced.largeDesc':
-    'These exceed the server limit for one file. They stay on this device.',
-  'sync.notSynced.nameTitle': 'Names this device cannot use',
+    'Šie faili pārsniedz servera noteikto viena faila lieluma ierobežojumu. Tie paliek šajā ierīcē.',
+  'sync.notSynced.nameTitle': 'Šajā ierīcē neatļauti nosaukumi',
   'sync.notSynced.nameDesc':
-    'These are on your other devices but cannot be placed here. Rename them there and they arrive.',
+    'Šos failus šeit nevar saglabāt. Pārdēvējiet tos citā ierīcē, lai saņemtu tos šeit.',
   'settings.sync.presentation.notSynced': {
-    one: '{count} file not synced',
-    other: '{count} files not synced',
-    zero: '{count} files not synced',
+    one: '{count} fails nav sinhronizēts',
+    other: '{count} faili nav sinhronizēti',
+    zero: 'Nesinhronizētu failu skaits: {count}',
   },
-  'settings.sync.presentation.notSyncedUnreadable': 'Could not check which files are not synced',
-  'sync.notSynced.waitingHeading': 'Waiting · {count}',
-  'sync.notSynced.waitingTitle': 'Waiting for the server',
+  'settings.sync.presentation.notSyncedUnreadable':
+    'Neizdevās pārbaudīt, kuri faili nav sinhronizēti',
+  'sync.notSynced.waitingHeading': 'Gaida · {count}',
+  'sync.notSynced.waitingTitle': 'Gaida serveri',
   'sync.notSynced.waitingDesc':
-    'These stay on this device and are sent once the server can take them.',
+    'Faili paliek šajā ierīcē un tiks nosūtīti, tiklīdz serveris varēs tos pieņemt.',
   'settings.sync.presentation.waiting': {
-    one: '{count} file waiting',
-    other: '{count} files waiting',
-    zero: '{count} files waiting',
+    one: '{count} fails gaida',
+    other: '{count} faili gaida',
+    zero: 'Failu skaits rindā: {count}',
   },
   'sync.status.filesWaiting': {
-    one: '{count} file waiting',
-    other: '{count} files waiting',
-    zero: '{count} files waiting',
+    one: '{count} fails gaida',
+    other: '{count} faili gaida',
+    zero: 'Failu skaits rindā: {count}',
   },
   'sync.status.waitingCount': {
-    one: '{count} waiting',
-    other: '{count} waiting',
-    zero: '{count} waiting',
+    one: 'Gaida: {count}',
+    other: 'Gaida: {count}',
+    zero: 'Gaida: {count}',
   },
   'settings.sync.presentation.waitingCount': {
-    one: '{count} waiting',
-    other: '{count} waiting',
-    zero: '{count} waiting',
+    one: 'Gaida: {count}',
+    other: 'Gaida: {count}',
+    zero: 'Gaida: {count}',
   },
-  'sync.notSynced.serverOffline': 'server offline',
-  'sync.notSynced.serverBusy': 'server busy',
+  'sync.notSynced.serverOffline': 'serveris nav pieejams',
+  'sync.notSynced.serverBusy': 'serveris aizņemts',
 } satisfies TranslationCatalog
