@@ -63,6 +63,13 @@ it('applies hanging padding together with text indent over native code-block pad
     expect(getComputedStyle(row).paddingInlineStart).not.toBe('16px')
     expect(getComputedStyle(row).paddingInlineStart).toContain('2 * 8px')
     expect(getComputedStyle(row).textIndent).toContain('-1 * 2 * 8px')
+    // The first measurement already sees decorated lines.
+    row.style.removeProperty('--abele-guide-inset')
+    row.style.setProperty('--size-4-4', '16px')
+    row.style.setProperty('--code-padding-x', '20px')
+    expect(getComputedStyle(row).paddingInlineStart).toContain('20px')
+    row.style.removeProperty('--code-padding-x')
+    expect(getComputedStyle(row).paddingInlineStart).toContain('16px')
   } finally {
     style.remove()
     editor.remove()
