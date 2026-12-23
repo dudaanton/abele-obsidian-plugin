@@ -3,7 +3,7 @@ import { buildScriptContext } from '@/scripting/ScriptContext'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
-import { setRequestGuard } from '@/helpers/http'
+import { setRequestGuard, setRequestTransport } from '@/helpers/http'
 import {
   checkKeyDestination,
   checkRequestDestinations,
@@ -48,12 +48,15 @@ beforeEach(() => {
   vi.spyOn(config(), 'saveSettings').mockResolvedValue()
   initializeDestinations(config())
   setRequestGuard((request) => checkRequestDestinations(request, config()))
+  // Requests with a saved key control their own redirects instead of using requestUrl.
+  setRequestTransport(network)
   network
     .mockReset()
     .mockResolvedValue({ status: 200, headers: {}, text: VALUE, arrayBuffer: new ArrayBuffer(0) })
 })
 afterEach(() => {
   setRequestGuard(undefined)
+  setRequestTransport(undefined)
   setSecrets(null)
   vi.restoreAllMocks()
 })

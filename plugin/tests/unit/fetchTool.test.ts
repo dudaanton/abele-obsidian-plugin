@@ -22,6 +22,7 @@ vi.mock('@/automations/VaultBackgroundCommands', () => ({
   attachBackgroundHttp,
 }))
 vi.mock('@/ai/tools/secretUtils', () => ({
+  fetchKeyParams: (_name: string, args: object) => args,
   snapshotSecretRequest: (input: object) => input,
   secretRequestInfo: () => ({ bindings: [] }),
   prepareSecretRequest: (input: object) => ({
