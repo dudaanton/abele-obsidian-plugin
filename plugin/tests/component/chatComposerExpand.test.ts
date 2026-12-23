@@ -245,6 +245,31 @@ describe('the chat around an opened composer', () => {
     vi.spyOn(service, 'activeSession', 'get').mockReturnValue({ value: session } as never)
   })
 
+  it('keeps a phone draft until the paged session accepts it', async () => {
+    let accept: () => void
+    Object.assign(session, {
+      phoneHistoryPaged: true,
+      sendComposerMessage: vi.fn((_text, _files, _reply, accepted) => {
+        accept = accepted
+      }),
+    })
+    const wrapper = mount(AiChat, { attachTo: document.body })
+    mounted.push(wrapper)
+    await nextTick()
+    editor().type('Keep this')
+    editor().press('Shift-Enter')
+    expect(editor().value).toBe('Keep this')
+    accept!()
+    await nextTick()
+    expect(editor().value).toBe('')
+    editor().type('Next')
+    editor().press('Shift-Enter')
+    editor().type('A later edit')
+    accept!()
+    await nextTick()
+    expect(editor().value).toBe('A later edit')
+  })
+
   it('keeps the keyboard layout on while the field has the focus through opening out', async () => {
     const wrapper = mount(AiChat, { attachTo: document.body })
     mounted.push(wrapper)

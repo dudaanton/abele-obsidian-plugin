@@ -445,6 +445,13 @@
         :is-busy="isBusy"
         :attachment-owner="attachmentOwner"
         :conversation-draft="session?.draft.value"
+        :send-clearing="
+          session?.phoneHistoryPaged &&
+          !session.draft.value.editingDraftId &&
+          !session.pendingQuestions.value
+            ? 'owner'
+            : 'composer'
+        "
         :owns-conversation="importBridge.owns"
         :is-current-conversation="isCurrentImportConversation"
         :attachment-ready="importBridge.ready"
@@ -2097,6 +2104,7 @@ watch(
   () => void nextTick(focusComposer)
 )
 
+const awaitingAdmission = new WeakSet<ChatSession>()
 const onSend = async (content: string, attachments: string[] = [], replyTo?: ChatReplyTo[]) => {
   const s = session.value
   if (!s) return
@@ -2115,6 +2123,7 @@ const onSend = async (content: string, attachments: string[] = [], replyTo?: Cha
     return
   }
 
+  if (awaitingAdmission.has(s)) return
   // Auto-reject pending tool call when user sends a message instead
   if (s.pendingToolCalls.value.length > 0) {
     s.rejectToolCall('User sent a new message')
@@ -2122,6 +2131,35 @@ const onSend = async (content: string, attachments: string[] = [], replyTo?: Cha
 
   for (const path of fileMentions(content)) s.scopeResolver.addFile(path)
   scrollOnUserSend()
+  if (s.phoneHistoryPaged) {
+    const draft = s.draft.value
+    const text = draft.text
+    const files = draft.attachments.slice()
+    awaitingAdmission.add(s)
+    try {
+      await s.sendComposerMessage(content, attachments, replyTo, () => {
+        awaitingAdmission.delete(s)
+        if (
+          draft.text !== text ||
+          draft.attachments.length !== files.length ||
+          files.some((file, i) => draft.attachments[i] !== file)
+        )
+          return
+        if (session.value === s && chatInput.value?.takeDraft() === draft) {
+          chatInput.value.putDraft({ text: '', attachments: [] })
+          composing.value = false
+        } else {
+          draft.text = ''
+          draft.attachments = []
+        }
+      })
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) reportReplyError(error)
+    } finally {
+      awaitingAdmission.delete(s)
+    }
+    return
+  }
   // A message that replies to nothing goes as it always did.
   if (replyTo?.length) await s.sendMessage(content, attachments, undefined, replyTo)
   else await s.sendMessage(content, attachments)
