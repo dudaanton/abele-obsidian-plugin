@@ -131,9 +131,10 @@ export function createFetchTool(): AgentTool {
           )
         const info = secretRequestInfo(request)
         const prepared = prepareSecretRequest(request, once)
+        const keyValues = prepared.secretValues.filter(Boolean)
         if (
           options.contains &&
-          prepared.secretValues.some((value) => options.contains?.includes(value))
+          keyValues.some((value) => options.contains?.includes(value))
         )
           throw new Error('A wake filter cannot include a saved key')
         const launch = {
@@ -150,7 +151,8 @@ export function createFetchTool(): AgentTool {
         const resumable = options.resume ? launch : undefined
         if (
           resumable &&
-          (url.search ||
+          (redactSecrets(JSON.stringify(request), keyValues) !== JSON.stringify(request) ||
+            url.search ||
             url.hash ||
             request.body !== undefined ||
             Object.entries(request.headers ?? {}).some(
@@ -177,8 +179,8 @@ export function createFetchTool(): AgentTool {
           stream: '',
           path,
           branchAnchor: anchor,
-          title: `${method} ${url.host} · ${options.format}`,
-          commandLine: `${method} ${url.origin}`,
+          title: redactSecrets(`${method} ${url.host} · ${options.format}`, keyValues),
+          commandLine: redactSecrets(`${method} ${url.origin}`, keyValues),
           http: { resumable },
         })
         if (started) {

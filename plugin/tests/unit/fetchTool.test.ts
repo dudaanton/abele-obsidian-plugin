@@ -4,11 +4,20 @@ import { request } from '@/helpers/http'
 
 vi.mock('@/helpers/http', () => ({ request: vi.fn(), DEFAULT_TIMEOUT_MS: 30_000 }))
 vi.mock('@/services/AbeleConfig', () => ({ AbeleConfig: { getInstance: () => ({}) } }))
-vi.mock('@/automations/VaultBackgroundCommands', () => ({}))
+const { registerHttp, attachBackgroundHttp } = vi.hoisted(() => ({
+  registerHttp: vi.fn(),
+  attachBackgroundHttp: vi.fn(),
+}))
+vi.mock('@/automations/VaultBackgroundCommands', () => ({
+  vaultBackgroundCommands: () => ({ registerHttp }),
+  attachBackgroundHttp,
+}))
 vi.mock('@/ai/tools/secretUtils', () => ({
   snapshotSecretRequest: (input: object) => input,
-  prepareSecretRequest: (input: object) => ({ ...input, secretValues: [] }),
-  redactSecrets: (text: string) => text,
+  secretRequestInfo: () => ({ bindings: [] }),
+  prepareSecretRequest: (input: object) => ({ ...input, secretValues: ['sample-private-token'] }),
+  redactSecrets: (text: string, values: string[]) =>
+    values.reduce((output, value) => output.replaceAll(value, '[saved key]'), text),
 }))
 
 beforeEach(() => vi.resetAllMocks())
@@ -34,4 +43,27 @@ it('points foreground timeouts to background mode', async () => {
   await expect(
     createFetchTool().execute('sample', { url: 'https://example.invalid/' })
   ).rejects.toThrow(/timed out.*background/i)
+})
+
+it('keeps expanded keys out of a background task label and replay template', async () => {
+  registerHttp.mockResolvedValue(true)
+  const session = {
+    branchLeafId: 'branch',
+    delegationParentId: 'chat',
+    currentChatFile: { value: { path: 'Sample.abchat' } },
+    getToolMode: () => 'auto',
+    ownsBackgroundBranch: () => true,
+    ensureDelegationParentId: async () => 'chat',
+    saveForRelease: async () => {},
+  }
+  const tool = createFetchTool()
+  const context = { session } as unknown as Parameters<typeof tool.execute>[3]
+  const url = 'https://sample-private-token.example.invalid/'
+  await expect(
+    tool.execute('sample', { url, background: { format: 'sse', resume: {} } }, undefined, context)
+  ).rejects.toThrow('without raw credentials')
+  expect(registerHttp).not.toHaveBeenCalled()
+  await tool.execute('sample', { url, background: { format: 'sse' } }, undefined, context)
+  expect(JSON.stringify(registerHttp.mock.calls)).not.toContain('sample-private-token')
+  expect(attachBackgroundHttp).toHaveBeenCalledOnce()
 })
