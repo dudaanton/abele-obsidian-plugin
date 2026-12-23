@@ -902,6 +902,7 @@ export function buildScriptContext(opts: {
     // ── Scripts ──
 
     async runScript(name: string, scriptParams?: Record<string, unknown>): Promise<string> {
+      if (background) throw new Error('Background scripts cannot start another script')
       const { ScriptService } = await import('./ScriptService')
       const service = ScriptService.getInstance()
       const script = service.getAll().find((sc) => sc.meta.name === name)

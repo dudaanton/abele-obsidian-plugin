@@ -89,6 +89,20 @@ describe('common exact-byte script execution gate', () => {
     ).rejects.toThrow('cannot request interactive input')
     expect(service.pendingForm('sample-task')).toBeNull()
   })
+
+  it('keeps background runs from opening a separate script run', async () => {
+    const revision = service.getAll().find((script) => script.path === 'Scripts/parent.js')!.hash
+    await expect(
+      service.execute(
+        'Scripts/parent.js',
+        {},
+        {
+          background: { id: 'sample-task', revision, log: vi.fn(), stop: vi.fn() },
+        }
+      )
+    ).rejects.toThrow('Background scripts cannot start another script')
+  })
+
   it('runs current full bytes, not discovery-cached code', async () => {
     await app.vault.modify(
       app.vault.getAbstractFileByPath('Scripts/sample.js') as never,

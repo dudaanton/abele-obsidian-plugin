@@ -340,3 +340,5 @@ them all again.
 An agent can start a script in the background to keep the chat available while it runs. The chat’s activity list shows its output and can stop the same run shown in Running scripts. The agent can wake on output or on completion. Restarting Obsidian interrupts the script and preserves the output already saved.
 
 A background script can use `ctx.fetch(url, {onChunk: (line) => ctx.log(line)})` to read redacted output as it arrives. This mode has no overall timeout unless the script supplies one. Background scripts need approved keys in advance and cannot open forms. Stop takes effect at an asynchronous boundary and prevents later calls through the script context.
+
+Use functions to share logic within a background script. `ctx.runScript` is available in foreground scripts.

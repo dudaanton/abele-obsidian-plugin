@@ -98,11 +98,14 @@ async function exercise(layout: string) {
         app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
       await until(()=>modal()?.textContent.includes('Running'));
       if(${layout === 'phone-emulated'}) {
-        const sheet=modal();
-        const viewport=sheet.ownerDocument.defaultView;
-        const stop=sheet.querySelector('[aria-label="Stop this task"]').getBoundingClientRect();
-        if(!sheet.classList.contains('mod-lg') || stop.top<0 || stop.bottom>viewport.innerHeight+1)
-          throw Error('Script Stop is outside the phone sheet');
+        await until(()=>{
+          const sheet=modal();
+          const viewport=sheet?.ownerDocument.defaultView;
+          const stop=sheet?.querySelector('[aria-label="Stop this task"]')?.getBoundingClientRect();
+          return sheet?.classList.contains('mod-lg') && stop?.width && stop.height &&
+            stop.left>=0 && stop.right<=viewport.innerWidth+1 &&
+            stop.top>=0 && stop.bottom<=viewport.innerHeight+1;
+        },3000).catch(()=>{throw Error('Script Stop is outside the visible phone sheet')});
       }
       let waiting;
       window.__sampleScriptWait=async()=>{

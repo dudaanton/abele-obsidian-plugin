@@ -93,6 +93,7 @@ export interface WakeBatch {
     title: string
     exitCode?: number | null
     lines: number
+    httpAddress?: string
     httpFailure?: string
     scriptFailure?: string
   }
@@ -512,6 +513,9 @@ export class BackgroundTasks {
         const exit = records.find((row) => row.record.kind === 'exit')?.record
         result.summary = {
           title: (command.title || command.commandLine || '').slice(0, 60),
+          ...(command.http && command.title && command.commandLine
+            ? { httpAddress: command.commandLine }
+            : {}),
           ...(exit?.kind === 'exit' ? { exitCode: exit.code } : {}),
           ...(command.http && exit?.kind === 'exit' && exit.code === 1
             ? { httpFailure: task?.observedState ?? 'unknown' }

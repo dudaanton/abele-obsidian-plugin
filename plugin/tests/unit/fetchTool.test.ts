@@ -121,8 +121,14 @@ it.each([
     saveForRelease: async () => {},
   }
   const context = { session } as unknown as Parameters<typeof tool.execute>[3]
-  await tool.execute('sample', {
-    url, background: { purpose: 'Read shipment events', format: 'sse', resume: {} },
-  }, undefined, context)
+  await tool.execute(
+    'sample',
+    {
+      url,
+      background: { purpose: 'Read shipment events', format: 'sse', resume: {} },
+    },
+    undefined,
+    context
+  )
   expect(registerHttp.mock.calls[0]?.[3].http.resumable.request.url).toBe(url)
 })

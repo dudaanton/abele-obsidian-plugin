@@ -443,4 +443,6 @@ it across a restart too.
 
 Agent script tools accept `_background: {wake: "output", contains: "ready"}`. Omit the filter to wake for all output or use `wake: "completion"` for completion only. Read and stop the run with `manage_background_tasks` or from Background activity. The running scripts list stops the same run. Apps cannot keep a script alive across a restart. Its saved output stays in the inbox and the task reports interruption. Background scripts cannot ask for interactive input or new key consent.
 
+A background script runs as a single task. Put shared logic in functions instead of calling `ctx.runScript` from it.
+
 While running in the background, call `await ctx.fetch(url, {onChunk: async (line) => ctx.log(line)})` to receive redacted lines before EOF. The callback provides backpressure. Streaming has no default overall timeout. Set a positive `timeout` to bound it. The returned status and headers describe the response while text and data are empty because the callback received the body. Buffered fetch keeps its usual limits.

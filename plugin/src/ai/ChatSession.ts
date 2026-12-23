@@ -1,5 +1,6 @@
 import { httpFailureLabel } from '@/automations/httpTaskLabel'
 import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
+import type { WakeBatch } from '@/automations/BackgroundTasks'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
 import { attributeTriggerWrites, identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
@@ -3182,7 +3183,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   async wakeForBackgroundTasks(
     owner: string,
-    batch: { id: string; sequences: number[]; summary?: { title: string; exitCode?: number | null; lines: number; httpFailure?: string; scriptFailure?: string } },
+    batch: WakeBatch,
     verify: () => boolean
   ): Promise<boolean> {
     const base = `background-wake-${batch.id}`
@@ -3203,13 +3204,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.backgroundWakeChecks.set(wake, verify)
       wake.taskWakeSequences = [...batch.sequences]
       if (batch.summary?.title) {
-        const { title, exitCode, lines, httpFailure, scriptFailure } = batch.summary
+        const { title, exitCode, lines, httpAddress, httpFailure, scriptFailure } = batch.summary
         const reason = httpFailure ? httpFailureLabel(httpFailure) :
           scriptFailure ? t(scriptFailure === 'script_interrupted' ? 'chat.backgroundScriptInterrupted' : 'chat.backgroundScriptFailed') :
           exitCode === undefined ? t('chat.backgroundNewLines', { count: lines }) :
           exitCode === 0 || exitCode === null ? t('chat.backgroundFinishedState') :
             t('chat.backgroundFailedState', { code: exitCode })
-        wake.taskWakeText = `${title} · ${reason}`
+        wake.taskWakeText = [title, httpAddress, reason].filter(Boolean).join(' · ')
       }
       wake.fileTriggerChain = [this.fileTriggerOwnerId]
       await this.sendMessage(

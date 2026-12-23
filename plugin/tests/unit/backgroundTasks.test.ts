@@ -194,6 +194,35 @@ it('advances the unread position on a contiguous paged tool read', async () => {
   })
 })
 
+it('includes the safe HTTP address in the wake summary', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const tasks = new BackgroundTasks({
+    async update(change) {
+      return change(state)
+    },
+  })
+  await tasks.registerCommand(
+    'request',
+    'owner',
+    { wake: 'completion' },
+    {
+      node: '',
+      nodeIdentity: '',
+      stream: '',
+      path: 'sample.abchat',
+      title: 'Read shipment updates',
+      commandLine: 'GET https://example.test/events',
+      http: {},
+    },
+    0
+  )
+  await tasks.ingest('request', 0, 1, [{ kind: 'exit', code: 0 }])
+  expect((await tasks.claim('owner'))?.summary).toMatchObject({
+    title: 'Read shipment updates',
+    httpAddress: 'GET https://example.test/events',
+  })
+})
+
 it.each([5, 37, 91])('keeps the renamed owner across interrupted admission (%i)', async (seed) => {
   const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
   const store: TaskStore = {
