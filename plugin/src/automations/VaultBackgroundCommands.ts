@@ -1,3 +1,4 @@
+import { runListener, type ListenerCall } from './runListener'
 import { deferRecovery } from '@/ai/chatCopy'
 import { viewDocument, viewWindow } from '@/helpers/viewDocument'
 import { shallowRef } from 'vue'
@@ -25,6 +26,32 @@ let registry: BackgroundTasks | undefined
 const activeHttp = new Map<string, { controller: AbortController; resumable: boolean }>()
 const httpDisplayAddresses = new Map<string, string>()
 const activeScripts = new Map<string, AbortController>()
+
+const activeListeners = new Map<string, () => boolean>()
+
+export function attachListener(
+  id: string,
+  interactive: boolean,
+  current: () => boolean,
+  execute: (call: ListenerCall, signal: AbortSignal) => Promise<unknown>
+) {
+  const tasks = vaultBackgroundCommands()
+  if (activeScripts.has(id)) return
+  const controller = new AbortController()
+  activeScripts.set(id, controller)
+  activeListeners.set(id, current)
+  void runListener(tasks, id, controller.signal, interactive, (call) => {
+    if (!current()) throw new Error('Listener owner changed')
+    return execute(call, controller.signal)
+  })
+    .catch((error) => console.debug('[Abele] Listener storage unavailable', error))
+    .finally(() => {
+      if (activeScripts.get(id) === controller) {
+        activeScripts.delete(id)
+        activeListeners.delete(id)
+      }
+    })
+}
 
 export function attachBackgroundScript(
   chat: string,
@@ -170,6 +197,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   const tasks = new BackgroundTasks(store, Date.now, (id) => {
     activeHttp.get(id)?.controller.abort('stopped')
     activeScripts.get(id)?.abort('stopped')
+    activeListeners.delete(id)
   })
   registry = tasks
   const publish = (commands: typeof backgroundCommandEntries.value) => {
@@ -213,6 +241,15 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         schedule()
       for (const task of commands) {
         const source = task.command
+        if (task.listener) {
+          const current = activeListeners.get(task.id)
+          if (current && !current()) {
+            activeScripts.get(task.id)?.abort('owner changed')
+            activeListeners.delete(task.id)
+            await tasks.observeCommand(task.id, 'listener_attention')
+          }
+          continue
+        }
         if (source?.scriptTool) {
           if (!task.terminal && !activeScripts.has(task.id)) {
             await tasks.observeCommand(task.id, 'script_interrupted')
@@ -311,6 +348,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       if (!ready() || !AbeleConfig.getInstance().ai.enabled || registry !== tasks) return
       for (const task of commands) {
         const source = task.command
+        if (task.listener && !activeListeners.get(task.id)?.()) continue
         if (!source || !task.hasPending || task.wakePaused || delivering.has(task.chat)) continue
         delivering.add(task.chat)
         void (async () => {
@@ -337,7 +375,13 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
           await current.prepareBackgroundBranch()
           if (registry !== tasks || current.delegationParentId !== task.chat) return
           const canDeliver = (id: string) => {
-            const descriptor = commands.find((command) => command.id === id)?.command
+            const entry = commands.find((command) => command.id === id)
+            if (entry?.listener)
+              return (
+                !!activeListeners.get(id)?.() &&
+                (entry.observedState === 'running' || entry.observedState === 'listener_full')
+              )
+            const descriptor = entry?.command
             if (!descriptor || !current.ownsBackgroundBranch(descriptor.branchAnchor)) return false
             if (descriptor.http) return current.getToolMode('fetch') !== 'off'
             if (descriptor.scriptTool) return current.getToolMode(descriptor.scriptTool) !== 'off'
@@ -428,6 +472,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       activeHttp.clear()
       for (const controller of activeScripts.values()) controller.abort('unload')
       activeScripts.clear()
+      activeListeners.clear()
       httpDisplayAddresses.clear()
       registry = undefined
       backgroundCommandEntries.value = []

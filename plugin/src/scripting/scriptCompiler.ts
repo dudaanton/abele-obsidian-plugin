@@ -119,7 +119,7 @@ export function compile(
       'globalThis',
       'self',
       `"use strict";
-      const { event, book, selection, books, analytics, vocabulary, message, chat } = ctx;
+      const { event, book, selection, books, analytics, vocabulary, message, chat, listener } = ctx;
       return (async () => {
         const { ${SCRIPT_GLOBALS.join(', ')} } = ctx;
         ${code}

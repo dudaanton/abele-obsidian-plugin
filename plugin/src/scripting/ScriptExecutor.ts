@@ -384,6 +384,7 @@ export class ScriptExecutor {
         // can answer, so the context may still fall back to a dialog once a view is open, and
         // say what is wrong when none is.
         background: !!opts.background,
+        listener: opts.background?.listener,
         formHandler: opts.background
           ? () => Promise.reject(new Error('Background scripts cannot request interactive input'))
           : handler
@@ -419,15 +420,25 @@ export class ScriptExecutor {
       const result = await waitForScript(() => fn(ctx), signal)
       signal.throwIfAborted()
       const output = logs.length ? logs.join('\n') + '\n' : ''
-      const resultStr =
-        result !== undefined ? (typeof result === 'object' ? safeJson(result) : String(result)) : ''
+      const resultStr = opts.background?.listener
+        ? (JSON.stringify(result) ?? '')
+        : result !== undefined
+          ? typeof result === 'object'
+            ? safeJson(result)
+            : String(result)
+          : ''
       if (opts.background) {
         if (new TextEncoder().encode(resultStr).byteLength > 65536)
           throw new Error('Script result exceeds the background output limit')
         await finishOperations()
         opts.signal?.throwIfAborted()
       }
-      runs.finish(runId, output + (opts.background ? resultStr.slice(0, 2048) : resultStr))
+      runs.finish(
+        runId,
+        opts.background?.listener
+          ? ''
+          : output + (opts.background ? resultStr.slice(0, 2048) : resultStr)
+      )
       return { value: result, output, resultText: resultStr }
     } catch (err) {
       // A script that was told to stop threw the same way a broken one does; the list should

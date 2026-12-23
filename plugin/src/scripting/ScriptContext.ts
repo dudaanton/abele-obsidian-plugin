@@ -32,6 +32,7 @@ import {
   type SecretRequest,
 } from '@/ai/tools/secretUtils'
 import { approveScriptKeyRequest } from '@/secrets/requestApproval'
+import { ListenerHttpError, type ListenerCall } from '@/automations/runListener'
 import { HttpFrames } from '@/automations/HttpFrames'
 import { openHttpStream } from '@/helpers/streamingHttp'
 import type { FormAnswers, FormField } from './types'
@@ -179,6 +180,7 @@ export function buildScriptContext(opts: {
   signal: AbortSignal
   logs: string[]
   background?: boolean
+  listener?: ListenerCall
   /** Track admitted operations until they settle, including calls a script did not await. */
   onOperation?: (work: Promise<unknown>) => void
   formHandler?: (fields: FormField[]) => Promise<Record<string, string> | null>
@@ -565,7 +567,7 @@ export function buildScriptContext(opts: {
       })
       const method = fetchOpts?.method || 'GET'
       const bindings = secretRequestInfo(raw).bindings
-      if (!background) await approveScriptKeyRequest(raw, s)
+      if (!background || opts.listener?.interactive) await approveScriptKeyRequest(raw, s)
       validateSecretBindings(raw, bindings)
       const prepared = prepareSecretRequest(raw)
       const onChunk = fetchOpts?.onChunk
@@ -650,7 +652,20 @@ export function buildScriptContext(opts: {
           s,
           track
         )
-      )
+      ).catch((error: unknown) => {
+        if (
+          opts.listener &&
+          !s.aborted &&
+          !(error instanceof Error && /Response too large/.test(error.message))
+        )
+          throw new ListenerHttpError(0)
+        throw error
+      })
+      if (opts.listener && (response.status < 200 || response.status >= 300))
+        throw new ListenerHttpError(
+          response.status,
+          new Headers(response.headers).get('retry-after') ?? undefined
+        )
       const contentType = (
         Object.entries(response.headers).find(
           ([name]) => name.toLowerCase() === 'content-type'
@@ -1012,7 +1027,7 @@ export function buildScriptContext(opts: {
     return api
   }
   guard(context.vocabulary, ['mark', 'off', 'on'])
-  return guard(context, [
+  guard(context, [
     'edit',
     'write',
     'create',
@@ -1037,6 +1052,9 @@ export function buildScriptContext(opts: {
     'form',
     'show',
   ])
+  return Object.assign(context, {
+    listener: opts.listener ? { ...opts.listener, fetch: context.fetch.bind(context) } : null,
+  })
 }
 
 export type ScriptContext = ReturnType<typeof buildScriptContext>
