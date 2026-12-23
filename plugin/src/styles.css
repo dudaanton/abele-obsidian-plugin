@@ -10,6 +10,11 @@ body.has-native-chrome.is-phone .mod-root .canvas-controls.abele-map-base__plate
   visibility: visible;
 }
 
+/* Native navigation gives both control groups the same inline inset. */
+body.has-native-chrome.is-phone .mod-root .canvas-controls.abele-canvas-chrome__state {
+  margin-inline-end: calc(var(--native-button-size, 48px) + var(--size-4-2));
+}
+
 /*
  * Sidebar widths, one setting per kind of device. Obsidian caps a drawer at
  * `--mobile-sidebar-max-width` (450px), which a phone never reaches but half a tablet does, so

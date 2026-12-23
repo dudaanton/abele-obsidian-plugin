@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -11,7 +12,7 @@ import { inputTimingClock, synchronousThreadCpuMs } from './helpers/inputFrameCl
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
-const DIR = 'Sample ink editing',
+const DIR = `Sample ink editing ${randomUUID()}`,
   SHOTS = shotDir('canvas-ink-editing')
 const PRELUDE = `
  const path=${JSON.stringify(`${DIR}/sample.canvas`)}
