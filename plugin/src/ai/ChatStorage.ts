@@ -493,14 +493,53 @@ export class ChatStorage {
         if (lateSize === file.stat.size) publish(file.stat.size)
         return revision === this.pageRevision(file) && changes === this.modificationCounts.get(file)
       }
-      try {
+      const source = async () => {
+        if (!current()) throw new UiError(uiMessage('streamBError.c85c1160fb'))
         const pages = await phoneChatPages(app.vault, () => file.path, revision, current, publish)
         if (pages && !(await copy()) && current()) return pages
+        needsDesktop()
+      }
+      const cached = await this.cachedPages(file)
+      if (cached && current()) {
+        const count = cached.remaining + cached.snapshot.messages.length
+        const older = cached.older.bind(cached)
+        cached.phone = {
+          archived: new Set(),
+          writable: false,
+          append: needsDesktop,
+          check: () => {
+            if (!current()) throw new UiError(uiMessage('streamBError.c85c1160fb'))
+          },
+          async prepare() {
+            const disk = await source()
+            if (
+              disk.rootId !== cached.rootId ||
+              disk.remaining + disk.snapshot.messages.length !== count ||
+              disk.snapshot.messages.at(-1)?.id !== cached.snapshot.messages.at(-1)?.id
+            )
+              throw new UiError(uiMessage('streamBError.c85c1160fb'))
+            return disk
+          },
+        }
+        cached.older = async () => {
+          cached.phone.check()
+          const rows = await older()
+          for (const row of rows) cached.phone.archived.add(row.id)
+          return rows
+        }
+        return cached
+      }
+      try {
+        return await source()
       } catch (error) {
         console.debug('[Abele] Bounded chat open failed', error)
       }
       needsDesktop()
     }
+    return this.cachedPages(file)
+  }
+
+  private async cachedPages(file: TFile): Promise<OpenChatPages | null> {
     // Small conversations open directly from their source, without a display-cache detour.
     if (file.stat.size < PAGED_CHAT_MIN_BYTES) return null
     this.bindDiscussionVault()
@@ -1322,7 +1361,25 @@ export class ChatStorage {
           (await app.vault.adapter.exists(chatCopyPath(app, file.path)))
         )
           needsDesktop()
+        const base = this.pageRevision(file)
         await phone.append(plan.data, () => app.vault.append(file, plan.data))
+        const revision = this.pageRevision(file)
+        if (this.pages && phone.cached && base !== revision) {
+          try {
+            const written = await writtenChatMessages(plan)
+            await this.pages.append(
+              this.pageKey(file),
+              base,
+              revision,
+              snapshot.metadata,
+              written.messages,
+              written.hasInternalMessages,
+              () => this.pageRevision(file) === revision
+            )
+          } catch (error) {
+            console.debug('[Abele] Could not advance phone display pages', error)
+          }
+        }
         // The append has committed. Index failures must not replay it.
         void this.refreshEntry(file, snapshot.metadata).catch((error) =>
           console.debug('[Abele] Could not update opened chat history', error)

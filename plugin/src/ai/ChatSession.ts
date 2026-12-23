@@ -407,8 +407,37 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   private async ensureModelHistory() {
-    const phone = this.displayPages?.phone
+    const pages = this.displayPages
+    const phone = pages?.phone
     if (!phone) return this.ensureCompleteHistory()
+    if (phone.prepare) {
+      if (this.historyLoading !== null) return this.historyLoading
+      const prepare = phone.prepare.bind(phone)
+      this.historyLoading = (async () => {
+        const disk = await prepare()
+        if (!disk.phone?.writable) {
+          new Notice(t('chat.largeDesktop'))
+          needsDesktop()
+        }
+        // Keep local dividers and injected instructions. Only the missing
+        // private prefix and the authority to append come from the source.
+        while (pages.remaining > disk.remaining && this.displayPages === pages) {
+          if (!(await this.loadOlderPage())) needsDesktop()
+        }
+        if (this.destroyed || this.displayPages !== pages) needsDesktop()
+        await this.log.adoptPageContext(disk.snapshot.internalMessages)
+        if (this.destroyed || this.displayPages !== pages) needsDesktop()
+        disk.phone.check()
+        this.allInternalMessages = [...disk.snapshot.internalMessages, ...this.allInternalMessages]
+        pages.phone = { ...disk.phone, archived: phone.archived, cached: true }
+      })()
+      try {
+        await this.historyLoading
+      } finally {
+        this.historyLoading = null
+      }
+      return
+    }
     if (!phone.writable) {
       new Notice(t('chat.largeDesktop'))
       needsDesktop()
@@ -5323,8 +5352,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         : await this.log.planCooperatively(snapshot)
     if (plan.kind === 'noop') return
 
-    if (this.displayPages && !this.displayPages.phone) {
-      await this.ensureCompleteHistory()
+    if (this.displayPages && (!phone || phone.prepare)) {
+      await this.ensureModelHistory()
       snapshot = this.snapshot()
       plan = await this.log.planCooperatively(snapshot)
       if (plan.kind === 'noop') return
@@ -5340,7 +5369,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.currentChatFile.value || undefined,
         (parsed) => this.log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite'),
         undefined,
-        phone
+        this.displayPages?.phone
       )
       if (file) await this.log.commitCooperatively(snapshot, plan)
     } finally {

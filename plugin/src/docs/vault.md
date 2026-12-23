@@ -50,11 +50,12 @@ With this cache, writes and model actions load the complete source before changi
 caches fall back to the transcript and rebuild the display pages. Branched chats use the
 complete tree reader. These reconstructible pages are neither synced nor transferred.
 
-On phones, ordinary chats larger than 4 MiB use an in-memory index of byte offsets
-instead. Reads are at most 256 KiB. Scrolling and search fetch the winning public
-records in groups of up to 80. The model uses the private history from the latest
-compaction on the active path. Each of the loaded public history and private context
-has a 12 MiB limit. Saving appends log records after checking the file revision,
+On phones, ordinary chats larger than 4 MiB read the transcript in chunks of at most
+256 KiB. With a matching display cache, scrolling and search use the cached public
+pages and the first write or model action checks the source. Otherwise an in-memory
+index of byte offsets supplies up to 80 public records per page, with a 12 MiB limit
+on loaded source pages. The model uses up to 12 MiB of private history from the
+latest compaction. Saving appends log records after checking the file revision,
 length and final bytes. An uncertain append requires reopening before another save.
 Legacy migration, full export and operations requiring a larger history need a computer.
 

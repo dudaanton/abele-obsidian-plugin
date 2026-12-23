@@ -838,3 +838,55 @@ it('takes the append fence from the opening scan and never replays an unacknowle
     session.destroy()
   }
 })
+
+it('searches cached public pages without scanning the phone log and obtains context before appending', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  const sample = fixture()
+  const { file } = sample
+  const messages = Array.from({ length: 1001 }, (_, i) => ({
+    id: String(i),
+    parentId: i ? String(i - 1) : undefined,
+    role: 'user' as const,
+    content: 'Row ' + i,
+    timestamp: i,
+  }))
+  const metadata = {
+    type: 'abele-chat' as const,
+    title: 'Sample',
+    created: '2000-01-01',
+    activeLeafId: '1000',
+  }
+  const line = (row: object) => JSON.stringify(row) + '\n'
+  const original =
+    line({ v: 2, k: 'meta', ...metadata }) +
+    messages.map((m) => line({ k: 'msg', ...m })).join('') +
+    line({ k: 'int', role: 'user', content: 'x'.repeat(5000000) }) +
+    line({
+      k: 'int',
+      role: 'system',
+      chatMessageId: '999',
+      content: '[Conversation compacted] Summary',
+    })
+  const disk = ranges(sample, original)
+  const storage = ChatStorage.getInstance()
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await storage['cachePages'](file, { metadata, messages, internalMessages: [] })
+    const pages = await storage.recentPages(file)
+    expect(disk.total()).toBe(0)
+    await session.load(file, undefined, pages)
+    await session.prepareHistorySearch()
+    expect(session.messages.value).toHaveLength(1001)
+    await session.prepareBackgroundBranch()
+    expect(session['getMessagesForModel']()[0]?.content).toContain('Summary')
+    session['appendChatMessage']({ role: 'user', id: 'next', timestamp: 1002, content: 'Next' })
+    await session.saveForRelease()
+    const total = disk.total()
+    const next = await storage.recentPages(file)
+    expect(disk.total()).toBe(total)
+    expect(next?.snapshot.messages.at(-1)?.id).toBe('next')
+  } finally {
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+})

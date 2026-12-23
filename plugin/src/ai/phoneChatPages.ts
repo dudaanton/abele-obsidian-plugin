@@ -6,7 +6,7 @@ import { ChatSummarizer } from './ChatSummarizer'
 import type { Message } from './client'
 import { mergeMetadataEvidence, nodeCommandIdentity } from './ChatLog'
 import { MetadataRecordReader, applyMetadataRecord } from './chatMetadataRecord'
-import { type OpenChatPages } from './chatPages'
+import { displayMetadata, type OpenChatPages } from './chatPages'
 import { isDiscussion } from './commentIdentity'
 import type { ChatMessage, ChatMetadata } from './types'
 
@@ -18,6 +18,8 @@ export function needsDesktop(): never {
 }
 
 export interface PhoneHistory {
+  prepare?(): Promise<OpenChatPages>
+  cached?: boolean
   readonly writable: boolean
   readonly archived: Set<string>
   append(data: string, write: () => Promise<void>): Promise<void>
@@ -403,7 +405,7 @@ export async function phoneChatPages(
     remaining: ids.length - messages.length,
     hasInternalMessages,
     snapshot: {
-      metadata,
+      metadata: displayMetadata(metadata),
       messages,
       internalMessages: writable ? data.context : [],
       version: 2,

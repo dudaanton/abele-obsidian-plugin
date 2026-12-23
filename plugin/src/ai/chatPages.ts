@@ -61,7 +61,7 @@ export interface OpenChatPages {
   older(): Promise<ChatMessage[]>
 }
 
-function displayMetadata(metadata: ChatSnapshot['metadata']): ChatSnapshot['metadata'] {
+export function displayMetadata(metadata: ChatSnapshot['metadata']): ChatSnapshot['metadata'] {
   const resolved = settledAttention(metadata.attention ?? {})
   const attention = metadata.attention && displayAttention(metadata.attention, resolved)
   return {

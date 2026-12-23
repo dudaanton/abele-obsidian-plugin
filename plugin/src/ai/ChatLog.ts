@@ -859,6 +859,22 @@ export class ChatLogWriter {
     this.metaLine = metaLine(metadata)
   }
 
+  /** The display cache omits private rows. Seed their count before the
+   * first delta so only locally added model messages are appended. */
+  async adoptPageContext(messages: Message[]): Promise<void> {
+    const lines: string[] = []
+    await finishChatWorkCooperatively(
+      (function* () {
+        for (const message of messages) {
+          lines.push(yield* lineEvidence(internalLine(message)))
+          yield
+        }
+      })()
+    )
+    this.internalLines = lines
+    this.internalCount = messages.length
+  }
+
   /** Build a complete writer checkpoint without monopolizing the renderer on a long log. */
   adoptCooperatively(parsed: ParsedChat): Promise<void> {
     if (!parsed.messages?.length && !parsed.internalMessages?.length) {
