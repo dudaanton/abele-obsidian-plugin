@@ -46,6 +46,15 @@ describe.runIf(isObsidianRunning() && hasTestApi())('zen sidebar round trip', ()
                 const bottom=edge.getBoundingClientRect().height
                 const top=header().getBoundingClientRect().top
                 if(!bottom||top<bottom)throw Error('Chat header at '+top+', native controls end at '+bottom)
+                const composer=()=>document.querySelector('.mod-root .abele-zen-active .abele-chat-input')
+                if(!await until(()=>composer()?.getBoundingClientRect().height))throw Error('Missing composer')
+                if(composer().contains(document.activeElement))document.activeElement.blur()
+                edge.style.height='var(--keyboard-height, 0px)'
+                if(!await until(()=>edge.getBoundingClientRect().height===0))throw Error('Keyboard still open')
+                edge.style.height='max(var(--view-bottom-spacing, 0px), var(--native-toolbar-clearance, 76px) + var(--size-4-2))'
+                const limit=innerHeight-edge.getBoundingClientRect().height
+                const end=composer().getBoundingClientRect().bottom
+                if(limit===innerHeight||end>limit)throw Error('Composer ends at '+end+', expected at most '+limit)
               }finally{edge.remove()}
             }
             if(chats.activeSession.value!==session)throw Error('Chat session changed')

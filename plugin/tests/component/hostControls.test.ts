@@ -1,7 +1,53 @@
 import { readFileSync } from 'node:fs'
+import { compileString } from 'sass-embedded'
 import { expect, it } from 'vitest'
 
 const styles = readFileSync('src/styles.css', 'utf8')
+
+it('clears native navigation once around both composers and yields to the keyboard', () => {
+  const style = document.createElement('style')
+  const root = document.createElement('div')
+  root.className = 'workspace-split mod-root'
+  const chat = root.appendChild(document.createElement('div'))
+  chat.className = 'abele-ai-chat'
+  const node = chat.appendChild(document.createElement('div'))
+  node.className = 'abele-node-chat'
+  document.body.append(style, root)
+  document.body.classList.add('is-phone', 'is-mobile', 'has-native-chrome')
+  try {
+    // Resolve CSS math with Sass since happy-dom cannot evaluate max().
+    for (const [gap, keyboard, expected] of [
+      [0, 0, 86],
+      [30, 0, 56],
+      [30, 300, 0],
+    ]) {
+      const css = styles
+        .replaceAll(/var\(--view-bottom-spacing[^)]*\)/g, '86px')
+        .replaceAll(/var\(--native-toolbar-clearance[^)]*\)/g, '76px')
+        .replaceAll(/var\(--size-4-2\)/g, '8px')
+        .replaceAll(/var\(--abele-bottom-gap[^)]*\)/g, gap + 'px')
+        .replaceAll(/var\(--keyboard-height[^)]*\)/g, keyboard + 'px')
+      style.textContent =
+        'body.is-mobile .abele-ai-chat { padding-bottom: 16px }' + compileString(css).css
+      chat.classList.toggle('abele-keyboard-open', keyboard > 0)
+      for (const zen of [false, true]) {
+        document.body.classList.toggle('abele-zen', zen)
+        expect(getComputedStyle(chat).paddingBottom).toBe(expected + 'px')
+        expect(parseFloat(getComputedStyle(node).paddingBottom || '0')).toBe(0)
+      }
+      root.className = 'workspace-drawer'
+      expect(getComputedStyle(chat).paddingBottom).toBe('16px')
+      root.className = 'workspace-split mod-root'
+      document.body.classList.remove('has-native-chrome')
+      expect(getComputedStyle(chat).paddingBottom).toBe('16px')
+      document.body.classList.add('has-native-chrome')
+    }
+  } finally {
+    root.remove()
+    style.remove()
+    document.body.classList.remove('has-native-chrome', 'is-mobile', 'is-phone', 'abele-zen')
+  }
+})
 
 it('keeps plugin controls visible when native chrome replaces host canvas controls', () => {
   const style = document.createElement('style')

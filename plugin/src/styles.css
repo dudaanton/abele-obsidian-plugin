@@ -11,6 +11,16 @@ body.is-phone.has-native-chrome .workspace-split.mod-root .workspace-leaf-conten
   --view-top-spacing: var(--abele-panel-top);
 }
 
+/* The node composer lives inside the same chat. Reserve navigation space once,
+ * discounting what the panel or keyboard already keeps clear, even with focus retained. */
+body.is-phone.has-native-chrome .workspace-split.mod-root .abele-ai-chat {
+  padding-bottom: max(
+    0px,
+    max(var(--view-bottom-spacing, 0px), var(--native-toolbar-clearance, 76px) + var(--size-4-2)) -
+      max(var(--abele-bottom-gap, 0px), var(--keyboard-height, 0px))
+  );
+}
+
 /* Native overlays suppress the formatting strip. Keep the host's page toolbar
  * available while an embedded editor in a dialog owns keyboard focus. */
 body.is-phone.has-native-chrome:has(.modal .abele-note-editor-field__editor:focus-within) .mobile-toolbar {
