@@ -130,18 +130,19 @@ export class TextComments implements CommentInfoSource {
     await Promise.all(saves)
   }
   async open(ids: string[]): Promise<void> {
-    const owner = viewDocument()
+    const origin = this.origin()
     try {
       const threads = (await Promise.all(ids.map((id) => this.repository.read(id)))).filter(
         (saved): saved is ThreadSnapshot => !!saved
       )
-      if (this.dead || this.closed.has(owner)) return
+      if (this.dead || this.closed.has(origin.doc)) return
       if (!threads.length) {
         new Notice('The text comment file is missing or unavailable')
         return
       }
       if (threads.length > 1) {
-        const show = (saved: ThreadSnapshot) => this.show({ owner, initial: saved })
+        if (origin.doc !== viewDocument()) return
+        const show = (saved: ThreadSnapshot) => this.show({ origin, initial: saved })
         new (class extends SuggestModal<ThreadSnapshot> {
           getSuggestions() {
             return threads
@@ -155,13 +156,13 @@ export class TextComments implements CommentInfoSource {
         })(this.app).open()
         return
       }
-      await this.show({ owner, initial: threads[0] })
+      await this.show({ origin, initial: threads[0] })
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error))
     }
   }
   async add(selection: CommentSelection, beforeWrite: () => Promise<void>): Promise<void> {
-    const owner = viewDocument()
+    const origin = this.origin()
     // Another entry on the same passage belongs to its existing thread, not another token.
     for (const marker of parseMarkers(selection.source)) {
       if (marker.from < selection.from || marker.from > selection.to) continue
@@ -172,7 +173,7 @@ export class TextComments implements CommentInfoSource {
           saved.thread.anchor.note === selection.note &&
           resolveQuote(selection.source, marker, saved.thread.anchor.quote)?.from === selection.from
         ) {
-          await this.show({ owner, initial: saved, beforeWrite })
+          await this.show({ origin, initial: saved, beforeWrite })
           return
         }
       }
@@ -188,17 +189,21 @@ export class TextComments implements CommentInfoSource {
         continue
       }
       if (saved?.thread.anchor.note === selection.note && saved.thread.anchor.quote === quote) {
-        await this.show({ owner, initial: saved, selection, beforeWrite })
+        await this.show({ origin, initial: saved, selection, beforeWrite })
         return
       }
     }
-    await this.show({ owner, selection, beforeWrite })
+    await this.show({ origin, selection, beforeWrite })
+  }
+  private origin() {
+    const doc = viewDocument()
+    return { doc, anchor: this.anchor(doc) }
   }
   async show({
-    owner: doc = viewDocument(),
+    origin: { doc, anchor } = this.origin(),
     ...options
   }: {
-    owner?: Document
+    origin?: ReturnType<TextComments['origin']>
     initial?: ThreadSnapshot
     selection?: CommentSelection
     beforeWrite?: () => Promise<void>
@@ -215,7 +220,8 @@ export class TextComments implements CommentInfoSource {
       orphan = !marker
       unresolved = !marker || !resolveQuote(text, marker, initial.thread.anchor.quote)
     }
-    const anchor = this.anchor(doc)
+    // A modal opens in the active window. Never send a stale request to a different one.
+    if (!anchor && doc !== viewDocument()) return
     const host = doc.body.createDiv()
     const close = () => {
       if (!this.dialogs.delete(close)) return

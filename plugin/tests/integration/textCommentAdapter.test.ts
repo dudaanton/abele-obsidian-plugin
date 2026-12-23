@@ -168,3 +168,46 @@ it.each([true, false])(
     }
   }
 )
+
+it('keeps the original marker when another window receives a press during the read', async () => {
+  const { comments, thread } = setup()
+  const other = document.implementation.createHTMLDocument()
+  const marker = document.body.createDiv()
+  marker.classList.add('abele-comment-marker')
+  marker.getBoundingClientRect = () => ({ top: 20, bottom: 40 }) as DOMRect
+  const mount = vi
+    .spyOn(kit, 'mountKit')
+    .mockReturnValue({ unmount: vi.fn() } as unknown as kit.KitMount)
+  try {
+    comments.listen(document)
+    comments.listen(other)
+    marker.dispatchEvent(new Event('pointerdown'))
+    const opening = comments.open([thread.id])
+    vi.stubGlobal('activeDocument', other)
+    other.body.dispatchEvent(new Event('pointerdown'))
+    await opening
+    expect(mount.mock.calls[0]?.[2]).toMatchObject({ anchor: { top: 20, bottom: 40 } })
+  } finally {
+    comments.destroy()
+    mount.mockRestore()
+    vi.unstubAllGlobals()
+    marker.remove()
+  }
+})
+
+it('does not open a pending modal in a different active window', async () => {
+  const { comments, thread } = setup()
+  const mount = vi
+    .spyOn(kit, 'mountKit')
+    .mockReturnValue({ unmount: vi.fn() } as unknown as kit.KitMount)
+  try {
+    const opening = comments.open([thread.id])
+    vi.stubGlobal('activeDocument', document.implementation.createHTMLDocument())
+    await opening
+    expect(mount).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+    comments.destroy()
+    mount.mockRestore()
+  }
+})
