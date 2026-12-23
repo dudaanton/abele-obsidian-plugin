@@ -649,7 +649,7 @@ an array of ordered messages, or a 204 response. Replay requires stable unique I
 JSON, use `resume: {id_field: "id", cursor_param: "after"}`. SSE uses native event IDs and
 `Last-Event-ID` with `resume: {}`. Only GET can reconnect. A service that explicitly
 accepts non-replayable polling can use `non_replayable: true`; a disconnect can leave a gap.
-Background mode requires a short purpose. Replay is available at the origin root, so a literal credential in a request path never enters the saved replay template. For replay the request must have a safe saved template with saved-key references in
+Background mode requires a short purpose. Replay retains the original path and query when the URL is present in the saved tool call. Saved keys remain as references and are authorized again on each connection. For replay the request must have a safe saved template with saved-key references in
 authentication fields. Redirects are refused. Keep secrets out of literal wake filters.
 An expired cursor, invalid frame, authorization refusal, or exhausted retry limit pauses a
 replayable task and records the reason. Resume retries from the last committed ID.

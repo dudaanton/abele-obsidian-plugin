@@ -65,6 +65,7 @@ it('keeps expanded keys out of a background task label and replay template', asy
     currentChatFile: { value: { path: 'Sample.abchat' } },
     getToolMode: () => 'auto',
     ownsBackgroundBranch: () => true,
+    hasBackgroundRequestUrl: vi.fn(() => false),
     ensureDelegationParentId: async () => 'chat',
     saveForRelease: async () => {},
   }
@@ -78,7 +79,7 @@ it('keeps expanded keys out of a background task label and replay template', asy
       undefined,
       context
     )
-  ).rejects.toThrow('without raw credentials')
+  ).rejects.toThrow('original URL in the saved tool call')
   expect(registerHttp).not.toHaveBeenCalled()
   await expect(
     tool.execute(
@@ -90,7 +91,7 @@ it('keeps expanded keys out of a background task label and replay template', asy
       undefined,
       context
     )
-  ).rejects.toThrow('without raw credentials')
+  ).rejects.toThrow('original URL in the saved tool call')
   expect(registerHttp).not.toHaveBeenCalled()
   await tool.execute(
     'sample',
@@ -100,4 +101,28 @@ it('keeps expanded keys out of a background task label and replay template', asy
   )
   expect(JSON.stringify(registerHttp.mock.calls)).not.toContain('sample-private-token')
   expect(attachBackgroundHttp).toHaveBeenCalledOnce()
+})
+
+it.each([
+  'https://example.invalid/v1/events?cursor=initial',
+  'https://example.invalid/bot/${abele_key:token}/events',
+  'https://example.invalid/v1/events?token=${abele_key:token}',
+])('keeps the original transcript URL for replay: %s', async (url) => {
+  registerHttp.mockResolvedValue(true)
+  const tool = createFetchTool()
+  const session = {
+    branchLeafId: 'branch',
+    delegationParentId: 'chat',
+    currentChatFile: { value: { path: 'Sample.abchat' } },
+    getToolMode: () => 'auto',
+    ownsBackgroundBranch: () => true,
+    hasBackgroundRequestUrl: (id: string, value: string) => id === 'sample' && value === url,
+    ensureDelegationParentId: async () => 'chat',
+    saveForRelease: async () => {},
+  }
+  const context = { session } as unknown as Parameters<typeof tool.execute>[3]
+  await tool.execute('sample', {
+    url, background: { purpose: 'Read shipment events', format: 'sse', resume: {} },
+  }, undefined, context)
+  expect(registerHttp.mock.calls[0]?.[3].http.resumable.request.url).toBe(url)
 })

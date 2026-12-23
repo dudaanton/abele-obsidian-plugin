@@ -26,7 +26,7 @@ async function exercise(layout: string) {
         clearTimeout(later)
       })
     } else {
-      response.writeHead(request.url === '/' ? 503 : 404, {
+      response.writeHead(request.url === '/events?channel=shipments' ? 503 : 404, {
         'Access-Control-Allow-Origin': '*',
         'Retry-After': '60',
       })
@@ -70,7 +70,7 @@ async function exercise(layout: string) {
         } while(Date.now()<deadline);
         throw Error('Sample HTTP condition timed out');
       };
-      const start=(path,background)=>invoke(fetchTool,{url:${JSON.stringify(url)}+path,background:{purpose:path==='/stream'?'Read warehouse updates':path==='/'?'Wait for shipment events':'Check the daily inventory report',...background}});
+      const start=async(path,background)=>{const args={url:${JSON.stringify(url)}+path,background:{purpose:path==='/stream'?'Read warehouse updates':path==='/events?channel=shipments'?'Wait for shipment events':'Check the daily inventory report',...background}}; const id=crypto.randomUUID(); session.handleAgentEvent({type:'tool_start',toolCallId:id,toolName:'fetch',args}); return JSON.parse((await fetchTool.execute(id,args,undefined,{session})).content[0].text)};
       const stream=await start('/stream',{format:'ndjson',wake:'output',contains:'ready'});
       const first=await until(async()=>{
         const page=await invoke(manage,{action:'read',task_id:stream.task_id,after:0});
@@ -107,7 +107,7 @@ async function exercise(layout: string) {
           task=>task.task_id===stream.task_id&&task.state==='finished'));
         await until(()=>modal()?.querySelector('[aria-label="Finished (1)"]'));
         session.automaticTurn=false;
-        const waiting=await start('/',{format:'sse',resume:{}});
+        const waiting=await start('/events?channel=shipments',{format:'sse',resume:{}});
         await until(async()=> (await invoke(manage,{action:'list'})).some(
           task=>task.task_id===waiting.task_id&&task.state==='waiting_for_http'));
         await until(()=>modal()?.textContent.includes('Waiting for the HTTP service'));

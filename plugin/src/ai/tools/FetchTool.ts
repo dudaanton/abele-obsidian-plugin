@@ -148,15 +148,13 @@ export function createFetchTool(): AgentTool {
             ? { idField: options.resume.id_field, cursorParam: options.resume.cursor_param }
             : undefined,
         }
-        // A live request can use any otherwise authorized headers. Persist only templates
-        // whose authorization fields contain references and whose URL carries no query credentials.
+        // The saved URL is the unresolved tool argument. Only key references may be
+        // retained in authorization fields.
         const resumable = options.resume ? launch : undefined
         if (
           resumable &&
-          (redactSecrets(JSON.stringify(request), keyValues) !== JSON.stringify(request) ||
-            url.search ||
-            url.pathname !== '/' ||
-            url.hash ||
+          (redactSecrets(JSON.stringify({ ...request, url: undefined }), keyValues) !==
+              JSON.stringify({ ...request, url: undefined }) ||
             request.body !== undefined ||
             Object.entries(request.headers ?? {}).some(
               ([name, value]) =>
@@ -166,11 +164,13 @@ export function createFetchTool(): AgentTool {
             (request.basicAuth && !/^\$\{abele_key:[^}]+\}$/.test(request.basicAuth.password)))
         )
           throw new Error(
-            'Replay requires a request template without raw credentials or query values'
+            'Replay requires a request template without raw credentials in headers or the body'
           )
         const anchor = session.branchLeafId ?? undefined
         const owner = await session.ensureDelegationParentId()
         await session.saveForRelease()
+        if (resumable && !session.hasBackgroundRequestUrl(id, request.url))
+          throw new Error('Replay requires the original URL in the saved tool call')
         signal?.throwIfAborted()
         const path = session.currentChatFile.value?.path
         if (!path || session.delegationParentId !== owner || !session.ownsBackgroundBranch(anchor))

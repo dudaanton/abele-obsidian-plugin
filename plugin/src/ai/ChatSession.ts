@@ -3164,13 +3164,21 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       getPathToLeaf(this.allChatMessages, this.activeLeafId).some((message) => message.id === anchor))
   }
 
+  hasBackgroundRequestUrl(call: string, url: string): boolean {
+    return this.allChatMessages.some(
+      (message) => message.role === 'tool-call' && message.toolCallId === call &&
+        message.toolName === 'fetch' && message.toolParams?.url === url &&
+        this.ownsBackgroundBranch(message.id)
+    )
+  }
+
   get isAutomaticTurn(): boolean {
     return this.automaticTurn
   }
 
   async wakeForBackgroundTasks(
     owner: string,
-    batch: { id: string; sequences: number[]; summary?: { title: string; exitCode?: number | null; lines: number; httpFailure?: string } },
+    batch: { id: string; sequences: number[]; summary?: { title: string; exitCode?: number | null; lines: number; httpFailure?: string; scriptFailure?: string } },
     verify: () => boolean
   ): Promise<boolean> {
     const base = `background-wake-${batch.id}`
