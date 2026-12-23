@@ -15,7 +15,12 @@
     </Setting>
     <Input v-if="then" v-model="next" class="abele-compact__next" />
     <template #footer>
-      <Button :text="t('chat.cancel')" :tooltip="t('chat.cancelTip')" @click="emit('close')" />
+      <Button
+        data-abele-dismiss
+        :text="t('chat.cancel')"
+        :tooltip="t('chat.cancelTip')"
+        @click="emit('close')"
+      />
       <Button :text="t('chat.compact')" accent :tooltip="t('chat.compactTip')" @click="confirm" />
     </template>
   </Modal>

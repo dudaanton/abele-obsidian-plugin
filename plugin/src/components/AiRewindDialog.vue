@@ -66,6 +66,7 @@
 
     <template #footer>
       <Button
+        data-abele-dismiss
         :text="t('streamB.cancel.19766e')"
         :tooltip="t('streamB.leaveTheConversationAndFilesUnchanged.bfec57')"
         :disabled="busy"

@@ -418,7 +418,7 @@ liveCase(
         closeSyncScreens(a)
       }
       a.run(
-        `const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(id)}),'settings');await poll(()=>inWindows('.abele-held-deletes'));await press(inWindows('.abele-held-deletes'),'Delete everywhere');await poll(()=>inWindows('.abele-confirm__message'));const confirm=inWindows('.abele-confirm__message');await press(confirm.closest('.modal'),'Delete everywhere');return true`
+        `const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(id)}),'settings');await poll(()=>inWindows('.abele-held-deletes'));await press(inWindows('.abele-held-deletes'),'Delete everywhere');await poll(()=>inWindows('.abele-confirm__message'));const confirm=inWindows('.abele-confirm__message');const dialog=confirm.closest('.modal');await press(dialog,'Delete everywhere');await poll(()=>!dialog.isConnected,20000,'deletion confirmation to close');return true`
       )
       closeSyncScreens(a)
       await a.syncNow()

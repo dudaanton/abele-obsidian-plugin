@@ -75,6 +75,7 @@
     </div>
     <template #footer>
       <Button
+        data-abele-dismiss
         data-history-cancel
         :text="t('streamB.cancel.19766e')"
         :disabled="busy"

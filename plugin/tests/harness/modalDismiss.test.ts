@@ -64,3 +64,28 @@ it.each(['Close', 'Cancel'])('uses the footer %s action and fails if unavailable
     modal.remove()
   }
 })
+
+it('identifies translated cancellation alongside another neutral action', () => {
+  const modal = document.createElement('div')
+  modal.className = 'abele-modal_footer-dismiss'
+  const footer = modal.appendChild(document.createElement('div'))
+  footer.className = 'abele-modal__footer'
+  footer.appendChild(document.createElement('button')).textContent = 'Reset'
+  const cancel = footer.appendChild(document.createElement('button'))
+  cancel.dataset.abeleDismiss = ''
+  cancel.textContent = '⟦Cancel⟧'
+  document.body.append(modal)
+  try {
+    expect(modalDismiss(modal)).toBe(modal.querySelector('[data-abele-dismiss]'))
+  } finally {
+    modal.remove()
+  }
+})
+
+it('ignores a closing sheet after its footer has unmounted', () => {
+  const root = document.createElement('div')
+  const container = root.appendChild(document.createElement('div'))
+  container.className = 'modal-container is-closing'
+  container.appendChild(document.createElement('div')).className = 'modal abele-modal_footer-dismiss'
+  expect(modalDismiss(root, true)).toEqual([])
+})

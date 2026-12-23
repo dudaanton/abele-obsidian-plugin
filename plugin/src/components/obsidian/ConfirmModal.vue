@@ -31,7 +31,12 @@
       </div>
     </Disclosure>
     <template #footer>
-      <Button :text="t('kit.cancel')" :tooltip="cancelTooltip" @click="emit('close')" />
+      <Button
+        data-abele-dismiss
+        :text="t('kit.cancel')"
+        :tooltip="cancelTooltip"
+        @click="emit('close')"
+      />
       <Button
         :text="confirmText"
         :warning="!readOnly"

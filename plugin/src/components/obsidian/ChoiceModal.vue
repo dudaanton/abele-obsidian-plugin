@@ -22,6 +22,7 @@
       <Button
         v-for="choice in choices"
         :key="choice.value ?? '\u0000cancel'"
+        :data-abele-dismiss="choice.value === null ? '' : undefined"
         :text="choice.text"
         :tooltip="choice.tooltip ?? choice.text"
         :accent="choice.cta"
