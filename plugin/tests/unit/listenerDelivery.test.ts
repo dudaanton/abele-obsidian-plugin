@@ -80,3 +80,41 @@ it('isolates overlapping ids, stop and cursors, and rejects partial or stale pag
   expect((await tasks.claim('other'))?.external).toEqual([{ id: '0', data: 'other' }])
   expect((await tasks.commands('other'))[0].listener?.received).toBe('other')
 })
+
+it('resumes identical stopped subscriptions and drops replaced backlog', async () => {
+  const tasks = fixture()()
+  await tasks.registerListener('a', 'chat', command, definition)
+  await tasks.receivePage('a', undefined, page('first'))
+  await tasks.stopCommand('chat', 'a')
+  expect(await tasks.registerListener('b', 'chat', command, definition)).toBe('a')
+  expect((await tasks.claim('chat'))?.external).toHaveLength(1)
+  await tasks.stopCommand('chat', 'a')
+  expect(
+    await tasks.registerListener('c', 'chat', command, {
+      ...definition,
+      params: { key: 'sample-b' },
+    })
+  ).toBe('c')
+  expect(await tasks.claim('chat')).toBeUndefined()
+  expect(await tasks.commands('chat')).toHaveLength(1)
+})
+it('prunes confirmed call positions', async () => {
+  const tasks = fixture()()
+  await tasks.registerListener('a', 'chat', command, definition)
+  await tasks.receivePage('a', undefined, page('one'))
+  await tasks.readCommand('chat', 'a', undefined, 0, 'read')
+  await tasks.deliver('chat', { admit: async () => true })
+  await tasks.confirmPage('a', 'one')
+  expect((await tasks.commands())[0].readCalls?.size ?? 0).toBe(0)
+})
+
+it('moves a listener with its chat and removes the entire inbox on deletion', async () => {
+  const tasks = fixture()()
+  await tasks.registerListener('a', 'chat', { ...command, path: 'sample/a' }, definition)
+  await tasks.receivePage('a', undefined, page('one'))
+  await tasks.movedChat('sample', 'moved')
+  expect((await tasks.commands())[0].command?.path).toBe('moved/a')
+  await tasks.deletedChat('moved')
+  expect(await tasks.commands()).toEqual([])
+  expect(await tasks.claim('chat')).toBeUndefined()
+})

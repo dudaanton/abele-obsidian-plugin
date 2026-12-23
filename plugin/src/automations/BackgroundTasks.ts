@@ -57,6 +57,7 @@ export interface ListenerPage {
 }
 
 interface ListenerState extends ListenerDefinition {
+  httpStatus?: number
   autoStart: boolean
   received?: string
   confirmed?: string
@@ -164,6 +165,16 @@ export class BackgroundTasks {
     private readonly cancelSource?: (id: string) => void
   ) {}
 
+  setListener(id: string, change: { autoStart?: boolean; paused?: boolean; state?: string }) {
+    return this.store.update((state) => {
+      const task = state.tasks.get(id)
+      if (!task?.command || !task.listener) throw new Error('Unknown listener')
+      if (change.autoStart !== undefined) task.listener.autoStart = change.autoStart
+      if (change.paused !== undefined) task.command.stopRequested = change.paused
+      if (change.state) task.observedState = change.state
+    })
+  }
+
   registerListener(
     id: string,
     chat: string,
@@ -171,11 +182,32 @@ export class BackgroundTasks {
     definition: ListenerDefinition
   ) {
     return this.store.update((state) => {
-      if (
-        state.tasks.has(id) ||
-        [...state.tasks.values()].some((t) => t.chat === chat && t.listener)
-      )
-        throw new Error('This chat already has a listener')
+      if (state.tasks.has(id)) throw new Error('Task is already registered')
+      for (const [priorId, prior] of state.tasks) {
+        const listener = prior.listener
+        if (prior.chat !== chat || !listener) continue
+        if (!prior.command?.stopRequested) throw new Error('This chat already has a listener')
+        const canonical = (params: unknown) =>
+          JSON.stringify(params, (_, v: unknown) =>
+            v && typeof v === 'object' && !Array.isArray(v)
+              ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+              : v
+          )
+        if (
+          listener.script === definition.script &&
+          canonical(listener.params) === canonical(definition.params)
+        ) {
+          prior.command = structuredClone(command)
+          prior.observedState = 'listener_starting'
+          Object.assign(listener, structuredClone(definition), { autoStart: true })
+          return priorId
+        }
+        state.inbox = state.inbox.filter((row) => row.task !== priorId)
+        for (const [key, batch] of state.batches)
+          if (batch.taskIds?.includes(priorId)) state.batches.delete(key)
+        state.bytes = Math.max(0, (state.bytes ?? 0) - (prior.bytes ?? 0))
+        state.tasks.delete(priorId)
+      }
       state.tasks.set(id, {
         chat,
         command: structuredClone(command),
@@ -183,7 +215,9 @@ export class BackgroundTasks {
         createdAt: this.now(),
         policy: { wake: 'output' },
         listener: { ...structuredClone(definition), pages: [], recent: [], autoStart: true },
+        observedState: 'listener_starting',
       })
+      return id
     })
   }
 
@@ -268,6 +302,10 @@ export class BackgroundTasks {
       listener.recent = listener.recent.slice(-1024)
       listener.confirmed = cursor
       listener.pages.shift()
+      const through = page.sequences.at(-1)
+      if (through !== undefined)
+        for (const [call, position] of task.readCalls ?? [])
+          if (position.through < through) task.readCalls?.delete(call)
       task.bytes = (task.bytes ?? 0) - page.bytes
       state.bytes = (state.bytes ?? 0) - page.bytes
     })
@@ -340,9 +378,9 @@ export class BackgroundTasks {
   commands(chat?: string) {
     return this.inspect((state) => {
       const unread = new Map<string, number>()
-      const pending = new Set<string>()
+      const pending = new Map<string, number>()
       for (const row of state.inbox) {
-        if (row.pending) pending.add(row.task)
+        if (row.pending) pending.set(row.task, (pending.get(row.task) ?? 0) + 1)
         const through = state.tasks.get(row.task)?.readPosition?.through ?? 0
         if (row.sequence > through) unread.set(row.task, (unread.get(row.task) ?? 0) + 1)
       }
@@ -351,15 +389,17 @@ export class BackgroundTasks {
         ...task,
         unread: unread.get(id) ?? 0,
         hasPending: pending.has(id),
+        ...(task.listener ? { pendingCount: pending.get(id) ?? 0 } : {}),
         wakePaused: state.rates?.get(task.chat)?.paused ?? false,
       })).filter((task) => task.command && (chat === undefined || task.chat === chat))
     })
   }
 
-  observeCommand(id: string, value: string, gap = false): Promise<void> {
+  observeCommand(id: string, value: string, gap = false, httpStatus?: number): Promise<void> {
     return this.store.update((state) => {
       const task = state.tasks.get(id)
       if (task && !task.terminal) {
+        if (task.listener) task.listener.httpStatus = httpStatus
         task.observedState = value
         task.gap = gap
       }
@@ -392,7 +432,7 @@ export class BackgroundTasks {
           delete task.readCalls
           delete task.readPosition
           delete task.httpSeen
-          delete task.listener
+          if (task.listener) state.tasks.delete(id)
           delete task.httpCursor
           delete task.httpIndexBytes
           if (command.http) delete command.http.resumable
@@ -473,7 +513,10 @@ export class BackgroundTasks {
     await this.store.update((state) => {
       const task = state.tasks.get(id)
       if (!task?.command || task.chat !== chat) throw new Error('Unknown background command')
-      if (task.listener) task.listener.autoStart = false
+      if (task.listener) {
+        task.listener.autoStart = false
+        task.observedState = 'paused'
+      }
       if (!task.terminal) task.command.stopRequested = true
     })
     this.cancelSource?.(id)

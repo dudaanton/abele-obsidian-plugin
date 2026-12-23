@@ -1,4 +1,5 @@
 import { pageOpenChat } from './chatReadPolicy'
+import { hasRunningListener } from '@/automations/VaultBackgroundCommands'
 import { deferRecovery, deferChat } from './chatCopy'
 import { findModelEntry } from '@/ai/modelEntries'
 import { nodeSectionLive } from './toolSections'
@@ -553,6 +554,8 @@ export class ChatService {
   async newTab(): Promise<string | null> {
     const intent = this.presentations.begin('new-tab', false)
     const idle = (session: ChatSession) =>
+      this.tabOrder.value.includes(session.id) &&
+      !hasRunningListener(session.delegationParentId) &&
       session.id !== this.activeTabId.value &&
       session.kind === 'chat' &&
       session.canCloseIdleTab &&
@@ -855,8 +858,10 @@ export class ChatService {
     await this.saveForRelease(session)
     this.presentations.apply(intent, () => {
       if (this.sessions.get(tabId) !== session || session.isDestroyed) return
-      session.destroy()
+      const keep = hasRunningListener(session.delegationParentId)
+      if (!keep) session.destroy()
       this.dropTabNow(tabId)
+      if (keep) this.sessions.set(session.id, session)
     })
     // A tab can close before its file reaches the history index. Replace the live tree entry
     // with the saved file now, including its persisted discussion parent.
@@ -895,7 +900,7 @@ export class ChatService {
   async reopenClosedTab(): Promise<boolean> {
     const { app } = GlobalStore.getInstance()
     for (let path = this.closedTabs.pop(); path; path = this.closedTabs.pop()) {
-      if (this.getSessionByFile(path)) continue
+      if (this.tabOrder.value.includes(this.getSessionByFile(path)?.id ?? '')) continue
       const file = app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile)) continue
       await this.openChatFile(file)
@@ -1388,6 +1393,14 @@ export class ChatService {
     }
     await opening
     return this.presentations.valid(intent) && !!this.getSessionByFile(file.path)
+  }
+
+  /** Share the normal load reservation and writer without changing presentation. */
+  async loadListenerChat(file: TFile) {
+    const session = await this.loadFile(file, () => new ChatSession(this))
+    if (!session || session.isDestroyed || session.kind !== 'chat' || this.disposed) return null
+    this.sessions.set(session.id, session)
+    return session
   }
 
   /** Open a chat file in the sidebar: reuse existing tab, load into empty tab, or create new */

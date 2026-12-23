@@ -4,6 +4,7 @@ import type { App } from 'obsidian'
 import type { ToolContext } from '@/ai/toolContext'
 import { createBackgroundTaskTool } from '@/ai/tools/BackgroundTaskTools'
 import {
+  hasRunningListener,
   startVaultBackgroundCommands,
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
@@ -65,6 +66,14 @@ it('starts only for the approving chat and keeps two copies of one script indepe
   try {
     await expect(start('a', false)).rejects.toThrow('approval')
     await Promise.all([start('a'), start('b')])
+    expect(hasRunningListener('a')).toBe(true)
+    const trust = vi.spyOn(await import('@/scripting/ScriptTrust'), 'noteLocalScriptWrite')
+    vi.spyOn(
+      await import('@/scripting/trust/agentScriptWrites'),
+      'agentScriptWaiting'
+    ).mockReturnValue(true)
+    await expect(start('a')).rejects.toThrow('already')
+    expect(trust).not.toHaveBeenCalled()
     const tasks = vaultBackgroundCommands()
     await vi.waitFor(() => expect(service.execute).toHaveBeenCalledTimes(4))
     const [a] = await tasks.commands('a')
@@ -78,6 +87,7 @@ it('starts only for the approving chat and keeps two copies of one script indepe
       tool.execute('stop', { action: 'stop', task_id }, undefined, context('a'))
     await expect(cancel(b.id)).rejects.toThrow('Unknown')
     await cancel(a.id)
+    expect(hasRunningListener('a')).toBe(false)
     expect((await tasks.commands('a'))[0].listener?.autoStart).toBe(false)
     expect((await tasks.commands('b'))[0].command?.stopRequested).toBeUndefined()
     expect(service.execute.mock.calls.filter(([, , opts]) => opts.signal?.aborted)).toHaveLength(2)

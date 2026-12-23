@@ -1,3 +1,6 @@
+import type { ChatSession } from '@/ai/ChatSession'
+import { ScriptService } from '@/scripting/ScriptService'
+import { GlobalStore } from '@/stores/GlobalStore'
 import { runListener, type ListenerCall } from './runListener'
 import { deferRecovery } from '@/ai/chatCopy'
 import { viewDocument, viewWindow } from '@/helpers/viewDocument'
@@ -27,19 +30,129 @@ const activeHttp = new Map<string, { controller: AbortController; resumable: boo
 const httpDisplayAddresses = new Map<string, string>()
 const activeScripts = new Map<string, AbortController>()
 
-const activeListeners = new Map<string, () => boolean>()
+const activeListeners = new Map<string, { chat: string; current: () => boolean }>()
 
-export function attachListener(
+export function hasRunningListener(chat?: string) {
+  return !!chat && [...activeListeners.values()].some((owner) => owner.chat === chat)
+}
+
+export function launchListener(
+  session: ChatSession,
+  app: App,
   id: string,
+  chat: string,
+  path: string,
+  revision: string,
+  interactive: boolean,
+  current: () => boolean
+) {
+  const tasks = vaultBackgroundCommands()
+  const toolContext = {
+    scope: session.scopeResolver,
+    app,
+    agentId: session.agentId?.value,
+    interactive: false,
+  }
+  attachListener(id, chat, interactive, current, async (listener, signal) => {
+    const value = await ScriptService.getInstance().execute(
+      path,
+      {},
+      {
+        signal,
+        toolContext,
+        background: {
+          id: crypto.randomUUID(),
+          revision,
+          listener,
+          log: () => {},
+          stop: () => {
+            void tasks.stopCommand(chat, id).catch(() => {})
+          },
+        },
+      }
+    )
+    return value ? (JSON.parse(value) as unknown) : undefined
+  })
+}
+
+const starting = new Set<string>()
+export async function restartListener(id: string, interactive = true) {
+  const tasks = vaultBackgroundCommands()
+  if (starting.has(id) || activeScripts.has(id)) return
+  starting.add(id)
+  try {
+    const task = (await tasks.commands()).find((t) => t.id === id)
+    const source = task?.command
+    const definition = task?.listener
+    if (!task || !definition || !source?.scriptTool || (!interactive && source.stopRequested))
+      return
+    const app = GlobalStore.getInstance().app
+    const file = app.vault.getAbstractFileByPath(source.path)
+    if (!(file instanceof TFile) || (await deferRecovery(app, file)))
+      throw new Error('Missing chat')
+    const service = ChatService.getInstance()
+    const session = await service.loadListenerChat(file)
+    if (!session || session.delegationParentId !== task.chat)
+      throw new Error('Listener owner changed')
+    await session.prepareBackgroundBranch()
+    const branch = session.branchSelectionVersion
+    const tool = source.scriptTool
+    const current = () =>
+      !session.isDestroyed &&
+      session.delegationParentId === task.chat &&
+      branch === session.branchSelectionVersion &&
+      session.ownsBackgroundBranch(source.branchAnchor) &&
+      (session.getToolMode(tool) !== 'off' ||
+        (session.toolModes.value[tool] === undefined &&
+          session.getToolMode('create_script') !== 'off'))
+    if (!current()) {
+      await tasks.setListener(id, { state: 'listener_branch', paused: true, autoStart: false })
+      return
+    }
+    const scripts = ScriptService.getInstance()
+    if (!scripts.get(definition.script)) await scripts.refreshForReview()
+    if (
+      !scripts
+        .getEnabledToolScripts()
+        .some((s) => s.path === definition.script && s.hash === definition.revision)
+    )
+      throw new Error('Listener script unavailable')
+    if (registry !== tasks || !current()) return
+    const latest = (await tasks.commands()).find((t) => t.id === id)
+    if (!latest?.listener || (!interactive && latest.command?.stopRequested)) return
+    await tasks.setListener(id, { state: 'listener_starting', paused: false })
+    if (interactive) await resumeVaultBackgroundWakes(task.chat)
+    if (registry === tasks)
+      launchListener(
+        session,
+        app,
+        id,
+        task.chat,
+        definition.script,
+        definition.revision,
+        interactive,
+        current
+      )
+  } catch (error) {
+    if (registry === tasks) await tasks.observeCommand(id, 'listener_attention')
+    console.debug('[Abele] Listener could not resume', error)
+  } finally {
+    starting.delete(id)
+  }
+}
+
+function attachListener(
+  id: string,
+  chat: string,
   interactive: boolean,
   current: () => boolean,
   execute: (call: ListenerCall, signal: AbortSignal) => Promise<unknown>
 ) {
   const tasks = vaultBackgroundCommands()
-  if (activeScripts.has(id)) return
+  if (activeScripts.has(id) && !activeScripts.get(id)?.signal.aborted) return
   const controller = new AbortController()
   activeScripts.set(id, controller)
-  activeListeners.set(id, current)
+  activeListeners.set(id, { chat, current })
   void runListener(tasks, id, controller.signal, interactive, (call) => {
     if (!current()) throw new Error('Listener owner changed')
     return execute(call, controller.signal)
@@ -210,7 +323,29 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         : task
     })
   }
+  // Capture only pre-existing registrations. A new interactive setup must finish
+  // registration and script approval before any supervisor can run it.
+  const cold = new Set<string>()
+  void store
+    .update((state) => {
+      for (const [id, task] of state.tasks) {
+        if (!task.listener || !task.command) continue
+        task.command.stopRequested = !task.listener.autoStart
+        task.observedState = task.listener.autoStart ? 'listener_starting' : 'paused'
+        if (task.listener.autoStart) cold.add(id)
+      }
+    })
+    .catch((error) => console.error('[Abele] Listener startup failed', error))
+  const suspended = new Set<string>()
   const visibility = () => {
+    if (Platform.isMobileApp && document.hidden) {
+      for (const id of activeListeners.keys()) {
+        suspended.add(id)
+        activeScripts.get(id)?.abort('suspended')
+        activeListeners.delete(id)
+        void tasks.observeCommand(id, 'paused').catch(() => {})
+      }
+    }
     if (Platform.isMobileApp && document.hidden)
       for (const [taskId, { controller, resumable }] of activeHttp) {
         controller.abort(resumable ? 'suspended-replay' : 'suspended')
@@ -242,11 +377,32 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       for (const task of commands) {
         const source = task.command
         if (task.listener) {
-          const current = activeListeners.get(task.id)
+          if (!ready() || !AbeleConfig.getInstance().ai.enabled || !source?.path) continue
+          const service = ChatService.getInstance()
+          if (service.folders.isHidden(service.folders.folderOf(source.path))) {
+            if (!source.stopRequested) await tasks.stopCommand(task.chat, task.id)
+            continue
+          }
+          if (Platform.isMobileApp && document.hidden) continue
+          const first = cold.delete(task.id)
+          if (source.stopRequested) {
+            suspended.delete(task.id)
+            continue
+          }
+          if (!activeScripts.has(task.id) && (first || suspended.has(task.id))) {
+            if (suspended.delete(task.id) || task.listener.autoStart)
+              void restartListener(task.id, false)
+            else await tasks.setListener(task.id, { paused: true, state: 'paused' })
+          }
+          const current = activeListeners.get(task.id)?.current
           if (current && !current()) {
             activeScripts.get(task.id)?.abort('owner changed')
             activeListeners.delete(task.id)
-            await tasks.observeCommand(task.id, 'listener_attention')
+            await tasks.setListener(task.id, {
+              state: 'listener_branch',
+              paused: true,
+              autoStart: false,
+            })
           }
           continue
         }
@@ -348,7 +504,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       if (!ready() || !AbeleConfig.getInstance().ai.enabled || registry !== tasks) return
       for (const task of commands) {
         const source = task.command
-        if (task.listener && !activeListeners.get(task.id)?.()) continue
+        if (task.listener && !activeListeners.get(task.id)?.current()) continue
         if (!source || !task.hasPending || task.wakePaused || delivering.has(task.chat)) continue
         delivering.add(task.chat)
         void (async () => {
@@ -363,11 +519,12 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             const file = app.vault.getAbstractFileByPath(path)
             if (
               !(file instanceof TFile) ||
-              !service.canCreateTab ||
+              (!task.listener && !service.canCreateTab) ||
               (await deferRecovery(app, file))
             )
               return
-            await service.openChatFile(file, () => registry === tasks)
+            if (task.listener) await service.loadListenerChat(file)
+            else await service.openChatFile(file, () => registry === tasks)
             session = service.getSessionByFile(file.path)
           }
           if (registry !== tasks || !session || session.delegationParentId !== task.chat) return
@@ -378,8 +535,10 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             const entry = commands.find((command) => command.id === id)
             if (entry?.listener)
               return (
-                !!activeListeners.get(id)?.() &&
-                (entry.observedState === 'running' || entry.observedState === 'listener_full')
+                !!activeListeners.get(id)?.current() &&
+                (entry.observedState === 'running' ||
+                  entry.observedState === 'listener_full' ||
+                  entry.observedState === 'listener_offline')
               )
             const descriptor = entry?.command
             if (!descriptor || !current.ownsBackgroundBranch(descriptor.branchAnchor)) return false
@@ -473,6 +632,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       for (const controller of activeScripts.values()) controller.abort('unload')
       activeScripts.clear()
       activeListeners.clear()
+      starting.clear()
       httpDisplayAddresses.clear()
       registry = undefined
       backgroundCommandEntries.value = []

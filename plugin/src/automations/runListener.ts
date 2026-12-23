@@ -80,7 +80,9 @@ export async function runListener(
             ? 'listener_conflict'
             : retry
               ? 'listener_offline'
-              : 'listener_attention'
+              : 'listener_attention',
+        false,
+        status
       )
       if (!retry) return
       const hint = error instanceof ListenerHttpError ? retryAfter(error.delay) : 0
