@@ -5,7 +5,7 @@ import {
 } from '../helpers/chatProbeInteractions'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
-import { tap, typeText } from './helpers/phone'
+import { modalDismiss } from './helpers/modalDismiss'
 import { shotDir } from './helpers/shots'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 
@@ -339,28 +339,33 @@ describe.skipIf(!available || !onPhone())('navigation with the phone keyboard', 
       const initial = JSON.parse(
         await evalLong(`(async () => {
         window.__abeleTest.openDialog('chat-navigation')
-        for (let i=0; i<100 && !document.querySelector('.abele-chat-outline input'); i++) await new Promise(r => setTimeout(r, 30))
+        for (let i=0; i<100 && !(window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-outline input'); i++) await new Promise(r => setTimeout(r, 30))
         await new Promise(r => setTimeout(r, 300))
-        const field = document.querySelector('.abele-chat-outline input')
+        const field = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-outline input')
         const r = field.getBoundingClientRect()
-        return JSON.stringify({ keyboard: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0, focused: field === document.activeElement, x: r.left + r.width/2, y: r.top + r.height/2 })
+        return JSON.stringify({ keyboard: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0, focused: field === field.ownerDocument.activeElement, x: r.left + r.width/2, y: r.top + r.height/2 })
       })()`)
       ) as { keyboard: number; focused: boolean; x: number; y: number }
       expect(initial.keyboard).toBe(0)
       expect(initial.focused).toBe(false)
-      tap(initial.x, initial.y)
-      typeText('sample question')
+      await evalLong(`(async () => {
+        const field = window.__e2eHost.surfaces.query('.abele-chat-outline input')
+        const r = field.getBoundingClientRect()
+        await window.__e2eHost.tap(r.left+r.width/2, r.top+r.height/2)
+        await window.__e2eHost.type('sample question')
+        return true
+      })()`)
       const measured = JSON.parse(
         await evalLong(`(async () => {
         const height = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0
         for (let i=0; i<100 && !height(); i++) await new Promise(r => setTimeout(r, 50))
         // The keyboard up and still: its height, the field's place and value and the rows found the
         // same two readings running.
-        const place = () => { const f = document.querySelector('.abele-chat-outline input'); return [height(), f?.getBoundingClientRect().top, f?.value, document.querySelectorAll('.abele-chat-outline .search-result-file-match').length].join(':') }
+        const place = () => { const f = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-outline input'); return [height(), f?.getBoundingClientRect().top, f?.value, (window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-chat-outline .search-result-file-match').length].join(':') }
         for (let i=0, last=null; i<40; i++) { await new Promise(r => setTimeout(r, 100)); const now = place(); if (now === last) break; last = now }
-        const field = document.querySelector('.abele-chat-outline input'), r = field.getBoundingClientRect()
+        const field = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-outline input'), r = field.getBoundingClientRect()
         const shot = await window.__e2eHost.shot(${JSON.stringify(SHOTS + '/navigation-keyboard.png')})
-        return JSON.stringify({ keyboard: height(), top: r.top, bottom: r.bottom, keyboardTop: window.innerHeight-height(), value: field.value, results: document.querySelectorAll('.abele-chat-outline .search-result-file-match').length, shot })
+        return JSON.stringify({ keyboard: height(), top: r.top, bottom: r.bottom, keyboardTop: window.innerHeight-height(), value: field.value, results: (window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-chat-outline .search-result-file-match').length, shot })
       })()`)
       ) as {
         keyboard: number
@@ -377,7 +382,7 @@ describe.skipIf(!available || !onPhone())('navigation with the phone keyboard', 
       expect(measured.results).toBe(40)
     } finally {
       evalRaw(
-        `document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`
+        `(()=>{const field=window.__e2eHost.surfaces.query('.abele-chat-outline input');field?.blur();(${modalDismiss})(field?.closest('.modal-container'))?.click()})()`
       )
     }
   }, 60_000)

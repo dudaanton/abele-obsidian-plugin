@@ -15,7 +15,7 @@ targets('desktop', 'phone')
 const directory = shotDir('agents-list')
 const states = ['empty', 'waiting', 'many', 'working', 'error', 'mixed'] as const
 const close = `await (async () => {
-  const containers = [...document.querySelectorAll('.modal-container')]
+  const containers = [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.modal-container')]
   for (const container of containers.reverse())
     (${modalDismiss})(container)?.click()
   const deadline = Date.now() + 5000
@@ -89,7 +89,7 @@ describe('real agents list on synthetic states', () => {
         window.__abeleTest.openDialog('agents', { agentsState: ${JSON.stringify(state)} })
         await new Promise(r => setTimeout(r, 400))
         await document.fonts.ready
-        const root = document.querySelector('.abele-agents')
+        const root = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents')
         if (!root) throw new Error('Agents list did not mount')
         await modalReady(root.closest('.modal'))
         const snapshot = ${designCaptureExpression('.modal.abele-modal', { nativeSelector: '.backlink-pane > .tree-item-self, .backlink-pane .search-result-file-title' })}
@@ -99,7 +99,7 @@ describe('real agents list on synthetic states', () => {
         }).map(el => el.className)
         const closes = [...(${modalDismiss})(root.closest('.modal'), true)]
           .filter(button => button.getClientRects().length && getComputedStyle(button).visibility !== 'hidden').length
-        const searchFocused = root.querySelector('input') === document.activeElement
+        const searchFocused = root.querySelector('input') === root.ownerDocument.activeElement
         const rowEls = [...root.querySelectorAll('.abele-agents__row')]
         const rows = rowEls.length
         // Each row's state dot stands at the end of the title's first line, never on a line of its own.
@@ -177,16 +177,16 @@ describe('real agents list on synthetic states', () => {
         app.commands.executeCommandById('abele:agents')
         await new Promise(r => setTimeout(r, 300))
         // A waiting question's row is itself the way to its reply field.
-        const row = [...document.querySelectorAll('.abele-agents__row')].find(el => el.querySelector('.abele-card__name')?.textContent === session.chatTitle.value)
+        const row = [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-agents__row')].find(el => el.querySelector('.abele-card__name')?.textContent === session.chatTitle.value)
         if (!row) throw new Error('Live question is not in the list')
         row.click()
         for (let i = 0; i < 40; i++) {
-          if (!document.querySelector('.abele-agents') && document.querySelector('.abele-chat-input')?.contains(document.activeElement)) break
+          if (!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents') && (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-input')?.matches(':focus-within')) break
           await new Promise(r => setTimeout(r, 100))
         }
-        const question = document.querySelector('.abele-ai-chat__questions')
-        const composer = document.querySelector('.abele-chat-input')
-        return JSON.stringify({ modalClosed: !document.querySelector('.abele-agents'), exactQuestion: question?.dataset.attentionId === 'fabricated-question', composerFocused: composer?.contains(document.activeElement), waiting: session.attention.value.question?.status, pending: !!session.pendingQuestions.value, sameSession: chats.activeSession.value === session })
+        const question = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat__questions')
+        const composer = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-input')
+        return JSON.stringify({ modalClosed: !(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents'), exactQuestion: question?.dataset.attentionId === 'fabricated-question', composerFocused: composer?.contains(composer.ownerDocument.activeElement), waiting: session.attention.value.question?.status, pending: !!session.pendingQuestions.value, sameSession: chats.activeSession.value === session })
       } finally {
         ${close}
         session.pendingQuestions.value = null
@@ -212,7 +212,7 @@ describe('real agents list on synthetic states', () => {
       ${close}
       window.__abeleTest.openDialog('agents', { agentsState: 'waiting' })
       await new Promise(r => setTimeout(r, 200))
-      const button = document.querySelector('.abele-agents__row[role="button"][tabindex="0"]')
+      const button = (window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents__row[role="button"][tabindex="0"]')
       if (!button) throw new Error('No keyboard-reachable row')
       const owner = window.__abeleTest.component(button.closest('.abele-agents'))
       if (!owner) throw new Error('Synthetic agents source is unavailable')
@@ -227,10 +227,12 @@ describe('real agents list on synthetic states', () => {
         await nativeInputCommand(contents.debugger, 'Input.dispatchKeyEvent', { type: 'keyDown', key, text: key === 'Enter' ? '\\r' : ' ', code: key === 'Enter' ? 'Enter' : 'Space', windowsVirtualKeyCode: key === 'Enter' ? 13 : 32 })
         await nativeInputCommand(contents.debugger, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code: key === 'Enter' ? 'Enter' : 'Space', windowsVirtualKeyCode: key === 'Enter' ? 13 : 32 })
       }
-      return JSON.stringify({ clicks, focused: document.activeElement === button })
+      return JSON.stringify({ clicks, focused: button.ownerDocument.activeElement === button })
     })()`)
       expect(JSON.parse(result)).toEqual({ clicks: 2, focused: true })
-      expect(evalJson("!!document.querySelector('.abele-agents')")).toBe(true)
+      expect(
+        evalJson("!!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents')")
+      ).toBe(true)
     }
   )
 })
