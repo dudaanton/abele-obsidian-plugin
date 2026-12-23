@@ -84,7 +84,7 @@ export async function inspectUploadFile(
   })
   const { size, mtime } = initial
   const unchanged = async () => {
-    const current = await stat().catch(() => null)
+    const current = await stat().catch((): null => null)
     signal.throwIfAborted()
     if (current?.size !== size || current.mtime !== mtime)
       throw new UploadError('FILE_CHANGED', false, index)

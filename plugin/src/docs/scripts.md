@@ -64,6 +64,9 @@ checked against both Content-Length and its actual byte size. A timed-out mobile
 can still finish in the platform, but its answer is not used. Other buffered requests
 default to 30 seconds and 20 MiB.
 
+Script fetch returns the redirect response before a saved key, binary body or
+multipart request can cross origins. Check the status before using the response.
+
 ### Multipart uploads
 
 `hashFile(path, 'SHA-256')` reads a local vault file in chunks and returns lowercase
@@ -110,7 +113,9 @@ names are literal. Saved keys in headers use the usual destination approval.
   ETag through CORS to read it. Phone hashing requires local byte-range support.
 - `maxBytes` limits the response. HTTP errors such as 409, 412, 413 and 415 are
   ordinary results. Uploads never follow redirects or retry. A browser redirect
-  fails the request. Stop or an optional multipart `signal` cancels the operation.
+  fails the request. An early server error returns its HTTP status. A success
+  response completed before all bytes were sent raises UPLOAD_INCOMPLETE.
+  Stop or an optional multipart `signal` cancels the operation.
   The timeout includes preparation and transfer. An issued file read may finish.
 - Check `error.code` for `INVALID_MULTIPART`, `INVALID_PATH`, `INVALID_ALGORITHM`,
   `FILE_NOT_FOUND`, `FILE_CHANGED`, `FILE_READ_FAILED`, `UPLOAD_DENIED`,

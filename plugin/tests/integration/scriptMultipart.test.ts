@@ -38,6 +38,23 @@ let received: Buffer
 let stop: (() => void) | undefined
 const server = createServer(async (req, res) => {
   requests.push(req)
+  if (status === 101) {
+    res.writeHead(101, { Connection: 'Upgrade', Upgrade: 'sample' }).end()
+    return
+  }
+  if (status === -3) return res.writeHead(200).end('partial')
+  if (status === -4) {
+    res.writeHead(200).flushHeaders()
+    const chunks: Buffer[] = []
+    try {
+      for await (const chunk of req) chunks.push(chunk)
+    } catch {
+      return
+    }
+    received = Buffer.concat(chunks)
+    res.end('complete')
+    return
+  }
   if (status === -2) return res.writeHead(413).end('oversized')
   if (status === 0) return req.destroy()
   if (status === -1) return
@@ -470,6 +487,51 @@ it('rejects a phone upload if an earlier file changes during buffering', async (
   })
   await expect(script().fetch(url, sample)).rejects.toMatchObject({
     code: 'FILE_CHANGED',
+    sent: false,
+  })
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each([-3, -4])('handles early success headers with response mode %i', async (mode) => {
+  status = mode
+  const read = vault.adapter.readBinary.bind(vault.adapter)
+  vi.spyOn(vault.adapter, 'readBinary').mockImplementation(async (path) => {
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    return read(path)
+  })
+  const pending = script().fetch(url, { ...sample, timeout: 1500 })
+  if (mode === -3) {
+    await expect(pending).rejects.toMatchObject({ code: 'UPLOAD_INCOMPLETE', sent: true })
+  } else {
+    await expect(pending).resolves.toMatchObject({ status: 200, text: 'complete' })
+    expect(received.length).toBe(Number(requests[0].headers['content-length']))
+  }
+  expect(close).toHaveBeenCalledTimes(2)
+})
+it('settles a request closed without a response on switching protocols', async () => {
+  status = 101
+  const pending = script().fetch(url, { ...sample, timeout: 1000 })
+  await expect(
+    Promise.race([pending, new Promise((resolve) => setTimeout(() => resolve('stuck'), 1800))])
+  ).rejects.toMatchObject({ code: 'UPLOAD_FAILED', sent: true })
+  expect(close).toHaveBeenCalledTimes(2)
+})
+it('checks destination approval again after mobile buffering and key rotation', async () => {
+  Object.assign(Platform, { isMobile: true })
+  const send = vi.fn(async () => new Response('received'))
+  vi.stubGlobal('CapacitorWebFetch', send)
+  const read = vault.adapter.readBinary.bind(vault.adapter)
+  vi.spyOn(vault.adapter, 'readBinary').mockImplementation(async (path) => {
+    if (path === second) {
+      const config = AbeleConfig.getInstance()
+      config.ai.secrets[0].allowedOrigins = []
+      const { GlobalStore } = await import('@/stores/GlobalStore')
+      GlobalStore.getInstance().app.secretStorage.setSecret('sample-id', 'replacement-sample')
+    }
+    return read(path)
+  })
+  await expect(script().fetch(url, { ...sample, headers })).rejects.toMatchObject({
+    code: 'UPLOAD_DENIED',
     sent: false,
   })
   expect(send).not.toHaveBeenCalled()

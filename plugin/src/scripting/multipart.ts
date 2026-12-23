@@ -158,33 +158,32 @@ export async function multipartFetch(
     signal.throwIfAborted()
     for (const file of files) await file.open()
     for (const file of files) await file.unchanged()
-    validateSecretBindings(raw, bindings)
-    const prepared = prepareSecretRequest(raw)
-    const headers = {
-      ...prepared.headers,
-      'Content-Type': 'multipart/form-data; boundary=' + plan.boundary,
-    }
+    const secretValues: string[] = []
     const transport = Platform.isMobile ? phoneUpload : desktopUpload
     failure = 'UPLOAD_FAILED'
     const response = await transport({
-      url: prepared.url,
+      url: raw.url,
       method: plan.method,
-      headers,
       signal,
       maxBytes: limits.maxBytes,
       length: size + plan.overhead,
-      async beforeSend() {
-        if (Platform.isMobile) for (const file of files) await file.unchanged()
+      beforeSend() {
         signal.throwIfAborted()
         failure = 'UPLOAD_DENIED'
         validateSecretBindings(raw, bindings)
+        const prepared = prepareSecretRequest(raw)
+        const headers = {
+          ...prepared.headers,
+          'Content-Type': 'multipart/form-data; boundary=' + plan.boundary,
+        }
         const carried = checkRequest(
           { url: prepared.url, headers, method: plan.method },
           prepared.keyConsent
         )
-        prepared.secretValues.push(...carried)
+        secretValues.push(...prepared.secretValues, ...carried)
         failure = 'UPLOAD_FAILED'
         sent = true
+        return { url: prepared.url, headers }
       },
       async produce(write) {
         for (const bytes of plan.text) {
@@ -200,11 +199,12 @@ export async function multipartFetch(
         }
         signal.throwIfAborted()
         await write(plan.end)
+        if (Platform.isMobile) for (const file of files) await file.unchanged()
       },
     })
     for (const file of files) await file.unchanged()
     signal.throwIfAborted()
-    return { response, secretValues: prepared.secretValues }
+    return { response, secretValues }
   } catch (error) {
     if (signal.aborted)
       throw new UploadError(timeout.signal.aborted ? 'UPLOAD_TIMEOUT' : 'UPLOAD_ABORTED', sent)

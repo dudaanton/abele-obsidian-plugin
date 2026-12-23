@@ -4,12 +4,11 @@ import { browserUploadFetch, UploadError } from './uploadFiles'
 export interface UploadRequest {
   url: string
   method: string
-  headers: Record<string, string>
   length: number
   maxBytes: number
   signal: AbortSignal
   produce: (write: (bytes: Uint8Array) => Promise<void>) => Promise<void>
-  beforeSend: () => Promise<void>
+  beforeSend: () => { url: string; headers: Record<string, string> }
 }
 export interface UploadResponse {
   status: number
@@ -25,11 +24,10 @@ export async function phoneUpload(request: UploadRequest): Promise<UploadRespons
     body.set(bytes, at)
     at += bytes.length
   })
-  await request.beforeSend()
-  request.signal.throwIfAborted()
-  const response = await fetcher(request.url, {
+  const { url, headers } = request.beforeSend()
+  const response = await fetcher(url, {
     method: request.method,
-    headers: request.headers,
+    headers,
     body,
     signal: request.signal,
     redirect: 'error',
@@ -63,22 +61,30 @@ export async function desktopUpload(request: UploadRequest): Promise<UploadRespo
     throw new UploadError('UPLOAD_UNSUPPORTED')
   }
   if (!http?.request) throw new UploadError('UPLOAD_UNSUPPORTED')
-  const headers = { ...request.headers, 'Content-Length': String(request.length) }
-  await request.beforeSend()
-  request.signal.throwIfAborted()
-  const req = http.request(url.href, {
+  const destination = request.beforeSend()
+  const headers = { ...destination.headers, 'Content-Length': String(request.length) }
+  const req = http.request(destination.url, {
     method: request.method,
     headers,
     signal: request.signal,
     agent: false,
   })
-  let responded = false
+  let receivedHeaders = false
+  let responseComplete = false
+  let written = 0
+  let rejectWrite: ((error: Error) => void) | undefined
+  const stopped = new Error('Upload stopped')
   const response = new Promise<UploadResponse>((resolve, reject) => {
     req.on('error', (error) => {
-      if (!responded) reject(error)
+      if (!receivedHeaders) reject(error)
+      rejectWrite?.(error)
+    })
+    req.once('close', () => {
+      if (!receivedHeaders) reject(new UploadError('UPLOAD_FAILED'))
+      rejectWrite?.(stopped)
     })
     req.once('response', (incoming) => {
-      responded = true
+      receivedHeaders = true
       const headers: Record<string, string> = {}
       for (const [name, value] of Object.entries(incoming.headers))
         if (value !== undefined) headers[name] = Array.isArray(value) ? value.join(', ') : value
@@ -95,8 +101,12 @@ export async function desktopUpload(request: UploadRequest): Promise<UploadRespo
         } else text += decoder.decode(chunk, { stream: true })
       })
       incoming.on('end', () => {
-        resolve({ status: incoming.statusCode, headers, text: text + decoder.decode() })
-        if (!req.writableFinished) req.destroy()
+        responseComplete = true
+        const status = incoming.statusCode
+        if (written < request.length && status >= 200 && status < 300)
+          reject(new UploadError('UPLOAD_INCOMPLETE'))
+        else resolve({ status, headers, text: text + decoder.decode() })
+        if (written < request.length) req.destroy()
       })
       if (Number(headers['content-length']) > request.maxBytes) {
         reject(new UploadError('RESPONSE_TOO_LARGE'))
@@ -104,20 +114,29 @@ export async function desktopUpload(request: UploadRequest): Promise<UploadRespo
       }
     })
   })
-  const early = new Error('Server answered before the upload finished')
+  // Some receivers flush their headers before consuming the request. Only an
+  // ended response can interrupt the producer and still supply a final status.
   const sending = request
     .produce(async (bytes) => {
-      if (responded) throw early
-      await new Promise<void>((resolve, reject) => {
-        req.write(bytes, (error) => (error ? reject(error) : resolve()))
-      })
+      if (responseComplete || req.destroyed) throw stopped
+      try {
+        await new Promise<void>((resolve, reject) => {
+          rejectWrite = reject
+          req.write(bytes, (error) => {
+            if (error) return reject(error)
+            written += bytes.length
+            resolve()
+          })
+        })
+      } finally {
+        rejectWrite = undefined
+      }
     })
     .then(() => {
       req.end()
     })
     .catch((error) => {
-      if (error !== early && !responded) throw error
-      if (error instanceof UploadError) throw error
+      if (!receivedHeaders || error instanceof UploadError) throw error
     })
   try {
     const [result] = await Promise.all([response, sending])
