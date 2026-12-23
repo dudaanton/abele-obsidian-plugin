@@ -190,7 +190,8 @@ onMounted(() => {
     const backBtn = settingsContainer.value
       ?.closest('.mod-settings')
       ?.querySelector<HTMLElement>('.modal-setting-back-button')
-    if (backBtn) {
+    const style = backBtn && backBtn.ownerDocument.defaultView?.getComputedStyle(backBtn)
+    if (backBtn && style?.visibility !== 'hidden' && style?.display !== 'none') {
       const pane = settingsContainer.value?.closest<HTMLElement>('.vertical-tab-content')
       const header = backBtn.parentElement
       if (pane && header) restoreHeaderRoom = settingsHeaderRoom(pane, header)

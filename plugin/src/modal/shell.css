@@ -12,8 +12,8 @@
 }
 
 /* A form with a footer dismiss button has one visible exit, not a duplicate header control. */
-.modal.abele-modal_footer-dismiss .modal-close-button,
-.modal.abele-modal_footer-dismiss .modal-header-button.mod-raised {
+.modal.abele-modal_footer-dismiss
+  > :is(.modal-close-button, .modal-header-button):not(.mod-cta, .mod-done, .mod-start) {
   display: none;
 }
 
@@ -132,7 +132,7 @@ body:not(.is-mobile) .modal.abele-modal_full {
 body.is-hidden-frameless .modal.abele-modal_full .modal-title {
   padding-inline-start: calc(var(--frame-left-space) + var(--frame-ribbon-left));
 }
-body.is-hidden-frameless .modal.abele-modal_full .modal-close-button {
+body.is-hidden-frameless .modal.abele-modal_full > :is(.modal-close-button, .modal-header-button):not(.mod-start) {
   margin-inline-end: calc(var(--frame-right-space) + var(--frame-ribbon-right));
 }
 

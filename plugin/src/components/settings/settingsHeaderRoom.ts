@@ -13,7 +13,11 @@ export function settingsHeaderRoom(pane: HTMLElement, header: HTMLElement): () =
       header,
       ...Array.from(header.querySelectorAll<HTMLElement>('*')),
       ...Array.from(
-        pane.closest('.modal')?.querySelectorAll<HTMLElement>('.modal-close-button') ?? []
+        pane
+          .closest('.modal')
+          ?.querySelectorAll<HTMLElement>(
+            ':scope > :is(.modal-close-button, .modal-header-button)'
+          ) ?? []
       ),
     ]
     const bottom = Math.max(...controls.map((el) => el.getBoundingClientRect().bottom))

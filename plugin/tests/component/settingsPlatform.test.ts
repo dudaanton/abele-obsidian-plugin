@@ -14,6 +14,7 @@ import OtherSettings from '@/components/settings/OtherSettings.vue'
 import Setting from '@/components/obsidian/Setting.vue'
 import Checkbox from '@/components/obsidian/Checkbox.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { GlobalStore } from '@/stores/GlobalStore'
 import { useVault } from '../helpers/testEnv'
 
 type Device = 'desktop' | 'phone' | 'tablet'
@@ -130,4 +131,33 @@ it('returns from a phone page when the host only provides a native title', async
   await wrapper.get('.abele-settings__back').trigger('click')
   expect(wrapper.find('.abele-settings__nav').exists()).toBe(true)
   wrapper.unmount()
+})
+
+it('keeps in-page navigation when the host hides the legacy back control', async () => {
+  pretendToBe('phone')
+  const shell = document.createElement('div')
+  shell.className = 'modal mod-settings'
+  const header = shell.appendChild(document.createElement('div'))
+  header.className = 'modal-header'
+  const back = header.appendChild(document.createElement('button'))
+  back.className = 'modal-setting-back-button'
+  back.style.visibility = 'hidden'
+  header.appendChild(document.createElement('div')).className = 'modal-title'
+  document.body.append(shell)
+  const { settingsContainer } = GlobalStore.getInstance()
+  const previous = settingsContainer.value
+  settingsContainer.value = shell
+  const wrapper = mount(Settings, { attachTo: shell, global: { stubs: STUBS } })
+  try {
+    await wrapper
+      .findAll('.abele-tabs__tab')
+      .find((t) => t.text() === 'Journals')!
+      .trigger('click')
+    await wrapper.get('.abele-settings__back').trigger('click')
+    expect(wrapper.find('.abele-settings__nav').exists()).toBe(true)
+  } finally {
+    wrapper.unmount()
+    settingsContainer.value = previous
+    shell.remove()
+  }
 })
