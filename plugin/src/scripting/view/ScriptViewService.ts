@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import { workspacePane } from '../../helpers/workspacePane'
 import { t } from '@/i18n'
 /**
@@ -225,31 +226,35 @@ export class ScriptViewService implements ViewHost {
     // a field. The listener is on the document because focus is rarely inside the pane: a
     // key pressed with nothing focused lands on the body, which the pane would never see.
     const el = leafView.containerEl
-    const doc = el.ownerDocument
     const onKey = (e: KeyboardEvent) => {
       if (!active) return
       const t = e.target as Element | null
       if (t?.closest?.(EDITABLE)) return
       void view.emit('key', e)
     }
-    doc.addEventListener('keydown', onKey)
+    const stopWindow = followViewWindow(el, ({ document: doc }) => {
+      doc.addEventListener('keydown', onKey)
 
-    // The leaf may live in a popout, so the observer comes from its own window.
-    const win = doc.defaultView
-    const observer =
-      win && 'ResizeObserver' in win
-        ? new win.ResizeObserver((entries) => {
-            const r = entries[0]?.contentRect
-            if (r) void view.emit('resize', { width: r.width, height: r.height })
-          })
-        : null
-    observer?.observe(el)
+      // The leaf may live in a popout, so the observer comes from its own window.
+      const win = doc.defaultView
+      const observer =
+        win && 'ResizeObserver' in win
+          ? new win.ResizeObserver((entries) => {
+              const r = entries[0]?.contentRect
+              if (r) void view.emit('resize', { width: r.width, height: r.height })
+            })
+          : null
+      observer?.observe(el)
+      return () => {
+        doc.removeEventListener('keydown', onKey)
+        observer?.disconnect()
+      }
+    })
 
     return () => {
       for (const ref of vaultRefs) app.vault.offref(ref)
       for (const ref of workspaceRefs) app.workspace.offref(ref)
-      doc.removeEventListener('keydown', onKey)
-      observer?.disconnect()
+      stopWindow()
     }
   }
 }

@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DeckViewer } from '@/slides/core/DeckViewer'
 import { parseDeck } from '@/slides/core/markdown'
@@ -422,4 +423,20 @@ describe('bounded deck rendering', () => {
     viewer.destroy()
     expect(document.querySelector('.abele-deck-presenting')).toBeNull()
   })
+})
+
+it('tracks fullscreen changes in the window showing the deck', () => {
+  const migration = trackMigration()
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  try {
+    const { host } = made('# Sample')
+    const win = frame.contentWindow!
+    const added = vi.spyOn(win.document, 'addEventListener')
+    migration.move(host, win)
+    expect(added.mock.calls.some(([name]) => name === 'fullscreenchange')).toBe(true)
+  } finally {
+    migration.restore()
+    frame.remove()
+  }
 })

@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import { reactive } from 'vue'
 import type { IControl, Map } from 'maplibre-gl'
 import MapControls from '@/components/map/MapControls.vue'
@@ -11,6 +12,7 @@ import type { MapLocationControl } from './mapLocationControl'
  * has no full screen for an element (a phone's browser engine), the map fills the window instead.
  */
 export class AbeleMapControls implements IControl {
+  private stopFullscreen?: () => void
   private host: HTMLElement | null = null
   private map: Map | null = null
   private state = reactive<MapControlsState>({
@@ -32,7 +34,10 @@ export class AbeleMapControls implements IControl {
     this.host = host
     map.on('rotate', this.turn)
     map.on('pitch', this.turn)
-    doc.addEventListener('fullscreenchange', this.fullChanged)
+    this.stopFullscreen = followViewWindow(this.el, ({ document: owner }) => {
+      owner.addEventListener('fullscreenchange', this.fullChanged)
+      return () => owner.removeEventListener('fullscreenchange', this.fullChanged)
+    })
     this.location.onBusy = (busy) => (this.state.locating = busy)
     renderKit(host, MapControls, {
       state: this.state,
@@ -45,10 +50,10 @@ export class AbeleMapControls implements IControl {
   }
 
   onRemove(): void {
-    const doc = this.el.ownerDocument
     this.map?.off('rotate', this.turn)
     this.map?.off('pitch', this.turn)
-    doc.removeEventListener('fullscreenchange', this.fullChanged)
+    this.stopFullscreen?.()
+    this.stopFullscreen = undefined
     this.location.onBusy = null
     if (this.host) unrenderKit(this.host)
     this.host?.remove()

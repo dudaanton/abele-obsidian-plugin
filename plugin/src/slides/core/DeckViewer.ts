@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 import { scopeCss } from '@/scripting/view/scopeCss'
 import type {
@@ -154,14 +155,19 @@ export class DeckViewer {
     this.resize.observe(this.viewport)
     const listen = { signal: this.abort.signal }
     this.root.addEventListener('keydown', this.handleKey, { ...listen, capture: true })
-    doc.addEventListener(
-      'fullscreenchange',
-      () => {
-        if (!options.fullscreenHost && this.fullscreenOwned && doc.fullscreenElement !== this.root)
+    const stopFullscreen = followViewWindow(this.root, ({ document: owner }) => {
+      const changed = () => {
+        if (
+          !options.fullscreenHost &&
+          this.fullscreenOwned &&
+          owner.fullscreenElement !== this.root
+        )
           this.exitPresenting()
-      },
-      listen
-    )
+      }
+      owner.addEventListener('fullscreenchange', changed)
+      return () => owner.removeEventListener('fullscreenchange', changed)
+    })
+    this.abort.signal.addEventListener('abort', stopFullscreen, { once: true })
     const unwatchFullscreen = options.fullscreenHost?.watchExited?.(() => this.exitPresenting())
     this.abort.signal.addEventListener('abort', () => unwatchFullscreen?.(), { once: true })
     this.root.addEventListener('pointermove', this.onPointerMove, listen)

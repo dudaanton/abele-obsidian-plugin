@@ -132,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+import { useViewWindow } from '@/composables/useViewWindow'
 import { registerTestComponent } from '@/testing/componentAccess'
 // The plugin's own Bases view, t('maps.viewName'), beside Obsidian Maps' "Map" rather than in its place:
 // it reads the same view settings, so a base moves over by picking it. Every note of the base that has coordinates as a mark of its glyph and
@@ -827,7 +828,6 @@ watch(listShown, () =>
 let disposed = false
 let resize: ResizeObserver | null = null
 let cancelLongPress = () => {}
-let stopFullscreen = () => {}
 let locationFollow: MapFollowing | null = null
 function locate() {
   if (!locationFollow)
@@ -897,20 +897,21 @@ watch(
     map.value?.setMaxZoom(props.maxZoom)
   }
 )
-onMounted(() => {
-  const doc = mapEl.value.ownerDocument
+useViewWindow(mapEl, (_, { document: doc }) => {
   const updateFullscreen = () => {
     controls.full = !!doc.fullscreenElement
   }
+  updateFullscreen()
   doc.addEventListener('fullscreenchange', updateFullscreen)
-  stopFullscreen = () => doc.removeEventListener('fullscreenchange', updateFullscreen)
+  return () => doc.removeEventListener('fullscreenchange', updateFullscreen)
+})
+onMounted(() => {
   void create().catch(() => emit('failure', 'no-webgl'))
 })
 onUnmounted(() => {
   disposed = true
   resize?.disconnect()
   cancelLongPress()
-  stopFullscreen()
   layers?.dispose()
   locationFollow?.dispose()
   meMarker?.remove()

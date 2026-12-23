@@ -189,3 +189,24 @@ it('cancels the camera frame in the adopted canvas window without a selection', 
     frame.remove()
   }
 })
+
+it('keeps canvas background saves on the window showing the editor', () => {
+  const migration = trackMigration()
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  try {
+    const { viewer } = canvas()
+    const win = frame.contentWindow!
+    const added = vi.spyOn(win, 'addEventListener')
+    const removed = vi.spyOn(win, 'removeEventListener')
+    migration.move(viewer.el, win)
+    const blur = added.mock.calls.find(([name]) => name === 'blur')
+    expect(blur).toBeDefined()
+    migration.move(viewer.el, window)
+    expect(removed).toHaveBeenCalledWith('blur', blur![1])
+  } finally {
+    cleanups.pop()!()
+    migration.restore()
+    frame.remove()
+  }
+})

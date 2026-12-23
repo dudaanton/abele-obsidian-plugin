@@ -1,4 +1,4 @@
-import { isDomElement } from '@/helpers/viewDocument'
+import { followViewWindow, isDomElement } from '@/helpers/viewDocument'
 import { streamCUI } from '@/i18n/streamCLabels'
 
 import { t } from '@/i18n'
@@ -709,22 +709,23 @@ export class CanvasEditor {
     }
     viewer.onEditorKey = (event) => this.key(event)
     // Leaving the window or the app writes at once: a phone may stop it in the background.
-    const view = doc.defaultView
-    if (view) {
-      // Work whose write failed waits for the person's own Retry or Discard: a write on the way
-      // out, as a phone's menu sheet takes the window's focus, would choose for them.
-      const leave = (): void => {
-        if (this.writeFailed !== this.ports.document()) void this.flush()
-      }
-      view.addEventListener('blur', leave)
-      this.off.push(() => view.removeEventListener('blur', leave))
-      const hidden = (): void => {
-        if (doc.visibilityState === 'hidden' && this.writeFailed !== this.ports.document())
-          void this.flush()
-      }
-      doc.addEventListener('visibilitychange', hidden)
-      this.off.push(() => doc.removeEventListener('visibilitychange', hidden))
-    }
+    this.off.push(
+      followViewWindow(viewer.el, (win) => {
+        // Work whose write failed waits for the person's own Retry or Discard.
+        const leave = (): void => {
+          if (this.writeFailed !== this.ports.document()) void this.flush()
+        }
+        const hidden = () => {
+          if (win.document.visibilityState === 'hidden') leave()
+        }
+        win.addEventListener('blur', leave)
+        win.document.addEventListener('visibilitychange', hidden)
+        return () => {
+          win.removeEventListener('blur', leave)
+          win.document.removeEventListener('visibilitychange', hidden)
+        }
+      })
+    )
     viewer.onFingersTap = (fingers) =>
       this.buttons.get(fingers === 2 ? 'Undo canvas change' : 'Redo canvas change')?.click()
     this.refresh()

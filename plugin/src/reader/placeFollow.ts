@@ -13,6 +13,7 @@
  * - The move made to follow is not this device's reading, so it is not written back as its place:
  *   written with a fresh time, it would reach the other device as newer than where that one is.
  */
+import { followViewWindow } from '@/helpers/viewDocument'
 import { Notice, type ItemView } from 'obsidian'
 import type { BookPlaces } from './positions'
 
@@ -120,10 +121,8 @@ const LAID_OUT_MS = 150
  * out at its size again: a hidden tab has none, and a move made then is lost when it is laid out.
  */
 export function onLookedAgain(view: ItemView, then: () => void): void {
-  const win = view.containerEl.win
-  const doc = view.containerEl.doc
   const again = () =>
-    win.setTimeout(() => {
+    view.containerEl.win.setTimeout(() => {
       if (view.contentEl.isShown()) then()
     }, LAID_OUT_MS)
   view.registerEvent(
@@ -131,7 +130,13 @@ export function onLookedAgain(view: ItemView, then: () => void): void {
       if (leaf === view.leaf) again()
     })
   )
-  view.registerDomEvent(doc, 'visibilitychange', () => {
-    if (doc.visibilityState === 'visible') again()
-  })
+  view.register(
+    followViewWindow(view.containerEl, ({ document: doc }) => {
+      const visible = () => {
+        if (doc.visibilityState === 'visible') again()
+      }
+      doc.addEventListener('visibilitychange', visible)
+      return () => doc.removeEventListener('visibilitychange', visible)
+    })
+  )
 }
