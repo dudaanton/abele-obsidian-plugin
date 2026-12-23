@@ -646,6 +646,26 @@ it('uses preview folder membership on a cold phone reload', async () => {
   expect(folders.membershipOf(path)).toBe('sample-folder')
 })
 
+function checkedWrites({ app, file }: ReturnType<typeof fixture>, late: boolean) {
+  let pendingSize = 0
+  const notify = () => {
+    file.stat.size = pendingSize
+    file.stat.mtime++
+    app.emit('vault', 'modify', file)
+  }
+  const process = app.vault.process.bind(app.vault)
+  vi.spyOn(app.vault, 'process').mockImplementation(async (target, edit) => {
+    if (late && pendingSize && pendingSize !== file.stat.size) notify()
+    const written = await process(target, edit)
+    pendingSize = Buffer.byteLength(written)
+    if (!late) {
+      notify()
+      notify()
+    }
+    return written
+  })
+  return { notify }
+}
 const padding = (JSON.stringify({ k: 'future', value: 'p'.repeat(1024 * 1024) }) + '\n').repeat(17)
 const header = '{"v":2,"k":"meta","type":"abele-chat"}\n'
 const row = '{"k":"msg","role":"user","id":"one","content":"Sample","timestamp":1}\n'
@@ -674,7 +694,8 @@ it.each([
     const chats = ChatService.getInstance()
     const session = new ChatSession(chats)
     const reopened = new ChatSession(chats)
-    const { notify } = ranges({ app, file, path: file.path }, original, late)
+    const sample = { app, file, path: file.path }
+    const { notify } = paged ? ranges(sample, original, late) : checkedWrites(sample, late)
     try {
       await session.load(file)
       expect(session.phoneHistoryPaged).toBe(paged)
@@ -689,7 +710,7 @@ it.each([
       await append({ role: 'assistant', id: 'reply', content: 'Partial answer', timestamp: 3 })
       if (paged)
         expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
-      else expect(read).toHaveBeenCalledWith(file)
+      else expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(1)
       session['updateChatMessage'](
         (m) => m.id === 'reply',
         (m) => ({ ...m, content: 'Finished answer' })
@@ -712,7 +733,7 @@ it.each([
       await session.save()
       if (paged)
         expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
-      else expect(read).toHaveBeenCalledWith(file)
+      else expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(4)
       const saved = await app.vault.read(file)
       expect.soft(saved.includes('Finished answer')).toBe(true)
       expect.soft(saved.includes('Sample output')).toBe(true)

@@ -126,7 +126,8 @@ interface DiscussionObservation {
 
 interface AppendCheckpoint {
   path: string
-  revision: string
+  // Without a revision the prefix is only usable for a locked byte comparison.
+  revision?: string
   metadata: ChatMetadata
   toolResolutions: Set<string>
   helperMessages: Map<string, ChatMessage>
@@ -731,7 +732,16 @@ export class ChatStorage {
           checkpoint.awaitingModify = false
           return
         }
-        this.appendCheckpoints.delete(file)
+        if (
+          modified &&
+          Platform.isPhone &&
+          checkpoint?.prefix?.bytes === file.stat.size &&
+          (checkpoint.awaitingModify || checkpoint.revision === undefined) &&
+          checkpoint.path === file.path
+        ) {
+          checkpoint.revision = undefined
+          checkpoint.awaitingModify = false
+        } else this.appendCheckpoints.delete(file)
         this.modificationCounts.set(file, (this.modificationCounts.get(file) ?? 0) + 1)
         this.invalidateDiscussion(file.path)
       }
@@ -1455,7 +1465,8 @@ export class ChatStorage {
         plan.kind === 'append' &&
         !interrupted &&
         checkpoint?.prefix !== undefined &&
-        checkpoint.revision === baseRevision &&
+        (checkpoint.revision === baseRevision ||
+          (Platform.isPhone && checkpoint.revision === undefined)) &&
         checkpoint.path === file.path &&
         !isDiscussion(snapshot.metadata) &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
@@ -1828,7 +1839,9 @@ export class ChatStorage {
       let verifiedWrite: string | undefined
       let appended: string | undefined
       let confirmedStamp: string | undefined
+      let confirmationEvents: number | undefined
       const beforeConfirmation = async () => {
+        confirmationEvents = this.modificationCounts.get(existingFile)
         if (!isDiscussion(metadata) && existingFile.stat.size >= PAGED_CHAT_MIN_BYTES)
           confirmedStamp = (await chatStamp(app.vault, path))?.key
       }
@@ -1907,10 +1920,15 @@ export class ChatStorage {
         previousBytes: size,
         elapsedMs: performance.now() - writeStarted,
       })
-      // Never use a stale prefix to prepare a recovery copy. A delayed stat or
-      // overlapping notifications require fresh verification on the next save.
+      // A phone can confirm the exact bytes before the vault reports their
+      // size. Keep that prefix for the next locked comparison even if the
+      // notifications overlap. Only a current revision may serve navigation.
+      // A replacement during readback invalidates even a revisionless prefix.
+      const phoneAppend = Platform.isPhone && nextPrefix && verifiedWrite !== undefined
       const eventsCurrent = () =>
-        (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
+        phoneAppend
+          ? confirmationEvents === this.modificationCounts.get(existingFile)
+          : (this.modificationCounts.get(existingFile) ?? 0) <= modifications + 1
       const readBackRevision = this.pageRevision(existingFile)
       // Both guarded writes and tail appends have already confirmed the bytes.
       const recordedContent = checkpoint
@@ -1957,7 +1975,6 @@ export class ChatStorage {
       if (
         verifiedOrdinary &&
         written &&
-        (!Platform.isPhone || !nextPrefix || existingFile.stat.size === nextPrefix.bytes) &&
         cacheRevision &&
         recorded &&
         cacheRevision === this.pageRevision(existingFile) &&
@@ -1971,7 +1988,12 @@ export class ChatStorage {
         this.updateHelperMessages(helperMessages, written.messages)
         this.publishCheckpoint(existingFile, {
           path,
-          revision: cacheRevision,
+          revision:
+            phoneAppend &&
+            ((this.modificationCounts.get(existingFile) ?? 0) > modifications + 1 ||
+              existingFile.stat.size !== nextPrefix.bytes)
+              ? undefined
+              : cacheRevision,
           stamp: appended ?? confirmedStamp,
           metadata: recorded,
           toolResolutions,
