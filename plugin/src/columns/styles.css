@@ -24,6 +24,12 @@
   display: none;
 }
 
+/* Both frame titles can be hidden. Keep the host's title indent only inside prose callouts. */
+.callout.abele-columns > .callout-content,
+.callout.abele-column > .callout-content {
+  padding: 0;
+}
+
 .callout.abele-columns > .callout-content {
   display: flex;
   align-items: flex-start;

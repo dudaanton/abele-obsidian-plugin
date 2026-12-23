@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import 'obsidian'
 import { columnsPostProcessor } from '@/columns/render'
+
+const styles = readFileSync('src/columns/styles.css', 'utf8')
 
 function fixture(extra?: HTMLElement) {
   const el = document.createElement('div')
@@ -17,6 +20,23 @@ function fixture(extra?: HTMLElement) {
 }
 
 describe('columns over native callout DOM', () => {
+  it('removes title indentation at both frame levels but keeps ordinary callout padding', () => {
+    const el = fixture()
+    columnsPostProcessor(el)
+    const style = document.createElement('style')
+    style.textContent = '.callout-content { padding-left: 28px }\n' + styles
+    const prose = el.querySelector('.abele-column > .callout-content')!.createDiv('callout')
+    prose.createDiv({ cls: 'callout-content', text: 'Sample' })
+    document.body.append(style, el)
+    try {
+      expect(
+        [...el.querySelectorAll('.callout-content')].map((e) => getComputedStyle(e).paddingLeft)
+      ).toEqual(['0px', '0px', '28px', '0px'])
+    } finally {
+      el.remove()
+      style.remove()
+    }
+  })
   it('keeps native content, events and order instead of rerendering it', () => {
     const el = fixture()
     const task = el.querySelector('input')!
