@@ -386,7 +386,9 @@ it('retries a saved background marker whose turn never started', async () => {
   const fixture = {
     delegationParentId: 'owner',
     ownsBackgroundBranch: () => true,
+    findMessage: ChatSession.prototype.findMessage,
     allChatMessages: [marker],
+    backgroundMessages: ChatSession.prototype['backgroundMessages'],
     backgroundWakeChecks: new WeakMap(),
     fileTriggerOwnerId: 'owner',
     resolveModel: () => ({}),
@@ -419,6 +421,7 @@ it.each([5, 37, 91])(
       delegationParentId: 'owner',
       ownsBackgroundBranch: () => false,
       allChatMessages: [marker],
+      backgroundMessages: ChatSession.prototype['backgroundMessages'],
       backgroundWakeChecks: new WeakMap(),
       fileTriggerOwnerId: 'owner',
       resolveModel: () => ({}),
@@ -443,6 +446,7 @@ it.each([13, 77, 319])('loads a paged launch ancestry after reopening (%i)', asy
   const visible = seed % 3 === 0 ? [] : ancestry.slice(1)
   const chat = {
     displayPages: { some: 'page' },
+    ensureModelHistory: ChatSession.prototype['ensureModelHistory'],
     allChatMessages: visible,
     activeLeafId: 'leaf',
     ensureCompleteHistory: vi.fn(async () => {
@@ -463,6 +467,7 @@ it('requires a saved completion for external events even if the turn started', a
     delegationParentId: 'owner',
     ownsBackgroundBranch: () => true,
     allChatMessages: [{ id: 'background-wake-sample', sessionMark: { kind: 'notice', taskWake } }],
+    backgroundMessages: ChatSession.prototype['backgroundMessages'],
     backgroundWakeChecks: new WeakMap(),
     fileTriggerOwnerId: 'owner',
     resolveModel: () => ({}),

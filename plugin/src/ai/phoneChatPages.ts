@@ -32,6 +32,8 @@ export interface PhoneHistory {
   onLinearPath?(id: string): boolean
   userCount?: number
   earlier?: ChatMessage[]
+  archivedTurnId?: string
+  updatedWake?: ChatMessage
   opening?: ChatMessage[]
   prepare?(matches: (message: ChatMessage) => boolean): Promise<OpenChatPages>
   cached?: boolean
@@ -39,7 +41,7 @@ export interface PhoneHistory {
   append(data: string, write: () => Promise<void>): Promise<ChunkSource['stamp']>
   check(): void
 }
-type Position = { offset: number; length: number; parentId?: string }
+type Position = { offset: number; length: number; parentId?: string; turn: boolean }
 
 // An individual record can itself be larger than the page budget. Keep a
 // display preview of scalar fields, including keys after an inline payload.
@@ -365,7 +367,12 @@ async function index(
         tailBytes += length - (positions.get(id)?.length ?? 0)
         tail.set(id, message)
       }
-      positions.set(id, { offset, length, parentId: message.parentId })
+      positions.set(id, {
+        offset,
+        length,
+        parentId: message.parentId,
+        turn: message.role === 'user' || message.sessionMark?.kind === 'notice',
+      })
 
       while (tail.size > PAGE || tailBytes > LIMIT) {
         const first = tail.keys().next().value
@@ -598,6 +605,7 @@ export async function phoneChatPages(
   if (!data.branched) {
     phone.onLinearPath = (id) => positions.has(id)
     phone.userCount = data.userCount
+    phone.archivedTurnId = ids.slice(0, pages.remaining).findLast((id) => positions.get(id).turn)
     phone.opening = data.opening
     if (writable)
       phone.earlier = ids

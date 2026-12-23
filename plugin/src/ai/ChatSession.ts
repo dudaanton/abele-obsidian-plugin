@@ -393,7 +393,17 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.pageLoading = (async () => {
       const older = await pages.older()
       if (this.destroyed || this.displayPages !== pages) return 0
-      if (pages.phone) this.log.adoptArchived(older)
+      if (pages.phone) {
+        this.log.adoptArchived(older)
+        const wake = pages.phone.updatedWake
+        if (wake) {
+          const index = older.findIndex((message) => message.id === wake.id)
+          if (index >= 0) {
+            older[index] = wake
+            pages.phone.updatedWake = undefined
+          }
+        }
+      }
       this.allChatMessages = [...older, ...this.allChatMessages]
       this.archivedMessageCount.value = pages.remaining
       this.updateVisibleMessages()
@@ -1575,8 +1585,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * and as an internal system marker that `getMessagesForModel` truncates the history at.
    */
   applyCompactSummary(summary: string, retained: Message[] = []): void {
-    if (this.allChatMessages.some((message) => message.sessionMark?.taskWake?.external))
-      summary = LISTENER_AUTHORITY + '\n' + summary
+    if (this.hasListenerData) summary = LISTENER_AUTHORITY + '\n' + summary
     // What was read before the summary is out of the model's sight from here on.
     this.readGuard.settle()
     const divider: ChatMessage = {
@@ -3382,7 +3391,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   private backgroundMessages() {
     const earlier = this.displayPages?.phone?.earlier
-    return earlier?.length ? [...this.allChatMessages, ...earlier] : this.allChatMessages
+    if (!earlier?.length) return this.allChatMessages
+    // A fetched page supersedes its original projection. New attempts come last.
+    const loaded = new Set(this.allChatMessages.map((message) => message.id))
+    return [...earlier.filter((message) => !loaded.has(message.id)), ...this.allChatMessages]
   }
 
   hasBackgroundRequestUrl(call: string, url: string): boolean {
@@ -3397,7 +3409,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   get hasListenerData(): boolean {
-    return this.allChatMessages.some((message) => message.sessionMark?.taskWake?.external)
+    return this.backgroundMessages().some((message) => message.sessionMark?.taskWake?.external)
   }
 
   get isAutomaticTurn(): boolean {
@@ -3413,7 +3425,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return (
       (await this.admitAutomaticWake(async (wake) => {
         if (this.delegationParentId !== owner || !verify()) return false
-        const activeMarker = this.backgroundMessages().findLast(
+        const history = this.backgroundMessages()
+        const activeMarker = history.findLast(
           (message) =>
             (message.id === base || message.id.startsWith(base + '-')) &&
             this.ownsBackgroundBranch(message.id)
@@ -3425,14 +3438,15 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         }
         if (!this.resolveModel()) return false
         // Retry the original bubble in place, including its private input.
-        while (activeMarker && !this.findMessage(activeMarker.id)) {
+        while (!batch.external && activeMarker && !this.findMessage(activeMarker.id)) {
           if (!(await this.loadOlderPage(false)) || !verify()) return false
         }
         const marker =
-          (batch.external && prior?.started ? undefined : activeMarker?.id) ??
-          (this.allChatMessages.some((message) => message.id === base)
-            ? `${base}-${nanoid()}`
-            : base)
+          (batch.external &&
+          (prior?.started || (activeMarker && !this.findMessage(activeMarker.id)))
+            ? undefined
+            : activeMarker?.id) ??
+          (history.some((message) => message.id === base) ? `${base}-${nanoid()}` : base)
         wake.externalWake = !!batch.external
         wake.taskWakeId = marker
         this.backgroundWakeChecks.set(wake, verify)
@@ -3467,7 +3481,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         )
         return (
           this.ownsBackgroundBranch(marker) &&
-          this.allChatMessages.some(
+          this.backgroundMessages().some(
             (message) =>
               message.id === marker &&
               (batch.external
@@ -4138,10 +4152,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private pendingListenerMarker() {
     if (!this.automaticTurn) return
     // Injected model messages and compacted copies can point to tools or dividers.
-    const row = this.messages.value
-      .slice()
-      .reverse()
-      .find((m) => m.role === 'user' || m.sessionMark?.kind === 'notice')
+    const phone = this.displayPages?.phone
+    const row =
+      this.messages.value.findLast((m) => m.role === 'user' || m.sessionMark?.kind === 'notice') ??
+      phone?.earlier?.find((m) => m.id === phone.archivedTurnId)
     if (row?.sessionMark?.taskWake?.external) return row.id
   }
 
@@ -4161,17 +4175,22 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       if (this.delegationParentId) pauseBackgroundWakes(this.delegationParentId)
       return
     }
-    this.updateChatMessage(
-      (message) => message.id === taskWakeId,
-      (message) => {
-        const mark = message.sessionMark
-        if (!mark?.taskWake?.started) return message
-        return {
-          ...message,
-          sessionMark: { ...mark, taskWake: { ...mark.taskWake, completed: true } },
-        }
+    const complete = (message: ChatMessage): ChatMessage => {
+      const mark = message.sessionMark
+      if (!mark?.taskWake?.started) return message
+      return {
+        ...message,
+        sessionMark: { ...mark, taskWake: { ...mark.taskWake, completed: true } },
       }
-    )
+    }
+    const phone = this.displayPages?.phone
+    if (phone?.earlier && !this.findMessage(taskWakeId)) {
+      // Only a restored pending approval can finish an already archived turn.
+      // Append its changed record and overlay the old disk offset until paged in.
+      const index = phone.earlier.findIndex((message) => message.id === taskWakeId)
+      if (index < 0) return
+      phone.updatedWake = phone.earlier[index] = complete(phone.earlier[index])
+    } else this.updateChatMessage((message) => message.id === taskWakeId, complete)
     this.markDirty()
     await this.saveForRelease()
   }
@@ -5558,7 +5577,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return {
       metadata,
       messages: this.displayPages?.phone
-        ? this.allChatMessages.filter((m) => this.log.pageChanged(m))
+        ? (this.displayPages.phone.updatedWake
+            ? [this.displayPages.phone.updatedWake, ...this.allChatMessages]
+            : this.allChatMessages
+          ).filter((m) => this.log.pageChanged(m))
         : this.allChatMessages,
       internalMessages: this.recordedHistory().map((message) => {
         if (message.role !== 'toolResult' || message.toolName !== 'manage_background_tasks')

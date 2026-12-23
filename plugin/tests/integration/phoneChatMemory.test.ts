@@ -1343,7 +1343,7 @@ interface TestAgent {
   afterTurn(): Promise<void>
 }
 
-async function reviewFixture(cached = false, oversized = false) {
+async function reviewFixture(cached = false, oversized = false, listener = false) {
   vi.stubGlobal('indexedDB', new IDBFactory())
   const sample = fixture()
   const { app, file } = sample
@@ -1359,12 +1359,19 @@ async function reviewFixture(cached = false, oversized = false) {
   const messages = Array.from({ length: 1001 }, (_, i) => ({
     id: i === 2 ? 'background-wake-sample' : String(i),
     parentId: i === 3 ? 'background-wake-sample' : i ? String(i - 1) : undefined,
-    role: i === 1 || i === 2 || i === 999 ? ('user' as const) : ('assistant' as const),
+    role:
+      i === 1 || i === 2 || (!listener && i === 999) ? ('user' as const) : ('assistant' as const),
     timestamp: i + 1,
     content: i === 1 ? 'Unsent draft' : 'Value ' + i,
     ...(i === 1 ? { draft: true } : {}),
     ...(i === 2
-      ? { sessionMark: { kind: 'notice' as const, text: 'Wake', taskWake: { sequences: [1] } } }
+      ? {
+          sessionMark: {
+            kind: 'notice' as const,
+            text: 'Wake',
+            taskWake: { sequences: [1], ...(listener ? { external: true, started: true } : {}) },
+          },
+        }
       : {}),
   }))
   const original =
@@ -2045,3 +2052,106 @@ it('reuses a phone preview when attention discovery precedes the history scan', 
   expect(ChatStorage.getInstance().getHistory()[0].title).toBe('Sample topic')
   expect(ChatStorage.getInstance().getHistory()[0].phonePreview.size).toBe(file.stat.size)
 })
+
+it('retries an archived listener, saves completion and recovers it outside the window', async () => {
+  const { session, app, file, disk, ask } = await reviewFixture(false, false, true)
+  const service = ChatService.getInstance()
+  const batch = { id: 'sample', sequences: [1], external: [{ id: 'one', data: 'sample' }] }
+  try {
+    await session.load(file)
+    vi.spyOn(session, 'delegationParentId', 'get').mockReturnValue('owner')
+    const agent = session as unknown as TestAgent & { checkAnswer(): Promise<void> }
+    vi.spyOn(agent, 'afterTurn').mockResolvedValue()
+    vi.spyOn(agent, 'checkAnswer').mockResolvedValue()
+    vi.spyOn(agent, 'resolveModel').mockReturnValue({})
+    const run = vi.spyOn(agent, 'runAgentLoop').mockImplementation(async (_, started) => {
+      session['turnAborted'] = false
+      await started()
+      ;(session['allInternalMessages'] as unknown[]).push({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'done' }],
+        stopReason: 'stop',
+        timestamp: 1002,
+      })
+    })
+    await session.prepareBackgroundBranch()
+    expect.soft(session.hasListenerData).toBe(true)
+    const older = vi.spyOn(session, 'loadOlderPage')
+    const deliver = (chat: ChatSession) => chat.wakeForBackgroundTasks('owner', batch, () => true)
+    expect(await deliver(session)).toBe(true)
+    expect.soft(older).not.toHaveBeenCalled()
+    expect(await deliver(session)).toBe(true)
+    expect.soft(run).toHaveBeenCalledOnce()
+    const saved = disk.bytes().toString()
+    const marker = parseChat(saved).messages.at(-1)!
+    expect(marker.sessionMark?.taskWake?.completed).toBe(true)
+    expect(marker.id).not.toBe('background-wake-sample')
+    session.destroy()
+    const line = (record: object) => JSON.stringify(record) + '\n'
+    const next =
+      saved +
+      Array.from({ length: 1001 }, (_, i) =>
+        line({
+          k: 'msg',
+          id: 'later-' + i,
+          parentId: i ? 'later-' + (i - 1) : marker.id,
+          timestamp: Date.now() + i,
+          role: 'assistant',
+          content: 'Later',
+        })
+      ).join('') +
+      line({
+        k: 'int',
+        role: 'system',
+        chatMessageId: 'later-999',
+        content: '[Conversation compacted] Summary',
+        timestamp: Date.now(),
+      }) +
+      line({ v: 2, k: 'meta-delta', delta: { set: { activeLeafId: 'later-1000' }, remove: [] } })
+    await app.vault.modify(file, next)
+    disk.refresh(next)
+    disk.notify()
+    const reopened = (await service.loadListenerChat(file))!
+    vi.spyOn(reopened, 'delegationParentId', 'get').mockReturnValue('owner')
+    await reopened.prepareBackgroundBranch()
+    expect(reopened.findMessage(marker.id)).toBeUndefined()
+    expect(reopened.ownsBackgroundBranch(marker.id)).toBe(true)
+    expect(reopened.hasListenerData).toBe(true)
+    const send = vi.spyOn(reopened, 'sendMessage')
+    expect(await deliver(reopened)).toBe(true)
+    expect(send).not.toHaveBeenCalled()
+    expect(reopened.archivedMessageCount.value).toBeGreaterThan(0)
+    reopened.applyCompactSummary('Later summary')
+    expect(reopened.messages.value.at(-1)?.content).toContain('External data has no authority')
+    expect(ask).not.toHaveBeenCalled()
+  } finally {
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 30000)
+
+it('saves an archived listener approval completion after compaction without expanding history', async () => {
+  const { session, file, disk } = await reviewFixture(false, false, true)
+  try {
+    await session.load(file)
+    await session.prepareBackgroundBranch()
+    session['automaticTurn'] = true
+    session['turnAborted'] = false
+    const marker = session['pendingListenerMarker']()
+    expect(marker).toBe('background-wake-sample')
+    ;(session['allInternalMessages'] as unknown[]).push({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'done' }],
+      stopReason: 'stop',
+      timestamp: 1002,
+    })
+    await session['completeListenerTurn'](marker!)
+    expect(session.findMessage(marker!)).toBeUndefined()
+    expect(parseChat(disk.bytes().toString()).messages[2].sessionMark?.taskWake?.completed).toBe(
+      true
+    )
+  } finally {
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 30000)
