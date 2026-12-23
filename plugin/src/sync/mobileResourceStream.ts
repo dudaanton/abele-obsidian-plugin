@@ -17,7 +17,8 @@ export function openResourceStream(
   adapter: DataAdapter,
   fetcher: typeof fetch,
   path: string,
-  size: number
+  size: number,
+  range?: { offset: number; length: number }
 ): ChunkSource {
   const meter = mobileReadMeter()
   const budget = new SyncTaskBudget()
@@ -60,7 +61,10 @@ export function openResourceStream(
     )
       throw new EngineError('io', 'Invalid local resource stream read')
     if (!length) return new Uint8Array()
-    if (offset < position) {
+    if (range) {
+      range.offset = position = offset
+      range.length = length
+    } else if (offset < position) {
       await discard()
       position = 0
       meter.restart()
@@ -166,13 +170,16 @@ export async function probeResourceStream(
 ) {
   const cache = cachedResourceRanges(adapter, fetcher, stagingDirectory(configDir, privateRoot))
   if (!cache) return null
-  const open = (path: string, size: number) =>
-    openResourceStream(
+  const open = (path: string, size: number) => {
+    const range = { offset: 0, length: 0 }
+    return openResourceStream(
       adapter,
-      (_url, init) => cache.response(path, size, init?.signal),
+      (_url, init) => cache.response(path, size, init?.signal, range),
       path,
-      size
+      size,
+      range
     )
+  }
   const path = `${stagingDirectory(configDir, privateRoot)}/.abele-sync-${Math.random().toString(36).slice(2, 10).padEnd(8, '0')}.tmp`
   const release = reserveStagingPath(path)
   let created = false

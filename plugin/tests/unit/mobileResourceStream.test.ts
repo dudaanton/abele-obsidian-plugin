@@ -93,3 +93,25 @@ it('cancels a pending resource reader before draining queued reads', async () =>
     await reading
   }
 })
+
+it('seeks to both preview windows on one disposable alias', async () => {
+  const f = mobileRangeCacheFixture(63100000)
+  const source = await new BoundedVaultIo(f.adapter).openRead('sample.bin')
+  const windowSize = MiB / 4
+  try {
+    await source.read(0, windowSize)
+    await source.read(f.size - windowSize, windowSize)
+    expect(f.counts.bytesProduced).toBe(2 * windowSize)
+    expect(f.native.copies).toBe(1)
+    expect(f.native.ranges).toBe(2)
+    expect(
+      f.fetcher.mock.calls.slice(-2).map(([, init]) => new Headers(init.headers).get('Range'))
+    ).toEqual(['bytes=0-262143', 'bytes=62837856-63099999'])
+    await source.read(123, 17)
+    expect(f.counts.bytesProduced).toBe(2 * windowSize + 17)
+    expect(f.native.copies).toBe(1)
+  } finally {
+    await source.close()
+  }
+  expect(f.cache.size).toBe(0)
+})

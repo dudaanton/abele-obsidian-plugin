@@ -86,7 +86,12 @@ export function cachedResourceRanges(adapter: DataAdapter, fetcher: typeof fetch
       throw error
     }))
   return {
-    response: async (path: string, size: number, signal?: AbortSignal | null) => {
+    response: async (
+      path: string,
+      size: number,
+      signal?: AbortSignal | null,
+      range?: { offset: number; length: number }
+    ) => {
       signal?.throwIfAborted()
       await waitForSyncRead(prepare(), signal ?? undefined)
       const id = bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
@@ -170,12 +175,24 @@ export function cachedResourceRanges(adapter: DataAdapter, fetcher: typeof fetch
               flight = (async () => {
                 try {
                   controller.signal.throwIfAborted()
+                  // A zero high-water mark lets the serialized consumer choose
+                  // the exact range before each pull, including a rewind after EOF.
+                  if (range) at = range.offset
                   if (at === size) {
                     output.close()
                     await finish()
                     return
                   }
-                  const length = Math.min(MAX_CHUNK_BYTES, size - at)
+                  const length = range?.length ?? Math.min(MAX_CHUNK_BYTES, size - at)
+                  if (
+                    !Number.isSafeInteger(at) ||
+                    !Number.isSafeInteger(length) ||
+                    at < 0 ||
+                    length <= 0 ||
+                    length > MAX_CHUNK_BYTES ||
+                    at + length > size
+                  )
+                    throw new EngineError('io', 'Invalid native cache range')
                   const response = await fetcher(resource.href, {
                     cache: 'no-store',
                     signal: controller.signal,
@@ -198,7 +215,7 @@ export function cachedResourceRanges(adapter: DataAdapter, fetcher: typeof fetch
                   meter.resourceRange(bytes.length)
                   at += length
                   output.enqueue(bytes)
-                  if (at === size) await finish()
+                  if (!range && at === size) await finish()
                 } catch (error) {
                   await finish()
                   output.error(error)
