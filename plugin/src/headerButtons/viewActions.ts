@@ -226,8 +226,8 @@ export class HeaderCommands {
         item
           .setTitle(this.labelOf(button))
           .setIcon(button.icon || 'play')
-          // Keep the commands beside Close, ahead of the host's navigation and pane groups.
-          .setSection('close')
+          // Quick actions precede the file and pane groups in the mobile menu.
+          .setSection('quick')
           .onClick(() => this.run(leaf, button))
       )
     }

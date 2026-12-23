@@ -150,7 +150,7 @@ describe('workspace work is bounded', () => {
   })
 })
 
-it('places overflow commands immediately after Close before navigation actions', () => {
+it('places overflow commands with quick actions before file and pane groups', () => {
   const commands = new HeaderCommands()
   const view = {}
   const item = {
@@ -162,5 +162,5 @@ it('places overflow commands immediately after Close before navigation actions',
   const menu = { addItem: (populate: (action: typeof item) => void) => populate(item) }
   commands['drawn'].set(view as never, { overflow: [{ name: 'Sample command' }] } as never)
   commands['fillMenu'](menu as never, { view } as never)
-  expect(item.setSection).toHaveBeenCalledWith('close')
+  expect(item.setSection).toHaveBeenCalledWith('quick')
 })
