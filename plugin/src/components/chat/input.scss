@@ -138,6 +138,8 @@
     min-height: calc(var(--line-height-normal) * 1em + var(--size-4-2) + var(--size-2-2));
     max-height: calc(8 * var(--line-height-normal) * 1em + var(--size-4-2) + var(--size-2-2));
     padding: 0;
+    // Reserve no dead strip beside the editable when the field fits.
+    scrollbar-gutter: auto;
     overflow-y: auto;
   }
 

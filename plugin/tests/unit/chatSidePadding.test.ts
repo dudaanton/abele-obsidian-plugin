@@ -23,3 +23,10 @@ it('keeps the drawer switch focus ring inside the narrower header inset', () => 
     /\.abele-ai-chat__header > \.abele-drawer-switch\.is-shown\s*\{\s*margin-inline: 0/s
   )
 })
+
+it('keeps the host reserved scrollbar gutter out of the editable tap area', () => {
+  const input = readFileSync('src/components/chat/input.scss', 'utf8')
+  expect(input).toMatch(
+    /\.abele-chat-input__editor\s*\{[^}]*\.cm-scroller\s*\{[^}]*scrollbar-gutter: auto/
+  )
+})
