@@ -1,0 +1,256 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { expect } from 'vitest'
+import { columnShot } from './columnShots'
+import { evalLong, reloadApp } from './obsidianCli'
+import { shotDir } from './shots'
+import { exposeToPhone } from './phone'
+import { rebindFixtureListener } from './fixtureRebind'
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+async function until(test: () => boolean, ms = 30000) {
+  const end = Date.now() + ms
+  while (!test() && Date.now() < end) await delay(200)
+  expect(test()).toBe(true)
+}
+
+export async function exerciseListeners(phone: boolean) {
+  const layout = phone ? 'phone' : 'desktop'
+  const shots = shotDir('abele-listeners')
+  const shot = (name: string) => columnShot(`${shots}/${layout}-${name}.png`)
+  const polls = { a: 0, b: 0 }
+  const ack = { a: [] as string[], b: [] as string[] }
+  let status = 200,
+    failures = 0,
+    full = false,
+    available = 0
+  const server = createServer((req, res) => {
+    const key =
+      req.headers.authorization === 'Bearer sample-token-a'
+        ? 'a'
+        : req.headers.authorization === 'Bearer sample-token-b'
+          ? 'b'
+          : undefined
+    if (!key) {
+      res.writeHead(401).end()
+      return
+    }
+    const [op, cursor] = (req.url ?? '').slice(1).split('/')
+    res.setHeader('Content-Type', 'application/json')
+    if (op === 'ack') {
+      ack[key].push(cursor)
+      res.end('{}')
+      return
+    }
+    polls[key]++
+    if (key === 'a' && status !== 200) {
+      res.writeHead(status).end('{}')
+      return
+    }
+    if (key === 'b' && failures > 0) {
+      failures--
+      res.writeHead(503).end('{}')
+      return
+    }
+    const sequence = Number(cursor)
+    const flood = key === 'a' && full
+    const count = flood ? 1400 : sequence < available ? 1 : 0
+    const items = Array.from({ length: count }, (_, i) => ({ id: sequence + '-' + i, data: key }))
+    res.end(JSON.stringify({ cursor: String(sequence + (count ? 1 : 0)), items, more: flood }))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  let port = (server.address() as AddressInfo).port
+  let unexpose: (() => Promise<void>) | undefined
+  const row = async (label: string, name?: string) => {
+    expect(await evalLong(`window.__sampleInbox.row(${JSON.stringify(label)})`, 45000)).toBe('true')
+    if (name) shot(name)
+  }
+  try {
+    if (phone) {
+      const excluded = new Set([port])
+      unexpose = await exposeToPhone(
+        port,
+        20000,
+        true,
+        async () => (port = await rebindFixtureListener(server, excluded))
+      )
+    }
+    const origin = 'http://127.0.0.1:' + port
+    const script = `// @name Sample inbox
+const {op,params:options,cursor}=listener
+const headers={Authorization:'Bearer \${abele_key:'+options.key+'}'}
+const reply=await listener.fetch('${origin}/'+op+'/'+(cursor??'0'),{headers})
+return op==='ack'?true:reply.data`
+    expect(
+      await evalLong(
+        `(async()=>{
+    const api=window.__abeleTest,chats=api.ChatService.getInstance(),config=api.AbeleConfig.getInstance()
+    const store=api.secrets(),service=api.ScriptService.getInstance()
+    const folder=config.ai.scriptsFolder||'SampleScripts', path=folder+'/sample-inbox.js'
+    const keys=${phone ? "['a']" : "['b','a']"}
+    const origin=${JSON.stringify(origin)}, slot='abele-key-destinations-v1'
+    const previous=app.loadLocalStorage(slot), destinations={...previous}
+    if(app.vault.getAbstractFileByPath(path)||keys.some(k=>store.get('sample-inbox-'+k))) throw Error('Fixture occupied')
+    const backup={previous,folder,path,keys,paths:[],madeFolder:!app.vault.getAbstractFileByPath(folder),
+      enabled:config.ai.enabled,scriptsEnabled:config.ai.scriptsEnabled,scriptsFolder:config.ai.scriptsFolder}
+    const save=()=>app.saveLocalStorage('sample-inbox-test',backup)
+    save()
+    config.ai.enabled=true;config.ai.scriptsEnabled=true;config.ai.scriptsFolder=folder
+    for(const k of keys){
+      const name='sample-inbox-'+k
+      store.set(name,'sample-token-'+k)
+      config.ai.secrets.push({name,keyId:name,id:crypto.randomUUID(),allowedOrigins:[origin]})
+      destinations[name]=[origin]
+    }
+    app.saveLocalStorage(slot,destinations)
+    await store.flush();await config.saveSettings()
+    if(backup.madeFolder)await app.vault.createFolder(folder)
+    await app.vault.create(path,${JSON.stringify(script)})
+    const wait=ms=>new Promise(r=>setTimeout(r,ms))
+    const until=async fn=>{for(let i=0;i<300;i++){if(await fn()){await wait(400);return true}await wait(100)}throw Error('Listener condition timed out')}
+    await until(async()=>{await service.refreshForReview();return service.get(path)?.hash})
+    await service.confirm(service.get(path))
+    const sessions={},turns={a:0,b:0}
+    const fixture=window.__sampleInbox={sessions,turns}
+    const blocked=new Promise(resolve=>fixture.release=resolve)
+    for(const k of keys){
+      const session=sessions[k]=chats.getSession(chats.createTab())
+      session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'})
+      session.runAgentLoop=async(auto,start)=>{
+        if(!auto)throw Error('Unexpected manual turn')
+        session.turnAborted=false
+        await start()
+        turns[k]++
+        if(k==='a'&&turns.a===1)await blocked
+        session.allInternalMessages.push({role:'assistant',content:[{type:'text',text:'Done'}],stopReason:'stop',timestamp:Date.now()})
+      }
+      session.afterTurn=async()=>{}
+      session.checkAnswer=async()=>{}
+      session.inheritToolSections(['web','delegation','scripts'])
+      session.toolModes.value={...session.toolModes.value,manage_background_tasks:'ask','script_sample-inbox':'auto',fetch:'auto'}
+      await session.addUserNote('Sample inbox '+k)
+      await session.saveForRelease()
+      backup.paths.push(session.currentChatFile.value.path);save()
+      const args={action:'start_listener',script:path,params:{key:'sample-inbox-'+k}}
+      const tool=session.getTools().find(t=>t.name==='manage_background_tasks')
+      const start=()=>tool.execute(crypto.randomUUID(),args,undefined,{session,interactive:true,approved:true})
+      if(k==='b'){await start();continue}
+      await chats.revealSidebar({focus:false})
+      session.pendingToolCalls.value=[{id:'sample-call',name:tool.name,arguments:args,type:'toolCall'}]
+      session.messages.value.push({id:'sample-call',toolCallId:'sample-call',role:'tool-call',toolName:tool.name,toolParams:args,toolStatus:'pending',content:'',timestamp:Date.now()})
+      const doc=app.workspace.containerEl.ownerDocument
+      await until(()=>[...doc.querySelectorAll('.abele-tool-approval__note')].some(el=>el.textContent.includes('Obsidian')))
+      fixture.start=async()=>{
+        session.pendingToolCalls.value=[]
+        session.updateVisibleMessages()
+        await start()
+        const icon=()=>doc.querySelector('.abele-file-trigger-indicator .clickable-icon')
+        await until(icon)
+        icon().click()
+        return true
+      }
+      const state=()=>doc.querySelector('.abele-listener-state')
+      fixture.started=()=>until(()=>turns.a===1)
+      fixture.row=label=>until(()=>state()?.textContent.includes(label))
+      fixture.click=label=>state().closest('.setting-item').querySelector('[aria-label="'+label+'"]').click()
+      fixture.hide=hidden=>{
+        if(hidden)Object.defineProperty(doc,'hidden',{value:true,configurable:true})
+        else delete doc.hidden
+        doc.dispatchEvent(new Event('visibilitychange'))
+      }
+    }
+    return true
+   })()`,
+        90000
+      )
+    ).toBe('true')
+    shot('approval')
+    await evalLong('window.__sampleInbox.start()')
+    await row('Listening', 'listening')
+    if (phone) {
+      await evalLong('window.__sampleInbox.hide(true)')
+      await row('Paused', 'suspended')
+      const before = polls.a
+      await delay(2200)
+      expect(polls.a).toBe(before)
+      await evalLong('window.__sampleInbox.hide(false)')
+      await until(() => polls.a > before)
+      await row('Listening', 'resumed')
+    } else {
+      await evalLong(
+        'window.__abeleTest.ChatService.getInstance().closeTab(window.__sampleInbox.sessions.b.id)'
+      )
+      available = 1
+      await until(() => ack.b.includes('1'))
+      expect(await evalLong('window.__sampleInbox.started()')).toBe('true')
+      available = 2
+      await until(() => ack.b.includes('2'))
+      expect(ack.a).toEqual(['0'])
+      failures = 9
+    }
+    status = 503
+    await row('Offline', 'offline')
+    await evalLong('window.__sampleInbox.release()')
+    status = 409
+    await row('Waiting for another device', 'conflict')
+    status = 403
+    await row('Needs attention', 'attention')
+    status = 200
+    await evalLong("window.__sampleInbox.click('Start')")
+    await row('Listening')
+    if (!phone) await until(() => ack.a.includes('2'))
+    await evalLong('(()=>{window.__sampleInbox.sessions.a.resolveModel=()=>null;return true})()')
+    full = true
+    await row('Queue full', 'full')
+    await evalLong("window.__sampleInbox.click('Stop')")
+    await row('Paused', 'paused')
+    full = false
+    const stopped = polls.a
+    if (!phone) {
+      await until(() => failures === 0, 330000)
+      const before = polls.b
+      await until(() => polls.b > before, 80000)
+      expect(polls.a).toBe(stopped)
+      available = 0
+      await reloadApp()
+      const after = polls.b
+      await until(() => polls.b > after)
+      expect(polls.a).toBe(stopped)
+      expect(
+        await evalLong(`(()=>{const chats=window.__abeleTest.ChatService.getInstance()
+       const session=chats.getSessionByFile(app.loadLocalStorage('sample-inbox-test').paths[0])
+       return !!session&&!chats.tabOrder.value.includes(session.id)})()`)
+      ).toBe('true')
+    }
+  } finally {
+    try {
+      await evalLong(`(async()=>{
+      const f=app.loadLocalStorage('sample-inbox-test')
+      if(!f)return
+      window.__sampleInbox?.hide?.(false)
+      window.__sampleInbox?.release?.()
+      delete window.__sampleInbox
+      const api=window.__abeleTest,config=api.AbeleConfig.getInstance(),chats=api.ChatService.getInstance(),store=api.secrets()
+      for(const path of f.paths){
+        const session=chats.getSessionByFile(path),file=app.vault.getAbstractFileByPath(path)
+        if(session)await chats.deleteChat(session.id)
+        else if(file)await app.vault.delete(file)
+      }
+      const file=app.vault.getAbstractFileByPath(f.path)
+      if(file)await app.vault.delete(file)
+      const folder=app.vault.getAbstractFileByPath(f.folder)
+      if(f.madeFolder&&folder?.children?.length===0)await app.vault.delete(folder)
+      for(const k of f.keys)store.remove('sample-inbox-'+k)
+      config.ai.secrets=config.ai.secrets.filter(s=>!f.keys.some(k=>s.keyId==='sample-inbox-'+k))
+      Object.assign(config.ai,{scriptsFolder:f.scriptsFolder,scriptsEnabled:f.scriptsEnabled,enabled:f.enabled})
+      app.saveLocalStorage('abele-key-destinations-v1',f.previous??null)
+      await store.flush();await config.saveSettings();await api.ScriptService.getInstance().refreshForReview()
+      app.saveLocalStorage('sample-inbox-test',null)
+    })()`)
+    } finally {
+      await unexpose?.().catch(() => undefined)
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }
+}
