@@ -56,7 +56,9 @@ async function exercise(layout: string) {
       session.inheritToolSections(['web','delegation']);
       const service=api.ScriptService.getInstance();
       const oldFolder=config.ai.scriptsFolder;
+      const oldScriptsEnabled=config.ai.scriptsEnabled;
       const folder=oldFolder || 'SampleScripts';
+      if(${onPhone()}) config.ai.scriptsEnabled=true;
       config.ai.scriptsFolder=folder;
       if(!app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
       const scripts={
@@ -69,6 +71,7 @@ async function exercise(layout: string) {
         await cleanup();
         for(const file of files) await app.vault.delete(file);
         config.ai.scriptsFolder=oldFolder;
+        if(${onPhone()}) config.ai.scriptsEnabled=oldScriptsEnabled;
         await service.refreshForReview();
       };
       for(const [key,source] of Object.entries(scripts)) {
@@ -76,6 +79,14 @@ async function exercise(layout: string) {
         files.push(file);
       }
       await service.refreshForReview();
+      if(${onPhone()}) {
+        const deadline=Date.now()+10000;
+        const indexed=()=>files.every(file=>service.getAll().some(script=>script.path===file.path));
+        while(!indexed() && Date.now()<deadline) {
+          await new Promise(resolve=>setTimeout(resolve,100));
+          await service.refreshForReview();
+        }
+      }
       for(const script of service.getAll()) if(files.some(file=>file.path===script.path)) service.confirm(script);
       session.inheritToolSections(['web','delegation','scripts']);
       const modes={...session.toolModes.value};
@@ -86,9 +97,18 @@ async function exercise(layout: string) {
         do { const value=await probe(); if(value) return value; await new Promise(resolve=>setTimeout(resolve,100)); } while(Date.now()<deadline);
         throw Error('Sample script condition timed out');
       };
+      const scriptDiagnostics=()=>JSON.stringify({
+        scriptsEnabled:config.ai.scriptsEnabled,
+        previousScriptsEnabled:oldScriptsEnabled,
+        folder:config.ai.scriptsFolder,
+        scripts:service.getAll().map(script=>({
+          name:script.meta.name,path:script.path,trust:service.verdict(script),hashed:!!script.hash,
+        })),
+        openSections:session.openToolSections(),
+      });
       const invoke=async(name,input)=>{
         const tool=session.getTools().find(candidate=>candidate.name===name);
-        if(!tool) throw Error('Missing tool '+name);
+        if(!tool) throw Error('Missing tool '+name+' '+scriptDiagnostics());
         return JSON.parse((await tool.execute(crypto.randomUUID(),input,undefined,{session})).content[0].text);
       };
       const start=(name)=>invoke(name,{_background:{wake:'output'}});
