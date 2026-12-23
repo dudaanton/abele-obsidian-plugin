@@ -89,6 +89,10 @@ describe.skipIf(!available)('single-screen desktop presentation', () => {
         file=await app.vault.create(path,'---\\ntype: presentation\\n---\\n::slide{bg="[[sample-popout-video.mp4]]"}::\\n# Window\\n---\\n# Next')
         if(!await until(()=>app.metadataCache.getFirstLinkpathDest(videoPath,path)))throw Error('sample media not indexed')
         pop=app.workspace.openPopoutLeaf()
+        // The host can adopt the new leaf into the popout after returning it.
+        // Create the viewer and its video in that realm from the start.
+        if(!await until(()=>pop.containerEl.isConnected && pop.containerEl.ownerDocument!==document))
+          throw Error('Popout did not acquire its own document')
         await pop.setViewState({type:'abele-deck',state:{file:path},active:true})
         app.workspace.setActiveLeaf(pop,{focus:true})
         const viewer=pop.view.viewer;await viewer.ready
@@ -107,13 +111,13 @@ describe.skipIf(!available)('single-screen desktop presentation', () => {
       }
     })()`)
     )
-    expect(result.otherDocument).toBe(true)
-    expect(result.foreignInput).toBe(true)
-    expect(result.foreignVideo).toBe(true)
-    expect(result.index).toBe(0)
-    expect(result.controls).toBe(true)
-    expect(result.loop).toBe(true)
-    expect(result.navigation).toBe(true)
+    expect(result.otherDocument, JSON.stringify(result)).toBe(true)
+    expect(result.foreignInput, JSON.stringify(result)).toBe(true)
+    expect(result.foreignVideo, JSON.stringify(result)).toBe(true)
+    expect(result.index, JSON.stringify(result)).toBe(0)
+    expect(result.controls, JSON.stringify(result)).toBe(true)
+    expect(result.loop, JSON.stringify(result)).toBe(true)
+    expect(result.navigation, JSON.stringify(result)).toBe(true)
   })
 
   it('requests native fullscreen from Play and restores the tab on escape', async () => {

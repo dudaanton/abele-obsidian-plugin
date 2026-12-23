@@ -28,7 +28,7 @@ beforeAll(() => {
 })
 afterAll(() => {
   asyncEval(
-    `document.querySelectorAll('.menu').forEach(el => el.remove()); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); if (f) await app.vault.delete(f); await app.workspace.changeLayout(${JSON.stringify(layout)}); return true;`
+    `if (window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.querySelectorAll('.menu').forEach(el => el.remove()); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); if (f) await app.vault.delete(f); await app.workspace.changeLayout(${JSON.stringify(layout)}); return true;`
   )
 })
 
@@ -53,7 +53,7 @@ for (const surface of ['source', 'preview'] as const) {
     it('offers all states on the checkbox context menu and writes only the selected marker', () => {
       mode(surface)
       const labels = asyncEval<string[]>(
-        `const root = app.workspace.getMostRecentLeaf().view.contentEl.querySelector(${JSON.stringify(surface === 'source' ? '.cm-content' : '.markdown-preview-view')}); const input = root.querySelectorAll('input.task-list-item-checkbox')[1]; input.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, clientX:80, clientY:180})); await until(() => document.querySelector('.menu')); return Array.from(document.querySelectorAll('.menu-item-title')).map(el => el.textContent);`
+        `const root = app.workspace.getMostRecentLeaf().view.contentEl.querySelector(${JSON.stringify(surface === 'source' ? '.cm-content' : '.markdown-preview-view')}); const input = root.querySelectorAll('input.task-list-item-checkbox')[1]; const before = window.__e2eHost?.surfaces.menus(); input.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, clientX:80, clientY:180})); const menu = await until(() => window.__e2eHost?.surfaces.openedMenu(before) ?? document.querySelector('.menu')); return Array.from(menu.querySelectorAll('.menu-item-title')).map(el => el.textContent);`
       )
       expect(labels).toEqual([
         'Open',
@@ -66,7 +66,7 @@ for (const surface of ['source', 'preview'] as const) {
         'Important',
       ])
       const written = asyncEval<string>(
-        `Array.from(document.querySelectorAll('.menu-item')).find(el => el.textContent.includes('Important')).click(); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); const text = await until(async () => { const text = await app.vault.read(f); return text.includes('- [!] In progress') ? text : null }); await app.vault.modify(f, ${JSON.stringify(BODY)}); return text;`
+        `(window.__e2eHost?.surfaces.menuItems() ?? Array.from(document.querySelectorAll('.menu-item'))).find(el => el.textContent.includes('Important')).click(); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); const text = await until(async () => { const text = await app.vault.read(f); return text.includes('- [!] In progress') ? text : null }); await app.vault.modify(f, ${JSON.stringify(BODY)}); return text;`
       )
       expect(written).toBe(BODY.replace('- [/] In progress', '- [!] In progress'))
     })
@@ -95,9 +95,9 @@ it('edits nested and quoted reading-view items at their actual source lines', ()
       if (!input) throw new Error('Connected checkbox missing for ' + text);
       const section = app.workspace.getMostRecentLeaf().view.previewMode.renderer.getSectionInfo(input);
       const mapping = JSON.stringify({row:text, dataLine:input.dataset.line, lineStart:section?.lineStart, lineEnd:section?.lineEnd});
-      const previous = new Set(document.querySelectorAll('.menu'));
+      const previous = window.__e2eHost?.surfaces.menus() ?? Array.from(document.querySelectorAll('.menu'));
       input.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, clientX:80, clientY:180}));
-      const menu = await until(() => Array.from(document.querySelectorAll('.menu')).find(el => !previous.has(el)));
+      const menu = await until(() => window.__e2eHost?.surfaces.openedMenu(previous) ?? Array.from(document.querySelectorAll('.menu')).find(el => !previous.includes(el)));
       if (!menu) throw new Error('Fresh state menu did not open: ' + mapping);
       const item = Array.from(menu.querySelectorAll('.menu-item')).find(el => el.textContent.includes('Scheduled'));
       if (!item) throw new Error('Scheduled choice missing for ' + text);
@@ -166,11 +166,12 @@ it('fits the state menu and all icons at phone width after a hold', async () => 
         input.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, pointerType:'touch', pointerId:1, clientX:r.x+r.width/2, clientY:r.y+r.height/2}));
         await wait(650);
         input.dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerType:'touch', pointerId:1}));
+        window.__e2eHost?.surfaces.showMenuForMeasurement();
         const menu = await until(() => document.querySelector('.menu'));
         if (!menu) throw new Error('hold did not open the state menu');
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const labels = Array.from(menu.querySelectorAll('.menu-item-title')).map(el => el.textContent);
-        const fits = !!await until(() => { const bounds = menu.getBoundingClientRect(); return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight; });
+        const fits = !!await until(() => { const bounds = menu.getBoundingClientRect(); return bounds.width > 0 && bounds.height > 0 && bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight; });
         const masks = new Set([1,3,4,5,6,7].map(i => getComputedStyle(inputs[i], '::after').maskImage)).size;
         ${onPhone() ? '' : `require('fs').writeFileSync(${JSON.stringify(shots + '/' + surface + '.png')}, (await require('@electron/remote').getCurrentWebContents().capturePage()).toPNG());`}
         Array.from(menu.querySelectorAll('.menu-item')).find(el => el.textContent.includes('In progress')).click();

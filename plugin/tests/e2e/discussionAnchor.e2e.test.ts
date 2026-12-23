@@ -14,7 +14,7 @@ const probe = (layout: string) => `(async () => {
   const until = async fn => { for (let i=0; i<120; i++) { if (fn()) return; await wait(50) } throw Error('Discussion state did not appear: ' + fn.toString()) }
   const comments = window.__abeleTest.CommentService.getInstance()
   const chats = window.__abeleTest.ChatService.getInstance()
-  const panel = () => [...document.querySelectorAll('.abele-discussion-anchor')].find(el => el.getClientRects().length)
+  const panel = () => [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-discussion-anchor')].find(el => el.getClientRects().length)
   const ids = [], files = [], dirs = [], result = []
   const sourcePath = 'sample-anchor-source.abchat'
   const notePath = 'sample-anchor-note.md'
@@ -39,10 +39,10 @@ const probe = (layout: string) => `(async () => {
   const capture = async name => {
     const el=panel()
     el.closest('.abele-ai-chat__messages').scrollTop=0
-    document.activeElement?.blur()
+    el.ownerDocument.activeElement?.blur()
     await wait(450)
     const r=el.getBoundingClientRect()
-    if(r.left<0 || r.right>innerWidth+1) throw Error('Discussion anchor overflows viewport')
+    if(r.left<0 || r.right>el.ownerDocument.defaultView.innerWidth+1) throw Error('Discussion anchor overflows viewport')
     const path=${JSON.stringify(SHOTS + '/')}+${JSON.stringify(layout)}+'-'+name+'.png'
     if(window.__e2eHost) await window.__e2eHost.shot(path)
     else {const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(path,image.toPNG())}
