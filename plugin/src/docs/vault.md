@@ -4269,3 +4269,17 @@ holds the output itself.
 Background scripts use the same local inbox. It keeps records and terminal status without
 saving a runnable continuation. When the plugin starts again, a previously running
 script becomes interrupted and keeps its previously committed records.
+
+### Standing listeners
+
+The device-local background inbox also stores each chat's listener ID, chat and branch
+binding, script path and revision, non-secret parameters, device label, startup choice,
+last poll time and state. A single transaction commits a page's items, pending sequences,
+page boundary and received cursor. The confirmed cursor advances in order after the
+saved turns and any service acknowledgement. Duplicate filtering covers queued IDs
+and the last 1024 confirmed IDs. A full inbox leaves the incoming page uncommitted.
+
+The chat transcript includes the external data delivered to the model, with the
+wake ID, sequences and external, started and completed markers. A saved completion
+can settle a pending batch after interruption. Copies of the transcript carry no
+authority to run a listener. Stop keeps the local backlog and clears the startup flag.

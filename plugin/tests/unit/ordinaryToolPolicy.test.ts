@@ -71,3 +71,17 @@ it('uses only the durable node preparation card for a session-less Ask command',
     ordinaryNeedsApproval({ ...policy, permissionMode: 'allow-all' }, 'node_command_run')
   ).toBe(false)
 })
+
+it('asks before starting a persistent listener from a chat', () => {
+  const policy = {
+    permissionMode: 'confirm-all' as const,
+    getToolMode: () => 'ask' as const,
+    outOfScopePath: () => null,
+    toolModes: {},
+    bookAnchored: false,
+    skillNeedsApproval: () => false,
+  }
+  expect(
+    ordinaryNeedsApproval(policy, 'manage_background_tasks', { action: 'start_listener' })
+  ).toBe(true)
+})

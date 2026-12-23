@@ -21,7 +21,7 @@ import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { serializeChat } from '@/ai/ChatLog'
+import { parseChat, serializeChat } from '@/ai/ChatLog'
 import { DEFAULT_AI_SETTINGS, type AiChatHistoryEntry, type TouchedNote } from '@/ai/types'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { useVault } from '../helpers/testEnv'
@@ -482,4 +482,50 @@ it('requires a saved completion for external events even if the turn started', a
   taskWake.completed = true
   expect(await wake()).toBe(true)
   expect(sendMessage).toHaveBeenCalledOnce()
+})
+
+it('persists listener completion when the final answer follows a tool approval', async () => {
+  const file = await seedChat('Sample approval')
+  const session = await openSession(file)
+  const owner = await session.ensureDelegationParentId()
+  const internals = session as unknown as {
+    resolveModel(): object
+    turnAborted: boolean
+    runAgentLoop(auto: boolean, started: () => Promise<void>): Promise<void>
+    processAllPendingToolCalls(): Promise<void>
+    checkAnswer(): Promise<void>
+    afterTurn(): Promise<void>
+    allInternalMessages: unknown[]
+  }
+  vi.spyOn(internals, 'resolveModel').mockReturnValue({})
+  vi.spyOn(internals, 'checkAnswer').mockResolvedValue()
+  vi.spyOn(internals, 'afterTurn').mockResolvedValue()
+  vi.spyOn(internals, 'runAgentLoop').mockImplementation(async (_, started) => {
+    internals.turnAborted = false
+    await started()
+    session.pendingToolCalls.value = [
+      { id: 'sample-call', type: 'toolCall', name: 'fetch', arguments: {} },
+    ]
+  })
+  const batch = { id: 'sample-page', sequences: [1], external: [{ id: 'one', data: 'hello' }] }
+  expect(await session.wakeForBackgroundTasks(owner, batch, () => true)).toBe(false)
+  vi.spyOn(internals, 'processAllPendingToolCalls').mockImplementation(async () => {
+    session.pendingToolCalls.value = []
+    internals.allInternalMessages.push({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'done' }],
+      stopReason: 'stop',
+      timestamp: 2,
+    })
+  })
+  expect(session.isAutomaticTurn).toBe(true)
+  await session.approveToolCall()
+  expect(internals.processAllPendingToolCalls).toHaveBeenCalledOnce()
+  const saved = parseChat(await app.vault.read(file))
+  expect(saved.messages.find((m) => m.sessionMark?.taskWake)?.sessionMark?.taskWake).toMatchObject({
+    external: true,
+    completed: true,
+  })
+  expect(await session.wakeForBackgroundTasks(owner, batch, () => true)).toBe(true)
+  expect(internals.runAgentLoop).toHaveBeenCalledOnce()
 })

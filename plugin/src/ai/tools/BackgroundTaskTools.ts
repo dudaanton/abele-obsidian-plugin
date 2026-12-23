@@ -3,12 +3,20 @@ import { z } from 'zod'
 import type { ChatSession } from '../ChatSession'
 import type { AgentTool } from '../client'
 import { requireNodeActionPermission } from '../nodeActionPermissions'
-import { vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
+import { Platform } from 'obsidian'
+import { ScriptService } from '@/scripting/ScriptService'
+import { scriptSlug } from '@/scripting/scriptSlug'
+import { noteLocalScriptWrite } from '@/scripting/ScriptTrust'
+import { agentScriptWaiting } from '@/scripting/trust/agentScriptWrites'
+import { appOf } from '../toolContext'
+import { attachListener, vaultBackgroundCommands } from '@/automations/VaultBackgroundCommands'
 import { backgroundPolicy } from './backgroundPolicy'
 import { requireDelegationScope } from './node/delegationScope'
 
 const options = z.object({
-  action: z.enum(['list', 'read', 'watch', 'stop']),
+  action: z.enum(['list', 'read', 'watch', 'stop', 'start_listener']),
+  script: z.string().min(1).optional(),
+  params: z.record(z.string(), z.unknown()).default({}),
   task_id: z.string().optional(),
   after: z.number().int().nonnegative().optional(),
   offset: z.number().int().nonnegative().default(0),
@@ -21,11 +29,13 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
     label: t('settings.metadata.manageBackgroundTasks'),
     category: 'Nodes',
     description:
-      'List this chat’s background commands. Read untrusted output using the returned through and offset to continue. Watch changes future wake filters. Stop requests cancellation of one task.',
+      'List this chat’s background commands. Read untrusted output using the returned through and offset to continue. Watch changes future wake filters. Stop requests cancellation of one task. start_listener runs a vault script by path with non-secret JSON params in this chat on this device, including at startup. Requires approval.',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'read', 'watch', 'stop'] },
+        action: { type: 'string', enum: ['list', 'read', 'watch', 'stop', 'start_listener'] },
+        script: { type: 'string', description: 'Vault script path for start_listener' },
+        params: { type: 'object', description: 'Non-secret listener parameters, up to 4096 bytes' },
         task_id: { type: 'string' },
         after: { type: 'integer' },
         offset: { type: 'integer' },
@@ -42,16 +52,104 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
     },
     execute: async (call, input, signal, context) => {
       const session = context?.session ?? owner
+      const { action, task_id, after, offset, background, script, params } = options.parse(input)
+      if (action === 'start_listener') {
+        if (
+          !session ||
+          session.kind !== 'chat' ||
+          session.isAutomaticTurn ||
+          !context?.interactive ||
+          !context.approved ||
+          session !== context.session
+        )
+          throw new Error('Listener setup requires approval in the current chat')
+        if (new TextEncoder().encode(JSON.stringify(params)).length > 4096)
+          throw new Error('Listener parameters exceed 4096 bytes')
+        const service = ScriptService.getInstance()
+        const selected = service.getEnabledToolScripts().find((entry) => entry.path === script)
+        if (!selected?.hash || !selected.source)
+          throw new Error('Unknown or unavailable listener script')
+        const { path, hash: revision, source } = selected
+        const scriptTool = 'script_' + scriptSlug(selected.meta.name)
+        const allowed = () =>
+          session.getToolMode(scriptTool) !== 'off' ||
+          (session.toolModes.value[scriptTool] === undefined &&
+            session.getToolMode('create_script') !== 'off')
+        if (!allowed()) throw new Error('Listener script is disabled')
+        const app = appOf(context)
+        const registry = vaultBackgroundCommands()
+        const anchor = session.branchLeafId
+        const branch = session.branchSelectionVersion
+        const chat = await session.ensureDelegationParentId()
+        await session.saveForRelease()
+        const chatPath = session.currentChatFile.value?.path
+        const current = () =>
+          !session.isDestroyed &&
+          session.delegationParentId === chat &&
+          session.branchSelectionVersion === branch &&
+          !!anchor &&
+          session.ownsBackgroundBranch(anchor) &&
+          allowed()
+        signal?.throwIfAborted()
+        if (!anchor || !chatPath || !current()) throw new Error('Listener chat changed')
+        if (agentScriptWaiting(app, path, revision)) await noteLocalScriptWrite(path, source)
+        const id = crypto.randomUUID()
+        await registry.registerListener(
+          id,
+          chat,
+          {
+            node: '',
+            nodeIdentity: '',
+            stream: '',
+            path: chatPath,
+            title: selected.meta.name,
+            scriptTool,
+            branchAnchor: anchor,
+          },
+          { script: path, revision, params, device: Platform.isPhone ? 'phone' : 'desktop' }
+        )
+        if (signal?.aborted || !current()) {
+          await registry.stopCommand(chat, id)
+          throw new Error('Listener start interrupted')
+        }
+        const toolContext = {
+          scope: context.scope,
+          app,
+          agentId: context.agentId,
+          interactive: false,
+        }
+        attachListener(id, true, current, async (listener, ownedSignal) => {
+          const value = await service.execute(
+            path,
+            {},
+            {
+              signal: ownedSignal,
+              toolContext,
+              background: {
+                id: crypto.randomUUID(),
+                revision,
+                listener,
+                log: () => {},
+                stop: () => {
+                  void registry.stopCommand(chat, id).catch(() => {})
+                },
+              },
+            }
+          )
+          return value ? (JSON.parse(value) as unknown) : undefined
+        })
+        return { content: [{ type: 'text', text: JSON.stringify({ task_id: id }) }] }
+      }
       const chat = session?.delegationParentId
       if (!session || !chat || signal?.aborted)
         throw new Error('Background tasks require their owning chat')
-      const { action, task_id, after, offset, background } = options.parse(input)
       const registry = vaultBackgroundCommands()
       const tasks = await registry.commands(chat)
       if (signal?.aborted || session.delegationParentId !== chat)
         throw new Error('Background task call was interrupted')
-      const allowed = tasks.filter(({ command }) => {
+      const allowed = tasks.filter(({ command, listener }) => {
         if (!command || !session.ownsBackgroundBranch(command.branchAnchor)) return false
+        if (listener) return true
         if (command.http) return session.getToolMode('fetch') !== 'off'
         if (command.scriptTool) return session.getToolMode(command.scriptTool) !== 'off'
         try {
@@ -72,9 +170,15 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
       })
       if (action === 'list')
         return result(
-          allowed.map(({ id, terminal, command, observedState, gap, unread }) => ({
+          allowed.map(({ id, terminal, command, observedState, gap, unread, listener }) => ({
             task_id: id,
-            source: command?.scriptTool ? 'script' : command?.http ? 'http' : 'node',
+            source: listener
+              ? 'listener'
+              : command?.scriptTool
+                ? 'script'
+                : command?.http
+                  ? 'http'
+                  : 'node',
             state: terminal
               ? 'finished'
               : command?.stopRequested
@@ -92,6 +196,8 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         )
       if (!task_id || !allowed.some(({ id }) => id === task_id))
         throw new Error('Unknown background task')
+      if (action === 'watch' && allowed.some((t) => t.id === task_id && t.listener))
+        throw new Error('Listeners wake on each pending batch')
       if (action === 'read') {
         const page = await registry.readCommand(chat, task_id, after, offset, call)
         return {

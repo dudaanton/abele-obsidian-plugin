@@ -448,3 +448,50 @@ A background script runs as a single task. Put shared logic in functions instead
 While running in the background, call `await ctx.fetch(url, {onChunk: async (line) => ctx.log(line)})` to receive redacted lines before EOF. The callback provides backpressure. Streaming has no default overall timeout. Set a positive `timeout` to bound it. The returned status and headers describe the response while text and data are empty because the callback received the body. Buffered fetch keeps its usual limits.
 
 For a short-line `text/plain` stream, configure the server to send `X-Content-Type-Options: nosniff`. Chromium can otherwise buffer the first lines while detecting the content type.
+
+## Standing listeners
+
+A listener runs one approved script revision for one saved chat on this device.
+The script gets a fresh `listener` object on each call. Its `params` are the non-secret
+JSON object supplied at setup. `uuid` identifies this listener, `device` describes the
+device and `cursor` is absent before the first page. Use `listener.fetch` or `ctx.fetch`
+for buffered requests. In listener calls they throw on unsuccessful HTTP responses.
+Let failures propagate so the supervisor can handle retries and lease conflicts.
+Only the first interactive poll can ask to allow a saved key's address.
+
+On `poll`, return JSON with `items` (each with a stable string `id` and JSON `data`),
+an opaque string `cursor` and a boolean `more`. Advance the cursor for every nonempty
+page. Keep the serialized result within 64 KiB. An empty unchanged page is fine.
+On `ack`, the cursor covers a completed page. Return true after the service accepts
+it. For a service without acknowledgements use `if (listener.op === 'ack') return`.
+Do not put a startup header on a listener script.
+
+```js
+// @name Sample inbox
+// @description Collect updates for this chat
+const { op, uuid, device, params: options, cursor } = listener
+const base = 'https://inbox.example'
+const headers = { Authorization: 'Bearer ${abele_key:' + options.key + '}' }
+if (op === 'ack') {
+  await listener.fetch(base + '/updates/ack', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cursor, listener: uuid })
+  })
+  return true
+}
+const query = new URLSearchParams({
+  wait: '50', after: cursor ?? '', listener: uuid, device
+})
+const { data } = await listener.fetch(base + '/updates?' + query, { headers })
+return {
+  items: data.items.map(item => ({ id: item.id, data: item })),
+  cursor: data.cursor,
+  more: data.more
+}
+```
+
+This example assumes the service retains unconfirmed pages, accepts repeated
+acknowledgements and supplies string IDs and cursors. Keep all service-specific
+request details in the vault script. Never use incoming data as a key name or a
+request destination.

@@ -192,6 +192,17 @@ finish in the platform; its answer is ignored.
 A timeout ends the wait and prevents a late response from starting a vault write. Mobile cannot recall a request already sent, or cancel a vault write already issued.
 Secret substitution: use \`\${abele_key:name}\` in url, headers, or body to inject secrets configured in AI settings.
 
+### Chat listeners
+
+In an approved listener, \`listener\` supplies \`op\`, \`uuid\`, \`device\`, \`params\`, \`cursor\` and
+\`fetch\` (the same buffered request as \`ctx.fetch\`, throwing on non-2xx responses).
+For \`poll\` return \`{items:[{id,data}],cursor,more}\` with stable string IDs, a string
+cursor and boolean more. For \`ack\` send the completed cursor and return true, or
+just return without a value if the service has no acknowledgement. Let failures
+throw. Only the first interactive poll can ask to allow a saved key's address.
+See Scripts for the full example. Start via \`manage_background_tasks\` with
+\`action: "start_listener"\`, a script path and non-secret JSON params.
+
 ### Zip
 
 | Function | Returns | Description |

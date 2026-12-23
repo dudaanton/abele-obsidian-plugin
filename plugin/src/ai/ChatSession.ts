@@ -1742,8 +1742,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   private hasBackgroundScriptTools(): boolean {
-    return Object.entries(this.toolModes.value).some(
-      ([name, mode]) => name.startsWith('script_') && mode !== 'off'
+    return (
+      this.getToolMode('create_script') !== 'off' ||
+      Object.entries(this.toolModes.value).some(
+        ([name, mode]) => name.startsWith('script_') && mode !== 'off'
+      )
     )
   }
 
@@ -3685,33 +3688,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
       if (gen !== this.generation) return
 
-      if (delegationWake?.externalWake && taskWakeId) {
-        const last = this.allInternalMessages.at(-1)
-        if (
-          isCurrent?.() &&
-          this.ownsBackgroundBranch(taskWakeId) &&
-          last?.role === 'assistant' &&
-          last.stopReason === 'stop' &&
-          !this.error.value &&
-          !this.turnAborted &&
-          !this.pendingToolCalls.value.length &&
-          !this.pendingQuestions.value
-        ) {
-          this.updateChatMessage(
-            (message) => message.id === taskWakeId,
-            (message) => {
-              const mark = message.sessionMark
-              if (!mark?.taskWake?.started) return message
-              return {
-                ...message,
-                sessionMark: { ...mark, taskWake: { ...mark.taskWake, completed: true } },
-              }
-            }
-          )
-          this.markDirty()
-          await this.saveForRelease()
-        }
-      }
+      if (delegationWake?.externalWake && taskWakeId && isCurrent?.())
+        await this.completeListenerTurn(taskWakeId)
 
       // A turn just ended: a natural point to be sure the disk has it.
       await this.save()
@@ -4130,6 +4108,48 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.markDirty()
   }
 
+  /** A turn can finish in sendMessage or after its last tool approval. */
+  private pendingListenerMarker() {
+    if (!this.automaticTurn) return
+    const input = this.getBranchInternalMessages()
+      .slice()
+      .reverse()
+      .find((m) => m.role === 'user')
+    const row = this.allChatMessages.find((m) => m.id === input?.chatMessageId)
+    if (row?.sessionMark?.taskWake?.external) return row.id
+  }
+
+  private async completeListenerTurn(taskWakeId: string) {
+    if (
+      this.destroyed ||
+      this.turnAborted ||
+      this.delegationWakeStopped ||
+      !this.ownsBackgroundBranch(taskWakeId) ||
+      this.pendingToolCalls.value.length ||
+      this.pendingQuestions.value
+    )
+      return
+    const last = this.allInternalMessages.at(-1)
+    if (last?.role !== 'assistant' || last.stopReason !== 'stop' || this.error.value) {
+      // Preserve the parked batch without spinning up a new failed turn every second.
+      if (this.delegationParentId) pauseBackgroundWakes(this.delegationParentId)
+      return
+    }
+    this.updateChatMessage(
+      (message) => message.id === taskWakeId,
+      (message) => {
+        const mark = message.sessionMark
+        if (!mark?.taskWake?.started) return message
+        return {
+          ...message,
+          sessionMark: { ...mark, taskWake: { ...mark.taskWake, completed: true } },
+        }
+      }
+    )
+    this.markDirty()
+    await this.saveForRelease()
+  }
+
   async approveToolCall(
     modifiedArgs?: Record<string, unknown>,
     alwaysAllow = false,
@@ -4159,11 +4179,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.widenScopeFor(tc.name, args)
     }
 
+    const listenerMarker = this.pendingListenerMarker()
     try {
       await this.processAllPendingToolCalls(
         identityRefusal ? undefined : { id: tc.id, args, downloadKeyConsent }
       )
       this.markDirty()
+      if (listenerMarker) await this.completeListenerTurn(listenerMarker)
       await this.checkAnswer()
     } finally {
       this.endTurnPolicy()
@@ -4221,9 +4243,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       'Do not retry this action unchanged or work around the refusal. Ask the user before attempting it again.'
     )
 
+    const listenerMarker = this.pendingListenerMarker()
     try {
       await this.processAllPendingToolCalls()
       this.markDirty()
+      if (listenerMarker) await this.completeListenerTurn(listenerMarker)
       await this.checkAnswer()
     } finally {
       this.endTurnPolicy()
@@ -4287,6 +4311,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   ) {
     if (
       name === 'node_propose_edit' ||
+      (name === 'manage_background_tasks' && args?.action === 'start_listener') ||
       needsSecretApproval(name, args) ||
       (name === 'send_message_to_chat' && this.letterAuthority(args).length)
     )
