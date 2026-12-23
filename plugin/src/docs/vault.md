@@ -2005,6 +2005,8 @@ device keeps its own and rebuilds it from the chat files it holds, so a chat tha
 another device joins the list on its own. It is a cache: do not read it to find chats (list the
 chat folder instead) and never write it. One that would not parse is kept beside it as
 `chat-index.broken.json` for the person to look at, and a fresh one is built.
+For large chats on phones, the index keeps the preview size and modification time, model ID,
+partial attention state and pending tool IDs and names. These hints never authorize a write.
 The index also caches logical chat placement (`treeFolderId`), with a migration marker and
 the observed file size and modification time. Navigation reads unchanged placements from
 this local cache; changed transcripts, including changes from another device, refresh it.

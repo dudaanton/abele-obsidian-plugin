@@ -125,6 +125,14 @@ export interface TouchedNote {
 }
 
 export interface AiChatHistoryEntry {
+  /** Phone windows do not certify message times or ownership. */
+  phonePreview?: {
+    mtime: number
+    size: number
+    modelId?: string
+    attention?: ChatMetadata['attention']
+    approvals?: { id: string; name: string }[]
+  }
   /** Mirrored logical placement; the marker distinguishes old entries from unfiled chats. */
   treeFolderId?: string | null
   treeFolderIndexed?: boolean

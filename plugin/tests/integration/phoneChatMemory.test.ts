@@ -1,3 +1,5 @@
+import { mobileRangeCacheFixture } from '../helpers/mobileRangeCacheFixture'
+import { probeResourceStream } from '@/sync/mobileResourceStream'
 import { largeChatFixture } from '../e2e/helpers/largeChatFixture'
 import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 import { adapterInstallationEpoch, adapterPathGate } from '@/sync/vaultPathLinks'
@@ -1971,3 +1973,75 @@ it.each(['discussion', 'backup', 'private image'])(
   },
   30000
 )
+
+it('serializes panel previews and reuses their index after restart', async ({ onTestFinished }) => {
+  const { app, file } = fixture()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const bridge = mobileRangeCacheFixture(file.stat.size)
+  const aliases = await probeResourceStream(bridge.adapter, bridge.fetcher)
+  expect(aliases).toBeTruthy()
+  const files = [file]
+  for (let i = 1; i < 8; i++) {
+    const next = await app.vault.create('SampleChats/Preview' + i + '.abchat', '')
+    next.stat.size = file.stat.size
+    files.push(next)
+  }
+  const config = AbeleConfig.getInstance()
+  vi.spyOn(config, 'saveChatIndex').mockResolvedValue(undefined)
+  let active = 0,
+    peak = 0
+  vi.spyOn(BoundedVaultIo.prototype, 'openRead').mockImplementation(async (path) => {
+    peak = Math.max(peak, ++active)
+    const source = aliases.open(path, file.stat.size)
+    return {
+      size: file.stat.size,
+      async read(offset, length) {
+        await source.read(offset, length)
+        const chunk = offset ? '\n' + row : header
+        return new TextEncoder().encode(
+          offset ? chunk.padStart(length, 'x') : chunk.padEnd(length, 'x')
+        )
+      },
+      assertUnchanged: async () => {},
+      close: async () => {
+        await source.close()
+        active--
+      },
+    }
+  })
+  const panel = () =>
+    Promise.all([
+      ...files.map((f) => ChatStorage.getInstance().refreshEntry(f)),
+      AgentsService.getInstance().refresh(),
+      ChatStorage.getInstance().refreshHistory(),
+    ])
+  await panel()
+  expect.soft(peak).toBe(1)
+  expect(active).toBe(0)
+  expect.soft(bridge.counts.bytesProduced).toBe(8 * 524288)
+  config.ai.chatHistory = JSON.parse(JSON.stringify(config.ai.chatHistory))
+  ChatStorage.destroy()
+  AgentsService.destroyCurrent()
+  await panel()
+  expect.soft(bridge.counts.bytesProduced).toBe(8 * 524288)
+  file.stat.mtime++
+  await panel()
+  expect(bridge.counts.bytesProduced).toBe(9 * 524288)
+  expect(bridge.native.copies).toBe(9)
+  expect(bridge.cache.size).toBe(0)
+})
+
+it('reuses a phone preview when attention discovery precedes the history scan', async () => {
+  const { file } = previewFixture(
+    { title: 'Sample topic' },
+    { k: 'msg', role: 'assistant', id: 'reply', content: 'Sample' }
+  )
+  vi.spyOn(AbeleConfig.getInstance(), 'saveChatIndex').mockResolvedValue(undefined)
+  await AgentsService.getInstance().refresh()
+  await ChatStorage.getInstance().refreshHistory()
+  expect(BoundedVaultIo.prototype.openRead).toHaveBeenCalledOnce()
+  expect(ChatStorage.getInstance().getHistory()[0].title).toBe('Sample topic')
+  expect(ChatStorage.getInstance().getHistory()[0].phonePreview.size).toBe(file.stat.size)
+})

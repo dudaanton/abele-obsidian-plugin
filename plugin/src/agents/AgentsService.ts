@@ -1,4 +1,3 @@
-import { chatPreview } from '@/ai/chatPreview'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { streamBDate } from '@/i18n/streamBDate'
 import { agentText } from '@/i18n/streamBText'
@@ -354,7 +353,7 @@ export class AgentsService {
       if (this.disposed) throw new UiError(uiMessage('streamB.attentionDiscoveryStopped.fc2dc9'))
     }
     if (ChatStorage.getInstance().deferInventory(file)) {
-      const preview = await chatPreview(app.vault, file)
+      const preview = await ChatStorage.getInstance().preview(file)
       if (!preview) return null
       // Partial evidence can inform the list, never a writer or a discussion identity.
       const { metadata, recent } = preview

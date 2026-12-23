@@ -862,7 +862,7 @@ export class ChatStorage {
           data =
             (await this.navigationCheckpoint(file))?.metadata ??
             (this.deferInventory(file)
-              ? (await chatPreview(vault, file))?.metadata
+              ? (await this.preview(file))?.metadata
               : await parseChatMetadataCooperatively(await this.readNavigationFile(file)))
         } catch (error) {
           this.forgetDiscussionObservation(path)
@@ -2411,10 +2411,73 @@ export class ChatStorage {
     return config.ai.chatHistory
   }
 
+  private previewQueue = Promise.resolve()
+  private readonly pendingPreviews = new WeakMap<
+    TFile,
+    {
+      revision: string
+      result: ReturnType<typeof chatPreview>
+    }
+  >()
+
+  /** History, attention and discussion discovery share one native copy at a time.
+   * The persisted hint is partial evidence only, never a full inventory stamp. */
+  async preview(file: TFile): ReturnType<typeof chatPreview> {
+    const source = this.previewSource(file)
+    if (await this.previewHistory(file, undefined, source)) {
+      GlobalStore.getInstance().chatLinksVersion.value++
+      this.saveHistory()
+    }
+    return source
+  }
+
+  private previewSource(file: TFile): ReturnType<typeof chatPreview> {
+    file = toRaw(file)
+    const { path } = file
+    const { mtime, size } = file.stat
+    const revision = this.pageRevision(file) + ':' + path
+    const pending = this.pendingPreviews.get(file)
+    if (pending?.revision === revision) return pending.result
+    const entry = this.getHistory().find((row) => row.path === path)
+    const hint = entry?.phonePreview
+    if (hint?.mtime === mtime && hint.size === size) {
+      const recent: ChatMetadata = {
+        type: 'abele-chat',
+        providerId: '',
+        modelId: hint.modelId ?? '',
+        created: entry.created,
+        attention: hint.attention,
+        pendingToolCalls: hint.approvals?.map(({ id, name }) => ({ id, name, arguments: {} })),
+      }
+      return Promise.resolve({
+        metadata: { ...recent, title: entry.title, agentId: entry.agentId },
+        recent,
+      })
+    }
+    const { vault } = GlobalStore.getInstance().app
+    const result = this.previewQueue.then(() => {
+      if (
+        file.path !== path ||
+        file.stat.mtime !== mtime ||
+        file.stat.size !== size ||
+        toRaw(vault.getAbstractFileByPath(path)) !== file
+      )
+        return null
+      return chatPreview(vault, file)
+    })
+    this.pendingPreviews.set(file, { revision, result })
+    const clear = () => {
+      if (this.pendingPreviews.get(file)?.result === result) this.pendingPreviews.delete(file)
+    }
+    this.previewQueue = result.then(clear, clear)
+    return result
+  }
+
   /** A partial read must never certify a complete history revision. */
   private async previewHistory(
     file: TFile,
-    opened?: ChatMetadata
+    opened?: ChatMetadata,
+    source?: ReturnType<typeof chatPreview>
   ): Promise<'added' | 'updated' | undefined> {
     const config = AbeleConfig.getInstance()
     const { app } = GlobalStore.getInstance()
@@ -2428,9 +2491,11 @@ export class ChatStorage {
     const existing = history.find((e) => e.path === path)
     if (
       !opened &&
-      existing?.size === size &&
-      existing.mtime === mtime &&
-      existing.messageTimesVersion === MESSAGE_TIMES_VERSION
+      ((existing?.phonePreview?.size === size && existing.phonePreview.mtime === mtime) ||
+        (source === undefined &&
+          existing?.size === size &&
+          existing.mtime === mtime &&
+          existing.messageTimesVersion === MESSAGE_TIMES_VERSION))
     )
       return
     if (!existing && !opened && (!base || !path.startsWith(base + '/') || this.isCommentPath(path)))
@@ -2438,7 +2503,7 @@ export class ChatStorage {
     const prior = JSON.stringify(existing)
     const preview = opened
       ? { metadata: opened, recent: opened }
-      : await chatPreview(app.vault, file)
+      : await (source ?? this.previewSource(file))
     if (
       file.path !== path ||
       file.stat.mtime !== mtime ||
@@ -2457,6 +2522,15 @@ export class ChatStorage {
       created: dayjs(ctime || mtime).format(DATE_FORMAT),
       firstMessageAt: ctime,
       lastMessageAt: mtime,
+    }
+    if (preview && !opened) {
+      entry.phonePreview = {
+        mtime,
+        size,
+        modelId: preview.metadata.modelId,
+        attention: preview.recent.attention,
+        approvals: preview.recent.pendingToolCalls?.map(({ id, name }) => ({ id, name })),
+      }
     }
     const metadata = existing ? preview?.recent : preview?.metadata
     if (metadata) {

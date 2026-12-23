@@ -1,3 +1,4 @@
+import { SyncTaskBudget } from '@/sync/syncTaskBudget'
 import { sha256 } from '@noble/hashes/sha2'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { t } from '@/i18n'
@@ -188,10 +189,12 @@ async function* lines(source: ChunkSource, digest?: ReturnType<typeof sha256.cre
   let parts: Uint8Array[] = []
   let skipping = false,
     privateRecord = false
+  const budget = new SyncTaskBudget()
   const prefixDecoder = new TextDecoder()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   for (let at = 0; at < source.size; at += BLOCK) {
     const bytes = await source.read(at, Math.min(BLOCK, source.size - at))
+    await budget.account(bytes.length)
     digest?.update(bytes)
     if (
       !at &&
