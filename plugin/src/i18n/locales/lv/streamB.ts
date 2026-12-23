@@ -163,9 +163,9 @@ export const streamB = {
   'streamB.couldNotCreateANewChat.f2a0db': 'Nevarēja izveidot jaunu tērzēšanu: {v0}',
   'streamB.waitForTheChatCopyToFinish.389500': 'Pagaidiet, līdz tērzēšanas kopija tiks pabeigta.',
   'streamB.theChatIsBusyStopItOr.62cfb3':
-    'Tērzēšana ir aizņemta — pārtrauciet to vai pagaidiet, līdz beigsies pagrieziens uz {v0}',
+    'Saruna ir aizņemta. Lai veiktu darbību “{v0}”, apturiet aģentu vai gaidiet atbildes beigas.',
   'streamB.theChatIsBusyStopItOr.19c674':
-    'Tērzēšana ir aizņemta — pārtrauciet to vai pagaidiet, līdz beigsies pagrieziens, lai sazarotu',
+    'Lai izveidotu atzaru, apturiet aģentu vai gaidiet atbildes beigas.',
   'streamB.waitForTheCallToReturnBefore.01692d':
     'Pagaidiet, līdz zvans atgriežas, pirms atzarojaties no tā',
   'streamB.thisCallHasNoVerifiedContextBoundary.4a5c1b':
@@ -195,7 +195,7 @@ export const streamB = {
   'streamB.removeCard.dcf7d3': 'Noņemiet karti',
   'streamB.chooseSelectionSource.c51d6a': 'Izvēlieties atlases avotu',
   'streamB.severalCopiesOfThisConversationHaveThe.c7abd8':
-    'Vairākām šīs sarunas kopijām ir tāda pati identitāte. Izvēlieties avotu, ko atvērt; neviens netiek atlasīts automātiski.',
+    'Vairākām sarunas kopijām ir vienāds identifikators. Izvēlieties atveramo avotu. Automātiska izvēle nenotiek.',
   'streamB.open.863533': 'Atvērt {v0}',
   'streamB.cancel.19766e': 'Atcelt',
   'streamB.openNoneOfThem.815417': 'Neatveriet nevienu no tiem',
@@ -389,7 +389,7 @@ export const streamB = {
   'streamB.proposedChangeToAReply.04e863': 'Ierosinātās izmaiņas atbildē',
   'streamB.changeAccepted.36085f': 'Izmaiņas pieņemtas',
   'streamB.changeRejected.867e26': 'Izmaiņas noraidītas',
-  'streamB.makeIt.2a1398': 'Izdariet to {v0}',
+  'streamB.makeIt.2a1398': 'Izcēluma krāsa: {v0}',
   'streamB.removeHighlight.aab650': 'Noņemt izcēlumu',
   'streamB.messageActions.f532ee': 'Ziņojuma darbības',
   'streamB.copyMessage.457efe': 'Kopēt ziņojumu',
@@ -443,7 +443,7 @@ export const streamB = {
   'streamB.theModelThePromptAndHowThis.ad5e02': 'Modelis, uzvedne un šīs tērzēšanas darbības',
   'streamB.theAgentIsWorking.c2556c': 'Aģents strādā',
   'streamB.closeTab.50a3f9': 'Aizvērt cilni',
-  'streamB.backToTheNoteAtThePassage.63dae5': 'Atpakaļ pie piezīmes, fragmentā tas sākās',
+  'streamB.backToTheNoteAtThePassage.63dae5': 'Atgriezties pie sākotnējā piezīmes fragmenta',
   'streamB.backToTheChatAtTheMessage.eea9db':
     'Atgriezties uz tērzēšanu, ziņojumā, par kuru tas tika jautāts',
   'streamB.backToThisSideDiscussionAtThe.5757e9':
@@ -611,7 +611,7 @@ export const streamB = {
     'Saglabātā atslēga vai adrese atšķiras no otrā ierīcē sagatavotās lejupielādes. Pirms atkārtota mēģinājuma pārbaudi atslēgas šajā ierīcē.',
   'streamB.theRequestChanged.5f08c5': 'Pieprasījums ir mainīts',
   'streamB.couldNotSaveKeyPermissionReviewThe.0d67e9':
-    'Nevarēja saglabāt atslēgas atļauju. Pārskatiet pašreizējo pieprasījumu un galvenos galamērķus, pēc tam mēģiniet vēlreiz.',
+    'Neizdevās saglabāt atslēgas nosūtīšanas atļauju. Pārbaudiet pašreizējo pieprasījumu un atslēgu saņēmējus un mēģiniet vēlreiz.',
   'streamB.alwaysAllow.804099': 'Vienmēr atļaut {v0}',
   'streamB.alwaysAllowWritesInScope.f6706f': 'Vienmēr atļaut rakstīšanu tvērumā',
   'streamB.stopEditing.ec8404': 'Pārtrauciet rediģēšanu',
@@ -725,7 +725,7 @@ export const streamB = {
   'streamB.nodeDelegation.f2834f': 'Mezgla deleģēšana',
   'streamB.openChildChat.8ed00f': 'Atvērt apakšsarunu',
   'streamB.humanPromptSOpenTheChildChat.2d3442':
-    'cilvēka uzvedne(-es). Atveriet bērna tērzēšanu, lai atbildētu; vecākais aģents nevar tos apstiprināt.',
+    'pieprasījumi, uz kuriem jāatbild jums. Atveriet pakārtoto sarunu, lai atbildētu. Galvenais aģents tos nevar apstiprināt.',
   'streamB.progress.466482': 'Norise',
   'streamB.workerQuestionInformational.12931f': 'Darba ņēmēja jautājums (informatīvs)',
   'streamB.project.985959': 'Projekts',
@@ -824,7 +824,7 @@ export const streamB = {
   'streamB.addToReview.24cfb7': 'Pievienot pārskatīšanai',
   'streamB.refreshHistory.70f3d2': 'Atsvaidzināt vēsturi',
   'streamB.moreCommits.9b6bfa': 'Vairāk saistību',
-  'streamB.reviewBatch.79f549': 'Pārskatīt partiju',
+  'streamB.reviewBatch.79f549': 'Pārskatīšanas komentāri ·',
   'streamB.commentsAcrossRetainedSnapshots.66a073': 'komentāri saglabātajos momentuzņēmumos',
   'streamB.removeComment.6c9206': 'Noņemt komentāru',
   'streamB.lastSubmittedReviewRetainedSelections.62e0f6':
@@ -1085,9 +1085,9 @@ export const streamB = {
   'streamB.theFileThisLinkPointsAtIs.734bff':
     'Fails, uz kuru norāda šī saite, nav mainīto failu vidū.',
   'streamB.noFilesChanged.68c489': 'Nav mainīts neviens fails.',
-  'streamB.onlyTheFirst.5cefd1': 'Tikai pirmais\ntiek parādīti',
+  'streamB.onlyTheFirst.5cefd1': 'Tiek rādīti tikai pirmie',
   'streamB.filesAreShownOpenTheOriginalChange.ec9507':
-    'faili; atveriet sākotnējās izmaiņas pārējiem.',
+    'faili. Lai skatītu pārējos, atveriet sākotnējās izmaiņas.',
   'streamB.foldersAndFiles.ff0bb0': 'Mapes un faili',
   'streamB.thisFolderIsEmpty.bd88d7': 'Šī mape ir tukša.',
   'streamB.more.c4a4a3': 'vairāk…',
@@ -1143,8 +1143,8 @@ export const streamB = {
   'streamB.anyLabel.a52d54': 'Jebkura etiķete',
   'streamB.milestone.9e8624': 'Pagrieziena punkts',
   'streamB.anyMilestone.8db5f5': 'Jebkurš pagrieziena punkts',
-  'streamB.review.aff076': 'Pārskats',
-  'streamB.anyReview.12530f': 'Jebkurš pārskats',
+  'streamB.review.aff076': 'Koda pārskatīšana',
+  'streamB.anyReview.12530f': 'Jebkurš pārskatīšanas statuss',
   'streamB.draft.ebf12e': 'Melnraksts',
   'streamB.draftsAndReady.ccf064': 'Melnraksti un gatavs',
   'streamB.draftsOnly.f1f1be': 'Tikai melnraksti',
@@ -1158,7 +1158,7 @@ export const streamB = {
   'streamB.ofShownMoreBelow.fcc2cb': '{v0} no {v1}, vairāk tālāk',
   'streamB.githubSSearchShowsTheFirstThousand.9509b3':
     'GitHub meklēšana parāda pirmo tūkstoti; sašauriniet vaicājumu, lai redzētu pārējo.',
-  'streamB.open.b764ff': 'Atvērt{v0}',
+  'streamB.open.b764ff': 'Atvērti{v0}',
   'streamB.closed.a8d1e6': 'Slēgts{v0}',
   'streamB.merged.bd0a06': 'Apvienots',
   'streamB.all.a52ace': 'Viss',
@@ -1248,8 +1248,9 @@ export const streamB = {
   'streamB.theRepositoryIsTooLargeToList.6d980c':
     'Repozitorijs ir pārāk liels, lai to uzreiz uzskaitītu: tiek filtrētas tikai līdz šim atvērtās mapes.',
   'streamB.noNameHolds.5061c3': 'Nevienam vārdam nav "',
-  'streamB.theFirst.6c5be2': 'Pirmais',
-  'streamB.matchesTypeMoreToNarrowThem.f91d80': 'atbilst. Ierakstiet vairāk, lai tos sašaurinātu.',
+  'streamB.theFirst.6c5be2': 'Pirmās',
+  'streamB.matchesTypeMoreToNarrowThem.f91d80':
+    'atbilstības. Ievadiet vairāk, lai sašaurinātu meklēšanu.',
   'streamB.allFiles.866956': 'Visi faili',
   'streamB.changedFiles.5d4041': 'Mainīti faili',
   'streamB.currentFiles.eef7a2': 'Pašreizējie faili',
@@ -1300,7 +1301,7 @@ export const streamB = {
   'streamB.changedInTheWorkingTreeNotStaged.df3eee': 'Mainīts darba kokā, nav iestudēts',
   'streamB.staged.daec45': 'Indeksā',
   'streamB.stagedForTheNextCommit.fb5957': 'Iestudēts nākamajai apņemšanai',
-  'streamB.committed.dd9061': 'Apņēmies',
+  'streamB.committed.dd9061': 'Iekļauts komitā',
   'streamB.inside.d7a7ae': '{v0} iekšā{v1}',
   'streamB.loadingChanges.99f48f': 'Notiek izmaiņu ielāde…',
   'streamB.binaryFileNoTextDiff.1dcb4a': 'Binārais fails · bez teksta atšķirības.',
@@ -1432,7 +1433,7 @@ export const streamB = {
   'streamB.nodeId.e37430': 'Mezgla ID {v0}',
   'streamB.validUntil.67df53': 'Derīgs līdz {v0}',
   'streamB.theNodeKeyTheNodePrintedThe.68673a':
-    'Mezgla atslēga. Mezgls izdrukāja to pašu; pārbaudiet to pēc grupas.',
+    'Salīdziniet atslēgu pa rakstzīmju grupām ar mezgla parādīto atslēgu.',
   'streamB.title.7e8cd2': 'Nosaukums',
   'streamB.whatTheBranchDoes.dc5ac5': 'Ko dara atzars',
   'streamB.description.526e00': 'Apraksts',
@@ -1542,7 +1543,7 @@ export const streamB = {
   'streamB.oldest.505dc4': 'Vecākais',
   'streamB.mostCommented.e68ba2': 'Visvairāk komentētie',
   'streamB.recentlyUpdated.474b2a': 'Nesen atjaunināts',
-  'streamB.noReviews.f29c76': 'Nav atsauksmju',
+  'streamB.noReviews.f29c76': 'Nav koda pārskatu',
   'streamB.reviewRequired.f0742e': 'Nepieciešama pārskatīšana',
   'streamB.theNotifications.c16680': 'paziņojumus',
   'streamB.markingTheNotificationDone.2c6f64': 'atzīmējot paziņojumu par gatavu',
@@ -1623,7 +1624,7 @@ export const streamB = {
   'streamB.couldNotLookUp.4c28ac': 'Nevarēja meklēt {v0}: {v1}',
   'streamB.theFolder.f78538': 'mape {v0}',
   'streamB.sProfile.d0e6f5': 'lietotāja {v0} profils',
-  'streamB.reviewBatch.c6d574': 'Pārskatīt partiju',
+  'streamB.reviewBatch.c6d574': 'Pārskatīšanas komentāri',
   'streamB.replaceThisNodeKey.431243': 'Vai aizstāt šo mezgla atslēgu?',
   'streamB.previouslyKnownKeyNewKeyContinueOnly.4de23d':
     'Iepriekš zināmā atslēga: {v0}. Jauna atslēga: {v1}. Turpiniet tikai pēc šīs pilnās jaunās atslēgas neatkarīgas pārbaudes.',
