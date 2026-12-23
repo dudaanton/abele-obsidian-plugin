@@ -415,3 +415,27 @@ it.each([true, false])(
     expect(send).toHaveBeenCalledExactlyOnceWith(sheet ? 60 : 0)
   }
 )
+
+it('checks the exact registered menu and every title before changing its presentation', () => {
+  const dom = document.createElement('div')
+  const row = dom.appendChild(document.createElement('div'))
+  row.className = 'menu-item'
+  const title = row.appendChild(document.createElement('span'))
+  title.className = 'menu-item-title'
+  title.textContent = 'Sample'
+  const menu = {
+    nativeHandle: {},
+    dom,
+    hide: vi.fn(),
+    setUseNativeMenu: vi.fn(),
+    showAtPosition: vi.fn(),
+  }
+  const menus = new Map([[1, { doc: document, menu }]])
+  const surfaces = phoneSurfaces(() => [document], { nativeChrome: { menus: { menus } } })
+  expect(() => surfaces.showMenuForMeasurement(dom, ['Sample', 'Missing'])).toThrow()
+  expect(() => surfaces.showMenuForMeasurement(dom, ['Different'])).toThrow()
+  expect(() => surfaces.showMenuForMeasurement(row, ['Sample'])).toThrow()
+  expect(menu.hide).not.toHaveBeenCalled()
+  surfaces.showMenuForMeasurement(dom, ['Sample'])
+  expect(menu.hide).toHaveBeenCalledOnce()
+})

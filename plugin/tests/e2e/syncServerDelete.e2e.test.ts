@@ -29,12 +29,31 @@ const factsSelector = '.abele-server-delete__facts'
 const dialog = `inWindows(${JSON.stringify(factsSelector)})?.closest('.modal')`
 const menu = `(window.__e2eHost?.surfaces.menus().find(root=>[...root.querySelectorAll('.menu-item-title')].some(item=>textOf(item).startsWith('Delete from the server'))) ?? inWindows('.menu'))`
 
+const connectionMenu = (a: SyncDriver, id: string, last: string) => [
+  a.rows().find((row) => row.id === id)?.paused ? 'Resume' : 'Pause',
+  'Share…',
+  'Deleted files',
+  'What this device syncs',
+  'Disconnect…',
+  last,
+]
+
 /** Capture the current viewport, including the native notice/menu, never offscreen content. */
-async function shot(a: SyncDriver, state: string, selector: string): Promise<void> {
+async function shot(
+  a: SyncDriver,
+  state: string,
+  selector: string,
+  titles?: string[]
+): Promise<void> {
   const name = 'server-delete-' + state + (onPhone() ? '-phone' : '-desktop')
   if (onPhone()) {
-    if (selector === '.menu')
-      a.run('window.__e2eHost.surfaces.showMenuForMeasurement();return true')
+    if (selector === '.menu') {
+      if (!titles) throw Error('Missing expected deletion menu actions')
+      // The issuer's share detail explicitly requests a page menu.
+      a.run(
+        `window.__e2eHost.surfaces.showMenuForMeasurement(${menu},${JSON.stringify(titles)},${titles[0] === 'Remove from this share…'});return true`
+      )
+    }
     await assertNoNativeSheet((args) => driver(args, 10_000))
   }
   a.run(
@@ -82,7 +101,7 @@ async function openConfirmation(
       await poll(()=>[...(${menu})?.querySelectorAll('.menu-item')||[]].some(one=>textOf(one)==='Delete from the server…'&&!one.classList.contains('is-disabled')));return true
     `
     )
-    await shot(a, state + '-menu', '.menu')
+    await shot(a, state + '-menu', '.menu', ['Remove from this share…', 'Delete from the server…'])
     a.run(
       `const item=[...(${menu}).querySelectorAll('.menu-item')].find(one=>textOf(one)==='Delete from the server…');item.click();await poll(()=>${dialog});return true`
     )
@@ -94,13 +113,13 @@ async function openConfirmation(
     `
     await poll(()=>![...new Set([document,settingsDoc()])].some(doc=>[...doc.querySelectorAll('.notice')].some(one=>textOf(one).includes('Connection saved'))),15000,'connection setup notice to disappear');
     const root=await openSyncTab();const native=app.vault.getConfig('nativeMenus');
-    try{app.vault.setConfig('nativeMenus',false);(${clickSyncMenu.toString()})(connectionRow(root,${JSON.stringify(id)}))}finally{app.vault.setConfig('nativeMenus',native)}
+    try{if(!window.__e2eHost)app.vault.setConfig('nativeMenus',false);(${clickSyncMenu.toString()})(connectionRow(root,${JSON.stringify(id)}))}finally{if(!window.__e2eHost)app.vault.setConfig('nativeMenus',native)}
     await poll(()=>[...(${menu})?.querySelectorAll('.menu-item')||[]].some(one=>textOf(one)==='Delete from the server…'&&!one.classList.contains('is-disabled')));
     return [...(${menu}).querySelectorAll('.menu-item-title')].map(textOf)
   `
   )
   expect(labels.slice(-2)).toEqual(['Disconnect…', 'Delete from the server…'])
-  await shot(a, state + '-menu', '.menu')
+  await shot(a, state + '-menu', '.menu', connectionMenu(a, id, 'Delete from the server…'))
   a.run(
     `const item=[...(${menu}).querySelectorAll('.menu-item')].find(one=>textOf(one)==='Delete from the server…');item.click();await poll(()=>${dialog});return true`
   )
@@ -503,7 +522,7 @@ it('shows a disabled read-only deletion action with its reason and never offers 
         `
       await poll(()=>![...new Set([document,settingsDoc()])].some(doc=>[...doc.querySelectorAll('.notice')].some(one=>textOf(one).includes('Connection saved'))),15000,'connection setup notice to disappear');
       const root=await openSyncTab(),native=app.vault.getConfig('nativeMenus');
-      try{app.vault.setConfig('nativeMenus',false);(${clickSyncMenu.toString()})(connectionRow(root,${JSON.stringify(id)}))}finally{app.vault.setConfig('nativeMenus',native)}
+      try{if(!window.__e2eHost)app.vault.setConfig('nativeMenus',false);(${clickSyncMenu.toString()})(connectionRow(root,${JSON.stringify(id)}))}finally{if(!window.__e2eHost)app.vault.setConfig('nativeMenus',native)}
       let item;await poll(()=>item=[...(${menu})?.querySelectorAll('.menu-item')||[]].find(one=>textOf(one)==='Delete from the server: read only'));
       return {disabled:item.classList.contains('is-disabled')||item.getAttribute('aria-disabled')==='true',reason:item.getAttribute('aria-label'),labels:[...(${menu}).querySelectorAll('.menu-item-title')].map(textOf)}
     `
@@ -516,7 +535,12 @@ it('shows a disabled read-only deletion action with its reason and never offers 
         'Disconnect…',
         'Delete from the server: read only',
       ])
-      await shot(a, 'read-only-menu', '.menu')
+      await shot(
+        a,
+        'read-only-menu',
+        '.menu',
+        connectionMenu(a, id, 'Delete from the server: read only')
+      )
       a.run(
         `const item=[...(${menu}).querySelectorAll('.menu-item')].find(one=>textOf(one)==='Delete from the server: read only');item.click();return true`
       )

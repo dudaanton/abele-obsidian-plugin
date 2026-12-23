@@ -5,6 +5,16 @@ import { WAIT_PRELUDE } from './helpers/wait'
 import { onPhone, targets } from './helpers/target'
 
 targets('desktop', 'phone')
+const STATE_TITLES = [
+  'Open',
+  'In progress',
+  'Done',
+  'Cancelled',
+  'Forwarded',
+  'Scheduled',
+  'Question',
+  'Important',
+]
 const NOTE = 'sample-checkbox-states.md'
 const BODY =
   'Sample checklist\n\n- [ ] Open\n- [/] In progress\n- [x] Done\n- [-] Cancelled\n- [>] Forwarded\n- [<] Scheduled\n- [?] Question\n- [!] Important\n\n```md\n- [ ] Code example\n```\n'
@@ -55,16 +65,7 @@ for (const surface of ['source', 'preview'] as const) {
       const labels = asyncEval<string[]>(
         `const root = app.workspace.getMostRecentLeaf().view.contentEl.querySelector(${JSON.stringify(surface === 'source' ? '.cm-content' : '.markdown-preview-view')}); const input = root.querySelectorAll('input.task-list-item-checkbox')[1]; const before = window.__e2eHost?.surfaces.menus(); input.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true, clientX:80, clientY:180})); const menu = await until(() => window.__e2eHost?.surfaces.openedMenu(before) ?? document.querySelector('.menu')); return Array.from(menu.querySelectorAll('.menu-item-title')).map(el => el.textContent);`
       )
-      expect(labels).toEqual([
-        'Open',
-        'In progress',
-        'Done',
-        'Cancelled',
-        'Forwarded',
-        'Scheduled',
-        'Question',
-        'Important',
-      ])
+      expect(labels).toEqual(STATE_TITLES)
       const written = asyncEval<string>(
         `(window.__e2eHost?.surfaces.menuItems() ?? Array.from(document.querySelectorAll('.menu-item'))).find(el => el.textContent.includes('Important')).click(); const f = app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}); const text = await until(async () => { const text = await app.vault.read(f); return text.includes('- [!] In progress') ? text : null }); await app.vault.modify(f, ${JSON.stringify(BODY)}); return text;`
       )
@@ -163,10 +164,14 @@ it('fits the state menu and all icons at phone width after a hold', async () => 
         const inputs = Array.from(root.querySelectorAll('input.task-list-item-checkbox'));
         const input = inputs[1];
         const r = input.getBoundingClientRect();
+        const surfaces = window.__e2eHost?.surfaces, before = surfaces?.menus();
         input.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, pointerType:'touch', pointerId:1, clientX:r.x+r.width/2, clientY:r.y+r.height/2}));
         await wait(650);
         input.dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerType:'touch', pointerId:1}));
-        window.__e2eHost?.surfaces.showMenuForMeasurement();
+        if (surfaces) {
+          const opened = await until(() => surfaces.openedMenu(before));
+          surfaces.showMenuForMeasurement(opened, ${JSON.stringify(STATE_TITLES)});
+        }
         const menu = await until(() => document.querySelector('.menu'));
         if (!menu) throw new Error('hold did not open the state menu');
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -177,16 +182,7 @@ it('fits the state menu and all icons at phone width after a hold', async () => 
         Array.from(menu.querySelectorAll('.menu-item')).find(el => el.textContent.includes('In progress')).click();
         return {labels, fits, masks};
       `)
-      expect(result.labels).toEqual([
-        'Open',
-        'In progress',
-        'Done',
-        'Cancelled',
-        'Forwarded',
-        'Scheduled',
-        'Question',
-        'Important',
-      ])
+      expect(result.labels).toEqual(STATE_TITLES)
       expect(result.fits).toBe(true)
       expect(result.masks).toBe(6)
     }

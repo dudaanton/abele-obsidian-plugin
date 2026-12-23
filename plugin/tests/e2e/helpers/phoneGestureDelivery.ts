@@ -173,6 +173,7 @@ export function phoneSurfaces(
   pages: () => Document[],
   app: {
     nativeChrome?: {
+      isShown?: () => boolean
       menus?: {
         menus?: Map<
           number,
@@ -214,8 +215,20 @@ export function phoneSurfaces(
       menus().flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>(selector))),
     // Native controls have no CSS boxes. Keep the same actions for the separate
     // theme/layout audit, asking the host to render them in the page.
-    showMenuForMeasurement: () => {
-      const current = native().at(-1)
+    showMenuForMeasurement: (target?: HTMLElement, expected?: string[], pageOnly = false) => {
+      const current = target ? native().find((entry) => entry.menu.dom === target) : native().at(-1)
+      if (expected) {
+        if (
+          !target ||
+          (!current && (!target.isConnected || (!pageOnly && app?.nativeChrome?.isShown?.())))
+        )
+          throw Error('Expected the opened menu to be registered before measuring it')
+        const titles = Array.from(target.querySelectorAll('.menu-item'), (item) =>
+          item.querySelector('.menu-item-title')?.textContent?.trim()
+        )
+        if (titles.length !== expected.length || titles.some((title, i) => title !== expected[i]))
+          throw Error('Unexpected menu items before measurement: ' + JSON.stringify(titles))
+      }
       if (!current) return
       const { menu, doc } = current
       menu.hide?.()
