@@ -28,6 +28,7 @@ export interface BackgroundCommandIntent {
   commandLine?: string
   nodeLabel?: string
   stopRequested?: boolean
+  scriptTool?: string
   http?: { resumable?: ResumableHttpRequest }
 }
 
@@ -88,7 +89,13 @@ export interface WakeBatch {
   id: string
   sequences: number[]
   taskIds?: string[]
-  summary?: { title: string; exitCode?: number | null; lines: number; httpFailure?: string }
+  summary?: {
+    title: string
+    exitCode?: number | null
+    lines: number
+    httpFailure?: string
+    scriptFailure?: string
+  }
 }
 
 interface WakeRate {
@@ -168,8 +175,8 @@ export class BackgroundTasks {
     return this.store.update((state) => {
       const current = state.tasks.get(id)
       if (current) {
-        if (current.chat !== chat || !current.command?.http)
-          throw new Error('Background HTTP task identity changed')
+        if (current.chat !== chat || (!current.command?.http && !current.command?.scriptTool))
+          throw new Error('Background task identity changed')
         return false
       }
       state.tasks.set(id, {
@@ -332,7 +339,9 @@ export class BackgroundTasks {
         cursor: task.cursor,
         ...(task.httpCursor !== undefined ? { httpCursor: task.httpCursor } : {}),
         ...(task.outputGap ? { outputGap: true } : {}),
-        ...(task.command?.http && task.command.stopRequested ? { stopping: true } : {}),
+        ...((task.command?.http || task.command?.scriptTool) && task.command.stopRequested
+          ? { stopping: true }
+          : {}),
         ...(task.observedState === 'http_paused' ? { paused: true } : {}),
         stdout: '',
         stderr: '',
@@ -420,7 +429,8 @@ export class BackgroundTasks {
       state.bytes = (state.bytes ?? 0) + delta
       for (const record of records) {
         if (task.terminal) throw new Error('Record after task termination')
-        if (record.kind === 'gap' && task.command?.http) task.gap = true
+        if (record.kind === 'gap' && (task.command?.http || task.command?.scriptTool))
+          task.gap = true
         const policy = task.policy
         const pending =
           !task.command?.stopRequested &&
@@ -505,6 +515,9 @@ export class BackgroundTasks {
           ...(exit?.kind === 'exit' ? { exitCode: exit.code } : {}),
           ...(command.http && exit?.kind === 'exit' && exit.code === 1
             ? { httpFailure: task?.observedState ?? 'unknown' }
+            : {}),
+          ...(command.scriptTool && exit?.kind === 'exit' && exit.code === 1
+            ? { scriptFailure: task?.observedState ?? 'script_failed' }
             : {}),
           lines: records.filter((row) => row.record.kind !== 'exit').length,
         }

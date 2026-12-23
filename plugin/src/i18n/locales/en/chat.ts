@@ -1,4 +1,7 @@
 export const chat = {
+  'chat.backgroundScriptFailed': 'Script failed',
+  'chat.backgroundScriptInterrupted': 'Script interrupted by restart',
+  'chat.backgroundWaitingScript': 'Waiting for script output',
   'chat.backgroundHttpFailed': 'Request failed',
   'chat.backgroundHttpRefused': 'Request refused',
   'chat.backgroundHttpNotAllowed': 'Address not allowed',

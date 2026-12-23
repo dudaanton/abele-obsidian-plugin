@@ -262,10 +262,12 @@ export class ScriptExecutor {
         `Script "${script.meta.name}" is an interceptor: it runs when a chat sends a message, with that message, and not by itself`
       )
     }
+    if (opts.background && script.hash !== opts.background.revision)
+      throw new Error('The script changed before its background run could start')
     const { value, output } = await this.run(script, params, opts)
     const resultStr =
       value !== undefined ? (typeof value === 'object' ? safeJson(value) : String(value)) : ''
-    return output + resultStr
+    return opts.background ? resultStr : output + resultStr
   }
 
   /**
@@ -352,11 +354,12 @@ export class ScriptExecutor {
 
     const runs = ScriptRuns.getInstance()
     const runId = runs.start({
+      id: opts.background?.id,
       path,
       name: script.meta.name,
       params,
       source: opts.source ?? 'agent',
-      stop: () => combinedController.abort(),
+      stop: opts.background?.stop ?? (() => combinedController.abort()),
       trigger: opts.trigger,
       book: opts.book,
       selection: opts.selection,
@@ -377,8 +380,20 @@ export class ScriptExecutor {
         // it against the run and answers later — see `executeForAgent`. Left unset when nobody
         // can answer, so the context may still fall back to a dialog once a view is open, and
         // say what is wrong when none is.
-        formHandler: handler ? (fields) => handler(fields, runId, signal) : undefined,
-        onLog: (text) => runs.append(runId, text),
+        background: !!opts.background,
+        formHandler: opts.background
+          ? () => Promise.reject(new Error('Background scripts cannot request interactive input'))
+          : handler
+            ? (fields) => handler(fields, runId, signal)
+            : undefined,
+        onLog: (text) => {
+          runs.append(
+            runId,
+            opts.background ? text.slice(0, 2048) : text,
+            opts.background ? 64 : undefined
+          )
+          opts.background?.log(text)
+        },
         onStatus: (text) => {
           runs.setNote(runId, text)
           this.renderStatusBar()

@@ -183,6 +183,10 @@ function status(task: (typeof tasks.value)[number]) {
   if (task.command?.stopRequested)
     return task.terminal ? t('chat.stopped') : t('chat.backgroundStopping')
   if (task.terminal?.code === 0) return t('chat.backgroundFinishedState')
+  if (task.terminal && task.command?.scriptTool)
+    return task.observedState === 'script_interrupted'
+      ? t('chat.backgroundScriptInterrupted')
+      : t('chat.backgroundScriptFailed')
   if (task.terminal && task.command?.http) return httpFailureLabel(task.observedState)
   if (task.terminal) return t('chat.backgroundFailedState', { code: task.terminal.code ?? '?' })
   if (task.observedState === 'http_paused') return t('chat.backgroundPausedHttp')
@@ -190,6 +194,7 @@ function status(task: (typeof tasks.value)[number]) {
   if (task.observedState === 'storage_full') return t('chat.backgroundStorageFull')
   if (task.observedState === 'pending_approval') return t('chat.backgroundWaiting', { count: 1 })
   if (task.observedState === 'running') return t('chat.backgroundRunningState')
+  if (task.command?.scriptTool) return t('chat.backgroundWaitingScript')
   if (task.command?.http) return t('chat.backgroundWaitingHttp')
   return t('chat.backgroundWaitingNode')
 }

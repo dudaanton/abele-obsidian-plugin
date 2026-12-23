@@ -937,5 +937,14 @@
   },
   "chat.backgroundHttpFailed": {
     "englishHash": "21e131e9649d510d64adff101b339dc89f0834191b17da2ccb1a27fab5528384"
+  },
+  "chat.backgroundWaitingScript": {
+    "englishHash": "955a7f4260217d06001d538c5e11faf4434401d640bfa85de3375bbc63e77cab"
+  },
+  "chat.backgroundScriptInterrupted": {
+    "englishHash": "a0103e73262c4f53a312973097928a3b9e82e0718deee2004c71d86b6be84bc1"
+  },
+  "chat.backgroundScriptFailed": {
+    "englishHash": "5f7bedcd67971658da4302b108da0d3502821ed9039561aaf0d19df6ac1c2220"
   }
 }

@@ -4252,3 +4252,7 @@ references, never expanded credentials. A one-shot request keeps its task metada
 committed output and is marked interrupted if the app restarts while the request is open.
 Chat history carries compact wake markers and read references. The device-local inbox
 holds the output itself.
+
+Background scripts use the same local inbox. It keeps records and terminal status without
+saving a runnable continuation. When the plugin starts again, a previously running
+script becomes interrupted and keeps its previously committed records.

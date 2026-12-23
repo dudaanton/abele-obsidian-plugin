@@ -1593,8 +1593,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return toolPermissionKey(toolName, AbeleConfig.getInstance().ai.mcpServers)
   }
 
+  private hasBackgroundScriptTools(): boolean {
+    return Object.entries(this.toolModes.value).some(([name, mode]) => name.startsWith('script_') && mode !== 'off')
+  }
+
   getToolMode(toolName: string, toolCallId?: string): ToolMode {
-    if (toolName === 'manage_background_tasks' && this.getToolMode('fetch') !== 'off')
+    if (toolName === 'manage_background_tasks' && (this.getToolMode('fetch') !== 'off' || this.hasBackgroundScriptTools()))
       return this.needsApproval(toolName) ? 'ask' : 'auto'
     if (isNodeDelegateInstruction(toolName))
       return nodeToolAccess(toolName, this.effectiveNodeScope)
@@ -1739,7 +1743,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         ]
       : scopeFiltered
     const withSelection = offered ? [...withNode, createEditSelectionTool(this)] : withNode
-    const manageHttp = this.getToolMode('fetch') !== 'off'
+    const manageHttp = this.getToolMode('fetch') !== 'off' || this.hasBackgroundScriptTools()
       ? allTools.find((tool) => tool.name === 'manage_background_tasks')
       : undefined
     if (manageHttp && !withSelection.some((tool) => tool.name === manageHttp.name))
@@ -1777,7 +1781,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // Context tools belong to the passage or the conversation, not to a section. The node tools
     // a scope brings wait in the node section, open from the start (`openToolSections`).
     const context = new Set([REPLY_REVISION_TOOL, READ_RESULT, 'rename_chat'])
-    if (manageHttp && this.openToolSections().includes('web')) context.add(manageHttp.name)
+    if (manageHttp && (this.openToolSections().includes('web') || this.hasBackgroundScriptTools())) context.add(manageHttp.name)
     if (offered) context.add(EDIT_SELECTION_TOOL)
     if (this.bookAnchored()) for (const name of BOOK_READ_TOOLS) context.add(name)
     const offer = offerSections({
@@ -3199,8 +3203,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.backgroundWakeChecks.set(wake, verify)
       wake.taskWakeSequences = [...batch.sequences]
       if (batch.summary?.title) {
-        const { title, exitCode, lines, httpFailure } = batch.summary
+        const { title, exitCode, lines, httpFailure, scriptFailure } = batch.summary
         const reason = httpFailure ? httpFailureLabel(httpFailure) :
+          scriptFailure ? t(scriptFailure === 'script_interrupted' ? 'chat.backgroundScriptInterrupted' : 'chat.backgroundScriptFailed') :
           exitCode === undefined ? t('chat.backgroundNewLines', { count: lines }) :
           exitCode === 0 || exitCode === null ? t('chat.backgroundFinishedState') :
             t('chat.backgroundFailedState', { code: exitCode })

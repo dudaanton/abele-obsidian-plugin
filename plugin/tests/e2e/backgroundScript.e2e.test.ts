@@ -1,0 +1,214 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { expect, it } from 'vitest'
+import { columnShot } from './helpers/columnShots'
+import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
+import { shotDir } from './helpers/shots'
+import { targets } from './helpers/target'
+
+targets('desktop')
+
+async function exercise(layout: string) {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, {
+      'Content-Type': 'text/plain',
+      'Access-Control-Allow-Origin': '*',
+    })
+    response.write('shipment ready\n')
+    const timer = setTimeout(() => response.end('report finished\n'), 15_000)
+    response.on('close', () => clearTimeout(timer))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/shipments`
+  const shipment = `// @name Shipment report\nawait ctx.fetch(${JSON.stringify(address)}, { onChunk: (line) => ctx.log(line) })`
+  const shots = shotDir('abele-background-script')
+  let restarting: { path: string; task: string; files: string[]; enabled: boolean } | undefined
+  try {
+    expect(
+      await evalLong(
+        `(async () => {
+      const api=window.__abeleTest, chats=api.ChatService.getInstance();
+      const config=api.AbeleConfig.getInstance();
+      const enabled=config.ai.enabled;
+      const session=chats.getSession(chats.createTab());
+      const cleanup=async()=>{config.ai.enabled=enabled; await chats.deleteChat(session.id)};
+      window.__sampleScriptCleanup=cleanup;
+      config.ai.enabled=true;
+      let wakes=0;
+      session.runAgentLoop=async(started)=>{await started?.();wakes++};
+      session.afterTurn=async()=>{};
+      session.checkAnswer=async()=>{};
+      session.resolveModel=()=>({id:'fake',name:'Fake',baseUrl:'https://example.invalid/v1',apiKey:'none'});
+      await session.addUserNote('Sample script conversation');
+      await session.saveForRelease();
+      await chats.revealSidebar({focus:false});
+      session.permissionMode.value='allow-all';
+      session.toolModes.value={...session.toolModes.value,fetch:'auto',manage_background_tasks:'auto'};
+      session.inheritToolSections(['web','delegation']);
+      const service=api.ScriptService.getInstance();
+      const oldFolder=config.ai.scriptsFolder;
+      const folder=oldFolder || 'SampleScripts';
+      config.ai.scriptsFolder=folder;
+      if(!app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
+      const scripts={
+        shipment: ${JSON.stringify(shipment)},
+        watch: "// @name Wait for shipments\\nawait new Promise(resolve=>{ const timer=setTimeout(resolve,60000); ctx.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve()},{once:true}) })",
+        failure: '// @name Validate inventory\\nthrow Error("sample validation failed")',
+      };
+      const files=[];
+      window.__sampleScriptCleanup=async()=>{
+        await cleanup();
+        for(const file of files) await app.vault.delete(file);
+        config.ai.scriptsFolder=oldFolder;
+        await service.refreshForReview();
+      };
+      for(const [key,source] of Object.entries(scripts)) {
+        const file=await app.vault.create(folder+'/sample-background-'+key+'.js',source);
+        files.push(file);
+      }
+      await service.refreshForReview();
+      for(const script of service.getAll()) if(files.some(file=>file.path===script.path)) service.confirm(script);
+      session.inheritToolSections(['web','delegation','scripts']);
+      const modes={...session.toolModes.value};
+      for(const name of ['script_shipment-report','script_wait-for-shipments','script_validate-inventory']) modes[name]='auto';
+      session.toolModes.value=modes;
+      const until=async(probe,ms=20000)=>{
+        const deadline=Date.now()+ms;
+        do { const value=await probe(); if(value) return value; await new Promise(resolve=>setTimeout(resolve,100)); } while(Date.now()<deadline);
+        throw Error('Sample script condition timed out');
+      };
+      const invoke=async(name,input)=>{
+        const tool=session.getTools().find(candidate=>candidate.name===name);
+        if(!tool) throw Error('Missing tool '+name);
+        return JSON.parse((await tool.execute(crypto.randomUUID(),input,undefined,{session})).content[0].text);
+      };
+      const start=(name)=>invoke(name,{_background:{wake:'output'}});
+      const shipment=await start('script_shipment-report');
+      await until(()=>wakes===1);
+      const output=await invoke('manage_background_tasks',{action:'read',task_id:shipment.task_id});
+      if(output.record?.text!=='shipment ready') throw Error('Script output was missing');
+      const root=await until(()=>{
+        const doc=app.workspace.containerEl.ownerDocument;
+        const leaf=app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(row=>row.view.containerEl.getBoundingClientRect().width);
+        return leaf?.view.containerEl.ownerDocument.querySelector('.abele-file-trigger-indicator .clickable-icon') ??
+          doc.querySelector('.abele-file-trigger-indicator .clickable-icon');
+      });
+      root.click();
+      const modal=()=>root.ownerDocument.querySelector('.abele-file-trigger-modal') ??
+        app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
+      await until(()=>modal()?.textContent.includes('Running'));
+      if(${layout === 'phone-emulated'}) {
+        const sheet=modal();
+        const viewport=sheet.ownerDocument.defaultView;
+        const stop=sheet.querySelector('[aria-label="Stop this task"]').getBoundingClientRect();
+        if(!sheet.classList.contains('mod-lg') || stop.top<0 || stop.bottom>viewport.innerHeight+1)
+          throw Error('Script Stop is outside the phone sheet');
+      }
+      let waiting;
+      window.__sampleScriptWait=async()=>{
+        session.automaticTurn=false;
+        waiting=await start('script_wait-for-shipments');
+        await until(()=>modal()?.textContent.includes('Waiting for script output'));
+        return true;
+      };
+      window.__sampleScriptFinish=async()=>{
+        await until(()=>wakes>=2,30000);
+        const history=await until(()=>modal()?.querySelector('[aria-label="Finished (1)"]'));
+        history.click();
+        await until(()=>modal()?.textContent.includes('Shipment report'));
+        return true;
+      };
+      window.__sampleScriptFail=async()=>{
+        session.automaticTurn=false;
+        await start('script_validate-inventory');
+        await until(()=>modal()?.textContent.includes('Script failed'));
+        return true;
+      };
+      window.__sampleScriptStop=async()=>{
+        api.ScriptRuns.getInstance().stop(waiting.run_id);
+        await until(async()=> (await invoke('manage_background_tasks',{action:'list'})).some(
+          task=>task.task_id===waiting.task_id&&task.state==='finished'));
+        await until(()=>modal()?.textContent.includes('Stopped'));
+        return true;
+      };
+      window.__sampleScriptRestart=async()=>{
+        config.ai.enabled=false;
+        session.automaticTurn=false;
+        const again=await start('script_wait-for-shipments');
+        await until(()=>api.ScriptRuns.getInstance().find(again.run_id)?.status==='running');
+        await session.saveForRelease();
+        return JSON.stringify({path:session.currentChatFile.value.path,task:again.task_id,files:files.map(file=>file.path),enabled});
+      };
+      return true;
+    })()`,
+        90_000
+      )
+    ).toBe('true')
+    columnShot(`${shots}/${layout}-script-running.png`)
+    expect(await evalLong('window.__sampleScriptWait()', 40000)).toBe('true')
+    columnShot(`${shots}/${layout}-script-waiting.png`)
+    expect(await evalLong('window.__sampleScriptFinish()', 40000)).toBe('true')
+    columnShot(`${shots}/${layout}-script-finished.png`)
+    expect(await evalLong('window.__sampleScriptFail()', 40000)).toBe('true')
+    columnShot(`${shots}/${layout}-script-failed.png`)
+    expect(await evalLong('window.__sampleScriptStop()', 30000)).toBe('true')
+    if (layout === 'desktop') {
+      restarting = JSON.parse(await evalLong('window.__sampleScriptRestart()', 30000))
+      await reloadApp()
+      expect(
+        await evalLong(
+          `(async()=>{
+        const fixture=${JSON.stringify(restarting)};
+        const api=window.__abeleTest,chats=api.ChatService.getInstance();
+        const file=app.vault.getAbstractFileByPath(fixture.path);
+        await chats.openChatFile(file);
+        const session=chats.getSessionByFile(fixture.path);
+        session.toolModes.value={...session.toolModes.value,fetch:'auto','script_wait-for-shipments':'auto'};
+        session.inheritToolSections(['web','scripts']);
+        const manage=session.getTools().find(tool=>tool.name==='manage_background_tasks');
+        for(let attempt=0;attempt<100;attempt++){
+          const result=await manage.execute(crypto.randomUUID(),{action:'read',task_id:fixture.task,after:0},undefined,{session});
+          const row=JSON.parse(result.content[0].text).record;
+          if(row?.kind==='gap' && row.text.includes('restart'))
+            return api.ScriptRuns.getInstance().find(fixture.task)===undefined;
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        return false;
+      })()`,
+          30000
+        )
+      ).toBe('true')
+    }
+  } finally {
+    await evalLong('window.__sampleScriptCleanup?.()').catch(() => undefined)
+    if (restarting)
+      await evalLong(`(async()=>{
+      const fixture=${JSON.stringify(restarting)},api=window.__abeleTest;
+      const chats=api.ChatService.getInstance();
+      const session=chats.getSessionByFile(fixture.path);
+      if(session) await chats.deleteChat(session.id);
+      for(const path of fixture.files){
+        const file=app.vault.getAbstractFileByPath(path);
+        if(file) await app.vault.delete(file);
+      }
+      api.AbeleConfig.getInstance().ai.enabled=fixture.enabled;
+    })()`).catch(() => undefined)
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+}
+
+it(
+  'delivers background script output before completion on desktop',
+  () => exercise('desktop'),
+  240_000
+)
+
+it('shows script task states on a 390 by 844 phone', async () => {
+  await enterPhone(390, 844)
+  try {
+    await exercise('phone-emulated')
+  } finally {
+    await reloadApp('app.emulateMobile(false)')
+  }
+}, 300_000)

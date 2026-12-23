@@ -9,6 +9,11 @@ import { appOf } from '../toolContext'
 import { agentScriptWaiting } from '@/scripting/trust/agentScriptWrites'
 import { noteLocalScriptWrite, sha256 } from '@/scripting/ScriptTrust'
 import { vaultDisk } from '@/sync/vaultPathLinks'
+import {
+  attachBackgroundScript,
+  vaultBackgroundCommands,
+} from '@/automations/VaultBackgroundCommands'
+import { backgroundPolicy } from './backgroundPolicy'
 
 export function createScriptTools(): AgentTool[] {
   const service = ScriptService.getInstance()
@@ -19,18 +24,68 @@ export function createScriptTools(): AgentTool[] {
     label: script.meta.name,
     description: script.meta.description || `Run the "${script.meta.name}" script.`,
     parameters: buildJsonSchema(script.meta.params),
-    execute: async (_id, params, signal, ctx) => {
+    execute: async (id, params, signal, ctx) => {
       // Approval of a file write is not execution authority. Only this script's own
       // approved call or explicit Auto mode may activate an agent-authored version.
       const app = appOf(ctx)
       const bytes = await vaultDisk(app.vault).readBinary(script.path)
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-      if (agentScriptWaiting(app, script.path, await sha256(source))) {
+      const revision = await sha256(source)
+      const requestedBackground =
+        params._background !== undefined &&
+        !script.meta.params.some((p) => p.name === '_background')
+      if (requestedBackground && revision !== script.hash)
+        throw new Error('The script changed before its background run could start')
+      if (agentScriptWaiting(app, script.path, revision)) {
         const name = `script_${scriptSlug(script.meta.name)}`
         if (!(ctx?.approved === true || ctx?.session?.getToolMode(name) === 'auto'))
           throw new Error('This exact script version needs device-local approval')
         signal?.throwIfAborted()
         await noteLocalScriptWrite(script.path, source)
+      }
+      if (requestedBackground) {
+        const session = ctx?.session
+        if (!ctx || !session || session.isAutomaticTurn)
+          throw new Error('Background scripts require a human-started saved chat turn')
+        const { _background, ...inputs } = params
+        const policy = backgroundPolicy.parse(_background)
+        const anchor = session.branchLeafId ?? undefined
+        const chat = await session.ensureDelegationParentId()
+        await session.saveForRelease()
+        signal?.throwIfAborted()
+        const path = session.currentChatFile.value?.path
+        if (!path || !session.ownsBackgroundBranch(anchor))
+          throw new Error('The saved chat branch changed before the script could start')
+        const task = `script-${chat}-${anchor ?? 'root'}-${id}`
+        const registry = vaultBackgroundCommands()
+        const started = await registry.registerHttp(task, chat, policy, {
+          node: '',
+          nodeIdentity: '',
+          stream: '',
+          path,
+          branchAnchor: anchor,
+          title: script.meta.name,
+          scriptTool: `script_${scriptSlug(script.meta.name)}`,
+        })
+        if (started) {
+          if (signal?.aborted || !session.ownsBackgroundBranch(anchor)) {
+            await registry.stopCommand(chat, task)
+            throw new Error('Background script admission was cancelled')
+          }
+          const toolContext = { scope: ctx.scope, app, agentId: ctx.agentId, interactive: false }
+          attachBackgroundScript(chat, task, (ownedSignal, log, stop) =>
+            service.execute(script.path, inputs, {
+              signal: ownedSignal,
+              toolContext,
+              background: { id: task, revision, log, stop },
+            })
+          )
+        }
+        return {
+          content: [
+            { type: 'text', text: JSON.stringify({ run_id: task, task_id: task, next_after: 0 }) },
+          ],
+        }
       }
       const outcome = await service.executeForAgent(script.path, params, signal, ctx)
       return { content: [{ type: 'text', text: describe(outcome) }] }
@@ -198,7 +253,16 @@ function tryParse(raw: string): unknown {
 }
 
 function buildJsonSchema(params: ScriptParam[]): Record<string, unknown> {
-  const properties: Record<string, unknown> = {}
+  const properties: Record<string, unknown> = {
+    _background: {
+      type: 'object',
+      description: 'Run in the background. Use manage_background_tasks to read output or stop.',
+      properties: {
+        wake: { type: 'string', enum: ['completion', 'output'] },
+        contains: { type: 'string', maxLength: 256 },
+      },
+    },
+  }
   const required: string[] = []
 
   for (const p of params) {

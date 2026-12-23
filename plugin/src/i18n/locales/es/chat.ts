@@ -1,4 +1,7 @@
 export const chat = {
+  'chat.backgroundScriptFailed': 'El script falló',
+  'chat.backgroundScriptInterrupted': 'Script interrumpido por el reinicio',
+  'chat.backgroundWaitingScript': 'Esperando la salida del script',
   'chat.backgroundHttpFailed': 'Solicitud fallida',
   'chat.backgroundHttpRefused': 'Solicitud rechazada',
   'chat.backgroundHttpNotAllowed': 'Dirección no permitida',

@@ -154,7 +154,7 @@ export function createFetchTool(): AgentTool {
         if (
           resumable &&
           (redactSecrets(JSON.stringify({ ...request, url: undefined }), keyValues) !==
-              JSON.stringify({ ...request, url: undefined }) ||
+            JSON.stringify({ ...request, url: undefined }) ||
             request.body !== undefined ||
             Object.entries(request.headers ?? {}).some(
               ([name, value]) =>
@@ -183,7 +183,10 @@ export function createFetchTool(): AgentTool {
           path,
           branchAnchor: anchor,
           title: redactSecrets(options.purpose, keyValues),
-          commandLine: redactSecrets(`${method} ${url.origin}`, keyValues),
+          commandLine: redactSecrets(
+            `${method} ${url.origin}${resumable ? url.pathname : ''}`,
+            keyValues
+          ),
           http: { resumable },
         })
         if (started) {

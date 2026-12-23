@@ -32,6 +32,63 @@ afterEach(() => {
 })
 
 describe('common exact-byte script execution gate', () => {
+  it('refuses a background run when the script is replaced after admission', async () => {
+    const revision = service.getAll().find((script) => script.path === 'Scripts/sample.js')!.hash
+    await app.vault.modify(
+      app.vault.getAbstractFileByPath('Scripts/sample.js') as never,
+      '// @name Sample\nctx.log("replacement")'
+    )
+    const log = vi.fn()
+    await expect(
+      service.execute(
+        'Scripts/sample.js',
+        {},
+        {
+          background: { id: 'sample-task', revision, log, stop: vi.fn() },
+        }
+      )
+    ).rejects.toThrow('changed before its background run')
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('reports background logs separately from the result', async () => {
+    await app.vault.modify(
+      app.vault.getAbstractFileByPath('Scripts/sample.js') as never,
+      '// @name Sample\nctx.log("sample line"); return "sample result"'
+    )
+    await service.refreshForReview()
+    const revision = service.getAll().find((script) => script.path === 'Scripts/sample.js')!.hash
+    const log = vi.fn()
+    await expect(
+      service.execute(
+        'Scripts/sample.js',
+        {},
+        {
+          background: { id: 'sample-task', revision, log, stop: vi.fn() },
+        }
+      )
+    ).resolves.toBe('sample result')
+    expect(log).toHaveBeenCalledExactlyOnceWith('sample line')
+  })
+
+  it('refuses forms in background runs without parking a pending answer', async () => {
+    await app.vault.modify(
+      app.vault.getAbstractFileByPath('Scripts/sample.js') as never,
+      '// @name Sample\nawait ctx.form([{ name: "value", label: "Sample" }])'
+    )
+    await service.refreshForReview()
+    const revision = service.getAll().find((script) => script.path === 'Scripts/sample.js')!.hash
+    await expect(
+      service.execute(
+        'Scripts/sample.js',
+        {},
+        {
+          background: { id: 'sample-task', revision, log: vi.fn(), stop: vi.fn() },
+        }
+      )
+    ).rejects.toThrow('cannot request interactive input')
+    expect(service.pendingForm('sample-task')).toBeNull()
+  })
   it('runs current full bytes, not discovery-cached code', async () => {
     await app.vault.modify(
       app.vault.getAbstractFileByPath('Scripts/sample.js') as never,

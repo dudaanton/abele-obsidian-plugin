@@ -1712,4 +1712,9 @@ policy and `stop` requests cancellation of one task.
 
 Keep secrets out of background output filters. Filter literals are saved with the tool call.
 
+Script tools accept `_background: {wake: "output", contains: "READY"}` in a saved chat.
+They return a run ID immediately. Read their output or stop the run with
+`manage_background_tasks`. Scripts keep their exact-revision execution checks. Background
+scripts cannot open forms or ask for key consent. Use `script_api_docs` for streaming fetch.
+
 Output records are ordered when they complete. Ordering across different tasks is unspecified.

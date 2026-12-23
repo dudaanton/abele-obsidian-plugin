@@ -1,9 +1,37 @@
 import { expect, it, vi } from 'vitest'
 import { buildScriptContext } from '@/scripting/ScriptContext'
 import { request } from '@/helpers/http'
+import { openHttpStream } from '@/helpers/streamingHttp'
 import { useVault } from '../helpers/testEnv'
 
-vi.mock('@/helpers/http', () => ({ request: vi.fn() }))
+vi.mock('@/helpers/http', () => ({ request: vi.fn(), checkRequest: () => [] }))
+vi.mock('@/helpers/streamingHttp', () => ({ openHttpStream: vi.fn() }))
+
+it('delivers background script fetch lines before EOF without a buffered request', async () => {
+  useVault([])
+  const controller = new AbortController()
+  let writer: ReadableStreamDefaultController<Uint8Array> | undefined
+  const body = new ReadableStream<Uint8Array>({
+    start(value) { writer = value },
+  })
+  vi.mocked(openHttpStream).mockImplementationOnce(async (_hop, signal) => {
+    signal.addEventListener('abort', () => writer?.error(new Error('Stopped')), { once: true })
+    return { status: 200, headers: new Headers(), body }
+  })
+  const script = buildScriptContext({
+    background: true,
+    params: {},
+    signal: controller.signal,
+    logs: [],
+  })
+  const line = vi.fn()
+  const request = script.fetch('https://sample.invalid/data', { onChunk: line })
+  const stopped = expect(request).rejects.toThrow('Stopped')
+  writer?.enqueue(new TextEncoder().encode('sample ready\n'))
+  await vi.waitFor(() => expect(line).toHaveBeenCalledExactlyOnceWith('sample ready'))
+  controller.abort()
+  await stopped
+})
 
 it.each(['content-type', 'Content-Type', 'CONTENT-TYPE'])(
   'decodes JSON from the %s response header',

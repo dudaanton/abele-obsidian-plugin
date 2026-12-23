@@ -53,6 +53,7 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
       const allowed = tasks.filter(({ command }) => {
         if (!command || !session.ownsBackgroundBranch(command.branchAnchor)) return false
         if (command.http) return session.getToolMode('fetch') !== 'off'
+        if (command.scriptTool) return session.getToolMode(command.scriptTool) !== 'off'
         try {
           requireDelegationScope(
             session,
@@ -73,12 +74,17 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         return result(
           allowed.map(({ id, terminal, command, observedState, gap, unread }) => ({
             task_id: id,
-            source: command?.http ? 'http' : 'node',
+            source: command?.scriptTool ? 'script' : command?.http ? 'http' : 'node',
             state: terminal
               ? 'finished'
               : command?.stopRequested
                 ? 'stopping'
-                : (observedState ?? (command?.http ? 'waiting_for_http' : 'waiting_for_node')),
+                : (observedState ??
+                  (command?.scriptTool
+                    ? 'waiting_for_script'
+                    : command?.http
+                      ? 'waiting_for_http'
+                      : 'waiting_for_node')),
             exit_code: terminal?.code,
             gap: gap ?? false,
             unread,
@@ -93,7 +99,8 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
           details: { backgroundOutputReference: { task_id, after, offset } },
         }
       }
-      if (!allowed.find(({ id }) => id === task_id)?.command?.http)
+      const source = allowed.find(({ id }) => id === task_id)?.command
+      if (!source?.http && !source?.scriptTool)
         requireNodeActionPermission(session, 'node_command_cancel', context?.approved === true)
       if (action === 'stop') await registry.stopCommand(chat, task_id)
       else {

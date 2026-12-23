@@ -1,4 +1,7 @@
 export const chat = {
+  'chat.backgroundScriptFailed': 'Skripts neizdevās',
+  'chat.backgroundScriptInterrupted': 'Skriptu pārtrauca restartēšana',
+  'chat.backgroundWaitingScript': 'Gaida skripta izvadi',
   'chat.backgroundHttpFailed': 'Pieprasījums neizdevās',
   'chat.backgroundHttpRefused': 'Pieprasījums noraidīts',
   'chat.backgroundHttpNotAllowed': 'Adrese nav atļauta',

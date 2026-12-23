@@ -83,6 +83,7 @@ export class ScriptRuns {
   }
 
   start(run: {
+    id?: string
     path: string
     name: string
     params: Record<string, unknown>
@@ -92,7 +93,7 @@ export class ScriptRuns {
     book?: BookScriptContext
     selection?: SelectionScriptContext
   }): string {
-    const id = nanoid(8)
+    const id = run.id ?? nanoid(8)
     this.stoppers.set(id, run.stop)
     // Newest first: the run you just started is the one you are looking for.
     this.runs.value.unshift({
@@ -120,8 +121,10 @@ export class ScriptRuns {
     return id
   }
 
-  append(id: string, text: string): void {
-    this.find(id)?.log.push({ at: Date.now(), text })
+  append(id: string, text: string, limit?: number): void {
+    const log = this.find(id)?.log
+    log?.push({ at: Date.now(), text })
+    if (log && limit !== undefined && log.length > limit) log.shift()
   }
 
   setNote(id: string, note: string): void {

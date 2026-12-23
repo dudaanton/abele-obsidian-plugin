@@ -13,8 +13,9 @@ vi.mock('@/helpers/http', async (original) => ({
   checkRequest: () => [],
 }))
 vi.mock('@/ai/tools/secretUtils', () => ({
-  prepareSecretRequest: (request: object) => ({
+  prepareSecretRequest: (request: { url: string }) => ({
     ...request,
+    url: request.url.replaceAll('${abele_key:token}', 'sample-private-token'),
     secretValues: ['sample-private-token', 'line-one-secret\nline-two-secret'],
   }),
   validateSecretBindings: () => {},
@@ -294,9 +295,18 @@ it('retries a resumable poll after the body connection fails', async () => {
     .mockResolvedValueOnce(new Response(truncated))
     .mockResolvedValueOnce(new Response(null, { status: 410 }))
   const running = runBackgroundHttp(
-    tasks, 'stream',
-    { request, format: 'poll', idleMs: 0, bindings: [], resume: { idField: 'id', cursorParam: 'after' } },
-    'GET', new AbortController().signal, () => true
+    tasks,
+    'stream',
+    {
+      request,
+      format: 'poll',
+      idleMs: 0,
+      bindings: [],
+      resume: { idField: 'id', cursorParam: 'after' },
+    },
+    'GET',
+    new AbortController().signal,
+    () => true
   )
   await vi.advanceTimersByTimeAsync(2000)
   await running
@@ -321,4 +331,63 @@ it('retains the response status when a one-shot request gets HTTP 503', async ()
     observedState: 'http_status_503',
     terminal: { code: 1 },
   })
+})
+
+it.each([
+  ['https://example.invalid/v1/events', '/v1/events?cursor=saved'],
+  [
+    'https://example.invalid/bot/${abele_key:token}/events',
+    '/bot/sample-private-token/events?cursor=saved',
+  ],
+  [
+    'https://example.invalid/events?token=${abele_key:token}',
+    '/events?token=sample-private-token&cursor=saved',
+  ],
+  [
+    'https://example.invalid/events?cursor=initial&topic=sample',
+    '/events?cursor=saved&topic=sample',
+  ],
+])('uses the saved cursor on restart and reconnect for %s', async (url, target) => {
+  vi.useFakeTimers()
+  const { reopen } = inbox()
+  const options = {
+    request: { url },
+    bindings: [],
+    format: 'ndjson' as const,
+    idleMs: 0,
+    resume: { idField: 'id', cursorParam: 'cursor' },
+  }
+  const initial = reopen()
+  await initial.registerHttp(
+    'stream',
+    'chat',
+    { wake: 'completion' },
+    {
+      ...intent,
+      http: { resumable: options },
+    }
+  )
+  await initial.ingest('stream', 0, 1, [{ kind: 'stdout', text: '{"id":"saved"}' }], undefined, {
+    id: 'saved',
+    fingerprint: 'sample',
+  })
+  vi.mocked(openHttpStream)
+    .mockRejectedValueOnce(new HttpTransportError('Connection interrupted.', true))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  const saved = (await reopen().commands('chat'))[0]?.command?.http?.resumable
+  expect(saved?.request.url).toBe(url)
+  const running = runBackgroundHttp(
+    reopen(),
+    'stream',
+    saved!,
+    'GET',
+    new AbortController().signal,
+    () => true
+  )
+  await vi.advanceTimersByTimeAsync(2000)
+  await running
+  expect(vi.mocked(openHttpStream).mock.calls.map(([hop]) => hop.url)).toEqual([
+    'https://example.invalid' + target,
+    'https://example.invalid' + target,
+  ])
 })

@@ -1,7 +1,7 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { assertExternalDestinationAvailable } from '@/sync/external/destination'
 import { MarkdownView, Notice, TFile } from 'obsidian'
-import { request as requestUrl } from '@/helpers/http'
+import { checkRequest, request as requestUrl } from '@/helpers/http'
 import dayjs from 'dayjs'
 import { nanoid } from 'nanoid'
 import type { AgentTool } from '@/ai/client'
@@ -32,6 +32,8 @@ import {
   type SecretRequest,
 } from '@/ai/tools/secretUtils'
 import { approveScriptKeyRequest } from '@/secrets/requestApproval'
+import { HttpFrames } from '@/automations/HttpFrames'
+import { openHttpStream } from '@/helpers/streamingHttp'
 import type { FormAnswers, FormField } from './types'
 import { answerPickers } from './formPickers'
 import { filterCriteria } from '@/helpers/noteFilter'
@@ -176,6 +178,7 @@ export function buildScriptContext(opts: {
   params: Record<string, unknown>
   signal: AbortSignal
   logs: string[]
+  background?: boolean
   /** Track admitted operations until they settle, including calls a script did not await. */
   onOperation?: (work: Promise<unknown>) => void
   formHandler?: (fields: FormField[]) => Promise<Record<string, string> | null>
@@ -204,6 +207,7 @@ export function buildScriptContext(opts: {
   /** The message an interceptor script decides about, and the chat around it; see `src/ai/interceptor/`. */
   intercept?: { message: unknown; chat: unknown }
 }) {
+  const background = opts.background
   const s = opts.signal
   const track = opts.onOperation
   const wrote = (...paths: Array<string | undefined>) => {
@@ -348,6 +352,7 @@ export function buildScriptContext(opts: {
     // ── Logging ──
 
     log(...args: unknown[]) {
+      if (background) s.throwIfAborted()
       const line = args
         .map((a) => {
           if (typeof a !== 'object') return String(a)
@@ -372,8 +377,12 @@ export function buildScriptContext(opts: {
           }
         })
         .join(' ')
-      opts.logs.push(line)
-      opts.onLog?.(line)
+      if (background) {
+        opts.onLog?.(line)
+      } else {
+        opts.logs.push(line)
+        opts.onLog?.(line)
+      }
     },
 
     // ── Workspace ──
@@ -543,6 +552,7 @@ export function buildScriptContext(opts: {
         headers?: Record<string, string>
         body?: string
         basicAuth?: SecretRequest['basicAuth']
+        onChunk?: (text: string) => void | Promise<void>
       }
     ): Promise<{ status: number; headers: Record<string, string>; data: any; text: string }> {
       const limits = networkOptions(fetchOpts)
@@ -554,9 +564,72 @@ export function buildScriptContext(opts: {
       })
       const method = fetchOpts?.method || 'GET'
       const bindings = secretRequestInfo(raw).bindings
-      await approveScriptKeyRequest(raw, s)
+      if (!background) await approveScriptKeyRequest(raw, s)
       validateSecretBindings(raw, bindings)
       const prepared = prepareSecretRequest(raw)
+      const onChunk = fetchOpts?.onChunk
+      if (onChunk) {
+        if (!background) throw new Error('Streaming fetch requires a background script')
+        const work = (async () => {
+          const controller = new AbortController()
+          const combined = AbortSignal.any([s, controller.signal])
+          const timer =
+            (fetchOpts?.timeout ?? 0) > 0
+              ? window.setTimeout(() => controller.abort(), limits.timeoutMs)
+              : undefined
+          try {
+            const hop = {
+              url: prepared.url,
+              headers: prepared.headers,
+              body: prepared.body,
+              method,
+            }
+            const values = [...prepared.secretValues, ...checkRequest(hop, prepared.keyConsent)]
+            const response = await openHttpStream(hop, combined)
+            const secretValues = values.flatMap((value) => [
+              value,
+              ...value.split(/\r\n|\r|\n/).filter(Boolean),
+            ])
+            const headers: Record<string, string> = {}
+            response.headers.forEach((value, key) => {
+              headers[key] = redactSecrets(value, secretValues)
+            })
+            if (response.body) {
+              const reader = response.body.getReader()
+              const frames = new HttpFrames('lines')
+              let bytes = 0
+              const deliver = async (rows: ReturnType<HttpFrames['push']>) => {
+                for (const row of rows) {
+                  combined.throwIfAborted()
+                  await waitForScript(
+                    async () => onChunk(redactSecrets(row.text, secretValues)),
+                    combined
+                  )
+                }
+              }
+              try {
+                while (true) {
+                  const part = await reader.read()
+                  if (part.done) break
+                  bytes += part.value.byteLength
+                  if (fetchOpts?.maxBytes !== undefined && bytes > limits.maxBytes)
+                    throw new Error('Script streaming response exceeds maxBytes')
+                  await deliver(frames.push(part.value))
+                }
+                await deliver(frames.finish())
+              } finally {
+                reader.releaseLock()
+              }
+            }
+            return { status: response.status, headers, data: '', text: '' }
+          } finally {
+            window.clearTimeout(timer)
+            controller.abort()
+          }
+        })()
+        track?.(work)
+        return work
+      }
       const response = await networkResult(
         withTimeout(
           (signal) =>
@@ -616,7 +689,7 @@ export function buildScriptContext(opts: {
       const { timeout: _timeout, maxBytes: _maxBytes, ...rest } = opts ?? {}
       const raw = snapshotSecretRequest({ url, headers: rest.headers, basicAuth: rest.basicAuth })
       const bindings = secretRequestInfo(raw).bindings
-      await approveScriptKeyRequest(raw, s)
+      if (!background) await approveScriptKeyRequest(raw, s)
       validateSecretBindings(raw, bindings)
       return stripPrefix(
         await networkResult(
@@ -651,7 +724,7 @@ export function buildScriptContext(opts: {
         basicAuth: rest.basicAuth,
       })
       const bindings = secretRequestInfo(raw).bindings
-      await approveScriptKeyRequest(raw, s)
+      if (!background) await approveScriptKeyRequest(raw, s)
       validateSecretBindings(raw, bindings)
       return stripPrefix(
         await networkResult(
@@ -879,6 +952,7 @@ export function buildScriptContext(opts: {
     },
 
     async setStatus(statusText: string) {
+      if (background) s.throwIfAborted()
       if (opts.onStatus) {
         opts.onStatus(statusText)
         return

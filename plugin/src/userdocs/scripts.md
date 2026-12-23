@@ -334,3 +334,9 @@ confirm a script from another device; one an agent sends never asks, and refuses
 Choose a snippets folder in **Settings → Abele → Other**. The CSS files in it are loaded, and
 reloaded as you edit them. **Create CSS snippet** makes a new one; **Reload CSS snippets** loads
 them all again.
+
+## Background scripts
+
+An agent can start a script in the background to keep the chat available while it runs. The chat’s activity list shows its output and can stop the same run shown in Running scripts. The agent can wake on output or on completion. Restarting Obsidian interrupts the script and preserves the output already saved.
+
+A background script can use `ctx.fetch(url, {onChunk: (line) => ctx.log(line)})` to read redacted output as it arrives. This mode has no overall timeout unless the script supplies one. Background scripts need approved keys in advance and cannot open forms. Stop takes effect at an asynchronous boundary and prevents later calls through the script context.

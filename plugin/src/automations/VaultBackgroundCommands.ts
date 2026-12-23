@@ -21,6 +21,73 @@ export const backgroundCommandEntries = shallowRef<
 let registry: BackgroundTasks | undefined
 const activeHttp = new Map<string, { controller: AbortController; resumable: boolean }>()
 const httpDisplayAddresses = new Map<string, string>()
+const activeScripts = new Map<string, AbortController>()
+
+export function attachBackgroundScript(
+  chat: string,
+  id: string,
+  execute: (signal: AbortSignal, log: (text: string) => void, stop: () => void) => Promise<string>
+): void {
+  const tasks = vaultBackgroundCommands()
+  const controller = new AbortController()
+  activeScripts.set(id, controller)
+  let queued = 0
+  let writes = Promise.resolve()
+  let lost = false
+  let printed = false
+  const log = (text: string) => {
+    if (controller.signal.aborted || registry !== tasks || lost) return
+    if (queued >= 256 || new TextEncoder().encode(text).byteLength > 65536) {
+      lost = true
+      controller.abort('overflow')
+      return
+    }
+    queued++
+    writes = writes
+      .then(async () => {
+        if (registry !== tasks) return
+        const current = await tasks.checkpoint(id)
+        if (current && !current.stopping) {
+          if (!printed) {
+            printed = true
+            await tasks.observeCommand(id, 'running')
+          }
+          await tasks.ingest(id, current.cursor, current.cursor + 1, [{ kind: 'stdout', text }])
+          if ((await tasks.checkpoint(id))?.outputGap) {
+            lost = true
+            controller.abort('overflow')
+          }
+        }
+      })
+      .finally(() => {
+        queued--
+      })
+    void writes.catch((): void => {})
+  }
+  void (async () => {
+    let failed = false
+    try {
+      await tasks.observeCommand(id, 'waiting_for_script')
+      const output = await execute(controller.signal, log, () => {
+        void tasks.stopCommand(chat, id).catch((): void => {})
+      })
+      if (output) log(output)
+    } catch {
+      failed = !controller.signal.aborted
+    }
+    await writes
+    if (registry !== tasks) return
+    if (lost || failed) await tasks.observeCommand(id, lost ? 'storage_full' : 'script_failed')
+    await finishHttp(
+      tasks,
+      id,
+      lost || failed ? 1 : 0,
+      lost ? 'Some output may be missing.' : failed ? 'Background script failed.' : undefined
+    )
+  })()
+    .catch(() => console.debug('[Abele] Background script could not commit its final state'))
+    .finally(() => activeScripts.delete(id))
+}
 
 export function attachBackgroundHttp(
   id: string,
@@ -76,11 +143,33 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     app.saveLocalStorage(key, id)
   }
   let schedule: () => void
-  const store = new BackgroundTaskStore(indexedDB, id, () => schedule())
+  let publishTimer: number | undefined
+  const store = new BackgroundTaskStore(indexedDB, id, () => {
+    schedule()
+    if (publishTimer !== undefined) return
+    publishTimer = window.setTimeout(() => {
+      publishTimer = undefined
+      void tasks
+        .commands()
+        .then(publish)
+        .catch((): void => {})
+    }, 100)
+  })
   const tasks = new BackgroundTasks(store, Date.now, (id) => {
     activeHttp.get(id)?.controller.abort('stopped')
+    activeScripts.get(id)?.abort('stopped')
   })
   registry = tasks
+  const publish = (commands: typeof backgroundCommandEntries.value) => {
+    if (registry !== tasks) return
+    backgroundCommandEntries.value = commands.map((task) => {
+      const address = httpDisplayAddresses.get(task.id)
+      if (task.hidden || !task.command?.path) httpDisplayAddresses.delete(task.id)
+      return address && task.command
+        ? { ...task, command: { ...task.command, commandLine: address } }
+        : task
+    })
+  }
   const document = app.workspace.containerEl.ownerDocument
   const visibility = () => {
     if (Platform.isMobileApp && document.hidden)
@@ -98,13 +187,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     polling = true
     try {
       const commands = await tasks.commands()
-      backgroundCommandEntries.value = commands.map((task) => {
-        const address = httpDisplayAddresses.get(task.id)
-        if (task.hidden) httpDisplayAddresses.delete(task.id)
-        return address && task.command
-          ? { ...task, command: { ...task.command, commandLine: address } }
-          : task
-      })
+      publish(commands)
       if (
         commands.some(
           (task) =>
@@ -118,6 +201,18 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         schedule()
       for (const task of commands) {
         const source = task.command
+        if (source?.scriptTool) {
+          if (!task.terminal && !activeScripts.has(task.id)) {
+            await tasks.observeCommand(task.id, 'script_interrupted')
+            await finishHttp(
+              tasks,
+              task.id,
+              task.command?.stopRequested ? 0 : 1,
+              'Script interrupted by an application restart. Some output may be missing.'
+            )
+          }
+          continue
+        }
         if (source?.http && !task.terminal) {
           if (source.stopRequested) {
             const active = activeHttp.get(task.id)
@@ -226,6 +321,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             const descriptor = commands.find((command) => command.id === id)?.command
             if (!descriptor || !current.ownsBackgroundBranch(descriptor.branchAnchor)) return false
             if (descriptor.http) return current.getToolMode('fetch') !== 'off'
+            if (descriptor.scriptTool) return current.getToolMode(descriptor.scriptTool) !== 'off'
             if (current.getToolMode('node_command_run') === 'off') return false
             try {
               requireDelegationScope(
@@ -300,6 +396,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       )
   })
   return () => {
+    window.clearTimeout(publishTimer)
     document.removeEventListener('visibilitychange', visibility)
     vault.offref(rename)
     vault.offref(deletion)
@@ -307,6 +404,8 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     if (registry === tasks) {
       for (const { controller } of activeHttp.values()) controller.abort('unload')
       activeHttp.clear()
+      for (const controller of activeScripts.values()) controller.abort('unload')
+      activeScripts.clear()
       httpDisplayAddresses.clear()
       registry = undefined
       backgroundCommandEntries.value = []
