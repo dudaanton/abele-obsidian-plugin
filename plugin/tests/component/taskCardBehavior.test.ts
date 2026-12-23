@@ -69,6 +69,17 @@ const reveal = async () => {
 }
 
 describe('task card content and date presentation', () => {
+  it('loads a detached timeline row first revealed in another document', async () => {
+    const card = await render(true)
+    const container = card.element.parentElement!
+    const sidebar = document.implementation.createHTMLDocument()
+    expect(card.findComponent(Markdown).exists()).toBe(false)
+    sidebar.body.appendChild(container)
+    expect(card.element.ownerDocument).toBe(sidebar)
+    await reveal()
+    expect(card.findComponent(Markdown).props('text')).toBe('Water seedlings')
+  })
+
   it('loads metadata on mount and the title/body only on first visibility', async () => {
     const load = vi.spyOn(task, 'load')
     const content = vi.spyOn(task, 'loadContent')

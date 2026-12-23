@@ -52,6 +52,7 @@ const files = [
   'taskRecurrence',
   'recurrencePager',
   'taskTimelineScroll',
+  'timelineSidebarPhone',
   'footerTasksMonth',
   'emptyPeriods',
   'timelineDrag',

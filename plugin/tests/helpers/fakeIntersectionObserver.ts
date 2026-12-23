@@ -27,7 +27,8 @@ export function installFakeIntersectionObserver(): void {
 
     private registration: Registration
 
-    constructor(callback: IntersectionObserverCallback) {
+    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+      this.root = options?.root ?? null
       this.registration = { callback, observer: this, targets: new Set() }
       registrations.push(this.registration)
     }
@@ -77,6 +78,8 @@ export function scrollIntoView(element: Element): number {
 
   for (const registration of [...registrations]) {
     if (!registration.targets.has(element)) continue
+    const root = registration.observer.root
+    if (root?.nodeType === 9 && root !== element.ownerDocument) continue
 
     fired++
     registration.callback(

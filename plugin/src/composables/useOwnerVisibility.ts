@@ -38,17 +38,16 @@ export function useOwnerVisibility(
       report(true)
       return
     }
-    observer = new Observer(
-      (entries) => {
-        if (element !== next || doc !== owner) return
-        const latest = entries.reduce<IntersectionObserverEntry | undefined>(
-          (last, entry) => (!last || entry.time >= last.time ? entry : last),
-          undefined
-        )
-        if (latest) report(latest.isIntersecting)
-      },
-      { root: owner }
-    )
+    // A detached view can be adopted before Vue updates. An explicit document root
+    // would never report the first intersection in the destination viewport.
+    observer = new Observer((entries) => {
+      if (element !== next || doc !== owner) return
+      const latest = entries.reduce<IntersectionObserverEntry | undefined>(
+        (last, entry) => (!last || entry.time >= last.time ? entry : last),
+        undefined
+      )
+      if (latest) report(latest.isIntersecting)
+    })
     observer.observe(next)
   }
   const stop = watch(() => toValue(target), observe, { immediate: true, flush: 'post' })

@@ -76,7 +76,7 @@ it.each([
   await flushPromises()
   expect(wrapper.element.ownerDocument).toBe(doc)
   expect(popoutObserver).toHaveBeenCalled()
-  expect(popoutObserver.mock.calls.every(([, options]) => options?.root === doc)).toBe(true)
+  expect(popoutObserver.mock.calls.every(([, options]) => options?.root === undefined)).toBe(true)
   if (name === 'elapsed') {
     expect(wrapper.text()).toBe('00:00:05')
     await vi.advanceTimersByTimeAsync(1000)
