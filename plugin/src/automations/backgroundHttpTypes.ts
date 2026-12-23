@@ -17,3 +17,5 @@ export interface HttpCheckpoint {
   id: string
   fingerprint: string
 }
+
+export class HttpCheckpointError extends Error {}

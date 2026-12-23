@@ -22,7 +22,10 @@ let registry: BackgroundTasks | undefined
 const activeHttp = new Map<string, { controller: AbortController; resumable: boolean }>()
 
 export function attachBackgroundHttp(
-  id: string, options: ResumableHttpRequest, method: string, once?: DownloadKeyRecipient
+  id: string,
+  options: ResumableHttpRequest,
+  method: string,
+  once?: DownloadKeyRecipient
 ) {
   const tasks = vaultBackgroundCommands()
   if (activeHttp.has(id)) return
@@ -76,8 +79,10 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   const document = app.workspace.containerEl.ownerDocument
   const visibility = () => {
     if (Platform.isMobileApp && document.hidden)
-      for (const { controller, resumable } of activeHttp.values())
+      for (const [taskId, { controller, resumable }] of activeHttp) {
         controller.abort(resumable ? 'suspended-replay' : 'suspended')
+        if (resumable) void tasks.observeCommand(taskId, 'waiting_for_http').catch((): void => {})
+      }
     schedule()
   }
   document.addEventListener('visibilitychange', visibility)
@@ -92,7 +97,10 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       if (
         commands.some(
           (task) =>
-            ((task.command?.stream || task.command?.http) && !task.terminal) ||
+            ((task.command?.stream ||
+              (task.command?.http &&
+                (task.observedState !== 'http_paused' || task.command.stopRequested))) &&
+              !task.terminal) ||
             (task.hasPending && !task.wakePaused)
         )
       )
@@ -105,6 +113,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             if (active) active.controller.abort('stopped')
             else await finishHttp(tasks, task.id, 0)
           } else if (!activeHttp.has(task.id)) {
+            if (task.observedState === 'http_paused') continue
             if (Platform.isMobileApp && document.hidden) continue
             if (source.http.resumable) attachBackgroundHttp(task.id, source.http.resumable, 'GET')
             else await finishHttp(tasks, task.id, 1, 'HTTP interrupted. Output may be missing.')

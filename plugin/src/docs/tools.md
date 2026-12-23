@@ -651,6 +651,8 @@ JSON, use `resume: {id_field: "id", cursor_param: "after"}`. SSE uses native eve
 accepts non-replayable polling can use `non_replayable: true`; a disconnect can leave a gap.
 For replay the request must have a safe saved template with saved-key references in
 authentication fields. Redirects are refused. Keep secrets out of literal wake filters.
+An expired cursor, invalid frame, authorization refusal, or exhausted retry limit pauses a
+replayable task and records the reason. Resume retries from the last committed ID.
 
 iOS may suspend Obsidian, stall the response, or close the connection while the app is in
 the background. Collection can continue only while the app runs. When suspension is

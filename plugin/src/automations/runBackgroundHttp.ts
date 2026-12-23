@@ -3,15 +3,17 @@ import type { DownloadKeyRecipient } from '@/ai/tools/secretUtils'
 import { checkRequest, readTextLimited } from '@/helpers/http'
 import { HttpTransportError, openHttpStream } from '@/helpers/streamingHttp'
 import type { RequestUrlParam } from 'obsidian'
-import { HttpFrameError, HttpFrames } from './HttpFrames'
+import { HttpFrameError, HttpFrames, HttpIncompleteFrame } from './HttpFrames'
 import type { HttpFrame } from './HttpFrames'
 import type { BackgroundTasks, TaskRecord } from './BackgroundTasks'
 import type { ResumableHttpRequest } from './backgroundHttpTypes'
+import { HttpCheckpointError } from './backgroundHttpTypes'
 
 const MAX_POLL_BYTES = 1024 * 1024
 const MAX_FRAME_BYTES = 64 * 1024
 const MAX_RETRIES = 8
-const credentials = /^(authorization|proxy-authorization|cookie|x-api-key|api-key|x-auth-token|x-subscription-token)$/i
+const credentials =
+  /^(authorization|proxy-authorization|cookie|x-api-key|api-key|x-auth-token|x-subscription-token)$/i
 
 class RetryHttp extends Error {
   constructor(readonly delay = 0) {
@@ -27,7 +29,9 @@ function retryAfter(headers: Headers): number {
 }
 
 function failureReason(error: unknown, fallback: string): string {
-  return error instanceof HttpFrameError || error instanceof HttpTransportError
+  return error instanceof HttpFrameError ||
+    error instanceof HttpTransportError ||
+    error instanceof HttpCheckpointError
     ? `${error.message} Output may be missing.`
     : fallback
 }
@@ -35,12 +39,12 @@ function failureReason(error: unknown, fallback: string): string {
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       signal.removeEventListener('abort', abort)
       resolve()
     }, ms)
     const abort = () => {
-      clearTimeout(timer)
+      window.clearTimeout(timer)
       reject(new Error('HTTP wait cancelled'))
     }
     signal.addEventListener('abort', abort, { once: true })
@@ -48,11 +52,11 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 function attachIdleWatchdog(controller: AbortController, ms: number) {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const stop = () => clearTimeout(timer)
+  let timer: number | undefined
+  const stop = () => window.clearTimeout(timer)
   const touch = () => {
     stop()
-    if (ms > 0) timer = setTimeout(() => controller.abort(new RetryHttp()), ms)
+    if (ms > 0) timer = window.setTimeout(() => controller.abort(new RetryHttp()), ms)
   }
   touch()
   return { stop, touch }
@@ -94,6 +98,7 @@ export async function runBackgroundHttp(
   const { request, format, resume, idleMs } = options
   let failures = 0
   let reason = 'HTTP interrupted. Output after the last saved record may be missing.'
+  let canPause = !!resume
   const knownValues = new Set<string>()
   try {
     if (once && (resume || format === 'poll'))
@@ -101,9 +106,23 @@ export async function runBackgroundHttp(
     while (!signal.aborted) {
       const checkpoint = await tasks.checkpoint(id)
       if (!checkpoint) return
-      if (checkpoint.outputGap) throw new HttpFrameError('HTTP output storage is full.')
-      validateSecretBindings(request, options.bindings)
-      const prepared = prepareSecretRequest(request, once)
+      if (checkpoint.stopping) {
+        await finishHttp(tasks, id, 0)
+        return
+      }
+      if (checkpoint.outputGap) {
+        canPause = false
+        throw new HttpFrameError('HTTP output storage is full.')
+      }
+      let prepared: ReturnType<typeof prepareSecretRequest>
+      try {
+        validateSecretBindings(request, options.bindings)
+        prepared = prepareSecretRequest(request, once)
+      } catch {
+        throw new HttpFrameError(
+          'HTTP key consent or bindings changed. Review the saved recipient before resuming.'
+        )
+      }
       once = undefined
       const url = new URL(prepared.url)
       const headers = { ...prepared.headers }
@@ -140,7 +159,7 @@ export async function runBackgroundHttp(
       const commit = async (frame: HttpFrame) => {
         combined.throwIfAborted()
         const saved = await tasks.checkpoint(id)
-        if (!saved) return
+        if (!saved || saved.stopping) return
         let eventId = frame.id
         if (resume?.idField && format !== 'poll') {
           try {
@@ -174,14 +193,17 @@ export async function runBackgroundHttp(
           cursor
         )
         const committed = await tasks.checkpoint(id)
-        if (committed?.outputGap) throw new HttpFrameError('HTTP output storage is full.')
+        if (committed?.outputGap) {
+          canPause = false
+          throw new HttpFrameError('HTTP output storage is full.')
+        }
         if (committed && committed.cursor > saved.cursor) {
           count++
           failures = 0
         }
       }
       try {
-        let response
+        let response: Awaited<ReturnType<typeof openHttpStream>>
         try {
           response = await openHttpStream(hop, combined)
         } catch (error) {
@@ -245,9 +267,11 @@ export async function runBackgroundHttp(
         const retry =
           error instanceof RetryHttp
             ? error
-            : error instanceof HttpTransportError && error.retryable
+            : error instanceof HttpIncompleteFrame
               ? new RetryHttp()
-              : abort.signal.reason
+              : error instanceof HttpTransportError && error.retryable
+                ? new RetryHttp()
+                : abort.signal.reason
         if (
           !resume ||
           method !== 'GET' ||
@@ -262,7 +286,7 @@ export async function runBackgroundHttp(
         )
       } finally {
         watchdog.stop()
-        await body?.cancel().catch(() => undefined)
+        await body?.cancel().catch((): void => {})
         abort.abort()
       }
       if (pauseBeforeNext) await pause(pauseBeforeNext, signal)
@@ -272,6 +296,15 @@ export async function runBackgroundHttp(
   }
   if (active()) {
     const stopped = signal.reason === 'stopped'
-    await finishHttp(tasks, id, stopped ? 0 : 1, stopped ? undefined : reason)
+    if (canPause && !signal.aborted) {
+      const checkpoint = await tasks.checkpoint(id)
+      if (!checkpoint) return
+      await tasks.observeCommand(id, 'http_paused', true)
+      await tasks.ingest(id, checkpoint.cursor, checkpoint.cursor + 1, [
+        { kind: 'gap', text: reason },
+      ])
+    } else {
+      await finishHttp(tasks, id, stopped ? 0 : 1, stopped ? undefined : reason)
+    }
   }
 }

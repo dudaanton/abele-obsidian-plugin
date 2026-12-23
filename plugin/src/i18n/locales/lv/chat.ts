@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.backgroundPausedHttp': 'HTTP apturēts',
+  'chat.backgroundResumeHttp': 'Turpināt HTTP pieprasījumu',
   'chat.backgroundWaitingHttp': 'Gaida HTTP pakalpojumu',
   'chat.backgroundFinished': 'Pabeigtie ({count})',
   'chat.backgroundClear': 'Notīrīt pabeigtos uzdevumus',

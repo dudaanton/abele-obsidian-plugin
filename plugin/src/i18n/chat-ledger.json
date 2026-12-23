@@ -1,4 +1,10 @@
 {
+  "chat.backgroundPausedHttp": {
+    "englishHash": "040d6aa5d44c5f639f543cd951cbcf23a45e899f48bbeb45ef74a0316c0f3b9b"
+  },
+  "chat.backgroundResumeHttp": {
+    "englishHash": "f91383fadfc6e5db4decec14caf76ee77902aa67741c3bf7a77fee3b4a0aa625"
+  },
   "chat.backgroundWaitingHttp": {
     "englishHash": "7ac2d65deb6a4d2ff510a91fb2b606c0ece83d2a48781e9b454bacb3948e5ceb"
   },

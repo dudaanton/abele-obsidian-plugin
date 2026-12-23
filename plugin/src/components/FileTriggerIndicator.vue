@@ -59,6 +59,12 @@
             />
             <Icon icon="terminal" :tooltip="t('chat.backgroundOutput')" @click="showOutput(task)" />
             <Icon
+              v-if="task.observedState === 'http_paused' && !task.command?.stopRequested"
+              icon="play"
+              :tooltip="t('chat.backgroundResumeHttp')"
+              @click="retryHttp(task.id)"
+            />
+            <Icon
               v-if="!task.terminal && !task.command?.stopRequested"
               icon="square"
               class="abele-background-stop"
@@ -177,6 +183,7 @@ function status(task: (typeof tasks.value)[number]) {
     return task.terminal ? t('chat.stopped') : t('chat.backgroundStopping')
   if (task.terminal?.code === 0) return t('chat.backgroundFinishedState')
   if (task.terminal) return t('chat.backgroundFailedState', { code: task.terminal.code ?? '?' })
+  if (task.observedState === 'http_paused') return t('chat.backgroundPausedHttp')
   if (task.gap || task.outputGap) return t('chat.backgroundGap')
   if (task.observedState === 'storage_full') return t('chat.backgroundStorageFull')
   if (task.observedState === 'pending_approval') return t('chat.backgroundWaiting', { count: 1 })
@@ -230,6 +237,14 @@ async function stop(task: { id: string; chat: string }) {
   }
 }
 const date = (timestamp: number) => new Date(timestamp).toLocaleString()
+
+async function retryHttp(id: string) {
+  try {
+    await vaultBackgroundCommands().observeCommand(id, 'waiting_for_http')
+  } catch (error) {
+    new Notice(String(error))
+  }
+}
 </script>
 
 <style scoped>

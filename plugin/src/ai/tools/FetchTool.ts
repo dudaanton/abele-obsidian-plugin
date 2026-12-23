@@ -99,6 +99,8 @@ export function createFetchTool(): AgentTool {
         basicAuth: params.basicAuth as SecretRequest['basicAuth'],
       })
       if (params.background !== undefined) {
+        if (params.timeout_ms !== undefined)
+          throw new Error('timeout_ms is for foreground fetch. Background fetch uses idle_ms.')
         const session = context?.session
         if (!session || session.isAutomaticTurn || session.getToolMode('fetch') === 'off')
           throw new Error(
@@ -175,7 +177,7 @@ export function createFetchTool(): AgentTool {
           stream: '',
           path,
           branchAnchor: anchor,
-          title: `${method} ${url.host}`,
+          title: `${method} ${url.host} · ${options.format}`,
           commandLine: `${method} ${url.origin}`,
           http: { resumable },
         })

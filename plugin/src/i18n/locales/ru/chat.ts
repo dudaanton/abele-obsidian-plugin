@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.backgroundPausedHttp': 'HTTP на паузе',
+  'chat.backgroundResumeHttp': 'Продолжить HTTP-запрос',
   'chat.backgroundWaitingHttp': 'Ожидание HTTP-сервиса',
   'chat.backgroundFinished': 'Завершённые ({count})',
   'chat.backgroundClear': 'Очистить завершённые задачи',

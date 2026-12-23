@@ -20,8 +20,13 @@ export const isDownloadTool = (name: string): boolean =>
 export function canSendSavedKeyOnce(name: string, args: Record<string, unknown>): boolean {
   if (isDownloadTool(name)) return true
   const background = args.background
-  return name === 'fetch' && !!background && typeof background === 'object' &&
-    !('resume' in background) && (!('format' in background) || background.format !== 'poll')
+  return (
+    name === 'fetch' &&
+    !!background &&
+    typeof background === 'object' &&
+    !('resume' in background) &&
+    (!('format' in background) || background.format !== 'poll')
+  )
 }
 
 export interface DownloadKeyRecipient {

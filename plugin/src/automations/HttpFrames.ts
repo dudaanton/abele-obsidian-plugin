@@ -7,6 +7,7 @@ export interface HttpFrame {
 
 const MAX_FRAME_BYTES = 64 * 1024
 export class HttpFrameError extends Error {}
+export class HttpIncompleteFrame extends HttpFrameError {}
 
 /** Transport chunks can split UTF-8 characters, line endings and events. */
 export class HttpFrames {
@@ -46,6 +47,8 @@ export class HttpFrames {
       if (frame) yield frame
     }
     this.pending = input.slice(start)
+    if (eof && this.format === 'sse' && (this.data.length || /^data(?::|$)/.test(this.pending)))
+      throw new HttpIncompleteFrame('HTTP stream ended inside an SSE event.')
     if (eof && this.pending && this.format !== 'sse') {
       const frame = this.line(this.pending)
       if (frame) yield frame

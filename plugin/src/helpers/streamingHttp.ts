@@ -122,5 +122,5 @@ export function openHttpStream(request: RequestUrlParam, signal: AbortSignal) {
   const net = getDesktopNet()
   return net
     ? openDesktopHttpStream(net, request, signal)
-    : openBrowserHttpStream((input, options) => fetch(input, options), request, signal)
+    : openBrowserHttpStream(window.fetch.bind(window), request, signal)
 }

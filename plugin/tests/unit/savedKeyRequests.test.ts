@@ -8,6 +8,8 @@ import {
   allowSecretOrigin,
   secretRequestInfo,
   needsSecretApproval,
+  canSendSavedKeyOnce,
+  validateSecretBindings,
 } from '@/ai/tools/secretUtils'
 import { ChatSession } from '@/ai/ChatSession'
 import { createMcpServer } from '@/ai/mcp/types'
@@ -31,6 +33,21 @@ const req = {
 }
 
 describe('saved-key request destinations', () => {
+  it('offers one-send consent for a one-shot background fetch only', () => {
+    expect(canSendSavedKeyOnce('fetch', { background: { format: 'sse' } })).toBe(true)
+    expect(canSendSavedKeyOnce('fetch', { background: { format: 'sse', resume: {} } })).toBe(false)
+    expect(canSendSavedKeyOnce('fetch', { background: { format: 'poll' } })).toBe(false)
+    expect(canSendSavedKeyOnce('fetch', {})).toBe(false)
+  })
+
+  it('holds a replay template when a key is rebound, even at the same origin', async () => {
+    const config = AbeleConfig.getInstance()
+    await allowSecretOrigin('sample', req.url)
+    const { bindings } = secretRequestInfo(req)
+    expect(() => validateSecretBindings(req, bindings)).not.toThrow()
+    config.ai.secrets = [{ ...config.ai.secrets[0], keyId: 'rotated-sample-key' }]
+    expect(() => validateSecretBindings(req, bindings)).toThrow('binding changed')
+  })
   it('does not count a placeholder in a field that the download will ignore', async () => {
     const session = new ChatSession(ChatService.getInstance(), 'sample-download')
     session.toolModes.value = { download_image: 'ask', download_file: 'ask' }

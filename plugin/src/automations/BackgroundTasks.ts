@@ -1,4 +1,5 @@
 import type { HttpCheckpoint, ResumableHttpRequest } from './backgroundHttpTypes'
+import { HttpCheckpointError } from './backgroundHttpTypes'
 
 const MAX_TASK_OUTPUT = 8 * 1024 * 1024
 const MAX_VAULT_OUTPUT = 32 * 1024 * 1024
@@ -170,7 +171,13 @@ export class BackgroundTasks {
           throw new Error('Background HTTP task identity changed')
         return false
       }
-      state.tasks.set(id, { chat, policy, command, cursor: 0, createdAt: this.now() })
+      state.tasks.set(id, {
+        chat,
+        policy: { wake: policy.wake, contains: policy.contains, stream: policy.stream },
+        command: structuredClone(command),
+        cursor: 0,
+        createdAt: this.now(),
+      })
       return true
     })
   }
@@ -309,7 +316,7 @@ export class BackgroundTasks {
     return this.store.update((state) => {
       const task = state.tasks.get(id)
       if (!task?.command || task.chat !== chat) throw new Error('Unknown background command')
-      task.command.stopRequested = true
+      if (!task.terminal) task.command.stopRequested = true
     })
   }
 
@@ -321,6 +328,7 @@ export class BackgroundTasks {
         cursor: task.cursor,
         ...(task.httpCursor !== undefined ? { httpCursor: task.httpCursor } : {}),
         ...(task.outputGap ? { outputGap: true } : {}),
+        ...(task.command?.http && task.command.stopRequested ? { stopping: true } : {}),
         stdout: '',
         stderr: '',
         ...task.partial,
@@ -343,11 +351,11 @@ export class BackgroundTasks {
         const seen = task.httpSeen?.get(http.id)
         if (seen !== undefined) {
           if (seen !== http.fingerprint)
-            throw new Error('HTTP event ID was reused for different output')
+            throw new HttpCheckpointError('HTTP event ID was reused for different output.')
           return
         }
         if ((task.httpSeen?.size ?? 0) >= 8192)
-          throw new Error('HTTP event checkpoint capacity reached')
+          throw new HttpCheckpointError('HTTP event checkpoint capacity reached.')
       }
       if (!Number.isSafeInteger(through) || through <= after) throw new Error('Invalid task page')
       if (through <= task.cursor) return
