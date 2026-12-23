@@ -88,7 +88,7 @@ export interface WakeBatch {
   id: string
   sequences: number[]
   taskIds?: string[]
-  summary?: { title: string; exitCode?: number | null; lines: number }
+  summary?: { title: string; exitCode?: number | null; lines: number; httpFailure?: string }
 }
 
 interface WakeRate {
@@ -119,7 +119,8 @@ export interface BackgroundChat {
 export class BackgroundTasks {
   constructor(
     private readonly store: TaskStore,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly cancelSource?: (id: string) => void
   ) {}
 
   register(id: string, chat: string, policy: WakePolicy): Promise<void> {
@@ -226,8 +227,8 @@ export class BackgroundTasks {
     })
   }
 
-  deletedChat(path: string): Promise<void> {
-    return this.store.update((state) => {
+  async deletedChat(path: string): Promise<void> {
+    const stopped = await this.store.update((state) => {
       const deleted = new Set<string>()
       for (const [id, task] of state.tasks) {
         const command = task.command
@@ -246,12 +247,14 @@ export class BackgroundTasks {
           if (command.http) delete command.http.resumable
         }
       }
-      if (!deleted.size) return
+      if (!deleted.size) return deleted
       state.inbox = state.inbox.filter((row) => !deleted.has(row.task))
       for (const [key, batch] of state.batches) {
         if (batch.taskIds?.some((id) => deleted.has(id))) state.batches.delete(key)
       }
+      return deleted
     })
+    for (const id of stopped) this.cancelSource?.(id)
   }
 
   watchCommand(chat: string, id: string, policy: WakePolicy): Promise<void> {
@@ -312,12 +315,13 @@ export class BackgroundTasks {
     })
   }
 
-  stopCommand(chat: string, id: string): Promise<void> {
-    return this.store.update((state) => {
+  async stopCommand(chat: string, id: string): Promise<void> {
+    await this.store.update((state) => {
       const task = state.tasks.get(id)
       if (!task?.command || task.chat !== chat) throw new Error('Unknown background command')
       if (!task.terminal) task.command.stopRequested = true
     })
+    this.cancelSource?.(id)
   }
 
   checkpoint(id: string) {
@@ -329,6 +333,7 @@ export class BackgroundTasks {
         ...(task.httpCursor !== undefined ? { httpCursor: task.httpCursor } : {}),
         ...(task.outputGap ? { outputGap: true } : {}),
         ...(task.command?.http && task.command.stopRequested ? { stopping: true } : {}),
+        ...(task.observedState === 'http_paused' ? { paused: true } : {}),
         stdout: '',
         stderr: '',
         ...task.partial,
@@ -489,7 +494,8 @@ export class BackgroundTasks {
         state.batches.set(prefix + batch.id, batch)
       }
       const result = { ...batch, sequences: [...batch.sequences], taskIds: batch.taskIds?.slice() }
-      const command = batch.taskIds?.[0] ? state.tasks.get(batch.taskIds[0])?.command : undefined
+      const task = batch.taskIds?.[0] ? state.tasks.get(batch.taskIds[0]) : undefined
+      const command = task?.command
       if (command) {
         const sequences = new Set(batch.sequences)
         const records = state.inbox.filter((row) => sequences.has(row.sequence))
@@ -497,6 +503,9 @@ export class BackgroundTasks {
         result.summary = {
           title: (command.title || command.commandLine || '').slice(0, 60),
           ...(exit?.kind === 'exit' ? { exitCode: exit.code } : {}),
+          ...(command.http && exit?.kind === 'exit' && exit.code === 1
+            ? { httpFailure: task?.observedState ?? 'unknown' }
+            : {}),
           lines: records.filter((row) => row.record.kind !== 'exit').length,
         }
       }

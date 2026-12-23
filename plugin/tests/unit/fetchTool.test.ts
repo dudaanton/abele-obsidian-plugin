@@ -72,10 +72,32 @@ it('keeps expanded keys out of a background task label and replay template', asy
   const context = { session } as unknown as Parameters<typeof tool.execute>[3]
   const url = 'https://sample-private-token.example.invalid/'
   await expect(
-    tool.execute('sample', { url, background: { format: 'sse', resume: {} } }, undefined, context)
+    tool.execute(
+      'sample',
+      { url, background: { purpose: 'Read shipment events', format: 'sse', resume: {} } },
+      undefined,
+      context
+    )
   ).rejects.toThrow('without raw credentials')
   expect(registerHttp).not.toHaveBeenCalled()
-  await tool.execute('sample', { url, background: { format: 'sse' } }, undefined, context)
+  await expect(
+    tool.execute(
+      'sample',
+      {
+        url: 'https://example.invalid/bot/literal-token/events',
+        background: { purpose: 'Read shipment events', format: 'sse', resume: {} },
+      },
+      undefined,
+      context
+    )
+  ).rejects.toThrow('without raw credentials')
+  expect(registerHttp).not.toHaveBeenCalled()
+  await tool.execute(
+    'sample',
+    { url, background: { purpose: 'Read shipment events', format: 'sse' } },
+    undefined,
+    context
+  )
   expect(JSON.stringify(registerHttp.mock.calls)).not.toContain('sample-private-token')
   expect(attachBackgroundHttp).toHaveBeenCalledOnce()
 })

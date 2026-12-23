@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundHttpFailed': 'Anfrage fehlgeschlagen',
+  'chat.backgroundHttpRefused': 'Anfrage abgelehnt',
+  'chat.backgroundHttpNotAllowed': 'Adresse nicht erlaubt',
+  'chat.backgroundHttpStatus': 'HTTP {code}',
+  'chat.backgroundHttpLost': 'Verbindung verloren',
   'chat.backgroundPausedHttp': 'HTTP pausiert',
   'chat.backgroundResumeHttp': 'HTTP-Anfrage fortsetzen',
   'chat.backgroundWaitingHttp': 'Warten auf den HTTP-Dienst',
@@ -12,7 +17,7 @@ export const chat = {
   'chat.backgroundWakesPaused': 'Automatisches Aufwecken pausiert',
   'chat.backgroundUnread': '{count} ungelesen',
   'chat.backgroundResume': 'Automatisches Aufwecken fortsetzen',
-  'chat.backgroundGap': 'Das Ausgabejournal hat eine Lücke',
+  'chat.backgroundGap': 'Ein Teil der Ausgabe fehlt möglicherweise',
   'chat.backgroundStorageFull': 'Der lokale Ausgabespeicher ist voll',
   'chat.backgroundTasks': 'Hintergrundaufgaben',
   'chat.backgroundActivity': 'Hintergrundaktivität',

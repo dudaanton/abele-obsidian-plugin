@@ -1,3 +1,4 @@
+import { httpFailureLabel } from '@/automations/httpTaskLabel'
 import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
 import { attributeTriggerWrites, identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
@@ -3169,7 +3170,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   async wakeForBackgroundTasks(
     owner: string,
-    batch: { id: string; sequences: number[]; summary?: { title: string; exitCode?: number | null; lines: number } },
+    batch: { id: string; sequences: number[]; summary?: { title: string; exitCode?: number | null; lines: number; httpFailure?: string } },
     verify: () => boolean
   ): Promise<boolean> {
     const base = `background-wake-${batch.id}`
@@ -3190,8 +3191,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.backgroundWakeChecks.set(wake, verify)
       wake.taskWakeSequences = [...batch.sequences]
       if (batch.summary?.title) {
-        const { title, exitCode, lines } = batch.summary
-        const reason = exitCode === undefined ? t('chat.backgroundNewLines', { count: lines }) :
+        const { title, exitCode, lines, httpFailure } = batch.summary
+        const reason = httpFailure ? httpFailureLabel(httpFailure) :
+          exitCode === undefined ? t('chat.backgroundNewLines', { count: lines }) :
           exitCode === 0 || exitCode === null ? t('chat.backgroundFinishedState') :
             t('chat.backgroundFailedState', { code: exitCode })
         wake.taskWakeText = `${title} · ${reason}`

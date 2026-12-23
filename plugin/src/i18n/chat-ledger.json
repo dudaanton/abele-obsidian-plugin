@@ -39,7 +39,7 @@
     "englishHash": "4b98bde82ea295447344ed5cbcdedc1c61ea1618c9d5badf0b314533c9009536"
   },
   "chat.backgroundGap": {
-    "englishHash": "e37d10dadffdef5a6eeb7043108e359cbd1309c117f357f8bcf82b199ba9f0d7"
+    "englishHash": "b9afac6e10f6419d290ebdd6c14133c3c215233c121ce1031181f131c8e31cbe"
   },
   "chat.backgroundStorageFull": {
     "englishHash": "4a514cd7c35746a35350fb24a83d31dfdc83e24c76dadcce4d153a33e92f3ef0"
@@ -922,5 +922,20 @@
   },
   "chat.effortDesc": {
     "englishHash": "8c668a33a42eecb4588eeff80f944be13e9c178b9a8b29ef8dafd2e36329a338"
+  },
+  "chat.backgroundHttpLost": {
+    "englishHash": "f17a7d1b1f1ce529c0aabfe8b2976cac886294bdb2233cd162749bf2c6a24d0b"
+  },
+  "chat.backgroundHttpStatus": {
+    "englishHash": "3d06199c5ee9b08fe1e7e7c05e2ab60b9a010d0abc39381efe48227725c2c1a3"
+  },
+  "chat.backgroundHttpNotAllowed": {
+    "englishHash": "7b503ec8eaaae80625be2accaf0339c791ebf828d0ba85a871b76701abed0f96"
+  },
+  "chat.backgroundHttpRefused": {
+    "englishHash": "fc82b04323d111745ca4fa6d6380742d6ec638f5e7a2512c390ae38c152b1695"
+  },
+  "chat.backgroundHttpFailed": {
+    "englishHash": "21e131e9649d510d64adff101b339dc89f0834191b17da2ccb1a27fab5528384"
   }
 }

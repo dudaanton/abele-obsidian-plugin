@@ -15,7 +15,7 @@ vi.mock('@/helpers/http', async (original) => ({
 vi.mock('@/ai/tools/secretUtils', () => ({
   prepareSecretRequest: (request: object) => ({
     ...request,
-    secretValues: ['sample-private-token'],
+    secretValues: ['sample-private-token', 'line-one-secret\nline-two-secret'],
   }),
   validateSecretBindings: () => {},
   redactSecrets: (text: string, values: string[]) =>
@@ -69,11 +69,15 @@ it('commits and redacts a line before EOF, then stops the reader', async () => {
     () => true
   )
   push?.enqueue(encoder.encode('echo sample-priv'))
-  push?.enqueue(encoder.encode('ate-token\n'))
+  push?.enqueue(encoder.encode('ate-token\nline-one-secret\nline-two-secret\n'))
   await vi.waitFor(() =>
     expect(state.inbox[0]?.record).toEqual({ kind: 'stdout', text: 'echo [saved key]' })
   )
-  expect(state.inbox).toHaveLength(1)
+  await vi.waitFor(() => expect(state.inbox).toHaveLength(3))
+  expect(state.inbox.slice(1).map(({ record }) => record)).toEqual([
+    { kind: 'stdout', text: '[saved key]' },
+    { kind: 'stdout', text: '[saved key]' },
+  ])
   await tasks.stopCommand('chat', 'stream')
   controller.abort('stopped')
   await running
@@ -165,7 +169,7 @@ it('pages ordered poll records and exposes an expired checkpoint without replay'
   expect(state.inbox.map(({ record }) => record)).toEqual([
     { kind: 'stdout', text: '{"id":1,"message":"first"}' },
     { kind: 'stdout', text: '{"id":2,"message":"second"}' },
-    { kind: 'gap', text: 'HTTP failed with status 410. Output may be missing.' },
+    { kind: 'gap', text: 'HTTP failed with status 410. Some output may be missing.' },
   ])
   expect(state.tasks.get('stream')?.observedState).toBe('http_paused')
 })
@@ -195,7 +199,7 @@ it('honors Retry-After on a replayable GET and carries a completion only after r
   const tasks = reopen()
   await tasks.registerHttp('stream', 'chat', { wake: 'completion' }, intent)
   vi.mocked(openHttpStream)
-    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '4' } }))
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '300' } }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
   const run = runBackgroundHttp(
     tasks,
@@ -205,7 +209,7 @@ it('honors Retry-After on a replayable GET and carries a completion only after r
     new AbortController().signal,
     () => true
   )
-  await vi.advanceTimersByTimeAsync(3999)
+  await vi.advanceTimersByTimeAsync(299999)
   expect(openHttpStream).toHaveBeenCalledTimes(1)
   expect(state.inbox).toHaveLength(0)
   await vi.advanceTimersByTimeAsync(1)
@@ -230,7 +234,7 @@ it('refuses to open a polling request using one-use key approval', async () => {
   expect(openHttpStream).not.toHaveBeenCalled()
   expect(state.inbox[0].record).toEqual({
     kind: 'gap',
-    text: 'Polling and reconnecting require persistent key consent. Output may be missing.',
+    text: 'Polling and reconnecting require persistent key consent. Some output may be missing.',
   })
 })
 
@@ -255,4 +259,47 @@ it('waits at least one second between empty poll responses', async () => {
   await vi.advanceTimersByTimeAsync(1)
   await run
   expect(openHttpStream).toHaveBeenCalledTimes(2)
+})
+
+it('preserves the exact JSON number in a poll record', async () => {
+  const { reopen, state } = inbox()
+  const tasks = reopen()
+  await tasks.registerHttp('stream', 'chat', { wake: 'completion' }, intent)
+  vi.mocked(openHttpStream)
+    .mockResolvedValueOnce(new Response('[{"value":9007199254740993}]'))
+    .mockResolvedValueOnce(new Response(null, { status: 410 }))
+  await runBackgroundHttp(
+    tasks,
+    'stream',
+    { request, format: 'poll', idleMs: 0, bindings: [] },
+    'GET',
+    new AbortController().signal,
+    () => true
+  )
+  expect(state.inbox[0]?.record).toEqual({ kind: 'stdout', text: '{"value":9007199254740993}' })
+})
+
+it('retries a resumable poll after the body connection fails', async () => {
+  vi.useFakeTimers()
+  const { reopen, state } = inbox()
+  const tasks = reopen()
+  await tasks.registerHttp('stream', 'chat', { wake: 'completion' }, intent)
+  const truncated = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode('[{"id":'))
+      controller.error(new TypeError('Connection lost'))
+    },
+  })
+  vi.mocked(openHttpStream)
+    .mockResolvedValueOnce(new Response(truncated))
+    .mockResolvedValueOnce(new Response(null, { status: 410 }))
+  const running = runBackgroundHttp(
+    tasks, 'stream',
+    { request, format: 'poll', idleMs: 0, bindings: [], resume: { idField: 'id', cursorParam: 'after' } },
+    'GET', new AbortController().signal, () => true
+  )
+  await vi.advanceTimersByTimeAsync(2000)
+  await running
+  expect(openHttpStream).toHaveBeenCalledTimes(2)
+  expect(state.tasks.get('stream')?.observedState).toBe('http_paused')
 })

@@ -20,6 +20,7 @@ import { backgroundPolicy } from './backgroundPolicy'
 const MAX_RESPONSE_SIZE = 100 * 1024 // 100 KB
 const MAX_TIMEOUT_MS = 120_000
 const backgroundOptions = backgroundPolicy.extend({
+  purpose: z.string().trim().min(1).max(200),
   format: z.enum(['lines', 'ndjson', 'sse', 'poll']),
   idle_ms: z.number().int().min(0).max(86_400_000).default(0),
   non_replayable: z.boolean().default(false),
@@ -72,9 +73,13 @@ export function createFetchTool(): AgentTool {
           type: 'object',
           description:
             'Collect HTTP output after the turn ends, with no total deadline. Read it with manage_background_tasks.',
-          required: ['format'],
+          required: ['format', 'purpose'],
           properties: {
             format: { type: 'string', enum: ['lines', 'ndjson', 'sse', 'poll'] },
+            purpose: {
+              type: 'string',
+              description: 'Short purpose shown in the task list and wake divider.',
+            },
             wake: { type: 'string', enum: ['completion', 'output'] },
             contains: { type: 'string', maxLength: 256 },
             idle_ms: { type: 'integer', minimum: 0, maximum: 86_400_000 },
@@ -115,7 +120,7 @@ export function createFetchTool(): AgentTool {
           throw new Error('Background HTTP requires an HTTP(S) URL without embedded credentials')
         if ((options.resume || options.format === 'poll') && method !== 'GET')
           throw new Error('Only GET can poll or resume background HTTP')
-        if (options.format === 'sse' && options.resume?.id_field)
+        if (options.format === 'sse' && (options.resume?.id_field || options.resume?.cursor_param))
           throw new Error('Resumable SSE uses native event IDs')
         if (options.format === 'lines' && options.resume)
           throw new Error('Line streams do not provide replay IDs')
@@ -132,10 +137,7 @@ export function createFetchTool(): AgentTool {
         const info = secretRequestInfo(request)
         const prepared = prepareSecretRequest(request, once)
         const keyValues = prepared.secretValues.filter(Boolean)
-        if (
-          options.contains &&
-          keyValues.some((value) => options.contains?.includes(value))
-        )
+        if (options.contains && keyValues.some((value) => options.contains?.includes(value)))
           throw new Error('A wake filter cannot include a saved key')
         const launch = {
           request,
@@ -153,6 +155,7 @@ export function createFetchTool(): AgentTool {
           resumable &&
           (redactSecrets(JSON.stringify(request), keyValues) !== JSON.stringify(request) ||
             url.search ||
+            url.pathname !== '/' ||
             url.hash ||
             request.body !== undefined ||
             Object.entries(request.headers ?? {}).some(
@@ -179,7 +182,7 @@ export function createFetchTool(): AgentTool {
           stream: '',
           path,
           branchAnchor: anchor,
-          title: redactSecrets(`${method} ${url.host} · ${options.format}`, keyValues),
+          title: redactSecrets(options.purpose, keyValues),
           commandLine: redactSecrets(`${method} ${url.origin}`, keyValues),
           http: { resumable },
         })
@@ -188,7 +191,13 @@ export function createFetchTool(): AgentTool {
             await vaultBackgroundCommands().stopCommand(owner, taskId)
             throw new Error('Background HTTP admission was cancelled')
           }
-          attachBackgroundHttp(taskId, launch, method, once)
+          attachBackgroundHttp(
+            taskId,
+            launch,
+            method,
+            once,
+            redactSecrets(`${method} ${url.origin}${url.pathname}`, keyValues)
+          )
         }
         return {
           content: [{ type: 'text', text: JSON.stringify({ task_id: taskId, next_after: 0 }) }],

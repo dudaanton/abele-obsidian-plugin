@@ -25,18 +25,43 @@ function retryAfter(headers: Headers): number {
   const value = headers.get('retry-after')
   if (!value) return 0
   const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
-  return Number.isFinite(ms) ? Math.min(60_000, Math.max(0, ms)) : 0
+  return Number.isFinite(ms) ? Math.max(0, ms) : 0
+}
+
+/** Split a validated JSON array without rounding numbers or normalizing its records. */
+function pollRecords(text: string): string[] {
+  const input = text.trim()
+  if (!input.startsWith('[')) return [input]
+  const output: string[] = []
+  let depth = 0
+  let start = 1
+  for (const token of input.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{},]/gs)) {
+    const value = token[0]
+    if ((value === ',' && depth === 1) || (value === ']' && depth === 1)) {
+      const record = input.slice(start, token.index).trim()
+      if (record) output.push(record)
+      start = token.index + 1
+    }
+    if (value === '[' || value === '{') depth++
+    if (value === ']' || value === '}') depth--
+  }
+  return output
 }
 
 function failureReason(error: unknown, fallback: string): string {
   return error instanceof HttpFrameError ||
     error instanceof HttpTransportError ||
     error instanceof HttpCheckpointError
-    ? `${error.message} Output may be missing.`
+    ? `${error.message} Some output may be missing.`
     : fallback
 }
 
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+async function pause(ms: number, signal: AbortSignal): Promise<void> {
+  const limit = 2_147_483_647
+  while (ms > limit) {
+    await pause(limit, signal)
+    ms -= limit
+  }
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
     const timer = window.setTimeout(() => {
@@ -97,7 +122,8 @@ export async function runBackgroundHttp(
 ): Promise<void> {
   const { request, format, resume, idleMs } = options
   let failures = 0
-  let reason = 'HTTP interrupted. Output after the last saved record may be missing.'
+  let reason = 'HTTP interrupted. Some output may be missing.'
+  let failureState = 'http_lost'
   let canPause = !!resume
   const knownValues = new Set<string>()
   try {
@@ -119,6 +145,7 @@ export async function runBackgroundHttp(
         validateSecretBindings(request, options.bindings)
         prepared = prepareSecretRequest(request, once)
       } catch {
+        failureState = 'http_not_allowed'
         throw new HttpFrameError(
           'HTTP key consent or bindings changed. Review the saved recipient before resuming.'
         )
@@ -147,6 +174,7 @@ export async function runBackgroundHttp(
         throw new HttpFrameError('Too many credential changes in one HTTP task.')
       const redactions = [...knownValues].flatMap((value) => [
         value,
+        ...value.split(/\r\n|\r|\n/).filter(Boolean),
         JSON.stringify(value).slice(1, -1),
         encodeURIComponent(value),
       ])
@@ -168,10 +196,11 @@ export async function runBackgroundHttp(
             throw new HttpFrameError('HTTP frame has no valid replay ID.')
           }
         }
-        const text = redactSecrets(
-          format === 'ndjson' ? JSON.stringify(JSON.parse(frame.text)) : frame.text,
-          redactions
-        )
+        let text = redactSecrets(frame.text, redactions)
+        if (format === 'ndjson' || format === 'poll') {
+          const normalized = JSON.stringify(JSON.parse(frame.text))
+          if (normalized !== redactSecrets(normalized, redactions)) text = '[saved key]'
+        }
         if (new TextEncoder().encode(text).byteLength > MAX_FRAME_BYTES)
           throw new HttpFrameError('HTTP output frame exceeds 64 KiB.')
         if (
@@ -182,7 +211,7 @@ export async function runBackgroundHttp(
         )
           throw new HttpFrameError('HTTP frame has no safe replay ID.')
         const cursor =
-          resume && eventId ? { id: eventId, fingerprint: await hash(text) } : undefined
+          resume && eventId ? { id: eventId, fingerprint: await hash(frame.text) } : undefined
         combined.throwIfAborted()
         await tasks.ingest(
           id,
@@ -215,23 +244,31 @@ export async function runBackgroundHttp(
         if (response.status === 429 || response.status >= 500)
           throw new RetryHttp(retryAfter(response.headers))
         if (response.status < 200 || response.status >= 300) {
-          reason = `HTTP failed with status ${response.status}. Output may be missing.`
+          failureState = `http_status_${response.status}`
+          reason = `HTTP failed with status ${response.status}. Some output may be missing.`
           break
         }
         await tasks.observeCommand(id, 'running')
         if (format === 'poll') {
           if (response.status !== 204) {
-            const text = await readTextLimited(new Response(body), MAX_POLL_BYTES, watchdog.touch)
-            let payload: unknown
+            let text: string
             try {
-              payload = JSON.parse(text)
+              text = await readTextLimited(new Response(body), MAX_POLL_BYTES, watchdog.touch)
+            } catch (error) {
+              combined.throwIfAborted()
+              if (error instanceof TypeError || error instanceof HttpTransportError)
+                throw new RetryHttp()
+              throw error
+            }
+            try {
+              JSON.parse(text)
             } catch {
               throw new HttpFrameError('Malformed HTTP poll response.')
             }
-            for (const item of Array.isArray(payload) ? payload : [payload])
+            for (const item of pollRecords(text))
               await commit({
-                id: resume?.idField ? idFromObject(item, resume.idField) : undefined,
-                text: JSON.stringify(item),
+                id: resume?.idField ? idFromObject(JSON.parse(item), resume.idField) : undefined,
+                text: item,
               })
           }
           if (!count) pauseBeforeNext = 1000
@@ -263,6 +300,8 @@ export async function runBackgroundHttp(
         }
       } catch (error) {
         if (signal.aborted) break
+        if (error instanceof HttpFrameError) failureState = 'http_failed'
+        if (error instanceof HttpTransportError && !error.retryable) failureState = 'http_refused'
         reason = failureReason(error, reason)
         const retry =
           error instanceof RetryHttp
@@ -304,6 +343,7 @@ export async function runBackgroundHttp(
         { kind: 'gap', text: reason },
       ])
     } else {
+      if (!stopped) await tasks.observeCommand(id, failureState)
       await finishHttp(tasks, id, stopped ? 0 : 1, stopped ? undefined : reason)
     }
   }

@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundHttpFailed': 'Запрос не выполнен',
+  'chat.backgroundHttpRefused': 'Запрос отклонён',
+  'chat.backgroundHttpNotAllowed': 'Адрес не разрешён',
+  'chat.backgroundHttpStatus': 'HTTP {code}',
+  'chat.backgroundHttpLost': 'Соединение потеряно',
   'chat.backgroundPausedHttp': 'HTTP на паузе',
   'chat.backgroundResumeHttp': 'Продолжить HTTP-запрос',
   'chat.backgroundWaitingHttp': 'Ожидание HTTP-сервиса',
@@ -12,7 +17,7 @@ export const chat = {
   'chat.backgroundWakesPaused': 'Автоматические пробуждения приостановлены',
   'chat.backgroundUnread': 'Непрочитанных записей: {count}',
   'chat.backgroundResume': 'Возобновить пробуждения',
-  'chat.backgroundGap': 'В журнале вывода есть пропуск',
+  'chat.backgroundGap': 'Часть вывода могла потеряться',
   'chat.backgroundStorageFull': 'Локальное хранилище вывода заполнено',
   'chat.backgroundTasks': 'Фоновые задачи',
   'chat.backgroundActivity': 'Фоновая активность',

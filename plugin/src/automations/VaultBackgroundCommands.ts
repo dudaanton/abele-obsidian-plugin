@@ -20,18 +20,21 @@ export const backgroundCommandEntries = shallowRef<
 
 let registry: BackgroundTasks | undefined
 const activeHttp = new Map<string, { controller: AbortController; resumable: boolean }>()
+const httpDisplayAddresses = new Map<string, string>()
 
 export function attachBackgroundHttp(
   id: string,
   options: ResumableHttpRequest,
   method: string,
-  once?: DownloadKeyRecipient
+  once?: DownloadKeyRecipient,
+  displayAddress?: string
 ) {
   const tasks = vaultBackgroundCommands()
   if (activeHttp.has(id)) return
   const controller = new AbortController()
   const active = { controller, resumable: !!options.resume }
   activeHttp.set(id, active)
+  if (displayAddress) httpDisplayAddresses.set(id, displayAddress)
   const canFinish = () => registry === tasks && controller.signal.reason !== 'suspended-replay'
   void runBackgroundHttp(tasks, id, options, method, controller.signal, canFinish, once)
     .catch(() => console.debug('[Abele] Background HTTP could not commit its final state'))
@@ -74,7 +77,9 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   }
   let schedule: () => void
   const store = new BackgroundTaskStore(indexedDB, id, () => schedule())
-  const tasks = new BackgroundTasks(store)
+  const tasks = new BackgroundTasks(store, Date.now, (id) => {
+    activeHttp.get(id)?.controller.abort('stopped')
+  })
   registry = tasks
   const document = app.workspace.containerEl.ownerDocument
   const visibility = () => {
@@ -93,7 +98,13 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     polling = true
     try {
       const commands = await tasks.commands()
-      backgroundCommandEntries.value = commands
+      backgroundCommandEntries.value = commands.map((task) => {
+        const address = httpDisplayAddresses.get(task.id)
+        if (task.hidden) httpDisplayAddresses.delete(task.id)
+        return address && task.command
+          ? { ...task, command: { ...task.command, commandLine: address } }
+          : task
+      })
       if (
         commands.some(
           (task) =>
@@ -114,9 +125,19 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             else await finishHttp(tasks, task.id, 0)
           } else if (!activeHttp.has(task.id)) {
             if (task.observedState === 'http_paused') continue
+            const current = await tasks.checkpoint(task.id)
+            if (
+              registry !== tasks ||
+              !current ||
+              current.paused ||
+              current.stopping ||
+              activeHttp.has(task.id)
+            )
+              continue
             if (Platform.isMobileApp && document.hidden) continue
             if (source.http.resumable) attachBackgroundHttp(task.id, source.http.resumable, 'GET')
-            else await finishHttp(tasks, task.id, 1, 'HTTP interrupted. Output may be missing.')
+            else
+              await finishHttp(tasks, task.id, 1, 'HTTP interrupted. Some output may be missing.')
           }
           continue
         }
@@ -286,6 +307,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
     if (registry === tasks) {
       for (const { controller } of activeHttp.values()) controller.abort('unload')
       activeHttp.clear()
+      httpDisplayAddresses.clear()
       registry = undefined
       backgroundCommandEntries.value = []
     }

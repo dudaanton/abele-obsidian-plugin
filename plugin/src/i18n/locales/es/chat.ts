@@ -1,4 +1,9 @@
 export const chat = {
+  'chat.backgroundHttpFailed': 'Solicitud fallida',
+  'chat.backgroundHttpRefused': 'Solicitud rechazada',
+  'chat.backgroundHttpNotAllowed': 'Dirección no permitida',
+  'chat.backgroundHttpStatus': 'HTTP {code}',
+  'chat.backgroundHttpLost': 'Conexión perdida',
   'chat.backgroundPausedHttp': 'HTTP en pausa',
   'chat.backgroundResumeHttp': 'Reanudar solicitud HTTP',
   'chat.backgroundWaitingHttp': 'Esperando al servicio HTTP',
@@ -12,7 +17,7 @@ export const chat = {
   'chat.backgroundWakesPaused': 'Activaciones automáticas en pausa',
   'chat.backgroundUnread': '{count} sin leer',
   'chat.backgroundResume': 'Reanudar activaciones automáticas',
-  'chat.backgroundGap': 'Faltan entradas en el registro de salida',
+  'chat.backgroundGap': 'Puede faltar parte de la salida',
   'chat.backgroundStorageFull': 'El almacenamiento local de salida está lleno',
   'chat.backgroundTasks': 'Tareas en segundo plano',
   'chat.backgroundActivity': 'Actividad en segundo plano',

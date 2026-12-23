@@ -117,6 +117,7 @@ import {
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
 import { t } from '@/i18n'
+import { httpFailureLabel } from '@/automations/httpTaskLabel'
 import EmptyState from './obsidian/EmptyState.vue'
 import Icon from './obsidian/Icon.vue'
 import Modal from './obsidian/Modal.vue'
@@ -182,6 +183,7 @@ function status(task: (typeof tasks.value)[number]) {
   if (task.command?.stopRequested)
     return task.terminal ? t('chat.stopped') : t('chat.backgroundStopping')
   if (task.terminal?.code === 0) return t('chat.backgroundFinishedState')
+  if (task.terminal && task.command?.http) return httpFailureLabel(task.observedState)
   if (task.terminal) return t('chat.backgroundFailedState', { code: task.terminal.code ?? '?' })
   if (task.observedState === 'http_paused') return t('chat.backgroundPausedHttp')
   if (task.gap || task.outputGap) return t('chat.backgroundGap')

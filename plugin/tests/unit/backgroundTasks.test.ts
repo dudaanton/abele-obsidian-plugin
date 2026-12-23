@@ -302,3 +302,19 @@ it('reclaims deleted chat output while keeping the cancellation intent', async (
   expect(await tasks.claim('owner')).toBeUndefined()
   expect((await tasks.commands('owner'))[0].command?.stopRequested).toBe(true)
 })
+it('notifies the running source immediately when a stop or chat deletion commits', async () => {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const stopped: string[] = []
+  const tasks = new BackgroundTasks(
+    { async update(change) { return change(state) } },
+    Date.now,
+    (id) => stopped.push(id)
+  )
+  const command = { node: '', nodeIdentity: '', stream: '', path: 'Sample.abchat', http: {} }
+  await tasks.registerHttp('stream', 'chat', { wake: 'completion' }, command)
+  await tasks.stopCommand('chat', 'stream')
+  expect(stopped).toEqual(['stream'])
+  await tasks.registerHttp('second', 'chat', { wake: 'completion' }, { ...command, path: 'Second.abchat' })
+  await tasks.deletedChat('Second.abchat')
+  expect(stopped).toEqual(['stream', 'second'])
+})
