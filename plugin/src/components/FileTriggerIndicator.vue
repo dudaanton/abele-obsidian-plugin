@@ -37,12 +37,12 @@
               <div class="abele-background-meta">
                 <span><span class="abele-background-state" :class="stateClass(task)" />{{ status(task) }}</span>
                 <template v-if="task.command?.nodeLabel || task.command?.node">
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true">{{ '\u00a0· ' }}</span>
                   <span class="abele-background-node" :title="task.command.nodeLabel ?? task.command.node">
                     {{ task.command.nodeLabel ?? task.command.node }}
                   </span>
                 </template>
-                <span v-if="metadata(task)">{{ metadata(task) }}</span>
+                <span v-if="metadata(task)"><span aria-hidden="true">{{ '\u00a0· ' }}</span>{{ metadata(task) }}</span>
               </div>
               <pre
                 v-if="output?.id === task.id"
@@ -171,7 +171,7 @@ function metadata(task: (typeof tasks.value)[number]): string {
     task.terminal && (task.gap || task.outputGap) ? t('chat.backgroundGap') : undefined,
   ]
     .filter(Boolean)
-    .join(' · ')
+    .join('\u00a0· ')
 }
 const label = computed(() => {
   const watches = t('chat.fileTriggersCount', { count: entries.value.length })
@@ -274,22 +274,15 @@ async function retryHttp(id: string) {
 .abele-background-command-text {
   overflow-wrap: anywhere;
 }
-.abele-background-command,
-.abele-background-node {
+.abele-background-command {
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .abele-background-meta {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--size-2-2);
   white-space: normal;
-}
-.abele-background-meta > :not(.abele-background-node) {
-  max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .abele-background-state {
   display: inline-block;

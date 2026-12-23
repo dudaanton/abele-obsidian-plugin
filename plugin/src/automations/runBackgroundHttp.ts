@@ -245,7 +245,7 @@ export async function runBackgroundHttp(
         watchdog.touch()
         if (response.status < 200 || response.status >= 300) {
           failureState = `http_status_${response.status}`
-          reason = `HTTP failed with status ${response.status}. Some output may be missing.`
+          reason = `HTTP failed with status ${response.status}.`
           if (response.status === 429 || response.status >= 500)
             throw new RetryHttp(retryAfter(response.headers))
           break
@@ -342,11 +342,17 @@ export async function runBackgroundHttp(
       if (!checkpoint) return
       await tasks.observeCommand(id, 'http_paused', true)
       await tasks.ingest(id, checkpoint.cursor, checkpoint.cursor + 1, [
-        { kind: 'gap', text: reason },
+        {
+          kind: 'gap',
+          text: failureState.startsWith('http_status_')
+            ? `${reason} Some output may be missing.`
+            : reason,
+        },
       ])
     } else {
       if (!stopped) await tasks.observeCommand(id, failureState)
-      await finishHttp(tasks, id, stopped ? 0 : 1, stopped ? undefined : reason)
+      const gap = !stopped && !failureState.startsWith('http_status_') ? reason : undefined
+      await finishHttp(tasks, id, stopped ? 0 : 1, gap)
     }
   }
 }

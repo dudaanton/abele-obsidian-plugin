@@ -314,11 +314,11 @@ it('retries a resumable poll after the body connection fails', async () => {
   expect(state.tasks.get('stream')?.observedState).toBe('http_paused')
 })
 
-it('retains the response status when a one-shot request gets HTTP 503', async () => {
+it.each([404, 503])('retains one-shot HTTP %i without recording an output gap', async (status) => {
   const { reopen, state } = inbox()
   const tasks = reopen()
   await tasks.registerHttp('stream', 'chat', { wake: 'completion' }, intent)
-  vi.mocked(openHttpStream).mockResolvedValueOnce(new Response(null, { status: 503 }))
+  vi.mocked(openHttpStream).mockResolvedValueOnce(new Response(null, { status }))
   await runBackgroundHttp(
     tasks,
     'stream',
@@ -328,9 +328,10 @@ it('retains the response status when a one-shot request gets HTTP 503', async ()
     () => true
   )
   expect(state.tasks.get('stream')).toMatchObject({
-    observedState: 'http_status_503',
+    observedState: `http_status_${status}`,
     terminal: { code: 1 },
   })
+  expect(state.inbox.map(({ record }) => record)).toEqual([{ kind: 'exit', code: 1 }])
 })
 
 it.each([
