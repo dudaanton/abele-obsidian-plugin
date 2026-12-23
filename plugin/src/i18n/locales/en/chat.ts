@@ -1,4 +1,5 @@
 export const chat = {
+  'chat.largeDesktop': 'This action needs the full chat history. Open this chat on a computer.',
   'chat.backgroundScriptFailed': 'Script failed',
   'chat.backgroundScriptInterrupted': 'Script interrupted by restart',
   'chat.backgroundWaitingScript': 'Waiting for script output',

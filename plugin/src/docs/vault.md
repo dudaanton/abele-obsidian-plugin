@@ -46,9 +46,17 @@ to 500 messages. Unchanged pages are reused; the header is published after chang
 are stored. Interrupted cache writes discard their unpublished pages. Ordinary linear chats
 open from the recent page; scrolling and search read archived pages on demand. The `.abchat`
 transcript remains authoritative, including model history and settled attention evidence.
-Writes and model actions load that complete source before changing it. Missing or stale
+With this cache, writes and model actions load the complete source before changing it. Missing or stale
 caches fall back to the transcript and rebuild the display pages. Branched chats use the
 complete tree reader. These reconstructible pages are neither synced nor transferred.
+
+On phones, ordinary chats larger than 4 MiB use an in-memory index of byte offsets
+instead. Reads are at most 256 KiB. Scrolling and search fetch the winning public
+records in groups of up to 80. The model uses the private history from the latest
+compaction on the active path. Each of the loaded public history and private context
+has a 12 MiB limit. Saving appends log records after checking the file revision,
+length and final bytes. An uncertain append requires reopening before another save.
+Legacy migration, full export and operations requiring a larger history need a computer.
 
 Device-local chat rewrite copies store the original transcript and the intended replacement
 with their byte lengths and hashes. When the replacement extends the original, the copy stores

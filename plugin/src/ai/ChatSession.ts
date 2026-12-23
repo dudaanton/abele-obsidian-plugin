@@ -1,3 +1,4 @@
+import { needsDesktop } from './phoneChatPages'
 import { httpFailureLabel } from '@/automations/httpTaskLabel'
 import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
@@ -405,8 +406,22 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
   }
 
+  private async ensureModelHistory() {
+    const phone = this.displayPages?.phone
+    if (!phone) return this.ensureCompleteHistory()
+    if (!phone.writable) {
+      new Notice(t('chat.largeDesktop'))
+      needsDesktop()
+    }
+    phone.check()
+  }
+
   /** No model action or rewrite may operate on a display-only slice. */
   async ensureCompleteHistory(): Promise<void> {
+    if (this.displayPages?.phone) {
+      new Notice(t('chat.largeDesktop'))
+      needsDesktop()
+    }
     if (this.historyLoading) return this.historyLoading
     const pages = this.displayPages
     const file = this.currentChatFile.value
@@ -1408,7 +1423,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async compactionContext(): Promise<{ systemPrompt: string; promptCacheKey: string }> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     this.chatIdentity ??= crypto.randomUUID()
     return {
       systemPrompt: await this.chatService.getSystemPrompt(this),
@@ -1498,7 +1513,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * is exactly what it was a moment ago.
    */
   async retryRequest(): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     // Pressing it during a countdown means now, not in eight seconds.
     this.cancelAutoRetry()
     if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
@@ -1553,7 +1568,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Summarizes the conversation so far and continues from the summary. */
   async compact(): Promise<void> {
-    await this.ensureCompleteHistory()
+    await this.ensureModelHistory()
     if (this.isBusy) return
     this.retryStoppedByMessage = false
     this.errorPresentation.value = null
@@ -2324,7 +2339,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     unattended = false,
     onFirstAssistantTurn?: () => Promise<void>
   ): Promise<void> {
-    await this.ensureCompleteHistory()
+    await this.ensureModelHistory()
     this.turnStartedAt = Date.now()
     this.activeAgentTurns.value++
     const endBackgroundTurn = mobileBackground.beginTurn()
@@ -3179,7 +3194,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         generation: this.generation,
         stopEpoch: this.delegationStopEpoch,
       }
-      if (this.displayPages) await this.ensureCompleteHistory()
+      if (this.displayPages) await this.ensureModelHistory()
       if (!this.isDelegationWakeCurrent(wake)) return
       if (this.fileWakeBlocked) return false
       return await deliver(wake)
@@ -3193,7 +3208,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async prepareBackgroundBranch(): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
   }
 
   ownsBackgroundBranch(anchor?: string): boolean {
@@ -3369,7 +3384,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     causalChain?: readonly string[]
   ): Promise<void> {
     const conversation = this.generation
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     if (this.destroyed || conversation !== this.generation) return
     const isCurrent = delegationWake
       ? () => this.isDelegationWakeCurrent(delegationWake)
@@ -3913,7 +3928,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     expectedCallId?: string,
     downloadKeyConsent?: ToolContext['downloadKeyConsent']
   ): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
     const queued = this.pendingToolCalls.value[0]
     if (!queued || (expectedCallId !== undefined && queued.id !== expectedCallId)) return
@@ -3952,7 +3967,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Reject the paused turn as a whole, without the continuation used by Reject. */
   async stopFromApproval(expectedCallId?: string): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     const pending = this.pendingToolCalls.value
     if (!pending.length || (expectedCallId && !pending.some((tc) => tc.id === expectedCallId)))
       return
@@ -3987,7 +4002,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async rejectToolCall(reason?: string): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     if (this.isStreaming.value) return
     const tc = this.pendingToolCalls.value[0]
     if (!tc) return
@@ -5219,7 +5234,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       providerId: this.activeProviderId.value || config.activeProviderId,
       modelId: this.activeModelId.value || config.activeModelId,
       created: this.chatCreated || (this.chatCreated = dayjs().format('YYYY-MM-DD')),
-      title: this.chatTitle.value || this.fallbackTitle(),
+      title:
+        this.chatTitle.value ||
+        (this.displayPages?.phone ? this.currentChatFile.value.basename : this.fallbackTitle()),
       manualTitle: this.manualTitle.value || undefined,
       pendingAutomaticTurn: this.pendingToolCalls.value.length ? this.automaticTurn : undefined,
       pendingToolCalls:
@@ -5243,7 +5260,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
     return {
       metadata,
-      messages: this.allChatMessages,
+      messages: this.displayPages?.phone
+        ? this.allChatMessages.filter((m) => !this.displayPages.phone.archived.has(m.id))
+        : this.allChatMessages,
       internalMessages: this.allInternalMessages.map((message) => {
         if (message.role !== 'toolResult' || message.toolName !== 'manage_background_tasks')
           return message
@@ -5292,16 +5311,19 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
     if (
       this.displayPages &&
+      !this.displayPages.phone &&
       this.allChatMessages.length !== this.displayPages.snapshot.messages.length
     )
       await this.ensureCompleteHistory()
+    const phone = this.displayPages?.phone
     let snapshot = this.snapshot()
-    let plan = this.displayPages
-      ? this.log.plan(snapshot)
-      : await this.log.planCooperatively(snapshot)
+    let plan =
+      this.displayPages && !phone
+        ? this.log.plan(snapshot)
+        : await this.log.planCooperatively(snapshot)
     if (plan.kind === 'noop') return
 
-    if (this.displayPages) {
+    if (this.displayPages && !this.displayPages.phone) {
       await this.ensureCompleteHistory()
       snapshot = this.snapshot()
       plan = await this.log.planCooperatively(snapshot)
@@ -5316,7 +5338,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         snapshot,
         plan,
         this.currentChatFile.value || undefined,
-        (parsed) => this.log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite')
+        (parsed) => this.log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite'),
+        undefined,
+        phone
       )
       if (file) await this.log.commitCooperatively(snapshot, plan)
     } finally {
@@ -5380,7 +5404,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   /** Writes the history summary now — for a chat listed without one. */
   async generateSummary(): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     return this.summarizer.generateSummary()
   }
 
@@ -5393,7 +5417,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   recapIfMissing(): void {
     if (!this.touched.value.length || this.recap.value) return
     const recap = this.displayPages
-      ? this.ensureCompleteHistory().then(() => this.summarizer.generateRecap())
+      ? this.ensureModelHistory().then(() => this.summarizer.generateRecap())
       : this.summarizer.generateRecap()
     recap.catch(() => {
       return
@@ -5461,6 +5485,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
     )
       return
+    if (this.displayPages?.phone) return this.displayPages.phone.check()
     const localRevision = this.localRevision
     // A writer may start during this read. Never inspect or adopt its recovery copy: if the
     // main file is torn, selection return uses the conversation already held in memory.
@@ -5526,7 +5551,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       const pages = file.stat
         ? recent?.revision === `${file.stat.mtime}:${file.stat.size}`
           ? recent
-          : prepared
+          : prepared && !deferChat(file)
             ? null
             : await ChatStorage.getInstance().recentPages(file)
         : null
@@ -5690,6 +5715,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           destinationKey: tc.destinationKey,
         }))
     }
+
+    if (this.displayPages?.phone) this.log.adoptPageMetadata(this.snapshot().metadata)
 
     // Last, after everything the file said has been restored. This writes a fresh snapshot, so
     // anything not yet put back is written out as absent: run earlier it filed the chat under
@@ -6106,7 +6133,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async retryInterceptor(messageId?: string): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     if (messageId && this.interceptor.replyReviews.value[messageId]) {
       await this.interceptor.reviewReply(messageId)
       return
@@ -6118,7 +6145,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async sendInterceptorMessage(draftMsgId: string, content: string): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     await this.interceptor.sendMessage(draftMsgId, content)
   }
 
@@ -6138,7 +6165,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async confirmDraft(draftMsgId: string): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
+    if (this.displayPages) await this.ensureModelHistory()
     // A script still deciding about it: the person's send waits for, not over, its answer.
     if (this.isStreaming.value || this.isCompacting.value || this.interceptor.working.value) return
 

@@ -1,3 +1,7 @@
+import * as skills from '@/ai/tools/SkillTool'
+import { copyFullChatLog } from '@/ai/chatOwnerExport'
+import { AgentLoop } from '@/ai/client/AgentLoop'
+import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { RunStorage } from '@/ai/RunStorage'
 import { IDBFactory } from 'fake-indexeddb'
 import {
@@ -75,6 +79,171 @@ it('keeps desktop inventory reads for missing and stale large chat entries', asy
   expect(cached.mock.calls.filter(([f]) => f.path === path)).toHaveLength(0)
   expect(storage.getHistory()[0].mtime).toBe(file.stat.mtime)
 })
+function ranges({ app, file }: ReturnType<typeof fixture>, initial: string, late = false) {
+  let bytes = Buffer.from(initial)
+  let peak = 0
+  let total = 0
+  file.stat.size = bytes.length
+  const notify = () => {
+    file.stat.size = bytes.length
+    file.stat.mtime++
+    app.emit('vault', 'modify', file)
+  }
+  vi.spyOn(BoundedVaultIo.prototype, 'openRead').mockImplementation(async () => ({
+    size: bytes.length,
+    async read(offset, length) {
+      total += length
+      peak = Math.max(peak, length)
+      return new Uint8Array(bytes.subarray(offset, offset + length))
+    },
+    assertUnchanged: async () => {},
+    close: async () => {},
+  }))
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
+    if (target.path === file.path) {
+      if (late && file.stat.size !== bytes.length) notify()
+      bytes = Buffer.concat([bytes, Buffer.from(data)])
+      if (!late) {
+        notify()
+        notify()
+      }
+    }
+    await append(target, data)
+  })
+  return { notify, peak: () => peak, bytes: () => bytes, total: () => total }
+}
+
+it('opens, scrolls, streams, saves tools and reopens a 60 MiB phone log using only ranges', async () => {
+  const sample = fixture()
+  const { app, file } = sample
+  const line = (row: object) => JSON.stringify(row) + '\n'
+  const original =
+    line({ v: 2, k: 'meta', type: 'abele-chat', title: 'Sample' }) +
+    line({ k: 'future', value: 1 }) +
+    line({ k: 'int', role: 'user', content: 'x'.repeat(1024 * 1024) }).repeat(60) +
+    Array.from({ length: 180 }, (_, i) =>
+      line({
+        k: 'msg',
+        role: 'user',
+        id: String(i),
+        parentId: i ? String(i - 1) : undefined,
+        content: 'Row ' + i,
+        timestamp: i + 1,
+      })
+    ).join('') +
+    line({
+      k: 'int',
+      role: 'system',
+      content: '[Conversation compacted] summary',
+      chatMessageId: '179',
+      timestamp: 181,
+    })
+  const disk = ranges(sample, original)
+  const reads = [
+    vi.spyOn(app.vault, 'read'),
+    vi.spyOn(app.vault, 'cachedRead'),
+    vi.spyOn(app.vault, 'process'),
+    vi.spyOn(app.vault, 'readBinary'),
+  ]
+  AbeleConfig.getInstance().ai.providers = [
+    {
+      id: 'sample',
+      name: 'Sample',
+      baseUrl: 'https://example.invalid',
+      apiKeyId: 'key',
+      models: [
+        {
+          id: 'test',
+          name: 'Test',
+          contextWindow: 100000,
+          maxTokens: 100,
+          supportsReasoning: false,
+        },
+      ],
+    },
+  ]
+  const registry = AgentRegistry.getInstance()
+  registry.setDefault(registry.create({ name: 'Sample', providerId: 'sample', modelId: 'test' }).id)
+  const chats = ChatService.getInstance()
+  vi.spyOn(chats, 'getSystemPrompt').mockResolvedValue('')
+  const session = new ChatSession(chats)
+  const again = new ChatSession(chats)
+  vi.spyOn(session['summarizer'], 'generateTitle').mockResolvedValue(undefined)
+  const loop = vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+    session['handleAgentEvent']({
+      type: 'stream_event',
+      event: { type: 'text_delta', delta: 'Answer' },
+    } as never)
+    await session.save()
+    const reply = {
+      role: 'assistant',
+      content: [{ type: 'text', text: 'Answer' }],
+      stopReason: 'stop',
+      timestamp: 183,
+    } as const
+    session['handleAgentEvent']({ type: 'message_end', message: reply } as never)
+    return { messages: [...opts.messages, reply as never] }
+  })
+  try {
+    await session.load(file)
+    expect(app.vault.append).not.toHaveBeenCalled()
+    expect(await session.loadOlderPage()).toBeGreaterThan(0)
+    await CommentService.getInstance().handleConversationRename(file, 'SampleChats/Previous.abchat')
+    await session.prepareBackgroundBranch()
+    await session.saveForRelease()
+    expect(app.vault.append).not.toHaveBeenCalled()
+    session.noteAgentSwitch(registry.create({ name: 'Other' }).id)
+    vi.spyOn(skills, 'loadSkillContent').mockResolvedValue('Sample instructions')
+    await session.injectSkill('sample', 'Continue')
+    expect(loop).toHaveBeenCalledOnce()
+    const sent = JSON.stringify(loop.mock.calls[0][0].messages)
+    expect(sent).toContain('summary')
+    expect(sent).toContain('Sample instructions')
+    expect(sent.length).toBeLessThan(10000)
+    session['handleAgentEvent']({
+      type: 'tool_start',
+      toolName: 'sample',
+      toolCallId: 'test',
+      args: {},
+    })
+    await session.save()
+    session['handleAgentEvent']({
+      type: 'tool_end',
+      toolName: 'sample',
+      toolCallId: 'test',
+      result: { content: [{ type: 'text', text: 'Output' }] },
+      isError: false,
+    })
+    await session.saveForRelease()
+    session.destroy()
+    await again.load(file)
+    expect(again.messages.value.slice(-5, -3).map((m) => m.content)).toEqual([
+      'Agent: Other',
+      'Skill loaded: sample',
+    ])
+    expect(again.messages.value.slice(-3).map((m) => m.content)).toEqual([
+      'Continue',
+      'Answer',
+      'Calling sample',
+    ])
+    expect(again.messages.value.at(-1)?.toolResult).toBe('Output')
+    expect(disk.peak()).toBeLessThanOrEqual(256 * 1024)
+    for (const spy of reads)
+      expect(spy.mock.calls.filter(([f]) => f.path === file.path)).toHaveLength(0)
+    expect(disk.bytes().subarray(0, 128).toString()).toContain('"k":"future"')
+    expect(again.messages.value.filter((m) => m.content === 'Continue')).toHaveLength(1)
+    const writes = vi.mocked(app.vault.append).mock.calls.length
+    disk.bytes().subarray(-10).fill(32)
+    again['appendChatMessage']({ role: 'user', id: 'blocked', timestamp: 185, content: 'Conflict' })
+    await expect(again.saveForRelease()).rejects.toThrow()
+    expect(app.vault.append).toHaveBeenCalledTimes(writes)
+  } finally {
+    session.destroy()
+    again.destroy()
+  }
+}, 60000)
+
 it.each([true, false])('keeps large migration readable on phone=%s', async (isPhone) => {
   const { app, file } = fixture()
   Object.assign(Platform, { isPhone })
@@ -84,6 +253,7 @@ it.each([true, false])('keeps large migration readable on phone=%s', async (isPh
     '{"k":"msg","id":"b","role":"assistant","content":"Reply","timestamp":2}\n'
   await app.vault.modify(file, original)
   file.stat.size = 5000000
+  if (isPhone) ranges({ app, file, path: file.path }, original.padEnd(4999999) + '\n')
   const session = new ChatSession(ChatService.getInstance())
   const save = vi.spyOn(ChatStorage.getInstance(), 'saveChat')
   try {
@@ -488,23 +658,7 @@ it.each([false, true])(
     const chats = ChatService.getInstance()
     const session = new ChatSession(chats)
     const reopened = new ChatSession(chats)
-    let pendingSize = 0
-    const notify = () => {
-      file.stat.size = pendingSize
-      file.stat.mtime++
-      app.emit('vault', 'modify', file)
-    }
-    const process = app.vault.process.bind(app.vault)
-    vi.spyOn(app.vault, 'process').mockImplementation(async (target, edit) => {
-      if (late && pendingSize && pendingSize !== file.stat.size) notify()
-      const written = await process(target, edit)
-      pendingSize = Buffer.byteLength(written)
-      if (!late) {
-        notify()
-        notify()
-      }
-      return written
-    })
+    const { notify } = ranges({ app, file, path: file.path }, original, late)
     try {
       await session.load(file)
       const append = async (message: import('@/ai/types').ChatMessage) => {
@@ -516,7 +670,7 @@ it.each([false, true])(
       if (late) notify()
       const read = vi.spyOn(app.vault, 'read')
       await append({ role: 'assistant', id: 'reply', content: 'Partial answer', timestamp: 3 })
-      expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(1)
+      expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
       session['updateChatMessage'](
         (m) => m.id === 'reply',
         (m) => ({ ...m, content: 'Finished answer' })
@@ -537,7 +691,7 @@ it.each([false, true])(
         (m) => ({ ...m, toolResult: 'Sample output' })
       )
       await session.save()
-      expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(4)
+      expect(read.mock.calls.filter(([target]) => target.path === file.path)).toHaveLength(0)
       const saved = await app.vault.read(file)
       expect.soft(saved.includes('Finished answer')).toBe(true)
       expect.soft(saved.includes('Sample output')).toBe(true)
@@ -556,6 +710,12 @@ it.each([false, true])(
 
 it('saves a manual title change from the open phone session', async () => {
   const { app, file } = fixture()
+  ranges(
+    { app, file, path: file.path },
+    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+      JSON.stringify({ k: 'msg', id: 'one', role: 'user', content: 'x'.repeat(5000000) }) +
+      '\n'
+  )
   AbeleConfig.getInstance().ai.chatFolder = 'SampleChats/{{name}}'
   const session = new ChatSession(ChatService.getInstance())
   try {
@@ -602,4 +762,79 @@ it('discards the phone checkpoint after sync rolls back a confirmed append', asy
   await storage.saveChat(snapshot, writer.plan(snapshot), file)
   expect(await read(file)).toEqual(original)
   expect(storage['appendCheckpoints'].get(file)).toBeUndefined()
+})
+
+it('pages legacy arrays with additional top-level fields without migrating', async () => {
+  const sample = fixture()
+  const { file, app } = sample
+  ranges(
+    sample,
+    JSON.stringify({
+      metadata: { type: 'abele-chat' },
+      attachments: [],
+      messages: [{ id: 'one', role: 'user', content: 'Sample' }],
+      internalMessages: [{ role: 'user', content: 'x'.repeat(5000000) }],
+    })
+  )
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    expect(session.messages.value[0].content).toBe('Sample')
+    await session.saveForRelease()
+    await expect(session.sendMessage('Continue')).rejects.toThrow(/computer/)
+    expect(app.vault.append).not.toHaveBeenCalled()
+  } finally {
+    session.destroy()
+  }
+})
+
+it('refuses full phone export before saving or reading the log', async () => {
+  const sample = fixture()
+  const { file, app } = sample
+  ranges(
+    sample,
+    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+      JSON.stringify({ k: 'msg', role: 'user', id: 'one', content: 'x'.repeat(5000000) }) +
+      '\n'
+  )
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(file)
+    const read = vi.spyOn(app.vault, 'read')
+    await expect(copyFullChatLog(session, { writeText: vi.fn() })).rejects.toThrow(/computer/)
+    expect(read).not.toHaveBeenCalled()
+    expect(app.vault.append).not.toHaveBeenCalled()
+  } finally {
+    session.destroy()
+  }
+})
+
+it('takes the append fence from the opening scan and never replays an unacknowledged write', async () => {
+  const sample = fixture()
+  const { file, app } = sample
+  const disk = ranges(
+    sample,
+    '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+      JSON.stringify({ k: 'msg', role: 'user', id: 'one', content: 'x'.repeat(5000000) }) +
+      '\n'
+  )
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    // Isolate the open from independent background attention previews.
+    const pages = await ChatStorage.getInstance().openDisplayPages(file)
+    expect.soft(disk.total()).toBe(file.stat.size)
+    await session.load(file, undefined, pages)
+    const append = vi.mocked(app.vault.append).getMockImplementation()!
+    vi.mocked(app.vault.append).mockImplementationOnce(async (target, data) => {
+      await append(target, data)
+      throw Error('Missing acknowledgement')
+    })
+    session['appendChatMessage']({ role: 'user', id: 'second', timestamp: 2, content: 'Next' })
+    await expect(session.saveForRelease()).rejects.toThrow()
+    await expect(session.saveForRelease()).rejects.toThrow()
+    expect(app.vault.append).toHaveBeenCalledOnce()
+    expect(disk.bytes().subarray(-500).toString()).toContain('Next')
+  } finally {
+    session.destroy()
+  }
 })

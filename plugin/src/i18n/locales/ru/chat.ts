@@ -1,4 +1,5 @@
 export const chat = {
+  'chat.largeDesktop': 'Для этого действия нужна вся история чата. Откройте чат на компьютере.',
   'chat.backgroundScriptFailed': 'Ошибка скрипта',
   'chat.backgroundScriptInterrupted': 'Скрипт прерван перезапуском',
   'chat.backgroundWaitingScript': 'Ожидание вывода скрипта',

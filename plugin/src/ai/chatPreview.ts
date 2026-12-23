@@ -8,7 +8,7 @@ import type { ChatMetadata } from './types'
 const windowBytes = 256 * 1024
 
 const readers = new WeakMap<Vault, BoundedVaultIo>()
-function previewReader(vault: Vault) {
+export function previewReader(vault: Vault) {
   const known = readers.get(vault)
   if (known) return known
   // openRead normally falls back to one binary read on older mobile hosts.

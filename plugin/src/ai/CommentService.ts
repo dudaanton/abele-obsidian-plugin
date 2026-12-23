@@ -371,7 +371,8 @@ export class CommentService implements CommentInfoSource {
       this.loading.delete(oldPath)
     }
     const session = owner ?? (pending ? await pending : null)
-    if (!session && (await deferRecovery(GlobalStore.getInstance().app, file))) return
+    if (deferChat(file) || (!session && (await deferRecovery(GlobalStore.getInstance().app, file))))
+      return
     const prepared = await ChatStorage.getInstance().prepareDiscussion(file, oldPath)
     const id = prepared.identity
     if (!id) return

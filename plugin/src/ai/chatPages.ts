@@ -52,6 +52,7 @@ export interface ChatPageChanges {
 }
 
 export interface OpenChatPages {
+  phone?: import('./phoneChatPages').PhoneHistory
   revision: string
   snapshot: ParsedChat
   remaining: number

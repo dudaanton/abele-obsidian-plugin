@@ -1,4 +1,5 @@
 export const chat = {
+  'chat.largeDesktop': 'Šai darbībai nepieciešama visa sarunas vēsture. Atver sarunu datorā.',
   'chat.backgroundScriptFailed': 'Skripts neizdevās',
   'chat.backgroundScriptInterrupted': 'Skriptu pārtrauca restartēšana',
   'chat.backgroundWaitingScript': 'Gaida skripta izvadi',

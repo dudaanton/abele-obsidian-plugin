@@ -533,7 +533,10 @@ function withToolResolutions(
 }
 
 /** Metadata remains last-wins except for irreversible, disk-recorded attention decisions. */
-function mergeMetadataEvidence(current: ChatMetadata, previous: ChatMetadata | null): ChatMetadata {
+export function mergeMetadataEvidence(
+  current: ChatMetadata,
+  previous: ChatMetadata | null
+): ChatMetadata {
   const state = current.attention ?? {}
   const prior = previous?.attention ?? {}
   const settled = settledAttention(prior)
@@ -848,6 +851,12 @@ export class ChatLogWriter {
   /** Seeds the writer from a file just read, so the next save appends rather than rewrites. */
   adopt(parsed: ParsedChat): void {
     finishChatWork(this.adoptSteps(parsed))
+  }
+
+  /** A phone page writes deltas only. Defaults supplied by the session on open
+   * are its baseline, so closing cannot remove unknown metadata or migrate a file. */
+  adoptPageMetadata(metadata: ChatMetadata): void {
+    this.metaLine = metaLine(metadata)
   }
 
   /** Build a complete writer checkpoint without monopolizing the renderer on a long log. */

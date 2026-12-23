@@ -1,4 +1,6 @@
 export const chat = {
+  'chat.largeDesktop':
+    'Diese Aktion erfordert den gesamten Chatverlauf. Öffne den Chat am Computer.',
   'chat.backgroundScriptFailed': 'Skript fehlgeschlagen',
   'chat.backgroundScriptInterrupted': 'Skript durch Neustart unterbrochen',
   'chat.backgroundWaitingScript': 'Warten auf Skriptausgabe',

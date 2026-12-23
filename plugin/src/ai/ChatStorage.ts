@@ -1,3 +1,4 @@
+import { phoneChatPages, needsDesktop, type PhoneHistory } from './phoneChatPages'
 import { chatPreview } from './chatPreview'
 import { requireSmallChat } from './chatReadPolicy'
 import { nativeChunkPort } from '@/sync/vaultPathLinks'
@@ -473,6 +474,33 @@ export class ChatStorage {
   }
 
   async recentPages(file: TFile): Promise<OpenChatPages | null> {
+    if (deferChat(file)) {
+      file = toRaw(file)
+      this.bindDiscussionVault()
+      const { app } = GlobalStore.getInstance()
+      const copy = () => app.vault.adapter.exists(chatCopyPath(app, file.path))
+      if (await copy()) needsDesktop()
+      let revision = this.pageRevision(file)
+      let changes = this.modificationCounts.get(file)
+      let lateSize: number | undefined
+      const publish = (size: number) => {
+        revision = this.pageRevision(file)
+        changes = this.modificationCounts.get(file)
+        lateSize = file.stat.size === size ? undefined : size
+      }
+      const current = () => {
+        if (toRaw(app.vault.getAbstractFileByPath(file.path)) !== file) return false
+        if (lateSize === file.stat.size) publish(file.stat.size)
+        return revision === this.pageRevision(file) && changes === this.modificationCounts.get(file)
+      }
+      try {
+        const pages = await phoneChatPages(app.vault, () => file.path, revision, current, publish)
+        if (pages && !(await copy()) && current()) return pages
+      } catch (error) {
+        console.debug('[Abele] Bounded chat open failed', error)
+      }
+      needsDesktop()
+    }
     // Small conversations open directly from their source, without a display-cache detour.
     if (file.stat.size < PAGED_CHAT_MIN_BYTES) return null
     this.bindDiscussionVault()
@@ -1280,12 +1308,28 @@ export class ChatStorage {
     plan: ChatWritePlan,
     existingFile?: TFile,
     matchesRevision?: (snapshot: ParsedChat) => boolean,
-    newDirectory?: string
+    newDirectory?: string,
+    phone?: PhoneHistory
   ): Promise<TFile | null> {
     if (!existingFile)
       return this.savePreparedChat(snapshot, plan, undefined, undefined, newDirectory)
     const file = toRaw(existingFile)
     return this.withDiscussionFile(file, async () => {
+      if (phone) {
+        const { app } = GlobalStore.getInstance()
+        if (
+          plan.kind !== 'append' ||
+          (await app.vault.adapter.exists(chatCopyPath(app, file.path)))
+        )
+          needsDesktop()
+        await phone.append(plan.data, () => app.vault.append(file, plan.data))
+        // The append has committed. Index failures must not replay it.
+        void this.refreshEntry(file, snapshot.metadata).catch((error) =>
+          console.debug('[Abele] Could not update opened chat history', error)
+        )
+        AgentsService.getInstance().saved(file.path, snapshot.metadata, false)
+        return file
+      }
       const baseRevision = this.pageRevision(file)
       const checkpoint = this.appendCheckpoints.get(file)
       const owner = appendOwner(plan) ?? file
@@ -2402,7 +2446,7 @@ export class ChatStorage {
     const { app } = GlobalStore.getInstance()
     if (manual && !AbeleConfig.getInstance().ai.chatFolder.split('/').at(-1)?.includes('{{name}}'))
       return null
-    if (manual) {
+    if (manual && !(opened && deferChat(file))) {
       const metadata = parseChatMetadata(
         opened && Platform.isPhone
           ? await app.vault.read(file)
