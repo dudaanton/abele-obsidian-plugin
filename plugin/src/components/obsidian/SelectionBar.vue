@@ -185,7 +185,6 @@ const listen = (win: Window) => {
     ignore: (node) => !!bar.value?.contains(node),
   })
   doc.addEventListener('scroll', onScroll, true)
-  watcher.pickUp()
   return () => {
     picked.value = null
     pressing = false
