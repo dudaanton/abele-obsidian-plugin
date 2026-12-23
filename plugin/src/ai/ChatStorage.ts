@@ -490,7 +490,8 @@ export class ChatStorage {
     return !stat || pageOpenChat({ stat })
   }
 
-  async recentPages(file: TFile): Promise<OpenChatPages | null> {
+  async recentPages(file: TFile, interactive = true): Promise<OpenChatPages | null> {
+    const fallback = interactive ? confirmWholeChat : needsDesktop
     if (pageOpenChat(file)) {
       file = toRaw(file)
       this.bindDiscussionVault()
@@ -562,7 +563,7 @@ export class ChatStorage {
         throw error
       }
     }
-    if (await this.largeRecovery(file)) return confirmWholeChat()
+    if (await this.largeRecovery(file)) return fallback()
     return this.cachedPages(file)
   }
 
@@ -598,8 +599,8 @@ export class ChatStorage {
     }
   }
 
-  async openDisplayPages(file: TFile): Promise<OpenChatPages | null> {
-    const recent = await this.recentPages(file)
+  async openDisplayPages(file: TFile, interactive = true): Promise<OpenChatPages | null> {
+    const recent = await this.recentPages(file, interactive)
     if (recent || pageOpenChat(file) || file.stat.size < PAGED_CHAT_MIN_BYTES) return recent
     file = toRaw(file)
     const { app } = GlobalStore.getInstance()

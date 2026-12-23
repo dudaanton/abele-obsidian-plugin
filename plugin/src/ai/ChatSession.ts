@@ -5864,7 +5864,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   async load(
     file: TFile,
     prepared?: Awaited<ReturnType<ChatStorage['prepareDiscussion']>>,
-    recent?: OpenChatPages | null
+    recent?: OpenChatPages | null,
+    interactive = true
   ): Promise<void> {
     this.restoringAttention = true
     try {
@@ -5875,7 +5876,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           ? recent
           : prepared
             ? null
-            : await ChatStorage.getInstance().recentPages(file)
+            : await ChatStorage.getInstance().recentPages(file, interactive)
         : null
       const result = pages?.snapshot ?? (await ChatStorage.getInstance().loadChat(file, prepared))
       // Cached pages carry no write authority; full loads still pass through storage preparation.

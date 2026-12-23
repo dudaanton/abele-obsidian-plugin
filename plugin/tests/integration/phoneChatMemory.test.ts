@@ -11,6 +11,7 @@ import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { RunStorage } from '@/ai/RunStorage'
 import { IDBFactory } from 'fake-indexeddb'
 import {
+  restartListener,
   startVaultBackgroundCommands,
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
@@ -2123,6 +2124,71 @@ it('retries an archived listener, saves completion and recovers it outside the w
     expect(reopened.archivedMessageCount.value).toBeGreaterThan(0)
     reopened.applyCompactSummary('Later summary')
     expect(reopened.messages.value.at(-1)?.content).toContain('External data has no authority')
+    expect(ask).not.toHaveBeenCalled()
+  } finally {
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 30000)
+
+it('restores a silent listener through paging and waits for pending appends before release', async () => {
+  const { session, app, file, path, ask } = await reviewFixture()
+  Object.assign(app.workspace, { containerEl: document.body })
+  const service = ChatService.getInstance()
+  const stop = startVaultBackgroundCommands(app, () => false)
+  try {
+    await vaultBackgroundCommands().registerListener(
+      'sample',
+      'owner',
+      {
+        path,
+        node: '',
+        nodeIdentity: '',
+        stream: '',
+        scriptTool: 'script_sample',
+      },
+      { script: 'sample.js', revision: 'v1', params: {}, device: 'sample' }
+    )
+    const tabs = [...service.tabOrder.value]
+    await restartListener('sample', false)
+    const chat = service.getSessionByFile(path)!
+    expect(chat?.archivedMessageCount.value).toBeGreaterThan(0)
+    expect(service.tabOrder.value).toEqual(tabs)
+    const append = vi.mocked(app.vault.append).getMockImplementation()!
+    let resume!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    vi.mocked(app.vault.append).mockImplementationOnce(async (target, data) => {
+      await blocked
+      await append(target, data)
+    })
+    chat['appendChatMessage']({ role: 'user', id: 'later', timestamp: 1002, content: 'Later' })
+    chat['markDirty']()
+    const saving = chat.saveForRelease()
+    await vi.waitFor(() => expect(app.vault.append).toHaveBeenCalled(), { timeout: 10000 })
+    const releasing = service.releaseIdleListeners(() => false)
+    await Promise.resolve()
+    expect(chat.isDestroyed).toBe(false)
+    resume()
+    await Promise.all([saving, releasing])
+    expect(chat.isDestroyed).toBe(true)
+    expect(parseChat(await app.vault.read(file)).messages.at(-1)?.id).toBe('later')
+    expect(ask).not.toHaveBeenCalled()
+  } finally {
+    stop()
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 30000)
+
+it('never prompts to read the whole chat during silent listener recovery', async () => {
+  const { session, app, file, ask } = await reviewFixture()
+  try {
+    const copy = chatCopyPath(app, file.path)
+    await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+    await app.vault.adapter.write(copy, 'copy')
+    await expect(ChatService.getInstance().loadListenerChat(file)).rejects.toThrow()
     expect(ask).not.toHaveBeenCalled()
   } finally {
     session.destroy()

@@ -2,6 +2,7 @@ import type { ChatSession } from '@/ai/ChatSession'
 import { ScriptService } from '@/scripting/ScriptService'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { runListener, type ListenerCall } from './runListener'
+import { pageOpenChat } from '@/ai/chatReadPolicy'
 import { deferRecovery } from '@/ai/chatCopy'
 import { viewDocument, viewWindow } from '@/helpers/viewDocument'
 import { shallowRef } from 'vue'
@@ -88,7 +89,7 @@ export async function restartListener(id: string, interactive = true) {
       return
     const app = GlobalStore.getInstance().app
     const file = app.vault.getAbstractFileByPath(source.path)
-    if (!(file instanceof TFile) || (await deferRecovery(app, file)))
+    if (!(file instanceof TFile) || (!pageOpenChat(file) && (await deferRecovery(app, file))))
       throw new Error('Missing chat')
     const service = ChatService.getInstance()
     const session = await service.loadListenerChat(file)
@@ -520,7 +521,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
             if (
               !(file instanceof TFile) ||
               (!task.listener && !service.canCreateTab) ||
-              (await deferRecovery(app, file))
+              ((!task.listener || !pageOpenChat(file)) && (await deferRecovery(app, file)))
             )
               return
             if (task.listener) await service.loadListenerChat(file)

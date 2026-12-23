@@ -1282,7 +1282,8 @@ export class ChatService {
   private loadFile(
     file: TFile,
     create: () => ChatSession | null,
-    current?: () => boolean
+    current?: () => boolean,
+    interactive = true
   ): Promise<ChatSession | null> {
     const request: FileOpenRequest = { create, current }
     const pending = this.loadingFiles.get(file.path)
@@ -1314,7 +1315,7 @@ export class ChatService {
     const generation = this.restoreGeneration
     void (async () => {
       try {
-        const recent = await ChatStorage.getInstance().openDisplayPages(file)
+        const recent = await ChatStorage.getInstance().openDisplayPages(file, interactive)
         const prepared = recent
           ? undefined
           : await ChatStorage.getInstance().prepareDiscussion(file)
@@ -1338,7 +1339,7 @@ export class ChatService {
           complete(null)
           return
         }
-        if (!identity) await session.load(file, prepared, recent)
+        if (!identity) await session.load(file, prepared, recent, interactive)
         if (generation !== this.restoreGeneration) {
           session.destroy()
           complete(null)
@@ -1436,6 +1437,10 @@ export class ChatService {
         !this.isLoading(session)
       if (!unused() || this.releaseSaves.has(session)) continue
       try {
+        // A release save marks the chat dirty. Let a pending append settle
+        // first so its caller can observe its own successful checkpoint.
+        await session.flush()
+        if (!unused()) continue
         await this.saveForRelease(session)
       } catch (error) {
         // Keep this writer and retry on the next sweep. Other chats are independent.
@@ -1450,7 +1455,7 @@ export class ChatService {
 
   /** Share the normal load reservation and writer without changing presentation. */
   async loadListenerChat(file: TFile) {
-    const session = await this.loadFile(file, () => new ChatSession(this))
+    const session = await this.loadFile(file, () => new ChatSession(this), undefined, false)
     if (!session || session.isDestroyed || session.kind !== 'chat' || this.disposed) return null
     this.sessions.set(session.id, session)
     this.listenerSessions.add(session)
