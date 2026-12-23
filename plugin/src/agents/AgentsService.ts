@@ -1,3 +1,4 @@
+import { chatPreview } from '@/ai/chatPreview'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { streamBDate } from '@/i18n/streamBDate'
 import { agentText } from '@/i18n/streamBText'
@@ -278,9 +279,14 @@ export class AgentsService {
       )
     return row
   }
-  private acceptDisk(path: string, metadata: ChatMetadata, reconcileRequests = true): void {
+  private acceptDisk(
+    path: string,
+    metadata: ChatMetadata,
+    reconcileRequests = true,
+    partial?: ChatMetadata
+  ): void {
     const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(path)
-    if (file instanceof TFile) CommentService.getInstance().rememberFile(file, metadata)
+    if (!partial && file instanceof TFile) CommentService.getInstance().rememberFile(file, metadata)
     // The file owns the complete ledger. The overview only needs decisions for
     // previously visible requests and requests held by an open session. Keeping every
     // completed tool here would copy that ledger on each scan and every publish.
@@ -305,7 +311,16 @@ export class AgentsService {
     }
     const truth = mergeAttentionTruth(compact, this.truths.get(path) ?? {})
     this.truths.set(path, truth)
-    this.files.set(path, this.fileRow(path, { ...visibleMetadata, attention: truth }))
+    const row = this.fileRow(path, { ...visibleMetadata, attention: truth })
+    const previous = this.files.get(path)
+    if (partial && previous) {
+      if (!partial.title && previous.title !== file?.name) row.title = previous.title
+      if (!partial.agentId && previous.agent !== t('streamB.agent.11b39c'))
+        row.agent = previous.agent
+      if (!partial.modelId && previous.model) row.model = previous.model
+    }
+    this.files.set(path, row)
+    if (partial) return
     // The caller publishes the completed disk batch. Applying truth can update several
     // watched refs per holder; none should rebuild/sort/persist the entire list mid-batch.
     const applyingDisk = this.applyingDisk
@@ -332,13 +347,29 @@ export class AgentsService {
   /** Old tool-result records are positive resolutions too; absence of a call is not. */
   private async inspect(
     file: TFile
-  ): Promise<{ metadata: ChatMetadata; committed: boolean } | null> {
+  ): Promise<{ metadata: ChatMetadata; committed: boolean; partial?: ChatMetadata } | null> {
     const app = GlobalStore.getInstance().app
     const yieldControl = async () => {
       await attentionIdle()
       if (this.disposed) throw new UiError(uiMessage('streamB.attentionDiscoveryStopped.fc2dc9'))
     }
-    if (ChatStorage.getInstance().deferInventory(file)) return null
+    if (ChatStorage.getInstance().deferInventory(file)) {
+      const preview = await chatPreview(app.vault, file)
+      if (!preview) return null
+      // Partial evidence can inform the list, never a writer or a discussion identity.
+      const { metadata, recent } = preview
+      return {
+        metadata: {
+          ...metadata,
+          commentId: undefined,
+          commentLocation: undefined,
+          attention: recent.attention,
+          pendingToolCalls: recent.pendingToolCalls,
+        },
+        committed: false,
+        partial: recent,
+      }
+    }
     const text = await ChatStorage.getInstance().readNavigationFile(file)
     let parsed = await this.reader.read(text, yieldControl)
     const main = !!parsed.metadata && !parsed.damaged && !parsed.torn
@@ -678,7 +709,8 @@ export class AgentsService {
             if (stamp.mtime === file.stat.mtime && stamp.size === file.stat.size)
               this.rememberRevision(file)
           } else {
-            this.files.set(path, this.fileRow(path, metadata.metadata))
+            if (metadata.partial) this.acceptDisk(path, metadata.metadata, false, metadata.partial)
+            else this.files.set(path, this.fileRow(path, metadata.metadata))
             this.unknown(path)
             failed = true
           }
@@ -767,7 +799,8 @@ export class AgentsService {
             this.rememberRevision(file)
           await attentionIdle()
         } else {
-          this.files.set(path, this.fileRow(path, metadata.metadata))
+          if (metadata.partial) this.acceptDisk(path, metadata.metadata, false, metadata.partial)
+          else this.files.set(path, this.fileRow(path, metadata.metadata))
           this.unknown(path)
         }
       } else this.unknown(path)

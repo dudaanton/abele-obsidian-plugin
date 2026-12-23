@@ -4,6 +4,7 @@ import {
   startVaultBackgroundCommands,
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
+import { BoundedVaultIo } from '@/sync/boundedVaultIo'
 import { startVaultFileTriggers, vaultFileTriggers } from '@/automations/VaultFileTriggers'
 import { chatCopyPath } from '@/ai/chatCopy'
 import { CommentService } from '@/ai/CommentService'
@@ -202,6 +203,104 @@ it('retains a file wake until the large phone chat opens', async () => {
   }
 })
 
+it('lists a large phone chat without range support and preserves prior facts', async () => {
+  const { file, path } = fixture()
+  const storage = ChatStorage.getInstance()
+  await storage.refreshEntry(file)
+  expect(storage.getHistory()).toMatchObject([{ path, title: 'Large' }])
+  Object.assign(storage.getHistory()[0], { title: 'Known', agentId: 'saved' })
+  await storage.refreshHistory()
+  expect(storage.getHistory()).toMatchObject([{ path, title: 'Known', agentId: 'saved' }])
+})
+
+it('projects complete tail records for history and attention across a large gap', async () => {
+  const { file, path } = fixture()
+  const head = '{"v":2,"k":"meta","type":"abele-chat","title":"Old"}\n'
+  const question = {
+    id: 'ask',
+    at: 10,
+    status: 'waiting',
+    currentIndex: 0,
+    answers: [],
+    questions: [{ question: 'Sample?', options: [] }],
+  }
+  let tail =
+    '\n' +
+    JSON.stringify({
+      v: 2,
+      k: 'meta',
+      type: 'abele-chat',
+      title: 'New',
+      agentId: 'sample',
+      attention: { question },
+      touched: [{ path: 'Sample.md' }],
+    }) +
+    '\n'
+  const read = vi.fn(async (offset: number, length: number) => {
+    const text = offset === 0 ? head.padEnd(length, 'x') : tail.padStart(length, 'x')
+    return new TextEncoder().encode(text)
+  })
+  const close = vi.fn(async () => {})
+  vi.spyOn(BoundedVaultIo.prototype, 'openRead').mockImplementation(async () => ({
+    size: file.stat.size,
+    read,
+    close,
+    assertUnchanged: async () => {},
+    stamp: { generation: 'sample', size: file.stat.size, mtime: file.stat.mtime },
+  }))
+  const storage = ChatStorage.getInstance()
+  const agents = AgentsService.getInstance()
+  await storage.refreshHistory()
+  await agents.refresh()
+  expect(storage.getHistory()).toMatchObject([
+    { path, title: 'New', agentId: 'sample', notes: [{ path: 'Sample.md' }] },
+  ])
+  expect(agents.rows.value[0]?.reasons).toMatchObject([{ id: 'ask' }])
+  expect(agents.badge.value.attention).toBe(1)
+  tail = '\n{"k":"msg","id":"b","role":"assistant","content":"Sample"}\n'
+  file.stat.mtime++
+  await agents.updateFile(file)
+  expect(agents.rows.value[0]).toMatchObject({ title: 'New', reasons: [{ id: 'ask' }] })
+
+  tail =
+    '\n' +
+    JSON.stringify({
+      v: 2,
+      k: 'meta-delta',
+      delta: {
+        set: { title: 'Updated', attention: { set: { resolved: ['ask'] }, remove: ['question'] } },
+        remove: [],
+      },
+    }) +
+    '\n'
+  file.stat.mtime++
+  await storage.refreshEntry(file)
+  await agents.updateFile(file)
+  expect(agents.rows.value).toHaveLength(0)
+  expect(storage.getHistory()).toMatchObject([{ path, title: 'Updated', agentId: 'sample' }])
+  expect(read.mock.calls.every(([, length]) => length <= 1024 * 1024)).toBe(true)
+  expect(close).toHaveBeenCalled()
+})
+
+it('still resolves a small marker alongside an unreadable large chat', async () => {
+  const { app } = fixture()
+  const storage = ChatStorage.getInstance()
+  const path = ChatStorage.commentsFolder() + '/marker.abchat'
+  await app.vault.create(
+    path,
+    JSON.stringify({
+      v: 2,
+      k: 'meta',
+      type: 'abele-chat',
+      kind: 'comment',
+      commentId: 'marker',
+      commentLocation: path,
+      anchor: { note: 'Sample.md' },
+    }) + '\n'
+  )
+  expect((await storage.findDiscussion('marker', true))?.path).toBe(path)
+})
+
 it('does not hydrate a closed delegated transcript for an automatic preview', async () => {
   const { app } = fixture()
   const storage = RunStorage.getInstance()
@@ -259,3 +358,13 @@ it('keeps command output pending until the large phone discussion has an owner',
     vi.unstubAllGlobals()
   }
 }, 8000)
+
+it('refuses the whole-file binary fallback below the vault reader fallback ceiling', async () => {
+  const { app, file, path } = fixture()
+  await app.vault.modify(file, 'x'.repeat(6 * 1024 * 1024))
+  const binary = vi.spyOn(app.vault.adapter, 'readBinary')
+  const storage = ChatStorage.getInstance()
+  await storage.refreshHistory()
+  expect(storage.getHistory()).toMatchObject([{ path, title: 'Large' }])
+  expect(binary.mock.calls.some(([target]) => target === path)).toBe(false)
+})

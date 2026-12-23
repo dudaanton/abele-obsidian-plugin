@@ -1,3 +1,4 @@
+import { chatPreview } from './chatPreview'
 import { requireSmallChat } from './chatReadPolicy'
 import { nativeChunkPort } from '@/sync/vaultPathLinks'
 import { sha256 } from '@noble/hashes/sha2'
@@ -564,6 +565,7 @@ export class ChatStorage {
 
   /** Content access for the navigation's chat metadata and folder policy files. */
   readNavigationFile(file: TFile, cached = false): Promise<string> {
+    requireSmallChat(file)
     return this.withNavigationSource(file, (text) => text, cached)
   }
 
@@ -742,7 +744,6 @@ export class ChatStorage {
           if (!this.observationCurrent(file.path, file, this.discussionPaths.get(file.path)))
             this.discussionDirty.add(file.path)
       }
-      let complete = true
       while (this.discussionDirty.size) {
         const path = this.discussionDirty.values().next().value!
         this.discussionDirty.delete(path)
@@ -751,18 +752,15 @@ export class ChatStorage {
           this.forgetDiscussionObservation(path)
           continue
         }
-        if (this.deferInventory(file)) {
-          this.forgetDiscussionObservation(path)
-          this.discussionIndexComplete = complete = false
-          continue
-        }
         const mtime = file.stat.mtime
         const size = file.stat.size
         let data
         try {
           data =
             (await this.navigationCheckpoint(file))?.metadata ??
-            (await parseChatMetadataCooperatively(await this.readNavigationFile(file)))
+            (this.deferInventory(file)
+              ? (await chatPreview(vault, file))?.metadata
+              : await parseChatMetadataCooperatively(await this.readNavigationFile(file)))
         } catch (error) {
           this.forgetDiscussionObservation(path)
           this.discussionDirty.add(path)
@@ -792,7 +790,8 @@ export class ChatStorage {
               canonicalDiscussionPath(data.commentLocation) === path
             ) {
               id = data.commentId
-              normalized = true
+              // A preview can identify a candidate, never grant marker ownership.
+              normalized = !this.deferInventory(file)
             } else if (!data.commentLocation) {
               const historical = data.commentId ?? file.basename
               if (`${ChatStorage.commentsFolder()}/${historical}.abchat` === path) id = historical
@@ -812,7 +811,7 @@ export class ChatStorage {
           revision: String(++this.discussionRevision),
         })
       }
-      this.discussionIndexComplete = complete
+      this.discussionIndexComplete = true
     }
     const pending = scan()
     this.discussionScanning = pending
@@ -1196,7 +1195,7 @@ export class ChatStorage {
     })
   }
 
-  /** Rebuild disposable caches, then revalidate the exact candidate. Never fall back to names. */
+  /** Even an explicit opening must validate the candidate's declared identity. */
   async findDiscussion(id: string, passive = false): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     await this.refreshDiscussionIndex(true)
@@ -1215,9 +1214,18 @@ export class ChatStorage {
       }
     }
     await this.refreshDiscussionIndex()
-    const path =
-      this.discussionPathFor(id) ??
-      (!passive && Platform.isPhone ? `${ChatStorage.commentsFolder()}/${id}.abchat` : undefined)
+    let path = this.discussionPathFor(id)
+    if (!path && !passive && Platform.isPhone) {
+      const candidates = this.discussionIds.get(id)
+      if (candidates?.size === 1) path = [...candidates][0]
+      else if (!candidates && !id.includes('/')) {
+        const conventional = app.vault.getAbstractFileByPath(
+          `${ChatStorage.commentsFolder()}/${id}.abchat`
+        )
+        if (conventional instanceof TFile && (await deferRecovery(app, conventional)))
+          path = conventional.path
+      }
+    }
     if (!path) return null
     const file = app.vault.getAbstractFileByPath(path)
     if (!(file instanceof TFile)) return null
@@ -2133,7 +2141,12 @@ export class ChatStorage {
     let added = 0
     let changed = pruned
     for (const file of files) {
-      if (this.deferInventory(file)) continue
+      if (this.deferInventory(file)) {
+        const result = await this.previewHistory(file)
+        if (result === 'added') added++
+        else if (result === 'updated') changed = true
+        continue
+      }
       const entry = known.get(file.path)
       if (entry) {
         // Ours and open in a tab writes through `linkNotes` as it goes, so the index is
@@ -2205,15 +2218,78 @@ export class ChatStorage {
     return config.ai.chatHistory
   }
 
-  /**
-   * One chat file, read back into its entry — for the vault saying it has changed.
-   *
-   * Sync lands while the app is running, under a footer that is already on screen. Nothing is
-   * done for a file with no entry: an unknown chat joins the index through `refreshHistory`,
-   * which is where the folder is walked and the file is judged to be a chat at all.
-   */
-  async refreshEntry(file: TFile): Promise<void> {
-    if (this.deferInventory(file)) return
+  /** A partial read must never certify a complete history revision. */
+  private async previewHistory(
+    file: TFile,
+    opened?: ChatMetadata
+  ): Promise<'added' | 'updated' | undefined> {
+    const config = AbeleConfig.getInstance()
+    const { app } = GlobalStore.getInstance()
+    const { path } = file
+    const { mtime, size, ctime } = file.stat
+    const changes = this.modificationCounts.get(file)
+    const base = config.ai.chatFolder.replace(/\/?\{\{.*$/, '').replace(/\/$/, '')
+    if (file.extension !== 'abchat' || path.startsWith(RunStorage.getInstance().runsFolder() + '/'))
+      return
+    const history = (config.ai.chatHistory ??= [])
+    const existing = history.find((e) => e.path === path)
+    if (
+      !opened &&
+      existing?.size === size &&
+      existing.mtime === mtime &&
+      existing.messageTimesVersion === MESSAGE_TIMES_VERSION
+    )
+      return
+    if (!existing && !opened && (!base || !path.startsWith(base + '/') || this.isCommentPath(path)))
+      return
+    const prior = JSON.stringify(existing)
+    const preview = opened
+      ? { metadata: opened, recent: opened }
+      : await chatPreview(app.vault, file)
+    if (
+      file.path !== path ||
+      file.stat.mtime !== mtime ||
+      file.stat.size !== size ||
+      this.modificationCounts.get(file) !== changes ||
+      toRaw(app.vault.getAbstractFileByPath(path)) !== toRaw(file) ||
+      config.ai.chatHistory !== history ||
+      history.find((e) => e.path === path) !== existing ||
+      JSON.stringify(existing) !== prior ||
+      isDiscussion(preview?.metadata)
+    )
+      return
+    const entry: AiChatHistoryEntry = existing ?? {
+      path,
+      title: file.basename,
+      created: dayjs(ctime || mtime).format(DATE_FORMAT),
+      firstMessageAt: ctime,
+      lastMessageAt: mtime,
+    }
+    const metadata = existing ? preview?.recent : preview?.metadata
+    if (metadata) {
+      if (metadata.title) entry.title = metadata.title
+      if (metadata.created) entry.created = metadata.created
+      if (metadata.agentId) entry.agentId = metadata.agentId
+      if (metadata.touched?.length) entry.notes = metadata.touched
+      if (metadata.summary) entry.summary = metadata.summary
+      if (metadata.recap) entry.recap = metadata.recap
+      if (metadata.treeFolderId !== undefined) entry.treeFolderId = metadata.treeFolderId
+    }
+    if (!existing) {
+      history.push(entry)
+      return 'added'
+    }
+    if (JSON.stringify(entry) !== prior) return 'updated'
+  }
+
+  async refreshEntry(file: TFile, opened?: ChatMetadata): Promise<void> {
+    if (this.deferInventory(file)) {
+      if (await this.previewHistory(file, opened)) {
+        GlobalStore.getInstance().chatLinksVersion.value++
+        this.saveHistory()
+      }
+      return
+    }
     const config = AbeleConfig.getInstance()
     const entry = config.ai.chatHistory?.find((e) => e.path === file.path)
     if (

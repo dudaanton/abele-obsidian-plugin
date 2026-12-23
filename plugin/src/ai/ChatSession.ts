@@ -127,7 +127,7 @@ import {
   nodeSectionLive,
   sectionsOfLegacyGroups,
 } from './toolSections'
-import { deferRecovery, inspectMainChat, readChat } from './chatCopy'
+import { deferChat, deferRecovery, inspectMainChat, readChat } from './chatCopy'
 import {
   compatibleReplyHistory,
   interceptorRevision,
@@ -5573,6 +5573,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (this.destroyed) return
     this.currentChatFile.value = file
     this.chatService.folders.noteFile(file, result.metadata?.treeFolderId)
+    if (result.metadata && deferChat(file))
+      void ChatStorage.getInstance()
+        .refreshEntry(file, result.metadata)
+        .catch((error) => console.debug('[Abele] Could not update opened chat history', error))
     this.chatTitle.value = result.metadata?.title || ''
     this.manualTitle.value = result.metadata?.manualTitle === true
     this.chatCreated = result.metadata?.created || ''
