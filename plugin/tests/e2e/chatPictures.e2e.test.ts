@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -111,7 +112,7 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
           await capture('generated-reopened-' + ${JSON.stringify(layout)})
           img.click()
           await until(() => document.querySelector('.abele-gallery-viewer'))
-          document.querySelector('.abele-gallery-viewer').closest('.modal').querySelector('.modal-close-button, .modal-header-button').click()
+          ;(${modalDismiss})(document.querySelector('.abele-gallery-viewer').closest('.modal')).click()
           for (const state of ['no-pixels', 'missing', 'failed']) {
             session.updateChatMessage(m => m.toolName === 'generate_image', m => ({ ...m,
               toolImagePath: state === 'no-pixels' ? undefined : state === 'missing' ? path + '.png' : path,
@@ -149,7 +150,7 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
   })
   afterAll(() => {
     evalRaw(`(async () => {
-      document.querySelector('.abele-gallery-viewer')?.closest('.modal')?.querySelector('.modal-close-button, .modal-header-button')?.click()
+      ;(${modalDismiss})(document.querySelector('.abele-gallery-viewer')?.closest('.modal'))?.click()
       const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
       if (dir) await app.vault.delete(dir, true)
       return 'ok'
@@ -431,7 +432,7 @@ describe.skipIf(!available)('chat pictures and image import in the running brows
         const preview = await until(() => document.querySelector('.abele-gallery-viewer'))
         await wait(300)
         const header = preview.querySelector('.abele-gallery-viewer__info').getBoundingClientRect()
-        const dismiss = preview.closest('.modal').querySelector('.modal-close-button, .modal-header-button')
+        const dismiss = (${modalDismiss})(preview.closest('.modal'))
         if (!dismiss || !dismiss.getClientRects().length) throw new Error('The picture modal has no visible dismiss action')
         const close = dismiss.getBoundingClientRect()
         const title = preview.closest('.modal').querySelector('.modal-title').getBoundingClientRect()

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import {
   openChatSetup,
@@ -507,7 +508,7 @@ const probeScript = layoutFixtureScript(
     const menu = document.querySelector('.menu')
     const target = menu || [...document.querySelectorAll('.modal, .modal-container .prompt')].reverse().find(el => el.getBoundingClientRect().width)
     if (!target) return
-    const close = !menu && [...(target.closest('.modal-container')?.querySelectorAll('.modal-header-button, .modal-close-button') ?? [])].find(el => el.getBoundingClientRect().width)
+    const close = !menu && [...((${modalDismiss})(target.closest('.modal-container'), true) ?? [])].find(el => el.getBoundingClientRect().width)
     if (close) close.click()
     else document.body.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })
@@ -762,7 +763,7 @@ const probeScript = layoutFixtureScript(
       // measure the toolbar's full box too, so a centred strip cannot hide either end.
       const toolbar = preview.querySelector('.abele-gallery-viewer__toolbar').getBoundingClientRect()
       if (toolbar.left < 0 || toolbar.right > window.innerWidth) report['chat image preview'].over.push('toolbar')
-      const dismiss = preview.closest('.modal').querySelector('.modal-close-button, .modal-header-button')
+      const dismiss = (${modalDismiss})(preview.closest('.modal'))
       if (!dismiss || !dismiss.getClientRects().length) throw new Error('The picture modal has no visible dismiss action')
       const close = dismiss.getBoundingClientRect()
       if (close.width <= 0 || close.height <= 0 || close.left < 0 || close.right > window.innerWidth || close.top < 0 || close.bottom > window.innerHeight)
@@ -773,7 +774,7 @@ const probeScript = layoutFixtureScript(
       chat.querySelector('.abele-chat-input__attachment-remove').click()
       } finally {
         if (scope && scopeBefore) scope.entries.value = scopeBefore
-        document.querySelector('.abele-gallery-viewer')?.closest('.modal')?.querySelector('.modal-close-button, .modal-header-button')?.click()
+        ;(${modalDismiss})(document.querySelector('.abele-gallery-viewer')?.closest('.modal'))?.click()
       }
     }
 
@@ -1206,7 +1207,7 @@ const probeScript = layoutFixtureScript(
         await screen('node session picker', picker, picker)
         await closeDialog()
       } finally {
-        document.querySelector('.modal-setting-back-button')?.click()
+        ;(document.querySelector('.abele-settings__back') ?? document.querySelector('.modal-setting-back-button'))?.click()
         await until(() => document.querySelector('.abele-settings__nav .abele-tabs__tab'), 3000)
         app.setting.close()
         nodes.nodes.value = wasNodes
@@ -1558,7 +1559,7 @@ const probeScript = layoutFixtureScript(
             }
           }
         }
-        const back = document.querySelector('.modal-setting-back-button')
+        const back = (document.querySelector('.abele-settings__back') ?? document.querySelector('.modal-setting-back-button'))
         if (back) back.click()
         await until(() => document.querySelector('.abele-settings__nav .abele-tabs__tab'), 3000)
       }
@@ -2225,7 +2226,7 @@ const syncProbeScript = probeScript.replace('const syncOnly = false', 'const syn
 const closeDialog = (): void => {
   evalRaw(
     `(() => {
-      const close = document.querySelector('.modal-close-button')
+      const close = (${modalDismiss})(document)
       if (close) close.click()
       return 'ok'
     })()`,

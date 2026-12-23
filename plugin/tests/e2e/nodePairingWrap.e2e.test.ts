@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -46,7 +47,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())(
         } finally {
           const root = document.querySelector('.abele-node-pairing');
           const modal = root?.closest('.modal');
-          modal?.querySelector('.modal-close-button, .modal-header-button')?.click();
+          ;(${modalDismiss})(modal)?.click();
           if (!await until(() => !document.querySelector('.abele-node-pairing'))) throw Error('Pairing dialog did not close');
           await api.setTestLocale('en');
         }

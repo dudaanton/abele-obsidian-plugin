@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
@@ -7,7 +8,9 @@ it('reports a refused disconnect and restores the live service', async () => {
     source
   )?.[1]
   expect(emitted).toBeDefined()
-  const script = emitted!.replaceAll('${JSON.stringify(id)}', '"sample-connection"')
+  const script = emitted!
+    .replaceAll('${modalDismiss}', modalDismiss.toString())
+    .replaceAll('${JSON.stringify(id)}', '"sample-connection"')
 
   const original = async () => {
     throw Object.assign(new Error('unresolved projection evidence'), {

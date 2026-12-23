@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
@@ -24,6 +25,7 @@ it.each(files)('parses %s browser programs without executing the app', (file) =>
   const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    modalDismiss,
     createFixtureTab,
     JSON,
     String,

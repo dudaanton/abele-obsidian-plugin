@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * Attaching a chat to a note by hand, in the running app, from both ends and back.
@@ -86,7 +87,7 @@ const script = `(async () => {
   const closeArtifacts = async () => {
     const view = artifacts()
     if (!view) return
-    const close = view.closest('.modal')?.querySelector('.modal-close-button, .modal-header-button')
+    const close = (${modalDismiss})(view.closest('.modal'))
     if (!close) throw new Error('Files view has no native dismiss action')
     close.click()
     if (!(await until(() => !artifacts()))) throw new Error('Artifacts view did not close')

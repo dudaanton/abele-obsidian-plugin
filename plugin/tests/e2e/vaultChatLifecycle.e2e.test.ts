@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -18,7 +19,7 @@ const probe = (screen: string) => `(async () => {
   const closeModal = async () => {
     const modal = [...document.querySelectorAll('.modal')].reverse().find(el => el.getBoundingClientRect().width)
     if (!modal) return
-    const close = [...modal.closest('.modal-container').querySelectorAll('.modal-header-button, .modal-close-button')].find(el => el.getBoundingClientRect().width)
+    const close = [...(${modalDismiss})(modal.closest('.modal-container'), true)].find(el => el.getBoundingClientRect().width)
     if (!close) throw Error('Sample modal has no visible native close control')
     close.click()
     await until(() => !modal.isConnected, 'modal closed')

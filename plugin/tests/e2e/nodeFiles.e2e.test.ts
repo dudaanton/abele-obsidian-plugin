@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -14,14 +15,14 @@ describe('phone-sized node files', () => {
   // outside the individual control assertions' clocks, including restoration.
   beforeEach(async () => {
     bounds = evalJson<number[]>(`require('@electron/remote').getCurrentWindow().getContentSize()`)
-    evalRaw(`document.querySelector('.modal-close-button')?.click()`)
+    evalRaw(`(${modalDismiss})(document)?.click()`)
     await reloadApp('app.emulateMobile(true)')
     evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(390,844)`)
   })
   afterEach(async () => {
     if (!bounds) return
     evalRaw(
-      `document.querySelector('.modal-close-button')?.click();require('@electron/remote').getCurrentWindow().setContentSize(${bounds[0]},${bounds[1]})`
+      `(${modalDismiss})(document)?.click();require('@electron/remote').getCurrentWindow().setContentSize(${bounds[0]},${bounds[1]})`
     )
     await reloadApp('app.emulateMobile(false)')
   })
@@ -41,7 +42,7 @@ describe('phone-sized node files', () => {
       }
       query()?.scrollIntoView({block:'center'});await wait(200)
       require('fs').writeFileSync(${JSON.stringify(`${SHOTS}/node-review-comment-targeted.png`)},(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG())
-      const after=!!query();document.querySelector('.modal-close-button')?.click();return JSON.stringify({before,after,cuts,transitions})
+      const after=!!query();(${modalDismiss})(document)?.click();return JSON.stringify({before,after,cuts,transitions})
     })()`)
     ) as { before: boolean; after: boolean; cuts: string[]; transitions: string[] }
     console.log('node review field', result)

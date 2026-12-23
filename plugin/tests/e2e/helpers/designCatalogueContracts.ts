@@ -1,3 +1,4 @@
+import { modalDismiss } from './modalDismiss'
 import { createFixtureTab } from './phoneFixtureWorkspace'
 /**
  * Small design catalogue contracts checked in the phone layout: finger-sized targets, one visible
@@ -37,7 +38,7 @@ async function dismissalAndStateCues(): Promise<void> {
           const modal=(${newModal.toString()})(previous,document);
           if(!modal)return {fresh:false,height:0,dismiss:0,boxes:[]};
           const sheet=modal.getBoundingClientRect();
-          const controls=[...modal.querySelectorAll('.modal-close-button,.modal-header-button.mod-raised,button')].filter(el=>el.matches('.modal-close-button,.modal-header-button.mod-raised')||['Cancel','Close'].includes(el.textContent.trim()));
+          const controls=[...new Set([...(${modalDismiss})(modal, true), ...[...modal.querySelectorAll('button')].filter(el=>['Cancel','Close'].includes(el.textContent.trim()))])];
           const boxes=controls.map(el=>{const b=el.getBoundingClientRect();return [b.top,b.bottom,b.width,b.height]});
           return {fresh:true,height:sheet.height,top:sheet.top,dismiss:boxes.filter(b=>b[2]&&b[3]).length,boxes};
         },()=>new Promise(r=>setTimeout(r,50)),()=>Date.now(),5000,400,s=>s.fresh&&s.height>0);

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * Several interceptors in a row, in the running app.
  *
@@ -109,7 +110,7 @@ const prelude = `
     for (const way of ['button', 'escape', 'background', 'button']) {
       const box = open().at(-1)
       if (!box) return
-      if (way === 'button') box.querySelector('.modal-close-button')?.click()
+      if (way === 'button') (${modalDismiss})(box)?.click()
       if (way === 'escape') box.querySelector('.modal')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       if (way === 'background') box.querySelector('.modal-bg')?.click()
       for (let i = 0; i < 30 && open().includes(box); i++) await wait(100)
@@ -370,7 +371,7 @@ const cleanup = `(async () => {
   globalThis.__abeleChainBreak = false
   const errors = []
   try {
-    for (const button of qa('.modal .modal-close-button').reverse()) button.click()
+    for (const button of (${modalDismiss})(document, true).reverse()) button.click()
     if (P.realFetch) window.fetch = P.realFetch
     const s = session()
     if (s) { s.abort(); await chats.deleteChat(s.id) }

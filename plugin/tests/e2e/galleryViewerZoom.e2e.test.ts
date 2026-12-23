@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
@@ -104,7 +105,7 @@ describe.skipIf(!available)('shared gallery viewer', () => {
         probe.remove()
         const shot = await require('@electron/remote').getCurrentWebContents().capturePage()
         require('fs').writeFileSync(${JSON.stringify(SHOTS + (phone ? '/phone.png' : '/desktop.png'))}, shot.resize({ width: ${phone ? 390 : 1280} }).toPNG())
-        const shell = !!root.closest('.abele-modal_full')?.querySelector('.modal-close-button, .modal-header-button.mod-raised')
+        const shell = !!(${modalDismiss})(root.closest('.abele-modal_full'))
         root.dispatchEvent(new MouseEvent('click', { bubbles: true }))
         await until(() => !document.querySelector('.abele-gallery-viewer'))
         return { before, after, shell, controls, width: innerWidth, height: innerHeight, themed }

@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import { transformSync } from 'esbuild'
 import { expect, it, vi } from 'vitest'
@@ -69,11 +70,13 @@ it('closes a failed case image modal and every extra file leaf before the next c
     './helpers/target': { targets: () => {} },
     './helpers/phone': {},
     './helpers/nativeInput': {},
+    './helpers/canvasChrome': {},
     './helpers/shots': {
       shotDir: () => 'sample-shots',
       shotPath: () => 'sample-shots',
     },
     './helpers/ownNotices': { dismissOwnNotices: () => {} },
+    './helpers/modalDismiss': { modalDismiss },
     './helpers/fixtureBoundary': { closeFixtureLeaves },
   }
   const code = transformSync(readFileSync(__dirname + '/../e2e/canvasExport.e2e.test.ts', 'utf8'), {

@@ -1,3 +1,4 @@
+import { modalDismiss } from './modalDismiss'
 import { isRendererReload } from './rendererError'
 import type { VaultCli } from './obsidianCli'
 import { waitFor } from './syncVault'
@@ -35,7 +36,7 @@ export const SYNC_PRELUDE = `
  const clickSelector = async selector => { await poll(()=>{const target=document.querySelector(selector);if(!target?.checkVisibility())return false;target.click();return true},actionTimeoutMs,'visible '+selector+' target') }
  const typeInto = (input,text) => { if(!input) throw new Error('Input unavailable'); input.value=text; input.dispatchEvent(new input.ownerDocument.defaultView.Event('input',{bubbles:true})) }
  const settingsDoc = () => app.setting.activeTab?.containerEl.ownerDocument || document
- const inWindows = selector => [...new Set([settingsDoc(),document])].map(doc=>doc.querySelector(selector)).find(Boolean)
+ const inWindows = selector => [...new Set([settingsDoc(),...(window.__e2eHost?.surfaces?.pages() ?? [document])])].map(doc=>doc.querySelector(selector)).find(Boolean)
  const modal = title => [...new Set([document,settingsDoc()])].flatMap(doc=>[...doc.querySelectorAll('.modal')]).find(el=>textOf(el.querySelector('.modal-title'))===title)
  const openSyncTab = async () => { app.setting.open(); app.setting.openTabById('abele'); await sleep(300); let root=app.setting.activeTab.containerEl; if(root.querySelector('.token-sync-settings'))return root; const tab=[...root.querySelectorAll('[role="tab"],.abele-tabs__tab')].find(el=>textOf(el)==='Sync'); if(tab)tab.click(); else app.commands.executeCommandById('abele:sync-log'); await poll(()=>{root=app.setting.activeTab.containerEl;return root.querySelector('.token-sync-settings')},actionTimeoutMs,'sync settings to open'); return root }
  const connectionRow = (root,id) => { const index=svc.rows.value.findIndex(one=>one.id===id); const rows=[...root.querySelectorAll('.abele-sync-row')]; if(index<0||!rows[index]) throw new Error('Connection row unavailable'); return rows[index] }
@@ -362,13 +363,13 @@ export class SyncDriver {
   }
   async disconnect(id: string): Promise<void> {
     this.run(
-      `const originalDisconnect=svc.disconnect;let disconnectFailure=null;svc.disconnect=async function(...args){try{return await originalDisconnect.apply(this,args)}catch(cause){disconnectFailure={name:cause?.name,message:cause?.message,code:cause?.code,substep:cause?.recoverySubstep,record:cause?.recoveryRecord};throw cause}};try{for(const doc of new Set([document,settingsDoc()]))for(const button of [...doc.querySelectorAll('.modal-close-button, .modal-header-button:has(svg.lucide-x)')].reverse())button.click(); const root=await openSyncTab(); icon(connectionRow(root,${JSON.stringify(id)}),'unlink'); await poll(()=>modal('Disconnect?')); await press(modal('Disconnect?'),'Disconnect'); await poll(()=>{if(disconnectFailure)throw new Error('Disconnect refused: '+JSON.stringify(disconnectFailure));return !svc.rows.value.some(one=>one.id===${JSON.stringify(id)})}); await closeSettings(); return true}finally{svc.disconnect=originalDisconnect}`
+      `const originalDisconnect=svc.disconnect;let disconnectFailure=null;svc.disconnect=async function(...args){try{return await originalDisconnect.apply(this,args)}catch(cause){disconnectFailure={name:cause?.name,message:cause?.message,code:cause?.code,substep:cause?.recoverySubstep,record:cause?.recoveryRecord};throw cause}};try{for(const doc of new Set([document,settingsDoc()]))for(const button of [...(${modalDismiss})(doc, true)].reverse())button.click(); const root=await openSyncTab(); icon(connectionRow(root,${JSON.stringify(id)}),'unlink'); await poll(()=>modal('Disconnect?')); await press(modal('Disconnect?'),'Disconnect'); await poll(()=>{if(disconnectFailure)throw new Error('Disconnect refused: '+JSON.stringify(disconnectFailure));return !svc.rows.value.some(one=>one.id===${JSON.stringify(id)})}); await closeSettings(); return true}finally{svc.disconnect=originalDisconnect}`
     )
   }
   async resetTokenState(): Promise<void> {
     await this.long(
       'reset leased pool token state',
-      `(${cancelSyncJobs.toString()})(window,jobKey);for(const doc of new Set([document,settingsDoc()]))for(const button of [...doc.querySelectorAll('.modal-close-button, .modal-header-button:has(svg.lucide-x)')].reverse())button.click();await window.__abeleTest.resetSyncTokenState({vault:app.vault.getName(),confirm:'reset-sync-token-state'});return true`,
+      `(${cancelSyncJobs.toString()})(window,jobKey);for(const doc of new Set([document,settingsDoc()]))for(const button of [...(${modalDismiss})(doc, true)].reverse())button.click();await window.__abeleTest.resetSyncTokenState({vault:app.vault.getName(),confirm:'reset-sync-token-state'});return true`,
       false,
       20000,
       true
@@ -388,7 +389,7 @@ export class SyncDriver {
     // skip it: the port itself drains engines before any database is removed.
     await this.long(
       'guarded pool reset after polite cleanup failed',
-      `(${cancelSyncJobs.toString()})(window,jobKey);await window.__abeleTest.resetSyncTokenState({vault:app.vault.getName(),confirm:'reset-sync-token-state'});for(const doc of new Set([document,settingsDoc()]))for(const button of [...doc.querySelectorAll('.modal-close-button, .modal-header-button:has(svg.lucide-x)')].reverse())button.click();return true`,
+      `(${cancelSyncJobs.toString()})(window,jobKey);await window.__abeleTest.resetSyncTokenState({vault:app.vault.getName(),confirm:'reset-sync-token-state'});for(const doc of new Set([document,settingsDoc()]))for(const button of [...(${modalDismiss})(doc, true)].reverse())button.click();return true`,
       false,
       60000,
       true
@@ -505,12 +506,12 @@ export class SyncDriver {
   async history(path: string): Promise<void> {
     this.open(path)
     this.run(
-      `app.commands.executeCommandById('file-explorer:reveal-active-file'); let file;await poll(()=>file=document.querySelector('.nav-file-title[data-path='+CSS.escape(${JSON.stringify(path)})+']'));file.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2}));let action;await poll(()=>{const ours=[...document.querySelectorAll('.menu-item')].filter(one=>textOf(one).startsWith('Open version history · '));if(ours.length>1)throw new Error('Several Abele version history items: '+ours.map(textOf).join(', '));return action=ours[0]},20000,'Abele version history menu item');action.click();await poll(()=>inWindows('.abele-version-history__row'));return true`
+      `app.commands.executeCommandById('file-explorer:reveal-active-file'); let file;await poll(()=>file=inWindows('.nav-file-title[data-path='+CSS.escape(${JSON.stringify(path)})+']'));file.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2}));let action;await poll(()=>{const ours=(window.__e2eHost?.surfaces?.menus() ?? [...document.querySelectorAll('.menu')]).flatMap(menu=>[...menu.querySelectorAll('.menu-item')]).filter(one=>textOf(one).startsWith('Open version history · '));if(ours.length>1)throw new Error('Several Abele version history items: '+ours.map(textOf).join(', '));return action=ours[0]},20000,'Abele version history menu item');action.click();await poll(()=>inWindows('.abele-version-history__row'));return true`
     )
   }
   async trash(): Promise<void> {
     this.run(
-      `await closeSettings();for(const doc of new Set([document,settingsDoc()]))for(const box of doc.querySelectorAll('.abele-deleted-files'))box.closest('.modal')?.querySelector('.modal-close-button, .modal-header-button:has(svg.lucide-x)')?.click();await poll(()=>!inWindows('.abele-deleted-files'),20000,'previous trash dialog to close');const root=await openSyncTab();icon(connectionRow(root,svc.rows.value[0].id),'trash-2');await poll(()=>{const box=inWindows('.abele-deleted-files');return box&&!textOf(box).includes('Reading what has been deleted…')});return true`
+      `await closeSettings();for(const doc of new Set([document,settingsDoc()]))for(const box of doc.querySelectorAll('.abele-deleted-files'))(${modalDismiss})(box.closest('.modal'))?.click();await poll(()=>!inWindows('.abele-deleted-files'),20000,'previous trash dialog to close');const root=await openSyncTab();icon(connectionRow(root,svc.rows.value[0].id),'trash-2');await poll(()=>{const box=inWindows('.abele-deleted-files');return box&&!textOf(box).includes('Reading what has been deleted…')});return true`
     )
   }
   async restore(selector: string, name: string): Promise<void> {

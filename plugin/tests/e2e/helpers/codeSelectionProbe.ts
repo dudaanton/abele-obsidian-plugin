@@ -212,7 +212,7 @@ export const selectionMenuStart = codeSelectionScript(String.raw`
   const captureItems=()=>{
     const receipt=state.contextMenuEvent;
     if(!receipt?.trusted||!receipt.inCode)return;
-    const items=[...document.querySelectorAll('.menu-item')].map(el=>el.textContent.trim());
+    const items=(window.__e2eHost?.surfaces?.menus() ?? [state.menuRoot.ownerDocument]).flatMap(menu=>[...menu.querySelectorAll('.menu-item')]).map(el=>el.textContent.trim());
     if(items.length)receipt.items=items;
   };
   state.menuHandler=event=>{
@@ -222,7 +222,7 @@ export const selectionMenuStart = codeSelectionScript(String.raw`
     queueMicrotask(captureItems);
   };
   state.menuObserver=new MutationObserver(captureItems);
-  state.menuObserver.observe(document.body,{childList:true,subtree:true});
+  state.menuObserver.observe(state.menuRoot.ownerDocument.body,{childList:true,subtree:true});
   state.menuRoot.addEventListener('contextmenu',state.menuHandler,{capture:true,once:true});
   return JSON.stringify({ready:true});
 `)
@@ -237,8 +237,10 @@ export const selectionMenu = codeSelectionScript(String.raw`
     ?await until(()=>receipt.items?.length?receipt.items:null,5000)
     :receipt.items??[];
   if(!items)throw Error('Ordinary context menu did not open');
-  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-  document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
+  window.__e2eHost?.surfaces?.hideMenus();
+  const menuDoc=state.menuRoot?.ownerDocument ?? document;
+  menuDoc.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  menuDoc.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
   return JSON.stringify({items,delivered:true});
   } finally {
     state.menuRoot?.removeEventListener('contextmenu',state.menuHandler,true);

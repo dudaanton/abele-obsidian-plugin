@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalLong, enterPhone, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -10,7 +11,7 @@ const shots = shotDir('abele-approval-command')
 async function closeFixture() {
   await evalLong(`(async()=>{
     const card=document.querySelector(".abele-node-delegation");
-    const close=[...(card?.closest(".modal-container")?.querySelectorAll(".modal-header-button,.modal-close-button")??[])].find(el=>el.getBoundingClientRect().width);
+    const close=[...((${modalDismiss})(card?.closest(".modal-container"), true)??[])].find(el=>el.getBoundingClientRect().width);
     if(close)close.click();
     else document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",keyCode:27,bubbles:true}));
     for(let i=0;i<100;i++){if(!card?.isConnected)return true;await new Promise(r=>setTimeout(r,50))}

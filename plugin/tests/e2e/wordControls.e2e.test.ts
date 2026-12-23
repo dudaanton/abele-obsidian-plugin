@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sampleDocx, sampleBody, paragraph } from '../fixtures/docx/sampleDocx'
@@ -77,7 +78,7 @@ describe.skipIf(!available)('Word controls dialog captures', () => {
         for(const el of [modal,modal.closest('.modal-container')]) if(el) el.style.transition='none'
         await new Promise(resolve=>setTimeout(resolve,400))
         const bounds=modal.getBoundingClientRect()
-        const layout=(${measureWordControls.toString()})(modal,modal.querySelector('.abele-modal__body'),editor)
+        const layout=(${measureWordControls.toString()})(modal,modal.querySelector('.abele-modal__body'),editor,${modalDismiss})
         const clipped=layout.clipped || (!${mobile} && (bounds.left<0||bounds.top<0||bounds.right>innerWidth+1||bounds.bottom>innerHeight+1))
         const controls=[...editor.querySelectorAll('input,select,textarea,button')]
         const readOnly=controls.length===0 && !modal.querySelector('.abele-word-editor')
@@ -86,7 +87,7 @@ describe.skipIf(!available)('Word controls dialog captures', () => {
         const shot=${JSON.stringify(SHOTS)}+'/word-controls-'+${JSON.stringify(subject)}+'-'+${JSON.stringify(mobile ? 'phone' : 'desktop')}+'.png'
         if(window.__e2eHost) await window.__e2eHost.shot(shot)
         else {const fs=require('fs');fs.mkdirSync(${JSON.stringify(SHOTS)},{recursive:true});fs.writeFileSync(shot,(await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG())}
-        modal.querySelector('.modal-close-button,.modal-header-button').click()
+        ;(${modalDismiss})(modal).click()
         return {title,shot,clipped,readOnly,mobile:app.isMobile,layout}
       } finally {leaf.detach()}
     })()`)

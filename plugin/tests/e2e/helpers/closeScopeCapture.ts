@@ -1,5 +1,10 @@
+import { modalDismiss } from './modalDismiss'
 /** Serialized into the renderer; dismiss through the same controls as a person. */
-export async function closeScopeCapture(doc: Document, win: Window): Promise<void> {
+export async function closeScopeCapture(
+  doc: Document,
+  win: Window,
+  find = modalDismiss
+): Promise<void> {
   ;(doc.activeElement as HTMLElement | null)?.blur()
   doc.documentElement.style.removeProperty('--keyboard-height')
   win.dispatchEvent(new Event('keyboardWillHide'))
@@ -8,10 +13,7 @@ export async function closeScopeCapture(doc: Document, win: Window): Promise<voi
       const close =
         Array.from(modal.querySelectorAll<HTMLButtonElement>('.abele-modal__footer button')).find(
           (button) => button.textContent?.trim() === 'Close' && !button.disabled
-        ) ??
-        modal.querySelector<HTMLElement>(
-          '.modal-close-button, .modal-header-button:has(svg.lucide-x)'
-        )
+        ) ?? find(modal)
       close?.click()
     }
   }

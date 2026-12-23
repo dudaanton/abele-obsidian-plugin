@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { openChatSetup } from '../helpers/chatProbeInteractions'
 import { expect, it } from 'vitest'
@@ -239,7 +240,7 @@ it('shows each node access state on desktop and phone geometry', async () => {
       columnShot(`${shots}/${label}-access-picker.png`)
     } finally {
       await evalLong(`(async()=>{${setup}
-        for(const m of [...document.querySelectorAll('.modal-container')].reverse())m.querySelector('.modal-close-button,.modal-header-button')?.click();
+        for(const m of [...document.querySelectorAll('.modal-container')].reverse())(${modalDismiss})(m)?.click();
         if(session)await chats.closeTab(session.id);
         if(app.vault.getAbstractFileByPath(${JSON.stringify(chat)}))await T.ChatStorage.getInstance().deleteChat(${JSON.stringify(chat)});
         T.AgentRegistry.getInstance().remove(${JSON.stringify(agentId)});

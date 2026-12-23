@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import {
   activeVaultName,
@@ -46,7 +47,7 @@ describe.skipIf(!available)('sync inspection desktop captures', () => {
         for(let i=0;i<5;i++) {
           const modals=[...document.querySelectorAll('.modal.abele-modal')]
           if(!modals.length) break
-          modals.at(-1).querySelector('.modal-close-button,.modal-header-button')?.click()
+          ;(${modalDismiss})(modals.at(-1))?.click()
           await wait(200)
         }
       }

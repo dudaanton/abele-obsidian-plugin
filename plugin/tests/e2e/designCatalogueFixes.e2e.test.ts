@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The designer's corrections to the kit's screens, measured in the running app on a desktop and
  * then in the phone layout (390×844):
@@ -107,7 +108,7 @@ async function measure(mode: 'desktop' | 'phone'): Promise<Report> {
       const dismiss = async () => {
         for (const modal of document.querySelectorAll('.modal.abele-modal')) {
           const cancel = [...modal.querySelectorAll('.abele-modal__footer button')].find((b) => b.textContent.trim() === 'Cancel')
-          ;(cancel ?? modal.querySelector('.modal-close-button, .modal-header-button.mod-raised'))?.click()
+          ;(cancel ?? (${modalDismiss})(modal))?.click()
         }
         for (let i = 0; i < 30 && document.querySelector('.modal.abele-modal'); i++) await wait(100)
       }

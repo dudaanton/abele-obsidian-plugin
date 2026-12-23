@@ -1,3 +1,4 @@
+import { modalDismiss } from './modalDismiss'
 import {
   decodeAccessToken,
   V2CommitRequestSchema,
@@ -174,7 +175,7 @@ export async function serverRenamedRootRecovery(s: TokenSyncLive) {
   expect(stopped.state).toBe('paused')
   await a.long(
     'inspect server rename reason',
-    `const root=await openSyncTab();connectionRow(root,${JSON.stringify(id)}).click();await poll(()=>inWindows('.abele-sync-window')?.textContent.includes(${JSON.stringify(reason)}),10000,'server rename reason in the connection window');inWindows('.abele-sync-window').closest('.modal').querySelector('.modal-close-button, .modal-header-button:has(svg.lucide-x)').click();return true`
+    `const root=await openSyncTab();connectionRow(root,${JSON.stringify(id)}).click();await poll(()=>inWindows('.abele-sync-window')?.textContent.includes(${JSON.stringify(reason)}),10000,'server rename reason in the connection window');(${modalDismiss})(inWindows('.abele-sync-window').closest('.modal')).click();return true`
   )
   capture(s, 'server-renamed-row')
   expect(a.read(folder + '/sample.md')).toBe('root recovery content')

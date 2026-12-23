@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { toText } from '@/transfer/frames'
 import { encodePayload } from '@/transfer/payload'
@@ -120,7 +121,7 @@ describe.skipIf(!available)('settings transfer security in the running app', () 
   })
   afterAll(async () => {
     evalRaw(
-      `app.setting.activeTab?.containerEl.ownerDocument.querySelector('.abele-transfer-scan')?.closest('.modal').querySelector('.modal-close-button')?.click(); app.setting.close()`
+      `(${modalDismiss})(app.setting.activeTab?.containerEl.ownerDocument.querySelector('.abele-transfer-scan')?.closest('.modal'))?.click(); app.setting.close()`
     )
     evalRaw(`require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]})`)
     evalRaw(`${config}.applySettings(${JSON.stringify(original)})`)
@@ -188,7 +189,7 @@ describe.skipIf(!available)('settings transfer security in the running app', () 
           connectionKey: c.github.connections.find(x => x.id === 'sample-transfer-connection')?.keyId,
           overflow: rect.right > view.innerWidth + 1 || rect.left < -1,
           applyAtFoot, applyInSight };
-        modal.querySelector('.modal-close-button')?.click(); app.setting.close(); return JSON.stringify(out);
+        ;(${modalDismiss})(modal)?.click(); app.setting.close(); return JSON.stringify(out);
       })()`)
       )
       expect(result.rule).toBe(false)
@@ -225,7 +226,7 @@ describe.skipIf(!available)('settings transfer security in the running app', () 
         };
         const inside = el => { const r = el.getBoundingClientRect(); return r.left >= -1 && r.right <= view.innerWidth + 1 && r.bottom <= view.innerHeight + 1 };
         const shut = async (modal, step) => {
-          const x = modal.querySelector('.modal-close-button, .modal-header-button, [aria-label="Close"]');
+          const x = (${modalDismiss})(modal);
           if (x) x.click(); else modal.ownerDocument.activeElement?.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           await ready(() => !modal.isConnected, step + ' closed (header: ' + (modal.querySelector('.modal-header')?.outerHTML ?? 'none').slice(0, 300) + ')');
         };

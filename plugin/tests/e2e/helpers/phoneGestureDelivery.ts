@@ -160,3 +160,34 @@ export async function phoneGestureDelivery<T>(
       for (const type of types) doc.removeEventListener(type, record, true)
   }
 }
+
+/** Serialized with the phone host. Native menus keep their items in a detached menu root. */
+export function phoneSurfaces(
+  pages: () => Document[],
+  app: {
+    nativeChrome?: {
+      menus?: {
+        menus?: Map<
+          number,
+          { doc: Document; menu: { nativeHandle?: unknown; dom: HTMLElement; hide?: () => void } }
+        >
+      }
+    }
+  }
+) {
+  const all = (selector: string) =>
+    pages().flatMap((doc) => Array.from(doc.querySelectorAll<HTMLElement>(selector)))
+  const native = () =>
+    Array.from(app?.nativeChrome?.menus?.menus?.values() ?? []).filter(
+      (entry) => entry.menu.nativeHandle && pages().includes(entry.doc)
+    )
+  return {
+    pages,
+    all,
+    query: (selector: string) => all(selector)[0],
+    menus: () => [...new Set([...native().map((entry) => entry.menu.dom), ...all('.menu')])],
+    hideMenus: () => {
+      for (const entry of native()) entry.menu.hide?.()
+    },
+  }
+}

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { activeVaultName, vaultCli } from './helpers/obsidianCli'
 import { reloadAs, setWindowSize, windowSize } from './helpers/phoneWindow'
@@ -32,7 +33,7 @@ it('pictures temporary waits apart from refusals and compares connection and sta
   const shots = shotDir('abele-sync-waiting')
   const run = <T>(body: string) =>
     vault.evalAwait<T>(`(async () => { ${SYNC_PRELUDE}\n${body} })()`)
-  const close = `for(const doc of new Set([document,settingsDoc()]))for(const button of [...doc.querySelectorAll('.modal-close-button,.modal-header-button:has(svg.lucide-x)')].reverse())button.click();await closeSettings();`
+  const close = `for(const doc of new Set([document,settingsDoc()]))for(const button of [...(${modalDismiss})(doc, true)].reverse())button.click();await closeSettings();`
   try {
     for (const [layout, width, height] of [
       ['desktop', 1280, 900],

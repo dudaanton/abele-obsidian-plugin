@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { it } from 'vitest'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { evalLong } from './helpers/obsidianCli'
@@ -29,8 +30,7 @@ it.each([false, true])(
       const button = () => root().querySelector('.abele-file-trigger-indicator .clickable-icon')
       const rows = () => document.querySelectorAll('.abele-file-trigger-paths')
       const dialog = () => document.querySelector('.abele-file-trigger-modal')
-      const closeDialog = () => dialog()?.closest('.modal-container')
-        ?.querySelector('.modal-header-button, .modal-close-button')?.click()
+      const closeDialog = () => (${modalDismiss})(dialog()?.closest('.modal-container'))?.click()
       const shot = async state => {
         await pause(150)
         const path = ${JSON.stringify(shotDir('file-triggers') + '/' + (phone ? 'phone-' : 'desktop-'))} + state + '.png'

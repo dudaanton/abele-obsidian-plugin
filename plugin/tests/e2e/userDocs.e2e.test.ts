@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The documentation view in the running app, on a desktop and on a phone.
  *
@@ -222,7 +223,7 @@ const phoneProbe = `(async () => {
 const setMobile = async (on: boolean): Promise<void> => {
   evalRaw(
     `(() => {
-      const close = document.querySelector('.modal-close-button')
+      const close = (${modalDismiss})(document)
       if (close) close.click()
       return 'ok'
     })()`,

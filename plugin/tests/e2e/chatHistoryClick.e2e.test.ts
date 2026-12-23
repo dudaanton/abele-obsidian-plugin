@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /** A real mouse click and a touch tap open a history card without a focus-induced scroll. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -35,7 +36,7 @@ const script = (touch: boolean) => `(async () => {
   const order = app.loadLocalStorage(KEY)
   const modal = () => document.querySelector('.abele-chat-history')
   const close = async () => {
-    modal()?.closest('.modal-container')?.querySelector('.modal-header-button, .modal-close-button')?.click()
+    ;(${modalDismiss})(modal()?.closest('.modal-container'))?.click()
     await until(() => !modal())
   }
   const base = T.AbeleConfig.getInstance().ai.chatFolder.replace(/\\/?\\{\\{.*$/, '').replace(/\\/$/, '')

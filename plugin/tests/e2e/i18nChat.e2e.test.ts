@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -44,7 +45,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())(
           };
           const escape = async () => {
             const modal = document.querySelector('.modal.abele-modal, .abele-close-tab');
-            const header = [...(modal?.querySelectorAll('.modal-close-button, .modal-header-button') ?? [])].find(el => el.getBoundingClientRect().width);
+            const header = [...((${modalDismiss})(modal, true) ?? [])].find(el => el.getBoundingClientRect().width);
             if (header) header.click();
             else if (modal?.classList.contains('abele-modal_footer-dismiss')) {
               const cancel = modal.querySelector('.abele-modal__footer button:not(.mod-cta):not(.mod-warning), .modal-button-container button:not(.mod-cta):not(.mod-warning)');

@@ -13,7 +13,7 @@ import { onPhone, targets } from './helpers/target'
 import { driver, screenshot, swipe, swipeDriverArgs, tap, typeText } from './helpers/phone'
 import { withNativeInput } from './helpers/nativeInput'
 import { shotDir } from './helpers/shots'
-import { canvasChrome, menuItem } from './helpers/canvasChrome'
+import { canvasChrome, menuItem, canvasMenus } from './helpers/canvasChrome'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
@@ -127,7 +127,7 @@ const startPixels = (x: number, y: number) =>
     return pixels.reduce((hash,byte)=>Math.imul(hash^byte,16777619)>>>0,2166136261)`)
 const bothEnds = async () => {
   await press(`view().contentEl.querySelector('[aria-label="Arrow ends"]')`)
-  await press(menuItem('Arrows at both ends'))
+  await chrome.pressMenu('Arrows at both ends')
   await saved()
 }
 const middle = (id: string) =>
@@ -315,7 +315,7 @@ describe.skipIf(!available)('the canvas by hand', () => {
     await input(start, end)
     await until(menuItem('Card'))
     shot('connection-drop')
-    await press(menuItem('Card'))
+    await chrome.pressMenu('Card')
     await until(`view().editor.controls.editing()`)
     await type('Sample made at the end')
     // Leave the card by tapping canvas above the keyboard; Esc on a desktop.
@@ -357,7 +357,7 @@ describe.skipIf(!available)('the canvas by hand', () => {
     const selection = run<string[]>('return view().editor.controls.picked().ids')
     // A press on the canvas dismisses the menu without selecting or starting a gesture.
     await input(middle('beta'))
-    await until("!document.querySelector('.menu')")
+    await until(`!${canvasMenus}.length`)
     expect(run<string[]>('return view().editor.controls.picked().ids')).toEqual(selection)
     expect(run<boolean>('return view().editor.controls.gesturing()')).toBe(false)
     await press(
@@ -365,7 +365,7 @@ describe.skipIf(!available)('the canvas by hand', () => {
     )
     await until(menuItem('Duplicate'))
     const before = run<number>('return (await read()).nodes.length')
-    await press(menuItem('Duplicate'))
+    await chrome.pressMenu('Duplicate')
     await saved()
     await until(`(await read()).nodes.length===${before + 1}`)
     await chrome.click('Undo canvas change')

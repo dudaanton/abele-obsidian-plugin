@@ -15,7 +15,7 @@ export const SELECTION_MENUS_SETUP = `
 export const SELECTION_MENUS_CLEANUP = `
   const cleanupDoc = app.setting.activeTab?.containerEl.ownerDocument
   if (!cleanupDoc?.querySelector('.abele-settings__nav .abele-tabs__tab')?.getBoundingClientRect().width) {
-    cleanupDoc?.querySelector('.modal-setting-back-button')?.click()
+    ;(cleanupDoc?.querySelector('.abele-settings__back') ?? cleanupDoc?.querySelector('.modal-setting-back-button'))?.click()
     await wait(300)
   }
   app.setting.close()
@@ -33,7 +33,7 @@ export const SELECTION_MENUS_OPEN = `
   await wait(300)
   const menuDoc = app.setting.activeTab.containerEl.ownerDocument
   const menuNav = () => menuDoc.querySelector('.abele-settings__nav .abele-tabs__tab')?.getBoundingClientRect().width
-  if (!menuNav()) { menuDoc.querySelector('.modal-setting-back-button')?.click(); await wait(300) }
+  if (!menuNav()) { (menuDoc.querySelector('.abele-settings__back') ?? menuDoc.querySelector('.modal-setting-back-button'))?.click(); await wait(300) }
   if (!await until(menuNav, 5000)) throw Error('Settings did not open')
   ;[...menuDoc.querySelectorAll('.abele-settings__nav .abele-tabs__tab')].find(t => t.textContent.trim() === 'Scripts')?.click()
   if (!await until(() => menuDoc.querySelector('.abele-settings__scripts-tabs'), 5000)) throw Error('Scripts settings did not open')

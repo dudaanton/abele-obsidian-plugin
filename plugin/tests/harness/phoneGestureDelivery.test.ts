@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { phoneGestureDelivery, phonePages } from '../e2e/helpers/phoneGestureDelivery'
+import {
+  phoneGestureDelivery,
+  phonePages,
+  phoneSurfaces,
+} from '../e2e/helpers/phoneGestureDelivery'
 
 function page() {
   const listeners = new Map<string, (event: Event) => void>()
@@ -290,4 +294,19 @@ it.each([undefined, 'click'] as const)('rejects a covered page receipt (%s)', as
   ).rejects.toThrow(/not delivered to page/)
   expect(send).toHaveBeenCalledOnce()
   expect(main.listeners.size + drawer.listeners.size).toBe(0)
+})
+
+it('queries drawer controls and open native menu items in their own pages', () => {
+  const drawer = document.implementation.createHTMLDocument()
+  const chat = drawer.body.appendChild(drawer.createElement('section'))
+  const menu = document.createElement('div')
+  const item = menu.appendChild(document.createElement('button'))
+  const entries = new Map([[1, { doc: drawer, menu: { nativeHandle: {}, dom: menu } }]])
+  const surfaces = phoneSurfaces(() => [drawer, document], {
+    nativeChrome: { menus: { menus: entries } },
+  })
+  expect(surfaces.query('section')).toBe(chat)
+  expect(surfaces.menus()[0].querySelector('button')).toBe(item)
+  entries.clear()
+  expect(surfaces.menus()).toHaveLength(0)
 })

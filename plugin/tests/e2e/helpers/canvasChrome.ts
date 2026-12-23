@@ -19,8 +19,29 @@ export interface CanvasChromeDriver {
 const q = (selector: string) => `view().contentEl.querySelector(${JSON.stringify(selector)})`
 const startsWith = (scope: string, prefix: string) =>
   `[...view().contentEl.querySelectorAll(${JSON.stringify(`${scope} [aria-label]`)})].find(e=>e.getAttribute('aria-label').startsWith(${JSON.stringify(prefix)}))`
+const nativeMenus = `[...(window.app?.nativeChrome?.menus?.menus?.values() ?? [])].filter(entry=>entry.menu.nativeHandle)`
+export const canvasMenus = `[...${nativeMenus}.map(entry=>entry.menu.dom), ...document.querySelectorAll('.menu')]`
+const items = `${canvasMenus}.flatMap(menu=>[...menu.querySelectorAll('.menu-item')])`
 export const menuItem = (title: string) =>
-  `[...document.querySelectorAll('.menu .menu-item')].find(i=>i.querySelector('.menu-item-title')?.textContent.trim()===${JSON.stringify(title)})`
+  `${items}.find(i=>i.querySelector('.menu-item-title')?.textContent.trim()===${JSON.stringify(title)})`
+
+/** Keep physical input on both surfaces. A native action has no DOM hit rectangle. */
+export async function pressMenuItem(
+  d: Pick<CanvasChromeDriver, 'until' | 'run' | 'press' | 'phone'>,
+  title: string
+) {
+  const item = menuItem(title)
+  await d.until(item)
+  if (
+    d.phone &&
+    d.run<boolean>(`return ${nativeMenus}.some(entry=>entry.menu.dom.contains(${item}))`)
+  ) {
+    const { driverAsync } = await import('./phone')
+    await driverAsync(['tap', '--label', title])
+    return
+  }
+  await d.press(item)
+}
 const tools = (label: string) => q(`.abele-canvas-chrome__tools [aria-label="${label}"]`)
 const picked = (label: string) => q(`.abele-canvas-chrome__picked [aria-label="${label}"]`)
 const column = (label: string) => q(`.abele-canvas-chrome__view [aria-label="${label}"]`)
@@ -118,16 +139,15 @@ export function canvasChrome(d: CanvasChromeDriver) {
     d.run<boolean>(
       `const el=${expression};if(!el)return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&!el.disabled&&el.getAttribute('aria-disabled')!=='true'`
     )
-  const menuOpen = () => d.run<boolean>(`return !!document.querySelector('.menu')`)
+  const menuOpen = () => d.run<boolean>(`return !!${canvasMenus}.length`)
   const closeMenu = () =>
     d.run(
-      `document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true`
+      `for (const entry of ${nativeMenus}) entry.menu.hide();document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true`
     )
   async function menu(opener: string, title: string) {
     if (menuOpen()) closeMenu()
     await d.press(opener)
-    await d.until(menuItem(title))
-    await d.press(menuItem(title))
+    await pressMenuItem(d, title)
   }
   /** The tool in hand becomes `label`'s, by its slot, its family's menu or More tools. */
   async function tool(label: string) {
@@ -135,7 +155,7 @@ export function canvasChrome(d: CanvasChromeDriver) {
     for (let i = 0; i < 5; i++) {
       if (d.run<string>(`return view().editor.controls.tool()`) === t.tool) return
       if (menuOpen() && d.run<boolean>(`return !!${menuItem(t.title)}`)) {
-        await d.press(menuItem(t.title))
+        await pressMenuItem(d, t.title)
         continue
       }
       if (menuOpen()) closeMenu()
@@ -176,12 +196,12 @@ export function canvasChrome(d: CanvasChromeDriver) {
   async function take(label: string) {
     const t = TOOLS[label]
     const holding = `view().editor.controls.tool()===${JSON.stringify(t.tool)}`
-    const gone = `!document.querySelector('.menu')`
+    const gone = `!${canvasMenus}.length`
     for (let i = 0; i < 5; i++) {
       if (d.run<boolean>(`return ${holding}`)) break
       if (menuOpen()) {
         if (d.run<boolean>(`return !!${menuItem(t.title)}`)) {
-          await d.press(menuItem(t.title))
+          await pressMenuItem(d, t.title)
           await waitFor(`${gone}&&${holding}`)
         } else {
           closeMenu()
@@ -312,6 +332,7 @@ export function canvasChrome(d: CanvasChromeDriver) {
     return spot
   }
   return {
+    pressMenu: (title: string) => pressMenuItem(d, title),
     emptySpot,
     emptySpotInSight,
     verifiedEmptySpotInSight,
@@ -382,17 +403,18 @@ export function canvasChrome(d: CanvasChromeDriver) {
       if (label === 'Delete selected card' || label === 'Delete canvas selection') {
         if (menuOpen()) closeMenu()
         await d.press(picked('More'))
-        await d.until(`document.querySelector('.menu')`)
+        await d.until(`${canvasMenus}.length`)
         const item = d.run<string>(
-          `return ['Delete','Remove from canvas'].find(t=>[...document.querySelectorAll('.menu .menu-item-title')].some(i=>i.textContent.trim()===t))`
+          `return ['Delete','Remove from canvas'].find(t=>${items}.some(i=>i.querySelector('.menu-item-title')?.textContent.trim()===t))`
         )
-        return d.press(menuItem(item))
+        return pressMenuItem(d, item)
       }
       if (label === 'Save text') {
         const point = await verifiedEmptySpotInSight()
         console.info('Canvas finish text tap:', {
           point,
-          state: d.run(`const vv=window.visualViewport,x=${point[0]}+(vv?.offsetLeft??0),y=${point[1]}+(vv?.offsetTop??0)
+          state:
+            d.run(`const vv=window.visualViewport,x=${point[0]}+(vv?.offsetLeft??0),y=${point[1]}+(vv?.offsetTop??0)
             return {keyboard:getComputedStyle(document.body).getPropertyValue('--keyboard-height'),
               viewport:vv?{top:vv.offsetTop,height:vv.height}:null,
               hit:document.elementFromPoint(x,y)?.outerHTML?.slice(0,200),

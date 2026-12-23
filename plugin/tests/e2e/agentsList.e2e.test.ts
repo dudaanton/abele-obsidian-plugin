@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
@@ -16,7 +17,7 @@ const states = ['empty', 'waiting', 'many', 'working', 'error', 'mixed'] as cons
 const close = `await (async () => {
   const containers = [...document.querySelectorAll('.modal-container')]
   for (const container of containers.reverse())
-    container.querySelector('.modal-header-button, .modal-close-button')?.click()
+    (${modalDismiss})(container)?.click()
   const deadline = Date.now() + 5000
   while (containers.some(container => container.isConnected)) {
     if (Date.now() > deadline) throw Error('Previous modal did not dismiss')
@@ -96,7 +97,7 @@ describe('real agents list on synthetic states', () => {
           const r = el.getBoundingClientRect()
           return r.width && (r.left < 0 || r.right > innerWidth + 1)
         }).map(el => el.className)
-        const closes = [...root.closest('.modal').querySelectorAll('.modal-header-button, .modal-close-button')]
+        const closes = [...(${modalDismiss})(root.closest('.modal'), true)]
           .filter(button => button.getClientRects().length && getComputedStyle(button).visibility !== 'hidden').length
         const searchFocused = root.querySelector('input') === document.activeElement
         const rowEls = [...root.querySelectorAll('.abele-agents__row')]

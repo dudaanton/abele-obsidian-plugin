@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /** Actual node renderers alongside an Obsidian code block, on both clients. */
 import { expect, it } from 'vitest'
 import { evalLong, evalRaw } from './helpers/obsidianCli'
@@ -30,7 +31,7 @@ it('uses the same token colours as Obsidian for shell, TypeScript and diffs', as
       )
       columnShot(`${shots}/${kind}-reference.png`)
     } finally {
-      evalRaw(`document.querySelector('.modal-close-button')?.click()`)
+      evalRaw(`(${modalDismiss})(document)?.click()`)
     }
   }
 }, 60000)

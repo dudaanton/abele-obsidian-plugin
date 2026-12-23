@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
@@ -36,6 +37,7 @@ it.each([
   visit(tree)
   expect(template).not.toBe('')
   const scope = {
+    modalDismiss,
     createFixtureTab,
     WAIT_PRELUDE,
     BOOK: 'Sample fixture/sample-book.epub',

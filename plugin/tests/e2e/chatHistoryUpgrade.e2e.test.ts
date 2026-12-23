@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The first history opened after the update that keeps each chat's message dates: every entry
  * made before it has its file read once to fill them in. Measured with 500 chats of a realistic
@@ -57,7 +58,7 @@ const script = `(async () => {
   }
   const modal = () => document.querySelector('.abele-chat-history')
   const closeHistory = async () => {
-    modal()?.closest('.modal-container')?.querySelector('.modal-close-button, .modal-header-button')?.click()
+    ;(${modalDismiss})(modal()?.closest('.modal-container'))?.click()
     for (let i = 0; i < 50 && modal(); i++) await wait(60)
   }
   const openAndTime = async () => {

@@ -263,7 +263,7 @@ describe.skipIf(!available)('shapes and connections with real pointer input', ()
       `view().contentEl.querySelector('.abele-canvas-chrome__picked [aria-label="Shape"]')`
     )
     await until(menuItem('Rectangle'))
-    await press(menuItem('Rectangle'))
+    await chrome.pressMenu('Rectangle')
     await saved()
     expect(
       run<string>("return (await read()).nodes.find(n=>n.id==='alpha').styleAttributes.shape")

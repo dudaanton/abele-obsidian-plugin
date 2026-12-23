@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { targets } from './helpers/target'
@@ -23,7 +24,7 @@ const inspect = (device: string) =>
   const checked = item => item.classList.contains('mod-checked') || !!item.querySelector('.menu-item-icon.mod-checked,.mod-checked')
   const closeCard = async () => {
     const container = document.querySelector('.abele-node-delegation')?.closest('.modal-container')
-    const close = [...(container?.querySelectorAll('.modal-header-button,.modal-close-button') ?? [])].find(el => el.getBoundingClientRect().width > 0)
+    const close = [...((${modalDismiss})(container, true) ?? [])].find(el => el.getBoundingClientRect().width > 0)
     if (!close) throw Error('Visible dialog close button missing')
     close.click()
     await until(() => !document.querySelector('.abele-node-delegation'), 'close dialog')

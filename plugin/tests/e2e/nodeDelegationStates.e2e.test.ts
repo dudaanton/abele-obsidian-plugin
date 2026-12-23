@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -23,7 +24,7 @@ const probe = (device: string) =>
   const close = async () => {
     const modal = document.querySelector('.modal.abele-modal');
     if (!modal) return;
-    const button = [...(modal.closest('.modal-container')?.querySelectorAll('.modal-header-button, .modal-close-button') ?? [])].find(el => el.getBoundingClientRect().width);
+    const button = [...((${modalDismiss})(modal.closest('.modal-container'), true) ?? [])].find(el => el.getBoundingClientRect().width);
     if (button) button.click();
     else document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',code:'Escape',keyCode:27,bubbles:true}));
     await until(() => !modal.isConnected);

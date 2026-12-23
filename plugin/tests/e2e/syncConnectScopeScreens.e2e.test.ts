@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { activeVaultName, vaultCli } from './helpers/obsidianCli'
 import { reloadAs, setWindowSize, windowSize } from './helpers/phoneWindow'
@@ -16,7 +17,7 @@ it('captures device-scope states in the real desktop and emulated phone dialogs'
   const shots = shotDir('abele-sync-connect-scope')
   const close = () =>
     vault.evalAwait(`(async () => {
-    await (${closeScopeCapture.toString()})(document,window);
+    await (${closeScopeCapture.toString()})(document,window,${modalDismiss});
     return true;
   })()`)
   const states = [

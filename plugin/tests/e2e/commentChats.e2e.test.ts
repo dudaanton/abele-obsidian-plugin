@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * A comment, from the command to the tab, in the app people actually run.
  *
@@ -341,7 +342,7 @@ const setMobile = async (on: boolean): Promise<void> => {
   // is only for the side effect anyway.
   evalRaw(
     `(() => {
-      const close = document.querySelector('.modal-close-button')
+      const close = (${modalDismiss})(document)
       if (close) close.click()
       return 'ok'
     })()`,

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { expect, it } from 'vitest'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
@@ -476,7 +477,7 @@ async function repositoryScenario(emptyDirectoryOnly = false) {
         console.log('[repository refresh trace unavailable]', String(error))
       }
       await evalLong(
-        `(async()=>{${prelude}const id=${JSON.stringify(registration)}||window.__sampleRepositoryNode;for(const leaf of app.workspace.getLeavesOfType('abele-github'))if((leaf.view.model?.sourceTarget??leaf.getViewState().state?.sourceTarget)?.source?.node===id)leaf.detach();for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(leaf.getViewState().state?.target?.registrationId===id)leaf.detach();for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))leaf.detach();if(id)window.__abeleTest.NodeService.getInstance().remove(id);delete window.__sampleRepositoryNode;delete window.__sampleRepositoryProject;delete window.__sampleRepositoryWorkspace;delete window.__sampleRepositoryExternal;delete window.__sampleRepositoryCursor;delete window.__sampleRepositoryScroll;for(const modal of [...document.querySelectorAll('.modal-container')].reverse())modal.querySelector('.modal-close-button,.modal-header-button')?.click();await until(()=>!document.querySelector('.modal.abele-modal,.prompt'));return 'restored'})()`
+        `(async()=>{${prelude}const id=${JSON.stringify(registration)}||window.__sampleRepositoryNode;for(const leaf of app.workspace.getLeavesOfType('abele-github'))if((leaf.view.model?.sourceTarget??leaf.getViewState().state?.sourceTarget)?.source?.node===id)leaf.detach();for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(leaf.getViewState().state?.target?.registrationId===id)leaf.detach();for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))leaf.detach();if(id)window.__abeleTest.NodeService.getInstance().remove(id);delete window.__sampleRepositoryNode;delete window.__sampleRepositoryProject;delete window.__sampleRepositoryWorkspace;delete window.__sampleRepositoryExternal;delete window.__sampleRepositoryCursor;delete window.__sampleRepositoryScroll;for(const modal of [...document.querySelectorAll('.modal-container')].reverse())(${modalDismiss})(modal)?.click();await until(()=>!document.querySelector('.modal.abele-modal,.prompt'));return 'restored'})()`
       )
     } finally {
       if (child?.exitCode === null) {

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * A long script modal scrolls once.
  *
@@ -97,7 +98,7 @@ const probe = (shape: string) => `(() => {
       tableScrollsItself: table$.scrollWidth > table$.clientWidth + 1,
     }
 
-    modal.querySelector('.modal-close-button, .modal-header-button.mod-raised').click()
+    ;(${modalDismiss})(modal).click()
     await shown
   })()
   return 'started'

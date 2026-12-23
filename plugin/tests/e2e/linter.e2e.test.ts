@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The linter in the running app: a folder of notes written for the run, linted into the linter's
  * tab; a line pressed opens its note at that line beside the tab; Fix all, after its question,
@@ -103,7 +104,7 @@ const setup = `
 const cleanup = `
   const config = t.AbeleConfig.getInstance()
   if (window.__lintSaved) config.linter = JSON.parse(window.__lintSaved)
-  for (const m of document.querySelectorAll('.modal-close-button')) m.click()
+  for (const m of (${modalDismiss})(document, true)) m.click()
   app.workspace.detachLeavesOfType('abele-linter')
   const dir = app.vault.getAbstractFileByPath('${FOLDER}')
   if (dir) await app.vault.delete(dir, true)
@@ -323,7 +324,7 @@ describe.skipIf(!available)('the linter', () => {
     afterAll(async () => {
       // Flush the outgoing layout only after closing the mobile fixture, not after reload.
       probe(`
-        for (const button of document.querySelectorAll('.modal-close-button')) button.click()
+        for (const button of (${modalDismiss})(document, true)) button.click()
         app.workspace.detachLeavesOfType('abele-linter')
         await app.workspace.requestSaveLayout.run()
         return true
@@ -379,7 +380,7 @@ describe.skipIf(!available)('the linter', () => {
         const previewOver = pastEdge(modal)
         shots.push(await shoot('preview'))
         const diff = !!modal.querySelector('.abele-diff')
-        document.querySelector('.modal-close-button')?.click()
+        ;(${modalDismiss})(document)?.click()
         return { over, previewOver, shots, groups: root.querySelectorAll('.abele-linter__group').length, diff }
       `,
         120_000

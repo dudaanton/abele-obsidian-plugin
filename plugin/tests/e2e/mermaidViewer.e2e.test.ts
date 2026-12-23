@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The mermaid viewer in the running app: a note holding a flowchart far wider than any note,
  * shown in reading view, in Live Preview and on a phone.
@@ -323,7 +324,7 @@ describe.skipIf(!available)('the mermaid viewer', () => {
       const b = document.body.classList
       const frameless = b.contains('mod-macos') && b.contains('is-hidden-frameless') && !b.contains('is-fullscreen')
       const underLights = []
-      const title = modal.querySelector('.modal-title'), close = modal.querySelector('.modal-close-button')
+      const title = modal.querySelector('.modal-title'), close = (${modalDismiss})(modal)
       const words = title && [...title.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())
       const range = document.createRange()
       if (words) range.selectNodeContents(words)

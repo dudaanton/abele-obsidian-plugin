@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterEach, expect, it } from 'vitest'
 import { AccessClient } from '@abele/sync-sdk/core'
 import { randomUUID } from 'node:crypto'
@@ -143,7 +144,7 @@ async function confirmDone(
     expect(a.rows().some((row) => row.id === id)).toBe(true)
     expect(a.read(path)).toBe(content)
     a.run(
-      `for(const button of [...document.querySelectorAll('.modal-close-button')].reverse())button.click();await openSyncTab();return true`
+      `for(const button of [...(${modalDismiss})(document, true)].reverse())button.click();await openSyncTab();return true`
     )
     await shot(a, state + '-done', '.token-sync-settings')
     return

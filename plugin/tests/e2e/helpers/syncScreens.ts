@@ -1,3 +1,4 @@
+import { modalDismiss } from './modalDismiss'
 import type { SyncDriver } from './syncDriver'
 import { probePrelude, type Screen } from './layoutProbe'
 import { shotDir } from './shots'
@@ -28,6 +29,6 @@ export async function captureSyncScreen(
 }
 export function closeSyncScreens(sync: SyncDriver): void {
   sync.run(
-    `for(const doc of new Set([document,settingsDoc()]))for(const button of [...doc.querySelectorAll('.modal-close-button, .modal-header-button:has(svg.lucide-x)')].reverse())button.click();await closeSettings();return true`
+    `for(const doc of new Set([document,settingsDoc()]))for(const button of [...(${modalDismiss})(doc, true)].reverse())button.click();await closeSettings();return true`
   )
 }

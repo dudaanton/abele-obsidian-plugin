@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -95,7 +96,7 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         cfg.enabled=enabled
         app.vault.setConfig('newFileLocation',location);app.vault.setConfig('newFileFolderPath',defaultFolder)
         const input=document.querySelector('.modal input[placeholder="Presentation name"]')
-        if(input)input.closest('.modal').querySelector('.modal-close-button')?.click()
+        if(input)(${modalDismiss})(input.closest('.modal'))?.click()
         const owned=[];app.workspace.iterateAllLeaves(l=>{if(l.view.file?.path.startsWith(dir+'/'))owned.push(l)})
         owned.forEach(l=>l.detach())
         const folder=app.vault.getAbstractFileByPath(dir);if(folder)await app.vault.delete(folder,true)

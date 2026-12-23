@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -41,7 +42,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())(
             fs.writeFileSync(${JSON.stringify(shots + '/' + locale + (phone ? '-phone-' : '-desktop-'))}+name+'.png', (await win.webContents.capturePage()).toPNG())
           }
           const close = async modal => {
-            modal.closest('.modal-container').querySelector('.modal-close-button, .modal-header-button:has(svg.lucide-x)')?.click()
+            ;(${modalDismiss})(modal.closest('.modal-container'))?.click()
             if (!await until(()=>!modal.isConnected)) throw new Error('Localized fixture did not close')
           }
         `

@@ -1,10 +1,11 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
 import { shotDir } from './helpers/shots'
 const SHOTS = shotDir('abele-phone')
 const closeDialog = `
-  for (const button of [...document.querySelectorAll('.modal .modal-header-button, .modal-close-button')].reverse()) button.click()
+  for (const button of [...(${modalDismiss})(document, true)].reverse()) button.click()
   for (let i = 0; i < 50 && document.querySelector('.modal.abele-modal'); i++) await wait(100)
   if (document.querySelector('.modal.abele-modal')) throw new Error('Agents dialog did not close')
 `

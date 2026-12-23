@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
   activeVaultName,
@@ -93,7 +94,7 @@ describe.skipIf(!available)('node folder dialog layout', () => {
         require('node:fs').writeFileSync(${JSON.stringify(shots)} + '/${mobile ? 'phone' : 'desktop'}-${refused ? 'refused' : 'stale'}.png', image.resize({ width: innerWidth, height: innerHeight }).toPNG())
         return { message: alert.textContent, path: input.value, bottom: picker.querySelector('.modal-button-container').getBoundingClientRect().bottom, height: innerHeight }
       } finally {
-        modal.querySelector('.modal-close-button')?.click()
+        ;(${modalDismiss})(modal)?.click()
       }
     })()`)
       expect(result.message).toContain(refused ? '(permission_denied)' : 'refreshed')
@@ -150,7 +151,7 @@ describe.skipIf(!available)('node folder dialog layout', () => {
           shot,
         }
       } finally {
-        modal.querySelector('.modal-close-button')?.click()
+        ;(${modalDismiss})(modal)?.click()
         await opening?.catch(() => {})
       }
     })()`)

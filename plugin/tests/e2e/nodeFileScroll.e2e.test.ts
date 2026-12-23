@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { it } from 'vitest'
@@ -13,7 +14,7 @@ import { transparentOccurrenceColor } from './helpers/occurrenceVisibility'
 
 targets('desktop')
 const shots = shotDir('abele-node-file-scroll')
-const closeFiles = `const close=[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Close')??document.querySelector('.modal-close-button,.modal-header-button');close?.click();`
+const closeFiles = `const close=[...document.querySelectorAll('.modal button')].find(b=>b.textContent.trim()==='Close')??(${modalDismiss})(document);close?.click();`
 
 function scrollProbe(shell: string, place: string, mode: string) {
   return `        const web=require('@electron/remote').getCurrentWebContents(),cdp=web.debugger;

@@ -118,7 +118,7 @@ const probe = (locale: string, phone: boolean) => `(async () => {
     const display = async id => {
       const pane = app.setting.activeTab.containerEl
       if (${phone} && !pane.querySelector('.abele-settings__nav')) {
-        const back = pane.ownerDocument.querySelector('.modal-setting-back-button')
+        const back = pane.querySelector('.abele-settings__back') ?? pane.ownerDocument.querySelector('.modal-setting-back-button')
         if (!back) throw new Error('Settings page menu button did not mount')
         back.click()
       }

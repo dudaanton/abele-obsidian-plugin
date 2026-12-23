@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { resolve } from 'node:path'
 import { evalLong } from './helpers/obsidianCli'
@@ -14,7 +15,7 @@ const T=window.__abeleTest,chats=T.ChatService.getInstance(),nodes=T.NodeService
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const until=async(fn,label)=>{for(let i=0;i<240;i++){const value=fn();if(value)return value;await wait(50)}throw Error('Did not settle: '+label)};
 const visible=selector=>[...document.querySelectorAll(selector)].find(el=>el.getBoundingClientRect().width>0);
-const close=el=>el.closest('.modal-container').querySelector('.modal-close-button,.modal-header-button').click();
+const close=el=>(${modalDismiss})(el.closest('.modal-container')).click();
 const shot=async(name)=>{await wait(250);const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(SHOTS+'/'+FORM+'-'+name+'.png',image.toPNG())};
 const editor=()=>visible('.abele-folder-access .abele-node-scope-editor')||visible('.abele-chat-setup .abele-node-scope-editor');
 const openFolder=async()=>{
@@ -116,7 +117,7 @@ async function review(form: 'desktop' | 'phone') {
         await evalLong(
           `(async()=>{const T=window.__abeleTest,chats=T.ChatService.getInstance(),nodes=T.NodeService.getInstance(),state=window.__folderNodeReview;
         try{
-        for(const close of [...document.querySelectorAll('.modal-container .modal-close-button,.modal-container .modal-header-button')].reverse())close.click();
+        for(const close of [...(${modalDismiss})(document, true)].reverse())close.click();
         if(state?.chat&&chats.getSession(state.chat))await chats.closeTab(state.chat);
         if(state?.path&&app.vault.getAbstractFileByPath(state.path))await T.ChatStorage.getInstance().deleteChat(state.path);
         if(chats.folders.paths.includes('Sample node collection'))await chats.folders.remove('Sample node collection');

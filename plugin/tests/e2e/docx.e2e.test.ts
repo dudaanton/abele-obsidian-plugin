@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sampleDocx, sampleParts, paragraph } from '../fixtures/docx/sampleDocx'
@@ -208,7 +209,7 @@ describe.skipIf(!available)('Word document view', () => {
         await new Promise(r=>setTimeout(r,400))
         fits(rows)
         await shot('word-desktop-'+name)
-        need(rows.closest('.modal'),'.modal-close-button,.modal-header-button').click()
+        ;(${modalDismiss})(rows.closest('.modal')).click()
         await until(()=>!document.querySelector('.modal .abele-word-details'),name+' closing')
       }
       await details(()=>need(root,'.abele-word-page__ribbon [aria-label="Paragraph 1 controls"]').click(),'paragraph')

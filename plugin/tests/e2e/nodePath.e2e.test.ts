@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
 import { expect, it } from 'vitest'
@@ -742,7 +743,7 @@ it('pairs and opens target-bound node files history editor and fake chats in the
     )
     await capture('phone-pair-error')
     await evalLong(
-      `(async()=>{${prelude}const modal=visible('.abele-pair').closest('.modal');const close=modal.closest('.modal-container').querySelector('.modal-close-button, .modal-close, .modal-header-button, [aria-label="Close"]');if(!close)throw Error('Native modal dismiss control missing: '+[...modal.closest('.modal-container').querySelectorAll('button,.clickable-icon')].map(el=>el.className+' '+el.getAttribute('aria-label')).join('|'));close.click();await until(()=>!visible('.abele-pair'));await placeMenu('Open a folder…',item=>item.click());await until(()=>visible('.abele-folder-picker'));return 'phone folder picker'})()`
+      `(async()=>{${prelude}const modal=visible('.abele-pair').closest('.modal');const close=(${modalDismiss})(modal.closest('.modal-container'));if(!close)throw Error('Native modal dismiss control missing: '+[...modal.closest('.modal-container').querySelectorAll('button,.clickable-icon')].map(el=>el.className+' '+el.getAttribute('aria-label')).join('|'));close.click();await until(()=>!visible('.abele-pair'));await placeMenu('Open a folder…',item=>item.click());await until(()=>visible('.abele-folder-picker'));return 'phone folder picker'})()`
     )
     await capture('phone-folder-picker')
     await evalLong(

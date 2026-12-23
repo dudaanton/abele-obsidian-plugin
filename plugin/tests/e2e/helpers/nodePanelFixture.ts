@@ -198,14 +198,18 @@ const nodePanel = (() => {
   const placeName = { root: names.root, feature: names.feature, notes: names.notes }
   const fixture = () => window.__abeleNodePanelFixture
   const root = () => fixture()?.leaf.view.contentEl
-  const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
-  const open = () => document.querySelector('.menu, .modal-container > .prompt')
+  const surfaces = window.__e2eHost?.surfaces
+  const prompts = () => surfaces?.all('.modal-container > .prompt') ?? [...document.querySelectorAll('.modal-container > .prompt')]
+  const menus = () => surfaces?.menus() ?? [...document.querySelectorAll('.menu')].filter(shown)
+  const escape = () => (prompts()[0]?.ownerDocument ?? root()?.ownerDocument ?? document).body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
+  const open = () => menus()[0] ?? prompts()[0]
   const dismiss = async () => {
     for (let i = 0; i < 3 && open(); i++) {
+      surfaces?.hideMenus()
       escape()
       for (let j = 0; j < 20 && open(); j++) await pause(50)
       // A native prompt is dismissed by a press outside it, as on a phone.
-      document.querySelector('.modal-container > .prompt')?.parentElement?.querySelector('.modal-bg')?.click()
+      prompts()[0]?.parentElement?.querySelector('.modal-bg')?.click()
     }
     if (open()) throw Error('Node panel fixture: a menu or prompt did not close')
   }
@@ -276,7 +280,7 @@ const nodePanel = (() => {
     async menu() {
       await reveal()
       root().querySelector('.abele-node-place > .abele-obsidian-icon').click()
-      const menu = await waitFor(() => [...document.querySelectorAll('.menu')].find((m) => shown(m) && m.textContent.includes('Open a folder…')), 'place menu')
+      const menu = await waitFor(() => menus().find((m) => m.textContent.includes('Open a folder…')), 'place menu')
       await pause(250)
       return menu
     },
@@ -288,7 +292,7 @@ const nodePanel = (() => {
     async places() {
       await reveal()
       root().querySelector('.abele-node-place__row').click()
-      const prompt = await waitFor(() => [...document.querySelectorAll('.modal-container > .prompt')].find((p) => shown(p) && p.querySelector('.suggestion-item')), 'place search')
+      const prompt = await waitFor(() => prompts().find((p) => shown(p) && p.querySelector('.suggestion-item')), 'place search')
       await pause(250)
       return prompt
     },
@@ -297,7 +301,7 @@ const nodePanel = (() => {
       const item = [...menu.querySelectorAll('.menu-item')].find((i) => i.querySelector('.menu-item-title')?.textContent.trim() === 'New chat here')
       if (!item || item.classList.contains('is-disabled')) throw Error('Node panel fixture: New chat here is not offered')
       item.click()
-      const prompt = await waitFor(() => [...document.querySelectorAll('.modal-container > .prompt')].find((p) => shown(p) && p.querySelector('.suggestion-item.abele-node-suggestion')), 'agent choice')
+      const prompt = await waitFor(() => prompts().find((p) => shown(p) && p.querySelector('.suggestion-item.abele-node-suggestion')), 'agent choice')
       await pause(250)
       return prompt
     },

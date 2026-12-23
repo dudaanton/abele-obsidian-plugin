@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
@@ -30,7 +31,7 @@ describe.skipIf(!available)('per-model timeout settings on a real screen', () =>
           await wait(300)
           const doc = app.setting.activeTab.containerEl.ownerDocument
           const nav = () => doc.querySelector('.abele-settings__nav .abele-tabs__tab')?.getBoundingClientRect().width
-          if (!nav()) { doc.querySelector('.modal-setting-back-button')?.click(); await wait(300) }
+          if (!nav()) { (doc.querySelector('.abele-settings__back') ?? doc.querySelector('.modal-setting-back-button'))?.click(); await wait(300) }
           if (!await until(nav, 5000)) throw Error('Settings navigation did not open')
           ;[...doc.querySelectorAll('.abele-settings__nav .abele-tabs__tab')].find(t => t.textContent.trim() === 'AI Agent')?.click()
           if (!await until(() => doc.querySelector('.abele-ai-settings__tabs'), 5000)) throw Error('AI settings did not open')
@@ -108,8 +109,8 @@ describe.skipIf(!available)('per-model timeout settings on a real screen', () =>
           global: config.ai.requestTimeoutSeconds, outside, shot: savedShot, invalidShot}
       } finally {
         const doc = app.setting.activeTab?.containerEl.ownerDocument
-        doc?.querySelector('.modal:has(.abele-model-edit) .modal-close-button')?.click()
-        doc?.querySelector('.modal:has(.abele-ai-provider__delete) .modal-close-button')?.click()
+        ;(${modalDismiss})(doc?.querySelector('.modal:has(.abele-model-edit)'))?.click()
+        ;(${modalDismiss})(doc?.querySelector('.modal:has(.abele-ai-provider__delete)'))?.click()
         app.setting.close()
         config.editSettings(() => { config.ai = originalAi })
         await config.saveSettings()

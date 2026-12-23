@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, describe, expect, it } from 'vitest'
 import { evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
@@ -52,7 +53,7 @@ describe.skipIf(!available)('on-demand utility dialogs', () => {
           const owner = doc.defaultView
           const image = await owner.require('@electron/remote').getCurrentWebContents().capturePage()
           require('fs').writeFileSync(${JSON.stringify(`${SHOTS}/${phone ? 'phone' : 'desktop'}-${command}.png`)}, image.resize({ width: owner.innerWidth, height: owner.innerHeight }).toPNG())
-          modal.querySelector('.modal-close-button, .modal-header-button.mod-raised').click()
+          ;(${modalDismiss})(modal).click()
           if (!await until(() => !root.isConnected && !doc.querySelector('[data-abele-dialog-host]'))) throw Error('Dialog host was not released')
           return { shells, hosts, title, removed: !root.isConnected }
         })()`)

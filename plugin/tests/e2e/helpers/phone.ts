@@ -23,7 +23,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_pro
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { keyboardReady, typeWithEcho } from './keyboardReady'
-import { phoneGestureDelivery, phonePages } from './phoneGestureDelivery'
+import { phoneGestureDelivery, phonePages, phoneSurfaces } from './phoneGestureDelivery'
 import { phoneLifecycle } from './phoneLifecycle'
 import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
 
@@ -558,6 +558,7 @@ export function installPhoneHost(deadline?: number): void {
       const typeWithEcho = ${typeWithEcho.toString()}
       const phoneGestureDelivery = ${phoneGestureDelivery.toString()}
       window.__e2eHost = {
+        surfaces: (${phoneSurfaces.toString()})(phonePages, window.app),
         // Answers where the picture went: see SHOTS in phoneHost.ts. A picture that could not
         // be taken does not stop what is being measured: it answers why, in place of a path.
         shot: (path) => call('shot', { path }).then((r) => r.path, (e) => 'no picture: ' + String(e && e.message)),

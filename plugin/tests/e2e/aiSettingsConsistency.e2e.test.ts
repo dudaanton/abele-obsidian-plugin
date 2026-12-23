@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, expect, it } from 'vitest'
 import {
   evalJson,
@@ -41,7 +42,7 @@ it.skipIf(!available).each([
     const report = { overflow: [], labels: [], patternKept: false, modelReset: false, offKept: false, shots: [] }
     const qa = (doc, selector) => [...doc.querySelectorAll(selector)]
     const close = async (doc = document) => {
-      doc.querySelector('.modal-container .modal-close-button')?.click()
+      ;(${modalDismiss})(doc)?.click()
       await wait()
     }
     const measure = (root) => {

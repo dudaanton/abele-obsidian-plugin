@@ -1,4 +1,10 @@
-export function measureWordControls(modal: HTMLElement, body: HTMLElement, content: HTMLElement) {
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
+export function measureWordControls(
+  modal: HTMLElement,
+  body: HTMLElement,
+  content: HTMLElement,
+  find = modalDismiss
+) {
   const win = modal.ownerDocument.defaultView!
   const rect = (el: Element) => {
     const r = el.getBoundingClientRect()
@@ -53,7 +59,7 @@ export function measureWordControls(modal: HTMLElement, body: HTMLElement, conte
   }
   walk(content)
   const title = modal.querySelector('.modal-title')
-  const dismiss = modal.querySelector('.modal-close-button,.modal-header-button')
+  const dismiss = find(modal)
   // phoneLayout checks the dismiss action separately instead of asserting the sheet's box.
   for (const action of [title, dismiss]) {
     if (!action) continue

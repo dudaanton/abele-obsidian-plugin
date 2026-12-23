@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { openChatSetup } from '../helpers/chatProbeInteractions'
 import { expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -135,6 +136,7 @@ it.each([false, true])(
         ) {
           scripts.push(
             new Function(
+              'modalDismiss',
               'node',
               'chat',
               'setup',
@@ -147,6 +149,7 @@ it.each([false, true])(
               'agentId',
               `return ${argument.getText(tree)}`
             )(
+              modalDismiss,
               { registration: 'sample-registration', node: 'sample-node' },
               'Sample.abchat',
               '',

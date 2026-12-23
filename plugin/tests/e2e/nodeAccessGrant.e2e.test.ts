@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
@@ -153,7 +154,7 @@ async function refusalToGrant(form: 'desktop' | 'phone') {
         chosen.click();
         const session=chats.getSessionByFile(${JSON.stringify(chat)});
         await until(()=>session.overrides.value.nodeScope?.length===2,'access added');
-        const modal=document.querySelector('.abele-chat-setup').closest('.modal');const close=[...modal.querySelectorAll('.modal-close-button,.modal-header-button')].find(b=>b.getBoundingClientRect().width>0);if(close)close.click();else modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        const modal=document.querySelector('.abele-chat-setup').closest('.modal');const close=[...(${modalDismiss})(modal, true)].find(b=>b.getBoundingClientRect().width>0);if(close)close.click();else modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
         await until(()=>!visible('.abele-node-scope-editor'),'dialog closed');
         await until(()=>[...document.querySelectorAll('.abele-ai-chat .abele-node-refusal')].some(el=>el.getBoundingClientRect().width>0&&el.textContent.includes('Access given. Ask the agent to try again')),'line says given');
         // Giving access updates the refusal synchronously; catalogue names settle later.
@@ -209,7 +210,7 @@ async function refusalToGrant(form: 'desktop' | 'phone') {
         await capture(`label-${variant}-${form}`)
         evalAsync(`(async()=>{${prelude}
           const modal=visible('.abele-node-scope-editor').closest('.modal');
-          const close=modal.querySelector('.modal-close-button,.modal-header-button');
+          const close=(${modalDismiss})(modal);
           if(close)close.click();else modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
           await until(()=>!visible('.abele-node-scope-editor'),'access window closed');
           return JSON.stringify(true)
@@ -289,14 +290,14 @@ async function refusalToGrant(form: 'desktop' | 'phone') {
       )
       await capture(`agent-tools-${form}`)
       evalAsync(
-        `(async()=>{${prelude}for(const b of [...document.querySelectorAll('.modal .modal-close-button, .modal .modal-header-button')].reverse())b.click();await until(()=>!visible('.abele-agent-editor'),'tools closed');return JSON.stringify(true)})()`
+        `(async()=>{${prelude}for(const b of [...(${modalDismiss})(document, true)].reverse())b.click();await until(()=>!visible('.abele-agent-editor'),'tools closed');return JSON.stringify(true)})()`
       )
     } finally {
       try {
         evalRaw(`(async()=>{
         const T=window.__abeleTest,chats=T.ChatService.getInstance(),s=chats.getSessionByFile(${JSON.stringify(chat)});
         const saved=window.__scopeCatalogueRestore;if(saved){saved.client.listProjects=saved.projects;saved.client.repository.worktrees=saved.worktrees;delete window.__scopeCatalogueRestore}
-        for(const b of [...document.querySelectorAll('.modal .modal-close-button, .modal .modal-header-button')].reverse())b.click();
+        for(const b of [...(${modalDismiss})(document, true)].reverse())b.click();
         if(s){s.abort();await chats.closeTab(s.id)}
         for(const t of chats.getAllSessions())if(t.chatTitle.value==='Sample second chat')await chats.closeTab(t.id);
         if(app.vault.getAbstractFileByPath(${JSON.stringify(chat)}))await T.ChatStorage.getInstance().deleteChat(${JSON.stringify(chat)});

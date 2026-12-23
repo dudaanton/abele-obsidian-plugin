@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -93,7 +94,7 @@ const probe = (phone: boolean) => `(async () => {
       if (!await until(() => session.reasoningEffort.value === 'high', 2000)) throw Error('Settings did not restore effort')
       await session.save()
       await capture('desktop-settings-chat')
-      const close = document.querySelector('.abele-chat-setup').closest('.modal-container').querySelector('.modal-close-button, .modal-header-button')
+      const close = (${modalDismiss})(document.querySelector('.abele-chat-setup').closest('.modal-container'))
       if (!close) throw Error('Chat settings close control missing')
       close.click()
       if (!await until(() => !document.querySelector('.abele-chat-setup'), 5000)) throw Error('Chat settings did not close')
@@ -116,7 +117,7 @@ const probe = (phone: boolean) => `(async () => {
     return JSON.stringify({persisted:true,requested:sent[0],followed:true})
   } finally {
     document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true}))
-    document.querySelector('.abele-chat-setup')?.closest('.modal-container')?.querySelector('.modal-close-button, .modal-header-button')?.click()
+    ;(${modalDismiss})(document.querySelector('.abele-chat-setup')?.closest('.modal-container'))?.click()
     api.OpenAIClient.prototype.stream = originalStream
     if (session) { session.abort(); await chats.deleteChat(session.id) }
     if (file && app.vault.getAbstractFileByPath(path) === file) await app.vault.delete(file)

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * Nothing in the settings pane scrolls sideways, and nothing in it stands in empty space.
  *
@@ -236,7 +237,7 @@ const probeFor = (phone: boolean, width: number) =>
       report['MCP server dialog'] = measure('.abele-mcp-server')
       await shoot('mcp-server')
       // The settings shell also owns a close button; dismiss only the editor we opened.
-      d.querySelector('.abele-mcp-server').closest('.modal').querySelector('.modal-close-button, .modal-header-button').click()
+      ;(${modalDismiss})(d.querySelector('.abele-mcp-server').closest('.modal')).click()
       await settle(() => !d.querySelector('.abele-mcp-server'))
     } finally {
       if (config) config.ai = { ...config.ai, mcpServers: mcpBefore }

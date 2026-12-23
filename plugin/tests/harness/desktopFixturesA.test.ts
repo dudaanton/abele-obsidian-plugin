@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
@@ -86,6 +87,7 @@ it.each([
 ])('parses emitted browser programs in %s without a live app', (name) => {
   const tree = ts.createSourceFile(name, source(name), ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    modalDismiss,
     JSON,
     String,
     Boolean,

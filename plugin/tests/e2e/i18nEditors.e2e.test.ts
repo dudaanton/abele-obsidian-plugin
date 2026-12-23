@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, expect, it } from 'vitest'
 import { sampleDocx, paragraph } from '../fixtures/docx/sampleDocx'
@@ -122,7 +123,7 @@ describe.skipIf(!isObsidianRunning() || !hasTestApi())('localized editors', () =
                   const modal=await until(()=>document.querySelector('.modal .abele-word-details')?.closest('.modal'))
                   if(!modal)throw Error('Word controls did not open')
                   await shot('word-controls',modal)
-                  modal.closest('.modal-container').querySelector('.modal-close-button,.modal-header-button:has(svg.lucide-x)')?.click()
+                  ;(${modalDismiss})(modal.closest('.modal-container'))?.click()
                   if(!await until(()=>!modal.isConnected))throw Error('Word controls did not close')
                 }
             }

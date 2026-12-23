@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * Finding words in the running app: in one long chat with the find bar, then across every chat
  * from the history, on a desktop and under `emulateMobile` at 390×844.
@@ -239,7 +240,7 @@ const script = (phone: boolean) => `(async () => {
   } finally {
     try {
       app.saveLocalStorage(CONTENT_KEY, beforeContent ?? null)
-      document.querySelector('.abele-chat-history')?.closest('.modal-container')?.querySelector('.modal-close-button, .modal-header-button')?.click()
+      ;(${modalDismiss})(document.querySelector('.abele-chat-history')?.closest('.modal-container'))?.click()
       const b = bar()
       if (b) key(b.querySelector('input'), { key: 'Escape' })
       for (const p of paths) {

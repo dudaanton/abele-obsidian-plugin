@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The history of chats in the running app, ordered by the chats' own messages.
  *
@@ -129,7 +130,7 @@ const script = `(async () => {
   }
   const closeHistory = async () => {
     const container = modal()?.closest('.modal-container')
-    modal()?.closest('.modal-container')?.querySelector('.modal-close-button, .modal-header-button')?.click()
+    ;(${modalDismiss})(modal()?.closest('.modal-container'))?.click()
     await modalDetached(container)
     return !!(await until(() => !modal(), 3000))
   }
@@ -253,7 +254,9 @@ describe.skipIf(!available)('the order of the chat history', () => {
     report = JSON.parse(await evalLong(script, 90_000))
     if (report.aiReload) {
       await reloadApp()
-      await waitForEval("!app.plugins.plugins.abele.starting && !app.commands.commands['abele:search-all-chats']")
+      await waitForEval(
+        "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:search-all-chats']"
+      )
     }
     console.log(JSON.stringify(report))
   }, 120_000)

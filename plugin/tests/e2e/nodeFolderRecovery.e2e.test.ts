@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
@@ -118,7 +119,7 @@ it('confirms a replaced folder and explains a real linked-worktree removal refus
     } finally {
       try {
         await evalLong(`(async()=>{${prelude}
-          for(const close of [...document.querySelectorAll('.modal-container .modal-close-button,.modal-container .modal-header-button')].reverse())close.click();
+          for(const close of [...(${modalDismiss})(document, true)].reverse())close.click();
           if(state?.registration){
             for(const leaf of app.workspace.getLeavesOfType('abele-node-sidebar'))if(leaf.view.getState().registrationId===state.registration)leaf.detach();
             await nodes.remove(state.registration);

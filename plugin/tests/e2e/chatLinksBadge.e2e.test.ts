@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -140,7 +141,7 @@ describe.skipIf(!available)('chat files control and linked-note counts', () => {
       }
       return results
     } finally {
-      if (root?.isConnected) root.closest('.modal-container')?.querySelector('.modal-close-button, .modal-header-button')?.click()
+      if (root?.isConnected) (${modalDismiss})(root.closest('.modal-container'))?.click()
       session.touched.value = []
       await chats.closeTab(tab)
       if (priorTab) chats.switchTab(priorTab)

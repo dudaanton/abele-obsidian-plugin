@@ -39,7 +39,6 @@ const PRELUDE = `
   const parsed=result=>JSON.parse(result.content[0].text)
   const read=async()=>parsed(await call('canvas_read',{path,detail:'full'}))
   const embed=()=>window.__canvasAcceptance?.embedLeaf?.view.contentEl.querySelector('.abele-canvas-embed-picture')
-  const menuItem=label=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()===label)
 `
 const cli =
   !onPhone() && available ? vaultCli(process.env.OBSIDIAN_TEST_VAULT ?? activeVaultName()) : null
@@ -185,7 +184,7 @@ const openMenu = () =>
   press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')')
 const exportWhole = async (format: string) => {
   await openMenu()
-  await press(`menuItem(${JSON.stringify(`Export whole canvas as ${format.toUpperCase()}`)})`)
+  await chrome.pressMenu(`Export whole canvas as ${format.toUpperCase()}`)
   await until(`view().lastExport?.extension===${JSON.stringify(format)}&&!view().exportController`)
   return run<string>('return view().lastExport.path')
 }
@@ -393,7 +392,7 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     const source = run<string>('return await app.vault.read(app.vault.getAbstractFileByPath(path))')
     await openMenu()
     shot('export-menu')
-    await press('menuItem("Export whole canvas as PNG")')
+    await chrome.pressMenu('Export whole canvas as PNG')
     await until('view().lastExport?.extension==="png"&&!view().exportController')
     const png = run<string>('return view().lastExport.path')
     expect(

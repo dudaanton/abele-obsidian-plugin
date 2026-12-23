@@ -37,37 +37,39 @@ export function selectionReturnProbe(shots: string): string {
   const nested=comments.commentPath('sample-selection-nested'), note='sample-selection-backlinks.md', report={}
   let leaf
   const shoot=async name=>{const target=${JSON.stringify(shots)}+'/'+name+'.png';if(window.__e2eHost)return window.__e2eHost.shot(target);const image=await require('@electron/remote').getCurrentWindow().webContents.capturePage();require('fs').writeFileSync(target,image.toPNG())}
-  const keyboard=()=>['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.isContentEditable===true
+  const findAllUI = selector => window.__e2eHost?.surfaces?.all(selector) ?? [...document.querySelectorAll(selector)]
+  const findUI = selector => findAllUI(selector)[0]
+  const keyboard=()=> (window.__e2eHost?.surfaces?.pages() ?? [document]).some(doc=>['INPUT','TEXTAREA'].includes(doc.activeElement?.tagName)||doc.activeElement?.isContentEditable===true)
   const close=async p=>{const s=chats.getSessionByFile(p);if(s)await chats.closeTab(s.id)}
   const click=async n=>{await leaf.setViewState({type:'markdown',state:{file:note,mode:'preview'},active:true});const links=await until(()=>{const all=leaf.view.containerEl.querySelectorAll('a.internal-link');return all.length===2&&all});links[n].click()}
-  const measure=()=>{const s=chats.activeSession.value, root=document.querySelector('[data-ask-message="'+(s?.kind==='comment'?'nested-answer':'answer')+'"]');const marks=[...(root?.querySelectorAll('[data-selection-return]')||[])];const box=document.querySelector('.abele-ai-chat__messages')?.getBoundingClientRect(), mark=marks[0]?.getBoundingClientRect();return {quote:marks.map(m=>m.textContent).join(''),firstUnmarked:root?.firstElementChild?.firstChild?.textContent,branch:s?.messages.value.map(m=>m.id),kind:s?.kind,keyboard:keyboard(),visible:!!mark&&!!box&&mark.top>=box.top&&mark.bottom<=box.bottom}}
+  const measure=()=>{const s=chats.activeSession.value, root=findUI('[data-ask-message="'+(s?.kind==='comment'?'nested-answer':'answer')+'"]');const marks=[...(root?.querySelectorAll('[data-selection-return]')||[])];const box=root?.closest('.abele-ai-chat__messages')?.getBoundingClientRect(), mark=marks[0]?.getBoundingClientRect();return {quote:marks.map(m=>m.textContent).join(''),firstUnmarked:root?.firstElementChild?.firstChild?.textContent,branch:s?.messages.value.map(m=>m.id),kind:s?.kind,keyboard:keyboard(),visible:!!mark&&!!box&&mark.top>=box.top&&mark.bottom<=box.bottom}}
   try {
     await close(path)
     const file=app.vault.getAbstractFileByPath(path);await app.vault.rename(file,moved)
     await app.vault.create(path,JSON.stringify({v:2,k:'meta',type:'abele-chat',providerId:'',modelId:'',created:'',chatId:'replacement'})+'\\n')
     leaf=(${createFixtureTab})(app.workspace)
-    await click(0);await until(()=>document.querySelector('[data-selection-return]'));report.renamed=measure();await shoot('selection-return-renamed')
-    await wait(2700);report.cleared=!document.querySelector('[data-selection-return]')
+    await click(0);await until(()=>findUI('[data-selection-return]'));report.renamed=measure();await shoot('selection-return-renamed')
+    await wait(2700);report.cleared=!findUI('[data-selection-return]')
     if(window.__e2eHost){
-      const root=document.querySelector('[data-ask-message="answer"]'), word=root.querySelector('strong'), bounds=word.getBoundingClientRect()
+      const root=findUI('[data-ask-message="answer"]'), word=root.querySelector('strong'), bounds=word.getBoundingClientRect()
       await window.__e2eHost.longPress(bounds.left+bounds.width/2,bounds.top+bounds.height/2)
-      const button=await until(()=>document.querySelector('.abele-chat-selection_placed button[aria-label="Copy link to selection"]'))
-      report.native={quote:document.getSelection()?.toString(),copied:false}
+      const button=await until(()=>findUI('.abele-chat-selection_placed button[aria-label="Copy link to selection"]'))
+      report.native={quote:root.ownerDocument.getSelection()?.toString(),copied:false}
       await shoot('selection-native-handles')
-      const write=navigator.clipboard.writeText.bind(navigator.clipboard)
+      const clipboard=root.ownerDocument.defaultView.navigator.clipboard, write=clipboard.writeText.bind(clipboard)
       try {
-        navigator.clipboard.writeText=async link=>{await write(link);report.native.copied=true;report.native.link=link}
+        clipboard.writeText=async link=>{await write(link);report.native.copied=true;report.native.link=link}
         const r=button.getBoundingClientRect();await window.__e2eHost.tap(r.left+r.width/2,r.top+r.height/2)
         await until(()=>report.native.copied)
-      } finally {navigator.clipboard.writeText=write;document.getSelection()?.removeAllRanges()}
+      } finally {clipboard.writeText=write;root.ownerDocument.getSelection()?.removeAllRanges()}
     }
     await close(moved)
     const duplicate=await app.vault.create(copy,await app.vault.read(file))
-    await click(0);await until(()=>document.querySelector('.modal-title')?.textContent==='Choose selection source')
-    report.disambiguated=!document.querySelector('[data-selection-return]')
+    await click(0);await until(()=>findUI('.modal-title')?.textContent==='Choose selection source')
+    report.disambiguated=!findUI('[data-selection-return]')
     await wait(600);await shoot('selection-return-copies')
-    const choice=[...document.querySelectorAll('.modal button')].find(b=>b.textContent===moved);choice.click()
-    await until(()=>document.querySelector('[data-selection-return]'));report.chosen=measure()
+    const choice=[...findAllUI('.modal button')].find(b=>b.textContent===moved);choice.click()
+    await until(()=>findUI('[data-selection-return]'));report.chosen=measure()
     await app.vault.delete(duplicate)
     await wait(2700)
     const openSession=chats.getSessionByFile(moved), noteFile=app.vault.getAbstractFileByPath(note), noteText=await app.vault.read(noteFile)
@@ -75,7 +77,7 @@ export function selectionReturnProbe(shots: string): string {
     await app.vault.append(file,JSON.stringify({...syncedReply,selection:{...syncedReply.selection,anchors:[...syncedReply.selection.anchors,{...syncedReply.selection.anchors[0],id:'remote-anchor'}]}})+'\\n')
     await app.vault.modify(noteFile,noteText.replace('sample-source/sample-anchor','sample-source/remote-anchor'))
     await until(()=>leaf.view.containerEl.querySelector('a.internal-link')?.getAttribute('data-href')?.includes('/remote-anchor'))
-    await click(0);await until(()=>document.querySelector('[data-selection-return]'))
+    await click(0);await until(()=>findUI('[data-selection-return]'))
     report.syncedAnchor={...measure(),sameSession:chats.getSessionByFile(moved)===openSession,available:openSession.allMessages.value.find(m=>m.id==='answer')?.selection?.anchors.some(a=>a.id==='remote-anchor')}
     await app.vault.modify(noteFile,noteText)
     await until(()=>leaf.view.containerEl.querySelector('a.internal-link')?.getAttribute('data-href')?.includes('sample-source/sample-anchor'))
@@ -83,22 +85,22 @@ export function selectionReturnProbe(shots: string): string {
     const records=(await app.vault.read(file)).trim().split('\\n').map(line=>JSON.parse(line))
     const original=records.findLast(r=>r.k==='msg'&&r.id==='answer')
     await app.vault.append(file,JSON.stringify({...original,content:'echo changed echo',selection:{...original.selection,revisionId:'changed-version'}})+'\\n')
-    await click(0);await until(()=>document.querySelector('.abele-anchor-history'))
-    report.historical={explanation:document.querySelector('.abele-anchor-history').textContent,quote:document.querySelector('.abele-anchor-history blockquote')?.textContent,editable:!!document.querySelector('.abele-anchor-history input, .abele-anchor-history textarea'),keyboard:keyboard(),currentHighlighted:document.querySelector('[data-message-id="answer"]')?.classList.contains('abele-footnote-flash')||!!document.querySelector('[data-ask-message="answer"] [data-selection-return]')}
+    await click(0);await until(()=>findUI('.abele-anchor-history'))
+    report.historical={explanation:findUI('.abele-anchor-history').textContent,quote:findUI('.abele-anchor-history blockquote')?.textContent,editable:!!findUI('.abele-anchor-history input, .abele-anchor-history textarea'),keyboard:keyboard(),currentHighlighted:findUI('[data-message-id="answer"]')?.classList.contains('abele-footnote-flash')||!!findUI('[data-ask-message="answer"] [data-selection-return]')}
     await shoot('selection-return-history')
-    ;(${dismissNativeDialog.toString()})(document.querySelector('.abele-anchor-history'))
-    await until(()=>!document.querySelector('.abele-anchor-history'))
+    ;(${dismissNativeDialog.toString()})(findUI('.abele-anchor-history'))
+    await until(()=>!findUI('.abele-anchor-history'))
     const editingSession=chats.getSessionByFile(moved)
     await app.vault.append(file,JSON.stringify({...original,content:'echo edited elsewhere echo',selection:{...original.selection,revisionId:'remote-version'}})+'\\n')
-    await click(0);await until(()=>document.querySelector('.abele-anchor-history'))
-    report.syncedEdit={sameSession:chats.getSessionByFile(moved)===editingSession,content:editingSession.allMessages.value.find(m=>m.id==='answer')?.content,explanation:document.querySelector('.abele-anchor-history').textContent,currentHighlighted:document.querySelector('[data-message-id="answer"]')?.classList.contains('abele-footnote-flash')||!!document.querySelector('[data-ask-message="answer"] [data-selection-return]')}
-    ;(${dismissNativeDialog.toString()})(document.querySelector('.abele-anchor-history'))
-    await until(()=>!document.querySelector('.abele-anchor-history'))
-    await click(1);await until(()=>chats.activeSession.value?.kind==='comment'&&document.querySelector('[data-selection-return]'))
+    await click(0);await until(()=>findUI('.abele-anchor-history'))
+    report.syncedEdit={sameSession:chats.getSessionByFile(moved)===editingSession,content:editingSession.allMessages.value.find(m=>m.id==='answer')?.content,explanation:findUI('.abele-anchor-history').textContent,currentHighlighted:findUI('[data-message-id="answer"]')?.classList.contains('abele-footnote-flash')||!!findUI('[data-ask-message="answer"] [data-selection-return]')}
+    ;(${dismissNativeDialog.toString()})(findUI('.abele-anchor-history'))
+    await until(()=>!findUI('.abele-anchor-history'))
+    await click(1);await until(()=>chats.activeSession.value?.kind==='comment'&&findUI('[data-selection-return]'))
     await wait(600);report.nested=measure();await shoot('selection-return-nested')
     await close(nested);await close(moved);await app.vault.delete(file)
-    await click(0);await until(()=>[...document.querySelectorAll('.notice')].some(n=>n.textContent.includes('selection source')))
-    report.missing={notice:[...document.querySelectorAll('.notice')].map(n=>n.textContent).join(' '),replacementOpened:chats.activeSession.value?.currentChatFile.value?.path===path}
+    await click(0);await until(()=>[...findAllUI('.notice')].some(n=>n.textContent.includes('selection source')))
+    report.missing={notice:[...findAllUI('.notice')].map(n=>n.textContent).join(' '),replacementOpened:chats.activeSession.value?.currentChatFile.value?.path===path}
   } catch(error){report.error=String(error.message??error)+'\\n'+String(error.stack??'')} finally {leaf?.detach()}
   return report
 })()`

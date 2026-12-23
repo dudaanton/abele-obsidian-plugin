@@ -26,14 +26,16 @@ export const MESSAGE_ACTIONS_SETUP = `
   await actionService.openChatFile(actionFile)
   actionSourceId = actionService.getSessionByFile(actionPath)?.id
   await actionService.revealSidebar({ focus: false })
-  if (!await until(()=>document.querySelector('.abele-chat-msg_assistant button.abele-chat-msg__icon')?.getBoundingClientRect().width,5000)) throw Error('Sample message did not render')
-  actionRow = document.querySelector('.abele-chat-msg_assistant')
+  const actionDoc = () => app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(leaf => !leaf.getRoot().collapsed)?.view.containerEl.ownerDocument ?? document
+  if (!await until(()=>actionDoc().querySelector('.abele-chat-msg_assistant button.abele-chat-msg__icon')?.getBoundingClientRect().width,5000)) throw Error('Sample message did not render')
+  actionRow = actionDoc().querySelector('.abele-chat-msg_assistant')
   actionRow.querySelector('button.abele-chat-msg__icon').click()
   await wait(200)
   } catch (error) { await cleanupActionFixture(); throw error }
 `
 
 export const MESSAGE_ACTIONS_CLEANUP = `
-  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
+  window.__e2eHost?.surfaces?.hideMenus()
+  ;(actionRow?.ownerDocument ?? document).body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
   await cleanupActionFixture()
 `

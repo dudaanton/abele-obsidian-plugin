@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 
@@ -67,7 +68,9 @@ it('distinguishes a stopped ZIP call from a tool result', () => {
 
 it('targets the composer glyph and its own native close control in the DOM', () => {
   const code = source('textComments')
-  const actions = code.slice(code.indexOf('  const send ='), code.indexOf('  const note ='))
+  const actions = code
+    .slice(code.indexOf('  const send ='), code.indexOf('  const note ='))
+    .replaceAll('${modalDismiss}', modalDismiss.toString())
   const { send, dismiss } = new Function('document', `${actions};return {send,dismiss}`)(document)
   const root = document.createElement('div')
   const unrelatedButton = document.createElement('button')

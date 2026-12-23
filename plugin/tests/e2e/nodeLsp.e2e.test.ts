@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { onPhone, targets } from './helpers/target'
 import { evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
@@ -235,7 +236,7 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
                   await until(() => document.querySelector('[data-lsp-destination]')?.textContent === 'sample.ts:1');
                 } else {
                   phase = 'references-' + mode + '-close';
-                  const closeButton = list.closest('.modal').querySelector('.modal-close-button, .modal-header-button.mod-raised');
+                  const closeButton = (${modalDismiss})(list.closest('.modal'));
                   if (!closeButton) throw Error('Host modal close control is missing');
                   closeButton.click();
                 }

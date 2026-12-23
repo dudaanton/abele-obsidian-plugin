@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { canvasChrome, type CanvasChromeDriver } from '../e2e/helpers/canvasChrome'
+import {
+  canvasChrome,
+  menuItem,
+  pressMenuItem,
+  type CanvasChromeDriver,
+} from '../e2e/helpers/canvasChrome'
 
 function fixture(blocked = false, withFrameName = false) {
   const stage = document.createElement('div')
@@ -75,4 +80,30 @@ it('finishes a focused frame name before panning its label out of view', async (
   const { chrome, naming } = fixture(false, true)
   await chrome.verifiedEmptySpotInSight()
   expect(naming()).toBeNull()
+})
+
+vi.mock('../e2e/helpers/phone', () => ({ driverAsync: vi.fn() }))
+
+it('finds an action in the open native canvas menu with no page menu', async () => {
+  const dom = document.createElement('div')
+  const item = dom.appendChild(document.createElement('div'))
+  item.className = 'menu-item'
+  const title = item.appendChild(document.createElement('span'))
+  title.className = 'menu-item-title'
+  title.textContent = 'Duplicate'
+  const entries = new Map([[1, { menu: { nativeHandle: {}, dom } }]])
+  vi.stubGlobal('app', { nativeChrome: { menus: { menus: entries } } })
+  const find = new Function('return ' + menuItem('Duplicate'))
+  expect(find()).toBe(item)
+  const { driverAsync } = await import('../e2e/helpers/phone')
+  const press = vi.fn()
+  const run = <T>(body: string): T => new Function(body)()
+  const until = async (expression: string) => {
+    expect(run('return ' + expression)).toBe(item)
+  }
+  await pressMenuItem({ run, until, press, phone: true }, 'Duplicate')
+  expect(driverAsync).toHaveBeenCalledWith(['tap', '--label', 'Duplicate'])
+  expect(press).not.toHaveBeenCalled()
+  entries.clear()
+  expect(find()).toBeUndefined()
 })

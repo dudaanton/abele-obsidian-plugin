@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import { expect, it } from 'vitest'
@@ -7,6 +8,7 @@ it('parses every emitted folder recovery browser script', () => {
   const source = readFileSync('tests/e2e/nodeFolderRecovery.e2e.test.ts', 'utf8')
   const tree = ts.createSourceFile('recovery', source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    modalDismiss,
     JSON,
     resolve: (...parts: string[]) => parts.join('/'),
     shots: '/sample/shots',

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import {
   evalLong,
@@ -28,7 +29,7 @@ const probe = (screen: string) => `(async () => {
     const modal = [...document.querySelectorAll('.modal')].find(el => el.getBoundingClientRect().width)
     if (!modal) return
     const cancel = [...modal.querySelectorAll('button')].find(el => el.textContent.trim() === 'Cancel')
-    ;(cancel || modal.querySelector('.modal-close-button, .modal-header-button'))?.click()
+    ;(cancel || (${modalDismiss})(modal))?.click()
     await until(() => !modal.isConnected)
   }
   const capture = async (name, selector) => {

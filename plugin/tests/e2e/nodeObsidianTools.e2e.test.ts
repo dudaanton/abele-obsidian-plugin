@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, expect, it } from 'vitest'
 import {
   evalJson,
@@ -84,7 +85,7 @@ it.skipIf(!available).each([
       api.nodeToolRunners['sample-tools-node'] = { state: 'none' }; await wait();
       if (!editor.querySelector('.abele-status-dot_orange')) throw Error('Missing executor is not shown');
       await capture('agent-missing-device',doc);
-      doc.querySelector('.modal-container .modal-close-button')?.click(); app.setting.close(); await wait();
+      ;(${modalDismiss})(doc)?.click(); app.setting.close(); await wait();
       await api.openNodeSessionFixture('obsidian-tools'); await wait(500);
       const root = [...document.querySelectorAll('.abele-node-chat')].find(el=>el.getClientRects().length);
       if (!root) throw Error('Node chat missing');

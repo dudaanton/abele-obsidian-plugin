@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { enterPhone, evalJson, evalLong, evalRaw, reloadApp } from './helpers/obsidianCli'
@@ -118,7 +119,7 @@ describe.each([false, true])('node acceptance, phone: %s', (phone) => {
     } finally {
       finish?.({state:'failed',error:'sample_creation_refused'});
       fileLeaf?.detach();
-      document.querySelector('.abele-worktree-dialog')?.closest('.modal-container')?.querySelector('.modal-close-button')?.click();
+      ;(${modalDismiss})(document.querySelector('.abele-worktree-dialog')?.closest('.modal-container'))?.click();
       await nodePanel.close();
     }
   })()`)

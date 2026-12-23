@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { activeVaultName, vaultCli } from './helpers/obsidianCli'
 import { reloadAs, setWindowSize, windowSize } from './helpers/phoneWindow'
@@ -13,7 +14,7 @@ it('keeps multi-item share screens within desktop and phone geometry', async () 
   const shots = shotDir('abele-sync-share-sets')
   const close = () =>
     vault.evalAwait(`(async () => {
-    for (const button of [...document.querySelectorAll('.modal-close-button')].reverse()) button.click()
+    for (const button of [...(${modalDismiss})(document, true)].reverse()) button.click()
     return true
   })()`)
   try {

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /**
  * The reader's controls on a phone, under `emulateMobile`, with touches sent through the app's
@@ -471,7 +472,7 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       const note = button ? [Math.round(button.top), Math.round(button.bottom), innerHeight] : []
       await shoot('note')
       // Phone dialogs put Close in the header; the desktop close control may not exist.
-      ;(document.querySelector('.modal-container .modal-header-button') ?? document.querySelector('.modal-container .modal-close-button'))?.click()
+      ;(${modalDismiss})(document)?.click()
       if (!(await until(() => !document.querySelector('.modal-container')))) throw Error('Footnote modal did not close')
 
       // A comment on a highlight.
@@ -546,7 +547,7 @@ describe.skipIf(!available)('the reader’s controls on a phone', () => {
       if (!host) keyboard(0)
       input.blur()
       // A phone's dialog has its close button in the header instead.
-      ;(document.querySelector('.modal-container .modal-close-button') ?? document.querySelector('.modal-container .modal-header-button'))?.click()
+      ;(${modalDismiss})(document)?.click()
       await until(() => !dialog.isConnected)
       return { before, after, cover, scroller, field }
     `)

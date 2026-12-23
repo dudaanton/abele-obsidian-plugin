@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The agents list against a real node (`ABELE_NODE_CLI`) reached as a paired device: a connected
  * node is never listed as offline, a session at work shows under Working and opens its chat, and
@@ -42,7 +43,9 @@ afterAll(async () => {
     ) as boolean
     if (reloadAi) {
       await reloadApp()
-      await waitForEval("!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']")
+      await waitForEval(
+        "!app.plugins.plugins.abele.starting && !app.commands.commands['abele:agents']"
+      )
     }
   }
 })
@@ -56,7 +59,7 @@ it('lists a connected node by what its sessions do, never as offline', async () 
   const r = JSON.parse(
     await evalLong(
       `(async()=>{${PAIRED_PRELUDE}
-      const close=async()=>{for(const b of document.querySelectorAll('.modal .modal-close-button'))b.click();await wait(200)};
+      const close=async()=>{for(const b of (${modalDismiss})(document, true))b.click();await wait(200)};
       const presenter=chats.getNodeSession(${JSON.stringify(tab)});
       await until(()=>presenter.binding.value!==undefined,'The session target');
       await presenter.send('slow');

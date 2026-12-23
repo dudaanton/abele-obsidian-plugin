@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -69,7 +70,7 @@ it.each(['modal-close-button', 'modal-header-button'])(
   (closeClass) => {
     const source = readFileSync('tests/e2e/settingsLayout.e2e.test.ts', 'utf8')
     const start = source.indexOf(
-      '      d.querySelector(',
+      '      ;(${modalDismiss})(d.querySelector(',
       source.indexOf("await shoot('mcp-server')")
     )
     const end = source.indexOf('\n', start)
@@ -90,7 +91,11 @@ it.each(['modal-close-button', 'modal-header-button'])(
     const buttons = doc.querySelectorAll('button')
     buttons[0].addEventListener('click', outerClose)
     buttons[1].addEventListener('click', innerClose)
-    new Function('createFixtureTab', 'd', source.slice(start, end))(createFixtureTab, doc)
+    new Function(
+      'createFixtureTab',
+      'd',
+      source.slice(start, end).replaceAll('${modalDismiss}', modalDismiss.toString())
+    )(createFixtureTab, doc)
     expect(innerClose).toHaveBeenCalledOnce()
     expect(outerClose).not.toHaveBeenCalled()
   }

@@ -1,3 +1,4 @@
+import { modalDismiss } from './modalDismiss'
 import { shotDir } from './shots'
 
 const shots = shotDir('abele-approval-flow')
@@ -34,9 +35,12 @@ export const approvalScript = (
   let downloadOrigin = phoneOrigin || 'https://attachments.sample.example'
   let plan = [], requested = false, stage = ''
   const report = { listed: [], executed: [], cards: [], frames: [], persisted: [], shots: [], chatViews: 0, transportCalls: 0, correctHeader: false, redacted: false, readback: false, noPlaintext: false, mcpChangedPending: false, mcpSeparatelyAllowed: false, skippedWrite: false, unreadablePending: false, error: '', transitions: [] }
+  const surfaces = window.__e2eHost?.surfaces
+  const views = selector => surfaces?.all(selector) ?? [...document.querySelectorAll(selector)]
+  const menuItems = () => (surfaces?.menus() ?? [...document.querySelectorAll('.menu')]).flatMap(menu => [...menu.querySelectorAll('.menu-item')])
   const state = () => ({ stage, session: session?.id, active: chats.activeTabId.value, streaming: session?.isStreaming.value, executing: session?.isExecutingTool.value, compacting: session?.isCompacting.value, pending: session?.pendingToolCalls.value.map(c=>c.id),
     file:session?.currentChatFile.value?.path,persistFailed:session?.persistFailed,committedAttention:session?.committedAttention,error:session?.error.value,
-    actions: [...document.querySelectorAll('.abele-tool-approval button')].map(button => ({ text: button.textContent, disabled: button.disabled })) })
+    actions: [...views('.abele-tool-approval button')].map(button => ({ text: button.textContent, disabled: button.disabled })) })
   const fake = 'https://sample-provider.invalid/v1'
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   const until = async (fn, timeoutMs = 5000) => {
@@ -66,7 +70,7 @@ export const approvalScript = (
       require('fs').writeFileSync(path, image.toPNG()); report.shots.push(path)
     }
   }
-  const card = () => document.querySelector('.abele-tool-approval')
+  const card = () => views('.abele-tool-approval')[0]
   const click = async text => {
     // The card can render while the preceding approval is still settling. A click
     // on its disabled action is discarded by the browser rather than queued.
@@ -81,8 +85,8 @@ export const approvalScript = (
   }
   const chooseInMenu = async title => {
     card().querySelector('.abele-tool-approval__more').click()
-    await until(() => [...document.querySelectorAll('.menu .menu-item')].some(item => title.test(item.textContent.trim())))
-    const item = [...document.querySelectorAll('.menu .menu-item')].find(item => title.test(item.textContent.trim()))
+    await until(() => menuItems().some(item => title.test(item.textContent.trim())))
+    const item = menuItems().find(item => title.test(item.textContent.trim()))
     item.click()
   }
   const start = async (name, calls) => {
@@ -152,13 +156,13 @@ export const approvalScript = (
     await wait(200)
     // A workspace can show the same active chat in a tab and sidebar simultaneously.
     // Keep every mount in the trace and require exactly one card per view, not deduplication.
-    report.chatViews = document.querySelectorAll('.abele-ai-chat').length
+    report.chatViews = views('.abele-ai-chat').length
     observer = new MutationObserver(records => {
       for (const record of records) for (const node of record.addedNodes) {
         if (node.nodeType === 1 && (node.matches?.('.abele-tool-approval') || node.querySelector?.('.abele-tool-approval'))) report.cards.push(stage + ':' + (session.pendingToolCalls.value[0]?.id ?? 'none'))
       }
     })
-    observer.observe(document.body, { childList: true, subtree: true })
+    for (const doc of surfaces?.pages() ?? [document]) observer.observe(doc.body, { childList: true, subtree: true })
     const observeFrame = () => {
       if (card()) report.frames.push(stage + ':' + (session.pendingToolCalls.value[0]?.id ?? 'none'))
       frame = requestAnimationFrame(observeFrame)
@@ -252,8 +256,8 @@ export const approvalScript = (
       observer.disconnect()
       for (const fixture of ['download-node-approval', 'download-node-mismatch']) {
         const closed = api.openDialog(fixture)
-        await until(() => !!document.querySelector('.modal .abele-tool-approval'))
-        const modal = document.querySelector('.modal .abele-tool-approval').closest('.modal')
+        await until(() => !!views('.modal .abele-tool-approval')[0])
+        const modal = views('.modal .abele-tool-approval')[0].closest('.modal')
         const buttons = [...modal.querySelectorAll('button')]
         const grant = buttons.find(button => button.textContent === 'Allow this address for these keys')
         if (fixture.endsWith('mismatch')
@@ -264,9 +268,9 @@ export const approvalScript = (
           return bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight + 1
         })
         await shot(fixture)
-        modal.querySelector('.modal-close-button, .modal-header-button').click()
+        ;(${modalDismiss})(modal).click()
         await closed
-        await until(() => !document.querySelector('.modal .abele-tool-approval'))
+        await until(() => !views('.modal .abele-tool-approval')[0])
       }
       return { shots: report.shots, downloadHops, cards: report.cards, bytes }
     }

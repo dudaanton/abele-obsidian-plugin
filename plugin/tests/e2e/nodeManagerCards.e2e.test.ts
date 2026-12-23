@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { evalLong, enterPhone, reloadApp } from './helpers/obsidianCli'
 import { targets, onPhone } from './helpers/target'
@@ -51,7 +52,7 @@ async function inspectToolPermissions(label: string) {
     columnShot(`${shots}/${label}-folder-node-permissions.png`)
   } finally {
     await evalLong(
-      `(() => {document.querySelector('.abele-agent-editor')?.closest('.modal-container')?.querySelector('.modal-close-button')?.click();return true})()`
+      `(() => {(${modalDismiss})(document.querySelector('.abele-agent-editor')?.closest('.modal-container'))?.click();return true})()`
     )
   }
 }
@@ -59,7 +60,7 @@ async function inspectToolPermissions(label: string) {
 async function closeFixture() {
   await evalLong(`(async () => {
     const card=document.querySelector('.abele-node-delegation,.abele-node-manager-run,.abele-agents');
-    const close=[...(card?.closest('.modal-container')?.querySelectorAll('.modal-header-button,.modal-close-button')??[])].find(el=>el.getBoundingClientRect().width);
+    const close=[...((${modalDismiss})(card?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);
     if(close)close.click();
     else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));
     for(let i=0;i<100;i++) {

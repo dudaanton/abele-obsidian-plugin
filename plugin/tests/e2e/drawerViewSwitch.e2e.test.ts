@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   enterPhone,
@@ -117,7 +118,7 @@ const probe = (type: string, phone: boolean) => `(async () => {
       history.closest('.menu-item').click()
       await until(() => document.querySelector('.abele-chat-history') && !document.querySelector('.menu'))
       await wait(300)
-      document.querySelector('.abele-chat-history').closest('.modal').querySelector('.modal-header-button, .modal-close-button').click()
+      ;(${modalDismiss})(document.querySelector('.abele-chat-history').closest('.modal')).click()
       await until(() => !document.querySelector('.abele-chat-history'))
     }
     const path = ${JSON.stringify(shots + '/' + (phone ? 'phone-' : 'desktop-') + type + '.png')}

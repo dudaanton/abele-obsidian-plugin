@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 /** Place cards and list mode use current Bases results without writing on read. */
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -93,7 +94,7 @@ it.each(onPhone() ? [true] : [false, true])(
     const map = await until(() => api.map && ('value' in api.map ? api.map.value : api.map), 'map api')
     const place = name => component.props.places.find(p => p.title === name)
     const card = () => document.querySelector('.abele-map-card-modal .abele-map-card')
-    const closeCard = async () => { const close = await until(() => card()?.closest('.modal')?.querySelector('.modal-header-button, .modal-close-button'), 'card close action'); close.click(); await until(() => !card(), 'closed card') }
+    const closeCard = async () => { const close = await until(() => (${modalDismiss})(card()?.closest('.modal')), 'card close action'); close.click(); await until(() => !card(), 'closed card') }
       await until(() => component.props.places.length === 5, 'five places')
       const fullControl = root.querySelector('[aria-label="Full screen"]')
       if (!!fullControl !== (typeof root.requestFullscreen === 'function')) throw Error('Fullscreen control does not match API availability')
@@ -133,7 +134,7 @@ it.each(onPhone() ? [true] : [false, true])(
           card().querySelector('img').click()
           await until(() => document.querySelector('.abele-gallery-viewer'), 'gallery viewer')
           await shot('gallery')
-          document.querySelector('.abele-gallery-viewer').closest('.modal').querySelector('.modal-header-button, .modal-close-button').click()
+          ;(${modalDismiss})(document.querySelector('.abele-gallery-viewer').closest('.modal')).click()
           await until(() => !document.querySelector('.abele-gallery-viewer') && card(), 'returned to same card')
           if (!card().textContent.includes('Many')) throw Error('lost card')
         }

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The small question dialogs — a name, a confirmation, a choice, a list to approve — in the
  * running app, on the desktop and at a phone's size: each opens in the shell with its title,
@@ -86,7 +87,7 @@ describe.skipIf(!available)('kit question dialogs', () => {
           const owner = doc.defaultView
           const image = await owner.require('@electron/remote').getCurrentWebContents().capturePage()
           require('fs').writeFileSync(${JSON.stringify(SHOTS)} + '/' + ${JSON.stringify(phone ? 'phone' : 'desktop')} + '-' + ${JSON.stringify(name)} + '.png', image.resize({ width: owner.innerWidth, height: owner.innerHeight }).toPNG())
-          const close = modal.querySelector('.modal-close-button, .modal-header-button.mod-raised')
+          const close = (${modalDismiss})(modal)
           if (close) close.click()
           else doc.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
           if (!await until(() => !modal.isConnected && !doc.querySelector('.modal.abele-modal') && !doc.querySelector('[data-abele-dialog-host]'))) throw Error('Dialog did not close cleanly')

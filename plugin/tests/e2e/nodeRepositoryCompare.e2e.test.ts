@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -183,7 +184,7 @@ it('compares the current files of a branch with another version, committed and u
   } finally {
     try {
       await evalLong(
-        `(async()=>{const id=${JSON.stringify(registration)}||window.__sampleCompareNode;for(const leaf of app.workspace.getLeavesOfType('abele-github'))if(leaf.view.model?.sourceTarget?.source?.node===id)leaf.detach();if(id)window.__abeleTest.NodeService.getInstance().remove(id);delete window.__sampleCompareNode;delete window.__sampleCompareProject;delete window.__sampleCompareWorkspace;document.querySelector('.modal-close-button')?.click();return 'restored'})()`
+        `(async()=>{const id=${JSON.stringify(registration)}||window.__sampleCompareNode;for(const leaf of app.workspace.getLeavesOfType('abele-github'))if(leaf.view.model?.sourceTarget?.source?.node===id)leaf.detach();if(id)window.__abeleTest.NodeService.getInstance().remove(id);delete window.__sampleCompareNode;delete window.__sampleCompareProject;delete window.__sampleCompareWorkspace;(${modalDismiss})(document)?.click();return 'restored'})()`
       )
     } finally {
       if (child?.exitCode === null) {

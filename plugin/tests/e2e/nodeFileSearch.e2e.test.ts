@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { it } from 'vitest'
 import { execFile } from 'node:child_process'
@@ -276,7 +277,7 @@ async function fileSearchScenario(shell: 'desktop' | 'phone') {
       `(()=>{${prelude}for(const leaf of app.workspace.getLeavesOfType('abele-node-file'))if(leaf.view.getState().target.registrationId===${JSON.stringify(node.registration)})leaf.detach();return 'closed fixture files'})()`
     ).catch(() => {})
     await node.close()
-    evalRaw(`document.querySelector('.modal-close-button')?.click()`)
+    evalRaw(`(${modalDismiss})(document)?.click()`)
   }
 }
 

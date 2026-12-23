@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { evalLong, enterPhone, reloadApp } from './helpers/obsidianCli'
 import { targets, onPhone } from './helpers/target'
@@ -77,7 +78,7 @@ async function inspectEscalation(label: string) {
     columnShot(`${shots}/${label}-escalation.png`)
   } finally {
     await evalLong(
-      `(async()=>{const root=document.querySelector('.abele-node-manager-run');const close=[...(root?.closest('.modal-container')?.querySelectorAll('.modal-header-button,.modal-close-button')??[])].find(el=>el.getBoundingClientRect().width);if(close)close.click();else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Sample command dialog did not close')})()`
+      `(async()=>{const root=document.querySelector('.abele-node-manager-run');const close=[...((${modalDismiss})(root?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);if(close)close.click();else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Sample command dialog did not close')})()`
     )
   }
 }

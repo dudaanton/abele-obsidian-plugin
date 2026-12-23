@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { evalLong, enterPhone, reloadApp } from './helpers/obsidianCli'
 import { targets, onPhone } from './helpers/target'
@@ -10,7 +11,7 @@ const shots = shotDir('abele-command-context')
 
 async function closeCard() {
   await evalLong(
-    `(async()=>{const root=document.querySelector('.abele-node-manager-run');const close=[...(root?.closest('.modal-container')?.querySelectorAll('.modal-header-button,.modal-close-button')??[])].find(el=>el.getBoundingClientRect().width);close?.click();for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Command dialog did not close')})()`
+    `(async()=>{const root=document.querySelector('.abele-node-manager-run');const close=[...((${modalDismiss})(root?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);close?.click();for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Command dialog did not close')})()`
   )
 }
 async function inspect(label: string) {

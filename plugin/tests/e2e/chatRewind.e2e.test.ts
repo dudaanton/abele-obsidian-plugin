@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * Rewind in the running app, against Obsidian's own vault, adapter and file manager.
  *
@@ -320,7 +321,7 @@ describe.skipIf(!available)('the rewind dialog in the app', () => {
               return { text: dialog.textContent, width: innerWidth, right: dialog.getBoundingClientRect().right, selects: dialog.querySelectorAll('select').length }
             } catch (error) { return { error: String(error.stack || error) } }
             finally {
-              document.querySelector('.abele-rewind')?.closest('.modal')?.querySelector('.modal-header-button, .modal-close-button')?.click()
+              ;(${modalDismiss})(document.querySelector('.abele-rewind')?.closest('.modal'))?.click()
               await wait(300)
               if (get(dir)) await app.vault.delete(get(dir), true)
             }

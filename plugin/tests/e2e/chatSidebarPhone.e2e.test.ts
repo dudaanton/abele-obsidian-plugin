@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -99,7 +100,8 @@ const script = `(async () => {
     await tap(panel.querySelector('.abele-chat-input__scope'))
     dialog = await until('access dialog', () => [doc, window.activeDocument, document]
       .map(d => d?.querySelector('.abele-chat-setup')?.closest('.modal')).find(Boolean))
-    dialog.querySelector('.modal-close-button').click()
+    const dismiss = await until('visible access dismiss control', () => (${modalDismiss})(dialog))
+    dismiss.click()
     await until('return to chat', () => !dialog.isConnected && visible())
     dialog = null
     settings = true
@@ -114,7 +116,7 @@ const script = `(async () => {
     return JSON.stringify({down,up,native,sent})
   } finally {
     if (settings) app.setting.close()
-    dialog?.querySelector('.modal-close-button')?.click()
+    ;(${modalDismiss})(dialog)?.click()
     menu?.hide?.()
     session.sendMessage = send
     await chats.closeTab(tab)

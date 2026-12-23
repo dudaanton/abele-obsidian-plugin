@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   evalJson,
@@ -37,7 +38,7 @@ const probe = async (
     if (app.vault.getAbstractFileByPath(path)) throw Error('Confirmation fixture already exists')
     const file = await app.vault.create(path, source)
     let parent, confirm, confirmContainer
-    const close = container => container?.querySelector('.modal-close-button, .modal-header-button')?.click()
+    const close = container => (${modalDismiss})(container)?.click()
     try {
       if (${JSON.stringify(place)} === 'migrate-dataview') app.plugins.plugins[pluginId] = {
         api: { query: async () => ({ value: { values: [

@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { OWNED_MEDIA_FIXTURE } from '../e2e/helpers/ownedMediaFixture'
 import { DEVICE_INTENT_FIXTURE } from '../e2e/helpers/deviceIntentFixture'
 import { readFileSync } from 'node:fs'
@@ -40,6 +41,7 @@ it.each(files)('parses emitted browser scripts in %s without contacting a live a
   const source = readFileSync(`tests/e2e/${name}.e2e.test.ts`, 'utf8')
   const tree = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
+    modalDismiss,
     createFixtureTab,
     SCRIPT_FIXTURE,
     DEVICE_INTENT_FIXTURE,

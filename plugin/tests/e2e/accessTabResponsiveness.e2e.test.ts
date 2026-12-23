@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The Access tab of an agent against a large vault: listing its groups and typing in the field
  * that adds a place must not walk the vault's group membership again for every row, render and
@@ -95,7 +96,7 @@ const probe = `(async () => {
     vault.getAllLoadedFiles = real.listed
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', width)
     document.activeElement?.blur?.()
-    document.querySelector('.modal-container .modal-close-button')?.click()
+    ;(${modalDismiss})(document)?.click()
     await wait(300)
   }
   return JSON.stringify(report)

@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { NODE_UI_PROBE } from '../helpers/nodeUiProbe'
@@ -231,7 +232,8 @@ it('waits for dialog teardown before returning the fixture to the next case', as
   document.body.append(container)
   const prelude =
     'const until=async f=>{for(let i=0;i<20;i++){if(f())return;await Promise.resolve()}throw Error("Dialog teardown did not settle")};'
-  const script = new Function('registration', 'prelude', `return ${expression}`)(
+  const script = new Function('modalDismiss', 'registration', 'prelude', `return ${expression}`)(
+    modalDismiss,
     'sample-registration',
     prelude
   )

@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * The interceptor checking the agent's finished answer, in the running app.
  *
@@ -170,7 +171,7 @@ const closeSetup = `(async () => {
     const box = open()[0]
     if (!box) break
     tried.push(way)
-    if (way === 'button') box.querySelector('.modal-close-button')?.click()
+    if (way === 'button') (${modalDismiss})(box)?.click()
     if (way === 'escape') box.querySelector('.modal')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     if (way === 'background') box.querySelector('.modal-bg')?.click()
     for (let i = 0; i < 30 && open().length; i++) await wait(100)
@@ -309,7 +310,7 @@ const cleanup = `(async () => {
   globalThis.__abeleAnswerGate = null
   const errors = []
   try {
-    for (const button of [...document.querySelectorAll('.modal .modal-close-button')].reverse()) button.click()
+    for (const button of [...(${modalDismiss})(document, true)].reverse()) button.click()
     if (P.realFetch) window.fetch = P.realFetch
     const s = session()
     if (s) { s.abort(); await chats.deleteChat(s.id) }

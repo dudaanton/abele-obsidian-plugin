@@ -1,3 +1,4 @@
+import { modalDismiss } from './modalDismiss'
 import { createFixtureTab } from './phoneFixtureWorkspace'
 import { outwardBoxShadowReach } from '../../helpers/focusRingPaint'
 import { canvasControlFailure } from './canvasPublicationDiagnostics'
@@ -106,7 +107,7 @@ export const PUBLICATION_CASE_CLEANUP = `
 export const PUBLICATION_CLEANUP = `
   ${PUBLICATION_PRELUDE}
   if(!fixture) return true
-  document.querySelector('.abele-canvas-publication-review .modal-close-button')?.click()
+  ;(${modalDismiss})(document?.querySelector('.abele-canvas-publication-review'))?.click()
   if(fixture.processCounter && app.vault.process===fixture.processCounter)app.vault.process=fixture.processOriginal
   if(fixture.session && fixture.session.acknowledge===fixture.ackCounter)fixture.session.acknowledge=fixture.ackOriginal
   if(fixture.session?.dirty && !fixture.session.busy)fixture.session.discardDraft()

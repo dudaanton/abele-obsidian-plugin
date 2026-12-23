@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -112,7 +113,7 @@ const script = (body: string): string => `(async () => {
   // Obsidian 1.14 draws a dialog's close control as a raised header button.
   const dismiss = () => {
     const panel = document.querySelector('.abele-text-comments')
-    const close = panel?.closest('.modal')?.querySelector('.modal-close-button, .modal-header-button.mod-raised')
+    const close = (${modalDismiss})(panel?.closest('.modal'))
     if (close) close.click()
     else if (panel?.closest('.abele-anchored-card')) document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
   }
@@ -139,7 +140,7 @@ const CLOSE_PANELS = `
       const panel = document.querySelector('.abele-text-comments')
       const seen = panel.__cleanupSeen; panel.__cleanupSeen = true
       const discard = button('Discard')
-      attempts.push({ discard: !!discard, close: !!panel.closest('.modal')?.querySelector('.modal-close-button, .modal-header-button.mod-raised'), card: !!panel.closest('.abele-anchored-card'), seen: !!seen })
+      attempts.push({ discard: !!discard, close: !!(${modalDismiss})(panel.closest('.modal')), card: !!panel.closest('.abele-anchored-card'), seen: !!seen })
       if (discard) discard.click(); else dismiss()
       // Closed, or a fresh Discard asked for, within the former 150 ms.
       for(let t=0;t<15 && document.querySelector('.abele-text-comments') && (!button('Discard') || button('Discard') === discard);t++) await wait(10)
@@ -197,7 +198,7 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
     // A case whose own cleanup failed must not leave its dialog over the next file.
     if (window.__textCommentBaselineModals) {
       ${CLOSE_PANELS}
-      for (const modal of ownedModals()) modal.querySelector('.modal-close-button, .modal-header-button.mod-raised')?.click()
+      for (const modal of ownedModals()) (${modalDismiss})(modal)?.click()
       await until(() => !ownedModals().length)
     }
     window.__abeleTest.AbeleConfig.getInstance().ai.enabled = window.__textCommentAi

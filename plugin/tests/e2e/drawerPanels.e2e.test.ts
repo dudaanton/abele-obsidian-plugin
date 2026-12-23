@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 /**
  * Every sidebar panel renders when it is opened into a phone's closed drawer.
  *
@@ -94,7 +95,7 @@ const probeScript = `(async () => {
 const setMobile = async (on: boolean): Promise<void> => {
   evalRaw(
     `(() => {
-      const close = document.querySelector('.modal-close-button')
+      const close = (${modalDismiss})(document)
       if (close) close.click()
       return 'ok'
     })()`,

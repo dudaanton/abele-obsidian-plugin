@@ -1,3 +1,5 @@
+import { pressMenuItem } from './helpers/canvasChrome'
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -21,7 +23,6 @@ const PRELUDE = `
   const path=${JSON.stringify(`${DIR}/sample.canvas`)}
   const wait=ms=>new Promise(r=>setTimeout(r,ms))
   const view=()=>app.workspace.getLeavesOfType('abele-canvas').find(l=>l.view.file?.path===path)?.view
-  const menuItem=label=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()===label)
   const tools=Object.fromEntries(window.__abeleTest.createAgentTools().map(t=>[t.name,t]))
   const scope=new window.__abeleTest.ScopeResolver();scope.setFullVaultAccess(true)
   const ctx={scope,interactive:true}
@@ -60,7 +61,7 @@ const openMenu = () =>
   press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')')
 const chooseExport = async (format: string) => {
   await openMenu()
-  await press(`menuItem(${JSON.stringify(`Export whole canvas as ${format.toUpperCase()}`)})`)
+  await pressMenuItem({run,press,until,phone:onPhone()}, `Export whole canvas as ${format.toUpperCase()}`)
   await until(`view().lastExport?.extension===${JSON.stringify(format)}&&!view().exportController`)
   return run<string>('return view().lastExport.path')
 }
@@ -72,7 +73,7 @@ const closeOpenedViews = (final = false) =>
   // Escape alone does not close the mobile image editor. Use the modal's own close action.
   for(const modal of [...document.querySelectorAll('.modal-container')].reverse()){
     if(!state.modals.includes(modal))
-      modal.querySelector('.modal-close-button, .modal-header-button, .modal-bg')?.click()
+      ;((${modalDismiss})(modal) ?? modal.querySelector('.modal-bg'))?.click()
   }
   document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
   const leaves=[]
@@ -147,7 +148,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
     shot('first-card')
     await openMenu()
     shot('export-menu')
-    await press('menuItem("Export whole canvas as PNG")')
+    await pressMenuItem({run,press,until,phone:onPhone()}, 'Export whole canvas as PNG')
     await until('view().lastExport?.extension==="png"&&!view().exportController')
     const png = run<string>('return view().lastExport.path')
     console.info(
@@ -180,7 +181,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
   }, 120_000)
   it('inserts a PNG snapshot using the native note picker and preserves the original note', async () => {
     await openMenu()
-    await press('menuItem("Insert exported file into note…")')
+    await pressMenuItem({run,press,until,phone:onPhone()}, 'Insert exported file into note…')
     await press('document.querySelector(".prompt-input")')
     if (onPhone()) {
       typeText(TARGET)

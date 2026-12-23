@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { randomUUID } from 'node:crypto'
 import { chatTreeSearchFixture } from './helpers/chatTreeSearchFixture'
@@ -303,7 +304,7 @@ const probe = (label: string) => `(async () => {
     const inheritedEntry = [...nodeEditor.querySelectorAll('.abele-scope-mgr__entry')].find(row => row.textContent.includes('From the folder ' + folder))
     if (!inheritedEntry || inheritedEntry.querySelector('.abele-scope-mgr__entry-remove')) throw Error('Inherited node scope is missing its source or can be removed as an own chip')
     await shot('chat-inherited-node-access')
-    nodeEditor.closest('.modal-container').querySelector('.modal-close-button, .modal-header-button').click()
+    ;(${modalDismiss})(nodeEditor.closest('.modal-container')).click()
     await until(() => !document.querySelector('.abele-chat-setup'))
     const longParent = 'A long sample parent title that must stay entirely in the tooltip'
     session.chatTitle.value = longParent
@@ -350,7 +351,7 @@ const probe = (label: string) => `(async () => {
     const bounds = modal.getBoundingClientRect()
     const overflow = modal.scrollWidth - modal.clientWidth
     const inherited = reopened.toolModes.value.web_search, ownMode = reopened.ownToolModes.value.web_search
-    const dismiss = await until(() => modal.closest('.modal-container').querySelector('.modal-close-button, .modal-header-button'))
+    const dismiss = await until(() => (${modalDismiss})(modal.closest('.modal-container')))
     dismiss.click()
     await until(() => !document.querySelector('.abele-folder-access'))
     if (!document.querySelector('.abele-chat-tree')) current().click()

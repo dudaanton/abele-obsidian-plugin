@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
@@ -34,7 +35,7 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
       const layout = app.workspace.getLayout()
       let tab, session, getTools, chatFile
       const created = [], observations = {}, cuts = [], over = []
-      const close = async () => { document.querySelector('.modal-close-button')?.click(); await wait(100) }
+      const close = async () => { (${modalDismiss})(document)?.click(); await wait(100) }
       const root = () => document.querySelector('.abele-chat-artifacts')
       const openArtifacts = async () => {
         const overflow = await until(() => document.querySelector('.abele-ai-chat__overflow [aria-haspopup="menu"]'))

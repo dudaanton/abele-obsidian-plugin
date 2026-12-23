@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import { evalLong, hasTestApi, isObsidianRunning, setFocusEmulation } from './helpers/obsidianCli'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
@@ -149,7 +150,7 @@ const probe = async (phone: boolean): Promise<ProbeResult> =>
     const cleanup = async (label, fn) => {
       try { await fn() } catch(e) { throw new Error('Cleanup ' + label + ': ' + String(e)) }
     }
-    for (const close of [...d.querySelectorAll('.modal.abele-modal .modal-close-button')].reverse()) { close.click(); await wait(100) }
+    for (const close of [...[...d.querySelectorAll('.modal.abele-modal')].flatMap(m => (${modalDismiss})(m, true))].reverse()) { close.click(); await wait(100) }
     app.setting.activeTab?.hide?.()
     await wait(100)
     app.setting.close()

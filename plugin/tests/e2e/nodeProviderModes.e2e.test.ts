@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { enterPhone, evalJson, evalLong, reloadApp } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
@@ -17,7 +18,7 @@ it('shows owner modes, exact settings and effective delegation policy on a real 
     const api = window.__abeleTest;
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const until = async fn => { for(let i=0;i<200;i++){const value=fn();if(value)return value;await wait(50)}throw Error('Permission screen did not appear: '+fn) };
-    const close = async () => { for(const b of document.querySelectorAll('.modal-container .modal-header-button,.modal-container .modal-close-button'))b.click();await until(()=>!document.querySelector('.modal.abele-modal'));await wait(100) };
+    const close = async () => { for(const b of (${modalDismiss})(document, true))b.click();await until(()=>!document.querySelector('.modal.abele-modal'));await wait(100) };
     const shot = async name => {
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));await wait(150);
       const path = ${JSON.stringify(shots)} + '/' + (app.isMobile ? 'phone-' : 'desktop-') + name + '.png';

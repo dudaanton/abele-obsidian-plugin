@@ -1,3 +1,4 @@
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
@@ -14,12 +15,13 @@ it('waits for the previous continuation before replacing the next fake response'
   }
   visit(tree)
   const script = new Function(
+    'modalDismiss',
     'shots',
     'screen',
     'localRedirect',
     'phoneOrigin',
     `return ${template}`
-  )('', 'sample', true, '')
+  )(modalDismiss, '', 'sample', true, '')
   expect(() => new Function(script)).not.toThrow()
   const emitted = ts.createSourceFile('emitted.js', script, ts.ScriptTarget.Latest, true)
   let start = ''
