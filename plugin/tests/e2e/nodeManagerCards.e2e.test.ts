@@ -16,7 +16,7 @@ async function inspectToolPermissions(label: string) {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       let editor;
       for (let i=0;i<100;i++) {
-        editor=document.querySelector('.abele-agent-editor .abele-tool-modes');
+        editor=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agent-editor .abele-tool-modes');
         if(editor?.querySelector('.abele-tool-modes__group'))break;
         await wait(50);
       }
@@ -52,17 +52,17 @@ async function inspectToolPermissions(label: string) {
     columnShot(`${shots}/${label}-folder-node-permissions.png`)
   } finally {
     await evalLong(
-      `(() => {(${modalDismiss})(document.querySelector('.abele-agent-editor')?.closest('.modal-container'))?.click();return true})()`
+      `(() => {(${modalDismiss})((window.__e2eHost?.surfaces ?? document).querySelector('.abele-agent-editor')?.closest('.modal-container'))?.click();return true})()`
     )
   }
 }
 
 async function closeFixture() {
   await evalLong(`(async () => {
-    const card=document.querySelector('.abele-node-delegation,.abele-node-manager-run,.abele-agents');
+    const card=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-delegation,.abele-node-manager-run,.abele-agents');
     const close=[...((${modalDismiss})(card?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);
     if(close)close.click();
-    else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));
+    else (card?.ownerDocument ?? document).body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}));
     for(let i=0;i<100;i++) {
       if(!card?.isConnected)return true;
       await new Promise(r=>setTimeout(r,50));
@@ -89,8 +89,8 @@ async function inspectCards(label: string) {
       )
       const report = JSON.parse(
         await evalLong(`(async () => {
-        for (let i=0;i<100&&!document.querySelector('.abele-node-delegation');i++) await new Promise(r=>setTimeout(r,50));
-        const card=document.querySelector('.abele-node-delegation'), details=card.querySelector('.abele-node-delegation__details > .abele-disclosure__control');
+        for (let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-delegation');i++) await new Promise(r=>setTimeout(r,50));
+        const card=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-delegation'), details=card.querySelector('.abele-node-delegation__details > .abele-disclosure__control');
         if(!details)throw Error('The activity disclosure control is missing');
         return JSON.stringify({overflow:card.scrollWidth>card.clientWidth+1,open:details.getAttribute('aria-expanded')==='true',prompt:!!card.querySelector('[data-pending-prompts],.abele-tool-approval'),text:card.textContent})
       })()`)
@@ -116,7 +116,7 @@ async function inspectCards(label: string) {
       }
       if (state === 'warning') {
         const revealed = await evalLong(`(async()=>{
-          const card=document.querySelector('.abele-node-delegation');
+          const card=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-delegation');
           card.querySelector('.abele-node-delegation__details > .abele-disclosure__control').click();
           for(let i=0;i<100;i++){
             const content=card.querySelector('.abele-node-delegation__details > .abele-disclosure__content');
@@ -139,8 +139,8 @@ async function inspectCards(label: string) {
     await evalLong(`window.__abeleTest.openDialog('agents', {agentsState:'manager-team'})`)
     const overview = JSON.parse(
       await evalLong(`(async () => {
-      for(let i=0;i<100&&!document.querySelector('.abele-agents');i++)await new Promise(r=>setTimeout(r,50));
-      const root=document.querySelector('.abele-agents');
+      for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents');i++)await new Promise(r=>setTimeout(r,50));
+      const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-agents');
       return JSON.stringify({rows:root.querySelectorAll('.abele-agents__row').length,text:root.textContent,overflow:root.scrollWidth>root.clientWidth+1});
     })()`)
     ) as { rows: number; text: string; overflow: boolean }
@@ -163,11 +163,12 @@ async function inspectRuns(label: string) {
       )
       const report = JSON.parse(
         await evalLong(`(async () => {
-        for(let i=0;i<100&&!document.querySelector('[data-manager-approval]');i++)await new Promise(r=>setTimeout(r,50));
-        const root=document.querySelector('[data-manager-approval]');
+        for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('[data-manager-approval]');i++)await new Promise(r=>setTimeout(r,50));
+        const root=(window.__e2eHost?.surfaces ?? document).querySelector('[data-manager-approval]');
+        if(!root)throw Error("Manager approval did not appear in any host document");
         const run=root.closest('.abele-node-manager-run');
         const answers=[...run.querySelectorAll('button')].filter(button=>['Stop','Deny','Allow'].includes(button.textContent.trim()));
-        return JSON.stringify({open:root.querySelector('[data-manager-evidence] .abele-disclosure__control').getAttribute('aria-expanded')==='true',text:root.textContent,command:root.querySelector('[data-manager-command]').textContent,duplicate:run.textContent.includes('npm test -- tests/sample-parser.test.ts'),nativeDetails:!!run.querySelector('details'),buttonsVisible:answers.length===3&&answers.every(button=>{const box=button.getBoundingClientRect();return box.width>0&&box.top>=0&&box.bottom<=window.innerHeight}),overflow:root.scrollWidth>root.clientWidth+1});
+        return JSON.stringify({open:root.querySelector('[data-manager-evidence] .abele-disclosure__control').getAttribute('aria-expanded')==='true',text:root.textContent,command:root.querySelector('[data-manager-command]').textContent,duplicate:run.textContent.includes('npm test -- tests/sample-parser.test.ts'),nativeDetails:!!run.querySelector('details'),buttonsVisible:answers.length===3&&answers.every(button=>{const box=button.getBoundingClientRect();return box.width>0&&box.top>=0&&box.bottom<=button.ownerDocument.defaultView.innerHeight}),overflow:root.scrollWidth>root.clientWidth+1});
       })()`)
       ) as {
         open: boolean
@@ -187,7 +188,7 @@ async function inspectRuns(label: string) {
       expect(report.buttonsVisible).toBe(true)
       expect(report.text).toContain('sample-project')
       const evidence = await evalLong(
-        `(async()=>{const root=document.querySelector('[data-manager-approval]');root.querySelector('[data-manager-evidence] .abele-disclosure__control').click();for(let i=0;i<100&&!root.querySelector('[data-manager-evidence] pre');i++)await new Promise(r=>setTimeout(r,50));return root.querySelector('[data-manager-evidence]').textContent})()`
+        `(async()=>{const root=(window.__e2eHost?.surfaces ?? document).querySelector('[data-manager-approval]');root.querySelector('[data-manager-evidence] .abele-disclosure__control').click();for(let i=0;i<100&&!root.querySelector('[data-manager-evidence] pre');i++)await new Promise(r=>setTimeout(r,50));return root.querySelector('[data-manager-evidence]').textContent})()`
       )
       expect(evidence).toContain('sample-session')
       expect(report.text).not.toMatch(/[\n\r\u202e\u200b]/u)
@@ -214,8 +215,8 @@ async function inspectRuns(label: string) {
       )
       const report = JSON.parse(
         await evalLong(`(async () => {
-        for(let i=0;i<100&&!document.querySelector('.abele-node-manager-run');i++) await new Promise(r=>setTimeout(r,50));
-        const root=document.querySelector('.abele-node-manager-run');
+        for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-manager-run');i++) await new Promise(r=>setTimeout(r,50));
+        const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-manager-run');
         const states=[...root.querySelectorAll('[data-manager-state]')];
         return JSON.stringify({overflow:root.scrollWidth>root.clientWidth+1,text:root.textContent,stateLines:states.length,stateText:states[0]?.textContent,dot:!!states[0]?.querySelector('.abele-status-dot'),approval:!!root.querySelector('.abele-tool-approval'),stops:[...root.querySelectorAll('button')].filter(button => button.textContent.trim()==='Stop').length});
       })()`)
