@@ -896,7 +896,7 @@ it('retries the real background tool after its first baseline was saved', async 
   const tool = createNodeManagerTools(owner)[0]
   const args = {
     node: 'sample-node',
-    argv: ['pwd'],
+    argv: ['printf', '%s', 'two words', "it's", ''],
     operation_id: 'sample-operation',
     justification: 'Check the sample folder.',
     background: {},
@@ -905,4 +905,7 @@ it('retries the real background tool after its first baseline was saved', async 
   await expect(tool.execute('retry', args)).resolves.toBeDefined()
   expect(command.mock.calls[0][2]).toBe(command.mock.calls[1][2])
   expect(state.tasks.size).toBe(1)
+  expect([...state.tasks.values()][0].command?.commandLine).toBe(
+    "printf %s 'two words' 'it'\\''s' ''"
+  )
 })

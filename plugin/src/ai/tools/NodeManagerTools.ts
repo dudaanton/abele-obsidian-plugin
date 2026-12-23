@@ -343,7 +343,9 @@ export function createNodeManagerTools(owner?: ChatSession): AgentTool[] {
                 typeof params.command === 'string'
                   ? params.command
                   : Array.isArray(params.argv)
-                    ? params.argv.map((arg) => JSON.stringify(arg)).join(' ')
+                    ? (params.argv as string[])
+                        .map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'"))
+                        .join(' ')
                     : undefined,
               nodeLabel: matches[0].label,
               worktree: backgroundWorktree,
