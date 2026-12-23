@@ -34,6 +34,7 @@ import {
   isObsidianRunning,
   reloadApp,
 } from './helpers/obsidianCli'
+import { phoneTapTarget } from './helpers/phoneTapTarget'
 import { onPhone, targets } from './helpers/target'
 
 targets('desktop', 'phone')
@@ -97,7 +98,7 @@ const script = `(async () => {
     const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
     if (window.__e2eHost) {
       for (let attempt = 0; attempt < 3; attempt++) {
-        try { return await window.__e2eHost.tap(x, y) } catch (e) {
+        try { return await window.__e2eHost.tap(x, y, el.matches('input[type="checkbox"]') ? {receipt:'click'} : {}) } catch (e) {
           if (!/connection was lost|no answer from the host/.test(String(e && e.message))) throw e
           await wait(1500)
           if (await settled()) return
@@ -147,6 +148,10 @@ const script = `(async () => {
     const above = rows()[at - 1]
     if (!above) throw new Error('the preceding logical task is missing')
     const { target, settled } = pick(row)
+    // A touchstart during scroll deceleration can stop the scroll without a click.
+    // Finish positioning before measuring the row whose location must not change.
+    if (window.__e2eHost && target.matches('input[type="checkbox"]'))
+      await (${phoneTapTarget})(() => target, wait)
     const before = above.getBoundingClientRect().top
     await press(target, settled)
     const done = !!(await until(settled, 5000))

@@ -226,3 +226,15 @@ it('finds the chat row in the Files drawer even when another view has the same p
     other.parentNode?.removeChild(other)
   }
 })
+
+it('requires a phone click receipt before checking the task checkbox write', async () => {
+  const source = readFileSync('tests/e2e/footerTaskClick.e2e.test.ts', 'utf8')
+  const body = source.slice(source.indexOf('  const press ='), source.indexOf('  const read ='))
+  const calls: unknown[][] = []
+  const host = { tap: (...args: unknown[]) => calls.push(args) }
+  const press = new Function('window', body + ';return press')({ __e2eHost: host })
+  const checkbox = document.createElement('input')
+  checkbox.type = 'checkbox'
+  await press(checkbox, () => false)
+  expect(calls).toEqual([[0, 0, { receipt: 'click' }]])
+})
