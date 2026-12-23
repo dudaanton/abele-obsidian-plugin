@@ -23,7 +23,7 @@ import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_pro
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { keyboardReady, typeWithEcho } from './keyboardReady'
-import { phoneGestureDelivery } from './phoneGestureDelivery'
+import { phoneGestureDelivery, phonePages } from './phoneGestureDelivery'
 import { phoneLifecycle } from './phoneLifecycle'
 import { dismissObstructingSystemAlert } from './nativeSheetCleanup'
 
@@ -549,6 +549,11 @@ export function installPhoneHost(deadline?: number): void {
           throw new Error('Phone host transport (' + what + '): ' + String(error && error.message || error))
         }
       }
+      const phonePages = ${phonePages.toString()}
+      const typingPage = () => {
+        const pages = phonePages().filter(doc => doc.visibilityState === 'visible' && (doc.activeElement?.matches('input,textarea') || doc.activeElement?.isContentEditable))
+        return pages.find(doc => doc.hasFocus()) ?? pages[0] ?? document
+      }
       const keyboardReady = ${keyboardReady.toString()}
       const typeWithEcho = ${typeWithEcho.toString()}
       const phoneGestureDelivery = ${phoneGestureDelivery.toString()}
@@ -557,22 +562,23 @@ export function installPhoneHost(deadline?: number): void {
         // be taken does not stop what is being measured: it answers why, in place of a path.
         shot: (path) => call('shot', { path }).then((r) => r.path, (e) => 'no picture: ' + String(e && e.message)),
         tap: (x, y, options = {}) => phoneGestureDelivery('tap', x, y,
-          () => call('tap', { x, y }), document, undefined, options.receipt === 'click' ? 'click' : undefined,
+          () => call('tap', { x, y }), phonePages(), undefined, options.receipt === 'click' ? 'click' : undefined,
           () => call('alert-check', {})),
         swipe: (x1, y1, x2, y2, options = {}) => phoneGestureDelivery('swipe', x1, y1,
           () => call('swipe', { x1, y1, x2, y2, velocity: options.velocity, hold: options.hold }),
-          document, undefined, undefined, () => call('alert-check', {})),
+          phonePages(), undefined, undefined, () => call('alert-check', {})),
         longPress: (x, y) => phoneGestureDelivery('longpress', x, y, () => call('longpress', { x, y }),
-          document, undefined, undefined, () => call('alert-check', {})),
+          phonePages(), undefined, undefined, () => call('alert-check', {})),
         // Resolves to the way the probes got through: the driver's own choice (null) or 'keys'.
-        ready: (via) => keyboardReady((text, path) => call('type', { text, via: path }), via ? [via] : [null, 'keys']),
+        ready: (via) => keyboardReady((text, path) => call('type', { text, via: path }), via ? [via] : [null, 'keys'], undefined, undefined, typingPage()),
         type: async (text, options = {}) => {
+          const page = typingPage()
           const via = await keyboardReady((probe, path) => call('type', { text: probe, via: path }),
-            options.via ? [options.via] : [null, 'keys'])
-          return typeWithEcho(text, (part) => call('type', { text: part, via }))
+            options.via ? [options.via] : [null, 'keys'], undefined, undefined, page)
+          return typeWithEcho(text, (part) => call('type', { text: part, via }), undefined, page)
         },
         pinch: (scale) => phoneGestureDelivery('pinch', innerWidth / 2, innerHeight / 2,
-          () => call('pinch', { scale }), document, undefined, undefined,
+          () => call('pinch', { scale }), phonePages(), undefined, undefined,
           () => call('alert-check', {})),
         orientation: (value) => call('orientation', { value }),
       }

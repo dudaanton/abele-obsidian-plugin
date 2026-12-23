@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { phoneGestureDelivery } from '../e2e/helpers/phoneGestureDelivery'
+import { phoneGestureDelivery, phonePages } from '../e2e/helpers/phoneGestureDelivery'
 
 function page() {
   const listeners = new Map<string, (event: Event) => void>()
@@ -215,4 +215,60 @@ it('waits for a stable hit target and sends an undelivered gesture only once', a
   )
   expect(waits).toBeGreaterThanOrEqual(3)
   expect(send).toHaveBeenCalledOnce()
+})
+
+it('discovers one document on a shared page', () => {
+  const main = page()
+  expect(phonePages(main.document)).toEqual([main.document])
+})
+
+it.each(['tap', 'longpress', 'swipe', 'pinch'] as const)(
+  'accepts a trusted %s in the open drawer and detaches all three listeners',
+  async (gesture) => {
+    const main = page(),
+      left = page(),
+      right = page()
+    const workspace = {
+      leftSplit: { collapsed: true, containerEl: { ownerDocument: left.document } },
+      rightSplit: { collapsed: false, containerEl: { ownerDocument: right.document } },
+    }
+    Object.assign(main.document, { defaultView: { app: { workspace } } })
+    const docs = phonePages(main.document)
+    expect(docs).toHaveLength(3)
+    const send = vi.fn(async () => {
+      for (const item of [left, right, main]) expect(item.listeners.size).toBeGreaterThan(0)
+      right.dispatch('touchstart', true)
+    })
+    await phoneGestureDelivery(gesture, 20, 30, send, docs, async () => {})
+    expect(send).toHaveBeenCalledOnce()
+    for (const item of [left, right, main]) expect(item.listeners.size).toBe(0)
+  }
+)
+
+it('reports the settings hit and focus and rejects an unrelated tap in that document', async () => {
+  const main = page(),
+    drawer = page(),
+    settings = page()
+  Object.assign(settings.document, { activeElement: { tagName: 'INPUT' } })
+  Object.assign(settings.document.elementFromPoint(20, 30)!, { tagName: 'LABEL' })
+  Object.assign(main.document, {
+    defaultView: {
+      app: {
+        setting: { activeTab: { containerEl: { ownerDocument: settings.document } } },
+        workspace: {
+          iterateAllLeaves: (visit: (leaf: unknown) => void) =>
+            visit({ view: { containerEl: { ownerDocument: drawer.document } } }),
+        },
+      },
+    },
+  })
+  const send = async () =>
+    settings.listeners.get('click')?.({
+      isTrusted: true,
+      type: 'click',
+      target: { ownerDocument: settings.document },
+    } as unknown as Event)
+  await expect(
+    phoneGestureDelivery('tap', 20, 30, send, phonePages(main.document), async () => {})
+  ).rejects.toThrow(/"watchedDocuments":3.*"active":"INPUT","hit":"LABEL"/)
 })

@@ -269,3 +269,19 @@ describe('keyboardReady', () => {
     expect(input.value).toBe('')
   })
 })
+
+it('checks focus and echoes text in a drawer document', async () => {
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  const doc = iframe.contentDocument!
+  const input = doc.createElement('input')
+  doc.body.append(input)
+  input.focus()
+  doc.body.style.setProperty('--keyboard-height', '300px')
+  input.value = 'sample'
+  input.select()
+  const { type } = keyboardInto(input, 0)
+  await keyboardReady(type, [null], 2000, undefined, doc)
+  await typeWithEcho('new', type, 1000, doc)
+  expect(input.value).toBe('new')
+})

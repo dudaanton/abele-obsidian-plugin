@@ -18,14 +18,17 @@ export async function keyboardReady<P>(
   timeoutMs = 20_000,
   // The probe is erased from the page, as a backward delete: the keys path has no Backspace,
   // and on some fields a typed one is not delivered.
-  erase = (count: number) => {
-    for (let i = 0; i < count; i++) document.execCommand('delete')
-  }
+  erase?: (count: number) => void,
+  page: Document = document
 ): Promise<P> {
+  erase ??= (count: number) => {
+    for (let i = 0; i < count; i++) page.execCommand('delete')
+  }
+  const win = page.defaultView ?? window
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const end = Date.now() + timeoutMs
   const editable = (): HTMLElement | null => {
-    const el = document.activeElement as HTMLElement | null
+    const el = page.activeElement as HTMLElement | null
     return el && (el.matches('input,textarea') || el.isContentEditable) ? el : null
   }
   const plain = (el: HTMLElement) => el.matches('input,textarea')
@@ -38,14 +41,14 @@ export async function keyboardReady<P>(
   }
   const keyboard = () =>
     Math.max(
-      ...[document.documentElement, document.body].map(
-        (el) => parseFloat(getComputedStyle(el).getPropertyValue('--keyboard-height')) || 0
+      ...[page.documentElement, page.body].map(
+        (el) => parseFloat(win.getComputedStyle(el).getPropertyValue('--keyboard-height')) || 0
       ),
-      window.visualViewport ? innerHeight - window.visualViewport.height : 0
+      win.visualViewport ? win.innerHeight - win.visualViewport.height : 0
     )
   const evidence = () =>
     JSON.stringify({
-      active: document.activeElement?.tagName + '.' + (document.activeElement?.className || ''),
+      active: page.activeElement?.tagName + '.' + (page.activeElement?.className || ''),
       keyboard: keyboard(),
       value: editable() ? read(editable()!).slice(-40) : null,
     })
@@ -58,17 +61,17 @@ export async function keyboardReady<P>(
   const selected = plain(el)
     ? (el as HTMLInputElement).selectionStart !== null &&
       (el as HTMLInputElement).selectionStart !== (el as HTMLInputElement).selectionEnd
-    : getSelection()?.isCollapsed === false
+    : page.getSelection()?.isCollapsed === false
   if (selected) {
     let height = -1,
       still = 0
     for (const shown = Date.now() + timeoutMs / 2; Date.now() < shown; await wait(100)) {
-      const now = document.activeElement === el ? keyboard() : 0
+      const now = page.activeElement === el ? keyboard() : 0
       still = now > 1 && now === height ? still + 1 : 0
       height = now
       if (still >= 3) break
     }
-    if (document.activeElement !== el) throw new Error('The field lost focus: ' + evidence())
+    if (page.activeElement !== el) throw new Error('The field lost focus: ' + evidence())
     return paths[0]
   }
   // A contenteditable can have the native keyboard while its page still reports zero height.
@@ -87,7 +90,7 @@ export async function keyboardReady<P>(
     lost = 0,
     at = 0
   while (delivered < 2) {
-    if (document.activeElement !== el) throw new Error('The field lost focus: ' + evidence())
+    if (page.activeElement !== el) throw new Error('The field lost focus: ' + evidence())
     if (Date.now() >= end)
       throw new Error(`The keyboard took no input in ${timeoutMs} ms: ` + evidence())
     // Three lost in a row on one way: the next way, while there is one.
@@ -128,7 +131,7 @@ export async function keyboardReady<P>(
   let restoredAt = Date.now()
   if (
     !(await until(() => {
-      if (document.activeElement !== el || read(el) !== before) {
+      if (page.activeElement !== el || read(el) !== before) {
         restoredAt = Date.now()
         return false
       }
@@ -143,10 +146,11 @@ export async function keyboardReady<P>(
 export async function typeWithEcho(
   text: string,
   type: (part: string) => Promise<unknown>,
-  timeoutMs = 2000
+  timeoutMs = 2000,
+  page: Document = document
 ): Promise<unknown> {
   if (!text || text === '\b' || text === '\n') return type(text)
-  const el = document.activeElement as HTMLElement | null
+  const el = page.activeElement as HTMLElement | null
   if (!el || !(el.matches('input,textarea') || el.isContentEditable))
     throw new Error('No focused field for first-character echo')
   const read = () =>
@@ -168,8 +172,7 @@ export async function typeWithEcho(
     await type(first)
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
-      if (document.activeElement !== el)
-        throw new Error('Field lost focus before first-character echo')
+      if (page.activeElement !== el) throw new Error('Field lost focus before first-character echo')
       const replacedSelection =
         selection &&
         selection[0] !== selection[1] &&
