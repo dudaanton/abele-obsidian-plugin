@@ -524,7 +524,7 @@ A listener runs one approved script revision for one saved chat on this device.
 The script gets a fresh `listener` object on each call. Its `params` are the non-secret
 JSON object supplied at setup. `uuid` identifies this listener, `device` describes the
 device and `cursor` is absent before the first page. Use `listener.fetch` or `ctx.fetch`
-for buffered requests. In listener calls they throw on unsuccessful HTTP responses.
+for buffered requests (no file uploads). In listener calls they throw on unsuccessful HTTP responses.
 Let failures propagate so the supervisor can handle retries and lease conflicts.
 Only the first interactive poll can ask to allow a saved key's address.
 

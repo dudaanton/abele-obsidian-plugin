@@ -606,6 +606,7 @@ export function buildScriptContext(opts: {
     ): Promise<{ status: number; headers: Record<string, string>; data: any; text: string }> {
       const limits = networkOptions(fetchOpts)
       if (fetchOpts?.multipart !== undefined || fetchOpts?.maxUploadBytes !== undefined) {
+        if (opts.listener) throw new Error('Listener scripts cannot upload files')
         const { response, secretValues } = await multipartFetch(
           appOf(opts.toolContext),
           url,
