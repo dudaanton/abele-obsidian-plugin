@@ -1,4 +1,4 @@
-import { pressViewAction, typeNativeSearch } from './helpers/phoneHostControls'
+import { pressViewAction, submitNativeRename, typeNativeSearch } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -846,14 +846,16 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       run(
         `app.fileManager.promptForFileRename(app.vault.getAbstractFileByPath(${JSON.stringify(DIR + '/sample-assets/' + ATTACHMENTS.image)}));return true`
       )
-      // Test-side keyboard settings keep the host rename input literal on the phone.
-      run(canvasCondition(CANVAS_RENAME_KEYBOARD), 'rename', 'focused native rename field')
-      await type(
-        RENAMED_ATTACHMENT,
-        true,
-        'document.querySelector(".mod-file-rename .rename-textarea")'
-      )
-      await press('document.querySelector(".mod-file-rename button.mod-cta")')
+      if (!(await submitNativeRename(run, RENAMED_ATTACHMENT))) {
+        // Test-side keyboard settings keep the host rename input literal on the phone.
+        run(canvasCondition(CANVAS_RENAME_KEYBOARD), 'rename', 'focused native rename field')
+        await type(
+          RENAMED_ATTACHMENT,
+          true,
+          'document.querySelector(".mod-file-rename .rename-textarea")'
+        )
+        await press('document.querySelector(".mod-file-rename button.mod-cta")')
+      }
       await untilFromHost(
         `!document.querySelector('.mod-file-rename') && !!app.vault.getAbstractFileByPath(${JSON.stringify(DIR + '/sample-assets/' + RENAMED_ATTACHMENT + '.svg')})`
       )

@@ -1,5 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { pressViewAction, typeNativeSearch } from '../e2e/helpers/phoneHostControls'
+import {
+  pressViewAction,
+  submitNativeRename,
+  typeNativeSearch,
+} from '../e2e/helpers/phoneHostControls'
 
 const driver = vi.hoisted(() => vi.fn(async () => 'ok'))
 vi.mock('../e2e/helpers/phone', () => ({ driverAsync: driver }))
@@ -49,4 +53,31 @@ it('waits for native focus and verifies the value mirrored to the hidden prompt'
   })
   expect(await typeNativeSearch(run, 'Sample')).toBe(true)
   expect(searchField.focus).toHaveBeenCalledWith(inputEl, { select: true })
+})
+
+it('types into the native rename alert and checks the submitted field value', async () => {
+  driver.mockClear()
+  const run = vi
+    .fn()
+    .mockReturnValueOnce(null)
+    .mockReturnValueOnce('Save')
+    .mockReturnValueOnce('sample')
+  expect(await submitNativeRename(run, 'sample')).toBe(false)
+  expect(driver).not.toHaveBeenCalled()
+  expect(await submitNativeRename(run, 'sample')).toBe(true)
+  expect(driver.mock.calls).toEqual([
+    [['type', 'sample', '--via', 'keys']],
+    [['tap', '--label', 'Save']],
+  ])
+})
+
+it('waits for header actions to return after closing native search and taps once', async () => {
+  driver.mockClear()
+  driver.mockResolvedValueOnce('{"exists":false}').mockResolvedValueOnce('{"exists":true}')
+  await pressViewAction(vi.fn().mockReturnValue(true), vi.fn(), 'Export')
+  expect(driver.mock.calls).toEqual([
+    [['exists', '--label', 'Export']],
+    [['exists', '--label', 'Export']],
+    [['tap', '--label', 'Export']],
+  ])
 })

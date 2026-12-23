@@ -1,4 +1,4 @@
-import { pressViewAction, typeNativeSearch } from './helpers/phoneHostControls'
+import { pressViewAction, submitNativeRename, typeNativeSearch } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -345,11 +345,13 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     run(
       `app.fileManager.promptForFileRename(app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/${NOTE}.md`)}));return true`
     )
-    await until('document.activeElement?.matches(".rename-textarea")')
-    await type('sample-renamed', '.rename-textarea')
-    expect(run<string>('return document.activeElement.value')).toBe('sample-renamed')
-    if (onPhone()) await evalLong(RESTORE_PHONE_SCRIPT, 30_000)
-    await press('document.querySelector(".mod-file-rename button.mod-cta")')
+    if (!(await submitNativeRename(run, 'sample-renamed'))) {
+      await until('document.activeElement?.matches(".rename-textarea")')
+      await type('sample-renamed', '.rename-textarea')
+      expect(run<string>('return document.activeElement.value')).toBe('sample-renamed')
+      if (onPhone()) await evalLong(RESTORE_PHONE_SCRIPT, 30_000)
+      await press('document.querySelector(".mod-file-rename button.mod-cta")')
+    }
     await until(
       `!document.querySelector('.mod-file-rename') && !!app.vault.getAbstractFileByPath(${JSON.stringify(`${DIR}/sample-renamed.md`)})`
     )

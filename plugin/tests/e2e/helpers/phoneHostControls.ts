@@ -12,8 +12,12 @@ export async function pressViewAction(run: Run, page: () => Promise<void>, title
   }
   const { driverAsync } = await import('./phone')
   const target = ['--label', title]
-  const found = JSON.parse(await driverAsync(['exists', ...target]))
-  if (!found.exists) throw Error('Native view action is missing: ' + title)
+  // A dismissed native picker can still own the header after its result was delivered.
+  const deadline = Date.now() + 5000
+  while (!JSON.parse(await driverAsync(['exists', ...target])).exists) {
+    if (Date.now() >= deadline) throw Error('Native view action is missing: ' + title)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
   await driverAsync(['tap', ...target])
   return true
 }
@@ -45,4 +49,31 @@ export async function typeNativeSearch(run: Run, text: string) {
     await waitFor(()=>current()?.inputEl?.value===${JSON.stringify(text)})
     return true`)
   return true
+}
+
+/** In a native alert, the host copies the field back to the textarea only on Save. */
+export async function submitNativeRename(run: Run, name: string) {
+  const title = await run<string | null>(`
+    const dialog=document.querySelector('.mod-native-alert .mod-file-rename')
+    if (!window.__e2eHost || !dialog) return null
+    const input=dialog.querySelector('.rename-textarea')
+    const save=dialog.querySelector('button.mod-cta')?.textContent?.trim()
+    if (!input || !save) throw Error('Missing rename alert controls')
+    window.__renameEcho=input
+    return save`)
+  if (!title) return false
+  try {
+    const { driverAsync } = await import('./phone')
+    await driverAsync(['type', name, '--via', 'keys'])
+    await driverAsync(['tap', '--label', title])
+    const value = await run<string>(`
+      const field=window.__renameEcho
+      for(let i=0;i<100 && field.isConnected;i++)await new Promise(resolve=>setTimeout(resolve,50))
+      if(field.isConnected)throw Error('Rename alert did not close')
+      return field.value`)
+    if (value !== name) throw Error('Unexpected submitted rename value: ' + value)
+    return true
+  } finally {
+    await run('delete window.__renameEcho; return true')
+  }
 }
