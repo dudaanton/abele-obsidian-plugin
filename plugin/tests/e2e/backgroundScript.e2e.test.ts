@@ -7,6 +7,7 @@ import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { onPhone, targets } from './helpers/target'
 import { exposeToPhone } from './helpers/phone'
+import { rebindFixtureListener } from './helpers/fixtureRebind'
 
 targets('desktop', 'phone')
 
@@ -26,13 +27,20 @@ async function exercise(layout: string) {
     shipmentResponse = response
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}/shipments`
-  const shipment = `// @name Shipment report\nawait ctx.fetch(${JSON.stringify(address)}, { onChunk: (line) => ctx.log(line) })`
+  let port = (server.address() as AddressInfo).port
   const shots = shotDir('abele-background-script')
   let restarting: { path: string; task: string; files: string[]; enabled: boolean } | undefined
   let unexpose: (() => Promise<void>) | undefined
   try {
-    if (onPhone()) unexpose = await exposeToPhone((server.address() as AddressInfo).port)
+    if (onPhone()) {
+      const excluded = new Set([port])
+      unexpose = await exposeToPhone(port, 20000, true, async () => {
+        port = await rebindFixtureListener(server, excluded)
+        return port
+      })
+    }
+    const address = `http://127.0.0.1:${port}/shipments`
+    const shipment = `// @name Shipment report\nawait ctx.fetch(${JSON.stringify(address)}, { onChunk: (line) => ctx.log(line) })`
     expect(
       await evalLong(
         `(async () => {

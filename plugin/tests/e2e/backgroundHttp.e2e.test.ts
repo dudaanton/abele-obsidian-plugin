@@ -6,6 +6,7 @@ import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
 import { onPhone, targets } from './helpers/target'
 import { exposeToPhone } from './helpers/phone'
+import { rebindFixtureListener } from './helpers/fixtureRebind'
 
 targets('desktop', 'phone')
 
@@ -35,11 +36,18 @@ async function exercise(layout: string) {
     }
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  let port = (server.address() as AddressInfo).port
   const shots = shotDir('abele-background-http')
   let unexpose: (() => Promise<void>) | undefined
   try {
-    if (onPhone()) unexpose = await exposeToPhone((server.address() as AddressInfo).port)
+    if (onPhone()) {
+      const excluded = new Set([port])
+      unexpose = await exposeToPhone(port, 20000, true, async () => {
+        port = await rebindFixtureListener(server, excluded)
+        return port
+      })
+    }
+    const url = `http://127.0.0.1:${port}`
     expect(
       await evalLong(
         `(async () => {
