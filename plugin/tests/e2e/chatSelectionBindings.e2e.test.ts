@@ -120,7 +120,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       const opened = await run<any>(`
         const details=await until(()=>document.querySelector('.abele-chat-bindings'),5000);details.open=true
         details.querySelector('[aria-label="Card link actions"]').click();await wait(400)
-        return JSON.stringify({actions:[...document.querySelectorAll('.menu-item')].map(el=>el.textContent.trim()),infoWidth:details.querySelector('.setting-item-info').getBoundingClientRect().width,height:details.getBoundingClientRect().height,viewportHeight:innerHeight})`)
+        return JSON.stringify({actions:(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).map(el=>el.textContent.trim()),infoWidth:details.querySelector('.setting-item-info').getBoundingClientRect().width,height:details.getBoundingClientRect().height,viewportHeight:innerHeight})`)
       expect(opened.error).toBeUndefined()
       expect(opened.infoWidth).toBeGreaterThanOrEqual(100)
       expect(opened.height).toBeLessThan(opened.viewportHeight / 2)
@@ -135,7 +135,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       )
       expect(actionsDesign.violations).toEqual([])
       await run<any>(
-        `const choice=[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Copy source link');choice.click();await wait(400);return JSON.stringify({closed:true})`
+        `const choice=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Copy source link');choice.click();await wait(400);return JSON.stringify({closed:true})`
       )
       await revealNativeChrome()
       const stateDesign = await measureDesign(
@@ -147,7 +147,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       expect(stateDesign.violations).toEqual([])
       const open = await run<any>(`
         document.querySelector('.abele-chat-bindings [aria-label="Card link actions"]').click()
-        const action=await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Open card'),5000);action.click();await wait(600)
+        const action=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Open card'),5000);action.click();await wait(600)
         const card=await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)}))
         const anchor=owner.allMessages.value[0].selection.anchors[0]
         const open=app.workspace.getActiveFile()?.path
@@ -168,7 +168,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       const removed = await run<any>(`
         const details=await until(()=>document.querySelector('.abele-chat-bindings'),5000);details.open=true
         details.querySelector('[aria-label="Card link actions"]').click()
-        const action=await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Remove link (undo binding)'),5000);action.click()
+        const action=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Remove link (undo binding)'),5000);action.click()
         if(!await until(()=>owner.allMessages.value[0].content==='echo **echo**',5000))throw Error('Inverse did not remove its link')
         return JSON.stringify({content:owner.allMessages.value[0].content,card:!!app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)})})`)
       expect(removed.error).toBeUndefined()
@@ -206,7 +206,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
         try {
           const root=document.querySelector('.abele-chat-bindings');root.open=true
           root.querySelector('button').click()
-          const action=await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Open card'),5000);action.click()
+          const action=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Open card'),5000);action.click()
           await wait(400)
           return JSON.stringify({missing:!app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)}),notice:[...document.querySelectorAll('.notice')].map(el=>el.textContent).find(text=>text.includes('unavailable'))})
         } finally {await app.vault.create(${JSON.stringify(BINDING_CARD)},content)}`)
@@ -247,7 +247,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
         const bound=await bindSample();if(bound.status!=='applied')throw Error('Recovery fixture did not bind')
         const root=await until(()=>document.querySelector('.abele-chat-bindings'),5000);root.open=true
         root.querySelector('[aria-label="Card link actions"]').click()
-        const undo=await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Remove link (undo binding)'),5000);undo.click()
+        const undo=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Remove link (undo binding)'),5000);undo.click()
         if(!await until(()=>owner.allMessages.value[0].content==='echo **echo**',5000))throw Error('Recovery fixture did not undo')
         await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)}))
         return JSON.stringify({operations:owner.allMessages.value[0].decorationOperations.length,undone:!!owner.allMessages.value[0].decorationOperations[0].undoneAt})`)
@@ -271,14 +271,14 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       const retried = await run<any>(`
         const root=await until(()=>document.querySelector('.abele-chat-bindings'),5000)
         const rows=[...root.querySelectorAll('.setting-item')];const row=rows.find(el=>el.textContent.includes('known-not-written'));row.querySelector('button').click()
-        const retry=await until(()=>[...document.querySelectorAll('.menu-item')].find(el=>el.textContent.trim()==='Retry binding only'),5000);retry.click()
+        const retry=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el=>el.textContent.trim()==='Retry binding only'),5000);retry.click()
         if(!await until(()=>owner.allMessages.value[0].content.includes('[['),5000))throw Error('Binding-only retry did not apply')
         const entries=owner.bindingRecoveries.value
         owner.bindingRecoveries.value=[...entries,{id:'sample-uncertain',targetPath:${JSON.stringify(BINDING_CARD)},status:'uncertain',evidence:'Sample unresolved publication evidence.'}]
         await owner.save();await wait(100)
         const uncertain=[...root.querySelectorAll('.setting-item')].find(el=>el.textContent.includes('uncertain'))
         uncertain.querySelector('button').click();await wait(400)
-        const actions=[...document.querySelectorAll('.menu-item')].map(el=>el.textContent.trim())
+        const actions=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).map(el=>el.textContent.trim())
         return JSON.stringify({actions,operations:owner.allMessages.value[0].decorationOperations.length,card:!!app.vault.getAbstractFileByPath(${JSON.stringify(BINDING_CARD)})})`)
       expect(retried.error).toBeUndefined()
       expect(retried.actions).not.toContain('Retry binding only')

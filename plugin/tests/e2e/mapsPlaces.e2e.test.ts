@@ -118,9 +118,9 @@ it.each(onPhone() ? [true] : [false, true])(
       root.querySelector('[aria-label="Fit all places"]').click()
       await until(() => !map.isMoving() && allFramed(), 'fit all places')
       root.querySelector('[aria-label="Background"]').click()
-      await until(() => [...document.querySelectorAll('.menu-item-title')].some(el => el.textContent === 'Default'), 'built-in background choice')
+      await until(() => (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).some(el => el.textContent === 'Default'), 'built-in background choice')
       await shot('background-picker')
-      const defaultChoice = [...document.querySelectorAll('.menu-item')].find(el => el.querySelector('.menu-item-title')?.textContent === 'Default')
+      const defaultChoice = (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(el => el.querySelector('.menu-item-title')?.textContent === 'Default')
       if (component.props.background !== 'default') throw Error('Default background is not current')
       defaultChoice.click()
       const camera = [map.getCenter().lng, map.getCenter().lat, map.getZoom()]

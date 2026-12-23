@@ -95,8 +95,8 @@ const PRELUDE = `${WAIT_PRELUDE}
       choice.click()
     } else {
       root.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true,clientX:bounds.left,clientY:bounds.bottom}))
-      const choice = await until(() => [...document.querySelectorAll('.menu-item')].find(row => row.textContent.trim() === 'Sample capture words'), 5000)
-      if (!choice) throw Error('Pinned script menu did not appear: ' + JSON.stringify([...document.querySelectorAll('.menu-item')].map(el=>el.textContent)))
+      const choice = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(row => row.textContent.trim() === 'Sample capture words'), 5000)
+      if (!choice) throw Error('Pinned script menu did not appear: ' + JSON.stringify((window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).map(el=>el.textContent)))
       await shoot('selection-bar')
       document.getSelection().removeAllRanges()
       choice.click()

@@ -62,7 +62,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
           root.querySelector('[data-abele-anchor="task:'+folder+'/Sample moving.md"]')
       })
       root.querySelector('.abele-task-label-filter').click()
-      const option=await until('fixture label menu option', () => [...document.querySelectorAll('.menu-item')].find(x=>x.textContent.trim().startsWith(label+' (')))
+      const option=await until('fixture label menu option', () => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(x=>x.textContent.trim().startsWith(label+' (')))
       option.click()
     }
     // Task titles render on first intersection. The phone sidebar's calendar can put
@@ -80,7 +80,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
         return {name,present:!!el,titlePainted:!!el?.textContent.includes(name)}
       })
       const dates=[...root.querySelectorAll('.timeline__date')].map(el=>({anchor:el.closest('[data-abele-anchor]')?.dataset.abeleAnchor,text:el.textContent,painted:!!el.textContent.trim(),display:getComputedStyle(el).display,rect:el.getBoundingClientRect().toJSON()}))
-      const menus=[...document.querySelectorAll('.menu')].map(el=>({text:el.textContent,display:getComputedStyle(el).display,rect:el.getBoundingClientRect().toJSON()}))
+      const menus=(window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(el=>({text:el.textContent,display:getComputedStyle(el).display,rect:el.getBoundingClientRect().toJSON()}))
       const conditions={menuDismissed:menus.length===0,requiredTitles:required.every(row=>row.titlePainted),onlyFixtureRows:rows.every(row=>row.fixture),datesPainted:dates.every(date=>date.painted)}
       report.readiness={conditions,failedConditions:Object.keys(conditions).filter(key=>!conditions[key]),required,rows,dates,menus,viewport:{width:innerWidth,height:innerHeight},leaf:{id:leaf.id,type:leaf.view.getViewType(),rightSidebar:leaf.getRoot()===app.workspace.rightSplit}}
       return Object.values(conditions).every(Boolean)

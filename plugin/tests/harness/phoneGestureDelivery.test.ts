@@ -336,3 +336,19 @@ it('waits for the native host to unregister a dismissed drawer menu', async () =
   expect(hide).toHaveBeenCalledOnce()
   expect(surfaces.menus()).toHaveLength(0)
 })
+
+it('finds actionable items in detached native menus and in page menus', () => {
+  const drawer = document.implementation.createHTMLDocument()
+  const dom = drawer.createElement('div')
+  const item = dom.appendChild(drawer.createElement('div'))
+  item.className = 'menu-item'
+  const page = drawer.body.appendChild(drawer.createElement('div'))
+  page.className = 'menu'
+  const other = page.appendChild(item.cloneNode(true))
+  const menu = { nativeHandle: {}, dom }
+  const menus = new Map([[1, { doc: drawer, menu }]])
+  const surfaces = phoneSurfaces(() => [document, drawer], { nativeChrome: { menus: { menus } } })
+  expect(surfaces.menuItems()).toEqual([item, other])
+  menus.clear()
+  expect(surfaces.menuItems()).toEqual([other])
+})

@@ -64,7 +64,7 @@ describe.skipIf(!available)('connection-aware GitHub tabs', () => {
         }).map(el=>el.className)
         const shot=await window.__e2eHost.shot(${JSON.stringify(SHOTS + '/account-header.png')})
         root.querySelector('button.abele-obsidian-button').click()
-        const menuOpened=!!(await until(()=>[...document.querySelectorAll('.menu-item-title')].some(el=>el.textContent.startsWith('Open as Sample')),5000))
+        const menuOpened=!!(await until(()=>(window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).some(el=>el.textContent.startsWith('Open as Sample')),5000))
         await window.__e2eHost.surfaces.hideMenus()
         return {over,shot,menuOpened}
       } finally {

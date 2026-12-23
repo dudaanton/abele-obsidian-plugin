@@ -68,7 +68,7 @@ function point(selector: string, offset?: number) {
 }
 function menu(title: string) {
   return evaluate<boolean>(
-    `const item=[...document.querySelectorAll('.menu-item')].find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)});if(!item)return false;item.click();await wait(250);return true`
+    `const item=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)});if(!item)return false;item.click();await wait(250);return true`
   )
 }
 const textInFrame = (body: string) => createColumns(body, 'two') + '\n\nAfter.\n'
@@ -77,7 +77,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
   const cleanup = () => {
     if (!fixtureOwned) return
     evaluate(
-      `document.querySelectorAll('.menu').forEach(menu=>menu.remove());for(const l of app.workspace.getLeavesOfType('markdown'))if(l.view.file?.path===${JSON.stringify(NOTE)})l.detach();const f=app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)});if(f)await app.vault.delete(f);return true`,
+      `if(window.__e2eHost)await window.__e2eHost.surfaces.hideMenus();else document.querySelectorAll('.menu').forEach(menu=>menu.remove());for(const l of app.workspace.getLeavesOfType('markdown'))if(l.view.file?.path===${JSON.stringify(NOTE)})l.detach();const f=app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)});if(f)await app.vault.delete(f);return true`,
       'cleanup'
     )
     fixtureOwned = false
@@ -140,7 +140,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
         point('.abele-columns .abele-columns:first-of-type .abele-columns-controls button')
       )
       const unchanged = evaluate<{ menus: number; text: string }>(
-        `await wait(300);return {menus:document.querySelectorAll('.menu').length,text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
+        `await wait(300);return {menus:(window.__e2eHost?.surfaces.menus() ?? document.querySelectorAll('.menu')).length,text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
       )
       expect(unchanged.menus).toBe(0)
       expect(unchanged.text).toBe(text)
@@ -189,7 +189,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
       show(text, mode)
       await click(point('.abele-columns-controls button'))
       const result = evaluate<{ menu: boolean; text: string }>(
-        `await wait(200);return {menu:!!document.querySelector('.menu'),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
+        `await wait(200);return {menu:!!(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
       )
       expect(result).toEqual({ menu: false, text })
       if (mode === 'source') {
@@ -213,15 +213,15 @@ describe.skipIf(!available)('column source and menu safety', () => {
       )
       expect(
         evaluate<string[]>(
-          `return [...document.querySelectorAll('.menu-item-title')].map(e=>e.textContent)`
+          `return (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).map(e=>e.textContent)`
         )
       ).toContain('Add column')
       evaluate(
-        `document.body.click();const deadline=Date.now()+5000;while(document.querySelector('.menu')){if(Date.now()>deadline)throw Error('column menu did not dismiss');await wait(25)}return true`,
+        `if(window.__e2eHost)await window.__e2eHost.surfaces.hideMenus();else document.body.click();const deadline=Date.now()+5000;while((window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu'))){if(Date.now()>deadline)throw Error('column menu did not dismiss');await wait(25)}return true`,
         'dismiss established menu'
       )
       const result = evaluate<{ menu: boolean; text: string; before: string[]; after: string[] }>(
-        `const frames=root().querySelectorAll('.abele-columns .abele-columns'),first=frames[0],second=frames[1];const before=[first.dataset.abeleFrameFrom,first.dataset.abeleFrameTo,second.dataset.abeleFrameFrom,second.dataset.abeleFrameTo];first.before(second);second.querySelector('.abele-columns-controls button').click();await wait(200);return {menu:!!document.querySelector('.menu'),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file),before,after:[first.dataset.abeleFrameFrom,first.dataset.abeleFrameTo,second.dataset.abeleFrameFrom,second.dataset.abeleFrameTo]}`
+        `const frames=root().querySelectorAll('.abele-columns .abele-columns'),first=frames[0],second=frames[1];const before=[first.dataset.abeleFrameFrom,first.dataset.abeleFrameTo,second.dataset.abeleFrameFrom,second.dataset.abeleFrameTo];first.before(second);second.querySelector('.abele-columns-controls button').click();await wait(200);return {menu:!!(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file),before,after:[first.dataset.abeleFrameFrom,first.dataset.abeleFrameTo,second.dataset.abeleFrameFrom,second.dataset.abeleFrameTo]}`
       )
       expect(result.menu).toBe(false)
       expect(result.text).toBe(text)
@@ -292,7 +292,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
           expect(controls).toBe(0)
         }
         const result = evaluate<{ menu: boolean; text: string }>(
-          `await wait(200);return {menu:!!document.querySelector('.menu'),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
+          `await wait(200);return {menu:!!(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
         )
         expect(result).toEqual({ menu: false, text })
         if (mode === 'source') {
@@ -321,7 +321,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
         )
         expect(reordered).toBe(true)
         const result = evaluate<{ menu: boolean; text: string }>(
-          `const frames=root().querySelectorAll('.abele-columns .abele-columns'),second=[...frames].find(frame=>frame.textContent.includes('Second'));second.querySelector('.abele-columns-controls button').click();await wait(200);return {menu:!!document.querySelector('.menu'),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
+          `const frames=root().querySelectorAll('.abele-columns .abele-columns'),second=[...frames].find(frame=>frame.textContent.includes('Second'));second.querySelector('.abele-columns-controls button').click();await wait(200);return {menu:!!(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')),text:view.getMode()==='source'?view.editor.getValue():await app.vault.read(view.file)}`
         )
         expect(result).toEqual({ menu: false, text })
         await shot('render-time-identity-' + mode)
@@ -358,7 +358,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     show(textInFrame('A [[' + NOTE.slice(0, -3) + '|sample link]].'), 'preview')
     await click(point('.abele-column a.internal-link'), true)
     const titles = evaluate<string[]>(
-      `await wait(500);return [...document.querySelectorAll('.menu-item-title')].map(e=>e.textContent)`
+      `await wait(500);return (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).map(e=>e.textContent)`
     )
     expect(titles.some((title) => /new tab/i.test(title))).toBe(true)
     expect(titles).not.toContain('Add column')

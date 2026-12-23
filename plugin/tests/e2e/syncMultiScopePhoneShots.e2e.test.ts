@@ -111,7 +111,7 @@ it('captures four multi-scope screens on the phone without confirming destructiv
       const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(ownerId)}),'share-2');await poll(()=>modal('Share access'));
       const box=modal('Share access');let row;await poll(()=>row=[...box.querySelectorAll('.setting-item')].find(one=>textOf(one.querySelector('.setting-item-name'))==='Sample field team'));row.click();await poll(()=>modal('Sample field team'));
       const detail=modal('Sample field team');let item;await poll(()=>item=[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>textOf(one.querySelector('.abele-list-row__title'))==='Workshop')||[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>textOf(one).startsWith('Workshop')));
-      icon(item,'more-horizontal');let action;await poll(()=>action=[...settingsDoc().querySelectorAll('.menu-item'),...document.querySelectorAll('.menu-item')].find(one=>textOf(one)==='Delete from the server…'));action.click();let confirm;
+      icon(item,'more-horizontal');let action;await poll(()=>action=syncMenuItems().find(one=>textOf(one)==='Delete from the server…'));action.click();let confirm;
       await poll(()=>{confirm=inWindows('.abele-server-delete__facts')?.closest('.modal');return confirm&&textOf(confirm.querySelector('.abele-server-delete__access')).includes('Sample workshop access')&&[...confirm.querySelectorAll('.abele-modal__footer button')].some(one=>one.classList.contains('mod-warning')&&!one.disabled)},undefined,'loaded group preview with named closed access');
       let stablePreview=0;
       await poll(()=>{
@@ -193,7 +193,7 @@ it('captures four multi-scope screens on the phone without confirming destructiv
       `
       const root=await openSyncTab();connectionRow(root,${JSON.stringify(receiverId)}).click();let row;
       await poll(()=>row=[...inWindows('.abele-connection-items')?.querySelectorAll('.abele-connection-items__item_detached')||[]].find(one=>textOf(one).includes('Field notes')));
-      icon(row,'more-horizontal');let action;await poll(()=>action=[...settingsDoc().querySelectorAll('.menu-item'),...document.querySelectorAll('.menu-item')].find(one=>textOf(one)==='Remove your copy…'));action.click();let box;
+      icon(row,'more-horizontal');let action;await poll(()=>action=syncMenuItems().find(one=>textOf(one)==='Remove your copy…'));action.click();let box;
       await poll(()=>{box=modal('Remove your copy of Field notes?');return box&&[...box.querySelectorAll('.abele-modal__footer button')].some(one=>textOf(one)==='Remove 1 file'&&!one.disabled)},undefined,'remove-copy counts including the edited file');
       await poll(()=>{const buttons=[...box.querySelectorAll('.abele-modal__footer button')];return buttons.length===2&&buttons.every(one=>{const r=one.getBoundingClientRect(),doc=one.ownerDocument,win=doc.defaultView;return !one.disabled&&r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.right<=win.innerWidth&&r.bottom<=Math.min(win.innerHeight,win.visualViewport?win.visualViewport.offsetTop+win.visualViewport.height:win.innerHeight)&&one.contains(doc.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})},undefined,'remove-copy Cancel and Remove fully visible and reachable');
       const fact=label=>{const dt=[...box.querySelectorAll('dt')].find(one=>textOf(one)===label);return textOf(dt?.nextElementSibling)};return {files:fact('Files here'),changed:fact('Changed here'),note:textOf(box.querySelector('.abele-server-delete__note'))}

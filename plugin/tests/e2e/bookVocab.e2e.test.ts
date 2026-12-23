@@ -116,7 +116,7 @@ const PRELUDE = `
     const target = doc.elementFromPoint(x, y) ?? doc.body
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: doc.defaultView, clientX: x, clientY: y }))
   }
-  const titles = () => { const t = [...document.querySelectorAll('.menu .menu-item-title')].map((e) => e.textContent); return t.length ? t : null }
+  const titles = () => { const t = (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu .menu-item-title')]).map((e) => e.textContent); return t.length ? t : null }
   const closeMenu = async () => {
     if (window.__e2eHost) return window.__e2eHost.surfaces.hideMenus()
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -343,7 +343,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const h = await until(() => view.model.highlights.find((x) => x.text === 'kaķis'), 5000)
       view.model.active = h
       ;(await until(() => view.contentEl.querySelector('.abele-book-selection__more'), 3000)).click()
-      const button = await until(() => [...document.querySelectorAll('.menu-item')].find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 3000)
+      const button = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 3000)
       button.click()
       const input = await until(() => document.querySelector('.abele-book-forms textarea'), 3000)
       const prefilled = input.value
@@ -397,7 +397,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       tapAt(doc, anchor.getClientRects()[0])
       const onHighlight = await until(titles, 3000)
       await closeMenu(); view.model.active = null
-      await ready(() => !document.querySelector('.menu') && !view.contentEl.querySelector('.abele-book-selection'), 'highlight menu and bar closed')
+      await ready(() => !(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')) && !view.contentEl.querySelector('.abele-book-selection'), 'highlight menu and bar closed')
       const last = [...doc.querySelectorAll('p')].reverse().find((x) => x.textContent.includes('kaķis'))
       const lastNode = [...last.childNodes].reverse().find((n) => n.nodeType === 3 && n.data.includes('kaķis'))
       const other = doc.createRange(); other.setStart(lastNode, lastNode.data.lastIndexOf('kaķis')); other.setEnd(lastNode, lastNode.data.lastIndexOf('kaķis') + 5)
@@ -431,7 +431,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const h = view.model.highlights.find((x) => x.text === 'kaķis')
       view.model.active = h
       ;(await until(() => view.contentEl.querySelector('.abele-book-selection__more'), 3000)).click()
-      ;(await until(() => [...document.querySelectorAll('.menu-item')].find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 3000)).click()
+      ;(await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 3000)).click()
       const stop = await until(() => [...document.querySelectorAll('.modal button')].find((b) => b.textContent.trim() === 'Stop underlining'), 3000)
       stop.click()
       await ready(() => vocab(view).count() === 0 && lines(view) === 0, 'vocabulary lines removed', 5000)

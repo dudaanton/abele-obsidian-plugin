@@ -129,19 +129,20 @@ const probe = (label: string) => `(async () => {
     if (closedBranch.getAttribute('aria-expanded') !== 'true') closedBranch.click()
     let nodeMenuCount=0
     const visibleMenu=menu=>{
+      if(!menu.isConnected)return window.__e2eHost?.surfaces.menus().includes(menu)
       const style=getComputedStyle(menu)
       return style.display!=='none' && style.visibility!=='hidden' && style.opacity!=='0'
     }
     const nodeMenu=async()=>{
       const attempt=++nodeMenuCount
-      const before=new Set([...document.querySelectorAll('.menu')].filter(visibleMenu))
+      const before=new Set((window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).filter(visibleMenu))
       for(const menu of before)if(!menu.dataset.abeleTestMenuOwner)menu.dataset.abeleTestMenuOwner='preexisting before node menu '+attempt
       const nodeRow = await until(()=>document.querySelector('[data-chat="'+sampleNodeId+'"]'))
       const nodeMore = nodeRow.querySelector('[aria-label="Sample node conversation: more"]')
       if(nodeMore)clickAt(nodeMore)
       else nodeRow.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:nodeRow.getBoundingClientRect().left+20,clientY:nodeRow.getBoundingClientRect().top+10}))
       try {
-        const opened=await until(()=>[...document.querySelectorAll('.menu')].find(menu=>!before.has(menu) && visibleMenu(menu) && menu.querySelector('.menu-item')))
+        const opened=await until(()=>(window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).find(menu=>!before.has(menu) && visibleMenu(menu) && menu.querySelector('.menu-item')))
         opened.dataset.abeleTestMenuOwner='chat tree node row'
         opened.dataset.abeleTestMenuOpened='attempt '+attempt+' at '+performance.now().toFixed(1)+'ms'
         return opened
@@ -166,7 +167,7 @@ const probe = (label: string) => `(async () => {
     } catch {
       const row=document.querySelector('[data-chat="'+sampleNodeId+'"]')
       const sheet=row?.closest('.modal')
-      const menus=[...document.querySelectorAll('.menu')].map(menu=>{
+      const menus=(window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(menu=>{
         const style=getComputedStyle(menu)
         return {className:menu.className,items:[...menu.querySelectorAll('.menu-item-title')].map(item=>item.textContent.trim()),owner:menu.dataset.abeleTestMenuOwner || 'untracked',opened:menu.dataset.abeleTestMenuOpened || null,display:style.display,visibility:style.visibility,opacity:style.opacity,connected:menu.isConnected}
       })
@@ -337,9 +338,9 @@ const probe = (label: string) => `(async () => {
     searchAgain.value = ''; searchAgain.dispatchEvent(new Event('input', { bubbles: true }))
     await wait(100)
     clickAt(document.querySelector('.abele-chat-tree__folder [aria-label="' + folder + ': more"]'))
-    await until(() => document.querySelector('.menu'))
+    await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
     await shot('folder-menu')
-    ;[...document.querySelectorAll('.menu-item')].find(item => item.textContent.includes('Access…')).click()
+    ;(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => item.textContent.includes('Access…')).click()
     await until(() => document.querySelector('.abele-folder-access'))
     await until(() => ![...document.querySelectorAll('.notice')].some(notice => notice.textContent.includes('That message is no longer in this chat')))
     const nodeHeading = document.querySelector('.abele-folder-access .abele-node-scope-editor .abele-section__header').getBoundingClientRect()
@@ -362,8 +363,8 @@ const probe = (label: string) => `(async () => {
       const r = row.getBoundingClientRect()
       row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
     }
-    await until(() => document.querySelector('.menu'))
-    ;[...document.querySelectorAll('.menu-item')].find(item => item.textContent.includes('Move to…')).click()
+    await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
+    ;(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => item.textContent.includes('Move to…')).click()
     await until(() => document.querySelector('.prompt-input'))
     await shot('move-to')
     ;[...document.querySelectorAll('.suggestion-item')].find(item => item.textContent.includes('Chats (top)')).click()

@@ -64,14 +64,14 @@ function stoppedRow(s: TokenSyncLive, id: string, reason: string) {
 
 function openAction(s: TokenSyncLive, id: string, title: string) {
   s.primary.run(
-    `const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(id)}),'more-horizontal');await poll(()=>[...new Set([document,settingsDoc()])].some(doc=>[...doc.querySelectorAll('.menu-item')].some(item=>textOf(item)===${JSON.stringify(title)})));return true`
+    `const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(id)}),'more-horizontal');await poll(()=>syncMenuItems().some(item=>textOf(item)===${JSON.stringify(title)}));return true`
   )
 }
 
 async function chooseAction(s: TokenSyncLive, id: string, title: string) {
   await s.primary.long(
     'recover folder connection',
-    `const item=[...new Set([document,settingsDoc()])].flatMap(doc=>[...doc.querySelectorAll('.menu-item')]).find(item=>textOf(item)===${JSON.stringify(title)});if(!item)throw new Error('Recovery action missing');item.click();await poll(()=>{const row=svc.rows.value.find(row=>row.id===${JSON.stringify(id)});return row&&!row.rootIssue&&!row.paused&&row.status==='idle'&&connectionRuntimes(host,row.id).length>0&&connectionRuntimes(host,row.id).every(one=>one?.engine.status.state==='idle')});await closeSettings();return true`
+    `const item=syncMenuItems().find(item=>textOf(item)===${JSON.stringify(title)});if(!item)throw new Error('Recovery action missing');item.click();await poll(()=>{const row=svc.rows.value.find(row=>row.id===${JSON.stringify(id)});return row&&!row.rootIssue&&!row.paused&&row.status==='idle'&&connectionRuntimes(host,row.id).length>0&&connectionRuntimes(host,row.id).every(one=>one?.engine.status.state==='idle')});await closeSettings();return true`
   )
   await s.primary.syncNow(id)
 }

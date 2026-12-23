@@ -453,7 +453,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     )
     const choose = (title: string) =>
       asyncEval<boolean>(`
-      const item=[...document.querySelectorAll('.menu-item')].find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)});
+      const item=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent===${JSON.stringify(title)});
       if(!item)return false;item.click();await wait(300);return true;
     `)
     expect(choose('Proportions 1:2')).toBe(true)
@@ -490,7 +490,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     show('source')
     asyncEval(
       `root().querySelector('.abele-columns-controls button').click();
-      const item=await until(()=>[...document.querySelectorAll('.menu-item')].find(e=>e.querySelector('.menu-item-title')?.textContent==='Custom proportions…'));
+      const item=await until(()=>(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent==='Custom proportions…'));
       if(!item)throw Error('Custom proportions menu item did not appear');
       item.click();return true`
     )

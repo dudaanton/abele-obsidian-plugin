@@ -37,20 +37,20 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
         if (modal) await modalReady(modal)
       }
       const menu = async () => {
-        await until(() => !document.querySelector('.menu'))
+        await until(() => !(window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
         const row = document.querySelector('[data-path="' + folder + '"]')
         const button = row.querySelector('[aria-label="' + folder + ': more"]')
         const bounds = button.getBoundingClientRect()
         button.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }))
-        await until(() => document.querySelector('.menu'))
-        const labels = [...document.querySelectorAll('.menu-item')].map(item => item.textContent.trim()).filter(Boolean)
+        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
+        const labels = (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).map(item => item.textContent.trim()).filter(Boolean)
         const visibility = labels.find(label => label === 'Hide folder' || label === 'Hide folder and close its chats')
         const expected = service.folders.isHidden(folder)
           ? ['Show folder', 'New chat', 'New folder', 'Access…', 'Rename…', 'Delete']
           : ['New chat', 'New folder', 'Access…', 'Rename…', visibility, 'Delete']
         if (JSON.stringify(labels) !== JSON.stringify(expected)) throw Error('Folder menu order: ' + JSON.stringify(labels))
       }
-      const action = text => menuAction(document.querySelector('.menu'), text)
+      const action = text => menuAction((window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')), text)
       const make = async title => {
         const id = await service.newTab(); ids.push(id)
         const session = service.getSession(id)
@@ -126,7 +126,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
           element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }))
         }
         eventAt(chatRow(), 'contextmenu')
-        await until(() => document.querySelector('.menu'))
+        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
         await action('Rename…')
         await until(() => document.querySelector('[data-chat="' + reopened.id + '"] [contenteditable]'), 'Row-menu rename')
         const editor = () => document.querySelector('[data-chat="' + reopened.id + '"] [contenteditable]')
@@ -174,7 +174,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
             scopeBeforeFocus, scopeBeforeF2, scopeAfterF2: scopeState(),
             row: chatRow()?.outerHTML,
             focus: document.activeElement?.outerHTML,
-            menus: [...document.querySelectorAll('.menu')].map(el => ({ style: el.getAttribute('style'), display: getComputedStyle(el).display, visibility: getComputedStyle(el).visibility })),
+            menus: (window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), display: getComputedStyle(el).display, visibility: getComputedStyle(el).visibility })),
             sheets: [...document.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
           }))
         }
@@ -192,14 +192,14 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
         await modalDetached(oldContainer)
         const more = leaf.view.containerEl.querySelector('.abele-ai-chat__overflow [aria-haspopup="menu"]')
         eventAt(more, 'click')
-        await until(() => document.querySelector('.menu'))
+        await until(() => (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')))
         await action('Rename…')
         try { await until(editor) } catch (error) {
           throw Error('Header rename: ' + error.message + ' ' + JSON.stringify({
             active: service.activeTabId.value, expected: reopened.id,
             renaming: service.tree.renaming.value,
             tree: !!document.querySelector('.abele-chat-tree'),
-            menus: [...document.querySelectorAll('.menu')].map(el => ({ style: el.getAttribute('style'), text: el.textContent.slice(0, 200) })),
+            menus: (window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), text: el.textContent.slice(0, 200) })),
             sheets: [...document.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
           }))
         }
@@ -217,7 +217,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
             renaming: service.tree.renaming.value,
             folder: document.querySelector('[data-path="' + folder + '"]')?.outerHTML,
             scope: scopeState(),
-            menus: [...document.querySelectorAll('.menu')].map(el => ({ style: el.getAttribute('style'), display: getComputedStyle(el).display, visibility: getComputedStyle(el).visibility })),
+            menus: (window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).map(el => ({ style: el.getAttribute('style'), display: getComputedStyle(el).display, visibility: getComputedStyle(el).visibility })),
             sheets: [...document.querySelectorAll('.modal')].map(el => ({ style: el.getAttribute('style'), rect: el.getBoundingClientRect().toJSON() })),
           }))
         }
@@ -232,7 +232,7 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
         service.tree.cancelRename()
         document.querySelector('.abele-chat-tree')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         if (window.__e2eHost) await window.__e2eHost.surfaces.hideMenus().catch(console.warn)
-        else document.querySelector('.menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        else (window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu'))?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         for (const file of files) {
           const session = service.getSessionByFile(file.path)
           if (session) await service.closeTab(session.id)

@@ -181,11 +181,14 @@ export function phoneSurfaces(
     Array.from(app?.nativeChrome?.menus?.menus?.values() ?? []).filter(
       (entry) => entry.menu.nativeHandle && pages().includes(entry.doc)
     )
+  const menus = () => [...new Set([...native().map((entry) => entry.menu.dom), ...all('.menu')])]
   return {
     pages,
     all,
     query: (selector: string) => all(selector)[0],
-    menus: () => [...new Set([...native().map((entry) => entry.menu.dom), ...all('.menu')])],
+    menus,
+    menuItems: (selector = '.menu-item') =>
+      menus().flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>(selector))),
     hideMenus: async () => {
       const entries = native()
       const sheets = all('.menu')
