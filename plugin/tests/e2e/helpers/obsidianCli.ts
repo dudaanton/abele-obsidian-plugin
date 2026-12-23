@@ -5,6 +5,7 @@
  * `eval`, DOM queries, console capture and plugin reload against the real running instance,
  * which is everything these tests need.
  */
+import { linkIndexReadiness } from './linkIndexReadiness'
 import {
   execFileSync,
   spawnSync,
@@ -1096,20 +1097,20 @@ export function notesInEditor(): number {
  */
 export function waitForLinkIndex(timeoutMs = 120_000): void {
   const deadline = Date.now() + timeoutMs
+  let idleSince = 0
+  let repaired = false
   for (;;) {
-    const settled = evalJsonIdempotent<boolean>(
-      `(() => {
-        const m = app.metadataCache
-        const q = m.linkResolverQueue
-        const pending = q ? (q.items?.size ?? q.items?.length ?? 0) : 0
-        const running = !!q?.runnable?.running
-        return app.workspace.layoutReady && m.initialized && !pending && !running &&
-          Object.keys(m.resolvedLinks).length >= app.vault.getMarkdownFiles().length
-      })()`,
+    const repair = !repaired && idleSince > 0 && Date.now() - idleSince >= 5000
+    const read = repair ? evalJson : evalJsonIdempotent
+    const state = read<ReturnType<typeof linkIndexReadiness>>(
+      `(${linkIndexReadiness.toString()})(app, ${repair})`,
       30_000
     )
-    if (settled) return
-    if (Date.now() > deadline) throw new Error('Obsidian did not finish resolving links in time')
+    if (state.ready) return
+    if (repair && state.idle) repaired = true
+    idleSince = state.idle ? idleSince || Date.now() : 0
+    if (Date.now() > deadline)
+      throw new Error('Obsidian did not finish resolving links in time ' + JSON.stringify(state))
     sleepSync(1000)
   }
 }
