@@ -5,6 +5,14 @@ import { expect, it, vi } from 'vitest'
 import { closeFixtureLeaves } from '../e2e/helpers/fixtureBoundary'
 
 it('closes a failed case image modal and every extra file leaf before the next case', async () => {
+  await checkCleanup(false)
+})
+
+it('preserves a modal already open before the export preview', async () => {
+  await checkCleanup(true)
+})
+
+async function checkCleanup(existing: boolean) {
   let cleanup: (() => void) | undefined
   const events: string[] = []
   const canvas = { view: { file: { path: 'sample.canvas' } } }
@@ -31,6 +39,15 @@ it('closes a failed case image modal and every extra file leaf before the next c
     modal.remove()
   }
   modal.append(button)
+  const baseline = modal.cloneNode(true) as HTMLElement
+  baseline.querySelector('button')!.onclick = () => baseline.remove()
+  const escape = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') baseline.remove()
+  }
+  if (existing) {
+    document.body.append(baseline)
+    document.body.addEventListener('keydown', escape)
+  }
   document.body.append(modal)
   const app = {
     workspace: {
@@ -38,7 +55,7 @@ it('closes a failed case image modal and every extra file leaf before the next c
       revealLeaf: vi.fn(),
     },
   }
-  const state = { leaves: [canvas], modals: [], canvas }
+  const state = { leaves: [canvas], modals: existing ? [baseline] : [], canvas }
   const imports: Record<string, unknown> = {
     'node:crypto': { randomUUID: () => 'sample-run' },
     vitest: {
@@ -85,8 +102,14 @@ it('closes a failed case image modal and every extra file leaf before the next c
   }).code
   new Function('require', code)((name: string) => imports[name])
   expect(cleanup).toBeTypeOf('function')
-  await cleanup!()
+  try {
+    await cleanup!()
+    expect(baseline.isConnected).toBe(existing)
+  } finally {
+    document.body.removeEventListener('keydown', escape)
+    baseline.remove()
+  }
   expect(events).toEqual(['close modal', 'save', 'empty', 'detach'])
   expect(app.workspace.revealLeaf).toHaveBeenCalledWith(canvas)
   expect(document.querySelector('.modal-container')).toBeNull()
-})
+}

@@ -56,9 +56,9 @@ export function selectionReturnProbe(shots: string): string {
       const button=await until(()=>findUI('.abele-chat-selection_placed button[aria-label="Copy link to selection"]'))
       report.native={quote:root.ownerDocument.getSelection()?.toString(),copied:false}
       await shoot('selection-native-handles')
-      const clipboard=root.ownerDocument.defaultView.navigator.clipboard, write=clipboard.writeText.bind(clipboard)
+      const clipboard=navigator.clipboard, write=clipboard.writeText
       try {
-        clipboard.writeText=async link=>{await write(link);report.native.copied=true;report.native.link=link}
+        clipboard.writeText=async link=>{await write.call(clipboard,link);report.native.copied=true;report.native.link=link}
         const r=button.getBoundingClientRect();await window.__e2eHost.tap(r.left+r.width/2,r.top+r.height/2)
         await until(()=>report.native.copied)
       } finally {clipboard.writeText=write;root.ownerDocument.getSelection()?.removeAllRanges()}

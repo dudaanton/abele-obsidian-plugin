@@ -151,3 +151,37 @@ describe('live probe synchronization and failure evidence', () => {
     expect(run({ message: 'Synthetic native hold transport failure', stack: '@' })).toContain('@')
   })
 })
+
+it('observes selection copies on the plugin clipboard across drawer windows', async () => {
+  const text = readFileSync('tests/e2e/helpers/selectionReturn.ts', 'utf8')
+  const capture = text.slice(
+    text.indexOf('const clipboard='),
+    text.indexOf('\n    }\n    await close(moved)')
+  )
+  const run = new Function(
+    'navigator',
+    'root',
+    'window',
+    'button',
+    'until',
+    `
+    return (async () => {
+      const report = {native:{}}
+      ${capture}
+      return report.native
+    })()
+  `
+  )
+  const writeText = vi.fn()
+  const main = { clipboard: { writeText } }
+  const drawer = { navigator: { clipboard: { writeText: vi.fn() } } }
+  const copied = await run(
+    main,
+    { ownerDocument: { defaultView: drawer, getSelection: () => null } },
+    { __e2eHost: { tap: () => main.clipboard.writeText('sample-link') } },
+    document.createElement('button'),
+    (ready: () => boolean) => expect(ready()).toBe(true)
+  )
+  expect(copied.link).toBe('sample-link')
+  expect(main.clipboard.writeText).toBe(writeText)
+})

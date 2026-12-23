@@ -71,7 +71,7 @@ const probe = (shape: string) => `(() => {
     // heights these questions are about do not exist for another frame or two.
     await new Promise((r) => setTimeout(r, 800))
 
-    const modal = document.querySelector('.modal-container .modal')
+    const modal = document.querySelector('.abele-script-form').closest('.modal')
     const scrolls = (el) => /(auto|scroll)/.test(getComputedStyle(el).overflowY) &&
       el.scrollHeight > el.clientHeight + 1
     const name = (el) => (el.className || el.tagName).toString().trim().split(/\\s+/)[0]
@@ -81,7 +81,7 @@ const probe = (shape: string) => `(() => {
     const code$ = modal.querySelector('.abele-script-form__markdown pre')
     const table$ = modal.querySelector('.abele-script-form__markdown table')
 
-    window.__abeleModalProbe = {
+    const measurements = {
       scrollsDown: [modal, ...modal.querySelectorAll('*')].filter(scrolls).map(name),
       scrollsSideways: modal.scrollWidth > modal.clientWidth + 1,
       // Against Obsidian's cap, resolved by a box standing that tall: the dialog's own max-height
@@ -100,7 +100,11 @@ const probe = (shape: string) => `(() => {
 
     ;(${modalDismiss})(modal).click()
     await shown
-  })()
+    while (modal.isConnected && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    if (modal.isConnected) throw Error('Script form did not close')
+    window.__abeleModalProbe = measurements
+  })().catch(error => { window.__abeleModalProbe = { error: String(error) } })
   return 'started'
 })()`
 
@@ -114,12 +118,14 @@ beforeAll(async () => {
     // The probe parks its result on the window and `eval` cannot await one, so it is polled
     // for. The round trip through the CLI costs a few milliseconds, hence the wait between
     // attempts: without it the whole budget is spent before the modal has rendered.
-    let result: Report | null = null
+    let result: Report | { error: string } | null = null
     for (let attempt = 0; attempt < 30 && !result; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 200))
-      result = evalJson<Report | null>('window.__abeleModalProbe ?? null')
+      result = evalJson<Report | { error: string } | null>('window.__abeleModalProbe ?? null')
     }
-    if (result) reports[shape] = result
+    if (!result) throw Error(`Timed out measuring ${shape} form`)
+    if ('error' in result) throw Error(result.error)
+    reports[shape] = result
   }
   evalRaw('delete window.__abeleModalProbe')
 }, 120_000)

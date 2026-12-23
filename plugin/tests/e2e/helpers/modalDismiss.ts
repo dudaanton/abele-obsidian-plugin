@@ -2,11 +2,8 @@
 export function modalDismiss(root: ParentNode | null | undefined, all: true): HTMLElement[]
 export function modalDismiss(root: ParentNode | null | undefined): HTMLElement | undefined
 export function modalDismiss(root: ParentNode | null | undefined, all = false) {
-  const buttons = Array.from(
-    root?.querySelectorAll<HTMLElement>('.modal-close-button, .modal-header-button') ?? []
-  ).filter((button) => {
-    if (button.matches('.mod-cta, .mod-done, :disabled, [aria-disabled="true"]')) return false
-    if (button.matches('.mod-start, :has(svg)') && !button.querySelector('svg.lucide-x'))
+  const visible = (button: HTMLElement) => {
+    if (button.matches('.mod-cta, .mod-done, .mod-warning, :disabled, [aria-disabled="true"]'))
       return false
     const style = button.ownerDocument.defaultView?.getComputedStyle(button)
     return (
@@ -15,6 +12,32 @@ export function modalDismiss(root: ParentNode | null | undefined, all = false) {
       style?.visibility !== 'hidden' &&
       button.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) !== false
     )
-  })
+  }
+  const footerModal = '.abele-modal_footer-dismiss'
+  const candidates = Array.from(
+    root?.querySelectorAll<HTMLElement>(
+      '.modal-close-button, .modal-header-button, .abele-modal_footer-dismiss'
+    ) ?? []
+  )
+  if ((root as HTMLElement)?.matches?.(footerModal)) candidates.unshift(root as HTMLElement)
+  const buttons: HTMLElement[] = []
+  for (const candidate of candidates) {
+    if (candidate.matches(footerModal)) {
+      // The English fixtures also have Clear, Reset and destructive actions in this row.
+      const exits = Array.from(
+        candidate.querySelectorAll<HTMLElement>('.abele-modal__footer button')
+      ).filter(
+        (button) => /^(Cancel|Close)$/.test(button.textContent?.trim() ?? '') && visible(button)
+      )
+      if (exits.length !== 1) throw Error('Expected one visible footer dismiss control')
+      buttons.push(exits[0])
+    } else if (
+      !candidate.closest(footerModal) &&
+      visible(candidate) &&
+      (!candidate.matches('.mod-start, :has(svg)') || candidate.querySelector('svg.lucide-x'))
+    ) {
+      buttons.push(candidate)
+    }
+  }
   return all ? buttons : buttons.at(-1)
 }

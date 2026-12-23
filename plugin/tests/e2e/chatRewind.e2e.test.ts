@@ -321,9 +321,16 @@ describe.skipIf(!available)('the rewind dialog in the app', () => {
               return { text: dialog.textContent, width: innerWidth, right: dialog.getBoundingClientRect().right, selects: dialog.querySelectorAll('select').length }
             } catch (error) { return { error: String(error.stack || error) } }
             finally {
-              ;(${modalDismiss})(document.querySelector('.abele-rewind')?.closest('.modal'))?.click()
-              await wait(300)
-              if (get(dir)) await app.vault.delete(get(dir), true)
+              try {
+                const dialog = document.querySelector('.abele-rewind')?.closest('.modal')
+                if (dialog) {
+                  ;(${modalDismiss})(dialog).click()
+                  await wait(300)
+                  if (dialog.isConnected) throw Error('Undo dialog did not close')
+                }
+              } finally {
+                if (get(dir)) await app.vault.delete(get(dir), true)
+              }
             }
           })()`,
             60_000

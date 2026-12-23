@@ -33,3 +33,34 @@ it.each([
     modal.remove()
   }
 })
+
+it.each(['Close', 'Cancel'])('uses the footer %s action and fails if unavailable', (label) => {
+  const modal = document.createElement('div')
+  modal.className = 'modal abele-modal_footer-dismiss'
+  const header = modal.appendChild(document.createElement('button'))
+  header.className = 'modal-close-button'
+  header.hidden = true
+  const footer = modal.appendChild(document.createElement('div'))
+  footer.className = 'abele-modal__footer'
+  footer.appendChild(document.createElement('button')).textContent = 'Clear'
+  const cancel = footer.appendChild(document.createElement('button'))
+  cancel.appendChild(document.createElement('span')).textContent = label
+  const restore = footer.appendChild(document.createElement('button'))
+  restore.className = 'mod-warning'
+  restore.textContent = 'Restore files'
+  document.body.append(modal)
+  try {
+    const find = new Function('return (' + modalDismiss.toString() + ')')()
+    const close = vi.fn()
+    cancel.onclick = close
+    expect(find(document, true)).toContain(cancel)
+    find(modal).click()
+    expect(close).toHaveBeenCalledOnce()
+    cancel.disabled = true
+    expect(() => find(modal)).toThrow(/dismiss/i)
+    cancel.remove()
+    expect(() => find(document, true)).toThrow(/dismiss/i)
+  } finally {
+    modal.remove()
+  }
+})

@@ -72,10 +72,11 @@ const closeOpenedViews = (final = false) =>
   if(!state)return true
   // Escape alone does not close the mobile image editor. Use the modal's own close action.
   for(const modal of [...document.querySelectorAll('.modal-container')].reverse()){
-    if(!state.modals.includes(modal))
-      ;((${modalDismiss})(modal) ?? modal.querySelector('.modal-bg'))?.click()
+    if(state.modals.includes(modal))continue
+    ;((${modalDismiss})(modal) ?? modal.querySelector('.modal-bg'))?.click()
   }
-  document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+  if(!state.modals.some(modal=>modal.isConnected))
+    document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
   const leaves=[]
   app.workspace.iterateAllLeaves(leaf=>{
     if(!state.leaves.includes(leaf)&&(${final}||leaf!==state.canvas))leaves.push(leaf)
