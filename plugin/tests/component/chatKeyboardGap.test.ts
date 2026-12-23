@@ -77,6 +77,60 @@ const chat = (w: ReturnType<typeof open>) => w.get('.abele-ai-chat').element as 
 const gap = (w: ReturnType<typeof open>) => chat(w).style.getPropertyValue('--abele-bottom-gap')
 
 describe('the room under the chat, for the keyboard', () => {
+  it('follows the panel to the window bottom and back without a window event', async () => {
+    const observers = new Map<Element, () => void>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly notify: () => void) {}
+        observe(target: Element) {
+          observers.set(target, this.notify)
+        }
+        unobserve(target: Element) {
+          observers.delete(target)
+        }
+        disconnect() {
+          for (const [target, notify] of observers)
+            if (notify === this.notify) observers.delete(target)
+        }
+      }
+    )
+    try {
+      let bottom = WINDOW_HEIGHT - 52
+      panel.getBoundingClientRect = () => rect(59, bottom)
+      const wrapper = open()
+      await nextTick()
+      expect(gap(wrapper)).toBe('52px')
+      bottom = WINDOW_HEIGHT
+      observers.get(panel)?.()
+      expect(gap(wrapper)).toBe('0px')
+      bottom -= 52
+      observers.get(panel)?.()
+      expect(gap(wrapper)).toBe('52px')
+
+      const replacement = panel.createDiv()
+      replacement.style.position = 'relative'
+      replacement.getBoundingClientRect = () => rect(59, WINDOW_HEIGHT)
+      replacement.append(chat(wrapper).parentElement!)
+      await vi.waitFor(() => expect(gap(wrapper)).toBe('0px'))
+      expect(observers.has(panel)).toBe(false)
+      expect(observers.has(replacement)).toBe(true)
+      wrapper.unmount()
+      mounted.length = 0
+      expect(observers.has(replacement)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('measures a shifted panel again when the keyboard closes', async () => {
+    const wrapper = open()
+    await nextTick()
+    panelShown = true
+    window.dispatchEvent(new Event('keyboardDidHide'))
+    expect(gap(wrapper)).toBe('108px')
+  })
+
   it('is read off the panel it is laid out in', () => {
     panelShown = true
     const el = panel.createDiv()

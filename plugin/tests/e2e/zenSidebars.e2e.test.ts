@@ -48,9 +48,13 @@ describe.runIf(isObsidianRunning() && hasTestApi())('zen sidebar round trip', ()
                 if(!bottom||top<bottom)throw Error('Chat header at '+top+', native controls end at '+bottom)
                 const composer=()=>document.querySelector('.mod-root .abele-zen-active .abele-chat-input')
                 if(!await until(()=>composer()?.getBoundingClientRect().height))throw Error('Missing composer')
-                if(composer().contains(document.activeElement))document.activeElement.blur()
+                const editor=await until(()=>window.__abeleTest.composer(header().closest('.workspace-leaf')))
+                if(!editor)throw Error('Missing composer editor')
+                editor.keyTarget.blur()
                 edge.style.height='var(--keyboard-height, 0px)'
-                if(!await until(()=>edge.getBoundingClientRect().height===0))throw Error('Keyboard still open')
+                if(!await until(()=>!editor.hasFocus()&&edge.getBoundingClientRect().height===0))throw Error('Keyboard still open')
+                await wait(500)
+                if(editor.hasFocus()||edge.getBoundingClientRect().height)throw Error('Keyboard reopened')
                 edge.style.height='max(var(--view-bottom-spacing, 0px), var(--native-toolbar-clearance, 76px) + var(--size-4-2))'
                 const limit=innerHeight-edge.getBoundingClientRect().height
                 const end=composer().getBoundingClientRect().bottom

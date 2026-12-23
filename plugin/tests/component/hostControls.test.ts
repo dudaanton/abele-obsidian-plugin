@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { compileString } from 'sass-embedded'
+import { initCompiler } from 'sass-embedded'
 import { expect, it } from 'vitest'
 
 const styles = readFileSync('src/styles.css', 'utf8')
 
 it('clears native navigation once around both composers and yields to the keyboard', () => {
+  const compiler = initCompiler()
   const style = document.createElement('style')
   const root = document.createElement('div')
   root.className = 'workspace-split mod-root'
@@ -17,7 +18,9 @@ it('clears native navigation once around both composers and yields to the keyboa
   try {
     // Resolve CSS math with Sass since happy-dom cannot evaluate max().
     for (const [gap, keyboard, expected] of [
+      [52, 0, 34],
       [0, 0, 86],
+      [52, 0, 34],
       [30, 0, 56],
       [30, 300, 0],
     ]) {
@@ -28,7 +31,7 @@ it('clears native navigation once around both composers and yields to the keyboa
         .replaceAll(/var\(--abele-bottom-gap[^)]*\)/g, gap + 'px')
         .replaceAll(/var\(--keyboard-height[^)]*\)/g, keyboard + 'px')
       style.textContent =
-        'body.is-mobile .abele-ai-chat { padding-bottom: 16px }' + compileString(css).css
+        'body.is-mobile .abele-ai-chat { padding-bottom: 16px }' + compiler.compileString(css).css
       chat.classList.toggle('abele-keyboard-open', keyboard > 0)
       for (const zen of [false, true]) {
         document.body.classList.toggle('abele-zen', zen)
@@ -43,6 +46,7 @@ it('clears native navigation once around both composers and yields to the keyboa
       document.body.classList.add('has-native-chrome')
     }
   } finally {
+    compiler.dispose()
     root.remove()
     style.remove()
     document.body.classList.remove('has-native-chrome', 'is-mobile', 'is-phone', 'abele-zen')

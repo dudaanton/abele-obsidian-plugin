@@ -1,12 +1,10 @@
 import { followViewWindow } from '@/helpers/viewDocument'
+import { KEYBOARD_EVENTS } from '@/modal/keyboard'
 import { nextTick, onMounted, onUnmounted, type Ref } from 'vue'
 import { Platform } from 'obsidian'
 
 /** The variable the chat's stylesheet takes the gap from. */
 export const BOTTOM_GAP_VAR = '--abele-bottom-gap'
-
-/** Obsidian's own keyboard events on a phone, dispatched on the window. */
-const KEYBOARD_EVENTS = ['keyboardWillShow', 'keyboardDidShow'] as const
 
 /** The box an absolutely placed element is laid out in: its nearest positioned ancestor. */
 function boxOf(el: HTMLElement): HTMLElement | null {
@@ -71,11 +69,56 @@ export function useChatKeyboardGap(container: Ref<HTMLElement | null>) {
   let stop: (() => void) | undefined
   onMounted(() => {
     if (!Platform.isMobile || !container.value) return
-    stop = followViewWindow(container.value, (win) => {
+    const el = container.value
+    stop = followViewWindow(el, ({ document: doc }) => {
+      const win = doc.defaultView
+      // The chat's own height depends on the gap. Observe only its containing box.
+      const resize = new win.ResizeObserver(measure)
+      let box: HTMLElement | null = null
+      const followBox = () => {
+        const next = boxOf(el)
+        if (next !== box) {
+          resize.disconnect()
+          box = next
+          if (box) resize.observe(box)
+        }
+        measure()
+      }
+      // Moving a leaf can replace the box without resizing either one. Watch the
+      // chain of parents, never the messages being rendered inside the chat.
+      const parents = new Set<Node>()
+      const placement = new win.MutationObserver((records) => {
+        if (!parents.size) {
+          if (el.isConnected) watchParents()
+        } else if (
+          records.some((record) => Array.from(record.removedNodes).some((n) => parents.has(n)))
+        ) {
+          watchParents()
+        } else if (records.some((record) => record.type === 'attributes')) followBox()
+      })
+      function watchParents() {
+        placement.disconnect()
+        parents.clear()
+        if (!el.isConnected) {
+          resize.disconnect()
+          box = null
+          placement.observe(doc, { childList: true, subtree: true })
+          return
+        }
+        parents.add(el)
+        for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+          parents.add(parent)
+          placement.observe(parent, { childList: true, attributeFilter: ['class', 'style'] })
+        }
+        followBox()
+      }
+      watchParents()
       for (const name of KEYBOARD_EVENTS) win.addEventListener(name, measure)
       win.addEventListener('resize', measure)
       void nextTick(measure)
       return () => {
+        placement.disconnect()
+        resize.disconnect()
         for (const name of KEYBOARD_EVENTS) win.removeEventListener(name, measure)
         win.removeEventListener('resize', measure)
       }
