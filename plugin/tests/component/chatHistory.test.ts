@@ -149,6 +149,29 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('observes the end of each page even when it stays in view as the list grows', async () => {
+  app = useVault(
+    Array.from({ length: 65 }, (_, i) => ({
+      path: `AI/Chats/Sample ${i}.abchat`,
+      content: chatFile(`Sample ${i}`, { summary: 'Sample summary.' }),
+    }))
+  )
+  AbeleConfig.getInstance().ai.chatHistory = []
+  const view = await open()
+  const end = () => view.get('.abele-chat-history__sentinel').element
+  const first = end()
+  expect(view.findAllComponents(Card)).toHaveLength(30)
+  expect(scrollIntoView(first)).toBe(1)
+  await flushPromises()
+  expect(view.findAllComponents(Card)).toHaveLength(60)
+  const second = end()
+  expect(second).not.toBe(first)
+  expect(scrollIntoView(second)).toBe(1)
+  await flushPromises()
+  expect(view.findAllComponents(Card)).toHaveLength(65)
+  expect(view.find('.abele-chat-history__sentinel').exists()).toBe(false)
+})
+
 describe('a card in the chat history', () => {
   it('asks before deleting a chat and leaves it intact on cancel', async () => {
     const remove = vi.spyOn(ChatStorage.getInstance(), 'deleteChat')

@@ -109,7 +109,13 @@
             </template>
           </Card>
         </template>
-        <div v-if="hasMore" ref="sentinel" class="abele-chat-history__sentinel" />
+        <!-- Observe the new end even if the previous end never left the viewport. -->
+        <div
+          v-if="hasMore"
+          :key="visible.length"
+          ref="sentinel"
+          class="abele-chat-history__sentinel"
+        />
       </div>
     </div>
   </ObsidianModal>
