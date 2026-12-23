@@ -1,7 +1,7 @@
-import { isDomElement } from '@/helpers/viewDocument'
+import { followViewWindow, isDomElement } from '@/helpers/viewDocument'
 import { computed, hasInjectionContext, inject, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { PRINT_MODE } from '@/markdown/printMode'
-import { useEventListener, useIntersectionObserver } from '@vueuse/core'
+import { useIntersectionObserver } from '@vueuse/core'
 import { inViewNow } from '@/helpers/intersection'
 
 /**
@@ -106,13 +106,11 @@ export function usePagedList<T>(
 
   // Native overflow scrolling can reach the end before an observer delivery. Check only
   // scrolls containing this sentinel, against both the scroller and the window viewport.
-  useEventListener(
-    computed(() => sentinel.value?.ownerDocument),
-    'scroll',
-    (event: Event) => {
-      const element = sentinel.value
+  watch(sentinel, (element, _, cleanup) => {
+    if (!element) return
+    const onScroll = (event: Event) => {
       const target = event.target
-      if (!element || !hasMore.value || !isDomElement(target) || !target.contains(element)) return
+      if (!hasMore.value || !isDomElement(target) || !target.contains(element)) return
       const box = element.getBoundingClientRect()
       const clip = target.getBoundingClientRect()
       const view = element.ownerDocument.defaultView
@@ -123,9 +121,14 @@ export function usePagedList<T>(
         box.left < Math.min(view.innerWidth, clip.right)
       )
         showMore()
-    },
-    { capture: true, passive: true }
-  )
+    }
+    cleanup(
+      followViewWindow(element, ({ document: doc }) => {
+        doc.addEventListener('scroll', onScroll, { capture: true, passive: true })
+        return () => doc.removeEventListener('scroll', onScroll, true)
+      })
+    )
+  })
 
   return { visible, hasMore, total, sentinel, showMore, reset, followSearch }
 }

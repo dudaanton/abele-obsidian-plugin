@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 /**
  * Contract for the paging composable the footer lists share.
  *
@@ -205,4 +206,29 @@ describe('usePagedList', () => {
       expect(paged.visible.value).toHaveLength(40)
     })
   })
+})
+
+it('pages on the first scroll after an existing sentinel moves windows', async () => {
+  installFakeIntersectionObserver()
+  const migration = trackMigration()
+  const scope = effectScope()
+  const frame = document.createElement('iframe')
+  const scroller = document.createElement('div')
+  const sentinel = document.createElement('div')
+  document.body.append(frame, scroller)
+  scroller.append(sentinel)
+  try {
+    const paged = scope.run(() => usePagedList(() => items(100), 20))!
+    paged.sentinel.value = sentinel
+    scroller.getBoundingClientRect = sentinel.getBoundingClientRect = () =>
+      ({ top: 1, bottom: 10, left: 1, right: 10 }) as DOMRect
+    await nextTick()
+    migration.move(scroller, frame.contentWindow!)
+    scroller.dispatchEvent(new Event('scroll'))
+    expect(paged.visible.value).toHaveLength(40)
+  } finally {
+    scope.stop()
+    migration.restore()
+    frame.remove()
+  }
 })

@@ -1,4 +1,4 @@
-import { isDomNode } from '@/helpers/viewDocument'
+import { followViewWindow, isDomNode } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
 /**
  * A drawing in a note — its embed, `![[Sketch.svg]]`, the part of it to show named in the link
@@ -220,7 +220,8 @@ export class DrawingEmbed extends MarkdownRenderChild {
   private children: MutationObserver | null = null
   /** A touch that shows the buttons, and so is nobody else's, until its click. */
   private revealing = false
-  private hideTimer = 0
+  private stopButtons?: () => void
+  private cancelHide?: () => void
   private unloaded = false
   private refreshToken = 0
 
@@ -335,34 +336,42 @@ export class DrawingEmbed extends MarkdownRenderChild {
       e.stopPropagation()
       this.showButtons()
     })
-    this.registerDomEvent(
-      this.box.ownerDocument,
-      'pointerdown',
-      (e) => {
+    this.stopButtons = followViewWindow(this.box, (win) => {
+      const outside = (e: PointerEvent) => {
         if (!isDomNode(e.target) || !this.box.contains(e.target)) this.hideButtons()
-      },
-      { capture: true }
-    )
+      }
+      win.document.addEventListener('pointerdown', outside, true)
+      if (this.box.classList.contains(SHOWN)) this.showButtons()
+      return () => {
+        win.document.removeEventListener('pointerdown', outside, true)
+        this.cancelHide?.()
+        this.cancelHide = undefined
+      }
+    })
   }
 
   private showButtons(): void {
     this.box.addClass(SHOWN)
     const win = this.box.ownerDocument.defaultView ?? window
-    win.clearTimeout(this.hideTimer)
-    this.hideTimer = win.setTimeout(() => {
+    this.cancelHide?.()
+    const timer = win.setTimeout(() => {
+      this.cancelHide = undefined
       if (!this.adjusting) this.hideButtons()
     }, SHOWN_MS)
+    this.cancelHide = () => win.clearTimeout(timer)
   }
 
   private hideButtons(): void {
-    ;(this.box.ownerDocument.defaultView ?? window).clearTimeout(this.hideTimer)
+    this.cancelHide?.()
+    this.cancelHide = undefined
     if (!this.adjusting) this.box.removeClass(SHOWN)
   }
 
   onunload(): void {
     this.unloaded = true
     this.refreshToken++
-    ;(this.box.ownerDocument.defaultView ?? window).clearTimeout(this.hideTimer)
+    this.stopButtons?.()
+    this.stopButtons = undefined
     this.observer?.disconnect()
     this.children?.disconnect()
     this.unguard?.()
