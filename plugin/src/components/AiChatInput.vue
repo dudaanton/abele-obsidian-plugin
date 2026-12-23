@@ -290,7 +290,7 @@ const emit = defineEmits<{
   (e: 'show-reply', to: ChatReplyTo): void
   /** Keep these words in the conversation, and start nothing. */
   (e: 'note', text: string, replyTo?: ChatReplyTo[]): void
-  (e: 'command', command: string): void
+  (e: 'command', command: string, accepted?: () => void): void
   /** A prompt was picked from the «/» list: the chat fills its variables and applies it. */
   (e: 'prompt', file: TFile): void
   (e: 'abort'): void
@@ -401,6 +401,21 @@ const send = () => {
     const cmd = name.toLowerCase()
     // A leading slash also appears in paths and prose. Consume only an actual command/skill.
     if (COMMANDS.includes(cmd) || discoverSkills().some((skill) => skill.name === name.slice(1))) {
+      if (!COMMANDS.includes(cmd) && props.sendClearing === 'owner') {
+        const owner = draft.value
+        const original = text.value
+        emit('command', msg, () => {
+          if (owner.text !== original) return
+          if (draft.value !== owner) {
+            owner.text = ''
+            return
+          }
+          write('')
+          setExpanded(false)
+          void nextTick(autoResize)
+        })
+        return
+      }
       emit('command', COMMANDS.includes(cmd) ? cmd : msg)
       write('')
       setExpanded(false)

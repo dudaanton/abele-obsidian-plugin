@@ -2177,7 +2177,7 @@ const onInputFocus = (focused: boolean) => {
   keyboardOpen.value = focused
 }
 
-const onCommand = async (command: string) => {
+const onCommand = async (command: string, accepted?: () => void) => {
   const s = session.value
   if (!s) return
 
@@ -2202,7 +2202,7 @@ const onCommand = async (command: string) => {
       break
     default:
       if (command.startsWith('/')) {
-        await onSkillCommand(command)
+        await onSkillCommand(command, accepted)
       }
   }
 }
@@ -2256,7 +2256,7 @@ const getSkillModelKey = (skillName: string): string | undefined => {
   return cache?.frontmatter?.['ai-model'] as string | undefined
 }
 
-const onSkillCommand = async (command: string) => {
+const onSkillCommand = async (command: string, accepted?: () => void) => {
   const rest = command.slice(1)
   const spaceIdx = rest.indexOf(' ')
   const skillName = spaceIdx >= 0 ? rest.slice(0, spaceIdx).trim() : rest.trim()
@@ -2268,9 +2268,30 @@ const onSkillCommand = async (command: string) => {
     return
   }
 
-  applyAiModelProperty(getSkillModelKey(skillName))
-  scrollOnUserSend()
-  await session.value?.injectSkill(skillName, args || undefined)
+  const owner = session.value
+  if (!owner || awaitingAdmission.has(owner)) return
+  const apply = () => {
+    if (session.value !== owner) return
+    applyAiModelProperty(getSkillModelKey(skillName))
+    scrollOnUserSend()
+  }
+  if (!accepted) {
+    apply()
+    await owner.injectSkill(skillName, args || undefined)
+    return
+  }
+  awaitingAdmission.add(owner)
+  try {
+    await owner.injectSkill(skillName, args || undefined, () => {
+      awaitingAdmission.delete(owner)
+      apply()
+      accepted()
+    })
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) reportReplyError(error)
+  } finally {
+    awaitingAdmission.delete(owner)
+  }
 }
 
 const onPromptSelected = async (file: TFile) => {

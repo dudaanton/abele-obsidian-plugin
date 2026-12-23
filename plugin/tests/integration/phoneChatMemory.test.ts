@@ -1488,6 +1488,24 @@ it('retries an archived wake without reparenting it or repeating private input',
   }
 }, 30000)
 
+it('cancels a cached skill before injecting instructions', async () => {
+  const { session, file, app, ask } = await reviewFixture(true, true)
+  try {
+    await session.load(file)
+    vi.spyOn(skills, 'loadSkillContent').mockResolvedValue('Private skill instructions')
+    await expect(session.injectSkill('sample', 'Important input')).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(ask).toHaveBeenCalledOnce()
+    expect(session.messages.value.at(-1)?.id).toBe('1000')
+    expect(session['allInternalMessages']).toEqual([])
+    expect(app.vault.append).not.toHaveBeenCalled()
+  } finally {
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 30000)
+
 it('persists an open medium discussion rename before restart', async () => {
   const { app, file, path } = fixture()
   const comments = CommentService.getInstance()

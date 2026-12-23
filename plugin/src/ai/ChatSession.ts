@@ -4333,11 +4333,15 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
   }
 
-  async injectSkill(skillName: string, args?: string): Promise<void> {
+  async injectSkill(skillName: string, args?: string, accepted?: () => void): Promise<void> {
     if (this.isStreaming.value || this.isCompacting.value) return
 
+    const generation = this.generation
     const content = await loadSkillContent(skillName)
-    if (!content) return
+    if (!content || this.destroyed || generation !== this.generation) return
+    if (this.displayPages?.phone) await this.ensureModelHistory()
+    if (this.destroyed || generation !== this.generation) return
+    accepted?.()
 
     const chatMsg: ChatMessage = {
       id: nanoid(),

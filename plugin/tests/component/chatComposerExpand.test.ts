@@ -1,3 +1,4 @@
+import * as skills from '@/ai/tools/SkillTool'
 import { catalogs as testCatalogs } from '@/i18n/catalogs'
 /**
  * The chat's composer is Obsidian's note editor, and it opens out over the whole chat for
@@ -243,6 +244,18 @@ describe('the chat around an opened composer', () => {
     session = fakeChatSession({ messages: ref<ChatMessage[]>([]), kind: 'chat' })
     vi.spyOn(service, 'ensureInitialized').mockImplementation(() => {})
     vi.spyOn(service, 'activeSession', 'get').mockReturnValue({ value: session } as never)
+  })
+
+  it('keeps a skill command until the paged session accepts it', async () => {
+    vi.spyOn(skills, 'discoverSkills').mockReturnValue([{ name: 'sample' }] as never)
+    const wrapper = composer({ sendClearing: 'owner' })
+    editor().type('/sample Important input')
+    editor().press('Shift-Enter')
+    expect(wrapper.emitted('command')?.[0][0]).toBe('/sample Important input')
+    expect(editor().value).toBe('/sample Important input')
+    const accept = wrapper.emitted('command')![0][1] as () => void
+    accept()
+    expect(editor().value).toBe('')
   })
 
   it('keeps a phone draft until the paged session accepts it', async () => {
