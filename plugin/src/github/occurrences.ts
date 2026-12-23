@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import { StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, type DecorationSet } from '@codemirror/view'
 
@@ -21,10 +22,9 @@ export function occurrences() {
       },
     }),
     ViewPlugin.define((view) => {
-      const document = view.dom.ownerDocument
       let timer: number | undefined
       const read = () => {
-        const selection = document.getSelection()
+        const selection = view.dom.ownerDocument.getSelection()
         const range = selection?.rangeCount ? selection.getRangeAt(0) : null
         const text = selection?.toString() ?? ''
         const found = []
@@ -67,13 +67,14 @@ export function occurrences() {
         window.clearTimeout(timer)
         timer = window.setTimeout(read, 100)
       }
-      document.addEventListener('selectionchange', schedule)
-      return {
-        destroy() {
+      const destroy = followViewWindow(view.dom, ({ document: doc }) => {
+        doc.addEventListener('selectionchange', schedule)
+        return () => {
           window.clearTimeout(timer)
-          document.removeEventListener('selectionchange', schedule)
-        },
-      }
+          doc.removeEventListener('selectionchange', schedule)
+        }
+      })
+      return { destroy }
     }),
   ]
 }

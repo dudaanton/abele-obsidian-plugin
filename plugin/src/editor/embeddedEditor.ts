@@ -17,6 +17,7 @@
  * task header, galleries, footnotes, comment markers — each look the file up and do nothing
  * without one, so none of them draws inside a form.
  */
+import { followViewWindow } from '@/helpers/viewDocument'
 import { Prec, type Extension } from '@codemirror/state'
 import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view'
 import { Scope, type App } from 'obsidian'
@@ -399,11 +400,10 @@ export function createEmbeddedEditor(
     cm.focus()
   }
   host.addEventListener('click', onClick, true)
-  const doc = host.ownerDocument
   const onToolbarPress = (event: Event) => {
     if (!(event.target as Element | null)?.closest?.('.mobile-toolbar')) return
     if (workspace.activeEditor !== controller.owner) {
-      if (!host.contains(doc.activeElement)) return
+      if (!host.contains(host.ownerDocument.activeElement)) return
       activate()
     }
     toolbarPress = true
@@ -425,11 +425,21 @@ export function createEmbeddedEditor(
       if (!controller.editor.cm.hasFocus) giveBack()
     })
   }
-  doc.addEventListener('pointerdown', onToolbarPress, true)
-  doc.addEventListener('mousedown', onToolbarPress, true)
-  doc.addEventListener('touchstart', onToolbarPress, true)
-  doc.addEventListener('click', finishToolbarPress, true)
-  doc.addEventListener('pointercancel', finishToolbarPress, true)
+  const stopToolbar = followViewWindow(host, ({ document: doc }) => {
+    doc.addEventListener('pointerdown', onToolbarPress, true)
+    doc.addEventListener('mousedown', onToolbarPress, true)
+    doc.addEventListener('touchstart', onToolbarPress, true)
+    doc.addEventListener('click', finishToolbarPress, true)
+    doc.addEventListener('pointercancel', finishToolbarPress, true)
+    return () => {
+      toolbarPress = false
+      doc.removeEventListener('pointerdown', onToolbarPress, true)
+      doc.removeEventListener('mousedown', onToolbarPress, true)
+      doc.removeEventListener('touchstart', onToolbarPress, true)
+      doc.removeEventListener('click', finishToolbarPress, true)
+      doc.removeEventListener('pointercancel', finishToolbarPress, true)
+    }
+  })
   embeddedViews.set(host, controller.editor.cm)
 
   return {
@@ -454,11 +464,7 @@ export function createEmbeddedEditor(
     destroy: () => {
       disposed = true
       toolbarPress = false
-      doc.removeEventListener('pointerdown', onToolbarPress, true)
-      doc.removeEventListener('mousedown', onToolbarPress, true)
-      doc.removeEventListener('touchstart', onToolbarPress, true)
-      doc.removeEventListener('click', finishToolbarPress, true)
-      doc.removeEventListener('pointercancel', finishToolbarPress, true)
+      stopToolbar()
       host.removeEventListener('click', onClick, true)
       deactivate()
       giveBack()

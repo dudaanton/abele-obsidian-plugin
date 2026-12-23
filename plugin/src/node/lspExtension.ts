@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import {
   RangeSetBuilder,
   StateEffect,
@@ -60,6 +61,7 @@ const hoverModifiers = ViewPlugin.fromClass(
   class {
     active = false
     revision = 0
+    private readonly stopKeys: () => void
     private pointer?: MouseEvent
     private destroyed = false
     get overEditor() {
@@ -70,9 +72,17 @@ const hoverModifiers = ViewPlugin.fromClass(
       view.dom.addEventListener('mouseleave', this.leave)
       // Observe modifiers before a focused pane or hotkey handler consumes the key.
       // This does not prevent the host's selection or shortcut behavior.
-      view.dom.ownerDocument.addEventListener('keydown', this.key, true)
-      view.dom.ownerDocument.addEventListener('keyup', this.key, true)
-      view.dom.ownerDocument.defaultView?.addEventListener('blur', this.blur)
+      this.stopKeys = followViewWindow(view.dom, (win) => {
+        win.document.addEventListener('keydown', this.key, true)
+        win.document.addEventListener('keyup', this.key, true)
+        win.addEventListener('blur', this.blur)
+        return () => {
+          win.document.removeEventListener('keydown', this.key, true)
+          win.document.removeEventListener('keyup', this.key, true)
+          win.removeEventListener('blur', this.blur)
+          if (!this.destroyed) this.blur()
+        }
+      })
     }
     private move = (event: MouseEvent) => {
       this.pointer = event
@@ -122,9 +132,7 @@ const hoverModifiers = ViewPlugin.fromClass(
       this.revision++
       this.view.dom.removeEventListener('mousemove', this.move)
       this.view.dom.removeEventListener('mouseleave', this.leave)
-      this.view.dom.ownerDocument.removeEventListener('keydown', this.key, true)
-      this.view.dom.ownerDocument.removeEventListener('keyup', this.key, true)
-      this.view.dom.ownerDocument.defaultView?.removeEventListener('blur', this.blur)
+      this.stopKeys()
     }
   }
 )
@@ -237,9 +245,10 @@ export function nodeLspExtension(tooltipParent: HTMLElement = document.body): Ex
             this.stop = () => context.document.listeners.delete(refresh)
             refresh()
           }
-          view.dom.ownerDocument.addEventListener('abele-lsp-context', attach)
-          this.detach = () =>
-            view.dom.ownerDocument.removeEventListener('abele-lsp-context', attach)
+          this.detach = followViewWindow(view.dom, ({ document: doc }) => {
+            doc.addEventListener('abele-lsp-context', attach)
+            return () => doc.removeEventListener('abele-lsp-context', attach)
+          })
           queueMicrotask(attach)
         }
         private detach?: () => void

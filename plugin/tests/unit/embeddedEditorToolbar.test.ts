@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -73,6 +74,27 @@ function open() {
   return { workspace, owner: workspace.activeEditor, host }
 }
 describe('embedded editor toolbar ownership', () => {
+  it('moves toolbar presses to the new document and releases them on teardown', () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const win = frame.contentWindow!
+    const added = vi.spyOn(win.document, 'addEventListener')
+    const removed = vi.spyOn(win.document, 'removeEventListener')
+    const migration = trackMigration()
+    try {
+      const { host } = open()
+      migration.move(host, win)
+      const press = added.mock.calls.find(([type]) => type === 'pointerdown')
+      expect(press).toBeDefined()
+      field?.destroy()
+      field = null
+      expect(removed).toHaveBeenCalledWith('pointerdown', press![1], true)
+    } finally {
+      migration.restore()
+      vi.restoreAllMocks()
+      frame.remove()
+    }
+  })
   it('reclaims a still-focused field when the workspace cleared its active editor before a toolbar press', () => {
     const m = open()
     m.workspace.activeEditor = null

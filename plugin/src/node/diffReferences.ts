@@ -1,3 +1,4 @@
+import { followViewWindow } from '@/helpers/viewDocument'
 import { Menu } from 'obsidian'
 import { t } from '@/i18n'
 import { isIdentifier } from '@/github/search/definitions'
@@ -49,7 +50,7 @@ export function installDiffReferences(
   source: () => string,
   run: (kind: 'definition' | 'references', symbol: SymbolPosition) => void
 ) {
-  const win = root.ownerDocument.defaultView ?? window
+  let win: Window
   let timer: number | undefined
   let lastPress = 0
   let menu: Menu | undefined
@@ -139,15 +140,21 @@ export function installDiffReferences(
     event.stopPropagation()
     run('references', symbol)
   }
-  root.ownerDocument.addEventListener('keydown', keydown)
+  const stopKeys = followViewWindow(root, (owner) => {
+    win = owner
+    owner.document.addEventListener('keydown', keydown)
+    return () => {
+      cancel()
+      owner.document.removeEventListener('keydown', keydown)
+    }
+  })
   root.addEventListener('touchstart', touchstart)
   for (const event of ['touchmove', 'touchend', 'touchcancel']) root.addEventListener(event, cancel)
   return () => {
-    cancel()
+    stopKeys()
     menu?.hide()
     root.removeEventListener('contextmenu', contextmenu, true)
     root.removeEventListener('mousedown', mousedown, true)
-    root.ownerDocument.removeEventListener('keydown', keydown)
     root.removeEventListener('touchstart', touchstart)
     for (const event of ['touchmove', 'touchend', 'touchcancel'])
       root.removeEventListener(event, cancel)
