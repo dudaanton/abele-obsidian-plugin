@@ -1,3 +1,5 @@
+import { tapNativeMenuItem } from './nativeMenu'
+
 /**
  * Pressing the canvas's controls the way a person does, by real input on what is on screen: the
  * tools' row across the tab's top, the zoom and history column, the bar over what is picked and
@@ -31,15 +33,19 @@ export async function pressMenuItem(
   title: string
 ) {
   const item = menuItem(title)
-  await d.until(item)
-  if (
-    d.phone &&
-    d.run<boolean>(`return ${nativeMenus}.some(entry=>entry.menu.dom.contains(${item}))`)
-  ) {
-    const { driverAsync } = await import('./phone')
-    await driverAsync(['tap', '--label', title])
-    return
+  if (d.phone) {
+    await d.until(`${canvasMenus}.length`)
+    const labels = d.run<string[] | null>(`
+      const item=${item}, menus=${nativeMenus}
+      const menu=item ? menus.find(entry=>entry.menu.dom.contains(item)) : menus.at(-1)
+      return menu ? [...menu.menu.dom.querySelectorAll('.menu-item-title')].map(el=>el.textContent.trim()) : null
+    `)
+    if (labels) {
+      const { driverAsync } = await import('./phone')
+      return tapNativeMenuItem(driverAsync, title, labels)
+    }
   }
+  await d.until(item)
   await d.press(item)
 }
 const tools = (label: string) => q(`.abele-canvas-chrome__tools [aria-label="${label}"]`)
@@ -407,7 +413,7 @@ export function canvasChrome(d: CanvasChromeDriver) {
         const item = d.run<string>(
           `return ['Delete','Remove from canvas'].find(t=>${items}.some(i=>i.querySelector('.menu-item-title')?.textContent.trim()===t))`
         )
-        return pressMenuItem(d, item)
+        return pressMenuItem(d, item ?? 'Remove from canvas')
       }
       if (label === 'Save text') {
         const point = await verifiedEmptySpotInSight()

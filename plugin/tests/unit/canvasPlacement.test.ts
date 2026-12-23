@@ -84,6 +84,59 @@ it('finishes a focused frame name before panning its label out of view', async (
 
 vi.mock('../e2e/helpers/phone', () => ({ driverAsync: vi.fn() }))
 
+it('waits for native rows and swipes within the menu before tapping a hidden item once', async () => {
+  const { driverAsync } = await import('../e2e/helpers/phone')
+  const driver = vi.mocked(driverAsync)
+  driver.mockClear()
+  const dom = document.createElement('div')
+  for (const label of ['Open sample', 'Duplicate sample', 'Remove sample']) {
+    const item = dom.appendChild(document.createElement('div'))
+    item.className = 'menu-item'
+    const title = item.appendChild(document.createElement('span'))
+    title.className = 'menu-item-title'
+    title.textContent = label
+  }
+  const entries = new Map([[1, { menu: { nativeHandle: {}, dom } }]])
+  vi.stubGlobal('app', { nativeChrome: { menus: { menus: entries } } })
+  let sources = 0
+  let scrolled = false
+  const windowFrame = 'Window, {{0, 0}, {393, 852}}'
+  const firstRows =
+    "Button, {{90, 600}, {250, 50}}, label: 'Open sample'\nButton, {{90, 650}, {250, 50}}, label: 'Duplicate sample'"
+  const lastRow = "Button, {{90, 650}, {250, 50}}, label: 'Remove sample'"
+  driver.mockImplementation(async ([command]) => {
+    if (command === 'source') {
+      if (++sources === 1) return windowFrame
+      return windowFrame + '\n' + (scrolled ? lastRow : firstRows)
+    }
+    if (command === 'exists') return JSON.stringify({ exists: scrolled })
+    if (command === 'swipe') {
+      scrolled = true
+      return 'ok'
+    }
+    if (!scrolled) throw new Error('element not found')
+    return 'ok'
+  })
+  const press = vi.fn()
+  const run = <T>(body: string): T => new Function(body)()
+  const until = async (expression: string) => {
+    expect(run('return ' + expression)).toBeTruthy()
+  }
+  try {
+    await pressMenuItem({ run, until, press, phone: true }, 'Remove sample')
+    const gestures = driver.mock.calls
+      .map(([args]) => args)
+      .filter(([command]) => ['swipe', 'tap'].includes(command))
+    expect(gestures).toEqual([
+      ['swipe', '215', '675', '215', '625'],
+      ['tap', '--label', 'Remove sample'],
+    ])
+    expect(press).not.toHaveBeenCalled()
+  } finally {
+    driver.mockReset()
+  }
+})
+
 it('finds an action in the open native canvas menu with no page menu', async () => {
   const dom = document.createElement('div')
   const item = dom.appendChild(document.createElement('div'))
@@ -96,13 +149,23 @@ it('finds an action in the open native canvas menu with no page menu', async () 
   const find = new Function('return ' + menuItem('Duplicate'))
   expect(find()).toBe(item)
   const { driverAsync } = await import('../e2e/helpers/phone')
+  const driver = vi.mocked(driverAsync)
+  driver.mockClear()
+  driver
+    .mockResolvedValueOnce(
+      "Window, {{0, 0}, {400, 800}}\nButton, {{90, 600}, {250, 50}}, label: 'Duplicate'"
+    )
+    .mockResolvedValueOnce('{"exists":true}')
+    .mockResolvedValueOnce('ok')
   const press = vi.fn()
   const run = <T>(body: string): T => new Function(body)()
   const until = async (expression: string) => {
-    expect(run('return ' + expression)).toBe(item)
+    expect(run('return ' + expression)).toBeTruthy()
   }
   await pressMenuItem({ run, until, press, phone: true }, 'Duplicate')
-  expect(driverAsync).toHaveBeenCalledWith(['tap', '--label', 'Duplicate'])
+  expect(driver.mock.calls.filter(([args]) => args[0] === 'tap').map(([args]) => args)).toEqual([
+    ['tap', '--label', 'Duplicate'],
+  ])
   expect(press).not.toHaveBeenCalled()
   entries.clear()
   expect(find()).toBeUndefined()
