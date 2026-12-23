@@ -44,10 +44,18 @@ export async function typeNativeSearch(run: Run, text: string) {
     return true`)
   if (!native) return false
   const { driverAsync } = await import('./phone')
-  await driverAsync(['type', text, '--via', 'keys'])
-  await run(`${search}
-    await waitFor(()=>current()?.inputEl?.value===${JSON.stringify(text)})
-    return true`)
+  // Key-by-key typing can exceed one driver request for mixed letters and digits.
+  // Never send another part until the original prompt has echoed the full prefix.
+  const keys = Array.from(text)
+  let prefix = ''
+  for (let offset = 0; offset < keys.length; offset += 12) {
+    const part = keys.slice(offset, offset + 12).join('')
+    prefix += part
+    await driverAsync(['type', part, '--via', 'keys'])
+    await run(`${search}
+      await waitFor(()=>current()?.hasFocus && current().inputEl?.value===${JSON.stringify(prefix)})
+      return true`)
+  }
   return true
 }
 

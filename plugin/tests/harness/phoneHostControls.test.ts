@@ -5,7 +5,7 @@ import {
   typeNativeSearch,
 } from '../e2e/helpers/phoneHostControls'
 
-const driver = vi.hoisted(() => vi.fn(async () => 'ok'))
+const driver = vi.hoisted(() => vi.fn(async (_args: string[]) => 'ok'))
 vi.mock('../e2e/helpers/phone', () => ({ driverAsync: driver }))
 
 it('preserves the page hit test unless the host has a native header', async () => {
@@ -80,4 +80,21 @@ it('waits for header actions to return after closing native search and taps once
     [['exists', '--label', 'Export']],
     [['tap', '--label', 'Export']],
   ])
+})
+
+it('bounds each native key sequence and verifies its cumulative echo before continuing', async () => {
+  driver.mockClear()
+  const run = vi.fn().mockReturnValue(true)
+  const text = 'sample-note-123456789012345678901234567890123456'
+  expect(await typeNativeSearch(run, text)).toBe(true)
+  const calls = driver.mock.calls
+  expect(calls.length).toBeGreaterThan(1)
+  let prefix = ''
+  for (const [i, [args]] of calls.entries()) {
+    expect(args).toEqual(['type', expect.any(String), '--via', 'keys'])
+    expect(args[1].length).toBeLessThanOrEqual(12)
+    prefix += args[1]
+    expect(run.mock.calls[i + 2][0]).toContain(JSON.stringify(prefix))
+  }
+  expect(prefix).toBe(text)
 })
