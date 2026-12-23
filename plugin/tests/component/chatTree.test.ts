@@ -1,3 +1,4 @@
+import { trackMigration } from '../helpers/migrateView'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { shallowRef } from 'vue'
@@ -57,6 +58,22 @@ it.each([true, false])('prevents folder dragging on phone or while renaming: %s'
   source.root.value = [{ kind: 'folder', path: 'Sample', name: 'Sample', children: [] }]
   const view = show()
   expect(view.get('[data-path="Sample"]').attributes('draggable')).toBe('false')
+})
+it('keeps F2 ahead of the host keymap after moving the tree', async () => {
+  const migration = trackMigration()
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  try {
+    const view = show()
+    const win = frame.contentWindow!
+    migration.move(view.get('.abele-chat-tree').element as HTMLElement, win)
+    win.document.addEventListener('keydown', (event) => event.stopImmediatePropagation(), true)
+    await view.get('[data-chat="sample"] > .tree-item-self').trigger('keydown', { key: 'F2' })
+    expect(source.rename).toHaveBeenCalledWith('sample')
+  } finally {
+    migration.restore()
+    frame.remove()
+  }
 })
 it('starts F2 rename before the host document keymap consumes it', async () => {
   const view = show()

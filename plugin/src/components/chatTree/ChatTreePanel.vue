@@ -56,7 +56,8 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { followViewWindow } from '@/helpers/viewDocument'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Platform, Scope } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import Icon from '../obsidian/Icon.vue'
@@ -195,18 +196,19 @@ watch(
   },
   { immediate: true }
 )
-let keyWindow: Window | null = null
-const detachRenameKey = () => keyWindow?.removeEventListener('keydown', renameKey, true)
 watch(
   list,
-  (element) => {
-    detachRenameKey()
-    keyWindow = element?.ownerDocument.defaultView ?? null
-    keyWindow?.addEventListener('keydown', renameKey, true)
+  (element, _, cleanup) => {
+    if (!element) return
+    cleanup(
+      followViewWindow(element, (win) => {
+        win.addEventListener('keydown', renameKey, true)
+        return () => win.removeEventListener('keydown', renameKey, true)
+      })
+    )
   },
   { flush: 'sync' }
 )
-onBeforeUnmount(detachRenameKey)
 watch(
   () =>
     [
