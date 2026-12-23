@@ -2,6 +2,8 @@ export const chat = {
   'chat.loadWhole': 'Загрузить весь чат',
   'chat.loadWarning':
     'Для этого действия нужно загрузить весь чат. Из-за этого Obsidian может закрыться на этом телефоне.',
+  'chat.damagedHistory':
+    'Чат повреждён или записан не полностью. Откройте его на компьютере для восстановления.',
   'chat.largeDesktop': 'Для этого действия нужна вся история чата. Откройте чат на компьютере.',
   'chat.backgroundScriptFailed': 'Ошибка скрипта',
   'chat.backgroundScriptInterrupted': 'Скрипт прерван перезапуском',

@@ -5,6 +5,9 @@
   "chat.loadWarning": {
     "englishHash": "63dd46e05dc1b2c37a58383683ec19d536f425c323002fcd7df74bdeccd0ad1e"
   },
+  "chat.damagedHistory": {
+    "englishHash": "54cdea46ead115018d0e0dcfd542115c3298e37f2cba3830475cd38eb813b123"
+  },
   "chat.largeDesktop": {
     "englishHash": "c4c377f92d17dbd596c1c5be6a638c667d0bbb472caba3272a7b174ddbf4df44"
   },

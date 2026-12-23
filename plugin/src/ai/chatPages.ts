@@ -58,7 +58,7 @@ export interface OpenChatPages {
   remaining: number
   rootId: string
   hasInternalMessages: boolean
-  older(): Promise<ChatMessage[]>
+  older(search?: boolean): Promise<ChatMessage[]>
 }
 
 export function displayMetadata(metadata: ChatSnapshot['metadata']): ChatSnapshot['metadata'] {

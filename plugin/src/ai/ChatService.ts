@@ -1,3 +1,4 @@
+import { pageOpenChat } from './chatReadPolicy'
 import { deferRecovery, deferChat } from './chatCopy'
 import { findModelEntry } from '@/ai/modelEntries'
 import { nodeSectionLive } from './toolSections'
@@ -356,7 +357,7 @@ export class ChatService {
         const file = app.vault.getAbstractFileByPath(tab.chatFilePath)
         if (!(file instanceof TFile)) continue
 
-        if (await deferRecovery(app, file)) continue
+        if (!pageOpenChat(file) && (await deferRecovery(app, file))) continue
         let created: ChatSession | null = null
         try {
           const session = await this.loadFile(file, () => {

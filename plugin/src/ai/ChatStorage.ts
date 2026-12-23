@@ -496,7 +496,7 @@ export class ChatStorage {
       this.bindDiscussionVault()
       const { app } = GlobalStore.getInstance()
       const copy = () => app.vault.adapter.exists(chatCopyPath(app, file.path))
-      if (await copy()) return confirmWholeChat()
+      const recovery = await copy()
       let revision = this.pageRevision(file)
       let changes = this.modificationCounts.get(file)
       let lateSize: number | undefined
@@ -520,10 +520,15 @@ export class ChatStorage {
           publish,
           matches
         )
-        if (pages && !(await copy()) && current()) return pages
-        needsDesktop()
+        if (!current()) throw new UiError(uiMessage('streamBError.c85c1160fb'))
+        if (!pages) throw new UiError(uiMessage('chat.damagedHistory'))
+        if (recovery || (await copy())) {
+          pages.phone = { ...pages.phone, writable: false, append: needsDesktop }
+          pages.snapshot.internalMessages = []
+        }
+        return pages
       }
-      const cached = await this.cachedPages(file)
+      const cached = !recovery && (await this.cachedPages(file))
       if (cached && !isDiscussion(cached.snapshot.metadata) && current()) {
         const count = cached.remaining + cached.snapshot.messages.length
         const older = cached.older.bind(cached)
@@ -554,8 +559,8 @@ export class ChatStorage {
         return await source()
       } catch (error) {
         console.debug('[Abele] Bounded chat open failed', error)
+        throw error
       }
-      return confirmWholeChat()
     }
     if (await this.largeRecovery(file)) return confirmWholeChat()
     return this.cachedPages(file)

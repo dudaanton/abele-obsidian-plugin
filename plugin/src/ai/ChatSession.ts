@@ -398,7 +398,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     } catch (error) {
       console.debug('[Abele] Rebuilding an unavailable archived chat page', error)
       this.pageLoading = null
-      if (!interactive) throw error
+      if (!interactive || pages.phone) throw error
       const before = this.allChatMessages.length
       await this.ensureCompleteHistory()
       return this.allChatMessages.length - before
@@ -417,7 +417,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       const older: ChatMessage[][] = []
       try {
         while (pages.remaining && this.displayPages === pages && !this.destroyed)
-          older.push(await pages.older())
+          older.push(await pages.older(true))
       } finally {
         if (this.displayPages === pages && !this.destroyed) {
           const rows = older.reverse().flat()
@@ -469,8 +469,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           this.updateVisibleMessages()
         }
         disk.remaining = pages.remaining
-        pages.older = async () => {
-          const rows = await disk.older()
+        pages.older = async (search) => {
+          const rows = await disk.older(search)
           pages.remaining = disk.remaining
           return rows
         }

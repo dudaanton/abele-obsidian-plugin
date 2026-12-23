@@ -2,6 +2,7 @@ export const chat = {
   'chat.loadWhole': 'Ielādēt visu sarunu',
   'chat.loadWarning':
     'Šai darbībai jāielādē visa saruna. Ielādes laikā Obsidian šajā tālrunī var aizvērties.',
+  'chat.damagedHistory': 'Šī saruna ir bojāta vai nepilnīga. Lai to atjaunotu, atver to datorā.',
   'chat.largeDesktop': 'Šai darbībai nepieciešama visa sarunas vēsture. Atver sarunu datorā.',
   'chat.backgroundScriptFailed': 'Skripts neizdevās',
   'chat.backgroundScriptInterrupted': 'Skriptu pārtrauca restartēšana',

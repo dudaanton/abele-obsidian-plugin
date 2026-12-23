@@ -1,3 +1,4 @@
+import { largeChatFixture } from '../e2e/helpers/largeChatFixture'
 import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
 import { adapterInstallationEpoch, adapterPathGate } from '@/sync/vaultPathLinks'
 import * as dialogs from '@/components/obsidian/dialogs'
@@ -837,11 +838,14 @@ it('asks before loading legacy arrays and never moves a file on cancellation', a
   try {
     const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
     AbeleConfig.getInstance().ai.chatFolder = 'SampleChats/{{name}}'
-    await expect(session.load(file)).rejects.toThrow()
+    await session.load(file)
+    expect(ask).not.toHaveBeenCalled()
+    expect(session.messages.value[0].content).toBe('Sample')
+    await expect(session.ensureCompleteHistory()).rejects.toThrow()
     expect(ask).toHaveBeenCalledOnce()
     expect(file.path).toBe(sample.path)
     ask.mockResolvedValue(true)
-    await session.load(file)
+    await session.ensureCompleteHistory()
     expect(session.messages.value[0].content).toBe('Sample')
     expect(await app.vault.read(file)).toEqual(original)
     await session.saveForRelease()
@@ -1080,6 +1084,10 @@ it('keeps pages already read when an archive search is cancelled', async () => {
     expect(session.messages.value).toHaveLength(240)
     expect(session.messages.value[0].id).toBe('160')
     expect(session.archivedMessageCount.value).toBe(160)
+    expect(await session.loadOlderPage()).toBe(80)
+    expect(await session.loadOlderPage()).toBe(80)
+    expect(session.messages.value[0].id).toBe('0')
+    expect(dialogs.confirmDialog).toHaveBeenCalledOnce()
   } finally {
     session.destroy()
   }
@@ -1615,7 +1623,10 @@ it.each([1701, 2842, 3913, 4736])(
       await session.saveForRelease()
       await compare('checkpoint', true)
       disk.refresh(expected)
+      ask.mockClear()
       await session.load(file)
+      expect(ask).not.toHaveBeenCalled()
+      await session.ensureCompleteHistory()
       await session.prepareBackgroundBranch()
       await session.prepareHistorySearch()
       await compare('reopen')
@@ -1747,3 +1758,216 @@ it('logs a phone gate wait after ten seconds and releases on deletion', async ()
     session.destroy()
   }
 }, 15000)
+
+// Use the live record generator with deterministic image payloads in place of canvas PNGs.
+it('opens and restores the image-heavy 63100000 byte phone fixture without consent', async () => {
+  const sample = fixture()
+  const { app, file, path } = sample
+  const body = largeChatFixture.slice(
+    largeChatFixture.indexOf('const records ='),
+    largeChatFixture.indexOf('const file = await')
+  )
+  const generate = new Function(
+    'png',
+    'root',
+    'photoPath',
+    'previewPath',
+    'wait',
+    'return (async()=>{' + body + ';return serialize()})()'
+  ) as (...args: unknown[]) => Promise<string>
+  const raw = await generate(
+    Array(120).fill('data:image/png;base64,' + 'a'.repeat(330000)),
+    'SampleChats',
+    'sample.png',
+    'preview.png',
+    () => Promise.resolve()
+  )
+  const disk = ranges(sample, raw)
+  expect(disk.bytes().length).toBe(63100000)
+  const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  const read = vi.spyOn(app.vault, 'read')
+  const chats = ChatService.getInstance()
+  const session = new ChatSession(chats)
+  try {
+    const start = performance.now()
+    await session.load(file)
+    console.info('Phone fixture open', {
+      ms: performance.now() - start,
+      bytes: disk.total(),
+      peak: disk.peak(),
+    })
+    expect(session.phoneHistoryPaged).toBe(true)
+    expect(session.messages.value.length + session.archivedMessageCount.value).toBe(6734)
+    expect(session.messages.value.at(-2)?.content).toBe('Review the attached sample image.')
+    expect(await session.loadOlderPage()).toBeGreaterThan(0)
+    expect(session['allInternalMessages']).toEqual([])
+    app.saveLocalStorage('abele-agent-tabs', { tabs: [{ chatFilePath: path }], activeIndex: 0 })
+    await chats.restoreTabs()
+    expect(chats.activeSession.value?.currentChatFile.value?.path).toBe(path)
+    expect(chats.activeSession.value?.phoneHistoryPaged).toBe(true)
+    expect(ask).not.toHaveBeenCalled()
+    await expect(session.sendMessage('Next')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(ask).toHaveBeenCalledOnce()
+    expect(disk.peak()).toBeLessThanOrEqual(256 * 1024)
+    expect(read.mock.calls.some(([target]) => target.path === path)).toBe(false)
+    expect(app.vault.append).not.toHaveBeenCalled()
+  } finally {
+    session.destroy()
+  }
+}, 60000)
+
+it('shows only the active branch on display-only pages', async () => {
+  const sample = fixture()
+  const rows = Array.from(
+    { length: 300 },
+    (_, i) =>
+      JSON.stringify({
+        k: 'msg',
+        role: 'user',
+        id: String(i),
+        parentId: i ? String(i - 1) : undefined,
+        content: 'Row ' + i,
+      }) + '\n'
+  )
+  ranges(
+    sample,
+    JSON.stringify({ v: 2, k: 'meta', type: 'abele-chat', activeLeafId: '199' }) +
+      '\n' +
+      padding +
+      rows.join('') +
+      JSON.stringify({ k: 'int', role: 'system', content: '[Conversation compacted] Summary' }) +
+      '\n'
+  )
+  const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  const session = new ChatSession(ChatService.getInstance())
+  try {
+    await session.load(sample.file)
+    expect(session.messages.value.at(-1)?.id).toBe('199')
+    expect(session.archivedMessageCount.value).toBeGreaterThan(0)
+    await session.loadOlderPage()
+    expect(ask).not.toHaveBeenCalled()
+    await expect(session.retryFromMessage('199')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(ask).toHaveBeenCalledOnce()
+  } finally {
+    session.destroy()
+  }
+}, 30000)
+
+it.each(['public', 'legacy', 'future'])(
+  'pages past a single oversized %s record',
+  async (kind) => {
+    const sample = fixture()
+    const message = {
+      role: 'user',
+      content: 'Sample ' + 'x'.repeat(17000000),
+      id: 'huge',
+      timestamp: 1,
+    }
+    const text =
+      kind === 'legacy'
+        ? JSON.stringify({
+            metadata: { type: 'abele-chat' },
+            messages: [message],
+            internalMessages: [],
+          })
+        : header + JSON.stringify({ k: kind === 'public' ? 'msg' : 'future', ...message }) + '\n'
+    const disk = ranges(sample, text + (kind === 'legacy' ? '' : row))
+    const session = new ChatSession(ChatService.getInstance())
+    const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+    try {
+      await session.load(sample.file)
+      while (session.archivedMessageCount.value) await session.loadOlderPage()
+      expect(session.messages.value.at(-1)?.id).toBe(kind === 'legacy' ? 'huge' : 'one')
+      if (kind !== 'future') expect(session.messages.value[0].content).toMatch(/^Sample /)
+      expect(ask).not.toHaveBeenCalled()
+      expect(disk.peak()).toBeLessThanOrEqual(256 * 1024)
+      expect(sample.app.vault.append).not.toHaveBeenCalled()
+    } finally {
+      session.destroy()
+    }
+  },
+  30000
+)
+
+it('opens an unterminated valid last line without appending to it', async () => {
+  const sample = fixture()
+  ranges(sample, header + padding + row.trimEnd())
+  const session = new ChatSession(ChatService.getInstance())
+  const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  try {
+    await session.load(sample.file)
+    expect(session.messages.value.at(-1)?.id).toBe('one')
+    expect(ask).not.toHaveBeenCalled()
+    await expect(session.sendMessage('Next')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(ask).toHaveBeenCalledOnce()
+  } finally {
+    session.destroy()
+  }
+}, 30000)
+
+it('reports an unreadable phone log without asking to load the file', async () => {
+  const sample = fixture()
+  ranges(sample, header + padding + '{"k":')
+  const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  await expect(ChatStorage.getInstance().openDisplayPages(sample.file)).rejects.toThrow('damaged')
+  expect(ask).not.toHaveBeenCalled()
+}, 30000)
+
+it('retains the selected branch across oversized metadata deltas', async () => {
+  const sample = fixture()
+  const delta = {
+    v: 2,
+    k: 'meta-delta',
+    delta: { set: { summary: 'x'.repeat(17000000), activeLeafId: 'one' }, remove: ['title'] },
+  }
+  ranges(sample, header + row + row.replace('one', 'two') + JSON.stringify(delta) + '\n')
+  const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  const pages = await ChatStorage.getInstance().openDisplayPages(sample.file)
+  expect(pages.snapshot.messages.map((message) => message.id)).toEqual(['one'])
+  expect(pages.phone.writable).toBe(false)
+  expect(ask).not.toHaveBeenCalled()
+}, 30000)
+
+it.each(['discussion', 'backup', 'private image'])(
+  'displays the large main chat without loading a %s in full',
+  async (kind) => {
+    const sample = fixture()
+    const { app, file, path } = sample
+    const copy = chatCopyPath(app, path)
+    if (kind === 'backup') {
+      await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+      await app.vault.adapter.write(copy, path + '\n' + header + row)
+    }
+    const meta =
+      kind === 'discussion'
+        ? JSON.stringify({
+            v: 2,
+            k: 'meta',
+            type: 'abele-chat',
+            kind: 'comment',
+            commentId: 'sample',
+            commentLocation: path,
+          }) + '\n'
+        : header
+    const payload =
+      kind === 'private image'
+        ? JSON.stringify({
+            k: 'int',
+            role: 'user',
+            content: [{ type: 'image_url', image_url: { url: 'x'.repeat(17000000) } }],
+          }) + '\n'
+        : padding
+    const disk = ranges(sample, meta + row + payload)
+    const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+    const read = vi.spyOn(app.vault.adapter, 'read')
+    const pages = await ChatStorage.getInstance().openDisplayPages(file)
+    expect(pages.snapshot.messages[0].id).toBe('one')
+    expect(pages.phone.writable).toBe(false)
+    expect(pages.snapshot.internalMessages).toEqual([])
+    expect(ask).not.toHaveBeenCalled()
+    expect(read.mock.calls.some(([target]) => target === copy || target === path)).toBe(false)
+    expect(disk.peak()).toBeLessThanOrEqual(256 * 1024)
+    if (kind === 'private image') expect(disk.total()).toBe(file.stat.size)
+  },
+  30000
+)

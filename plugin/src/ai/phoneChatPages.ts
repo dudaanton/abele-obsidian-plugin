@@ -40,6 +40,53 @@ export interface PhoneHistory {
 }
 type Position = { offset: number; length: number; parentId?: string }
 
+// An individual record can itself be larger than the page budget. Keep a
+// display preview of scalar fields, including keys after an inline payload.
+// Never feed this projection to a writer or the model.
+async function previewRecord(source: ChunkSource, offset: number, length: number, levels = 1) {
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let result = '',
+    depth = 0,
+    arrayDepth = 0,
+    quoted = false,
+    escape = 0,
+    count = 0
+  for (let at = 0; at < length; at += BLOCK) {
+    const size = Math.min(BLOCK, length - at)
+    const chunk = decoder.decode(await source.read(offset + at, size), {
+      stream: at + size < length,
+    })
+    for (const char of chunk) {
+      if (arrayDepth && !quoted && char === ']' && depth === arrayDepth) arrayDepth = 0
+      if (quoted) {
+        if (escape) {
+          escape = escape === 1 && char === 'u' ? 4 : escape - 1
+        } else if (char === '"') {
+          quoted = false
+        } else {
+          if (char === '\\') escape = 1
+          if (++count === 65537 && !arrayDepth && depth <= levels) result += '…'
+        }
+        if (!arrayDepth && depth <= levels && (!quoted || count <= 65536)) result += char
+      } else {
+        if (char === '}' || char === ']') depth--
+        if (!arrayDepth && depth <= levels && char > ' ') result += char
+        if (char === '{' || char === '[') depth++
+        // Preserve the object structure of metadata patches while dropping
+        // bulk lists (images, tool arguments and resolved attention entries).
+        if (char === '[' && !arrayDepth && !result.endsWith('"remove":[')) arrayDepth = depth
+        if (char === '{' && depth === 2 && result.endsWith('"delta":{')) levels = 5
+        if (char === '"') {
+          quoted = true
+          count = 0
+        }
+      }
+    }
+    if (result.length > LIMIT) throw new SyntaxError('Invalid chat fields')
+  }
+  return result
+}
+
 // Older files store two arrays in a single JSON object. Keep byte positions in
 // that original file and parse the envelope with the arrays removed. A display
 // page has no write authority. Migration is left to desktop.
@@ -52,11 +99,15 @@ async function* legacyRows(source: ChunkSource, first: Uint8Array) {
     row = '',
     offset = -1
   let array: 'msg' | 'int' | null = null
-  let skip = false
+  let skip = false,
+    largeEnvelope = false
   const seen = new Set<string>()
   for (let at = 0; at < source.size; at += BLOCK) {
     const bytes = at ? await source.read(at, Math.min(BLOCK, source.size - at)) : first
-    if (envelope.length + row.length > LIMIT) needsDesktop()
+    if (envelope.length > LIMIT) {
+      largeEnvelope = true
+      envelope = envelope.slice(-256)
+    }
     let start = 0
     for (let i = 0; i < bytes.length; i++) {
       const byte = bytes[i]
@@ -76,12 +127,12 @@ async function* legacyRows(source: ChunkSource, first: Uint8Array) {
             depth++
             continue
           }
-          if (seen.has(name)) throw new Error('Invalid chat array')
+          if (seen.has(name)) throw new SyntaxError('Invalid chat array')
           seen.add(name)
           array = name === 'messages' ? 'msg' : 'int'
           envelope += '[]'
         } else if (array && depth === 2) {
-          if (byte !== 123) throw new Error('Invalid chat message')
+          if (byte !== 123) throw new SyntaxError('Invalid chat message')
           offset = at + i
           start = i
         }
@@ -90,6 +141,10 @@ async function* legacyRows(source: ChunkSource, first: Uint8Array) {
         depth--
         if (array && depth === 2) {
           if (!skip) row += decoder.decode(bytes.subarray(start, i + 1))
+          if (skip && array === 'msg') {
+            row = await previewRecord(source, offset, at + i + 1 - offset)
+            skip = false
+          }
           yield {
             offset,
             length: at + i + 1 - offset,
@@ -107,7 +162,10 @@ async function* legacyRows(source: ChunkSource, first: Uint8Array) {
     if (!array) envelope += decoder.decode(bytes.subarray(start), { stream: true })
     else if (offset >= 0 && !skip) {
       row += decoder.decode(bytes.subarray(start), { stream: true })
-      if (array === 'int' && /"role"\s*:\s*"(user|assistant|system)"/.test(row.slice(0, 256))) {
+      if (
+        row.length > LIMIT ||
+        (array === 'int' && /"role"\s*:\s*"(user|assistant|system)"/.test(row.slice(0, 256)))
+      ) {
         skip = true
         row = ''
         // A discarded record may cross the block in the middle of a UTF-8 character.
@@ -115,9 +173,11 @@ async function* legacyRows(source: ChunkSource, first: Uint8Array) {
       }
     }
   }
-  const header = JSON.parse(envelope + decoder.decode())
+  const header = JSON.parse(
+    largeEnvelope ? await previewRecord(source, 0, source.size, 2) : envelope + decoder.decode()
+  )
   if (array || depth || header.type === 'abele-run' || header.metadata?.type !== 'abele-chat')
-    throw new Error('Invalid chat envelope')
+    throw new SyntaxError('Invalid chat envelope')
   yield { offset: 0, length: 0, text: JSON.stringify({ v: 2, k: 'meta', ...header.metadata }) }
 }
 
@@ -126,7 +186,8 @@ async function* legacyRows(source: ChunkSource, first: Uint8Array) {
 async function* lines(source: ChunkSource, digest?: ReturnType<typeof sha256.create>) {
   let offset = 0
   let parts: Uint8Array[] = []
-  let skipping = false
+  let skipping = false,
+    privateRecord = false
   const prefixDecoder = new TextDecoder()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   for (let at = 0; at < source.size; at += BLOCK) {
@@ -143,15 +204,15 @@ async function* lines(source: ChunkSource, digest?: ReturnType<typeof sha256.cre
     }
     let start = 0
     while (start < bytes.length) {
-      const end = bytes.indexOf(10, start)
+      let end = bytes.indexOf(10, start)
+      if (end < 0 && at + bytes.length === source.size) end = bytes.length
       if (end < 0) {
         const piece = bytes.subarray(start)
         if (skipping || at + bytes.length - offset > LIMIT) {
-          if (
-            !skipping &&
-            !prefixDecoder.decode(parts[0]?.subarray(0, 128)).startsWith('{"k":"int"')
-          )
-            needsDesktop()
+          if (!skipping)
+            privateRecord = prefixDecoder
+              .decode(parts[0]?.subarray(0, 128))
+              .startsWith('{"k":"int"')
           parts = []
           skipping = true
         } else parts.push(piece)
@@ -159,9 +220,15 @@ async function* lines(source: ChunkSource, digest?: ReturnType<typeof sha256.cre
       }
       const length = at + end - offset
       let row = bytes.subarray(start, end)
-      if (skipping) {
+      if (skipping || length > LIMIT) {
         skipping = false
-        yield { offset, length, text: null }
+        parts = []
+        yield {
+          offset,
+          length,
+          text: privateRecord ? null : await previewRecord(source, offset, length),
+        }
+        privateRecord = false
         start = end + 1
         offset = at + start
         continue
@@ -181,7 +248,6 @@ async function* lines(source: ChunkSource, digest?: ReturnType<typeof sha256.cre
       offset = at + start
     }
   }
-  if (offset !== source.size) throw new SyntaxError('Incomplete chat record')
 }
 
 function messageOf(record: Record<string, unknown>): ChatMessage {
@@ -201,13 +267,15 @@ async function index(
   const exchanges = new Map<string, ChatMessage>()
   const users = new Set<string>()
   let specialBytes = 0
+  let specialOverflow = false
   const tail = new Map<string, ChatMessage>()
   const runs = new Map<string, NonNullable<ReturnType<typeof nodeCommandIdentity>>>()
   const reader = new MetadataRecordReader()
   let metadata: ChatMetadata | null = null
   let hasInternalMessages = false
   let records = 0
-  let legacy = false
+  let legacy = false,
+    displayOnly = false
   let context: Message[] = []
   let contextBytes = 0
   let truncated = false
@@ -221,8 +289,10 @@ async function index(
       hasInternalMessages = true
       continue
     }
+    if (offset + length === source.size) displayOnly = true
     if (!text.trim()) continue
     const record = text.startsWith('{"v":2,"k":"meta') ? reader.read(text) : JSON.parse(text)
+    if (length > LIMIT && record.k !== 'int') displayOnly = true
     if (record.k === 'meta' || record.k === 'meta-delta') {
       if (record.v !== 2) return null
       try {
@@ -282,15 +352,18 @@ async function index(
         message.branchCutAfter
       ) {
         specialBytes += length
-        if (specialBytes > LIMIT) needsDesktop()
-        special.set(id, message)
+        if (specialBytes > LIMIT) {
+          specialOverflow = true
+          special.clear()
+        }
+        if (!specialOverflow) special.set(id, message)
       }
       if (!positions.has(id) || tail.has(id)) {
         tailBytes += length - (positions.get(id)?.length ?? 0)
         tail.set(id, message)
       }
       positions.set(id, { offset, length, parentId: message.parentId })
-      if (length > LIMIT) needsDesktop()
+
       while (tail.size > PAGE || tailBytes > LIMIT) {
         const first = tail.keys().next().value
         tailBytes -= positions.get(first).length
@@ -299,13 +372,7 @@ async function index(
     } else if (record.k === 'msg' || !record.k) return null
   }
   if (mismatches.size) throw new UiError(uiMessage('streamBError.c85c1160fb'))
-  if (
-    metadata?.type !== 'abele-chat' ||
-    isDiscussion(metadata) ||
-    (metadata.kind && metadata.kind !== 'chat') ||
-    !positions.size
-  )
-    return null
+  if (metadata?.type !== 'abele-chat') return null
   const unlinked = ![...positions.values()].some((position) => position.parentId)
   const seen = new Set<string>()
   let branched = false
@@ -327,7 +394,12 @@ async function index(
     metadata,
     context,
     writable:
+      !displayOnly &&
       !legacy &&
+      !specialOverflow &&
+      !isDiscussion(metadata) &&
+      (!metadata.kind || metadata.kind === 'chat') &&
+      positions.size > 0 &&
       contextBytes <= LIMIT &&
       !(branched && truncated) &&
       !(unlinked && positions.size > 1),
@@ -364,7 +436,7 @@ export async function phoneChatPages(
   } finally {
     await source.close()
   }
-  if (!data?.writable || !current()) return null
+  if (!data || !current()) return null
   const conflict = () => new UiError(uiMessage('streamBError.c85c1160fb'))
   async function compare(target: string, bytes: number, digest: Uint8Array) {
     const archive = await io.openRead(target)
@@ -395,14 +467,32 @@ export async function phoneChatPages(
     }
     return message
   }
-  const ids = [...positions.keys()]
-  let writable: boolean = data.writable
+  let ids = [...positions.keys()]
+  const bytesFor = (keys: string[]) => keys.reduce((sum, id) => sum + positions.get(id).length, 0)
   const contextIds = new Set(data.context.map((m) => m.chatMessageId).filter(Boolean))
-  if ([...contextIds].some((id) => !positions.has(id))) writable = false
   const firstLinked = ids.findIndex((id) => contextIds.has(id))
   const start = data.branched ? 0 : firstLinked < 0 ? ids.length : firstLinked
-  const bytesFor = (keys: string[]) => keys.reduce((sum, id) => sum + positions.get(id).length, 0)
-  let loadedBytes = bytesFor(ids.slice(-tail.size))
+  const remaining = ids.length - tail.size
+  const needed = Math.ceil(Math.max(0, remaining - start) / PAGE)
+  // Display needs only the selected path. An incomplete model projection must
+  // never authorize a send or an append, even after scrolling to the beginning.
+  const writable =
+    data.writable &&
+    [...contextIds].every((id) => positions.has(id)) &&
+    bytesFor(ids.slice(Math.max(0, remaining - needed * PAGE))) <= LIMIT
+  if (!writable && data.branched) {
+    let leaf =
+      metadata.activeLeafId && positions.has(metadata.activeLeafId)
+        ? metadata.activeLeafId
+        : ids.at(-1)
+    ids = []
+    while (leaf) {
+      ids.push(leaf)
+      leaf = positions.get(leaf).parentId
+    }
+    ids.reverse()
+  }
+  let loadedBytes = 0
   let uncertain = false
   const check = () => {
     if (uncertain || !current()) throw new UiError(uiMessage('streamBError.c85c1160fb'))
@@ -433,11 +523,15 @@ export async function phoneChatPages(
       return stamp
     },
   }
-  const messages = [...tail.values()].map(link)
+  const messages: ChatMessage[] = []
+  for (let i = ids.length - 1; i >= 0 && tail.has(ids[i]); i--) {
+    messages.unshift(link(tail.get(ids[i])))
+    loadedBytes += positions.get(ids[i]).length
+  }
   const pages: OpenChatPages = {
     phone,
     revision,
-    rootId: ids[0],
+    rootId: ids[0] ?? '',
     remaining: ids.length - messages.length,
     hasInternalMessages,
     snapshot: {
@@ -449,13 +543,20 @@ export async function phoneChatPages(
       damaged: 0,
       torn: false,
     },
-    async older() {
+    async older(search = false) {
       if (!pages.remaining) return []
       if (!current()) throw new Error('Chat changed before paging')
-      const start = Math.max(0, pages.remaining - PAGE)
+      let start = pages.remaining
+      let amount = 0
+      while (start && pages.remaining - start < PAGE) {
+        const length = positions.get(ids[start - 1]).length
+        if (amount && amount + length > LIMIT) break
+        amount += length
+        start--
+      }
+      // A search drains the entire archive at once. Scrolling requests one page.
+      if (search && loadedBytes + amount > LIMIT) needsDesktop()
       const wanted = ids.slice(start, pages.remaining)
-      const amount = bytesFor(wanted)
-      if (loadedBytes + amount > LIMIT) needsDesktop()
       const loaded = new Map<string, ChatMessage>()
       const archive = await io.openRead(path())
       try {
@@ -464,8 +565,8 @@ export async function phoneChatPages(
           (a, b) => positions.get(a).offset - positions.get(b).offset
         )) {
           const { offset, length } = positions.get(id)
-          let text = ''
-          for (let i = 0; i < length; i += BLOCK) {
+          let text = length > LIMIT ? await previewRecord(archive, offset, length) : ''
+          for (let i = 0; length <= LIMIT && i < length; i += BLOCK) {
             const count = Math.min(BLOCK, length - i)
             text += decoder.decode(await archive.read(offset + i, count), {
               stream: i + count < length,
@@ -486,23 +587,19 @@ export async function phoneChatPages(
       return wanted.map((id) => loaded.get(id))
     },
   }
-  // The writer must adopt every row used to build the model path. Rows
-  // requested later are adopted as they enter the session.
-  const needed = Math.ceil(Math.max(0, pages.remaining - start) / PAGE)
-  if (bytesFor(ids.slice(Math.max(0, pages.remaining - needed * PAGE))) > LIMIT) {
-    if (data.branched) needsDesktop()
-    if (start < pages.remaining) writable = false
-  } else if (writable || data.branched) {
+  if (writable) {
     while (pages.remaining > start) messages.unshift(...(await pages.older()))
+  } else if (!messages.length && pages.remaining) {
+    messages.push(...(await pages.older()))
   }
-  if (!writable) return null
   if (!data.branched) {
     phone.onLinearPath = (id) => positions.has(id)
     phone.userCount = data.userCount
     phone.opening = data.opening
-    phone.earlier = ids
-      .slice(0, pages.remaining)
-      .flatMap((id) => (data.special.has(id) ? [link(data.special.get(id))] : []))
+    if (writable)
+      phone.earlier = ids
+        .slice(0, pages.remaining)
+        .flatMap((id) => (data.special.has(id) ? [link(data.special.get(id))] : []))
   }
   check()
   return pages
