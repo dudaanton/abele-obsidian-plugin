@@ -1413,8 +1413,14 @@ export class ChatService {
         !hasRunningListener(session.delegationParentId) &&
         session.canCloseIdleTab &&
         !this.isLoading(session)
-      if (!unused()) continue
-      await this.saveForRelease(session)
+      if (!unused() || this.releaseSaves.has(session)) continue
+      try {
+        await this.saveForRelease(session)
+      } catch (error) {
+        // Keep this writer and retry on the next sweep. Other chats are independent.
+        console.debug('[Abele] Listener session still needs saving', error)
+        continue
+      }
       if (!unused()) continue
       this.sessions.delete(session.id)
       session.destroy()

@@ -502,9 +502,6 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         }
       }
       if (!ready() || !AbeleConfig.getInstance().ai.enabled || registry !== tasks) return
-      await ChatService.getInstance().releaseIdleListeners(
-        (chat) => registry !== tasks || starting.size > 0 || (!!chat && delivering.has(chat))
-      )
       for (const task of commands) {
         const source = task.command
         if (task.listener && !activeListeners.get(task.id)?.current()) continue
@@ -585,6 +582,12 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
           .catch((error) => console.debug('[Abele] Background wake awaits admission', error))
           .finally(() => delivering.delete(task.chat))
       }
+      // A slow or failed disk write must never hold up this or the next delivery sweep.
+      void ChatService.getInstance()
+        .releaseIdleListeners(
+          (chat) => registry !== tasks || starting.size > 0 || (!!chat && delivering.has(chat))
+        )
+        .catch((error) => console.debug('[Abele] Listener cleanup deferred', error))
     } finally {
       polling = false
     }
