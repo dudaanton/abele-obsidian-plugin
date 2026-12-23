@@ -43,7 +43,7 @@ interface EarlierReport {
 const script = (layout: string) => `(async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms))
   const chats = window.__abeleTest.ChatService.getInstance()
-  const box = () => [...document.querySelectorAll('.abele-ai-chat__messages')].find(el => el.getClientRects().length)
+  const box = () => [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-ai-chat__messages')].find(el => el.getClientRects().length)
   const marker = () => box()?.querySelector('.abele-ai-chat__older button')
   const item = id => box()?.querySelector('[data-message-id="' + id + '"]')
   const mounted = () => box()?.querySelectorAll('[data-message-id]').length ?? 0
@@ -100,7 +100,7 @@ const script = (layout: string) => `(async () => {
   const report = {}
   // Opened the way the history list opens a chat: into a tab of its own.
   // In the chat's own field: on a phone, the keyboard is up.
-  const composerFocused = () => !!document.activeElement?.closest('.abele-chat-input')
+  const composerFocused = () => !!(box()?.ownerDocument ?? document).activeElement?.closest('.abele-chat-input')
   const openAsHistory = async fixture => {
     const file = files.find(f => f.path === fixture.path)
     if (!chats.canCreateTab) throw Error('no room for a scratch chat tab')
@@ -116,7 +116,7 @@ const script = (layout: string) => `(async () => {
 
     // Opened from history into a closed panel, which mounts the chat afresh: a conversation to
     // read leaves the field alone, so a phone's keyboard does not come up over it.
-    document.activeElement?.blur()
+    (box()?.ownerDocument ?? document).activeElement?.blur()
     app.workspace.detachLeavesOfType('abele-ai-sidebar-view')
     await wait(300)
     await openAsHistory(fixtures[0])
@@ -152,12 +152,12 @@ const script = (layout: string) => `(async () => {
     await settle()
     const button = marker()
     button.focus({ preventScroll: true })
-    report.markerFocusable = document.activeElement === button
+    report.markerFocusable = (box()?.ownerDocument ?? document).activeElement === button
     button.blur()
     // The chat opens with the cursor in its field, and on a phone that brings the keyboard up.
     // Taking the focus away above sends it down again, and the box grows by its height while the
     // reader at the end stays at the end: not the reveal moving anything. Settled before measuring.
-    await until(() => !document.body.classList.contains('keyboard-animating'), 2000)
+    await until(() => !box().ownerDocument.body.classList.contains('keyboard-animating'), 2000)
     await wait(400)
     await settle()
     let clicks = 0, clickDrift = 0, boxChange = 0
@@ -168,7 +168,7 @@ const script = (layout: string) => `(async () => {
       const anchor = firstInView()
       const at = offset(anchor)
       const height = box().clientHeight
-      const focused = document.activeElement?.className || document.activeElement?.tagName
+      const focused = (box()?.ownerDocument ?? document).activeElement?.className || (box()?.ownerDocument ?? document).activeElement?.tagName
       marker().click()
       if (!(await until(() => firstId() !== before, 3000))) break
       await settle()
@@ -233,7 +233,7 @@ describe.skipIf(!available)('earlier messages of a chat', () => {
           await chats.openChatInTab(chats.createTab(), file)
           session = chats.getSessionByFile(path)
           await chats.revealSidebar({ focus: false })
-          const box = () => [...document.querySelectorAll('.abele-ai-chat__messages')].find(el => el.getClientRects().length)
+          const box = () => [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-ai-chat__messages')].find(el => el.getClientRects().length)
           const item = id => box()?.querySelector('[data-message-id="' + id + '"]')
           for (let n = 0; n < 100 && !item('m1799'); n++) await wait(50)
           if (!item('m1799')) throw Error('Chat did not open at its end')

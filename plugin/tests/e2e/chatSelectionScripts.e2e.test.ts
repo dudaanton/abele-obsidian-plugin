@@ -30,25 +30,27 @@ await create(${JSON.stringify(NOTE)}, params.words + '\\n\\n' + selection.backli
 return selection.source.kind`
 const PRELUDE = `${WAIT_PRELUDE}
   ${SCRIPT_FIXTURE}
+  const pages = (window.__e2eHost?.surfaces ?? document)
   const config = window.__abeleTest.AbeleConfig.getInstance()
   let scripts = window.__abeleTest.ScriptService.getInstance()
   const chats = window.__abeleTest.ChatService.getInstance(), comments = window.__abeleTest.CommentService.getInstance()
   const shoot = async name => {
-    for (const notice of document.querySelectorAll('.notice')) notice.click()
+    for (const notice of pages.querySelectorAll('.notice')) notice.click()
     await wait(200)
     const target = ${JSON.stringify(SHOTS)} + '/' + name + (app.isMobile ? '-phone' : '-desktop') + '.png'
     if (window.__e2eHost) return window.__e2eHost.shot(target)
     const image = await require('@electron/remote').getCurrentWebContents().capturePage()
     require('fs').writeFileSync(target, image.toPNG())
   }
-  const visible = selector => [...document.querySelectorAll(selector)].find(el => el.getBoundingClientRect().width > 0)
+  const visible = selector => [...pages.querySelectorAll(selector)].find(el => el.getBoundingClientRect().width > 0)
   const select = async id => {
     const selector='[data-ask-message="' + id + '"]'
     let root = await until(() => visible(selector), 5000)
     if (!root) throw Error('Saved message did not render')
-    const focused = document.activeElement
-    if (focused instanceof HTMLElement) focused.blur()
-    if (!await until(() => (parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) || 0) === 0, 5000)) throw Error('Keyboard did not close before selecting words')
+    const doc = root.ownerDocument
+    const focused = doc.activeElement
+    focused?.blur?.()
+    if (!await until(() => (parseFloat(getComputedStyle(doc.body).getPropertyValue('--keyboard-height')) || 0) === 0, 5000)) throw Error('Keyboard did not close before selecting words')
     let word = await until(() => root.querySelector('strong'), 5000)
     if (!word) throw Error('Saved words did not render')
     word.scrollIntoView({block:'center',inline:'nearest'})
@@ -61,44 +63,44 @@ const PRELUDE = `${WAIT_PRELUDE}
       if (currentWord!==word) {root=currentRoot;word=currentWord;stableSince=Date.now()}
       const r = word.getBoundingClientRect(), key = JSON.stringify([r.x,r.y,r.width,r.height])
       if (key !== previous) {previous = key; stableSince = Date.now()}
-      return word.isConnected && r.width > 0 && word.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)) && Date.now()-stableSince >= 600
+      return word.isConnected && r.width > 0 && word.contains(doc.elementFromPoint(r.left+r.width/2,r.top+r.height/2)) && Date.now()-stableSince >= 600
     }, 5000)) {
       const r=word.getBoundingClientRect()
       await shoot('gesture-target-failure')
-      throw Error('Saved words did not become a stable gesture target: '+JSON.stringify({box:r.toJSON(),connected:word.isConnected,rootBox:root.getBoundingClientRect().toJSON(),drawer:root.closest('.workspace-drawer')?.className,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML.slice(0,600)}))
+      throw Error('Saved words did not become a stable gesture target: '+JSON.stringify({box:r.toJSON(),connected:word.isConnected,rootBox:root.getBoundingClientRect().toJSON(),drawer:root.closest('.workspace-drawer')?.className,hit:doc.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML.slice(0,600)}))
     }
     const bounds = word.getBoundingClientRect()
-    const events = [], tracking = new AbortController()
+    const events = [], tracking = new doc.defaultView.AbortController()
     let touches = 0
-    for (const type of ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','selectionchange','contextmenu']) document.addEventListener(type, e => {
+    for (const type of ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','selectionchange','contextmenu']) doc.addEventListener(type, e => {
       if (e.touches) touches = e.touches.length
-      events.push({type, touches, pointerType:e.pointerType, target:e.target?.nodeName, selected:document.getSelection()?.toString(), connected:word.isConnected, elapsed:performance.now(),prevented:e.defaultPrevented,trusted:e.isTrusted})
+      events.push({type, touches, pointerType:e.pointerType, target:e.target?.nodeName, selected:doc.getSelection()?.toString(), connected:word.isConnected, elapsed:performance.now(),prevented:e.defaultPrevented,trusted:e.isTrusted})
     }, {capture:true,signal:tracking.signal})
     try {
       if (window.__e2eHost) await window.__e2eHost.longPress(bounds.left + bounds.width/2, bounds.top + bounds.height/2)
-      else { const range = document.createRange(); range.selectNodeContents(word); document.getSelection().removeAllRanges(); document.getSelection().addRange(range); document.dispatchEvent(new Event('selectionchange')) }
+      else { const range = doc.createRange(); range.selectNodeContents(word); doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range); doc.dispatchEvent(new Event('selectionchange')) }
     if (app.isMobile) {
       const button = await until(() => visible('.abele-chat-selection_placed [aria-label="Run a script on these words…"]'), 5000)
       if (!button) {
-        const selection = document.getSelection(), range = selection?.rangeCount ? selection.getRangeAt(0) : null
-        const hit = document.elementFromPoint(bounds.left + bounds.width/2, bounds.top + bounds.height/2)
+        const selection = doc.getSelection(), range = selection?.rangeCount ? selection.getRangeAt(0) : null
+        const hit = doc.elementFromPoint(bounds.left + bounds.width/2, bounds.top + bounds.height/2)
         await shoot('selection-failure')
-        throw Error('Selection script button did not appear: ' + JSON.stringify({selection:selection?.toString(),range:range && {start:range.startOffset,end:range.endOffset,startNode:range.startContainer.parentElement?.outerHTML,endNode:range.endContainer.parentElement?.outerHTML},touchDown:touches,connected:word.isConnected,keyboardHeight:getComputedStyle(document.body).getPropertyValue('--keyboard-height'),hit:hit?.outerHTML.slice(0,600),events}))
+        throw Error('Selection script button did not appear: ' + JSON.stringify({selection:selection?.toString(),range:range && {start:range.startOffset,end:range.endOffset,startNode:range.startContainer.parentElement?.outerHTML,endNode:range.endContainer.parentElement?.outerHTML},touchDown:touches,connected:word.isConnected,keyboardHeight:getComputedStyle(doc.body).getPropertyValue('--keyboard-height'),hit:hit?.outerHTML.slice(0,600),events}))
       }
       await shoot('selection-bar')
       button.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}))
-      document.getSelection().removeAllRanges()
+      doc.getSelection().removeAllRanges()
       button.click()
-      const choice = await until(() => [...document.querySelectorAll('.abele-selection-script-choice')].find(row => row.textContent.includes('Sample capture words')), 5000)
+      const choice = await until(() => [...pages.querySelectorAll('.abele-selection-script-choice')].find(row => row.textContent.includes('Sample capture words')), 5000)
       if (!choice) throw Error('Native picker did not appear')
       await shoot('script-list')
       choice.click()
     } else {
       root.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true,clientX:bounds.left,clientY:bounds.bottom}))
-      const choice = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(row => row.textContent.trim() === 'Sample capture words'), 5000)
-      if (!choice) throw Error('Pinned script menu did not appear: ' + JSON.stringify((window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).map(el=>el.textContent)))
+      const choice = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...doc.querySelectorAll('.menu-item')]).find(row => row.textContent.trim() === 'Sample capture words'), 5000)
+      if (!choice) throw Error('Pinned script menu did not appear: ' + JSON.stringify((window.__e2eHost?.surfaces.menuItems() ?? [...doc.querySelectorAll('.menu-item')]).map(el=>el.textContent)))
       await shoot('selection-bar')
-      document.getSelection().removeAllRanges()
+      doc.getSelection().removeAllRanges()
       choice.click()
     }
     } finally { tracking.abort() }
@@ -220,10 +222,10 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
       await reloadApp('app.plugins.disablePlugin("abele"); app.plugins.enablePlugin("abele")')
       const report = await run<any>(`
       const leaf=(${createFixtureTab})(app.workspace)
-      const returnFromNote=async()=>{await leaf.setViewState({type:'markdown',state:{file:${JSON.stringify(NOTE)},mode:'preview'},active:true});await leaf.loadIfDeferred();const link=await until(()=>leaf.view.containerEl.querySelector('a.internal-link'),5000);if(!link)throw Error('Output backlink missing');link.click();if(!await until(()=>document.querySelector('[data-selection-return]'),8000))throw Error('Captured range did not return')}
+      const returnFromNote=async()=>{await leaf.setViewState({type:'markdown',state:{file:${JSON.stringify(NOTE)},mode:'preview'},active:true});await leaf.loadIfDeferred();const link=await until(()=>leaf.view.containerEl.querySelector('a.internal-link'),5000);if(!link)throw Error('Output backlink missing');link.click();if(!await until(()=>pages.querySelector('[data-selection-return]'),8000))throw Error('Captured range did not return')}
       try {
         await returnFromNote()
-        const returned={quote:document.querySelector('[data-selection-return]').textContent,keyboard:['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)}
+        const returned={quote:pages.querySelector('[data-selection-return]').textContent,keyboard:['INPUT','TEXTAREA'].includes(pages.querySelector('[data-selection-return]').ownerDocument.activeElement?.tagName)}
         const nested=comments.commentPath('sample-script-discussion')
         await window.__abeleTest.ChatStorage.getInstance().ensureFolder(nested.slice(0,nested.lastIndexOf('/')))
         await app.vault.create(nested,[{v:2,k:'meta',type:'abele-chat',providerId:'',modelId:'',created:'',kind:'comment',anchor:{note:${JSON.stringify(CHAT)},message:'answer',quote:'echo',start:5}}, {k:'msg',id:'nested-answer',role:'assistant',content:'nested **echo**',timestamp:3}].map(JSON.stringify).join('\\n')+'\\n')
@@ -238,7 +240,7 @@ for (const layout of onPhone() ? ['native phone'] : ['desktop', 'phone layout'])
         await outputReady(prior)
         const owner=chats.activeSession.value,message=owner.allMessages.value.find(m=>m.id==='nested-answer')
         await chats.closeTab(owner.id);await returnFromNote()
-        return JSON.stringify({returned,nested:{kind:chats.activeSession.value.kind,quote:document.querySelector('[data-selection-return]').textContent,content:message.content,keyboard:['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)}})
+        return JSON.stringify({returned,nested:{kind:chats.activeSession.value.kind,quote:pages.querySelector('[data-selection-return]').textContent,content:message.content,keyboard:['INPUT','TEXTAREA'].includes(pages.querySelector('[data-selection-return]').ownerDocument.activeElement?.tagName)}})
       } finally {leaf.detach()}
     `)
       expect(report.error).toBeUndefined()

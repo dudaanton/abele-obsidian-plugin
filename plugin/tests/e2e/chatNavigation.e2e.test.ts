@@ -45,7 +45,8 @@ interface NavigationReport {
 
 const script = (layout: string) => `(async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms))
-  const until = async fn => { for (let i = 0; i < 300; i++) { if (fn()) return; await wait(30) } throw Error('Navigation destination did not appear: ' + fn.toString() + '; query=' + document.querySelector('.abele-chat-outline input')?.value + '; rows=' + document.querySelectorAll('.abele-chat-outline .search-result-file-match').length + '; latest=' + window.__abeleTest.ChatService.getInstance().activeSession.value?.messages.value.at(-1)?.id) }
+  const until = async fn => { for (let i = 0; i < 300; i++) { if (fn()) return; await wait(30) } throw Error('Navigation destination did not appear: ' + fn.toString() + '; query=' + pages.querySelector('.abele-chat-outline input')?.value + '; rows=' + pages.querySelectorAll('.abele-chat-outline .search-result-file-match').length + '; latest=' + window.__abeleTest.ChatService.getInstance().activeSession.value?.messages.value.at(-1)?.id) }
+  const pages = (window.__e2eHost?.surfaces ?? document)
   const chats = window.__abeleTest.ChatService.getInstance()
   const comments = window.__abeleTest.CommentService.getInstance()
   const path = 'sample-navigation.abchat'
@@ -59,8 +60,8 @@ const script = (layout: string) => `(async () => {
   const dirs = [], files = [], report = {}
   const evidence = window.__navigationProbe = {path,generation:performance.timeOrigin,phase:'setup',report}
   const phase = name => { evidence.phase = name; console.info('Navigation phase', name) }
-  const box = () => [...document.querySelectorAll('.abele-ai-chat__messages')].find(el => el.getClientRects().length)
-  const modal = () => document.querySelector('.abele-chat-outline')
+  const box = () => [...pages.querySelectorAll('.abele-ai-chat__messages')].find(el => el.getClientRects().length)
+  const modal = () => pages.querySelector('.abele-chat-outline')
   const item = id => box()?.querySelector('[data-message-id="' + id + '"]')
   const offset = id => item(id).getBoundingClientRect().top - box().getBoundingClientRect().top
   // A destination reached: the condition true, and the list holding still, four polls in a row.
@@ -85,14 +86,14 @@ const script = (layout: string) => `(async () => {
     require('fs').writeFileSync(path, image.toPNG())
   }
   const open = async () => {
-    const button = [...document.querySelectorAll('.abele-ai-chat__navigation')].find(el => el.getClientRects().length)
+    const button = [...pages.querySelectorAll('.abele-ai-chat__navigation')].find(el => el.getClientRects().length)
     if (button) button.click()
     else {
-      const overflow = [...document.querySelectorAll('.abele-ai-chat__overflow [aria-haspopup="menu"]')].find(el => el.getClientRects().length)
+      const overflow = [...pages.querySelectorAll('.abele-ai-chat__overflow [aria-haspopup="menu"]')].find(el => el.getClientRects().length)
       if (!overflow) throw Error('No visible chat navigation action')
       overflow.click()
-      await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).some(item => item.textContent.trim() === 'Outline of this chat'))
-      ;(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => item.textContent.trim() === 'Outline of this chat').click()
+      await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).some(item => item.textContent.trim() === 'Outline of this chat'))
+      ;(window.__e2eHost?.surfaces.menuItems() ?? [...pages.querySelectorAll('.menu-item')]).find(item => item.textContent.trim() === 'Outline of this chat').click()
     }
     await until(modal)
     await wait(100)
@@ -172,13 +173,13 @@ const script = (layout: string) => `(async () => {
     await chats.openChatFile(files[0]); await chats.revealSidebar({ focus: false })
     owner = chats.getSessionByFile(path)
     await until(() => item('a299'))
-    document.activeElement?.blur()
+    box()?.ownerDocument.activeElement?.blur()
     await wait(300)
     owner.draft.value.text = 'An unsent sample follow-up'
     report.beforeBranch = owner.branchLeafId
     phase('start and latest navigation')
     await open()
-    report.focusedSearch = document.activeElement === modal().querySelector('input')
+    report.focusedSearch = modal().ownerDocument.activeElement === modal().querySelector('input')
     report.questions = modal().querySelectorAll('[data-question]').length
     report.hiddenBranch = !modal().textContent.includes('Hidden alternate answer')
     const started = performance.now()
@@ -237,10 +238,10 @@ const script = (layout: string) => `(async () => {
     await until(() => modal().querySelectorAll('.search-result-file-match').length === 2)
     modal().querySelectorAll('.search-result-file-match')[1].click()
     await until(() => item(tool.id)?.querySelector('[data-find-part="result"]'))
-    report.searchPart = document.querySelector('.abele-chat-find__count')?.textContent.trim() === '2/2'
+    report.searchPart = pages.querySelector('.abele-chat-find__count')?.textContent.trim() === '2/2'
     // Other-branch selection changes the send context, follows the earliest later fork, and
     // restores both the original path and its reading position without any rollback.
-    document.querySelector('.abele-chat-find input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    pages.querySelector('.abele-chat-find input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     // Finish the preceding find excursion before capturing a separate branch-return point.
     // Back intentionally retains the original bookmark until it is used.
     await open(); await choose('Back to where you were'); await wait(1800)
@@ -253,7 +254,7 @@ const script = (layout: string) => `(async () => {
     await wait(100)
     modal().querySelector('[data-continuation="other"] > .tree-item-self').click()
     await until(() => owner.branchLeafId === 'other-first')
-    report.branchJump = document.querySelector('[data-message-id="other"] .abele-chat-branch')?.textContent.includes('2/2')
+    report.branchJump = pages.querySelector('[data-message-id="other"] .abele-chat-branch')?.textContent.includes('2/2')
     await open()
     await choose('Back to where you were'); await until(() => owner.branchLeafId === originalLeaf)
     await wait(1800)
@@ -264,7 +265,7 @@ const script = (layout: string) => `(async () => {
     // The fork stayed expanded in this session.
     modal().querySelector('[data-continuation="other"] > .tree-item-self').click()
     await wait(150)
-    report.branchDeferred = owner.branchLeafId === originalLeaf && !!document.querySelector('.abele-ai-chat__branch-note')
+    report.branchDeferred = owner.branchLeafId === originalLeaf && !!pages.querySelector('.abele-ai-chat__branch-note')
     owner.isExecutingTool.value = false
     await until(() => owner.branchLeafId === 'other-first')
     await open(); await choose('Back to where you were'); await until(() => owner.branchLeafId === originalLeaf)
@@ -283,7 +284,7 @@ const script = (layout: string) => `(async () => {
     report.unavailable = modal().textContent.includes('Gone, unreadable or not synced yet') && modal().textContent.includes('Missing sample passage')
     await capture('navigation-search-discussions')
     await choose('How much shade')
-    await until(() => chats.activeSession.value?.commentId === 'navd02' && document.querySelector('.abele-chat-find__count')?.textContent.trim() === '1/1')
+    await until(() => chats.activeSession.value?.commentId === 'navd02' && pages.querySelector('.abele-chat-find__count')?.textContent.trim() === '1/1')
     report.discussionSearch = true
     await capture('navigation-discussion-result')
     await open(); await choose('Back to where you were'); await until(() => chats.activeSession.value === owner)

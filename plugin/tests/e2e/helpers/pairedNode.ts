@@ -27,7 +27,7 @@ const LABEL = 'Sample remote node'
 export const PAIRED_PRELUDE = `const wait=ms=>new Promise(r=>setTimeout(r,ms));
 ${PAIRED_POLLING}
 const api=window.__abeleTest,nodes=api.NodeService.getInstance(),chats=api.ChatService.getInstance();
-const chat=()=>[...document.querySelectorAll('.abele-node-chat')].find(r=>r.getBoundingClientRect().width>0);`
+const chat=()=>[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-node-chat')].find(r=>r.getBoundingClientRect().width>0);`
 
 export async function startPairedNode(options: { latencyMs?: number; allowBypass?: boolean } = {}) {
   const cli = process.env.ABELE_NODE_CLI

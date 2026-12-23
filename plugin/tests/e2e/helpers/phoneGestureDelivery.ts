@@ -169,7 +169,16 @@ export function phoneSurfaces(
       menus?: {
         menus?: Map<
           number,
-          { doc: Document; menu: { nativeHandle?: unknown; dom: HTMLElement; hide?: () => void } }
+          {
+            doc: Document
+            menu: {
+              nativeHandle?: unknown
+              dom: HTMLElement
+              hide?: () => void
+              setUseNativeMenu?: (native: boolean) => void
+              showAtPosition?: (point: { x: number; y: number }, doc: Document) => void
+            }
+          }
         >
       }
     }
@@ -184,11 +193,23 @@ export function phoneSurfaces(
   const menus = () => [...new Set([...native().map((entry) => entry.menu.dom), ...all('.menu')])]
   return {
     pages,
+    querySelectorAll: all,
+    querySelector: (selector: string) => all(selector)[0] ?? null,
     all,
     query: (selector: string) => all(selector)[0],
     menus,
     menuItems: (selector = '.menu-item') =>
       menus().flatMap((menu) => Array.from(menu.querySelectorAll<HTMLElement>(selector))),
+    // Native controls have no CSS boxes. Keep the same actions for the separate
+    // theme/layout audit, asking the host to render them in the page.
+    showMenuForMeasurement: () => {
+      const current = native().at(-1)
+      if (!current) return
+      const { menu, doc } = current
+      menu.hide?.()
+      menu.setUseNativeMenu?.(false)
+      menu.showAtPosition?.({ x: 0, y: 0 }, doc)
+    },
     hideMenus: async () => {
       const entries = native()
       const sheets = all('.menu')

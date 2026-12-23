@@ -79,7 +79,19 @@ export async function measureDesign(
   const directory = resolve(outDir)
   mkdirSync(directory, { recursive: true })
   const raw = onPhone()
-    ? await evalLong(`JSON.stringify(${designCaptureExpression(selector, capture)})`, 30_000)
+    ? await evalLong(
+        `(async () => {
+    const selector = ${JSON.stringify(selector)}
+    const surfaces = window.__e2eHost.surfaces
+    if (selector === '.menu') {
+      surfaces.showMenuForMeasurement()
+      await new Promise(resolve => setTimeout(resolve, 400))
+    }
+    const document = surfaces.querySelectorAll(selector).find(el=>el.getClientRects().length)?.ownerDocument ?? globalThis.document
+    return JSON.stringify(${designCaptureExpression(selector, capture)})
+  })()`,
+        30_000
+      )
     : await evalLong(
         `(async () => {
     const selector = ${JSON.stringify(selector)}

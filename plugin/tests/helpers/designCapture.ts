@@ -387,10 +387,13 @@ export function captureDesign(selector: string, options: CaptureOptions = {}): D
   const nativeSelector =
     options.nativeSelector ??
     '.backlink-pane .tree-item-self, .nav-file-title, .search-result-file-title'
+  const referencesIn =
+    (globalThis as { __e2eHost?: { surfaces: Pick<Document, 'querySelectorAll'> } }).__e2eHost
+      ?.surfaces ?? document
   const candidates = options.nativeSelector
-    ? [...document.querySelectorAll(options.nativeSelector)]
+    ? [...referencesIn.querySelectorAll(options.nativeSelector)]
     : ['.backlink-pane .tree-item-self', '.nav-file-title', '.search-result-file-title'].flatMap(
-        (s) => [...document.querySelectorAll(s)]
+        (s) => [...referencesIn.querySelectorAll(s)]
       )
   const fileDepth = (el: Element) => (el.getAttribute('data-path') ?? '').split('/').length - 1
   const references = [...new Set(candidates)]

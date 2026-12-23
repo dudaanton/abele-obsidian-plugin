@@ -352,3 +352,33 @@ it('finds actionable items in detached native menus and in page menus', () => {
   menus.clear()
   expect(surfaces.menuItems()).toEqual([other])
 })
+
+it('follows chat controls into the drawer while dialogs remain on the main page', () => {
+  const main = document.implementation.createHTMLDocument()
+  const drawer = document.implementation.createHTMLDocument()
+  const surfaces = phoneSurfaces(() => [drawer, main], {})
+  const chat = main.body.appendChild(main.createElement('section'))
+  chat.className = 'abele-ai-chat'
+  const prompt = main.body.appendChild(main.createElement('input'))
+  expect(surfaces.querySelector('.abele-ai-chat')?.ownerDocument).toBe(main)
+  drawer.body.appendChild(drawer.adoptNode(chat))
+  expect(surfaces.querySelector('.abele-ai-chat')?.ownerDocument).toBe(drawer)
+  expect(surfaces.querySelectorAll('input')).toEqual([prompt])
+})
+
+it('uses the host page presentation of the same menu for DOM layout checks', () => {
+  const dom = document.createElement('div')
+  const menu = {
+    nativeHandle: {},
+    dom,
+    hide: vi.fn(),
+    setUseNativeMenu: vi.fn(),
+    showAtPosition: vi.fn(),
+  }
+  const menus = new Map([[1, { doc: document, menu }]])
+  const surfaces = phoneSurfaces(() => [document], { nativeChrome: { menus: { menus } } })
+  surfaces.showMenuForMeasurement()
+  expect(menu.hide).toHaveBeenCalledOnce()
+  expect(menu.setUseNativeMenu).toHaveBeenCalledWith(false)
+  expect(menu.showAtPosition).toHaveBeenCalledWith(expect.anything(), document)
+})

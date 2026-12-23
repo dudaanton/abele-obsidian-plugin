@@ -22,6 +22,7 @@ const shots = shotDir('reply-return')
 const script = `(async () => {
   const wait = ms => new Promise(resolve => setTimeout(resolve,ms))
   const until = async fn => { for(let i=0;i<100;i++){const value=fn();if(value)return value;await wait(30)}throw new Error('Expected return UI did not appear') }
+  const pages = (window.__e2eHost?.surfaces ?? document)
   const chats=window.__abeleTest.ChatService.getInstance(), comments=window.__abeleTest.CommentService.getInstance()
   const PATH='AI/Chats/sample-return-passage.abchat', active=chats.activeTabId.value, layout=app.workspace.getLayout()
   const made=[], ids=[], report={}
@@ -31,7 +32,7 @@ const script = `(async () => {
     const image=await require('@electron/remote').getCurrentWindow().webContents.capturePage();require('fs').writeFileSync(path,image.toPNG())
   }
   const measure=()=>{
-    const box=document.querySelector('.abele-ai-chat__messages'), marks=[...box.querySelectorAll('[data-reply-return]')], message=box.querySelector('[data-message-id="sample-reply"]')
+    const box=pages.querySelector('.abele-ai-chat__messages'), marks=[...box.querySelectorAll('[data-reply-return]')], message=box.querySelector('[data-message-id="sample-reply"]')
     const b=box.getBoundingClientRect(), r=marks[0]?.getBoundingClientRect(), m=message?.getBoundingClientRect()
     return {quote:marks.map(el=>el.textContent).join(''), visible:!!r&&r.top>=b.top&&r.bottom<=b.bottom, wholeMessageMarked:message?.classList.contains('abele-footnote-flash'), fromMessage:r&&m?Math.round(r.top-m.top):0, scroll:box.scrollTop}
   }
@@ -45,28 +46,28 @@ const script = `(async () => {
     const records=[{v:2,k:'meta',type:'abele-chat',title:'Sample passage return',providerId:'',modelId:'',created:''},{k:'msg',id:'sample-reply',role:'assistant',content:source,timestamp:1}]
     const file=await app.vault.create(PATH,records.map(r=>JSON.stringify(r)).join('\\n')+'\\n')
     await chats.openChatFile(file);await chats.revealSidebar();const parent=chats.getSessionByFile(PATH)
-    const md=await until(()=>document.querySelector('[data-ask-message="sample-reply"] strong'))
+    const md=await until(()=>pages.querySelector('[data-ask-message="sample-reply"] strong'))
     await wait(100)
-    const root=md.closest('[data-ask-message]'), walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
+    const root=md.closest('[data-ask-message]'), walker=root.ownerDocument.createTreeWalker(root,NodeFilter.SHOW_TEXT)
     let node,text='';while(node=walker.nextNode())text+=node.textContent
     const quote='distant lantern glows', start=text.lastIndexOf(quote)
     report.occurrences=text.split(quote).length-1
     const child=await comments.createOnMessage(parent,'sample-reply',quote,start);ids.push(child.commentId)
     report.sameWriter=chats.activeSession.value===child
     await child.addUserNote('An invented side question about these words.')
-    const back=await until(()=>document.querySelector('.abele-ai-chat__header .abele-chat-parent-back'))
+    const back=await until(()=>pages.querySelector('.abele-ai-chat__header .abele-chat-parent-back'))
     back.click()
-    await until(()=>document.querySelector('[data-reply-return]'));await wait(250)
+    await until(()=>pages.querySelector('[data-reply-return]'));await wait(250)
     report.back=measure();await shoot('back-to-selected-passage')
     const nested=await comments.createOnMessage(parent,'sample-reply',quote,start);ids.push(nested.commentId)
     const saved=await window.__abeleTest.ChatStorage.getInstance().prepareDiscussion(child.currentChatFile.value)
     report.savedQuestion=saved.snapshot.messages[0]?.content
     await nested.addUserNote('Another invented side question.')
-    const parentBack=await until(()=>document.querySelector('.abele-ai-chat__header .abele-chat-parent-back'))
-    parentBack.click();await until(()=>document.querySelector('[data-reply-return]'));await wait(250)
+    const parentBack=await until(()=>pages.querySelector('.abele-ai-chat__header .abele-chat-parent-back'))
+    parentBack.click();await until(()=>pages.querySelector('[data-reply-return]'));await wait(250)
     report.reopenedBack=measure();await shoot('reopened-back-to-selected-passage')
     await wait(2700)
-    report.cleared=!document.querySelector('[data-reply-return]')
+    report.cleared=!pages.querySelector('[data-reply-return]')
   } catch(error) {report.error=String(error.message??error)+'\\n'+String(error.stack??'')} finally {
     const session=chats.getSessionByFile(PATH)
     // Creation may fail during presentation after the child file and parent link were saved.
