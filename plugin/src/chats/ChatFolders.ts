@@ -229,6 +229,7 @@ export class ChatFolders {
         if (!checkpoint && storage.deferInventory(chat)) {
           if (this.membership.has(chat.path))
             membership.set(chat.path, this.membership.get(chat.path))
+          else if (entry?.treeFolderId !== undefined) membership.set(chat.path, entry.treeFolderId)
           continue
         }
         const metadata =

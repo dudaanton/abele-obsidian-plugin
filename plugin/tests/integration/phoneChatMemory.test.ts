@@ -458,3 +458,13 @@ it('keeps a renamed phone note link when the preview still names its old path', 
   await storage.refreshHistory()
   expect(storage.getHistory()[0].notes?.[0].path).toBe('After.md')
 })
+
+it('uses preview folder membership on a cold phone reload', async () => {
+  const { path } = previewFixture(
+    { treeFolderId: 'sample-folder' },
+    { k: 'msg', role: 'user', id: 'a', content: 'Sample' }
+  )
+  const folders = ChatService.getInstance().folders
+  await folders.reload()
+  expect(folders.membershipOf(path)).toBe('sample-folder')
+})
