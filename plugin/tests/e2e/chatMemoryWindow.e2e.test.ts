@@ -54,7 +54,21 @@ const probe = (screen: string) => `(async () => {
     }
     const file=await app.vault.create(root+'/Chats/Synthetic.abchat',rows.map(row=>JSON.stringify(row)).join('\\n')+'\\n')
     owned=chats.createTab();const session=chats.getSession(owned)
-    await session.load(file);session.save=async()=>{}
+    // The uncompacted private history exceeds the phone context budget.
+    // Accept the warning before exercising the full transcript's render window.
+    const opening=session.load(file)
+    if(${JSON.stringify(screen)}==='phone'){
+      const unexpected=opening.then(()=>true)
+      for(let i=0;i<200&&!document.querySelector('.abele-confirm__message');i++)
+        if(await Promise.race([wait(50),unexpected])) throw Error('Missing phone history warning')
+      const warning=document.querySelector('.abele-confirm__message')
+      if(!warning?.textContent.includes('Obsidian')) throw Error('Missing phone history warning')
+      const load=[...warning.closest('.modal').querySelectorAll('button')]
+        .find(button=>button.textContent.trim()==='Load the whole chat')
+      if(!load) throw Error('Missing full history action')
+      load.click()
+    }
+    await opening;session.save=async()=>{}
     await chats.revealSidebar({focus:false});await settle()
     box().scrollTop=box().scrollHeight
     await capture('bottom')
