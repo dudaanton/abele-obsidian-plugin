@@ -195,6 +195,13 @@ body.abele-zen {
     --view-top-spacing: calc(var(--safe-area-inset-top, 0px) + var(--size-4-2));
     --view-top-spacing-markdown: calc(var(--safe-area-inset-top, 0px) + var(--size-4-4));
   }
+  // The native toolbar still receives touches when the page header has faded.
+  &.is-phone.has-native-chrome {
+    --view-top-spacing-markdown: calc(
+      var(--native-header-bottom, calc(var(--view-top-inset) + var(--view-header-height))) +
+        var(--size-4-4)
+    );
+  }
   // Obsidian's markdown leaf takes no room of its own above; a note keeps only the markdown one.
   &.is-phone .mod-root .workspace-leaf-content[data-type='markdown'] {
     --view-top-spacing: 0;
