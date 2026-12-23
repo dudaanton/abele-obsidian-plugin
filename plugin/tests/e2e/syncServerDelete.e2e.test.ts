@@ -27,12 +27,16 @@ afterEach(async () => {
 })
 const factsSelector = '.abele-server-delete__facts'
 const dialog = `inWindows(${JSON.stringify(factsSelector)})?.closest('.modal')`
-const menu = `inWindows('.menu')`
+const menu = `(window.__e2eHost?.surfaces.menus().find(root=>[...root.querySelectorAll('.menu-item-title')].some(item=>textOf(item).startsWith('Delete from the server'))) ?? inWindows('.menu'))`
 
 /** Capture the current viewport, including the native notice/menu, never offscreen content. */
 async function shot(a: SyncDriver, state: string, selector: string): Promise<void> {
   const name = 'server-delete-' + state + (onPhone() ? '-phone' : '-desktop')
-  if (onPhone()) await assertNoNativeSheet((args) => driver(args, 10_000))
+  if (onPhone()) {
+    if (selector === '.menu')
+      a.run('window.__e2eHost.surfaces.showMenuForMeasurement();return true')
+    await assertNoNativeSheet((args) => driver(args, 10_000))
+  }
   a.run(
     `await poll(()=>![...new Set([document,settingsDoc()])].some(doc=>[...doc.querySelectorAll('.notice')].some(one=>textOf(one).includes('Connection saved'))),15000,'connection setup notice to disappear');await poll(()=>inWindows(${JSON.stringify(selector)})?.checkVisibility());await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));return true`
   )

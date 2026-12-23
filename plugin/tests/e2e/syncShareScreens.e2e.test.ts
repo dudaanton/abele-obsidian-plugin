@@ -14,7 +14,11 @@ it('keeps multi-item share screens within desktop and phone geometry', async () 
   const shots = shotDir('abele-sync-share-sets')
   const close = () =>
     vault.evalAwait(`(async () => {
+    const dialogs = [...document.querySelectorAll('.modal.abele-modal')]
     for (const button of [...(${modalDismiss})(document, true)].reverse()) button.click()
+    for (let i=0; i<100 && dialogs.some(dialog=>dialog.isConnected); i++)
+      await new Promise(resolve=>setTimeout(resolve,50))
+    if (dialogs.some(dialog=>dialog.isConnected)) throw Error('Share fixture did not close')
     return true
   })()`)
   try {
@@ -40,7 +44,7 @@ it('keeps multi-item share screens within desktop and phone geometry', async () 
             window.__abeleTest.openDialog(${JSON.stringify(name.endsWith('kept') ? 'sync-states' : 'sync-set-' + name)})
             if (!await until(() => document.querySelector('.modal.abele-modal'), 5000)) throw new Error('Share fixture did not open')
             ${name.endsWith('kept') ? `document.querySelector('.abele-sync-row').click(); if(!await until(()=>document.querySelector('.abele-sync-window'),5000))throw new Error('Connection window did not open'); await wait(300);` : ''}
-            ${name === 'forget-kept' ? `[...document.querySelectorAll('button')].find(one=>one.textContent.trim()==='Forget this kept copy').click();if(!await until(()=>document.querySelector('.abele-confirm__message'),5000))throw new Error('Confirmation did not open');` : ''}
+            ${name === 'forget-kept' ? `[...document.querySelectorAll('.abele-sync-window button')].find(one=>one.textContent.trim()==='Forget this kept copy').click();if(!await until(()=>document.querySelector('.abele-confirm__message'),5000))throw new Error('Confirmation did not open');` : ''}
             const root = [...document.querySelectorAll('.modal.abele-modal')].at(-1)
             await wait(250)
             return screen(${JSON.stringify(name + '-' + width)}, root, root.querySelector('.abele-modal__body'))

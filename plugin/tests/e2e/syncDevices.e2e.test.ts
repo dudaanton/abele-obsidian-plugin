@@ -113,7 +113,7 @@ describe('device sync', () => {
     )
     await owner.long(
       'open single-file deletion preview',
-      `const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(ownerId)}),'share-2');await poll(()=>modal('Share access'));const box=modal('Share access');let row;await poll(()=>row=[...box.querySelectorAll('.setting-item')].find(one=>textOf(one.querySelector('.setting-item-name'))==='Sample deletion share'));row.click();await poll(()=>modal('Sample deletion share'));const detail=modal('Sample deletion share');let item;await poll(()=>item=[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>one.textContent.includes('Delete one')));icon(item,'more-horizontal');let action;await poll(()=>action=[...settingsDoc().querySelectorAll('.menu-item'),...document.querySelectorAll('.menu-item')].find(one=>textOf(one)==='Delete from the server…'),undefined,'DOM item deletion menu action');action.click();await poll(()=>inWindows('.abele-server-delete__facts'),undefined,'single-file deletion facts');return true`
+      `const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(ownerId)}),'share-2');await poll(()=>modal('Share access'));const box=modal('Share access');let row;await poll(()=>row=[...box.querySelectorAll('.setting-item')].find(one=>textOf(one.querySelector('.setting-item-name'))==='Sample deletion share'));row.click();await poll(()=>modal('Sample deletion share'));const detail=modal('Sample deletion share');let item;await poll(()=>item=[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>one.textContent.includes('Delete one')));icon(item,'more-horizontal');let action;await poll(()=>action=syncMenuItems().find(one=>textOf(one)==='Delete from the server…'),undefined,'DOM item deletion menu action');action.click();await poll(()=>inWindows('.abele-server-delete__facts'),undefined,'single-file deletion facts');return true`
     )
     const confirmation = await captureSyncScreen(
       owner,
@@ -332,7 +332,7 @@ describe('device sync', () => {
       `
     const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(ownerId)}),'share-2');await poll(()=>modal('Share access'));
     const box=modal('Share access');let row;await poll(()=>row=[...box.querySelectorAll('.setting-item')].find(one=>textOf(one.querySelector('.setting-item-name'))==='Sample item set'));row.click();await poll(()=>modal('Sample item set'));
-    const detail=modal('Sample item set');let item;await poll(()=>item=[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>one.textContent.includes('First group')));icon(item,'more-horizontal');let action;await poll(()=>action=[...settingsDoc().querySelectorAll('.menu-item'),...document.querySelectorAll('.menu-item')].find(one=>textOf(one)==='Delete from the server…'),undefined,'DOM item deletion menu action');action.click();let confirmation;
+    const detail=modal('Sample item set');let item;await poll(()=>item=[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>one.textContent.includes('First group')));icon(item,'more-horizontal');let action;await poll(()=>action=syncMenuItems().find(one=>textOf(one)==='Delete from the server…'),undefined,'DOM item deletion menu action');action.click();let confirmation;
     await poll(()=>{confirmation=inWindows('.abele-server-delete__facts')?.closest('.modal');return confirmation&&[...confirmation.querySelectorAll('.abele-modal__footer button')].some(one=>one.classList.contains('mod-warning')&&!one.disabled)},undefined,'loaded writable group deletion preview');
     const count=[...confirmation.querySelectorAll('dt')].find(one=>textOf(one)==='Files');return {files:Number(textOf(count.nextElementSibling).replace(/[^0-9]/g,'')),warnings:[...confirmation.querySelectorAll('.abele-server-delete__also')].map(one=>textOf(one))}
   `
@@ -352,7 +352,7 @@ describe('device sync', () => {
     closeSyncScreens(owner)
     await receiver.long(
       'pause one item',
-      `const root=await openSyncTab();connectionRow(root,${JSON.stringify(receiverId)}).click();let row;await poll(()=>row=[...settingsDoc().querySelectorAll('.abele-connection-items__item'),...document.querySelectorAll('.abele-connection-items__item')].find(one=>one.textContent.includes('Collection')));icon(row,'more-horizontal');let action;await poll(()=>action=[...settingsDoc().querySelectorAll('.menu-item'),...document.querySelectorAll('.menu-item')].find(one=>textOf(one)==='Pause on this device'));action.click();await poll(()=>svc.itemSets.items(${JSON.stringify(receiverId)}).some(one=>one.id===${JSON.stringify(folderItem.id)}&&one.state.kind==='paused'));return true`
+      `const root=await openSyncTab();connectionRow(root,${JSON.stringify(receiverId)}).click();let row;await poll(()=>row=[...settingsDoc().querySelectorAll('.abele-connection-items__item'),...document.querySelectorAll('.abele-connection-items__item')].find(one=>one.textContent.includes('Collection')));icon(row,'more-horizontal');let action;await poll(()=>action=syncMenuItems().find(one=>textOf(one)==='Pause on this device'));action.click();await poll(()=>svc.itemSets.items(${JSON.stringify(receiverId)}).some(one=>one.id===${JSON.stringify(folderItem.id)}&&one.state.kind==='paused'));return true`
     )
     closeSyncScreens(receiver)
     receiver.create(folder + '/edited.md', 'unsent local edit')
@@ -361,7 +361,7 @@ describe('device sync', () => {
       `
     const root=await openSyncTab();icon(connectionRow(root,${JSON.stringify(ownerId)}),'share-2');await poll(()=>modal('Share access'));
     const box=modal('Share access');let row;await poll(()=>row=[...box.querySelectorAll('.setting-item')].find(one=>textOf(one.querySelector('.setting-item-name'))==='Sample item set'));row.click();await poll(()=>modal('Sample item set'));
-    const detail=modal('Sample item set');let item;await poll(()=>item=[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>one.textContent.includes('Collection')));icon(item,'more-horizontal');let action;await poll(()=>action=[...settingsDoc().querySelectorAll('.menu-item'),...document.querySelectorAll('.menu-item')].find(one=>textOf(one)==='Remove from this share…'));action.click();await press(detail,'Remove');await poll(()=>![...detail.querySelectorAll('.abele-share-detail__item')].some(one=>one.textContent.includes('Collection')));
+    const detail=modal('Sample item set');let item;await poll(()=>item=[...detail.querySelectorAll('.abele-share-detail__item')].find(one=>one.textContent.includes('Collection')));icon(item,'more-horizontal');let action;await poll(()=>action=syncMenuItems().find(one=>textOf(one)==='Remove from this share…'));action.click();await press(detail,'Remove');await poll(()=>![...detail.querySelectorAll('.abele-share-detail__item')].some(one=>one.textContent.includes('Collection')));
     await press(detail,'Close');await press(box,'Close');await closeSettings();return true
   `
     )
@@ -383,7 +383,7 @@ describe('device sync', () => {
     expect(removed.over).toEqual([])
     expect(removed.clipped).toEqual([])
     receiver.run(
-      `const row=inWindows('.abele-connection-items__item_detached');icon(row,'more-horizontal');let action;await poll(()=>action=[...settingsDoc().querySelectorAll('.menu-item'),...document.querySelectorAll('.menu-item')].find(one=>textOf(one)==='Remove your copy…'));action.click();await poll(()=>modal('Remove your copy of Collection?'));return true`
+      `const row=inWindows('.abele-connection-items__item_detached');icon(row,'more-horizontal');let action;await poll(()=>action=syncMenuItems().find(one=>textOf(one)==='Remove your copy…'));action.click();await poll(()=>modal('Remove your copy of Collection?'));return true`
     )
     const confirmation = await captureSyncScreen(
       receiver,
