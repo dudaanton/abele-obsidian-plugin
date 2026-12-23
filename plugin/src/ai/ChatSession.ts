@@ -127,7 +127,7 @@ import {
   nodeSectionLive,
   sectionsOfLegacyGroups,
 } from './toolSections'
-import { inspectMainChat, readChat } from './chatCopy'
+import { deferRecovery, inspectMainChat, readChat } from './chatCopy'
 import {
   compatibleReplyHistory,
   interceptorRevision,
@@ -4804,6 +4804,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           .filter((candidate) => candidate.extension === 'abchat' && candidate.path !== file.path)
         let duplicated = false
         for (const candidate of files) {
+          if (await deferRecovery(GlobalStore.getInstance().app, candidate)) {
+            duplicated = true
+            break
+          }
           const loaded = await ChatStorage.getInstance()
             .loadChat(candidate)
             .catch((): null => null)

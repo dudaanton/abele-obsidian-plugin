@@ -1,3 +1,4 @@
+import { requireSmallChat } from '@/ai/chatReadPolicy'
 import { TFile, type App, type ReferenceCache } from 'obsidian'
 import { encodeLinkPath } from '@/drawing/embedRelink'
 import { mediaReferencesInText, resolveMediaTarget } from './mediaReferences'
@@ -83,6 +84,7 @@ export async function mergeMediaFiles(
   for (const file of app.vault.getFiles()) {
     const ext = file.extension.toLowerCase()
     if (!isSource(file)) continue
+    requireSmallChat(file)
     const before = await app.vault.read(file)
     let after = before
     let remainder = before

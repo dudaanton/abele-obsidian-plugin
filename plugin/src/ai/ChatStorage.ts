@@ -1,3 +1,4 @@
+import { requireSmallChat } from './chatReadPolicy'
 import { nativeChunkPort } from '@/sync/vaultPathLinks'
 import { sha256 } from '@noble/hashes/sha2'
 import { bytesToHex } from '@noble/hashes/utils'
@@ -30,6 +31,8 @@ import {
 import { RunStorage, isRunTranscript } from './RunStorage'
 import {
   chatCopyPath,
+  deferChat,
+  deferRecovery,
   inspectChat,
   readChat,
   readChatSnapshot,
@@ -556,7 +559,7 @@ export class ChatStorage {
 
   /** Passive scans must not pull a large transcript through the phone bridge. */
   deferInventory(file: TFile): boolean {
-    return Platform.isPhone && file.stat.size > 4 * 1024 * 1024
+    return deferChat(file)
   }
 
   /** Content access for the navigation's chat metadata and folder policy files. */
@@ -721,11 +724,11 @@ export class ChatStorage {
   }
 
   /** Metadata-only inventory: one read per changed revision, with no sessions or ownership tie-break. */
-  private async refreshDiscussionIndex(inventory = false, passive = false): Promise<void> {
+  private async refreshDiscussionIndex(inventory = false): Promise<void> {
     this.bindDiscussionVault()
     if (this.discussionScanning) {
       await this.discussionScanning
-      return this.refreshDiscussionIndex(inventory, passive)
+      return this.refreshDiscussionIndex(inventory)
     }
     if (this.discussionIndexComplete && !inventory && !this.discussionDirty.size) return
     const scan = async () => {
@@ -748,7 +751,7 @@ export class ChatStorage {
           this.forgetDiscussionObservation(path)
           continue
         }
-        if (passive && this.deferInventory(file)) {
+        if (this.deferInventory(file)) {
           this.forgetDiscussionObservation(path)
           this.discussionIndexComplete = complete = false
           continue
@@ -1121,6 +1124,7 @@ export class ChatStorage {
     change: (content: string) => string,
     check?: () => void
   ): Promise<void> {
+    requireSmallChat(file)
     const prepared = await this.withDiscussionFile(file, () =>
       this.prepareDiscussionLocked(file, undefined, false)
     )
@@ -1193,11 +1197,11 @@ export class ChatStorage {
   }
 
   /** Rebuild disposable caches, then revalidate the exact candidate. Never fall back to names. */
-  async findDiscussion(id: string): Promise<TFile | null> {
+  async findDiscussion(id: string, passive = false): Promise<TFile | null> {
     const { app } = GlobalStore.getInstance()
     await this.refreshDiscussionIndex(true)
     for (const entry of [...this.discussionPaths.values()]) {
-      if (!entry.discussion || entry.normalized) continue
+      if (!entry.discussion || entry.normalized || (await deferRecovery(app, entry.file))) continue
       if (
         entry.failed &&
         (!entry.failedOwnerId ||
@@ -1211,10 +1215,13 @@ export class ChatStorage {
       }
     }
     await this.refreshDiscussionIndex()
-    const path = this.discussionPathFor(id)
+    const path =
+      this.discussionPathFor(id) ??
+      (!passive && Platform.isPhone ? `${ChatStorage.commentsFolder()}/${id}.abchat` : undefined)
     if (!path) return null
     const file = app.vault.getAbstractFileByPath(path)
     if (!(file instanceof TFile)) return null
+    if (passive && (await deferRecovery(app, file))) return null
     try {
       return (await this.prepareDiscussion(file)).identity === id ? file : null
     } catch {
@@ -1223,8 +1230,8 @@ export class ChatStorage {
   }
 
   /** Discussion files may be filed alongside their parent chats. */
-  async discussionFiles(passive = false): Promise<TFile[]> {
-    await this.refreshDiscussionIndex(true, passive)
+  async discussionFiles(): Promise<TFile[]> {
+    await this.refreshDiscussionIndex(true)
     return [...this.discussionPaths.values()]
       .filter((entry) => entry.discussion)
       .map((entry) => entry.file)
@@ -1235,6 +1242,7 @@ export class ChatStorage {
     const { app } = GlobalStore.getInstance()
     const next = new Map<string, string | undefined>()
     for (const file of app.vault.getFiles().filter((file) => file.extension === 'abchat')) {
+      if (await deferRecovery(app, file)) throw new UiError(uiMessage('streamBError.3fe6722d6b'))
       const { metadata } = await inspectChat(app, file)
       next.set(file.path, metadata?.type === 'abele-chat' ? metadata.chatId : undefined)
     }
@@ -2295,6 +2303,7 @@ export class ChatStorage {
     if (manual && !AbeleConfig.getInstance().ai.chatFolder.split('/').at(-1)?.includes('{{name}}'))
       return null
     if (manual) {
+      requireSmallChat(file)
       const metadata = parseChatMetadata(await this.readNavigationFile(file))
       if (metadata?.commentId || metadata?.kind === 'comment') return null
     }
@@ -2345,6 +2354,7 @@ export class ChatStorage {
           throw new UiError(uiMessage('streamBError.c85c1160fb'))
       }
 
+      requireSmallChat(file)
       // Both discovery and walking the delegated tree can yield to a replacement.
       const runIds = await this.delegatedRunIds(file)
       if (runIds.length) {
@@ -2513,6 +2523,7 @@ export class ChatStorage {
 
       const file = app.vault.getAbstractFileByPath(entry.path)
       if (!(file instanceof TFile)) continue
+      if (await deferRecovery(app, file)) continue
       const metadata = parseChatMetadata(await app.vault.read(file))
       if (isDiscussion(metadata)) continue // Its anchor and touched links have one writer.
       if (!metadata?.touched?.length) continue

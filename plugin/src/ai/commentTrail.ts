@@ -1,3 +1,4 @@
+import { deferChat } from './chatReadPolicy'
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatService } from './ChatService'
@@ -159,6 +160,7 @@ async function commentStep(source: TrailSource, path: string): Promise<TrailStep
     return step
   }
 
+  if (deferChat(file)) return { kind: 'comment', path, id, title: id }
   const parsed = parseChat(await app.vault.cachedRead(file))
   const anchor = parsed.metadata?.anchor
   const title =
@@ -180,6 +182,7 @@ async function rootStep(path: string): Promise<TrailStep> {
   const open = ChatService.getInstance().getSessionByFile(path)
   if (open) return { kind: 'chat', path, title: open.chatTitle.value || base }
   if (!(file instanceof TFile)) return { kind: 'chat', path, title: base, missing: true }
+  if (deferChat(file)) return { kind: 'chat', path, title: base }
   const metadata = parseChatMetadata(await app.vault.cachedRead(file))
   return { kind: 'chat', path, title: metadata?.title || base }
 }

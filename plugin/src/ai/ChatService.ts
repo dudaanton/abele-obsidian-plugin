@@ -1,3 +1,4 @@
+import { deferRecovery, deferChat } from './chatCopy'
 import { findModelEntry } from '@/ai/modelEntries'
 import { nodeSectionLive } from './toolSections'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
@@ -355,6 +356,7 @@ export class ChatService {
         const file = app.vault.getAbstractFileByPath(tab.chatFilePath)
         if (!(file instanceof TFile)) continue
 
+        if (await deferRecovery(app, file)) continue
         let created: ChatSession | null = null
         try {
           const session = await this.loadFile(file, () => {
@@ -1700,7 +1702,8 @@ export class ChatService {
       // On an answer in a chat: the chat as it is now, filtered to what was said in it.
       const { app } = GlobalStore.getInstance()
       const chat = app.vault.getAbstractFileByPath(anchor.note)
-      const content = chat instanceof TFile ? await app.vault.cachedRead(chat) : null
+      const content =
+        chat instanceof TFile && !deferChat(chat) ? await app.vault.cachedRead(chat) : null
       // A comment on a comment is also told the levels above, by their quotes alone.
       const lineage = await CommentService.getInstance().lineage(anchor)
       return `${prompt}\n\n${buildMessageCommentContext(anchor, content, lineage)}`

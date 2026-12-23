@@ -1,3 +1,4 @@
+import { deferRecovery } from '@/ai/chatCopy'
 import { viewDocument, viewWindow } from '@/helpers/viewDocument'
 import { shallowRef } from 'vue'
 import type { App } from 'obsidian'
@@ -319,7 +320,12 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
           if (!session) {
             const path = delegationIdentityPath(task.chat) ?? source.path
             const file = app.vault.getAbstractFileByPath(path)
-            if (!(file instanceof TFile) || !service.canCreateTab) return
+            if (
+              !(file instanceof TFile) ||
+              !service.canCreateTab ||
+              (await deferRecovery(app, file))
+            )
+              return
             await service.openChatFile(file, () => registry === tasks)
             session = service.getSessionByFile(file.path)
           }

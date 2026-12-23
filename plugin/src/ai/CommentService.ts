@@ -1,3 +1,4 @@
+import { requireSmallChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { ref, shallowReactive, watch, type Ref, type WatchStopHandle } from 'vue'
@@ -16,7 +17,7 @@ import { ChatService } from './ChatService'
 import { ChatStorage } from './ChatStorage'
 import { AgentRegistry } from './agents/AgentRegistry'
 import { parseChat, parseChatMetadata, serializeChat, serializeMetadata } from './ChatLog'
-import { inspectChat, transformChat } from './chatCopy'
+import { deferChat, deferRecovery, inspectChat, transformChat } from './chatCopy'
 import { navigationPath } from './chatNavigation'
 import { acceptRevision, compatibleReplyHistory, type ReplyProposal } from './replyAnnotations'
 import { firstQuestion } from './chatText'
@@ -370,6 +371,7 @@ export class CommentService implements CommentInfoSource {
       this.loading.delete(oldPath)
     }
     const session = owner ?? (pending ? await pending : null)
+    if (!session && (await deferRecovery(GlobalStore.getInstance().app, file))) return
     const prepared = await ChatStorage.getInstance().prepareDiscussion(file, oldPath)
     const id = prepared.identity
     if (!id) return
@@ -667,7 +669,7 @@ export class CommentService implements CommentInfoSource {
     )
     if (!unseen.length) return
 
-    for (const id of unseen) this.batch.push(this.load(id))
+    for (const id of unseen) this.batch.push(this.load(id, undefined, true))
     this.pendingNotes.add(notePath)
     this.scheduleRepaint()
   }
@@ -718,6 +720,7 @@ export class CommentService implements CommentInfoSource {
     const { app } = GlobalStore.getInstance()
     const file = app.vault.getAbstractFileByPath(this.commentPath(id))
     if (!(file instanceof TFile)) return null
+    if (await deferRecovery(app, file)) return null
     const parsed = await inspectChat(app, file)
     if (parsed.metadata?.type !== 'abele-chat') return null
     // A real session may have opened during the read; prefer its live selected path.
@@ -731,10 +734,10 @@ export class CommentService implements CommentInfoSource {
     }
   }
 
-  async load(id: string, sourceFile?: TFile): Promise<ChatSession | null> {
+  async load(id: string, sourceFile?: TFile, passive = false): Promise<ChatSession | null> {
     id = this.canonicalId(id)
     const generation = this.generations.get(id) ?? 0
-    const validated = sourceFile ?? (await ChatStorage.getInstance().findDiscussion(id))
+    const validated = sourceFile ?? (await ChatStorage.getInstance().findDiscussion(id, passive))
     if (!validated) {
       this.missing.add(id)
       return null
@@ -1024,6 +1027,7 @@ export class CommentService implements CommentInfoSource {
         continue
       }
 
+      if (await deferRecovery(app, child)) continue
       await ChatStorage.getInstance().transformDiscussion(
         child,
         (content) => {
@@ -1129,7 +1133,7 @@ export class CommentService implements CommentInfoSource {
     // the person left behind must not fetch the file back.
     this.generations.set(id, (this.generations.get(id) ?? 0) + 1)
     this.missing.add(id)
-    const validated = await ChatStorage.getInstance().findDiscussion(id)
+    const validated = await ChatStorage.getInstance().findDiscussion(id, true)
     if (!validated) return
 
     const session = this.sessionFor(id)
@@ -1168,7 +1172,7 @@ export class CommentService implements CommentInfoSource {
     })
 
     // Revalidate immediately before deletion too: a sync arrival may have changed ownership.
-    if ((await ChatStorage.getInstance().findDiscussion(id)) === validated)
+    if ((await ChatStorage.getInstance().findDiscussion(id, true)) === validated)
       await ChatStorage.getInstance().deleteChat(validated.path)
     if (notePath) dispatchCommentsChanged(notePath)
   }
@@ -1211,6 +1215,7 @@ export class CommentService implements CommentInfoSource {
     if (!comments) {
       const { app } = GlobalStore.getInstance()
       const chat = app.vault.getAbstractFileByPath(chatPath)
+      if (chat instanceof TFile) requireSmallChat(chat)
       comments =
         chat instanceof TFile ? (parseChatMetadata(await app.vault.read(chat))?.comments ?? []) : []
     }
@@ -1249,6 +1254,7 @@ export class CommentService implements CommentInfoSource {
       const live = this.sessionOnFile(path)
       const file = app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile) || file.extension !== 'abchat') return
+      if (!live && deferChat(file)) return
       const metadata = live ? undefined : parseChatMetadata(await app.vault.read(file))
       if (!live && metadata?.type !== 'abele-chat') return
       const overrides = live?.overrides.value ?? metadata?.overrides
@@ -1306,6 +1312,7 @@ export class CommentService implements CommentInfoSource {
     const file = app.vault.getAbstractFileByPath(path)
     if (!(file instanceof TFile) || file.extension !== 'abchat')
       throw new UiError(uiMessage('streamBError.774edb1289'))
+    requireSmallChat(file)
     const parsed = parseChat(await app.vault.read(file))
     const message =
       parsed.metadata?.type === 'abele-chat' && parsed.messages.find((m) => m.id === id)
@@ -1320,6 +1327,7 @@ export class CommentService implements CommentInfoSource {
     if (!comments) {
       const { app } = GlobalStore.getInstance()
       const file = app.vault.getAbstractFileByPath(path)
+      if (file instanceof TFile) requireSmallChat(file)
       if (file instanceof TFile) comments = parseChatMetadata(await app.vault.read(file))?.comments
     }
     const start = comments?.find((comment) => comment.id === commentId)?.start

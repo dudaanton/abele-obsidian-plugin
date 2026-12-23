@@ -1,3 +1,4 @@
+import { deferChat } from './chatReadPolicy'
 import type { App, TFile } from 'obsidian'
 import type { ChatMessage, ChatMetadata } from './types'
 import { parseChat } from './ChatLog'
@@ -181,6 +182,7 @@ export class ChatSearchIndex {
         batch.map(async (file) => {
           const mtime = file.stat.mtime
           try {
+            if (deferChat(file)) return
             const messages = extractConversation(await app.vault.cachedRead(file))
             this.chats.set(file.path, { mtime, messages })
           } catch {

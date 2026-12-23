@@ -1,3 +1,4 @@
+import { deferRecovery } from './chatCopy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { TFile } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -80,6 +81,7 @@ export async function backfillSummary(path: string, signal: AbortSignal): Promis
   const file = app.vault.getAbstractFileByPath(path)
   if (!(file instanceof TFile)) return null
 
+  if (await deferRecovery(app, file)) return null
   const parsed = await ChatStorage.getInstance().loadChat(file)
   if (parsed.metadata?.type !== 'abele-chat' || parsed.metadata.summary) {
     return parsed.metadata?.summary ?? null

@@ -1,3 +1,4 @@
+import { requireSmallChat } from '@/ai/chatReadPolicy'
 import type { App } from 'obsidian'
 import { parseYaml } from 'obsidian'
 import { markdownLinkTargets } from './markdownLinkTargets'
@@ -58,6 +59,7 @@ export async function collectMediaReferences(app: App): Promise<Set<string>> {
   for (const file of app.vault.getFiles()) {
     const ext = file.extension.toLowerCase()
     if (ext !== 'md' && ext !== 'svg' && !STRUCTURED.has(ext)) continue
+    requireSmallChat(file)
     const text = await app.vault.read(file)
     for (const path of mediaReferencesInText(app, text, file.path, STRUCTURED.has(ext))) {
       referenced.add(path)

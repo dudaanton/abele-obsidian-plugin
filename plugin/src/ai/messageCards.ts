@@ -1,3 +1,4 @@
+import { deferChat } from '@/ai/chatReadPolicy'
 import { t } from '@/i18n'
 import {
   MarkdownRenderChild,
@@ -169,6 +170,7 @@ async function findChatByMessage(messageId: string): Promise<TFile | null> {
   const needle = JSON.stringify(messageId)
   for (const file of vault.getFiles()) {
     if (file.extension !== 'abchat') continue
+    if (deferChat(file)) continue
     if ((await vault.cachedRead(file)).includes(needle)) return file
   }
   return null

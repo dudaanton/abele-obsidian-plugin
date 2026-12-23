@@ -18,7 +18,7 @@ import { AttentionReader } from './AttentionReader'
 import { NodeAttentionWatch } from './NodeAttentionWatch'
 import { delegationAttentionRows, type NodeAttentionTarget } from './nodeAttention'
 import type { DelegationCard } from '@/node/delegation'
-import { chatCopyPath } from '@/ai/chatCopy'
+import { chatCopyPath, deferRecovery } from '@/ai/chatCopy'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import type { ChatMetadata } from '@/ai/types'
 import {
@@ -346,6 +346,7 @@ export class AgentsService {
     if (!main) {
       const copyPath = chatCopyPath(app, file.path)
       if (await app.vault.adapter.exists(copyPath)) {
+        if (await deferRecovery(app, file)) return null
         const raw = await app.vault.adapter.read(copyPath)
         const cut = raw.indexOf('\n')
         if (cut !== -1 && raw.slice(0, cut) === file.path) {

@@ -1,3 +1,4 @@
+import { requireSmallChat } from '@/ai/chatReadPolicy'
 import { prepareExternalFile } from '@/sync/external/fileAccess'
 import type { AgentTool } from '../client'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -65,6 +66,7 @@ export function createReadFileTool(opts?: {
         throw new Error(`Access denied: ${path} is not in workspace scope`)
       const file = app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile)) throw new Error(`File not found: ${path}`)
+      requireSmallChat(file)
       const content = await app.vault.read(file)
       // A chat log is every note its own agent read and every result its tools returned. An
       // agent that can reach one — only with the whole vault open, since no scope takes a chat

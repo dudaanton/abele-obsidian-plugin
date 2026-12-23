@@ -1,3 +1,7 @@
+import { startVaultFileTriggers, vaultFileTriggers } from '@/automations/VaultFileTriggers'
+import { chatCopyPath } from '@/ai/chatCopy'
+import { CommentService } from '@/ai/CommentService'
+import { followChatBindingRename } from '@/ai/chatBindingRenames'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatLogWriter } from '@/ai/ChatLog'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -105,4 +109,88 @@ it.each([true, false])('plans a write of an aged large log on phone=%s', async (
   })
   expect(plan.kind).toBe(isPhone ? 'append' : 'rewrite')
   expect(await app.vault.read(file)).toEqual(original)
+})
+
+it.each([true, false])(
+  'bounds cold services and interrupted recovery on phone=%s',
+  async (isPhone) => {
+    const { app, file, path } = fixture()
+    Object.assign(Platform, { isPhone })
+    const large =
+      '{"v":2,"k":"meta","type":"abele-chat"}\n' +
+      '{"k":"msg","id":"a","role":"user","content":"' +
+      'x'.repeat(60 * 1024 * 1024) +
+      '","timestamp":1}\n'
+    await app.vault.modify(file, large)
+    Object.assign(app.workspace, { iterateAllLeaves: vi.fn() })
+    const discussion = ChatStorage.commentsFolder() + '/sample.abchat'
+    await app.vault.create(
+      discussion,
+      JSON.stringify({
+        v: 2,
+        k: 'meta',
+        type: 'abele-chat',
+        kind: 'comment',
+        commentId: 'sample',
+        commentLocation: discussion,
+        anchor: { note: 'Sample.md' },
+      }) + '\n'
+    )
+    const torn = await app.vault.create('SampleChats/Torn.abchat', '{"v":2')
+    const copy = chatCopyPath(app, torn.path)
+    await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+    await app.vault.adapter.write(copy, torn.path + '\n' + large)
+    app.saveLocalStorage('abele-agent-tabs', {
+      tabs: [{ chatFilePath: torn.path }],
+      activeIndex: 0,
+    })
+    const reads = vi.spyOn(app.vault, 'read')
+    const cached = vi.spyOn(app.vault, 'cachedRead')
+    const raw = vi.spyOn(app.vault.adapter, 'read')
+    const binary = vi.spyOn(app.vault.adapter, 'readBinary')
+    const chats = ChatService.getInstance()
+    const comments = CommentService.getInstance()
+    try {
+      await AgentsService.getInstance().start()
+      await ChatStorage.getInstance().refreshHistory()
+      await chats.restoreTabs()
+      await comments.handleRename('Sample.md', 'Moved.md')
+      await followChatBindingRename('Sample.md', 'Moved.md')
+      const sizes = [...reads.mock.calls, ...cached.mock.calls].map(([f]) => f.stat.size)
+      expect(sizes.some((n) => n > 1024 * 1024)).toBe(!isPhone)
+      expect(raw.mock.calls.some(([p]) => p === copy)).toBe(!isPhone)
+      if (isPhone) {
+        expect(binary.mock.calls.filter(([p]) => p === copy || p === path)).toEqual([])
+        expect(await app.vault.adapter.exists(copy)).toBe(true)
+      }
+    } finally {
+      comments.destroy()
+    }
+  },
+  30000
+)
+
+it('retains a file wake until the large phone chat opens', async () => {
+  const { app, file, path } = fixture()
+  AbeleConfig.getInstance().ai.enabled = true
+  const chats = ChatService.getInstance()
+  const open = vi.spyOn(chats, 'openChatFile').mockResolvedValue(undefined)
+  vi.useFakeTimers()
+  const stop = startVaultFileTriggers(app)
+  try {
+    vaultFileTriggers().add(path, ['Sample/'])
+    vaultFileTriggers().receive({ kind: 'modified', path: 'Sample/item.md' }, [])
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(open).not.toHaveBeenCalled()
+    const wake = vi.fn(async () => [])
+    vi.spyOn(chats, 'getSessionByFile').mockReturnValue({
+      currentChatFile: { value: file },
+      wakeForFileTriggers: wake,
+    } as unknown as ChatSession)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(wake).toHaveBeenCalledOnce()
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
 })

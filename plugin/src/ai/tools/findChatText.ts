@@ -1,3 +1,4 @@
+import { requireSmallChat } from '@/ai/chatReadPolicy'
 import type { TFile, Vault } from 'obsidian'
 import { chatForAgent, isChatLog } from '../chatText'
 import { conversationLog } from '../ChatLog'
@@ -40,6 +41,7 @@ export async function findChatText(
   cache.delete(file.path)
   const mtime = file.stat.mtime
   const size = file.stat.size
+  requireSmallChat(file)
   const raw = await read()
   // A large log is reduced cooperatively before the synchronous codec sees it. Detection
   // uses the reduced log too, so renamed JSONL chats never take the full metadata scan.

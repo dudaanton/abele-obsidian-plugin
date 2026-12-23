@@ -1,5 +1,7 @@
+import { deferChat } from './chatReadPolicy'
+export { deferChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
-import type { App, TFile } from 'obsidian'
+import { Platform, type App, type TFile } from 'obsidian'
 import { nanoid } from 'nanoid'
 import {
   finishChatWorkCooperatively,
@@ -27,6 +29,21 @@ export function chatCopyPath(app: App, chatPath: string): string {
   }
   const name = (hash >>> 0).toString(16).padStart(8, '0')
   return `${app.vault.configDir}/plugins/abele/chat-backups/${name}.abchat`
+}
+
+/** Passive operations that can recover or rewrite must admit both files. */
+export async function deferRecovery(app: App, file: TFile): Promise<boolean> {
+  if (!Platform.isPhone) return false
+  if (deferChat(file)) return true
+  const path = chatCopyPath(app, file.path)
+  try {
+    const adapter = app.vault.adapter
+    if (!(await adapter.exists(path))) return deferChat(file)
+    const copy = await adapter.stat(path)
+    return !copy || !Number.isFinite(copy.size) || deferChat({ stat: copy }) || deferChat(file)
+  } catch {
+    return true
+  }
 }
 
 const activeByVault = new WeakMap<App['vault'], Set<string>>()

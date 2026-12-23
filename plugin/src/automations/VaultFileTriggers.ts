@@ -1,3 +1,4 @@
+import { deferRecovery } from '@/ai/chatCopy'
 import { TFile, TFolder, Vault, type App, type TAbstractFile } from 'obsidian'
 import { shallowRef } from 'vue'
 import {
@@ -64,7 +65,7 @@ export function startVaultFileTriggers(app: App, ready = () => true): () => void
       if (!session) {
         const file = app.vault.getAbstractFileByPath(chat)
         if (!(file instanceof TFile)) return
-        if (!service.canCreateTab) return false
+        if (!service.canCreateTab || (await deferRecovery(app, file))) return false
         await service.openChatFile(file, () => current === triggers)
         session = service.getSessionByFile(chat)
       }

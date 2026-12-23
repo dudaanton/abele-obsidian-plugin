@@ -1,3 +1,4 @@
+import { requireSmallChat } from '@/ai/chatReadPolicy'
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { UserContentPart } from './client'
@@ -103,6 +104,7 @@ export async function resolveAttachmentsForApi(
       // Checked before the text branch below, which would hand over the raw log — and the log
       // is every note the other chat's agent read and every result its tools returned.
       try {
+        requireSmallChat(file)
         parts.push({ type: 'text', text: chatForAgent(await app.vault.read(file), file.basename) })
       } catch {
         parts.push({ type: 'text', text: `[Cannot read: ${path}]` })

@@ -114,7 +114,7 @@ export class ChatTreeModel implements ChatTreeSource {
       ...entry,
     }))
     const known = new Set(history.map((entry) => entry.path))
-    for (const file of await ChatStorage.getInstance().discussionFiles(true))
+    for (const file of await ChatStorage.getInstance().discussionFiles())
       if (!known.has(file.path)) history.push({ path: file.path, title: '', created: '' })
     const parents: Record<string, string> = {}
     const helpers: Array<{ parent: string; chat: ChatTreeChat }> = []

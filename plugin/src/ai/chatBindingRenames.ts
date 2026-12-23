@@ -5,7 +5,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatSelectionBindings } from './chatBindings'
 import { renameBoundMessage } from './chatBindingEdits'
 import { replyMarkdownText } from './replyMarkdown'
-import { readChatSnapshot, rewriteChat } from './chatCopy'
+import { deferRecovery, readChatSnapshot, rewriteChat } from './chatCopy'
 import { serializeChat } from './ChatLog'
 
 let renaming: Promise<void> = Promise.resolve()
@@ -24,6 +24,7 @@ export function followChatBindingRename(oldPath: string, newPath: string): Promi
         await new ChatSelectionBindings(session).rename(oldPath, newPath)
         continue
       }
+      if (await deferRecovery(app, file)) continue
       const { content: prior, parsed: loaded } = await readChatSnapshot(app, file)
       if (
         !loaded.metadata ||

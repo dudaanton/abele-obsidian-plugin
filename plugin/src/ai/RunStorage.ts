@@ -1,3 +1,4 @@
+import { requireSmallChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { TFile, TFolder } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -123,6 +124,7 @@ export class RunStorage {
     if (!(file instanceof TFile)) return null
 
     try {
+      if (options.readOnly) requireSmallChat(file)
       // A clone is a reader, not an owner recovering this run or removing its safety copy.
       const content = options.readOnly ? await app.vault.read(file) : await this.readContent(file)
       const run = JSON.parse(content) as RunFile
@@ -175,6 +177,7 @@ export class RunStorage {
       seen.add(runId)
       const file = app.vault.getAbstractFileByPath(this.runPath(runId))
       if (!(file instanceof TFile)) continue
+      requireSmallChat(file)
       // Discover children before removing the only transcript that makes them reachable.
       // A broken transcript still gets deleted, but its unknown children cannot be guessed.
       try {
