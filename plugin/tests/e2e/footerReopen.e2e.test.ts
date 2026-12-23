@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { evalLong } from './helpers/obsidianCli'
 import { targets } from './helpers/target'
+import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 
 targets('desktop')
 
@@ -10,7 +11,7 @@ it('draws the live preview footer again after visiting a task in the same tab', 
     const api=window.__abeleTest, store=api.GlobalStore.getInstance()
     const sample='sample-group-'+crypto.randomUUID()
     const created=[]
-    const leaf=app.workspace.getLeaf('tab')
+    const leaf=(${createFixtureTab})(app.workspace)
     const wait=ms=>new Promise(r=>setTimeout(r,ms))
     const snapshot=()=>{
       const v=leaf.view, cm=v.editor?.cm, root=v.containerEl
