@@ -1,5 +1,6 @@
 import type { AgentTool } from '../client'
 import { DEFAULT_TIMEOUT_MS, request as requestUrl } from '@/helpers/http'
+import { savedKeysInUrl } from '@/secrets/destinations'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import {
   prepareSecretRequest,
@@ -136,7 +137,8 @@ export function createFetchTool(): AgentTool {
           )
         const info = secretRequestInfo(request)
         const prepared = prepareSecretRequest(request, once)
-        const keyValues = prepared.secretValues.filter(Boolean)
+        const literalUrlKeys = savedKeysInUrl(request.url, AbeleConfig.getInstance())
+        const keyValues = [...prepared.secretValues.filter(Boolean), ...literalUrlKeys]
         if (options.contains && keyValues.some((value) => options.contains?.includes(value)))
           throw new Error('A wake filter cannot include a saved key')
         const launch = {
@@ -153,7 +155,8 @@ export function createFetchTool(): AgentTool {
         const resumable = options.resume ? launch : undefined
         if (
           resumable &&
-          (redactSecrets(JSON.stringify(request), keyValues) !== JSON.stringify(request) ||
+          (literalUrlKeys.length > 0 ||
+            redactSecrets(JSON.stringify(request), keyValues) !== JSON.stringify(request) ||
             request.body !== undefined ||
             Object.entries(request.headers ?? {}).some(
               ([name, value]) =>
@@ -198,7 +201,9 @@ export function createFetchTool(): AgentTool {
             launch,
             method,
             once,
-            redactSecrets(`${method} ${url.origin}${url.pathname}`, keyValues)
+            literalUrlKeys.length
+              ? method
+              : redactSecrets(`${method} ${url.origin}${url.pathname}`, keyValues)
           )
         }
         return {

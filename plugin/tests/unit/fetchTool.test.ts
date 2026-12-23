@@ -3,7 +3,16 @@ import { createFetchTool } from '@/ai/tools/FetchTool'
 import { request } from '@/helpers/http'
 
 vi.mock('@/helpers/http', () => ({ request: vi.fn(), DEFAULT_TIMEOUT_MS: 30_000 }))
-vi.mock('@/services/AbeleConfig', () => ({ AbeleConfig: { getInstance: () => ({}) } }))
+vi.mock('@/services/AbeleConfig', () => ({
+  AbeleConfig: {
+    getInstance: () => ({ ai: { secrets: [{ keyId: 'sample-key', name: 'Sample' }] } }),
+  },
+}))
+vi.mock('@/secrets/SecretStore', () => ({
+  secrets: () => ({
+    get: (id: string) => (id === 'sample-key' ? 'sample-private-token' : undefined),
+  }),
+}))
 const { registerHttp, attachBackgroundHttp } = vi.hoisted(() => ({
   registerHttp: vi.fn(),
   attachBackgroundHttp: vi.fn(),
@@ -15,7 +24,10 @@ vi.mock('@/automations/VaultBackgroundCommands', () => ({
 vi.mock('@/ai/tools/secretUtils', () => ({
   snapshotSecretRequest: (input: object) => input,
   secretRequestInfo: () => ({ bindings: [] }),
-  prepareSecretRequest: (input: object) => ({ ...input, secretValues: ['sample-private-token'] }),
+  prepareSecretRequest: (input: object) => ({
+    ...input,
+    secretValues: JSON.stringify(input).includes('abele_key:token') ? ['sample-private-token'] : [],
+  }),
   redactSecrets: (text: string, values: string[]) =>
     values.reduce((output, value) => output.replaceAll(value, '[saved key]'), text),
 }))
@@ -53,7 +65,10 @@ it('redacts a key that crosses the foreground result truncation boundary', async
     json: null,
     arrayBuffer: new ArrayBuffer(0),
   })
-  const result = await createFetchTool().execute('sample', { url: 'https://example.invalid/' })
+  const result = await createFetchTool().execute('sample', {
+    url: 'https://example.invalid/',
+    headers: { Authorization: 'Bearer ${abele_key:token}' },
+  })
   expect(result.content[0]?.text.slice(-50)).not.toContain('sample')
 })
 
@@ -138,4 +153,34 @@ it.each([
     context
   )
   expect(registerHttp.mock.calls[0]?.[3].http.resumable.request.url).toBe(url)
+})
+it.each([
+  'https://example.invalid/v1/events?token=sample-private-token',
+  'https://example.invalid/v1/events?token=sample%2Dprivate-token',
+])('rejects a literal replay URL key: %s', async (url) => {
+  registerHttp.mockResolvedValue(true)
+  const tool = createFetchTool()
+  const session = {
+    branchLeafId: 'branch',
+    delegationParentId: 'chat',
+    currentChatFile: { value: { path: 'Sample.abchat' } },
+    getToolMode: () => 'auto',
+    ownsBackgroundBranch: () => true,
+    hasBackgroundRequestUrl: (id: string, value: string) => id === 'sample' && value === url,
+    ensureDelegationParentId: async () => 'chat',
+    saveForRelease: async () => {},
+  }
+  const context = { session } as unknown as Parameters<typeof tool.execute>[3]
+  await expect(
+    tool.execute(
+      'sample',
+      {
+        url,
+        background: { purpose: 'Read shipment events', format: 'sse', resume: {} },
+      },
+      undefined,
+      context
+    )
+  ).rejects.toThrow('without raw credentials')
+  expect(registerHttp).not.toHaveBeenCalled()
 })

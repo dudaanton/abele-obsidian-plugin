@@ -84,6 +84,31 @@ export function checkKeyDestination(
   policy().check(keyId, url, keyDestinations(settings), approvedOnce)
 }
 /** Also protects service clients passed a cached or manually assembled credential header. */
+function requestKeyIds(settings: AbeleSettings): Set<string> {
+  return new Set([
+    ...keyDestinations(settings).map((destination) => destination.keyId),
+    ...(settings.ai?.secrets ?? []).map((secret) => secret.keyId),
+  ])
+}
+
+export function savedKeysInUrl(url: string, settings: AbeleSettings): string[] {
+  const decoded = url.replace(/(?:%[0-9a-f]{2})+/gi, (escaped) => {
+    try {
+      return decodeURIComponent(escaped)
+    } catch {
+      return escaped.replace(/%([0-7][0-9a-f])/gi, (_, hex: string) =>
+        String.fromCharCode(Number.parseInt(hex, 16))
+      )
+    }
+  })
+  const values: string[] = []
+  for (const id of requestKeyIds(settings)) {
+    const value = secrets().get(id)
+    if (value && (url.includes(value) || decoded.includes(value))) values.push(value)
+  }
+  return values
+}
+
 export function checkRequestDestinations(
   request: RequestUrlParam,
   settings: AbeleSettings,
@@ -110,11 +135,7 @@ export function checkRequestDestinations(
     .map(([, value]) => value)
   if (credentialHeaders.length) checkKeyTransport(request.url)
   const recognised = new Set<string>()
-  const keyIds = new Set([
-    ...keyDestinations(settings).map((d) => d.keyId),
-    ...(settings.ai?.secrets ?? []).map((s) => s.keyId),
-  ])
-  for (const keyId of keyIds) {
+  for (const keyId of requestKeyIds(settings)) {
     const value = secrets().get(keyId)
     if (!value) continue
     const matchedBasic = basics.filter(({ credentials }) => credentials?.password === value)
