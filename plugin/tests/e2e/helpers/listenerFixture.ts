@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect } from 'vitest'
 import { columnShot } from './columnShots'
+import { modalDismiss } from './modalDismiss'
 import { evalLong, reloadApp } from './obsidianCli'
 import { shotDir } from './shots'
 import { exposeToPhone } from './phone'
@@ -14,7 +15,7 @@ async function until(test: () => boolean, ms = 30000) {
   expect(test()).toBe(true)
 }
 
-export async function exerciseListeners(phone: boolean) {
+export async function exerciseListeners(phone: boolean, emulated = false) {
   const layout = phone ? 'phone' : 'desktop'
   const shots = shotDir('abele-listeners')
   const shot = (name: string) => columnShot(`${shots}/${layout}-${name}.png`)
@@ -55,7 +56,10 @@ export async function exerciseListeners(phone: boolean) {
     const sequence = Number(cursor)
     const flood = key === 'a' && full
     const count = flood ? 1400 : sequence < available ? 1 : 0
-    const items = Array.from({ length: count }, (_, i) => ({ id: sequence + '-' + i, data: key }))
+    const items = Array.from({ length: count }, (_, i) => ({
+      id: sequence + '-' + i,
+      data: flood ? key : 'Incoming sample ' + key,
+    }))
     res.end(JSON.stringify({ cursor: String(sequence + (count ? 1 : 0)), items, more: flood }))
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -67,7 +71,7 @@ export async function exerciseListeners(phone: boolean) {
   }
   let scenarioFailed = false
   try {
-    if (phone) {
+    if (phone && !emulated) {
       const excluded = new Set([port])
       unexpose = await exposeToPhone(
         port,
@@ -162,6 +166,18 @@ return op==='ack'?true:reply.data`
         return true
       }
       const state=()=>doc.querySelector('.abele-listener-state')
+      fixture.expand=async()=>{
+        const dismiss=${modalDismiss.toString()}
+        dismiss(state().closest('.modal-container')).click()
+        await until(()=>!state())
+        const divider=()=>[...doc.querySelectorAll('.abele-session-mark__label')].filter(el=>el.textContent.includes('External data')).at(-1)
+        await until(()=>divider()?.getAttribute('aria-expanded')==='false')
+        divider().click()
+        await until(()=>doc.querySelector('.abele-session-mark__items')?.textContent.includes('Incoming sample a'))
+        divider().scrollIntoView({block:'center'})
+        await wait(400)
+        return true
+      }
       fixture.started=()=>until(()=>turns.a===1)
       fixture.row=label=>until(()=>state()?.textContent.includes(label))
       fixture.click=label=>state().closest('.setting-item').querySelector('[aria-label="'+label+'"]').click()
@@ -176,9 +192,30 @@ return op==='ack'?true:reply.data`
         90000
       )
     ).toBe('true')
+    expect(
+      await evalLong(`(()=>{
+      const card=app.workspace.containerEl.ownerDocument.querySelector('.abele-tool-approval')
+      return card.querySelector('.abele-tool-approval__what').textContent.trim()==='Start listener'
+        && card.querySelector('.internal-link')?.textContent.includes('sample-inbox.js')
+        && !/[a-f0-9]{64}/i.test(card.textContent)
+    })()`)
+    ).toBe('true')
     shot('approval')
     await evalLong('window.__sampleInbox.start()')
     await row('Listening', 'listening')
+    expect(
+      await evalLong(
+        `app.workspace.containerEl.ownerDocument.querySelector('.abele-listener-state').parentElement.textContent.includes('0 pending')`
+      )
+    ).toBe('false')
+    if (emulated) {
+      available = 1
+      await evalLong('window.__sampleInbox.release()')
+      await until(() => ack.a.includes('1'))
+      expect(await evalLong('window.__sampleInbox.expand()', 45000)).toBe('true')
+      shot('expanded')
+      return
+    }
     if (phone) {
       await evalLong('window.__sampleInbox.hide(true)')
       await row('Paused', 'suspended')
@@ -219,6 +256,8 @@ return op==='ack'?true:reply.data`
     full = false
     const stopped = polls.a
     if (!phone) {
+      expect(await evalLong('window.__sampleInbox.expand()', 45000)).toBe('true')
+      shot('expanded')
       await until(() => failures === 0, 330000)
       const before = polls.b
       await until(() => polls.b > before, 80000)
