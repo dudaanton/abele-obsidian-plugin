@@ -20,9 +20,13 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
       const until = async (fn, what = 'UI') => { for (let i = 0; i < 100; i++) { const value = fn(); if (value) return value; await wait(50) } throw Error(what + ' did not appear') }
       // The phone slides a menu sheet away after its item is pressed; the next menu is only
       // reliably the one just opened once the old sheet has left the DOM.
-      const menusGone = () => until(() => !document.querySelector('.menu'), 'no menu')
+      const pages = window.__e2eHost?.surfaces ?? document;
+      const menus = () => window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]
+      let before = []
+      const opened = () => window.__e2eHost ? window.__e2eHost.surfaces.openedMenu(before) : menus().find(menu => !before.includes(menu))
+      const menusGone = async () => { await until(() => !opened(), 'no menu'); before = menus() }
       const fromMenu = async text => {
-        const item = await until(() => [...document.querySelectorAll('.menu .menu-item')].find(el => el.textContent.trim() === text), 'menu item ' + text)
+        const item = await until(() => [...opened()?.querySelectorAll('.menu-item') ?? []].find(el => el.textContent.trim() === text), 'menu item ' + text)
         item.click()
         await menusGone()
       }
@@ -35,11 +39,11 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
       const layout = app.workspace.getLayout()
       let tab, session, getTools, chatFile
       const created = [], observations = {}, cuts = [], over = []
-      const close = async () => { (${modalDismiss})(document)?.click(); await wait(100) }
-      const root = () => document.querySelector('.abele-chat-artifacts')
+      const close = async () => { (${modalDismiss})(root()?.closest('.modal-container'))?.click(); await wait(100) }
+      const root = () => pages.querySelector('.abele-chat-artifacts')
       const openArtifacts = async () => {
-        const overflow = await until(() => document.querySelector('.abele-ai-chat__overflow [aria-haspopup="menu"]'))
-        await menusGone()
+        const overflow = await until(() => pages.querySelector('.abele-ai-chat__overflow [aria-haspopup="menu"]'))
+        before = menus()
         overflow.click()
         await fromMenu('Files from this chat')
         await until(root, 'files view')
@@ -55,7 +59,7 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
         const more = host.querySelector('.abele-chat-artifacts__more')
         if (more) more.click()
         else host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }))
-        return [...(await until(() => document.querySelector('.menu'), 'menu')).querySelectorAll('.menu-item')]
+        return [...(await until(opened, 'menu')).querySelectorAll('.menu-item')]
       }
       const press = async (host, text) => {
         const item = (await menuOf(host)).find(el => el.textContent.trim() === text)
@@ -122,10 +126,11 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
         config.ai.scriptsEnabled = false
         await chats.revealSidebar()
         app.vault.setConfig('nativeMenus', false)
-        const overflow = () => document.querySelector('.abele-ai-chat__overflow [aria-haspopup="menu"]')
+        const overflow = () => pages.querySelector('.abele-ai-chat__overflow [aria-haspopup="menu"]')
         await until(overflow)
-        document.querySelector('.abele-chat-input__expand').click()
-        await until(() => document.querySelector('.abele-ai-chat--composing'))
+        pages.querySelector('.abele-chat-input__expand').click()
+        await until(() => pages.querySelector('.abele-ai-chat--composing'))
+        before = menus()
         overflow().click()
         await fromMenu('Files from this chat')
         await until(root, 'files view')
@@ -139,10 +144,10 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
           for (const field of root().querySelectorAll('button, [tabindex="0"]')) {
             if (field.disabled) continue
             field.focus()
-            const s = getComputedStyle(field), reach = Math.max((${outwardBoxShadowReach.toString()})(s.boxShadow), s.outlineStyle !== 'none' ? parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset || '0') : 0)
+            const s = field.ownerDocument.defaultView.getComputedStyle(field), reach = Math.max((${outwardBoxShadowReach.toString()})(s.boxShadow), s.outlineStyle !== 'none' ? parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset || '0') : 0)
             const r = field.getBoundingClientRect()
-            for (let parent = field.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
-              const style = getComputedStyle(parent); if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+            for (let parent = field.parentElement; parent && parent !== field.ownerDocument.documentElement; parent = parent.parentElement) {
+              const style = parent.ownerDocument.defaultView.getComputedStyle(parent); if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
               const b = parent.getBoundingClientRect(), left = b.left + parent.clientLeft
               if (Math.max(left - r.left + reach, r.right + reach - left - parent.clientWidth) > .5) cuts.push(field.textContent.trim())
             }
@@ -154,7 +159,7 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
         card(script).querySelector('.tree-item-self').click(); await wait(200)
         observations.opened = app.workspace.getLeavesOfType('abele-code').some(leaf => leaf.view.file?.path === script)
         await press(card(script), 'Reveal in explorer'); await wait(200)
-        observations.revealRows = [...document.querySelectorAll('.nav-file')].filter(el => el.dataset.path === script || el.querySelector('[data-path]')?.dataset.path === script).map(el => ({ cls: el.className + ' ' + el.querySelector('.nav-file-title')?.className, path: el.dataset.path, text: el.textContent }))
+        observations.revealRows = [...pages.querySelectorAll('.nav-file')].filter(el => el.dataset.path === script || el.querySelector('[data-path]')?.dataset.path === script).map(el => ({ cls: el.className + ' ' + el.querySelector('.nav-file-title')?.className, path: el.dataset.path, text: el.textContent }))
         observations.revealed = observations.revealRows.some(row => /is-selected|is-active/.test(row.cls))
         const note = directory + '/sample-note.md'
         await press(card(note), 'Unlink from chat'); await until(() => !card(note))
@@ -181,16 +186,16 @@ describe.skipIf(!available)('one view of a chat’s artifacts', () => {
         await press(card(upload.path), 'Show in chat')
         await until(() => !root(), 'files view closed')
         const sourceVisible = () => {
-          const source = document.querySelector('[data-message-id="sample-upload"]')
+          const source = pages.querySelector('[data-message-id="sample-upload"]')
           const box = source?.closest('.abele-ai-chat__messages')
-          if (!box || box.closest('.abele-ai-chat--composing') || getComputedStyle(box).display === 'none') return false
+          if (!box || box.closest('.abele-ai-chat--composing') || box.ownerDocument.defaultView.getComputedStyle(box).display === 'none') return false
           const b = box.getBoundingClientRect(), s = source.getBoundingClientRect()
           // Wait for the owning chat's reveal and scroll, not just the dialog's removal.
           return source.classList.contains('abele-footnote-flash') && b.width > 0 && b.height > 0 &&
-            b.left >= -1 && b.right <= innerWidth + 1 && s.bottom > b.top && s.top < b.bottom
+            b.left >= -1 && b.right <= box.ownerDocument.defaultView.innerWidth + 1 && s.bottom > b.top && s.top < b.bottom
         }
         await until(sourceVisible, 'the upload in its chat')
-        observations.source = !!document.querySelector('[data-message-id="sample-upload"]')
+        observations.source = !!pages.querySelector('[data-message-id="sample-upload"]')
         observations.sourceVisible = sourceVisible()
         observations.sourceShot = await capture('source')
         return JSON.stringify({ ...observations, cuts, over })

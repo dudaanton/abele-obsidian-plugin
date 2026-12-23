@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, expect, it } from 'vitest'
 import {
   evalRaw,
@@ -43,7 +44,7 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
         }
         const approve = api.networkSecurity.approveScriptKeyRequest
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-        const cancel = () => document.querySelector('.abele-modal__footer button')?.click()
+        const cancel = () => (${modalDismiss})(document)?.click()
         try {
           // Recipient consent validates the current protected value, not just its key identifier.
           store.set(keyId, 'fake-sample-recipient-value'); ownedKey = true; await store.flush()
@@ -66,6 +67,8 @@ describe.skipIf(!available)('remembered saved-key recipients', () => {
           }
           buttons.find(button => button.textContent === 'Allow address and send').click()
           await first
+          for (let i=0; modal.isConnected && i<100; i++) await wait(50)
+          if (modal.isConnected) throw Error('Initial key question did not close')
           const allowed = persisted?.secrets[0].allowedOrigins
           // Re-read the saved settings rather than relying on the dialog's config object.
           config.ai = persisted

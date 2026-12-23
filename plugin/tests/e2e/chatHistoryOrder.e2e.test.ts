@@ -135,9 +135,9 @@ const script = `(async () => {
     return !!(await until(() => !modal(), 3000))
   }
   // The order is a glyph beside the search field opening Obsidian's menu of orders; nativeMenus
-  // is off for the run so the desktop draws it in the DOM, the way the phone always does.
+  // is off for the run so the desktop draws it in the DOM, while the phone may use a native menu.
   const ORDER_TITLES = { last: 'Last message', created: 'Date created' }
-  const menuItem = (text) => [...document.querySelectorAll('.menu .menu-item')].find((el) =>
+  const menuItem = (text) => (window.__e2eHost?.surfaces.menuItems('.menu-item') ?? [...document.querySelectorAll('.menu .menu-item')]).find((el) =>
     (el.querySelector('.menu-item-title')?.textContent ?? el.textContent).trim() === text)
   const choose = async (value) => {
     const button = modal().querySelector('button.abele-chat-history__order')
@@ -145,9 +145,11 @@ const script = `(async () => {
     button.click()
     const item = await until(() => menuItem(ORDER_TITLES[value]), 3000)
     if (!item) throw new Error('the order menu has no ' + ORDER_TITLES[value])
+    const sheet = item.closest('.menu')
+    if (!sheet) throw Error('Missing order menu container')
     item.click()
     // The phone slides its menu sheet away: wait until it is gone, not just clicked.
-    if (!(await until(() => !document.querySelector('.menu'), 3000))) throw new Error('the order menu did not close')
+    if (!(await until(() => !(window.__e2eHost?.surfaces.menus() ?? [...document.querySelectorAll('.menu')]).includes(sheet), 3000))) throw new Error('the order menu did not close')
     await wait(300)
   }
   // Searching the messages too is a pressed-or-not glyph button beside the field.
