@@ -72,7 +72,8 @@ const script = `(async () => {
   const opened = () => !!svc.getSessionByFile(chatPath)
   const tap = async (name, el) => {
     const {x,y} = await (${phoneTapTarget.toString()})(()=>el,wait)
-    const under = document.elementFromPoint(x, y)
+    const doc = el.ownerDocument, win = doc.defaultView
+    const under = doc.elementFromPoint(x, y)
     hits[name] = under === el || el.contains(under) ? 'on it' : 'covered by ' + (under ? under.className + (under.closest('.notice') ? ' "' + under.closest('.notice').textContent.trim().slice(0, 160) + '"' : '') : 'nothing')
     if (!window.__e2eHost) return el.click()
     const failures = []
@@ -81,12 +82,12 @@ const script = `(async () => {
     const trace = (event) => {
       events.push({ type: event.type, at: event.timeStamp, target: event.target?.tagName,
         onChip: event.target === el || el.contains(event.target),
-        prevented: event.defaultPrevented, active: document.activeElement?.tagName,
-        keyboard: getComputedStyle(document.body).getPropertyValue('--keyboard-height') })
+        prevented: event.defaultPrevented, active: doc.activeElement?.tagName,
+        keyboard: win.getComputedStyle(doc.body).getPropertyValue('--keyboard-height') })
     }
-    for (const type of types) document.addEventListener(type, trace, true)
+    for (const type of types) doc.addEventListener(type, trace, true)
     stopTapTrace = () => {
-      for (const type of types) document.removeEventListener(type, trace, true)
+      for (const type of types) doc.removeEventListener(type, trace, true)
     }
     for (let attempt = 0; attempt < 3; attempt++) {
       // The product handles touchend directly: receipt of a compatibility mouse
@@ -231,7 +232,7 @@ const script = `(async () => {
       // Reveal again until the row is there, as a person would scroll to it.
       await app.workspace.revealLeaf(explorer)
       const reveal = () => app.internalPlugins.getPluginById('file-explorer').instance.revealInFolder(chat)
-      const rowOf = () => document.querySelector('.nav-file-title[data-path="' + chatPath + '"]')
+      const rowOf = () => explorer.view.containerEl.querySelector('.nav-file-title[data-path="' + chatPath + '"]')
       let row = null
       for (let i = 0; i < 10 && !row; i++) {
         reveal()
@@ -245,7 +246,7 @@ const script = `(async () => {
           leftCollapsed: app.workspace.leftSplit.collapsed,
           explorerShown: !!view?.containerEl?.getClientRects().length,
           height: view?.containerEl?.getBoundingClientRect().height ?? null,
-          rows: document.querySelectorAll('.nav-file-title').length,
+          rows: view.containerEl.querySelectorAll('.nav-file-title').length,
           active: app.workspace.activeLeaf?.view?.getViewType() ?? null,
         }))
       }

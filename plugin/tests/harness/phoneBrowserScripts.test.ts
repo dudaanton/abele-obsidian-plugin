@@ -206,3 +206,23 @@ it('keeps three-letter weekdays and complete dates in the emitted drag probe', (
   for (const label of ['Mo 05.01', 'Mon', 'Monday 05.01', ' · Mo '])
     expect(pattern.test(label)).toBe(false)
 })
+
+it('finds the chat row in the Files drawer even when another view has the same path', () => {
+  const source = readFileSync('tests/e2e/chatOpenPhone.e2e.test.ts', 'utf8')
+  const lookup = source.match(/const rowOf = (.*)/)![1]
+  const drawer = document.implementation.createHTMLDocument()
+  const containerEl = drawer.createElement('div')
+  const chatPath = 'Sample.abchat'
+  const row = containerEl.appendChild(drawer.createElement('div'))
+  row.className = 'nav-file-title'
+  row.dataset.path = chatPath
+  drawer.body.append(containerEl)
+  const other = containerEl.cloneNode(true)
+  document.body.append(other)
+  try {
+    const rowOf = new Function('explorer', 'chatPath', 'document', 'return ' + lookup)
+    expect(rowOf({ view: { containerEl } }, chatPath, document)()).toBe(row)
+  } finally {
+    other.parentNode?.removeChild(other)
+  }
+})
