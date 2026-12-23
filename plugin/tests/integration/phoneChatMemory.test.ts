@@ -93,7 +93,7 @@ function ranges({ app, file }: ReturnType<typeof fixture>, initial: string, late
     size: bytes.length,
     stamp: {
       size: bytes.length,
-      mtime: file.stat.mtime + Number(bytes.length !== file.stat.size),
+      mtime: file.stat.mtime + (bytes.length !== file.stat.size ? 0.75 : 0),
       generation: String(bytes.length),
     },
     async read(offset, length) {

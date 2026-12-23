@@ -1367,7 +1367,7 @@ export class ChatStorage {
         // old size. Publish only under the revision of the verified bytes.
         const revision =
           stamp && stamp.size !== file.stat.size
-            ? `${stamp.mtime}:${stamp.size}`
+            ? `${Math.round(stamp.mtime)}:${stamp.size}`
             : this.pageRevision(file)
         if (this.pages && phone.cached && base !== revision) {
           try {
