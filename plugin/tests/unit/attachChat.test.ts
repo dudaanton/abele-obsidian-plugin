@@ -605,8 +605,52 @@ it('restores a closed listener silently and delivers saved items while polling i
     expect(hidden?.isDestroyed).toBe(false)
     await vaultBackgroundCommands().stopCommand(chat, 'sample')
     expect(hasRunningListener(chat)).toBe(false)
+    await vi.waitFor(() => expect(hidden?.isDestroyed).toBe(true), { timeout: 3500 })
   } finally {
     stop()
     vi.unstubAllGlobals()
   }
 }, 12000)
+
+it('counts hidden chats against capacity when they become visible', async () => {
+  const chats = ChatService.getInstance()
+  const file = await seedChat('Silent inbox')
+  const hidden = await chats.loadListenerChat(file)
+  vi.spyOn(chats, 'canCreateTab', 'get').mockReturnValue(false)
+  await chats.openChatFile(file)
+  expect(chats.tabOrder.value).not.toContain(hidden!.id)
+  expect(chats.hasRoomFor(hidden!)).toBe(false)
+  expect(chats.reserveTab(hidden!)).toBeNull()
+  expect(chats.adoptSession(hidden!)).toBe(false)
+})
+it('saves listener completion even if polling detaches during the answer', async () => {
+  const session = await openSession(await seedChat('Offline inbox'))
+  const owner = await session.ensureDelegationParentId()
+  let attached = true
+  const internals = session as unknown as {
+    resolveModel(): object
+    turnAborted: boolean
+    runAgentLoop(auto: boolean, start: () => Promise<void>): Promise<void>
+    allInternalMessages: unknown[]
+    afterTurn(): Promise<void>
+    checkAnswer(): Promise<void>
+  }
+  vi.spyOn(internals, 'resolveModel').mockReturnValue({})
+  vi.spyOn(internals, 'afterTurn').mockResolvedValue()
+  vi.spyOn(internals, 'checkAnswer').mockResolvedValue()
+  vi.spyOn(internals, 'runAgentLoop').mockImplementation(async (_, start) => {
+    internals.turnAborted = false
+    await start()
+    attached = false
+    internals.allInternalMessages.push({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'done' }],
+      stopReason: 'stop',
+      timestamp: 2,
+    })
+  })
+  const batch = { id: 'offline', sequences: [1], external: [{ id: 'one', data: 'sample' }] }
+  expect(await session.wakeForBackgroundTasks(owner, batch, () => attached)).toBe(true)
+  expect(await session.wakeForBackgroundTasks(owner, batch, () => true)).toBe(true)
+  expect(internals.runAgentLoop).toHaveBeenCalledOnce()
+})

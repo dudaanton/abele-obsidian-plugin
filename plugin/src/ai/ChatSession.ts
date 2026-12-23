@@ -3694,8 +3694,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
       if (gen !== this.generation) return
 
-      if (delegationWake?.externalWake && taskWakeId && isCurrent?.())
-        await this.completeListenerTurn(taskWakeId)
+      if (delegationWake?.externalWake && taskWakeId) await this.completeListenerTurn(taskWakeId)
 
       // A turn just ended: a natural point to be sure the disk has it.
       await this.save()

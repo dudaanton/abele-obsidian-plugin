@@ -671,7 +671,9 @@ export class ChatService {
    */
   hasRoomFor(session: ChatSession): boolean {
     return (
-      this.mutatePresentation(() => this.sessions.has(session.id) || this.canCreateTab) ?? false
+      this.mutatePresentation(
+        () => this.tabOrder.value.includes(session.id) || this.canCreateTab
+      ) ?? false
     )
   }
 
@@ -679,7 +681,7 @@ export class ChatService {
   reserveTab(session: ChatSession): (() => void) | null {
     return (
       this.presentations.mutateImmediate(() => {
-        if (!this.sessions.has(session.id) && !this.canCreateTab) return null
+        if (!this.tabOrder.value.includes(session.id) && !this.canCreateTab) return null
         this.tabReservations.add(session)
         return () => {
           this.mutatePresentation(() => this.tabReservations.delete(session))
@@ -705,7 +707,7 @@ export class ChatService {
   }
 
   private adoptSessionNow(session: ChatSession): boolean {
-    if (this.sessions.has(session.id)) {
+    if (this.tabOrder.value.includes(session.id)) {
       this.switchTabNow(session.id)
       return true
     }
@@ -861,7 +863,10 @@ export class ChatService {
       const keep = hasRunningListener(session.delegationParentId)
       if (!keep) session.destroy()
       this.dropTabNow(tabId)
-      if (keep) this.sessions.set(session.id, session)
+      if (keep) {
+        this.sessions.set(session.id, session)
+        this.listenerSessions.add(session)
+      }
     })
     // A tab can close before its file reaches the history index. Replace the live tree entry
     // with the saved file now, including its persisted discussion parent.
@@ -1395,11 +1400,33 @@ export class ChatService {
     return this.presentations.valid(intent) && !!this.getSessionByFile(file.path)
   }
 
+  private readonly listenerSessions = new WeakSet<ChatSession>()
+
+  async releaseIdleListeners(retained: (chat?: string) => boolean) {
+    for (const session of this.sessions.values()) {
+      if (!this.listenerSessions.has(session)) continue
+      const unused = () =>
+        !this.disposed &&
+        !retained(session.delegationParentId) &&
+        this.sessions.get(session.id) === session &&
+        !this.tabOrder.value.includes(session.id) &&
+        !hasRunningListener(session.delegationParentId) &&
+        session.canCloseIdleTab &&
+        !this.isLoading(session)
+      if (!unused()) continue
+      await this.saveForRelease(session)
+      if (!unused()) continue
+      this.sessions.delete(session.id)
+      session.destroy()
+    }
+  }
+
   /** Share the normal load reservation and writer without changing presentation. */
   async loadListenerChat(file: TFile) {
     const session = await this.loadFile(file, () => new ChatSession(this))
     if (!session || session.isDestroyed || session.kind !== 'chat' || this.disposed) return null
     this.sessions.set(session.id, session)
+    this.listenerSessions.add(session)
     return session
   }
 
@@ -1450,7 +1477,7 @@ export class ChatService {
     return (
       (await this.presentations.applyAsync(intent, () => {
         if (session.isDestroyed || session.moving.value) return false
-        if (!this.sessions.has(session.id) && !this.canCreateTab) {
+        if (!this.tabOrder.value.includes(session.id) && !this.canCreateTab) {
           new Notice(ChatService.TABS_FULL)
           return false
         }

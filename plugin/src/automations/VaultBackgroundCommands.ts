@@ -502,6 +502,9 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         }
       }
       if (!ready() || !AbeleConfig.getInstance().ai.enabled || registry !== tasks) return
+      await ChatService.getInstance().releaseIdleListeners(
+        (chat) => registry !== tasks || starting.size > 0 || (!!chat && delivering.has(chat))
+      )
       for (const task of commands) {
         const source = task.command
         if (task.listener && !activeListeners.get(task.id)?.current()) continue
