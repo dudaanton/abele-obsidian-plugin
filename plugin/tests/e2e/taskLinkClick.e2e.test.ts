@@ -92,7 +92,7 @@ const script = `(async function* () {
   const report = { mobile: !!app.isMobile }
   const layout = app.workspace.getLayout()
 
-  // A real press where the point is: a finger on a phone, the mouse through DevTools elsewhere.
+  // A real press where the point is: a finger on a phone, the mouse on desktop.
   const cdp = window.__e2eHost ? null : require('@electron/remote').getCurrentWebContents().debugger
   const press = async function* (point) {
     yield* input('task link press', async send => {
@@ -100,6 +100,13 @@ const script = `(async function* () {
       x = Math.round(x); y = Math.round(y)
       // A lost phone acknowledgement is uncertain delivery; never replay the press.
       if (window.__e2eHost) return await window.__e2eHost.tap(x, y)
+      // A mouse hovering over the note link can leave its preview covering the next row.
+      if (app.isMobile) {
+        await send(cdp, "Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+        await wait(60)
+        await send(cdp, "Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+        return
+      }
       const mouse = (type, buttons) =>
         send(cdp, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 })
       await mouse('mouseMoved', 0)
@@ -220,7 +227,14 @@ const script = `(async function* () {
         })
         watch.observe(row, { childList: true, subtree: true })
         web = 0
-        yield* press(() => pick(row.querySelector(part)))
+        yield* press(() => {
+          const content = row.querySelector(part)
+          const point = pick(content)
+          const hit = document.elementFromPoint(Math.round(point.x), Math.round(point.y))
+          if (!content.contains(hit))
+            throw Error(place + " " + state + " " + kind + ": press covered by " + hit?.className)
+          return point
+        })
         if (kind === 'tag') await wait(1500)
         else if (!(await until(() => shows(taskPath) || shows(unfolded ? otherPath : targetPath) || web > 0, 1500)))
           throw Error(place + ' ' + state + ' ' + kind + ': no navigation outcome after delivered press')
