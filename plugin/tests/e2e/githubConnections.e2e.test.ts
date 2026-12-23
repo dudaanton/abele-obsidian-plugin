@@ -1,3 +1,4 @@
+import { modalDismiss } from './helpers/modalDismiss'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
 import { isObsidianRunning, hasTestApi } from './helpers/obsidianCli'
 import { evalAsync, startFakeGithub, type FakeGithub, PRELUDE } from './helpers/githubLive'
@@ -21,11 +22,16 @@ describe.skipIf(!available)(
     const closeDialogs = () =>
       evalAsync(`(async () => {
     ${PRELUDE}
-    for (let i=0;i<8 && document.querySelector('.modal');i++) {
-      document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
+    for (let i=0;i<8 && (window.__e2eHost?.surfaces ?? document).querySelector('.modal');i++) {
+      await window.__e2eHost?.surfaces.hideMenus()
+      const box = [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.modal-container')].at(-1)
+      if (!box) break
+      const close = (${modalDismiss})(box)
+      if (close) close.click()
+      else box.ownerDocument.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
       await wait(150)
     }
-    return !document.querySelector('.modal')
+    return !(window.__e2eHost?.surfaces ?? document).querySelector('.modal')
   })()`)
     beforeEach(() => {
       expect(closeDialogs()).toBe(true)
@@ -51,17 +57,17 @@ describe.skipIf(!available)(
           }
           config.saveSettings = async () => {}
           api.openDialog('github-connections')
-          await until(() => document.querySelector('.abele-settings__github'))
+          await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-settings__github'))
           config.github = {...config.github, enabled:true, connections:[{
             id:'sample-replacement', name:'Sample connection', server:${JSON.stringify(server.origin)},
             keyId:'sample-replacement-slot', owners:[], isDefault:true
           }]}
           config.version.value++
-          const row = await until(() => [...document.querySelectorAll('.abele-settings__github .setting-item')].find(el => el.querySelector('.setting-item-name')?.textContent.trim().endsWith('Sample connection')))
+          const row = await until(() => [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.abele-settings__github .setting-item')].find(el => el.querySelector('.setting-item-name')?.textContent.trim().endsWith('Sample connection')))
           const edit = row?.querySelector('[aria-label="Edit connection"]')
           if (!edit) throw Error('Edit control missing')
           edit.click()
-          const modal = await until(() => [...document.querySelectorAll('.modal.abele-modal')].find(el => el.querySelector('.abele-modal__footer button.mod-cta') && el.querySelector('input[type="password"]')))
+          const modal = await until(() => [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.modal.abele-modal')].find(el => el.querySelector('.abele-modal__footer button.mod-cta') && el.querySelector('input[type="password"]')))
           if (!modal) throw Error('Existing connection editor missing')
           if (!modal.querySelector('.abele-secret-field__stored')) throw Error('Stored token was not rendered in the editor')
           const footerSave = modal.querySelector('.abele-modal__footer button.mod-cta')
@@ -97,7 +103,7 @@ describe.skipIf(!available)(
       }>(`(async () => {
         ${PRELUDE}
         window.__abeleTest.openDialog('github-connections')
-        const root = await until(() => document.querySelector('.abele-settings__github'))
+        const root = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-settings__github'))
         if (!root) throw Error('Connection settings did not open')
         const config = window.__abeleTest.AbeleConfig.getInstance()
         const github = {...config.github.connections[0], name:'Sample GitHub'}
@@ -129,8 +135,8 @@ describe.skipIf(!available)(
           } finally {win.setContentSize(...size);document.body.classList.toggle('is-phone',phone)}
         }
         row.querySelector('[aria-label="Connection actions"]')?.click()
-        const deleteAction = await until(() => [...document.querySelectorAll('.menu-item')].find(el => el.textContent.trim() === 'Delete')); if (!deleteAction) throw Error('Delete menu action missing'); deleteAction.click()
-        const confirmation = await until(() => [...document.querySelectorAll('.modal')].find(modal => modal.textContent.includes('Delete Sample pending service?')))
+        const deleteAction = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu-item')]).find(el => el.textContent.trim() === 'Delete')); if (!deleteAction) throw Error('Delete menu action missing'); deleteAction.click()
+        const confirmation = await until(() => [...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.modal')].find(modal => modal.textContent.includes('Delete Sample pending service?')))
         if (!confirmation) throw Error('Connection deletion did not ask for confirmation')
         const remove = [...confirmation.querySelectorAll('button')].find(button => button.textContent.trim() === 'Delete')
         if (!remove) throw Error('Connection deletion has no confirm action')
@@ -161,7 +167,7 @@ describe.skipIf(!available)(
       let exposed = false
       for (const [token, expected] of [['invented-connection-one','sample-account-one'], ['invented-connection-two','sample-account-two']]) {
         window.__abeleTest.openDialog('github-connection')
-        const modal = await until(() => document.querySelector('input[placeholder="github_pat_..."]')?.closest('.modal.abele-modal'))
+        const modal = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('input[placeholder="github_pat_..."]')?.closest('.modal.abele-modal'))
         const set = (placeholder, value) => {
           const field = [...modal.querySelectorAll('input')].find(i => i.placeholder === placeholder)
           field.value = value; field.dispatchEvent(new Event('input', {bubbles:true}))
@@ -195,14 +201,14 @@ describe.skipIf(!available)(
       ${PRELUDE}
       const paths = []
       window.__abeleTest.openDialog('github-connections')
-      let modal = await until(() => document.querySelector('.abele-settings__github .abele-section__heading')?.closest('.modal.abele-modal'))
+      let modal = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-settings__github .abele-section__heading')?.closest('.modal.abele-modal'))
       const heading = [...modal.querySelectorAll('.abele-section__heading')].find(e=>e.textContent==='Connections')
       heading.scrollIntoView({block:'start'})
       await wait(300)
       paths.push(await window.__e2eHost.shot(${JSON.stringify(shots + '/list.png')}))
       const edit = modal.querySelector('[aria-label="Edit connection"]')
       edit.scrollIntoView({block:'center'}); edit.click()
-      modal = await until(() => document.querySelector('input[type=password][placeholder="github_pat_..."]')?.closest('.modal.abele-modal'))
+      modal = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('input[type=password][placeholder="github_pat_..."]')?.closest('.modal.abele-modal'))
       const token = modal.querySelector('input[type=password]')
       await (${focusPhoneInput.toString()})(token, (x,y) => window.__e2eHost.tap(x,y), wait)
       // A short value exercises secure native input without a long key-by-key driver run.
@@ -215,7 +221,7 @@ describe.skipIf(!available)(
       const cancel = [...modal.querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel')
       cancel.click(); await wait(200)
       document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
-      return {overflow, footer, viewport:innerHeight, shots:paths}
+      return {overflow, footer, viewport:modal.ownerDocument.defaultView.innerHeight, shots:paths}
     })()`)
       )
       console.info('connection phone pictures', result.shots)

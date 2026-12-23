@@ -231,7 +231,7 @@ describe.skipIf(!available)('aside column layouts', () => {
     capture('column-role-menu')
     expect(
       probe<boolean>(
-        `const item=[...document.querySelectorAll('.menu-item')].find(e=>e.querySelector('.menu-item-title')?.textContent==='Use this column as an aside');if(!item)return false;item.click();await wait(300);return true;`
+        `const item=(window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(e=>e.querySelector('.menu-item-title')?.textContent==='Use this column as an aside');if(!item)return false;item.click();await wait(300);return true;`
       )
     ).toBe(true)
     expect(probe<string>(`return app.workspace.activeLeaf.view.editor.getValue()`)).toBe(
