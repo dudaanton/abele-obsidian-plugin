@@ -208,7 +208,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     const root = await until(() => leaf.view.containerEl.querySelector('.abele-timeline'))
     if (!${footer}) {
       root.querySelector('.abele-task-label-filter').click()
-      const option = await until(() => [...document.querySelectorAll('.menu-item')].find(x => x.querySelector('.menu-item-title')?.textContent.trim().startsWith(label + ' (')))
+      const option = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(x => x.querySelector('.menu-item-title')?.textContent.trim().startsWith(label + ' (')), 'fixture label menu option')
       option.click()
     }
     const scroller = ${footer} ? leaf.view.containerEl.querySelector('.cm-scroller') : root.closest('.abele-timeline-sidebar')

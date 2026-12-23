@@ -87,7 +87,7 @@
     <template #footer>
       <Button v-if="!file" warning :text="t('kit.delete')" @click="emit('remove')" />
       <span class="abele-http-env__gap" />
-      <Button :text="t('kit.cancel')" @click="emit('close')" />
+      <Button data-abele-dismiss :text="t('kit.cancel')" @click="emit('close')" />
       <Button accent :text="t('settings.GithubConnectionEditor.save.1509f561')" @click="save" />
     </template>
   </Modal>

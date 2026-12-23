@@ -183,7 +183,7 @@ describe.skipIf(!available)('code indentation guides', () => {
           })
         } else {
           const cm = leaf.view.editor.cm
-          const block = cm.contentDOM.querySelector('.cm-line.HyperMD-codeblock-bg:not(.abele-code-guides):not(.HyperMD-codeblock-begin):not(.HyperMD-codeblock-end)')
+          const block = cm.contentDOM.querySelector('.cm-line:is(.HyperMD-codeblock, .HyperMD-codeblock-bg):not(.abele-code-guides):not(.HyperMD-codeblock-begin):not(.HyperMD-codeblock-end)')
           blockBounds = contentBounds(block ?? cm.contentDOM)
           for (const row of cm.contentDOM.querySelectorAll('.cm-line.HyperMD-codeblock, .cm-line.HyperMD-codeblock-bg')) {
             if (row.matches('.HyperMD-codeblock-begin, .HyperMD-codeblock-end')) continue
@@ -407,6 +407,8 @@ describe.skipIf(!available)('code indentation guides', () => {
       })()
       await app.vault.requestSaveConfig?.run()
       const offSnapshot = await waitGuideState(false)
+      // Removing decorations precedes CodeMirror's line measurement pass.
+      await settle()
       const off = ${JSON.stringify(mode)} === 'preview'
         ? offSnapshot.paintedRows === 0
         : !leaf.view.editor.cm.contentDOM.querySelector('.abele-code-guides')
@@ -486,21 +488,41 @@ describe.skipIf(!available)('code indentation guides', () => {
       expect(on.rows.length).toBeGreaterThan(0)
       expect(
         on.rows.some((row) => row.guides.length > 0),
-        JSON.stringify(result.geometry)
+        'No painted guides ' + JSON.stringify(result.geometry)
       ).toBe(true)
       for (const row of on.rows) {
         const native = off.rows.find((other) => other.line === row.line)
-        expect(native, JSON.stringify(result.geometry)).toBeDefined()
-        expect(Math.abs(row.x - native!.x), JSON.stringify(result.geometry)).toBeLessThanOrEqual(
-          0.5
-        )
+        const comparison =
+          'Line ' +
+          row.line +
+          ' x=' +
+          row.x +
+          ' native=' +
+          native?.x +
+          ' ' +
+          JSON.stringify(result.geometry)
+        expect(native, comparison).toBeDefined()
+        expect(Math.abs(row.x - native!.x), comparison).toBeLessThanOrEqual(0.5)
       }
       for (const state of result.geometry)
         for (const row of state.rows)
           for (const x of row.guides) {
-            expect(x, JSON.stringify(result.geometry)).toBeGreaterThanOrEqual(state.left - 0.5)
-            expect(x, JSON.stringify(result.geometry)).toBeLessThan(state.right)
-            expect(x, JSON.stringify(result.geometry)).toBeLessThan(row.x)
+            const bounds =
+              'Line ' +
+              row.line +
+              ' guide=' +
+              x +
+              ' text=' +
+              row.x +
+              ' block=' +
+              state.left +
+              '..' +
+              state.right +
+              ' ' +
+              JSON.stringify(result.geometry)
+            expect(x, bounds).toBeGreaterThanOrEqual(state.left - 0.5)
+            expect(x, bounds).toBeLessThan(state.right)
+            expect(x, bounds).toBeLessThan(row.x)
           }
     })
 

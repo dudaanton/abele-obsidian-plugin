@@ -19,6 +19,7 @@
     </div>
     <template #footer>
       <Button
+        data-abele-dismiss
         :text="t('kit.cancel')"
         :tooltip="t('streamC.2780538dbb1fb5e5')"
         @click="emit('close')"

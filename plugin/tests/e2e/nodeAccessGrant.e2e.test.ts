@@ -1,3 +1,4 @@
+import { modalMotion } from './helpers/modalMotion'
 import { modalDismiss } from './helpers/modalDismiss'
 import { expect, it } from 'vitest'
 import { resolve } from 'node:path'
@@ -200,8 +201,10 @@ async function refusalToGrant(form: 'desktop' | 'phone') {
             if(getComputedStyle(row.querySelector('.abele-scope-mgr__entry-remove')).opacity!=='1')throw Error('Missing remove hidden');
             if(!place.title.includes('This folder is no longer on Sample workstation.'))throw Error('Missing explanation absent');
           }else if(!place.title.includes('Sample workstation / sample-app / '+expected))throw Error('Full tooltip absent');
-          place.scrollIntoView({block:'center'});
-          await wait(100);
+          ${modalMotion}
+          await modalReady(place.closest('.modal'));
+          place.scrollIntoView({block:'center',behavior:'instant'});
+          await modalReady(place);
           const r=place.getBoundingClientRect();
           if(r.width<=0||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth+1)throw Error('Named access place is not visible: '+place.textContent);
           if(place.textContent.includes(${JSON.stringify(setup.worktree)})||place.textContent.includes(${JSON.stringify(setup.project)}))throw Error('Access window exposes opaque identities');
