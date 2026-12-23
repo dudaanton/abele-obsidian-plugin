@@ -14,7 +14,8 @@ import { describeMessageCommentContext } from './messageComments'
 import { parseChat } from './ChatLog'
 import { getNoteBody } from '@/helpers/notesUtils'
 import { stripMarkers } from '@/editor/commentMarkers'
-import { readCachedFileContent } from '@/helpers/vaultUtils'
+import { getFileByPath, readCachedFileContent } from '@/helpers/vaultUtils'
+import { deferChat } from './chatReadPolicy'
 
 export interface AnchorSource {
   /** Lucide name: file-text for a note, message-square for a chat answer, book-open for a book. */
@@ -49,7 +50,8 @@ type Resolver = (session: ChatSession) => Promise<DiscussionAnchorView | null>
 
 /** Source data is read afresh, just as it is for each model turn. */
 export interface DiscussionAnchorSources {
-  read(path: string): Promise<string | null>
+  /** Undefined for a deferred transcript, null for a missing file. */
+  read(path: string): Promise<string | null | undefined>
   lineage(anchor: import('./types').CommentAnchor): Promise<string[]>
   rendered(markdown: string): Promise<string>
   reveal(session: ChatSession): void
@@ -91,7 +93,7 @@ export async function resolveDiscussionAnchor(
         title: t('discussion.paragraph'),
         open: back,
       })
-  } else if (anchor.message) {
+  } else if (anchor.message && content !== undefined) {
     const lineage = await sources.lineage(anchor)
     const facts = describeMessageCommentContext(anchor, content, lineage)
     const parsed = content === null ? null : parseChat(content)
@@ -142,7 +144,7 @@ export async function resolveDiscussionAnchor(
         title: t('discussion.conversation'),
         detail: t(facts.deleted ? 'discussion.notSent' : 'discussion.answerMissing'),
       })
-  } else {
+  } else if (content !== undefined) {
     const body = getNoteBody(content ?? '')
     const facts = describeCommentContext(anchor, body, session.commentId ?? undefined)
     if (content !== null && !stripMarkers(body).includes(anchor.quote)) source.missing = 'changed'
@@ -201,7 +203,11 @@ let resolver: Resolver = async (session) => {
     import('./replyMarkdown'),
   ])
   return resolveDiscussionAnchor(session, {
-    read: readCachedFileContent,
+    read: async (path) => {
+      const file = getFileByPath(path)
+      if (file?.extension === 'abchat' && deferChat(file)) return undefined
+      return readCachedFileContent(path)
+    },
     lineage: (anchor) => CommentService.getInstance().lineage(anchor),
     rendered: replyMarkdownText,
     book: async (anchor) =>

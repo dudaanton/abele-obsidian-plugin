@@ -12,7 +12,8 @@ import { followChatBindingRename } from '@/ai/chatBindingRenames'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatLogWriter } from '@/ai/ChatLog'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Platform } from 'obsidian'
+import { Platform, type App } from 'obsidian'
+import type { LocalAttention } from '@/agents/attention'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatService } from '@/ai/ChatService'
 import { AgentsService } from '@/agents/AgentsService'
@@ -40,7 +41,7 @@ function fixture() {
     chatHistory: [],
   }
   vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
-  return { app, file, path }
+  return { app: app as typeof app & App, file, path }
 }
 
 it('defers whole phone inventory reads for missing and stale large chat entries', async () => {
@@ -216,7 +217,7 @@ it('lists a large phone chat without range support and preserves prior facts', a
 it('projects complete tail records for history and attention across a large gap', async () => {
   const { file, path } = fixture()
   const head = '{"v":2,"k":"meta","type":"abele-chat","title":"Old"}\n'
-  const question = {
+  const question: LocalAttention['question'] = {
     id: 'ask',
     at: 10,
     status: 'waiting',
@@ -367,4 +368,21 @@ it('refuses the whole-file binary fallback below the vault reader fallback ceili
   await storage.refreshHistory()
   expect(storage.getHistory()).toMatchObject([{ path, title: 'Large' }])
   expect(binary.mock.calls.some(([target]) => target === path)).toBe(false)
+})
+
+it('keeps the anchor navigable without reading a large phone parent', async () => {
+  const { app, path } = fixture()
+  const { discussionAnchor } = await import('@/ai/discussionAnchor')
+  const cached = vi.spyOn(app.vault, 'cachedRead')
+  const session = {
+    anchor: { value: { note: path, message: 'sample', quote: 'Passage' } },
+  } as unknown as ChatSession
+  const view = await discussionAnchor(session)
+  expect(cached).not.toHaveBeenCalled()
+  expect(view?.source.open).toBeTypeOf('function')
+  expect(view?.source.missing).toBeUndefined()
+  Object.assign(Platform, { isPhone: false })
+  await discussionAnchor(session)
+  // Desktop reads the anchor and the root of its lineage.
+  expect(cached.mock.calls.map(([file]) => file.path)).toEqual([path, path])
 })
