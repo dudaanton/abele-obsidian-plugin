@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { TFile } from 'obsidian'
+import { Platform, type TFile } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
@@ -10,6 +10,7 @@ import { TaskCpu } from '../helpers/taskCpu'
 import * as chatLog from '@/ai/ChatLog'
 
 afterEach(() => {
+  Object.assign(Platform, { isPhone: false })
   ChatService.getInstance().destroy()
   ChatStorage.destroy()
   vi.restoreAllMocks()
@@ -199,6 +200,46 @@ it.each([false, true])(
     expect(storage.getHistory().find((entry) => entry.path === path)?.recap).toBe(
       'Sample replacement with a different size'
     )
+  }
+)
+
+it.each([false, true])(
+  'shares the source with history while a cold display is parsing and releases it afterwards on phone=%s',
+  async (isPhone) => {
+    Object.assign(Platform, { isPhone })
+    const path = 'SampleChats/Opening.abchat'
+    const content = chatLog.serializeChat({
+      metadata: { type: 'abele-chat', title: 'Sample' },
+      messages: Array.from({ length: 501 }, (_, i) => ({
+        id: String(i),
+        parentId: i ? String(i - 1) : undefined,
+        role: 'user',
+        content: 'Sample text '.repeat(12),
+        timestamp: i,
+      })),
+      internalMessages: [],
+    })
+    const app = useVault([{ path, content }])
+    const file = app.vault.getAbstractFileByPath(path) as TFile
+    file.stat.size = content.length
+    AbeleConfig.getInstance().ai = {
+      ...DEFAULT_AI_SETTINGS,
+      chatFolder: 'SampleChats',
+      chatHistory: [],
+    }
+    vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+    const storage = ChatStorage.getInstance()
+    const read = vi.spyOn(app.vault, 'read')
+    const parse = chatLog.parseColdChatDisplay
+    vi.spyOn(chatLog, 'parseColdChatDisplay').mockImplementationOnce(async (source) => {
+      await storage.refreshHistory()
+      return parse(source)
+    })
+    expect((await storage.openDisplayPages(file))?.remaining).toBe(500)
+    expect(storage.getHistory()[0]?.title).toBe('Sample')
+    expect(read).toHaveBeenCalledOnce()
+    await storage.readNavigationFile(file)
+    expect(read).toHaveBeenCalledTimes(2)
   }
 )
 

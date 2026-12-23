@@ -511,7 +511,7 @@ export class ChatStorage {
     const hasCopy = () => app.vault.adapter.exists(chatCopyPath(app, path))
     // Let the authoritative loader inspect and recover an interrupted rewrite.
     if (await hasCopy()) return null
-    const display = await parseColdChatDisplay(await this.readNavigationFile(file))
+    const display = await this.withNavigationSource(file, parseColdChatDisplay)
     if (!display) return null
     const { parsed, hasInternalMessages } = display
     if (
@@ -548,28 +548,43 @@ export class ChatStorage {
     }
   }
   // Share only overlapping projections. Write verification and recovery must always
-  // read independently, and no resolved transcript belongs in this map.
+  // read independently. Release the source when the last projection finishes.
   private readonly projections = new WeakMap<
     TFile,
-    { path: string; revision: string; read: Promise<string> }
+    { path: string; revision: string; read: Promise<string>; users: number }
   >()
 
   /** Content access for the navigation's chat metadata and folder policy files. */
   readNavigationFile(file: TFile, cached = false): Promise<string> {
+    return this.withNavigationSource(file, (text) => text, cached)
+  }
+
+  // A cold display yields during parsing. Inventory starting in those turns can
+  // use the same bytes even though the vault read has already completed.
+  private async withNavigationSource<T>(
+    file: TFile,
+    project: (text: string) => T | Promise<T>,
+    cached = false
+  ): Promise<T> {
     const vault = GlobalStore.getInstance().app.vault
     if (file.extension !== 'abchat' || file.stat.size < PAGED_CHAT_MIN_BYTES)
-      return cached ? vault.cachedRead(file) : vault.read(file)
+      return project(await (cached ? vault.cachedRead(file) : vault.read(file)))
     this.bindDiscussionVault()
     file = toRaw(file)
     const path = file.path
     const revision = this.pageRevision(file)
-    const pending = this.projections.get(file)
-    if (pending?.path === path && pending.revision === revision) return pending.read
-    const read = vault.read(file).finally(() => {
-      if (this.projections.get(file)?.read === read) this.projections.delete(file)
-    })
-    this.projections.set(file, { path, revision, read })
-    return read
+    let pending = this.projections.get(file)
+    if (!pending || pending.path !== path || pending.revision !== revision) {
+      pending = { path, revision, read: vault.read(file), users: 0 }
+      this.projections.set(file, pending)
+    }
+    pending.users++
+    try {
+      return await project(await pending.read)
+    } finally {
+      if (--pending.users === 0 && this.projections.get(file) === pending)
+        this.projections.delete(file)
+    }
   }
 
   async writeFolderAccess(path: string, content: string): Promise<void> {
