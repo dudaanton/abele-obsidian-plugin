@@ -118,7 +118,8 @@
 
 <script setup lang="ts">
 import { viewWindow, viewDocument } from '@/helpers/viewDocument'
-import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
 import EmptyState from './obsidian/EmptyState.vue'
 import { useViewerImageSource } from '@/composables/useViewerImageSource'
@@ -585,16 +586,14 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-let galleryDoc: Document | undefined
 onMounted(() => {
   // Blur active element to prevent keyboard popup on mobile
-  galleryDoc = viewDocument(frame.value)
-  ;(galleryDoc.activeElement as HTMLElement)?.blur()
-  galleryDoc.addEventListener('keydown', onKeydown, true)
+  ;(viewDocument(frame.value).activeElement as HTMLElement)?.blur()
 })
 
-onUnmounted(() => {
-  galleryDoc?.removeEventListener('keydown', onKeydown, true)
+useViewWindow(frame, (_, { document: doc }) => {
+  doc.addEventListener('keydown', onKeydown, true)
+  return () => doc.removeEventListener('keydown', onKeydown, true)
 })
 </script>
 

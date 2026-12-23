@@ -1,4 +1,5 @@
-import { onUnmounted, watch, type Ref } from 'vue'
+import type { Ref } from 'vue'
+import { useViewWindow } from './useViewWindow'
 import { Platform } from 'obsidian'
 
 /**
@@ -12,7 +13,6 @@ import { Platform } from 'obsidian'
  * Watches the element's own window, so a chat in a popped-out window hears its own keys.
  */
 export function useFindKey(root: Ref<HTMLElement | null>, onFind: () => void): void {
-  let win: Window | null = null
   let pressedInside = false
 
   const isFindKey = (e: KeyboardEvent): boolean => {
@@ -42,24 +42,13 @@ export function useFindKey(root: Ref<HTMLElement | null>, onFind: () => void): v
     pressedInside = !!el && !!e.target && el.contains(e.target as Node)
   }
 
-  const detach = () => {
-    win?.removeEventListener('keydown', onKey, true)
-    win?.removeEventListener('pointerdown', onPress, true)
-    win = null
-  }
-
-  watch(
-    root,
-    (el) => {
-      const next = el?.ownerDocument.defaultView ?? null
-      if (next === win) return
-      detach()
-      win = next
-      win?.addEventListener('keydown', onKey, true)
-      win?.addEventListener('pointerdown', onPress, true)
-    },
-    { immediate: true, flush: 'post' }
-  )
-
-  onUnmounted(detach)
+  useViewWindow(root, (_, win) => {
+    win.addEventListener('keydown', onKey, true)
+    win.addEventListener('pointerdown', onPress, true)
+    return () => {
+      pressedInside = false
+      win.removeEventListener('keydown', onKey, true)
+      win.removeEventListener('pointerdown', onPress, true)
+    }
+  })
 }

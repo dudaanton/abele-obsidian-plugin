@@ -29,6 +29,29 @@ async function open() {
   return wrapper
 }
 
+it('moves gallery keyboard navigation to the new document', async () => {
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const prior = HTMLElement.prototype.onWindowMigrated
+  const listeners = new Set<(win: Window) => void>()
+  HTMLElement.prototype.onWindowMigrated = (fn) => {
+    listeners.add(fn)
+    return () => listeners.delete(fn)
+  }
+  try {
+    const viewer = await open()
+    const win = frame.contentWindow!
+    win.document.body.append(viewer.element)
+    listeners.forEach((fn) => fn(win))
+    win.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+    await flushPromises()
+    expect(viewer.find('img').attributes('alt')).toBe('Sample 1')
+  } finally {
+    HTMLElement.prototype.onWindowMigrated = prior
+    frame.remove()
+  }
+})
+
 it('waits for the viewer backdrop to close before opening the crop editor', async () => {
   ;(GlobalStore.getInstance() as any)._app = buildFakeVault([{ path: 'sample.png', content: '' }])
   let finish!: () => void

@@ -8,6 +8,29 @@ import {
   type MaybeRefOrGetter,
 } from 'vue'
 
+// A visible-to-visible move need not cross an intersection threshold. Refresh the
+// clocks together, with one host subscription for the entire leaf.
+const leaves = new WeakMap<HTMLElement, { refresh: Set<() => void>; stop: () => void }>()
+function followLeaf(el: HTMLElement, observe: () => void) {
+  const leaf = el.closest<HTMLElement>('.workspace-leaf-content')
+  if (!leaf?.onWindowMigrated) return
+  let group = leaves.get(leaf)
+  if (!group) {
+    const refresh = new Set<() => void>()
+    const stop = leaf.onWindowMigrated(() => refresh.forEach((update) => update()))
+    group = { refresh, stop }
+    leaves.set(leaf, group)
+  }
+  group.refresh.add(observe)
+  return () => {
+    group.refresh.delete(observe)
+    if (!group.refresh.size) {
+      group.stop()
+      leaves.delete(leaf)
+    }
+  }
+}
+
 /** A viewport observer belongs to the element's document, not the plugin's main window. */
 export function useOwnerVisibility(
   target: MaybeRefOrGetter<HTMLElement | null | undefined>,
@@ -28,7 +51,7 @@ export function useOwnerVisibility(
     observer = undefined
     element = next
     doc = next?.ownerDocument
-    visible.value = false
+    if (visible.value) report(false)
     if (!next || !doc) return
     const owner = doc
     const win = owner.defaultView
@@ -50,7 +73,15 @@ export function useOwnerVisibility(
     })
     observer.observe(next)
   }
-  const stop = watch(() => toValue(target), observe, { immediate: true, flush: 'post' })
+  const stop = watch(
+    () => toValue(target),
+    (el, _, cleanup) => {
+      observe()
+      const leave = el && followLeaf(el, observe)
+      if (leave) cleanup(leave)
+    },
+    { immediate: true, flush: 'post' }
+  )
   // Teleport can adopt the same node into another document without replacing the template ref.
   if (getCurrentInstance()) onUpdated(observe)
   onScopeDispose(() => {

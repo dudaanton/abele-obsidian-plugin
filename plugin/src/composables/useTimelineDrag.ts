@@ -1,4 +1,5 @@
-import { nextTick, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { nextTick, ref, shallowRef, type Ref } from 'vue'
+import { useViewWindow } from './useViewWindow'
 import dayjs from 'dayjs'
 import { Notice } from 'obsidian'
 import type { Task } from '@/entities/Task'
@@ -34,16 +35,12 @@ export function useTimelineDrag(
   const landing = shallowRef<Landing | null>(null)
   const anchor = shallowRef<TimelineAnchor | null>(null)
   const targetDay = ref<string | null>(null)
-  let dispose = () => {}
   let busy = false
 
-  watch(
-    root,
-    (el) => {
-      dispose()
-      if (!el) return
-      const doc = el.ownerDocument
-      const win = doc.defaultView
+  useViewWindow(
+    () => root.value,
+    (el, win) => {
+      const doc = win.document
       const owner = timelineScrollOwner(el)
       let candidate: {
         task: Task
@@ -479,7 +476,7 @@ export function useTimelineDrag(
       win.addEventListener('blur', blur)
       win.addEventListener('pagehide', blur)
       doc.addEventListener('visibilitychange', visibility)
-      dispose = () => {
+      return () => {
         clearVisual()
         candidate = null
         range.value = anchor.value = null
@@ -503,9 +500,7 @@ export function useTimelineDrag(
         win.removeEventListener('pagehide', blur)
         doc.removeEventListener('visibilitychange', visibility)
       }
-    },
-    { flush: 'post' }
+    }
   )
-  onScopeDispose(() => dispose())
   return { range, landing, anchor, targetDay }
 }
