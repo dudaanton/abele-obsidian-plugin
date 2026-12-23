@@ -149,3 +149,18 @@ describe('workspace work is bounded', () => {
     expect(iterate).toHaveBeenCalledTimes(stopped)
   })
 })
+
+it('places overflow commands immediately after Close before navigation actions', () => {
+  const commands = new HeaderCommands()
+  const view = {}
+  const item = {
+    setTitle: vi.fn().mockReturnThis(),
+    setIcon: vi.fn().mockReturnThis(),
+    setSection: vi.fn().mockReturnThis(),
+    onClick: vi.fn().mockReturnThis(),
+  }
+  const menu = { addItem: (populate: (action: typeof item) => void) => populate(item) }
+  commands['drawn'].set(view as never, { overflow: [{ name: 'Sample command' }] } as never)
+  commands['fillMenu'](menu as never, { view } as never)
+  expect(item.setSection).toHaveBeenCalledWith('close')
+})

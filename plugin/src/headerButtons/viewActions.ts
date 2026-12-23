@@ -226,9 +226,8 @@ export class HeaderCommands {
         item
           .setTitle(this.labelOf(button))
           .setIcon(button.icon || 'play')
-          // Right under Close: Obsidian orders a tab's menu close, pane, open, action…, and an
-          // unknown section would sink to the bottom, under everything else.
-          .setSection('pane')
+          // Keep the commands beside Close, ahead of the host's navigation and pane groups.
+          .setSection('close')
           .onClick(() => this.run(leaf, button))
       )
     }
