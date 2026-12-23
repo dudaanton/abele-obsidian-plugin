@@ -306,3 +306,23 @@ describe('canvas picker input', () => {
     await expect(pending).resolves.toEqual({ expected: 'samplex' })
   })
 })
+
+it('finds canvas actions in a separate phone menu document', async () => {
+  const { menuItem } = await import('../e2e/helpers/canvasChrome')
+  const { phoneSurfaces } = await import('../e2e/helpers/phoneGestureDelivery')
+  const sheet = document.implementation.createHTMLDocument()
+  const menu = sheet.createElement('div')
+  menu.className = 'menu'
+  const row = sheet.createElement('div')
+  row.className = 'menu-item'
+  const title = sheet.createElement('span')
+  title.className = 'menu-item-title'
+  title.textContent = 'Delete'
+  row.append(title)
+  menu.append(row)
+  sheet.body.append(menu)
+  const surfaces = phoneSurfaces(() => [document, sheet], {})
+  const find = new Function('window', 'document', 'return ' + menuItem('Delete'))
+  expect(find({ __e2eHost: { surfaces } }, document)).toBe(sheet.querySelector('.menu-item'))
+  expect(find({}, sheet)).toBe(sheet.querySelector('.menu-item'))
+})

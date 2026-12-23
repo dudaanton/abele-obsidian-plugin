@@ -20,7 +20,7 @@ const q = (selector: string) => `view().contentEl.querySelector(${JSON.stringify
 const startsWith = (scope: string, prefix: string) =>
   `[...view().contentEl.querySelectorAll(${JSON.stringify(`${scope} [aria-label]`)})].find(e=>e.getAttribute('aria-label').startsWith(${JSON.stringify(prefix)}))`
 const nativeMenus = `[...(window.app?.nativeChrome?.menus?.menus?.values() ?? [])].filter(entry=>entry.menu.nativeHandle)`
-export const canvasMenus = `[...${nativeMenus}.map(entry=>entry.menu.dom), ...document.querySelectorAll('.menu')]`
+export const canvasMenus = `[...${nativeMenus}.map(entry=>entry.menu.dom), ...(window.__e2eHost?.surfaces ?? document).querySelectorAll('.menu')]`
 const items = `${canvasMenus}.flatMap(menu=>[...menu.querySelectorAll('.menu-item')])`
 export const menuItem = (title: string) =>
   `${items}.find(i=>i.querySelector('.menu-item-title')?.textContent.trim()===${JSON.stringify(title)})`

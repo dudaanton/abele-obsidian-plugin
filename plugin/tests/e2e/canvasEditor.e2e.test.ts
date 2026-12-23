@@ -149,8 +149,8 @@ const trace = () => run<boolean>(CANVAS_TRACE_INSTALL)
 // prompt closes. No touch is retried. Desktop down/up still hold the shared native-input lock.
 const press = async (expression: string, corner = false) => {
   const geometry = `const el=${expression};if(!el)return null;const r=el.getBoundingClientRect();
-    const x=Math.round(r.left+${corner ? '10' : 'r.width/2'}),y=Math.round(r.top+${corner ? '10' : 'r.height/2'}),hit=document.elementFromPoint(x,y);
-    if(!r.width||!r.height||x<0||y<0||x>=innerWidth||y>=innerHeight)return null;
+    const x=Math.round(r.left+${corner ? '10' : 'r.width/2'}),y=Math.round(r.top+${corner ? '10' : 'r.height/2'}),hit=el.ownerDocument.elementFromPoint(x,y);
+    if(!r.width||!r.height||x<0||y<0||x>=el.ownerDocument.defaultView.innerWidth||y>=el.ownerDocument.defaultView.innerHeight)return null;
     // Notices cover the mobile header after a failed save. Wait for a genuinely reachable
     // action rather than tapping the Notice. Card frames intentionally pass input to the stage.
     if(!el.contains(hit)&&!(el.matches('.abele-canvas-card-frame')&&el.closest('.abele-canvas-stage')?.contains(hit)))return null;
