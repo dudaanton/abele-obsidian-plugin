@@ -1,6 +1,6 @@
 import { requireSmallChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
-import { TFile, TFolder } from 'obsidian'
+import { Platform, TFile, TFolder } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import type { ChatMessage } from './types'
@@ -175,6 +175,15 @@ export class RunStorage {
     const { app } = GlobalStore.getInstance()
     const pending = [...runIds]
     const seen = new Set<string>()
+    const deferred: TFile[] = []
+    const trash = async (file: TFile) => {
+      assertOwnerCurrent?.()
+      try {
+        await app.fileManager.trashFile(file)
+      } catch (err) {
+        console.error('[Abele] Failed to delete run', file.basename, err)
+      }
+    }
     while (pending.length) {
       const runId = pending.pop()!
       if (seen.has(runId)) continue
@@ -194,13 +203,11 @@ export class RunStorage {
       } catch (err) {
         console.error('[Abele] Failed to read nested runs for deletion', runId, err)
       }
-      assertOwnerCurrent?.()
-      try {
-        await app.fileManager.trashFile(file)
-      } catch (err) {
-        console.error('[Abele] Failed to delete run', runId, err)
-      }
+      // A phone can refuse a descendant by size. Finish discovery before trashing its ancestors.
+      if (Platform.isPhone) deferred.push(file)
+      else await trash(file)
     }
+    for (const file of deferred) await trash(file)
   }
 
   private async ensureFolder(path: string): Promise<void> {

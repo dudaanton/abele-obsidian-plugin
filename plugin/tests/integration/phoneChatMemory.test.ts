@@ -422,3 +422,24 @@ it('counts a waiting question in the compacted phone header with only messages a
   expect(agents.badge.value.attention).toBe(1)
   expect(agents.rows.value[0].reasons).toMatchObject([{ id: 'ask' }])
 })
+
+it('refuses a large nested phone run before trashing any delegated transcript', async () => {
+  const { app } = fixture()
+  const runs = RunStorage.getInstance()
+  const parent = await app.vault.create(
+    runs.runPath('outer'),
+    JSON.stringify({
+      type: 'abele-run',
+      runId: 'outer',
+      status: 'done',
+      branches: [{ messages: [{ subAgentRun: { runId: 'inner' } }] }],
+    })
+  )
+  const child = await app.vault.create(runs.runPath('inner'), '{}')
+  child.stat.size = 60000000
+  const trash = vi.spyOn(app.fileManager, 'trashFile')
+  await expect(runs.deleteRuns(['outer'])).rejects.toThrow()
+  expect(trash).not.toHaveBeenCalled()
+  expect(app.vault.getFileByPath(parent.path)).toBe(parent)
+  expect(app.vault.getFileByPath(child.path)).toBe(child)
+})
