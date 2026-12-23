@@ -1,3 +1,4 @@
+import { ru } from '@/i18n/locales/ru/pilot'
 import { afterEach, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import Waveform from '@/components/obsidian/Waveform.vue'
@@ -58,4 +59,13 @@ it('keeps caller-owned content unchanged and exposes pseudo prose only in tests'
   expect(content.text()).toBe('<sample-note.md>')
   expect(content.find('sample-note').exists()).toBe(false)
   content.unmount()
+})
+
+it('uses Russian secret field labels and describes local key removal', () => {
+  expect(ru['settings.ai.GeneralSettings.secret_name.5cdf573b']).toBe('Имя секрета')
+  expect(ru['settings.ai.GeneralSettings.value.fb2e2c72']).toBe('Значение...')
+  expect(ru['settings.ai.GeneralSettings.key_destinations.fe672569']).toContain('отправлять ключи')
+  expect(ru['settings.SecretStoreSettings.the_passphrase_and_the_value.33ba68ae']).toContain(
+    'Из связки ключей этого устройства будут удалены'
+  )
 })

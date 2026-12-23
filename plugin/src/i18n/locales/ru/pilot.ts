@@ -96,7 +96,7 @@ export const ru = {
     'Подключение к ноде не завершилось вовремя. Компьютер с нодой может быть занят.',
   'node.error.controlTimeout':
     'Локальное управление нодой не ответило вовремя. Компьютер с нодой может быть занят.',
-  'node.error.tooOld': 'Эта версия ноды не поддерживает эту операцию. Обнови ноду.',
+  'node.error.tooOld': 'Эта версия ноды не поддерживает эту операцию. Обновите ноду.',
   'node.error.providerMissing':
     'На ноде недоступен нужный провайдер. Проверь, что он установлен и настроен.',
   'node.file.waitingForNode': 'Файл откроется, когда нода вернётся.',
@@ -136,7 +136,7 @@ export const ru = {
   'debug.launchMissing': 'Программа не найдена. Проверьте путь относительно папки.',
   'debug.followNoMatches': 'В записанных шагах это значение не найдено.',
   'node.chat.deleteHint':
-    'Удалить эту сессию и её историю с узла? Файлы в её папке останутся без изменений.',
+    'Удалить эту сессию и её историю с ноды? Файлы в её папке останутся без изменений.',
   'node.search.invalidRegex': 'Проверьте регулярное выражение и повторите поиск.',
   'node.lsp.locations': 'Места в коде: {count}',
   'node.lsp.noLocations': 'Совпадений нет',
@@ -226,7 +226,7 @@ export const ru = {
   'node.files.worktreeBusyTitle': 'Рабочее дерево занято',
   'node.files.worktreeBusy':
     'Рабочее дерево используют: {holders}. Перед удалением остановите его сессии.',
-  'node.files.unknownHolder': 'другая операция на узле',
+  'node.files.unknownHolder': 'другая операция на ноде',
   'node.files.stopSessions': 'Остановить эти сессии',
   'node.files.sessionsStopped':
     'Сессии остановлены. Когда они завершат остановку, снова выберите удаление рабочего дерева.',
@@ -254,28 +254,28 @@ export const ru = {
   'maps.darkAddressExample': 'https://tiles.example.com/dark/{z}/{x}/{y}.png',
   'node.error.size': 'Запрос слишком большой. Уменьшите его размер и повторите попытку.',
   'node.error.route':
-    'Адрес узла отклонён. Проверьте, какой адрес разрешён приглашением для сопряжения.',
+    'Адрес ноды отклонён. Проверьте, какой адрес разрешён приглашением для сопряжения.',
 
   'node.error.tls':
-    'Не удалось безопасно подключиться к узлу. Проверьте адрес, сертификат и соединение.',
-  'node.error.access': 'Узел отказал в доступе. Повторите сопряжение или проверьте разрешения.',
+    'Не удалось безопасно подключиться к ноде. Проверьте адрес, сертификат и соединение.',
+  'node.error.access': 'Нода отказала в доступе. Повторите сопряжение или проверьте разрешения.',
   'node.error.unknownOutcome':
     'Результат неизвестен. Обновите данные и проверьте, что произошло, прежде чем повторять.',
   'node.error.outputLimit':
-    'Узел вернул слишком много данных. Сузьте запрос или используйте постраничный вывод.',
-  'node.error.limit': 'Узел достиг ограничения. Подождите перед повторной попыткой.',
+    'Нода вернула слишком много данных. Сузьте запрос или используйте постраничный вывод.',
+  'node.error.limit': 'На ноде достигнут лимит. Подождите перед повторной попыткой.',
   'node.error.debugger': 'Отладчик недоступен. Проверьте настройки отладки и подключитесь снова.',
   'node.error.generic':
-    'Узел не смог выполнить запрос. Проверьте подробности перед повторной попыткой.',
-  'node.error.connection': 'Узел отключён. Проверьте соединение и подключитесь снова.',
+    'Нода не смогла выполнить запрос. Проверьте подробности перед повторной попыткой.',
+  'node.error.connection': 'Нода отключена. Проверьте соединение и подключитесь снова.',
   'node.error.pairing':
     'Не удалось завершить сопряжение. Проверьте приглашение и повторите попытку.',
-  'node.error.identity': 'Узел или цель изменились. Проверьте их подлинность и подключитесь снова.',
+  'node.error.identity': 'Нода или цель изменились. Проверьте их подлинность и подключитесь снова.',
   'node.error.stale': 'Данные изменились. Обновите их перед повторной попыткой.',
   'node.error.staleResource':
     'Папка или рабочая копия изменилась. Обновите список и выберите её снова.',
   'node.error.folderUnavailable':
-    'Эта папка больше недоступна на узле. Возможно, её удалили или она больше не является репозиторием.',
+    'Эта папка больше недоступна на ноде. Возможно, её удалили или она больше не является репозиторием.',
   'node.error.folderIdentityChanged':
     'Папка на диске больше не совпадает с той, которую запомнила нода. Подтвердите её, чтобы снова работать с ней.',
   'node.folderConfirmIdentity': 'Подтвердить папку',
@@ -289,7 +289,7 @@ export const ru = {
     'Папка обновлена. Нажмите «Создать» ещё раз, чтобы создать указанную папку.',
   'node.error.trust':
     'Эта папка не является доверенной. Проверьте настройки доверия перед продолжением.',
-  'node.error.unavailable': 'Эта функция недоступна. Проверьте настройки и версию узла.',
+  'node.error.unavailable': 'Эта функция недоступна. Проверьте настройки и версию ноды.',
 
   'kit.cancel': 'Отмена',
   'kit.delete': 'Удалить',
@@ -418,7 +418,7 @@ export const ru = {
     'Агенты смогут запускать команды и менять файлы в {path}. Доверяйте папке, только если знаете её содержимое. За работой агента можно следить в чате и остановить его там.',
   'node.trust.allow': 'Доверять папке',
   'node.chat.closeTab':
-    'Закрыть вкладку — сессия останется на узле. Откройте её из панели узла, чтобы следить за работой или остановить её.',
+    'Закрыть вкладку — сессия останется на ноде. Откройте её из панели ноды, чтобы следить за работой или остановить её.',
   'kit.noteSelection': 'Вставить в последнюю открытую заметку',
   'kit.linkSelection': 'Копировать ссылку на эти строки',
   'kit.saving': 'Сохранение…',
@@ -585,7 +585,7 @@ export const ru = {
   'ribbon.agentsStatus': 'Агенты · Требуют внимания: {attention}. Работают: {running}',
   'ribbon.agentsStatusIncomplete':
     'Агенты · Требуют внимания: {attention}. Работают: {running} · Некоторые беседы не удалось проверить',
-  'settings.AiSettings.general.c910d474': 'Общий',
+  'settings.AiSettings.general.c910d474': 'Общие',
   'settings.AiSettings.models.d17d2d78': 'Модели',
   'settings.AiSettings.agents.279b44d2': 'Агенты',
   'settings.AiSettings.prompts.5f2e66e6': 'Промпты',
@@ -597,7 +597,7 @@ export const ru = {
   'settings.AttachmentRulesSettings.notes_folder.b8c1e974': 'Папка заметок',
   'settings.AttachmentRulesSettings.folder.74ccd433': 'Папка',
   'settings.AttachmentRulesSettings.remove_this_rule.00612239': 'Удалить это правило',
-  'settings.AttachmentRulesSettings.attachments_go_to.7b114ade': 'Вложения идут в',
+  'settings.AttachmentRulesSettings.attachments_go_to.7b114ade': 'Сохранять вложения в',
   'settings.AttachmentRulesSettings.attachment_folder.fce49098': 'Папка вложений',
   'settings.AttachmentRulesSettings.subfolder_name.f381c5ab': 'Имя подпапки',
   'settings.AttachmentRulesSettings.no_rules_attachments_follow_obsidian.e2ae55a7':
@@ -605,16 +605,16 @@ export const ru = {
   'settings.AttachmentRulesSettings.add_a_folder_rule.879a8360': 'Добавить правило для папки',
   'settings.AttachmentRulesSettings.same_folder_as_the_note.32781177': 'Та же папка, что и заметка',
   'settings.AttachmentRulesSettings.in_the_folder_specified_below.952cbb55':
-    'В папке указанной ниже',
+    'В папке, указанной ниже',
   'settings.AttachmentRulesSettings.in_subfolder_under_the_note.86da3483':
     'В подпапке папки заметки',
-  'settings.AttachmentRulesSettings.whole_vault.cb44fe25': 'Целое хранилище',
+  'settings.AttachmentRulesSettings.whole_vault.cb44fe25': 'Всё хранилище',
   'settings.CalendarsSettings.calendars.e0b2b00c': 'Календари',
   'settings.CalendarsSettings.events_from_google_icloud_outlook.9b493b4b':
     'События из Google, iCloud, Outlook или любого сервера CalDAV отображаются рядом с задачами: в календаре боковой панели, на временной шкале и в ежедневных заметках. Только для чтения — в календарь ничего не записывается и не делается никаких заметок, если вы не попросите их сделать на мероприятии.',
   'settings.CalendarsSettings.read_every_minutes.f4ca625e': 'Интервал обновления (мин)',
   'settings.CalendarsSettings.when_obsidian_starts_then_this.44513cbf':
-    'Когда Обсидиан запускается, то это часто пока он открыт. минимум {value0}; Сам Google обновляет ссылку только каждые несколько часов.',
+    'Календари обновляются при запуске Obsidian и затем с заданным интервалом. Минимальный интервал — {value0}. Google обновляет данные по ссылке лишь раз в несколько часов.',
   'settings.CalendarsSettings.read_now.20d8b246': 'Обновить сейчас',
   'settings.CalendarsSettings.read_every_calendar_that_is.7c3924c9':
     'Обновить все отображаемые календари сейчас',
@@ -634,12 +634,13 @@ export const ru = {
     'Отображается рядом с каждым событием.',
   'settings.CalendarsSettings.e_g_work.7f2ce0de': 'например {literal0}',
   'settings.CalendarsSettings.colour.3a9dfa58': 'Цвет',
-  'settings.CalendarsSettings.its_events_are_marked_with.16eafb54': 'Этим отмечены его события.',
+  'settings.CalendarsSettings.its_events_are_marked_with.16eafb54':
+    'Этим цветом отмечены события календаря.',
   'settings.CalendarsSettings.connected_by.9952ce52': 'Подключено',
   'settings.CalendarsSettings.a_secret_link_to_the.9b051a7d':
     'Секретная ссылка на календарь или учетная запись CalDAV с ее именем пользователя и паролем.',
-  'settings.CalendarsSettings.link.a6a32dbc': 'Связь',
-  'settings.CalendarsSettings.forget_the_link.45aee758': 'Забудьте ссылку',
+  'settings.CalendarsSettings.link.a6a32dbc': 'Ссылка',
+  'settings.CalendarsSettings.forget_the_link.45aee758': 'Удалить ссылку',
   'settings.CalendarsSettings.server.aef7de28': 'Сервер',
   'settings.CalendarsSettings.the_caldav_address_https_caldav.b4d38d72':
     'Адрес CalDAV: {literal0} для iCloud, {literal1} для Fastmail, адрес вашего Nextcloud для Nextcloud.',
@@ -648,33 +649,33 @@ export const ru = {
     'Для iCloud — адрес электронной почты учетной записи Apple.',
   'settings.CalendarsSettings.password.e7cf3ef4': 'Пароль',
   'settings.CalendarsSettings.app_specific_password.ffcc8f77': 'Пароль для конкретного приложения',
-  'settings.CalendarsSettings.forget_the_password.9d745dd0': 'Забудьте пароль',
+  'settings.CalendarsSettings.forget_the_password.9d745dd0': 'Удалить пароль',
   'settings.CalendarsSettings.calendar.d5d0a30b': 'Календарь',
   'settings.CalendarsSettings.one_calendar_of_the_account.562ef915':
-    'Один календарь аккаунта или все. Поиск календарей спрашивает сервер, какие они есть.',
+    'Выберите один календарь учётной записи или все сразу. Нажмите «Найти календари», чтобы загрузить список с сервера.',
   'settings.CalendarsSettings.find_calendars.d59c2286': 'Найти календари',
   'settings.CalendarsSettings.set_the_server_the_username.111eaa0a':
     'Сначала установите сервер, имя пользователя и пароль',
   'settings.CalendarsSettings.ask_the_server_which_calendars.f73e27cb':
-    'Спросите сервер, какие календари есть у этой учетной записи.',
+    'Запросить у сервера список календарей этой учётной записи',
   'settings.CalendarsSettings.delete.e2d0a549': 'Удалить',
   'settings.CalendarsSettings.delete_this_calendar_from_the.f4c43787':
-    'Удали этот календарь из настроек и его ключ из брелка',
+    'Удалить календарь из настроек и его ключ из связки ключей',
   'settings.CalendarsSettings.done.11a6767d': 'Готово',
   'settings.CalendarsSettings.close_this_window_changes_are.91342d87':
     'Закройте это окно; изменения сохраняются по мере их внесения',
   'settings.CalendarsSettings.delete_the_calendar.e601c301': 'Удалить календарь',
   'settings.CalendarsSettings.delete_value_its_events_leave.e651a9e0':
-    'Удалить {value0}? Его события покидают списки, а его {value1} удаляется из цепочки для ключей. Сам календарь не трогается.',
+    'Удалить {value0}? События исчезнут из списков, а из связки ключей будет удалено следующее: {value1}. Сам календарь останется без изменений.',
   'settings.CalendarsSettings.google_the_calendar_s_settings.065b586e':
-    'Google: настройки календаря, «Секретный адрес в формате iCal». iCloud: поделитесь календарем как общедоступным и скопируйте его ссылку. Outlook: опубликуйте календарь и скопируйте ссылку ICS. Хранится на брелке — календарь может прочитать любой, у кого есть ссылка.',
+    'Google — откройте настройки календаря и скопируйте «Секретный адрес в формате iCal». iCloud — откройте общий доступ к календарю и скопируйте ссылку. Outlook — опубликуйте календарь и скопируйте ссылку ICS. Ссылка хранится в связке ключей. Любой, у кого она есть, может просматривать календарь.',
   'settings.CalendarsSettings.for_icloud_an_app_specific.7d624f48':
     'Для iCloud — пароль для конкретного приложения, созданный на сайте account.apple.com, а не собственный пароль учетной записи. Хранится в связке ключей, а не в файле настроек.',
   'settings.CalendarsSettings.secret_link_ics.a3f8db65': 'Секретная ссылка (ICS)',
   'settings.CalendarsSettings.caldav_account.bb860701': 'Учетная запись CalDAV',
   'settings.CalendarsSettings.the_value_could_not_be.3daaa765':
     '{value0} не удалось сохранить в связке ключей: {value1}.',
-  'settings.CalendarsSettings.asking_the_server.fb689559': 'Спросил сервер…',
+  'settings.CalendarsSettings.asking_the_server.fb689559': 'Запрос к серверу…',
 
   'settings.CalendarsSettings.the_account_has_no_calendar.a059bc95':
     'В аккаунте нет календаря с событиями.',
@@ -697,7 +698,7 @@ export const ru = {
   'settings.FinanceSettings.template_for_new_transaction_file.0e3740ec':
     'Шаблон для новых путей к файлам транзакций. Оставьте пустым, чтобы сохранить существующие пути; новые транзакции используют свои названия в корне хранилища. Переменные: {literal0}, {literalDate}, {literal1}, {literal2}, {literal3}, {literal4}.',
   'settings.FinanceSettings.e_g_finance_transactions_date.1fe69c45': 'например {literal1}',
-  'settings.FinanceSettings.transaction_template_note.010eab6c': 'Заметка к шаблону транзакции',
+  'settings.FinanceSettings.transaction_template_note.010eab6c': 'Заметка с шаблоном транзакции',
   'settings.FinanceSettings.path_to_a_template_note.397b813a':
     'Путь к шаблону заметки, используемому при создании новых транзакций.',
   'settings.FinanceSettings.path_to_template_note.18b70a08': 'Путь к шаблону заметки',
@@ -707,18 +708,18 @@ export const ru = {
   'settings.FinanceSettings.e_g_eur.00afdaf5': 'например {literal0}',
   'settings.FinanceSettings.pinned_currencies.b882d6bc': 'Закрепленные валюты',
   'settings.FinanceSettings.comma_separated_currencies_to_show.c63a2698':
-    'Валюты, разделенные запятыми, для отображения сводной информации о балансе на боковой панели. Порядок сохранен.',
+    'Укажите через запятую валюты для сводки на боковой панели. Порядок сохранится.',
   'settings.FinanceSettings.e_g_eur_usd_gbp.768ebc64': 'например {literal0}',
   'settings.FinanceSettings.exchange_rates.a1875e41': 'Курсы валют',
-  'settings.FinanceSettings.fetch_today_s_rates.c175748e': 'Получить сегодняшние тарифы',
+  'settings.FinanceSettings.fetch_today_s_rates.c175748e': 'Получить курсы на сегодня',
   'settings.FinanceSettings.once_a_day_from_a.73d47942':
-    'Раз в день из общедоступного стола, для которого не нужен ключ; ничего о хранилище не отправляется. В них используются суммы нескольких валют и порядок счетов по суммам.',
+    'Курсы загружаются раз в день из открытой таблицы без ключа. Данные хранилища не отправляются. Курсы нужны для подсчёта сумм в разных валютах и сортировки счетов по остатку.',
   'settings.FinanceSettings.show_sums_in.86b3b3d2': 'Показать суммы в',
   'settings.FinanceSettings.the_currency_a_sum_of.42c9988d':
     'Валюта, в которой отображается сумма нескольких валют.',
-  'settings.FinanceSettings.rates.54dd2169': 'Цены',
+  'settings.FinanceSettings.rates.54dd2169': 'Курсы валют',
   'settings.FinanceSettings.fetch_today_s_rates_now.68e35189':
-    'Получите сегодняшние тарифы прямо сейчас',
+    'Загрузить курсы на сегодня прямо сейчас',
   'settings.FinanceSettings.firefly_iii_migration.59031cf7': 'Миграция Firefly III',
   'settings.FinanceSettings.firefly_iii_url.3050cc31': 'URL-адрес Firefly III',
   'settings.FinanceSettings.base_url_of_your_firefly.f8d2bb5a':
@@ -729,32 +730,31 @@ export const ru = {
     'Токен личного доступа для API Firefly III. Хранится в связке ключей, а не в файле настроек.',
   'settings.FinanceSettings.enter_your_firefly_iii_token.c1c8a788':
     'Введите свой токен Firefly III',
-  'settings.FinanceSettings.forget_the_token.961a44b9': 'Забудьте токен',
-  'settings.FinanceSettings.accounts_folder.8f9b5bf3': 'Папка учетных записей',
+  'settings.FinanceSettings.forget_the_token.961a44b9': 'Удалить токен',
+  'settings.FinanceSettings.accounts_folder.8f9b5bf3': 'Папка счетов',
   'settings.FinanceSettings.folder_for_account_notes_created.dab1fa98':
-    'Папка для заметок учетной записи, созданная во время миграции.',
-  'settings.FinanceSettings.enter_accounts_folder_path.93935780':
-    'Введите путь к папке учетных записей',
+    'Папка для заметок о счетах, создаваемых при переносе.',
+  'settings.FinanceSettings.enter_accounts_folder_path.93935780': 'Введите путь к папке счетов',
   'settings.FinanceSettings.categories_folder.60253c7c': 'Папка категорий',
   'settings.FinanceSettings.folder_for_category_notes_created.9f0764fe':
-    'Папка для заметок по категориям, созданная во время миграции.',
+    'Папка для заметок о категориях, создаваемых при переносе.',
   'settings.FinanceSettings.enter_categories_folder_path.306fac3f':
     'Введите путь к папке категорий',
-  'settings.FinanceSettings.fetching_today_s_rates.1182bcb9': 'Получение текущих цен…',
+  'settings.FinanceSettings.fetching_today_s_rates.1182bcb9': 'Загрузка курсов на сегодня…',
   'settings.FinanceSettings.could_not_fetch_value.ae250f78': 'Не удалось получить: {value0}.',
-  'settings.FinanceSettings.not_fetched_yet.21ca804f': 'Еще не получено.',
+  'settings.FinanceSettings.not_fetched_yet.21ca804f': 'Курсы ещё не загружены.',
   'settings.FinanceSettings.could_not_update_since_value.9af0a0fc':
     'Не удалось обновить с {value0}{value1}.',
   'settings.FinanceSettings.from_value_value.11c05045': 'От {value0}, {value1}',
   'settings.FinanceSettings.no_rate_for_value_left.b8718978':
-    'Нет ставки для {value0}: не включено в суммы',
+    'Нет курса для {value0}. Эта валюта не учитывается в суммах.',
   'settings.GithubAccessReport.token.d2089be6': 'Токен',
-  'settings.GithubAccessReport.sent.c16bc82b': 'Отправил',
+  'settings.GithubAccessReport.sent.c16bc82b': 'Отправлено',
   'settings.GithubAccessReport.not_sent.cd5f943d': 'Не отправлено',
-  'settings.GithubAccessReport.refused.66b87354': 'Отказался',
+  'settings.GithubAccessReport.refused.66b87354': 'Отклонено',
   'settings.GithubAccessReport.skipped.12698ce1': 'Пропущено',
   'settings.GithubAccessReport.a_fine_grained_personal_access.04646cce':
-    'детальный токен личного доступа',
+    'токен личного доступа с точными разрешениями',
   'settings.GithubAccessReport.a_classic_personal_access_token.a9fcbcbc':
     'классический токен личного доступа',
   'settings.GithubAccessReport.an_oauth_token.4e87c03e': 'токен OAuth',
@@ -773,10 +773,10 @@ export const ru = {
   'settings.GithubAccessReport.scopes_value.1d42883b': 'Области: {value0}.',
   'settings.GithubAccessReport.api_value.011cfaea': 'API: {value0}',
   'settings.GithubAccessReport.needs_value.9e07998c': 'Требуется: {value0}',
-  'settings.GithubAccessReport.github_said_value.cc7a0df5': 'GitHub сказал: «{value0}»',
+  'settings.GithubAccessReport.github_said_value.cc7a0df5': 'Ответ GitHub: «{value0}»',
   'settings.GithubConnectionEditor.add_github_connection.a8b1ed9f': 'Добавить соединение с GitHub',
   'settings.GithubConnectionEditor.edit_github_connection.ca1cc639': 'Изменить соединение с GitHub',
-  'settings.GithubConnectionEditor.account.7e1b0d56': 'Счет',
+  'settings.GithubConnectionEditor.account.7e1b0d56': 'Учётная запись',
   'settings.GithubConnectionEditor.name.dcd1d522': 'Имя',
   'settings.GithubConnectionEditor.a_name_for_this_connection.1c5554f0':
     'Имя для этого подключения, независимое от учетной записи, обнаруженной по ее токену.',
@@ -787,7 +787,7 @@ export const ru = {
   'settings.GithubConnectionEditor.github_com.3aeb0024': 'github.com',
   'settings.GithubConnectionEditor.token.d2089be6': 'Токен',
   'settings.GithubConnectionEditor.github_pat.94238580': 'github_pat_...',
-  'settings.GithubConnectionEditor.forget_the_token.961a44b9': 'Забудьте токен',
+  'settings.GithubConnectionEditor.forget_the_token.961a44b9': 'Удалить токен',
   'settings.GithubConnectionEditor.default_for_this_server.c7a4b365':
     'По умолчанию для этого сервера',
   'settings.GithubConnectionEditor.used_when_no_repository_owner.4af29859':
@@ -819,14 +819,14 @@ export const ru = {
   'settings.GithubConnectionEditor.synced_keys_are_locked_unlock.aeb37d60':
     'Синхронизированные ключи заблокированы; разблокируйте их, чтобы использовать токен, или введите новый.',
   'settings.GithubConnectionEditor.no_token_on_this_device.6ad3dfbf':
-    'На этом устройстве нет токена. Сохраняется в связке ключей только при сохранении.',
+    'На этом устройстве нет токена. Он попадёт в связку ключей только после сохранения настроек.',
   'settings.GithubConnectionEditor.give_owner_repo_or_a.5007d209':
     'Укажите владельца/репозиторий или ссылку на репозиторий.',
   'settings.GithubConnectionEditor.this_repository_is_on_another.3dfb442d':
     'Этот репозиторий находится на другом сервере. Вместо этого выберите его соединение.',
   'settings.GithubConnectionEditor.this_repository_is_on_a.2f633da4':
     'Этот репозиторий находится на другом адресе, схеме или порту сервера. Используйте сервер этого соединения.',
-  'settings.GithubConnectionEditor.asking_github.5becc057': 'Спрашиваю GitHub…',
+  'settings.GithubConnectionEditor.asking_github.5becc057': 'Запрос к GitHub…',
   'settings.GithubConnectionEditor.the_access_check_failed.90fa9dca':
     'Проверка доступа не удалась.',
   'settings.GithubSettings.open_github_issues_pull_requests.ad94cf5c':
@@ -850,9 +850,9 @@ export const ru = {
   'settings.GithubSettings.no_connections_public_github_com.534d40f4':
     'Никаких связей. Публичные репозитории github.com читаются анонимно.',
   'settings.GithubSettings.default.2a7e0b7b': ' · По умолчанию',
-  'settings.GithubSettings.check.9d60841e': 'Проверять',
+  'settings.GithubSettings.check.9d60841e': 'Проверить',
   'settings.GithubSettings.check_this_connection_s_account.64de4945':
-    'Проверьте учетную запись этого подключения и доступ к хранилищу.',
+    'Проверить учётную запись и доступ к репозиторию для этого подключения',
   'settings.GithubSettings.edit.464c4ffd': 'Редактировать',
   'settings.GithubSettings.edit_this_connection_s_name.de8cb86e':
     'Измените имя, сервер, токен и настройки владельца этого соединения.',
@@ -866,15 +866,15 @@ export const ru = {
     'Квота еще не соблюдена; обычно это устройство разделяет 60 запросов в час.',
   'settings.GithubSettings.add_connection.685f88ae': 'Добавить соединение',
   'settings.GithubSettings.create_a_connection_with_its.a4245461':
-    'Создайте соединение с собственным токеном связки ключей.',
+    'Создать подключение с отдельным токеном в связке ключей',
   'settings.GithubSettings.notifications.78801183': 'Уведомления',
   'settings.GithubSettings.a_fine_grained_personal_access.259d3619':
     'Детализированный токен личного доступа может читать содержимое репозитория, но GitHub отправляет уведомления только классическому токену с областью уведомлений. Установите токен уведомлений ниже для сохраненного единственного почтового ящика. Он остается привязанным к серверу, на котором был установлен.',
   'settings.GithubSettings.notifications_token.e314ce9b': 'Токен уведомлений',
   'settings.GithubSettings.optional_a_classic_personal_access.0e7b2561':
-    'Необязательный. Классический токен личного доступа с областью уведомлений, используемый только панелью уведомлений: GitHub не позволяет детальному токену читать уведомления. Пусто: панель использует соединение по умолчанию. Хранится в брелке.',
-  'settings.GithubSettings.ghp.ff475c83': 'гхп_...',
-  'settings.GithubSettings.forget_the_notifications_token.5f48625d': 'Забудьте токен уведомлений',
+    'Необязательно. Панель уведомлений использует классический токен личного доступа с разрешением notifications. GitHub не позволяет читать уведомления с помощью токена с точными разрешениями. Если поле пусто, панель использует подключение по умолчанию. Токен хранится в связке ключей.',
+  'settings.GithubSettings.ghp.ff475c83': 'ghp_...',
+  'settings.GithubSettings.forget_the_notifications_token.5f48625d': 'Удалить токен уведомлений',
   'settings.GithubSettings.pages.9046da16': 'Страницы',
   'settings.GithubSettings.how_a_github_tab_lays.f030133b':
     'Как на вкладке GitHub представлено то, что она показывает.',
@@ -893,11 +893,11 @@ export const ru = {
   'settings.GithubSettings.show_people_by.989a820c': 'Показать людей по',
   'settings.GithubSettings.their_name_as_their_profile.2452b5a6':
     'Их имя, указанное в профиле, или их логин. Другой находится во всплывающей подсказке, и щелчок по человеку меняет их местами. Тот, чей профиль не имеет имени, в любом случае отображается при входе в систему.',
-  'settings.GithubSettings.kept_names_and_pictures.586c5b5f': 'Сохранены имена и фотографии',
-  'settings.GithubSettings.clear.83b12c22': 'Снять выделение',
+  'settings.GithubSettings.kept_names_and_pictures.586c5b5f': 'Сохранённые имена и фотографии',
+  'settings.GithubSettings.clear.83b12c22': 'Очистить',
   'settings.GithubSettings.forget_every_kept_name_and.ddf1b164':
-    'Забудьте каждое сохраненное имя и фотографию; их снова просят, когда показываются люди',
-  'settings.GithubSettings.nothing_is_kept_yet.7287d9c8': 'Ничего еще не сохранилось',
+    'Удалить сохранённые имена и фотографии. При следующем показе пользователей плагин запросит их снова.',
+  'settings.GithubSettings.nothing_is_kept_yet.7287d9c8': 'Пока ничего не сохранено',
   'settings.GithubSettings.code_search.ca5e7167': 'Поиск кода',
   'settings.GithubSettings.search_the_code_of_the.1ce06300':
     'Найдите код версии, отображаемой на вкладке, и перейдите к определению изнутри вкладки. Репозиторий этой версии загружается один раз за сеанс и ищется здесь.',
@@ -910,7 +910,7 @@ export const ru = {
   'settings.GithubSettings.delete_value_its_local_token.b78722f1':
     'Удалить {value0}? Его локальный токен будет забыт; остальные связи сохраняются.',
   'settings.GithubSettings.remove_the_notifications_token_from.5b3f8312':
-    'Удалить токен уведомлений из связки ключей? Панель уведомлений возвращается к основному токену.',
+    'Удалить токен уведомлений из связки ключей? Панель уведомлений снова будет использовать основной токен.',
   'settings.GithubSettings.token_available_on_this_device.8141399a':
     'Токен доступен на этом устройстве',
   'settings.GithubSettings.synced_keys_locked.1673153c': 'Синхронизированные ключи заблокированы',
@@ -918,14 +918,14 @@ export const ru = {
   'settings.GithubSettings.this_connection_changed_elsewhere_close.7283b1d4':
     'Эта связь изменилась в другом месте. Закройте этот черновик и измените его текущие настройки.',
   'settings.GithubSettings.could_not_save_the_token.8edbb7d6':
-    'Не удалось сохранить токен в связке ключей. Ничего не изменилось; Попробуйте еще раз.',
+    'Не удалось сохранить токен в связке ключей. Ничего не изменилось. Попробуйте ещё раз.',
   'settings.GithubSettings.readable_line_width_like_notes.526184e3':
     'Читаемая ширина линии, как у заметок',
   'settings.GithubSettings.full_width.d34008d2': 'Полная ширина',
   'settings.GithubSettings.preview.324b134f': 'Предпросмотр',
   'settings.GithubSettings.code.340f4630': 'Код',
   'settings.GithubSettings.name.dcd1d522': 'Имя',
-  'settings.GithubSettings.login.9d6322c1': 'Авторизоваться',
+  'settings.GithubSettings.login.9d6322c1': 'Логин',
   'settings.GithubSettings.value_value_kept_on_this.ceefdd92': {
     one: 'На этом устройстве сохранён {count} пользователь. Очистите список, чтобы заново загрузить имена и фотографии — например, если кто-то их изменил.',
     few: 'На этом устройстве сохранены {count} пользователя. Очистите список, чтобы заново загрузить имена и фотографии — например, если кто-то их изменил.',
@@ -948,10 +948,10 @@ export const ru = {
   'settings.ImageModelEditModal.size.1af85190': 'Размер',
   'settings.ImageModelEditModal.image_dimensions.1a4bb2f3': 'Размеры изображения.',
   'settings.ImageModelEditModal.quality.1b2c08a8': 'Качество',
-  'settings.ImageModelEditModal.output_format.93c53d37': 'Выходной формат',
+  'settings.ImageModelEditModal.output_format.93c53d37': 'Формат изображения',
   'settings.ImageModelEditModal.delete_image_model.f28aaecc': 'Удалить модель изображения',
   'settings.ImageModelEditModal.delete_value_agents_using_it.c65217d0':
-    'Удалить {value0}? Агенты, использующие его, не будут иметь модели, пока она не будет\n        выбрал снова.',
+    'Удалить {value0}? Агенты, которые используют эту модель, останутся без модели, пока вы не выберете новую.',
   'settings.ImageModelEditModal.save.1509f561': 'Сохранить',
   'settings.ImageModelEditModal.keep_these_settings_and_close.88a64dfa':
     'Сохраните эти настройки и закройте',
@@ -961,10 +961,10 @@ export const ru = {
   'settings.ImageModelEditModal.landscape.caa8642b': '1536×1024 (альбомная ориентация)',
   'settings.ImageModelEditModal.portrait.29d9d2d0': '1024×1536 (портрет)',
   'settings.ImageModelEditModal.auto.02862497': 'Авто',
-  'settings.ImageModelEditModal.low.f793de20': 'Низкий',
-  'settings.ImageModelEditModal.medium.8e588cd1': 'Середина',
-  'settings.ImageModelEditModal.high.c4ebc6d4': 'Высокий',
-  'settings.JournalsSettings.value_journal.cc8a4dd5': '{value0} журнал',
+  'settings.ImageModelEditModal.low.f793de20': 'Низкое',
+  'settings.ImageModelEditModal.medium.8e588cd1': 'Среднее',
+  'settings.ImageModelEditModal.high.c4ebc6d4': 'Высокое',
+  'settings.JournalsSettings.value_journal.cc8a4dd5': 'Журнал «{value0}»',
   'settings.JournalsSettings.journal_value.06b87038': 'Журнал № {value0}',
   'settings.JournalsSettings.remove_this_journal.c3a84c0a': 'Удалить этот журнал',
   'settings.JournalsSettings.default_journal.b54bf1fd': 'Журнал по умолчанию',
@@ -973,7 +973,7 @@ export const ru = {
     'Значение свойства типа журнала или имя файла RegExp',
   'settings.JournalsSettings.type_or_regexp.241a5ad0': 'Тип или регулярное выражение',
   'settings.JournalsSettings.date_property_name.8e90965d': 'Имя свойства даты',
-  'settings.JournalsSettings.optional.59be7133': 'Необязательный',
+  'settings.JournalsSettings.optional.59be7133': 'Необязательно',
   'settings.JournalsSettings.new_journal_note_path_template.862462e1':
     'Новый шаблон пути к заметке журнала',
   'settings.JournalsSettings.path_template.ec234daf': 'Шаблон пути',
@@ -982,7 +982,7 @@ export const ru = {
   'settings.JournalsSettings.optional_default_to_first.e58c831d':
     'Необязательный. По умолчанию «первый».',
   'settings.JournalsSettings.template_note_path.de4db36f': 'Путь к заметке шаблона',
-  'settings.JournalsSettings.journal_reccurence.8957b0f1': 'Повторение журнала',
+  'settings.JournalsSettings.journal_reccurence.8957b0f1': 'Периодичность журнала',
   'settings.JournalsSettings.add_journal.f49ae75e': 'Добавить журнал',
   'settings.JournalsSettings.add_another_journal.0d345224': 'Добавить еще один журнал',
   'settings.JournalsSettings.daily.b36c2611': 'Ежедневно',
@@ -990,45 +990,47 @@ export const ru = {
   'settings.JournalsSettings.monthly.9b11f6b7': 'Ежемесячно',
   'settings.JournalsSettings.yearly.6e69b59e': 'Ежегодно',
   'settings.KeyDestinationsModal.review_key_destinations.2058c462':
-    'Проверить адреса использования ключей',
+    'Проверить адреса для отправки ключей',
   'settings.KeyDestinationsModal.choose_a_key_and_recipient.25b7b597':
-    'Выберите ключ и получателя. Подтверждение и разрешение HTTP являются локальными для этого устройства.',
+    'Выберите ключ и получателя. Подтверждение и разрешение на передачу по HTTP действуют только на этом устройстве.',
   'settings.KeyDestinationsModal.saved_key.85ec79d9': 'Сохраненный ключ',
   'settings.KeyDestinationsModal.recipient_address.454d0391': 'Адрес получателя',
   'settings.KeyDestinationsModal.recipient_url.59ef2635': 'URL-адрес получателя',
   'settings.KeyDestinationsModal.new_key_name.0e18145f': 'Новое имя ключа',
-  'settings.KeyDestinationsModal.new_key_value.7a7e9552': 'Новое ключевое значение',
+  'settings.KeyDestinationsModal.new_key_value.7a7e9552': 'Новое значение ключа',
   'settings.KeyDestinationsModal.protected_storage_saved_only_when.86338477':
-    'Защищенное хранилище; сохраняется только после вашего подтверждения.',
-  'settings.KeyDestinationsModal.key_permissions.1f24b6b7': 'Ключевые разрешения',
+    'Ключ сохраняется в защищённом хранилище только после подтверждения.',
+  'settings.KeyDestinationsModal.key_permissions.1f24b6b7': 'Разрешения на отправку ключей',
   'settings.KeyDestinationsModal.let_value_be_sent_to.3057160b':
-    'Пусть {value0} будет отправлено на {value1} с этого устройства.',
-  'settings.KeyDestinationsModal.remove_key_permission.60713985': 'Удалить ключевое разрешение',
+    'Разрешить отправку ключа {value0} по адресу {value1} с этого устройства',
+  'settings.KeyDestinationsModal.remove_key_permission.60713985':
+    'Отозвать разрешение на отправку ключа',
   'settings.KeyDestinationsModal.stop_sending_value_to_value.c158dbdd':
-    'Прекратить отправку {value0} в {value1}; ключ остается сохраненным',
+    'Запретить отправку ключа {value0} по адресу {value1}. Сам ключ останется сохранённым.',
   'settings.KeyDestinationsModal.service_destinations_to_confirm.e397cae5':
-    'Направления обслуживания для подтверждения',
+    'Адреса сервисов, требующие подтверждения',
   'settings.KeyDestinationsModal.let_value_receive_its_key.90e1b8f2':
-    'Пусть {value0} получит свой ключ по адресу {value1} с этого устройства.',
+    'Разрешить сервису {value0} получать ключ по адресу {value1} с этого устройства',
   'settings.KeyDestinationsModal.http_transport_on_this_device.caafbfd3':
     'HTTP-транспорт на этом устройстве',
   'settings.KeyDestinationsModal.unencrypted_transport_only_each_key.82a7923f':
-    'Только незашифрованный транспорт; каждому ключу по-прежнему требуется собственное разрешение получателя.',
+    'Разрешает только передачу без шифрования. Для каждого ключа нужно отдельно разрешить отправку получателю.',
   'settings.KeyDestinationsModal.remove_http_exception.ae72ff92': 'Удалить исключение HTTP',
   'settings.KeyDestinationsModal.stop_allowing_unencrypted_key_transport.0b903e28':
-    'Прекратить передачу незашифрованных ключей на {value0}',
-  'settings.KeyDestinationsModal.allow_key_and_address.5e3ba2cc': 'Разрешить ключ и адрес',
+    'Запретить передачу ключей без шифрования по адресу {value0}',
+  'settings.KeyDestinationsModal.allow_key_and_address.5e3ba2cc':
+    'Разрешить отправку ключа по этому адресу',
   'settings.KeyDestinationsModal.save_this_key_permission_on.38e5eb82':
-    'Сохраните это разрешение ключа на этом устройстве; сейчас ничего не отправляется',
+    'Сохранить разрешение на этом устройстве. Сейчас ничего не будет отправлено.',
   'settings.KeyDestinationsModal.unencrypted_anyone_on_the_network.a467237d':
-    ' — Незашифрованный: любой на сетевом пути может прочитать ключ.',
+    ' — Без шифрования ключ может прочитать любой, кто перехватит запрос.',
   'settings.KeyDestinationsModal.public_http_cannot_receive_keys.9151a1c1':
-    ' — Публичный HTTP не может получать ключи. Измените этот адрес на HTTPS.',
+    ' — На общедоступные адреса нельзя отправлять ключи по HTTP. Укажите адрес с HTTPS.',
   'settings.KeyDestinationsModal.choose_a_key.68bb8fb8': 'Выберите ключ',
   'settings.KeyDestinationsModal.save_a_new_named_key.7982a2de':
     'Сохранить новый именованный ключ…',
   'settings.KeyDestinationsModal.save_this_new_key_in.9a0a7afb':
-    ' Сохраните этот новый ключ в защищенном хранилище.',
+    ' Сохранить новый ключ в защищённом хранилище.',
   'settings.KeyDestinationsModal.choose_a_saved_key_and.065702b0':
     'Выберите сохраненный ключ и введите адрес получателя.',
   'settings.KeyDestinationsModal.allowed_on_this_device.bac894b7': 'Разрешено на этом устройстве',
@@ -1039,33 +1041,33 @@ export const ru = {
   'settings.KeyDestinationsModal.the_store_key_cannot_be.61f3c9e8':
     'Ключ хранилища не может быть отправлен получателю.',
   'settings.KeyDestinationsModal.allowed_value_value_retry_the.61f6ca46':
-    'Разрешено {value0} → {value1}. Повторите исходный скрипт; ничего не было отправлено автоматически.',
+    'Разрешено {value0} → {value1}. Запустите скрипт ещё раз. Автоматически ничего не отправлено.',
   'settings.KeyDestinationsModal.allowed_value_value_retry_the.a9933642':
-    'Разрешено {value0} → {value1}. Повторите исходный скрипт.',
+    'Разрешено {value0} → {value1}. Запустите скрипт ещё раз.',
   'settings.KeyDestinationsModal.removed_value_value_the_saved.a1ac62ad':
-    'Удален {value0} → {value1}. Сохраненный ключ и другие разрешения остаются.',
+    'Разрешение отозвано: {value0} → {value1}. Ключ и остальные разрешения сохранены.',
   'settings.KeyDestinationsModal.confirmed_value_value.b96426a6':
     'Подтверждено {value0} → {value1}.',
   'settings.KeyDestinationsModal.http_exception_removed_keys_cannot.07f54f86':
-    'Исключение HTTP удалено. Ключи не могут использовать этот незашифрованный адрес.',
-  'settings.LinksSettings.links_that_run_things.6849bb37': 'Ссылки, которые управляют вещами',
+    'Исключение для HTTP удалено. Теперь по этому адресу нельзя отправлять ключи без шифрования.',
+  'settings.LinksSettings.links_that_run_things.6849bb37': 'Ссылки для запуска команд и скриптов',
   'settings.LinksSettings.each_one_is_an_obsidian.bcfd9260':
     'Каждый из них представляет собой адрес obsidian://, который запускает скрипт или команду при открытии — из закладки, другого приложения или ярлыка.',
   'settings.LinksSettings.untitled_link.be1c93df': 'Ссылка без названия',
-  'settings.LinksSettings.copy_the_link_s_address.331a3bd9': 'Скопируйте адрес ссылки',
+  'settings.LinksSettings.copy_the_link_s_address.331a3bd9': 'Скопировать адрес ссылки',
   'settings.LinksSettings.change_this_link.f6aa89bf': 'Изменить эту ссылку',
   'settings.LinksSettings.add_another_link.a8b73866': 'Добавить еще ссылку',
   'settings.LinksSettings.no_links_yet.30d3e862': 'Ссылок пока нет',
   'settings.LinksSettings.a_name_for_the_address.f36bdc5a':
     'Имя адреса и скрипт или команда, которую он запускает.',
   'settings.LinksSettings.add_link.dfe9ca4d': 'Добавить ссылку',
-  'settings.LinksSettings.add_a_link_and_set.5eb68448': 'Добавьте ссылку и настройте ее',
+  'settings.LinksSettings.add_a_link_and_set.5eb68448': 'Добавить и настроить ссылку',
   'settings.LinksSettings.new_link.98ee0dfb': 'Новая ссылка',
   'settings.LinksSettings.name.dcd1d522': 'Имя',
   'settings.LinksSettings.the_part_of_the_address.2929fc21':
     'Часть адреса после name=, написанная простыми буквами и тире.',
   'settings.LinksSettings.add_movie.2f79eca6': 'добавить фильм',
-  'settings.LinksSettings.runs.848f54e8': 'Бежит',
+  'settings.LinksSettings.runs.848f54e8': 'Запуск',
   'settings.LinksSettings.script.102acc10': 'Скрипт',
   'settings.LinksSettings.choose_a_script.d8ff6dd0': 'Выберите скрипт…',
   'settings.LinksSettings.search_the_scripts_for_the.e5119ad8':
@@ -1073,7 +1075,7 @@ export const ru = {
   'settings.LinksSettings.command.71316697': 'Команда',
   'settings.LinksSettings.search_the_commands_for_the.ebe2fa5b':
     'Найдите команды, которые запускает эта ссылка.',
-  'settings.LinksSettings.wait_for_sync.8d3efbd1': 'Подождите синхронизации',
+  'settings.LinksSettings.wait_for_sync.8d3efbd1': 'Дождаться синхронизации',
   'settings.LinksSettings.run_only_once_obsidian_sync.91ba259b':
     'Запускайте только после того, как Obsidian Sync обновит хранилище.',
   'settings.LinksSettings.address.56ef8f20': 'Адрес',
@@ -1095,10 +1097,10 @@ export const ru = {
   'settings.LintRuleModal.on.13001175': 'Вкл.',
   'settings.LintRuleModal.switched_off_the_rule_checks.db75c03b':
     'В выключенном состоянии правило ничего не проверяет.',
-  'settings.LintRuleModal.how_bad.016a19df': 'Уровень проблемы',
+  'settings.LintRuleModal.how_bad.016a19df': 'Уровень важности',
   'settings.LintRuleModal.an_error_or_a_warning.ea93bb11':
     'Ошибка или предупреждение, как показано в списке.',
-  'settings.LintRuleModal.where_it_applies.39e44cbf': 'Где это применимо',
+  'settings.LintRuleModal.where_it_applies.39e44cbf': 'Область действия',
   'settings.LintRuleModal.left_empty_everywhere_lists_are.5675de53':
     'Осталось пусто, везде. Списки разделяются запятыми.',
   'settings.LintRuleModal.only_in.aed9f516': 'Только в',
@@ -1113,7 +1115,7 @@ export const ru = {
   'settings.LintRuleModal.only_notes_whose_type_is.a3e5cd66':
     'Только заметки, тип которых является одним из этих.',
   'settings.LintRuleModal.any_type.b05fc1fe': 'Любой тип',
-  'settings.LintRuleModal.having_a_property.07dd0569': 'Наличие недвижимости',
+  'settings.LintRuleModal.having_a_property.07dd0569': 'Наличие свойства',
   'settings.LintRuleModal.only_notes_with_this_property.adbc72b9':
     'Только заметки с этим свойством — равным значению, если оно задано.',
   'settings.LintRuleModal.property.40040cb1': 'Свойство',
@@ -1141,7 +1143,7 @@ export const ru = {
   'settings.LinterSettings.rules.4228aeb0': 'Правила',
   'settings.LinterSettings.each_can_be_switched_off.240786af':
     'Каждую из них можно отключить, сообщить, насколько плохи результаты, сохранить в определенных папках или типах заметок и задать собственные настройки.',
-  'settings.LinterSettings.set_up_value.45578254': 'Настройте {value0}',
+  'settings.LinterSettings.set_up_value.45578254': 'Настроить {value0}',
   'settings.LinterSettings.rules_of_your_own.f29b0461': 'Ваши собственные правила',
 
   'settings.LinterSettings.no_script_rules_yet.37cf496e': 'Правила скрипта пока отсутствуют.',
@@ -1177,12 +1179,12 @@ export const ru = {
   'settings.ModelEditModal.reasoning.d8211e24': 'Рассуждение',
   'settings.ModelEditModal.enable_reasoning_thinking_for_supported.f198e996':
     'Включите рассуждение/мышление для поддерживаемых моделей.',
-  'settings.ModelEditModal.thinking_effort.264c28cb': 'Мыслительное усилие',
+  'settings.ModelEditModal.thinking_effort.264c28cb': 'Глубина рассуждений',
   'settings.ModelEditModal.controls_how_much_reasoning_the.cccb2ae5':
     'Управляет объемом рассуждений модели. Оставьте значение по умолчанию для собственного поведения модели.',
   'settings.ModelEditModal.delete_model.b7828ba0': 'Удалить модель',
   'settings.ModelEditModal.delete_value_agents_using_it.c65217d0':
-    'Удалить {value0}? Агенты, использующие его, не будут иметь модели, пока она не будет\n        выбрал снова.',
+    'Удалить {value0}? Агенты, которые используют эту модель, останутся без модели, пока вы не выберете новую.',
   'settings.ModelEditModal.save.1509f561': 'Сохранить',
   'settings.ModelEditModal.keep_these_settings_and_close.88a64dfa':
     'Сохраните эти настройки и закройте',
@@ -1190,136 +1192,134 @@ export const ru = {
   'settings.ModelEditModal.remove_this_model_from_the.2838dd4b': 'Удалить эту модель у провайдера',
   'settings.ModelEditModal.enter_seconds_correct_this_value.508147a7':
     'Введите от 1 до 3600 секунд. Исправьте это значение перед сохранением.',
-  'settings.OtherSettings.look.a0de5719': 'Смотреть',
+  'settings.OtherSettings.look.a0de5719': 'Внешний вид',
   'settings.OtherSettings.full_width_sidebars.bc7a2b4e': 'Боковые панели во всю ширину',
   'settings.OtherSettings.make_sidebars_take_the_full.15d01abc':
-    'Сделайте так, чтобы боковые панели занимали всю ширину экрана на телефоне.',
+    'На телефоне боковые панели занимают всю ширину экрана.',
   'settings.OtherSettings.half_width_sidebars_on_tablet.9c66ca63':
-    'Боковые панели половинной ширины на планшете',
+    'Боковые панели на половину экрана планшета',
   'settings.OtherSettings.make_sidebars_take_half_the.f915aa8e':
-    'Сделайте так, чтобы боковые панели занимали половину ширины экрана на планшете.',
+    'На планшете боковые панели занимают половину ширины экрана.',
   'settings.OtherSettings.css_snippets_folder.0f718ada': 'Папка с фрагментами CSS',
   'settings.OtherSettings.vault_folder_with_css_files.063bfc1c':
-    'Папка Vault с файлами .css для автоматического применения в качестве фрагментов стиля. Оставьте пустым, чтобы отключить.',
+    'Папка хранилища с файлами .css, которые применяются автоматически. Чтобы отключить их, оставьте поле пустым.',
   'settings.OtherSettings.e_g_snippets.d1877812': 'например {literal0}',
-  'settings.OtherSettings.drawn_by_abele_in_a.3c7dbc19': 'Нарисовано Абеле в заметке',
+  'settings.OtherSettings.drawn_by_abele_in_a.3c7dbc19': 'Отображение элементов заметки в Abele',
   'settings.OtherSettings.each_one_in_place_of.7bc5aa3f':
-    'Каждый вместо собственного рисунка Обсидиана.',
-  'settings.OtherSettings.own_drawing_of_properties.909062a8': 'Собственное отображение свойств',
+    'Выберите, какие элементы заметки будет отображать Abele вместо Obsidian.',
+  'settings.OtherSettings.own_drawing_of_properties.909062a8': 'Отображение свойств в Abele',
   'settings.OtherSettings.in_a_note_s_properties.769ed541':
-    'В свойствах заметки: баланс кошелька рядом со ссылкой на него, суммы, рассчитанные в числовых полях, карточки для свойств Файла и Файлов и для обложки. Off — это собственный рисунок Obsidian.',
-  'settings.OtherSettings.counter_properties.8ebc8e5b': 'Свойства счетчика',
+    'Рядом со ссылкой на кошелёк виден его баланс, в числовых полях можно вычислять суммы. Обложка и свойства «Файл» и «Файлы» показаны в виде карточек. Если отключить, свойства отображает Obsidian.',
+  'settings.OtherSettings.counter_properties.8ebc8e5b': 'Свойства-счётчики',
   'settings.OtherSettings.comma_separated_property_names_drawn.054f1654':
-    'Имена свойств, разделенные запятыми, отображаются в виде числа с помощью кнопок – и +. Пустое значение считается 0. Требуется собственное отображение свойств.',
+    'Перечислите через запятую свойства, которые нужно показывать как числа с кнопками − и +. Пустое значение считается нулём. Включите отображение свойств в Abele.',
   'settings.OtherSettings.e_g_reps_glasses.bcb26756': 'например {literal0}',
   'settings.OtherSettings.mermaid_viewer.0fee57c7': 'Рисовать диаграммы',
   'settings.OtherSettings.draw_mermaid_diagrams_at_the.48ca67fa':
     'Отображать блоки mermaid и pele с масштабированием, перемещением и полноэкранным просмотром. Выключите, чтобы видеть исходный код.',
-  'settings.OtherSettings.open_canvases_in_abele.0104f91b': 'Открытые холсты в Абеле',
+  'settings.OtherSettings.open_canvases_in_abele.0104f91b': 'Открывать холсты в Abele',
   'settings.OtherSettings.open_diagrams_in_the_read.b48fc66f':
-    'Открывайте диаграммы в средстве просмотра только для чтения с пошаговыми инструкциями. Используйте «Открыть в Obsidian Canvas» в заголовке, чтобы редактировать диаграмму на собственном холсте.',
+    'Диаграммы открываются для пошагового просмотра. Чтобы редактировать диаграмму, выберите «Открыть в Obsidian Canvas» в заголовке.',
   'settings.OtherSettings.editor_syntax_highlighting.9bbd35c2': 'Подсветка синтаксиса редактора',
   'settings.OtherSettings.highlight_more_fenced_code_languages.89e723bd':
-    'Выделите больше языков с изолированным кодом в Source и Live Preview, используя собственную тему Obsidian. Собственная подсветка и отображаемые блоки остаются неизменными. Дополнительная подсветка ограничена блоками по 32 768 символов и 1000 строк.',
-  'settings.OtherSettings.opening_notes.d2eceee4': 'Вступительные замечания',
-  'settings.OtherSettings.remember_where_notes_were_left.1010d0b2':
-    'Помните, где были оставлены заметки',
+    'Подсветка дополнительных языков в блоках кода в режимах исходного кода и живого просмотра использует тему Obsidian. Стандартная подсветка и готовые блоки не меняются. Ограничение для дополнительной подсветки — 32 768 символов и 1000 строк на блок.',
+  'settings.OtherSettings.opening_notes.d2eceee4': 'Открытие заметок',
+  'settings.OtherSettings.remember_where_notes_were_left.1010d0b2': 'Запоминать позицию в заметке',
   'settings.OtherSettings.open_each_note_at_the.c4f04706':
-    'Откройте каждую заметку по прокрутке и курсору, на котором она была оставлена, на этом устройстве. Ссылка на заголовок или блок, результат поиска или выделение книги по-прежнему занимает свое место.',
+    'На этом устройстве при открытии заметки восстанавливаются прокрутка и положение курсора. Ссылки на заголовки и блоки, результаты поиска и выделения в книгах по-прежнему ведут к нужному фрагменту.',
   'settings.OtherSettings.maps.119e66d1': 'Карты',
-  'settings.OtherSettings.coordinates_property.afe852a5': 'Координаты объекта',
+  'settings.OtherSettings.coordinates_property.afe852a5': 'Свойство с координатами',
   'settings.OtherSettings.note_property_holding_a_place.d3b2dd8b':
-    'Обратите внимание, что свойство имеет место как «широта, долгота». Агенту приказано написать в этом.',
+    'Свойство заметки для координат в формате «широта, долгота». Агент получит указание записывать координаты в это свойство.',
   'settings.OtherSettings.coordinates.29abdbc9': 'координаты',
   'settings.OtherSettings.map_style.62a4d250': 'Стиль карты',
   'settings.OtherSettings.how_maps_in_notes_and.dc2e0608':
     'Как выглядят карты в заметках и чатах. Бесплатные стили не требуют ключа или учетной записи.',
   'settings.OtherSettings.style_url.221b2c65': 'URL-адрес стиля',
   'settings.OtherSettings.a_maplibre_style_json_of.2c7c7cee':
-    'MapLibre style.json вашего собственного провайдера.',
+    'Адрес файла style.json для MapLibre у вашего провайдера.',
   'settings.OtherSettings.the_plugin.cb8c07f4': 'Плагин',
   'settings.OtherSettings.changelog.ead07c84': 'Журнал изменений',
   'settings.OtherSettings.see_what_changed_in_every.b28c48a6':
     'Посмотрите, что изменилось в каждой версии плагина, начиная с самой новой.',
-  'settings.OtherSettings.open_changelog.f8738613': 'Открыть историю изменений',
-  'settings.OtherSettings.open_the_plugin_changelog.f99c92b8': 'Откройте журнал изменений плагина',
+  'settings.OtherSettings.open_changelog.f8738613': 'Открыть журнал изменений',
+  'settings.OtherSettings.open_the_plugin_changelog.f99c92b8': 'Открыть журнал изменений плагина',
   'settings.OtherSettings.keyboard_diagnostics.b559c4cd': 'Диагностика клавиатуры',
   'settings.OtherSettings.show_at_the_top_of.2cad0798':
-    'Покажите вверху экрана, что приложение сообщает об экранной клавиатуре — для снимка экрана, когда под ней оказывается диалоговое окно. Остается на этом устройстве.',
+    'Показывать вверху экрана сведения об экранной клавиатуре. Они пригодятся для снимка экрана, если клавиатура перекроет диалог. Настройка действует только на этом устройстве.',
   'settings.OtherSettings.date_properties.9201e6b8': 'Свойства даты',
   'settings.OtherSettings.comma_separated_property_names_drawn.2b3d1640':
-    'Имена свойств, разделенные запятыми, отображаются в виде даты с кнопками, указывающими день назад и вперед, расстояние до него и кнопкой для его ежедневной заметки. Требуется собственное отображение свойств.',
-  'settings.OtherSettings.priority_properties.21f4bae9': 'Приоритетные объекты',
+    'Перечислите через запятую свойства для дат. Рядом с датой появятся разница в днях и кнопки перехода на день назад, на день вперёд и к ежедневной заметке. Включите отображение свойств в Abele.',
+  'settings.OtherSettings.priority_properties.21f4bae9': 'Свойства приоритета',
   'settings.OtherSettings.comma_separated_property_names_drawn.b31eb248':
-    'Имена свойств, разделенные запятыми, отображаются в виде приоритета задачи: низкого, среднего или высокого, с кнопками для его повышения и понижения. Требуется собственное отображение свойств.',
+    'Перечислите через запятую свойства для приоритета задачи. Кнопками можно выбрать низкий, средний или высокий приоритет. Включите отображение свойств в Abele.',
   'settings.OtherSettings.label_properties.7ad8c49d': 'Свойства метки',
   'settings.OtherSettings.comma_separated_property_names_drawn.fcb4c6c7':
-    'Имена свойств, разделенные запятыми, нарисованные в виде меток, добавленные из уже использованных в хранилище или введенных. Требуется собственное отображение свойств.',
+    'Перечислите через запятую свойства для меток. Метки можно вводить вручную или выбирать из уже используемых в хранилище. Включите отображение свойств в Abele.',
   'settings.OtherSettings.group_properties.23d1a496': 'Свойства группы',
   'settings.OtherSettings.comma_separated_property_names_that.cb39dad8':
-    'Имена свойств, разделенные запятыми, рядом со списком которых появляется кнопка, добавляющая одну из заметок, уже используемых в качестве групп. Список по-прежнему набирается как обычно. Требуется собственное отображение свойств.',
+    'Перечислите через запятую свойства для групп. Рядом со списком появится кнопка выбора заметок, которые уже используются как группы. Список можно редактировать и вручную. Включите отображение свойств в Abele.',
   'settings.QuickButtonSettings.a_round_button_at_the.aa095d26':
-    'Круглая кнопка на краю экрана телефона. Он открывает меню быстрых действий для всего, что находится впереди: ваши собственные действия внизу, кнопки заголовка заметки и то, что там предлагает плагин — поиск и выделение книг, таймер заметки и чат. Он не мешает, пока вы читаете или печатаете. Перетащите его, чтобы переместить; он сохраняет сторону и высоту, на которых он остался.',
+    'Круглая кнопка у края экрана телефона открывает меню быстрых действий. В нём доступны ваши действия из списка ниже, кнопки заголовка заметки и действия для открытого файла, например поиск и выделения в книге или таймер и чат в заметке. Кнопка не мешает читать и печатать. Перетащите её в удобное место — сторона и высота сохранятся.',
   'settings.QuickButtonSettings.show_the_quick_button.65b455f7': 'Показать быструю кнопку',
   'settings.QuickButtonSettings.on_a_phone_it_is.0737337d':
-    'По телефону. Это концепция, поэтому она начинается с выключенного состояния.',
+    'На телефоне. Это экспериментальная функция, по умолчанию она отключена.',
   'settings.QuickButtonSettings.also_on_a_tablet.5f696152': 'Также на планшете',
   'settings.QuickButtonSettings.show_it_on_a_tablet.015eac3d':
-    'Показывайте его как на планшете, так и на телефоне.',
+    'Показывать кнопку и на телефоне, и на планшете.',
   'settings.QuickButtonSettings.side.630ef00b': 'Сторона',
   'settings.QuickButtonSettings.the_edge_of_the_screen.20ef4e46':
-    'Край экрана, на котором он стоит. Перетаскивание меняет его.',
+    'Край экрана, у которого находится кнопка. Её можно перетащить к другому краю.',
   'settings.QuickButtonSettings.height.bfe2eca4': 'Высота',
   'settings.QuickButtonSettings.dragged_higher_than_where_it.8e838ed1':
-    'Перетаскивается выше того места, где он находится, над нижней полосой каждого экрана.',
+    'Кнопка поднята выше исходного положения над нижней панелью.',
   'settings.QuickButtonSettings.where_it_rests_just_above.3d9aff94':
-    'Где оно находится: чуть выше нижней панели каждого экрана.',
-  'settings.QuickButtonSettings.put_it_back.55057d7e': 'Положи это обратно',
+    'Исходное положение кнопки — сразу над нижней панелью экрана.',
+  'settings.QuickButtonSettings.put_it_back.55057d7e': 'Вернуть на место',
   'settings.QuickButtonSettings.move_it_back_down_to.4bb8ca2b':
-    'Переместите его обратно туда, где он находится.',
+    'Вернуть кнопку вниз, в исходное положение',
   'settings.QuickButtonSettings.it_is_already_where_it.36b74557':
-    'Оно уже там, где оно покоится; перетащите его, чтобы поднять',
+    'Кнопка уже в исходном положении. Перетащите её вверх, чтобы поднять.',
   'settings.QuickButtonSettings.your_actions.6c06c355': 'Ваши действия',
   'settings.QuickButtonSettings.at_the_top_of_the.b6848b73':
     'Вверху меню, в таком порядке. Команда появляется только там, где она может быть запущена, поэтому команда, предназначенная для заметок, не предлагается поверх книги.',
-  'settings.QuickButtonSettings.nothing_of_your_own_yet.3d8c2002': 'Ничего своего пока нет.',
+  'settings.QuickButtonSettings.nothing_of_your_own_yet.3d8c2002': 'Вы ещё не добавили действий.',
   'settings.QuickButtonSettings.name_in_the_menu.feca41eb': 'Имя в меню',
-  'settings.QuickButtonSettings.choose_the_icon_it_has.e8357476':
-    'Выберите значок, который есть в меню.',
+  'settings.QuickButtonSettings.choose_the_icon_it_has.e8357476': 'Выбрать значок для меню',
   'settings.QuickButtonSettings.already_the_first.eab62d41': 'Уже первый',
-  'settings.QuickButtonSettings.move_it_up_the_menu.20938d10': 'Переместите это вверх по меню',
+  'settings.QuickButtonSettings.move_it_up_the_menu.20938d10': 'Переместить выше в меню',
   'settings.QuickButtonSettings.already_the_last.a6ec4b12': 'Уже последний',
-  'settings.QuickButtonSettings.move_it_down_the_menu.dc508335': 'Переместите его вниз по меню',
-  'settings.QuickButtonSettings.take_it_out_of_the.4a64934c': 'Убери это из меню',
+  'settings.QuickButtonSettings.move_it_down_the_menu.dc508335': 'Переместить ниже в меню',
+  'settings.QuickButtonSettings.take_it_out_of_the.4a64934c': 'Убрать из меню',
   'settings.QuickButtonSettings.add_a_command.b907f252': 'Добавить команду',
   'settings.QuickButtonSettings.search_obsidian_s_commands_any.4054c0d7':
-    'Найдите команды Obsidian — любого плагина — и поместите их в меню.',
+    'Найти команду Obsidian или любого плагина для добавления в меню',
   'settings.QuickButtonSettings.add_a_script.c4526bc4': 'Добавить скрипт',
   'settings.QuickButtonSettings.search_your_scripts_for_one.df40b370':
-    'Найдите в своих скриптах тот, который можно добавить в меню.',
+    'Найти скрипт для добавления в меню',
   'settings.QuickButtonSettings.take_out_of_the_menu.756bbe6a': 'Убрать из меню',
   'settings.QuickButtonSettings.take_value_out_of_the.f628c5a3':
-    'Удалить {value0} из быстрого меню? Сама команда или скрипт остается.',
+    'Убрать {value0} из быстрого меню? Команда или скрипт не будут удалены.',
   'settings.QuickButtonSettings.right.883361d5': 'Справа',
-  'settings.QuickButtonSettings.left.58eb9032': 'Левый',
+  'settings.QuickButtonSettings.left.58eb9032': 'Слева',
   'settings.QuickButtonSettings.unnamed.e504e615': 'Безымянный',
   'settings.QuickButtonSettings.command_value.b7bcffe4': 'Команда: {value0}',
   'settings.QuickButtonSettings.script_value.804f5354': 'Скрипт: {value0}',
   'settings.ReaderSettings.epub_books_in_the_vault.7574b8de':
-    'Книги EPUB в хранилище открываются на отдельной вкладке чтения, и PDF-файлы тоже могут. Эти варианты применяются к каждой книге, а также их можно изменить на вкладке книги с помощью кнопки Aa.',
+    'Книги EPUB из хранилища открываются в отдельной вкладке читалки. Здесь же можно открывать PDF. Настройки действуют для всех книг. Изменить их также можно кнопкой Aa на вкладке книги.',
   'settings.SavedKeyRequestModal.send_saved_keys.618ddec9': 'Отправить сохраненные ключи?',
   'settings.SavedKeyRequestModal.key.99a52df3': 'Ключ',
   'settings.SavedKeyRequestModal.keys.f0d66a79': 'Ключи',
-  'settings.SavedKeyRequestModal.sent_to.4e7201c7': 'Отправлено в',
+  'settings.SavedKeyRequestModal.sent_to.4e7201c7': 'Получатель',
 
   'settings.SavedKeyRequestModal.cancel.19766ed6': 'Отмена',
   'settings.SavedKeyRequestModal.send_nothing_and_leave_the.3e8911a8':
-    'Ничего не отправляйте и оставьте разрешения как есть.',
+    'Ничего не отправлять и оставить разрешения без изменений',
   'settings.SavedKeyRequestModal.allow_address_and_send.47ca9b17': 'Разрешить адрес и отправить',
   'settings.SavedKeyRequestModal.remember_value_for_these_keys.15742eb3':
-    'Запомните {value0} для этих ключей на этом устройстве, а затем отправьте запрос.',
+    'Разрешить адрес {value0} для этих ключей на этом устройстве и отправить запрос',
   'settings.SavedKeyRequestModal.could_not_save_this_key.b1ac8a82':
-    'Не удалось сохранить это разрешение ключа, поэтому ничего не было отправлено. Проверьте основные пункты назначения и повторите попытку.',
+    'Не удалось сохранить разрешение на отправку ключа. Ничего не отправлено. Проверьте адреса для отправки ключей и повторите попытку.',
   'settings.ScriptsSettings.library.dc20b3d5': 'Библиотека',
   'settings.ScriptsSettings.every_script_in_the_folder.8e2a3585':
     'Каждый скрипт в папке и что он делает',
@@ -1332,10 +1332,10 @@ export const ru = {
   'settings.ScriptsSettings.automations.ad1fb9ec': 'Автоматизация',
   'settings.ScriptsSettings.scripts_that_run_by_themselves.32dace66':
     'Скрипты, которые запускаются сами по себе при изменении задачи или заметки.',
-  'settings.ScriptsSettings.startup.65d48235': 'Запускать',
+  'settings.ScriptsSettings.startup.65d48235': 'Автозапуск',
   'settings.ScriptsSettings.scripts_that_run_each_time.695fa1cc':
     'Скрипты, которые запускаются при каждом запуске Obsidian',
-  'settings.ScriptsSettings.general.c910d474': 'Общий',
+  'settings.ScriptsSettings.general.c910d474': 'Общие',
   'settings.ScriptsSettings.turn_scripts_on_and_choose.d4857b2d':
     'Включите скрипты и выберите их папку.',
   'settings.ScriptsSettings.books.9da7f76b': 'Книги',
@@ -1345,35 +1345,35 @@ export const ru = {
   'settings.ScriptsSettings.scripts_chosen_for_words_selected.6086fa3b':
     'Скрипты, выбранные для слов, выбранных в чате',
   'settings.SecretField.hide_the_key.46a22923': 'Скрыть ключ',
-  'settings.SecretField.show_the_key.90d90eb7': 'Покажи ключ',
-  'settings.SecretField.copy_the_key.30d7860a': 'Скопируйте ключ',
+  'settings.SecretField.show_the_key.90d90eb7': 'Показать ключ',
+  'settings.SecretField.copy_the_key.30d7860a': 'Скопировать ключ',
   'settings.SecretField.new_key.31ffdeb5': 'Новый ключ...',
   'settings.SecretField.save_key.b6e0aef2': 'Сохранить ключ',
   'settings.SecretField.the_key.144976d8': 'Ключ',
   'settings.SecretStoreSettings.synced_keys.a764d83d': 'Синхронизированные ключи',
   'settings.SecretStoreSettings.every_api_key_and_token.5e8bd0ab':
-    'Каждый ключ API и токен хранятся в одном зашифрованном хранилище, которое синхронизируется с настройками плагина. Каждому устройству требуется только парольная фраза, введенная один раз. Без него хранилище нечитабелен, на любом устройстве и в любой копии файла настроек.',
+    'Все ключи API и токены хранятся в зашифрованном хранилище, которое синхронизируется вместе с настройками плагина. На каждом устройстве достаточно один раз ввести парольную фразу. Без неё прочитать хранилище невозможно ни на одном устройстве и ни в одной копии файла настроек.',
   'settings.SecretStoreSettings.status.920e413c': 'Статус',
   'settings.SecretStoreSettings.all_keys.9e5c5da4': 'Все ключи',
   'settings.SecretStoreSettings.every_key_the_plugin_uses.f09952da':
-    'Каждый ключ, который плагин использует на этом устройстве: для чего он нужен, синхронизируется ли он и способ его отображения или копирования.',
+    'Здесь можно узнать назначение каждого ключа на этом устройстве, проверить, синхронизируется ли он, посмотреть или скопировать его.',
   'settings.SecretStoreSettings.show.0df6f1ca': 'Показать',
   'settings.SecretStoreSettings.list_every_key_on_this.ab7f11c1':
-    'Перечислите все клавиши на этом устройстве',
+    'Показать все ключи на этом устройстве',
   'settings.SecretStoreSettings.passphrase.e7611f05': 'Парольная фраза',
   'settings.SecretStoreSettings.at_least_characters_typed_on.fcf5d43e':
-    'Минимум 12 символов. Вводится на каждом устройстве, на котором должны быть ключи; ничто не сможет его восстановить.',
+    'Не менее 12 символов. Введите парольную фразу на каждом устройстве, где нужны ключи. Восстановить её невозможно.',
   'settings.SecretStoreSettings.repeat_the_passphrase.4b93336c': 'Повторите парольную фразу',
-  'settings.SecretStoreSettings.passphrase_again.47b97578': 'Введите пароль еще раз',
+  'settings.SecretStoreSettings.passphrase_again.47b97578': 'Парольная фраза ещё раз',
   'settings.SecretStoreSettings.keys_moving_into_the_store.fadc3573':
     'Ключи переносятся в хранилище: {value0}',
   'settings.SecretStoreSettings.cancel.19766ed6': 'Отмена',
   'settings.SecretStoreSettings.close_this_and_change_nothing.80f7e492': 'Закрыть без изменений',
   'settings.SecretStoreSettings.turn_on.5a1f096a': 'Включить',
   'settings.SecretStoreSettings.encrypt_this_device_s_keys.4fb9ef24':
-    'Зашифруйте ключи этого устройства в хранилище и синхронизируйте их.',
+    'Зашифровать ключи этого устройства в хранилище и синхронизировать их',
   'settings.SecretStoreSettings.moves_the_keys_this_device.07bf9910':
-    'Перемещает ключи, имеющиеся на этом устройстве, в хранилище под выбранной вами парольной фразой.',
+    'Ключи с этого устройства будут перенесены в хранилище и защищены выбранной парольной фразой.',
   'settings.SecretStoreSettings.set_up.4da10f1f': 'Настроить',
   'settings.SecretStoreSettings.choose_a_passphrase_for_the.6f457f5b':
     'Выберите парольную фразу для синхронизированных ключей',
@@ -1381,46 +1381,46 @@ export const ru = {
     'Разблокировать на этом устройстве',
   'settings.SecretStoreSettings.unlock.4ac709aa': 'Разблокировать',
   'settings.SecretStoreSettings.open_the_store_here_and.879288fd':
-    'Откройте хранилище здесь и поместите его ключи в брелок этого устройства.',
+    'Открыть хранилище и добавить ключи в связку ключей этого устройства',
   'settings.SecretStoreSettings.new_passphrase.5cc14549': 'Новая парольная фраза',
   'settings.SecretStoreSettings.every_other_device_asks_for.6b298c8e':
-    'Каждое другое устройство запрашивает его один раз, в следующий раз настройки до него дойдут.',
+    'Когда другие устройства получат обновлённые настройки, каждое из них один раз запросит новую парольную фразу.',
   'settings.SecretStoreSettings.repeat_the_new_passphrase.c0e298be':
     'Повторите новую парольную фразу',
-  'settings.SecretStoreSettings.new_passphrase_again.6ab2f2bb': 'Еще раз новая парольная фраза',
+  'settings.SecretStoreSettings.new_passphrase_again.6ab2f2bb': 'Новая парольная фраза ещё раз',
   'settings.SecretStoreSettings.change_the_passphrase.a9a3e51b': 'Изменить парольную фразу',
-  'settings.SecretStoreSettings.change.c0bf75bd': 'Изменять',
+  'settings.SecretStoreSettings.change.c0bf75bd': 'Изменить',
   'settings.SecretStoreSettings.encrypt_the_store_again_under.d0f767af':
-    'Снова зашифруйте хранилище под новой парольной фразой.',
+    'Заново зашифровать хранилище с новой парольной фразой',
   'settings.SecretStoreSettings.change_passphrase.a0ffb851': 'Изменить парольную фразу',
   'settings.SecretStoreSettings.the_keys_are_encrypted_again.78c3db29':
-    'Ключи снова зашифрованы. Другие устройства продолжают работать со своими ключами и запрашивают новую парольную фразу.',
+    'Ключи будут зашифрованы заново. Другие устройства продолжат использовать свои ключи и запросят новую парольную фразу.',
   'settings.SecretStoreSettings.choose_a_new_passphrase.bedf8286': 'Выберите новую парольную фразу',
   'settings.SecretStoreSettings.remove_from_this_device.43b9a522': 'Удалить с этого устройства',
   'settings.SecretStoreSettings.the_passphrase_and_every_key.adebe1d0':
-    'Парольная фраза и все ключи в хранилище покидают это устройство. Хранилище и другие устройства сохраняют их; разблокируйте снова, чтобы вернуть их.',
+    'Парольная фраза и все ключи из хранилища будут удалены с этого устройства. В хранилище и на других устройствах они сохранятся. Чтобы вернуть ключи, снова разблокируйте хранилище.',
   'settings.SecretStoreSettings.remove.c3812fc4': 'Удалить',
   'settings.SecretStoreSettings.take_the_synced_keys_off.537f867f':
-    'Уберите синхронизированные ключи с этого устройства',
+    'Удалить синхронизированные ключи с этого устройства',
   'settings.SecretStoreSettings.turn_off.06f0e210': 'Отключить',
   'settings.SecretStoreSettings.the_store_leaves_the_settings.617a2df0':
-    'Хранилище оставляет настройки. Каждое разблокированное устройство хранит свои ключи в собственной цепочке для ключей; любое другое устройство потребует их ввода вручную.',
+    'Хранилище будет удалено из настроек. На устройствах, где его уже разблокировали, ключи останутся в связке ключей. На остальных их придётся ввести вручную.',
   'settings.SecretStoreSettings.stop_syncing_keys_keeping_them.e20ea31d':
-    'Прекратите синхронизировать ключи, сохранив их на каждом устройстве.',
+    'Отключить синхронизацию ключей и сохранить их на устройствах',
   'settings.SecretStoreSettings.start_over.5eed7e9f': 'Начать сначала',
   'settings.SecretStoreSettings.removes_the_store_from_the.2b150d0f':
-    'Удаляет хранилище из настроек на каждом устройстве, для нового с новой парольной фразой. Ключи этого устройства останутся здесь.',
+    'Удаляет хранилище из настроек на всех устройствах, чтобы можно было создать новое с другой парольной фразой. Ключи на этом устройстве сохранятся.',
   'settings.SecretStoreSettings.remove_the_synced_keys_from.8aac0de2':
     'Удалить синхронизированные ключи из настроек',
   'settings.SecretStoreSettings.remove_the_synced_keys_from.b2662195':
     'Удалить синхронизированные ключи с этого устройства',
   'settings.SecretStoreSettings.the_passphrase_and_the_value.33ba68ae':
-    'Парольная фраза и {value0} в хранилище остаются в связке ключей этого устройства. Функции, использующие их, здесь перестают работать, пока они не будут снова разблокированы.',
+    'Из связки ключей этого устройства будут удалены парольная фраза и {value0} из хранилища. Функции, которым они нужны, не будут работать на этом устройстве, пока вы снова не разблокируете хранилище.',
   'settings.SecretStoreSettings.turn_off_synced_keys.f0438a6c': 'Отключить синхронизацию ключей',
   'settings.SecretStoreSettings.the_store_leaves_the_settings.b87b1814':
-    'Хранилище оставляет настройки на каждом устройстве. Разблокированные устройства сохраняют свои ключи; новое устройство их не получит.',
+    'Хранилище будет удалено из настроек на всех устройствах. Там, где его уже разблокировали, ключи сохранятся. Новые устройства их не получат.',
   'settings.SecretStoreSettings.the_store_is_removed_from.7d71216a':
-    'Хранилище удален из настроек на каждом устройстве, со всеми ключами в нем, которые не держит ни одно устройство. Собственные ключи этого устройства остаются.',
+    'Хранилище будет удалено из настроек на всех устройствах. Ключи, которых нет ни на одном устройстве, будут потеряны. Ключи на этом устройстве сохранятся.',
   'settings.SecretStoreSettings.off.ca7981b4': 'Выкл.',
   'settings.SecretStoreSettings.each_device_keeps_its_own.02c01692':
     'Каждое устройство хранит свои собственные ключи, введенные на этом устройстве.',
@@ -1432,35 +1432,35 @@ export const ru = {
   'settings.SecretStoreSettings.out_of_date.c8f1506a': 'Устарело',
   'settings.SecretStoreSettings.the_passphrase_was_changed_on.43f18603':
     'Парольная фраза была изменена на другом устройстве. Ключи, уже находящиеся здесь, продолжают работать; введите новую парольную фразу, чтобы снова получить изменения.',
-  'settings.SecretStoreSettings.damaged.3604e21d': 'Поврежденный',
+  'settings.SecretStoreSettings.damaged.3604e21d': 'Повреждено',
   'settings.SecretStoreSettings.the_store_in_the_settings.d9c2c3b8':
     'Хранилище в файле настроек не расшифровывается, хотя парольная фраза у этого устройства правильная: файл был изменен не плагином. Ключи, уже имеющиеся на этом устройстве, продолжают работать.',
   'settings.SecretStoreSettings.value_in_the_store_a.02db016b':
-    '{value0} в хранилище. Ключ, добавленный или измененный где-либо в плагине, попадает в него и достигает других ваших устройств с настройками.',
+    'В хранилище — {value0}. При добавлении или изменении ключа в плагине он сохраняется в хранилище и передаётся на другие устройства вместе с настройками.',
   'settings.SecretStoreSettings.that_passphrase_does_not_open.525fb3a8':
     'Эта парольная фраза не открывает хранилище.',
   'settings.SecretStoreSettings.the_new_passphrase_as_set.f4e9f983':
-    'Новая фраза-пароль, установленная на другом устройстве.',
+    'Новая парольная фраза, заданная на другом устройстве.',
   'settings.SecretStoreSettings.the_passphrase_chosen_when_synced.27696e36':
     'Парольная фраза, выбранная при включении синхронизации ключей.',
-  'settings.SecretStoreSettings.the_two_do_not_match.184006b7': 'Эти два понятия не совпадают.',
+  'settings.SecretStoreSettings.the_two_do_not_match.184006b7': 'Парольные фразы не совпадают.',
   'settings.SecretStoreSettings.at_least_value_characters.0bd5b7d6': 'Минимум {value0} символов.',
   'settings.SecretStoreSettings.synced_keys_are_on_value.406e7e86':
-    'Синхронизация ключей включена: ключей в хранилище: {value0}.',
+    'Синхронизация ключей включена. Ключей в хранилище: {value0}.',
   'settings.SecretStoreSettings.synced_keys_could_not_be.162ddd6c':
-    'Синхронизированные ключи не удалось включить.',
+    'Не удалось включить синхронизацию ключей',
   'settings.SecretStoreSettings.unlocked_value_keys_on_this.646c741b':
-    'Разблокировано: ключей {value0} на этом устройстве.',
+    'Хранилище разблокировано. Ключей на устройстве: {value0}.',
   'settings.SecretStoreSettings.the_store_could_not_be.be373a49':
     'Не удалось разблокировать хранилище',
   'settings.SecretStoreSettings.the_passphrase_is_changed_other.b8dd49ec':
-    'Парольная фраза изменена. Другие устройства будут запрашивать это.',
+    'Парольная фраза изменена. Другие устройства запросят её.',
   'settings.SecretStoreSettings.the_passphrase_could_not_be.61e326c1':
     'Парольную фразу не удалось изменить',
   'settings.SecretStoreSettings.the_keys_could_not_be.a70d217b':
     'Не удалось удалить ключи с этого устройства.',
   'settings.SecretStoreSettings.synced_keys_could_not_be.ac40cb3f':
-    'Синхронизированные ключи не удалось отключить.',
+    'Не удалось отключить синхронизацию ключей',
   'settings.SecretStoreSettings.the_store_could_not_be.76043571': 'Не удалось удалить хранилище',
   'settings.SecretsListModal.all_keys.9e5c5da4': 'Все ключи',
   'settings.SecretsListModal.passphrase.e7611f05': 'Парольная фраза',
@@ -1469,41 +1469,42 @@ export const ru = {
     'Откройте хранилище здесь и перечислите его ключи.',
   'settings.SecretsListModal.type_the_passphrase_first.397584ff': 'Сначала введите парольную фразу',
   'settings.SecretsListModal.the_synced_store_cannot_be.df30eba8':
-    'Синхронизированное хранилище невозможно расшифровать, поэтому не могут быть перечислены только хранящиеся в нем ключи. Ниже приведены клавиши, которые есть на этом устройстве.',
+    'Не удалось расшифровать синхронизированное хранилище. Ключи, которые есть только в нём, показать нельзя. Ниже перечислены ключи с этого устройства.',
   'settings.SecretsListModal.hide_the_key.46a22923': 'Скрыть ключ',
-  'settings.SecretsListModal.show_the_key.90d90eb7': 'Покажи ключ',
-  'settings.SecretsListModal.copy_the_key.30d7860a': 'Скопируйте ключ',
+  'settings.SecretsListModal.show_the_key.90d90eb7': 'Показать ключ',
+  'settings.SecretsListModal.copy_the_key.30d7860a': 'Скопировать ключ',
   'settings.SecretsListModal.no_keys_yet_a_key.9c87ddf6':
-    'Ключей пока нет. Здесь указан ключ, введенный в любом месте настроек плагина.',
+    'Ключей пока нет. Здесь появятся все ключи, введённые в настройках плагина.',
   'settings.SecretsListModal.copy_all.96e3f09a': 'Скопировать все',
   'settings.SecretsListModal.put_every_key_on_the.a26cf3c7':
-    'Поместите каждую клавишу в буфер обмена после предупреждения.',
+    'После предупреждения скопировать все ключи в буфер обмена',
   'settings.SecretsListModal.no_key_is_set.f4f5b239': 'Ключ не установлен',
-  'settings.SecretsListModal.copy_every_key.2f918de3': 'Скопируйте каждый ключ',
+  'settings.SecretsListModal.copy_every_key.2f918de3': 'Скопировать все ключи',
   'settings.SecretsListModal.on_this_device.38b9d88c': 'На этом устройстве',
   'settings.SecretsListModal.synced.5da22fe4': 'Синхронизировано',
-  'settings.SecretsListModal.differs_from_keychain.922767e7': 'Отличие от брелка',
+  'settings.SecretsListModal.differs_from_keychain.922767e7':
+    'Значение отличается от сохранённого в связке ключей',
   'settings.SecretsListModal.only_in_the_store.9bb2ce40': 'Только в хранилище',
   'settings.SecretsListModal.not_in_the_store.507fd6ce': 'Не в хранилище',
   'settings.SecretsListModal.store_locked.d47ee0fe': 'Хранилище заблокировано',
   'settings.SecretsListModal.not_set.4895f731': 'Не установлено',
   'settings.SecretsListModal.this_device_s_keychain_holds.1b27e956':
-    'Связка ключей этого устройства содержит другое значение, измененное вне плагина. Значение хранилища — это используемое.',
+    'Значение в связке ключей этого устройства изменено вне плагина. Плагин использует значение из хранилища.',
   'settings.SecretsListModal.in_the_store_but_not.5e27c94a':
-    'В хранилище но нет в брелке этого устройства. Плагин до сих пор использует его.',
+    'Ключ есть в хранилище, но отсутствует в связке ключей этого устройства. Плагин по-прежнему его использует.',
   'settings.SecretsListModal.set_on_this_device_and.db43f1dd':
-    'Устанавливал на это устройство а не в хранилище. Установите его еще раз, чтобы поместить его туда.',
+    'Ключ задан на этом устройстве, но его нет в хранилище. Чтобы добавить его туда, введите ключ заново.',
   'settings.SecretsListModal.not_used_by_any_setting.85faf2ac':
     'Не используется ни одной настройкой на этом устройстве.',
   'settings.SecretsListModal.updated_value.51194723': 'Обновлено {value0}',
   'settings.SecretsListModal.every_key_that_is_set.19a2b157':
-    'Каждый ключ установлен в виде строк имя = значение — для менеджера паролей или для вставки в другое приложение.',
+    'Все заданные ключи в формате «имя = значение», по одному на строку. Их можно вставить в менеджер паролей или другое приложение.',
   'settings.SecretsListModal.every_key_listed_here_value.a6aac65e':
-    'Каждый ключ, указанный здесь — {value0} из них — попадает в буфер обмена в виде обычного текста, где его может прочитать любое приложение на этом устройстве. ',
+    'Все ключи из списка ({value0}) будут скопированы в буфер обмена открытым текстом. Их сможет прочитать любое приложение на этом устройстве. ',
   'settings.SecretsListModal.it_is_cleared_from_the.06480e6f':
-    'Он удаляется из буфера обмена через минуту, если он еще там.',
+    'Если через минуту ключи ещё будут в буфере обмена, плагин удалит их оттуда.',
   'settings.SecretsListModal.on_this_device_it_stays.57af8178':
-    'На этом устройстве он остается там, пока не будет скопировано что-то еще.',
+    'На этом устройстве ключи останутся в буфере обмена, пока вы не скопируете что-нибудь ещё.',
   'settings.SecretsListModal.synced_keys_are_out_of.408b671b':
     'Синхронизированные ключи здесь устарели.',
   'settings.SecretsListModal.synced_keys_are_locked_on.3cab7b24':
@@ -1514,7 +1515,7 @@ export const ru = {
     'В хранилище могут храниться ключи, которых нет на этом устройстве. Их имена также зашифрованы, поэтому они отображаются в списке после разблокировки.',
   'settings.SecretsListModal.the_store_could_not_be.bafdcd54':
     'Не удалось разблокировать хранилище.',
-  'settings.SyncSettings.waiting_for_you.9f760ab2': 'Ждем Вас',
+  'settings.SyncSettings.waiting_for_you.9f760ab2': 'Требуется ваше действие',
   'settings.SyncSettings.code_that_came_from_another.89b6b46f':
     'Код, полученный с другого устройства, и личные файлы, на которые ссылается общая заметка.',
 
@@ -1536,7 +1537,7 @@ export const ru = {
   'settings.SyncSettings.connect_to_a_server.232ac7de': 'Подключиться к серверу',
   'settings.SyncSettings.by_a_token_you_were.d2dab8e7':
     'По токену вам дали, вставили или отсканировали.',
-  'settings.SyncSettings.connect.c0e20f6d': 'Соединять…',
+  'settings.SyncSettings.connect.c0e20f6d': 'Подключиться…',
   'settings.SyncSettings.paste_a_token_for_a.256b8463':
     'Вставьте токен для сервера, папки или группы.',
   'settings.SyncSettings.file_exchange_is_opening_connections.980fe6d6':
@@ -1549,10 +1550,10 @@ export const ru = {
   'settings.SyncSettings.keep_syncing_into_the_same.12873e9a':
     'Продолжайте синхронизироваться с той же локальной папкой',
   'settings.SyncSettings.follow_moved_folder.bba3cc92': 'Следовать за перемещенной папкой',
-  'settings.SyncSettings.restore_from_the_server.6186b8b7': 'Восстановление с сервера',
-  'settings.SyncSettings.resume.d640c742': 'Резюме',
+  'settings.SyncSettings.restore_from_the_server.6186b8b7': 'Восстановить с сервера',
+  'settings.SyncSettings.resume.d640c742': 'Возобновить',
   'settings.SyncSettings.pause.858e4ba7': 'Пауза',
-  'settings.SyncSettings.share.51fc2d24': 'Делиться…',
+  'settings.SyncSettings.share.51fc2d24': 'Поделиться…',
   'settings.SyncSettings.deleted_files.5352e2e9': 'Удаленные файлы',
   'settings.SyncSettings.what_this_device_syncs.979d00ce': 'Что синхронизирует это устройство',
   'settings.SyncSettings.disconnect.f1142965': 'Отключить…',
@@ -1564,22 +1565,22 @@ export const ru = {
     'Файл не удалось открыть. Его содержимое сохранено. Попробуйте еще раз, когда сервер будет доступен.',
   'settings.SyncSettings.incoming_changes_could_not_be.24745c6e':
     'Не удалось открыть входящие изменения. Снова откройте настройки синхронизации и повторите попытку.',
-  'settings.TaskLabelsSettings.labels.934b8899': 'Этикетки',
+  'settings.TaskLabelsSettings.labels.934b8899': 'Метки',
   'settings.TaskLabelsSettings.labels_are_read_from_a.310aa3b6':
-    'Метки считываются из свойства задачи, одного значения или их списка. Каждая этикетка может иметь цвет; остальные серые.',
+    'Свойство задачи может содержать одну метку или список. Каждой метке можно назначить цвет. По умолчанию метки серые.',
   'settings.TaskLabelsSettings.label_property.2b08cac9': 'Свойство метки',
   'settings.TaskLabelsSettings.the_task_property_labels_are.5b8a2eb7':
-    'Метки свойств задачи считываются из (по умолчанию: «метки»).',
-  'settings.TaskLabelsSettings.priority_property.1588ceb0': 'Приоритетная недвижимость',
+    'Свойство задачи, из которого берутся метки. По умолчанию — labels.',
+  'settings.TaskLabelsSettings.priority_property.1588ceb0': 'Свойство приоритета',
   'settings.TaskLabelsSettings.the_task_property_priority_is.19d87f4b':
-    'Приоритет свойства задачи считывается и записывается (по умолчанию: «приоритет»). Не изменяет свойства виджетов.',
-  'settings.TaskLabelsSettings.priority.3092a5f0': 'приоритет',
-  'settings.TaskLabelsSettings.add_a_label.43db67d6': 'Добавить ярлык',
+    'Свойство задачи для чтения и записи приоритета. По умолчанию — priority. Настройка не влияет на то, у каких свойств есть виджеты.',
+  'settings.TaskLabelsSettings.priority.3092a5f0': 'priority',
+  'settings.TaskLabelsSettings.add_a_label.43db67d6': 'Добавить метку',
   'settings.TaskLabelsSettings.to_colour_a_label_before.7f8888f5':
-    'Раскрашивать метку до того, как она будет выполнена какой-либо задачей.',
-  'settings.TaskLabelsSettings.label.0e66373f': 'Этикетка',
+    'Здесь можно выбрать цвет метки ещё до того, как она появится в задачах.',
+  'settings.TaskLabelsSettings.label.0e66373f': 'Метка',
   'settings.TaskLabelsSettings.add.9fd728c6': 'Добавить',
-  'settings.TaskLabelsSettings.add_this_label_to_the.b2c3c5b9': 'Добавить этот ярлык в список',
+  'settings.TaskLabelsSettings.add_this_label_to_the.b2c3c5b9': 'Добавить метку в список',
   'settings.TasksSettings.tasks_folder.9c703cd1': 'Папка задач',
   'settings.TasksSettings.optional_folder_path_to_store.68deedd3':
     'Необязательный путь к папке для файлов задач (по умолчанию: "Tasks").',
@@ -1592,40 +1593,41 @@ export const ru = {
   'settings.TasksSettings.optional_comma_separated_list_of.8d60bd5e':
     'Необязательный список вариантов дат для задач через запятую (например, "Today,Tomorrow,Next Week").',
   'settings.TasksSettings.e_g_today_tomorrow_next.675fc3c0': 'например {literal0}',
-  'settings.TasksSettings.tasks_recurrence_choices.5933e491': 'Выбор повторения задач',
+  'settings.TasksSettings.tasks_recurrence_choices.5933e491': 'Варианты повторения задач',
   'settings.TasksSettings.optional_comma_separated_list_of.f364b641':
     'Необязательный список вариантов повторения для задач через запятую (например, "Daily,Weekly,Monthly").',
   'settings.TasksSettings.e_g_daily_weekly_monthly.1a1c72f3': 'например {literal0}',
-  'settings.TasksSettings.busy_day_threshold.ebd745bf': 'Порог напряженного дня',
+  'settings.TasksSettings.busy_day_threshold.ebd745bf': 'Порог загруженности дня',
   'settings.TasksSettings.number_of_tasks_in_a.def227ff':
-    'Количество задач в день, чтобы считать его «напряженным днем».',
+    'Сколько задач должно быть запланировано на день, чтобы он считался загруженным.',
   'settings.TasksSettings.e_g.8c2fb766': 'например {literal0}',
   'settings.TasksSettings.week_starts_on_monday.1e6c3ee3': 'Неделя начинается в понедельник',
   'settings.TasksSettings.set_the_first_day_of.0426b53c':
     'Установите первый день недели для расчета даты.',
   'settings.TasksSettings.birth_date.5164b245': 'Дата рождения',
   'settings.TasksSettings.where_the_life_layout_of.291ea708':
-    'Где макет «Жизнь» базы календаря начинает отсчитывать ваши недели. Используется каждой базой.',
+    'Дата, с которой отсчитываются недели в режиме «Жизнь» календаря. Применяется ко всем базам.',
   'settings.TasksSettings.life_expectancy.da8e9e4d': 'Ожидаемая продолжительность жизни',
   'settings.TasksSettings.the_years_the_life_layout.4cd598a4':
-    'Годы, которые рисует расклад «Жизнь». База календаря может запросить свою собственную в параметрах представления.',
-  'settings.TimeTrackingSettings.time_entry_path_template.b06163ff': 'Шаблон пути ввода времени',
+    'Сколько лет показывать в режиме «Жизнь». В настройках представления каждой базы можно задать своё значение.',
+  'settings.TimeTrackingSettings.time_entry_path_template.b06163ff':
+    'Шаблон пути к записи о времени',
   'settings.TimeTrackingSettings.template_for_new_time_entry.ef1556e8':
     'Шаблон для новых путей к файлам записи времени. Переменные: {literal0}, {literal1}, {literal2}, {literalDate}.',
   'settings.TimeTrackingSettings.e_g_time_date_yyyy.dfcd03ce': 'например {literal2}',
   'settings.TimeTrackingSettings.trackable_note_types.4b331926': 'Отслеживаемые типы заметок',
   'settings.TimeTrackingSettings.comma_separated_note_types_that.e5d132fd':
-    'Типы заметок, разделенных запятыми, в заголовке которых отображается кнопка таймера (например, задача, проект).',
+    'Укажите через запятую типы заметок, в заголовках которых нужна кнопка таймера, например задача, проект.',
   'settings.TimeTrackingSettings.e_g_task.1c985447': 'например {literal0}',
   'settings.TimeTrackingSettings.track_all_notes.41a2243c': 'Отслеживать все заметки',
   'settings.TimeTrackingSettings.show_the_timer_button_in.983d0303':
     'Показывать кнопку таймера в заголовке для всех заметок, независимо от типа.',
   'settings.TransferSettings.send_to_another_device.71ef2876': 'Отправить на другое устройство',
   'settings.TransferSettings.tick_what_should_travel_what.be4e856b':
-    'Отметьте, что должно путешествовать. То, что вы выберете, может быть представлено в виде QR-кода, текста для вставки или файла для отправки.',
+    'Выберите настройки для переноса. Их можно передать в виде QR-кода, текста или файла.',
   'settings.TransferSettings.include_keys.f7508fd4': 'Включить ключи',
   'settings.TransferSettings.api_keys_travel_with_whatever.8cb769f9':
-    'Ключи API передаются вместе со всем, что в них нуждается. Передача с ключом блокируется одноразовым кодом, показанным здесь и введенным на другом устройстве.',
+    'Ключи API передаются вместе с настройками, которым они нужны. Если в передаче есть ключи, она защищена одноразовым кодом. Введите показанный здесь код на другом устройстве.',
   'settings.TransferSettings.what_to_send.bceb988a': 'Что отправить',
   'settings.TransferSettings.clear.83b12c22': 'Снять выделение',
   'settings.TransferSettings.select_all.1fc9a387': 'Выбрать всё',
@@ -1633,43 +1635,43 @@ export const ru = {
   'settings.TransferSettings.send_everything_listed_here.f1ac2a00':
     'Отправьте все, что указано здесь',
   'settings.TransferSettings.send_everything_under_value.1db19fa3':
-    'Отправьте все, что меньше {value0}',
+    'Отправить всё из раздела «{value0}»',
   'settings.TransferSettings.send_value.c229d699': 'Отправить {value0}',
-  'settings.TransferSettings.carries_a_key.0d090cb4': 'Носит с собой ключ',
-  'settings.TransferSettings.send_all_of_the_value.f01a8818': 'Отправьте все {value0}',
+  'settings.TransferSettings.carries_a_key.0d090cb4': 'Содержит ключ',
+  'settings.TransferSettings.send_all_of_the_value.f01a8818': 'Отправить всё из раздела «{value0}»',
   'settings.TransferSettings.nothing_here_can_be_transferred.49a46df4':
     'Здесь пока ничего нельзя перенести.',
   'settings.TransferSettings.preview.324b134f': 'Предпросмотр',
   'settings.TransferSettings.see_exactly_what_would_be.5a694fa9':
-    'Посмотрите, что именно будет отправлено',
+    'Посмотреть, что будет отправлено',
   'settings.TransferSettings.choose_something_to_send_first.5fde4c03':
     'Выберите, что отправить первым',
-  'settings.TransferSettings.send.f6f4688f': 'Отправлять',
+  'settings.TransferSettings.send.f6f4688f': 'Отправить',
   'settings.TransferSettings.hand_what_you_chose_to.f4aa3506':
-    'Передайте то, что вы выбрали, на другое устройство.',
+    'Передать выбранные настройки на другое устройство',
   'settings.TransferSettings.receive_from_another_device.955f97bb': 'Получить с другого устройства',
   'settings.TransferSettings.read_the_codes_the_other.7d52f77b':
-    'Прочтите коды, которые показывает другое устройство. Ничего не написано, пока вы не увидите то, что пришло.',
-  'settings.TransferSettings.read_a_transfer.da2dcc0f': 'Прочитать передачу',
+    'Отсканируйте коды с экрана другого устройства. Перед сохранением вы сможете проверить полученные настройки.',
+  'settings.TransferSettings.read_a_transfer.da2dcc0f': 'Получить настройки',
   'settings.TransferSettings.camera_a_photo_of_the.d9996865':
-    'Камера, фотография кода, файла или самого текста.',
+    'Используйте камеру, фотографию кода, файл или текст.',
   'settings.TransferSettings.scan.ea1c510d': 'Сканировать',
   'settings.TransferSettings.read_a_transfer_from_another.60d1c2f6':
-    'Прочитать передачу с другого устройства',
+    'Получить настройки с другого устройства',
   'settings.TransferSettings.notes.8a7525b1': 'Заметки',
   'settings.TransferSettings.money_and_time.ebb5a49d': 'Деньги и время',
   'settings.TransferSettings.agents.279b44d2': 'Агенты',
   'settings.TransferSettings.buttons.d452583a': 'Кнопки',
   'settings.TransferSettings.data.cec3a9b8': 'Данные',
   'settings.TransferSettings.nothing_selected_yet.d6f9822a': 'Пока ничего не выбрано.',
-  'settings.TransferSettings.fits_in_one_code.324a2a38': 'Подходит под один код.',
+  'settings.TransferSettings.fits_in_one_code.324a2a38': 'Помещается в один код.',
   'settings.TransferSettings.takes_value_codes_shown_one.8b7b80a4':
-    'Принимает коды {value0}, показанные один за другим.',
+    'Потребуется кодов: {value0}. Они появятся по очереди.',
   'settings.TransferSettings.takes_value_codes_too_many.304d8234':
-    'Принимает коды {value0} — слишком много, чтобы их можно было сфотографировать, поэтому они будут сохранены в виде текста или файла.',
+    'Потребуется кодов: {value0}. Это слишком много для съёмки, поэтому настройки можно передать текстом или файлом.',
   'settings.TransferSettings.applied_value.d4ffb612': 'Применено {value0}.',
   'settings.TransferSettings.value_could_not_be_stored.cf4fe457':
-    'Не удалось сохранить {value0} — имя, которое использует для него это хранилище, Obsidian не примет.',
+    'Не удалось сохранить {value0}. Obsidian не принимает имя, используемое в этом хранилище.',
   'settings.TransferSettings.value_could_not_be_written.93eaa96e': '{value0} не удалось записать.',
   'settings.ai.AgentEditorModal.agent_value.c67844d1': 'Агент: {value0}',
   'settings.ai.AgentEditorModal.agent.11b39c93': 'Агент',
@@ -1681,23 +1683,23 @@ export const ru = {
     'Сообщает другим агентам, для чего нужен этот.',
   'settings.ai.AgentEditorModal.utility_agent.e8384fe8': 'Служебный агент',
   'settings.ai.AgentEditorModal.hidden_from_the_chat_picker.a9f2b9dc':
-    'Скрыто из окна выбора чата. Все еще доступно для скриптов, делегирования и черновика.\n              обзор.',
+    'Скрыт в списке агентов чата. Доступен для скриптов, делегирования и проверки черновиков.',
   'settings.ai.AgentEditorModal.model.5e2c614c': 'Модель',
   'settings.ai.AgentEditorModal.the_model_this_agent_runs.d092d7ab':
     'Модель, на которой работает этот агент.',
   'settings.ai.AgentEditorModal.fallback_model.ed293bb6': 'Резервная модель',
   'settings.ai.AgentEditorModal.offered_as_a_retry_when.3264a4a0':
-    'Предлагается в качестве повторной попытки в случае сбоя запроса. Используется автоматически в делегированных запусках,\n              где никто не может нажать кнопку.',
+    'При ошибке запроса можно повторить его с этой моделью. При делегировании она используется автоматически, поскольку нажать кнопку некому.',
   'settings.ai.AgentEditorModal.background_model.905a0833': 'Фоновая модель',
   'settings.ai.AgentEditorModal.for_naming_and_compacting_this.772ec428':
-    'Для именования и сжатия чатов этого агента. Unset, фон для всего плагина\n              Решающее значение имеет настройка модели, а если она не настроена, то и собственная модель чата.',
+    'Для заголовков и сжатия чатов этого агента. Если модель не выбрана, используется фоновая модель плагина. Если и она не задана, используется модель чата.',
   'settings.ai.AgentEditorModal.they_read_this_agent_s.81992c4a':
-    'Они читают чаты этого агента в указанном порядке, каждый с учетом предыдущего.\n              возвращенные: ваши сообщения до того, как это сделает агент, его ответы до того, как они останутся, или\n              оба. Агент говорит то, что думает; скрипт решает. Чат может хранить свой собственный список.',
+    'Перехватчики обрабатывают сообщения до передачи агенту, ответы до сохранения в чате или и то и другое. Каждый получает результат предыдущего по порядку в списке. Агент даёт оценку, а скрипт принимает решение. У чата может быть свой список.',
   'settings.ai.AgentEditorModal.blocks_are_joined_in_order.b7a98cc9':
     'Блоки соединяются по порядку с пустой строкой между ними. Используйте {value0} для сегодняшней даты.',
-  'settings.ai.AgentEditorModal.block_value.dd05ec6a': 'Заблокировать {value0}',
+  'settings.ai.AgentEditorModal.block_value.dd05ec6a': 'Блок {value0}',
   'settings.ai.AgentEditorModal.move_up.c66feb5e': 'Вверх',
-  'settings.ai.AgentEditorModal.move_down.40bb50da': 'Двигаться вниз',
+  'settings.ai.AgentEditorModal.move_down.40bb50da': 'Вниз',
   'settings.ai.AgentEditorModal.remove.c3812fc4': 'Удалить',
   'settings.ai.AgentEditorModal.path_to_note.ef6763e6': 'Путь к заметке...',
   'settings.ai.AgentEditorModal.instructions_for_this_agent.6ef9a0d2':
@@ -1707,7 +1709,7 @@ export const ru = {
   'settings.ai.AgentEditorModal.add_text_block.4b0903f4': 'Добавить текстовый блок',
   'settings.ai.AgentEditorModal.append_a_block_of_instructions.b6b6e5b8':
     'Добавить блок инструкций, написанных здесь',
-  'settings.ai.AgentEditorModal.add_note_block.34512584': 'Добавить блок заметок',
+  'settings.ai.AgentEditorModal.add_note_block.34512584': 'Добавить блок из заметки',
   'settings.ai.AgentEditorModal.append_a_block_read_from.f3396cf7':
     'Добавить блок, прочитанный из заметки в хранилище',
   'settings.ai.AgentEditorModal.permission_mode.c7a8e6db': 'Режим разрешений',
@@ -1715,21 +1717,21 @@ export const ru = {
     'Что этот агент может сделать, не спрашивая.',
   'settings.ai.AgentEditorModal.github_connections.e95944e1': 'Подключения к GitHub',
   'settings.ai.AgentEditorModal.off_no_access_ask_approve.d4da8c61':
-    'Выкл: нет доступа. Спрашивайте: одобряйте каждую операцию в интерактивном чате. Вкл.: использовать без запроса. Новые соединения начинаются с отключения на каждом сервере. Эти варианты не активируют инструмент «Выключить».',
+    '«Выкл.» — доступа нет. «Спрашивать» — подтверждать каждую операцию в чате. «Вкл.» — использовать без подтверждения. На любом сервере доступ к новым подключениям по умолчанию выключен. Эти настройки не включают отключённые инструменты.',
   'settings.ai.AgentEditorModal.github_com.3aeb0024': 'github.com',
   'settings.ai.AgentEditorModal.unavailable_connection_value.795252e1':
     'Недоступное соединение: {value0}',
   'settings.ai.AgentEditorModal.this_agent_refers_to_a.48e627ef':
-    'Этот агент относится к соединению, которого нет на этом устройстве. Перенесите соединение или оставьте его выключенным.',
+    'На этом устройстве нет подключения, указанного у агента. Перенесите подключение или оставьте доступ выключенным.',
   'settings.ai.AgentEditorModal.scope.b073f6c6': 'Область',
   'settings.ai.AgentEditorModal.where_this_agent_works_by.08d21d74':
-    'Где этот агент работает по умолчанию. Делегированный запуск также получает все, что говорят в чате.\n              делегированные ему полномочия были открыты.',
+    'Где агент работает по умолчанию. При делегировании ему также доступно всё, что было открыто в передавшем задачу чате.',
   'settings.ai.AgentEditorModal.tools.ea93d6a2': 'Инструменты',
   'settings.ai.AgentEditorModal.off_unavailable_ask_needs_approval.845b7983':
-    'Выкл = недоступен. Спросить = необходимо одобрение. Авто = работает самостоятельно. Файловые инструменты\n              всегда доступен и регулируется режимом разрешений, указанным выше.',
-  'settings.ai.AgentEditorModal.offer_tools.677c3882': 'Предлагайте инструменты',
+    '«Выкл.» — инструмент недоступен. «Спрашивать» — требуется подтверждение. «Авто» — запуск без подтверждения. Файловые инструменты доступны всегда и подчиняются выбранному выше режиму разрешений.',
+  'settings.ai.AgentEditorModal.offer_tools.677c3882': 'Доступные инструменты',
   'settings.ai.AgentEditorModal.by_section_the_agent_sees.636028d7':
-    'По разделам: агент видит одну запись в каждом разделе с указанием того, для чего она нужна, и открывает раздел, когда ему это нужно. Все сразу: каждый включенный инструмент предлагается с самого начала.',
+    'По разделам — агент видит названия и назначение разделов и открывает их по мере необходимости. Все сразу — агенту сразу доступны все включённые инструменты.',
   'settings.ai.AgentEditorModal.skills.66d0f523': 'Навыки',
   'settings.ai.AgentEditorModal.which_skills_this_agent_can.a35316d3':
     'Какие навыки этот агент может загрузить по требованию.',
@@ -1737,17 +1739,17 @@ export const ru = {
   'settings.ai.AgentEditorModal.delegation_depth.29ea0156': 'Глубина делегирования',
   'settings.ai.AgentEditorModal.how_far_this_agent_may.3ae4d41e':
     'Насколько далеко может делегировать этот агент. 0 полностью удаляет инструмент делегирования.',
-  'settings.ai.AgentEditorModal.basic.0e35f6e9': 'Базовый',
+  'settings.ai.AgentEditorModal.basic.0e35f6e9': 'Основные',
   'settings.ai.AgentEditorModal.prompts.5f2e66e6': 'Промпты',
   'settings.ai.AgentEditorModal.memory.c3963aed': 'Память',
   'settings.ai.AgentEditorModal.access.ec5ba0ab': 'Доступ',
-  'settings.ai.AgentEditorModal.delegation.a6d910ba': 'Делегация',
+  'settings.ai.AgentEditorModal.delegation.a6d910ba': 'Делегирование',
   'settings.ai.AgentEditorModal.text.71988c4d': 'Текст',
   'settings.ai.AgentEditorModal.note.d8da2c49': 'Заметка',
   'settings.ai.AgentEditorModal.all_skills.78abcbbf': 'Все навыки',
   'settings.ai.AgentEditorModal.no_skills.5083cd4b': 'Нет навыков',
-  'settings.ai.AgentEditorModal.only_selected.c1792bfe': 'Только выбрано',
-  'settings.ai.AgentEditorModal.cannot_delegate.6a16ca61': 'Не могу делегировать',
+  'settings.ai.AgentEditorModal.only_selected.c1792bfe': 'Только выбранные',
+  'settings.ai.AgentEditorModal.cannot_delegate.6a16ca61': 'Без делегирования',
   'settings.ai.AgentEditorModal.level.3292ae98': '1 уровень',
   'settings.ai.AgentEditorModal.levels.8b7cdd29': '2 уровня',
   'settings.ai.AgentEditorModal.levels.93b1554a': '3 уровня',
@@ -1755,9 +1757,9 @@ export const ru = {
   'settings.ai.AgentEditorModal.ask.b8c209cd': 'Спрашивать',
   'settings.ai.AgentEditorModal.on.13001175': 'Вкл.',
   'settings.ai.AgentMemoryEditor.what_this_agent_was_asked.66974c2c':
-    'Что этого агента попросили запомнить. Его видит только этот агент: он добавляется в его системный промпт по шаблону памяти из общих настроек ИИ. Агент добавляет\n      и изменяет элементы с помощью инструмента «Запомнить» и удаляет их с помощью «Забыть»; оба можно отключить на вкладке «Доступ».',
+    'Здесь хранится то, что вы попросили агента запомнить. Эти записи видит только он. Они добавляются в его системный промпт по шаблону памяти из общих настроек ИИ. Агент добавляет и изменяет записи инструментом remember, удаляет инструментом forget. Оба можно отключить на вкладке «Доступ».',
   'settings.ai.AgentMemoryEditor.added_value.29f396e2': 'Добавлено {value0}',
-  'settings.ai.AgentMemoryEditor.forget_this_item.5fddee9d': 'Забудь этот предмет',
+  'settings.ai.AgentMemoryEditor.forget_this_item.5fddee9d': 'Забыть эту запись',
   'settings.ai.AgentMemoryEditor.nothing_remembered_yet_ask_the.bc8e1ea6':
     'Еще ничего не вспомнил. Попросите агента в чате что-то запомнить или добавьте сюда.',
   'settings.ai.AgentMemoryEditor.something_this_agent_should_remember.d49c6b77':
@@ -1766,7 +1768,7 @@ export const ru = {
   'settings.ai.AgentMemoryEditor.add_this_line_to_the.7ca78ec8':
     'Добавьте эту строку в память агента',
   'settings.ai.AgentsSettings.an_agent_is_a_model.148349b4':
-    'Агент — это модель, набор инструкций и то, что ему разрешено делать. Чаты работают\n      один; скрипты и другие агенты могут делегировать полномочия одному из них.',
+    'У каждого агента есть модель, инструкции и разрешения. В каждом чате работает один агент. Скрипты и другие агенты могут передавать ему задачи.',
   'settings.ai.AgentsSettings.default.37a8eec1': 'по умолчанию',
   'settings.ai.AgentsSettings.utility.57ffcc28': 'служебный',
   'settings.ai.AgentsSettings.duplicate_this_agent.1e1d9501': 'Дублировать этого агента',
@@ -1778,53 +1780,53 @@ export const ru = {
     'Создайте агента и откройте его для редактирования.',
   'settings.ai.AgentsSettings.delete_agent.602cc4da': 'Удалить агента',
   'settings.ai.AgentsSettings.delete_value_chats_still_running.80b7b7d4':
-    'Удалить {value0}? Чаты, которые все еще работают на нем, вернутся к\n        агент по умолчанию. Это невозможно отменить.',
+    'Удалить {value0}? Чаты с этим агентом переключатся на агента по умолчанию. Отменить удаление нельзя.',
   'settings.ai.AgentsSettings.a_utility_agent_cannot_be.3315c30d':
     'Утилита не может быть агентом по умолчанию — она скрыта от чатов',
   'settings.ai.AgentsSettings.already_the_default_agent.28842ed7': 'Уже агент по умолчанию',
   'settings.ai.AgentsSettings.make_this_the_default_agent.4e646862':
     'Сделайте это агентом по умолчанию для новых чатов.',
   'settings.ai.AgentsSettings.no_model.f62c7d17': 'нет модели',
-  'settings.ai.AgentsSettings.whole_vault.18d9a3b5': 'весь свод',
+  'settings.ai.AgentsSettings.whole_vault.18d9a3b5': 'всё хранилище',
   'settings.ai.AgentsSettings.no_scope.cc0ca29a': 'без доступа',
 
   'settings.ai.GeneralSettings.ai_agent.b48c8be3': 'ИИ-агент',
   'settings.ai.GeneralSettings.enable_ai_agent_features_including.f1bb9425':
-    'Включите функции AI-агента, включая боковую панель чата.',
+    'Включить функции ИИ-агента, в том числе чат на боковой панели.',
   'settings.ai.GeneralSettings.the_ai_agent_is_off.e967af23':
     'Агент ИИ выключен. Включите его в разделе «Общие».',
   'settings.ai.GeneralSettings.keep_running_in_background_while.32440789':
-    'Продолжайте работать в фоновом режиме, пока работают агенты',
+    'Работать в фоне, пока агенты заняты',
   'settings.ai.GeneralSettings.play_silent_audio_while_a.325ce1f2':
-    'Воспроизведение беззвучного звука во время хода. Может использовать больше батареи; фоновое выполнение зависит от системы.',
+    'Пока агент отвечает, воспроизводится аудио без звука. Это может ускорить разрядку аккумулятора. Возможность работы в фоне зависит от системы.',
   'settings.ai.GeneralSettings.keep_running_in_background_always.ea405fee':
-    'Продолжайте работать в фоновом режиме всегда',
+    'Всегда работать в фоне',
   'settings.ai.GeneralSettings.play_silent_audio_even_when.1582869f':
-    'Воспроизводите беззвучный звук, даже когда агенты бездействуют. По умолчанию выключено; может использовать больше батареи.',
-  'settings.ai.GeneralSettings.key_destinations.fe672569': 'Ключевые направления',
+    'Воспроизводить аудио без звука, даже когда агенты не работают. По умолчанию выключено. Может ускорить разрядку аккумулятора.',
+  'settings.ai.GeneralSettings.key_destinations.fe672569': 'Куда разрешено отправлять ключи',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
-    'Проверьте адреса, измененные за пределами этого устройства, прежде чем отправлять туда ключи.',
-  'settings.ai.GeneralSettings.review.aff0766a': 'Обзор',
+    'Если адреса изменились на другом устройстве, проверьте их перед отправкой ключей.',
+  'settings.ai.GeneralSettings.review.aff0766a': 'Проверить',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
-    'Просмотрите и подтвердите, куда это устройство отправляет ключи.',
-  'settings.ai.GeneralSettings.chat_storage.b1ad73cf': 'Хранилище чата',
+    'Проверить и подтвердить адреса для отправки ключей с этого устройства',
+  'settings.ai.GeneralSettings.chat_storage.b1ad73cf': 'Хранение чатов',
   'settings.ai.GeneralSettings.chat_path_template.306fa23b': 'Шаблон пути к чату',
   'settings.ai.GeneralSettings.path_template_for_chat_files.68eb138e':
     'Шаблон пути для файлов чата. Переменные: {value0}, {value1}.',
   'settings.ai.GeneralSettings.ai_chats.f579b34b': 'ИИ/Чаты',
-  'settings.ai.GeneralSettings.rewind_space_mb.a3eaae55': 'Пространство перемотки назад (МБ)',
+  'settings.ai.GeneralSettings.rewind_space_mb.a3eaae55': 'Место для отката файлов (МБ)',
   'settings.ai.GeneralSettings.how_much_room_on_this.f5c80989':
-    'Сколько места на этом устройстве могут занять копии, которые можно вернуть в чат?\n            файлы изменил его агент. Чаты, написанные совсем недавно, теряют свои права первыми. 0 сохраняет\n            ничего, и чаты не могут перематываться назад.',
+    'Сколько места на устройстве могут занимать копии файлов, изменённых агентом. Они нужны для отката файлов из чата. Сначала удаляются копии из чатов, в которые дольше всего не писали. При значении 0 копии не сохраняются и откат недоступен.',
   'settings.ai.GeneralSettings.migrate_chats.cd7a094d': 'Перенос чатов',
   'settings.ai.GeneralSettings.move_existing_chat_files_to.6ae0ce3b':
-    'Переместите существующие файлы чата в соответствии с текущим шаблоном пути.',
-  'settings.ai.GeneralSettings.migrating.e3c84baf': 'Миграция...',
-  'settings.ai.GeneralSettings.migrate.f988ed29': 'Мигрировать',
+    'Переместить существующие файлы чатов по текущему шаблону пути.',
+  'settings.ai.GeneralSettings.migrating.e3c84baf': 'Перенос…',
+  'settings.ai.GeneralSettings.migrate.f988ed29': 'Перенести',
   'settings.ai.GeneralSettings.move_existing_chat_files_to.2048cf22':
-    'Переместите существующие файлы чата в соответствии с шаблоном выше.',
+    'Переместить существующие файлы чатов по шаблону выше',
   'settings.ai.GeneralSettings.comment_agent.42067bbf': 'Агент комментариев',
   'settings.ai.GeneralSettings.which_agent_answers_comment_chats.d8ddd0b0':
-    'Какой агент отвечает на комментарии в чатах. Также предлагаются служебные агенты — тот, который\n            создан для комментариев, — один из них.',
+    'Какой агент отвечает в чатах комментариев. Можно выбрать и служебного агента, в том числе созданного специально для комментариев.',
   'settings.ai.GeneralSettings.comment_folder.0f39b86a': 'Папка комментариев',
   'settings.ai.GeneralSettings.where_comment_chats_are_stored.dcd58501':
     'Где хранятся чаты комментариев',
@@ -1832,22 +1834,23 @@ export const ru = {
   'settings.ai.GeneralSettings.skills.66d0f523': 'Навыки',
   'settings.ai.GeneralSettings.skills_folder.bc563bf9': 'Папка навыков',
   'settings.ai.GeneralSettings.skills_here_are_offered_to.32a3926b':
-    'Навыки здесь предлагаются каждому агенту. В других местах предлагаются только навыки в рамках чата; при загрузке другого навыка сначала спрашивается. Выбор навыков агента по-прежнему применяется.',
+    'Навыки из этой папки доступны всем агентам. Из других папок предлагаются только навыки в области доступа чата. Для загрузки остальных нужно подтверждение. Выбор навыков в настройках агента по-прежнему учитывается.',
   'settings.ai.GeneralSettings.ai_skills.cebb9b9a': 'ИИ/Навыки',
   'settings.ai.GeneralSettings.integrations.090512d9': 'Интеграции',
   'settings.ai.GeneralSettings.brave_search_api_key.309e5bff': 'API-ключ Brave Search',
-  'settings.ai.GeneralSettings.stored_securely_in_keychain.0d11e7d5': 'Надежно хранится в брелке.',
+  'settings.ai.GeneralSettings.stored_securely_in_keychain.0d11e7d5':
+    'Надёжно хранится в связке ключей.',
   'settings.ai.GeneralSettings.secrets.d8707d41': 'Секреты',
 
   'settings.ai.GeneralSettings.unnamed.9edb143e': '(безымянный)',
-  'settings.ai.GeneralSettings.secret_name.5cdf573b': 'Секретное имя',
-  'settings.ai.GeneralSettings.value.fb2e2c72': 'Ценить...',
+  'settings.ai.GeneralSettings.secret_name.5cdf573b': 'Имя секрета',
+  'settings.ai.GeneralSettings.value.fb2e2c72': 'Значение...',
   'settings.ai.GeneralSettings.allowed_addresses.0479f7eb': 'Разрешенные адреса',
   'settings.ai.GeneralSettings.add_an_address_from_a.f1ab507c':
-    'Добавьте адрес из подтверждения запроса. Каждый запрос сохраненного ключа по-прежнему запрашивается.',
+    'Адрес можно добавить при подтверждении запроса. Каждый запрос с сохранённым ключом по-прежнему требует подтверждения.',
   'settings.ai.GeneralSettings.remove.c3812fc4': 'Удалить',
   'settings.ai.GeneralSettings.remove_this_address_from_the.e14aba72':
-    'Удалить этот адрес из списка разрешенных ключей',
+    'Удалить адрес из списка разрешённых для этого ключа',
   'settings.ai.GeneralSettings.none_yet.adb85cf2': 'Пока нет',
   'settings.ai.GeneralSettings.remove_this_secret.42b31675': 'Удалить этот секрет',
   'settings.ai.GeneralSettings.cancel_leave_the_stored_value.ab838eaa':
@@ -1871,19 +1874,20 @@ export const ru = {
     'Любой сервис, использующий OpenAI API: его адрес, ключ и модели.',
   'settings.ai.GeneralSettings.add_provider.8cd1856b': 'Добавить провайдера',
   'settings.ai.GeneralSettings.add_another_openai_compatible_provider.14842bd7':
-    'Добавьте еще одного провайдера, совместимого с OpenAI.',
+    'Добавить ещё одного провайдера, совместимого с OpenAI',
   'settings.ai.GeneralSettings.background_model.eefa747e': 'Фоновая модель',
   'settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa':
-    'Модели чата выбираются для каждого агента на вкладке «Агенты». Этот используется для\n          собственная фоновая работа плагина — присвоение имен чатам и сжатие длинных разговоров.',
+    'Модель чата выбирается для каждого агента на вкладке «Агенты». Эту модель плагин использует для фоновых задач — создания заголовков чатов и сжатия длинных бесед.',
   'settings.ai.GeneralSettings.auxiliary_model.6c245762': 'Вспомогательная модель',
   'settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143':
-    'Используется для заголовков чатов и уплотнения. Если не настроено, каждый чат использует ту модель, которую он использует.\n            уже разговариваю; агент может назвать один из своих, что выигрывает от этого.',
-  'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7': 'Последовательный вспомогательный',
+    'Используется для заголовков и сжатия чатов. Если не выбрана, используется модель самого чата. Вспомогательная модель, указанная в настройках агента, имеет приоритет.',
+  'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7':
+    'Последовательное выполнение вспомогательных задач',
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Запускайте вспомогательные задачи после завершения основной модели. Включите для локальных моделей с ограниченной пропускной способностью.',
-  'settings.ai.GeneralSettings.when_a_request_fails.8adc1690': 'Когда запрос терпит неудачу',
+  'settings.ai.GeneralSettings.when_a_request_fails.8adc1690': 'При ошибке запроса',
   'settings.ai.GeneralSettings.retry_builtin_and_patterns':
-    'Повторять временные ошибки и ошибки, текст которых совпадает с шаблоном.',
+    'Повторять запрос при временных сбоях и ошибках, текст которых соответствует шаблону.',
   'settings.ai.GeneralSettings.retry_no_limit': 'Без ограничения',
   'settings.ai.GeneralSettings.retry_no_limit_desc':
     'Повторять, пока вы не остановите запрос или не отправите другое сообщение.',
@@ -1897,45 +1901,45 @@ export const ru = {
   'settings.ai.GeneralSettings.retry_invalid_line':
     'Строка {line}: неверное регулярное выражение. Остальные строки работают.',
   'settings.ai.GeneralSettings.only_failures_that_pass_on.40e2ce33':
-    'Повторяются только сбои, которые проходят сами — ограничение скорости, перегруженный провайдер, обрыв соединения. Отклоненный ключ или неправильный запрос не повторяется.',
-  'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7': 'Повторите попытку автоматически',
+    'Запрос повторяется только при временных сбоях, например при превышении лимита запросов, перегрузке провайдера или обрыве связи. Если ключ отклонён или запрос составлен неверно, повторов не будет.',
+  'settings.ai.GeneralSettings.try_again_automatically.84c6a3e7': 'Повторять автоматически',
   'settings.ai.GeneralSettings.how_many_further_tries_after.21ca31fd':
     'Сколько еще попыток после первой.',
-  'settings.ai.GeneralSettings.first_wait.548b0480': 'Сначала подожди',
+  'settings.ai.GeneralSettings.first_wait.548b0480': 'Задержка перед первой попыткой повтора',
   'settings.ai.GeneralSettings.seconds_before_the_first_retry.60ee00fb':
-    'За секунды до первой повторной попытки. Каждый после удваивает его, вплоть до минуты.',
+    'Время до первого повтора в секундах. С каждой попыткой задержка удваивается, но не превышает минуты.',
   'settings.ai.GeneralSettings.request_timeout_seconds.1b1b1d08': 'Тайм-аут запроса (секунды)',
   'settings.ai.GeneralSettings.wait_for_the_model_to.230c11b5':
-    'Подождите, пока модель подключится или отправит следующий фрагмент ответа, а не весь ответ. 1–3600 секунд; пусто восстанавливает 60. Используется для чатов и фоновых моделей без собственного таймаута.',
+    'Время ожидания подключения или следующей части ответа модели. От 1 до 3600 секунд, по умолчанию 60. Применяется к моделям чата и фоновым моделям без собственного тайм-аута.',
   'settings.ai.GeneralSettings.voice_input.8748f239': 'Голосовой ввод',
   'settings.ai.GeneralSettings.dictate_into_the_chat_or.6ffa829a':
-    'Диктуйте в чат или в заметку с помощью команды «Диктовать в заметку». OpenRouter не имеет конечной точки транскрипции, поэтому звук передается на модель, которая слышит — эти две были выбраны из-за цены, для работы в Европе и для того, чтобы не тренироваться на том, что отправляется.',
+    'Диктуйте в чат или используйте команду «Диктовать в заметку». У OpenRouter нет отдельного API для распознавания речи, поэтому запись отправляется модели с поддержкой аудио. Две предложенные модели выбраны с учётом цены, обработки данных в Европе и того, что они не обучаются на отправленных данных.',
   'settings.ai.GeneralSettings.model.5e2c614c': 'Модель',
   'settings.ai.GeneralSettings.what_turns_speech_into_text.7083143f':
     'Что превращает речь в текст.',
   'settings.ai.GeneralSettings.model_id.7789530b': 'Идентификатор модели',
   'settings.ai.GeneralSettings.any_model_that_accepts_audio.ee899177':
-    'Любая модель, поддерживающая звук, как ее называет провайдер.',
+    'Укажите название модели с поддержкой аудио так, как оно записано у провайдера.',
   'settings.ai.GeneralSettings.vendor_model.ba723767': 'провайдер/модель',
   'settings.ai.GeneralSettings.endpoint.3df9726c': 'Конечная точка',
   'settings.ai.GeneralSettings.left_empty_openrouter_s_chat.cfc34cb7':
-    'Оставлено пустым: завершение чата OpenRouter.',
+    'Если поле пусто, используется Chat Completions от OpenRouter.',
   'settings.ai.GeneralSettings.language.a4fe6526': 'Язык',
   'settings.ai.GeneralSettings.told_to_the_model_as.35170cef':
-    'Сказал модели в качестве подсказки. Если оставить пустым, он определяет это по аудио.',
+    'Подсказка для модели. Если поле пусто, модель определит язык по записи.',
   'settings.ai.GeneralSettings.russian.5bcc40ad': 'Русский',
   'settings.ai.GeneralSettings.client_name.b6626cd7': 'Имя клиента',
   'settings.ai.GeneralSettings.default.21b111cb': 'По умолчанию',
   'settings.ai.GeneralSettings.openrouter_api_key.89616b71': 'API-ключ OpenRouter',
   'settings.ai.GeneralSettings.stored_in_the_keychain_shared.26300c21':
-    'Хранится в связке ключей и используется совместно с созданием изображений.',
+    'Хранится в связке ключей. Этот же ключ используется для генерации изображений.',
   'settings.ai.GeneralSettings.image_generation.8f4716e6': 'Генерация изображений',
   'settings.ai.GeneralSettings.short_identifier_used_in_model.1846b226':
     'Короткий идентификатор, используемый в ключах модели (например, openai, openrouter).',
   'settings.ai.GeneralSettings.e_g_openai.e3ce2f3c': 'например {literal0}',
   'settings.ai.GeneralSettings.api_type.72e7cc4c': 'Тип API',
   'settings.ai.GeneralSettings.openai_uses_v_images_generations.12e3117d':
-    'OpenAI использует /v1/images/generations, OpenRouter использует автодополнение в чате.',
+    'OpenAI использует /v1/images/generations, а OpenRouter — Chat Completions.',
   'settings.ai.GeneralSettings.leave_empty_for_default.ac9c8df3': 'Оставьте пустым по умолчанию: ',
   'settings.ai.GeneralSettings.add_model.b2609f7d': 'Добавить модель',
   'settings.ai.GeneralSettings.add_another_image_provider.fac89d72':
@@ -1943,7 +1947,7 @@ export const ru = {
   'settings.ai.GeneralSettings.no_image_providers_yet.03ad87ca':
     'Провайдеров изображений пока нет.',
   'settings.ai.GeneralSettings.a_service_that_makes_pictures.a39241cb':
-    'Сервис, который делает картинки из слов, чтобы агент мог ими рисовать.',
+    'Сервис, с помощью которого агент создаёт изображения по описанию.',
   'settings.ai.GeneralSettings.add_image_provider.858726bf': 'Добавить провайдера изображений',
   'settings.ai.GeneralSettings.add_another_image_generation_provider.8a3f2ea9':
     'Добавить еще одного провайдера генерации изображений',
@@ -1952,25 +1956,24 @@ export const ru = {
     'Используется, когда агент не указывает модель.',
   'settings.ai.GeneralSettings.prompts.5f2e66e6': 'Промпты',
   'settings.ai.GeneralSettings.what_the_plugin_says_to.b62716b4':
-    'Что плагин говорит моделям за свою работу. Каждый из них запускается как собственный плагин; измените один только для того, чтобы изменить результат этой работы.',
+    'Промпты, которые плагин отправляет моделям для своих задач. Изначально используются встроенные тексты. Измените промпт, если хотите изменить результат соответствующей задачи.',
   'settings.ai.GeneralSettings.tool_descriptions.eb258712': 'Описание инструментов',
   'settings.ai.GeneralSettings.what_each_tool_tells_the.577cc136':
-    'То, что каждый инструмент сообщает модели о себе, разделяется каждым агентом. Какие инструменты может использовать агент, устанавливается для каждого агента.',
+    'Описания инструментов для модели общие для всех агентов. Доступ к инструментам настраивается отдельно для каждого агента.',
   'settings.ai.GeneralSettings.value_changed_from_the_plugin.6bb25106':
-    '{value0} изменено по сравнению с собственным плагином.',
+    'Отличаются от встроенных: {value0}',
   'settings.ai.GeneralSettings.change_what_the_tools_tell.4a192e39':
-    'Измените то, что инструменты сообщают модели',
+    'Изменить описания инструментов для модели',
   'settings.ai.GeneralSettings.changed_from_the_plugin_s.5eaba5ab':
-    'Изменено с собственных слов плагина',
-  'settings.ai.GeneralSettings.change_the_value_prompt.e3b3d921': 'Измените приглашение {value0}',
-  'settings.ai.GeneralSettings.use_the_default.76f7faf5': 'Используйте значение по умолчанию',
-  'settings.ai.GeneralSettings.go_back_to_the_plugin.03eb09fb':
-    'Вернитесь к собственным словам плагина',
+    'Отличается от встроенного текста',
+  'settings.ai.GeneralSettings.change_the_value_prompt.e3b3d921': 'Изменить промпт «{value0}»',
+  'settings.ai.GeneralSettings.use_the_default.76f7faf5': 'Использовать по умолчанию',
+  'settings.ai.GeneralSettings.go_back_to_the_plugin.03eb09fb': 'Вернуть встроенный текст',
   'settings.ai.GeneralSettings.cancel.19766ed6': 'Отмена',
   'settings.ai.GeneralSettings.close_this_and_change_nothing.80f7e492': 'Закрыть без изменений',
   'settings.ai.GeneralSettings.save.1509f561': 'Сохранить',
   'settings.ai.GeneralSettings.use_these_words_from_now.0d2b4a3d':
-    'Используйте эти слова с этого момента',
+    'Сохранить и использовать этот текст',
   'settings.ai.GeneralSettings.done.11a6767d': 'Готово',
   'settings.ai.GeneralSettings.close_this_window.3f02fc8e': 'Закрыть это окно',
   'settings.ai.GeneralSettings.migrated_value_chat_s.9cf610c9': 'Перенесено чатов: {value0}.',
@@ -1986,57 +1989,57 @@ export const ru = {
     'Сохранено {value0} в связке ключей.',
   'settings.ai.GeneralSettings.agent_memory.f3cd4df6': 'Память агента',
   'settings.ai.GeneralSettings.how_what_an_agent_was.45d8f0ab':
-    'Как то, что агенту было предложено запомнить, добавляется в его системную промпт; {value0} – это место, куда помещаются элементы.',
+    'Как добавить записи из памяти агента в его системный промпт. Вместо {value0} подставляются записи.',
   'settings.ai.GeneralSettings.chat_titles.950a9874': 'Заголовки чатов',
   'settings.ai.GeneralSettings.names_a_chat_from_its.b2ea780a':
-    'Называет чат по его первым сообщениям; {value0} — это то место, куда они идут.',
+    'Название чата по первым сообщениям. Вместо {value0} подставляются эти сообщения.',
   'settings.ai.GeneralSettings.chat_titles_system.2f3fd2f9': 'Заголовки чатов, система',
   'settings.ai.GeneralSettings.what_the_model_that_names.4a08978e':
-    'Что рассказывает модель, которая называет чаты.',
-  'settings.ai.GeneralSettings.chat_recap.adaaf80a': 'Обзор чата',
+    'Системная инструкция для модели, которая даёт названия чатам.',
+  'settings.ai.GeneralSettings.chat_recap.adaaf80a': 'Итог чата',
   'settings.ai.GeneralSettings.the_sentence_on_a_chat.af42907c':
-    'Предложение на карточке чата под заметкой изменено; {value0} – это место, куда отправляются сообщения.',
-  'settings.ai.GeneralSettings.chat_summary.b82dab10': 'Обзор чата',
+    'Предложение на карточке чата под заметкой, которую он изменил. Вместо {value0} подставляются сообщения.',
+  'settings.ai.GeneralSettings.chat_summary.b82dab10': 'Краткое содержание чата',
   'settings.ai.GeneralSettings.the_short_line_under_a.c81696a8':
-    'Короткая строка под названием чата в истории; {value0} – это место, куда отправляются сообщения.',
-  'settings.ai.GeneralSettings.compacting.df77799c': 'Уплотнение',
+    'Короткая строка под заголовком чата в истории. Вместо {value0} подставляются сообщения.',
+  'settings.ai.GeneralSettings.compacting.df77799c': 'Сжатие контекста',
   'settings.ai.GeneralSettings.how_a_long_conversation_is.fb14c886':
-    'Как подводится итог долгому разговору, чтобы он мог продолжаться; {value0} — вот куда оно идет.',
+    'Как кратко изложить длинную беседу, чтобы её можно было продолжить. Вместо {value0} подставляется текст беседы.',
   'settings.ai.InterceptorList.interceptors.803987ac': 'Перехватчики',
   'settings.ai.InterceptorList.off.ca7981b4': 'Выкл.',
-  'settings.ai.InterceptorList.close_its_settings.de0fd0fb': 'Закройте его настройки',
+  'settings.ai.InterceptorList.close_its_settings.de0fd0fb': 'Закрыть настройки',
   'settings.ai.InterceptorList.edit_what_it_reads_and.86412c66':
-    'Редактировать то, что он читает и как',
-  'settings.ai.InterceptorList.on_runs_in_its_turn.baf521d9': 'Включено: работает в свою очередь',
+    'Настроить, какие сообщения проверять и как',
+  'settings.ai.InterceptorList.on_runs_in_its_turn.baf521d9': 'Включён — запускается по очереди',
   'settings.ai.InterceptorList.off_skipped_keeps_its_place.28162216':
-    'Выкл.: пропускается, остается на своем месте',
+    'Выключен — пропускается, но сохраняет место в списке',
   'settings.ai.InterceptorList.move_or_remove.ca447e47': 'Переместить или удалить',
   'settings.ai.InterceptorList.who_reads_an_agent_says.0ff03e5e':
-    'Кто читает: агент говорит то, что думает, решает скрипт.',
+    'Кто проверяет сообщения. Агент даёт оценку, а скрипт принимает решение.',
   'settings.ai.InterceptorList.add_interceptor.36b0eb2d': 'Добавить перехватчик',
   'settings.ai.InterceptorList.add_one_at_the_end.98a5c813':
-    'Добавьте один в конце; он работает последним',
+    'Добавить перехватчик в конец списка. Он будет работать последним.',
   'settings.ai.InterceptorList.an_agent_or_a_script.92a06c1a':
     'Агент или скрипт, который читает первым',
   'settings.ai.InterceptorList.everything.75304cf7': 'Все',
   'settings.ai.InterceptorList.they_run_in_this_order.7b624feb':
-    'Они выполняются в таком порядке, каждый получает то, что вернул предыдущий. Агент читает сообщение последнего.',
+    'Каждый перехватчик получает результат предыдущего по порядку в списке. Агент читает текст последнего перехватчика.',
   'settings.ai.InterceptorList.script_value_missing.31a4f5d0': 'Скрипт: {value0} · отсутствует',
-  'settings.ai.InterceptorList.missing_agent.4eeff6c3': 'Пропавший агент',
+  'settings.ai.InterceptorList.missing_agent.4eeff6c3': 'Агент не найден',
   'settings.ai.InterceptorList.nobody.3fad99b5': 'Никто',
   'settings.ai.InterceptorList.move_up.c66feb5e': 'Вверх',
-  'settings.ai.InterceptorList.move_down.40bb50da': 'Двигаться вниз',
+  'settings.ai.InterceptorList.move_down.40bb50da': 'Вниз',
   'settings.ai.InterceptorList.remove.c3812fc4': 'Удалить',
   'settings.ai.InterceptorSettings.interceptor.e7123168': 'Перехватчик',
-  'settings.ai.InterceptorSettings.checks.de07d072': 'Чеки',
+  'settings.ai.InterceptorSettings.checks.de07d072': 'Проверки',
   'settings.ai.InterceptorSettings.only_messages_matching.a6b95968':
     'Только соответствующие сообщения',
   'settings.ai.InterceptorSettings.a_regular_expression_bare_or.23b7cedb':
-    'Регулярное выражение, чистое или в виде /pattern/flags, проверяется на всем, что проверяется. Остальные проходят без проверки. Пустое означает все.',
+    'Укажите регулярное выражение в обычном виде или в формате /pattern/flags. Перехватчик проверит только подходящие сообщения. Если поле пусто, проверяются все сообщения.',
 
   'settings.ai.InterceptorSettings.reply_only.df23f4c5': 'Только ответ',
   'settings.ai.InterceptorSettings.send_your_messages_unchanged_straight.58a7f839':
-    'Отправляйте свои сообщения без изменений прямо главному агенту. Перехватчик может отвечать на каждое сообщение, не удерживая его, не переписывая и не принимая решения об одобрении инструмента.',
+    'Ваши сообщения сразу поступают основному агенту без изменений. Перехватчик может ответить рядом с каждым сообщением, но не задерживает и не переписывает его и не решает, разрешать ли вызов инструмента.',
   'settings.ai.InterceptorSettings.interceptor_context.4b7f6f53': 'Контекст перехватчика',
   'settings.ai.InterceptorSettings.how_much_of_the_conversation.5cbc2856':
     'Какую часть разговора видит перехватчик.',
@@ -2044,7 +2047,7 @@ export const ru = {
   'settings.ai.InterceptorSettings.your_messages_before_the_agent.4c538aec':
     'Ваши сообщения, прежде чем агент их прочитает.',
   'settings.ai.InterceptorSettings.the_agent_s_answers_once.69a4059d':
-    'Ответы агента, как только оно закончится. Место ответа занимает новый текст от перехватчика; оригинал остается на расстоянии нажатия.',
+    'Готовые ответы агента. Текст перехватчика заменяет ответ, а оригинал можно открыть одним нажатием.',
   'settings.ai.InterceptorSettings.your_messages_before_the_agent.1b910706':
     'Ваши сообщения до того, как агент их прочитает, и его ответы после завершения. Место ответа занимает новый текст от перехватчика.',
   'settings.ai.McpServerModal.add_mcp_server.0e3e58f9': 'Добавить MCP-сервер',
@@ -2052,53 +2055,51 @@ export const ru = {
   'settings.ai.McpServerModal.name.dcd1d522': 'Имя',
   'settings.ai.McpServerModal.e_g_context.e900fc3c': 'например {literal0}',
   'settings.ai.McpServerModal.another_server_already_has_this.8e96ea34':
-    'Такое имя уже есть у другого сервера. От него происходят названия инструментов, поэтому они должны отличаться.',
+    'Сервер с таким именем уже есть. Имя должно быть уникальным, так как входит в названия инструментов.',
   'settings.ai.McpServerModal.the_server_s_mcp_endpoint.d96fdd59':
     'Конечная точка MCP сервера, доступная через HTTP.',
   'settings.ai.McpServerModal.on.13001175': 'Вкл.',
   'settings.ai.McpServerModal.off_keeps_it_here_and.3cab2a37':
-    'Офф оставляет его здесь и не передает его инструменты ни одному агенту.',
+    'Если выключить сервер, он останется в списке, но его инструменты станут недоступны всем агентам.',
   'settings.ai.McpServerModal.token.d2089be6': 'Токен',
   'settings.ai.McpServerModal.sent_as_authorization_bearer_stored.954f00f3':
     'Отправляется как Authorization: Bearer. Хранится в связке ключей, никогда — в файле настроек.',
-  'settings.ai.McpServerModal.optional.59be7133': 'Необязательный',
+  'settings.ai.McpServerModal.optional.59be7133': 'Необязательно',
   'settings.ai.McpServerModal.forget_the_stored_token_when.4af3d436':
-    'Забудьте сохраненный токен при сохранении',
+    'Удалить токен при сохранении',
   'settings.ai.McpServerModal.headers.194e9fe6': 'Заголовки',
   'settings.ai.McpServerModal.tools.ea93d6a2': 'Инструменты',
   'settings.ai.McpServerModal.what_agents_are_told_is.7591a661':
-    'Агентам сообщается этот список в том виде, в каком он был получен. Он меняется только тогда, когда вы его получаете\n          еще раз сюда и сохранитесь.',
-  'settings.ai.McpServerModal.fetch_tools.4788d40d': 'Инструменты получения',
+    'Агенты получают список в том виде, в котором он загружен. Чтобы обновить его, загрузите список здесь ещё раз и сохраните.',
+  'settings.ai.McpServerModal.fetch_tools.4788d40d': 'Получить инструменты',
   'settings.ai.McpServerModal.connect_to_the_server_and.db04f00f':
-    'Подключитесь к серверу и ознакомьтесь с предлагаемыми им инструментами.',
+    'Подключиться к серверу и посмотреть список его инструментов',
   'settings.ai.McpServerModal.needs_the_server_url_first.9616ba6f':
     'Сначала нужен URL-адрес сервера',
   'settings.ai.McpServerModal.save.1509f561': 'Сохранить',
-  'settings.ai.McpServerModal.keep_this_server_and_close.f4798cef':
-    'Оставьте этот сервер и закройте',
+  'settings.ai.McpServerModal.keep_this_server_and_close.f4798cef': 'Сохранить сервер и закрыть',
   'settings.ai.McpServerModal.needs_a_name_of_its.7be3e1cc':
     'Требуется собственное имя и URL-адрес.',
   'settings.ai.McpServerModal.delete.e2d0a549': 'Удалить',
   'settings.ai.McpServerModal.remove_this_server_agents_lose.6709241c':
-    'Удалить этот сервер; агенты теряют свои инструменты',
+    'Удалить сервер и отключить его инструменты у всех агентов',
   'settings.ai.McpServerModal.delete_mcp_server.1a969bef': 'Удалить MCP-сервер',
   'settings.ai.McpServerModal.delete_value_every_agent_loses.cf787f8d':
-    'Удалить {value0}? Каждый агент теряет свои инструменты.',
+    'Удалить {value0}? Инструменты этого сервера станут недоступны всем агентам.',
 
   'settings.ai.McpServerModal.also_the_start_of_its.6f23c597':
     'Также начало названий инструментов: mcp_{value0}_<tool>.',
   'settings.ai.McpServerModal.fetching.8d0738c8': 'Получение…',
   'settings.ai.McpServerModal.not_fetched_yet.d17fdec2': 'Еще не получено',
   'settings.ai.McpSettings.servers_that_give_agents_more.67631550':
-    'Серверы, предоставляющие агентам больше инструментов, доступные через HTTP, а также по телефону. Ничего не\n      запустился на этом устройстве. Инструменты сервера достигают агента только после их включения в\n      вкладку «Доступ» этого агента, и они запрашивают информацию перед каждым вызовом, если не установлено иное.',
+    'Серверы предоставляют агентам дополнительные инструменты по HTTP, в том числе на телефоне. На устройстве ничего не запускается. Инструменты доступны только после включения на вкладке «Доступ» в настройках агента. По умолчанию каждый вызов требует подтверждения.',
   'settings.ai.McpSettings.delete_this_server.e42cb344': 'Удалить этот сервер',
   'settings.ai.McpSettings.no_mcp_servers_yet.cf5e91ef': 'Серверов MCP пока нет.',
   'settings.ai.McpSettings.add_server.1099b2a9': 'Добавить сервер',
-  'settings.ai.McpSettings.connect_an_mcp_server_by.60c5ad42':
-    'Подключите MCP-сервер по его адресу',
+  'settings.ai.McpSettings.connect_an_mcp_server_by.60c5ad42': 'Подключить MCP-сервер по адресу',
   'settings.ai.McpSettings.delete_mcp_server.1a969bef': 'Удалить MCP-сервер',
   'settings.ai.McpSettings.delete_value_every_agent_loses.cf787f8d':
-    'Удалить {value0}? Каждый агент теряет свои инструменты.',
+    'Удалить {value0}? Инструменты этого сервера станут недоступны всем агентам.',
   'settings.ai.McpSettings.off.ca7981b4': 'Выкл.',
   'settings.ai.McpSettings.on.13001175': 'Вкл.',
   'settings.ai.McpSettings.on_tools_not_fetched_yet.28d5069f':
@@ -2112,45 +2113,44 @@ export const ru = {
   'settings.ai.ProviderSettings.default.21b111cb': 'По умолчанию',
   'settings.ai.ProviderSettings.api_key.16f0ee47': 'API-ключ',
   'settings.ai.ProviderSettings.kept_in_the_keychain_of.27a8c578':
-    'Хранится в брелке этого устройства.',
+    'Хранится в связке ключей этого устройства.',
   'settings.ai.ProviderSettings.models.d17d2d78': 'Модели',
   'settings.ai.ProviderSettings.delete.e2d0a549': 'Удалить',
   'settings.ai.ProviderSettings.remove_this_provider_and_its.e1aeea6b':
     'Удалить этого провайдера и его модели',
   'settings.ai.ProviderSettings.done.11a6767d': 'Готово',
   'settings.ai.ProviderSettings.close_this_window_changes_are.91342d87':
-    'Закройте это окно; изменения сохраняются по мере их внесения',
+    'Закрыть окно. Изменения сохраняются автоматически.',
   'settings.ai.ToolDescriptions.value_of_value.ca6c5e5f': '{value0} из {value1}',
   'settings.ai.ToolDescriptions.changed_from_the_plugin_s.5eaba5ab':
-    'Изменено с собственных слов плагина',
+    'Отличается от встроенного текста',
   'settings.ai.ToolDescriptions.change_what_value_tells_the.fafe989d':
-    'Измените то, что {value0} сообщает модели.',
+    'Изменить описание инструмента {value0} для модели',
   'settings.ai.ToolDescriptions.what_this_tool_tells_the.28c8e7d7':
     'Что этот инструмент рассказывает модели о себе.',
   'settings.ai.ToolDescriptions.what_value_tells_the_model.1e2b22a7':
     'Что {value0} сообщает модели',
-  'settings.ai.ToolDescriptions.use_the_default.76f7faf5': 'Используйте значение по умолчанию',
-  'settings.ai.ToolDescriptions.go_back_to_the_plugin.03eb09fb':
-    'Вернитесь к собственным словам плагина',
+  'settings.ai.ToolDescriptions.use_the_default.76f7faf5': 'Использовать по умолчанию',
+  'settings.ai.ToolDescriptions.go_back_to_the_plugin.03eb09fb': 'Вернуть встроенный текст',
   'settings.ai.ToolDescriptions.cancel.19766ed6': 'Отмена',
   'settings.ai.ToolDescriptions.close_this_and_change_nothing.80f7e492': 'Закрыть без изменений',
   'settings.ai.ToolDescriptions.save.1509f561': 'Сохранить',
   'settings.ai.ToolDescriptions.use_these_words_from_now.0d2b4a3d':
-    'Используйте эти слова с этого момента',
+    'Сохранить и использовать этот текст',
   'settings.ai.interceptorList.reply_only.37786db8': 'только отвечать',
-  'settings.ai.options.ask_before_every_change.f5fb08f2': 'Спрашивайте перед каждым изменением',
-  'settings.ai.options.edit_files_without_asking.08674c9f': 'Редактируйте файлы, не спрашивая',
+  'settings.ai.options.ask_before_every_change.f5fb08f2': 'Спрашивать перед каждым изменением',
+  'settings.ai.options.edit_files_without_asking.08674c9f': 'Редактировать файлы без подтверждения',
   'settings.ai.options.everything_without_asking.d14adf38': 'Все без вопросов',
-  'settings.ai.options.value_utility.6fb6bae8': '{value0} · утилита',
+  'settings.ai.options.value_utility.6fb6bae8': '{value0} · служебный',
   'settings.ai.options.script_value_value.97c5d924': 'Скрипт: {value0}{value1}',
   'settings.scripts.AutomationsEditor.automations.ad1fb9ec': 'Автоматизация',
 
   'settings.scripts.AutomationsEditor.no_automations_yet.4c27eb15': 'Автоматизации пока нет.',
   'settings.scripts.AutomationsEditor.off.ca7981b4': 'Выкл.',
   'settings.scripts.AutomationsEditor.delete_this_automation.76539f9f': 'Удалить эту автоматизацию',
-  'settings.scripts.AutomationsEditor.run_this_automation.25a70adc': 'Запустите эту автоматизацию',
+  'settings.scripts.AutomationsEditor.run_this_automation.25a70adc': 'Запустить эту автоматизацию',
   'settings.scripts.AutomationsEditor.off_keeps_it_set_up.c8be185f':
-    'Выкл. оставляет его здесь, не запуская.',
+    'Если выключить автоматизацию, она останется в списке, но не будет запускаться.',
   'settings.scripts.AutomationsEditor.name.dcd1d522': 'Имя',
   'settings.scripts.AutomationsEditor.what_it_is_called_here.9bc212fc':
     'Как он называется здесь и в списке запускаемых скриптов.',
@@ -2160,41 +2160,42 @@ export const ru = {
     'Что должно произойти, чтобы скрипт запустился.',
   'settings.scripts.AutomationsEditor.note_types.52d728fb': 'Типы заметок',
   'settings.scripts.AutomationsEditor.comma_separated_only_notes_whose.e9a69ad4':
-    'Через запятую. Только ноты, чья фронтальная часть является одной из этих. Пустой является любая нота.',
+    'Укажите типы через запятую. Подойдут только заметки с одним из этих значений свойства type. Оставьте поле пустым для всех заметок.',
   'settings.scripts.AutomationsEditor.e_g_movie_book.f621e5b4': 'например {literal0}',
   'settings.scripts.AutomationsEditor.folders.c4d6bb20': 'Папки',
   'settings.scripts.AutomationsEditor.comma_separated_only_notes_anywhere.bc2a8774':
-    'Через запятую. Только заметки где-либо под одним из них. Пустота есть где угодно.',
+    'Укажите папки через запятую. Подойдут заметки в этих папках и их подпапках. Оставьте поле пустым для всех папок.',
   'settings.scripts.AutomationsEditor.e_g_tasks_work.3001dc3d': 'например {literal0}',
   'settings.scripts.AutomationsEditor.property.40040cb1': 'Свойство',
   'settings.scripts.AutomationsEditor.only_notes_with_this_frontmatter.dd3e2c04':
-    'Только заметки с этим свойством. Необязательный.',
+    'Только заметки с этим свойством. Поле можно оставить пустым.',
   'settings.scripts.AutomationsEditor.e_g_area.95b1c988': 'например {literal0}',
   'settings.scripts.AutomationsEditor.equals.f939ae3d': 'Равно',
   'settings.scripts.AutomationsEditor.holding_this_value_or_one.1f11ec5f':
-    '…удерживающий это значение или одно из его значений. Пусто — любое значение.',
+    'Свойство должно иметь это значение или содержать его в списке. Если поле пусто, подойдёт любое значение.',
   'settings.scripts.AutomationsEditor.e_g_home.a9f31279': 'например {literal0}',
   'settings.scripts.AutomationsEditor.script.102acc10': 'Скрипт',
   'settings.scripts.AutomationsEditor.script_the_automation_runs.3c0b9704':
     'Скрипт, который запускается автоматизацией.',
   'settings.scripts.AutomationsEditor.choose_script.e582e7b2': 'Выбрать скрипт...',
   'settings.scripts.AutomationsEditor.search_the_scripts_for_the.ea85d26d':
-    'Найдите скрипты, которые запускает эта автоматизация.',
+    'Найти скрипт для этой автоматизации',
   'settings.scripts.AutomationsEditor.this_script_takes_no_parameters.c613d6f9':
     'Этот скрипт не принимает никаких параметров.',
-  'settings.scripts.AutomationsEditor.at_most_every_seconds.5cdb8590': 'Максимум каждые (секунды)',
+  'settings.scripts.AutomationsEditor.at_most_every_seconds.5cdb8590':
+    'Минимальный интервал (секунды)',
   'settings.scripts.AutomationsEditor.for_one_note_changes_in.6ad4faaf':
-    'За одну заметку. Изменения между ними собираются в один прогон в конце. 0 запускается при каждом изменении.',
+    'Интервал для каждой заметки. Изменения за это время обрабатываются за один запуск в конце интервала. При значении 0 скрипт запускается при каждом изменении.',
   'settings.scripts.AutomationsEditor.also_for_changes_from_other.40be4225':
     'Также для изменений с других устройств',
   'settings.scripts.AutomationsEditor.off_a_change_that_arrives.ab733ca2':
-    'Выключено: изменение, полученное при синхронизации, здесь ничего не вызывает: оно уже выполнено на устройстве, на котором оно было сделано.',
+    'Если выключить, изменения, полученные при синхронизации, не запустят скрипт повторно. Он уже выполнился на устройстве, где внесли изменения.',
   'settings.scripts.AutomationsEditor.add_automation.537c3ee4': 'Добавить автоматизацию',
   'settings.scripts.AutomationsEditor.add_another_automation.78aa262d':
     'Добавить еще одну автоматизацию',
   'settings.scripts.AutomationsEditor.delete_automation.f71084e7': 'Удалить автоматизацию',
   'settings.scripts.AutomationsEditor.delete_value_its_script_stops.dc5e80a0':
-    'Удалить {value0}? Его скрипт останавливается\n        работает сам по себе. Это невозможно отменить.',
+    'Удалить {value0}? Скрипт перестанет запускаться автоматически. Отменить удаление нельзя.',
   'settings.scripts.AutomationsEditor.no_script_chosen_yet.1662385a': 'Скрипт еще не выбран',
   'settings.scripts.AutomationsEditor.no_description.06a69482': 'Нет описания.',
   'settings.scripts.AutomationsEditor.value_defaults_to_value.e824e925':
@@ -2204,13 +2205,13 @@ export const ru = {
   'settings.scripts.HeaderButtonsEditor.unnamed_button.06e343d4': 'Безымянная кнопка',
 
   'settings.scripts.HeaderButtonsEditor.move_earlier_already_the_first.eafd3275':
-    'Переместить раньше — уже первый',
+    'Переместить выше — кнопка уже первая',
   'settings.scripts.HeaderButtonsEditor.move_earlier_in_the_header.8dc04f10':
-    'Переместить ранее в заголовок',
+    'Переместить ближе к началу заголовка',
   'settings.scripts.HeaderButtonsEditor.move_later_already_the_last.a265fd45':
-    'Переместить позже — уже последний',
+    'Переместить ниже — кнопка уже последняя',
   'settings.scripts.HeaderButtonsEditor.move_later_in_the_header.ab6bf94d':
-    'Перенести позже в шапку',
+    'Переместить ближе к концу заголовка',
   'settings.scripts.HeaderButtonsEditor.change_this_button.8467d30e': 'Изменить эту кнопку',
   'settings.scripts.HeaderButtonsEditor.add_another_button.1a22c516': 'Добавить еще одну кнопку',
   'settings.scripts.HeaderButtonsEditor.no_header_buttons_yet.429fc6f3':
@@ -2219,32 +2220,32 @@ export const ru = {
     'Команда или скрипт в выбранных вами заметках.',
   'settings.scripts.HeaderButtonsEditor.add_button.c0f290f3': 'Добавить кнопку',
   'settings.scripts.HeaderButtonsEditor.add_a_header_button_and.959ddec8':
-    'Добавьте кнопку заголовка и настройте ее',
+    'Добавить и настроить кнопку заголовка',
   'settings.scripts.HeaderButtonsEditor.new_button.c499cbe3': 'Новая кнопка',
-  'settings.scripts.HeaderButtonsEditor.what_it_runs.ba619d80': 'Что он запускает',
-  'settings.scripts.HeaderButtonsEditor.runs.848f54e8': 'Бежит',
+  'settings.scripts.HeaderButtonsEditor.what_it_runs.ba619d80': 'Действие кнопки',
+  'settings.scripts.HeaderButtonsEditor.runs.848f54e8': 'Запуск',
   'settings.scripts.HeaderButtonsEditor.a_command_from_anywhere_in.2b8a7412':
-    'Команда из любого места Obsidian или одного из ваших скриптов.',
+    'Любая команда Obsidian или один из ваших скриптов.',
   'settings.scripts.HeaderButtonsEditor.name.dcd1d522': 'Имя',
   'settings.scripts.HeaderButtonsEditor.shown_as_the_button_s.a52b2eef':
-    'Отображается как во всплывающей подсказке кнопки, так и в меню, куда она не помещается.',
+    'Название видно в подсказке и в меню, куда попадают кнопки, не поместившиеся в заголовке.',
   'settings.scripts.HeaderButtonsEditor.shown_on_the_button_or.18bb181b':
-    'Отображается на кнопке или в виде ее всплывающей подсказки, если она представляет собой только значок.',
+    'Название отображается на кнопке. Если виден только значок, название появится в подсказке.',
   'settings.scripts.HeaderButtonsEditor.e_g_fetch_details.9c250ebd': 'например {literal0}',
-  'settings.scripts.HeaderButtonsEditor.icon.a35abcd6': 'Икона',
+  'settings.scripts.HeaderButtonsEditor.icon.a35abcd6': 'Значок',
   'settings.scripts.HeaderButtonsEditor.shown_on_the_button_in.bf9242b8':
-    'Отображается на кнопке в шапке.',
+    'Значок на кнопке в заголовке.',
   'settings.scripts.HeaderButtonsEditor.choose_the_icon_from_the.9fd0ec06':
-    'Выбирайте иконку из всего набора, по картинке или по названию.',
+    'Выберите значок по изображению или названию.',
   'settings.scripts.HeaderButtonsEditor.command.71316697': 'Команда',
   'settings.scripts.HeaderButtonsEditor.command_the_button_runs.e980230f':
-    'Команда запуска кнопки.',
+    'Команда, которую запускает кнопка.',
   'settings.scripts.HeaderButtonsEditor.choose_command.ea49d680': 'Выберите команду...',
   'settings.scripts.HeaderButtonsEditor.search_every_command_obsidian_has.4ef0ca77':
-    'Найдите в каждой команде Obsidian ту, которую запускает эта кнопка.',
+    'Найти команду Obsidian для этой кнопки',
   'settings.scripts.HeaderButtonsEditor.icon_only.7a047008': 'Только значок',
   'settings.scripts.HeaderButtonsEditor.leave_the_name_off_the.b9311fa5':
-    'Оставьте имя в заголовке, поскольку заголовок уже заполнен.',
+    'Скрыть название кнопки, чтобы сэкономить место в заголовке.',
   'settings.scripts.HeaderButtonsEditor.script.102acc10': 'Скрипт',
   'settings.scripts.HeaderButtonsEditor.script_the_button_runs.bd6df80c':
     'Скрипт, который запускает кнопка.',
@@ -2253,8 +2254,8 @@ export const ru = {
     'Найдите в скриптах тот, который запускает эта кнопка.',
   'settings.scripts.HeaderButtonsEditor.this_script_takes_no_parameters.c613d6f9':
     'Этот скрипт не принимает никаких параметров.',
-  'settings.scripts.HeaderButtonsEditor.where_it_shows.3397c2f1': 'Где это показано',
-  'settings.scripts.HeaderButtonsEditor.on_every_note.d761c688': 'На каждой ноте',
+  'settings.scripts.HeaderButtonsEditor.where_it_shows.3397c2f1': 'Где показывать кнопку',
+  'settings.scripts.HeaderButtonsEditor.on_every_note.d761c688': 'В каждой заметке',
   'settings.scripts.HeaderButtonsEditor.whatever_its_type_tags_or.ed398572':
     'Независимо от его типа, тегов или папки.',
   'settings.scripts.HeaderButtonsEditor.note_types.52d728fb': 'Типы заметок',
@@ -2263,17 +2264,17 @@ export const ru = {
   'settings.scripts.HeaderButtonsEditor.e_g_films_library_books.2cdb7bb5': 'например {literal0}',
   'settings.scripts.HeaderButtonsEditor.tags.1331275b': 'Теги',
   'settings.scripts.HeaderButtonsEditor.comma_separated_with_or_without.3c0cedc4':
-    'Через запятую, с # или без него. Заметки с одним из них или вложенным под ним тегом также отображают эту кнопку.',
+    'Укажите теги через запятую, с # или без него. Кнопка появится и в заметках с любым из этих тегов или его вложенным тегом.',
   'settings.scripts.HeaderButtonsEditor.e_g_work_project_site.e87aea15': 'например {literal0}',
   'settings.scripts.HeaderButtonsEditor.also_on_other_files.9f988318': 'Также в других файлах',
   'settings.scripts.HeaderButtonsEditor.pdfs_canvases_books_and_other.b562d03c':
-    'PDF-файлы, холсты, книги и другие файлы открываются во вкладке, насколько достигают ее папки и теги. У них нет типа или свойств.',
+    'Показывать кнопку и в открытых на вкладке PDF, холстах, книгах и других файлах, подходящих по папкам и тегам. У них нет типа и свойств заметки.',
   'settings.scripts.HeaderButtonsEditor.only_when_its_properties.488c8e87':
-    'Только тогда, когда его свойства',
+    'Условия по свойствам заметки',
   'settings.scripts.HeaderButtonsEditor.the_note_must_also_have.6119d754':
     'В заметке они также должны быть в заглавной части.',
   'settings.scripts.HeaderButtonsEditor.show_it_only_on_notes.d5cbb9eb':
-    'Покажите его только в заметках, чья заглавная тема подходит, например, к статусу или заполненной дате.',
+    'Показывать кнопку только в заметках с подходящими свойствами, например с определённым статусом или заполненной датой.',
   'settings.scripts.HeaderButtonsEditor.add_condition.60a0d835': 'Добавить условие',
   'settings.scripts.HeaderButtonsEditor.ask_for_one_more_property.20378dfa':
     'Запросить еще одно свойство заметки',
@@ -2291,46 +2292,46 @@ export const ru = {
     'Закройте это окно; изменения сохраняются по мере их внесения',
   'settings.scripts.HeaderButtonsEditor.delete_header_button.bf829880': 'Удалить кнопку заголовка',
   'settings.scripts.HeaderButtonsEditor.delete_value_it_disappears_from.c2d5da26':
-    'Удалить {value0}? Оно исчезает из каждого\n        заголовок заметки, в котором оно было. Это невозможно отменить.',
+    'Удалить {value0}? Кнопка исчезнет из заголовков всех заметок, где она отображалась. Отменить удаление нельзя.',
   'settings.scripts.HeaderButtonsEditor.a_command.18e6a3ee': 'Команда',
   'settings.scripts.HeaderButtonsEditor.a_script.1ccd820b': 'Скрипт',
   'settings.scripts.HeaderButtonsEditor.no_command_chosen_yet.114ca4e7': 'Команда еще не выбрана',
   'settings.scripts.HeaderButtonsEditor.no_script_chosen_yet.1662385a': 'Скрипт еще не выбран',
   'settings.scripts.HeaderButtonsEditor.comma_separated_notes_whose_type.15826848':
-    'Через запятую. В заметках, чье вступление к типу является одним из этих, отображается кнопка.',
+    'Укажите типы через запятую. Кнопка появится в заметках с одним из этих значений свойства type.',
   'settings.scripts.HeaderButtonsEditor.no_note_in_this_vault.c4ccaca3':
     'Ни одна заметка в этом хранилище не имеет типа {value0}.',
   'settings.scripts.HeaderButtonsEditor.no_note_in_this_vault.0477bd78':
-    'Ни одна заметка в этом хранилище не имеет типа {value0}.',
+    'В хранилище нет заметок следующих типов: {value0}.',
   'settings.scripts.HeaderButtonsEditor.value_types_in_use_value.165f7815':
     '{value0} Используемые типы: {value1}.',
   'settings.scripts.HeaderButtonsEditor.comma_separated_notes_anywhere_under.e213df44':
-    'Через запятую. В заметках под одним из них также отображается кнопка. А * означает ',
+    'Укажите папки через запятую. Кнопка появится и в заметках во всех их подпапках. Символ * означает ',
   'settings.scripts.HeaderButtonsEditor.any_one_folder_for_any.d06e9c0a':
-    'любая папка, ** для любой глубины: {literal0}.',
+    'одну любую папку, а ** — любой уровень вложенности. Пример: {literal0}.',
   'settings.scripts.HeaderButtonsEditor.no_folder_value_in_this.046d41b9':
     'В этом хранилище нет папки {value0}.',
   'settings.scripts.HeaderButtonsEditor.no_folders_value_in_this.c62c6ef1':
     'В этом хранилище нет папок {value0}.',
-  'settings.scripts.HeaderButtonsEditor.is.fa51fd49': 'является',
-  'settings.scripts.HeaderButtonsEditor.is_not.e1bf1560': 'не',
+  'settings.scripts.HeaderButtonsEditor.is.fa51fd49': 'равно',
+  'settings.scripts.HeaderButtonsEditor.is_not.e1bf1560': 'не равно',
   'settings.scripts.HeaderButtonsEditor.is_filled_in.855a94e1': 'заполнено',
   'settings.scripts.HeaderButtonsEditor.is_empty.86aaa00d': 'пусто',
-  'settings.scripts.HeaderButtonsEditor.all_of_them.29c88933': 'Все они',
-  'settings.scripts.HeaderButtonsEditor.any_one.4013adf2': 'Любой',
+  'settings.scripts.HeaderButtonsEditor.all_of_them.29c88933': 'Все условия',
+  'settings.scripts.HeaderButtonsEditor.any_one.4013adf2': 'Любое условие',
   'settings.scripts.HeaderButtonsEditor.no_description.06a69482': 'Нет описания.',
   'settings.scripts.HeaderButtonsEditor.value_defaults_to_value.e824e925':
     '{value0} · по умолчанию равно {value1}',
   'settings.scripts.HeaderButtonsEditor.name_a_frontmatter_property_until.b0812819':
-    'Назовите свойство переднего плана; до тех пор это условие игнорируется.',
+    'Укажите имя свойства заметки. До этого условие не учитывается.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_filled.031bfe7b':
     'Заметки, для которых указано {value0}.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_empty.18f1876a':
     'Заметки, у которых {value0} пусто или отсутствует.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_anything.292370b0':
-    'Заметки, для которых {value0} отличается от "{value1}", отсутствуют.',
+    'Заметки, в которых свойство {value0} не равно «{value1}» или отсутствует.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_value.20728e9f':
-    'Заметки, для которых {value0} равно "{value1}", или содержат их в списке.',
+    'Заметки, в которых свойство {value0} равно «{value1}» или содержит это значение в списке.',
   'settings.scripts.HeaderButtonsEditor.type_the_value_value_must.eb364908':
     'Введите значение, которое должно иметь {value0}.',
   'settings.scripts.ScriptLibrary.library.dc20b3d5': 'Библиотека',
@@ -2343,16 +2344,16 @@ export const ru = {
   'settings.scripts.ScriptLibrary.no_script_matches_that.547f44e0':
     'Ни один скрипт не соответствует этому.',
   'settings.scripts.ScriptLibrary.no_scripts_in_the_folder.361e62fa': 'В папке пока нет скриптов.',
-  'settings.scripts.ScriptLibrary.refused.66b87354': 'Отказался',
+  'settings.scripts.ScriptLibrary.refused.66b87354': 'Отклонено',
   'settings.scripts.ScriptLibrary.waiting_to_be_confirmed.8d2c8168': 'Ожидание подтверждения',
   'settings.scripts.ScriptLibrary.off.ca7981b4': 'Выкл.',
   'settings.scripts.ScriptLibrary.toolbar.451aa51a': 'Панель инструментов',
-  'settings.scripts.ScriptLibrary.startup.65d48235': 'Запускать',
+  'settings.scripts.ScriptLibrary.startup.65d48235': 'Запустить',
   'settings.scripts.ScriptLibrary.it_changed_without_being_written.9f37bd87':
-    'На этом устройстве оно изменилось без записи: посмотрите и подтвердите',
+    'Скрипт изменён на другом устройстве. Проверьте и подтвердите его.',
   'settings.scripts.ScriptLibrary.review_execution_trust_on_this.1dc6af3c':
-    'Проверьте доверие выполнения на этом устройстве, не запуская скрипт.',
-  'settings.scripts.ScriptLibrary.run_this_script_now.ef501cea': 'Запустите этот скрипт сейчас',
+    'Проверить разрешение на запуск на этом устройстве без выполнения скрипта',
+  'settings.scripts.ScriptLibrary.run_this_script_now.ef501cea': 'Запустить скрипт сейчас',
   'settings.scripts.ScriptLibrary.add_a_header_button_that.00d00d3b':
     'Добавьте кнопку заголовка, которая запускает этот скрипт',
   'settings.scripts.ScriptLibrary.no_description_yet_add_a.df1a932d':
@@ -2362,7 +2363,7 @@ export const ru = {
     'На панели инструментов рядом с строкой заголовка {literal0}.',
   'settings.scripts.ScriptLibrary.take_it_off_the_toolbar.aeab7aed': 'Убрать с панели инструментов',
   'settings.scripts.ScriptLibrary.put_it_on_the_toolbar.00b0cd91':
-    'Разместите его на панели инструментов: слева на ленте и над клавиатурой на телефоне.',
+    'Добавить скрипт на панель слева на компьютере и над клавиатурой на телефоне',
   'settings.scripts.ScriptLibrary.runs_at_startup_by_its.a6064a2b':
     'Запускается при запуске по строке заголовка {literal0}.',
   'settings.scripts.ScriptLibrary.stop_running_it_when_obsidian.82244aa9':
@@ -2375,30 +2376,30 @@ export const ru = {
   'settings.scripts.ScriptsGeneral.synced_script_policy.a4d283f1':
     'Политика синхронизированных скриптов',
   'settings.scripts.ScriptsGeneral.personal_sync_until_confirmed_on.6340833f':
-    'Персональная синхронизация: до подтверждения на этом устройстве. Общие и агентские подключения: отказаться. Запустите скрипт вручную, чтобы просмотреть его точные байты. Отсутствующее происхождение требует восстановления; утверждения никогда не синхронизируются.',
+    'При личной синхронизации запуск доступен после подтверждения на этом устройстве. При общих и агентских подключениях запуск запрещён. Чтобы проверить точное содержимое скрипта, запустите его вручную. Если сведения о происхождении отсутствуют, требуется восстановление. Подтверждения не синхронизируются.',
   'settings.scripts.ScriptsGeneral.scripts_folder.fd88dd8d': 'Папка скриптов',
   'settings.scripts.ScriptsGeneral.vault_folder_containing_js_script.d5c97d89':
-    'Папка Vault, содержащая файлы скриптов .js.',
+    'Папка хранилища с файлами скриптов .js.',
   'settings.scripts.ScriptsGeneral.e_g_system_scripts.f729b48b': 'например {literal0}',
   'settings.scripts.ScriptsGeneral.confirm_scripts_from_other_devices.ba3bb6ea':
-    'Подтверждайте скрипты с других устройств',
+    'Подтверждать скрипты с других устройств',
   'settings.scripts.ScriptsGeneral.script_waits_to_be_confirmed.97d74aac':
     '1 скрипт ожидает подтверждения на этом устройстве.',
   'settings.scripts.ScriptsGeneral.value_scripts_wait_to_be.7d9d81b9':
-    'Скрипты {value0} ожидают подтверждения на этом устройстве.',
-  'settings.scripts.ScriptsGeneral.review.aff0766a': 'Обзор',
+    'На этом устройстве ждут подтверждения скрипты: {value0}.',
+  'settings.scripts.ScriptsGeneral.review.aff0766a': 'Проверить',
 
   'settings.scripts.ScriptsGeneral.ai_agent_default_tool_modes.18eb6e27':
-    'AI Agent → Режимы инструментов по умолчанию',
+    'ИИ-агент → Режимы инструментов по умолчанию',
 
   'settings.scripts.ScriptsGeneral.a_script_that_appears_or.cef15a6e':
     'Скрипт, который появляется или изменяется без записи на этом устройстве — через Obsidian Sync, iCloud, Syncthing, git — ждет, пока вы посмотрите на него и не подтвердите его здесь. До тех пор кнопки, автоматизация, автозагрузка и агенты его не запускают. Скрипты, которые вы пишете на этом устройстве, в редакторе или через Abele, считаются подтвержденными. Включение этого параметра принимает каждый скрипт в папке в том виде, в каком он есть сейчас. Подтверждения хранятся только на этом устройстве; выключение здесь забывает их, и только для этого устройства.',
   'settings.scripts.SelectionScriptsSettings.scripts_on_selected_words.1698fbec':
     'Скрипты по выделенным словам',
   'settings.scripts.SelectionScriptsSettings.scripts_pinned_to_the_book.f58bed5f':
-    'Скрипты, прикрепленные к меню выбора книг, в этом порядке. До трех — по кнопке каждая; больше сложить в одно меню. Остальные скрипты остаются в разделе «Другой скрипт…».',
+    'Скрипты в меню выделенного текста книги отображаются в этом порядке. Для первых трёх есть отдельные кнопки, остальные закреплённые скрипты собраны в одном меню. Другие скрипты доступны в разделе «Другой скрипт…».',
   'settings.scripts.SelectionScriptsSettings.scripts_chosen_for_the_chat.db9d7d44':
-    'Скрипты выбраны для меню выбора чата независимо от книг. Поддержка запуска чата пока не включена.',
+    'Скрипты для меню выделенного текста в чате выбираются отдельно от книг. Запуск из чата пока недоступен.',
   'settings.scripts.SelectionScriptsSettings.there_are_no_scripts_yet.3ac66fc7':
     'Скриптов пока нет: сначала добавьте один в папку скриптов.',
   'settings.scripts.SelectionScriptsSettings.nothing_on_the_menu_yet.e30d6c11':
@@ -2411,49 +2412,49 @@ export const ru = {
     'Выберите значок, который есть на панели.',
   'settings.scripts.SelectionScriptsSettings.already_the_first.eab62d41': 'Уже первый',
   'settings.scripts.SelectionScriptsSettings.move_it_up_the_menu.20938d10':
-    'Переместите это вверх по меню',
+    'Переместить выше в меню',
   'settings.scripts.SelectionScriptsSettings.already_the_last.a6ec4b12': 'Уже последний',
   'settings.scripts.SelectionScriptsSettings.move_it_down_the_menu.dc508335':
-    'Переместите его вниз по меню',
+    'Переместить ниже в меню',
   'settings.scripts.SelectionScriptsSettings.take_it_off_the_menu.c979b889': 'Убрать из меню',
   'settings.scripts.SelectionScriptsSettings.on_the_menu_by_its.9695bd79':
-    'В меню по собственному заголовку ({value0}), после приведенных выше. Добавьте его в список, чтобы переименовать или дать ему место.',
+    'Скрипт попадает в меню благодаря строке {value0} в заголовке и идёт после скриптов из списка. Чтобы изменить его название или положение, добавьте его в список.',
   'settings.scripts.SelectionScriptsSettings.add_to_the_list.6b62dd0b': 'Добавить в список',
   'settings.scripts.SelectionScriptsSettings.put_value_in_the_list.ab3d4711':
-    'Поместите {value0} в список выше, чтобы переименовать или переместить его.',
+    'Добавить {value0} в список выше, чтобы переименовать или переместить',
   'settings.scripts.SelectionScriptsSettings.add_a_script.c4526bc4': 'Добавить скрипт',
   'settings.scripts.SelectionScriptsSettings.search_your_scripts_for_one.702cfb4f':
     'Найдите в своих скриптах тот, который можно добавить в меню.',
   'settings.scripts.SelectionScriptsSettings.take_off_the_menu.c4b604ec': 'Убрать из меню',
   'settings.scripts.SelectionScriptsSettings.take_value_off_the_menu.66090b83':
     'Убрать {value0} из меню для слов в {value1}? Сам скрипт остается.{value2}',
-  'settings.scripts.StartupScriptsEditor.startup.65d48235': 'Запускать',
+  'settings.scripts.StartupScriptsEditor.startup.65d48235': 'Автозапуск',
   'settings.scripts.StartupScriptsEditor.scripts_run_each_time_obsidian.149c2450':
-    'Скрипты запускаются каждый раз при запуске Obsidian, один за другим в этом порядке, как только хранилище открыто. Скрипт, принимающий параметры, получает значения по умолчанию; тот, которому требуется значение без значения по умолчанию, пропускается. Поместите сюда скрипт с кнопкой включения на его карточке в библиотеке.',
+    'При запуске Obsidian после открытия хранилища скрипты выполняются по очереди в указанном порядке. Используются значения параметров по умолчанию. Если у обязательного параметра такого значения нет, скрипт пропускается. Добавить скрипт можно кнопкой включения на его карточке в библиотеке.',
   'settings.scripts.StartupScriptsEditor.don_t_run_startup_scripts.a287f1aa':
-    'Не запускайте скрипты запуска',
+    'Не запускать скрипты автоматически',
   'settings.scripts.StartupScriptsEditor.skips_all_of_them_until.bf97689c':
-    'Пропускает их все, пока не переключится обратно. Если скрипт запуска зависает Obsidian, он также автоматически пропускается при следующем запуске Obsidian.',
+    'Все скрипты автозапуска пропускаются, пока вы не отключите эту настройку. Если из-за скрипта Obsidian зависнет, при следующем запуске этот скрипт будет автоматически пропущен.',
   'settings.scripts.StartupScriptsEditor.there_are_no_scripts_yet.3ac66fc7':
     'Скриптов пока нет: сначала добавьте один в папку скриптов.',
   'settings.scripts.StartupScriptsEditor.no_startup_scripts_yet.30a2445c':
-    'Скриптов запуска пока нет.',
+    'Скриптов для автозапуска пока нет.',
   'settings.scripts.StartupScriptsEditor.not_found_in_the_scripts.e5cfdc39':
     'Не найден в папке скриптов',
   'settings.scripts.StartupScriptsEditor.already_the_first.eab62d41': 'Уже первый',
-  'settings.scripts.StartupScriptsEditor.run_it_earlier.01c77f4e': 'Запустите его раньше',
+  'settings.scripts.StartupScriptsEditor.run_it_earlier.01c77f4e': 'Запускать раньше',
   'settings.scripts.StartupScriptsEditor.already_the_last.a6ec4b12': 'Уже последний',
   'settings.scripts.StartupScriptsEditor.run_it_later.f2761f7f': 'Запустить позже',
   'settings.scripts.StartupScriptsEditor.stop_running_it_at_startup.7b061cf3':
     'Перестаньте запускать его при запуске',
   'settings.scripts.StartupScriptsEditor.runs_at_startup_by_its.2407579f':
-    'Запускается при запуске по собственному заголовку (@startup), после приведенных выше, по {value0}. Добавьте его в список, чтобы дать ему место.',
+    'На {value0} скрипт запускается автоматически после скриптов из списка благодаря строке @startup в заголовке. Чтобы изменить порядок запуска, добавьте скрипт в список.',
   'settings.scripts.StartupScriptsEditor.add_to_the_list.6b62dd0b': 'Добавить в список',
   'settings.scripts.StartupScriptsEditor.put_value_in_the_list.f0c37c74':
-    'Поместите {value0} в список выше, чтобы переместить его или выбрать его устройства.',
+    'Добавить {value0} в список выше, чтобы изменить порядок запуска или выбрать устройства',
   'settings.scripts.StartupScriptsEditor.add_a_script.c4526bc4': 'Добавить скрипт',
   'settings.scripts.StartupScriptsEditor.search_your_scripts_for_one.d53e42be':
-    'Найдите в своих скриптах тот, который будет запускаться при запуске.',
+    'Найти скрипт для автозапуска',
   'settings.scripts.StartupScriptsEditor.every_device.9b626893': 'Каждое устройство',
   'settings.scripts.StartupScriptsEditor.computers.680cb3c6': 'Компьютеры',
   'settings.scripts.StartupScriptsEditor.phones_and_tablets.578553d2': 'Телефоны и планшеты',
@@ -2461,7 +2462,7 @@ export const ru = {
   'settings.scripts.StartupScriptsEditor.phones_and_tablets.a522653d': 'телефоны и планшеты',
   'settings.sync.ExternalFileRules.keep_only_on_the_server.21caa8b7': 'Хранить только на сервере',
   'settings.sync.ExternalFileRules.device_local_rule_it_runs.cc40b724':
-    'Локальное правило устройства. Он запускается только при предварительном просмотре и подтверждении; закрепленные, измененные и открытые файлы остаются здесь.',
+    'Правило действует только на этом устройстве и применяется после предварительного просмотра и подтверждения. Закреплённые, изменённые и открытые файлы останутся здесь.',
   'settings.sync.ExternalFileRules.offload_folder.6566fece': 'Выгрузить папку',
   'settings.sync.ExternalFileRules.empty_means_all_folders.c907d956': 'Пусто означает все папки.',
   'settings.sync.ExternalFileRules.all_folders.226fd0e5': 'Все папки',
@@ -2470,43 +2471,42 @@ export const ru = {
     'Расширения, разделенные запятыми. Пусто означает все типы вложений.',
   'settings.sync.ExternalFileRules.pdf_epub_jpg.aef4166d': 'pdf, epub, jpg',
   'settings.sync.ExternalFileRules.minimum_size_mib.f9c796bb': 'Минимальный размер (МиБ)',
-  'settings.sync.ExternalFileRules.not_opened_for_days.42eb5259': 'Не открывается несколько дней',
+  'settings.sync.ExternalFileRules.not_opened_for_days.42eb5259': 'Дней с последнего открытия',
   'settings.sync.ExternalFileRules.ignores_age_files_without_a.a2dd1ff0':
-    '0 игнорирует возраст. Файлы без записанного открытия исключаются, если установлен возраст.',
-  'settings.sync.ExternalFileRules.review_matching_files.f7400143':
-    'Просмотрите соответствующие файлы',
+    'При значении 0 дата открытия не учитывается. Если задан срок, файлы без известной даты открытия исключаются.',
+  'settings.sync.ExternalFileRules.review_matching_files.f7400143': 'Посмотреть подходящие файлы',
   'settings.sync.ExternalFileRules.see_every_file_and_the.b398409d':
-    'Прежде чем вносить изменения, просмотрите каждый файл и предполагаемое пространство.',
+    'Перед применением проверьте список файлов и узнайте, сколько места освободится.',
   'settings.sync.ExternalFileRules.preview.324b134f': 'Предпросмотр',
   'settings.sync.ExternalFileRules.list_matching_files_and_review.df3d52b2':
-    'Перечислите соответствующие файлы и проверьте место перед выгрузкой.',
+    'Показать подходящие файлы и оценить, сколько места освободится',
   'settings.sync.SelectiveSync.what_this_device_syncs.979d00ce':
     'Что синхронизирует это устройство',
   'settings.sync.SelectiveSync.notes_and_canvases_always_travel.395d3522':
-    'Заметки и холсты всегда путешествуют. Все остальное — выбор этого устройства — телефон может пропускать видео и сохранять все заметки.',
+    'Заметки и холсты синхронизируются всегда. Остальное можно выбрать для каждого устройства. Например, на телефоне можно пропускать видео, сохраняя все заметки.',
   'settings.sync.SelectiveSync.largest_file.5cd59717': 'Самый большой файл',
   'settings.sync.SelectiveSync.files_bigger_than_this_are.ce27e6e7':
-    'Файлы большего размера (в мегабайтах) пропускаются. Оставьте его пустым, чтобы взять все.',
+    'Файлы больше указанного размера в мегабайтах пропускаются. Оставьте поле пустым, чтобы снять ограничение.',
   'settings.sync.SelectiveSync.no_limit.f7fcff0d': 'Без ограничений',
-  'settings.sync.SelectiveSync.obsidian_settings.b1370814': 'Обсидиановые настройки',
+  'settings.sync.SelectiveSync.obsidian_settings.b1370814': 'Настройки Obsidian',
   'settings.sync.SelectiveSync.folders_this_device_skips.f47a9f56':
     'Папки, которые это устройство пропускает',
   'settings.sync.SelectiveSync.nothing_under_a_folder_listed.6abc4f89':
-    'Ничего из папки, указанной здесь, не загружается и не загружается на это устройство. Другие устройства все еще держат его.',
+    'Это устройство не отправляет и не скачивает содержимое перечисленных папок. На других устройствах оно сохраняется.',
   'settings.sync.SelectiveSync.skipped_by_this_device.a7679073': 'Пропущено этим устройством.',
   'settings.sync.SelectiveSync.sync_this_folder_on_this.b41e686c':
-    'Синхронизируйте эту папку на этом устройстве еще раз',
+    'Снова синхронизировать эту папку на этом устройстве',
   'settings.sync.SelectiveSync.this_device_syncs_every_folder.5c1a44be':
     'Это устройство синхронизирует каждую папку.',
   'settings.sync.SelectiveSync.skip_a_folder.1f3e8658': 'Пропустить папку',
   'settings.sync.SelectiveSync.pick_a_folder_this_device.dab71c43':
-    'Выберите папку, которую это устройство должно оставить в покое.',
+    'Выберите папку, которую не нужно синхронизировать на этом устройстве.',
   'settings.sync.SelectiveSync.e_g_archive_video.b35fc660': 'например {literal0}',
   'settings.sync.SelectiveSync.skip.28d03596': 'Пропускать',
   'settings.sync.SelectiveSync.stop_syncing_this_folder_on.a245d063':
     'Прекратить синхронизацию этой папки на этом устройстве',
   'settings.sync.SelectiveSync.name_a_folder_to_skip.987a0698':
-    'Назовите папку, которую нужно пропустить в первую очередь',
+    'Сначала укажите папку, которую нужно пропустить',
   'settings.sync.SelectiveSync.images.be7e2f20': 'Изображения',
   'settings.sync.SelectiveSync.screenshots_photos_drawings_and_diagrams.34494a0e':
     'Скриншоты, фотографии, рисунки и схемы.',
@@ -2514,7 +2514,7 @@ export const ru = {
   'settings.sync.SelectiveSync.recordings_and_voice_notes.2bf25181': 'Записи и голосовые заметки.',
   'settings.sync.SelectiveSync.video.d534be82': 'Видео',
   'settings.sync.SelectiveSync.the_heaviest_thing_a_vault.c54886fb':
-    'Самая тяжелая вещь, которую обычно держит хранилище.',
+    'Видеофайлы обычно занимают больше всего места в хранилище.',
   'settings.sync.SelectiveSync.pdfs.211eae3f': 'PDF-файлы',
   'settings.sync.SelectiveSync.papers_manuals_and_scans.55635c99': 'Документы, инструкции и сканы.',
   'settings.sync.SelectiveSync.everything_else.cd6c5f59': 'Все остальное',
@@ -2522,53 +2522,53 @@ export const ru = {
     'Вложения неуказанного типа и папка скриптов.',
   'settings.sync.SelectiveSync.app_settings.d43fb8a9': 'Настройки приложения',
   'settings.sync.SelectiveSync.editor_and_file_behaviour_from.0132e8bd':
-    'Редактор и поведение файлов из app.json.',
-  'settings.sync.SelectiveSync.appearance.3907fa7f': 'Появление',
+    'Настройки редактора и работы с файлами из app.json.',
+  'settings.sync.SelectiveSync.appearance.3907fa7f': 'Оформление',
   'settings.sync.SelectiveSync.the_theme_its_snippets_and.584f5304':
-    'Тема, ее фрагменты и выбор шрифта.',
+    'Тема, фрагменты CSS и шрифты.',
   'settings.sync.SelectiveSync.hotkeys.c15f1530': 'Горячие клавиши',
   'settings.sync.SelectiveSync.the_shortcuts_you_have_bound.3f1903d8':
-    'Ярлыки, которые вы связали.',
-  'settings.sync.SelectiveSync.core_plugins.f2e957b0': 'Основные плагины',
+    'Назначенные сочетания клавиш.',
+  'settings.sync.SelectiveSync.core_plugins.f2e957b0': 'Встроенные плагины',
   'settings.sync.SelectiveSync.which_of_obsidian_s_own.99bc1676':
     'Какие из собственных плагинов Obsidian включены.',
-  'settings.sync.SelectiveSync.community_plugins.ab574402': 'Плагины сообщества',
+  'settings.sync.SelectiveSync.community_plugins.ab574402': 'Сторонние плагины',
   'settings.sync.SelectiveSync.the_plugins_themselves_so_a.9c0fb58f':
-    'Сами плагины, поэтому на новое устройство устанавливается то, что работает на этом.',
+    'Файлы плагинов. На новом устройстве установятся те же плагины, что и на этом.',
   'settings.sync.SelectiveSync.plugin_settings.95d7fb37': 'Настройки плагина',
   'settings.sync.SelectiveSync.what_each_community_plugin_holds.3087ad5b':
-    'Что каждый плагин сообщества содержит в своем data.json.',
+    'Настройки каждого стороннего плагина из его файла data.json.',
   'settings.sync.SelectiveSync.this_device_keeps_its_settings.6f44f3ee':
-    'Это устройство хранит свои настройки в переименованной папке конфигурации {value0}, и синхронизация пока не выполняется: настройки Obsidian остаются на этом устройстве, а те, что на сервере, остаются в покое.',
+    'На этом устройстве папка настроек переименована в {value0}. Синхронизация такой папки пока не поддерживается. Настройки Obsidian на устройстве и на сервере останутся без изменений.',
   'settings.sync.SelectiveSync.how_much_of_the_configuration.426f0882':
-    'Какая часть папки конфигурации перемещается. Рабочая область, график и кеш каждого плагина остаются там, где они есть, на каждом устройстве.',
+    'Какие части папки настроек синхронизировать. Рабочее пространство, граф и кэш плагинов остаются на каждом устройстве.',
   'settings.sync.SelectiveSync.nothing_was_changed_value.d24494c2':
     'Ничего не изменилось: {value0}',
   'settings.transfer.TransferPreviewModal.what_will_be_sent.86f3f00c': 'Что будет отправлено',
-  'settings.transfer.TransferPreviewModal.carries_a_key.0d090cb4': 'Носит с собой ключ',
+  'settings.transfer.TransferPreviewModal.carries_a_key.0d090cb4': 'Содержит ключ',
   'settings.transfer.TransferPreviewModal.keys.f0d66a79': 'Ключи',
   'settings.transfer.TransferPreviewModal.shown_masked_here_they_travel.6de2d018':
-    'Здесь показано в маске; они едут в полном объеме, из-за чего передача заблокирована.',
-  'settings.transfer.TransferScanModal.read_a_transfer.da2dcc0f': 'Прочитать передачу',
-  'settings.transfer.TransferScanModal.use_the_camera.429bb22e': 'Используйте камеру',
+    'Значения ключей здесь скрыты, но передаются целиком. Поэтому передача защищена кодом.',
+  'settings.transfer.TransferScanModal.read_a_transfer.da2dcc0f': 'Получить настройки',
+  'settings.transfer.TransferScanModal.use_the_camera.429bb22e': 'Использовать камеру',
   'settings.transfer.TransferScanModal.point_the_camera_at_the.81f345ce':
     'Наведите камеру на коды на другом устройстве.',
-  'settings.transfer.TransferScanModal.take_a_photo.996e6a73': 'Сфотографироваться',
+  'settings.transfer.TransferScanModal.take_a_photo.996e6a73': 'Сделать снимок',
   'settings.transfer.TransferScanModal.photograph_the_code_or_pick.31bb8c87':
     'Сфотографируйте код или выберите его изображение.',
   'settings.transfer.TransferScanModal.open_a_file.3b31f677': 'Открыть файл',
   'settings.transfer.TransferScanModal.read_a_transfer_saved_as.0d55f3e7':
-    'Прочитайте передачу, сохраненную в виде файла на другом устройстве.',
-  'settings.transfer.TransferScanModal.paste_the_text.d98782e3': 'Вставьте текст',
+    'Прочитать файл с настройками, сохранённый на другом устройстве',
+  'settings.transfer.TransferScanModal.paste_the_text.d98782e3': 'Вставить текст',
   'settings.transfer.TransferScanModal.paste_the_transfer_as_text.5455e7aa':
-    'Вставьте передача в виде текста вместо чтения кода',
+    'Вставить настройки в виде текста вместо сканирования кода',
   'settings.transfer.TransferScanModal.abl.c834a09f': 'ABL1:…',
-  'settings.transfer.TransferScanModal.codes_read.99b98121': 'коды читаются',
+  'settings.transfer.TransferScanModal.codes_read.99b98121': 'кодов считано',
 
   'settings.transfer.TransferScanModal.nothing_read_yet_the_other.eab29908':
-    'Еще ничего не читал. Другое устройство показывает коды; этот собирает их в любом порядке.',
+    'Пока ни один код не считан. Сканируйте коды с экрана другого устройства в любом порядке.',
   'settings.transfer.TransferScanModal.this_transfer_carries_a_key.fd9c3a91':
-    'Эта передача имеет ключ, поэтому она заблокирована. Введите код, показанный на другом устройстве.',
+    'В передаче есть ключ, поэтому она защищена. Введите код с экрана другого устройства.',
   'settings.transfer.TransferScanModal.characters.2ad81da8': '8 символов',
 
   'settings.transfer.TransferScanModal.what_to_do_with_what.99215800':
@@ -2578,38 +2578,39 @@ export const ru = {
     'Пока нет на этом устройстве',
   'settings.transfer.TransferScanModal.replaces_the_one_already_on.a7c76324':
     'Заменяет тот, который уже есть на этом устройстве.',
-  'settings.transfer.TransferScanModal.already_here_the_same.1f75ca0c': 'Уже здесь то же самое',
+  'settings.transfer.TransferScanModal.already_here_the_same.1f75ca0c':
+    'Уже есть на этом устройстве без изменений',
   'settings.transfer.TransferScanModal.unlock.4ac709aa': 'Разблокировать',
   'settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253':
-    'Откройте передача с этим кодом',
+    'Открыть переданные настройки с этим кодом',
   'settings.transfer.TransferScanModal.apply.31e392d1': 'Применить',
   'settings.transfer.TransferScanModal.that_transfer_did_not_arrive.1b9bb186':
     'Передача получена не целиком. Прочитайте коды заново.',
   'settings.transfer.TransferScanModal.that_code_does_not_open.de6ab3a4':
-    'Этот код не открывает эту передачу.',
+    'Этот код не подходит для разблокировки передачи.',
   'settings.transfer.TransferScanModal.anything_here_that_the_transfer.589d08a0':
-    'Здесь все, что не упомянуто в передаче, оставлено в покое.',
+    'Настройки, которых нет в передаче, останутся без изменений.',
   'settings.transfer.TransferScanModal.nothing_here_would_be_removed.319450b4':
-    'Здесь ничего не будет удалено: перенос охватывает все.',
+    'Ничего не будет удалено. В передаче есть все настройки этого раздела.',
   'settings.transfer.TransferScanModal.value_value_scripts_skills_and.11b87876':
     '{value0}: {value1}. Скрипты, навыки и промпты никогда не удаляются.',
 
   'settings.transfer.TransferScanModal.value_to_store_for_the.22f67128':
-    '{value0} для хранения выбранных элементов.',
+    'Для выбранных настроек нужно сохранить {value0}.',
   'settings.transfer.TransferScanModal.no_keys_to_store_for.40b27ff7':
-    'Нет ключей для хранения выбранных элементов.',
+    'Для выбранных настроек не нужно сохранять ключи.',
   'settings.transfer.TransferScanModal.just_now.7ddb44d8': 'прямо сейчас',
   'settings.transfer.TransferScanModal.today_at_value.c0d04ee3': 'сегодня в {value0}',
   'settings.transfer.TransferScanModal.already_applied.ca602d60': 'Уже применено',
   'settings.transfer.TransferScanModal.applying.3329a9bb': 'Применение…',
   'settings.transfer.TransferScanModal.write_these_into_this_vault.1d9ecead':
-    'Запишите их в настройки этого хранилища.',
+    'Сохранить в настройках этого хранилища',
   'settings.transfer.TransferScanModal.tick_something_to_apply_first.c9effb7d':
-    'Отметьте что-нибудь, чтобы применить в первую очередь',
+    'Сначала выберите, что применить',
   'settings.transfer.TransferScanModal.these_settings_could_not_be.77e9b53e':
     'Эти настройки невозможно применить.',
   'settings.transfer.TransferScanModal.no_camera_here_take_a.1f89f870':
-    'Здесь нет камеры. Сфотографируйте код или вставьте передача в виде текста.',
+    'Камера недоступна. Используйте фотографию кода или вставьте настройки в виде текста.',
   'settings.transfer.TransferScanModal.no_transfer_in_that_file.f0c76a1f':
     'В этом файле нет передачи настроек.',
   'settings.transfer.TransferScanModal.no_code_in_that_picture.34801264': 'На картинке нет кода.',
@@ -2618,10 +2619,10 @@ export const ru = {
   'settings.transfer.TransferSendModal.name_for_the_other_device.33a35391':
     'Имя для другого устройства',
   'settings.transfer.TransferSendModal.the_server_makes_a_device.e8785846':
-    'Сервер создает для него собственное устройство, и в списке устройств хранилища оно отображается под этим именем.',
+    'Сервер зарегистрирует другое устройство под этим именем. Оно появится в списке устройств хранилища.',
   'settings.transfer.TransferSendModal.other_device.76d065a6': 'Другое устройство',
   'settings.transfer.TransferSendModal.asking_the_server_for_a.efc54b48':
-    'Запросить у сервера собственное устройство для другой стороны…',
+    'Регистрация другого устройства на сервере…',
   'settings.transfer.TransferSendModal.type_this_on_the_other.ebbcbff7':
     'Введите это на другом устройстве',
   'settings.transfer.TransferSendModal.transfer_code_value_of_value.62240606':
@@ -2629,24 +2630,24 @@ export const ru = {
   'settings.transfer.TransferSendModal.previous_code.9073b55e': 'Предыдущий код',
   'settings.transfer.TransferSendModal.next_code.2924d04c': 'Следующий код',
   'settings.transfer.TransferSendModal.stop_moving_through_the_codes.333446f8':
-    'Хватит перебирать коды',
+    'Остановить смену кодов',
   'settings.transfer.TransferSendModal.move_through_the_codes_on.e5a80219':
-    'Перебирать коды самостоятельно',
-  'settings.transfer.TransferSendModal.make_the_codes.05fce439': 'Сделайте коды',
+    'Переключать коды автоматически',
+  'settings.transfer.TransferSendModal.make_the_codes.05fce439': 'Создать коды',
   'settings.transfer.TransferSendModal.have_the_server_make_the.26277032':
-    'Попросите сервер создать другое устройство и показать коды.',
+    'Зарегистрировать другое устройство на сервере и показать коды',
   'settings.transfer.TransferSendModal.give_the_other_device_a.62f36130':
     'Сначала дайте имя другому устройству',
   'settings.transfer.TransferSendModal.save_a_file.637ed29a': 'Сохранить файл',
   'settings.transfer.TransferSendModal.save_the_transfer_as_a.5b9056e0':
-    'Сохраните передачу как файл за пределами синхронизации, чтобы отправить ее по своему усмотрению.',
+    'Сохранить настройки в файл вне синхронизируемых папок, чтобы передать его удобным способом',
   'settings.transfer.TransferSendModal.show_the_codes.1eb16a33': 'Показать коды',
 
-  'settings.transfer.TransferSendModal.copy_the_text.a9c0e598': 'Скопируйте текст',
+  'settings.transfer.TransferSendModal.copy_the_text.a9c0e598': 'Скопировать текст',
   'settings.transfer.TransferSendModal.copy_the_whole_transfer_to.c3ca218d':
-    'Скопируйте всю передачу, чтобы вставить на другое устройство.',
+    'Скопировать все данные для вставки на другом устройстве',
   'settings.transfer.TransferSendModal.the_code_above_unlocks_it.868154f8':
-    ' Код выше разблокирует его с другой стороны.',
+    ' Для разблокировки на другом устройстве понадобится код выше.',
   'settings.transfer.TransferSendModal.read_the_code_or_copy.1530b601':
     'Прочтите код или скопируйте текст.{value0}',
   'settings.transfer.TransferSendModal.value_codes_shown_one_after.2e23aff2': {
@@ -2667,11 +2668,11 @@ export const ru = {
   'settings.transfer.TransferSendModal.transfer_copied_paste_it_on.e525bf9c':
     'Передача скопирована. Вставьте её на другом устройстве.',
   'settings.transfer.TransferSendModal.open_it_under_read_a.eb80ca07':
-    'Откройте его в разделе «Читать передача» на другом устройстве.',
+    'Откройте файл в разделе «Получить настройки» на другом устройстве.',
   'settings.transfer.TransferSendModal.saved_to_value_value.fdb8f6e2':
     'Сохранено в {value0}. {value1}.',
   'settings.transfer.TransferSendModal.saved_as_value_in_a.6994b91d':
-    'Сохранено как {value0} в скрытой папке этого хранилища, которую Abele Sync не хранит. ',
+    'Файл сохранён под именем {value0} в скрытой папке хранилища, которую Abele Sync не синхронизирует. ',
   'settings.transfer.TransferSendModal.value_and_delete_it_once.ed61f2ef':
     '{value0} и удалите его после прочтения.',
   'settings.transfer.TransferSendModal.could_not_save_it_value.14315a58':
@@ -2680,24 +2681,24 @@ export const ru = {
     'Скрипт, в первых строках которого написано {slot0}, является правилом: он возвращает {slot1}, список ошибок, и может возвращать {slot2}, новый текст заметки. Он указан выше вместе с остальными. На странице «Скрипты» документации показан один из них.',
   'settings.rich.ae545f75ff9437be': 'В этом хранилище нет навыков. Навыки — это заметки с {slot0}.',
   'settings.rich.3cf5061d7d4aaae2':
-    'Ключи и токены для запросов API. Агент AI использует {slot0} в вызовах выборки, который заменяется фактическим значением. Надежно хранится в брелке.',
+    'Ключи и токены для запросов к API хранятся в связке ключей. В запросах fetch ИИ-агент указывает {slot0}. Перед отправкой плагин подставляет вместо него значение секрета.',
   'settings.rich.59db234df027f515':
-    'Скрипты, которые запускаются сами по себе, когда с заметкой что-то происходит: задача выполнена, заметка какого-то типа изменилась. Скрипт читает произошедшее как {slot0}. Параметры принимают {slot1} и любое начальное поле заметки. Они запускаются на устройстве, на котором было внесено изменение; собственные записи скрипта никогда больше не вызывают ту же автоматизацию.',
+    'Скрипты запускаются автоматически при изменениях в заметках, например при завершении задачи или изменении заметки определённого типа. Данные о событии доступны в {slot0}. В параметрах можно использовать {slot1} и любое свойство заметки. Скрипт запускается на устройстве, где произошло изменение. Его собственные правки не запускают ту же автоматизацию повторно.',
   'settings.rich.5c124ccc61dc59ea':
     'Кнопки над текстом заметки, которые запускают команду или скрипт для выбранных вами заметок в указанном порядке. Скрипту можно передать значения заметки: {slot0} или любого свойства {slot1}.',
   'settings.rich.225479f70a17e374':
-    'Каждый скрипт в папке скриптов. Скрипт описывает себя в блоке комментариев в верхней части файла: {slot0}, {slot1}, {slot2} и по строке {slot3} для каждого принимаемого значения. Пин помещает скрипт на панель инструментов: значок на левой ленте на компьютере и место на панели инструментов над клавиатурой на телефоне — то же самое делает {slot4} в его заголовке. Кнопка питания запускает скрипт каждый раз при запуске Obsidian; {slot5} в шапке делает то же самое, а вкладка Автозагрузка приводит их в порядок.',
+    'Все скрипты из папки скриптов. В начале файла скрипта есть блок комментариев с описанием: {slot0}, {slot1}, {slot2} и по строке {slot3} для каждого параметра. Значок булавки или строка {slot4} в заголовке добавляет скрипт на панель слева на компьютере или над клавиатурой на телефоне. Кнопка включения или строка {slot5} в заголовке запускает скрипт при каждом открытии Obsidian. Порядок запуска задаётся на вкладке «Автозапуск».',
   'settings.rich.82dd523dc663e313':
-    'Обнаружены скрипты {slot0}. Настройте режимы инструментов в {slot1} или для каждого чата в модальном окне разрешений.',
+    'Найдено скриптов: {slot0}. Настройте режимы инструментов в {slot1} или отдельно для каждого чата в окне разрешений.',
   'settings.terms.keySaved': 'Ключ сохранён',
   'settings.terms.noKeyYet': 'ключа еще нет',
   'settings.terms.thisKey': 'этот ключ',
   'settings.terms.none': 'никто',
   'settings.terms.theSecret': 'секрет',
-  'settings.terms.unnamedAutomation': 'эта безымянная автоматика',
+  'settings.terms.unnamedAutomation': 'эта автоматизация без названия',
   'settings.terms.unnamedButton': 'эта безымянная кнопка',
   'settings.terms.password': 'пароль',
-  'settings.terms.link': 'связь',
+  'settings.terms.link': 'ссылка',
   'settings.terms.book': 'книга',
   'settings.terms.chat': 'чат',
   'settings.terms.missingSuffix': ' · отсутствующий',
@@ -2712,11 +2713,11 @@ export const ru = {
   'settings.metadata.d9e8263863cd7c1a': 'Вкладки книг',
   'settings.metadata.c8e5758cffa93be0': 'Содержание книги',
   'settings.metadata.3e6c3299627e72e5': 'Читать книгу',
-  'settings.metadata.efb806b8e248de86': 'Поиск книги',
+  'settings.metadata.efb806b8e248de86': 'Поиск в книге',
   'settings.metadata.973b70df8c6835ab': 'Показать в книге',
   'settings.metadata.e1b19c0fcc092bb5': 'Список книг',
   'settings.metadata.3824a9f4dafe92c6': 'Холст',
-  'settings.metadata.ca58ee75a82eb866': 'Диаграмма Документы',
+  'settings.metadata.ca58ee75a82eb866': 'Документация по диаграммам',
   'settings.metadata.1f104d4e483afe57': 'Копировать файл',
   'settings.metadata.f1eb5a8241e4bf26': 'Создать файл',
   'settings.metadata.016fc69b8f33e22e': 'Документация по API скриптов',
@@ -2724,41 +2725,41 @@ export const ru = {
   'settings.metadata.cf8c8078d8db9550': 'Текущее местоположение',
   'settings.metadata.1e814554ca1b586f': 'Прочитать презентацию',
   'settings.metadata.cf31f39501ec79cc': 'Презентации',
-  'settings.metadata.07bcab5dd6c2b3ac': 'Создать колоду',
+  'settings.metadata.07bcab5dd6c2b3ac': 'Создать презентацию',
   'settings.metadata.a34f02e3fb7f55ab': 'Редактировать слайд',
-  'settings.metadata.ee9a26182331bd59': 'Проверьте посадку деки',
-  'settings.metadata.4c3cd91f9873a96b': 'Открытая презентация',
+  'settings.metadata.ee9a26182331bd59': 'Проверить, помещается ли содержимое слайдов',
+  'settings.metadata.4c3cd91f9873a96b': 'Открыть презентацию',
   'settings.metadata.3ecb6f7da6cd8b57': 'Делегировать агенту',
   'settings.metadata.e1e5fe2043bd3003': 'Удалить файл',
   'settings.metadata.072bcdf480cf935b': 'Редактировать документ Word',
-  'settings.metadata.3a2860ece5a4ee0b': 'Слово',
-  'settings.metadata.d62c5e04e2041963': 'Вкладки слов',
+  'settings.metadata.3a2860ece5a4ee0b': 'Word',
+  'settings.metadata.d62c5e04e2041963': 'Вкладки Word',
   'settings.metadata.fdbd5cb0402f63f0': 'Читать документ Word',
   'settings.metadata.abcfc9b08f141d57': 'Поиск в документе Word',
   'settings.metadata.8fc231e28ab03931': 'Загрузить изображение',
   'settings.metadata.d5501e84dd2baf5a': 'Скачать файл',
-  'settings.metadata.c3df84ddf2927d7f': 'Посмотрите на рисунок',
+  'settings.metadata.c3df84ddf2927d7f': 'Просмотреть рисунок',
   'settings.metadata.c769c50ec11b66ce': 'Редактировать файл',
   'settings.metadata.5597753f9c2ffeb8': 'Редактировать изображение',
-  'settings.metadata.b9aca9af90312aa4': 'Изменить выбор',
-  'settings.metadata.529285444d7e58bf': 'Оцените JavaScript',
+  'settings.metadata.b9aca9af90312aa4': 'Изменить выделение',
+  'settings.metadata.529285444d7e58bf': 'Выполнить JavaScript',
   'settings.metadata.e663529b7a08617b': 'Перенос чертежей Excalidraw',
-  'settings.metadata.014b08ed6d8976df': 'Получить URL-адрес',
+  'settings.metadata.014b08ed6d8976df': 'Загрузить данные по URL',
   'settings.metadata.d20890b1e4db1fa1': 'Найти файлы',
-  'settings.metadata.a6bd489d95504499': 'Забывать',
+  'settings.metadata.a6bd489d95504499': 'Забыть',
   'settings.metadata.0f44b5601ade4f85': 'Создать изображение',
   'settings.metadata.1606207c55304e06': 'Геокодирование',
   'settings.metadata.bf4c6dda970987a0': 'Найти места',
   'settings.metadata.06cc7177f48987cc': 'Построить маршрут',
-  'settings.metadata.abce462b78197fc5': 'Осмотреть вид',
-  'settings.metadata.1f728b52096a2eb0': 'Заметки к ворсу',
-  'settings.metadata.f0c84f13ed58b1d6': 'Исправить проблемы с ворсом',
-  'settings.metadata.ede087fd8f5ce83a': 'Список рабочей области',
-  'settings.metadata.535843b2c2fee0eb': 'Список каталогов',
+  'settings.metadata.abce462b78197fc5': 'Проверить содержимое представления',
+  'settings.metadata.1f728b52096a2eb0': 'Проверить заметки',
+  'settings.metadata.f0c84f13ed58b1d6': 'Исправить ошибки в заметках',
+  'settings.metadata.ede087fd8f5ce83a': 'Список открытых вкладок',
+  'settings.metadata.535843b2c2fee0eb': 'Содержимое папки',
   'settings.metadata.002cc66337cf3764': 'Переместить/переименовать файл',
   'settings.metadata.7ac362063b9f2046': 'Ноды',
   'settings.metadata.1e8d18f62f2d2a2f': 'Открыть файл',
-  'settings.metadata.c0d019c19251efca': 'Запрос документов',
+  'settings.metadata.c0d019c19251efca': 'Поиск в документации',
   'settings.metadata.9a72221a27476f3e': 'Вопросы',
   'settings.metadata.fb9b615c6b482637': 'Чтение файла',
   'settings.metadata.6562fb21e7fbb468': 'Читать изображение',
@@ -2766,30 +2767,30 @@ export const ru = {
   'settings.metadata.75ce2bbc2da8977a': 'Чтение обратных ссылок',
   'settings.metadata.a50358c35c21caf0': 'Чтение транзакций',
   'settings.metadata.6f987478bf258d46': 'Чтение задач',
-  'settings.metadata.8096a7bd9a09e11f': 'Помнить',
-  'settings.metadata.95e154398a4bc009': 'Заменять',
+  'settings.metadata.8096a7bd9a09e11f': 'Запомнить',
+  'settings.metadata.95e154398a4bc009': 'Заменить',
   'settings.metadata.ddf641f9a5ee4177': 'Предложить доработку ответа',
   'settings.metadata.029320ad166c1807': 'Скриншот',
   'settings.metadata.40945d7914b5838d': 'Форма ответа',
   'settings.metadata.17434a9251409137': 'Чтение настроек',
   'settings.metadata.7fe866d491ae7890': 'Запись настроек',
   'settings.metadata.6df1bb18a59ab97d': 'Навык',
-  'settings.metadata.118469284c824130': 'Шаблоны документов',
-  'settings.metadata.f7b314c3f5d5dcea': 'Шаблоны списков',
+  'settings.metadata.118469284c824130': 'Документация по шаблонам',
+  'settings.metadata.f7b314c3f5d5dcea': 'Список шаблонов',
   'settings.metadata.23febe05ea52c943': 'Применить шаблон',
   'settings.metadata.d04fc7d7e19702f8': 'Веб-поиск',
   'settings.metadata.d78cd87c20261047': 'Записать файл',
-  'settings.metadata.ff4e3889f363a511': 'Запись ячеек рабочей книги',
-  'settings.metadata.48d53635551c8fd4': 'Эксель',
-  'settings.metadata.9a8eb492fd32afbe': 'Листы рабочей тетради',
+  'settings.metadata.ff4e3889f363a511': 'Записать данные в ячейки книги',
+  'settings.metadata.48d53635551c8fd4': 'Excel',
+  'settings.metadata.9a8eb492fd32afbe': 'Листы книги',
   'settings.metadata.51feedc6468c9521': 'Чтение диапазона книги',
   'settings.metadata.6b11523da566fd08': 'Поиск в книге',
   'settings.metadata.8463eb4799ceda94': 'Создать ZIP-архив',
   'settings.metadata.ee52497854a67e54': 'Чтение файла GitHub',
-  'settings.metadata.7ba6f2c8e75022bd': 'GitHub фиксирует',
-  'settings.metadata.c97212ae47ab4694': 'Код Grep в версии',
+  'settings.metadata.7ba6f2c8e75022bd': 'Коммиты GitHub',
+  'settings.metadata.c97212ae47ab4694': 'Поиск по коду в выбранной версии',
   'settings.metadata.eff04b0872a1b825': 'Прочитать элемент GitHub',
-  'settings.metadata.9632f6701a8ca357': 'Файлы запросов на извлечение',
+  'settings.metadata.9632f6701a8ca357': 'Файлы запроса на слияние',
   'settings.metadata.ff48a92c96b73fa8': 'Поиск на GitHub',
   'settings.metadata.f5db8240ba9c07c2': 'Вкладки GitHub',
   'settings.metadata.0a876c393a858219': 'Показать на вкладке GitHub',
@@ -2801,21 +2802,21 @@ export const ru = {
   'settings.metadata.28e18dc9db382d81': 'Удалить файл',
   'settings.metadata.f83e6d79cd9c3e10': 'Переместить файл',
   'settings.metadata.b60f1c7ad15c2b04': 'Копировать файл',
-  'settings.metadata.930a81591b83ad25': 'Список каталогов',
+  'settings.metadata.930a81591b83ad25': 'Содержимое папки',
   'settings.metadata.15d12bc10296dc2d': 'Найти файлы',
   'settings.metadata.87bb59ba2f92f2a5': 'Рабочая область',
   'settings.metadata.d515d2ee195fa943': 'Читать изображение',
   'settings.metadata.4190c0c7ec727064': 'Открыть файл',
   'settings.metadata.693ba7f5f3d9f77d': 'Просмотр приложения',
-  'settings.metadata.dc37f2f4529c4136': 'Осмотреть вид',
+  'settings.metadata.dc37f2f4529c4136': 'Проверить содержимое представления',
   'settings.metadata.7711faa74a10416c': 'Веб-поиск',
   'settings.metadata.2975104784a401e3': 'Интернет',
   'settings.metadata.3ac575dcce244f93': 'Скачать изображение',
   'settings.metadata.9de4149fb9716cfc': 'Скачать файл',
   'settings.metadata.f911e414cf6bdfc5': 'GitHub',
-  'settings.metadata.f7f0f6218e3ab3ce': 'Прочитать обращение или PR',
-  'settings.metadata.046ceaf4f065a500': 'PR-файлы',
-  'settings.metadata.d09648c6058a4c84': 'фиксирует',
+  'settings.metadata.f7f0f6218e3ab3ce': 'Прочитать задачу или запрос на слияние',
+  'settings.metadata.046ceaf4f065a500': 'Файлы запроса на слияние',
+  'settings.metadata.d09648c6058a4c84': 'Коммиты',
   'settings.metadata.49c266baaaa70981': 'Поиск',
   'settings.metadata.b2cfbf5af10d5b5d': 'Показать во вкладке',
   'settings.metadata.9da7f76bc81d2f4e': 'Книги',
@@ -2823,14 +2824,14 @@ export const ru = {
   'settings.metadata.1c9c87eec07e453b': 'Создать изображение',
   'settings.metadata.be7e2f20129365c2': 'Изображения',
   'settings.metadata.d9d12b04b3831c32': 'Редактировать изображение',
-  'settings.metadata.6bea010c8fb418a4': 'Эвал Дж.С.',
+  'settings.metadata.6bea010c8fb418a4': 'Выполнить JS',
   'settings.metadata.8fdd2ee8475e29bc': 'Основы',
-  'settings.metadata.760ed96061ace03e': 'Делегат',
-  'settings.metadata.a6d910ba93b7f894': 'Делегация',
+  'settings.metadata.760ed96061ace03e': 'Делегировать',
+  'settings.metadata.a6d910ba93b7f894': 'Делегирование',
   'settings.metadata.c3963aedaac6c83c': 'Память',
-  'settings.metadata.2e19427030d9d43c': 'Документы диаграммы',
-  'settings.metadata.7af023c43013b9a5': 'Документы',
-  'settings.metadata.5afdd3f5b60d4d59': 'Шаблоны документов',
+  'settings.metadata.2e19427030d9d43c': 'Документация по диаграммам',
+  'settings.metadata.7af023c43013b9a5': 'Документация',
+  'settings.metadata.5afdd3f5b60d4d59': 'Документация по шаблонам',
   'settings.metadata.9d45317393ff2163': 'Чтение журналов',
   'settings.metadata.19b88504fa831ce1': 'Данные заметок',
   'settings.metadata.8c87f5ea162d2e65': 'Чтение обратных ссылок',
@@ -2838,7 +2839,7 @@ export const ru = {
   'settings.metadata.b696d75511dc16f2': 'Финансы',
   'settings.metadata.d340a6c01b6f5fee': 'Чтение задач',
   'settings.metadata.b3a60e61a5233d05': 'Задачи',
-  'settings.metadata.a249b2df7cba7a38': 'Шаблоны списков',
+  'settings.metadata.a249b2df7cba7a38': 'Список шаблонов',
   'settings.metadata.56b564b75c7fdb48': 'Шаблоны',
   'settings.metadata.a0859ef85c0a0934': 'Применить шаблон',
   'settings.metadata.6dc2a1098225593e': 'Документация по API скриптов',
@@ -2852,7 +2853,7 @@ export const ru = {
   'settings.metadata.562123f8976fe819': 'Редактировать файлы',
   'settings.metadata.aec2f93d67b7c4c5': 'Рабочие деревья',
   'settings.metadata.e90a0f8d49e203ea': 'Передать работу агенту ноды',
-  'settings.metadata.b907a91b588b818c': 'Отладчик запускается',
+  'settings.metadata.b907a91b588b818c': 'Запуски отладчика',
   'settings.metadata.befc6e918047c85b': 'Ваши сообщения',
   'settings.metadata.f39b199601422405': 'Ответы агента',
   'settings.metadata.b6c1d862f9f75ec3': 'Оба',
@@ -2861,39 +2862,40 @@ export const ru = {
   'settings.metadata.87e460223959d06f': 'Последние 10 сообщений',
   'settings.metadata.27ba0224f1937dcd': 'Весь разговор',
   'settings.metadata.abc9eb2fc4a07abf':
-    'Пользовательский агент отправлен на это соединение. Пустой сохраняет значение по умолчанию. Мобильная потоковая передача может игнорировать это.',
-  'settings.metadata.fcc01b1454819dec': 'Следит за темой',
-  'settings.metadata.17ed08435ee39aec': 'Свобода',
-  'settings.metadata.e4378e9c551f7f9c': 'Яркий',
-  'settings.metadata.437b56da751ee02a': 'Позитрон, тихо',
+    'Заголовок User-Agent для этого подключения. Оставьте поле пустым для значения по умолчанию. При потоковой передаче на мобильных устройствах заголовок может игнорироваться.',
+  'settings.metadata.fcc01b1454819dec': 'По теме оформления',
+  'settings.metadata.17ed08435ee39aec': 'Liberty',
+  'settings.metadata.e4378e9c551f7f9c': 'Bright',
+  'settings.metadata.437b56da751ee02a': 'Positron, спокойный',
   'settings.metadata.60acc53f13a5d1bf': 'Темный',
-  'settings.metadata.2620b9ac0d72c634': 'Фиорд, темно-синий',
+  'settings.metadata.2620b9ac0d72c634': 'Fiord, тёмно-синий',
   'settings.metadata.3d5b0ed33cbfc204': 'Собственный стиль по URL',
   'settings.metadata.a57b3a3a34957437': 'Блок свойств',
   'settings.metadata.fdd539aca215e393': 'Заметка начинается с блока свойств (--- в первой строке).',
   'settings.metadata.a9aeaf057d72407f': 'Свойства можно прочитать',
   'settings.metadata.048c4415ef41ad0a': 'Обязательные свойства',
-  'settings.metadata.ae43692b2a310b8e': 'Характеристики',
+  'settings.metadata.ae43692b2a310b8e': 'Свойства',
   'settings.metadata.079647a8b86e4378':
-    'Через запятую. «имя: по умолчанию», чтобы внести исправление.',
-  'settings.metadata.3c0c64e0fd626bca': 'Имеет тип заметки',
+    'Через запятую. Укажите «имя: значение по умолчанию», чтобы при исправлении свойство заполнялось автоматически.',
+  'settings.metadata.3c0c64e0fd626bca': 'Указан тип заметки',
   'settings.metadata.a628c83f6a069d90':
-    'В заметке указано, что это такое в свойстве типа — задача, человек, встреча. В списке типов значение должно быть одним из них.',
+    'Свойство типа указывает, что это за заметка, например задача, человек или встреча. Если задан список типов, значение должно быть из этого списка.',
   'settings.metadata.40040cb181f7f0ee': 'Свойство',
-  'settings.metadata.853362b96c0c33a4': 'Где тип написан.',
+  'settings.metadata.853362b96c0c33a4': 'В каком свойстве указан тип заметки.',
   'settings.metadata.2b04790e11e9360e': 'Разрешенные типы',
-  'settings.metadata.fc2ba0dd4e23cdd0': 'Через запятую. Пустой пропускает любое значение.',
+  'settings.metadata.fc2ba0dd4e23cdd0':
+    'Через запятую. Если поле пусто, допускается любое значение.',
   'settings.metadata.21b111cbfe6e8fca': 'По умолчанию',
   'settings.metadata.0482acc3c6913a87':
-    'Записал фикс в заметку без типа. Пусто: ничего не исправлено.',
+    'При исправлении это значение добавляется в заметки без типа. Если поле пусто, тип не добавляется.',
   'settings.metadata.147e6bba43829675': 'Нет тегов',
   'settings.metadata.c03ca2fe828c431e':
-    'Для хранилища, не использующего теги: свойство tags удалено исправлением; показано, что тег # в тексте обрабатывается вручную.',
+    'Для хранилищ без тегов. При исправлении удаляется свойство tags. Теги в тексте отмечаются для ручного исправления.',
   'settings.metadata.d4743e63e45dde22': 'Теги в тексте',
-  'settings.metadata.587ccd181c91d2a8': 'Также найдите #теги, написанные в тексте.',
+  'settings.metadata.587ccd181c91d2a8': 'Искать #теги и в тексте заметки.',
   'settings.metadata.fdca3c91c0898bd4': 'Нежелательные свойства',
   'settings.metadata.a4ef39b33278f6ef':
-    'Ни одного из перечисленных объектов там нет. Исправление убирает их.',
+    'В заметке не должно быть перечисленных свойств. При исправлении они удаляются.',
   'settings.metadata.0a26d2a3c07531d9': 'Через запятую.',
   'settings.metadata.29a015b0a78abcc6': 'Пустая строка после свойств',
   'settings.metadata.56bae77505677e3c':
@@ -2915,13 +2917,13 @@ export const ru = {
   'settings.CalendarsSettings.value_read_value.6e58c8af': '{value0}, загружено {value1}',
   'settings.GithubSettings.account_not_checked.d2a6562d': 'Аккаунт не проверен',
   'settings.GithubSettings.token_expires_within_seven_days.1b81c28c':
-    'Срок действия токена истекает через семь дней.',
+    'Срок действия токена истекает в ближайшие семь дней.',
   'settings.LinterSettings.in_value.b63d3a91': 'в {value0}',
   'settings.LinterSettings.where_value_value.e534e0d0': 'где {value0}{value1}',
   'settings.LinterSettings.script_value.c5efe1d1': ' Скрипт: {value0}.',
   'settings.LinterSettings.only_value.e2625151': ' Только {value0}.',
 
-  'settings.SecretsListModal.value_set.f4c8f3b4': 'Набор {value0}',
+  'settings.SecretsListModal.value_set.f4c8f3b4': 'Задано: {value0}',
   'settings.SecretsListModal.value_synced.1785a4d0': '{value0} синхронизировано',
   'settings.TransferSettings.value_of_value.ca6c5e5f': '{value0} из {value1}',
   'settings.TransferSettings.value_selected.975acbfe': '{value0} выбрано',
@@ -2929,8 +2931,8 @@ export const ru = {
   'settings.ai.interceptorList.matching_value.b4ca1a61': 'соответствие {value0}',
 
   'settings.transfer.TransferPreviewModal.value_value_value_characters.3394d986':
-    '{value0}…{value1} (символы {value2})',
-  'settings.transfer.TransferScanModal.value_at_value.92c9c89a': '{value0} и {value1}',
+    '{value0}…{value1} (символов: {value2})',
+  'settings.transfer.TransferScanModal.value_at_value.92c9c89a': '{value0} в {value1}',
   'settings.count.item': {
     one: '{count} элемент',
     few: '{count} элемента',
@@ -2998,11 +3000,11 @@ export const ru = {
   'settings.parts.9edb143e79ddd491': '(безымянный)',
 
   'settings.parts.951aaf14e2b23dff':
-    ' Его заголовок {value0} по-прежнему помещает его в это меню; удалите эту строку из скрипта, чтобы скрыть ее.',
+    ' Из-за строки {value0} в заголовке скрипт останется в меню. Чтобы скрыть скрипт, удалите эту строку.',
   'settings.parts.195dc73d2db93bf8': 'Это будет удалено',
   'settings.parts.778541341fcda9aa': 'Они будут удалены',
 
-  'settings.metadata.86ed522daec49399': 'общий ИИ',
+  'settings.metadata.86ed522daec49399': 'Общие настройки ИИ',
   'settings.metadata.8748f23993a86245': 'Голосовой ввод',
   'settings.metadata.2c4aed90f68a9826': 'Провайдеры ИИ',
   'settings.metadata.d110fe793fa72de1': 'Провайдеры изображений',
@@ -3012,15 +3014,15 @@ export const ru = {
   'settings.metadata.5f2e66e6539797d0': 'Промпты',
   'settings.metadata.f46ee86a068c4c22': 'Настройки скрипта',
   'settings.metadata.66d0f523a379b2de': 'Навыки',
-  'settings.metadata.f6a1fdbcca54b2f8': 'Заметки',
+  'settings.metadata.f6a1fdbcca54b2f8': 'Заметки с промптами',
   'settings.metadata.71fea45d263e0906': 'Задача выполнена',
   'settings.metadata.968a994a15bd991a': 'Задача открыта повторно',
   'settings.metadata.a3e3e968c40e5951': 'Задача создана',
   'settings.metadata.ba3078bec8c60a69': 'Задача изменена',
-  'settings.metadata.98acf0d427bd63b5': 'Дата задания изменена',
+  'settings.metadata.98acf0d427bd63b5': 'Дата задачи изменена',
   'settings.metadata.d41c129fb8fdf353': 'Заметка создана',
-  'settings.metadata.e6a78804e128667f': 'Заметка изменено',
-  'settings.metadata.4a33279d562ffb24': 'Заметка переименовано',
+  'settings.metadata.e6a78804e128667f': 'Заметка изменена',
+  'settings.metadata.4a33279d562ffb24': 'Заметка переименована',
   'settings.metadata.81f7d1888d5a03be': 'Заметка удалена',
   'commands.external-file-evict': 'Хранить только на сервере',
   'commands.external-file-pin': 'Хранить на этом устройстве',
@@ -3031,43 +3033,43 @@ export const ru = {
   'settings.ordinal.number': '{count}-м',
   'settings.terms.script': 'скрипт',
   'settings.CalendarsSettings.new_link.f9e84245': 'Новая ссылка...',
-  'settings.CalendarsSettings.save_the_link.7b19a248': 'Сохраните ссылку',
+  'settings.CalendarsSettings.save_the_link.7b19a248': 'Сохранить ссылку',
   'settings.CalendarsSettings.the_link.f0fb533a': 'Ссылка',
   'settings.CalendarsSettings.new_password.1abebe85': 'Новый пароль...',
-  'settings.CalendarsSettings.save_the_password.acd9c185': 'Сохраните пароль',
+  'settings.CalendarsSettings.save_the_password.acd9c185': 'Сохранить пароль',
   'settings.CalendarsSettings.the_password.3f4e5252': 'Пароль',
-  'settings.FinanceSettings.new_token.564f08bc': 'Новый жетон...',
-  'settings.FinanceSettings.save_the_token.8326f085': 'Сохраните токен',
+  'settings.FinanceSettings.new_token.564f08bc': 'Новый токен...',
+  'settings.FinanceSettings.save_the_token.8326f085': 'Сохранить токен',
   'settings.FinanceSettings.the_token.d22bffce': 'Токен',
-  'settings.GithubConnectionEditor.new_token.564f08bc': 'Новый жетон...',
+  'settings.GithubConnectionEditor.new_token.564f08bc': 'Новый токен...',
   'settings.GithubConnectionEditor.use_this_token_when_saving.7cc96882':
-    'Используйте этот токен при сохранении соединения',
+    'Использовать этот токен при сохранении подключения',
   'settings.GithubConnectionEditor.the_token.d22bffce': 'Токен',
-  'settings.GithubSettings.new_token.564f08bc': 'Новый жетон...',
-  'settings.GithubSettings.save_the_notifications_token.d4a25b6f': 'Сохраните токен уведомлений',
+  'settings.GithubSettings.new_token.564f08bc': 'Новый токен...',
+  'settings.GithubSettings.save_the_notifications_token.d4a25b6f': 'Сохранить токен уведомлений',
   'settings.GithubSettings.the_notifications_token.266dfc35': 'Токен уведомлений',
   'settings.ai.InterceptorList.runs_value.fe51da79': 'Выполняется {value0}',
-  'settings.ai.McpServerModal.new_token.564f08bc': 'Новый жетон...',
-  'settings.ai.McpServerModal.save_the_token.8326f085': 'Сохраните токен',
+  'settings.ai.McpServerModal.new_token.564f08bc': 'Новый токен...',
+  'settings.ai.McpServerModal.save_the_token.8326f085': 'Сохранить токен',
   'settings.ai.McpServerModal.the_token.d22bffce': 'Токен',
   'settings.transfer.TransferPreviewModal.what_goes.39dde11f': 'что происходит',
   'settings.GithubSettings.delete_this_connection_and_forget.1a526c31':
-    'Удалите это соединение и забудьте его локальный токен.',
-  'settings.GithubSettings.forget.a6bd489d': 'Забывать',
+    'Удалить подключение и его локальный токен',
+  'settings.GithubSettings.forget.a6bd489d': 'Забыть',
   'settings.GithubSettings.remove_the_notifications_token_from.d1453607':
-    'Удалите токен уведомлений из связки ключей',
+    'Удалить токен уведомлений из связки ключей',
   'settings.ImageModelEditModal.delete_value.8782b778': 'Удалить {value0}',
   'settings.ModelEditModal.delete_value.8782b778': 'Удалить {value0}',
-  'settings.QuickButtonSettings.take_out.a7fc33e3': 'Выиграть',
+  'settings.QuickButtonSettings.take_out.a7fc33e3': 'Убрать',
   'settings.QuickButtonSettings.take_value_out_of_the.8b01b719': 'Убрать {value0} из меню',
   'settings.SecretsListModal.put_every_key_on_the.8118968c':
-    'Поместите каждую клавишу в буфер обмена в виде обычного текста.',
+    'Скопировать все ключи в буфер обмена открытым текстом',
   'settings.ai.AgentsSettings.delete_value.8782b778': 'Удалить {value0}',
   'settings.ai.McpServerModal.delete_value.8782b778': 'Удалить {value0}',
   'settings.ai.McpSettings.delete_value.8782b778': 'Удалить {value0}',
   'settings.scripts.AutomationsEditor.delete_value.8782b778': 'Удалить {value0}',
   'settings.scripts.HeaderButtonsEditor.delete_value.8782b778': 'Удалить {value0}',
-  'settings.scripts.SelectionScriptsSettings.take_off.c2ed15e8': 'Снимать',
+  'settings.scripts.SelectionScriptsSettings.take_off.c2ed15e8': 'Убрать',
   'settings.scripts.SelectionScriptsSettings.take_value_off_the_menu.83b6400c':
     'Убрать {value0} из меню.',
   'settings.startup.computers': 'компьютерах',
@@ -3094,13 +3096,13 @@ export const ru = {
   'settings.secrets.removeNamed':
     'Удалить {name}? Все вызовы fetch, использующие это имя, перестанут работать, а сохранённое значение будет удалено из связки ключей.',
   'settings.mcp.headersDescription':
-    'По одному заголовку на строку в формате Name: value. Заголовки с ключами автоматически сохраняются в связке ключей. Также можно использовать {example} для ключа из раздела ИИ → Общие → Сохранённые ключи.',
+    'По одному заголовку на строку в формате Name: value. Заголовки с ключами автоматически сохраняются в связке ключей. Также можно использовать {example} для ключа из раздела ИИ → Общие → Секреты.',
   'settings.mcp.headerKeyMissing': 'На этом устройстве нет значения ключа для этого заголовка MCP.',
   'settings.sync.presentation.e159b06187d369a0': 'Приостановлено',
   'settings.sync.presentation.857a66dd7a6dfe32': ' · {completed} из {total}',
   'settings.sync.presentation.265ec42c10960f4e': ' · Требуется внимание',
   'settings.sync.presentation.a3e3205316b64477': 'Сервер недоступен, повторная попытка',
-  'settings.sync.presentation.c70acece009d71d9': '{completed} из файлов {total}',
+  'settings.sync.presentation.c70acece009d71d9': 'Файлов: {completed} из {total}',
   'settings.sync.presentation.5c8b9e1ce0a2bc31': 'Синхронизация',
   'settings.sync.presentation.0d60f3335d21fa2b': {
     one: '{count} конфликтная копия',
@@ -3124,7 +3126,7 @@ export const ru = {
     'Этот токен поврежден или неполный. Вставьте весь токен еще раз.',
   'settings.sync.presentation.93754bdbbee0e2c4':
     'Сервер недоступен. Проверьте подключение и повторите попытку.',
-  'settings.sync.presentation.f58e7749a37e75de': 'Доступ закрыт. Попросите новый жетон.',
+  'settings.sync.presentation.f58e7749a37e75de': 'Доступ закрыт. Запросите новый токен.',
   'settings.sync.presentation.c3dbee340e1c8ed3': 'Группа еще готовится. Обмен файлами не начался.',
   'settings.sync.presentation.753e9b392eca8228':
     'Сервер заполнен. Неотправленные файлы остаются на этом устройстве.',
@@ -3451,11 +3453,11 @@ export const ru = {
   'settings.components.reader.ReaderSettingsForm.book_s_own_styles.67266f8d':
     'Собственные стили книги',
   'settings.components.reader.ReaderSettingsForm.the_book_s_own_layout.a674d8a8':
-    'Оформление книги собственное: таблицы, отступы, выравнивание, буквицы. Ваш размер текста, интервал, шрифт и цвета по-прежнему имеют преимущество. Ничего за пределами книги никогда не загружается.',
+    'Использовать оформление книги — таблицы, отступы, выравнивание и буквицы. Ваши настройки размера текста, интервала, шрифта и цветов имеют приоритет. Внешние ресурсы не загружаются.',
   'settings.components.reader.ReaderSettingsForm.open_pdf_files_in_the.d806dd32':
-    'Открытие PDF-файлов в программе чтения Abele',
+    'Открывать PDF в читалке Abele',
   'settings.components.reader.ReaderSettingsForm.pdfs_open_here_instead_of.3f90cb9b':
-    'PDF-файлы открываются здесь, а не в собственной программе просмотра Obsidian, со страницами, которые можно перелистывать, содержимым рядом с ними и сохраняемым местом. Выкл.: они открываются в программе просмотра Obsidian, а команда «Открыть в программе чтения Abele» в меню PDF-файла по-прежнему открывает одну из них здесь.',
+    'Читалка Abele позволяет листать PDF, видеть оглавление рядом со страницами и запоминает место чтения. Если отключить эту настройку, PDF будут открываться в Obsidian. Открыть отдельный файл в Abele можно через меню PDF.',
   'settings.components.reader.ReaderSettingsForm.one_continuous_scroll_page_under.0ef1ee8f':
     'Одна непрерывная прокрутка, страница под страницей или страницы, перелистываемые по одной.',
   'settings.components.reader.ReaderSettingsForm.page_size.bd69e66e': 'Размер страницы',
@@ -3464,28 +3466,28 @@ export const ru = {
   'settings.components.reader.ReaderSettingsForm.two_pages_side_by_side.594104bc':
     'Две страницы рядом',
   'settings.components.reader.ReaderSettingsForm.when_the_tab_is_wide.f46590d6':
-    'Когда вкладка достаточно широкая, как печатная книга лежит открытой.',
+    'Если вкладка достаточно широкая, страницы показываются рядом, как разворот печатной книги.',
   'settings.components.reader.ReaderSettingsForm.dark_pages_in_a_dark.93ab09cd':
     'Темные страницы в темной теме',
   'settings.components.reader.ReaderSettingsForm.the_page_s_light_and.d827fce3':
-    'Светлая и темная страница поменялись местами, а тема Obsidian темная, поэтому белая страница не бликует. Фотографии выходят в негативе.',
+    'В тёмной теме Obsidian светлые и тёмные цвета меняются местами, чтобы белая страница не слепила. Фотографии отображаются в негативе.',
   'settings.components.reader.ReaderSettingsForm.pen_thickness.6cfc015f': 'Толщина пера',
   'settings.components.reader.ReaderSettingsForm.how_thick_the_pen_and.ed066925':
-    'Толщина рисунка ручки и маркера в PDF-файле. Кнопка рядом с цветами под страницей также меняет их.',
+    'Толщина линий пера и маркера в PDF. Её также можно изменить кнопкой рядом с цветами под страницей.',
   'settings.components.reader.ReaderSettingsForm.pen_thickness_on_drawings.cf146856':
     'Толщина пера на рисунках',
   'settings.components.reader.ReaderSettingsForm.how_thick_the_pen_and.cb33f16a':
-    'Какой толщины ручка и маркер рисуют на рисунке или картинке. Кнопка рядом с цветами на панели также меняет его.',
+    'Толщина линий пера и маркера на рисунках и изображениях. Её также можно изменить кнопкой рядом с цветами на панели.',
   'settings.components.reader.ReaderSettingsForm.e_ink_on_this_device.c30db2fc':
     'Электронные чернила на этом устройстве',
   'settings.components.reader.ReaderSettingsForm.for_a_reader_with_an.85f96337':
-    'Для ридера с e-ink экраном, типа Boox. Хранится только на этом устройстве: телефон и компьютер читают как раньше.',
+    'Для читалок с экраном на электронных чернилах, например Boox. Настройка действует только на этом устройстве.',
   'settings.components.reader.ReaderSettingsForm.e_ink_mode.42a01801': 'Режим электронных чернил',
   'settings.components.reader.ReaderSettingsForm.pages_turned_never_scrolled_or.98803e3d':
-    'Страницы перевернуты, никогда не прокручиваются и не сдвигаются, PDF-файлы тоже. Черный текст на белом, ничего серого, более толстые линии, ничего движущегося или тускнеющего. Блики нарисованы в виде линий, форма которых передает цвет. Тап в левой или правой трети переворачивает страницу. Кнопки и клавиши страниц тоже поворачивают его.',
+    'Страницы, в том числе в PDF, перелистываются без прокрутки и анимации. Чёрный текст на белом фоне, без полутонов, линии утолщены. Цвет выделения обозначается формой линии. Листайте страницы нажатием на левую или правую треть экрана, кнопками или клавишами перелистывания.',
   'settings.components.reader.ReaderSettingsForm.full_refresh.9322071a': 'Полное обновление',
   'settings.components.reader.ReaderSettingsForm.the_page_flashes_black_and.d072717f':
-    'Страница мигает черным, а затем белым через несколько страниц, что очищает слабый призрак предыдущих страниц, которые оставляет экран электронных чернил.',
+    'Через заданное число страниц экран на мгновение становится чёрным, затем белым. Это убирает следы предыдущих страниц на экране с электронными чернилами.',
   'settings.components.reader.ReaderSettingsForm.show_the_keys_the_reader.ea82694e':
     'Показывать нажатия клавиш в читалке',
   'settings.components.reader.ReaderSettingsForm.over_the_page_the_name.ff90557a':
@@ -3493,7 +3495,7 @@ export const ru = {
   'settings.components.reader.ReaderSettingsForm.reading_aloud.044c9986': 'Чтение вслух',
   'settings.components.reader.ReaderSettingsForm.voice.87bf2bc0': 'Голос',
   'settings.components.reader.ReaderSettingsForm.the_voices_this_device_has.fbb10a8e':
-    'Голоса, которые есть у этого устройства; на iPhone — те, которые находятся в «Настройки» → «Специальные возможности» → «Разговорный контент». Голос, выбранный на другом устройстве, которого нет на этом, считается голосом по умолчанию.',
+    'Голоса на этом устройстве. На iPhone они доступны в настройках универсального доступа в разделе устного контента. Если выбранного на другом устройстве голоса здесь нет, используется голос по умолчанию.',
   'settings.components.reader.ReaderSettingsForm.speed.c372fee9': 'Скорость',
   'settings.components.reader.ReaderSettingsForm.where_books_were_left.28aed7a8': 'Позиции чтения',
   'settings.components.reader.ReaderSettingsForm.reading_places_file.e1c4bfc7':
@@ -3828,7 +3830,7 @@ export const ru = {
   'debug.outsideTitle': 'Подключиться к программе вне этой папки?',
   'debug.outsideMessage':
     '{command} работает в {path}, а не в выбранной папке. Отладчик может приостанавливать её и читать значения. После отключения она продолжит работать.',
-  'debug.sourceUpdate': 'Обновите узел, чтобы ставить точки остановки в этом файле',
+  'debug.sourceUpdate': 'Обновите ноду, чтобы ставить точки остановки в этом файле',
   'debug.sourceMap':
     'Нода пока не связала этот файл с запущенной программой. Точки остановки остаются в ожидании. Для повторной попытки перезапустите программу или заново подключите отладчик. Если это не поможет, проверьте карты исходного кода программы.',
   'debug.sourceChanged':
@@ -3882,7 +3884,7 @@ export const ru = {
   'debug.editCondition': 'Изменить условие',
   'debug.editLogMessage': 'Сообщение журнала',
   'debug.editHitCount': 'Число попаданий',
-  'debug.hitCountUnavailable': 'Этот узел не поддерживает счётчик попаданий',
+  'debug.hitCountUnavailable': 'Эта нода не поддерживает счётчик попаданий',
   'debug.disableBreakpoint': 'Отключить точку остановки',
   'debug.enableBreakpoint': 'Включить точку остановки',
   'debug.approvalPending': 'Ожидает подтверждения в отладчике',
@@ -3925,7 +3927,7 @@ export const ru = {
   'node.manager.timedOut': 'Достигнут лимит времени',
   'node.manager.denied': 'Отклонено',
   'node.error.backpressure':
-    'Соединение не успело получить вывод узла. Переподключитесь, чтобы получить оставшиеся события.',
+    'Соединение не успело получить вывод ноды. Переподключитесь, чтобы получить оставшиеся события.',
   'node.manager.folderMissing': 'Эта папка недоступна для команд на ноде.',
   'node.manager.bypassDisabled': 'Нода требует подтверждение: режим без запросов на ней выключен.',
   'node.manager.integrateBypassUpdate':
@@ -3937,75 +3939,77 @@ export const ru = {
     'Обновите ноду до версии 0.4.49 или новее, чтобы интегрировать из этого чата без сессии менеджера.',
   'settings.metadata.checkDiagram': 'Проверить диаграмму',
   'sync.status.notSynced': {
-    one: '{count} file not synced',
-    other: '{count} files not synced',
-    few: '{count} files not synced',
-    many: '{count} files not synced',
+    one: '{count} файл не синхронизирован',
+    other: '{count} файлов не синхронизировано',
+    few: '{count} файла не синхронизированы',
+    many: '{count} файлов не синхронизировано',
   },
   'sync.status.notSyncedLine': {
-    one: "{count} file isn't synced: see the connection",
-    other: "{count} files aren't synced: see the connection",
-    few: "{count} files aren't synced: see the connection",
-    many: "{count} files aren't synced: see the connection",
+    one: '{count} файл не синхронизирован — проверьте подключение',
+    other: '{count} файлов не синхронизировано — проверьте подключение',
+    few: '{count} файла не синхронизированы — проверьте подключение',
+    many: '{count} файлов не синхронизировано — проверьте подключение',
   },
-  'sync.notSynced.title': 'Not synced · {count}',
-  'sync.notSynced.titleBare': 'Not synced',
-  'sync.notSynced.unreadable': 'Could not read the list of files that are not synced.',
-  'sync.notSynced.out': 'On this device, not sent',
-  'sync.notSynced.in': 'On your other devices, not placed here',
-  'sync.notSynced.reveal': 'Show in system explorer',
-  'sync.notSynced.retry': 'Retry',
-  'sync.notSynced.retryAll': 'Retry all',
-  'sync.notSynced.more': '{count} more',
-  'sync.notSynced.on': 'on {devices}',
-  'sync.notSynced.since': 'since {when}',
-  'sync.notSynced.retryFailed': 'Retry could not finish. Your files remain held.',
-  'sync.notSynced.heldTitle': 'Held for safety',
+  'sync.notSynced.title': 'Не синхронизировано · {count}',
+  'sync.notSynced.titleBare': 'Не синхронизировано',
+  'sync.notSynced.unreadable': 'Не удалось прочитать список несинхронизированных файлов.',
+  'sync.notSynced.out': 'На этом устройстве, ещё не отправлены',
+  'sync.notSynced.in': 'Есть на других устройствах, но отсутствуют здесь',
+  'sync.notSynced.reveal': 'Показать в файловом менеджере',
+  'sync.notSynced.retry': 'Повторить',
+  'sync.notSynced.retryAll': 'Повторить всё',
+  'sync.notSynced.more': 'Ещё {count}',
+  'sync.notSynced.on': 'на устройствах: {devices}',
+  'sync.notSynced.since': 'с {when}',
+  'sync.notSynced.retryFailed':
+    'Не удалось завершить повторную попытку. Синхронизация этих файлов по-прежнему приостановлена.',
+  'sync.notSynced.heldTitle': 'Приостановлено для защиты файлов',
   'sync.notSynced.heldDesc':
-    'Sync was not sure what happened to these. Put things back as they were, then retry.',
-  'sync.notSynced.serverTitle': 'Refused by the server',
-  'sync.notSynced.serverDesc': 'The server would not take these. Retry once the reason is gone.',
-  'sync.notSynced.largeTitle': 'Too large for the server',
+    'Не удалось определить, что произошло с этими файлами. Верните их в прежнее состояние и повторите попытку.',
+  'sync.notSynced.serverTitle': 'Сервер отклонил файлы',
+  'sync.notSynced.serverDesc': 'Сервер не принял эти файлы. Устраните причину и повторите попытку.',
+  'sync.notSynced.largeTitle': 'Слишком большие файлы',
   'sync.notSynced.largeDesc':
-    'These exceed the server limit for one file. They stay on this device.',
-  'sync.notSynced.nameTitle': 'Names this device cannot use',
+    'Размер каждого из этих файлов превышает лимит сервера. Они останутся на этом устройстве.',
+  'sync.notSynced.nameTitle': 'Недопустимые имена файлов',
   'sync.notSynced.nameDesc':
-    'These are on your other devices but cannot be placed here. Rename them there and they arrive.',
+    'Из-за имён эти файлы нельзя сохранить на этом устройстве. Переименуйте их на другом устройстве, чтобы они появились здесь.',
   'settings.sync.presentation.notSynced': {
-    one: '{count} file not synced',
-    other: '{count} files not synced',
-    few: '{count} files not synced',
-    many: '{count} files not synced',
+    one: '{count} файл не синхронизирован',
+    other: '{count} файлов не синхронизировано',
+    few: '{count} файла не синхронизированы',
+    many: '{count} файлов не синхронизировано',
   },
-  'settings.sync.presentation.notSyncedUnreadable': 'Could not check which files are not synced',
-  'sync.notSynced.waitingHeading': 'Waiting · {count}',
-  'sync.notSynced.waitingTitle': 'Waiting for the server',
+  'settings.sync.presentation.notSyncedUnreadable':
+    'Не удалось проверить, какие файлы не синхронизированы',
+  'sync.notSynced.waitingHeading': 'В очереди · {count}',
+  'sync.notSynced.waitingTitle': 'Ожидание сервера',
   'sync.notSynced.waitingDesc':
-    'These stay on this device and are sent once the server can take them.',
+    'Файлы останутся на этом устройстве и будут отправлены, когда сервер сможет их принять.',
   'settings.sync.presentation.waiting': {
-    one: '{count} file waiting',
-    other: '{count} files waiting',
-    few: '{count} files waiting',
-    many: '{count} files waiting',
+    one: '{count} файл в очереди',
+    other: '{count} файлов в очереди',
+    few: '{count} файла в очереди',
+    many: '{count} файлов в очереди',
   },
   'sync.status.filesWaiting': {
-    one: '{count} file waiting',
-    other: '{count} files waiting',
-    few: '{count} files waiting',
-    many: '{count} files waiting',
+    one: '{count} файл в очереди',
+    other: '{count} файлов в очереди',
+    few: '{count} файла в очереди',
+    many: '{count} файлов в очереди',
   },
   'sync.status.waitingCount': {
-    one: '{count} waiting',
-    other: '{count} waiting',
-    few: '{count} waiting',
-    many: '{count} waiting',
+    one: 'В очереди: {count}',
+    other: 'В очереди: {count}',
+    few: 'В очереди: {count}',
+    many: 'В очереди: {count}',
   },
   'settings.sync.presentation.waitingCount': {
-    one: '{count} waiting',
-    other: '{count} waiting',
-    few: '{count} waiting',
-    many: '{count} waiting',
+    one: 'В очереди: {count}',
+    other: 'В очереди: {count}',
+    few: 'В очереди: {count}',
+    many: 'В очереди: {count}',
   },
-  'sync.notSynced.serverOffline': 'server offline',
-  'sync.notSynced.serverBusy': 'server busy',
+  'sync.notSynced.serverOffline': 'сервер недоступен',
+  'sync.notSynced.serverBusy': 'сервер занят',
 } satisfies TranslationCatalog

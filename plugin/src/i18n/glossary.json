@@ -161,6 +161,41 @@
       "lv": "Uzdevums",
       "es": "Tarea",
       "de": "Aufgabe"
+    },
+    "keychain": {
+      "en": "Keychain",
+      "ru": "Связка ключей",
+      "lv": "Atslēgu saišķis",
+      "es": "Llavero",
+      "de": "Schlüsselbund"
+    },
+    "secret": {
+      "en": "Secret",
+      "ru": "Секрет",
+      "lv": "Noslēpums",
+      "es": "Secreto",
+      "de": "Geheimnis"
+    },
+    "keyDestinations": {
+      "en": "Key destinations",
+      "ru": "Куда разрешено отправлять ключи",
+      "lv": "Atļautie atslēgu saņēmēji",
+      "es": "Destinos permitidos para las claves",
+      "de": "Erlaubte Empfänger für Schlüssel"
+    },
+    "checks": {
+      "en": "Checks",
+      "ru": "Проверки",
+      "lv": "Pārbaudes",
+      "es": "Comprobaciones",
+      "de": "Prüfungen"
+    },
+    "lintNotes": {
+      "en": "Lint notes",
+      "ru": "Проверить заметки",
+      "lv": "Pārbaudīt piezīmes",
+      "es": "Comprobar notas",
+      "de": "Notizen prüfen"
     }
   }
 }
