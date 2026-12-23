@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import ts from 'typescript'
 import { chatTreeSearchFixture } from '../e2e/helpers/chatTreeSearchFixture'
+import { modalDismiss } from '../e2e/helpers/modalDismiss'
 import { createFixtureTab } from '../e2e/helpers/phoneFixtureWorkspace'
 
 it('sends syntactically valid JavaScript to the chat tree live host', () => {
@@ -22,8 +23,9 @@ it('sends syntactically valid JavaScript to the chat tree live host', () => {
     'SHOTS',
     'randomUUID',
     'chatTreeSearchFixture',
+    'modalDismiss',
     `${code}; return probe`
-  )(createFixtureTab, 'synthetic-shots', randomUUID, chatTreeSearchFixture) as (
+  )(createFixtureTab, 'synthetic-shots', randomUUID, chatTreeSearchFixture, modalDismiss) as (
     label: string
   ) => string
   expect(() => new Function(probe('desktop'))).not.toThrow()
