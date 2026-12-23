@@ -96,7 +96,7 @@ const script = `(async () => {
   ].join('\\n') + '\\n'
 
   const day = (at) => { const d = new Date(at); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear() }
-  const modal = () => document.querySelector('.abele-chat-history')
+  const modal = () => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-chat-history')
   // The history draws thirty cards at a time and more as its end scrolls into view; a device
   // with many chats newer than these three would leave one on a page nobody drew.
   const cards = () => modal().querySelectorAll('.abele-card').length
