@@ -5684,7 +5684,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // was waiting on approval for.
     // A selection return may migrate in memory, but must leave files and safety copies alone.
     // The writer's adopted snapshot retains the difference for the next ordinary save.
-    if (!options.readOnly && (needsMigration || permissionsMigrated)) {
+    if (
+      !options.readOnly &&
+      (needsMigration || permissionsMigrated) &&
+      !ChatStorage.getInstance().deferInventory(file)
+    ) {
       await this.save()
     }
   }

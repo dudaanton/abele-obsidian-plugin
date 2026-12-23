@@ -554,6 +554,11 @@ export class ChatStorage {
     { path: string; revision: string; read: Promise<string>; users: number }
   >()
 
+  /** Passive scans must not pull a large transcript through the phone bridge. */
+  deferInventory(file: TFile): boolean {
+    return Platform.isPhone && file.stat.size > 4 * 1024 * 1024
+  }
+
   /** Content access for the navigation's chat metadata and folder policy files. */
   readNavigationFile(file: TFile, cached = false): Promise<string> {
     return this.withNavigationSource(file, (text) => text, cached)
@@ -716,11 +721,11 @@ export class ChatStorage {
   }
 
   /** Metadata-only inventory: one read per changed revision, with no sessions or ownership tie-break. */
-  private async refreshDiscussionIndex(inventory = false): Promise<void> {
+  private async refreshDiscussionIndex(inventory = false, passive = false): Promise<void> {
     this.bindDiscussionVault()
     if (this.discussionScanning) {
       await this.discussionScanning
-      return this.refreshDiscussionIndex(inventory)
+      return this.refreshDiscussionIndex(inventory, passive)
     }
     if (this.discussionIndexComplete && !inventory && !this.discussionDirty.size) return
     const scan = async () => {
@@ -734,12 +739,18 @@ export class ChatStorage {
           if (!this.observationCurrent(file.path, file, this.discussionPaths.get(file.path)))
             this.discussionDirty.add(file.path)
       }
+      let complete = true
       while (this.discussionDirty.size) {
         const path = this.discussionDirty.values().next().value!
         this.discussionDirty.delete(path)
         const file = vault.getAbstractFileByPath(path)
         if (!(file instanceof TFile) || file.extension !== 'abchat') {
           this.forgetDiscussionObservation(path)
+          continue
+        }
+        if (passive && this.deferInventory(file)) {
+          this.forgetDiscussionObservation(path)
+          this.discussionIndexComplete = complete = false
           continue
         }
         const mtime = file.stat.mtime
@@ -798,7 +809,7 @@ export class ChatStorage {
           revision: String(++this.discussionRevision),
         })
       }
-      this.discussionIndexComplete = true
+      this.discussionIndexComplete = complete
     }
     const pending = scan()
     this.discussionScanning = pending
@@ -1212,8 +1223,8 @@ export class ChatStorage {
   }
 
   /** Discussion files may be filed alongside their parent chats. */
-  async discussionFiles(): Promise<TFile[]> {
-    await this.refreshDiscussionIndex(true)
+  async discussionFiles(passive = false): Promise<TFile[]> {
+    await this.refreshDiscussionIndex(true, passive)
     return [...this.discussionPaths.values()]
       .filter((entry) => entry.discussion)
       .map((entry) => entry.file)
@@ -2023,6 +2034,12 @@ export class ChatStorage {
       console.warn(`[Abele] ${file.path}: skipped ${parsed.damaged} unreadable record(s)`)
     }
 
+    // The append checkpoint above still verifies writes. Do not arm the optional
+    // rewrite or build a second display archive for a large phone conversation.
+    if (this.deferInventory(file)) {
+      parsed.compactionSource = undefined
+      return parsed
+    }
     const cached = await this.recentPages(file)
     if (
       revision === this.pageRevision(file) &&
@@ -2108,6 +2125,7 @@ export class ChatStorage {
     let added = 0
     let changed = pruned
     for (const file of files) {
+      if (this.deferInventory(file)) continue
       const entry = known.get(file.path)
       if (entry) {
         // Ours and open in a tab writes through `linkNotes` as it goes, so the index is
@@ -2187,6 +2205,7 @@ export class ChatStorage {
    * which is where the folder is walked and the file is judged to be a chat at all.
    */
   async refreshEntry(file: TFile): Promise<void> {
+    if (this.deferInventory(file)) return
     const config = AbeleConfig.getInstance()
     const entry = config.ai.chatHistory?.find((e) => e.path === file.path)
     if (

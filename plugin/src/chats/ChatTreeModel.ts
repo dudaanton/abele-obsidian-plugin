@@ -114,7 +114,7 @@ export class ChatTreeModel implements ChatTreeSource {
       ...entry,
     }))
     const known = new Set(history.map((entry) => entry.path))
-    for (const file of await ChatStorage.getInstance().discussionFiles())
+    for (const file of await ChatStorage.getInstance().discussionFiles(true))
       if (!known.has(file.path)) history.push({ path: file.path, title: '', created: '' })
     const parents: Record<string, string> = {}
     const helpers: Array<{ parent: string; chat: ChatTreeChat }> = []
@@ -138,6 +138,7 @@ export class ChatTreeModel implements ChatTreeSource {
       ) {
         const storage = ChatStorage.getInstance()
         const committed = await storage.navigationCheckpoint(file)
+        if (!committed && storage.deferInventory(file)) continue
         const content = committed ? null : await storage.readNavigationFile(file, true)
         const metadata =
           committed?.metadata ?? (content === null ? null : parseChatMetadata(content))
