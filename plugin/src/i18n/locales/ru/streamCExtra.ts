@@ -33,7 +33,7 @@ export const extra = {
   'requests.timeoutSeconds': '{seconds} с',
   'requests.paused': 'Ожидание — программа приостановлена на {location}',
   'requests.openPaused': 'Открыть приостановленный отладчик',
-  'node.error.runMissing': 'Этой записи больше нет на узле.',
+  'node.error.runMissing': 'Этой записи больше нет на ноде.',
   'streamC.readerForward': 'Вперёд',
   'streamC.approving': 'Одобрение…',
   'streamC.6fd9013400843e8c': 'Запрос отладчика не выполнен',
