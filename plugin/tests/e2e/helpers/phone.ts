@@ -563,6 +563,31 @@ export function installPhoneHost(deadline?: number): void {
         // be taken does not stop what is being measured: it answers why, in place of a path.
         shot: (path) => call('shot', { path }).then((r) => r.path, (e) => 'no picture: ' + String(e && e.message)),
         tapLabel: label => call('tap-label', { label }),
+        // Native search mirrors each edit. A rename alert only updates its field on Save.
+        // Neither one exposes a focused HTML control for the ordinary keyboard probe.
+        typeNativeField: async (input, text) => {
+          const alert = input.closest('.mod-native-alert .mod-file-rename')
+          const search = window.app.nativeChrome?.searchField
+          const current = search?.searches?.at(-1)
+          if (!alert && current?.inputEl !== input) return false
+          const waitFor = async test => {
+            for (let i = 0; i < 100; i++) {
+              if (test()) return
+              await new Promise(resolve => setTimeout(resolve, 80))
+            }
+            throw Error('Native field did not settle')
+          }
+          const save = alert?.querySelector('button.mod-cta')?.textContent?.trim()
+          if (alert && !save) throw Error('Missing rename alert action')
+          if (!alert) {
+            search.focus(input, { select: true })
+            await waitFor(() => current.hasFocus)
+          }
+          await call('type', { text, via: 'keys' })
+          if (save) await call('tap-label', { label: save })
+          await waitFor(() => input.value === text && (!alert || !input.isConnected))
+          return true
+        },
         tap: (x, y, options = {}) => phoneGestureDelivery('tap', x, y,
           dy => call('tap', { x, y: y + dy }), phonePages(), undefined, options.receipt === 'click' ? 'click' : undefined,
           () => call('alert-check', {})),

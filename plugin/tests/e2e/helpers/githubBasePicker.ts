@@ -12,8 +12,10 @@ export const openBasePicker = (web: string) => `
   const prompt = await until(() => document.querySelector('.abele-github-base-picker'), 5000)
   if (!prompt) throw Error('The base picker did not open')
   const input = prompt.querySelector('input')
-  input.value = ${JSON.stringify(TAG)}
-  input.dispatchEvent(new Event('input', { bubbles: true }))
+  if (!await window.__e2eHost?.typeNativeField(input, ${JSON.stringify(TAG)})) {
+    input.value = ${JSON.stringify(TAG)}
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
   if (!(await until(() => prompt.querySelector('.suggestion-note')?.textContent.includes(${JSON.stringify(BASE_SHA.slice(0, 7))}), 20000))) throw Error('The resolved base SHA did not show')
 `
 
