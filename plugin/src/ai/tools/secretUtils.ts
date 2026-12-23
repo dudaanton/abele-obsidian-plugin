@@ -17,6 +17,13 @@ const KEY_TOOLS = new Set(['fetch', 'download_image', 'download_file'])
 export const isDownloadTool = (name: string): boolean =>
   name === 'download_image' || name === 'download_file'
 
+export function canSendSavedKeyOnce(name: string, args: Record<string, unknown>): boolean {
+  if (isDownloadTool(name)) return true
+  const background = args.background
+  return name === 'fetch' && !!background && typeof background === 'object' &&
+    !('resume' in background) && (!('format' in background) || background.format !== 'poll')
+}
+
 export interface DownloadKeyRecipient {
   origin: string
   bindings: NamedKeyBinding[]

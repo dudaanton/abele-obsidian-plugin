@@ -52,6 +52,7 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         throw new Error('Background task call was interrupted')
       const allowed = tasks.filter(({ command }) => {
         if (!command || !session.ownsBackgroundBranch(command.branchAnchor)) return false
+        if (command.http) return session.getToolMode('fetch') !== 'off'
         try {
           requireDelegationScope(
             session,
@@ -72,11 +73,12 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
         return result(
           allowed.map(({ id, terminal, command, observedState, gap, unread }) => ({
             task_id: id,
+            source: command?.http ? 'http' : 'node',
             state: terminal
               ? 'finished'
               : command?.stopRequested
                 ? 'stopping'
-                : (observedState ?? 'waiting_for_node'),
+                : (observedState ?? (command?.http ? 'waiting_for_http' : 'waiting_for_node')),
             exit_code: terminal?.code,
             gap: gap ?? false,
             unread,
@@ -91,7 +93,8 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
           details: { backgroundOutputReference: { task_id, after, offset } },
         }
       }
-      requireNodeActionPermission(session, 'node_command_cancel', context?.approved === true)
+      if (!allowed.find(({ id }) => id === task_id)?.command?.http)
+        requireNodeActionPermission(session, 'node_command_cancel', context?.approved === true)
       if (action === 'stop') await registry.stopCommand(chat, task_id)
       else {
         if (session.isAutomaticTurn || !background)

@@ -1,12 +1,32 @@
 import type { AgentTool } from '../client'
-import { request as requestUrl } from '@/helpers/http'
+import { DEFAULT_TIMEOUT_MS, request as requestUrl } from '@/helpers/http'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { prepareSecretRequest, redactSecrets } from './secretUtils'
+import {
+  prepareSecretRequest,
+  redactSecrets,
+  secretRequestInfo,
+  snapshotSecretRequest,
+} from './secretUtils'
 import { describedLazily } from './lazyDescription'
 import { BASIC_AUTH_PARAMETER } from '@/secrets/basicAuth'
 import type { SecretRequest } from './secretUtils'
+import {
+  attachBackgroundHttp,
+  vaultBackgroundCommands,
+} from '@/automations/VaultBackgroundCommands'
+import { z } from 'zod'
+import { backgroundPolicy } from './backgroundPolicy'
 
 const MAX_RESPONSE_SIZE = 100 * 1024 // 100 KB
+const MAX_TIMEOUT_MS = 120_000
+const backgroundOptions = backgroundPolicy.extend({
+  format: z.enum(['lines', 'ndjson', 'sse', 'poll']),
+  idle_ms: z.number().int().min(0).max(86_400_000).default(0),
+  non_replayable: z.boolean().default(false),
+  resume: z
+    .object({ id_field: z.string().min(1).optional(), cursor_param: z.string().min(1).optional() })
+    .optional(),
+})
 
 const FETCH_DESCRIPTION =
   'Send an HTTP request to any URL. Supports GET, POST, PUT, PATCH, DELETE. Returns status code, headers, and response body. You can pass custom headers (e.g. Authorization, Content-Type) as key-value pairs. Use this to interact with APIs, fetch web pages, or download data. For HTTP Basic authentication use basicAuth with a plain username and password: ${abele_key:name}; the saved password is resolved and encoded internally after consent.'
@@ -42,21 +62,157 @@ export function createFetchTool(): AgentTool {
           type: 'string',
           description: 'Request body (for POST/PUT/PATCH). Send JSON as a string.',
         },
+        timeout_ms: {
+          type: 'integer',
+          description: 'Foreground deadline in milliseconds (default 30000, maximum 120000).',
+          minimum: 1,
+          maximum: MAX_TIMEOUT_MS,
+        },
+        background: {
+          type: 'object',
+          description:
+            'Collect HTTP output after the turn ends, with no total deadline. Read it with manage_background_tasks.',
+          required: ['format'],
+          properties: {
+            format: { type: 'string', enum: ['lines', 'ndjson', 'sse', 'poll'] },
+            wake: { type: 'string', enum: ['completion', 'output'] },
+            contains: { type: 'string', maxLength: 256 },
+            idle_ms: { type: 'integer', minimum: 0, maximum: 86_400_000 },
+            non_replayable: { type: 'boolean' },
+            resume: {
+              type: 'object',
+              properties: { id_field: { type: 'string' }, cursor_param: { type: 'string' } },
+            },
+          },
+        },
       },
       required: ['url'],
     },
-    execute: async (_id, params) => {
+    execute: async (id, params, signal, context) => {
       const rawUrl = params.url as string
       if (!rawUrl) throw new Error('Missing required parameter: url')
-
-      const prepared = prepareSecretRequest({
+      const method = ((params.method as string) || 'GET').toUpperCase()
+      const request = snapshotSecretRequest({
         url: rawUrl,
         headers: (params.headers as Record<string, string>) || {},
         body: params.body as string | undefined,
         basicAuth: params.basicAuth as SecretRequest['basicAuth'],
       })
-      const method = ((params.method as string) || 'GET').toUpperCase()
-      const response = await requestUrl({ ...prepared, method, throw: false })
+      if (params.background !== undefined) {
+        const session = context?.session
+        if (!session || session.isAutomaticTurn || session.getToolMode('fetch') === 'off')
+          throw new Error(
+            'Background HTTP requires an enabled fetch tool in a human-started chat turn'
+          )
+        const options = backgroundOptions.parse(params.background)
+        const once = context?.downloadKeyConsent
+        if (once && (options.resume || options.format === 'poll'))
+          throw new Error('Polling and reconnecting require persistent key consent')
+        const url = new URL(request.url)
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+          throw new Error('Background HTTP requires an HTTP(S) URL without embedded credentials')
+        if ((options.resume || options.format === 'poll') && method !== 'GET')
+          throw new Error('Only GET can poll or resume background HTTP')
+        if (options.format === 'sse' && options.resume?.id_field)
+          throw new Error('Resumable SSE uses native event IDs')
+        if (options.format === 'lines' && options.resume)
+          throw new Error('Line streams do not provide replay IDs')
+        if (
+          options.resume &&
+          options.format !== 'sse' &&
+          (!options.resume.id_field || !options.resume.cursor_param)
+        )
+          throw new Error('JSON replay requires id_field and cursor_param')
+        if (options.format === 'poll' && !options.resume && !options.non_replayable)
+          throw new Error(
+            'Polling requires replay IDs or an explicit non_replayable service contract'
+          )
+        const info = secretRequestInfo(request)
+        const prepared = prepareSecretRequest(request, once)
+        if (
+          options.contains &&
+          prepared.secretValues.some((value) => options.contains?.includes(value))
+        )
+          throw new Error('A wake filter cannot include a saved key')
+        const launch = {
+          request,
+          bindings: info.bindings,
+          format: options.format,
+          idleMs: options.idle_ms,
+          resume: options.resume
+            ? { idField: options.resume.id_field, cursorParam: options.resume.cursor_param }
+            : undefined,
+        }
+        // A live request can use any otherwise authorized headers. Persist only templates
+        // whose authorization fields contain references and whose URL carries no query credentials.
+        const resumable = options.resume ? launch : undefined
+        if (
+          resumable &&
+          (url.search ||
+            url.hash ||
+            request.body !== undefined ||
+            Object.entries(request.headers ?? {}).some(
+              ([name, value]) =>
+                !/^(accept|content-type)$/i.test(name) &&
+                !/^(?:Bearer )?\$\{abele_key:[^}]+\}$/.test(value)
+            ) ||
+            (request.basicAuth && !/^\$\{abele_key:[^}]+\}$/.test(request.basicAuth.password)))
+        )
+          throw new Error(
+            'Replay requires a request template without raw credentials or query values'
+          )
+        const anchor = session.branchLeafId ?? undefined
+        const owner = await session.ensureDelegationParentId()
+        await session.saveForRelease()
+        signal?.throwIfAborted()
+        const path = session.currentChatFile.value?.path
+        if (!path || session.delegationParentId !== owner || !session.ownsBackgroundBranch(anchor))
+          throw new Error('The saved chat branch changed before the request could start')
+        const taskId = `http-${owner}-${anchor ?? 'root'}-${id}`
+        const started = await vaultBackgroundCommands().registerHttp(taskId, owner, options, {
+          node: '',
+          nodeIdentity: '',
+          stream: '',
+          path,
+          branchAnchor: anchor,
+          title: `${method} ${url.host}`,
+          commandLine: `${method} ${url.origin}`,
+          http: { resumable },
+        })
+        if (started) {
+          if (signal?.aborted || !session.ownsBackgroundBranch(anchor)) {
+            await vaultBackgroundCommands().stopCommand(owner, taskId)
+            throw new Error('Background HTTP admission was cancelled')
+          }
+          attachBackgroundHttp(taskId, launch, method, once)
+        }
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ task_id: taskId, next_after: 0 }) }],
+        }
+      }
+      const timeout = params.timeout_ms ?? DEFAULT_TIMEOUT_MS
+      if (
+        typeof timeout !== 'number' ||
+        !Number.isInteger(timeout) ||
+        timeout < 1 ||
+        timeout > MAX_TIMEOUT_MS
+      ) {
+        throw new Error(`timeout_ms must be an integer from 1 to ${MAX_TIMEOUT_MS}`)
+      }
+
+      const prepared = prepareSecretRequest(request)
+      const response = await requestUrl({
+        ...prepared,
+        method,
+        timeoutMs: timeout,
+        throw: false,
+      }).catch((error: unknown) => {
+        if (error instanceof Error && /^Request timed out/.test(error.message))
+          throw new Error(
+            `${error.message}. Use background mode to receive output while the request is open.`
+          )
+        throw error
+      })
 
       let responseBody = ''
       const contentType = response.headers['content-type'] || ''

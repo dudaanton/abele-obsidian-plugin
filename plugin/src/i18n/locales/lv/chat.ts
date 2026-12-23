@@ -1,4 +1,5 @@
 export const chat = {
+  'chat.backgroundWaitingHttp': 'Gaida HTTP pakalpojumu',
   'chat.backgroundFinished': 'Pabeigtie ({count})',
   'chat.backgroundClear': 'Notīrīt pabeigtos uzdevumus',
   'chat.backgroundSeconds': '{count} s',

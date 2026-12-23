@@ -551,6 +551,7 @@ import {
   secretRequestForTool,
   allowSecretRequestOrigins,
   type DownloadKeyRecipient,
+  canSendSavedKeyOnce,
   isDownloadTool,
 } from '@/ai/tools/secretUtils'
 import Icon from './obsidian/Icon.vue'
@@ -967,7 +968,11 @@ const resolvedKeyRequest = computed(() => {
   void AbeleConfig.getInstance().version.value
   return secretRequestForTool(props.message.toolName ?? '', effectiveParams.value)
 })
-const downloadKeyRequest = computed(() => isDownloadTool(props.message.toolName ?? ''))
+const downloadKeyRequest = computed(() =>
+  props.nodePrompt
+    ? isDownloadTool(props.message.toolName ?? '')
+    : canSendSavedKeyOnce(props.message.toolName ?? '', effectiveParams.value)
+)
 const keyRequest = computed(() => secretNames(resolvedKeyRequest.value).length > 0)
 const keyInfo = computed(() => {
   void keyRevision.value

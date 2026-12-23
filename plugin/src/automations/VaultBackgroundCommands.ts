@@ -5,17 +5,37 @@ import { BackgroundTaskStore } from './BackgroundTaskStore'
 import { NodeService } from '@/node/NodeService'
 import { collectBackgroundCommand, commandJournal } from '@/node/backgroundCommandJournal'
 
-import { TFile } from 'obsidian'
+import { Platform, TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { delegationIdentityPath } from '@/ai/delegationIdentity'
 import { requireDelegationScope } from '@/ai/tools/node/delegationScope'
+import { finishHttp, runBackgroundHttp } from './runBackgroundHttp'
+import type { ResumableHttpRequest } from './backgroundHttpTypes'
+import type { DownloadKeyRecipient } from '@/ai/tools/secretUtils'
 
 export const backgroundCommandEntries = shallowRef<
   Awaited<ReturnType<BackgroundTasks['commands']>>
 >([])
 
 let registry: BackgroundTasks | undefined
+const activeHttp = new Map<string, { controller: AbortController; resumable: boolean }>()
+
+export function attachBackgroundHttp(
+  id: string, options: ResumableHttpRequest, method: string, once?: DownloadKeyRecipient
+) {
+  const tasks = vaultBackgroundCommands()
+  if (activeHttp.has(id)) return
+  const controller = new AbortController()
+  const active = { controller, resumable: !!options.resume }
+  activeHttp.set(id, active)
+  const canFinish = () => registry === tasks && controller.signal.reason !== 'suspended-replay'
+  void runBackgroundHttp(tasks, id, options, method, controller.signal, canFinish, once)
+    .catch(() => console.debug('[Abele] Background HTTP could not commit its final state'))
+    .finally(() => {
+      if (activeHttp.get(id) === active) activeHttp.delete(id)
+    })
+}
 
 export function pauseBackgroundWakes(chat: string): void {
   void registry
@@ -53,6 +73,14 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
   const store = new BackgroundTaskStore(indexedDB, id, () => schedule())
   const tasks = new BackgroundTasks(store)
   registry = tasks
+  const document = app.workspace.containerEl.ownerDocument
+  const visibility = () => {
+    if (Platform.isMobileApp && document.hidden)
+      for (const { controller, resumable } of activeHttp.values())
+        controller.abort(resumable ? 'suspended-replay' : 'suspended')
+    schedule()
+  }
+  document.addEventListener('visibilitychange', visibility)
   let polling = false
   const delivering = new Set<string>()
   const poll = async () => {
@@ -64,12 +92,25 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       if (
         commands.some(
           (task) =>
-            (task.command?.stream && !task.terminal) || (task.hasPending && !task.wakePaused)
+            ((task.command?.stream || task.command?.http) && !task.terminal) ||
+            (task.hasPending && !task.wakePaused)
         )
       )
         schedule()
       for (const task of commands) {
         const source = task.command
+        if (source?.http && !task.terminal) {
+          if (source.stopRequested) {
+            const active = activeHttp.get(task.id)
+            if (active) active.controller.abort('stopped')
+            else await finishHttp(tasks, task.id, 0)
+          } else if (!activeHttp.has(task.id)) {
+            if (Platform.isMobileApp && document.hidden) continue
+            if (source.http.resumable) attachBackgroundHttp(task.id, source.http.resumable, 'GET')
+            else await finishHttp(tasks, task.id, 1, 'HTTP interrupted. Output may be missing.')
+          }
+          continue
+        }
         if (!source?.stream || task.terminal || registry !== tasks) continue
         try {
           let stopRequested = source.stopRequested
@@ -154,6 +195,8 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
           const canDeliver = (id: string) => {
             const descriptor = commands.find((command) => command.id === id)?.command
             if (!descriptor || !current.ownsBackgroundBranch(descriptor.branchAnchor)) return false
+            if (descriptor.http) return current.getToolMode('fetch') !== 'off'
+            if (current.getToolMode('node_command_run') === 'off') return false
             try {
               requireDelegationScope(
                 current,
@@ -180,7 +223,6 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
                 const verify = () =>
                   registry === tasks &&
                   current.delegationParentId === owner &&
-                  current.getToolMode('node_command_run') !== 'off' &&
                   !NodeService.hasPendingManagerApproval(owner) &&
                   (batch.taskIds?.every(canDeliver) ?? false)
                 return current.wakeForBackgroundTasks(owner, batch, verify)
@@ -228,10 +270,13 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
       )
   })
   return () => {
+    document.removeEventListener('visibilitychange', visibility)
     vault.offref(rename)
     vault.offref(deletion)
     if (timer !== undefined) window.clearTimeout(timer)
     if (registry === tasks) {
+      for (const { controller } of activeHttp.values()) controller.abort('unload')
+      activeHttp.clear()
       registry = undefined
       backgroundCommandEntries.value = []
     }

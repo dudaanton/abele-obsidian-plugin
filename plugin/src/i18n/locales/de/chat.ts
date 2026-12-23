@@ -1,4 +1,5 @@
 export const chat = {
+  'chat.backgroundWaitingHttp': 'Warten auf den HTTP-Dienst',
   'chat.backgroundFinished': 'Abgeschlossen ({count})',
   'chat.backgroundClear': 'Abgeschlossene Aufgaben löschen',
   'chat.backgroundSeconds': '{count} s',

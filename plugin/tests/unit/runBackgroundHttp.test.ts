@@ -1,0 +1,164 @@
+import { webcrypto } from 'node:crypto'
+import { afterEach, expect, it, vi } from 'vitest'
+import { BackgroundTasks, type TaskState } from '@/automations/BackgroundTasks'
+import { runBackgroundHttp } from '@/automations/runBackgroundHttp'
+import { HttpTransportError, openHttpStream } from '@/helpers/streamingHttp'
+
+vi.mock('@/helpers/streamingHttp', async (original) => ({
+  ...(await original<typeof import('@/helpers/streamingHttp')>()),
+  openHttpStream: vi.fn(),
+}))
+vi.mock('@/helpers/http', async (original) => ({
+  ...(await original<typeof import('@/helpers/http')>()),
+  checkRequest: () => [],
+}))
+vi.mock('@/ai/tools/secretUtils', () => ({
+  prepareSecretRequest: (request: object) => ({
+    ...request,
+    secretValues: ['sample-private-token'],
+  }),
+  validateSecretBindings: () => {},
+  redactSecrets: (text: string, values: string[]) =>
+    values.reduce((output, value) => output.replaceAll(value, '[saved key]'), text),
+}))
+
+afterEach(() => {
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const request = { url: 'https://example.invalid/' }
+const intent = { node: '', nodeIdentity: '', stream: '', path: 'Sample.abchat', http: {} }
+const encoder = new TextEncoder()
+
+function inbox() {
+  const state: TaskState = { tasks: new Map(), inbox: [], sequence: 0, batches: new Map() }
+  const reopen = () =>
+    new BackgroundTasks({
+      async update(change) {
+        return change(state)
+      },
+    })
+  return { reopen, state }
+}
+
+it('commits and redacts a line before EOF, then stops the reader', async () => {
+  const { reopen, state } = inbox()
+  const tasks = reopen()
+  await tasks.registerHttp('stream', 'chat', { wake: 'output' }, intent)
+  let push: ReadableStreamDefaultController<Uint8Array> | undefined
+  const cancel = vi.fn()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      push = controller
+    },
+    cancel,
+  })
+  const controller = new AbortController()
+  vi.mocked(openHttpStream).mockImplementation(async (_hop, signal) => {
+    signal.addEventListener('abort', () => push?.error(signal.reason), { once: true })
+    return { status: 200, headers: new Headers(), body }
+  })
+  const running = runBackgroundHttp(
+    tasks,
+    'stream',
+    { request, format: 'lines', idleMs: 0, bindings: [] },
+    'GET',
+    controller.signal,
+    () => true
+  )
+  push?.enqueue(encoder.encode('echo sample-priv'))
+  push?.enqueue(encoder.encode('ate-token\n'))
+  await vi.waitFor(() =>
+    expect(state.inbox[0]?.record).toEqual({ kind: 'stdout', text: 'echo [saved key]' })
+  )
+  expect(state.inbox).toHaveLength(1)
+  await tasks.stopCommand('chat', 'stream')
+  controller.abort('stopped')
+  await running
+  expect(state.inbox.at(-1)?.record).toEqual({ kind: 'exit', code: 0 })
+  expect(JSON.stringify(state.inbox)).not.toContain('sample-private-token')
+})
+
+it.each([5, 37, 91])('reattaches resumable GETs through interrupted commits (%i)', async (seed) => {
+  vi.stubGlobal('crypto', webcrypto)
+  const { reopen, state } = inbox()
+  const initial = reopen()
+  await initial.registerHttp('stream', 'chat', { wake: 'output' }, intent)
+  const options = { request, format: 'sse' as const, idleMs: 0, bindings: [], resume: {} }
+  let random = seed
+  for (let cursor = 0; cursor < 5; cursor++) {
+    random = (Math.imul(random, 1664525) + 1013904223) >>> 0
+    const text = `id: ${cursor}\ndata: record ${cursor}\n\n`
+    const replay = cursor ? `id: ${cursor - 1}\ndata: record ${cursor - 1}\n\n` : ''
+    const bytes = encoder.encode(replay + text)
+    const cut = random % bytes.length
+    const controller = new AbortController()
+    let connection: ReadableStreamDefaultController<Uint8Array> | undefined
+    const body = new ReadableStream<Uint8Array>({
+      start(value) {
+        connection = value
+      },
+    })
+    vi.mocked(openHttpStream).mockImplementationOnce(async (hop, signal) => {
+      expect(hop.headers?.['Last-Event-ID']).toBe(cursor ? String(cursor - 1) : undefined)
+      signal.addEventListener('abort', () => connection?.error(signal.reason), { once: true })
+      return { status: 200, headers: new Headers(), body }
+    })
+    const running = runBackgroundHttp(
+      reopen(),
+      'stream',
+      options,
+      'GET',
+      controller.signal,
+      () => false
+    )
+    connection?.enqueue(bytes.slice(0, cut))
+    connection?.enqueue(bytes.slice(cut))
+    await vi.waitFor(() => expect(state.tasks.get('stream')?.httpCursor).toBe(String(cursor)))
+    controller.abort('unload')
+    await running
+  }
+  expect(state.inbox.map(({ record }) => record)).toEqual(
+    Array.from({ length: 5 }, (_, i) => ({ kind: 'stdout', text: `record ${i}` }))
+  )
+})
+
+it('pages ordered poll records and exposes an expired checkpoint without replay', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  const { reopen, state } = inbox()
+  const tasks = reopen()
+  await tasks.registerHttp('stream', 'chat', { wake: 'output' }, intent)
+  const page = new Response('[{"id":1,"message":"first"},{"id":2,"message":"second"}]')
+  vi.mocked(openHttpStream)
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce(new Response(null, { status: 410 }))
+  const options = {
+    request, bindings: [], idleMs: 0, format: 'poll' as const,
+    resume: { idField: 'id', cursorParam: 'after' },
+  }
+  await runBackgroundHttp(tasks, 'stream', options, 'GET', new AbortController().signal, () => true)
+  expect(vi.mocked(openHttpStream).mock.calls.map(([hop]) => hop.url)).toEqual([
+    'https://example.invalid/',
+    'https://example.invalid/?after=2',
+  ])
+  expect(state.inbox.map(({ record }) => record)).toEqual([
+    { kind: 'stdout', text: '{"id":1,"message":"first"}' },
+    { kind: 'stdout', text: '{"id":2,"message":"second"}' },
+    { kind: 'gap', text: 'HTTP failed with status 410. Output may be missing.' },
+    { kind: 'exit', code: 1 },
+  ])
+})
+
+it('does not retry a mutation after an uncertain connection failure', async () => {
+  const { reopen, state } = inbox()
+  const tasks = reopen()
+  await tasks.registerHttp('stream', 'chat', { wake: 'completion' }, intent)
+  vi.mocked(openHttpStream).mockRejectedValue(new HttpTransportError('Connection interrupted.', true))
+  await runBackgroundHttp(
+    tasks, 'stream', { request, format: 'lines', idleMs: 0, bindings: [] },
+    'POST', new AbortController().signal, () => true
+  )
+  expect(openHttpStream).toHaveBeenCalledTimes(1)
+  expect(state.inbox.map(({ record }) => record.kind)).toEqual(['gap', 'exit'])
+})

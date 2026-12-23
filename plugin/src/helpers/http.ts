@@ -55,7 +55,11 @@ function checkSize(answer: RequestUrlResponse, max: number): void {
 }
 
 /** Read browser-fetch bodies incrementally rather than buffering an unbounded error page. */
-export async function readTextLimited(response: Response, max: number): Promise<string> {
+export async function readTextLimited(
+  response: Response,
+  max: number,
+  onBytes?: () => void
+): Promise<string> {
   if (!response.body) {
     const text = await response.text()
     if (new TextEncoder().encode(text).length > max) throw new Error('Response too large')
@@ -69,6 +73,7 @@ export async function readTextLimited(response: Response, max: number): Promise<
     while (true) {
       const { done, value } = await reader.read()
       if (done) return text + decoder.decode()
+      onBytes?.()
       size += value.byteLength
       if (size > max) throw new Error('Response too large')
       text += decoder.decode(value, { stream: true })

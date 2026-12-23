@@ -634,6 +634,29 @@ fixed, then edit the rest by hand — and read a note again before editing it af
 
 `web_search` (Brave), `fetch`, `download_image`, `download_file`.
 
+Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to
+30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.
+
+Use `fetch` with `background: {format: "lines", wake: "output", contains: "READY"}` to
+collect output as complete records and return a task ID before the request finishes. Formats
+are `lines`, `ndjson`, `sse`, and `poll`. The output wake filter is optional. Every task
+can wake on completion, and the default policy wakes only on completion. Use
+`manage_background_tasks` to read, watch, list, or stop the task.
+
+Background requests have no total deadline. The optional `idle_ms` deadline covers time
+without incoming bytes and defaults to zero. A poll uses GET and accepts one JSON message,
+an array of ordered messages, or a 204 response. Replay requires stable unique IDs. For
+JSON, use `resume: {id_field: "id", cursor_param: "after"}`. SSE uses native event IDs and
+`Last-Event-ID` with `resume: {}`. Only GET can reconnect. A service that explicitly
+accepts non-replayable polling can use `non_replayable: true`; a disconnect can leave a gap.
+For replay the request must have a safe saved template with saved-key references in
+authentication fields. Redirects are refused. Keep secrets out of literal wake filters.
+
+iOS may suspend Obsidian, stall the response, or close the connection while the app is in
+the background. Collection can continue only while the app runs. When suspension is
+reported, the plugin closes the connection and resumes an authorized replayable GET after
+the app becomes visible. A one-shot request can end with an interruption and an output gap.
+
 `${abele_key:name}` substitutions require an allowed origin for that named key, confirmed on
 this device. The approval shows the names and recipient, never key values, and offers to allow
 an address. Allowing it is remembered: later requests to that origin with those keys do not

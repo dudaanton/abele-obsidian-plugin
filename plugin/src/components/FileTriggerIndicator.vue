@@ -36,7 +36,7 @@
               >
               <div class="abele-background-meta">
                 <span><span class="abele-background-state" :class="stateClass(task)" />{{ status(task) }}</span>
-                <template v-if="task.command">
+                <template v-if="task.command?.nodeLabel || task.command?.node">
                   <span aria-hidden="true">·</span>
                   <span class="abele-background-node" :title="task.command.nodeLabel ?? task.command.node">
                     {{ task.command.nodeLabel ?? task.command.node }}
@@ -181,6 +181,7 @@ function status(task: (typeof tasks.value)[number]) {
   if (task.observedState === 'storage_full') return t('chat.backgroundStorageFull')
   if (task.observedState === 'pending_approval') return t('chat.backgroundWaiting', { count: 1 })
   if (task.observedState === 'running') return t('chat.backgroundRunningState')
+  if (task.command?.http) return t('chat.backgroundWaitingHttp')
   return t('chat.backgroundWaitingNode')
 }
 
@@ -194,8 +195,10 @@ async function resume(chat: string) {
 
 const output = ref<{ id: string; text: string; follow: boolean }>()
 function scrollOutput(element: unknown) {
-  if (element instanceof HTMLElement && output.value?.follow)
-    element.scrollTop = element.scrollHeight
+  const node = element as HTMLElement | null
+  const host = node?.ownerDocument?.defaultView
+  if (host && node?.instanceOf(host.HTMLElement) && output.value?.follow)
+    node.scrollTop = node.scrollHeight
 }
 async function showOutput(task: (typeof tasks.value)[number]) {
   if (output.value?.id === task.id) {

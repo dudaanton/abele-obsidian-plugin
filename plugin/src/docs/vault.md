@@ -4244,3 +4244,11 @@ do not inherit the local inbox or its command ownership.
 The local output limit is 8 MiB per command and 32 MiB per vault inbox. If collection
 reaches a limit, consumed output can free space. If no space is available, the inbox
 records an output gap and continues collecting the command’s exit.
+### Background HTTP tasks
+
+The device-local background inbox holds redacted HTTP records, pending wakes, and the last
+committed replay ID. A replayable GET also keeps its approved request template with key
+references, never expanded credentials. A one-shot request keeps its task metadata and
+committed output and is marked interrupted if the app restarts while the request is open.
+Chat history carries compact wake markers and read references. The device-local inbox
+holds the output itself.

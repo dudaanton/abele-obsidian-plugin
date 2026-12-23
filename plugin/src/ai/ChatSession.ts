@@ -1593,6 +1593,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   getToolMode(toolName: string, toolCallId?: string): ToolMode {
+    if (toolName === 'manage_background_tasks' && this.getToolMode('fetch') !== 'off')
+      return this.needsApproval(toolName) ? 'ask' : 'auto'
     if (isNodeDelegateInstruction(toolName))
       return nodeToolAccess(toolName, this.effectiveNodeScope)
         ? this.getToolMode('delegate')
@@ -1736,6 +1738,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         ]
       : scopeFiltered
     const withSelection = offered ? [...withNode, createEditSelectionTool(this)] : withNode
+    const manageHttp = this.getToolMode('fetch') !== 'off'
+      ? allTools.find((tool) => tool.name === 'manage_background_tasks')
+      : undefined
+    if (manageHttp && !withSelection.some((tool) => tool.name === manageHttp.name))
+      withSelection.push(manageHttp)
     if (this.kind === 'comment' && this.anchor.value?.message && this.anchor.value.quote)
       withSelection.push(createReplyRevisionTool(this))
 
@@ -1769,6 +1776,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // Context tools belong to the passage or the conversation, not to a section. The node tools
     // a scope brings wait in the node section, open from the start (`openToolSections`).
     const context = new Set([REPLY_REVISION_TOOL, READ_RESULT, 'rename_chat'])
+    if (manageHttp && this.openToolSections().includes('web')) context.add(manageHttp.name)
     if (offered) context.add(EDIT_SELECTION_TOOL)
     if (this.bookAnchored()) for (const name of BOOK_READ_TOOLS) context.add(name)
     const offer = offerSections({

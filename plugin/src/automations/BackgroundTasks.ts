@@ -1,3 +1,5 @@
+import type { HttpCheckpoint, ResumableHttpRequest } from './backgroundHttpTypes'
+
 const MAX_TASK_OUTPUT = 8 * 1024 * 1024
 const MAX_VAULT_OUTPUT = 32 * 1024 * 1024
 
@@ -25,6 +27,7 @@ export interface BackgroundCommandIntent {
   commandLine?: string
   nodeLabel?: string
   stopRequested?: boolean
+  http?: { resumable?: ResumableHttpRequest }
 }
 
 interface OutputPosition {
@@ -54,6 +57,9 @@ interface Task {
   bytes?: number
   partial?: OutputFragments
   terminal?: TaskRecord & { kind: 'exit' }
+  httpCursor?: string
+  httpSeen?: Map<string, string>
+  httpIndexBytes?: number
 }
 
 interface InboxRecord {
@@ -151,6 +157,24 @@ export class BackgroundTasks {
     })
   }
 
+  registerHttp(
+    id: string,
+    chat: string,
+    policy: WakePolicy,
+    command: BackgroundCommandIntent
+  ): Promise<boolean> {
+    return this.store.update((state) => {
+      const current = state.tasks.get(id)
+      if (current) {
+        if (current.chat !== chat || !current.command?.http)
+          throw new Error('Background HTTP task identity changed')
+        return false
+      }
+      state.tasks.set(id, { chat, policy, command, cursor: 0, createdAt: this.now() })
+      return true
+    })
+  }
+
   private inspect<T>(read: (state: TaskState) => T): Promise<T> {
     return this.store.inspect ? this.store.inspect(read) : this.store.update(read)
   }
@@ -209,6 +233,10 @@ export class BackgroundTasks {
           delete task.partial
           delete task.readCalls
           delete task.readPosition
+          delete task.httpSeen
+          delete task.httpCursor
+          delete task.httpIndexBytes
+          if (command.http) delete command.http.resumable
         }
       }
       if (!deleted.size) return
@@ -285,11 +313,18 @@ export class BackgroundTasks {
     })
   }
 
-  checkpoint(id: string): Promise<({ cursor: number } & OutputFragments) | undefined> {
+  checkpoint(id: string) {
     return this.inspect((state) => {
       const task = state.tasks.get(id)
       if (!task || task.terminal) return undefined
-      return { cursor: task.cursor, stdout: '', stderr: '', ...task.partial }
+      return {
+        cursor: task.cursor,
+        ...(task.httpCursor !== undefined ? { httpCursor: task.httpCursor } : {}),
+        ...(task.outputGap ? { outputGap: true } : {}),
+        stdout: '',
+        stderr: '',
+        ...task.partial,
+      }
     })
   }
 
@@ -298,11 +333,22 @@ export class BackgroundTasks {
     after: number,
     through: number,
     records: readonly TaskRecord[],
-    partial?: OutputFragments
+    partial?: OutputFragments,
+    http?: HttpCheckpoint
   ): Promise<void> {
     return this.store.update((state) => {
       const task = state.tasks.get(id)
       if (!task) throw new Error('Unknown background task')
+      if (http) {
+        const seen = task.httpSeen?.get(http.id)
+        if (seen !== undefined) {
+          if (seen !== http.fingerprint)
+            throw new Error('HTTP event ID was reused for different output')
+          return
+        }
+        if ((task.httpSeen?.size ?? 0) >= 8192)
+          throw new Error('HTTP event checkpoint capacity reached')
+      }
       if (!Number.isSafeInteger(through) || through <= after) throw new Error('Invalid task page')
       if (through <= task.cursor) return
       if (after !== task.cursor) throw new Error('Task journal cursor mismatch')
@@ -312,9 +358,11 @@ export class BackgroundTasks {
         return
       }
       const size = (text: string) => new TextEncoder().encode(text).byteLength
+      const indexBytes = http ? size(http.id) + size(http.fingerprint) + 32 : 0
       const previousPartial = task.partial ?? { stdout: '', stderr: '' }
       let nextPartial = partial ?? previousPartial
       let delta =
+        indexBytes +
         size(nextPartial.stdout) +
         size(nextPartial.stderr) -
         size(previousPartial.stdout) -
@@ -359,6 +407,7 @@ export class BackgroundTasks {
       state.bytes = (state.bytes ?? 0) + delta
       for (const record of records) {
         if (task.terminal) throw new Error('Record after task termination')
+        if (record.kind === 'gap' && task.command?.http) task.gap = true
         const policy = task.policy
         const pending =
           !task.command?.stopRequested &&
@@ -370,10 +419,23 @@ export class BackgroundTasks {
         if (record.kind === 'exit') {
           task.terminal = { ...record }
           task.finishedAt = this.now()
+          if (task.command?.http) {
+            task.bytes = Math.max(0, (task.bytes ?? 0) - (task.httpIndexBytes ?? 0))
+            state.bytes = Math.max(0, (state.bytes ?? 0) - (task.httpIndexBytes ?? 0))
+            delete task.httpCursor
+            delete task.httpSeen
+            delete task.httpIndexBytes
+            delete task.command.http.resumable
+          }
         }
         state.inbox.push({ task: id, sequence: ++state.sequence, record: { ...record }, pending })
       }
       task.cursor = through
+      if (http && !task.outputGap) {
+        task.httpCursor = http.id
+        task.httpIndexBytes = (task.httpIndexBytes ?? 0) + indexBytes
+        ;(task.httpSeen ??= new Map()).set(http.id, http.fingerprint)
+      }
       if (partial || nextPartial !== previousPartial)
         task.partial = {
           stdout: nextPartial.stdout,
