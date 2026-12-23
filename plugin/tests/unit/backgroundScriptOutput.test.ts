@@ -7,41 +7,54 @@ import {
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
 
-it('records a gap and a terminal failure when writing script output fails', async () => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  const stop = startVaultBackgroundCommands({
-    loadLocalStorage: () => 'sample-vault',
-    workspace: { containerEl: document.body },
-    vault: { on: vi.fn(), offref: vi.fn() },
-  } as unknown as App)
-  try {
-    const tasks = vaultBackgroundCommands()
-    await tasks.registerHttp(
-      'script',
-      'chat',
-      { wake: 'output' },
+it.each(['output', 'terminal'])(
+  'records a gap and terminal failure after a failed %s write',
+  async (failure) => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    const stop = startVaultBackgroundCommands(
       {
-        node: '',
-        nodeIdentity: '',
-        stream: '',
-        path: 'Sample.abchat',
-        scriptTool: 'script_sample',
-      }
+        loadLocalStorage: () => 'sample-vault',
+        workspace: { containerEl: document.body },
+        vault: { on: vi.fn(), offref: vi.fn() },
+      } as unknown as App,
+      () => false
     )
-    vi.spyOn(tasks, 'ingest').mockRejectedValueOnce(new Error('sample storage failure'))
-    attachBackgroundScript('chat', 'script', async (signal, log) => {
-      log('sample output')
-      await new Promise<void>((resolve) =>
-        signal.addEventListener('abort', () => resolve(), { once: true })
+    try {
+      const tasks = vaultBackgroundCommands()
+      await tasks.registerHttp(
+        'script',
+        'chat',
+        { wake: 'output' },
+        {
+          node: '',
+          nodeIdentity: '',
+          stream: '',
+          path: 'Sample.abchat',
+          scriptTool: 'script_sample',
+        }
       )
-      return ''
-    })
-    await vi.waitFor(async () => {
-      expect((await tasks.commands('chat'))[0]?.terminal).toEqual({ kind: 'exit', code: 1 })
-    })
-    expect((await tasks.readCommand('chat', 'script', 0)).record).toMatchObject({ kind: 'gap' })
-  } finally {
-    stop()
-    vi.unstubAllGlobals()
+      vi.spyOn(tasks, 'ingest').mockRejectedValueOnce(new Error('sample storage failure'))
+      attachBackgroundScript('chat', 'script', async (signal, log) => {
+        if (failure === 'terminal') {
+          await new Promise((resolve) => setTimeout(resolve, 1200))
+          return ''
+        }
+        log('sample output')
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        )
+        return ''
+      })
+      await vi.waitFor(
+        async () => {
+          expect((await tasks.commands('chat'))[0]?.terminal).toEqual({ kind: 'exit', code: 1 })
+        },
+        { timeout: 5000 }
+      )
+      expect((await tasks.readCommand('chat', 'script', 0)).record).toMatchObject({ kind: 'gap' })
+    } finally {
+      stop()
+      vi.unstubAllGlobals()
+    }
   }
-})
+)

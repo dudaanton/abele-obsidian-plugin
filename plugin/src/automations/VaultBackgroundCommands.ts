@@ -199,6 +199,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         commands.some(
           (task) =>
             ((task.command?.stream ||
+              task.command?.scriptTool ||
               (task.command?.http &&
                 (task.observedState !== 'http_paused' || task.command.stopRequested))) &&
               !task.terminal) ||
@@ -215,7 +216,7 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
               tasks,
               task.id,
               task.command?.stopRequested ? 0 : 1,
-              'Script interrupted by an application restart. Some output may be missing.'
+              'Script completion was interrupted by an application restart or a storage failure. Some output may be missing.'
             )
           }
           continue
@@ -380,7 +381,10 @@ export function startVaultBackgroundCommands(app: App, ready = () => true): () =
         schedule()
         return
       }
-      void poll().catch((error) => console.error('[Abele] Background inbox poll failed', error))
+      void poll().catch((error) => {
+        console.error('[Abele] Background inbox poll failed', error)
+        schedule()
+      })
     }, 1000)
   }
   schedule()
