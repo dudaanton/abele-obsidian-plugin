@@ -599,7 +599,7 @@ describe('public Basic requests with real configuration persistence', () => {
     expect(answer.status).toBe(401)
     expect(send).toHaveBeenCalledTimes(1)
   })
-  it('redacts derived credentials from responses and network errors and drops them on cross-origin redirects', async () => {
+  it('redacts derived credentials and stops scripts at cross-origin redirects', async () => {
     await allowKeyRecipient({ address: origin, keyId })
     const fault = new Error('Sample failure: ' + basicAuth(username, password))
     fault.name = 'Sample ' + basicAuth(username, password)
@@ -618,8 +618,8 @@ describe('public Basic requests with real configuration persistence', () => {
       text: '',
       arrayBuffer: new ArrayBuffer(0),
     })
-    await literal()
-    expect(send.mock.calls[2][0].headers.Authorization).toBeUndefined()
+    expect((await literal()).status).toBe(302)
+    expect(send).toHaveBeenCalledTimes(2)
   })
   it('executes both registered download Basic inputs and redacts an HTTP 401 echo instead of misclassifying it as a transport refusal', async () => {
     await allowKeyRecipient({ address: origin, keyId })

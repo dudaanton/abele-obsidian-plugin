@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { buildScriptContext } from '@/scripting/ScriptContext'
@@ -15,7 +15,9 @@ vi.mock('obsidian', async () => ({
   ...(await vi.importActual('../mocks/obsidian')),
   requestUrl: mocks.request,
 }))
+afterEach(() => setRequestTransport(undefined))
 beforeEach(async () => {
+  setRequestTransport(mocks.request)
   const app = useVault([])
   app.secretStorage.setSecret('sample-key', 'sample-value')
   AbeleConfig.getInstance().ai = {
@@ -122,36 +124,38 @@ it('rejects unsupported bodies before approval or transport', async () => {
   expect(mocks.request).not.toHaveBeenCalled()
 })
 
-it('preserves opaque bytes through a redirect while dropping the Authorization header', async () => {
-  const body = new TextEncoder().encode('sample-value ${abele_key:sample}').buffer
+it.each([
+  { status: 307, binary: true, key: true },
+  { status: 308, binary: true, key: false },
+  { status: 303, binary: false, key: true },
+  { status: 302, binary: false, key: false },
+])('stops protected requests at cross-origin redirects %j', async ({ status, binary, key }) => {
   const send = vi
     .fn()
     .mockResolvedValueOnce({
-      status: 307,
+      status,
       headers: { location: 'https://receiver.sample.example/upload' },
+      text: '',
       arrayBuffer: new ArrayBuffer(0),
     })
     .mockResolvedValueOnce({ status: 204, headers: {}, text: '', arrayBuffer: new ArrayBuffer(0) })
   setRequestTransport(send)
   try {
     const ctx = buildScriptContext({ params: {}, signal: new AbortController().signal, logs: [] })
-    await ctx.fetch('https://api.sample.example/upload', {
+    const response = await ctx.fetch('https://api.sample.example/upload', {
       method: 'POST',
       headers: {
-        Authorization: 'Bearer ${abele_key:sample}',
-        'Content-Type': 'application/octet-stream',
+        ...(key ? { Authorization: 'Bearer ${abele_key:sample}' } : {}),
+        'Content-Type': binary
+          ? 'application/octet-stream'
+          : key
+            ? 'text/plain'
+            : 'multipart/form-data; boundary=sample',
       },
-      body,
+      body: binary ? new TextEncoder().encode('sample-value ${abele_key:sample}').buffer : 'sample',
     })
-    expect(send).toHaveBeenCalledTimes(2)
-    expect(send).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        url: 'https://receiver.sample.example/upload',
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body,
-      })
-    )
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(response.status).toBe(status)
   } finally {
     setRequestTransport(undefined)
   }
@@ -190,4 +194,31 @@ describe('script saved-key confirmation boundary', () => {
     ).rejects.toThrow('Not approved')
     expect(mocks.request).not.toHaveBeenCalled()
   })
+})
+
+it('uses a redirect-controlled phone hop for protected bytes', async () => {
+  const send = vi.fn(async () => ({
+    status: 308,
+    headers: { location: 'https://receiver.sample.example/upload' },
+    data: '',
+  }))
+  vi.stubGlobal('Capacitor', {
+    isNativePlatform: () => true,
+    Plugins: { CapacitorHttp: { request: send } },
+  })
+  setRequestTransport(undefined)
+  try {
+    const ctx = buildScriptContext({ params: {}, signal: new AbortController().signal, logs: [] })
+    const response = await ctx.fetch('https://api.sample.example/upload', {
+      method: 'POST',
+      body: new Uint8Array([0, 255, 1]),
+    })
+    expect(response.status).toBe(308)
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ disableRedirects: true, dataType: 'file', data: 'AP8B' })
+    )
+    expect(mocks.request).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

@@ -707,7 +707,13 @@ export function buildScriptContext(opts: {
               () =>
                 requestUrl({
                   ...prepared,
-                  ...(binary ? { opaqueBody: true } : {}),
+                  sameOriginRedirects:
+                    !!binary ||
+                    prepared.secretValues.length > 0 ||
+                    Object.entries(prepared.headers).some(
+                      ([name, value]) =>
+                        name.toLowerCase() === 'content-type' && /^\s*multipart\//i.test(value)
+                    ),
                   method,
                   throw: false,
                   ...limits,

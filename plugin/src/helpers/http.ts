@@ -13,8 +13,8 @@ export interface NetworkRequest extends RequestUrlParam {
   keyConsent?: RequestKeyConsent
   /** Credential-bearing downloads need redirect control on every platform. */
   requireManualRedirects?: boolean
-  /** Script uploads are opaque bytes, including during redirect handling. */
-  opaqueBody?: boolean
+  /** Inspect each hop and return the redirect itself before leaving the original origin. */
+  sameOriginRedirects?: boolean
   maxBytes?: number
 }
 
@@ -197,7 +197,7 @@ async function sendRequest(
     signal: _signal,
     maxBytes = DEFAULT_MAX_BYTES,
     requireManualRedirects,
-    opaqueBody,
+    sameOriginRedirects,
     timeoutMs,
     ...params
   } = options
@@ -206,8 +206,14 @@ async function sendRequest(
     transportOverride ??
     (net
       ? desktopTransport(net, maxBytes, signal)
-      : requireManualRedirects
-        ? (request) => singleHopRequest(request, { maxBytes, signal, timeoutMs, exactBytes: true })
+      : requireManualRedirects || sameOriginRedirects
+        ? (request) =>
+            singleHopRequest(request, {
+              maxBytes,
+              signal,
+              timeoutMs,
+              exactBytes: !!requireManualRedirects,
+            })
         : null)
   if (!send) {
     const answer = await requestUrl(params)
@@ -252,6 +258,7 @@ async function sendRequest(
     if (!['https:', 'http:'].includes(next.protocol) || next.username || next.password)
       throw new Error('Invalid network redirect')
     const changed = next.origin !== new URL(current.url).origin
+    if (changed && sameOriginRedirects) return answer
     const method = (current.method ?? 'GET').toUpperCase()
     const toGet =
       (answer.status === 303 && method !== 'HEAD') ||
@@ -265,11 +272,8 @@ async function sendRequest(
       for (const [name, value] of Object.entries(headers))
         if (credentialHeader.test(name) || containsKey(value)) delete headers[name]
       if (containsKey(next.href)) throw new Error('A redirect cannot carry a key in its address')
-      if (!opaqueBody) {
-        const bodyText =
-          typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : ''
-        if (containsKey(bodyText)) throw new Error('A redirect cannot carry a key in its body')
-      }
+      const bodyText = typeof body === 'string' ? body : body ? new TextDecoder().decode(body) : ''
+      if (containsKey(bodyText)) throw new Error('A redirect cannot carry a key in its body')
     }
     current = {
       ...current,

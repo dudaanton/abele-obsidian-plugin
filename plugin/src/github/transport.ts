@@ -1,4 +1,5 @@
 /** Single-hop adapters. Obsidian requestUrl follows redirects with Authorization unchanged. */
+import { toBase64 } from '@/secrets/crypto'
 import type {
   HttpRequest as RequestUrlParam,
   HttpResponse as RequestUrlResponse,
@@ -55,7 +56,11 @@ export async function nativeRequest(
       ...request.headers,
       ...(request.contentType ? { 'Content-Type': request.contentType } : {}),
     },
-    data: request.body,
+    // The native bridge serializes its arguments as JSON. Its file mode decodes
+    // the encoded bytes before sending, preserving the caller's content type.
+    ...(request.body instanceof ArrayBuffer
+      ? { data: toBase64(new Uint8Array(request.body)), dataType: 'file' }
+      : { data: request.body }),
     responseType: 'arraybuffer',
     disableRedirects: true,
     connectTimeout: Math.min(limits.timeoutMs || Infinity, 30_000),
