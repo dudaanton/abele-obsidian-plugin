@@ -49,11 +49,11 @@ export const zipProbe = (screenshots: string) => `(async () => {
     await chats.revealSidebar({focus:false})
     await session.sendMessage('Pack the two selected sample files into a ZIP')
     report.pending=session.pendingToolCalls.value[0]?.name==='zip' && !app.vault.getAbstractFileByPath(output)
-    const card=await until(()=>document.querySelector('.abele-tool-approval'))
+    const card=await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval'))
     card.scrollIntoView({block:'center'}); await wait(300)
     report.argumentVisible=card.textContent.includes('nested/picture.bin') && card.textContent.includes('sample.bin')
     const bounds=card.getBoundingClientRect()
-    for(const el of card.querySelectorAll('*')) { const r=el.getBoundingClientRect(), style=getComputedStyle(el); if(r.width && style.display!=='none' && style.position!=='absolute') report.overflow=Math.max(report.overflow,r.right-bounds.right) }
+    for(const el of card.querySelectorAll('*')) { const r=el.getBoundingClientRect(), style=el.ownerDocument.defaultView.getComputedStyle(el); if(r.width && style.display!=='none' && style.position!=='absolute') report.overflow=Math.max(report.overflow,r.right-bounds.right) }
     const shot=${JSON.stringify(screenshots)}+'/approval.png'
     if(window.__e2eHost) await window.__e2eHost.shot(shot)
     else { const image=await require('@electron/remote').getCurrentWindow().webContents.capturePage(); require('fs').writeFileSync(shot,image.toPNG()) }

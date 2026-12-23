@@ -120,10 +120,10 @@ const PRELUDE = `
   }
   const name = (el) => el.tagName.toLowerCase() + '.' + [...el.classList].join('.')
   const overEdge = (root) => {
-    const edge = Math.min(root.getBoundingClientRect().right, window.innerWidth)
+    const edge = Math.min(root.getBoundingClientRect().right, root.ownerDocument.defaultView.innerWidth)
     const over = []
     for (const el of root.querySelectorAll('*')) {
-      const s = getComputedStyle(el)
+      const s = el.ownerDocument.defaultView.getComputedStyle(el)
       if (s.visibility === 'hidden' || s.display === 'none' || s.position === 'absolute') continue
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.right > edge + 1) over.push(name(el) + ' +' + Math.round(r.right - edge))
@@ -203,7 +203,7 @@ describe.skipIf(!available)('calendars on a phone', () => {
         // calendar here so its selected month and the feed share the fixture day.
         await (${remountFixtureView.toString()})(app.workspace, 'abele-timeline-sidebar-view')
         await window.__abeleTest.plugin.activateView('abele-timeline-sidebar-view')
-        const root = await until(() => document.querySelector('.abele-timeline-sidebar'), 10000)
+        const root = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-timeline-sidebar'), 10000)
         if (!root) return { ...report, error: 'no timeline' }
         // The list starts at the oldest overdue task, a page of days at a time; today's events
         // are further down, so it is scrolled until they are drawn.

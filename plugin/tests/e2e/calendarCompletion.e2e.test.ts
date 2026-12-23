@@ -138,7 +138,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
           await until(() => root()?.querySelector('.abele-timeline__completed-toggle')?.getAttribute('aria-checked') === 'false', 'completed items hidden')
         }
         await t.plugin.activateView('abele-timeline-sidebar-view')
-        await until(() => document.querySelector('.abele-timeline-sidebar'), 'initial timeline sidebar')
+        await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-timeline-sidebar'), 'initial timeline sidebar')
         // The sidebar intentionally starts today. Past occurrences are shown in daily
         // notes, where they must remain ordinary history rather than overdue work.
         if (!app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})) await app.vault.createFolder(${JSON.stringify(FOLDER)})

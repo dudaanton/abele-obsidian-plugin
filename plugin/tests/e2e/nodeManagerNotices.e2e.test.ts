@@ -26,7 +26,7 @@ async function inspect(label: string) {
       const notice=session.messages.value.at(-1);
       if(notice?.role!=='system'||notice.sessionMark?.text!=='Node activity update')throw Error('Wake was not retained as a system notice');
       await new Promise(r=>setTimeout(r,100));
-      const transcript=document.querySelector('.abele-ai-chat .abele-ai-chat__messages');
+      const transcript=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat .abele-ai-chat__messages');
       return JSON.stringify({text:transcript?.textContent,noticeRows:[...transcript.querySelectorAll('.abele-chat-msg_system')].filter(row=>row.textContent.includes('Node activity update')).length});
     })()`)
     ) as { text: string; noticeRows: number }
@@ -38,7 +38,7 @@ async function inspect(label: string) {
       session.isStreaming.value=true;
       session.wakeDelegationResult('sample-hidden-queued-id','Read node_command_status for sample-hidden-queued-id');
       await new Promise(r=>setTimeout(r,100));
-      return document.querySelector('.abele-ai-chat__queued')?.textContent??'';
+      return (window.__e2eHost?.surfaces ?? document).querySelector('.abele-ai-chat__queued')?.textContent??'';
     })()`)
     expect(queued).toContain('Node activity update')
     expect(queued).not.toContain('sample-hidden-queued-id')
@@ -58,8 +58,8 @@ async function inspectEscalation(label: string) {
     await evalLong("window.__abeleTest.openDialog('node-manager-run', {managerCodexApproval:true})")
     const report = JSON.parse(
       await evalLong(`(async()=>{
-      for(let i=0;i<100&&!document.querySelector('[data-manager-command]');i++)await new Promise(r=>setTimeout(r,50));
-      const root=document.querySelector('.abele-tool-approval');
+      for(let i=0;i<100&&!(window.__e2eHost?.surfaces ?? document).querySelector('[data-manager-command]');i++)await new Promise(r=>setTimeout(r,50));
+      const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval');
       const folder=root?.querySelector('[data-command-folder] .abele-command-folder');
       if(!folder)throw Error('Command folder missing');
       const short=folder.textContent,full=folder.title,text=root.textContent;
@@ -78,7 +78,7 @@ async function inspectEscalation(label: string) {
     columnShot(`${shots}/${label}-escalation.png`)
   } finally {
     await evalLong(
-      `(async()=>{const root=document.querySelector('.abele-node-manager-run');const close=[...((${modalDismiss})(root?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);if(close)close.click();else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Sample command dialog did not close')})()`
+      `(async()=>{const root=(window.__e2eHost?.surfaces ?? document).querySelector('.abele-node-manager-run');const close=[...((${modalDismiss})(root?.closest('.modal-container'), true)??[])].find(el=>el.getBoundingClientRect().width);if(close)close.click();else (root?.ownerDocument ?? document).body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));for(let i=0;i<100&&root?.isConnected;i++)await new Promise(r=>setTimeout(r,50));if(root?.isConnected)throw Error('Sample command dialog did not close')})()`
     )
   }
 }

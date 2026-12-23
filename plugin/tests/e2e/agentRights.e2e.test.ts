@@ -107,18 +107,19 @@ const probe = (desktopChecks: boolean, label: string) => `(async () => {
     await session.sendMessage('Remember this sample preference')
     report.pending = session.pendingToolCalls.value[0]?.name === 'remember'
     report.beforeMemory = (worker.memory || []).length
-    const card = await until(() => document.querySelector('.abele-tool-approval'))
+    const card = await until(() => (window.__e2eHost?.surfaces ?? document).querySelector('.abele-tool-approval'))
     if (window.__e2eHost) await ${RESTORE_PHONE_SCRIPT}
     card.scrollIntoView({block: 'center'}); await wait(400)
     const approve = [...card.querySelectorAll('button')].find(el => el.textContent.trim() === 'Allow')
     if (!approve) throw new Error('Memory approval button absent')
+    const pane = approve.ownerDocument.defaultView
     const rect = approve.getBoundingClientRect()
-    report.visible = rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight
+    report.visible = rect.width > 0 && rect.top >= 0 && rect.bottom <= pane.innerHeight
     const box = card.getBoundingClientRect()
-    report.overflow = Math.max(0, -box.left, box.right - innerWidth,
+    report.overflow = Math.max(0, -box.left, box.right - pane.innerWidth,
       ...[...card.querySelectorAll('button')].flatMap(button => {
         const bounds = button.getBoundingClientRect()
-        return [box.left - bounds.left, bounds.right - box.right, bounds.right - innerWidth]
+        return [box.left - bounds.left, bounds.right - box.right, bounds.right - pane.innerWidth]
       }))
     report.text = card.textContent
     report.shot = await shoot('memory-approval')
@@ -130,15 +131,16 @@ const probe = (desktopChecks: boolean, label: string) => `(async () => {
         const current = approve.getBoundingClientRect()
         for (const fy of [0.5, 0.25, 0.75]) for (const fx of [0.5, 0.25, 0.75]) {
           const x = Math.round(current.left + current.width * fx), y = Math.round(current.top + current.height * fy)
-          const hit = document.elementFromPoint(x, y)
-          if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight && hit && (hit === approve || approve.contains(hit))) return {x, y}
+          const hit = approve.ownerDocument.elementFromPoint(x, y)
+          if (x >= 0 && y >= 0 && x < pane.innerWidth && y < pane.innerHeight && hit && (hit === approve || approve.contains(hit))) return {x, y}
         }
-        throw Error('Approve has no hittable point: ' + JSON.stringify({box:current.toJSON(),hit:document.elementFromPoint(current.left+current.width/2,current.top+current.height/2)?.outerHTML}))
+        throw Error('Approve has no hittable point: ' + JSON.stringify({box:current.toJSON(),hit:approve.ownerDocument.elementFromPoint(current.left+current.width/2,current.top+current.height/2)?.outerHTML}))
       }
       const {x, y} = await aim()
-      report.tap = {x, y, offsetTop: visualViewport?.offsetTop, offsetLeft: visualViewport?.offsetLeft, scale: visualViewport?.scale, hit: document.elementFromPoint(x, y)?.textContent, events: []}
+      const viewport = pane.visualViewport
+      report.tap = {x, y, offsetTop: viewport?.offsetTop, offsetLeft: viewport?.offsetLeft, scale: viewport?.scale, hit: approve.ownerDocument.elementFromPoint(x, y)?.textContent, events: []}
       const touched = event => report.tap.events.push({x: event.touches[0]?.clientX, y: event.touches[0]?.clientY, target: event.target.className})
-      document.addEventListener('touchstart', touched, {once: true, capture: true})
+      approve.ownerDocument.addEventListener('touchstart', touched, {once: true, capture: true})
       await window.__e2eHost.tap(x, y)
       await shoot('memory-after-tap')
       if (session.pendingToolCalls.value[0]?.name === 'remember' && !(worker.memory || []).length && approve.isConnected) {
@@ -147,7 +149,7 @@ const probe = (desktopChecks: boolean, label: string) => `(async () => {
         const settled = await aim()
         await window.__e2eHost.tap(settled.x, settled.y)
       }
-      document.removeEventListener('touchstart', touched, true)
+      approve.ownerDocument.removeEventListener('touchstart', touched, true)
     } else approve.click()
     await until(() => (worker.memory || []).length === 1 && !session.isExecutingTool.value && !session.isStreaming.value)
     report.afterMemory = worker.memory.length
