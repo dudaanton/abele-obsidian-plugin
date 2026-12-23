@@ -179,10 +179,13 @@ export class BackgroundTasks {
     id: string,
     chat: string,
     command: BackgroundCommandIntent,
-    definition: ListenerDefinition
+    definition: ListenerDefinition,
+    ownsBranch: (anchor?: string) => boolean = (anchor) => anchor === command.branchAnchor,
+    onReplay?: () => void
   ) {
     return this.store.update((state) => {
       if (state.tasks.has(id)) throw new Error('Task is already registered')
+      let confirmed: string | undefined
       for (const [priorId, prior] of state.tasks) {
         const listener = prior.listener
         if (prior.chat !== chat || !listener) continue
@@ -197,10 +200,15 @@ export class BackgroundTasks {
           listener.script === definition.script &&
           canonical(listener.params) === canonical(definition.params)
         ) {
-          prior.command = structuredClone(command)
-          prior.observedState = 'listener_starting'
-          Object.assign(listener, structuredClone(definition), { autoStart: true })
-          return priorId
+          if (!ownsBranch(prior.command.branchAnchor)) {
+            confirmed = listener.confirmed
+            onReplay?.()
+          } else {
+            prior.command = structuredClone(command)
+            prior.observedState = 'listener_starting'
+            Object.assign(listener, structuredClone(definition), { autoStart: true })
+            return priorId
+          }
         }
         state.inbox = state.inbox.filter((row) => row.task !== priorId)
         for (const [key, batch] of state.batches)
@@ -214,7 +222,14 @@ export class BackgroundTasks {
         cursor: 0,
         createdAt: this.now(),
         policy: { wake: 'output' },
-        listener: { ...structuredClone(definition), pages: [], recent: [], autoStart: true },
+        listener: {
+          ...structuredClone(definition),
+          pages: [],
+          recent: [],
+          autoStart: true,
+          confirmed,
+          received: confirmed,
+        },
         observedState: 'listener_starting',
       })
       return id
@@ -303,6 +318,8 @@ export class BackgroundTasks {
       listener.confirmed = cursor
       listener.pages.shift()
       const through = page.sequences.at(-1)
+      if (through !== undefined && task.readPosition && task.readPosition.through < through)
+        task.readPosition = { through, offset: 0 }
       if (through !== undefined)
         for (const [call, position] of task.readCalls ?? [])
           if (position.through < through) task.readCalls?.delete(call)

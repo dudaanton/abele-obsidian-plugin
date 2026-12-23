@@ -118,3 +118,37 @@ it('moves a listener with its chat and removes the entire inbox on deletion', as
   expect(await tasks.commands()).toEqual([])
   expect(await tasks.claim('chat')).toBeUndefined()
 })
+
+it('replays from the confirmed cursor on a different branch without transferring a parked batch', async () => {
+  const tasks = fixture()()
+  await tasks.registerListener('a', 'chat', command, definition)
+  await tasks.receivePage('a', undefined, page('confirmed', 0))
+  await tasks.confirmPage('a', 'confirmed')
+  await tasks.receivePage('a', 'confirmed', page('pending'))
+  await tasks.claim('chat')
+  await tasks.stopCommand('chat', 'a')
+  const id = await tasks.registerListener(
+    'b',
+    'chat',
+    { ...command, branchAnchor: 'other' },
+    definition
+  )
+  expect(id).toBe('b')
+  expect(await tasks.claim('chat')).toBeUndefined()
+  expect((await tasks.commands())[0].listener?.received).toBe('confirmed')
+})
+it('reads from the beginning after confirming a partially read item', async () => {
+  const tasks = fixture()()
+  await tasks.registerListener('a', 'chat', command, definition)
+  await tasks.receivePage('a', undefined, {
+    ...page('one'),
+    items: [{ id: 'large', data: 'x'.repeat(2000) }],
+  })
+  expect((await tasks.readCommand('chat', 'a', undefined, 0, 'first')).offset).toBe(1024)
+  await tasks.deliver('chat', { admit: async () => true })
+  await tasks.confirmPage('a', 'one')
+  await tasks.receivePage('a', 'one', page('two'))
+  expect((await tasks.readCommand('chat', 'a')).record).toMatchObject({
+    text: JSON.stringify({ id: '0', data: 'two' }),
+  })
+})
