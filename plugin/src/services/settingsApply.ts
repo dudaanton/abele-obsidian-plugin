@@ -328,7 +328,7 @@ export function exportSettingsOf(config: AbeleConfig, outOfSettings: boolean): A
     mapBackgrounds: config.mapBackgrounds,
     snippetsFolder: config.snippetsFolder,
     traceNotesFolder: config.traceNotesFolder,
-    zen: config.zen,
+    zen: { width: config.zen.width, windows: {} },
     fullWidthSidebars: config.fullWidthSidebars,
     halfWidthSidebarsOnTablet: config.halfWidthSidebarsOnTablet,
     mermaidViewer: config.mermaidViewer,

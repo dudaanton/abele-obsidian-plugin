@@ -470,8 +470,14 @@ export const SECTIONS: Section[] = [
   }),
   /** Attachment rules from an older build arrive in its shape and are moved to the present one. */
   rootBlock('other', 'Other', OTHER_KEYS, {
+    read: (settings) => {
+      const data = pick(settings as unknown as Record<string, unknown>, OTHER_KEYS)
+      if (settings.zen) data.zen = { width: settings.zen.width }
+      return data
+    },
     write: (settings, data) => {
       Object.assign(settings, pick(data, OTHER_KEYS))
+      if (data.zen && settings.zen) settings.zen = { width: settings.zen.width, windows: {} }
       if (data.attachmentRules !== undefined)
         settings.attachmentRules = attachmentRulesFrom(data.attachmentRules)
     },
