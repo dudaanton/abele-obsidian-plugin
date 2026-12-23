@@ -91,6 +91,11 @@ export class SettledSelection {
   private changed() {
     this.cancel()
     this.on.cleared()
+    this.pickUp()
+  }
+
+  /** Words already selected when listening starts: no event will come for them. */
+  pickUp() {
     if (this.selected() && !this.down) this.wait()
   }
 

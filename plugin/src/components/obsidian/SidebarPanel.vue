@@ -53,12 +53,12 @@ body.is-phone.is-sidebar-web-view.has-native-chrome:not(.is-android)
   .workspace-drawer
   .abele-sidebar-panel {
   padding-bottom: calc(
-    var(--size-4-4) + max(var(--native-toolbar-clearance, 76px), var(--keyboard-height, 0px))
+    var(--size-4-4) + max(var(--native-toolbar-clearance, 4.75rem), var(--keyboard-height, 0px))
   );
 }
 body.is-phone.is-sidebar-web-view.has-native-chrome.is-android
   .workspace-drawer.has-native-bottom-bar
   .abele-sidebar-panel {
-  padding-bottom: calc(var(--size-4-4) + 72px + var(--safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--size-4-4) + 4.5rem + var(--safe-area-inset-bottom, 0px));
 }
 </style>

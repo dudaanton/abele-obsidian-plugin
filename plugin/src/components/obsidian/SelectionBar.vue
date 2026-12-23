@@ -174,30 +174,31 @@ const onScroll = () => {
   const now = picked.value && read()
   if (now) void position(now.range)
 }
+const listen = (win: Window) => {
+  const doc = win.document
+  const watcher = new SettledSelection(doc, {
+    scope: () => props.scope,
+    settled: update,
+    cleared: () => {
+      if (!pressing) picked.value = null
+    },
+    ignore: (node) => !!bar.value?.contains(node),
+  })
+  doc.addEventListener('scroll', onScroll, true)
+  watcher.pickUp()
+  return () => {
+    picked.value = null
+    pressing = false
+    watcher.destroy()
+    doc.removeEventListener('scroll', onScroll, true)
+  }
+}
+// The scope is a parent's ref, handed over a render late: words selected before it came are
+// picked up when listening starts.
 watch(
   () => props.scope,
   (scope, _, cleanup) => {
-    if (!scope) return
-    cleanup(
-      followViewWindow(scope, (win) => {
-        const doc = win.document
-        const watcher = new SettledSelection(doc, {
-          scope: () => props.scope,
-          settled: update,
-          cleared: () => {
-            if (!pressing) picked.value = null
-          },
-          ignore: (node) => !!bar.value?.contains(node),
-        })
-        doc.addEventListener('scroll', onScroll, true)
-        return () => {
-          picked.value = null
-          pressing = false
-          watcher.destroy()
-          doc.removeEventListener('scroll', onScroll, true)
-        }
-      })
-    )
+    if (scope) cleanup(followViewWindow(scope, listen))
   },
   { immediate: true }
 )
