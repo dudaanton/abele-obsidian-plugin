@@ -61,12 +61,19 @@ const files = [
   'autoRetrySettings',
   'chatOpenPhone',
   'chatSidebarPhone',
+  'helpers/listenerFixture',
   'pdfExport',
   'galleryPdfPhone',
 ]
 
 const cases = files.flatMap((file) =>
-  ['bookCommentMarkerPlacement', 'stlViewer', 'pdfExport', 'galleryPdfPhone'].includes(file)
+  [
+    'bookCommentMarkerPlacement',
+    'stlViewer',
+    'pdfExport',
+    'galleryPdfPhone',
+    'helpers/listenerFixture',
+  ].includes(file)
     ? [
         { file, phone: false },
         { file, phone: true },
@@ -75,7 +82,10 @@ const cases = files.flatMap((file) =>
 )
 
 it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
-  const source = readFileSync(`tests/e2e/${file}.e2e.test.ts`, 'utf8')
+  const source = readFileSync(
+    `tests/e2e/${file}${file.startsWith('helpers/') ? '' : '.e2e.test'}.ts`,
+    'utf8'
+  )
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const scope: Record<string, unknown> = {
     modalDismiss,
@@ -196,6 +206,66 @@ it.each(cases)('parses $file scripts (phone: $phone)', ({ file, phone }) => {
   }
   visit(tree)
   expect(count).toBeGreaterThan(0)
+})
+
+it('finds listener controls in the drawer and suspends both app and drawer documents', async () => {
+  const source = readFileSync('tests/e2e/helpers/listenerFixture.ts', 'utf8')
+  const probe = source
+    .slice(
+      source.indexOf('await chats.revealSidebar'),
+      source.indexOf('\n    }\n    return true\n   })()')
+    )
+    .replace('${modalDismiss.toString()}', modalDismiss.toString())
+  const drawer = document.implementation.createHTMLDocument()
+  const main = document.implementation.createHTMLDocument()
+  const panel = drawer.body.appendChild(drawer.createElement('div'))
+  Object.defineProperty(panel, 'offsetWidth', { value: 320 })
+  const card = panel.appendChild(drawer.createElement('div'))
+  card.className = 'abele-tool-approval'
+  card.appendChild(drawer.createElement('button')).textContent = 'Allow'
+  const modal = drawer.body.appendChild(drawer.createElement('div'))
+  modal.className = 'abele-file-trigger-modal'
+  const row = modal.appendChild(drawer.createElement('div'))
+  row.className = 'abele-listener-state'
+  row.textContent = 'Listening'
+  const workspace = {
+    containerEl: main.body,
+    getLeavesOfType: () => [{ view: { containerEl: panel } }],
+  }
+  const session = {
+    sendMessage: async () => {},
+    pendingToolCalls: { value: [{ name: 'manage_background_tasks' }] },
+  }
+  const until = async (...args: unknown[]) => (args.at(-1) as () => unknown)()
+  const run = new Function(
+    'app',
+    'session',
+    'chats',
+    'until',
+    `return (async()=>{
+    const fixture={}
+    for (const k of ['a']) {${probe};return {fixture,button:allow()}}
+  })()`
+  )
+  const { fixture, button } = await run(
+    { workspace },
+    session,
+    { revealSidebar: async () => {} },
+    until
+  )
+  expect(button).toBe(panel.querySelector('button'))
+  expect(fixture.card()).toBe(panel.firstChild)
+  expect(fixture.state()).toBe(modal.firstChild)
+  main.body.append(modal)
+  expect(fixture.state()).toBe(modal.firstChild)
+  const events: boolean[] = []
+  for (const doc of [main, drawer]) {
+    Object.defineProperty(doc, 'hidden', { value: false, configurable: true })
+    doc.addEventListener('visibilitychange', () => events.push(doc.hidden))
+  }
+  fixture.hide(true)
+  fixture.hide(false)
+  expect(events).toEqual([true, true, false, false])
 })
 
 it('keeps three-letter weekdays and complete dates in the emitted drag probe', () => {
