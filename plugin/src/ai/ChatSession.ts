@@ -249,6 +249,11 @@ interface ToolWriteDetails {
   path?: string
 }
 
+function savedImagePath(result: AgentToolResult, isError: boolean): string | undefined {
+  const path = (result.details as { imagePath?: unknown } | undefined)?.imagePath
+  return !isError && typeof path === 'string' ? path : undefined
+}
+
 /** The call at the head of the pending queue that the reader has just let through by hand. */
 interface ApprovedCall {
   /** Approval belongs to this immutable request, never a later queue head. */
@@ -2168,6 +2173,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
               toolResult: resultText,
               nodeCommandRun: nodeCommandIdentity(event.toolName, event.result),
               toolExecution: undefined,
+              toolImagePath: savedImagePath(event.result, event.isError),
               toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
               toolMap: (event.result.details as ToolMapDetails)?.map,
               replyProposal: (event.result.details as { replyProposal?: ReplyProposal })
@@ -3027,14 +3033,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           ? JSON.stringify(outputReference)
           : toolResult.content.map((c) => c.text).join('')
         const diff = (toolResult.details as ToolWriteDetails)?.diff
-        const imagePath = (toolResult.details as { imagePath?: unknown } | undefined)?.imagePath
         return {
           ...m,
           toolParams: copyToolArgs(args),
           toolResult: resultText,
           nodeCommandRun: nodeCommandIdentity(tc.name, toolResult),
           toolExecution: undefined,
-          toolImagePath: !isError && typeof imagePath === 'string' ? imagePath : undefined,
+          toolImagePath: savedImagePath(toolResult, isError),
           toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
           toolMap: (toolResult.details as ToolMapDetails)?.map,
           replyProposal: (toolResult.details as { replyProposal?: ReplyProposal })?.replyProposal,

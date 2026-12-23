@@ -270,3 +270,31 @@ describe('artifacts over real links and chat loading', () => {
     expect(artifactsOf(reopened)).toEqual(artifactsOf(s))
   })
 })
+
+it.each(['generate_image', 'edit_image'])(
+  'keeps the saved path from an automatic %s call',
+  (toolName) => {
+    const chat = session()
+    const engine = chat as unknown as {
+      handleAgentEvent(event: import('@/ai/client').AgentEvent): void
+    }
+    const imagePath = 'Pictures/sample.png'
+    const result = {
+      content: [
+        {
+          type: 'text' as const,
+          text:
+            (toolName === 'generate_image' ? 'Image saved: ' : 'Edited image saved: ') + imagePath,
+        },
+      ],
+      details: { imagePath },
+    }
+    for (const isError of [true, false]) {
+      const call = { toolName, toolCallId: isError ? 'failed' : 'saved' }
+      engine.handleAgentEvent({ type: 'tool_start', ...call, args: {} })
+      engine.handleAgentEvent({ type: 'tool_end', ...call, result, isError })
+      expect(chat.allMessages.value.at(-1)?.toolImagePath).toBe(isError ? undefined : imagePath)
+    }
+    expect(artifactsOf(chat).images.map((image) => image.path)).toEqual([imagePath])
+  }
+)
