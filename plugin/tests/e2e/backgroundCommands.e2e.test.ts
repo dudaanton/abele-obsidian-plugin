@@ -49,8 +49,15 @@ async function runBackgroundScenario(layout: string) {
         }
         throw Error('Sample background condition timed out');
       };
-      const indicator=()=>[...document.querySelectorAll('.abele-file-trigger-indicator .clickable-icon')].find(el=>el.getClientRects().length);
-      const reportOutput=()=>[...document.querySelectorAll('.abele-file-trigger-modal .setting-item')]
+      const docs=()=>[...new Set([
+        app.workspace.containerEl.ownerDocument,
+        ...app.workspace.getLeavesOfType('abele-ai-sidebar-view').map(leaf=>leaf.view.containerEl.ownerDocument),
+        typeof activeDocument==='undefined' ? document : activeDocument,
+      ])];
+      const all=(selector)=>docs().flatMap(doc=>[...doc.querySelectorAll(selector)]);
+      const one=(selector)=>all(selector).find(el=>el.getClientRects().length);
+      const indicator=()=>one('.abele-file-trigger-indicator .clickable-icon');
+      const reportOutput=()=>all('.abele-file-trigger-modal .setting-item')
         .find(row=>row.querySelector('.setting-item-name')?.textContent.trim()==='Validate the generated report')
         ?.querySelector('[aria-label="Show output"]');
       window.__sampleBackgroundStart = async () => {
@@ -88,17 +95,17 @@ async function runBackgroundScenario(layout: string) {
       const stopped=await invoke(run,{
         ...args,justification:'Keep the preview service running',operation_id:crypto.randomUUID(),argv:['node','-e','setTimeout(()=>{},60000)'],background:{},
       });
-      if(!document.querySelector('.abele-file-trigger-modal')) (await until(indicator)).click();
-      await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
-      const history=await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Finished (1)"]'));
+      if(!one('.abele-file-trigger-modal')) (await until(indicator)).click();
+      await until(()=>one('.abele-file-trigger-modal [aria-label="Stop this task"]'));
+      const history=await until(()=>one('.abele-file-trigger-modal [aria-label="Finished (1)"]'));
       history.click();
       window.__sampleBackgroundShowDividers = async () => {
-        const close=await until(()=>[...(document.querySelector('.abele-file-trigger-modal')
+        const close=await until(()=>[...(one('.abele-file-trigger-modal')
           ?.closest('.modal-container')?.querySelectorAll('.modal-header-button, .modal-close-button') ?? [])]
           .find(button=>button.getBoundingClientRect().width));
         close.click();
-        await until(()=>!document.querySelector('.abele-file-trigger-modal'));
-        const labels=()=>[...document.querySelectorAll('.abele-session-mark__text')]
+        await until(()=>!one('.abele-file-trigger-modal'));
+        const labels=()=>[...all('.abele-session-mark__text')]
           .filter(label=>label.getClientRects().length)
           .map(label=>label.textContent.trim());
         await until(()=>{
@@ -111,10 +118,10 @@ async function runBackgroundScenario(layout: string) {
       };
       window.__sampleBackgroundStop = async () => {
         (await until(indicator)).click();
-        await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
-        document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]').click();
+        await until(()=>one('.abele-file-trigger-modal [aria-label="Stop this task"]'));
+        one('.abele-file-trigger-modal [aria-label="Stop this task"]').click();
         await until(async()=> (await invoke(manage,{action:'list'})).some(task=>task.task_id===stopped.task_id&&task.state==='finished'));
-        await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Stopped'));
+        await until(()=>one('.abele-file-trigger-modal')?.textContent.includes('Stopped'));
         if (wakes!==3) throw Error('Stopping caused an automatic turn');
         return true;
       };
@@ -135,18 +142,18 @@ async function runBackgroundScenario(layout: string) {
         await session.saveForRelease();
         if ((await app.vault.read(session.currentChatFile.value)).includes('sample output '.repeat(8)))
           throw Error('Background output entered the saved chat');
-        await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Failed, code 3'));
+        await until(()=>one('.abele-file-trigger-modal')?.textContent.includes('Failed, code 3'));
         return true;
       };
       window.__sampleBackgroundShowOutput = async () => {
         const output=await until(reportOutput);
         output.click();
-        await until(()=>document.querySelector('.abele-background-output')?.textContent.includes('sample output'));
+        await until(()=>one('.abele-background-output')?.textContent.includes('sample output'));
         return true;
       };
       window.__sampleBackgroundFileWatch = async () => {
         (await until(reportOutput)).click();
-        (await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Finished (3)"]'))).click();
+        (await until(()=>one('.abele-file-trigger-modal [aria-label="Finished (3)"]'))).click();
         const file=await app.vault.create('sample-background-watch-'+crypto.randomUUID()+'.md','Sample watch');
         window.__sampleBackgroundWatch=file.path;
         session.scopeResolver.addFile(file.path);
@@ -154,12 +161,12 @@ async function runBackgroundScenario(layout: string) {
         session.inheritToolSections(['delegation']);
         const tool=session.getTools().find(tool=>tool.name==='set_file_trigger');
         await invoke(tool,{paths:[file.path]});
-        const watch=await until(()=>[...document.querySelectorAll('.abele-file-trigger-paths')]
+        const watch=await until(()=>[...all('.abele-file-trigger-paths')]
           .find(row=>row.textContent.includes(file.path)));
         watch.scrollIntoView({block:'nearest'});
         await until(()=>{
           const box=watch.getBoundingClientRect();
-          return box.height>0 && box.top>=0 && box.bottom<=innerHeight+1;
+          return box.height>0 && box.top>=0 && box.bottom<=watch.ownerDocument.defaultView.innerHeight+1;
         });
         return true;
       };
@@ -171,11 +178,11 @@ async function runBackgroundScenario(layout: string) {
         await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='running'));
         window.__sampleBackgroundWaitOffline = async () => {
           await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='waiting_for_node'));
-          await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Waiting for the node'));
+          await until(()=>one('.abele-file-trigger-modal')?.textContent.includes('Waiting for the node'));
           return true;
         };
         window.__sampleBackgroundStopOffline = async () => {
-          [...document.querySelectorAll('.abele-file-trigger-modal [aria-label="Stop this task"]')].at(-1).click();
+          [...all('.abele-file-trigger-modal [aria-label="Stop this task"]')].at(-1).click();
           await until(async()=> (await invoke(manage,{action:'list'})).some(row=>row.task_id===task.task_id&&row.state==='stopping'));
           return true;
         };
@@ -201,13 +208,13 @@ async function runBackgroundScenario(layout: string) {
       return true;
       };
       (await until(indicator)).click();
-      await until(()=>document.querySelector('.abele-file-trigger-modal [aria-label="Stop this task"]'));
-      await until(()=>document.querySelector('.abele-file-trigger-modal')?.textContent.includes('Running'));
+      await until(()=>one('.abele-file-trigger-modal [aria-label="Stop this task"]'));
+      await until(()=>one('.abele-file-trigger-modal')?.textContent.includes('Running'));
       if(${layout !== 'desktop'}) {
-        const modal=document.querySelector('.abele-file-trigger-modal');
+        const modal=one('.abele-file-trigger-modal');
         if(!modal.classList.contains('mod-lg')) throw Error('Background dialog is not a tall sheet');
         const stop=modal.querySelector('[aria-label="Stop this task"]').getBoundingClientRect();
-        if(stop.left<0||stop.top<0||stop.right>innerWidth+1||stop.bottom>innerHeight+1)
+        if(stop.left<0||stop.top<0||stop.right>modal.ownerDocument.defaultView.innerWidth+1||stop.bottom>modal.ownerDocument.defaultView.innerHeight+1)
           throw Error('Stop is outside the visible phone viewport');
       }
       return true;

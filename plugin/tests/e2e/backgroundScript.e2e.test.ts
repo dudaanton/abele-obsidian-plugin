@@ -5,13 +5,18 @@ import { expect, it } from 'vitest'
 import { columnShot } from './helpers/columnShots'
 import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
-import { targets } from './helpers/target'
+import { onPhone, targets } from './helpers/target'
+import { exposeToPhone } from './helpers/phone'
 
-targets('desktop')
+targets('desktop', 'phone')
 
 async function exercise(layout: string) {
   let shipmentResponse: ServerResponse | undefined
-  const server = createServer((_request, response) => {
+  const server = createServer((request, response) => {
+    if (request.url !== '/shipments') {
+      response.writeHead(204).end()
+      return
+    }
     response.writeHead(200, {
       'Content-Type': 'text/plain',
       'X-Content-Type-Options': 'nosniff',
@@ -25,7 +30,9 @@ async function exercise(layout: string) {
   const shipment = `// @name Shipment report\nawait ctx.fetch(${JSON.stringify(address)}, { onChunk: (line) => ctx.log(line) })`
   const shots = shotDir('abele-background-script')
   let restarting: { path: string; task: string; files: string[]; enabled: boolean } | undefined
+  let unexpose: (() => Promise<void>) | undefined
   try {
+    if (onPhone()) unexpose = await exposeToPhone((server.address() as AddressInfo).port)
     expect(
       await evalLong(
         `(async () => {
@@ -97,11 +104,12 @@ async function exercise(layout: string) {
       const root=await until(()=>{
         const doc=app.workspace.containerEl.ownerDocument;
         const leaf=app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(row=>row.view.containerEl.getBoundingClientRect().width);
-        return leaf?.view.containerEl.ownerDocument.querySelector('.abele-file-trigger-indicator .clickable-icon') ??
+        return leaf?.view.containerEl.querySelector('.abele-file-trigger-indicator .clickable-icon') ??
           doc.querySelector('.abele-file-trigger-indicator .clickable-icon');
       });
       root.click();
       const modal=()=>root.ownerDocument.querySelector('.abele-file-trigger-modal') ??
+        (typeof activeDocument === 'undefined' ? root.ownerDocument : activeDocument).querySelector('.abele-file-trigger-modal') ??
         app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
       const taskRow=(name)=>[...(modal()?.querySelectorAll('.setting-item') ?? [])]
           .find(item=>item.querySelector('.setting-item-name')?.textContent.trim()===name);
@@ -117,7 +125,7 @@ async function exercise(layout: string) {
       await until(()=>modal()?.textContent.includes('Running')).catch(async()=>{
         throw Error('Missing running script row: '+JSON.stringify({modal:modal()?.textContent,tasks:await invoke('manage_background_tasks',{action:'list'})}));
       });
-      if(${layout === 'phone-emulated'}) {
+      if(${layout !== 'desktop'}) {
         await until(()=>{
           const sheet=modal();
           const viewport=sheet?.ownerDocument.defaultView;
@@ -228,22 +236,24 @@ async function exercise(layout: string) {
       }
       api.AbeleConfig.getInstance().ai.enabled=fixture.enabled;
     })()`).catch(() => undefined)
+    await unexpose?.().catch(() => undefined)
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 }
 
 it(
-  'delivers background script output before completion on desktop',
-  () => exercise('desktop'),
+  'delivers background script output before completion',
+  () => exercise(onPhone() ? 'phone' : 'desktop'),
   240_000
 )
 
-it('shows script task states on a 390 by 844 phone', async () => {
-  await enterPhone(390, 844)
-  try {
-    await exercise('phone-emulated')
-  } finally {
-    await reloadApp('app.emulateMobile(false)')
-  }
-}, 300_000)
+if (!onPhone())
+  it('shows script task states on a 390 by 844 phone', async () => {
+    await enterPhone(390, 844)
+    try {
+      await exercise('phone-emulated')
+    } finally {
+      await reloadApp('app.emulateMobile(false)')
+    }
+  }, 300_000)

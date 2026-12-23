@@ -4,9 +4,10 @@ import { expect, it } from 'vitest'
 import { columnShot } from './helpers/columnShots'
 import { enterPhone, evalLong, reloadApp } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
-import { targets } from './helpers/target'
+import { onPhone, targets } from './helpers/target'
+import { exposeToPhone } from './helpers/phone'
 
-targets('desktop')
+targets('desktop', 'phone')
 
 async function exercise(layout: string) {
   let closed = false
@@ -36,7 +37,9 @@ async function exercise(layout: string) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const shots = shotDir('abele-background-http')
+  let unexpose: (() => Promise<void>) | undefined
   try {
+    if (onPhone()) unexpose = await exposeToPhone((server.address() as AddressInfo).port)
     expect(
       await evalLong(
         `(async () => {
@@ -80,14 +83,15 @@ async function exercise(layout: string) {
       const root=await until(()=>{
         const doc=app.workspace.containerEl.ownerDocument;
         const leaf=app.workspace.getLeavesOfType('abele-ai-sidebar-view').find(row=>row.view.containerEl.getBoundingClientRect().width);
-        return leaf?.view.containerEl.ownerDocument.querySelector('.abele-file-trigger-indicator .clickable-icon') ??
+        return leaf?.view.containerEl.querySelector('.abele-file-trigger-indicator .clickable-icon') ??
           doc.querySelector('.abele-file-trigger-indicator .clickable-icon');
       });
       root.click();
       const modal=()=>root.ownerDocument.querySelector('.abele-file-trigger-modal') ??
+        (typeof activeDocument === 'undefined' ? root.ownerDocument : activeDocument).querySelector('.abele-file-trigger-modal') ??
         app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
       await until(()=>modal()?.textContent.includes('Running'));
-      if(${layout === 'phone-emulated'}) {
+      if(${layout !== 'desktop'}) {
         await until(()=>{
           const sheet=modal();
           const viewport=sheet?.ownerDocument.defaultView;
@@ -142,22 +146,24 @@ async function exercise(layout: string) {
     columnShot(`${shots}/${layout}-http-failed.png`)
   } finally {
     await evalLong('window.__sampleHttpCleanup?.()').catch(() => undefined)
+    await unexpose?.().catch(() => undefined)
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 }
 
 it(
-  'delivers background HTTP before EOF and stops the connection on desktop',
-  () => exercise('desktop'),
+  'delivers background HTTP before EOF and stops the connection',
+  () => exercise(onPhone() ? 'phone' : 'desktop'),
   240_000
 )
 
-it('shows HTTP task states on a 390 by 844 phone', async () => {
-  await enterPhone(390, 844)
-  try {
-    await exercise('phone-emulated')
-  } finally {
-    await reloadApp('app.emulateMobile(false)')
-  }
-}, 300_000)
+if (!onPhone())
+  it('shows HTTP task states on a 390 by 844 phone', async () => {
+    await enterPhone(390, 844)
+    try {
+      await exercise('phone-emulated')
+    } finally {
+      await reloadApp('app.emulateMobile(false)')
+    }
+  }, 300_000)
