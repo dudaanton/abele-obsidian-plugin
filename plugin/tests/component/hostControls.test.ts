@@ -54,3 +54,45 @@ it('reserves a whole native control beside Undo for the save menu', () => {
     document.body.classList.remove('has-native-chrome', 'is-phone')
   }
 })
+
+it('starts main phone panels below floating controls with or without zen', () => {
+  const style = document.createElement('style')
+  style.textContent =
+    'body.is-phone { --view-top-spacing: 61px; --native-header-bottom: 97px }' +
+    '.view-content { margin-top: var(--view-top-spacing) }' +
+    styles
+  const root = document.createElement('div')
+  root.className = 'workspace-split mod-root'
+  const leaf = root.appendChild(document.createElement('div'))
+  leaf.className = 'workspace-leaf-content'
+  // happy-dom cannot resolve a calc inside a var fallback. Give it the computed fallback.
+  leaf.style.setProperty('--abele-header-edge', '92px')
+  const content = leaf.appendChild(document.createElement('div'))
+  content.className = 'view-content'
+  document.body.append(style, root)
+  document.body.classList.add('is-phone', 'has-native-chrome')
+  try {
+    for (const zen of [false, true]) {
+      document.body.classList.toggle('abele-zen', zen)
+      for (const panel of [
+        'ai',
+        'timeline',
+        'todo',
+        'finance',
+        'accounts',
+        'time-tracking',
+        'node',
+      ]) {
+        leaf.dataset.type = panel === 'node' ? 'abele-node-sidebar' : `abele-${panel}-sidebar-view`
+        const top = parseFloat(getComputedStyle(content).marginTop)
+        expect(top, leaf.dataset.type).toBeGreaterThanOrEqual(97)
+      }
+    }
+    root.className = 'workspace-drawer'
+    expect(getComputedStyle(content).marginTop).toBe('61px')
+  } finally {
+    root.remove()
+    style.remove()
+    document.body.classList.remove('has-native-chrome', 'is-phone', 'abele-zen')
+  }
+})

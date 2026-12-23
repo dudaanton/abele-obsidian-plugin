@@ -2,6 +2,15 @@
   background-color: var(--text-selection);
 }
 
+/* Native controls float over main tabs even when zen hides the web header.
+ * Absolute list scrollers bypass the host spacing and use the same edge directly. */
+body.is-phone.has-native-chrome .workspace-split.mod-root .workspace-leaf-content[data-type^='abele-'][data-type$='-sidebar-view'],
+body.is-phone.has-native-chrome .workspace-split.mod-root .workspace-leaf-content[data-type='abele-node-sidebar'] {
+  --abele-header-edge: calc(var(--view-top-inset) + var(--view-header-height));
+  --abele-panel-top: var(--native-header-bottom, var(--abele-header-edge));
+  --view-top-spacing: var(--abele-panel-top);
+}
+
 /* Native overlays suppress the formatting strip. Keep the host's page toolbar
  * available while an embedded editor in a dialog owns keyboard focus. */
 body.is-phone.has-native-chrome:has(.modal .abele-note-editor-field__editor:focus-within) .mobile-toolbar {

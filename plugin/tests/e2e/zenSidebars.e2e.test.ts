@@ -36,6 +36,18 @@ describe.runIf(isObsidianRunning() && hasTestApi())('zen sidebar round trip', ()
             const before=roots()
             toggle()
             if(!await until(zen))throw Error('Missing zen overlay')
+            if(document.body.matches('.is-phone.has-native-chrome')){
+              const header=()=>document.querySelector('.mod-root .abele-zen-active .abele-ai-chat__header')
+              if(!await until(()=>header()?.getBoundingClientRect().height))throw Error('Missing chat header')
+              const edge=document.createElement('div')
+              edge.style.cssText='position:absolute;visibility:hidden;height:var(--native-header-bottom, calc(var(--view-top-inset) + var(--view-header-height)))'
+              document.body.append(edge)
+              try{
+                const bottom=edge.getBoundingClientRect().height
+                const top=header().getBoundingClientRect().top
+                if(!bottom||top<bottom)throw Error('Chat header at '+top+', native controls end at '+bottom)
+              }finally{edge.remove()}
+            }
             if(chats.activeSession.value!==session)throw Error('Chat session changed')
             for(const type of ['file-explorer','search']){
               const leaf=w.getLeavesOfType(type).find(l=>l.getRoot()===w.leftSplit)??w.getLeftLeaf(false)
