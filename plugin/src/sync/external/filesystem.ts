@@ -230,8 +230,18 @@ export class ExternalFileEffects {
       }
       try {
         this.check([artifact.path, target])
-        if (!(await this.matches({ ...artifact, path: target })))
-          return this.ambiguous([artifact.path, target], [artifact])
+        const expected = { ...artifact, path: target }
+        // Only an acknowledged rename permits another read. Never repeat the move
+        // or retry a byte mismatch, even if a later read might match.
+        let verified: boolean
+        try {
+          verified = await this.matches(expected)
+        } catch (error) {
+          if (this.fs.installation !== 'adapter-rename' || artifact.role !== 'incoming') throw error
+          this.check([artifact.path, target], 'install', artifact)
+          verified = await this.matches(expected)
+        }
+        if (!verified) return this.ambiguous([artifact.path, target], [artifact])
         this.check([artifact.path, target])
         await this.fs.reconcile([artifact.path, target])
         this.check([artifact.path, target])

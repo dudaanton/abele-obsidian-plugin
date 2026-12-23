@@ -54,3 +54,41 @@ it('preserves lazy gate ownership through staging and finishes consecutive concu
   const release = await mobileLargeFileGate.acquire()
   release()
 })
+
+it.each(['match', 'different', 'unreadable', 'lost rename'] as const)(
+  'verifies a mobile installation after an interrupted fingerprint (%s)',
+  async (scenario) => {
+    const artifact = {
+      operationId: 'sample-operation',
+      role: 'incoming' as const,
+      path: 'Media/.abele-external-sample',
+      size: 200 * 1024 * 1024,
+      sha: 'a'.repeat(64),
+    }
+    const install = vi.fn(async () => {
+      if (scenario === 'lost rename') throw new Error('Sample lost reply')
+    })
+    let reads = 0
+    const port = {
+      installation: 'adapter-rename',
+      exists: async () => false,
+      makeParents: async () => {},
+      install,
+      matches: async ({ path }) => {
+        if (path === artifact.path) return true
+        if (++reads === 1 || scenario === 'unreadable') throw new Error('Sample interrupted read')
+        return scenario === 'match'
+      },
+      reconcile: async () => {},
+    } as ExternalFilesystemPort
+    const effects = new ExternalFileEffects(
+      port,
+      { assertPaths: () => {}, request: { operationId: artifact.operationId } } as never,
+      { assertOwned: () => {}, assertUnused: () => {}, assertIntent: () => {} }
+    )
+    const result = await effects.install(artifact, 'Media/sample.bin')
+    expect(result.status).toBe(scenario === 'match' ? 'installed' : 'outcome-unknown')
+    expect(install).toHaveBeenCalledOnce()
+    expect(reads).toBe(scenario === 'lost rename' ? 0 : 2)
+  }
+)
