@@ -10,7 +10,8 @@ afterEach(() => {
   detach?.()
   detach = undefined
   document.body.replaceChildren()
-  document.body.classList.remove('is-mobile', 'is-phone')
+  document.body.classList.remove('is-mobile', 'is-phone', 'has-native-chrome')
+  document.body.style.removeProperty('--mobile-toolbar-height')
   document.documentElement.style.removeProperty('--keyboard-height')
   vi.restoreAllMocks()
 })
@@ -47,6 +48,14 @@ function open(barTop: number, keyboard = 0) {
   return container
 }
 describe('comment form with the mobile formatting toolbar', () => {
+  it('reserves the native dismiss button even without a web toolbar', async () => {
+    document.body.classList.add('has-native-chrome')
+    document.body.style.setProperty('--mobile-toolbar-height', '52px')
+    const container = open(456, 336)
+    document.querySelector('.mobile-toolbar')!.remove()
+    await advance(500)
+    expect(container.style.getPropertyValue('--abele-room-height')).toBe('456px')
+  })
   it('keeps pinned actions in place until a touch click is delivered after field blur', async () => {
     const container = open(448, 336)
     await advance(500)

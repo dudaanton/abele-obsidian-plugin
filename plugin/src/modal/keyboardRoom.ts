@@ -345,6 +345,15 @@ export function attachKeyboardRoom(root: HTMLElement): () => void {
       bottom = Math.min(bottom, keyboardTop)
     }
 
+    // Native chrome replaces the web toolbar with a strip that can contain just the
+    // dismiss button. Even an ordinary input needs clearance for it.
+    if (typing && height > 0 && doc.body.matches('.is-phone.has-native-chrome')) {
+      const strip = parseFloat(
+        win.getComputedStyle(doc.body).getPropertyValue('--mobile-toolbar-height')
+      )
+      if (strip > 0) bottom = Math.min(bottom, (keyboardTop ?? win.innerHeight) - strip)
+    }
+
     // Obsidian's editing toolbar stands on the keyboard while a note field is typed into.
     const bar = typing ? toolbarTop(doc) : null
     fittedBar = bar
