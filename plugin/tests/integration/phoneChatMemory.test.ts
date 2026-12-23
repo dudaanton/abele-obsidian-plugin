@@ -1,4 +1,5 @@
-import { adapterPathGate } from '@/sync/vaultPathLinks'
+import { ChangeTracker } from '@/ai/rewind/ChangeTracker'
+import { adapterInstallationEpoch, adapterPathGate } from '@/sync/vaultPathLinks'
 import * as dialogs from '@/components/obsidian/dialogs'
 import * as skills from '@/ai/tools/SkillTool'
 import { copyFullChatLog } from '@/ai/chatOwnerExport'
@@ -1626,3 +1627,123 @@ it.each([1701, 2842, 3913, 4736])(
   },
   60000
 )
+
+it.each(['success', 'failure'])(
+  'drains a tracked phone append with concurrent mutations and close (%s)',
+  async (mode) => {
+    const sample = fixture()
+    const { app, file, path } = sample
+    const vault: App['vault'] = app.vault
+    const adapter = vault.adapter
+    ranges(sample, header + row + padding)
+    const write = vault.append.bind(vault)
+    const moved = 'SampleChats/Moved.abchat'
+    const events: string[] = []
+    Object.assign(adapter, {
+      async append(_path: string, data: string) {
+        if (data === 'outside') {
+          events.push('external')
+          return
+        }
+        events.push('inside')
+        if (mode === 'failure') throw new Error('Sample failure')
+        await write(file, data)
+      },
+    })
+    let concurrent: Promise<unknown>[] = []
+    let depth = -1
+    vault.append = async function (this: App['vault'], target, data) {
+      const abort = new AbortController()
+      concurrent = [
+        adapter.append(path, 'outside').then(() => events.push('appended')),
+        adapter.rename(path, moved).then(() => events.push('renamed')),
+        adapter.remove(moved).then(() => events.push('deleted')),
+        gate
+          .run(
+            [path],
+            async () => {
+              throw new Error('entered cancelled work')
+            },
+            undefined,
+            abort.signal
+          )
+          .catch((e: Error) => events.push(e.name)),
+        session.saveForRelease().finally(() => session.destroy()),
+      ]
+      abort.abort()
+      const result = this.adapter.append(target.path, data)
+      depth = gate.snapshot().waiting.length
+      await result
+    }
+    const tracker = ChangeTracker.install(app)
+    if (mode === 'success') adapterInstallationEpoch(adapter)
+    const gate = adapterPathGate(adapter)
+    const session = new ChatSession(ChatService.getInstance())
+    try {
+      await session.load(file)
+      session['appendChatMessage']({ role: 'user', id: 'next', content: 'Next', timestamp: 2 })
+      const saving = session.saveForRelease()
+      await Promise.allSettled([saving])
+      const results = await Promise.allSettled(concurrent)
+      expect(depth).toBe(3)
+      expect(results.map((r) => r.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+        'fulfilled',
+        'fulfilled',
+        mode === 'success' ? 'fulfilled' : 'rejected',
+      ])
+      expect(events.filter((e) => e !== 'AbortError')).toEqual([
+        'inside',
+        'external',
+        'appended',
+        'renamed',
+        'deleted',
+      ])
+      expect(events).toContain('AbortError')
+      expect(gate.snapshot()).toMatchObject({ active: [], waiting: [] })
+    } finally {
+      session.destroy()
+      tracker.uninstall()
+    }
+  },
+  15000
+)
+
+it('logs a phone gate wait after ten seconds and releases on deletion', async () => {
+  const sample = fixture()
+  const { app, file, path } = sample
+  ranges(sample, header + row + padding)
+  const session = new ChatSession(ChatService.getInstance())
+  const gate = adapterPathGate(app.vault.adapter)
+  await session.load(file)
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  let release!: () => void
+  const held = gate.run(
+    [path],
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve
+      })
+  )
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    session['appendChatMessage']({ role: 'user', id: 'next', content: 'Next', timestamp: 2 })
+    const save = session.saveForRelease()
+    await vi.waitFor(() => expect(gate.snapshot().waiting).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(10000)
+    await app.vault.delete(file)
+    release()
+    await held
+    await expect(save).rejects.toThrow()
+    expect(gate.snapshot()).toMatchObject({ active: [], waiting: [] })
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining('adapter path lock'),
+      expect.objectContaining({ active: 1, waiting: 1 })
+    )
+  } finally {
+    release()
+    vi.useRealTimers()
+    session.destroy()
+  }
+}, 15000)

@@ -308,7 +308,14 @@ export class ChangeTracker {
               ? guardTrashRevision(target, pathOf(args[0]), mutate)
               : mutate()
           })
-      const wrapped = wrap(bound)
+      // A checked chat append carries its leased adapter on the vault receiver.
+      // Binding it back to the host would queue the write behind its own lease.
+      const wrapped =
+        layer === 'vault' && name === 'append'
+          ? function (this: object | undefined, ...args: unknown[]) {
+              return wrap(raw.bind(this ?? target))(...args)
+            }
+          : wrap(bound)
       if (layer === 'adapter')
         Reflect.set(
           wrapped,

@@ -37,6 +37,7 @@ export class PathCoordinator {
   ): Promise<T> {
     const keys = [...new Set(paths.map((path) => caseKey(path).replace(/\/+$/, '')))].sort()
     return new Promise<T>((resolve, reject) => {
+      let cancelWarning: (() => void) | undefined
       const cancelled = () =>
         signal?.reason instanceof Error
           ? signal.reason
@@ -44,6 +45,7 @@ export class PathCoordinator {
       const cancel = () => {
         const index = this.waiting.indexOf(request)
         if (index < 0) return // Active work retains exclusion until it really settles.
+        cancelWarning?.()
         this.waiting.splice(index, 1)
         signal?.removeEventListener('abort', cancel)
         reject(cancelled())
@@ -53,6 +55,7 @@ export class PathCoordinator {
         paths: keys,
         at: Date.now(),
         enter: () => {
+          cancelWarning?.()
           signal?.removeEventListener('abort', cancel)
           this.active.add(request)
           void (async () => {
@@ -91,6 +94,19 @@ export class PathCoordinator {
       busy.add(this)
       signal?.addEventListener('abort', cancel, { once: true })
       this.dispatch()
+      if (this.kind === 'adapter' && this.waiting.includes(request)) {
+        const timers =
+          typeof window === 'undefined' || typeof window.setTimeout !== 'function'
+            ? { setTimeout: setTimeout.bind(undefined), clearTimeout: clearTimeout.bind(undefined) }
+            : window
+        const warning = timers.setTimeout(() => {
+          console.warn('[Abele] Still waiting for the adapter path lock after 10 seconds', {
+            active: this.active.size,
+            waiting: this.waiting.length,
+          })
+        }, 10_000)
+        cancelWarning = () => timers.clearTimeout(warning)
+      }
     })
   }
   private dispatch(): void {

@@ -13,13 +13,16 @@ export function previewReader(vault: Vault) {
   if (known) return known
   // openRead normally falls back to one binary read on older mobile hosts.
   // This consumer can live without the bytes and must never take that fallback.
-  const disk = new Proxy(vaultDisk(vault), {
+  const guarded = vaultDisk(vault)
+  const disk = new Proxy(guarded, {
     get(target, key) {
       if (key === 'readBinary') throw new Error('Chat preview requires range reads')
       return Reflect.get(target, key)
     },
   })
-  const reader = new BoundedVaultIo(disk, undefined, undefined, undefined, vault.configDir)
+  // Register mutation observation through the known adapter identity. Installing
+  // it through the read-only proxy can replace gated writers with engine methods.
+  const reader = new BoundedVaultIo(disk, undefined, undefined, guarded, vault.configDir)
 
   readers.set(vault, reader)
   return reader
