@@ -35,30 +35,38 @@ export class NodePathService {
       NodeService.getInstance().nodes,
       (nodes) => {
         pruneNodePathCaches(app, new Set(nodes.map((node) => node.id)))
-        for (const [id, model] of this.models)
+        for (const id of this.models.keys())
           if (!nodes.some((n) => n.id === id)) {
-            model.destroy()
-            this.models.delete(id)
-            this.stops.get(id)?.()
-            this.stops.delete(id)
-            this.loads.delete(id)
-            this.cacheStops.get(id)?.()
-            this.cacheStops.delete(id)
-            this.debugStops.get(id)?.()
-            this.debugStops.delete(id)
+            this.release(id)
             app.saveLocalStorage(`abele-node-path-cache:${id}`, null)
           }
       },
       { immediate: true }
     )
   }
+  private release(id: string): void {
+    this.models.get(id)?.destroy()
+    this.models.delete(id)
+    this.stops.get(id)?.()
+    this.stops.delete(id)
+    this.loads.delete(id)
+    this.cacheStops.get(id)?.()
+    this.cacheStops.delete(id)
+    this.debugStops.get(id)?.()
+    this.debugStops.delete(id)
+  }
   model(registrationId: string): NodePathModel {
-    const existing = this.models.get(registrationId)
-    if (existing) return existing
     const service = NodeService.getInstance(),
       node = service.nodes.value.find((n) => n.id === registrationId)
     if (!node) throw new UiError(uiMessage('streamBError.29f8c77828'))
     const connection = service.connection(registrationId)
+    const existing = this.models.get(registrationId)
+    if (existing) {
+      // Reconnecting keeps the client. A replacement must shed its predecessor’s subscriptions.
+      if (existing.port instanceof NodePathClientPort && existing.port.client === connection.client)
+        return existing
+      this.release(registrationId)
+    }
     const port = new NodePathClientPort(
       connection.client,
       { nodeId: node.expectedNodeId, registrationId },
@@ -154,14 +162,6 @@ export class NodePathService {
   }
   destroy(): void {
     this.stopNodes()
-    for (const stop of this.stops.values()) stop()
-    for (const stop of this.cacheStops.values()) stop()
-    for (const stop of this.debugStops.values()) stop()
-    for (const model of this.models.values()) model.destroy()
-    this.stops.clear()
-    this.models.clear()
-    this.loads.clear()
-    this.cacheStops.clear()
-    this.debugStops.clear()
+    for (const id of this.models.keys()) this.release(id)
   }
 }

@@ -833,3 +833,32 @@ it('does not republish identical node cards or invalidate their reactive identit
     chats.mockRestore()
   }
 })
+
+it('replaces a cached path model when the registration gets a new client', async () => {
+  useVault([])
+  NodePathService.destroyCurrent()
+  const makeConnection = () => ({ state: ref('connected'), client: {}, connect: async () => {} })
+  let current = makeConnection()
+  const service = vi.spyOn(NodeService, 'getInstance').mockReturnValue({
+    nodes: ref([{ id: 'sample-registration', expectedNodeId: 'sample-node' }]),
+    connection: () => current,
+  } as never)
+  const start = vi.spyOn(NodePathModel.prototype, 'start').mockResolvedValue()
+  try {
+    const paths = NodePathService.getInstance()
+    const first = paths.model('sample-registration')
+    await paths.ready('sample-registration')
+    const destroy = vi.spyOn(first, 'destroy')
+    expect(paths.model('sample-registration')).toBe(first)
+    current = makeConnection()
+    const next = paths.model('sample-registration')
+    expect(next).not.toBe(first)
+    expect(Reflect.get(next.port, 'client')).toBe(current.client)
+    expect(destroy).toHaveBeenCalledOnce()
+    await paths.ready('sample-registration')
+  } finally {
+    NodePathService.destroyCurrent()
+    start.mockRestore()
+    service.mockRestore()
+  }
+})
