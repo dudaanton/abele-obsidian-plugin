@@ -90,6 +90,9 @@ interface Probe {
   appearanceCanary?: number
   appearancePositionCanary?: number[][]
   appearanceRects?: number[][]
+  appearanceSpacing?: number[][]
+  appearanceRows?: number[][][]
+  appearanceNextDivider?: (number[] | null)[]
   emptySpace?: number
   restoredHistory?: boolean
   restoredAnchor?: number[]
@@ -481,6 +484,8 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
           return rect ? image.crop(viewportRasterCrop(image.getSize(), { width: innerWidth, height: innerHeight }, rect)) : image
         }
         const el = blocks().find(x => x.dataset.abeleAnchor === 'date:' + day(0))
+        const nextBlock = el?.nextElementSibling?.matches('.abele-timeline__date-block')
+          ? el.nextElementSibling : null
         const capture = async suffix => {
           // Repaint the whole page after each stylesheet change (including the canary), then
           // wait for a stable raster. Cached ancestor paint chunks otherwise leave AA pixels
@@ -493,7 +498,13 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
           await wait(200)
           const captured = await stableCapture(async () => {
             const r = el.getBoundingClientRect()
-            const rect = { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }
+            const style = getComputedStyle(el)
+            const margin = parseFloat(style.marginBottom), padding = parseFloat(style.paddingBottom)
+            const next = nextBlock?.getBoundingClientRect()
+            const y = Math.round(r.top)
+            // Include the gap regardless of which box owns it, and the next hairline when present.
+            const bottom = next ? next.top + 1 : r.bottom + margin
+            const rect = { x: Math.round(r.left), y, width: Math.round(r.width), height: Math.round(bottom) - y }
             let image
             try { image = await capturePage(rect) } catch (error) {
               throw Error('Timeline Page.captureScreenshot failed: ' + JSON.stringify({ rect,
@@ -503,12 +514,19 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
             const size = image.getSize()
             if (pixels.length !== size.width * size.height * 4) throw Error('timeline raster dimensions do not match its pixels')
             return { image, pixels, pixelWidth: size.width,
+              spacing: [margin, padding],
+              rows: [...el.querySelectorAll('[data-timeline-item]')].map(row => {
+                const bounds = row.getBoundingClientRect()
+                return [bounds.left, bounds.top, bounds.width, bounds.height]
+              }),
+              nextDivider: next ? [next.left, next.top, next.width] : null,
               rect: [r.left, r.top, r.width, r.height], crop: [rect.x, rect.y, rect.width, rect.height], devicePixelRatio }
           }, () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
           fs.writeFileSync(path.replace('.png', suffix + '.png'), captured.image.toPNG())
           return captured
         }
         if (name === 'unchanged') {
+          if (!el || (!${short} && !nextBlock)) throw Error('Timeline appearance probe needs the visible date blocks')
           // Compare the ORIGINAL block in its real scroll owner, not a clone or a moved
           // camera. The frozen stylesheet is rendered on this very build/DOM/theme path.
           // Keep all current chrome and shared controls in both captures; only the date
@@ -522,6 +540,9 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
             sheet.textContent = current
             const after = await capture('-after')
             report.appearanceRects = [before.rect, after.rect]
+            report.appearanceSpacing = [before.spacing, after.spacing]
+            report.appearanceRows = [before.rows, after.rows]
+            report.appearanceNextDivider = [before.nextDivider, after.nextDivider]
             const difference = pixelDifference(before, after)
             report.appearancePixels = difference.count
             report.appearanceCoordinates = difference.coordinates
@@ -943,7 +964,22 @@ describe('task timeline scrolling', () => {
           const appearance = timelineStructuralCss(reference, true)
           if (!appearance.includes('.abele-timeline__date-block'))
             throw Error('Frozen date-block rules missing')
-          comparisonCss = timelineStructuralCss(current) + '\n' + appearance
+          // Keep the accepted row styles and freeze the later divider design as it was
+          // before the gap became part of the drop target.
+          const dividerCss = `
+            .abele-timeline__date-block { margin-bottom: var(--size-4-4); }
+            .abele-timeline__date-block + .abele-timeline__date-block {
+              padding-top: var(--size-4-4);
+            }
+            .abele-timeline__date-block + .abele-timeline__date-block::before {
+              content: '';
+              position: absolute;
+              top: 0;
+              inset-inline: var(--size-2-3) 0;
+              border-top: 1px solid var(--background-modifier-border);
+            }
+          `
+          comparisonCss = timelineStructuralCss(current) + '\n' + appearance + dividerCss
         }
         state = JSON.parse(
           evalRaw(
@@ -1151,8 +1187,17 @@ describe('task timeline scrolling', () => {
           for (const p of [probe(), (kind === 'desktop' ? shortDesktop : shortMobile)[index]]) {
             expect(p.error).toBeUndefined()
             expect(p.appearanceRects).toHaveLength(2)
-            expect(p.appearanceRects![1]).toEqual(p.appearanceRects![0])
-            expect(p.appearancePixels).toBe(0)
+            const [[x, y, width, height], actual] = p.appearanceRects!
+            const [[gap, referencePadding], spacing] = p.appearanceSpacing!
+            expect(gap).toBeGreaterThan(0)
+            expect(referencePadding).toBe(0)
+            expect(spacing).toEqual([0, gap])
+            expect(actual).toEqual([x, y, width, height + gap])
+            expect(p.appearanceRows![0].length).toBeGreaterThan(0)
+            expect(p.appearanceRows![1]).toEqual(p.appearanceRows![0])
+            expect(p.appearanceNextDivider![1]).toEqual(p.appearanceNextDivider![0])
+            expect(p.appearanceRaster![1]).toEqual(p.appearanceRaster![0])
+            expect(p.appearancePixels, JSON.stringify(p.appearanceCoordinates)).toBe(0)
             expect(p.appearanceCanary).toBeGreaterThan(0)
             expect(p.appearancePositionCanary).toHaveLength(2)
             expect(p.appearancePositionCanary![1][0] - p.appearancePositionCanary![0][0]).toBe(1)
