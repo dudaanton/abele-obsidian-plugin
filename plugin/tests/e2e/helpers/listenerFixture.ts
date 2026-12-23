@@ -65,6 +65,7 @@ export async function exerciseListeners(phone: boolean) {
     expect(await evalLong(`window.__sampleInbox.row(${JSON.stringify(label)})`, 45000)).toBe('true')
     if (name) shot(name)
   }
+  let scenarioFailed = false
   try {
     if (phone) {
       const excluded = new Set([port])
@@ -233,7 +234,17 @@ return op==='ack'?true:reply.data`
        return !!session&&!chats.tabOrder.value.includes(session.id)})()`)
       ).toBe('true')
     }
+  } catch (error) {
+    scenarioFailed = true
+    throw error
   } finally {
+    await cleanup().catch((error) => {
+      if (!scenarioFailed) throw error
+      console.error('Listener fixture cleanup also failed', error)
+    })
+  }
+
+  async function cleanup() {
     try {
       await evalLong(`(async()=>{
       const f=app.loadLocalStorage('sample-inbox-test')
@@ -251,12 +262,12 @@ return op==='ack'?true:reply.data`
       const file=app.vault.getAbstractFileByPath(f.path)
       if(file)await app.vault.delete(file)
       const folder=app.vault.getAbstractFileByPath(f.folder)
-      if(f.madeFolder&&folder?.children?.length===0)await app.vault.delete(folder)
       for(const k of f.keys)store.remove('sample-inbox-'+k)
       config.ai.secrets=config.ai.secrets.filter(s=>!f.keys.some(k=>s.keyId==='sample-inbox-'+k))
       Object.assign(config.ai,{scriptsFolder:f.scriptsFolder,scriptsEnabled:f.scriptsEnabled,enabled:f.enabled})
       app.saveLocalStorage('abele-key-destinations-v1',f.previous??null)
       await store.flush();await config.saveSettings();await api.ScriptService.getInstance().refreshForReview()
+      if(f.madeFolder&&folder?.children?.length===0)await app.vault.delete(folder,true)
       app.saveLocalStorage('sample-inbox-test',null)
     })()`)
     } finally {
