@@ -139,19 +139,28 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
       win.cancelAnimationFrame(frame)
       win.clearTimeout(timer)
     }
-    pendingFrames.add(cancel)
+    pendingFrames.set(cancel, run)
   }
 
   /**
    * Frames still asked for, so a chat that closes stops asking. A hold runs on for a moment and
    * would otherwise go on moving a container that is no longer on the page.
    */
-  const pendingFrames = new Set<() => void>()
+  const pendingFrames = new Map<() => void, () => void>()
+  const migrateFrames = (win: Window) => {
+    // The old clock can stop entirely when its pop-out closes.
+    const pending = [...pendingFrames]
+    pendingFrames.clear()
+    for (const [cancel, run] of pending) {
+      cancel()
+      nextFrame(win, run)
+    }
+  }
   let closed = false
   onUnmounted(() => {
     closed = true
     anchor = null
-    for (const cancel of pendingFrames) cancel()
+    for (const cancel of pendingFrames.keys()) cancel()
     pendingFrames.clear()
   })
 
@@ -159,20 +168,19 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
 
   /** Keeps the anchor where it is for as long as the messages around it take to render. */
   const holdAnchorAWhile = (el: HTMLElement) => {
-    // The chat can be in a popped-out window, whose frames and clock are not the main one's.
-    const win = el.win
-    const until = win.performance.now() + ANCHOR_HOLD_MS
+    // Use one time origin for deadlines even when the element changes windows.
+    const until = performance.now() + ANCHOR_HOLD_MS
     const held = anchor
     const hold = () => {
       if (!held || anchor !== held) return
       holdAnchor()
-      if (win.performance.now() < until) nextFrame(win, hold)
+      if (performance.now() < until) nextFrame(el.win, hold)
       else {
         anchor = null
         if (!steady) el.classList.remove('abele-ai-chat__messages_steady')
       }
     }
-    nextFrame(win, hold)
+    nextFrame(el.win, hold)
   }
 
   /**
@@ -329,8 +337,8 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
       return
     }
     if (options.isStreaming?.() && !options.shouldAutoScroll())
-      steady.until = container.win.performance.now() + STEADY_MS
-    if (container.win.performance.now() > steady.until) {
+      steady.until = performance.now() + STEADY_MS
+    if (performance.now() > steady.until) {
       console.debug('[chat-scroll] invalid reading anchor', {
         expired: true,
         streaming: options.isStreaming?.(),
@@ -493,13 +501,12 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
   }
 
   const holdFloor = (container: HTMLElement, height = container.scrollHeight) => {
-    const win = container.win
     const fresh = !container.classList.contains(FLOOR_CLASS)
     const floor = Math.max(height, parseFloat(container.style.getPropertyValue(FLOOR_VAR)) || 0)
     if (container.style.getPropertyValue(FLOOR_VAR) !== `${floor}px`)
       container.style.setProperty(FLOOR_VAR, `${floor}px`)
     if (fresh) container.classList.add(FLOOR_CLASS)
-    floorUntil = win.performance.now() + STEADY_MS
+    floorUntil = performance.now() + STEADY_MS
     if (!fresh) return
     const owner = ++floorOwner
     const check = () => {
@@ -507,7 +514,7 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
       // The page hold corrects scroll before releasing this floor. Do not let
       // this earlier frame callback release it (and dirty layout) ahead of that hold.
       if (anchor) {
-        nextFrame(win, check)
+        nextFrame(container.win, check)
         return
       }
       const want = parseFloat(container.style.getPropertyValue(FLOOR_VAR)) || 0
@@ -515,14 +522,14 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
       // to hold a place in, and its floor would only scroll its greeting out of sight.
       if (
         closed ||
-        win.performance.now() > floorUntil ||
+        performance.now() > floorUntil ||
         contentEnd(container) >= want - 1 ||
         !container.querySelector('.abele-chat-msg, .abele-chat-run')
       )
         releaseFloor(container)
-      else nextFrame(win, check)
+      else nextFrame(container.win, check)
     }
-    nextFrame(win, check)
+    nextFrame(container.win, check)
   }
 
   /** Starts holding the reader's place, from before the change about to happen to the page. */
@@ -534,7 +541,7 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
     holdSteady()
     if (steady) {
       holdFloor(container)
-      steady.until = container.win.performance.now() + STEADY_MS
+      steady.until = performance.now() + STEADY_MS
       return
     }
     const el = blockAtTop(container)
@@ -543,13 +550,12 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
       holdFloor(container, height)
       return
     }
-    const win = container.win
     steady = {
       el,
       key: blockKey(el, container),
       offset: offsetOf(el, container),
       scrollTop: container.scrollTop,
-      until: win.performance.now() + STEADY_MS,
+      until: performance.now() + STEADY_MS,
     }
     console.debug('[chat-scroll] reading anchor', {
       tag: el.tagName,
@@ -565,9 +571,9 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
     const hold = () => {
       if (steady !== held) return
       holdSteady()
-      if (steady) nextFrame(win, hold)
+      if (steady) nextFrame(container.win, hold)
     }
-    nextFrame(win, hold)
+    nextFrame(container.win, hold)
   }
 
   return {
@@ -616,6 +622,7 @@ export function useChatScrollAnchors(options: ChatScrollAnchorsOptions) {
     holdLayout,
     holdAnchorAWhile,
     nextFrame,
+    migrateFrames,
     steadyReader,
     holdSteady,
     endSteady,

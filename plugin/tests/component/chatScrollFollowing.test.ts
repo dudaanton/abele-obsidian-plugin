@@ -825,3 +825,27 @@ it('can follow growth after adoption interrupts a touch', async () => {
     migration.restore()
   }
 })
+
+it('finishes an older page after its original frame and fallback clock disappear', async () => {
+  const migration = trackMigration()
+  const frame = document.createElement('iframe')
+  try {
+    const { box, scroll } = await open()
+    document.body.append(frame)
+    const old = frame.contentWindow!
+    vi.spyOn(old, 'requestAnimationFrame').mockReturnValue(31)
+    vi.spyOn(old, 'setTimeout').mockReturnValue(32)
+    migration.move(box, old)
+    scroll.loadOlder()
+    await nextTick()
+    migration.move(box, window)
+    frame.remove()
+    await advance(100)
+    scroll.loadOlder()
+    await advance(100)
+    expect(scroll.visibleMessages.value).toHaveLength(90)
+  } finally {
+    migration.restore()
+    frame.remove()
+  }
+})

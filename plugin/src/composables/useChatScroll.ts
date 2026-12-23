@@ -1014,7 +1014,13 @@ export function useChatScroll(options: ChatScrollOptions) {
   const observe = (el: HTMLElement) => {
     observedContainer = el
     let interrupted = false
+    let attached = false
     stopTouches = followViewWindow(el, (win) => {
+      if (attached) {
+        anchors.migrateFrames(win)
+        if (idlePrefetch) scheduleIdlePrefetch()
+      }
+      attached = true
       // Resume at the tail only if the reader had not scrolled away.
       if (interrupted) fingerOff()
       for (const type of touchEvents)
