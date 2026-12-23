@@ -804,6 +804,16 @@ function parseLegacy(content: string): ParsedChat {
   }
 }
 
+function committedMessage(message: ChatMessage, line: string): ChatMessage {
+  const committed = JSON.parse(line) as ChatMessage
+  // Immutable payloads can share storage even though nested objects must
+  // remain independent of in-place edits in the live transcript.
+  if (committed.content === message.content) committed.content = message.content
+  if (committed.toolResult && committed.toolResult === message.toolResult)
+    committed.toolResult = message.toolResult
+  return committed
+}
+
 /** Compare detached committed JSON values without constructing another serialized history. */
 function sameRecord(left: unknown, right: unknown, recordRoot = false): boolean {
   // Match JSON's scalar normalization without serializing historical objects.
@@ -859,6 +869,39 @@ export class ChatLogWriter {
     this.metaLine = metaLine(metadata)
   }
 
+  adoptArchived(messages: ChatMessage[]): void {
+    for (const message of messages) {
+      if (!this.committedMessages.has(message.id))
+        this.committedMessages.set(message.id, committedMessage(message, messageLine(message)))
+    }
+  }
+
+  pageChanged(message: ChatMessage): boolean {
+    return !sameRecord(this.committedMessages.get(message.id), message, true)
+  }
+
+  matchesPage(message: ChatMessage): boolean {
+    return !this.committedMessages.has(message.id) || !this.pageChanged(message)
+  }
+
+  // Unchanged cached or archived rows never win over disk. Keep every local
+  // edit, but send simultaneous changes through the ordinary conflict path.
+  mergePages(local: ChatMessage[], disk: ChatMessage[]): ChatMessage[] | null {
+    const edits = new Map(local.filter((m) => this.pageChanged(m)).map((m) => [m.id, m]))
+    const merged = []
+    for (const message of disk) {
+      const edit = edits.get(message.id)
+      if (edit && this.pageChanged(message) && !sameRecord(message, edit, true)) return null
+      merged.push(edit ?? message)
+      edits.delete(message.id)
+    }
+    for (const edit of edits.values()) {
+      if (this.committedMessages.has(edit.id)) return null
+      merged.push(edit)
+    }
+    return merged
+  }
+
   /** The display cache omits private rows. Seed their count before the
    * first delta so only locally added model messages are appended. */
   async adoptPageContext(messages: Message[]): Promise<void> {
@@ -904,12 +947,7 @@ export class ChatLogWriter {
     for (const message of parsed.messages) {
       const line = messageLine(message)
       messageLines.set(message.id, line.length < 1024 ? line : '')
-      const committed = JSON.parse(line) as ChatMessage
-      // Immutable payloads can share storage even though nested objects must
-      // remain independent of in-place edits in the live transcript.
-      if (committed.content === message.content) committed.content = message.content
-      if (committed.toolResult && committed.toolResult === message.toolResult)
-        committed.toolResult = message.toolResult
+      const committed = committedMessage(message, line)
       committedMessages.set(message.id, committed)
       liveLength += line.length + 1
       yield

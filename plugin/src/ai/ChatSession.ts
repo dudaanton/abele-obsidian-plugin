@@ -387,6 +387,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.pageLoading = (async () => {
       const older = await pages.older()
       if (this.destroyed || this.displayPages !== pages) return 0
+      if (pages.phone) this.log.adoptArchived(older)
       this.allChatMessages = [...older, ...this.allChatMessages]
       this.archivedMessageCount.value = pages.remaining
       this.updateVisibleMessages()
@@ -419,7 +420,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           older.push(await pages.older())
       } finally {
         if (this.displayPages === pages && !this.destroyed) {
-          this.allChatMessages = [...older.reverse().flat(), ...this.allChatMessages]
+          const rows = older.reverse().flat()
+          if (pages.phone) this.log.adoptArchived(rows)
+          this.allChatMessages = [...rows, ...this.allChatMessages]
           this.archivedMessageCount.value = pages.remaining
           this.updateVisibleMessages()
         }
@@ -444,17 +447,29 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       if (this.modelLoading !== null) return this.modelLoading
       const prepare = phone.prepare.bind(phone)
       this.modelLoading = (async () => {
-        const disk = await prepare()
+        const disk = await prepare((message: ChatMessage) => this.log.matchesPage(message))
         if (!disk.phone?.writable) needsDesktop()
         // Keep local dividers and injected instructions. Only the missing
         // private prefix and the authority to append come from the source.
-        while (pages.remaining > disk.remaining && this.displayPages === pages) {
-          if (!(await this.loadOlderPage(false))) needsDesktop()
-        }
-        if (this.destroyed || this.displayPages !== pages) needsDesktop()
         await this.log.adoptPageContext(disk.snapshot.internalMessages)
+        await this.pageLoading
+        await this.searchLoading
         if (this.destroyed || this.displayPages !== pages) needsDesktop()
         disk.phone.check()
+        if (pages.remaining > disk.remaining) {
+          const rows = disk.snapshot.messages.slice(0, pages.remaining - disk.remaining)
+          this.log.adoptArchived(rows)
+          this.allChatMessages = [...rows, ...this.allChatMessages]
+          pages.remaining = disk.remaining
+          this.archivedMessageCount.value = pages.remaining
+          this.updateVisibleMessages()
+        }
+        disk.remaining = pages.remaining
+        pages.older = async () => {
+          const rows = await disk.older()
+          pages.remaining = disk.remaining
+          return rows
+        }
         this.savedPrivateCount = disk.snapshot.internalMessages.length
         const restored = this.restorePageLetters(
           [...(disk.phone.earlier ?? []), ...this.allChatMessages],
@@ -463,7 +478,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.allInternalMessages = restored.history
         this.userMessageCount =
           disk.phone.userCount ?? this.messages.value.filter((m) => m.role === 'user').length
-        pages.phone = { ...disk.phone, archived: phone.archived, cached: true }
+        pages.phone = { ...disk.phone, cached: true }
       })()
       try {
         await this.modelLoading
@@ -517,15 +532,24 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       if (`${file.stat.mtime}:${file.stat.size}` !== this.displayRevision)
         throw new UiError(uiMessage('streamBError.c85c1160fb'))
       pages.phone?.check()
-      await this.log.adoptCooperatively(complete)
+      const next = pages.phone ? new ChatLogWriter() : this.log
+      await next.adoptCooperatively(complete)
       if (this.destroyed || this.displayPages !== pages) return
-      const current = new Map(this.allChatMessages.map((message) => [message.id, message]))
-      const merged = complete.messages.map((message) => {
-        const held = current.get(message.id)
-        current.delete(message.id)
-        return held ?? message
-      })
-      for (const message of current.values()) merged.push(message)
+      let merged: ChatMessage[]
+      if (pages.phone) {
+        const rows = this.log.mergePages(this.allChatMessages, complete.messages)
+        if (!rows) throw new UiError(uiMessage('streamBError.c85c1160fb'))
+        merged = rows
+        this.log = next
+      } else {
+        const current = new Map(this.allChatMessages.map((message) => [message.id, message]))
+        merged = complete.messages.map((message) => {
+          const held = current.get(message.id)
+          current.delete(message.id)
+          return held ?? message
+        })
+        for (const message of current.values()) merged.push(message)
+      }
       const letters = pages.phone
         ? this.restorePageLetters(merged, [
             ...complete.internalMessages,
@@ -630,7 +654,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private lastModelId = ''
 
   /** What the chat's file already holds, so a save writes only the difference. */
-  private readonly log = new ChatLogWriter()
+  private log = new ChatLogWriter()
   /** Refuses a write to a file this conversation has not seen as it is now. See `readGuard.ts`. */
   private readonly readGuard = new ReadGuard({
     history: () => this.getMessagesForModel(),
@@ -3361,6 +3385,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           return true
         }
         if (!this.resolveModel()) return false
+        // Retry the original bubble in place, including its private input.
+        while (activeMarker && !this.findMessage(activeMarker.id)) {
+          if (!(await this.loadOlderPage(false)) || !verify()) return false
+        }
         const marker =
           activeMarker?.id ??
           (this.allChatMessages.some((message) => message.id === base)
@@ -5404,7 +5432,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return {
       metadata,
       messages: this.displayPages?.phone
-        ? this.allChatMessages.filter((m) => !this.displayPages.phone.archived.has(m.id))
+        ? this.allChatMessages.filter((m) => this.log.pageChanged(m))
         : this.allChatMessages,
       internalMessages: this.recordedHistory().map((message) => {
         if (message.role !== 'toolResult' || message.toolName !== 'manage_background_tasks')

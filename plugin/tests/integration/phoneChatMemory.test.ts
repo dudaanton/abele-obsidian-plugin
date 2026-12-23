@@ -16,7 +16,8 @@ import { chatCopyPath } from '@/ai/chatCopy'
 import { CommentService } from '@/ai/CommentService'
 import { followChatBindingRename } from '@/ai/chatBindingRenames'
 import { ChatSession } from '@/ai/ChatSession'
-import { ChatLogWriter } from '@/ai/ChatLog'
+import { conversationLines } from '@/ai/chatText'
+import { ChatLogWriter, parseChat } from '@/ai/ChatLog'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Platform, type App } from 'obsidian'
 import type { LocalAttention } from '@/agents/attention'
@@ -110,7 +111,11 @@ function ranges({ app, file }: ReturnType<typeof fixture>, initial: string, late
   vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
     if (target.path === file.path) {
       if (late && file.stat.size !== bytes.length) notify()
-      bytes = Buffer.concat([bytes, Buffer.from(data)])
+      const delta = Buffer.from(data)
+      const combined = Buffer.alloc(bytes.length + delta.length)
+      combined.set(bytes)
+      combined.set(delta, bytes.length)
+      bytes = combined
       if (!late) {
         notify()
         notify()
@@ -118,7 +123,16 @@ function ranges({ app, file }: ReturnType<typeof fixture>, initial: string, late
     }
     await append(target, data)
   })
-  return { notify, peak: () => peak, bytes: () => bytes, total: () => total }
+  return {
+    refresh: (raw: string) => {
+      bytes = Buffer.from(raw)
+      file.stat.size = bytes.length
+    },
+    notify,
+    peak: () => peak,
+    bytes: () => bytes,
+    total: () => total,
+  }
 }
 
 it('opens, scrolls, streams, saves tools and reopens a 60 MiB phone log using only ranges', async () => {
@@ -789,7 +803,7 @@ it('discards the phone checkpoint after sync rolls back a confirmed append', asy
       ...parsed.messages,
       { id: 'removed', role: 'user' as const, content: 'Removed', timestamp: 2 },
     ],
-    internalMessages: [],
+    internalMessages: [] as typeof parsed.internalMessages,
   }
   const read = app.vault.read.bind(app.vault)
   vi.spyOn(app.vault, 'read').mockImplementation(async (target) => {
@@ -907,6 +921,8 @@ it.each([false, true])(
     }))
     const metadata = {
       type: 'abele-chat' as const,
+      providerId: 'sample',
+      modelId: 'test',
       title: 'Sample',
       created: '2000-01-01',
       activeLeafId: '1000',
@@ -1077,6 +1093,8 @@ it.each([false, true])(
     const line = (o: object) => JSON.stringify(o) + '\n'
     const metadata = {
       type: 'abele-chat' as const,
+      providerId: 'sample',
+      modelId: 'test',
       title: 'Sample',
       created: '2000-01-01',
       activeLeafId: '1200',
@@ -1307,3 +1325,257 @@ it('recognizes archived background anchors and HTTP provenance on a linear chat'
     session.destroy()
   }
 })
+
+interface TestAgent {
+  resolveModel(): object
+  runAgentLoop(auto: boolean, started: () => Promise<void>): Promise<void>
+  afterTurn(): Promise<void>
+}
+
+async function reviewFixture(cached = false, oversized = false) {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  const sample = fixture()
+  const { app, file } = sample
+  const line = (record: object) => JSON.stringify(record) + '\n'
+  const metadata = {
+    type: 'abele-chat' as const,
+    providerId: 'sample',
+    modelId: 'test',
+    title: 'Sample',
+    created: '2000-01-01',
+    activeLeafId: '1000',
+  }
+  const messages = Array.from({ length: 1001 }, (_, i) => ({
+    id: i === 2 ? 'background-wake-sample' : String(i),
+    parentId: i === 3 ? 'background-wake-sample' : i ? String(i - 1) : undefined,
+    role: i === 1 || i === 2 || i === 999 ? ('user' as const) : ('assistant' as const),
+    timestamp: i + 1,
+    content: i === 1 ? 'Unsent draft' : 'Value ' + i,
+    ...(i === 1 ? { draft: true } : {}),
+    ...(i === 2
+      ? { sessionMark: { kind: 'notice' as const, text: 'Wake', taskWake: { sequences: [1] } } }
+      : {}),
+  }))
+  const original =
+    line({ v: 2, k: 'meta', ...metadata }) +
+    padding +
+    messages.map((m) => line({ k: 'msg', ...m })).join('') +
+    line({
+      k: 'int',
+      role: 'user',
+      chatMessageId: 'background-wake-sample',
+      content: 'Wake',
+      timestamp: 3,
+    }) +
+    line({
+      k: 'int',
+      role: 'system',
+      chatMessageId: '998',
+      content: '[Conversation compacted] Summary',
+      timestamp: 999,
+    }) +
+    line({ k: 'int', role: 'user', chatMessageId: '999', content: 'Value 999', timestamp: 1000 }) +
+    (oversized ? line({ k: 'int', role: 'user', content: 'x'.repeat(1024 * 1024) }).repeat(13) : '')
+  await app.vault.modify(file, original)
+  const disk = ranges(sample, original)
+  if (cached)
+    await ChatStorage.getInstance()['cachePages'](file, {
+      metadata,
+      messages,
+      internalMessages: [],
+    })
+  const ask = vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(false)
+  const session = new ChatSession(ChatService.getInstance())
+  const replace = async (from: string, to: string) => {
+    const bytes = disk.bytes()
+    const at = bytes.indexOf(from)
+    expect(at).toBeGreaterThan(0)
+    expect(from.length).toBe(to.length)
+    bytes.write(to, at)
+    await app.vault.modify(file, bytes.toString())
+  }
+  return { ...sample, session, original, disk, ask, replace }
+}
+it.each([false, true])(
+  'preserves same-stamp disk edits during full load (cached %s)',
+  async (cached) => {
+    const { session, file, app, ask, replace } = await reviewFixture(cached)
+    try {
+      if (cached) await replace('Value 1000', 'Other 1000')
+      await session.load(file)
+      if (!cached) await replace('Value 1000', 'Other 1000')
+      ask.mockResolvedValue(true)
+      await session.ensureCompleteHistory()
+      await session.saveForRelease()
+      expect(session.findMessage('1000')?.content).toBe('Other 1000')
+      expect(parseChat(await app.vault.read(file)).messages.at(-1)?.content).toBe('Other 1000')
+    } finally {
+      session.destroy()
+      vi.unstubAllGlobals()
+    }
+  },
+  30000
+)
+
+it('keeps a simultaneous archived draft edit on the conflict path', async () => {
+  const { session, file, app, ask, replace } = await reviewFixture(true)
+  try {
+    await session.load(file)
+    await session.prepareHistorySearch()
+    session.updateDraftContent('1', 'Local')
+    await replace('Unsent draft', 'Remote draft')
+    ask.mockResolvedValue(true)
+    await expect(session.ensureCompleteHistory()).rejects.toThrow('changed elsewhere')
+    await expect(session.prepareBackgroundBranch()).rejects.toThrow('changed elsewhere')
+    await expect(session.saveForRelease()).rejects.toThrow('unsaved changes')
+    expect(session.findMessage('1')?.content).toBe('Local')
+    expect(parseChat(await app.vault.read(file)).messages[1].content).toBe('Remote draft')
+  } finally {
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 30000)
+
+it.each([false, true])(
+  'saves an archived draft once and excludes it from summary (cached %s)',
+  async (cached) => {
+    const { session, file, app } = await reviewFixture(cached)
+    try {
+      await session.load(file)
+      await session.prepareBackgroundBranch()
+      expect
+        .soft(conversationLines(session.summaryMessages()).some((m) => m.text === 'Unsent draft'))
+        .toBe(false)
+      await session.prepareHistorySearch()
+      session.updateDraftContent('1', 'Edited')
+      await session.saveForRelease()
+      await session.saveForRelease()
+      const log = await app.vault.read(file)
+      expect.soft(parseChat(log).messages[1].content).toBe('Edited')
+      expect(log.split('Edited')).toHaveLength(2)
+    } finally {
+      session.destroy()
+      vi.unstubAllGlobals()
+    }
+  },
+  30000
+)
+
+it('retries an archived wake without reparenting it or repeating private input', async () => {
+  const { session, file, app } = await reviewFixture()
+  try {
+    await session.load(file)
+    vi.spyOn(session, 'delegationParentId', 'get').mockReturnValue('owner')
+    vi.spyOn(session as unknown as TestAgent, 'afterTurn').mockResolvedValue(undefined)
+    vi.spyOn(session as unknown as TestAgent, 'resolveModel').mockReturnValue({})
+    vi.spyOn(session as unknown as TestAgent, 'runAgentLoop').mockImplementation(
+      async (_auto, started) => {
+        await started()
+      }
+    )
+    expect(
+      await session.wakeForBackgroundTasks('owner', { id: 'sample', sequences: [1] }, () => true)
+    ).toBe(true)
+    const parsed = parseChat(await app.vault.read(file))
+    expect(parsed.messages[2].parentId).toBe('1')
+    expect(parsed.messages[2].sessionMark?.taskWake?.started).toBe(true)
+    expect(
+      parsed.internalMessages.filter((m) => m.chatMessageId === 'background-wake-sample')
+    ).toHaveLength(1)
+  } finally {
+    session.destroy()
+    vi.unstubAllGlobals()
+  }
+}, 30000)
+
+it.each([1701, 2842, 3913, 4736])(
+  'walks paging and ordinary history with seed %i',
+  async (seed) => {
+    let state = seed
+    const pick = (count: number) => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      return state % count
+    }
+    const cached = seed % 2 === 1
+    const { session, file, app, ask, replace, original, disk } = await reviewFixture(cached)
+    const ordinary = new ChatSession(ChatService.getInstance())
+    const read = () => app.vault.read(file)
+    let expected = original
+    const trace: string[] = []
+    const compare = async (step: string, write = false) => {
+      trace.push(step)
+      const raw = await read()
+      if (write) {
+        expect(raw.startsWith(expected), trace.join(' ')).toBe(true)
+        expected = raw
+      } else expect(raw === expected, trace.join(' ')).toBe(true)
+      const parsed = parseChat(raw)
+      await ordinary['restoreLoadedChat'](file, parsed, { readOnly: true })
+      expect(session['getMessagesForModel'](), trace.join(' ')).toEqual(
+        ordinary['getMessagesForModel']()
+      )
+      if (write || step === 'reopen') {
+        expect(
+          session['allChatMessages'].map((m) => [m.id, m.content, m.parentId, m.draft]),
+          trace.join(' ')
+        ).toEqual(parsed.messages.map((m) => [m.id, m.content, m.parentId, m.draft]))
+      }
+    }
+    try {
+      await session.load(file)
+      await session.prepareBackgroundBranch()
+      await compare('open')
+      const sequence = ['scroll', 'cancel', 'replace', 'scroll', 'cancel']
+      for (let i = sequence.length - 1; i > 0; i--) {
+        const j = pick(i + 1)
+        ;[sequence[i], sequence[j]] = [sequence[j], sequence[i]]
+      }
+      const target = String(940 + pick(50))
+      for (const step of sequence) {
+        if (step === 'scroll') await session.loadOlderPage()
+        if (step === 'cancel')
+          await expect(session.retryFromMessage('1000')).rejects.toMatchObject({
+            name: 'AbortError',
+          })
+        if (step === 'replace') {
+          await replace('Value ' + target, 'Other ' + target)
+          expected = expected.replace('Value ' + target, 'Other ' + target)
+        }
+        await compare(step)
+      }
+      await session.prepareHistorySearch()
+      await compare('search')
+      const edited = 'Edit ' + pick(10000)
+      session.updateDraftContent('1', edited)
+      await compare('edit')
+      ask.mockResolvedValue(true)
+      await session.ensureCompleteHistory()
+      await compare('whole')
+      expect(session.findMessage(target)?.content).toBe('Other ' + target)
+      expect(session.findMessage('1')?.content).toBe(edited)
+      await session.saveForRelease()
+      await compare('save', true)
+      const loop = vi
+        .spyOn(session as unknown as TestAgent, 'runAgentLoop')
+        .mockResolvedValue(undefined)
+      vi.spyOn(session as unknown as TestAgent, 'afterTurn').mockResolvedValue(undefined)
+      const send = vi.spyOn(session, 'sendMessage')
+      await session.retryFromMessage('1000')
+      await send.mock.results.at(-1)?.value
+      expect(loop).toHaveBeenCalledOnce()
+      await compare('retry', true)
+      await session.saveForRelease()
+      await compare('checkpoint', true)
+      disk.refresh(expected)
+      await session.load(file)
+      await session.prepareBackgroundBranch()
+      await session.prepareHistorySearch()
+      await compare('reopen')
+    } finally {
+      ordinary.destroy()
+      session.destroy()
+      vi.unstubAllGlobals()
+    }
+  },
+  60000
+)

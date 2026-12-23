@@ -32,10 +32,9 @@ export interface PhoneHistory {
   userCount?: number
   earlier?: ChatMessage[]
   opening?: ChatMessage[]
-  prepare?(): Promise<OpenChatPages>
+  prepare?(matches: (message: ChatMessage) => boolean): Promise<OpenChatPages>
   cached?: boolean
   readonly writable: boolean
-  readonly archived: Set<string>
   append(data: string, write: () => Promise<void>): Promise<ChunkSource['stamp']>
   check(): void
 }
@@ -191,7 +190,12 @@ function messageOf(record: Record<string, unknown>): ChatMessage {
   return message as unknown as ChatMessage
 }
 
-async function index(source: ChunkSource, expected: ReturnType<typeof sha256.create>) {
+async function index(
+  source: ChunkSource,
+  expected: ReturnType<typeof sha256.create>,
+  matches?: (message: ChatMessage) => boolean
+) {
+  const mismatches = new Set<string>()
   const positions = new Map<string, Position>()
   const special = new Map<string, ChatMessage>()
   const exchanges = new Map<string, ChatMessage>()
@@ -253,6 +257,8 @@ async function index(source: ChunkSource, expected: ReturnType<typeof sha256.cre
     } else if (record.k === 'msg' && record.id) {
       const message = messageOf(record)
       const id = message.id
+      if (matches && !matches(message)) mismatches.add(id)
+      else mismatches.delete(id)
       if (message.role === 'user') users.add(id)
       else users.delete(id)
       if (message.role === 'user' || message.role === 'assistant') {
@@ -260,6 +266,7 @@ async function index(source: ChunkSource, expected: ReturnType<typeof sha256.cre
           exchanges.set(id, {
             id,
             role: message.role,
+            draft: message.draft,
             content: message.content.slice(0, 401),
             timestamp: message.timestamp,
           })
@@ -291,6 +298,7 @@ async function index(source: ChunkSource, expected: ReturnType<typeof sha256.cre
       }
     } else if (record.k === 'msg' || !record.k) return null
   }
+  if (mismatches.size) throw new UiError(uiMessage('streamBError.c85c1160fb'))
   if (
     metadata?.type !== 'abele-chat' ||
     isDiscussion(metadata) ||
@@ -336,7 +344,8 @@ export async function phoneChatPages(
   path: () => string,
   revision: string,
   current: () => boolean,
-  publish: (size: number) => void
+  publish: (size: number) => void,
+  matches?: (message: ChatMessage) => boolean
 ): Promise<OpenChatPages | null> {
   const io = previewReader(vault)
   const source = await io.openRead(path())
@@ -345,7 +354,7 @@ export async function phoneChatPages(
   let data: Awaited<ReturnType<typeof index>>
   try {
     try {
-      data = await index(source, expected)
+      data = await index(source, expected, matches)
     } catch (error) {
       // Leave malformed records and interrupted appends to the recovery reader.
       if (!(error instanceof SyntaxError)) throw error
@@ -393,7 +402,6 @@ export async function phoneChatPages(
   const firstLinked = ids.findIndex((id) => contextIds.has(id))
   const start = data.branched ? 0 : firstLinked < 0 ? ids.length : firstLinked
   const bytesFor = (keys: string[]) => keys.reduce((sum, id) => sum + positions.get(id).length, 0)
-  const archived = new Set<string>()
   let loadedBytes = bytesFor(ids.slice(-tail.size))
   let uncertain = false
   const check = () => {
@@ -403,7 +411,6 @@ export async function phoneChatPages(
     get writable() {
       return writable
     },
-    archived,
     check,
     async append(text, write) {
       if (!writable) needsDesktop()
@@ -475,20 +482,18 @@ export async function phoneChatPages(
         await archive.close()
       }
       loadedBytes += amount
-      for (const id of wanted) archived.add(id)
       pages.remaining = start
       return wanted.map((id) => loaded.get(id))
     },
   }
   // The writer must adopt every row used to build the model path. Rows
-  // requested later by scrolling are display-only and never new records.
+  // requested later are adopted as they enter the session.
   const needed = Math.ceil(Math.max(0, pages.remaining - start) / PAGE)
   if (bytesFor(ids.slice(Math.max(0, pages.remaining - needed * PAGE))) > LIMIT) {
     if (data.branched) needsDesktop()
     if (start < pages.remaining) writable = false
   } else if (writable || data.branched) {
     while (pages.remaining > start) messages.unshift(...(await pages.older()))
-    archived.clear()
   }
   if (!writable) return null
   if (!data.branched) {

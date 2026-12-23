@@ -510,9 +510,16 @@ export class ChatStorage {
         if (lateSize === file.stat.size) publish(file.stat.size)
         return revision === this.pageRevision(file) && changes === this.modificationCounts.get(file)
       }
-      const source = async () => {
+      const source = async (matches?: (message: ChatMessage) => boolean) => {
         if (!current()) throw new UiError(uiMessage('streamBError.c85c1160fb'))
-        const pages = await phoneChatPages(app.vault, () => file.path, revision, current, publish)
+        const pages = await phoneChatPages(
+          app.vault,
+          () => file.path,
+          revision,
+          current,
+          publish,
+          matches
+        )
         if (pages && !(await copy()) && current()) return pages
         needsDesktop()
       }
@@ -521,14 +528,13 @@ export class ChatStorage {
         const count = cached.remaining + cached.snapshot.messages.length
         const older = cached.older.bind(cached)
         cached.phone = {
-          archived: new Set(),
           writable: false,
           append: needsDesktop,
           check: () => {
             if (!current()) throw new UiError(uiMessage('streamBError.c85c1160fb'))
           },
-          async prepare() {
-            const disk = await source()
+          async prepare(matches) {
+            const disk = await source(matches)
             if (
               disk.rootId !== cached.rootId ||
               disk.remaining + disk.snapshot.messages.length !== count ||
@@ -540,9 +546,7 @@ export class ChatStorage {
         }
         cached.older = async () => {
           cached.phone.check()
-          const rows = await older()
-          for (const row of rows) cached.phone.archived.add(row.id)
-          return rows
+          return older()
         }
         return cached
       }
