@@ -439,6 +439,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     }
   }
 
+  async prepareDraftEdit() {
+    if (this.displayPages?.phone) await this.ensureModelHistory()
+  }
+
   private async ensureModelHistory(interactive = true) {
     const pages = this.displayPages
     const phone = pages?.phone

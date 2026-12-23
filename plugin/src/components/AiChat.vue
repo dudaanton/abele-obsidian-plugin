@@ -1266,9 +1266,18 @@ const onConfirmDraft = async (messageId: string) => {
   await session.value?.confirmDraft(messageId)
 }
 
-const onEditDraft = (messageId: string) => {
+const onEditDraft = async (messageId: string) => {
   const s = session.value
   if (!s) return
+  if (s.phoneHistoryPaged) {
+    try {
+      await s.prepareDraftEdit()
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) reportReplyError(error)
+      return
+    }
+    if (session.value !== s) return
+  }
   const msg = s.allMessages.value.find((m) => m.id === messageId)
   if (!msg || !msg.draft) return
   s.draft.value.editingDraftId = messageId

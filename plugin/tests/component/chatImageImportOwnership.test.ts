@@ -23,8 +23,11 @@ let finishExternal: (file: TFile) => void
 let source: TFile
 let png: TFile
 let service: ChatService
-let a: ReturnType<typeof fakeChatSession>
-let b: ReturnType<typeof fakeChatSession>
+type DraftSession = ReturnType<typeof fakeChatSession> & {
+  updateDraftContent?: (id: string, content: string) => void
+}
+let a: DraftSession
+let b: DraftSession
 let wrapper: ReturnType<typeof mount>
 beforeEach(async () => {
   const app = useVault([
@@ -347,4 +350,19 @@ it('deduplicates an in-flight conversion and does not restore a removed attachme
   await flushPromises()
   expect(input().vm.takeDraft().attachments).toEqual([])
   expect(a.scopeResolver.addFile).not.toHaveBeenCalled()
+})
+
+it('waits for draft edit consent before replacing the composer on a phone', async () => {
+  const prepareDraftEdit = vi.fn().mockRejectedValue(new DOMException('Cancelled', 'AbortError'))
+  Object.assign(a, { phoneHistoryPaged: true, prepareDraftEdit })
+  a.allMessages.value = [
+    { id: 'sample-edit', role: 'user', content: 'Sample draft', timestamp: 1, draft: true },
+  ]
+  await nextTick()
+  input().vm.setText('Keep these words')
+  wrapper.getComponent(AiChatMessage).vm.$emit('edit-draft', 'sample-edit')
+  await flushPromises()
+  expect(prepareDraftEdit).toHaveBeenCalledOnce()
+  expect(a.draft.value.text).toBe('Keep these words')
+  expect(a.draft.value.editingDraftId).toBeUndefined()
 })
