@@ -386,3 +386,39 @@ it('keeps the anchor navigable without reading a large phone parent', async () =
   // Desktop reads the anchor and the root of its lineage.
   expect(cached.mock.calls.map(([file]) => file.path)).toEqual([path, path])
 })
+
+function previewFixture(metadata: object, end: object) {
+  const sample = fixture()
+  const record = (data: object) =>
+    JSON.stringify({ v: 2, k: 'meta', type: 'abele-chat', ...data }) + '\n'
+  const tail = '\n' + JSON.stringify(end) + '\n'
+  vi.spyOn(BoundedVaultIo.prototype, 'openRead').mockImplementation(async () => ({
+    size: sample.file.stat.size,
+    read: async (offset, length) =>
+      new TextEncoder().encode(
+        offset === 0 ? record(metadata).padEnd(length, 'x') : tail.padStart(length, 'x')
+      ),
+    assertUnchanged: async () => {},
+    close: async () => {},
+  }))
+  return sample
+}
+
+it('counts a waiting question in the compacted phone header with only messages at the end', async () => {
+  const question: LocalAttention['question'] = {
+    id: 'ask',
+    at: 10,
+    status: 'waiting',
+    currentIndex: 0,
+    answers: [],
+    questions: [{ question: 'Sample?', options: [] }],
+  }
+  previewFixture(
+    { attention: { question } },
+    { k: 'msg', role: 'assistant', id: 'reply', content: 'Sample' }
+  )
+  const agents = AgentsService.getInstance()
+  await agents.refresh()
+  expect(agents.badge.value.attention).toBe(1)
+  expect(agents.rows.value[0].reasons).toMatchObject([{ id: 'ask' }])
+})

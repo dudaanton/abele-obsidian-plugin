@@ -42,9 +42,18 @@ export async function chatPreview(vault: Vault, file: TFile) {
       // The log commits newline-terminated records. Discard both partial edges.
       const tail = last.slice(last.indexOf('\n') + 1, last.lastIndexOf('\n') + 1)
       const initial = head ? parseChatMetadata(head) : null
-      // Start deltas on an empty envelope so missing fields stay unknown.
+      // Compaction puts pending work in the header. Seed only that evidence so
+      // stale header fields cannot replace newer history entries.
       const snapshot = await parseChatAttention(
-        '{"v":2,"k":"meta","type":"abele-chat"}\n' + tail,
+        JSON.stringify({
+          v: 2,
+          k: 'meta',
+          type: 'abele-chat',
+          attention: initial?.attention,
+          pendingToolCalls: initial?.pendingToolCalls,
+        }) +
+          '\n' +
+          tail,
         () => new Promise((resolve) => window.setTimeout(resolve, 0))
       )
       await source.assertUnchanged()
