@@ -64,7 +64,8 @@ export async function submitNativeRename(run: Run, name: string) {
   if (!title) return false
   try {
     const { driverAsync } = await import('./phone')
-    await driverAsync(['type', name, '--via', 'keys'])
+    // The alert owns a native field. Key labels depend on shift and the active keyboard.
+    await driverAsync(['type', name, '--via', 'focus'])
     await driverAsync(['tap', '--label', title])
     const value = await run<string>(`
       const field=window.__renameEcho

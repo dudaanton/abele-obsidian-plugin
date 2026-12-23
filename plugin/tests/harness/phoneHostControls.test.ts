@@ -66,7 +66,7 @@ it('types into the native rename alert and checks the submitted field value', as
   expect(driver).not.toHaveBeenCalled()
   expect(await submitNativeRename(run, 'sample')).toBe(true)
   expect(driver.mock.calls).toEqual([
-    [['type', 'sample', '--via', 'keys']],
+    [['type', 'sample', '--via', 'focus']],
     [['tap', '--label', 'Save']],
   ])
 })

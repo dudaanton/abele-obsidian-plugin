@@ -18,6 +18,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
   const label = ${JSON.stringify(`sample-drag-${RUN_ID}`)}
   const day = offset => { const d = new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+offset); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0') }
   const report = {phase:'setup',events:[]}
+  await until('workspace layout',()=>app.workspace.layoutReady && app.workspace.rootSplit)
   const layout=JSON.parse(JSON.stringify(app.workspace.getLayout()))
   const picture = async name => {
     const path = ${JSON.stringify(shots)}+'/'+(${footer}?'footer':'sidebar')+'-'+(document.body.classList.contains('is-mobile')?'mobile':'desktop')+'-'+name+'.png'
