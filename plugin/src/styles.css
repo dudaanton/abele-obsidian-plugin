@@ -2,6 +2,14 @@
   background-color: var(--text-selection);
 }
 
+/* The native canvas replaces its control groups. Our maps and diagrams only borrow their look. */
+body.has-native-chrome.is-phone .mod-root .canvas-controls.abele-canvas-chrome__view > .canvas-control-group,
+body.has-native-chrome.is-phone .mod-root .canvas-controls.abele-canvas-chrome__state > .canvas-control-group,
+body.has-native-chrome.is-phone .mod-root .canvas-controls.abele-map-controls > .canvas-control-group,
+body.has-native-chrome.is-phone .mod-root .canvas-controls.abele-map-base__plate-group > .canvas-control-group {
+  visibility: visible;
+}
+
 /*
  * Sidebar widths, one setting per kind of device. Obsidian caps a drawer at
  * `--mobile-sidebar-max-width` (450px), which a phone never reaches but half a tablet does, so
