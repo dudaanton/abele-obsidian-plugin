@@ -539,7 +539,10 @@ export function installPhoneHost(deadline?: number): void {
         // is lost. Never retry a touch: a delivered gesture would happen twice.
         try {
           let r
-          try { r = await ask(what, body, what === 'shot' ? 20000 : what === 'type' ? 45000 : 15000) } catch (error) {
+          // The host checks for system alerts for up to 10 s before driving a physical gesture.
+          const gesture = ['tap', 'swipe', 'longpress', 'pinch'].includes(what)
+          const deadline = what === 'shot' ? 20000 : what === 'type' ? 45000 : gesture ? 25000 : 15000
+          try { r = await ask(what, body, deadline) } catch (error) {
             if (what !== 'shot' && what !== 'orientation') throw error
             r = await ask(what, body, 20000)
           }

@@ -212,6 +212,22 @@ it('preserves the host operation on reversed-port failure and never retries a ge
     await vi.advanceTimersByTimeAsync(150)
     await result
     expect(request).toHaveBeenCalledOnce()
+
+    // Alert inspection can take ten seconds before the driver even starts the gesture.
+    request
+      .mockClear()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ status: 500, text: 'driver refused gesture' }), 17000)
+          )
+      )
+    const slow = expect(page.__e2eHost!.swipe(1, 2, 3, 4)).rejects.toThrow(
+      /Phone host transport \(swipe\).*driver refused gesture/
+    )
+    await Promise.all([slow, vi.advanceTimersByTimeAsync(17500)])
+
+    expect(request).toHaveBeenCalledOnce()
   } finally {
     target.remove()
     vi.restoreAllMocks()
