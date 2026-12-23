@@ -231,14 +231,12 @@ export function createFetchTool(): AgentTool {
         responseBody = response.text
       }
 
+      responseBody = redactSecrets(responseBody, prepared.secretValues)
       if (responseBody.length > MAX_RESPONSE_SIZE) {
         responseBody = responseBody.slice(0, MAX_RESPONSE_SIZE) + '\n\n[... truncated]'
       }
 
-      const result = redactSecrets(
-        [`HTTP ${response.status}`, responseBody].join('\n\n'),
-        prepared.secretValues
-      )
+      const result = [`HTTP ${response.status}`, responseBody].join('\n\n')
 
       return { content: [{ type: 'text', text: result }] }
     },

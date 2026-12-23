@@ -45,6 +45,18 @@ it('points foreground timeouts to background mode', async () => {
   ).rejects.toThrow(/timed out.*background/i)
 })
 
+it('redacts a key that crosses the foreground result truncation boundary', async () => {
+  vi.mocked(request).mockResolvedValue({
+    status: 200,
+    headers: {},
+    text: 'x'.repeat(100 * 1024 - 6) + 'sample-private-token',
+    json: null,
+    arrayBuffer: new ArrayBuffer(0),
+  })
+  const result = await createFetchTool().execute('sample', { url: 'https://example.invalid/' })
+  expect(result.content[0]?.text.slice(-50)).not.toContain('sample')
+})
+
 it('keeps expanded keys out of a background task label and replay template', async () => {
   registerHttp.mockResolvedValue(true)
   const session = {
