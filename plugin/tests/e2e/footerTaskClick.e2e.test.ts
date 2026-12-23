@@ -53,6 +53,7 @@ interface Press {
 }
 
 interface Report {
+  opened?: { dated: boolean; top: number; hidden: boolean }[]
   mobile?: boolean
   live?: {
     tick?: Press
@@ -283,6 +284,24 @@ const script = `(async () => {
     if (old) await app.vault.delete(old, true)
     await app.vault.createFolder(folder)
     await app.vault.createFolder(folder + '/Tasks')
+    report.opened = []
+    for (const dated of [false, true]) {
+      // A new path has no saved reading position. Reuse the task's tab and editor.
+      const name = 'Sample short group ' + crypto.randomUUID()
+      const short = folder + '/' + name + '.md'
+      const task = folder + '/Tasks/' + name + ' task.md'
+      const date = dated ? 'date: ' + window.moment().format('YYYY-MM-DD') + '\\n' : ''
+      await app.vault.create(short, 'Short note\\n')
+      await app.vault.create(task, '---\\ntype: task\\n' + date + 'groups:\\n  - "[[' + name + ']]"\\n---\\nOne task\\n')
+      if (!await until(() => app.metadataCache.resolvedLinks[task]?.[short])) throw Error('Missing group link')
+      await open({ file: task, mode: 'source', source: false })
+      await open({ file: short, mode: 'source', source: false })
+      const selector = dated ? '.abele-timeline [data-timeline-item]' : '.abele-todo-list .abele-task-view'
+      if (!await until(() => footer()?.querySelectorAll(selector).length === 1)) throw Error('Single task did not render')
+      await wait(1000)
+      const editor = leaf.view.containerEl.querySelector('.cm-scroller')
+      report.opened.push({ dated, top: editor.scrollTop, hidden: editor.ownerDocument.body.classList.contains('is-hidden-nav') })
+    }
     const intro = Array.from({ length: 30 }, (_, i) => 'Paragraph ' + (i + 1) + ' of the sample group note.').join('\\n\\n')
     await app.vault.create(groupPath, intro + '\\n')
     for (let i = 1; i <= ${TASKS}; i++) {
@@ -354,6 +373,13 @@ const suite = (title: string, prepare: () => Promise<void>, restore: () => Promi
     it('runs to the end', () => {
       expect(report.error ?? '').toBe('')
       expect(report.live?.error ?? '').toBe('')
+    })
+
+    it('opens a short group at the top with navigation visible after a task in the same tab', () => {
+      expect(report.opened).toEqual([
+        { dated: false, top: 0, hidden: false },
+        { dated: true, top: 0, hidden: false },
+      ])
     })
 
     it('ticking a task keeps the note in place and the focus out of it', () => {

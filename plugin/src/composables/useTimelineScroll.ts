@@ -377,6 +377,10 @@ export function useTimelineScroll(
       (finishPending && dropAnchor?.root === root && dropAnchor.owner === owner
         ? { key: dropAnchor.key, day: dropAnchor.day.slice('date:'.length), top: dropAnchor.top }
         : null)
+    // At the start of a note the document itself is the anchor. Holding a footer
+    // row while the editor lays out its title would scroll a newly opened note.
+    if (!requested && !finishPending && owner.matches('.cm-scroller') && owner.scrollTop <= 0)
+      return () => releaseUnusedSpace(owner)
     // Prefer an unfinished row: it survives both directions of the completed toggle.
     const candidates = Array.from(root.querySelectorAll<HTMLElement>('[data-timeline-item]'))
     const dayOf = (el: HTMLElement) =>

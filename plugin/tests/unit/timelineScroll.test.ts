@@ -12,7 +12,8 @@ async function pane(
   rowTop: number,
   survives?: (key: string, day: string | null) => boolean,
   dragging = false,
-  requestedTop?: number | (() => number | undefined)
+  requestedTop?: number | (() => number | undefined),
+  freshEditor = false
 ) {
   const owner = document.createElement('div')
   owner.style.overflowY = 'auto'
@@ -38,7 +39,8 @@ async function pane(
   )
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-  owner.scrollTop = 100
+  if (freshEditor) owner.classList.add('cm-scroller')
+  owner.scrollTop = freshEditor ? 0 : 100
   const items = ref<HTMLElement | null>(null)
   const history = ref<HTMLElement | null>(null)
   const anchorSpace = ref<HTMLElement | null>(null)
@@ -527,6 +529,22 @@ describe('timeline scroll ownership', () => {
     cleanups.push(() => vi.unstubAllGlobals())
     return () => callbacks.forEach((callback) => callback([], {} as ResizeObserver))
   }
+
+  it('leaves a fresh editor at the top as the first footer row settles', async () => {
+    const resize = lateResize()
+    const p = await pane(50, undefined, false, undefined, true)
+    p.shift(24)
+    resize()
+    expect(p.owner.scrollTop).toBe(0)
+  })
+
+  it('still holds an explicit drop anchor at the top of an editor', async () => {
+    const resize = lateResize()
+    const p = await pane(50, undefined, false, 150, true)
+    p.shift(24)
+    resize()
+    expect(p.owner.scrollTop).toBe(24)
+  })
 
   it.each([false, true])(
     'holds through editor end restoration before late titles (scroll event=%s)',
