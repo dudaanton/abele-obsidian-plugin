@@ -115,7 +115,9 @@ async function exercise(layout: string) {
         return true;
       };
       window.__sampleScriptFinish=async()=>{
-        await until(()=>wakes>=2,30000);
+        await until(()=>session.allChatMessages.some(message=>
+          message.sessionMark?.text==='Shipment report · Finished' &&
+          message.sessionMark.taskWake?.started),30000);
         const history=await until(()=>modal()?.querySelector('[aria-label="Finished (1)"]'));
         history.click();
         await until(()=>modal()?.textContent.includes('Shipment report'));

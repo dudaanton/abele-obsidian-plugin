@@ -114,6 +114,9 @@ async function exercise(layout: string) {
         await until(async()=> (await invoke(manage,{action:'list'})).some(
           task=>task.task_id===waiting.task_id&&task.state==='waiting_for_http'));
         await until(()=>modal()?.textContent.includes('Waiting for the HTTP service'));
+        const address=modal().querySelector('.abele-background-command-text')?.textContent;
+        if(!address?.endsWith('/events') || address.includes('channel'))
+          throw Error('HTTP row did not display the replay path without query values');
         return true;
       };
       window.__sampleHttpFail=async()=>{
