@@ -635,7 +635,8 @@ const getDateWikilink = (dateStr: string) => {
  */
 .abele-timeline__date-block {
   position: relative;
-  margin-bottom: var(--size-4-4);
+  // A finger released in the space above the divider still belongs to this day.
+  padding-bottom: var(--size-4-4);
 
   & + & {
     padding-top: var(--size-4-4);

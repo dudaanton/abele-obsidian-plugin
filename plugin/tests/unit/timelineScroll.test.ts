@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, watch } from 'vue'
 import { useTimelineScroll } from '@/composables/useTimelineScroll'
@@ -1041,4 +1042,9 @@ describe('timeline scroll ownership', () => {
     p.owner.dispatchEvent(new Event('scroll'))
     expect(p.space.style.height).toBe('')
   })
+})
+
+it('keeps the spacing between days inside the drag hit area', () => {
+  const css = readFileSync('src/components/Timeline.vue', 'utf8')
+  expect(css).toMatch(/\.abele-timeline__date-block\s*\{[^}]*padding-bottom: var\(--size-4-4\)/)
 })
