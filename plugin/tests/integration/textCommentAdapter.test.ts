@@ -1,3 +1,6 @@
+import { registerTextComments } from '@/comments/register'
+import * as kit from '@/components/obsidian/mount'
+import type { Plugin } from 'obsidian'
 import { describe, it, expect, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import type { App } from 'obsidian'
@@ -120,3 +123,48 @@ it('releases pointer listeners on window close and unload', () => {
     main.mockRestore()
   }
 })
+
+it('listens in pop-outs already open at registration', () => {
+  const { app } = setup()
+  const doc = document.implementation.createHTMLDocument()
+  const listen = vi.spyOn(doc, 'addEventListener')
+  const cleanups: (() => void)[] = []
+  Object.assign(app.workspace, {
+    on: vi.fn(),
+    iterateAllLeaves: (visit: (leaf: unknown) => void) =>
+      visit({ view: { containerEl: doc.body } }),
+  })
+  try {
+    const comments = registerTextComments({
+      app,
+      register: (fn: () => void) => cleanups.push(fn),
+      registerEvent: vi.fn(),
+      registerMarkdownPostProcessor: vi.fn(),
+      addCommand: vi.fn(),
+    } as unknown as Plugin)
+    expect(listen).toHaveBeenCalledWith('pointerdown', comments.onPress, true)
+  } finally {
+    cleanups.forEach((fn) => fn())
+  }
+})
+
+it.each([true, false])(
+  'closes comment cards and drops pending mounts on window close (pending %s)',
+  async (pending) => {
+    const { comments, thread } = setup()
+    const unmount = vi.fn()
+    const mount = vi.spyOn(kit, 'mountKit').mockReturnValue({ unmount } as unknown as kit.KitMount)
+    comments.listen(document)
+    try {
+      const shown = comments.show({ initial: { thread, revision: 'sample' } })
+      if (!pending) await shown
+      comments.unlisten(document)
+      await shown
+      expect(mount).toHaveBeenCalledTimes(pending ? 0 : 1)
+      expect(unmount).toHaveBeenCalledTimes(pending ? 0 : 1)
+    } finally {
+      comments.destroy()
+      mount.mockRestore()
+    }
+  }
+)

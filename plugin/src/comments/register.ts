@@ -1,3 +1,4 @@
+import { openDocuments } from '@/helpers/windowDocuments'
 import { t } from '@/i18n'
 import { MarkdownView, Notice, TFile, TFolder, type TAbstractFile, type Plugin } from 'obsidian'
 import { watch } from 'vue'
@@ -28,7 +29,7 @@ export function captureCommentSelection(view: MarkdownView): CommentSelection | 
 /** Registered even when every AI feature is disabled. */
 export function registerTextComments(plugin: Plugin): TextComments {
   const comments = new TextComments(plugin.app)
-  comments.listen(document)
+  for (const doc of openDocuments()) comments.listen(doc)
   plugin.registerEvent(
     plugin.app.workspace.on('window-open', (_root, win) => comments.listen(win.document))
   )

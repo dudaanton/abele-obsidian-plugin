@@ -23,18 +23,22 @@ export class TextComments implements CommentInfoSource {
   private readonly notes = new Set<string>()
   private readonly generations = new Map<string, number>()
   private readonly errors = new Set<string>()
-  private readonly dialogs = new Set<() => void>()
+  private readonly dialogs = new Map<() => void, Document>()
+  private readonly closed = new WeakSet<Document>()
   private dead = false
   /** What was pressed last, so a thread opened from its mark stands by that mark. */
   private pressed: Element | null = null
   private readonly documents = new Set<Document>()
 
   listen(doc: Document) {
+    this.closed.delete(doc)
     this.documents.add(doc)
     doc.addEventListener('pointerdown', this.onPress, true)
   }
 
   unlisten(doc: Document) {
+    this.closed.add(doc)
+    for (const [close, owner] of this.dialogs) if (owner === doc) close()
     if (!this.documents.delete(doc)) return
     doc.removeEventListener('pointerdown', this.onPress, true)
     if (this.pressed?.ownerDocument === doc) this.pressed = null
@@ -42,7 +46,7 @@ export class TextComments implements CommentInfoSource {
 
   readonly onPress = (e: PointerEvent) => {
     const target = e.target as Node | null
-    this.pressed = target?.instanceOf(Element) ? (target as Element) : null
+    this.pressed = target?.instanceOf(Element) ? target : null
   }
 
   constructor(readonly app: App) {
@@ -126,16 +130,18 @@ export class TextComments implements CommentInfoSource {
     await Promise.all(saves)
   }
   async open(ids: string[]): Promise<void> {
+    const owner = viewDocument()
     try {
       const threads = (await Promise.all(ids.map((id) => this.repository.read(id)))).filter(
         (saved): saved is ThreadSnapshot => !!saved
       )
+      if (this.dead || this.closed.has(owner)) return
       if (!threads.length) {
         new Notice('The text comment file is missing or unavailable')
         return
       }
       if (threads.length > 1) {
-        const show = (saved: ThreadSnapshot) => this.show({ initial: saved })
+        const show = (saved: ThreadSnapshot) => this.show({ owner, initial: saved })
         new (class extends SuggestModal<ThreadSnapshot> {
           getSuggestions() {
             return threads
@@ -149,12 +155,13 @@ export class TextComments implements CommentInfoSource {
         })(this.app).open()
         return
       }
-      await this.show({ initial: threads[0] })
+      await this.show({ owner, initial: threads[0] })
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error))
     }
   }
   async add(selection: CommentSelection, beforeWrite: () => Promise<void>): Promise<void> {
+    const owner = viewDocument()
     // Another entry on the same passage belongs to its existing thread, not another token.
     for (const marker of parseMarkers(selection.source)) {
       if (marker.from < selection.from || marker.from > selection.to) continue
@@ -165,7 +172,7 @@ export class TextComments implements CommentInfoSource {
           saved.thread.anchor.note === selection.note &&
           resolveQuote(selection.source, marker, saved.thread.anchor.quote)?.from === selection.from
         ) {
-          await this.show({ initial: saved, beforeWrite })
+          await this.show({ owner, initial: saved, beforeWrite })
           return
         }
       }
@@ -181,25 +188,29 @@ export class TextComments implements CommentInfoSource {
         continue
       }
       if (saved?.thread.anchor.note === selection.note && saved.thread.anchor.quote === quote) {
-        await this.show({ initial: saved, selection, beforeWrite })
+        await this.show({ owner, initial: saved, selection, beforeWrite })
         return
       }
     }
-    await this.show({ selection, beforeWrite })
+    await this.show({ owner, selection, beforeWrite })
   }
-  async show(options: {
+  async show({
+    owner: doc = viewDocument(),
+    ...options
+  }: {
+    owner?: Document
     initial?: ThreadSnapshot
     selection?: CommentSelection
     beforeWrite?: () => Promise<void>
   }): Promise<void> {
-    if (this.dead) return
-    const doc = viewDocument()
+    if (this.dead || this.closed.has(doc)) return
     const initial = options.initial
     let unresolved = false
     let orphan = false
     if (initial) {
       const file = this.app.vault.getAbstractFileByPath(initial.thread.anchor.note)
       const text = file instanceof TFile ? await this.app.vault.read(file) : ''
+      if (this.dead || this.closed.has(doc)) return
       const marker = parseMarkers(text).find((marker) => marker.ids.includes(initial.thread.id))
       orphan = !marker
       unresolved = !marker || !resolveQuote(text, marker, initial.thread.anchor.quote)
@@ -211,7 +222,7 @@ export class TextComments implements CommentInfoSource {
       vue.unmount()
     }
     const note = initial?.thread.anchor.note ?? options.selection?.note ?? ''
-    this.dialogs.add(close)
+    this.dialogs.set(close, doc)
     const vue = mountKit(
       host,
       TextCommentDialog,
@@ -251,7 +262,7 @@ export class TextComments implements CommentInfoSource {
         : pressed?.getBoundingClientRect()
     if (!box || (box.top === 0 && box.bottom === 0)) return undefined
     const node = range?.startContainer ?? pressed
-    const line = (node?.instanceOf(Element) ? (node as Element) : node?.parentElement)?.closest(
+    const line = (node?.instanceOf(Element) ? node : node?.parentElement)?.closest(
       '.cm-content, .markdown-preview-sizer, .markdown-rendered'
     )
     const left = line?.getBoundingClientRect().left ?? rects[0]?.left ?? 0
@@ -260,7 +271,7 @@ export class TextComments implements CommentInfoSource {
   destroy(): void {
     this.dead = true
     for (const doc of this.documents) this.unlisten(doc)
-    for (const close of [...this.dialogs]) close()
+    for (const close of this.dialogs.keys()) close()
     this.cache.clear()
     this.notes.clear()
     this.loading.clear()
