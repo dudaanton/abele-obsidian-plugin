@@ -184,14 +184,22 @@ const onSelect = () => {
 let restoreHeaderRoom: (() => void) | undefined
 onUnmounted(() => restoreHeaderRoom?.())
 
+function visibleBackButton(button: HTMLElement): boolean {
+  const win = button.ownerDocument.defaultView
+  if (!win || win.getComputedStyle(button).visibility === 'hidden') return false
+  for (let el: HTMLElement | null = button; el; el = el.parentElement) {
+    if (win.getComputedStyle(el).display === 'none') return false
+  }
+  return true
+}
+
 // Phone back button handling
 onMounted(() => {
   if (Platform.isPhone) {
     const backBtn = settingsContainer.value
       ?.closest('.mod-settings')
       ?.querySelector<HTMLElement>('.modal-setting-back-button')
-    const style = backBtn && backBtn.ownerDocument.defaultView?.getComputedStyle(backBtn)
-    if (backBtn && style?.visibility !== 'hidden' && style?.display !== 'none') {
+    if (backBtn && visibleBackButton(backBtn)) {
       const pane = settingsContainer.value?.closest<HTMLElement>('.vertical-tab-content')
       const header = backBtn.parentElement
       if (pane && header) restoreHeaderRoom = settingsHeaderRoom(pane, header)

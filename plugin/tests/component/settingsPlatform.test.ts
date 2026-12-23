@@ -133,7 +133,7 @@ it('returns from a phone page when the host only provides a native title', async
   wrapper.unmount()
 })
 
-it('keeps in-page navigation when the host hides the legacy back control', async () => {
+it.each(['button', 'header'])('keeps in-page navigation with a hidden legacy %s', async (part) => {
   pretendToBe('phone')
   const shell = document.createElement('div')
   shell.className = 'modal mod-settings'
@@ -141,7 +141,8 @@ it('keeps in-page navigation when the host hides the legacy back control', async
   header.className = 'modal-header'
   const back = header.appendChild(document.createElement('button'))
   back.className = 'modal-setting-back-button'
-  back.style.visibility = 'hidden'
+  if (part === 'header') header.style.display = 'none'
+  else back.style.visibility = 'hidden'
   header.appendChild(document.createElement('div')).className = 'modal-title'
   document.body.append(shell)
   const { settingsContainer } = GlobalStore.getInstance()
