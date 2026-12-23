@@ -123,6 +123,15 @@ const script = `(async function* () {
   // whether the app would have followed it is recorded, and nothing is opened outside.
   let web = 0
   const opened = (url) => { if (String(url).startsWith('https://example.invalid/')) web++ }
+  // A document-level link handler can hand the URL to the host before click reaches window.
+  const atOpenUrl = (event) => {
+    const url = event.detail?.url
+    if (!String(url).startsWith('https://example.invalid/')) return
+    opened(url)
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  window.addEventListener('open-url', atOpenUrl, true)
   const atWindow = (e) => {
     const a = e.target.closest && e.target.closest('a')
     if (!a) return
@@ -255,6 +264,7 @@ const script = `(async function* () {
   } catch (e) {
     report.error = String((e && e.message) || e)
   } finally {
+    window.removeEventListener('open-url', atOpenUrl, true)
     window.removeEventListener('click', atWindow)
     window.open = realOpen
     if (shell) shell.openExternal = realExternal
