@@ -625,7 +625,11 @@ export class ChatService {
    * A chat already open somewhere is switched to rather than loaded twice — two sessions on
    * one file are two writers on one log.
    */
-  async openChatInTab(tabId: string, file: TFile): Promise<void> {
+  openChatInTab(tabId: string, file: TFile): Promise<void> {
+    return this.duringFileOpen(file, () => this.loadIntoTab(tabId, file))
+  }
+
+  private async loadIntoTab(tabId: string, file: TFile) {
     this.tabSelectionRevision++
     const intent = this.presentations.begin(file.path, false)
     const current = this.intentGuard(intent)
@@ -1400,6 +1404,20 @@ export class ChatService {
     return this.presentations.valid(intent) && !!this.getSessionByFile(file.path)
   }
 
+  // A shared writer may already be loaded. Keep each open protected until its
+  // presentation settles, including reconciliation and overlapping opens.
+  private readonly openingFiles = new Set<{ file: TFile }>()
+
+  private async duringFileOpen(file: TFile, open: () => Promise<void>) {
+    const request = { file }
+    this.openingFiles.add(request)
+    try {
+      await open()
+    } finally {
+      this.openingFiles.delete(request)
+    }
+  }
+
   private readonly listenerSessions = new WeakSet<ChatSession>()
 
   async releaseIdleListeners(retained: (chat?: string) => boolean) {
@@ -1411,6 +1429,9 @@ export class ChatService {
         this.sessions.get(session.id) === session &&
         !this.tabOrder.value.includes(session.id) &&
         !hasRunningListener(session.delegationParentId) &&
+        ![...this.openingFiles].some(
+          ({ file }) => file.path === session.currentChatFile.value?.path
+        ) &&
         session.canCloseIdleTab &&
         !this.isLoading(session)
       if (!unused() || this.releaseSaves.has(session)) continue
@@ -1437,7 +1458,11 @@ export class ChatService {
   }
 
   /** Open a chat file in the sidebar: reuse existing tab, load into empty tab, or create new */
-  async openChatFile(file: TFile, selectionReturn?: () => boolean): Promise<void> {
+  openChatFile(file: TFile, selectionReturn?: () => boolean): Promise<void> {
+    return this.duringFileOpen(file, () => this.loadIntoSidebar(file, selectionReturn))
+  }
+
+  private async loadIntoSidebar(file: TFile, selectionReturn?: () => boolean) {
     if (selectionReturn && !selectionReturn()) return
     this.tabSelectionRevision++
     const intent =

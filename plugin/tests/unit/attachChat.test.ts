@@ -693,3 +693,30 @@ it('requires a new listener approval when the script changed while waiting', asy
   expect(process).toHaveBeenCalledWith(expect.objectContaining({ listenerRevision: 'new' }))
   await session.saveForRelease()
 })
+
+it.each(['sidebar', 'tab'])(
+  'protects a reopening listener session through %s presentation',
+  async (entry) => {
+    const service = ChatService.getInstance()
+    const file = await seedChat('Reopening inbox')
+    const session = (await service.loadListenerChat(file))!
+    let resume!: () => void
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    const reconcile = vi.spyOn(session, 'reconcileForSelectionReturn').mockReturnValue(gate)
+    const opening =
+      entry === 'sidebar'
+        ? service.openChatFile(file)
+        : service.openChatInTab(service.createTab(), file)
+    try {
+      expect(reconcile).toHaveBeenCalled()
+      await service.releaseIdleListeners(() => false)
+      expect(session.isDestroyed).toBe(false)
+    } finally {
+      resume()
+      await opening
+    }
+    expect(service.activeSession.value).toBe(session)
+  }
+)
