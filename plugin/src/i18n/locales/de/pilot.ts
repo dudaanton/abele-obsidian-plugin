@@ -612,7 +612,7 @@ export const de = {
     'Ereignisse von Google, iCloud, Outlook oder einem beliebigen CalDAV-Server werden neben den Aufgaben angezeigt: im Seitenleistenkalender, der Zeitleiste und einer täglichen Notiz. Schreibgeschützt – es wird nie etwas in einen Kalender geschrieben und es werden keine Notizen gemacht, es sei denn, Sie fragen bei einer Veranstaltung danach.',
   'settings.CalendarsSettings.read_every_minutes.f4ca625e': 'Alle (Minuten) lesen',
   'settings.CalendarsSettings.when_obsidian_starts_then_this.44513cbf':
-    'Wenn Obsidian startet, dann oft, während es geöffnet ist. mindestens {value0}; Google selbst aktualisiert einen Link nur alle paar Stunden.',
+    'Beim Start von Obsidian und danach im eingestellten Abstand, mindestens {value0}. Google aktualisiert die Daten unter dem Link nur alle paar Stunden.',
   'settings.CalendarsSettings.read_now.20d8b246': 'Jetzt lesen',
   'settings.CalendarsSettings.read_every_calendar_that_is.7c3924c9':
     'Lesen Sie jetzt jeden angezeigten Kalender noch einmal',
@@ -711,15 +711,14 @@ export const de = {
     'Durch Kommas getrennte Währungen zur Anzeige von Saldozusammenfassungen in der Seitenleiste. Die Ordnung bleibt erhalten.',
   'settings.FinanceSettings.e_g_eur_usd_gbp.768ebc64': 'z.B. {literal0}',
   'settings.FinanceSettings.exchange_rates.a1875e41': 'Wechselkurse',
-  'settings.FinanceSettings.fetch_today_s_rates.c175748e': 'Holen Sie sich die aktuellen Tarife',
+  'settings.FinanceSettings.fetch_today_s_rates.c175748e': 'Heutige Wechselkurse abrufen',
   'settings.FinanceSettings.once_a_day_from_a.73d47942':
-    'Einmal am Tag, von einem öffentlichen Tisch, der keinen Schlüssel benötigt; Es wird nichts über den Vault gesendet. Sie verwenden Summen mehrerer Währungen und die Reihenfolge der Konten nach Betrag.',
+    'Wechselkurse werden täglich ohne Schlüssel aus einer öffentlichen Tabelle abgerufen. Dabei werden keine Vault-Daten gesendet. Die Kurse dienen zum Addieren verschiedener Währungen und zum Sortieren der Konten nach Betrag.',
   'settings.FinanceSettings.show_sums_in.86b3b3d2': 'Summen anzeigen in',
   'settings.FinanceSettings.the_currency_a_sum_of.42c9988d':
     'Die Währung, in der eine Summe mehrerer Währungen angezeigt wird.',
-  'settings.FinanceSettings.rates.54dd2169': 'Preise',
-  'settings.FinanceSettings.fetch_today_s_rates_now.68e35189':
-    'Holen Sie sich jetzt die aktuellen Tarife',
+  'settings.FinanceSettings.rates.54dd2169': 'Wechselkurse',
+  'settings.FinanceSettings.fetch_today_s_rates_now.68e35189': 'Heutige Wechselkurse jetzt abrufen',
   'settings.FinanceSettings.firefly_iii_migration.59031cf7': 'Firefly III-Migration',
   'settings.FinanceSettings.firefly_iii_url.3050cc31': 'Firefly III-URL',
   'settings.FinanceSettings.base_url_of_your_firefly.f8d2bb5a':
@@ -742,7 +741,7 @@ export const de = {
   'settings.FinanceSettings.enter_categories_folder_path.306fac3f':
     'Geben Sie den Ordnerpfad für die Kategorien ein',
   'settings.FinanceSettings.fetching_today_s_rates.1182bcb9':
-    'Die aktuellen Tarife werden abgerufen…',
+    'Heutige Wechselkurse werden abgerufen…',
   'settings.FinanceSettings.could_not_fetch_value.ae250f78':
     'Konnte nicht abgerufen werden: {value0}',
   'settings.FinanceSettings.not_fetched_yet.21ca804f': 'Noch nicht abgerufen.',
@@ -750,7 +749,7 @@ export const de = {
     'Konnte nicht aktualisiert werden, da {value0}{value1}',
   'settings.FinanceSettings.from_value_value.11c05045': 'Von {value0}, {value1}',
   'settings.FinanceSettings.no_rate_for_value_left.b8718978':
-    'Kein Tarif für {value0}: in den Summen weggelassen',
+    'Kein Wechselkurs für {value0}. Wird bei Summen nicht berücksichtigt.',
   'settings.GithubAccessReport.token.d2089be6': 'Token',
   'settings.GithubAccessReport.sent.c16bc82b': 'Gesendet',
   'settings.GithubAccessReport.not_sent.cd5f943d': 'Nicht gesendet',
@@ -898,7 +897,7 @@ export const de = {
   'settings.GithubSettings.their_name_as_their_profile.2452b5a6':
     'Ihr Name, wie es ihr Profil vorgibt, oder ihr Login. Die andere befindet sich im Tooltip, und ein Klick oder ein Tipp auf eine Person vertauscht die beiden direkt dort. Jemand, dessen Profil keinen Namen hat, wird beim Login so oder so angezeigt.',
   'settings.GithubSettings.kept_names_and_pictures.586c5b5f': 'Namen und Bilder beibehalten',
-  'settings.GithubSettings.clear.83b12c22': 'Auswahl aufheben',
+  'settings.GithubSettings.clear.83b12c22': 'Löschen',
   'settings.GithubSettings.forget_every_kept_name_and.ddf1b164':
     'Vergessen Sie jeden Namen und jedes Bild; Sie werden erneut abgefragt, wenn Personen gezeigt werden',
   'settings.GithubSettings.nothing_is_kept_yet.7287d9c8': 'Es ist noch nichts aufbewahrt',
@@ -953,7 +952,7 @@ export const de = {
   'settings.ImageModelEditModal.output_format.93c53d37': 'Ausgabeformat',
   'settings.ImageModelEditModal.delete_image_model.f28aaecc': 'Bildmodell löschen',
   'settings.ImageModelEditModal.delete_value_agents_using_it.c65217d0':
-    '{value0} löschen? Agenten, die es verwenden, haben kein Modell, bis eines vorhanden ist\n        erneut gewählt.',
+    '{value0} löschen? Die betroffenen Agenten haben kein Modell mehr, bis Sie ein neues auswählen.',
   'settings.ImageModelEditModal.save.1509f561': 'Speichern',
   'settings.ImageModelEditModal.keep_these_settings_and_close.88a64dfa':
     'Behalten Sie diese Einstellungen bei und schließen Sie',
@@ -1008,7 +1007,7 @@ export const de = {
   'settings.KeyDestinationsModal.stop_sending_value_to_value.c158dbdd':
     'Hören Sie auf, {value0} an {value1} zu senden. Der Schlüssel bleibt gespeichert',
   'settings.KeyDestinationsModal.service_destinations_to_confirm.e397cae5':
-    'Serviceziele zur Bestätigung',
+    'Zu bestätigende Dienstadressen',
   'settings.KeyDestinationsModal.let_value_receive_its_key.90e1b8f2':
     'Lassen Sie {value0} seinen Schlüssel bei {value1} von diesem Gerät erhalten',
   'settings.KeyDestinationsModal.http_transport_on_this_device.caafbfd3':
@@ -1049,7 +1048,8 @@ export const de = {
   'settings.KeyDestinationsModal.confirmed_value_value.b96426a6': 'Bestätigt {value0} → {value1}.',
   'settings.KeyDestinationsModal.http_exception_removed_keys_cannot.07f54f86':
     'HTTP-Ausnahme entfernt. Schlüssel können diese unverschlüsselte Adresse nicht verwenden.',
-  'settings.LinksSettings.links_that_run_things.6849bb37': 'Links, die Dinge steuern',
+  'settings.LinksSettings.links_that_run_things.6849bb37':
+    'Links zum Ausführen von Befehlen und Skripten',
   'settings.LinksSettings.each_one_is_an_obsidian.bcfd9260':
     'Bei jeder Adresse handelt es sich um eine obsidian://-Adresse, die beim Öffnen ein Skript oder einen Befehl ausführt – über ein Lesezeichen, eine andere App oder eine Verknüpfung.',
   'settings.LinksSettings.untitled_link.be1c93df': 'Unbenannter Link',
@@ -1067,7 +1067,7 @@ export const de = {
   'settings.LinksSettings.the_part_of_the_address.2929fc21':
     'Der Teil der Adresse nach name=, in Klarschrift und Bindestrichen.',
   'settings.LinksSettings.add_movie.2f79eca6': 'Film hinzufügen',
-  'settings.LinksSettings.runs.848f54e8': 'Läuft',
+  'settings.LinksSettings.runs.848f54e8': 'Ausführung',
   'settings.LinksSettings.script.102acc10': 'Skript',
   'settings.LinksSettings.choose_a_script.d8ff6dd0': 'Wählen Sie ein Skript…',
   'settings.LinksSettings.search_the_scripts_for_the.e5119ad8':
@@ -1115,7 +1115,7 @@ export const de = {
   'settings.LintRuleModal.only_notes_whose_type_is.a3e5cd66':
     'Nur Notizen, deren Typ einer dieser ist.',
   'settings.LintRuleModal.any_type.b05fc1fe': 'Jeder Typ',
-  'settings.LintRuleModal.having_a_property.07dd0569': 'Eine Immobilie haben',
+  'settings.LintRuleModal.having_a_property.07dd0569': 'Mit Eigenschaft',
   'settings.LintRuleModal.only_notes_with_this_property.adbc72b9':
     'Nur Notizen mit dieser Eigenschaft – gleich dem Wert, wenn einer angegeben ist.',
   'settings.LintRuleModal.property.40040cb1': 'Eigenschaft',
@@ -1185,7 +1185,7 @@ export const de = {
     'Steuert, wie viel Argumentation das Modell durchführt. Belassen Sie die Standardeinstellung für das eigene Verhalten des Modells.',
   'settings.ModelEditModal.delete_model.b7828ba0': 'Modell löschen',
   'settings.ModelEditModal.delete_value_agents_using_it.c65217d0':
-    '{value0} löschen? Agenten, die es verwenden, haben kein Modell, bis eines vorhanden ist\n        erneut gewählt.',
+    '{value0} löschen? Die betroffenen Agenten haben kein Modell mehr, bis Sie ein neues auswählen.',
   'settings.ModelEditModal.save.1509f561': 'Speichern',
   'settings.ModelEditModal.keep_these_settings_and_close.88a64dfa':
     'Behalten Sie diese Einstellungen bei und schließen Sie',
@@ -1194,7 +1194,7 @@ export const de = {
     'Entfernen Sie dieses Modell vom Anbieter',
   'settings.ModelEditModal.enter_seconds_correct_this_value.508147a7':
     'Geben Sie 1–3600 Sekunden ein. Korrigieren Sie diesen Wert vor dem Speichern.',
-  'settings.OtherSettings.look.a0de5719': 'Suchen',
+  'settings.OtherSettings.look.a0de5719': 'Erscheinungsbild',
   'settings.OtherSettings.full_width_sidebars.bc7a2b4e': 'Seitenleisten in voller Breite',
   'settings.OtherSettings.make_sidebars_take_the_full.15d01abc':
     'Stellen Sie sicher, dass die Seitenleisten auf einem Telefon die gesamte Bildschirmbreite einnehmen.',
@@ -1206,9 +1206,9 @@ export const de = {
   'settings.OtherSettings.vault_folder_with_css_files.063bfc1c':
     'Vault-Ordner mit CSS-Dateien zur automatischen Anwendung als Style-Snippets. Zum Deaktivieren leer lassen.',
   'settings.OtherSettings.e_g_snippets.d1877812': 'z.B. {literal0}',
-  'settings.OtherSettings.drawn_by_abele_in_a.3c7dbc19': 'Von Abele in einer Notiz gezeichnet',
+  'settings.OtherSettings.drawn_by_abele_in_a.3c7dbc19': 'Darstellung in Notizen durch Abele',
   'settings.OtherSettings.each_one_in_place_of.7bc5aa3f':
-    'Jedes anstelle von Obsidians eigener Zeichnung.',
+    'Diese Elemente zeigt Abele anstelle von Obsidian an.',
   'settings.OtherSettings.own_drawing_of_properties.909062a8': 'Eigene Grundstückszeichnung',
   'settings.OtherSettings.in_a_note_s_properties.769ed541':
     'In den Eigenschaften einer Notiz: der Kontostand einer Brieftasche neben einem Link dazu, in Zahlenfeldern berechnete Beträge und Karten für die Eigenschaften „Datei“ und „Dateien“ sowie für den Umschlag. Off ist Obsidians eigene Zeichnung.',
@@ -1225,7 +1225,7 @@ export const de = {
   'settings.OtherSettings.editor_syntax_highlighting.9bbd35c2': 'Hervorhebung der Editor-Syntax',
   'settings.OtherSettings.highlight_more_fenced_code_languages.89e723bd':
     'Heben Sie weitere Sprachen mit eingezäuntem Code in der Quell- und Live-Vorschau hervor, indem Sie das eigene Thema von Obsidian verwenden. Native Hervorhebungen und gerenderte Blöcke bleiben unverändert. Die zusätzliche Hervorhebung ist auf Blöcke mit 32.768 Zeichen und 1.000 Zeilen beschränkt.',
-  'settings.OtherSettings.opening_notes.d2eceee4': 'Eröffnungsnotizen',
+  'settings.OtherSettings.opening_notes.d2eceee4': 'Öffnen von Notizen',
   'settings.OtherSettings.remember_where_notes_were_left.1010d0b2':
     'Denken Sie daran, wo Notizen hinterlassen wurden',
   'settings.OtherSettings.open_each_note_at_the.c4f04706':
@@ -1233,7 +1233,7 @@ export const de = {
   'settings.OtherSettings.maps.119e66d1': 'Karten',
   'settings.OtherSettings.coordinates_property.afe852a5': 'Koordinateneigenschaft',
   'settings.OtherSettings.note_property_holding_a_place.d3b2dd8b':
-    'Beachten Sie die Eigenschaft, die einen Ort als „lat, lon“ enthält. Der Agent wird angewiesen, in dieses zu schreiben.',
+    'Notizeigenschaft für Koordinaten im Format „Breitengrad, Längengrad“. Der Agent wird angewiesen, die Koordinaten hier einzutragen.',
   'settings.OtherSettings.coordinates.29abdbc9': 'Koordinaten',
   'settings.OtherSettings.map_style.62a4d250': 'Kartenstil',
   'settings.OtherSettings.how_maps_in_notes_and.dc2e0608':
@@ -1254,7 +1254,7 @@ export const de = {
   'settings.OtherSettings.date_properties.9201e6b8': 'Datumseigenschaften',
   'settings.OtherSettings.comma_separated_property_names_drawn.2b3d1640':
     'Durch Kommas getrennte Eigenschaftsnamen, die als Datum dargestellt werden, mit Schaltflächen für einen Tag vor und zurück, wie weit es entfernt ist und einer Schaltfläche für die tägliche Notiz. Erfordert eine eigene Zeichnung der Eigenschaften.',
-  'settings.OtherSettings.priority_properties.21f4bae9': 'Vorrangige Eigenschaften',
+  'settings.OtherSettings.priority_properties.21f4bae9': 'Eigenschaften für die Priorität',
   'settings.OtherSettings.comma_separated_property_names_drawn.b31eb248':
     'Durch Kommas getrennte Eigenschaftsnamen, dargestellt als Aufgabenpriorität, niedrig, mittel oder hoch, mit Schaltflächen zum Erhöhen und Verringern der Priorität. Erfordert eine eigene Zeichnung der Eigenschaften.',
   'settings.OtherSettings.label_properties.7ad8c49d': 'Etiketteneigenschaften',
@@ -1327,7 +1327,7 @@ export const de = {
   'settings.SavedKeyRequestModal.remember_value_for_these_keys.15742eb3':
     'Merken Sie sich {value0} für diese Schlüssel auf diesem Gerät und senden Sie dann die Anfrage',
   'settings.SavedKeyRequestModal.could_not_save_this_key.b1ac8a82':
-    'Diese Schlüsselberechtigung konnte nicht gespeichert werden, daher wurde nichts gesendet. Überprüfen Sie die wichtigsten Ziele und versuchen Sie es erneut.',
+    'Die Berechtigung zum Senden des Schlüssels konnte nicht gespeichert werden. Es wurde nichts gesendet. Prüfen Sie die Empfänger und versuchen Sie es erneut.',
   'settings.ScriptsSettings.library.dc20b3d5': 'Bibliothek',
   'settings.ScriptsSettings.every_script_in_the_folder.8e2a3585':
     'Jedes Skript im Ordner und was es tut',
@@ -1424,7 +1424,7 @@ export const de = {
   'settings.SecretStoreSettings.remove_the_synced_keys_from.b2662195':
     'Entfernen Sie die synchronisierten Schlüssel von diesem Gerät',
   'settings.SecretStoreSettings.the_passphrase_and_the_value.33ba68ae':
-    'Die Passphrase und der {value0} im Schlüsselspeicher verlassen den Schlüsselbund dieses Geräts. Funktionen, die sie verwenden, funktionieren hier nicht mehr, bis sie wieder entsperrt werden.',
+    'Die Passphrase und {value0} aus dem Schlüsselspeicher werden aus dem Schlüsselbund dieses Geräts entfernt. Die betroffenen Funktionen stehen erst nach erneutem Entsperren des Speichers wieder zur Verfügung.',
   'settings.SecretStoreSettings.turn_off_synced_keys.f0438a6c':
     'Schalten Sie synchronisierte Schlüssel aus',
   'settings.SecretStoreSettings.the_store_leaves_the_settings.b87b1814':
@@ -1452,7 +1452,8 @@ export const de = {
     'Die neue Passphrase, wie sie auf dem anderen Gerät festgelegt ist.',
   'settings.SecretStoreSettings.the_passphrase_chosen_when_synced.27696e36':
     'Die Passphrase, die beim Aktivieren der synchronisierten Schlüssel ausgewählt wurde.',
-  'settings.SecretStoreSettings.the_two_do_not_match.184006b7': 'Die beiden passen nicht zusammen.',
+  'settings.SecretStoreSettings.the_two_do_not_match.184006b7':
+    'Die Passphrasen stimmen nicht überein.',
   'settings.SecretStoreSettings.at_least_value_characters.0bd5b7d6': 'Mindestens {value0} Zeichen.',
   'settings.SecretStoreSettings.synced_keys_are_on_value.406e7e86':
     'Synchronisierte Schlüssel sind aktiviert: {value0} Schlüssel im Schlüsselspeicher.',
@@ -1480,7 +1481,7 @@ export const de = {
   'settings.SecretsListModal.type_the_passphrase_first.397584ff':
     'Geben Sie zuerst die Passphrase ein',
   'settings.SecretsListModal.the_synced_store_cannot_be.df30eba8':
-    'Der synchronisierte Speicher kann nicht entschlüsselt werden, daher können die nur darin enthaltenen Schlüssel nicht aufgelistet werden. Die folgenden Tasten sind diejenigen, über die dieses Gerät verfügt.',
+    'Der synchronisierte Speicher lässt sich nicht entschlüsseln. Schlüssel, die nur dort liegen, können nicht angezeigt werden. Unten stehen die Schlüssel dieses Geräts.',
   'settings.SecretsListModal.hide_the_key.46a22923': 'Verstecke den Schlüssel',
   'settings.SecretsListModal.show_the_key.90d90eb7': 'Zeigen Sie den Schlüssel',
   'settings.SecretsListModal.copy_the_key.30d7860a': 'Kopieren Sie den Schlüssel',
@@ -1583,11 +1584,11 @@ export const de = {
     'Beschriftungen werden aus der Eigenschaft einer Aufgabe, einem Wert oder einer Liste davon gelesen. Jedes Etikett kann eine Farbe haben; der Rest ist grau.',
   'settings.TaskLabelsSettings.label_property.2b08cac9': 'Label-Eigenschaft',
   'settings.TaskLabelsSettings.the_task_property_labels_are.5b8a2eb7':
-    'Die Aufgabeneigenschaftsbeschriftungen werden ausgelesen (Standard: „Beschriftungen“).',
-  'settings.TaskLabelsSettings.priority_property.1588ceb0': 'Vorrangiges Eigentum',
+    'Aufgabeneigenschaft, aus der die Labels gelesen werden. Standard: labels.',
+  'settings.TaskLabelsSettings.priority_property.1588ceb0': 'Eigenschaft für die Priorität',
   'settings.TaskLabelsSettings.the_task_property_priority_is.19d87f4b':
-    'Von der Aufgabeneigenschaft Priorität wird gelesen und geschrieben (Standard: „Priorität“). Ändert nicht, welche Eigenschaften über Widgets verfügen.',
-  'settings.TaskLabelsSettings.priority.3092a5f0': 'Priorität',
+    'Aufgabeneigenschaft zum Lesen und Speichern der Priorität. Standard: priority. Die Auswahl der Eigenschaften mit Widgets bleibt unverändert.',
+  'settings.TaskLabelsSettings.priority.3092a5f0': 'priority',
   'settings.TaskLabelsSettings.add_a_label.43db67d6': 'Fügen Sie ein Etikett hinzu',
   'settings.TaskLabelsSettings.to_colour_a_label_before.7f8888f5':
     'Um ein Etikett einzufärben, bevor eine Aufgabe es trägt.',
@@ -1652,7 +1653,7 @@ export const de = {
     'Senden Sie alles, was hier aufgeführt ist',
   'settings.TransferSettings.send_everything_under_value.1db19fa3': 'Alles unter {value0} senden',
   'settings.TransferSettings.send_value.c229d699': 'Senden Sie {value0}',
-  'settings.TransferSettings.carries_a_key.0d090cb4': 'Trägt einen Schlüssel',
+  'settings.TransferSettings.carries_a_key.0d090cb4': 'Enthält einen Schlüssel',
   'settings.TransferSettings.send_all_of_the_value.f01a8818': 'Senden Sie alle {value0}',
   'settings.TransferSettings.nothing_here_can_be_transferred.49a46df4':
     'Hier kann noch nichts übertragen werden.',
@@ -1682,7 +1683,7 @@ export const de = {
   'settings.TransferSettings.nothing_selected_yet.d6f9822a': 'Noch nichts ausgewählt.',
   'settings.TransferSettings.fits_in_one_code.324a2a38': 'Passt in einen Code.',
   'settings.TransferSettings.takes_value_codes_shown_one.8b7b80a4':
-    'Akzeptiert {value0}-Codes, die nacheinander angezeigt werden.',
+    'Es werden {value0} Codes benötigt und nacheinander angezeigt.',
   'settings.TransferSettings.takes_value_codes_too_many.304d8234':
     'Nimmt {value0}-Codes auf – zu viele zum Fotografieren, daher würde es als Text oder als Datei gespeichert.',
   'settings.TransferSettings.applied_value.d4ffb612': 'Angewendet {value0}.',
@@ -1714,7 +1715,7 @@ export const de = {
     'Sie lesen die Chats dieses Agenten in dieser Reihenfolge, jeweils mit dem vorherigen\n              zurückgegeben: Ihre Nachrichten, bevor der Agent dies tut, seine Antworten, bevor sie bleiben, oder\n              beides. Ein Agent sagt, was er denkt; Ein Drehbuch entscheidet. Ein Chat kann eine eigene Liste führen.',
   'settings.ai.AgentEditorModal.blocks_are_joined_in_order.b7a98cc9':
     'Blöcke werden der Reihe nach mit einer Leerzeile dazwischen verbunden. Verwenden Sie {value0} für das heutige Datum.',
-  'settings.ai.AgentEditorModal.block_value.dd05ec6a': 'Blockieren Sie {value0}',
+  'settings.ai.AgentEditorModal.block_value.dd05ec6a': 'Block {value0}',
   'settings.ai.AgentEditorModal.move_up.c66feb5e': 'Bewegen Sie sich nach oben',
   'settings.ai.AgentEditorModal.move_down.40bb50da': 'Bewegen Sie sich nach unten',
   'settings.ai.AgentEditorModal.remove.c3812fc4': 'Entfernen',
@@ -1734,7 +1735,7 @@ export const de = {
     'Was dieser Agent tun darf, ohne zu fragen.',
   'settings.ai.AgentEditorModal.github_connections.e95944e1': 'GitHub-Verbindungen',
   'settings.ai.AgentEditorModal.off_no_access_ask_approve.d4da8c61':
-    'Aus: kein Zugriff. Fragen Sie: Genehmigen Sie jeden Vorgang in einem interaktiven Chat. Ein: Nutzung ohne zu fragen. Auf jedem Server werden neue Verbindungen gestartet. Diese Auswahlmöglichkeiten aktivieren kein Aus-Werkzeug.',
+    'Aus: kein Zugriff. Fragen: jede Aktion im Chat bestätigen. Ein: ohne Nachfrage verwenden. Neue Verbindungen sind auf jedem Server zunächst deaktiviert. Deaktivierte Werkzeuge bleiben deaktiviert.',
   'settings.ai.AgentEditorModal.github_com.3aeb0024': 'github.com',
   'settings.ai.AgentEditorModal.unavailable_connection_value.795252e1':
     'Nicht verfügbare Verbindung: {value0}',
@@ -1776,7 +1777,7 @@ export const de = {
   'settings.ai.AgentMemoryEditor.what_this_agent_was_asked.66974c2c':
     'Woran sich dieser Agent erinnern sollte. Nur dieser Agent sieht es: Es wird zu seinem hinzugefügt\n      Systemaufforderung, festgelegt durch die Speichervorlage in den allgemeinen AI-Einstellungen. Der Agent fügt hinzu\n      und ändert Elemente mit dem Merken-Tool und entfernt sie mit Vergessen; beide können umgeschaltet werden\n      auf der Registerkarte „Zugriff“ deaktiviert.',
   'settings.ai.AgentMemoryEditor.added_value.29f396e2': '{value0} hinzugefügt',
-  'settings.ai.AgentMemoryEditor.forget_this_item.5fddee9d': 'Vergessen Sie diesen Artikel',
+  'settings.ai.AgentMemoryEditor.forget_this_item.5fddee9d': 'Diesen Eintrag vergessen',
   'settings.ai.AgentMemoryEditor.nothing_remembered_yet_ask_the.bc8e1ea6':
     'Noch nichts erinnert. Bitten Sie den Agenten in einem Chat, sich etwas zu merken, oder fügen Sie es hier hinzu.',
   'settings.ai.AgentMemoryEditor.something_this_agent_should_remember.d49c6b77':
@@ -1804,7 +1805,7 @@ export const de = {
   'settings.ai.AgentsSettings.make_this_the_default_agent.4e646862':
     'Machen Sie dies zum Standardagenten für neue Chats',
   'settings.ai.AgentsSettings.no_model.f62c7d17': 'kein Modell',
-  'settings.ai.AgentsSettings.whole_vault.18d9a3b5': 'ganzes Gewölbe',
+  'settings.ai.AgentsSettings.whole_vault.18d9a3b5': 'gesamter Vault',
   'settings.ai.AgentsSettings.no_scope.cc0ca29a': 'kein Spielraum',
 
   'settings.ai.GeneralSettings.ai_agent.b48c8be3': 'KI-Agent',
@@ -1820,10 +1821,10 @@ export const de = {
     'Laufen Sie immer im Hintergrund weiter',
   'settings.ai.GeneralSettings.play_silent_audio_even_when.1582869f':
     'Spielen Sie stummen Ton ab, auch wenn Agenten inaktiv sind. Standardmäßig deaktiviert; verbraucht möglicherweise mehr Batterie.',
-  'settings.ai.GeneralSettings.key_destinations.fe672569': 'Wichtige Reiseziele',
+  'settings.ai.GeneralSettings.key_destinations.fe672569': 'Erlaubte Empfänger für Schlüssel',
   'settings.ai.GeneralSettings.review_addresses_changed_outside_this.3108ccee':
     'Überprüfen Sie Adressen, die außerhalb dieses Geräts geändert wurden, bevor Sie Schlüssel dorthin senden.',
-  'settings.ai.GeneralSettings.review.aff0766a': 'Rezension',
+  'settings.ai.GeneralSettings.review.aff0766a': 'Prüfen',
   'settings.ai.GeneralSettings.review_and_confirm_where_this.d9c7c591':
     'Überprüfen und bestätigen Sie, wohin dieses Gerät Schlüssel sendet',
   'settings.ai.GeneralSettings.chat_storage.b1ad73cf': 'Chat-Speicher',
@@ -1831,9 +1832,10 @@ export const de = {
   'settings.ai.GeneralSettings.path_template_for_chat_files.68eb138e':
     'Pfadvorlage für Chatdateien. Variablen: {value0}, {value1}.',
   'settings.ai.GeneralSettings.ai_chats.f579b34b': 'KI/Chats',
-  'settings.ai.GeneralSettings.rewind_space_mb.a3eaae55': 'Rückspulspeicher (MB)',
+  'settings.ai.GeneralSettings.rewind_space_mb.a3eaae55':
+    'Speicherplatz für die Dateiwiederherstellung (MB)',
   'settings.ai.GeneralSettings.how_much_room_on_this.f5c80989':
-    'Wie viel Platz, auf diesem Gerät, können die Kopien beanspruchen, die einen Chat zurücklegen lassen\n            Dateien, die sein Agent geändert hat. Chats, die erst kürzlich geschrieben wurden, verlieren zuerst ihren Status. 0 hält\n            nichts und Chats können nicht zurückgespult werden.',
+    'Speicherplatz auf diesem Gerät für Kopien der vom Agenten geänderten Dateien. Zuerst werden Kopien aus den Chats gelöscht, in die am längsten nicht geschrieben wurde. Bei 0 werden keine Kopien gespeichert und Dateien können im Chat nicht wiederhergestellt werden.',
   'settings.ai.GeneralSettings.migrate_chats.cd7a094d': 'Chats migrieren',
   'settings.ai.GeneralSettings.move_existing_chat_files_to.6ae0ce3b':
     'Verschieben Sie vorhandene Chat-Dateien so, dass sie mit der aktuellen Pfadvorlage übereinstimmen.',
@@ -1860,7 +1862,7 @@ export const de = {
   'settings.ai.GeneralSettings.secrets.d8707d41': 'Geheimnisse',
 
   'settings.ai.GeneralSettings.unnamed.9edb143e': '(unbenannt)',
-  'settings.ai.GeneralSettings.secret_name.5cdf573b': 'Geheimer Name',
+  'settings.ai.GeneralSettings.secret_name.5cdf573b': 'Name des Geheimnisses',
   'settings.ai.GeneralSettings.value.fb2e2c72': 'Wert...',
   'settings.ai.GeneralSettings.allowed_addresses.0479f7eb': 'Zulässige Adressen',
   'settings.ai.GeneralSettings.add_an_address_from_a.f1ab507c':
@@ -1895,10 +1897,10 @@ export const de = {
     'Fügen Sie einen weiteren OpenAI-kompatiblen Anbieter hinzu',
   'settings.ai.GeneralSettings.background_model.eefa747e': 'Hintergrundmodell',
   'settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa':
-    'Chat-Modelle werden pro Agent auf der Registerkarte „Agenten“ ausgewählt. Dieser wird für die verwendet\n          Eigene Hintergrundarbeit des Plugins – Benennen von Chats und Komprimieren langer Konversationen.',
+    'Das Chatmodell wird für jeden Agenten unter „Agenten“ ausgewählt. Dieses Modell verwendet das Plugin im Hintergrund für Chattitel und zum Kürzen langer Gespräche.',
   'settings.ai.GeneralSettings.auxiliary_model.6c245762': 'Hilfsmodell',
   'settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143':
-    'Wird für Chattitel und Komprimierung verwendet. Wenn diese Option nicht aktiviert ist, verwendet jeder Chat das Modell, um das er sich handelt\n            rede schon mit; Ein Agent kann einen seiner eigenen nennen, der ihn überzeugt.',
+    'Für Chattitel und zum Kürzen von Gesprächen. Ohne Auswahl wird das jeweilige Chatmodell verwendet. Ein beim Agenten festgelegtes Hilfsmodell hat Vorrang.',
   'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7': 'Sequentielles Hilfsmittel',
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Führen Sie Hilfsaufgaben aus, nachdem das Hauptmodell abgeschlossen ist. Aktivieren Sie diese Option für lokale Modelle mit begrenztem Durchsatz.',
@@ -1924,7 +1926,7 @@ export const de = {
     'Versuchen Sie es automatisch noch einmal',
   'settings.ai.GeneralSettings.how_many_further_tries_after.21ca31fd':
     'Wie viele weitere Versuche nach dem ersten.',
-  'settings.ai.GeneralSettings.first_wait.548b0480': 'Warte erst einmal',
+  'settings.ai.GeneralSettings.first_wait.548b0480': 'Wartezeit vor dem ersten erneuten Versuch',
   'settings.ai.GeneralSettings.seconds_before_the_first_retry.60ee00fb':
     'Sekunden vor dem ersten Wiederholungsversuch. Jeder verdoppelt es, bis zu einer Minute.',
   'settings.ai.GeneralSettings.request_timeout_seconds.1b1b1d08':
@@ -1943,7 +1945,7 @@ export const de = {
   'settings.ai.GeneralSettings.vendor_model.ba723767': 'Anbieter/Modell',
   'settings.ai.GeneralSettings.endpoint.3df9726c': 'Endpunkt',
   'settings.ai.GeneralSettings.left_empty_openrouter_s_chat.cfc34cb7':
-    'Leer gelassen: Chat-Abschlüsse von OpenRouter.',
+    'Ohne Angabe wird Chat Completions von OpenRouter verwendet.',
   'settings.ai.GeneralSettings.language.a4fe6526': 'Sprache',
   'settings.ai.GeneralSettings.told_to_the_model_as.35170cef':
     'Wird dem Model als Hinweis mitgeteilt. Bleibt das Feld leer, wird es anhand des Audios ermittelt.',
@@ -1959,7 +1961,7 @@ export const de = {
   'settings.ai.GeneralSettings.e_g_openai.e3ce2f3c': 'z.B. {literal0}',
   'settings.ai.GeneralSettings.api_type.72e7cc4c': 'API-Typ',
   'settings.ai.GeneralSettings.openai_uses_v_images_generations.12e3117d':
-    'OpenAI verwendet /v1/images/generations, OpenRouter verwendet Chat-Abschlüsse.',
+    'OpenAI verwendet /v1/images/generations, OpenRouter verwendet Chat Completions.',
   'settings.ai.GeneralSettings.leave_empty_for_default.ac9c8df3':
     'Für die Standardeinstellung leer lassen: ',
   'settings.ai.GeneralSettings.add_model.b2609f7d': 'Modell hinzufügen',
@@ -1976,7 +1978,7 @@ export const de = {
     'Wird verwendet, wenn der Agent kein Modell angibt.',
   'settings.ai.GeneralSettings.prompts.5f2e66e6': 'Aufforderungen',
   'settings.ai.GeneralSettings.what_the_plugin_says_to.b62716b4':
-    'Was das Plugin den Modellen für seine eigene Arbeit sagt. Jedes beginnt als eigenes Plug-in. Ändern Sie nur eines, um zu ändern, wie die Arbeit zustande kommt.',
+    'Anweisungen an die Modelle für Aufgaben des Plugins. Anfangs gelten die integrierten Texte. Ändern Sie einen Text, um das Ergebnis der jeweiligen Aufgabe anzupassen.',
   'settings.ai.GeneralSettings.tool_descriptions.eb258712': 'Werkzeugbeschreibungen',
   'settings.ai.GeneralSettings.what_each_tool_tells_the.577cc136':
     'Was jedes Tool dem Modell über sich selbst sagt, wird von jedem Agenten geteilt. Welche Tools ein Agent verwenden darf, wird pro Agent festgelegt.',
@@ -2053,7 +2055,7 @@ export const de = {
   'settings.ai.InterceptorList.move_down.40bb50da': 'Bewegen Sie sich nach unten',
   'settings.ai.InterceptorList.remove.c3812fc4': 'Entfernen',
   'settings.ai.InterceptorSettings.interceptor.e7123168': 'Abfangjäger',
-  'settings.ai.InterceptorSettings.checks.de07d072': 'Schecks',
+  'settings.ai.InterceptorSettings.checks.de07d072': 'Prüfungen',
   'settings.ai.InterceptorSettings.only_messages_matching.a6b95968':
     'Nur übereinstimmende Nachrichten',
   'settings.ai.InterceptorSettings.a_regular_expression_bare_or.23b7cedb':
@@ -2108,7 +2110,7 @@ export const de = {
     'Entfernen Sie diesen Server. Agenten verlieren ihre Werkzeuge',
   'settings.ai.McpServerModal.delete_mcp_server.1a969bef': 'MCP-Server löschen',
   'settings.ai.McpServerModal.delete_value_every_agent_loses.cf787f8d':
-    '{value0} löschen? Jeder Agent verliert seine Werkzeuge.',
+    '{value0} löschen? Die Werkzeuge dieses Servers stehen danach keinem Agenten mehr zur Verfügung.',
 
   'settings.ai.McpServerModal.also_the_start_of_its.6f23c597':
     'Auch der Anfang der Namen seiner Tools: mcp_{value0}_<tool>.',
@@ -2123,7 +2125,7 @@ export const de = {
     'Verbinden Sie einen MCP-Server über seine Adresse',
   'settings.ai.McpSettings.delete_mcp_server.1a969bef': 'MCP-Server löschen',
   'settings.ai.McpSettings.delete_value_every_agent_loses.cf787f8d':
-    '{value0} löschen? Jeder Agent verliert seine Werkzeuge.',
+    '{value0} löschen? Die Werkzeuge dieses Servers stehen danach keinem Agenten mehr zur Verfügung.',
   'settings.ai.McpSettings.off.ca7981b4': 'Aus',
   'settings.ai.McpSettings.on.13001175': 'An',
   'settings.ai.McpSettings.on_tools_not_fetched_yet.28d5069f':
@@ -2167,7 +2169,7 @@ export const de = {
   'settings.ai.options.ask_before_every_change.f5fb08f2': 'Fragen Sie vor jeder Änderung nach',
   'settings.ai.options.edit_files_without_asking.08674c9f': 'Bearbeiten Sie Dateien ohne zu fragen',
   'settings.ai.options.everything_without_asking.d14adf38': 'Alles ohne zu fragen',
-  'settings.ai.options.value_utility.6fb6bae8': '{value0} · Dienstprogramm',
+  'settings.ai.options.value_utility.6fb6bae8': '{value0} · Hilfsagent',
   'settings.ai.options.script_value_value.97c5d924': 'Skript: {value0}{value1}',
   'settings.scripts.AutomationsEditor.automations.ad1fb9ec': 'Automatisierungen',
 
@@ -2188,11 +2190,11 @@ export const de = {
     'Was muss passieren, damit das Skript ausgeführt werden kann?',
   'settings.scripts.AutomationsEditor.note_types.52d728fb': 'Notiztypen',
   'settings.scripts.AutomationsEditor.comma_separated_only_notes_whose.e9a69ad4':
-    'Durch Kommas getrennt. Nur Notizen, deren Typ frontmatter einer dieser ist. Leer ist jede Notiz.',
+    'Durch Kommas getrennte Werte der Eigenschaft type. Leer lassen, um alle Notizen einzubeziehen.',
   'settings.scripts.AutomationsEditor.e_g_movie_book.f621e5b4': 'z.B. {literal0}',
   'settings.scripts.AutomationsEditor.folders.c4d6bb20': 'Ordner',
   'settings.scripts.AutomationsEditor.comma_separated_only_notes_anywhere.bc2a8774':
-    'Durch Kommas getrennt. Nur Notizen irgendwo unter einer davon. Leer ist überall.',
+    'Kommagetrennte Ordner. Nur Notizen aus diesen Ordnern und ihren Unterordnern werden berücksichtigt. Leer lassen für alle Ordner.',
   'settings.scripts.AutomationsEditor.e_g_tasks_work.3001dc3d': 'z.B. {literal0}',
   'settings.scripts.AutomationsEditor.property.40040cb1': 'Eigenschaft',
   'settings.scripts.AutomationsEditor.only_notes_with_this_frontmatter.dd3e2c04':
@@ -2253,7 +2255,7 @@ export const de = {
     'Fügen Sie eine Header-Schaltfläche hinzu und richten Sie sie ein',
   'settings.scripts.HeaderButtonsEditor.new_button.c499cbe3': 'Neuer Knopf',
   'settings.scripts.HeaderButtonsEditor.what_it_runs.ba619d80': 'Was es läuft',
-  'settings.scripts.HeaderButtonsEditor.runs.848f54e8': 'Läuft',
+  'settings.scripts.HeaderButtonsEditor.runs.848f54e8': 'Ausführen',
   'settings.scripts.HeaderButtonsEditor.a_command_from_anywhere_in.2b8a7412':
     'Ein Befehl von irgendwo in Obsidian oder einem Ihrer Skripte.',
   'settings.scripts.HeaderButtonsEditor.name.dcd1d522': 'Name',
@@ -2285,7 +2287,7 @@ export const de = {
   'settings.scripts.HeaderButtonsEditor.this_script_takes_no_parameters.c613d6f9':
     'Dieses Skript benötigt keine Parameter.',
   'settings.scripts.HeaderButtonsEditor.where_it_shows.3397c2f1': 'Wo es sich zeigt',
-  'settings.scripts.HeaderButtonsEditor.on_every_note.d761c688': 'Auf jede Note',
+  'settings.scripts.HeaderButtonsEditor.on_every_note.d761c688': 'In jeder Notiz',
   'settings.scripts.HeaderButtonsEditor.whatever_its_type_tags_or.ed398572':
     'Unabhängig von Typ, Tags oder Ordner.',
   'settings.scripts.HeaderButtonsEditor.note_types.52d728fb': 'Notiztypen',
@@ -2304,7 +2306,7 @@ export const de = {
   'settings.scripts.HeaderButtonsEditor.the_note_must_also_have.6119d754':
     'Die Note muss diese auch in der Titelseite enthalten.',
   'settings.scripts.HeaderButtonsEditor.show_it_only_on_notes.d5cbb9eb':
-    'Zeigen Sie es nur auf Notizen an, deren Hauptthema passt, beispielsweise ein Status oder ein ausgefülltes Datum.',
+    'Nur in Notizen mit passenden Eigenschaften anzeigen, etwa einem bestimmten Status oder einem eingetragenen Datum.',
   'settings.scripts.HeaderButtonsEditor.add_condition.60a0d835': 'Bedingung hinzufügen',
   'settings.scripts.HeaderButtonsEditor.ask_for_one_more_property.20378dfa':
     'Fragen Sie nach einer weiteren Eigenschaft der Notiz',
@@ -2324,7 +2326,7 @@ export const de = {
   'settings.scripts.HeaderButtonsEditor.delete_header_button.bf829880':
     'Schaltfläche „Kopfzeile löschen“.',
   'settings.scripts.HeaderButtonsEditor.delete_value_it_disappears_from.c2d5da26':
-    '{value0} löschen? Es verschwindet von jedem\n        Notizkopfzeile, auf der es war. Dies kann nicht rückgängig gemacht werden.',
+    '{value0} löschen? Die Schaltfläche verschwindet aus allen Notizkopfzeilen. Dies kann nicht rückgängig gemacht werden.',
   'settings.scripts.HeaderButtonsEditor.a_command.18e6a3ee': 'Ein Befehl',
   'settings.scripts.HeaderButtonsEditor.a_script.1ccd820b': 'Ein Drehbuch',
   'settings.scripts.HeaderButtonsEditor.no_command_chosen_yet.114ca4e7':
@@ -2332,7 +2334,7 @@ export const de = {
   'settings.scripts.HeaderButtonsEditor.no_script_chosen_yet.1662385a':
     'Noch kein Drehbuch ausgewählt',
   'settings.scripts.HeaderButtonsEditor.comma_separated_notes_whose_type.15826848':
-    'Durch Kommas getrennt. Notizen, deren Typ frontmatter einer dieser ist, zeigen die Schaltfläche an.',
+    'Kommagetrennte Werte für die Eigenschaft type. Die Schaltfläche erscheint in Notizen mit einem dieser Werte.',
   'settings.scripts.HeaderButtonsEditor.no_note_in_this_vault.c4ccaca3':
     'Keine Notiz in diesem Vault hat den Typ {value0}.',
   'settings.scripts.HeaderButtonsEditor.no_note_in_this_vault.0477bd78':
@@ -2363,7 +2365,7 @@ export const de = {
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_empty.18f1876a':
     'Notizen, deren {value0} leer ist oder fehlt.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_anything.292370b0':
-    'Notizen, deren {value0} alles andere als „{value1}“ ist, fehlen inklusive.',
+    'Notizen, in denen die Eigenschaft {value0} nicht den Wert „{value1}“ hat oder fehlt.',
   'settings.scripts.HeaderButtonsEditor.notes_whose_value_is_value.20728e9f':
     'Notizen, deren {value0} „{value1}“ ist, oder sie in einer Liste enthalten.',
   'settings.scripts.HeaderButtonsEditor.type_the_value_value_must.eb364908':
@@ -2583,10 +2585,10 @@ export const de = {
   'settings.sync.SelectiveSync.nothing_was_changed_value.d24494c2':
     'Es wurde nichts geändert: {value0}',
   'settings.transfer.TransferPreviewModal.what_will_be_sent.86f3f00c': 'Was wird verschickt?',
-  'settings.transfer.TransferPreviewModal.carries_a_key.0d090cb4': 'Trägt einen Schlüssel',
+  'settings.transfer.TransferPreviewModal.carries_a_key.0d090cb4': 'Enthält einen Schlüssel',
   'settings.transfer.TransferPreviewModal.keys.f0d66a79': 'Schlüssel',
   'settings.transfer.TransferPreviewModal.shown_masked_here_they_travel.6de2d018':
-    'Hier maskiert dargestellt; sie reisen vollständig, weshalb die Übertragung gesperrt ist.',
+    'Die Schlüssel sind hier verdeckt, werden aber vollständig übertragen. Deshalb ist die Übertragung gesperrt.',
   'settings.transfer.TransferScanModal.read_a_transfer.da2dcc0f': 'Übertragung einlesen',
   'settings.transfer.TransferScanModal.use_the_camera.429bb22e': 'Benutze die Kamera',
   'settings.transfer.TransferScanModal.point_the_camera_at_the.81f345ce':
@@ -2619,7 +2621,7 @@ export const de = {
   'settings.transfer.TransferScanModal.already_here_the_same.1f75ca0c': 'Schon hier, das Gleiche',
   'settings.transfer.TransferScanModal.unlock.4ac709aa': 'Entsperren',
   'settings.transfer.TransferScanModal.open_the_transfer_with_this.2ad88253':
-    'Öffnen Sie die Überweisung mit diesem Code',
+    'Übertragene Einstellungen mit diesem Code öffnen',
   'settings.transfer.TransferScanModal.apply.31e392d1': 'Anwenden',
   'settings.transfer.TransferScanModal.that_transfer_did_not_arrive.1b9bb186':
     'Diese Überweisung kam nicht vollständig an. Lesen Sie die Codes erneut.',
@@ -2717,7 +2719,7 @@ export const de = {
   'settings.rich.ae545f75ff9437be':
     'Keine Fertigkeiten in diesem Vault. Fertigkeiten sind Notizen mit {slot0}.',
   'settings.rich.3cf5061d7d4aaae2':
-    'Schlüssel und Token für API-Anfragen. Der KI-Agent verwendet in Abrufaufrufen {slot0}, das durch den tatsächlichen Wert ersetzt wird. Sicher im Schlüsselbund aufbewahrt.',
+    'Schlüssel und Token für API-Anfragen werden sicher im Schlüsselbund gespeichert. Der KI-Agent verwendet {slot0} in fetch-Aufrufen. Vor dem Senden wird dafür der tatsächliche Wert eingesetzt.',
   'settings.rich.59db234df027f515':
     'Skripte, die von selbst ausgeführt werden, wenn etwas mit einer Notiz passiert: eine Aufgabe abgeschlossen, eine Notiz eines bestimmten Typs geändert. Das Skript liest, was passiert ist, als {slot0}. Die Parameter akzeptieren {slot1} und jedes Titelfeld der Notiz. Sie laufen auf dem Gerät, auf dem die Änderung vorgenommen wurde; Die eigenen Schreibvorgänge eines Skripts lösen nie wieder dieselbe Automatisierung aus.',
   'settings.rich.5c124ccc61dc59ea':
@@ -2753,7 +2755,7 @@ export const de = {
   'settings.metadata.973b70df8c6835ab': 'In einem Buch zeigen',
   'settings.metadata.e1b19c0fcc092bb5': 'Bücher auflisten',
   'settings.metadata.3824a9f4dafe92c6': 'Leinwand',
-  'settings.metadata.ca58ee75a82eb866': 'Diagrammdokumente',
+  'settings.metadata.ca58ee75a82eb866': 'Dokumentation zu Diagrammen',
   'settings.metadata.1f104d4e483afe57': 'Datei kopieren',
   'settings.metadata.f1eb5a8241e4bf26': 'Datei erstellen',
   'settings.metadata.016fc69b8f33e22e': 'Skript-API-Dokumente',
@@ -2761,14 +2763,14 @@ export const de = {
   'settings.metadata.cf8c8078d8db9550': 'Aktueller Standort',
   'settings.metadata.1e814554ca1b586f': 'Deck lesen',
   'settings.metadata.cf31f39501ec79cc': 'Präsentationen',
-  'settings.metadata.07bcab5dd6c2b3ac': 'Deck erstellen',
+  'settings.metadata.07bcab5dd6c2b3ac': 'Präsentation erstellen',
   'settings.metadata.a34f02e3fb7f55ab': 'Folie bearbeiten',
-  'settings.metadata.ee9a26182331bd59': 'Überprüfen Sie den Sitz des Decks',
-  'settings.metadata.4c3cd91f9873a96b': 'Offene Präsentation',
+  'settings.metadata.ee9a26182331bd59': 'Prüfen, ob die Inhalte auf die Folien passen',
+  'settings.metadata.4c3cd91f9873a96b': 'Präsentation öffnen',
   'settings.metadata.3ecb6f7da6cd8b57': 'An Agent delegieren',
   'settings.metadata.e1e5fe2043bd3003': 'Datei löschen',
   'settings.metadata.072bcdf480cf935b': 'Word-Dokument bearbeiten',
-  'settings.metadata.3a2860ece5a4ee0b': 'Wort',
+  'settings.metadata.3a2860ece5a4ee0b': 'Word',
   'settings.metadata.d62c5e04e2041963': 'Word-Registerkarten',
   'settings.metadata.fdbd5cb0402f63f0': 'Word-Dokument lesen',
   'settings.metadata.abcfc9b08f141d57': 'Word-Dokument durchsuchen',
@@ -2778,7 +2780,7 @@ export const de = {
   'settings.metadata.c769c50ec11b66ce': 'Datei bearbeiten',
   'settings.metadata.5597753f9c2ffeb8': 'Bild bearbeiten',
   'settings.metadata.b9aca9af90312aa4': 'Auswahl bearbeiten',
-  'settings.metadata.529285444d7e58bf': 'Bewerten Sie JavaScript',
+  'settings.metadata.529285444d7e58bf': 'JavaScript ausführen',
   'settings.metadata.e663529b7a08617b': 'Excalidraw-Zeichnungen migrieren',
   'settings.metadata.014b08ed6d8976df': 'URL abrufen',
   'settings.metadata.d20890b1e4db1fa1': 'Dateien suchen',
@@ -2788,14 +2790,14 @@ export const de = {
   'settings.metadata.bf4c6dda970987a0': 'Orte finden',
   'settings.metadata.06cc7177f48987cc': 'Route bauen',
   'settings.metadata.abce462b78197fc5': 'Ansicht prüfen',
-  'settings.metadata.1f728b52096a2eb0': 'Fusselnotizen',
-  'settings.metadata.f0c84f13ed58b1d6': 'Beheben Sie Flusenprobleme',
+  'settings.metadata.1f728b52096a2eb0': 'Notizen prüfen',
+  'settings.metadata.f0c84f13ed58b1d6': 'Fehler in Notizen beheben',
   'settings.metadata.ede087fd8f5ce83a': 'Arbeitsbereich auflisten',
-  'settings.metadata.535843b2c2fee0eb': 'Listenverzeichnis',
+  'settings.metadata.535843b2c2fee0eb': 'Ordnerinhalt auflisten',
   'settings.metadata.002cc66337cf3764': 'Datei verschieben/umbenennen',
   'settings.metadata.7ac362063b9f2046': 'Knoten',
   'settings.metadata.1e8d18f62f2d2a2f': 'Datei öffnen',
-  'settings.metadata.c0d019c19251efca': 'Dokumente abfragen',
+  'settings.metadata.c0d019c19251efca': 'Dokumentation durchsuchen',
   'settings.metadata.9a72221a27476f3e': 'Fragen',
   'settings.metadata.fb9b615c6b482637': 'Datei lesen',
   'settings.metadata.6562fb21e7fbb468': 'Bild lesen',
@@ -2811,20 +2813,20 @@ export const de = {
   'settings.metadata.17434a9251409137': 'Einstellungen lesen',
   'settings.metadata.7fe866d491ae7890': 'Einstellungen schreiben',
   'settings.metadata.6df1bb18a59ab97d': 'Fähigkeit',
-  'settings.metadata.118469284c824130': 'Vorlagendokumente',
-  'settings.metadata.f7b314c3f5d5dcea': 'Listenvorlagen',
+  'settings.metadata.118469284c824130': 'Dokumentation zu Vorlagen',
+  'settings.metadata.f7b314c3f5d5dcea': 'Vorlagen auflisten',
   'settings.metadata.23febe05ea52c943': 'Vorlage anwenden',
   'settings.metadata.d04fc7d7e19702f8': 'Websuche',
   'settings.metadata.d78cd87c20261047': 'Datei schreiben',
   'settings.metadata.ff4e3889f363a511': 'Schreiben Sie Arbeitsmappenzellen',
   'settings.metadata.48d53635551c8fd4': 'Excel',
-  'settings.metadata.9a8eb492fd32afbe': 'Arbeitsheftblätter',
+  'settings.metadata.9a8eb492fd32afbe': 'Arbeitsblätter',
   'settings.metadata.51feedc6468c9521': 'Arbeitsmappenbereich lesen',
   'settings.metadata.6b11523da566fd08': 'Arbeitsmappe durchsuchen',
   'settings.metadata.8463eb4799ceda94': 'ZIP erstellen',
   'settings.metadata.ee52497854a67e54': 'GitHub-Datei lesen',
   'settings.metadata.7ba6f2c8e75022bd': 'GitHub-Commits',
-  'settings.metadata.c97212ae47ab4694': 'Grep-Code in einer Version',
+  'settings.metadata.c97212ae47ab4694': 'Code in einer Version durchsuchen',
   'settings.metadata.eff04b0872a1b825': 'GitHub-Element lesen',
   'settings.metadata.9632f6701a8ca357': 'Pull-Request-Dateien',
   'settings.metadata.ff48a92c96b73fa8': 'Durchsuchen Sie GitHub',
@@ -2838,7 +2840,7 @@ export const de = {
   'settings.metadata.28e18dc9db382d81': 'Datei löschen',
   'settings.metadata.f83e6d79cd9c3e10': 'Datei verschieben',
   'settings.metadata.b60f1c7ad15c2b04': 'Datei kopieren',
-  'settings.metadata.930a81591b83ad25': 'Listenverzeichnis',
+  'settings.metadata.930a81591b83ad25': 'Ordnerinhalt auflisten',
   'settings.metadata.15d12bc10296dc2d': 'Dateien finden',
   'settings.metadata.87bb59ba2f92f2a5': 'Arbeitsplatz',
   'settings.metadata.d515d2ee195fa943': 'Bild lesen',
@@ -2865,9 +2867,9 @@ export const de = {
   'settings.metadata.760ed96061ace03e': 'Delegieren',
   'settings.metadata.a6d910ba93b7f894': 'Delegation',
   'settings.metadata.c3963aedaac6c83c': 'Erinnerung',
-  'settings.metadata.2e19427030d9d43c': 'Diagrammdokumente',
+  'settings.metadata.2e19427030d9d43c': 'Dokumentation zu Diagrammen',
   'settings.metadata.7af023c43013b9a5': 'Dokumente',
-  'settings.metadata.5afdd3f5b60d4d59': 'Vorlagendokumente',
+  'settings.metadata.5afdd3f5b60d4d59': 'Dokumentation zu Vorlagen',
   'settings.metadata.9d45317393ff2163': 'Protokolle lesen',
   'settings.metadata.19b88504fa831ce1': 'Notizendaten',
   'settings.metadata.8c87f5ea162d2e65': 'Lesen Sie Backlinks',
@@ -2875,7 +2877,7 @@ export const de = {
   'settings.metadata.b696d75511dc16f2': 'Finanzen',
   'settings.metadata.d340a6c01b6f5fee': 'Aufgaben lesen',
   'settings.metadata.b3a60e61a5233d05': 'Aufgaben',
-  'settings.metadata.a249b2df7cba7a38': 'Listenvorlagen',
+  'settings.metadata.a249b2df7cba7a38': 'Vorlagen auflisten',
   'settings.metadata.56b564b75c7fdb48': 'Vorlagen',
   'settings.metadata.a0859ef85c0a0934': 'Vorlage anwenden',
   'settings.metadata.6dc2a1098225593e': 'Skript-API-Dokumente',
@@ -2889,7 +2891,7 @@ export const de = {
   'settings.metadata.562123f8976fe819': 'Dateien bearbeiten',
   'settings.metadata.aec2f93d67b7c4c5': 'Arbeitsbäume',
   'settings.metadata.e90a0f8d49e203ea': 'Arbeit an einen Knoten-Agenten übergeben',
-  'settings.metadata.b907a91b588b818c': 'Der Debugger wird ausgeführt',
+  'settings.metadata.b907a91b588b818c': 'Debugger-Läufe',
   'settings.metadata.befc6e918047c85b': 'Ihre Nachrichten',
   'settings.metadata.f39b199601422405': 'Die Antworten des Agenten',
   'settings.metadata.b6c1d862f9f75ec3': 'Beide',
@@ -2898,13 +2900,13 @@ export const de = {
   'settings.metadata.87e460223959d06f': 'Letzte 10 Nachrichten',
   'settings.metadata.27ba0224f1937dcd': 'Ganzes Gespräch',
   'settings.metadata.abc9eb2fc4a07abf':
-    'An diese Verbindung gesendeter Benutzeragent. Empty behält die Standardeinstellung bei. Beim mobilen Streaming wird dies möglicherweise ignoriert.',
+    'User-Agent für diese Verbindung. Leer lassen, um den Standardwert zu verwenden. Beim mobilen Streaming wird dieser Wert eventuell ignoriert.',
   'settings.metadata.fcc01b1454819dec': 'Folgt dem Thema',
-  'settings.metadata.17ed08435ee39aec': 'Freiheit',
-  'settings.metadata.e4378e9c551f7f9c': 'Hell',
-  'settings.metadata.437b56da751ee02a': 'Positron, ruhig',
+  'settings.metadata.17ed08435ee39aec': 'Liberty',
+  'settings.metadata.e4378e9c551f7f9c': 'Bright',
+  'settings.metadata.437b56da751ee02a': 'Positron, dezent',
   'settings.metadata.60acc53f13a5d1bf': 'Dunkel',
-  'settings.metadata.2620b9ac0d72c634': 'Fjord, dunkelblau',
+  'settings.metadata.2620b9ac0d72c634': 'Fiord, dunkelblau',
   'settings.metadata.3d5b0ed33cbfc204': 'Eigener Stil nach URL',
   'settings.metadata.a57b3a3a34957437': 'Hat Eigenschaften',
   'settings.metadata.fdd539aca215e393':
@@ -2959,7 +2961,7 @@ export const de = {
   'settings.LinterSettings.script_value.c5efe1d1': ' Skript: {value0}.',
   'settings.LinterSettings.only_value.e2625151': ' Nur {value0}.',
 
-  'settings.SecretsListModal.value_set.f4c8f3b4': '{value0}-Satz',
+  'settings.SecretsListModal.value_set.f4c8f3b4': 'Festgelegt: {value0}',
   'settings.SecretsListModal.value_synced.1785a4d0': '{value0} synchronisiert',
   'settings.TransferSettings.value_of_value.ca6c5e5f': '{value0} oder {value1}',
   'settings.TransferSettings.value_selected.975acbfe': '{value0} ausgewählt',
@@ -2968,7 +2970,7 @@ export const de = {
 
   'settings.transfer.TransferPreviewModal.value_value_value_characters.3394d986':
     '{value0}…{value1} ({value2}-Zeichen)',
-  'settings.transfer.TransferScanModal.value_at_value.92c9c89a': '{value0} bis {value1}',
+  'settings.transfer.TransferScanModal.value_at_value.92c9c89a': '{value0} um {value1}',
   'settings.count.item': { one: '{count} Eintrag', other: '{count} Einträge' },
   'settings.count.key': { one: '{count} Schlüssel', other: '{count} Schlüssel' },
   'settings.count.file': { one: '{count} Datei', other: '{count} Dateien' },
@@ -3050,7 +3052,7 @@ export const de = {
     'Entfernen Sie das Benachrichtigungstoken aus dem Schlüsselbund',
   'settings.ImageModelEditModal.delete_value.8782b778': 'Löschen Sie {value0}',
   'settings.ModelEditModal.delete_value.8782b778': 'Löschen Sie {value0}',
-  'settings.QuickButtonSettings.take_out.a7fc33e3': 'Mitnahme',
+  'settings.QuickButtonSettings.take_out.a7fc33e3': 'Aus dem Menü entfernen',
   'settings.QuickButtonSettings.take_value_out_of_the.8b01b719': 'Nehmen Sie {value0} aus dem Menü',
   'settings.SecretsListModal.put_every_key_on_the.8118968c':
     'Legen Sie jeden Schlüssel als Klartext in die Zwischenablage',
@@ -3059,7 +3061,7 @@ export const de = {
   'settings.ai.McpSettings.delete_value.8782b778': 'Löschen Sie {value0}',
   'settings.scripts.AutomationsEditor.delete_value.8782b778': 'Löschen Sie {value0}',
   'settings.scripts.HeaderButtonsEditor.delete_value.8782b778': 'Löschen Sie {value0}',
-  'settings.scripts.SelectionScriptsSettings.take_off.c2ed15e8': 'Abheben',
+  'settings.scripts.SelectionScriptsSettings.take_off.c2ed15e8': 'Aus dem Menü entfernen',
   'settings.scripts.SelectionScriptsSettings.take_value_off_the_menu.83b6400c':
     'Entfernen Sie {value0} aus dem Menü',
   'settings.startup.computers': 'Computern',
@@ -3915,50 +3917,57 @@ export const de = {
   'node.manager.integrationContextUpdate':
     'Aktualisiere den Knoten auf Version 0.4.49 oder neuer, um aus diesem Chat ohne Managersitzung zu integrieren.',
   'settings.metadata.checkDiagram': 'Diagramm prüfen',
-  'sync.status.notSynced': { one: '{count} file not synced', other: '{count} files not synced' },
+  'sync.status.notSynced': {
+    one: '{count} Datei nicht synchronisiert',
+    other: '{count} Dateien nicht synchronisiert',
+  },
   'sync.status.notSyncedLine': {
-    one: "{count} file isn't synced: see the connection",
-    other: "{count} files aren't synced: see the connection",
+    one: '{count} Datei nicht synchronisiert – Verbindung prüfen',
+    other: '{count} Dateien nicht synchronisiert – Verbindung prüfen',
   },
-  'sync.notSynced.title': 'Not synced · {count}',
-  'sync.notSynced.titleBare': 'Not synced',
-  'sync.notSynced.unreadable': 'Could not read the list of files that are not synced.',
-  'sync.notSynced.out': 'On this device, not sent',
-  'sync.notSynced.in': 'On your other devices, not placed here',
-  'sync.notSynced.reveal': 'Show in system explorer',
-  'sync.notSynced.retry': 'Retry',
-  'sync.notSynced.retryAll': 'Retry all',
-  'sync.notSynced.more': '{count} more',
-  'sync.notSynced.on': 'on {devices}',
-  'sync.notSynced.since': 'since {when}',
-  'sync.notSynced.retryFailed': 'Retry could not finish. Your files remain held.',
-  'sync.notSynced.heldTitle': 'Held for safety',
+  'sync.notSynced.title': 'Nicht synchronisiert · {count}',
+  'sync.notSynced.titleBare': 'Nicht synchronisiert',
+  'sync.notSynced.unreadable':
+    'Die Liste nicht synchronisierter Dateien konnte nicht gelesen werden.',
+  'sync.notSynced.out': 'Auf diesem Gerät, noch nicht gesendet',
+  'sync.notSynced.in': 'Auf anderen Geräten, hier nicht gespeichert',
+  'sync.notSynced.reveal': 'Im Dateimanager anzeigen',
+  'sync.notSynced.retry': 'Erneut versuchen',
+  'sync.notSynced.retryAll': 'Alle erneut versuchen',
+  'sync.notSynced.more': '{count} weitere',
+  'sync.notSynced.on': 'auf {devices}',
+  'sync.notSynced.since': 'seit {when}',
+  'sync.notSynced.retryFailed':
+    'Der erneute Versuch ist fehlgeschlagen. Die Dateien werden weiterhin zurückgehalten.',
+  'sync.notSynced.heldTitle': 'Zum Schutz zurückgehalten',
   'sync.notSynced.heldDesc':
-    'Sync was not sure what happened to these. Put things back as they were, then retry.',
-  'sync.notSynced.serverTitle': 'Refused by the server',
-  'sync.notSynced.serverDesc': 'The server would not take these. Retry once the reason is gone.',
-  'sync.notSynced.largeTitle': 'Too large for the server',
+    'Es ist unklar, was mit diesen Dateien passiert ist. Stellen Sie den vorherigen Zustand wieder her und versuchen Sie es erneut.',
+  'sync.notSynced.serverTitle': 'Vom Server abgelehnt',
+  'sync.notSynced.serverDesc':
+    'Der Server hat diese Dateien abgelehnt. Beheben Sie die Ursache und versuchen Sie es erneut.',
+  'sync.notSynced.largeTitle': 'Zu groß für den Server',
   'sync.notSynced.largeDesc':
-    'These exceed the server limit for one file. They stay on this device.',
-  'sync.notSynced.nameTitle': 'Names this device cannot use',
+    'Diese Dateien überschreiten die Größenbeschränkung des Servers pro Datei und bleiben auf diesem Gerät.',
+  'sync.notSynced.nameTitle': 'Auf diesem Gerät unzulässige Namen',
   'sync.notSynced.nameDesc':
-    'These are on your other devices but cannot be placed here. Rename them there and they arrive.',
+    'Diese Dateien können hier nicht gespeichert werden. Benennen Sie sie auf einem anderen Gerät um, damit sie hier ankommen.',
   'settings.sync.presentation.notSynced': {
-    one: '{count} file not synced',
-    other: '{count} files not synced',
+    one: '{count} Datei nicht synchronisiert',
+    other: '{count} Dateien nicht synchronisiert',
   },
-  'settings.sync.presentation.notSyncedUnreadable': 'Could not check which files are not synced',
-  'sync.notSynced.waitingHeading': 'Waiting · {count}',
-  'sync.notSynced.waitingTitle': 'Waiting for the server',
+  'settings.sync.presentation.notSyncedUnreadable':
+    'Nicht synchronisierte Dateien konnten nicht ermittelt werden',
+  'sync.notSynced.waitingHeading': 'Wartend · {count}',
+  'sync.notSynced.waitingTitle': 'Warten auf den Server',
   'sync.notSynced.waitingDesc':
-    'These stay on this device and are sent once the server can take them.',
+    'Diese Dateien bleiben auf diesem Gerät und werden gesendet, sobald der Server sie annehmen kann.',
   'settings.sync.presentation.waiting': {
-    one: '{count} file waiting',
-    other: '{count} files waiting',
+    one: '{count} Datei wartet',
+    other: '{count} Dateien warten',
   },
-  'sync.status.filesWaiting': { one: '{count} file waiting', other: '{count} files waiting' },
-  'sync.status.waitingCount': { one: '{count} waiting', other: '{count} waiting' },
-  'settings.sync.presentation.waitingCount': { one: '{count} waiting', other: '{count} waiting' },
-  'sync.notSynced.serverOffline': 'server offline',
-  'sync.notSynced.serverBusy': 'server busy',
+  'sync.status.filesWaiting': { one: '{count} Datei wartet', other: '{count} Dateien warten' },
+  'sync.status.waitingCount': { one: 'Wartend: {count}', other: 'Wartend: {count}' },
+  'settings.sync.presentation.waitingCount': { one: 'Wartend: {count}', other: 'Wartend: {count}' },
+  'sync.notSynced.serverOffline': 'Server offline',
+  'sync.notSynced.serverBusy': 'Server ausgelastet',
 } satisfies TranslationCatalog
