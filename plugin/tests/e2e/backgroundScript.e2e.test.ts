@@ -103,15 +103,17 @@ async function exercise(layout: string) {
       root.click();
       const modal=()=>root.ownerDocument.querySelector('.abele-file-trigger-modal') ??
         app.workspace.containerEl.ownerDocument.querySelector('.abele-file-trigger-modal');
-      const visibleRow=(name)=>{
-        const row=[...(modal()?.querySelectorAll('.setting-item') ?? [])]
+      const taskRow=(name)=>[...(modal()?.querySelectorAll('.setting-item') ?? [])]
           .find(item=>item.querySelector('.setting-item-name')?.textContent.trim()===name);
+      const visibleRow=(name)=>{
+        const row=taskRow(name);
         const viewport=row?.ownerDocument.defaultView;
         const box=row?.getBoundingClientRect();
         const meta=row?.querySelector('.abele-background-meta');
         return box?.height && box.top>=0 && box.bottom<=viewport.innerHeight+1 &&
           (!meta || meta.scrollWidth<=meta.clientWidth+1);
       };
+      const settleSheet=()=>new Promise(resolve=>setTimeout(resolve,400));
       await until(()=>modal()?.textContent.includes('Running')).catch(async()=>{
         throw Error('Missing running script row: '+JSON.stringify({modal:modal()?.textContent,tasks:await invoke('manage_background_tasks',{action:'list'})}));
       });
@@ -131,6 +133,7 @@ async function exercise(layout: string) {
         waiting=await start('script_wait-for-shipments');
         await until(()=>modal()?.textContent.includes('Waiting for script output') &&
           visibleRow('Wait for shipments') && visibleRow('Shipment report'));
+        await settleSheet();
         return true;
       };
       window.__sampleScriptFinish=async()=>{
@@ -140,12 +143,19 @@ async function exercise(layout: string) {
         const history=await until(()=>modal()?.querySelector('[aria-label="Finished (1)"]'));
         history.click();
         await until(()=>visibleRow('Shipment report'));
+        const report=taskRow('Shipment report');
+        const output=report.querySelector('[aria-label="Show output"]');
+        output.click();
+        await until(()=>report.querySelector('pre')?.textContent.includes('report finished'));
+        await settleSheet();
         return true;
       };
       window.__sampleScriptFail=async()=>{
+        taskRow('Shipment report').querySelector('[aria-label="Show output"]').click();
         session.automaticTurn=false;
         await start('script_validate-inventory');
         await until(()=>modal()?.textContent.includes('Script failed') && visibleRow('Validate inventory'));
+        await settleSheet();
         return true;
       };
       window.__sampleScriptStop=async()=>{
