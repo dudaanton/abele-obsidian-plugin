@@ -1,3 +1,4 @@
+import { pressViewAction, typeNativeSearch } from './helpers/phoneHostControls'
 import { pressMenuItem } from './helpers/canvasChrome'
 import { modalDismiss } from './helpers/modalDismiss'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
@@ -58,10 +59,17 @@ const shot = (name: string) => {
     )
 }
 const openMenu = () =>
-  press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')')
+  pressViewAction(
+    run,
+    () => press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')'),
+    'Export diagram picture'
+  )
 const chooseExport = async (format: string) => {
   await openMenu()
-  await pressMenuItem({run,press,until,phone:onPhone()}, `Export whole canvas as ${format.toUpperCase()}`)
+  await pressMenuItem(
+    { run, press, until, phone: onPhone() },
+    `Export whole canvas as ${format.toUpperCase()}`
+  )
   await until(`view().lastExport?.extension===${JSON.stringify(format)}&&!view().exportController`)
   return run<string>('return view().lastExport.path')
 }
@@ -149,7 +157,7 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
     shot('first-card')
     await openMenu()
     shot('export-menu')
-    await pressMenuItem({run,press,until,phone:onPhone()}, 'Export whole canvas as PNG')
+    await pressMenuItem({ run, press, until, phone: onPhone() }, 'Export whole canvas as PNG')
     await until('view().lastExport?.extension==="png"&&!view().exportController')
     const png = run<string>('return view().lastExport.path')
     console.info(
@@ -182,16 +190,18 @@ describe.skipIf(!available)('whole canvas export through real pointer and touch 
   }, 120_000)
   it('inserts a PNG snapshot using the native note picker and preserves the original note', async () => {
     await openMenu()
-    await pressMenuItem({run,press,until,phone:onPhone()}, 'Insert exported file into note…')
-    await press('document.querySelector(".prompt-input")')
-    if (onPhone()) {
-      typeText(TARGET)
-    } else
-      await withNativeInput(() =>
-        run(
-          `const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3');try{await nativeInputCommand(cdp, 'Input.insertText',{text:${JSON.stringify(TARGET)}})}finally{if(owned)cdp.detach()}return true`
+    await pressMenuItem({ run, press, until, phone: onPhone() }, 'Insert exported file into note…')
+    if (!(await typeNativeSearch(run, TARGET))) {
+      await press('document.querySelector(".prompt-input")')
+      if (onPhone()) {
+        typeText(TARGET)
+      } else
+        await withNativeInput(() =>
+          run(
+            `const cdp=require('@electron/remote').getCurrentWebContents().debugger,owned=!cdp.isAttached();if(owned)cdp.attach('1.3');try{await nativeInputCommand(cdp, 'Input.insertText',{text:${JSON.stringify(TARGET)}})}finally{if(owned)cdp.detach()}return true`
+          )
         )
-      )
+    }
     await press(
       `[...document.querySelectorAll(".suggestion-item")].find(el=>el.textContent.includes(${JSON.stringify(TARGET)}))`
     )

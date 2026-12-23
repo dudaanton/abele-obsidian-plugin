@@ -1,0 +1,52 @@
+import { expect, it, vi } from 'vitest'
+import { pressViewAction, typeNativeSearch } from '../e2e/helpers/phoneHostControls'
+
+const driver = vi.hoisted(() => vi.fn(async () => 'ok'))
+vi.mock('../e2e/helpers/phone', () => ({ driverAsync: driver }))
+
+it('preserves the page hit test unless the host has a native header', async () => {
+  const page = vi.fn()
+  const run = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  await pressViewAction(run, page, 'Export')
+  expect(page).toHaveBeenCalledOnce()
+  expect(driver).not.toHaveBeenCalled()
+  driver.mockResolvedValueOnce('{"exists":true}')
+  await pressViewAction(run, page, 'Export')
+  expect(driver).toHaveBeenCalledWith(['tap', '--label', 'Export'])
+  expect(page).toHaveBeenCalledOnce()
+})
+
+it('types once using the focused native search field and verifies its page echo', async () => {
+  driver.mockClear()
+  const run = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  expect(await typeNativeSearch(run, 'sample')).toBe(false)
+  expect(driver).not.toHaveBeenCalled()
+  expect(await typeNativeSearch(run, 'sample')).toBe(true)
+  expect(driver).toHaveBeenCalledExactlyOnceWith(['type', 'sample', '--via', 'keys'])
+  expect(run.mock.calls.at(-1)?.[0]).toContain('"sample"')
+})
+
+it('waits for native focus and verifies the value mirrored to the hidden prompt', async () => {
+  const inputEl = document.createElement('input')
+  inputEl.className = 'prompt-input'
+  const prompt = { inputEl, hasFocus: false }
+  const searchField = {
+    searches: [prompt],
+    focus: vi.fn(() => {
+      prompt.hasFocus = true
+    }),
+  }
+  const run = vi.fn((body: string) =>
+    new Function('window', 'app', 'return (async()=>{' + body + '})()')(
+      { __e2eHost: {} },
+      { nativeChrome: { searchField } }
+    )
+  )
+  driver.mockImplementationOnce(async () => {
+    expect(prompt.hasFocus).toBe(true)
+    inputEl.value = 'Sample'
+    return 'ok'
+  })
+  expect(await typeNativeSearch(run, 'Sample')).toBe(true)
+  expect(searchField.focus).toHaveBeenCalledWith(inputEl, { select: true })
+})

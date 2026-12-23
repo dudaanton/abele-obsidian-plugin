@@ -1,3 +1,4 @@
+import { pressViewAction, typeNativeSearch } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -429,20 +430,32 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
     creationStarted = true
     // Navigation opens the palette; creation itself is chosen with real input.
     run("app.commands.executeCommandById('command-palette:open');return true")
-    await press('document.querySelector(".prompt-input")')
-    // Select the query, then delete through the native keyboard; never assign the DOM value.
-    run('document.querySelector(".prompt-input").select();return true')
-    // The phone's keys have no Backspace; an empty query needs none.
-    if (!onPhone() || run<string>('return document.querySelector(".prompt-input").value'))
-      await type('\b')
-    await until('document.querySelector(".prompt-input")?.value === ""')
-    await type('new canvas')
-    await until('document.querySelector(".prompt-input")?.value === "new canvas"')
+    if (!(await typeNativeSearch(run, 'new canvas'))) {
+      await press('document.querySelector(".prompt-input")')
+      // Select the query, then delete through the native keyboard; never assign the DOM value.
+      run('document.querySelector(".prompt-input").select();return true')
+      // The phone's keys have no Backspace; an empty query needs none.
+      if (!onPhone() || run<string>('return document.querySelector(".prompt-input").value'))
+        await type('\b')
+      await until('document.querySelector(".prompt-input")?.value === ""')
+      await type('new canvas')
+      await until('document.querySelector(".prompt-input")?.value === "new canvas"')
+    }
     shot('creation-palette')
     const command =
       '[...document.querySelectorAll(".suggestion-item")].find(el=>/Abele.*New canvas/i.test(el.textContent))'
-    await until(command)
-    await press(command)
+    const nativePalette = run<boolean>(
+      'return !!app.nativeChrome?.searchField?.searches?.at(-1)?.results?.isShown'
+    )
+    if (nativePalette) {
+      const title = run<string>("return app.commands.findCommand('abele:new-canvas').name")
+      expect(title).toMatch(/Abele.*New canvas/i)
+      const { driverAsync } = await import('./helpers/phone')
+      await driverAsync(['tap', '--label', title])
+    } else {
+      await until(command)
+      await press(command)
+    }
     await press('document.querySelector(\'[aria-label="Canvas name"]\')')
     await type('Sample diagram')
     await press(textButton('.abele-canvas-input', 'Create'))
@@ -478,8 +491,10 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
   it('inserts a note through the native picker, selects a card by pointer, and deletes/undoes/redoes', async () => {
     cardHistoryStarted = true
     await click('Add note or attachment')
-    await press('document.querySelector(".prompt-input")')
-    await type('sample-note')
+    if (!(await typeNativeSearch(run, 'sample-note'))) {
+      await press('document.querySelector(".prompt-input")')
+      await type('sample-note')
+    }
     await press(
       `[...document.querySelectorAll('.suggestion-item')].find(el=>el.textContent.includes(${JSON.stringify(DIR + '/sample-note.md')}))`
     )
@@ -668,7 +683,12 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
           `return ${JSON.stringify(before)}===await app.vault.read(app.vault.getAbstractFileByPath(path))`
         )
         shot('failed-save')
-        await press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')')
+        await pressViewAction(
+          run,
+          () =>
+            press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')'),
+          'Open in Obsidian Canvas'
+        )
         await until("document.querySelector('.abele-canvas-choice')")
         shot('native-handoff')
         await press(textButton('.abele-canvas-choice', 'Retain draft and open native'))
@@ -730,7 +750,11 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       run(`window.__humanCanvas.handoffClicks=0;
         view().containerEl.querySelector('[aria-label="Open in Obsidian Canvas"]')
           .addEventListener('click',()=>window.__humanCanvas.handoffClicks++,{once:true});return true`)
-      await press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')')
+      await pressViewAction(
+        run,
+        () => press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')'),
+        'Open in Obsidian Canvas'
+      )
       try {
         await until("document.querySelector('.abele-canvas-choice')", 'native handoff choice')
       } catch (error) {
@@ -808,8 +832,10 @@ describe.skipIf(!available)('human canvas creation and editing with real input',
       for (const name of Object.values(ATTACHMENTS)) {
         await click('Add note or attachment')
         // Keep the real tap that raises the native keyboard; shorten only its search text.
-        await press('document.querySelector(".prompt-input")')
-        await type(queries[name])
+        if (!(await typeNativeSearch(run, queries[name]))) {
+          await press('document.querySelector(".prompt-input")')
+          await type(queries[name])
+        }
         await press(
           `(() => {const items=[...document.querySelectorAll('.suggestion-item')];return items.length===1 && items.find(el=>el.textContent.includes(${JSON.stringify(DIR + '/sample-assets/')}+${JSON.stringify(name)}))})()`
         )

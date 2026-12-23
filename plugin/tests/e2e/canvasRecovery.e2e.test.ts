@@ -1,3 +1,4 @@
+import { pressViewAction } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -101,16 +102,26 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
     shoot('tool-recovered')
   })
 
-  it('offers explicit local recovery in the standard menu and discards without changing storage', () => {
+  it('offers explicit local recovery in the standard menu and discards without changing storage', async () => {
+    run("await fail('Discard this failed proposal');return true")
+    let visible = false
+    const native = await pressViewAction(
+      run,
+      async () => {
+        visible = run<boolean>(`
+        const action = view().containerEl.querySelector('[aria-label="Recover failed canvas change"]')
+        if (!action) throw new Error('Recovery action not registered')
+        const rect = action.getBoundingClientRect()
+        action.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rect.left + rect.width / 2, clientY: rect.bottom }))
+        return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+      `)
+      },
+      'Recover failed canvas change'
+    )
     const menu = run<{ titles: string[]; visible: boolean }>(`
-      await fail('Discard this failed proposal')
-      const current = view(), action = current.containerEl.querySelector('[aria-label="Recover failed canvas change"]')
-      if (!action) throw new Error('Recovery action not registered')
-      const rect = action.getBoundingClientRect()
-      action.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rect.left + rect.width / 2, clientY: rect.bottom }))
-      for (let i = 0; i < 40 && ![...document.querySelectorAll('.menu-item-title')].some(item => item.textContent === 'Discard failed change'); i++) await wait(50)
+      for (let i = 0; i < 40 && !(window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).some(item => item.textContent === 'Discard failed change'); i++) await wait(50)
       await wait(250); await frames()
-      return { titles: [...document.querySelectorAll('.menu-item-title')].map(item => item.textContent), visible: rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight }
+      return { titles: (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).map(item => item.textContent), visible: ${native || visible} }
     `)
     expect(menu.visible).toBe(true)
     expect(menu.titles).toEqual(
@@ -123,7 +134,7 @@ describe.skipIf(!available)('supported canvas recovery and leaf repair', () => {
     shoot('recovery-menu')
     const result = run<{ same: boolean; dirty: boolean; text: string }>(`
       const file = app.vault.getAbstractFileByPath(path), before = await app.vault.read(file)
-      const item = [...document.querySelectorAll('.menu-item-title')].find(item => item.textContent === 'Discard failed change')
+      const item = (window.__e2eHost?.surfaces.menuItems('.menu-item-title') ?? [...document.querySelectorAll('.menu-item-title')]).find(item => item.textContent === 'Discard failed change')
       item.closest('.menu-item').click()
       for (let i = 0; i < 40 && view().documentLease.document.session.dirty; i++) await wait(50)
       await frames()

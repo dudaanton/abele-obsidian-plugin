@@ -26,7 +26,7 @@ export const PUBLICATION_SETUP = `
     if (!(event.target instanceof Element)) return
     const own = event.target.closest('.abele-canvas-publication-review') || fixture.view?.containerEl.contains(event.target)
     if(event.type==='click' && (event.target.closest('.abele-canvas-publication-review button') || event.target.closest('[aria-label="Recover failed canvas change"]')))
-      fixture.trusted.push({text:event.target.closest('button')?.textContent ?? 'registered-action',trusted:event.isTrusted})
+      fixture.trusted.push({header:!!event.target.closest('[aria-label="Recover failed canvas change"]'),text:event.target.closest('button')?.textContent ?? 'registered-action',trusted:event.isTrusted})
     if(!fixture.operation || fixture.events.length>=120) return
     const el=event.target, root=el.closest('.abele-canvas-publication-review')
     const identify=value=>{if(!value)return null;if(!fixture.ids.has(value))fixture.ids.set(value,++fixture.nextId);return fixture.ids.get(value)}

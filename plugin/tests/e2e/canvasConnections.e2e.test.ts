@@ -1,3 +1,4 @@
+import { pressViewAction } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -384,7 +385,11 @@ describe.skipIf(!available)('shapes and connections with real pointer input', ()
     expect(line).not.toEqual(original)
     shot('free-arrow')
     // Native handoff is chosen through the header action, not an internal edit call.
-    await press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')')
+    await pressViewAction(
+      run,
+      () => press('view().containerEl.querySelector(\'[aria-label="Open in Obsidian Canvas"]\')'),
+      'Open in Obsidian Canvas'
+    )
     await until("app.workspace.getLeavesOfType('canvas').some(l=>l.view.file?.path===path)")
     await new Promise((r) => setTimeout(r, 800))
     const nativePoint = run<number[]>(

@@ -1,3 +1,4 @@
+import { pressViewAction } from './helpers/phoneHostControls'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -278,9 +279,21 @@ describe('supported local exit for unsettled Canvas publication', () => {
         expect(outcome.status).toMatch(
           fault === 'digest' ? /write was confirmed/i : /outcome is uncertain/i
         )
+        const firstClick = inside<number>('return fixture.trusted.length')
+        let nativeOpens = 0
         const openReview = async (label: string) => {
-          await press(action, label)
-          inside(`await until(()=>modal(), 'review-transition');return true`)
+          const before = inside<number>('return fixture.view.reviewRequest')
+          const native = await pressViewAction(
+            inside,
+            () => press(action, label),
+            'Recover failed canvas change'
+          )
+          inside(
+            `await until(()=>modal() && fixture.view.reviewRequest===${before}+1, 'review-transition');return true`
+          )
+          // The host forwards a hardware tap as a synthetic header click.
+          // Count the driver receipt only after observing exactly one new review.
+          if (native) nativeOpens++
         }
         const preserved = () => {
           const state = inside<{ same: boolean; source: boolean; process: number; ack: number }>(
@@ -361,8 +374,12 @@ describe('supported local exit for unsettled Canvas publication', () => {
         }>(`
           const current=await read()
           await tools.canvas_edit.execute('sample-fresh',{path:fixture.path,revision:current.revision,ops:[{op:'update',id:'sample-card',patch:{text:'Fresh independently chosen sample'}}]},undefined,ctx)
+          const clicks=fixture.trusted.slice(${firstClick})
+          const controls=clicks.filter(event=>!event.header)
+          const header=clicks.filter(event=>event.header)
+          const delivered=${nativeOpens} ? ${nativeOpens}===3 && header.length===3 : header.length===3 && header.every(event=>event.trusted)
           return {undo:fixture.session.history.undo,process:fixture.processCalls,ack:fixture.ackCalls,text:JSON.parse(await app.vault.read(fixture.file)).nodes[0].text,
-            trusted:fixture.trusted.length>=8&&fixture.trusted.every(event=>event.trusted)}
+            trusted:delivered&&controls.length>=5&&controls.every(event=>event.trusted)}
         `)
         expect(fresh).toEqual({
           undo: 1,

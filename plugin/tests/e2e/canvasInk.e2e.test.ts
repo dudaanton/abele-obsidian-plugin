@@ -1,3 +1,4 @@
+import { pressViewAction } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -253,7 +254,11 @@ describe.skipIf(!available)('canvas pen with real mouse and finger input', () =>
     expect(
       run<number>('return (await read()).nodes[0].abele.ink.length+(await read()).abele.ink.length')
     ).toBe(2)
-    await press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')')
+    await pressViewAction(
+      run,
+      () => press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')'),
+      'Export diagram picture'
+    )
     await chrome.pressMenu('Export whole canvas as PNG')
     await until('view().lastExport?.extension==="png"&&!view().exportController')
     const exported = run<string>('return view().lastExport.path')

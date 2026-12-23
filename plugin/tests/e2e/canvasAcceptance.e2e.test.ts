@@ -1,3 +1,4 @@
+import { pressViewAction, typeNativeSearch } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { randomUUID } from 'node:crypto'
@@ -181,7 +182,11 @@ const notePoint = (): number[] =>
     `const v=view().viewer,c=v.camera,r=v.stage.getBoundingClientRect(),n=v.graph.nodes.find(n=>n.type==='file');return[Math.round(r.left+(n.x+n.width*0.3-c.x)*c.zoom),Math.round(r.top+(n.y+n.height*0.7-c.y)*c.zoom)]`
   )
 const openMenu = () =>
-  press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')')
+  pressViewAction(
+    run,
+    () => press('view().containerEl.querySelector(\'[aria-label="Export diagram picture"]\')'),
+    'Export diagram picture'
+  )
 const exportWhole = async (format: string) => {
   await openMenu()
   await chrome.pressMenu(`Export whole canvas as ${format.toUpperCase()}`)
@@ -280,8 +285,10 @@ describe.skipIf(!available)('shared human and agent canvas acceptance', () => {
     await until('view()?.editor')
     expect(run<number>('return (await graph()).nodes.length')).toBe(0)
     await click('Add note or attachment')
-    await press('document.querySelector(".prompt-input")')
-    await type(NOTE, '.prompt-input')
+    if (!(await typeNativeSearch(run, NOTE))) {
+      await press('document.querySelector(".prompt-input")')
+      await type(NOTE, '.prompt-input')
+    }
     await press(
       `[...document.querySelectorAll('.suggestion-item')].find(el=>el.textContent.includes(${JSON.stringify(`${DIR}/${NOTE}.md`)}))`
     )
