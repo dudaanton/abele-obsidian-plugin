@@ -310,3 +310,29 @@ it('queries drawer controls and open native menu items in their own pages', () =
   entries.clear()
   expect(surfaces.menus()).toHaveLength(0)
 })
+
+it('dismisses the page menu through an outside press and waits for the sheet to leave', async () => {
+  const menu = document.body.appendChild(document.createElement('div'))
+  menu.className = 'menu'
+  const outside = () => setTimeout(() => menu.remove(), 10)
+  document.body.addEventListener('mousedown', outside)
+  try {
+    const surfaces = phoneSurfaces(() => [document], {})
+    await surfaces.hideMenus()
+    expect(menu.isConnected).toBe(false)
+  } finally {
+    document.body.removeEventListener('mousedown', outside)
+    menu.remove()
+  }
+})
+
+it('waits for the native host to unregister a dismissed drawer menu', async () => {
+  const dom = document.createElement('div')
+  const entries = new Map()
+  const hide = vi.fn(() => setTimeout(() => entries.clear(), 10))
+  entries.set(1, { doc: document, menu: { dom, nativeHandle: {}, hide } })
+  const surfaces = phoneSurfaces(() => [document], { nativeChrome: { menus: { menus: entries } } })
+  await surfaces.hideMenus()
+  expect(hide).toHaveBeenCalledOnce()
+  expect(surfaces.menus()).toHaveLength(0)
+})

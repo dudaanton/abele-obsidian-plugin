@@ -55,7 +55,7 @@ async function inspectDialog(name: string, picture = name) {
       if (window.__e2eHost) shot = await window.__e2eHost.shot(${JSON.stringify(shots + '/' + picture + '.png')});
       else { require('fs').writeFileSync(${JSON.stringify(shots + '/' + picture + '.png')}, (await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG()); shot = 'saved' }
       if (${JSON.stringify(name)} === 'node-settings-access') {
-        document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',code:'Escape',keyCode:27,bubbles:true}));
+        if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',code:'Escape',keyCode:27,bubbles:true}));
         await wait(100);
       }
       return JSON.stringify({ outside, text, shot, actionLabels, controls: modal.querySelectorAll('input,textarea,select,button').length });

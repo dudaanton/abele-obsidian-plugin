@@ -117,7 +117,8 @@ const PRELUDE = `
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: doc.defaultView, clientX: x, clientY: y }))
   }
   const titles = () => { const t = [...document.querySelectorAll('.menu .menu-item-title')].map((e) => e.textContent); return t.length ? t : null }
-  const closeMenu = () => {
+  const closeMenu = async () => {
+    if (window.__e2eHost) return window.__e2eHost.surfaces.hideMenus()
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     document.querySelector('.menu')?.remove()
   }
@@ -395,7 +396,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       await anchorReady(view, anchor, true)
       tapAt(doc, anchor.getClientRects()[0])
       const onHighlight = await until(titles, 3000)
-      closeMenu(); view.model.active = null
+      await closeMenu(); view.model.active = null
       await ready(() => !document.querySelector('.menu') && !view.contentEl.querySelector('.abele-book-selection'), 'highlight menu and bar closed')
       const last = [...doc.querySelectorAll('p')].reverse().find((x) => x.textContent.includes('kaķis'))
       const lastNode = [...last.childNodes].reverse().find((n) => n.nodeType === 3 && n.data.includes('kaķis'))
@@ -403,7 +404,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       await anchorReady(view, other, true)
       tapAt(doc, other.getClientRects()[0])
       const elsewhere = await until(titles, 3000)
-      closeMenu()
+      await closeMenu()
       return { onHighlight, elsewhere }
     `)
     expect(r.error).toBeUndefined()

@@ -205,8 +205,8 @@ const nodePanel = (() => {
   const open = () => menus()[0] ?? prompts()[0]
   const dismiss = async () => {
     for (let i = 0; i < 3 && open(); i++) {
-      surfaces?.hideMenus()
-      escape()
+      if (surfaces && menus().length) await surfaces.hideMenus()
+      else escape()
       for (let j = 0; j < 20 && open(); j++) await pause(50)
       // A native prompt is dismissed by a press outside it, as on a phone.
       prompts()[0]?.parentElement?.querySelector('.modal-bg')?.click()

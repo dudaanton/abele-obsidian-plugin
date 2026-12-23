@@ -65,7 +65,7 @@ describe.skipIf(!available)('connection-aware GitHub tabs', () => {
         const shot=await window.__e2eHost.shot(${JSON.stringify(SHOTS + '/account-header.png')})
         root.querySelector('button.abele-obsidian-button').click()
         const menuOpened=!!(await until(()=>[...document.querySelectorAll('.menu-item-title')].some(el=>el.textContent.startsWith('Open as Sample')),5000))
-        document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
+        await window.__e2eHost.surfaces.hideMenus()
         return {over,shot,menuOpened}
       } finally {
         leaf?.detach()

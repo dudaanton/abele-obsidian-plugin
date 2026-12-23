@@ -93,8 +93,7 @@ const script = `(async () => {
     })
     await wait(400)
     if (!visible()) throw Error('Chat closed under menu')
-    if (menu.hide) menu.hide()
-    else doc.body.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Escape', bubbles:true}))
+    await window.__e2eHost.surfaces.hideMenus()
     menu = null
     await wait(500)
     await tap(panel.querySelector('.abele-chat-input__scope'))
@@ -117,7 +116,7 @@ const script = `(async () => {
   } finally {
     if (settings) app.setting.close()
     ;(${modalDismiss})(dialog)?.click()
-    menu?.hide?.()
+    if (menu) await window.__e2eHost.surfaces.hideMenus().catch(console.warn)
     session.sendMessage = send
     await chats.closeTab(tab)
     if (prior) chats.switchTab(prior)

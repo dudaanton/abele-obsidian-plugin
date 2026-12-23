@@ -231,7 +231,8 @@ describe.runIf(isObsidianRunning() && hasTestApi())('chat tree visibility', () =
       } finally {
         service.tree.cancelRename()
         document.querySelector('.abele-chat-tree')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-        document.querySelector('.menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        if (window.__e2eHost) await window.__e2eHost.surfaces.hideMenus().catch(console.warn)
+        else document.querySelector('.menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
         for (const file of files) {
           const session = service.getSessionByFile(file.path)
           if (session) await service.closeTab(session.id)

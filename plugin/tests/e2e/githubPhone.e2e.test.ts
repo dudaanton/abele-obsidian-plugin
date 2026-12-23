@@ -502,10 +502,11 @@ describe.skipIf(!available)('a pull request on a phone', () => {
     const menuAfter = (at: { x: number; y: number }) =>
       longPress(at, () =>
         evalAsync<{ items: string[] }>(`(async () => {
-          const menu = document.querySelector('.menu')
+          const menu = window.__e2eHost?.surfaces.menus()[0] ?? document.querySelector('.menu')
           const items = menu ? [...menu.querySelectorAll('.menu-item-title')].map((t) => t.textContent) : []
           // The lift's mousedown closes it; this is for when it does not.
-          if (menu) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+          if (window.__e2eHost) await window.__e2eHost.surfaces.hideMenus()
+          else if (menu) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
           return { items }
         })()`)
       )

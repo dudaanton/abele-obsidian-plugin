@@ -237,10 +237,12 @@ export const selectionMenu = codeSelectionScript(String.raw`
     ?await until(()=>receipt.items?.length?receipt.items:null,5000)
     :receipt.items??[];
   if(!items)throw Error('Ordinary context menu did not open');
-  window.__e2eHost?.surfaces?.hideMenus();
-  const menuDoc=state.menuRoot?.ownerDocument ?? document;
-  menuDoc.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-  menuDoc.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
+  if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus();
+  else {
+    const menuDoc=state.menuRoot?.ownerDocument ?? document;
+    menuDoc.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    menuDoc.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));
+  }
   return JSON.stringify({items,delivered:true});
   } finally {
     state.menuRoot?.removeEventListener('contextmenu',state.menuHandler,true);

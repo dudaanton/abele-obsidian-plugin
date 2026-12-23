@@ -23,7 +23,7 @@ const shot = async (name) => {
   require('fs').writeFileSync(path, (await require('@electron/remote').getCurrentWindow().webContents.capturePage()).toPNG());
   return 'saved';
 };
-const escape = async () => { for (let i = 0; i < 3 && document.querySelector('.menu, .modal'); i++) { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); await wait(150) } };
+const escape = async () => { await window.__e2eHost?.surfaces.hideMenus(); for (let i = 0; i < 3 && document.querySelector('.menu, .modal'); i++) { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })); await wait(150) } };
 const chat = () => document.querySelector('.abele-node-chat');
 const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } };
 const outside = root => [...root.querySelectorAll('button,[role="button"],textarea,.clickable-icon')].flatMap(el => { const r = el.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1) ? [el.getAttribute('aria-label') || el.className] : [] });

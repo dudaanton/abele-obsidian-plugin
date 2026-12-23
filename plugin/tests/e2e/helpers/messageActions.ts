@@ -35,7 +35,7 @@ export const MESSAGE_ACTIONS_SETUP = `
 `
 
 export const MESSAGE_ACTIONS_CLEANUP = `
-  window.__e2eHost?.surfaces?.hideMenus()
-  ;(actionRow?.ownerDocument ?? document).body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
+  if (window.__e2eHost) await window.__e2eHost.surfaces.hideMenus().catch(console.warn)
+  else (actionRow?.ownerDocument ?? document).body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true}))
   await cleanupActionFixture()
 `

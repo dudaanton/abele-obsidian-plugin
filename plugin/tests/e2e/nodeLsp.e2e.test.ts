@@ -77,7 +77,7 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           await until(() => [...document.querySelectorAll('.menu-item-title')].some(el => /TypeScript —|Code analysis/.test(el.textContent)));
           if (state === 'untrusted' && ![...document.querySelectorAll('.menu-item-title')].some(el => el.textContent === 'Trust this folder…')) throw Error('Owner trust action is missing');
           await shot(state + '-analysis-menu');
-          document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+          if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
           await until(() => !document.querySelector('.menu'));
           if (Math.abs(contentTop() - top) > 0.5) throw Error('Analysis menu shifted file');
           if (state === 'loading') {
@@ -97,13 +97,13 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
             const message = document.querySelector('.abele-lsp-menu-message');
             if(!message.textContent.includes('typescript') || !message.textContent.includes('eslint') || getComputedStyle(message.parentElement).whiteSpace === 'nowrap') throw Error('Diagnostic messages are truncated');
             await shot('diagnostic-tap');
-            document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+            if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
             await until(() => !document.querySelector('.abele-lsp-menu-message'));
             phase = 'diagnostic-list';
             document.querySelector('.modal.abele-modal [data-lsp-diagnostics]').click();
             await until(() => document.querySelectorAll('.abele-lsp-menu-message').length === 2);
             await shot('diagnostic-list');
-            document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+            if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
             await until(() => !document.querySelector('.abele-lsp-menu-message'));
             const point = () => {
               const content = document.querySelector('.modal.abele-modal .abele-lsp-root .cm-content'), walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -271,7 +271,7 @@ it('shows language analysis states and navigation on desktop and a phone-sized s
           }
           await until(() => [...document.querySelectorAll('.menu-item-title')].some(el => el.textContent.includes(reason)));
           await shot('admission-' + admission + '-menu');
-          document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+          if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
           await until(() => !document.querySelector('.menu'));
           const rect = document.querySelector('.modal.abele-modal').getBoundingClientRect();
           results.push({ state: admission, text: reason, fits: rect.left >= -1 && rect.right <= innerWidth + 1 });

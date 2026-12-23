@@ -180,7 +180,7 @@ describe.skipIf(!available)('the canvas by hand', () => {
       if(fixture?.ownClick)HTMLInputElement.prototype.click=fixture.ownClick
       app.workspace.iterateAllLeaves(l=>{if(l.view.file?.path.startsWith(${JSON.stringify(DIR + '/')}))leaves.push(l)})
       for(const leaf of leaves){leaf.view.documentLease?.document.discardDraft();leaf.detach()}
-      document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+      if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus().catch(console.warn); else document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
       if(fixture?.owned){const folder=app.vault.getAbstractFileByPath(${JSON.stringify(DIR)});if(folder)await app.vault.delete(folder,true)}
       if(fixture?.layout)await app.workspace.changeLayout(fixture.layout)
       delete window.__canvasChrome;return true

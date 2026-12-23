@@ -142,7 +142,7 @@ export function canvasChrome(d: CanvasChromeDriver) {
   const menuOpen = () => d.run<boolean>(`return !!${canvasMenus}.length`)
   const closeMenu = () =>
     d.run(
-      `for (const entry of ${nativeMenus}) entry.menu.hide();document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true`
+      `if(window.__e2eHost) await window.__e2eHost.surfaces.hideMenus(); else {for (const entry of ${nativeMenus}) entry.menu.hide();document.querySelector('.menu')&&document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))}return true`
     )
   async function menu(opener: string, title: string) {
     if (menuOpen()) closeMenu()

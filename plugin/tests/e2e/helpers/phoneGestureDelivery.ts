@@ -186,8 +186,28 @@ export function phoneSurfaces(
     all,
     query: (selector: string) => all(selector)[0],
     menus: () => [...new Set([...native().map((entry) => entry.menu.dom), ...all('.menu')])],
-    hideMenus: () => {
-      for (const entry of native()) entry.menu.hide?.()
+    hideMenus: async () => {
+      const entries = native()
+      const sheets = all('.menu')
+      for (const entry of entries) entry.menu.hide?.()
+      // A page menu listens for a press outside it. HTMLElement.hide() only
+      // changes display and leaves the host's dismissal listeners installed.
+      for (const menu of sheets) {
+        if (!menu.isConnected) continue
+        const doc = menu.ownerDocument
+        const backdrop = menu.parentElement?.querySelector<HTMLElement>(
+          ':scope > .menu-bg, :scope.modal-container > .modal-bg'
+        )
+        const Mouse = doc.defaultView?.MouseEvent ?? MouseEvent
+        const outside = backdrop ?? doc.body
+        outside.dispatchEvent(new Mouse('mousedown', { bubbles: true, cancelable: true }))
+        if (menu.isConnected) backdrop?.click()
+      }
+      for (let i = 0; i < 80; i++) {
+        if (!sheets.some((menu) => menu.isConnected) && !native().length) return
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      throw Error('Phone menu did not close')
     },
   }
 }
