@@ -356,6 +356,7 @@ export const screenshot = (path: string): void => {
  */
 const tunnels = new Map<number, { stop: () => Promise<void> }>()
 class PhonePortNotReady extends Error {}
+class PhoneReverseExited extends PhonePortNotReady {}
 export async function exposeToPhone(
   port: number,
   timeoutMs = 20000,
@@ -369,6 +370,11 @@ export async function exposeToPhone(
       return await exposePhonePort(port, timeoutMs, httpReady)
     } catch (error) {
       if (!(error instanceof PhonePortNotReady) || !rebind || changes === 3) throw error
+      // An early driver exit otherwise consumes all replacement ports in one outage.
+      if (error instanceof PhoneReverseExited)
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(timeoutMs, 1000 * 2 ** changes))
+        )
       const oldPort = port
       port = await rebind(oldPort)
       if (attempted.has(port)) throw new Error('Phone fixture rebind reused a failed port')
@@ -412,7 +418,7 @@ async function exposePhonePort(
   try {
     for (;;) {
       if (child.exitCode !== null || child.signalCode !== null)
-        throw new Error('Phone reverse exited before readiness')
+        throw new PhoneReverseExited('Phone reverse exited before readiness')
       const status = JSON.parse(driver(['status'])) as { reverse?: number[] }
       if (status.reverse?.includes(port)) {
         if (!httpReady) break
@@ -452,6 +458,7 @@ async function exposePhonePort(
     return owner.stop
   } catch (error) {
     await owner.stop()
+    if (error instanceof PhoneReverseExited) throw error
     throw new PhonePortNotReady(error instanceof Error ? error.message : 'Phone route failed')
   }
 }

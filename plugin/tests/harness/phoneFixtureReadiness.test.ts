@@ -145,3 +145,26 @@ it('rejects a callback that returns an already failed port', async () => {
   expect(child.kill).toHaveBeenCalledOnce()
   expect(fake.spawn).toHaveBeenCalledOnce()
 })
+
+it('allows the phone reverse service to recover after an early exit', async () => {
+  vi.useFakeTimers()
+  const started = Date.now()
+  fake.spawn.mockReset().mockImplementation(() => {
+    const child = Object.assign(new EventEmitter(), {
+      exitCode: Date.now() - started < 1000 ? 1 : null,
+      signalCode: null,
+      kill: (): boolean => child.emit('exit', 0),
+    })
+    return child
+  })
+  fake.sync.mockReturnValue('{"reverse":[12351]}')
+  fake.async.mockImplementation((_driver, _args, _options, done) =>
+    done(null, '{"type":"boolean","value":true}', '')
+  )
+  const starting = exposeToPhone(12350, 20000, true, async (port) => port + 1)
+  void starting.catch(() => {})
+  await vi.advanceTimersByTimeAsync(1500)
+  const stop = await starting
+  await stop()
+  expect(fake.spawn).toHaveBeenCalledTimes(2)
+})
