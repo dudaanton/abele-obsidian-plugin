@@ -1,3 +1,4 @@
+import { pressViewAction } from './helpers/phoneHostControls'
 import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { evalAsync } from './helpers/githubLive'
@@ -43,7 +44,7 @@ describe.skipIf(!available)('canvas embed phone navigation', () => {
     `)
     if (!onPhone()) await reloadApp('app.emulateMobile(false)')
   }, 120_000)
-  it('shows the image with Edit after one tap and supports double tap and Back without horizontal overflow', () => {
+  it('shows the image with Edit after one tap and supports double tap and Back without horizontal overflow', async () => {
     expect(
       run<boolean>(`
       await app.vault.create(dir+'/sample.canvas',JSON.stringify({nodes:[{id:'alpha',type:'text',text:'Sample picture',x:0,y:0,width:240,height:120}],edges:[]}))
@@ -73,11 +74,19 @@ describe.skipIf(!available)('canvas embed phone navigation', () => {
       run(
         `const image=await require('@electron/remote').getCurrentWebContents().capturePage();require('fs').writeFileSync(${JSON.stringify(path)},image.toPNG());return true`
       )
+    await pressViewAction(
+      run,
+      async () => {
+        run(
+          `window.__embedPhoneLeaf.view.containerEl.querySelector('.view-action[aria-label="Edit"]').click();return true`
+        )
+      },
+      'Edit'
+    )
     expect(
       run<boolean>(`
       const leaf=window.__embedPhoneLeaf
       const until=async test=>{for(let i=0;i<100;i++){if(test())return;await wait(100)}throw Error('Phone Back failed: '+leaf.view.getViewType())}
-      leaf.view.containerEl.querySelector('.view-action[aria-label="Edit"]').click()
       await until(()=>leaf.view.getViewType()==='abele-canvas')
       await wait(200);await leaf.history.back()
       await until(()=>leaf.view.getViewType()==='abele-canvas-image'&&leaf.view.contentEl.querySelector('.abele-gallery-viewer__image'))

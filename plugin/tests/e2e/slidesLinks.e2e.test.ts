@@ -48,6 +48,8 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         const renameTitle=async(name,activate)=>{
           await activate()
           const currentEditor=()=>{
+            const native = document.querySelector('.mod-native-alert .mod-file-rename .rename-textarea')
+            if(native)return native
             if(title.isContentEditable)return title
             const input=[...document.querySelectorAll('.modal input')].find(input=>input.getClientRects().length && (input.value===file.basename || input.value===file.name))
             return input||null
@@ -56,10 +58,12 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
           while(Date.now()<editingDeadline && !currentEditor())await wait(100)
           const editor=currentEditor()
           if(!editor)throw Error('Deck title did not enter edit mode: '+JSON.stringify({name,editable:title.isContentEditable,focused:title.ownerDocument.activeElement===title,title:title.outerHTML,modals:[...document.querySelectorAll('.modal')].map(el=>el.textContent?.slice(0,120))}))
-          if(editor===title){title.textContent=name;title.dispatchEvent(new Event('input',{bubbles:true}))}
-          else{editor.value=name;editor.dispatchEvent(new Event('input',{bubbles:true}));editor.dispatchEvent(new Event('change',{bubbles:true}))}
-          editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
-          editor.blur()
+          if(!await window.__e2eHost?.typeNativeField(editor,name)){
+            if(editor===title){title.textContent=name;title.dispatchEvent(new Event('input',{bubbles:true}))}
+            else{editor.value=name;editor.dispatchEvent(new Event('input',{bubbles:true}));editor.dispatchEvent(new Event('change',{bubbles:true}))}
+            editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+            editor.blur()
+          }
           const deadline=Date.now()+15000
           while(Date.now()<deadline){
             if(file.basename===name && view.getDisplayText()===name && title.textContent===name)return
@@ -84,7 +88,9 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         cfg.enabled=true
         const action=view.containerEl.querySelector('[aria-label="Attach to a chat"]')
         if(!action)throw Error('Deck attachment action missing')
-        action.click();await wait(400)
+        if(window.__e2eHost && action.ownerDocument.body.classList.contains('has-native-chrome'))await window.__e2eHost.tapLabel('Attach to a chat')
+        else action.click()
+        await wait(400)
         const text=chats.pendingInput.value?.text??session.draft.value.text
         const attached=chats.activeSession.value===session&&session.scopeResolver.isInScope(file.path)&&text.includes('sample-explorer-renamed')
         await app.workspace.revealLeaf(leaf)
@@ -135,8 +141,8 @@ describe.skipIf(!available)('note links with a presentation tab active', () => {
         const leaf=(${createFixtureTab})(app.workspace);leaves.push(leaf);await leaf.openFile(deck)
         r.initialDeck=leaf.view.getViewType()==='abele-deck'
         await chats.openChatFile(chat);await chats.revealSidebar()
-        if(!await until(()=>document.querySelector('[data-ask-message="sample-link-reply"] a.internal-link')))throw Error('chat links did not render')
-        const link=()=>[...document.querySelectorAll('[data-ask-message="sample-link-reply"] a.internal-link')].find(a=>a.textContent==='Sample note')
+        if(!await until(()=>(window.__e2eHost?.surfaces ?? document).querySelector('[data-ask-message="sample-link-reply"] a.internal-link')))throw Error('chat links did not render')
+        const link=()=>[...(window.__e2eHost?.surfaces ?? document).querySelectorAll('[data-ask-message="sample-link-reply"] a.internal-link')].find(a=>a.textContent==='Sample note')
         app.workspace.setActiveLeaf(leaf,{focus:false})
         link().click()
         if(!await until(()=>leaf.view.file?.path===notePath))throw Error('chat note link did not open')
