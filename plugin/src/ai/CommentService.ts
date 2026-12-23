@@ -1,4 +1,4 @@
-import { requireSmallChat } from './chatReadPolicy'
+import { pageOpenChat, requireSmallChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { ref, shallowReactive, watch, type Ref, type WatchStopHandle } from 'vue'
@@ -371,7 +371,10 @@ export class CommentService implements CommentInfoSource {
       this.loading.delete(oldPath)
     }
     const session = owner ?? (pending ? await pending : null)
-    if (deferChat(file) || (!session && (await deferRecovery(GlobalStore.getInstance().app, file))))
+    if (
+      pageOpenChat(file) ||
+      (!session && (await deferRecovery(GlobalStore.getInstance().app, file)))
+    )
       return
     const prepared = await ChatStorage.getInstance().prepareDiscussion(file, oldPath)
     const id = prepared.identity

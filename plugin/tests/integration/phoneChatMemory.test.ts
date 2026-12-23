@@ -1488,6 +1488,35 @@ it('retries an archived wake without reparenting it or repeating private input',
   }
 }, 30000)
 
+it('persists an open medium discussion rename before restart', async () => {
+  const { app, file, path } = fixture()
+  const comments = CommentService.getInstance()
+  const original =
+    JSON.stringify({
+      v: 2,
+      k: 'meta',
+      type: 'abele-chat',
+      kind: 'comment',
+      commentId: 'sample',
+      commentLocation: path,
+      anchor: { note: 'Sample.md' },
+    }) +
+    '\n' +
+    row +
+    padding.slice(0, padding.indexOf('\n') + 1).repeat(8)
+  await app.vault.modify(file, original)
+  file.stat.size = original.length
+  const session = await comments.load('sample', file)
+  try {
+    expect(session).toBeTruthy()
+    await app.fileManager.renameFile(file, 'SampleChats/Moved.abchat')
+    await comments.handleConversationRename(file, path)
+    expect(parseChat(await app.vault.read(file)).metadata?.commentLocation).toBe(file.path)
+  } finally {
+    comments.destroy()
+  }
+}, 30000)
+
 it.each([1701, 2842, 3913, 4736])(
   'walks paging and ordinary history with seed %i',
   async (seed) => {
