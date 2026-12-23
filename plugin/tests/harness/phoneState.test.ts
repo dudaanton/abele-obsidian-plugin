@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { restorePhoneState } from '../e2e/helpers/phoneState'
+import { RESTORE_PHONE_SCRIPT, restorePhoneState } from '../e2e/helpers/phoneState'
 
 const state = (portrait = true, keyboard = 0, typing = false) => ({
   width: portrait ? 390 : 844,
@@ -56,4 +56,29 @@ describe('phone file boundaries', () => {
       )
     ).rejects.toThrow(/portrait.*keyboard.*844.*300/)
   })
+})
+
+it('blurs a drawer editor even when the main page has no focused input', async () => {
+  const drawer = document.implementation.createHTMLDocument()
+  const input = drawer.body.appendChild(drawer.createElement('input'))
+  Object.defineProperty(drawer, 'activeElement', { configurable: true, get: () => input })
+  const blur = vi.spyOn(input, 'blur').mockImplementation(() => {
+    Object.defineProperty(drawer, 'activeElement', { value: drawer.body })
+  })
+  const execute = new Function(
+    'window',
+    'document',
+    'innerWidth',
+    'innerHeight',
+    'setTimeout',
+    'return ' + RESTORE_PHONE_SCRIPT
+  )
+  await execute(
+    { __e2eHost: { surfaces: { pages: () => [drawer, document] } } },
+    document,
+    390,
+    844,
+    (done: () => void) => done()
+  )
+  expect(blur).toHaveBeenCalledOnce()
 })

@@ -35,17 +35,21 @@ export async function restorePhoneState(
 }
 
 export const RESTORE_PHONE_SCRIPT = `(async () => {
+  const pages = () => window.__e2eHost?.surfaces?.pages() ?? [document]
   const read = () => {
     const viewport = window.visualViewport
     const native = parseFloat(getComputedStyle(document.body).getPropertyValue('--keyboard-height')) || 0
     const visual = viewport ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0
-    const active = document.activeElement
+    const typing = pages().some(doc => {
+      const active = doc.activeElement
+      return !!active && (active.matches('input,textarea') || active.isContentEditable)
+    })
     return { width: innerWidth, height: innerHeight, keyboard: Math.max(native, visual),
-      typing: !!active && (active.matches('input,textarea') || active.isContentEditable) }
+      typing }
   }
   const result = await (${restorePhoneState.toString()})(read,
     () => window.__e2eHost.orientation('portrait'),
-    async () => { document.activeElement?.blur() },
+    async () => { for (const doc of pages()) doc.activeElement?.blur() },
     () => new Promise(resolve => setTimeout(resolve, 100)))
   return result
 })()`

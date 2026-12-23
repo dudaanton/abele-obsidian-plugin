@@ -102,7 +102,8 @@ const prelude = `
   const registry = T.AgentRegistry.getInstance()
   const P = (window.__abeleChainProbe ||= { requests: [], createdDirs: [], scripts: [], agents: [] })
   const session = () => chats.getSessionByFile(${JSON.stringify(CHAT)})
-  const qa = (sel, root = document) => [...root.querySelectorAll(sel)]
+  const pages = window.__e2eHost?.surfaces ?? document
+  const qa = (sel, root = pages) => [...root.querySelectorAll(sel)]
   const entry = (patch) => ({ id: 'ic-' + Math.random().toString(36).slice(2, 10), agentId: '', script: '', checks: 'message', pattern: '', replyOnly: false, contextDepth: 0, enabled: true, ...patch })
   // The close button first, then Escape, then the background: a phone's sheet answers one of them.
   const closeModals = async () => {
@@ -118,7 +119,7 @@ const prelude = `
     if (open().length) throw new Error('the dialogs did not close')
   }
   const showList = async () => {
-    const list = await until(() => document.querySelector('.modal .abele-interceptors'), 5000, 'the interceptor list')
+    const list = await until(() => pages.querySelector('.modal .abele-interceptors'), 5000, 'the interceptor list')
     list.scrollIntoView({ block: 'start' })
     await wait(400)
     return list
@@ -211,7 +212,7 @@ const agentOpen = `(async () => {
   ${prelude}
   const list = await showList()
   qa('button', list).find((b) => b.textContent.includes('Add interceptor')).click()
-  const settings = await until(() => document.querySelector('.modal .abele-interceptors__settings'), 5000, 'the new entry to open')
+  const settings = await until(() => pages.querySelector('.modal .abele-interceptors__settings'), 5000, 'the new entry to open')
   settings.scrollIntoView({ block: 'center' })
   await wait(400)
   return JSON.stringify({ rows: rows(), stored: (registry.get(P.firstAgent).interceptors || []).length, fields: qa('.setting-item-name', settings).map((n) => n.textContent.trim()) })
@@ -256,10 +257,10 @@ const chatOwn = `(async () => {
     entry({ id: 'ic-plain', script: 'Sample plain language', checks: 'answer' }),
     entry({ id: 'ic-tone', script: 'Sample tone', checks: 'answer' }),
   ])
-  const chat = await until(() => document.querySelector('.abele-ai-chat'), 5000, 'the chat view')
+  const chat = await until(() => pages.querySelector('.abele-ai-chat'), 5000, 'the chat view')
   chat.querySelector('[aria-label="More chat actions"]').click()
-  await wait(300)
-  qa('.menu-item').find((item) => (item.querySelector('.menu-item-title')?.textContent ?? item.textContent).trim() === 'Access, tools and chat settings').click()
+  const setup = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? qa('.menu-item')).find((item) => (item.querySelector('.menu-item-title')?.textContent ?? item.textContent).trim() === 'Access, tools and chat settings'), 5000, 'chat settings action')
+  setup.click()
   await until(() => qa('.abele-chat-setup .abele-tabs__tab').length, 5000, 'chat setup')
   qa('.abele-chat-setup .abele-tabs__tab').find((tab) => tab.textContent.trim() === 'Chat').click()
   await showList()
@@ -303,11 +304,11 @@ const answerVersions = `(async () => {
   await P.first
   await until(() => !s.answerCheck.value, 15000, 'the checks to end')
   const answer = s.messages.value.filter((m) => m.role === 'assistant').at(-1)
-  const el = document.querySelector('[data-message-id="' + answer.id + '"]') ?? qa('.abele-chat-msg_assistant').at(-1)
+  const el = pages.querySelector('[data-message-id="' + answer.id + '"]') ?? qa('.abele-chat-msg_assistant').at(-1)
   el.scrollIntoView({ block: 'center' })
   const mark = el.querySelector('.abele-chat-msg__replaced')
   mark.click()
-  const modal = await until(() => document.querySelector('.abele-reply-original'), 5000, 'the versions')
+  const modal = await until(() => pages.querySelector('.abele-reply-original'), 5000, 'the versions')
   await wait(400)
   return JSON.stringify({
     content: answer.content,
@@ -326,7 +327,7 @@ const messageStopped = `(async () => {
   P.requestsBefore = P.requests.length
   await s.sendMessage('where did the lanturn go?')
   const held = await until(() => s.messages.value.find((m) => m.draft && m.interceptorWait?.error), 15000, 'the message to stop')
-  const el = await until(() => document.querySelector('[data-message-id="' + held.id + '"]') ?? qa('.abele-chat-msg_user').at(-1), 5000, 'the held message')
+  const el = await until(() => pages.querySelector('[data-message-id="' + held.id + '"]') ?? qa('.abele-chat-msg_user').at(-1), 5000, 'the held message')
   el.scrollIntoView({ block: 'end' })
   await wait(400)
   return JSON.stringify({
@@ -358,7 +359,7 @@ const sentAsIs = `(async () => {
   P.requestsBefore = P.requests.length
   await s.sendMessage('where is the lanturn now?')
   const held = await until(() => s.messages.value.find((m) => m.draft && m.interceptorWait?.error), 15000, 'the message to stop')
-  const el = await until(() => document.querySelector('[data-message-id="' + held.id + '"]') ?? qa('.abele-chat-msg_user').at(-1), 5000, 'the held message')
+  const el = await until(() => pages.querySelector('[data-message-id="' + held.id + '"]') ?? qa('.abele-chat-msg_user').at(-1), 5000, 'the held message')
   el.querySelector('.abele-chat-msg__draft-btn--send').click()
   await until(() => P.requests.length > P.requestsBefore && !s.isStreaming.value && !s.answerCheck.value, 20000, 'the turn')
   globalThis.__abeleChainBreak = false
@@ -371,7 +372,8 @@ const cleanup = `(async () => {
   globalThis.__abeleChainBreak = false
   const errors = []
   try {
-    for (const button of (${modalDismiss})(document, true).reverse()) button.click()
+    for (const doc of window.__e2eHost?.surfaces.pages() ?? [document])
+      for (const button of (${modalDismiss})(doc, true).reverse()) button.click()
     if (P.realFetch) window.fetch = P.realFetch
     const s = session()
     if (s) { s.abort(); await chats.deleteChat(s.id) }

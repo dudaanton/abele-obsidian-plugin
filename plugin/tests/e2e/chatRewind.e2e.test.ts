@@ -325,7 +325,7 @@ describe.skipIf(!available)('the rewind dialog in the app', () => {
                 const dialog = document.querySelector('.abele-rewind')?.closest('.modal')
                 if (dialog) {
                   ;(${modalDismiss})(dialog).click()
-                  await wait(300)
+                  for (let i=0; i<100 && dialog.isConnected; i++) await wait(50)
                   if (dialog.isConnected) throw Error('Undo dialog did not close')
                 }
               } finally {
