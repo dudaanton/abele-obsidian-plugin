@@ -169,9 +169,9 @@ export const streamB = {
   'streamB.couldNotCreateANewChat.f2a0db': 'Es konnte kein neuer Chat erstellt werden: {v0}',
   'streamB.waitForTheChatCopyToFinish.389500': 'Warten Sie, bis die Chat-Kopie abgeschlossen ist.',
   'streamB.theChatIsBusyStopItOr.62cfb3':
-    'Der Chat ist beschäftigt – stoppen Sie ihn oder warten Sie, bis {v0} an der Reihe ist.',
+    'Der Chat ist beschäftigt. Um die Aktion „{v0}“ auszuführen, stoppen Sie den Agenten oder warten Sie, bis die Antwort fertig ist.',
   'streamB.theChatIsBusyStopItOr.19c674':
-    'Der Chat ist beschäftigt – stoppen Sie ihn oder warten Sie, bis der Chat beendet ist, um zu verzweigen',
+    'Der Chat ist beschäftigt. Stoppen Sie den Agenten oder warten Sie auf das Ende der Antwort, um eine Verzweigung zu erstellen.',
   'streamB.waitForTheCallToReturnBefore.01692d':
     'Warten Sie, bis der Anruf zurückkommt, bevor Sie von ihm abzweigen',
   'streamB.thisCallHasNoVerifiedContextBoundary.4a5c1b':
@@ -201,7 +201,7 @@ export const streamB = {
   'streamB.removeCard.dcf7d3': 'Karte entfernen',
   'streamB.chooseSelectionSource.c51d6a': 'Auswahlquelle auswählen',
   'streamB.severalCopiesOfThisConversationHaveThe.c7abd8':
-    'Mehrere Kopien dieser Konversation haben dieselbe Identität. Wählen Sie die zu öffnende Quelle aus; Keine wird automatisch ausgewählt.',
+    'Mehrere Kopien dieses Gesprächs haben dieselbe ID. Wählen Sie die zu öffnende Quelle aus. Es gibt keine automatische Auswahl.',
   'streamB.open.863533': 'Öffnen Sie {v0}',
   'streamB.cancel.19766e': 'Abbrechen',
   'streamB.openNoneOfThem.815417': 'Keines davon öffnen',
@@ -403,7 +403,7 @@ export const streamB = {
   'streamB.proposedChangeToAReply.04e863': 'Vorgeschlagene Änderung einer Antwort',
   'streamB.changeAccepted.36085f': 'Änderung akzeptiert',
   'streamB.changeRejected.867e26': 'Änderung abgelehnt',
-  'streamB.makeIt.2a1398': 'Mach es zu {v0}',
+  'streamB.makeIt.2a1398': 'Markierungsfarbe: {v0}',
   'streamB.removeHighlight.aab650': 'Hervorhebung entfernen',
   'streamB.messageActions.f532ee': 'Nachrichtenaktionen',
   'streamB.copyMessage.457efe': 'Nachricht kopieren',
@@ -427,7 +427,7 @@ export const streamB = {
     'Lesen Sie die Systemaufforderung aus diesem Hinweis.',
   'streamB.systemPromptNote.ac9d27': 'Systemaufforderungshinweis',
   'streamB.pathToNote.ef6763': 'Pfad zur Notiz...',
-  'streamB.prompt.5c3912': 'Eingabeaufforderung',
+  'streamB.prompt.5c3912': 'Prompt',
   'streamB.onlyThisChatUsesThisText.54cd9a': 'Nur dieser Chat verwendet diesen Text.',
   'streamB.systemPromptForThisChat.b8e244': 'Systemanweisung für diesen Chat',
   'streamB.enterSystemPrompt.d27123': 'Systemanweisung eingeben...',
@@ -596,7 +596,7 @@ export const streamB = {
     'Steuert, welche Dateivorgänge Ihre Genehmigung erfordern.',
   'streamB.search.7f5538': 'Suchen...',
   'streamB.noSkillsFound.52777c': 'Keine Fähigkeiten gefunden',
-  'streamB.noPromptsFound.a31fbf': 'Keine Eingabeaufforderungen gefunden',
+  'streamB.noPromptsFound.a31fbf': 'Keine Prompts gefunden',
   'streamB.openThisRunInItsOwnTab.cd4a0c': 'Öffnen Sie diesen Lauf in einer eigenen Registerkarte',
   'streamB.loadingTheTranscript.c222b6': 'Das Transkript wird geladen…',
   'streamB.nothingWasRecordedForThisRun.cb7940': 'Für diesen Lauf wurde nichts aufgezeichnet.',
@@ -633,7 +633,7 @@ export const streamB = {
     'Der gespeicherte Schlüssel oder die Adresse stimmt nicht mit dem auf dem anderen Gerät vorbereiteten Download überein. Prüfe dort die Schlüssel und versuche es erneut.',
   'streamB.theRequestChanged.5f08c5': 'Die Anfrage wurde geändert',
   'streamB.couldNotSaveKeyPermissionReviewThe.0d67e9':
-    'Die Schlüsselberechtigung konnte nicht gespeichert werden. Überprüfen Sie die aktuelle Anfrage und die wichtigsten Ziele und versuchen Sie es dann erneut.',
+    'Die Berechtigung zum Senden des Schlüssels konnte nicht gespeichert werden. Prüfen Sie die aktuelle Anfrage und die Empfänger des Schlüssels und versuchen Sie es erneut.',
   'streamB.alwaysAllow.804099': '{v0} immer zulassen',
   'streamB.alwaysAllowWritesInScope.f6706f': 'Schreibvorgänge immer im Gültigkeitsbereich zulassen',
   'streamB.stopEditing.ec8404': 'Bearbeitung beenden',
@@ -753,7 +753,7 @@ export const streamB = {
   'streamB.nodeDelegation.f2834f': 'Knotendelegierung',
   'streamB.openChildChat.8ed00f': 'Untergeordneten Chat öffnen',
   'streamB.humanPromptSOpenTheChildChat.2d3442':
-    'menschliche Eingabeaufforderung(en). Öffnen Sie den untergeordneten Chat, um zu antworten. Der übergeordnete Agent kann sie nicht genehmigen.',
+    'Anfragen an Sie. Öffnen Sie zum Antworten den untergeordneten Chat. Der übergeordnete Agent kann diese Anfragen nicht genehmigen.',
   'streamB.progress.466482': 'Fortschritt',
   'streamB.workerQuestionInformational.12931f': 'Arbeitnehmerfrage (informativ)',
   'streamB.project.985959': 'Projekt',
@@ -850,10 +850,10 @@ export const streamB = {
   'streamB.lines.51e013': '· Zeilen',
   'streamB.snapshot.aec484': '· Schnappschuss',
   'streamB.reviewComment.c8866a': 'Review-Kommentar',
-  'streamB.addToReview.24cfb7': 'Zur Rezension hinzufügen',
+  'streamB.addToReview.24cfb7': 'Zum Code-Review hinzufügen',
   'streamB.refreshHistory.70f3d2': 'Verlauf aktualisieren',
   'streamB.moreCommits.9b6bfa': 'Weitere Commits',
-  'streamB.reviewBatch.79f549': 'Überprüfungsstapel ·',
+  'streamB.reviewBatch.79f549': 'Review-Kommentare ·',
   'streamB.commentsAcrossRetainedSnapshots.66a073': 'Kommentare zu aufbewahrten Snapshots',
   'streamB.removeComment.6c9206': 'Kommentar entfernen',
   'streamB.lastSubmittedReviewRetainedSelections.62e0f6':
@@ -1007,7 +1007,7 @@ export const streamB = {
   'streamB.chooseAFolderForTheNewChat.da4144':
     'Wählen Sie im Knotenbereich einen Ordner für den neuen Chat aus.',
   'streamB.thisViewCanTBeShown.46bc81': 'Diese Ansicht kann nicht angezeigt werden.',
-  'streamB.viewByTheAgent.d4be6b': 'Ansicht durch den Agenten',
+  'streamB.viewByTheAgent.d4be6b': 'Vom Agenten erstellte Ansicht',
   'streamB.showTheView.e1a4b3': 'Ansicht anzeigen',
   'streamB.showItsHtml.ca58f6': 'HTML anzeigen',
   'streamB.copyItsHtml.fd15f2': 'Kopieren Sie den HTML-Code',
@@ -1127,9 +1127,9 @@ export const streamB = {
   'streamB.theFileThisLinkPointsAtIs.734bff':
     'Die Datei, auf die dieser Link verweist, gehört nicht zu den geänderten Dateien.',
   'streamB.noFilesChanged.68c489': 'Keine Dateien geändert.',
-  'streamB.onlyTheFirst.5cefd1': 'Nur der erste',
+  'streamB.onlyTheFirst.5cefd1': 'Nur die ersten',
   'streamB.filesAreShownOpenTheOriginalChange.ec9507':
-    'Dateien werden angezeigt; Öffnen Sie für den Rest die ursprüngliche Änderung.',
+    'Dateien werden angezeigt. Öffnen Sie die ursprüngliche Änderung, um den Rest zu sehen.',
   'streamB.foldersAndFiles.ff0bb0': 'Ordner und Dateien',
   'streamB.thisFolderIsEmpty.bd88d7': 'Dieser Ordner ist leer.',
   'streamB.more.c4a4a3': 'mehr…',
@@ -1189,8 +1189,8 @@ export const streamB = {
   'streamB.anyLabel.a52d54': 'Beliebiges Etikett',
   'streamB.milestone.9e8624': 'Meilenstein',
   'streamB.anyMilestone.8db5f5': 'Jeder Meilenstein',
-  'streamB.review.aff076': 'Rezension',
-  'streamB.anyReview.12530f': 'Irgendeine Rezension',
+  'streamB.review.aff076': 'Code-Review',
+  'streamB.anyReview.12530f': 'Jeder Review-Status',
   'streamB.draft.ebf12e': 'Entwurf',
   'streamB.draftsAndReady.ccf064': 'Entwürfe und fertig',
   'streamB.draftsOnly.f1f1be': 'Nur Entwürfe',
@@ -1204,7 +1204,7 @@ export const streamB = {
   'streamB.ofShownMoreBelow.fcc2cb': '{v0} von {v1} angezeigt, mehr unten',
   'streamB.githubSSearchShowsTheFirstThousand.9509b3':
     'GitHubs Suche zeigt die ersten Tausend; Grenzen Sie die Abfrage ein, um den Rest zu sehen.',
-  'streamB.open.b764ff': 'Öffnen Sie {v0}',
+  'streamB.open.b764ff': 'Offen{v0}',
   'streamB.closed.a8d1e6': 'Geschlossen{v0}',
   'streamB.merged.bd0a06': 'Zusammengeführt',
   'streamB.all.a52ace': 'Alle',
@@ -1294,9 +1294,9 @@ export const streamB = {
   'streamB.theRepositoryIsTooLargeToList.6d980c':
     'Das Repository ist zu groß, um es auf einmal aufzulisten: Es werden nur die bisher geöffneten Ordner gefiltert.',
   'streamB.noNameHolds.5061c3': 'Kein Name enthält „',
-  'streamB.theFirst.6c5be2': 'Der Erste',
+  'streamB.theFirst.6c5be2': 'Die ersten',
   'streamB.matchesTypeMoreToNarrowThem.f91d80':
-    'stimmt überein. Geben Sie mehr ein, um sie einzugrenzen.',
+    'Treffer. Geben Sie mehr ein, um die Suche einzugrenzen.',
   'streamB.allFiles.866956': 'Alle Dateien',
   'streamB.changedFiles.5d4041': 'Geänderte Dateien',
   'streamB.currentFiles.eef7a2': 'Aktuelle Dateien',
@@ -1491,7 +1491,7 @@ export const streamB = {
   'streamB.nodeId.e37430': 'Knoten-ID {v0}',
   'streamB.validUntil.67df53': 'Gültig bis {v0}',
   'streamB.theNodeKeyTheNodePrintedThe.68673a':
-    'Der Knotenschlüssel. Der Knoten druckte dasselbe; Überprüfen Sie es Gruppe für Gruppe.',
+    'Vergleichen Sie den Schlüssel Gruppe für Gruppe mit dem vom Knoten angezeigten Schlüssel.',
   'streamB.title.7e8cd2': 'Titel',
   'streamB.whatTheBranchDoes.dc5ac5': 'Was der Zweig tut',
   'streamB.description.526e00': 'Beschreibung',
@@ -1608,7 +1608,7 @@ export const streamB = {
   'streamB.oldest.505dc4': 'Älteste',
   'streamB.mostCommented.e68ba2': 'Am häufigsten kommentiert',
   'streamB.recentlyUpdated.474b2a': 'Kürzlich aktualisiert',
-  'streamB.noReviews.f29c76': 'Keine Bewertungen',
+  'streamB.noReviews.f29c76': 'Ohne Code-Review',
   'streamB.reviewRequired.f0742e': 'Überprüfung erforderlich',
   'streamB.theNotifications.c16680': 'die Benachrichtigungen',
   'streamB.markingTheNotificationDone.2c6f64': 'markiert die Benachrichtigung als erledigt',
@@ -1618,7 +1618,7 @@ export const streamB = {
   'streamB.issue.48dc76': 'Problem',
   'streamB.pullRequest.f3dba6': 'Pull-Anfrage',
   'streamB.release.e020e3': 'Freigabe',
-  'streamB.checks.de07d0': 'Schecks',
+  'streamB.checks.de07d0': 'Prüfungen',
   'streamB.workflowRun.d6d341': 'Workflow-Ausführung',
   'streamB.securityAlert.9ed298': 'Sicherheitswarnung',
   'streamB.dependabotAlert.d39a6a': 'Dependabot-Warnung',
@@ -1691,7 +1691,7 @@ export const streamB = {
   'streamB.couldNotLookUp.4c28ac': '{v0} konnte nicht gesucht werden: {v1}',
   'streamB.theFolder.f78538': 'der Ordner {v0}',
   'streamB.sProfile.d0e6f5': '{v0}s Profil',
-  'streamB.reviewBatch.c6d574': 'Stapel überprüfen',
+  'streamB.reviewBatch.c6d574': 'Review-Kommentare',
   'streamB.replaceThisNodeKey.431243': 'Diesen Knotenschlüssel ersetzen?',
   'streamB.previouslyKnownKeyNewKeyContinueOnly.4de23d':
     'Bisher bekannter Schlüssel: {v0}. Neuer Schlüssel: {v1}. Fahren Sie erst fort, nachdem Sie diesen vollständigen neuen Schlüssel unabhängig überprüft haben.',
