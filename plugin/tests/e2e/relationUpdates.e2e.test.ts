@@ -52,7 +52,7 @@ const probe = (label: string) => String.raw`(async () => {
       if (result) return result
       await wait(50)
     }
-    const detail = label.includes('tail page') || label.includes('reading place') || label.includes('root owner')
+    const detail = label.includes('tail page') || label.includes('reading place') || label.includes('root owner') || label.includes('drawer hides root')
       ? '; paging=' + JSON.stringify(pagingState()) + '; physical=' + JSON.stringify(physicalState()) + '; prior=' + JSON.stringify(pagingDiagnostics)
       : ''
     throw Error('not ready: ' + label + detail)
@@ -204,7 +204,13 @@ const probe = (label: string) => String.raw`(async () => {
       const x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/4)
       const endY=Math.round(Math.min(r.bottom-8,y+Math.min(160,r.height/2)))
       const points=[[x,y],[x,endY]], hits=points.map(([x,y])=>document.elementFromPoint(x,y))
-      return {intendedOwner:intendedRoot.id,owner:pagingOwner.id,
+      // A native drawer overlays the root web view without moving its local rectangles.
+      const coveredByDrawer = [app.workspace.leftSplit,app.workspace.rightSplit].some(split=>{
+        const drawer = split.containerEl, doc = drawer?.ownerDocument
+        return !split.collapsed && doc && doc !== document && doc.visibilityState === 'visible' &&
+          points.every(([x,y])=>drawer.contains(doc.elementFromPoint(x,y)))
+      })
+      return {coveredByDrawer,intendedOwner:intendedRoot.id,owner:pagingOwner.id,
         root:pagingOwner.getRoot()===app.workspace.rootSplit?'root':'other',activeLeaf:app.workspace.activeLeaf?.id,
         activeTab:chats.activeTabId.value,session:session.id,secondPane:secondChatPane.id,
         connectedPaneIds:app.workspace.getLeavesOfType('abele-ai-sidebar-view').filter(p=>p.view.containerEl.isConnected).map(p=>p.id),
@@ -228,9 +234,12 @@ const probe = (label: string) => String.raw`(async () => {
     await until(() => rows().length === 30, 'initial tail page')
     if (app.isMobile) {
       // Deliberate ordinary expanded-drawer fixture: mounted/active root is not physical visibility.
-      app.workspace.rightSplit.expand()
       await app.workspace.revealLeaf(pagingOwner)
-      await until(() => ownerState().rect.left < 0, 'expanded drawer hides root')
+      app.workspace.rightSplit.expand()
+      await until(() => {
+        const state = ownerState()
+        return !state.drawers.rightCollapsed && (state.rect.left < 0 || state.coveredByDrawer)
+      }, 'expanded drawer hides root')
       pagingDiagnostics.push({phase:'expanded drawer before dismissal',...ownerState()})
       await shoot('chat-expanded-drawer')
     }

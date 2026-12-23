@@ -37,3 +37,7 @@ it('requires the same root/session, retained pane, viewport and both topmost hit
   ])
     expect(rootChatOwnerVisible({ ...visible, ...change })).toBe(false)
 })
+
+it('rejects a root covered by a drawer in a separate document despite both local hits', () => {
+  expect(rootChatOwnerVisible({ ...visible, coveredByDrawer: true })).toBe(false)
+})

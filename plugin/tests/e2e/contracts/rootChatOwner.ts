@@ -11,12 +11,14 @@ export interface RootChatOwnerState {
   rect: { left: number; top: number; right: number; bottom: number; width: number; height: number }
   viewport: { left: number; top: number; right: number; bottom: number }
   hitInside: boolean[]
+  coveredByDrawer?: boolean
 }
 
 export function rootChatOwnerVisible(state: RootChatOwnerState): boolean {
   const r = state.rect,
     v = state.viewport
   return (
+    !state.coveredByDrawer &&
     state.owner === state.intendedOwner &&
     state.root === 'root' &&
     state.activeLeaf === state.owner &&
