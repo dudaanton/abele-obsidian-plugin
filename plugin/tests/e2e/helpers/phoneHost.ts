@@ -397,6 +397,8 @@ export async function startHost(): Promise<void> {
           args = ['shot', path]
           answer = JSON.stringify({ path })
         } else if (what === 'tap') args = ['tap', n('x'), n('y')]
+        else if (what === 'tap-label' && typeof b.label === 'string' && b.label.trim())
+          args = ['tap', '--label', b.label]
         else if (what === 'longpress') args = ['longpress', n('x'), n('y')]
         else if (what === 'swipe')
           args = swipeDriverArgs(

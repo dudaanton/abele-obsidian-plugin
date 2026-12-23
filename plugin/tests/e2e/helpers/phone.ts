@@ -562,6 +562,7 @@ export function installPhoneHost(deadline?: number): void {
         // Answers where the picture went: see SHOTS in phoneHost.ts. A picture that could not
         // be taken does not stop what is being measured: it answers why, in place of a path.
         shot: (path) => call('shot', { path }).then((r) => r.path, (e) => 'no picture: ' + String(e && e.message)),
+        tapLabel: label => call('tap-label', { label }),
         tap: (x, y, options = {}) => phoneGestureDelivery('tap', x, y,
           () => call('tap', { x, y }), phonePages(), undefined, options.receipt === 'click' ? 'click' : undefined,
           () => call('alert-check', {})),

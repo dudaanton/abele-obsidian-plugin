@@ -84,3 +84,45 @@ it.each([false, true])('waits for the host sheet before tapping (settles: %s)', 
     expect(tap).not.toHaveBeenCalled()
   }
 })
+
+it('opens the formatting keyboard and waits for the selected command from the host', async () => {
+  const format = document.createElement('button')
+  const toolbar = document.createElement('div')
+  toolbar.className = 'mobile-toolbar'
+  toolbar.append(format)
+  document.body.append(toolbar)
+  const keyboard = { mode: 'none' }
+  const app = {
+    mobileToolbar: { keyboard, bar: { format: { el: format, title: 'Format' } } },
+    commands: { findCommand: () => ({ name: 'Bold' }) },
+  }
+  const tapLabel = vi.fn(async (label) => {
+    if (label === 'Format') keyboard.mode = 'format'
+    if (label === 'Bold')
+      window.dispatchEvent(
+        Object.assign(new Event('customKeyboardCommand'), { commandId: 'editor:toggle-bold' })
+      )
+  })
+  try {
+    const execute = new Function(
+      'window',
+      'app',
+      'host',
+      'wait',
+      'until',
+      'return (async()=>{' +
+        script.slice(script.indexOf('const tapToolbar')) +
+        ';await tapToolbar(".lucide-bold")})()'
+    )
+    await execute(
+      window,
+      app,
+      { tapLabel },
+      async () => {},
+      async (read: () => boolean) => read()
+    )
+    expect(tapLabel.mock.calls).toEqual([['Format'], ['Bold']])
+  } finally {
+    toolbar.remove()
+  }
+})

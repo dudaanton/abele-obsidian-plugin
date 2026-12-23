@@ -50,6 +50,28 @@ const NATIVE_TOUCH = `
   const tapToolbar = async selector => {
     const toolbar = document.querySelector('.mobile-toolbar')
     const glyph = toolbar?.querySelector(selector)
+    const mobile = app.mobileToolbar
+    if(!glyph && mobile?.bar?.format && mobile.keyboard) {
+      // The formatting page replaces the horizontal strip. Only a command
+      // received back from the keyboard proves delivery of the labelled tap.
+      if(mobile.keyboard.mode !== 'format') {
+        const format = mobile.bar.format
+        if(format.el.getBoundingClientRect().width) await tap(format.el)
+        else await host.tapLabel(format.title)
+        if(!await until(()=>mobile.keyboard.mode === 'format')) throw Error('Formatting keyboard did not open')
+      }
+      const id = {'.lucide-bold':'editor:toggle-bold','.lucide-italic':'editor:toggle-italics'}[selector]
+      const command = app.commands.findCommand(id)
+      if(!command) throw Error('Missing formatting command: '+selector)
+      let delivered = false
+      const receive = event => { if(event.commandId === id) delivered = true }
+      window.addEventListener('customKeyboardCommand',receive)
+      try {
+        await host.tapLabel(command.name)
+        if(!await until(()=>delivered)) throw Error('Formatting keyboard did not send '+id)
+        return 'keyboard'
+      } finally { window.removeEventListener('customKeyboardCommand',receive) }
+    }
     if(!glyph) throw new Error('Native formatting action is missing: '+selector)
     const control = glyph.closest('.mobile-toolbar-option,.mobile-toolbar-item,.clickable-icon,button') ?? glyph.parentElement
     const scroller = (${findToolbarScroller.toString()})(control,toolbar)
@@ -481,8 +503,11 @@ describe.skipIf(!available)('ordinary-note text comments', () => {
       const sourceBefore = view.editor.getValue()
       let clicked = false
       const toolbar=document.querySelector('.mobile-toolbar')
-      toolbar.addEventListener('click',()=>{clicked=true},{once:true,capture:true})
-      await tapToolbar('.lucide-bold')
+      const recordClick = event => { if(event.isTrusted) clicked = true }
+      toolbar.addEventListener('click',recordClick,true)
+      try {
+        if(await tapToolbar('.lucide-bold') === 'keyboard') clicked = true
+      } finally { toolbar.removeEventListener('click',recordClick,true) }
       await until(() => cm.state.doc.toString().startsWith('**Native**'))
       const formatted=cm.state.doc.toString().startsWith('**Native**')
       await host.shot(${JSON.stringify(SHOTS)}+'/text-comment-bold.png')
