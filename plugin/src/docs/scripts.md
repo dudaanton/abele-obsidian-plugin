@@ -46,7 +46,7 @@ byte, including only the selected range of a view. Set the request `Content-Type
 work in headers and text bodies. Binary bodies are opaque and any placeholder bytes
 they contain are sent literally.
 
-Uploads are buffered in memory. The Script API imposes no request size limit. Memory,
+Direct `body` uploads are buffered in memory. The Script API imposes no request size limit. Memory,
 platform and server limits still apply. `maxBytes` limits the response.
 
 `ctx.fetch`, `ctx.downloadFile` and `ctx.downloadImage` accept the same limits:
@@ -63,6 +63,60 @@ oversize response cannot be refused before that allocation. The completed respon
 checked against both Content-Length and its actual byte size. A timed-out mobile request
 can still finish in the platform, but its answer is not used. Other buffered requests
 default to 30 seconds and 20 MiB.
+
+### Multipart uploads
+
+`hashFile(path, 'SHA-256')` reads a local vault file in chunks and returns lowercase
+hex. Both hashing and uploads require indexed regular files with vault-relative paths.
+Download offloaded originals first. Absolute paths, URLs, traversal and linked paths
+are refused. A size or modification time change during the read fails the operation.
+
+```js
+const path = 'Samples/sample.bin'
+try {
+  const sha = await hashFile(path, 'SHA-256')
+  const result = await fetch('https://upload.example/items', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ${abele_key:sample}' },
+    multipart: {
+      fields: { metadata: JSON.stringify({ sha }) },
+      files: [{ field: 'files', path, filename: 'example.bin', mime: 'application/octet-stream' }]
+    },
+    maxUploadBytes: 64 * 1024 * 1024,
+    timeout: 300000
+  })
+  return { status: result.status, etag: result.headers.etag }
+} catch (error) {
+  if (error.sent) return 'Check the destination before retrying.'
+  if (error.code === 'FILE_CHANGED') return 'Wait for the file to finish saving.'
+  if (error.code === 'UPLOAD_TOO_LARGE') return 'Choose a smaller batch.'
+  throw error
+}
+```
+
+Choose POST, PUT or PATCH. Supply at least one field or file. Omit `body`, `onChunk`,
+`Content-Type` and `Content-Length`. The plugin supplies the boundary and framing.
+UTF-8 string fields come first, followed by files in array order. Repeated file
+field names are allowed. The default filename is the basename. MIME defaults to the
+type inferred from the path or `application/octet-stream`. All parts, paths and
+names are literal. Saved keys in headers use the usual destination approval.
+
+- Up to 100 files. `maxUploadBytes` is a positive integer limiting the sum of file
+  sizes, default and maximum 2 GiB. Fields and framing together have a separate
+  4 MiB limit. Field names and filenames allow up to 4096 UTF-16 code units.
+- Desktop streams from disk with backpressure, up to 2 GiB plus 4 MiB of framing
+  and fields. Phone buffers at most 16 MiB including framing, checked before reading.
+  Phone uploads need the original browser fetch and server CORS permission. Expose
+  ETag through CORS to read it. Phone hashing requires local byte-range support.
+- `maxBytes` limits the response. HTTP errors such as 409, 412, 413 and 415 are
+  ordinary results. Uploads never follow redirects or retry. A browser redirect
+  fails the request. Stop or an optional multipart `signal` cancels the operation.
+  The timeout includes preparation and transfer. An issued file read may finish.
+- Check `error.code` for `INVALID_MULTIPART`, `INVALID_PATH`, `INVALID_ALGORITHM`,
+  `FILE_NOT_FOUND`, `FILE_CHANGED`, `FILE_READ_FAILED`, `UPLOAD_DENIED`,
+  `UPLOAD_TOO_LARGE`, `UPLOAD_UNSUPPORTED`, `UPLOAD_ABORTED`, `UPLOAD_TIMEOUT`,
+  `UPLOAD_FAILED` or `RESPONSE_TOO_LARGE`. A file index, when supplied, starts at
+  zero. When `error.sent` is true the server may have committed the upload.
 
 ## Agents started by scripts
 

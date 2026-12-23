@@ -335,6 +335,16 @@ Choose a snippets folder in **Settings → Abele → Other**. The CSS files in i
 reloaded as you edit them. **Create CSS snippet** makes a new one; **Reload CSS snippets** loads
 them all again.
 
+## Uploading local files
+
+Use `fetch` with `multipart.files` and optional `multipart.fields` for POST, PUT or
+PATCH. Desktop streams up to 100 files totalling 2 GiB, with up to 4 MiB for text
+and framing. Phones buffer up to 16 MiB in total and require browser access to the
+destination through CORS. Set `maxUploadBytes` to lower the file limit.
+`hashFile(path, 'SHA-256')` computes a digest in chunks where local reads support it.
+See the Script API reference for a complete example and error codes. Stop cancels
+the transfer. Check the destination before retrying an interrupted upload.
+
 ## Background scripts
 
 An agent can start a script in the background to keep the chat available while it runs. The chat’s activity list shows its output and can stop the same run shown in Running scripts. The agent can wake on output or on completion. Restarting Obsidian interrupts the script and preserves the output already saved.
@@ -344,7 +354,7 @@ A background script can use `ctx.fetch(url, {onChunk: (line) => ctx.log(line)})`
 For an upload, pass a string, `ArrayBuffer`, typed array, `DataView` or `Blob` as `body`.
 Set `Content-Type` in `headers`, including the boundary if you assembled a multipart body.
 Binary bodies send their exact bytes, including any literal saved-key placeholder text.
-Use `JSON.stringify` to send JSON. Uploads are buffered in memory with no Script API
+Use `JSON.stringify` to send JSON. Direct body uploads are buffered in memory with no Script API
 size cap. Device, transport and server limits apply. `maxBytes` limits the response.
 
 Use functions to share logic within a background script. `ctx.runScript` is available in foreground scripts. A background script cannot open a view. Its pending script fetches and timers are cancelled when the run ends.

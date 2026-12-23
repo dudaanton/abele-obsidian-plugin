@@ -178,11 +178,11 @@ List values can contain \`;\` separator to add/remove multiple items at once.
 | \`downloadImage(url, filename?)\` | \`string\` | Download image to vault, returns saved path |
 | \`downloadFile(url, opts?)\` | \`string\` | Download any file to vault, returns saved path |
 
-\`fetch\` options: \`{ method?, headers?, body?, timeout?, maxBytes? }\`
+\`fetch\` options: \`{ method?, headers?, body?, multipart?, maxUploadBytes?, timeout?, maxBytes? }\`
 \`body\` accepts a string, \`ArrayBuffer\`, typed array, \`DataView\` or \`Blob\`. Use
 \`JSON.stringify\` for JSON and set \`Content-Type\` in \`headers\`. A binary body sends its
 exact bytes (only the selected range for views), with no saved-key substitution in
-those bytes. Uploads are buffered and have no Script API size cap. Device memory,
+those bytes. Direct body uploads are buffered and have no Script API size cap. Device memory,
 transport and server limits apply. \`maxBytes\` limits the response.
 All three network methods accept \`timeout\` (milliseconds, maximum 1800000; missing, zero or negative values use the default 300000) and \`maxBytes\` (positive integer bytes, default 20971520, maximum 209715200).
 For example: \`await fetch(url, { timeout: 1200000, maxBytes: 100 * 1024 * 1024 })\`.
@@ -195,7 +195,61 @@ finish in the platform; its answer is ignored.
 \`downloadImage\` options: \`{ filename?, headers?, timeout?, maxBytes? }\`
 
 A timeout ends the wait and prevents a late response from starting a vault write. Mobile cannot recall a request already sent, or cancel a vault write already issued.
-Secret substitution: use \`\${abele_key:name}\` in url, headers, or body to inject secrets configured in AI settings.
+Secret substitution: use \`\${abele_key:name}\` in url, headers, or text body to inject secrets configured in AI settings.
+
+### Multipart uploads
+
+\`hashFile(path, 'SHA-256')\` reads a local vault file in chunks and returns lowercase
+hex. Both hashing and uploads require indexed regular files with vault-relative paths.
+Download offloaded originals first. Absolute paths, URLs, traversal and linked paths
+are refused. A size or modification time change during the read fails the operation.
+
+\`\`\`js
+const path = 'Samples/sample.bin'
+try {
+  const sha = await hashFile(path, 'SHA-256')
+  const result = await fetch('https://upload.example/items', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer \${abele_key:sample}' },
+    multipart: {
+      fields: { metadata: JSON.stringify({ sha }) },
+      files: [{ field: 'files', path, filename: 'example.bin', mime: 'application/octet-stream' }]
+    },
+    maxUploadBytes: 64 * 1024 * 1024,
+    timeout: 300000
+  })
+  return { status: result.status, etag: result.headers.etag }
+} catch (error) {
+  if (error.sent) return 'Check the destination before retrying.'
+  if (error.code === 'FILE_CHANGED') return 'Wait for the file to finish saving.'
+  if (error.code === 'UPLOAD_TOO_LARGE') return 'Choose a smaller batch.'
+  throw error
+}
+\`\`\`
+
+Choose POST, PUT or PATCH. Supply at least one field or file. Omit \`body\`, \`onChunk\`,
+\`Content-Type\` and \`Content-Length\`. The plugin supplies the boundary and framing.
+UTF-8 string fields come first, followed by files in array order. Repeated file
+field names are allowed. The default filename is the basename. MIME defaults to the
+type inferred from the path or \`application/octet-stream\`. All parts, paths and
+names are literal. Saved keys in headers use the usual destination approval.
+
+- Up to 100 files. \`maxUploadBytes\` is a positive integer limiting the sum of file
+  sizes, default and maximum 2 GiB. Fields and framing together have a separate
+  4 MiB limit. Field names and filenames allow up to 4096 UTF-16 code units.
+- Desktop streams from disk with backpressure, up to 2 GiB plus 4 MiB of framing
+  and fields. Phone buffers at most 16 MiB including framing, checked before reading.
+  Phone uploads need the original browser fetch and server CORS permission. Expose
+  ETag through CORS to read it. Phone hashing requires local byte-range support.
+- \`maxBytes\` limits the response. HTTP errors such as 409, 412, 413 and 415 are
+  ordinary results. Uploads never follow redirects or retry. A browser redirect
+  fails the request. Stop or an optional multipart \`signal\` cancels the operation.
+  The timeout includes preparation and transfer. An issued file read may finish.
+- Check \`error.code\` for \`INVALID_MULTIPART\`, \`INVALID_PATH\`, \`INVALID_ALGORITHM\`,
+  \`FILE_NOT_FOUND\`, \`FILE_CHANGED\`, \`FILE_READ_FAILED\`, \`UPLOAD_DENIED\`,
+  \`UPLOAD_TOO_LARGE\`, \`UPLOAD_UNSUPPORTED\`, \`UPLOAD_ABORTED\`, \`UPLOAD_TIMEOUT\`,
+  \`UPLOAD_FAILED\` or \`RESPONSE_TOO_LARGE\`. A file index, when supplied, starts at
+  zero. When \`error.sent\` is true the server may have committed the upload.
 
 ### Chat listeners
 
