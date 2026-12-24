@@ -1,7 +1,11 @@
 import { requestUrl, type RequestUrlParam, type RequestUrlResponse } from 'obsidian'
 import { desktopTransport, getDesktopNet, type RequestTransport } from './netTransport'
 import type { RequestKeyConsent } from '@/secrets/destinations'
-import { NativeJsonBytesUnavailable, singleHopRequest } from '@/github/transport'
+import {
+  NativeJsonBytesUnavailable,
+  singleHopRequest,
+  type NativeMultipartPart,
+} from '@/github/transport'
 
 export interface NetworkRequest extends RequestUrlParam {
   /** Values substituted into arbitrary headers, URL or body. Never included in errors. */
@@ -16,6 +20,8 @@ export interface NetworkRequest extends RequestUrlParam {
   /** Inspect each hop and return the redirect itself before leaving the original origin. */
   sameOriginRedirects?: boolean
   maxBytes?: number
+  /** Capacitor form entries for a multipart body already serialized for desktop. */
+  nativeMultipart?: () => NativeMultipartPart[]
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000
@@ -198,6 +204,7 @@ async function sendRequest(
     maxBytes = DEFAULT_MAX_BYTES,
     requireManualRedirects,
     sameOriginRedirects,
+    nativeMultipart,
     timeoutMs,
     ...params
   } = options
@@ -213,6 +220,7 @@ async function sendRequest(
               signal,
               timeoutMs,
               exactBytes: !!requireManualRedirects,
+              nativeMultipart,
             })
         : null)
   if (!send) {

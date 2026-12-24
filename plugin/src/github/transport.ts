@@ -11,11 +11,16 @@ interface NativeHttp {
   ): Promise<{ status: number; headers: Record<string, string>; data: unknown }>
 }
 
+export type NativeMultipartPart =
+  | { type: 'string'; key: string; value: string }
+  | { type: 'base64File'; key: string; value: string; fileName: string; contentType: string }
+
 interface HopLimits {
   signal?: AbortSignal
   maxBytes?: number
   timeoutMs?: number
   exactBytes?: boolean
+  nativeMultipart?: () => NativeMultipartPart[]
 }
 
 export class NativeJsonBytesUnavailable extends Error {}
@@ -58,9 +63,11 @@ export async function nativeRequest(
     },
     // The native bridge serializes its arguments as JSON. Its file mode decodes
     // the encoded bytes before sending, preserving the caller's content type.
-    ...(request.body instanceof ArrayBuffer
-      ? { data: toBase64(new Uint8Array(request.body)), dataType: 'file' }
-      : { data: request.body }),
+    ...(limits.nativeMultipart
+      ? { data: limits.nativeMultipart(), dataType: 'formData' }
+      : request.body instanceof ArrayBuffer
+        ? { data: toBase64(new Uint8Array(request.body)), dataType: 'file' }
+        : { data: request.body }),
     responseType: 'arraybuffer',
     disableRedirects: true,
     connectTimeout: Math.min(limits.timeoutMs || Infinity, 30_000),
@@ -70,6 +77,10 @@ export async function nativeRequest(
   const declared = Object.entries(r.headers ?? {}).find(
     ([name]) => name.toLowerCase() === 'content-length'
   )?.[1]
+  // Android returns error text directly even when arraybuffer was requested.
+  // Multipart callers interpret errors from the status and do not consume the body.
+  if (limits.nativeMultipart && r.status >= 300)
+    return response(r.status, r.headers ?? {}, new Uint8Array())
   checkSize(Number(declared), limits.maxBytes)
   // CapacitorHttp decodes application/json itself on iOS even when arraybuffer was requested.
   const type =

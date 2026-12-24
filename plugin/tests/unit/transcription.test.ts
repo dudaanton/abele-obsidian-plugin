@@ -281,16 +281,35 @@ it('passes binary multipart through the redirect-controlled mobile bridge', asyn
       expect.objectContaining({
         url: 'https://speech.example.com/audio/transcriptions',
         method: 'POST',
-        dataType: 'file',
+        dataType: 'formData',
         disableRedirects: true,
       })
     )
-    const sent = request.mock.calls[0][0]
-    const form = await new Response(Buffer.from(sent.data, 'base64'), {
-      headers: { 'content-type': sent.headers['Content-Type'] },
-    }).formData()
-    expect(form.has('language')).toBe(false)
-    expect(new Uint8Array(await (form.get('file') as File).arrayBuffer())).toEqual(wav())
+    expect(request.mock.calls[0][0].data).toEqual([
+      { type: 'string', key: 'model', value: 'sample-model' },
+      { type: 'string', key: 'response_format', value: 'json' },
+      {
+        type: 'base64File',
+        key: 'file',
+        fileName: 'recording.wav',
+        contentType: 'audio/wav',
+        value: Buffer.from(wav()).toString('base64'),
+      },
+    ])
+
+    request.mockResolvedValue({
+      status: 413,
+      headers: { 'content-type': 'text/html' },
+      data: '<html>Sample private error</html>',
+    })
+    await expect(
+      transcribe(wav(), {
+        kind: 'speech',
+        endpoint: 'https://speech.example.com',
+        apiKey: '',
+        modelId: 'sample-model',
+      })
+    ).rejects.toThrow('upload limit')
   } finally {
     vi.unstubAllGlobals()
   }

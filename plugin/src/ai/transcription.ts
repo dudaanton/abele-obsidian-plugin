@@ -9,6 +9,7 @@ import { uiErrorMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
  * *answer* it instead, so the instruction is explicit and the temperature is nailed to zero.
  */
 import { headerValue, request as requestUrl, requestText } from '@/helpers/http'
+import { toBase64 } from '@/secrets/crypto'
 import { clientHeaders } from './client/clientName'
 
 export interface TranscriptionModel {
@@ -65,17 +66,6 @@ const instruction = (language?: string) =>
   ]
     .filter(Boolean)
     .join(' ')
-
-const toBase64 = (bytes: Uint8Array): string => {
-  let binary = ''
-  // In chunks: `String.fromCharCode(...bytes)` on a minute of audio is a million arguments,
-  // which overflows the call stack rather than returning a string.
-  const CHUNK = 0x8000
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK))
-  }
-  return btoa(binary)
-}
 
 /** A model that wrapped the words in a code fence or quotes despite being asked not to. */
 const unwrap = (text: string): string =>
@@ -154,16 +144,16 @@ async function transcribeSpeech(wav: Uint8Array, options: TranscribeOptions): Pr
 
   const boundary = `abele-${crypto.randomUUID()}`
   const fields = { model: options.modelId, response_format: 'json', language: options.language }
+  const entries = Object.entries(fields).filter((entry): entry is [string, string] => !!entry[1])
+  const file = { key: 'file', fileName: 'recording.wav', contentType: 'audio/wav' }
   const encoder = new TextEncoder()
-  const parts = Object.entries(fields)
-    .filter(([, value]) => value)
-    .map(
-      ([name, value]) =>
-        `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
-    )
+  const parts = entries.map(
+    ([name, value]) =>
+      `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
+  )
   const prefix = encoder.encode(
     parts.join('') +
-      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="recording.wav"\r\nContent-Type: audio/wav\r\n\r\n`
+      `--${boundary}\r\nContent-Disposition: form-data; name="${file.key}"; filename="${file.fileName}"\r\nContent-Type: ${file.contentType}\r\n\r\n`
   )
   const suffix = encoder.encode(`\r\n--${boundary}--\r\n`)
   const body = new Uint8Array(prefix.length + wav.length + suffix.length)
@@ -179,6 +169,10 @@ async function transcribeSpeech(wav: Uint8Array, options: TranscribeOptions): Pr
       'Content-Type': `multipart/form-data; boundary=${boundary}`,
     },
     body: body.buffer,
+    nativeMultipart: () => [
+      ...entries.map(([key, value]) => ({ type: 'string' as const, key, value })),
+      { ...file, type: 'base64File', value: toBase64(wav) },
+    ],
     sameOriginRedirects: true,
     maxRedirects: 0,
   }).catch((error: unknown) => {
