@@ -2,6 +2,7 @@ import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { AgentTool, AgentToolResult, Message, ReadMark } from './client'
 import type { ScopeResolver } from './ScopeResolver'
+import type { ToolContext } from './toolContext'
 
 /**
  * An agent may only change a file it has seen as it is now.
@@ -214,19 +215,27 @@ export class ReadGuard {
     return foldMarks([...marksIn(this.host.history()), ...this.live]).get(path)
   }
 
-  /** Why this call may not run, or null when it may — or when it is not this guard's to judge. */
+  /**
+   * Why this call may not run, or null when it may — or when it is not this guard's to judge.
+   *
+   * The file can be saved to between this and the write. `judged.seenHash` is filled with the
+   * version this was judged on, for the tool to compare once more as it writes (`ToolContext`).
+   */
   async check(
     toolName: string,
-    params: Record<string, unknown> | undefined
+    params: Record<string, unknown> | undefined,
+    judged?: Pick<ToolContext, 'seenHash'>
   ): Promise<string | null> {
     const target = guardedTarget(toolName, params)
     if (!target) return null
+    if (judged) judged.seenHash = null
     // Out of scope, or not there: the tool says so itself, and better than this could.
     if (!this.host.scope().isInScope(target.path)) return null
     const { app } = GlobalStore.getInstance()
     const file = app.vault.getAbstractFileByPath(target.path)
     if (!(file instanceof TFile)) return null
     const current = contentHash(await app.vault.read(file))
+    if (judged) judged.seenHash = current
     return refusal({ ...target, path: file.path }, this.view(file.path), current)
   }
 
@@ -304,9 +313,15 @@ export function withReadGuard(tools: AgentTool[], guard: ReadGuard): AgentTool[]
   return tools.map((tool) => ({
     ...tool,
     execute: async (id, params, signal, ctx) => {
-      const refused = await guard.check(tool.name, params)
+      const judged: Pick<ToolContext, 'seenHash'> = {}
+      const refused = await guard.check(tool.name, params, judged)
       if (refused) throw new Error(refused)
-      const result = await tool.execute(id, params, signal, ctx)
+      const result = await tool.execute(
+        id,
+        params,
+        signal,
+        judged.seenHash === undefined ? ctx : { ...ctx, ...judged }
+      )
       await guard.record(tool.name, params, result)
       return result
     },

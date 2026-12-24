@@ -211,3 +211,24 @@ describe('an agent a script starts', () => {
     expect(await app.vault.read(app.vault.getAbstractFileByPath('A.md') as TFile)).toBe('ALPHA')
   })
 })
+
+describe('a file saved to just before the write of an agent without a session', () => {
+  it('refuses write, naming the reason, and leaves the text', async () => {
+    const app = useVault([{ path: 'A.md', content: 'one\ntwo' }])
+    const scope = new ScopeResolver()
+    scope.fullVaultAccess.value = true
+    const [read, write] = withReadGuard(
+      [createReadFileTool({ skipScope: true }), createWriteFileTool({ skipScope: true })],
+      new ReadGuard({ history: () => [], scope: () => scope })
+    )
+    await read.execute('1', { path: 'A.md' })
+    const file = app.vault.getAbstractFileByPath('A.md') as TFile
+    const process = app.vault.process.bind(app.vault)
+    app.vault.process = async (note: TFile, change: (text: string) => string) => {
+      await app.vault.modify(note, 'one\ntwo\nmine')
+      return process(note, change)
+    }
+    await expect(write.execute('2', { path: 'A.md', content: 'new' })).rejects.toThrow(READ_FIRST)
+    expect(await app.vault.read(file)).toBe('one\ntwo\nmine')
+  })
+})

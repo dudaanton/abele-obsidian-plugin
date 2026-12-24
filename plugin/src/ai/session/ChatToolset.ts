@@ -428,7 +428,7 @@ export class ChatToolset {
           : recording.app
         try {
           // Before anything is written, so a refused call changes nothing at all.
-          const refused = await this.host.readGuard.check(tool.name, params)
+          const refused = await this.host.readGuard.check(tool.name, params, ctx)
           if (refused) throw new Error(refused)
           assertCurrent()
           const identityRefusal = pendingMcpToolRefusal(

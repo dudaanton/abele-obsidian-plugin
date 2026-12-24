@@ -142,8 +142,12 @@ export async function runSubAgent(
   }
   const bound = task.tools.map((tool) => ({
     ...tool,
-    execute: (id: string, params: Record<string, unknown>, signal?: AbortSignal) =>
-      tool.execute(id, params, signal, ctx),
+    execute: (
+      id: string,
+      params: Record<string, unknown>,
+      signal?: AbortSignal,
+      call?: ToolContext
+    ) => tool.execute(id, params, signal, { ...ctx, seenHash: call?.seenHash }),
   }))
   const guard = new ReadGuard({ history: () => [], scope: () => scope })
   const images = task.images ?? []

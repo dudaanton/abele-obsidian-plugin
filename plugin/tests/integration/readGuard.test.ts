@@ -364,3 +364,95 @@ describe('a script', () => {
     expect(text(result as unknown as ToolResultMessage)).toBe(`Edited: ${A}`)
   })
 })
+
+describe('a file saved to while a call is changing it', () => {
+  /** Lands a save after the guard has accepted the call and the tool has read the file. */
+  const saveBeforeWrite = (path: string, more: string) => {
+    let saved = false
+    const save = async () => {
+      if (saved) return
+      saved = true
+      const file = app.vault.getAbstractFileByPath(path) as TFile
+      await modify(file, (await app.vault.read(file)) + more)
+    }
+    const modify = app.vault.modify.bind(app.vault)
+    const process = app.vault.process.bind(app.vault)
+    vi.spyOn(app.vault, 'modify').mockImplementation(async (file, text) => {
+      await save()
+      return modify(file, text)
+    })
+    vi.spyOn(app.vault, 'process').mockImplementation(async (file, change) => {
+      await save()
+      return process(file, change)
+    })
+  }
+
+  it('keeps the words saved under an edit, and has to be read before the next one', async () => {
+    const session = newSession()
+    await agentDoes(session, ['read', { path: A }])
+    saveBeforeWrite(A, 'mine\n')
+    const [edit, again] = await agentDoes(
+      session,
+      ['edit', { path: A, old_string: 'alpha', new_string: 'gamma' }],
+      ['write', { path: A, content: 'all new' }]
+    )
+    expect(edit.isError).toBeFalsy()
+    expect(again.isError).toBe(true)
+    expect(text(again)).toContain(READ_FIRST)
+    expect(await content(A)).toBe('gamma\nsecond line\nmine\n')
+  })
+
+  it('is not overwritten by write', async () => {
+    const session = newSession()
+    await agentDoes(session, ['read', { path: A }])
+    saveBeforeWrite(A, 'mine\n')
+    const [write] = await agentDoes(session, ['write', { path: A, content: 'all new' }])
+    expect(write.isError).toBe(true)
+    expect(text(write)).toContain(READ_FIRST)
+    expect(await content(A)).toBe('alpha\nsecond line\nmine\n')
+  })
+
+  it.each(['write', 'edit', 'replace'])(
+    'is not taken as seen when the save lands before %s reads it',
+    async (tool) => {
+      const session = newSession()
+      await agentDoes(session, ['read', { path: A }])
+      const check = session.readGuard.check.bind(session.readGuard)
+      let calls = 0
+      vi.spyOn(session.readGuard, 'check').mockImplementation(async (name, args, judged) => {
+        const refused = await check(name, args, judged)
+        // The first look is the one before anyone is asked to approve; the second is the call's.
+        if (++calls === 2) {
+          const file = app.vault.getAbstractFileByPath(A) as TFile
+          await app.vault.modify(file, 'alpha\nsecond line\nmine\n')
+        }
+        return refused
+      })
+      const args = {
+        write: { path: A, content: 'all new' },
+        edit: { path: A, old_string: 'alpha', new_string: 'gamma' },
+        replace: {
+          path: A,
+          actions: [{ type: 'replace-in-content', old_value: 'alpha', value: 'gamma' }],
+        },
+      }[tool] as Record<string, unknown>
+      const [, next] = await agentDoes(
+        session,
+        [tool, args],
+        ['write', { path: A, content: 'later' }]
+      )
+      expect(next.isError).toBe(true)
+      expect(text(next)).toContain(READ_FIRST)
+      expect(await content(A)).toContain('mine')
+    }
+  )
+
+  it('keeps both of two edits made at once', async () => {
+    const edit = createEditFileTool({ skipScope: true })
+    await Promise.all([
+      edit.execute('1', { path: LONG, old_string: 'one', new_string: 'first' }),
+      edit.execute('2', { path: LONG, old_string: 'four', new_string: 'last' }),
+    ])
+    expect(await content(LONG)).toBe('first\ntwo\nthree\nlast\n')
+  })
+})

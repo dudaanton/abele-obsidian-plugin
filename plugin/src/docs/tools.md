@@ -528,7 +528,9 @@ step picture. A single click or tap opens the image viewer; a double click or ta
   unless this conversation has seen it as it is now: read it, had it attached to a message, or
   wrote it itself. A refusal starts with `File must be read first` and says why — never read, or
   changed since you read it (by the person, a sync or a sub-agent) — and changes nothing: read
-  the file again and redo the change against what is there now. A window of lines
+  the file again and redo the change against what is there now. A save that lands while the call
+  is running counts too: `edit` and `replace` apply to the text as it is at the write, keep what
+  was saved, and want the file read before the next change; `write` is refused. A window of lines
   (`start_line`/`end_line`) is enough for `edit` and `replace`; `write` replaces everything, so
   it needs the whole file read. Creating a file needs no read, and neither do `mv`, `cp` and `rm`;
   a note moved or copied keeps counting as read at its new path. What was read is forgotten

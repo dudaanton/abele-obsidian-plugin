@@ -2,9 +2,51 @@ import type { AgentTool } from '../client'
 import { guardChatWrite } from './chatWriteGuard'
 import { EDIT_DESCRIPTION } from './fileToolDescriptions'
 import { appOf, scopeOf } from '../toolContext'
-import { TFile } from 'obsidian'
+import { TFile, type App } from 'obsidian'
 import { contentHash } from '../readGuard'
 import { noteFileToolScriptWrite } from '@/scripting/trust/fileToolScriptWrite'
+
+/** How often a change is worked out again when the note is saved to at the same moment. */
+const MAX_ATTEMPTS = 5
+
+interface Rewritten {
+  before: string
+  after: string
+}
+
+/**
+ * Changes a note's text as it is at the write. The person may be typing into it, or another
+ * branch editing it: a save that lands after the text was read has the change worked out again
+ * on the new text, so neither is lost. `change` returns null when there is nothing to write.
+ *
+ * `beforeWrite` is awaited with the exact text about to be written, on every attempt; that is
+ * why the change is not simply computed inside `vault.process`, which cannot wait.
+ */
+export async function rewriteNote(
+  app: App,
+  file: TFile,
+  change: (current: string) => string | null,
+  opts: { signal?: AbortSignal; beforeWrite: (text: string) => Promise<void> }
+): Promise<Rewritten | null> {
+  for (let attempt = 1; ; attempt++) {
+    const before = await app.vault.read(file)
+    const after = change(before)
+    if (after === null) return null
+    if (attempt > MAX_ATTEMPTS)
+      throw new Error(`${file.path} keeps changing, so its text was not replaced. Read it again.`)
+    opts.signal?.throwIfAborted()
+    await opts.beforeWrite(after)
+    opts.signal?.throwIfAborted()
+    let written = false
+    await app.vault.process(file, (current) => {
+      opts.signal?.throwIfAborted()
+      if (current !== before) return current
+      written = true
+      return after
+    })
+    if (written) return { before, after }
+  }
+}
 
 export function createEditFileTool(opts?: {
   skipScope?: boolean
@@ -41,26 +83,38 @@ export function createEditFileTool(opts?: {
       const file = app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile)) throw new Error(`File not found: ${path}`)
       guardChatWrite(file.path)
-      const content = await app.vault.read(file)
-      if (!content.includes(old_string)) {
-        throw new Error(`String not found in file: "${old_string.slice(0, 100)}"`)
-      }
-      // A function, not the string: in a replacement string `$&` and `$'` are patterns, not text.
-      const updated = content.replace(old_string, () => new_string)
-      signal?.throwIfAborted()
-      await noteFileToolScriptWrite(
+      const seenHash = ctx?.seenHash ?? contentHash(await app.vault.read(file))
+      const { before, after } = await rewriteNote(
         app,
-        file.path,
-        updated,
-        opts?.scriptAuthor,
-        ctx?.session?.scriptReviewChatId
+        file,
+        (content) => {
+          if (!content.includes(old_string)) {
+            throw new Error(`String not found in file: "${old_string.slice(0, 100)}"`)
+          }
+          // A function, not the string: in a replacement string `$&` and `$'` are patterns, not text.
+          return content.replace(old_string, () => new_string)
+        },
+        {
+          signal,
+          beforeWrite: (text) =>
+            noteFileToolScriptWrite(
+              app,
+              file.path,
+              text,
+              opts?.scriptAuthor,
+              ctx?.session?.scriptReviewChatId
+            ),
+        }
       )
-      signal?.throwIfAborted()
-      await app.vault.modify(file, updated)
       return {
         content: [{ type: 'text', text: `Edited: ${path}` }],
         details: { diff: { old: old_string, new: new_string }, path },
-        seen: { path: file.path, hash: contentHash(updated) },
+        // Not when somebody saved to the file meanwhile: the agent has not seen their words, and
+        // must read before it writes again.
+        seen:
+          contentHash(before) === seenHash
+            ? { path: file.path, hash: contentHash(after) }
+            : undefined,
       }
     },
   }

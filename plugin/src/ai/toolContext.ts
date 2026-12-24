@@ -15,6 +15,11 @@ export interface ToolContext {
   /** A person approved this particular call. */
   approved?: boolean
   listenerRevision?: string
+  /**
+   * The version of the file the read guard accepted for this call, null when it found no such
+   * file. Set only for a call the guard judges; the tool compares it with the text it writes over.
+   */
+  seenHash?: string | null
   /** Bindings captured by the owner-approved download call. */
   downloadKeyConsent?: import('./tools/secretUtils').DownloadKeyApproval
   /** Original host and live invocation/write validity, currently consumed by create-only ZIP. */

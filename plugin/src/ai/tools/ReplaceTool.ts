@@ -8,11 +8,9 @@ import { getNoteBody, replaceNoteBody } from '@/helpers/notesUtils'
 import { TFile } from 'obsidian'
 import { contentHash } from '../readGuard'
 import { READ_FIRST_EDIT } from './fileToolDescriptions'
+import { rewriteNote } from './EditFileTool'
 import { noteFileToolScriptWrite } from '@/scripting/trust/fileToolScriptWrite'
 import { noteAgentScriptWrite } from '@/scripting/trust/agentScriptWrites'
-
-/** How often the text is worked out again when the note is saved to at the same moment. */
-const MAX_BODY_ATTEMPTS = 5
 
 interface ActionParam {
   type:
@@ -136,8 +134,10 @@ export function createReplaceTool(opts?: {
 
       // The body as this call alone would leave it. The person may be typing meanwhile: every
       // step works on the text it finds at that moment, and this tells whether it found theirs.
-      let expectedBody = getNoteBody(await app.vault.read(file))
-      let othersWrote = false
+      const first = await app.vault.read(file)
+      let expectedBody = getNoteBody(first)
+      // Saved to since the read guard accepted this call: the agent has not seen those words.
+      let othersWrote = ctx?.seenHash != null && contentHash(first) !== ctx.seenHash
 
       // Read current frontmatter
       if (!opts?.scriptAuthor && actions.some((action) => action.type !== 'move'))
@@ -172,35 +172,33 @@ export function createReplaceTool(opts?: {
       }
 
       // Apply content changes. A call that matched nothing writes nothing, and says so.
-      let contentChanged = false
-      for (let attempt = 1; bodyActions.length && !contentChanged; attempt++) {
-        const raw = await app.vault.read(file)
-        const body = getNoteBody(raw)
-        const newBody = applyToBody(body)
-        if (newBody === body) break
-        if (attempt > MAX_BODY_ATTEMPTS)
-          throw new Error(`${path} keeps changing, so its text was not replaced. Read it again.`)
-        const updated = replaceNoteBody(raw, newBody)
-        signal?.throwIfAborted()
-        await noteFileToolScriptWrite(
-          app,
-          file.path,
-          updated,
-          opts?.scriptAuthor,
-          ctx?.session?.scriptReviewChatId
-        )
-        signal?.throwIfAborted()
-        await app.vault.process(file, (current) => {
-          signal?.throwIfAborted()
-          // Saved to since it was read: the replacement is worked out again on the new text.
-          if (current !== raw) return current
-          contentChanged = true
-          return updated
-        })
-        if (contentChanged) {
-          if (body !== expectedBody) othersWrote = true
-          expectedBody = newBody
-        }
+      const written = bodyActions.length
+        ? await rewriteNote(
+            app,
+            file,
+            (raw) => {
+              const body = getNoteBody(raw)
+              const newBody = applyToBody(body)
+              return newBody === body ? null : replaceNoteBody(raw, newBody)
+            },
+            {
+              signal,
+              beforeWrite: (text) =>
+                noteFileToolScriptWrite(
+                  app,
+                  file.path,
+                  text,
+                  opts?.scriptAuthor,
+                  ctx?.session?.scriptReviewChatId
+                ),
+            }
+          )
+        : null
+      const contentChanged = written !== null
+      if (written) {
+        if (fmChanged ? getNoteBody(written.before) !== expectedBody : written.before !== first)
+          othersWrote = true
+        expectedBody = getNoteBody(written.after)
       }
 
       // An open editor is left to Obsidian, which merges the write into what is being typed:

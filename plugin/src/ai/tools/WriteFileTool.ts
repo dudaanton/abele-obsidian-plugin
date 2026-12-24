@@ -4,7 +4,7 @@ import { guardChatWrite } from './chatWriteGuard'
 import { NUMBERS_NOT_TEXT, READ_FIRST_WRITE } from './fileToolDescriptions'
 import { appOf, scopeOf } from '../toolContext'
 import { TFile } from 'obsidian'
-import { contentHash } from '../readGuard'
+import { contentHash, READ_FIRST } from '../readGuard'
 import { noteFileToolScriptWrite } from '@/scripting/trust/fileToolScriptWrite'
 
 export function createWriteFileTool(opts?: {
@@ -42,7 +42,7 @@ export function createWriteFileTool(opts?: {
       const file = app.vault.getAbstractFileByPath(path)
       if (!(file instanceof TFile)) throw new Error(`File not found: ${path}`)
       guardChatWrite(file.path)
-      const old = await app.vault.read(file)
+      let old = await app.vault.read(file)
       signal?.throwIfAborted()
       await noteFileToolScriptWrite(
         app,
@@ -52,14 +52,20 @@ export function createWriteFileTool(opts?: {
         ctx?.session?.scriptReviewChatId
       )
       signal?.throwIfAborted()
-      if (opts?.expectedContent !== undefined) {
-        await app.vault.process(file, (current) => {
-          signal?.throwIfAborted()
-          if (current !== opts.expectedContent)
-            throw new Error('File has changed while preparing the edit; read it again')
-          return content
-        })
-      } else await app.vault.modify(file, content)
+      const seenHash = ctx?.seenHash
+      await app.vault.process(file, (current) => {
+        signal?.throwIfAborted()
+        if (opts?.expectedContent !== undefined && current !== opts.expectedContent)
+          throw new Error('File has changed while preparing the edit; read it again')
+        // The whole text goes, so it has to be the text the agent saw. A script has no such
+        // version, and means to overwrite whatever is there.
+        if (seenHash !== undefined && contentHash(current) !== seenHash)
+          throw new Error(
+            `${READ_FIRST}: ${path} was saved to while this call was running, and was left alone. Read it again, then make the change.`
+          )
+        old = current
+        return content
+      })
       return {
         content: [{ type: 'text', text: `Written: ${path}` }],
         details: { diff: { old, new: content }, path },
