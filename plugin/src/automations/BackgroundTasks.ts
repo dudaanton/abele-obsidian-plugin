@@ -68,11 +68,20 @@ interface ListenerState extends ListenerDefinition {
 
 /**
  * Drops the output of finished tasks the person cleared. The task stays as a stub, so the call
- * that started it is never run again. One whose end the chat has not been told yet keeps its
- * output for that: it goes with the next clearing, or as soon as room is needed.
+ * that started it is never run again. One whose end the chat has not been told yet, or whose
+ * output it has not read to the end, keeps it: it goes with a later clearing, or when room is
+ * needed. `unread` lets go of what was not read too.
  */
-function releaseCleared(state: TaskState): void {
-  const waiting = new Set(state.inbox.filter((row) => row.pending).map((row) => row.task))
+function releaseCleared(state: TaskState, unread = false): void {
+  const waiting = new Set<string>()
+  for (const row of state.inbox) {
+    // How a task ended comes with the wake itself; only its output is left to read.
+    const toRead =
+      !unread &&
+      row.record.kind !== 'exit' &&
+      row.sequence > (state.tasks.get(row.task)?.readPosition?.through ?? 0)
+    if (row.pending || toRead) waiting.add(row.task)
+  }
   const released = new Set<string>()
   for (const [id, task] of state.tasks) {
     if (!task.hidden || !task.terminal || task.cleared || waiting.has(id)) continue
@@ -85,6 +94,12 @@ function releaseCleared(state: TaskState): void {
     released.add(id)
   }
   if (released.size) state.inbox = state.inbox.filter((row) => !released.has(row.task))
+}
+
+/** Lets go of cleared output until `bytes` more fit: first what was read, then the rest. */
+function makeRoom(state: TaskState, bytes: number): void {
+  for (const unread of [false, true])
+    if ((state.bytes ?? 0) + bytes > MAX_VAULT_OUTPUT) releaseCleared(state, unread)
 }
 
 function readyPage(state: TaskState, id: string) {
@@ -301,7 +316,7 @@ export class BackgroundTasks {
           record: { kind: 'stdout', text },
         })
       }
-      if ((state.bytes ?? 0) + bytes > MAX_VAULT_OUTPUT) releaseCleared(state)
+      makeRoom(state, bytes)
       if (
         (task.bytes ?? 0) + bytes > MAX_TASK_OUTPUT ||
         (state.bytes ?? 0) + bytes > MAX_VAULT_OUTPUT ||
@@ -626,7 +641,7 @@ export class BackgroundTasks {
           (sum, record) => sum + (record.kind === 'exit' ? 0 : size(record.text) + 32),
           0
         )
-      if ((state.bytes ?? 0) + delta > MAX_VAULT_OUTPUT) releaseCleared(state)
+      makeRoom(state, delta)
       if (
         (task.bytes ?? 0) + delta > MAX_TASK_OUTPUT ||
         (state.bytes ?? 0) + delta > MAX_VAULT_OUTPUT

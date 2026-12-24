@@ -81,6 +81,7 @@ it('frees the output of finished tasks when they are cleared, and keeps the call
   ])
   await tasks.ingest('going', 0, 1, [{ kind: 'stdout', text: 'still coming' }])
   await tasks.deliver('chat', { admit: async () => true })
+  await tasks.readCommand('chat', 'done', undefined, 0, 'reading')
 
   await tasks.clearFinished(command.path)
   await store.close()
@@ -101,6 +102,55 @@ it('frees the output of finished tasks when they are cleared, and keeps the call
   await recovered.registerCommand('done', 'chat', policy, command, 0)
   expect(await recovered.checkpoint('done')).toBeUndefined()
   await reopened.close()
+})
+
+it('keeps cleared output the agent was told about and has not read to its end', async () => {
+  const store = new BackgroundTaskStore(new IDBFactory(), 'example')
+  const tasks = new BackgroundTasks(store)
+  await tasks.registerCommand('done', 'chat', { wake: 'completion' }, command, 0)
+  await tasks.ingest('done', 0, 1, [
+    { kind: 'stdout', text: 'x'.repeat(1500) },
+    { kind: 'exit', code: 0 },
+  ])
+  await tasks.deliver('chat', { admit: async () => true })
+  await tasks.clearFinished(command.path)
+  const first = await tasks.readCommand('chat', 'done', undefined, 0, 'first')
+  expect(first).toMatchObject({ record: { kind: 'stdout' }, offset: 1024 })
+
+  // Half of it is not all of it.
+  await tasks.clearFinished(command.path)
+  const rest = await tasks.readCommand('chat', 'done', undefined, 0, 'second')
+  expect(rest).toMatchObject({ record: { text: 'x'.repeat(476) } })
+
+  // Only the exit is left, which the wake already told.
+  await tasks.clearFinished(command.path)
+  expect(await tasks.readCommand('chat', 'done')).toMatchObject({ cleared: true })
+  await store.close()
+})
+
+it('makes room with cleared output that was read before what was not', async () => {
+  const store = new BackgroundTaskStore(new IDBFactory(), 'example')
+  const tasks = new BackgroundTasks(store)
+  const policy = { wake: 'completion' as const }
+  for (const id of ['unread', 'read', 'c', 'd', 'e'])
+    await tasks.registerCommand(id, 'chat', policy, command, 0)
+  for (const id of ['unread', 'read', 'c', 'd'])
+    await tasks.ingest(id, 0, 1, [
+      { kind: 'stdout', text: chunk },
+      ...(id === 'c' || id === 'd' ? [] : [{ kind: 'exit' as const, code: 0 }]),
+    ])
+  await tasks.deliver('chat', { admit: async () => true })
+  await tasks.clearFinished(command.path)
+  const { through } = await tasks.readCommand('chat', 'read', 0, 7 * 1024 * 1024 - 10)
+  await store.update((state) => {
+    state.tasks.get('read')!.readPosition = { through, offset: 0 }
+  })
+
+  await tasks.ingest('e', 0, 1, [{ kind: 'stdout', text: chunk }])
+  expect(await tasks.readCommand('chat', 'read')).toMatchObject({ cleared: true })
+  expect(await tasks.readCommand('chat', 'unread')).toMatchObject({ record: { kind: 'stdout' } })
+  expect(await tasks.readCommand('chat', 'e')).toMatchObject({ record: { kind: 'stdout' } })
+  await store.close()
 })
 
 it('tells the chat how a cleared task ended before its output goes', async () => {
