@@ -5,6 +5,7 @@ import { h, shallowReactive, type VNode } from 'vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { applyWordEdit, type WordEdit } from './edit'
 import { readOfficeBytes } from '@/ooxml/vaultAdapter'
+import { sameBytes } from '@/ooxml/write'
 import { loadWordBytes, vaultWordResources, writeWordChange } from './vaultAdapter'
 import type { WordPackage } from './package'
 import { wordPageModel } from './pageAdapter'
@@ -43,12 +44,30 @@ export class DocxView extends FileView {
     super(leaf)
     this.registerEvent(
       this.app.vault.on('modify', (file) => {
-        if (!(file instanceof TFile) || file.path !== this.file?.path || this.saving) return
-        if (this.closing) return
-        if (this.editing) this.externalChange = true
-        else void this.onLoadFile(file)
+        if (file instanceof TFile) void this.onDocumentModified(file)
       })
     )
+  }
+  /** Reloads the page for a change from outside; the page's own save, told of late, is not one. */
+  async onDocumentModified(file: TFile): Promise<void> {
+    if (file.path !== this.file?.path || this.saving || this.closing) return
+    if (this.editing) {
+      this.externalChange = true
+      return
+    }
+    this.externalChange = false
+    const token = this.token
+    // A change queued by the same gesture is saved first, and is then the page's own.
+    await this.pending
+    if (token !== this.token) return
+    const bytes = await readOfficeBytes(this.app, file).catch((): null => null)
+    if (token !== this.token || this.saving || this.closing) return
+    if (this.editing) {
+      this.externalChange = true
+      return
+    }
+    if (bytes && this.document && sameBytes(this.document.original, bytes)) return
+    await this.onLoadFile(file)
   }
   getViewType() {
     return DOCX_VIEW_TYPE
@@ -177,7 +196,7 @@ export class DocxView extends FileView {
       app.unmount()
       if (this.controls === app) this.controls = null
       this.editing = false
-      if (this.externalChange && this.file) void this.onLoadFile(this.file)
+      if (this.externalChange && this.file) void this.onDocumentModified(this.file)
     }
     const app = mountKit(host, { render: () => render(close) }, null, { remove: true })
     this.controls = app
@@ -307,7 +326,7 @@ export class DocxView extends FileView {
           onEditorState: (open: boolean) => {
             this.editing = open
             if (!open && this.externalChange && this.file && !this.saving && !this.closing)
-              void this.onLoadFile(this.file)
+              void this.onDocumentModified(this.file)
           },
         }),
     })

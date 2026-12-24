@@ -138,6 +138,28 @@ it('writes nothing on closing a page nothing was typed in', async () => {
   expect(write).not.toHaveBeenCalled()
 })
 
+it('keeps the page when the file is only told to have changed after its own save', async () => {
+  const { app, file, view, edit } = await opened()
+  await type(view, 'Sample original')
+  await edit({ operation: 'insert', paragraph: 1, text: ' draft' })
+  const page = view.contentEl.querySelector('.abele-word-page')
+  Object.assign(view, { externalChange: true })
+  view.contentEl
+    .querySelector('textarea')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await flush()
+  await flush()
+  expect(view.contentEl.querySelector('.abele-word-page')).toBe(page)
+  await view.onDocumentModified(file)
+  expect(view.contentEl.querySelector('.abele-word-page')).toBe(page)
+
+  const changed = sampleDocx(paragraph('Sample other words'))
+  await app.vault.modifyBinary(file, changed.buffer as ArrayBuffer)
+  await view.onDocumentModified(file)
+  expect(view.contentEl.querySelector('.abele-word-page')).not.toBe(page)
+  expect(view.document?.paragraphs[0].text).toBe('Sample other words')
+})
+
 type Dialogs = {
   advanced(paragraph: number, picture?: boolean): Promise<void>
   askLink(edit: Omit<WordEdit, 'url'>): Promise<void>
