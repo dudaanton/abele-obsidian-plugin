@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { ConnectionSets } from '@/sync/connectionSets'
 
 it('validates progress reads without compiling a parser in the renderer task', () => {
@@ -27,6 +28,8 @@ it('validates progress reads without compiling a parser in the renderer task', (
       raw = value
     },
   })
+  // zod asks once per app whether code may be compiled at all; what is counted here comes after.
+  z.object({}).parse({})
   const compile = vi.spyOn(globalThis, 'Function').mockImplementation(function () {
     throw new Error('synchronous parser compilation')
   })

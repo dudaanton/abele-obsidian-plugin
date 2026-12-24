@@ -21,6 +21,7 @@ it.each([DeletedFilesModal])(
     vi.spyOn(historyPort, 'tokenHistory').mockReturnValue({
       log: ref([]),
       client: () => ({ trash: () => trash }),
+      clients: () => [{ trash: () => trash }],
     } as never)
     const opened = vi.spyOn(Modal.prototype, 'open'),
       dismissed = vi.fn(),
