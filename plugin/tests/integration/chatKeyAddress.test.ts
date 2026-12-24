@@ -97,3 +97,58 @@ it('keeps the message, allows exactly this address and gets the answer', async (
     wrapper.unmount()
   }
 })
+
+it('allows the key of the provider that failed, not of another with the same name and address', async () => {
+  const config = AbeleConfig.getInstance()
+  const same = (id: string) => ({
+    ...held(id),
+    name: 'Same name',
+    baseUrl: 'https://shared.example/v1',
+    unconfirmedAddresses: [{ keyId: `sample-${id}`, origin: 'https://shared.example' }],
+  })
+  config.ai = { ...config.ai, providers: [same('one'), same('two')] }
+  const registry = AgentRegistry.getInstance()
+  registry.update(session.agent.value!.id, { providerId: 'two' })
+  const wrapper = mount(AiChat)
+  try {
+    await session.sendMessage('a sample question')
+    await flushPromises()
+    await wrapper.get('[data-testid="chat-allow-address"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(session.allMessages.value.at(-1)).toMatchObject({ content: 'Sample answer' })
+    )
+    const [, init] = fetched.mock.calls[0] as [string, RequestInit]
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer value-two')
+    expect(unconfirmedDestinations(config).map((d) => d.keyId)).toEqual(['sample-one'])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('offers no button when a reopened chat cannot tell which of two keys failed', async () => {
+  const config = AbeleConfig.getInstance()
+  const one = held('one')
+  config.ai = {
+    ...config.ai,
+    providers: [
+      one,
+      {
+        ...one,
+        id: 'two',
+        apiKeyId: 'sample-two',
+        unconfirmedAddresses: [{ keyId: 'sample-two', origin: 'https://one.example' }],
+      },
+    ],
+  }
+  const wrapper = mount(AiChat)
+  try {
+    await session.sendMessage('a sample question')
+    // Only the text of a failure is kept in the chat file.
+    session.errorPresentation.value = null
+    await flushPromises()
+    expect(wrapper.find('.abele-ai-chat__error').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="chat-allow-address"]').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})

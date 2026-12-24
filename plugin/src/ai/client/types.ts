@@ -1,4 +1,5 @@
 import type { ToolContext } from '../toolContext'
+import type { Destination } from '@/secrets/DestinationPolicy'
 
 // ── Message types ────────────────────────────────────────────
 
@@ -47,6 +48,8 @@ export interface AssistantMessage {
   usage: Usage
   stopReason: StopReason
   errorMessage?: string
+  /** The failure is this key waiting for its address; its name alone could mean another key. */
+  waitingKey?: Destination
   timestamp: number
   chatMessageId?: string
 }
@@ -198,6 +201,8 @@ export interface ModelConfig {
   requestTimeoutSeconds?: number
   /** A stored key is held until its destination is approved on this device. */
   keyError?: string
+  /** Which key and address `keyError` is about. */
+  waitingKey?: Destination
   contextWindow: number
   maxTokens: number
   supportsReasoning: boolean

@@ -1,6 +1,6 @@
 import { ResponsesStreamAdapter, type ResponsesEvent } from './responses'
 import { request as requestUrl, withDeadline, readTextLimited, checkRequest } from '@/helpers/http'
-import { SERVICE_REQUEST } from '@/secrets/destinations'
+import { KeyAddressWaits, SERVICE_REQUEST } from '@/secrets/destinations'
 import { requestTimeoutSeconds } from '@/ai/requestTimeout'
 import { mobileBackground } from '@/ai/mobileBackground'
 import { prepareImageForApi } from '@/ai/imagePrep'
@@ -195,7 +195,10 @@ export class OpenAIClient {
     try {
       // Preparation and connection failures are turn outcomes too: throwing past the loop
       // would discard the tool calls and results it has already accumulated this run.
-      if (model.keyError) throw new Error(model.keyError)
+      if (model.keyError) {
+        output.waitingKey = model.waitingKey
+        throw new Error(model.keyError)
+      }
       const resolved = await OpenAIClient.resolveVaultImages(messages)
       const body = this.buildRequestBody(model, systemPrompt, resolved, tools, options)
       const serialized = await serializeRequest(body, signal)
@@ -382,6 +385,7 @@ export class OpenAIClient {
       const msg = err instanceof Error ? err.message : String(err)
       output.stopReason = 'error'
       output.errorMessage = msg
+      if (err instanceof KeyAddressWaits) output.waitingKey = err.destination
       yield { type: 'error', error: msg, message: output }
       return
     }

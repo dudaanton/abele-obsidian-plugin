@@ -628,7 +628,7 @@ import AiCommentTrail from './AiCommentTrail.vue'
 import AiDiscussionAnchor from './AiDiscussionAnchor.vue'
 import TemplateVariablesModal from './TemplateVariablesModal.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { waitingServiceFor } from '@/secrets/destinations'
+import { waitingKeyOf, waitingServiceFor } from '@/secrets/destinations'
 import { allowWaitingService, keyConsentError } from '@/secrets/manualConsent'
 import { ChatService } from '@/ai/ChatService'
 import AiNodeScopeChips from './AiNodeScopeChips.vue'
@@ -1669,7 +1669,9 @@ const onRetryRequest = async () => {
 const waitingAddress = computed(() => {
   const failed = session.value?.error.value
   void AbeleConfig.getInstance().version.value
-  return failed ? waitingServiceFor(failed, AbeleConfig.getInstance())?.destination : undefined
+  if (!failed) return undefined
+  const key = waitingKeyOf(session.value?.errorPresentation?.value)
+  return waitingServiceFor(failed, AbeleConfig.getInstance(), key)?.destination
 })
 const allowingAddress = ref(false)
 const onAllowAddress = async () => {

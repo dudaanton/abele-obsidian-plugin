@@ -75,10 +75,21 @@ function serviceWait(
   return refusedDestinations().has(destination) ? 'refused' : null
 }
 
-const waitMessage = ({ name, origin }: Destination, wait: 'unconfirmed' | 'refused'): UiMessage =>
-  wait === 'refused'
-    ? uiMessage('streamBError.keyAddressRefused', { name, origin })
-    : uiMessage('streamBError.keyAddressWaits', { name, origin })
+/** What is said about a waiting key, with the key itself beside the words, never in them. */
+type WaitMessage = UiMessage & { readonly destination: Destination }
+
+const waitMessage = (destination: Destination, wait: 'unconfirmed' | 'refused'): WaitMessage => {
+  const { name, origin } = destination
+  const message =
+    wait === 'refused'
+      ? uiMessage('streamBError.keyAddressRefused', { name, origin })
+      : uiMessage('streamBError.keyAddressWaits', { name, origin })
+  return { ...message, destination }
+}
+
+/** The key a shown error is about, when the error was a waiting key. */
+export const waitingKeyOf = (message: UiMessage | null | undefined): Destination | undefined =>
+  message && 'destination' in message ? (message as WaitMessage).destination : undefined
 
 /** A service's key was not sent, and one button allows exactly this address. */
 export class KeyAddressWaits extends UiError {
@@ -92,7 +103,7 @@ export class KeyAddressWaits extends UiError {
 
 export interface WaitingService {
   destination: Destination
-  message: UiMessage
+  message: WaitMessage
 }
 
 /** Every service whose key waits for a person on this device. */
@@ -107,12 +118,19 @@ export function waitingServices(settings: AbeleSettings): WaitingService[] {
   })
 }
 
-/** The wait an error text is about: a model error reaches the chat as its English text only. */
+/**
+ * The wait an error is about: the key that failed when the error names it. A reopened chat has
+ * only the English text, which counts when it can mean one key and no other.
+ */
 export function waitingServiceFor(
   error: string,
-  settings: AbeleSettings
+  settings: AbeleSettings,
+  failed?: Destination
 ): WaitingService | undefined {
-  return waitingServices(settings).find(({ message }) => new UiError(message).message === error)
+  const waiting = waitingServices(settings)
+  if (failed) return waiting.find(({ destination }) => samePair(destination, failed))
+  const same = waiting.filter(({ message }) => new UiError(message).message === error)
+  return same.length === 1 ? same[0] : undefined
 }
 
 /** Services whose key goes to the address in the settings, for the review to show. */
@@ -345,11 +363,15 @@ export function providerKey(
   keyId: string,
   url: string,
   settings: AbeleSettings
-): { apiKey: string; keyError?: string } {
+): { apiKey: string; keyError?: string; waitingKey?: Destination } {
   try {
     return { apiKey: keyFor(keyId, url, settings) }
   } catch (error) {
-    return { apiKey: '', keyError: (error as Error).message }
+    return {
+      apiKey: '',
+      keyError: (error as Error).message,
+      ...(error instanceof KeyAddressWaits ? { waitingKey: error.destination } : {}),
+    }
   }
 }
 export function keyFor(keyId: string, url: string, settings: AbeleSettings): string {
