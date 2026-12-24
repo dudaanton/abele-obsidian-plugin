@@ -112,7 +112,7 @@ export function adapterStore(app: App): RewindStore {
     return out
   }
   const sizes = (): Promise<Map<string, ChatFiles>> => {
-    if (own.sizes) return own.sizes
+    if (own.sizes !== null) return own.sizes
     const measuring: Promise<Map<string, ChatFiles>> = measure().catch((err: unknown) => {
       if (own.sizes === measuring) own.sizes = null
       throw err

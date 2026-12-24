@@ -431,7 +431,7 @@ const send = () => {
       // Set before the command, which may put something of its own in the field.
       write(words)
       setExpanded(false)
-      nextTick(autoResize)
+      void nextTick(autoResize)
       if (!words) emit('command', cmd)
       // The prompts open from an empty field, which these words would have to leave.
       else if (cmd !== '/prompt')

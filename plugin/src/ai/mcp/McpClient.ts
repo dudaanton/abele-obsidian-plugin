@@ -188,7 +188,7 @@ export class McpClient {
 
   /** A new session in place of `stale`; calls refused together share the one that is begun. */
   private renew(stale: string): Promise<void> {
-    if (this.renewing) return this.renewing
+    if (this.renewing !== null) return this.renewing
     if (this.session !== null && this.session !== stale) return Promise.resolve()
     this.session = null
     this.renewing = this.initialize().finally(() => {
