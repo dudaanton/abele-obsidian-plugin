@@ -95,6 +95,20 @@ describe('script archive extraction', () => {
   it('keeps a name that is not UTF-8 as the archive gives it', async () => {
     expect(await extract(zip({ 'café.md': 'text' }))).toEqual(['Output/café.md'])
   })
+  it('unpacks several files into folders the index does not list', async () => {
+    const index = app.vault.getAbstractFileByPath.bind(app.vault)
+    vi.spyOn(app.vault, 'getAbstractFileByPath').mockImplementation((path) =>
+      path.split('/').some((part) => part.startsWith('.')) ? null : index(path)
+    )
+    const create = app.vault.createFolder.bind(app.vault)
+    vi.spyOn(app.vault, 'createFolder').mockImplementation(async (path) => {
+      if (await app.vault.adapter.exists(path)) throw new Error('Folder already exists.')
+      return create(path)
+    })
+    expect(
+      (await extract(zip({ '.config/one.md': '1', '.config/two.md': '2', 'sub/a.md': '3' }))).sort()
+    ).toEqual(['Output/.config/one.md', 'Output/.config/two.md', 'Output/sub/a.md'])
+  })
   it('rejects excessive entry counts before creating anything', async () => {
     const files: Record<string, string> = {}
     for (let n = 0; n <= 5000; n++) files[`sample-${n}.txt`] = ''

@@ -931,7 +931,13 @@ export function buildScriptContext(opts: {
             assertExternalDestinationAvailable(app, path)
             const dir = path.split('/').slice(0, -1).join('/')
             s.throwIfAborted()
-            if (dir && !app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir)
+            // The index has no hidden folders, so one missing from it may still be on disk.
+            if (
+              dir &&
+              !app.vault.getAbstractFileByPath(dir) &&
+              !(await app.vault.adapter.exists(dir))
+            )
+              await app.vault.createFolder(dir)
             s.throwIfAborted()
             assertExternalDestinationAvailable(app, path)
             await app.vault.createBinary(
