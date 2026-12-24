@@ -30,6 +30,8 @@ export interface FoliateLocation {
   reason?: string
   fraction?: number
   cfi?: string
+  /** After going somewhere: the place gone to, when it is not the top of the page showing it. */
+  placeCFI?: string
   tocItem?: { label?: string; href?: string } | null
   location?: { current: number; next: number; total: number }
   section?: { current: number; total: number }

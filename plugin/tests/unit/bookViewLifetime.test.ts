@@ -223,6 +223,23 @@ describe('the place kept of a book', () => {
   const jump = (view: unknown, detail: Record<string, unknown>) =>
     (view as Inner).onRelocate({ section: { current: 0, total: 3 }, ...detail })
 
+  it('is where a jump went, not the top of the page it is on, and stays when laid out anew', async () => {
+    const { view, show } = tab(fakeReader())
+    await show(OLD)
+    jump(view, {
+      reason: 'navigation',
+      cfi: 'epubcfi(/6/4)',
+      placeCFI: 'epubcfi(/6/6)',
+      fraction: 0.5,
+    })
+    const kept = async () => (await bookPlaces().get(`path:${OLD}`))?.cfi
+    await vi.waitFor(async () => expect(await kept()).toBe('epubcfi(/6/6)'))
+    jump(view, { reason: 'anchor', cfi: 'epubcfi(/6/2)', fraction: 0.4 })
+    await Promise.resolve()
+    expect(await kept()).toBe('epubcfi(/6/6)')
+    view.unload()
+  })
+
   it('is where the person went in a book that could not be opened at its place', async () => {
     await bookPlaces().set(`path:${OLD}`, { cfi: 'epubcfi(/6/18)', fraction: 0.9, path: OLD })
     const reader = Object.assign(fakeReader(), {

@@ -115,3 +115,23 @@ export class SectionProgress {
         return [index, fractionInSection]
     }
 }
+
+// ABELE PATCH: what is on screen (`range`) from the words gone to (`target`, an element or a range)
+// on. A place kept from the top of the page is another page once the text is laid out narrower or
+// shorter: the page those words are on may end before the chapter gone to. The page as it is when
+// the target is no place in its words: a number (how far in the chapter), a picture (a range from
+// inside it leaves its box out), or anything with no words after it on this page.
+const PICTURES = 'img, image, svg, svg *, math, math *, video, audio, canvas, object, iframe'
+export const rangeFrom = (range, target) => {
+    if (!range || !target?.getClientRects) return range
+    const isRange = !!target.startContainer
+    if (!isRange && target.matches(PICTURES)) return range
+    const from = range.cloneRange()
+    if (isRange) from.setStart(target.startContainer, target.startOffset)
+    else from.setStart(target, 0)
+    const { START_TO_START, END_TO_END } = Range
+    if (from.compareBoundaryPoints(START_TO_START, range) <= 0
+    || from.compareBoundaryPoints(END_TO_END, range) !== 0
+    || !from.toString().trim()) return range
+    return from
+}

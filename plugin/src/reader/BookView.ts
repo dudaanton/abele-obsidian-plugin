@@ -767,7 +767,7 @@ export class BookView extends FileView {
           : undefined
       if (detail.cfi && mine && !this.kept.holds(detail.fraction ?? 0))
         void bookPlaces()?.set(this.key, {
-          cfi: detail.cfi,
+          cfi: detail.placeCFI ?? detail.cfi,
           fraction: detail.fraction ?? 0,
           path: file.path,
           measure,

@@ -205,6 +205,42 @@ describe.skipIf(!available)('reading a book', () => {
     expect(r.moved).toBe(r.left)
   })
 
+  it('opens at the chapter gone to after the text was made larger on it', () => {
+    const r = run<{ error?: string; left?: string; reopened?: string; shown?: boolean }>(`
+      const cfg = window.__abeleTest.AbeleConfig.getInstance()
+      let leaf, view
+      const size = async (fontSize) => {
+        cfg.reader = { ...cfg.reader, flow: 'paginated', fontSize }
+        await cfg.saveSettings()
+        await rest(view, {
+          until: () => getComputedStyle(pageDoc(view).documentElement).fontSize === 16 * fontSize / 100 + 'px',
+          label: 'The page at its new size',
+        })
+      }
+      try {
+        ;({ leaf, view } = await open(${JSON.stringify(BOOK)}))
+        await size(100)
+        await view.engine.goTo(view.model.toc[1].children[0].href)
+        await rest(view, { until: () => view.model.chapter === 'Chapter 2, part two' })
+        await size(200)
+        const left = view.model.chapter
+        leaf.detach()
+        ;({ leaf, view } = await open(${JSON.stringify(BOOK)}))
+        const reopened = view.model.chapter
+        const shown = view.engine.lastLocation.range.intersectsNode(pageDoc(view).getElementById('c2-s2'))
+        return { left, reopened, shown }
+      } finally {
+        leaf?.detach()
+        cfg.reader = { ...window.__abeleReaderSaved }
+        await cfg.saveSettings()
+      }
+    `)
+    expect(r.error).toBeUndefined()
+    expect(r.left).toBe('Chapter 2, part two')
+    expect(r.reopened).toBe(r.left)
+    expect(r.shown).toBe(true)
+  })
+
   it('redraws the page as the text and layout settings change, and in a dark theme', () => {
     const r = run<{
       error?: string

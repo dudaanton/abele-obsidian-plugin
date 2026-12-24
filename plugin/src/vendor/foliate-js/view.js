@@ -1,5 +1,5 @@
 import * as CFI from './epubcfi.js'
-import { TOCProgress, SectionProgress } from './progress.js'
+import { TOCProgress, SectionProgress, rangeFrom } from './progress.js'
 import { Overlayer } from './overlayer.js'
 import { textWalker } from './text-walker.js'
 import { tagName, defineOnFirstUse } from './elements.js'
@@ -349,7 +349,7 @@ export class View extends HTMLElement {
     #emit(name, detail, cancelable) {
         return this.dispatchEvent(new CustomEvent(name, { detail, cancelable }))
     }
-    #onRelocate({ reason, range, index, fraction, size }) {
+    #onRelocate({ reason, range, index, fraction, size, target }) {
         const progress = this.#sectionProgress?.getProgress(index, fraction, size) ?? {}
         const tocItem = this.#tocProgress?.getProgress(index, range)
         const pageItem = this.#pageProgress?.getProgress(index, range)
@@ -357,6 +357,9 @@ export class View extends HTMLElement {
         // ABELE PATCH: preserve the renderer's cause. Re-anchoring after layout is not reading
         // on this device, even when another font/column width changes the visible CFI range.
         this.lastLocation = { ...progress, tocItem, pageItem, cfi, range, reason }
+        // ABELE PATCH: the place to keep, where it is not the top of the page (`rangeFrom`).
+        const from = rangeFrom(range, target)
+        if (from !== range) this.lastLocation.placeCFI = this.getCFI(index, from)
         if (!this.#navigating && (reason === 'snap' || reason === 'page' || reason === 'scroll'))
             this.history.replaceState(cfi)
         this.#emit('relocate', this.lastLocation)

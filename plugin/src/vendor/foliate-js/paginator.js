@@ -1062,6 +1062,8 @@ export class Paginator extends HTMLElement {
 
         const index = this.#index
         const detail = { reason, range, index }
+        // ABELE PATCH: what was gone to, for the place kept of it (`rangeFrom`, progress.js).
+        if (reason === 'navigation' || reason === 'selection') detail.target = this.#anchor
         if (this.scrolled) detail.fraction = this.start / this.viewSize
         else if (this.pages > 0) {
             const { page, pages } = this

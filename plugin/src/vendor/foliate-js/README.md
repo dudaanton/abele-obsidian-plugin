@@ -143,6 +143,11 @@ Every change is marked `ABELE PATCH` at its site.
     it while a turn held the lock, so a chapter picked then, or another device's place followed by
     the turn itself, was never shown while the reader said it had been.
 
+16. **Going somewhere says the place gone to** (`paginator.js`, `#afterScroll`; `progress.js`,
+    `rangeFrom`; `view.js`, `#onRelocate`). A relocation told only what is on screen, from the top
+    of the page. Kept as the book's place and opened after the text was laid out narrower or
+    shorter, that was a page ending before the chapter gone to. `placeCFI` starts at the target.
+
 ## Additions
 
 `view.d.ts`, `epub.d.ts` and `frame-options.d.ts` type the parts of the modules beside them that
