@@ -203,6 +203,7 @@
     "components/reader/BookScriptsSettings.vue",
     "canvas/CanvasView.ts",
     "canvas/Editor.ts",
+    "canvas/editorPanel.ts",
     "canvas/insert.ts",
     "canvas/Viewer.ts",
     "canvas/canvasFind.ts",
