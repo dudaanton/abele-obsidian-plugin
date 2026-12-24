@@ -18,6 +18,8 @@ export const en = {
   'requests.file.sensitiveUnavailable': 'Sensitive file writes are unavailable',
   'requests.file.pendingEdit': 'Review the pending file edit first',
   'requests.file.methodProblem': 'Expected an HTTP method and address',
+  'requests.valuesNotKept':
+    'Sent and answered, but the values from its script were not kept: {reason}',
   'requests.file.headerProblem': 'Expected a header name and colon',
 
   'requests.file.sending': 'sending…',

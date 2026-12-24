@@ -21,6 +21,8 @@ export const ru = {
   'requests.file.sensitiveUnavailable': 'Защищённая запись файла недоступна',
   'requests.file.pendingEdit': 'Сначала разберите несохранённое изменение файла',
   'requests.file.methodProblem': 'Ожидаются HTTP-метод и адрес',
+  'requests.valuesNotKept':
+    'Отправлено, ответ получен, но значения из скрипта не сохранены: {reason}',
   'requests.file.headerProblem': 'Ожидаются имя заголовка и двоеточие',
 
   'requests.file.sending': 'отправляется…',

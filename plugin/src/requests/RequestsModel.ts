@@ -7,6 +7,7 @@
 // sends and is followed until the answer is in, then the script after reads the answer and the
 // checks are read. Secrets of the environment (a token from an answer) live only in memory here.
 import { reactive } from 'vue'
+import { t } from '@/i18n'
 import { credential, SECRET_NAME, scrubSecrets, literalSecretParts } from './importers/shared'
 import { FileCollections } from './FileCollections'
 import type { HttpOutcome, HttpSend } from '@/components/debugger/http/types'
@@ -690,13 +691,17 @@ export class RequestsModel {
     if (missingCapture) throw new Error(`Send ${missingCapture.from.name} first`)
     const why = this.blocked(doc, options.interactive)
     if (why) throw new Error(why)
+    // The environment it goes in, whatever is picked while it is on its way.
     const environment = this.state.environment ?? ''
+    const env = this.state.env
     this.state.sending = [...this.state.sending, id]
     this.answerReads.set(id, Symbol())
     entry.outcome = { kind: 'sending' }
     entry.shown = undefined
     entry.latestSend = undefined
     entry.compare = undefined
+    let answered: HttpOutcome
+    let unkept: unknown
     try {
       const vars = this.vars(doc, options.interactive)
       if (options.interactive) this.bindSecrets(doc)
@@ -708,7 +713,7 @@ export class RequestsModel {
           options.interactive,
           options.signal
         )
-        if (r?.vars) await this.keepVars(r.vars, originOf(out.url))
+        if (r?.vars) await this.keepVars(environment, r.vars, originOf(out.url))
         if (r?.request) {
           const to = originOf(out.url)
           out = { ...out, ...r.request, headers: r.request.headers ?? out.headers }
@@ -742,9 +747,9 @@ export class RequestsModel {
         secrets: [
           ...new Set([
             ...keyed.secrets,
-            ...Object.values(this.secrets()).filter(Boolean),
-            ...(this.files?.wasEnvironment(this.state.environment)
-              ? (this.state.env?.vars ?? [])
+            ...Object.values(environment ? this.held.values(environment) : {}).filter(Boolean),
+            ...(this.files?.wasEnvironment(environment)
+              ? (env?.vars ?? [])
                   .filter((v) => SECRET_NAME.test(v.key) && v.value)
                   .flatMap((v) => literalSecretParts(v.value!))
               : []),
@@ -763,7 +768,7 @@ export class RequestsModel {
               ...(recording.routeByDestination
                 ? { routeByDestination: true }
                 : { debugSessionId: recording.sessionId }),
-              ...(recording.stepHeader || this.state.env?.step_header ? { stepHeader: true } : {}),
+              ...(recording.stepHeader || env?.step_header ? { stepHeader: true } : {}),
             }
           : {}),
       })
@@ -802,7 +807,11 @@ export class RequestsModel {
               console.debug('[requests] Script after the answer failed', e)
               return undefined
             })
-          if (r?.vars) await this.keepVars(r.vars, originOf(keyed.out.url))
+          // The request has gone and is answered: that is shown whatever comes of its values.
+          if (r?.vars)
+            await this.keepVars(environment, r.vars, originOf(keyed.out.url)).catch((e) => {
+              unkept = e
+            })
         }
         if (outcome.kind === 'answered' && doc.checks.length)
           outcome = {
@@ -823,19 +832,32 @@ export class RequestsModel {
         await Promise.all([this.readHistory(id, false), this.refreshList()]).catch((e) =>
           console.debug('[requests] History not read again', e)
         )
-      return outcome
+      answered = outcome
     } catch (e) {
       entry.outcome = undefined
       throw e
     } finally {
       this.state.sending = this.state.sending.filter((s) => s !== id)
     }
+    if (unkept) throw new Error(t('requests.valuesNotKept', { reason: reasonOf(unkept) }))
+    return answered
   }
 
-  /** Only values explicitly declared secret stay in memory. */
-  private async keepVars(values: Record<string, string>, origin: string | undefined) {
-    const env = this.state.env
-    if (!env || !this.state.environment) return
+  /** Values a script gave, kept in the environment its request went in, not the one picked since.
+   * Only values explicitly declared secret stay in memory. */
+  private async keepVars(
+    environment: string,
+    values: Record<string, string>,
+    origin: string | undefined
+  ) {
+    if (!environment) return
+    const env =
+      environment === this.state.environment
+        ? this.state.env
+        : this.files?.wasEnvironment(environment)
+          ? this.files.environments.find((e) => e.id === environment)?.doc
+          : await this.rpc.environment(this.projectId, environment)
+    if (!env) return
     let changed = false
     const vars = env.vars.map((v) => ({ ...v }))
     for (const [key, value] of Object.entries(values)) {
@@ -851,7 +873,7 @@ export class RequestsModel {
         changed = true
       }
     }
-    if (changed) this.state.env = await this.saveEnvironment({ ...env, vars })
+    if (changed) await this.saveEnvironment({ ...env, vars })
   }
 
   // ── History ──

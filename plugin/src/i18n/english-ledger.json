@@ -2,7 +2,12 @@
   "settings.voice.description": {
     "englishHash": "9c6771f085ad1cdb91a1d3524a0b15db93db1ae6d864cbf35979cd2674dd9484",
     "context": "Voice input settings",
-    "reviewedLocales": ["ru", "de", "es", "lv"]
+    "reviewedLocales": [
+      "ru",
+      "de",
+      "es",
+      "lv"
+    ]
   },
   "settings.voice.connection": {
     "englishHash": "e6058f863e13c5b71df430ae9b16b095819fc7128b1a4dd1984fd9db16586934",
@@ -28667,6 +28672,16 @@
   "requests.file.headerProblem": {
     "englishHash": "b540ccbae83b7d72153f1af794a4fa732109de51da7a011aa74c83dbe9ec0e4a",
     "context": "Partial parsing diagnostics in project request files",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "requests.valuesNotKept": {
+    "englishHash": "fef0437440d8540c72be34148f49d5fc400c634b69b24de4f88e16d6760336dd",
+    "context": "A send that went through whose script values could not be saved",
     "reviewedLocales": [
       "ru",
       "lv",

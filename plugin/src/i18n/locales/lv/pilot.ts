@@ -21,6 +21,8 @@ export const lv = {
   'requests.file.sensitiveUnavailable': 'Sensitīvu failu ierakstīšana nav pieejama',
   'requests.file.pendingEdit': 'Vispirms pārskatiet gaidošo faila labojumu',
   'requests.file.methodProblem': 'Jānorāda HTTP metode un adrese',
+  'requests.valuesNotKept':
+    'Nosūtīts, atbilde saņemta, bet skripta vērtības nav saglabātas: {reason}',
   'requests.file.headerProblem': 'Jānorāda galvenes nosaukums un kols',
 
   'requests.file.sending': 'sūta…',

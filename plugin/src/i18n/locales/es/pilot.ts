@@ -22,6 +22,8 @@ export const es = {
   'requests.file.sensitiveUnavailable': 'La escritura de archivos sensibles no está disponible',
   'requests.file.pendingEdit': 'Revisa primero la edición pendiente del archivo',
   'requests.file.methodProblem': 'Se esperaba un método HTTP y una dirección',
+  'requests.valuesNotKept':
+    'Se envió y hubo respuesta, pero no se guardaron los valores del script: {reason}',
   'requests.file.headerProblem': 'Se esperaba un nombre de cabecera y dos puntos',
 
   'requests.file.sending': 'enviando…',

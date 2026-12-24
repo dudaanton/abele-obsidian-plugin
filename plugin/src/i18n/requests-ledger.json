@@ -209,6 +209,16 @@
       "de"
     ]
   },
+  "requests.valuesNotKept": {
+    "englishHash": "8a9d7df55da45371c343475ab870bc1309ccd760fbe3d0297d5cc75f536d67f9",
+    "context": "A send that went through whose script values could not be saved",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "requests.file.pendingEdit": {
     "englishHash": "dfebf444d2443e478421295f56715a8a3b10819da5dc862c8e0c30517bbdc1af",
     "context": "Conditional file writes and secret migration diagnostics",

@@ -21,6 +21,8 @@ export const de = {
   'requests.file.sensitiveUnavailable': 'Das Schreiben sensibler Dateien ist nicht verfügbar',
   'requests.file.pendingEdit': 'Prüfe zuerst die ausstehende Dateiänderung',
   'requests.file.methodProblem': 'HTTP-Methode und Adresse erwartet',
+  'requests.valuesNotKept':
+    'Gesendet und beantwortet, aber die Werte des Skripts wurden nicht gespeichert: {reason}',
   'requests.file.headerProblem': 'Headername und Doppelpunkt erwartet',
 
   'requests.file.sending': 'wird gesendet…',

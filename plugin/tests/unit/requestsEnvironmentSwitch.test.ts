@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { forgetRequestSecrets, RequestsModel } from '@/requests/RequestsModel'
-import { fakeNode, ports } from '../helpers/requestsFakeNode'
+import { doc, fakeNode, ports } from '../helpers/requestsFakeNode'
 
 const id = 'Samples/Create sample.http'
 beforeEach(() => forgetRequestSecrets())
@@ -97,4 +97,68 @@ it('removing the environment in use moves on to the next one with its own values
   vi.spyOn(node.rpc, 'removeEnvironment').mockResolvedValue(undefined)
   await model.removeEnvironment('staging')
   expect([model.state.environment, model.state.env?.name]).toEqual(['local', 'local'])
+})
+
+/** A send whose answer is held back while the environment is switched under it. */
+async function sentThenSwitched(vars: Record<string, string>) {
+  const node = fakeNode()
+  node.files.set(id, doc({ scripts: { after: 'Keep values' } }))
+  node.envs.set('staging', {
+    name: 'staging',
+    vars: [
+      { key: 'base', value: 'https://staging.test' },
+      { key: 'token', secret: true },
+      { key: 'cursor', value: 'staging-cursor' },
+    ],
+  })
+  const model = new RequestsModel(
+    node.rpc,
+    'project-1',
+    ports({ scripts: { run: vi.fn(async () => ({ vars })) } })
+  )
+  await model.load()
+  await model.selectEnvironment('staging')
+  model.setSecret('token', 'staging-token', 'https://staging.test')
+  await model.selectEnvironment('local')
+  const status = node.rpc.status.bind(node.rpc)
+  const { held, release } = deferred()
+  const following = deferred()
+  vi.spyOn(node.rpc, 'status').mockImplementation(async (...args) => {
+    following.release()
+    await held
+    return status(...args)
+  })
+  const sent = model.send(id, { interactive: true })
+  await following.held
+  await model.selectEnvironment('staging')
+  release()
+  await sent
+  return { node, model }
+}
+
+it('keeps what a script took from an answer in the environment the request went in', async () => {
+  const { node, model } = await sentThenSwitched({ token: 'local-token', cursor: 'local-cursor' })
+  expect(model.state.env?.vars).toContainEqual({ key: 'cursor', value: 'staging-cursor' })
+  expect(model.secrets()).toEqual({ token: 'staging-token' })
+  expect(node.envs.get('staging')!.vars).toContainEqual({ key: 'cursor', value: 'staging-cursor' })
+  expect(node.envs.get('local')!.vars).toContainEqual({ key: 'cursor', value: 'local-cursor' })
+  await model.selectEnvironment('local')
+  expect(model.secrets()).toEqual({ token: 'local-token' })
+})
+
+it('blanks the secrets of the environment a request goes in, not of one picked meanwhile', async () => {
+  const node = fakeNode()
+  const p = ports()
+  const model = new RequestsModel(node.rpc, 'project-1', p)
+  await model.load()
+  await model.selectEnvironment('local')
+  model.setSecret('token', 'local-token', 'http://localhost:4000')
+  const prepare = p.keys.prepare
+  p.keys.prepare = async (...args) => {
+    await model.selectEnvironment('staging')
+    return prepare(...args)
+  }
+  await model.send(id, { interactive: true })
+  expect(node.sent[0]).toMatchObject({ environment: 'local' })
+  expect(node.sent[0]!.secrets).toContain('local-token')
 })
