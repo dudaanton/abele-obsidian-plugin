@@ -1,4 +1,4 @@
-import { App, TFile } from 'obsidian'
+import { App, debounce, TFile } from 'obsidian'
 import { comparePaths } from './pathsHelpers'
 import { VaultWatcherWrapper } from './VaultWatcherWrapper'
 
@@ -9,6 +9,22 @@ export interface FileChangeEvent {
   file?: TFile
   oldPath?: string
   newPath?: string
+}
+
+/**
+ * What an entity does with the events of its note: a rename is followed at once, the reload waits
+ * for the note to settle. Followed with the reload, a rename was lost to an edit right after it.
+ */
+export function followAndReload(
+  follow: (newPath: string) => void,
+  reload: () => void,
+  delay: number
+): (event: FileChangeEvent) => void {
+  const later = debounce(reload, delay, true)
+  return (event) => {
+    if (event.oldPath && event.newPath && event.oldPath !== event.newPath) follow(event.newPath)
+    later()
+  }
 }
 
 export class FileWatcher {

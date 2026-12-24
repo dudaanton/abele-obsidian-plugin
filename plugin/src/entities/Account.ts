@@ -1,5 +1,5 @@
 import { parseDateOrNull } from '@/helpers/datesHelper'
-import { FileWatcher } from '@/helpers/FileWatcher'
+import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import {
   extractAliasOrNameFromWikilink,
@@ -124,18 +124,16 @@ export class Account {
     this.fileWatcher = new FileWatcher(
       GlobalStore.getInstance().app,
       this.accountPath,
-      debounce(
-        (event) => {
-          if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-            this._accountPath = event.newPath
-            this._accountName = getNameFromPath(event.newPath)
-          }
-
+      followAndReload(
+        (newPath) => {
+          this._accountPath = newPath
+          this._accountName = getNameFromPath(newPath)
+        },
+        () => {
           this.reload()
           this.loadContent()
         },
-        AbeleConfig.getInstance().refreshDelay,
-        true
+        AbeleConfig.getInstance().refreshDelay
       ),
       // The note may be indexed after the reload above has run on its old properties.
       debounce(() => this.reload(), AbeleConfig.getInstance().refreshDelay, true)

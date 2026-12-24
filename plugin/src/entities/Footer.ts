@@ -1,11 +1,10 @@
 import { parseDateOrNull } from '@/helpers/datesHelper'
-import { FileWatcher } from '@/helpers/FileWatcher'
+import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache } from '@/helpers/notesUtils'
 import { normalizePath } from '@/helpers/pathsHelpers'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import dayjs from 'dayjs'
-import { debounce } from 'obsidian'
 import { NoteRelations } from './NoteRelations'
 
 export class Footer {
@@ -53,17 +52,14 @@ export class Footer {
     this.fileWatcher = new FileWatcher(
       GlobalStore.getInstance().app,
       this.filePath,
-      debounce(
-        (event) => {
-          if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-            // file renamed
-            this.filePath = event.newPath
-          }
-
+      followAndReload(
+        (newPath) => {
+          this.filePath = newPath
+        },
+        () => {
           this.load(true)
         },
-        AbeleConfig.getInstance().refreshDelay,
-        true
+        AbeleConfig.getInstance().refreshDelay
       )
     )
 

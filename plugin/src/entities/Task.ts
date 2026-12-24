@@ -3,7 +3,7 @@ import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
 import { DATE_FORMAT } from '@/constants/dates'
 import { parseDateOrNull } from '@/helpers/datesHelper'
 import { readTaskDates } from '@/helpers/taskDates'
-import { FileWatcher } from '@/helpers/FileWatcher'
+import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import {
   extractAliasOrNameFromWikilink,
@@ -37,7 +37,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from '@/helpers/dateLibrary'
-import { debounce, Notice, type TFile } from 'obsidian'
+import { Notice, type TFile } from 'obsidian'
 import { t } from '@/i18n'
 
 export interface TaskCreateDTO {
@@ -538,19 +538,16 @@ export class Task {
     this.fileWatcher = new FileWatcher(
       GlobalStore.getInstance().app,
       this.taskPath,
-      debounce(
-        (event) => {
-          if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-            // file renamed
-            this._taskPath = event.newPath
-            this._taskName = getNameFromPath(event.newPath)
-          }
-
+      followAndReload(
+        (newPath) => {
+          this._taskPath = newPath
+          this._taskName = getNameFromPath(newPath)
+        },
+        () => {
           this.load(true)
           this.loadContent()
         },
-        AbeleConfig.getInstance().refreshDelay,
-        true
+        AbeleConfig.getInstance().refreshDelay
       ),
       // The delay above may run out before Obsidian has indexed the note.
       () => void this.load(true)

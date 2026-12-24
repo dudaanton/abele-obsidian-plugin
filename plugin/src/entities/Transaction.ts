@@ -1,6 +1,6 @@
 import { DATE_FORMAT } from '@/constants/dates'
 import { parseDateOrNull } from '@/helpers/datesHelper'
-import { FileWatcher } from '@/helpers/FileWatcher'
+import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import {
   extractAliasOrNameFromWikilink,
@@ -183,18 +183,16 @@ export class Transaction {
     this.fileWatcher = new FileWatcher(
       GlobalStore.getInstance().app,
       this.transactionPath,
-      debounce(
-        (event) => {
-          if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-            this._transactionPath = event.newPath
-            this._transactionName = getNameFromPath(event.newPath)
-          }
-
+      followAndReload(
+        (newPath) => {
+          this._transactionPath = newPath
+          this._transactionName = getNameFromPath(newPath)
+        },
+        () => {
           this.reload()
           this.loadContent()
         },
-        AbeleConfig.getInstance().refreshDelay,
-        true
+        AbeleConfig.getInstance().refreshDelay
       ),
       // The note may be indexed after the reload above has run on its old properties.
       debounce(() => this.reload(), AbeleConfig.getInstance().refreshDelay, true)

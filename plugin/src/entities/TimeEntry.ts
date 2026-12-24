@@ -1,4 +1,4 @@
-import { FileWatcher } from '@/helpers/FileWatcher'
+import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache } from '@/helpers/notesUtils'
 import {
   extractAliasOrNameFromWikilink,
@@ -11,7 +11,6 @@ import { genid } from '@/helpers/vueUtils'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import dayjs from '@/helpers/dateLibrary'
-import { debounce } from 'obsidian'
 
 export const DATETIME_FORMAT = 'YYYY-MM-DDTHH:mm:ss'
 
@@ -107,17 +106,15 @@ export class TimeEntry {
     this.fileWatcher = new FileWatcher(
       GlobalStore.getInstance().app,
       this.entryPath,
-      debounce(
-        (event) => {
-          if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-            this._entryPath = event.newPath
-            this._entryName = getNameFromPath(event.newPath)
-          }
-
+      followAndReload(
+        (newPath) => {
+          this._entryPath = newPath
+          this._entryName = getNameFromPath(newPath)
+        },
+        () => {
           this.load(true)
         },
-        AbeleConfig.getInstance().refreshDelay,
-        true
+        AbeleConfig.getInstance().refreshDelay
       )
     )
 

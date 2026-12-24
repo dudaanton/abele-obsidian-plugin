@@ -1,12 +1,12 @@
 import { extractDateFromFilename, parseDateOrNull } from '@/helpers/datesHelper'
-import { FileWatcher } from '@/helpers/FileWatcher'
+import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache } from '@/helpers/notesUtils'
 import { getNameFromPath, normalizePath } from '@/helpers/pathsHelpers'
 import { coverLink } from '@/helpers/resourceUrl'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import dayjs from '@/helpers/dateLibrary'
-import { debounce, TFile } from 'obsidian'
+import { TFile } from 'obsidian'
 
 export class Note {
   public filePath: string
@@ -72,17 +72,14 @@ export class Note {
     this.fileWatcher = new FileWatcher(
       GlobalStore.getInstance().app,
       this.filePath,
-      debounce(
-        (event) => {
-          if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-            // file renamed
-            this.filePath = event.newPath
-          }
-
+      followAndReload(
+        (newPath) => {
+          this.filePath = newPath
+        },
+        () => {
           this.load(true)
         },
-        AbeleConfig.getInstance().refreshDelay,
-        true
+        AbeleConfig.getInstance().refreshDelay
       )
     )
 

@@ -1,5 +1,5 @@
 import { extractDateFromFilename, parseDateOrNull } from '@/helpers/datesHelper'
-import { FileWatcher } from '@/helpers/FileWatcher'
+import { FileWatcher, followAndReload } from '@/helpers/FileWatcher'
 import { getFrontmatterFromCache, getNoteData } from '@/helpers/notesUtils'
 import { getNameFromPath, isWikilink, normalizePath, wikilinkToPath } from '@/helpers/pathsHelpers'
 import { getOutgoingLinksByPath } from '@/helpers/vaultUtils'
@@ -7,7 +7,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { findGalleryBlocks } from '@/helpers/galleryUtils'
 import dayjs from '@/helpers/dateLibrary'
-import { debounce, TFile } from 'obsidian'
+import { TFile } from 'obsidian'
 
 export class Log {
   public filePath: string
@@ -193,39 +193,33 @@ export class Log {
     this.fileWatcher = new FileWatcher(
       GlobalStore.getInstance().app,
       this.filePath,
-      debounce(
-        (event) => {
-          if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-            // file renamed
-            this.filePath = event.newPath
-          }
-
+      followAndReload(
+        (newPath) => {
+          this.filePath = newPath
+        },
+        () => {
           this.load(true)
           // Keep loaded excerpts and calendar checkbox marks current, without reading unseen logs.
           if (this.content !== undefined) void this.loadContent()
           console.debug('log file changed')
         },
-        AbeleConfig.getInstance().refreshDelay,
-        true
+        AbeleConfig.getInstance().refreshDelay
       )
     )
     if (this.targetFilePath) {
       this.targetFileWatcher = new FileWatcher(
         GlobalStore.getInstance().app,
         this.targetFilePath,
-        debounce(
-          (event) => {
-            if (event.oldPath && event.newPath && event.oldPath !== event.newPath) {
-              // file renamed
-              this.targetFilePath = event.newPath
-            }
-
+        followAndReload(
+          (newPath) => {
+            this.targetFilePath = newPath
+          },
+          () => {
             console.debug('target file changed')
             this.load(true)
             this.loadContent()
           },
-          AbeleConfig.getInstance().refreshDelay,
-          true
+          AbeleConfig.getInstance().refreshDelay
         )
       )
     }
