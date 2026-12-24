@@ -50,8 +50,8 @@ export const endings = {
 } satisfies Record<string, (one: Sample) => void>
 const actions = ['retry', 'disconnect', 'resume', 'nothing'] as const
 
-async function sample(setup: Setup, offloader: Offloader): Promise<Sample> {
-  const s = await offloadConnections(files)
+async function sample(setup: Setup, offloader: Offloader, committing: boolean): Promise<Sample> {
+  const s = await offloadConnections(files, { committing })
   try {
     return await prepared(s, setup, offloader)
   } catch (error) {
@@ -182,15 +182,21 @@ async function check(one: Sample, action: (typeof actions)[number]) {
 
 /** Kill the app after every durable step of a deletion that ends this way. Each step is followed
  * by one of the actions in turn; `ABELE_KILL_TURN=1` to `3` shifts them, so that the four turns
- * together try every action after every step. */
-export function killedDeletions(setup: Setup, ending: keyof typeof endings) {
+ * together try every action after every step. `committing`: what the connections save becomes
+ * durable only once it is committed, as in the app, so the server may have accepted a request
+ * before the mark that it was sent is. */
+export function killedDeletions(
+  setup: Setup,
+  ending: keyof typeof endings,
+  { committing = false } = {}
+) {
   const turn = Number(process.env.ABELE_KILL_TURN ?? 0)
   it(`can be killed after every durable step (${setup}, ${ending}, turn ${turn})`, async () => {
     let steps = 0
     for (;;) {
       steps++
       // Every action meets a file offloaded through either connection.
-      const one = await sample(setup, steps % 8 < 4 ? 'target' : 'beside')
+      const one = await sample(setup, steps % 8 < 4 ? 'target' : 'beside', committing)
       const { s, server, target } = one
       const action = actions[(steps + turn) % actions.length]
       try {

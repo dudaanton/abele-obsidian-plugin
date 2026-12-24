@@ -6,6 +6,8 @@ import { encodeAccessToken } from '@abele/sync-sdk/protocol'
 import { TokenEngines } from '@/sync/tokenEngines'
 import { TokenUi } from '@/sync/tokenUi'
 import { TokenConnectionRegistry } from '@/sync/tokenConnectionRegistry'
+import { HostSyncStorage } from '@/sync/hostSyncStorage'
+import { DATABASE } from '@/sync/hostSyncSchema'
 import { ExecutableReview } from '@/sync/executableReview'
 import { AttachmentConsent } from '@/sync/attachmentConsent'
 import { openTokenLedger } from '@/sync/tokenLedger'
@@ -343,8 +345,12 @@ export class SampleServer {
   }
 }
 
-/** Several real connections in one vault, each to its own server and folder. */
-export async function offloadConnections(files: { path: string; content: string }[]) {
+/** Several real connections in one vault, each to its own server and folder. `committing`: they
+ * are saved as in the app, where a save returns before it is durable. */
+export async function offloadConnections(
+  files: { path: string; content: string }[],
+  { committing = false } = {}
+) {
   const app = buildFakeVault(files)
   Object.assign(app.workspace, { iterateAllLeaves: () => {} })
   /** What the running app only remembers, which a killed one takes with it. */
@@ -353,6 +359,10 @@ export async function offloadConnections(files: { path: string; content: string 
       Object.getOwnPropertySymbols(host).map((slot) => ({ host, slot }))
     )
   const initial = new Set(remembered().map((one) => one.slot))
+  const hostFactory = new IDBFactory()
+  const openStorage = async () =>
+    committing ? HostSyncStorage.open(hostFactory, 'sample-vault', app) : null
+  let storage = await openStorage()
   let registry = TokenConnectionRegistry.open(app)
   const keys = new Map<string, string>()
   const servers = new Map<string, SampleServer>()
@@ -363,10 +373,13 @@ export async function offloadConnections(files: { path: string; content: string 
   const alive = () => {
     if (killed !== null) throw new Error('The app is gone')
   }
+  const uncommitted = new Set<IDBTransaction>()
   const step = (name: string) => {
     if (left === Infinity || --left > 0) return
     left = Infinity
     killed = name
+    // What was not committed by now never will be.
+    for (const one of uncommitted) one.abort()
     // Nobody is there to wait for its connections to stop.
     ui.runtimeStopLimitMs = 50
   }
@@ -386,11 +399,12 @@ export async function offloadConnections(files: { path: string; content: string 
       string,
       (...args: unknown[]) => Promise<unknown>
     >
-    const original = adapter[effect]?.bind(adapter)
+    const original = adapter[effect]
     if (original)
-      adapter[effect] = async (...args) => {
+      // The receiver matters: a write that holds its path calls the others through it.
+      adapter[effect] = async function (...args) {
         alive()
-        return original(...args)
+        return original.apply(this, args)
       }
   }
   const transact = IDBDatabase.prototype.transaction
@@ -399,7 +413,16 @@ export async function offloadConnections(files: { path: string; content: string 
     ...args
   ) {
     if (args[1] === 'readwrite') alive()
-    return transact.apply(this, args)
+    const transaction = transact.apply(this, args)
+    if (args[1] === 'readwrite' && this.name === DATABASE) {
+      uncommitted.add(transaction)
+      transaction.addEventListener('abort', () => uncommitted.delete(transaction))
+      transaction.addEventListener('complete', () => {
+        uncommitted.delete(transaction)
+        step('committing what the connections saved')
+      })
+    }
+    return transaction
   })
   let unanswered: string | null = null
   const transport = vi.fn<typeof fetch>(async (input, init) => {
@@ -526,6 +549,8 @@ export async function offloadConnections(files: { path: string; content: string 
         for (const { host: owner, slot } of remembered())
           if (!initial.has(slot)) Reflect.deleteProperty(owner, slot)
       }
+      if (killed === null) await storage?.flush()
+      storage?.close()
       killed = null
       left = Infinity
       lost.clear()
@@ -533,6 +558,7 @@ export async function offloadConnections(files: { path: string; content: string 
       dies = null
       rewrite = null
       ui.itemSets.uninstall()
+      storage = await openStorage()
       registry = TokenConnectionRegistry.open(app)
       ui = open()
       host = makeHost()
@@ -554,6 +580,7 @@ export async function offloadConnections(files: { path: string; content: string 
       left = Infinity
       lost.clear()
       await host.close()
+      storage?.close()
       spy.mockRestore()
       databases.mockRestore()
     },

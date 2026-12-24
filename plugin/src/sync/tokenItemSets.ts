@@ -1109,6 +1109,8 @@ export class TokenItemSets implements ShareSetSource {
         local.saveLocalStorage(key, requestId)
         if (local.loadLocalStorage(key) !== requestId)
           throw new Error('Could not retain deletion retry identity')
+        // A restart must know that the server may have been asked.
+        await this.ui.registry.flush()
         const before = ending
         ending = 'unknown'
         try {
