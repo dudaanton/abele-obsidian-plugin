@@ -37,6 +37,16 @@ function markUnsettled(client: NodeClient): void {
 
 type Entry = ClientState['outbox'][number]
 
+/** A write that fails around a send leaves its entry queued on a live socket, as a lost reply does. */
+async function commit<T>(client: NodeClient, change: (state: ClientState) => T): Promise<T> {
+  try {
+    return await client.store.transaction(change)
+  } catch (error) {
+    markUnsettled(client)
+    throw error
+  }
+}
+
 /** Sends one queued entry and keeps its receipt. The node deduplicates by operation ID, so the
  * ordinary queue reaching the same entry meanwhile only repeats the receipt. */
 async function deliver(client: NodeClient, entry: Entry): Promise<void> {
@@ -62,7 +72,7 @@ async function deliver(client: NodeClient, entry: Entry): Promise<void> {
       details: error.details,
     }
   }
-  await client.store.transaction((s) => {
+  await commit(client, (s) => {
     const request = { method: entry.method, params: entry.params }
     s.operationRequests ??= {}
     s.operationRequests[operation] = request
@@ -94,7 +104,7 @@ function beforeStop(state: ClientState, at: number): Entry[] {
 /** Sends one admitted control past the queue. */
 export async function flushControl(client: NodeClient, operation: string): Promise<void> {
   if (!internals(client).channel) return client.flush()
-  const { entry, earlier, review, again } = await client.store.transaction((s) => {
+  const { entry, earlier, review, again } = await commit(client, (s) => {
     const at = s.outbox.findIndex((e) => e.operation_id === operation)
     const entry = s.outbox[at]
     const earlier = entry && STOPS.has(entry.method) ? beforeStop(s, at) : []

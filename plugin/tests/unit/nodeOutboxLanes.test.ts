@@ -296,3 +296,43 @@ it('stops a session again after a review the node was still admitting', async ()
   await vi.waitFor(() => expect(order.at(-1)).toBe('session.stop'))
   await vi.waitFor(async () => expect(await node.client.pending()).toHaveLength(1))
 })
+
+it.each([1, 2])(
+  'confirms an answer whose write %i to the store failed on a live socket',
+  async (failing) => {
+    vi.useFakeTimers()
+    const node = await connected((sent) => (sent.method === 'prompt.answer' ? resolved : {}))
+    node.connection.start()
+    // The first look at the queue is over; what is left behind now waits for the next one.
+    await vi.advanceTimersByTimeAsync(0)
+    const target = node.client as unknown as {
+      enqueue(method: string, params: unknown, operation?: string): Promise<string>
+    }
+    const enqueue = target.enqueue.bind(node.client)
+    const transaction = node.store.transaction.bind(node.store)
+    target.enqueue = async (...args) => {
+      const operation = await enqueue(...args)
+      // Counted from here: reading the queue for the send, then keeping its receipt.
+      let writes = 0
+      node.store.transaction = (async (change: never) => {
+        if (++writes === failing) {
+          node.store.transaction = transaction
+          throw new Error('Sample write aborted')
+        }
+        return transaction(change)
+      }) as never
+      return operation
+    }
+    await expect(node.client.answerPrompt(prompt as never, 'allow')).rejects.toThrow(
+      'Sample write aborted'
+    )
+    expect((await node.client.pending()).map((entry) => entry.method)).toEqual(['prompt.answer'])
+    const [{ operation_id }] = await node.client.pending()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(await node.client.pending()).toEqual([])
+    const sent = node.of('prompt.answer')
+    expect(sent).toHaveLength(failing)
+    expect(new Set(sent.map((entry) => entry.operation_id))).toEqual(new Set([operation_id]))
+    expect((await node.client.operationResult(operation_id))?.error).toBeUndefined()
+  }
+)
