@@ -71,6 +71,22 @@ export function editCanvasSteps(input: CanvasGraph, ops: unknown): CanvasGraph {
   // A full replacement is also the recovery path for malformed hand-written step data.
   const first = operations[0] as { op?: unknown } | null
   let steps = first?.op === 'replace' ? [] : stepsOf(graph)
+  const ids = new Set(
+    [
+      ...graph.nodes,
+      ...graph.edges,
+      ...linesOf(graph),
+      ...allInkEntries(graph).map((e) => e.stroke),
+    ].map((e) => e.id)
+  )
+  const missing = (step: CanvasStep): string[] =>
+    [
+      ...step.reveal,
+      ...(step.highlight ?? []),
+      ...(typeof step.focus === 'string' ? [step.focus] : []),
+    ].filter((id) => !ids.has(id))
+  // Steps a deletion left pointing at nothing are mended one at a time; no other may be added.
+  const broken = new Map(steps.map((step) => [step.id, new Set(missing(step))]))
   operations.forEach((raw, index) => {
     try {
       const op = stepOperationSchema.parse(raw)
@@ -100,22 +116,10 @@ export function editCanvasSteps(input: CanvasGraph, ops: unknown): CanvasGraph {
       }
       graph.abele = { ...graph.abele, steps }
       steps = stepsOf(graph)
-      const ids = new Set(
-        [
-          ...graph.nodes,
-          ...graph.edges,
-          ...linesOf(graph),
-          ...allInkEntries(graph).map((e) => e.stroke),
-        ].map((e) => e.id)
-      )
       for (const step of steps)
-        for (const id of [
-          ...step.reveal,
-          ...(step.highlight ?? []),
-          ...(typeof step.focus === 'string' ? [step.focus] : []),
-        ]) {
-          if (!ids.has(id)) throw new Error(`Step ${step.id}: unknown diagram id ${id}`)
-        }
+        for (const id of missing(step))
+          if (!broken.get(step.id)?.has(id))
+            throw new Error(`Step ${step.id}: unknown diagram id ${id}`)
     } catch (error) {
       throw new Error(
         `Canvas steps op ${index}: ${error instanceof Error ? error.message : String(error)}`
@@ -170,12 +174,7 @@ export function stepScene(graph: CanvasGraph, number: number) {
   if (typeof step.focus === 'object') region = { ...step.focus }
   else if (typeof step.focus === 'string') {
     // A focus may describe the next level, but must never expose unrevealed content.
-    const target =
-      graph.nodes.find((n) => n.id === step.focus) ??
-      graph.edges.find((e) => e.id === step.focus) ??
-      linesOf(graph).find((l) => l.id === step.focus) ??
-      allInkEntries(graph).find((e) => e.stroke.id === step.focus)?.stroke
-    if (!target) throw new Error(`Step ${step.id}: missing focus id ${step.focus}`)
+    // Nor does a focus deleted since end the walkthrough: what is revealed is framed instead.
     const rects = rectangles(new Set([step.focus]))
     region = bounds(
       rects.length

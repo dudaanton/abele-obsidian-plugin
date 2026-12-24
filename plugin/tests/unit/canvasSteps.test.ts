@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCanvas, serializeCanvas } from '@/canvas/core/model'
+import { editCanvas } from '@/canvas/core/edit'
 import { editCanvasSteps, stepScene, stepsOf } from '@/canvas/core/steps'
 import { pictureRegion, paintCanvas } from '@/canvas/core/painter'
 import { lintCanvas } from '@/canvas/core/lint'
@@ -129,6 +130,30 @@ describe('portable canvas walkthroughs', () => {
     expect(pictureRegion(graph, { step: 2, node: 'beta' }).width).toBe(248)
     expect(() => stepScene(graph, 0)).toThrow(/step/i)
     expect(() => stepScene(graph, 4)).toThrow(/step/i)
+  })
+  it('plays a step whose focused card was deleted, framing what is left of it', () => {
+    const graph = editCanvas(walk(), [{ op: 'remove', id: 'alpha' }]).graph
+    graph.abele!.steps = [
+      { id: 'start', reveal: ['beta'], focus: 'alpha', say: 'Start' },
+      ...stepsOf(graph).slice(1),
+    ]
+    const scene = stepScene(graph, 1)
+    expect(scene.say).toBe('Start')
+    expect(scene.region).toEqual({ x: 336, y: 16, width: 248, height: 148 })
+    expect(lintCanvas(graph).some((w) => w.code === 'missing-step-id')).toBe(true)
+  })
+  it('mends steps left broken by a deletion one at a time, but accepts no new broken one', () => {
+    const graph = editCanvas(walk(), [
+      { op: 'remove', id: 'alpha' },
+      { op: 'remove', id: 'gamma' },
+    ]).graph
+    const mended = editCanvasSteps(graph, [
+      { op: 'upsert', step: { id: 'start', reveal: ['beta'], focus: 'beta', say: 'Mended' } },
+    ])
+    expect(stepsOf(mended)[0].reveal).toEqual(['beta'])
+    expect(() =>
+      editCanvasSteps(graph, [{ op: 'upsert', step: { id: 'new', reveal: ['gamma'], say: '' } }])
+    ).toThrow(/unknown diagram id gamma/i)
   })
   it('edits, orders and removes steps by stable id in an atomic batch without losing extensions', () => {
     const graph = walk(),
