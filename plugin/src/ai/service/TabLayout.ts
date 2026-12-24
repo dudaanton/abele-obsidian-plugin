@@ -1,0 +1,284 @@
+import { TFile, type App } from 'obsidian'
+import { ref, shallowRef } from 'vue'
+import { NodeChatPresenter } from '@/node/NodeChatPresenter'
+import { NodeService } from '@/node/NodeService'
+import { GlobalStore } from '@/stores/GlobalStore'
+import { deferRecovery } from '../chatCopy'
+import type { ChatReference } from '../ChatPresentationSession'
+import { pageOpenChat } from '../chatReadPolicy'
+import type { ChatService } from '../ChatService'
+import { ChatSession } from '../ChatSession'
+import { CommentService } from '../CommentService'
+
+const STORAGE_KEY = 'abele-agent-tabs'
+
+export interface ClosedNodeChat {
+  reference: Extract<ChatReference, { kind: 'node-session' }>
+  at: number
+}
+interface TabsState {
+  tabs: Array<ChatReference | { kind?: undefined; chatFilePath: string | null }>
+  activeIndex: number
+  closedNodes?: ClosedNodeChat[]
+  nodeParents?: Record<string, string>
+  closedRuns?: string[]
+}
+
+/** The live tabs a saved layout is read from and restored into. */
+type LayoutHost = Pick<
+  ChatService,
+  | 'activeTabId'
+  | 'canCreateTab'
+  | 'createTabNow'
+  | 'disposed'
+  | 'fileLoads'
+  | 'getPresentation'
+  | 'isRunTab'
+  | 'linkNodeSessions'
+  | 'mutatePresentation'
+  | 'newSession'
+  | 'nodeSessions'
+  | 'saveTabs'
+  | 'sessions'
+  | 'tabOrder'
+>
+
+/**
+ * The tabs of this vault between runs of the app: which chats were open, in what order, and the
+ * node chats and runs whose tabs were closed.
+ *
+ * It owns the restoring of them too. Nothing is saved while that is going on, and a restoration
+ * another one overtook publishes nothing.
+ */
+export class TabLayout {
+  tabsRestored = false
+  private restoringTabs = false
+  /** Moves on when tabs are restored anew or the service goes; a read from before is dropped. */
+  restoreGeneration = 0
+  private continueRestore: (() => void) | null = null
+  readonly closedNodeChats = shallowRef<ClosedNodeChat[]>([])
+  readonly nodeParentPaths = shallowRef<Record<string, string>>({})
+  readonly closedRunIds = ref<string[]>([])
+
+  constructor(private readonly host: LayoutHost) {}
+
+  /**
+   * Tab layout, read from Obsidian's vault-scoped store. It used to sit in a bare
+   * `localStorage` key, which is shared by every vault on the machine — so opening a second
+   * vault restored the first one's tabs, pointing at chat files that do not exist there. A
+   * layout still under the old key is moved across once and the old key dropped.
+   */
+  private static read(app: App): TabsState | null {
+    const stored = app.loadLocalStorage(STORAGE_KEY) as TabsState | null
+    if (stored) return stored
+
+    const legacy = window.localStorage.getItem(STORAGE_KEY)
+    if (!legacy) return null
+
+    window.localStorage.removeItem(STORAGE_KEY)
+    try {
+      const migrated = JSON.parse(legacy) as TabsState
+      app.saveLocalStorage(STORAGE_KEY, migrated)
+      return migrated
+    } catch {
+      return null
+    }
+  }
+
+  /** Call after plugin load to restore tabs from previous session */
+  async restore(): Promise<void> {
+    this.tabsRestored = true
+    const generation = ++this.restoreGeneration
+    this.continueRestore?.()
+    this.continueRestore = null
+    this.restoringTabs = false
+    this.host.fileLoads.clear()
+    const { app } = GlobalStore.getInstance()
+    const state = TabLayout.read(app)
+    this.closedNodeChats.value = state?.closedNodes ?? []
+    this.nodeParentPaths.value = state?.nodeParents ?? {}
+    this.closedRunIds.value = state?.closedRuns ?? []
+    if (!state) {
+      if (this.host.sessions.size === 0)
+        this.host.mutatePresentation(() => this.host.createTabNow())
+      return
+    }
+
+    // Clear any tabs created before restore as one presentation mutation.
+    this.host.mutatePresentation(() => {
+      for (const session of this.host.sessions.values()) session.destroy()
+      this.host.sessions.clear()
+      for (const presenter of this.host.nodeSessions.values()) presenter.destroy()
+      this.host.nodeSessions.clear()
+      this.host.tabOrder.value = []
+      this.host.activeTabId.value = null
+    })
+
+    this.restoringTabs = true
+    try {
+      if (!state.tabs?.length) {
+        this.host.mutatePresentation(() => this.host.createTabNow())
+        return
+      }
+
+      const activeIndex = Math.max(0, Math.min(state.activeIndex || 0, state.tabs.length - 1))
+      const order = [activeIndex, ...state.tabs.map((_, i) => i).filter((i) => i !== activeIndex)]
+      const slots: Array<string | undefined> = []
+      const publish = (index: number, session: ChatSession | NodeChatPresenter) =>
+        this.host.mutatePresentation(() => {
+          if (
+            generation !== this.restoreGeneration ||
+            (session instanceof ChatSession && session.isDestroyed)
+          )
+            return false
+          if (!this.host.tabOrder.value.includes(session.id) && !this.host.canCreateTab)
+            return false
+          slots[index] = session.id
+          if (session instanceof NodeChatPresenter)
+            this.host.nodeSessions.set(session.id, this.host.linkNodeSessions(session))
+          else this.host.sessions.set(session.id, session)
+          const restored = slots.filter(
+            (id): id is string =>
+              !!id && (this.host.sessions.has(id) || this.host.nodeSessions.has(id))
+          )
+          // Tabs opened while restoration was reading stay after the saved layout.
+          this.host.tabOrder.value = [...new Set([...restored, ...this.host.tabOrder.value])]
+          // Select once. Background hydration must not steal a later user selection.
+          if (!this.host.activeTabId.value) this.host.activeTabId.value = session.id
+          if (session instanceof ChatSession)
+            CommentService.getInstance().showPresentationNow(
+              session,
+              this.host.activeTabId.value === session.id
+            )
+          return true
+        })
+
+      for (const index of order) {
+        if (index !== activeIndex) {
+          // One conversation per turn after the active one is usable, not a chain of parses
+          // that delays its first frame. Completion still means every saved tab is hydrated.
+          await new Promise<void>((resolve) => {
+            const timer = window.setTimeout(() => {
+              this.continueRestore = null
+              resolve()
+            }, 0)
+            this.continueRestore = () => {
+              window.clearTimeout(timer)
+              resolve()
+            }
+          })
+        }
+        if (generation !== this.restoreGeneration) return
+        const tab = state.tabs[index]
+        if ('sessionId' in tab) {
+          try {
+            const presenter = new NodeChatPresenter(
+              tab,
+              NodeService.getInstance().connection(tab.registrationId)
+            )
+            if (!publish(index, presenter)) {
+              presenter.destroy()
+              continue
+            }
+            // Offline cache restoration must not wait for network admission.
+            void presenter
+              .load()
+              .catch((error: unknown) =>
+                console.error('[Abele] Node history could not be loaded', error)
+              )
+          } catch (error) {
+            console.error('[Abele] Node tab could not be restored', error)
+          }
+          continue
+        }
+        if (!tab.chatFilePath) {
+          const session = this.host.newSession()
+          if (!publish(index, session)) session.destroy()
+          continue
+        }
+
+        const file = app.vault.getAbstractFileByPath(tab.chatFilePath)
+        if (!(file instanceof TFile)) continue
+
+        if (!pageOpenChat(file) && (await deferRecovery(app, file))) continue
+        let created: ChatSession | null = null
+        try {
+          const session = await this.host.fileLoads.load(file, () => {
+            created = this.host.newSession()
+            return created
+          })
+          if (generation !== this.restoreGeneration) return
+          if (
+            session &&
+            !publish(index, session) &&
+            !session.commentId &&
+            !this.host.sessions.has(session.id)
+          )
+            session.destroy()
+        } catch (e) {
+          console.error(`[Abele] Failed to restore tab ${tab.chatFilePath}:`, e)
+          if (created) {
+            const session = created as ChatSession
+            this.host.mutatePresentation(() => {
+              session.destroy()
+              this.host.sessions.delete(session.id)
+              this.host.tabOrder.value = this.host.tabOrder.value.filter((id) => id !== session.id)
+            })
+          }
+          if (generation !== this.restoreGeneration) return
+        }
+      }
+
+      if (!this.host.tabOrder.value.length)
+        this.host.mutatePresentation(() => this.host.createTabNow())
+    } catch (e) {
+      console.error('[Abele] Failed to parse saved tabs:', e)
+      if (generation === this.restoreGeneration && this.host.sessions.size === 0)
+        this.host.mutatePresentation(() => this.host.createTabNow())
+    } finally {
+      if (generation === this.restoreGeneration) {
+        this.restoringTabs = false
+        this.host.saveTabs()
+      }
+    }
+  }
+
+  /** Persist current tabs state to localStorage */
+  save(): void {
+    // An early selection/save must not persist just the hydrated prefix and lose pending tabs.
+    if (this.host.disposed || this.restoringTabs) return
+    const state: TabsState = {
+      tabs: this.host.tabOrder.value
+        .filter((id) => !this.host.isRunTab(id))
+        .map((id) => {
+          return (
+            this.host.getPresentation(id)?.reference ?? { kind: 'local-chat', chatFilePath: null }
+          )
+        }),
+      activeIndex: this.host.activeTabId.value
+        ? this.host.tabOrder.value.indexOf(this.host.activeTabId.value)
+        : 0,
+      ...(this.closedNodeChats.value.length
+        ? {
+            closedNodes: this.closedNodeChats.value.map((chat) => ({
+              ...chat,
+              reference: { ...chat.reference },
+            })),
+          }
+        : {}),
+      ...(Object.keys(this.nodeParentPaths.value).length
+        ? { nodeParents: { ...this.nodeParentPaths.value } }
+        : {}),
+      ...(this.closedRunIds.value.length ? { closedRuns: [...this.closedRunIds.value] } : {}),
+    }
+    GlobalStore.getInstance().app.saveLocalStorage(STORAGE_KEY, state)
+  }
+
+  /** Stops a restoration in progress, letting it run to its end without publishing. */
+  abandonRestore(): void {
+    this.restoreGeneration++
+    this.continueRestore?.()
+    this.continueRestore = null
+    this.restoringTabs = false
+  }
+}

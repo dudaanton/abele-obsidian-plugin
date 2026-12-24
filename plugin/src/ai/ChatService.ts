@@ -8,10 +8,11 @@ import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { TabIntentQueue, type TabIntent } from './TabIntentQueue'
 import { ref, computed, shallowRef, toRaw, watch } from 'vue'
-import { App, Notice, TFile } from 'obsidian'
+import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatFileLoads } from './service/ChatFileLoads'
 import { cloneIntoTab } from './service/cloneIntoTab'
+import { TabLayout } from './service/TabLayout'
 import { systemPrompt, turnContext } from './service/chatPrompt'
 import { activeModelConfig, auxiliaryModelConfig, modelConfigFor } from './service/chatModels'
 import type { ModelConfig } from './client'
@@ -35,7 +36,6 @@ import { chatTreeSource } from '@/chats/chatTree'
 
 /** How many chats the sidebar holds open at once. */
 export const MAX_TABS = 20
-const STORAGE_KEY = 'abele-agent-tabs'
 
 export interface OpenChatInfo {
   id: string
@@ -60,18 +60,6 @@ export interface PendingInput {
   conversationVersion?: number
 }
 
-interface ClosedNodeChat {
-  reference: Extract<ChatReference, { kind: 'node-session' }>
-  at: number
-}
-interface TabsState {
-  tabs: Array<ChatReference | { kind?: undefined; chatFilePath: string | null }>
-  activeIndex: number
-  closedNodes?: ClosedNodeChat[]
-  nodeParents?: Record<string, string>
-  closedRuns?: string[]
-}
-
 export class ChatService {
   private chatTree?: ChatTreeModel
   get tree(): ChatTreeModel {
@@ -83,8 +71,8 @@ export class ChatService {
   }
   private static instance: ChatService | null = null
 
-  private sessions = new Map<string, ChatSession>()
-  private nodeSessions = new Map<string, NodeChatPresenter>()
+  readonly sessions = new Map<string, ChatSession>()
+  readonly nodeSessions = new Map<string, NodeChatPresenter>()
   /**
    * Read-only tabs showing a delegated run.
    *
@@ -92,12 +80,7 @@ export class ChatService {
    * from it, so it sits alongside the chat sessions rather than pretending to be one.
    */
   private runTabs = new Map<string, RunFile>()
-  private tabsRestored = false
-  private restoringTabs = false
-  /** Moves on when tabs are restored anew or the service goes; a read from before is dropped. */
-  restoreGeneration = 0
-  private disposed = false
-  private continueRestore: (() => void) | null = null
+  disposed = false
   private readonly presentations = new TabIntentQueue()
   private readonly presentationGuards = new WeakMap<() => boolean, TabIntent>()
   private readonly contextualLoads = new WeakMap<TFile, TabIntent>()
@@ -106,7 +89,7 @@ export class ChatService {
   private readonly tabUse = new Map<string, number>()
   private tabUseClock = 0
   /** Chat files being read or opened, one shared read per file. */
-  private readonly fileLoads = new ChatFileLoads(this)
+  readonly fileLoads = new ChatFileLoads(this)
   /** Explicit tab choices invalidate delayed navigation; releasing a contextual tab does not. */
   private tabSelectionRevision = 0
   get tabSelectionVersion(): number {
@@ -122,9 +105,15 @@ export class ChatService {
     { flush: 'sync' }
   )
   public readonly tabOrder = ref<string[]>([])
-  public readonly closedNodeChats = shallowRef<ClosedNodeChat[]>([])
-  public readonly nodeParentPaths = shallowRef<Record<string, string>>({})
-  public readonly closedRunIds = ref<string[]>([])
+
+  /** What this vault remembers of its tabs between runs of the app. */
+  private readonly layout = new TabLayout(this)
+  public readonly closedNodeChats: TabLayout['closedNodeChats'] = this.layout.closedNodeChats
+  public readonly nodeParentPaths: TabLayout['nodeParentPaths'] = this.layout.nodeParentPaths
+  public readonly closedRunIds: TabLayout['closedRunIds'] = this.layout.closedRunIds
+  get restoreGeneration(): number {
+    return this.layout.restoreGeneration
+  }
 
   public readonly activeSession = computed<ChatSession | null>(() =>
     this.activeTabId.value ? (this.sessions.get(this.activeTabId.value) ?? null) : null
@@ -210,233 +199,43 @@ export class ChatService {
 
   /** Ensure at least one tab exists (called from components before restoreTabs) */
   ensureInitialized(): void {
-    if (!this.tabsRestored && this.tabOrder.value.length === 0) {
+    if (!this.layout.tabsRestored && this.tabOrder.value.length === 0) {
       this.mutatePresentation(() => this.createTabNow())
     }
   }
 
-  /**
-   * Tab layout, read from Obsidian's vault-scoped store. It used to sit in a bare
-   * `localStorage` key, which is shared by every vault on the machine — so opening a second
-   * vault restored the first one's tabs, pointing at chat files that do not exist there. A
-   * layout still under the old key is moved across once and the old key dropped.
-   */
-  private static loadTabsState(app: App): TabsState | null {
-    const stored = app.loadLocalStorage(STORAGE_KEY) as TabsState | null
-    if (stored) return stored
-
-    const legacy = window.localStorage.getItem(STORAGE_KEY)
-    if (!legacy) return null
-
-    window.localStorage.removeItem(STORAGE_KEY)
-    try {
-      const migrated = JSON.parse(legacy) as TabsState
-      app.saveLocalStorage(STORAGE_KEY, migrated)
-      return migrated
-    } catch {
-      return null
-    }
-  }
-
   /** Call after plugin load to restore tabs from previous session */
-  async restoreTabs(): Promise<void> {
-    this.tabsRestored = true
-    const generation = ++this.restoreGeneration
-    this.continueRestore?.()
-    this.continueRestore = null
-    this.restoringTabs = false
-    this.fileLoads.clear()
-    const { app } = GlobalStore.getInstance()
-    const state = ChatService.loadTabsState(app)
-    this.closedNodeChats.value = state?.closedNodes ?? []
-    this.nodeParentPaths.value = state?.nodeParents ?? {}
-    this.closedRunIds.value = state?.closedRuns ?? []
-    if (!state) {
-      if (this.sessions.size === 0) this.mutatePresentation(() => this.createTabNow())
-      return
-    }
-
-    // Clear any tabs created before restore as one presentation mutation.
-    this.mutatePresentation(() => {
-      for (const session of this.sessions.values()) session.destroy()
-      this.sessions.clear()
-      for (const presenter of this.nodeSessions.values()) presenter.destroy()
-      this.nodeSessions.clear()
-      this.tabOrder.value = []
-      this.activeTabId.value = null
-    })
-
-    this.restoringTabs = true
-    try {
-      if (!state.tabs?.length) {
-        this.mutatePresentation(() => this.createTabNow())
-        return
-      }
-
-      const activeIndex = Math.max(0, Math.min(state.activeIndex || 0, state.tabs.length - 1))
-      const order = [activeIndex, ...state.tabs.map((_, i) => i).filter((i) => i !== activeIndex)]
-      const slots: Array<string | undefined> = []
-      const publish = (index: number, session: ChatSession | NodeChatPresenter) =>
-        this.mutatePresentation(() => {
-          if (
-            generation !== this.restoreGeneration ||
-            (session instanceof ChatSession && session.isDestroyed)
-          )
-            return false
-          if (!this.tabOrder.value.includes(session.id) && !this.canCreateTab) return false
-          slots[index] = session.id
-          if (session instanceof NodeChatPresenter)
-            this.nodeSessions.set(session.id, this.linkNodeSessions(session))
-          else this.sessions.set(session.id, session)
-          const restored = slots.filter(
-            (id): id is string => !!id && (this.sessions.has(id) || this.nodeSessions.has(id))
-          )
-          // Tabs opened while restoration was reading stay after the saved layout.
-          this.tabOrder.value = [...new Set([...restored, ...this.tabOrder.value])]
-          // Select once. Background hydration must not steal a later user selection.
-          if (!this.activeTabId.value) this.activeTabId.value = session.id
-          if (session instanceof ChatSession)
-            CommentService.getInstance().showPresentationNow(
-              session,
-              this.activeTabId.value === session.id
-            )
-          return true
-        })
-
-      for (const index of order) {
-        if (index !== activeIndex) {
-          // One conversation per turn after the active one is usable, not a chain of parses
-          // that delays its first frame. Completion still means every saved tab is hydrated.
-          await new Promise<void>((resolve) => {
-            const timer = window.setTimeout(() => {
-              this.continueRestore = null
-              resolve()
-            }, 0)
-            this.continueRestore = () => {
-              window.clearTimeout(timer)
-              resolve()
-            }
-          })
-        }
-        if (generation !== this.restoreGeneration) return
-        const tab = state.tabs[index]
-        if ('sessionId' in tab) {
-          try {
-            const presenter = new NodeChatPresenter(
-              tab,
-              NodeService.getInstance().connection(tab.registrationId)
-            )
-            if (!publish(index, presenter)) {
-              presenter.destroy()
-              continue
-            }
-            // Offline cache restoration must not wait for network admission.
-            void presenter
-              .load()
-              .catch((error: unknown) =>
-                console.error('[Abele] Node history could not be loaded', error)
-              )
-          } catch (error) {
-            console.error('[Abele] Node tab could not be restored', error)
-          }
-          continue
-        }
-        if (!tab.chatFilePath) {
-          const session = new ChatSession(this)
-          if (!publish(index, session)) session.destroy()
-          continue
-        }
-
-        const file = app.vault.getAbstractFileByPath(tab.chatFilePath)
-        if (!(file instanceof TFile)) continue
-
-        if (!pageOpenChat(file) && (await deferRecovery(app, file))) continue
-        let created: ChatSession | null = null
-        try {
-          const session = await this.fileLoads.load(file, () => {
-            created = new ChatSession(this)
-            return created
-          })
-          if (generation !== this.restoreGeneration) return
-          if (
-            session &&
-            !publish(index, session) &&
-            !session.commentId &&
-            !this.sessions.has(session.id)
-          )
-            session.destroy()
-        } catch (e) {
-          console.error(`[Abele] Failed to restore tab ${tab.chatFilePath}:`, e)
-          if (created) {
-            const session = created as ChatSession
-            this.mutatePresentation(() => {
-              session.destroy()
-              this.sessions.delete(session.id)
-              this.tabOrder.value = this.tabOrder.value.filter((id) => id !== session.id)
-            })
-          }
-          if (generation !== this.restoreGeneration) return
-        }
-      }
-
-      if (!this.tabOrder.value.length) this.mutatePresentation(() => this.createTabNow())
-    } catch (e) {
-      console.error('[Abele] Failed to parse saved tabs:', e)
-      if (generation === this.restoreGeneration && this.sessions.size === 0)
-        this.mutatePresentation(() => this.createTabNow())
-    } finally {
-      if (generation === this.restoreGeneration) {
-        this.restoringTabs = false
-        this.saveTabs()
-      }
-    }
+  restoreTabs(): Promise<void> {
+    return this.layout.restore()
   }
 
   /** Persist current tabs state to localStorage */
   saveTabs(): void {
-    // An early selection/save must not persist just the hydrated prefix and lose pending tabs.
-    if (this.disposed || this.restoringTabs) return
-    const state: TabsState = {
-      tabs: this.tabOrder.value
-        .filter((id) => !this.runTabs.has(id))
-        .map((id) => {
-          return this.getPresentation(id)?.reference ?? { kind: 'local-chat', chatFilePath: null }
-        }),
-      activeIndex: this.activeTabId.value ? this.tabOrder.value.indexOf(this.activeTabId.value) : 0,
-      ...(this.closedNodeChats.value.length
-        ? {
-            closedNodes: this.closedNodeChats.value.map((chat) => ({
-              ...chat,
-              reference: { ...chat.reference },
-            })),
-          }
-        : {}),
-      ...(Object.keys(this.nodeParentPaths.value).length
-        ? { nodeParents: { ...this.nodeParentPaths.value } }
-        : {}),
-      ...(this.closedRunIds.value.length ? { closedRuns: [...this.closedRunIds.value] } : {}),
-    }
-    GlobalStore.getInstance().app.saveLocalStorage(STORAGE_KEY, state)
+    this.layout.save()
   }
 
   // ── Session / tab management ──────────────────────────────────
+
+  newSession(): ChatSession {
+    return new ChatSession(this)
+  }
 
   createTab(): string {
     const intent = this.presentations.begin('new-tab', false)
     return this.presentations.apply(intent, () => this.createTabNow()) ?? this.activeTabId.value!
   }
 
-  private createTabNow(select = true): string {
+  createTabNow(select = true): string {
     if (!this.canCreateTab) {
       // Return active tab if at limit
       return this.activeTabId.value
     }
-    const session = new ChatSession(this)
+    const session = this.newSession()
     this.sessions.set(session.id, session)
     this.tabOrder.value = [...this.tabOrder.value, session.id]
     this.tabUse.set(session.id, ++this.tabUseClock)
     if (select) this.activeTabId.value = session.id
-    if (this.tabsRestored) this.saveTabs()
+    if (this.layout.tabsRestored) this.saveTabs()
     return session.id
   }
 
@@ -1109,7 +908,7 @@ export class ChatService {
   }
 
   /** A node chat opens the sessions it names (one it started, one that wrote to it) as tabs of their own. */
-  private linkNodeSessions(presenter: NodeChatPresenter): NodeChatPresenter {
+  linkNodeSessions(presenter: NodeChatPresenter): NodeChatPresenter {
     presenter.onTitle = () => this.saveTabs()
     const { nodeId, registrationId } = presenter.reference
     presenter.openSession = (sessionId) =>
@@ -1314,7 +1113,7 @@ export class ChatService {
 
   /** Share the normal load reservation and writer without changing presentation. */
   async loadListenerChat(file: TFile) {
-    const session = await this.fileLoads.load(file, () => new ChatSession(this), undefined, false)
+    const session = await this.fileLoads.load(file, () => this.newSession(), undefined, false)
     if (!session || session.isDestroyed || session.kind !== 'chat' || this.disposed) return null
     this.sessions.set(session.id, session)
     this.listenerSessions.add(session)
@@ -1565,10 +1364,7 @@ export class ChatService {
     if (chatTreeSource.value === this.chatTree) chatTreeSource.value = null
     this.chatFolders?.destroy()
     this.disposed = true
-    this.restoreGeneration++
-    this.continueRestore?.()
-    this.continueRestore = null
-    this.restoringTabs = false
+    this.layout.abandonRestore()
     this.fileLoads.clear()
     this.presentations.clear()
     this.tabReservations.clear()
