@@ -240,6 +240,21 @@ export const statusName = (status: string, text: SyncText = englishSyncText) =>
       } as Record<string, string>
     )[status] ?? 'Needs attention'
   )
+/** Several items' lists as one: a file two items hold is listed by the first of them. */
+function joinedByPath<T extends { path: string }>(lists: (T[] | undefined)[]): T[] | undefined {
+  const filled = lists.filter((one) => one?.length)
+  if (filled.length < 2) return filled[0] ?? lists.find((one) => one !== undefined)
+  const rows: T[] = []
+  const listed = new Set<string>()
+  for (const list of filled) {
+    const fresh = list.filter((row) => !listed.has(row.path))
+    for (const row of fresh) {
+      listed.add(row.path)
+      rows.push(row)
+    }
+  }
+  return rows
+}
 export interface ConnectionActivity {
   safetyStop?: string
   backgroundAttention?: string
@@ -567,7 +582,32 @@ export class TokenUi {
       this.activity.value[key] ? [this.activity.value[key]] : []
     )
   }
+  /** What the row and the window show: the record's own work and what its items report. */
   connectionActivity(id: string): ConnectionActivity | undefined {
+    const activity = this.failedActivity(id)
+    const items = (this.itemSets.store.get(id)?.items ?? []).flatMap((item) =>
+      item.recordId && !item.detached ? [{ id: item.recordId, paused: item.paused }] : []
+    )
+    if (items.every((item) => item.id === id)) return activity
+    const work = this.connectionActivities(id)
+    // A paused item stands still on purpose; it dates the connection only when all of them do.
+    const running = items.filter((item) => !item.paused)
+    const stamps = (running.length ? running : items).map(
+      (item) => this.activity.value[item.id]?.lastSync
+    )
+    const synced = stamps.filter((one) => one !== undefined)
+    const conflicts = [...new Set(work.flatMap((one) => one.conflicts ?? []))]
+    return {
+      ...activity,
+      // The oldest, and none before every item has synced once.
+      lastSync: synced.length === stamps.length ? Math.min(...synced) : undefined,
+      conflicts,
+      refused: joinedByPath(work.map((one) => one.refused)),
+      notSynced: joinedByPath(work.map((one) => one.notSynced)),
+      notSyncedError: work.some((one) => one.notSyncedError),
+    }
+  }
+  private failedActivity(id: string): ConnectionActivity | undefined {
     const own = this.activity.value[id]
     if (own?.error) return own
     const records = this.registry.records()

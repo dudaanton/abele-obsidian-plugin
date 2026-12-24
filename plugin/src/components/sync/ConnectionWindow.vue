@@ -221,9 +221,23 @@ const { t } = useI18n()
 const props = defineProps<{ ui: TokenUi; connectionId: string; error?: string }>()
 async function retryNotSynced(paths: string[]) {
   try {
-    const runtime = props.ui.runtimes.get(props.connectionId)
-    if (!runtime?.retryNotSynced) throw new Error(t('sync.notSynced.retryFailed'))
-    await runtime.retryNotSynced(paths)
+    // Only the record that holds a file back can send it again.
+    const left = new Set(paths)
+    const retries = props.ui.connectionRecords(props.connectionId).flatMap((id) => {
+      const one = props.ui.activity.value[id]
+      const own = [...(one?.notSynced ?? []), ...(one?.refused ?? [])]
+        .map((item) => item.path)
+        .filter((path) => left.delete(path))
+      return own.length ? [{ id, own }] : []
+    })
+    if (left.size) retries.push({ id: props.connectionId, own: [...left] })
+    await Promise.all(
+      retries.map(async ({ id, own }) => {
+        const runtime = props.ui.runtimes.get(id)
+        if (!runtime?.retryNotSynced) throw new Error(t('sync.notSynced.retryFailed'))
+        await runtime.retryNotSynced(own)
+      })
+    )
   } catch {
     new Notice(t('sync.notSynced.retryFailed'))
   }

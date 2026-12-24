@@ -77,7 +77,9 @@ export function tokenStatus(
       : connectionLine(busy, activity[busy.id])
   }
   const stamps = rows
-    .map((one) => activity[one.id]?.lastSync)
+    .map(
+      (one) => (ui.connectionActivity ? ui.connectionActivity(one.id) : activity[one.id])?.lastSync
+    )
     .filter((one): one is number => typeof one === 'number')
   if (stamps.length === rows.length) status.lastSyncAt = new Date(Math.min(...stamps)).toISOString()
   return status
