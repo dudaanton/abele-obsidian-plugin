@@ -61,6 +61,101 @@ function fake() {
   return { ...f, client, port }
 }
 describe('validated node path reads', () => {
+  it('reads again only the sessions an event may have moved', async () => {
+    const { port, client } = fake()
+    client.describe.mockResolvedValue({
+      capabilities: { capabilities: { node_path_execution: { status: 'supported' } } },
+    } as never)
+    const sessions = Array.from({ length: 50 }, (_, i) => ({
+      ...session,
+      session_id: `sample-${i}`,
+    }))
+    client.listSessions.mockImplementation(async (after?: string) => (after ? [] : sessions))
+    const worktree = (await client.repository.worktrees({ project_id: identity.project }))
+      .entries[0].worktree_id
+    let busy = 0,
+      most = 0
+    const read = vi
+      .spyOn(client.nodePath, 'sessionWorktreeGet')
+      .mockImplementation(async ({ session_id }) => {
+        most = Math.max(most, ++busy)
+        await Promise.resolve()
+        --busy
+        return {
+          session_id,
+          project_id: identity.project,
+          target: { kind: 'worktree', worktree_id: worktree },
+        } as never
+      })
+    const subscribe = vi.spyOn(client, 'subscribe' as never).mockResolvedValue({} as never)
+    let emit!: (event: unknown) => void
+    Object.assign(client, {
+      onEvent: (listen: typeof emit) => {
+        emit = listen
+        return () => {}
+      },
+    })
+    const asked = async () => {
+      read.mockClear()
+      const page = await port.catalogue()
+      expect(page.sessions.map((s) => s.session.session_id)).toEqual(
+        sessions.map((s) => s.session_id)
+      )
+      expect(page.sessions.every((s) => s.target?.id === worktree)).toBe(true)
+      return read.mock.calls.map(([params]) => params.session_id)
+    }
+    // Nobody hears when a session moves yet, so nothing is kept.
+    expect(await asked()).toHaveLength(50)
+    expect(await asked()).toHaveLength(50)
+    expect(most).toBe(2)
+    const stop = await port.subscribe(() => {})
+    expect(await asked()).toHaveLength(50)
+    subscribe.mockClear()
+    emit({ stream_id: 'sample-7', type: 'run.started', data: {} })
+    expect(await asked()).toEqual([])
+    expect(subscribe).not.toHaveBeenCalled()
+    emit({ stream_id: 'sample-7', type: 'session.worktree.changed', data: {} })
+    expect(await asked()).toEqual(['sample-7'])
+    emit({ stream_id: 'catalog', type: 'session.updated', data: { session_id: 'sample-9' } })
+    expect(await asked()).toEqual(['sample-9'])
+    emit({ stream_id: 'catalog', type: 'project.worktree.deletion.completed', data: {} })
+    expect(await asked()).toHaveLength(50)
+    port.invalidate()
+    expect(await asked()).toHaveLength(50)
+    stop()
+    expect(await asked()).toHaveLength(50)
+  })
+  it('does not keep a binding read before the session moved', async () => {
+    const { port, client } = fake()
+    client.describe.mockResolvedValue({
+      capabilities: { capabilities: { node_path_execution: { status: 'supported' } } },
+    } as never)
+    const worktree = (await client.repository.worktrees({ project_id: identity.project }))
+      .entries[0].worktree_id
+    let emit!: (event: unknown) => void
+    Object.assign(client, {
+      onEvent: (listen: typeof emit) => {
+        emit = listen
+        return () => {}
+      },
+    })
+    vi.spyOn(client, 'subscribe' as never).mockResolvedValue({} as never)
+    const read = vi.spyOn(client.nodePath, 'sessionWorktreeGet').mockImplementation(async () => {
+      if (read.mock.calls.length === 1)
+        emit({ stream_id: session.session_id, type: 'session.worktree.changed', data: {} })
+      return {
+        session_id: session.session_id,
+        project_id: identity.project,
+        target: { kind: 'worktree', worktree_id: worktree },
+      } as never
+    })
+    await port.subscribe(() => {})
+    await port.catalogue()
+    await port.catalogue()
+    expect(read).toHaveBeenCalledTimes(2)
+    await port.catalogue()
+    expect(read).toHaveBeenCalledTimes(2)
+  })
   it.each(['rebase', 'merge', 'cherry-pick', 'detached'])(
     'opens a chat citation from working bytes during %s',
     async (operation) => {

@@ -27,6 +27,7 @@ import { shortRef } from './presentation'
 import { nodePages } from './nodePages'
 import { readNodeText } from './NodeFilesModel'
 import { COMMIT_FILE_READS, eachBounded } from './bounded'
+import { readStore } from './NodeClientStore'
 import { readNodeImage, isNodeImagePath, NODE_IMAGE_MAX_BYTES } from './nodeImagePreview'
 import { GIT_WRITE_CAPABILITY, nodePathGit, type NodeGitClient, type PathGit } from './nodePathGit'
 import type { PathForge } from './nodePathForge'
@@ -150,11 +151,22 @@ export function supportedNodePathCapabilities(description: unknown): string[] {
     .map(([name]) => name)
 }
 
+/** Session bindings read at once; the node refuses reads beyond a few together. */
+const SESSION_READS = 2
+
 /** Schema-validated node reads; enriched fields are explicitly capability-gated. */
 export class NodePathClientPort implements NodePathPort {
   protected worktrees = new Map<string, WorktreeEntry>()
   protected capabilities: string[] = []
   private subscribedSessions = new Set<string>()
+  /** Where each session works, kept only while the node's events say when it moves. */
+  private readonly sessionTargets = new Map<
+    string,
+    { workspace: string | null | undefined; target: PathTarget }
+  >()
+  /** Moves with every forgotten binding, so a read begun before it is not kept. */
+  private sessionEpoch = 0
+  private listeners = 0
   private description?: ReturnType<ReadClient['describe']>
   private treeReads = 0
   private treeQueue: (() => void)[] = []
@@ -170,6 +182,9 @@ export class NodePathClientPort implements NodePathPort {
   invalidate(target?: PathTarget): void {
     if (target) {
       this.worktrees.delete(target.id)
+      for (const [session, bound] of this.sessionTargets)
+        if (bound.target.id === target.id) this.sessionTargets.delete(session)
+      ++this.sessionEpoch
       for (const key of this.statusReads.keys()) {
         const [nodeId, id] = JSON.parse(key) as [string, string]
         if (nodeId === target.nodeId && id === target.id) this.statusReads.delete(key)
@@ -178,8 +193,14 @@ export class NodePathClientPort implements NodePathPort {
       this.statusReads.clear()
       this.worktrees.clear()
       this.subscribedSessions.clear()
+      this.forgetSessionTargets()
       this.description = undefined
     }
+  }
+  private forgetSessionTargets(session?: string): void {
+    ++this.sessionEpoch
+    if (session) this.sessionTargets.delete(session)
+    else this.sessionTargets.clear()
   }
   /** Git writes, once the node says it has them and its client speaks them. */
   get git(): PathGit | undefined {
@@ -288,6 +309,8 @@ export class NodePathClientPort implements NodePathPort {
     const targets: PathTarget[] = [],
       workspaceTargets = new Map<string, PathTarget>()
     const folders: PathCatalogue['folders'] = []
+    /** Places this read found in order; a kept binding to any other is read again. */
+    const present = new Set<string>()
     for (const project of projects) {
       let unavailable = false
       let identityChanged = false
@@ -383,7 +406,10 @@ export class NodePathClientPort implements NodePathPort {
         const listed = rows.filter((w) =>
           enriched ? w.listed === true || w.kind === 'root' : w.kind !== 'external'
         )
-        for (const row of rows) this.worktrees.set(row.worktree_id, row)
+        for (const row of rows) {
+          this.worktrees.set(row.worktree_id, row)
+          if (row.availability === 'available') present.add(row.worktree_id)
+        }
         for (const row of listed) {
           const target = this.binding(project.project_id, 'worktree', row.worktree_id)
           const workspace = workspaces.find((w) => w.workspace_id === row.workspace_id)
@@ -421,6 +447,7 @@ export class NodePathClientPort implements NodePathPort {
         if (root) {
           const target = this.binding(project.project_id, 'workspace', root.workspace_id)
           targets.push(target)
+          present.add(root.workspace_id)
           workspaceTargets.set(root.workspace_id, target)
         }
         folders.push({
@@ -433,32 +460,44 @@ export class NodePathClientPort implements NodePathPort {
       }
     }
     const bound: PathCatalogue['sessions'] = []
-    for (const session of sessions) {
+    let failed = false
+    const readSession = async (session: (typeof sessions)[number], index: number) => {
       let target = session.workspace_id ? workspaceTargets.get(session.workspace_id) : undefined
       if (this.capabilities.includes('node_path_execution')) {
-        try {
-          const binding = await timed('sessionWorktreeGet', () =>
-            this.client.nodePath.sessionWorktreeGet({
-              session_id: session.session_id,
-              ...(guarded ? { include_incarnation: true } : {}),
-            })
-          )
-          target = {
-            ...bindPathTarget(this.identity, binding.project_id, binding.target),
-            ...(binding.incarnation ? { incarnation: binding.incarnation } : {}),
-          }
-        } catch (error) {
-          if (
-            !(
-              error instanceof ChannelError &&
-              ['workspace_required', 'stale_resource', 'repository_unavailable'].includes(
-                error.code
+        const known = this.sessionTargets.get(session.session_id)
+        if (known && known.workspace === session.workspace_id && present.has(known.target.id))
+          target = known.target
+        else {
+          const epoch = this.sessionEpoch
+          try {
+            const binding = await timed('sessionWorktreeGet', () =>
+              this.client.nodePath.sessionWorktreeGet({
+                session_id: session.session_id,
+                ...(guarded ? { include_incarnation: true } : {}),
+              })
+            )
+            target = {
+              ...bindPathTarget(this.identity, binding.project_id, binding.target),
+              ...(binding.incarnation ? { incarnation: binding.incarnation } : {}),
+            }
+            if (this.listeners && epoch === this.sessionEpoch)
+              this.sessionTargets.set(session.session_id, {
+                workspace: session.workspace_id,
+                target,
+              })
+          } catch (error) {
+            if (
+              !(
+                error instanceof ChannelError &&
+                ['workspace_required', 'stale_resource', 'repository_unavailable'].includes(
+                  error.code
+                )
               )
             )
-          )
-            throw error
-          // A dead binding is unresolved, never rebound to a replacement worktree.
-          target = undefined
+              throw error
+            // A dead binding is unresolved, never rebound to a replacement worktree.
+            target = undefined
+          }
         }
       }
       if (target && !this.subscribedSessions.has(session.session_id)) {
@@ -466,11 +505,21 @@ export class NodePathClientPort implements NodePathPort {
         this.subscribedSessions.add(session.session_id)
       }
       // Runs and a long-lived session's turns alike, and a question waiting for the owner.
-      const activity = await this.client.store.transaction((state) =>
+      const activity = await readStore(this.client.store, (state) =>
         sessionActivity(state.events[session.session_id] ?? [])
       )
-      bound.push({ session, target, running: activity.running, activity })
+      bound[index] = { session, target, running: activity.running, activity }
     }
+    await eachBounded(
+      sessions,
+      SESSION_READS,
+      (session, index) =>
+        readSession(session, index).catch((error: unknown) => {
+          failed = true
+          throw error
+        }),
+      () => failed
+    )
     console.debug('[Abele] node path: catalogue ready', {
       ms: Math.round(performance.now() - started),
       projects: projects.length,
@@ -1250,6 +1299,20 @@ export class NodePathClientPort implements NodePathPort {
       const data = record(event.data)
       if (event.type === 'repository.changed' && data.complete === true && data.git === null) return
       if (event.type === 'workspace.files_changed' && data.complete === true) return
+      // A run moves no session to another place; anything else in the catalogue might.
+      if (event.type === 'session.worktree.changed' || event.type === 'session.updated')
+        this.forgetSessionTargets(
+          typeof data.session_id === 'string'
+            ? data.session_id
+            : event.stream_id === 'catalog'
+              ? undefined
+              : event.stream_id
+        )
+      else if (
+        event.type === 'stream.redacted' ||
+        (event.stream_id === 'catalog' && !event.type.startsWith('run.'))
+      )
+        this.forgetSessionTargets()
       if (
         event.stream_id === 'catalog' ||
         event.type === 'stream.redacted' ||
@@ -1269,8 +1332,13 @@ export class NodePathClientPort implements NodePathPort {
       stop()
       throw error
     }
+    ++this.listeners
+    let listening = true
     return () => {
       stop()
+      if (!listening) return
+      listening = false
+      if (--this.listeners === 0) this.forgetSessionTargets()
     }
   }
   /**
