@@ -1,5 +1,6 @@
 import { withPluginLifecycle } from '../helpers/pluginHost'
 import { copyMapLocation } from '@/maps/copyLocation'
+import { createTimeEntry } from '@/commands/createTimeEntry'
 import { describe, expect, it, vi } from 'vitest'
 import { createTimeEntry } from '@/commands/createTimeEntry'
 import { registerCoreCommands } from '@/startup/registerCoreCommands'
@@ -17,6 +18,22 @@ vi.mock('@/commands/createTimeEntry', () => ({
 vi.mock('@/maps/copyLocation', () => ({ copyMapLocation: vi.fn().mockResolvedValue(undefined) }))
 
 describe('core command registration', () => {
+  it('starts a timer by a link that means the open note, whatever else has its name', () => {
+    const commands: Command[] = []
+    const host = withPluginLifecycle({
+      app: {
+        workspace: { getActiveFile: () => ({ path: 'Work/Plan.md', basename: 'Plan' }) },
+      },
+      addCommand: (command: Command) => {
+        commands.push(command)
+      },
+      addRibbonIcon: vi.fn(),
+    })
+    registerCoreCommands(host as never)
+    commands.find((command) => command.id === 'start-timer')!.callback!()
+    expect(createTimeEntry).toHaveBeenCalledWith({ groups: ['[[Work/Plan|Plan]]'] })
+  })
+
   it('retains palette order and sidebar ribbon actions', async () => {
     const commands: Command[] = []
     const ribbons: Array<{ icon: string; title: string; run: () => void }> = []

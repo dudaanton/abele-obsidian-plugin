@@ -34,6 +34,7 @@ import {
   TimeTrackingSidebarView,
 } from '@/views/TimeTrackingSidebarView'
 import { SCRIPT_RUNS_VIEW_TYPE, ScriptRunsView } from '@/views/ScriptRunsView'
+import { pathToWikilink } from '@/helpers/pathsHelpers'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { SnippetService } from '@/services/SnippetService'
 import { ScriptService } from '@/scripting/ScriptService'

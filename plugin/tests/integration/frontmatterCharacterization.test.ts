@@ -368,6 +368,21 @@ describe('notes created in a group', () => {
   })
 })
 
+describe('a note created in a group that shares its name', () => {
+  it('links that very note, after the groups its template gave it', async () => {
+    const env = templateHarness([{ path: 'Work/Plan.md' }, { path: 'Home/Plan.md' }])
+    await env.template("---\ngroups:\n  - '[[Sample shelf]]'\n---\nBody\n", {
+      template_for: 'default',
+    })
+    await createNoteInGroup(env.app.vault.getFileByPath('Work/Plan.md')!)
+    const file = env.app.vault.getFileByPath('Work/Untitled.md')!
+    expect((await parse(await env.app.vault.read(file))).groups).toEqual([
+      '[[Sample shelf]]',
+      '[[Work/Plan]]',
+    ])
+  })
+})
+
 describe('legacy template helper', () => {
   it('renders named/date fields but not the user-template expression language', () => {
     expect(

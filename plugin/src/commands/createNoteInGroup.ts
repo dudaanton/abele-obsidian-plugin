@@ -1,6 +1,7 @@
 import { TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TemplateService } from '@/templates/TemplateService'
+import { addGroup, groupLink, groupLinkpath } from '@/properties/groups'
 import { getAvailablePath, openFile } from '@/helpers/vaultUtils'
 
 /**
@@ -22,7 +23,14 @@ export async function createNoteInGroup(groupFile: TFile): Promise<void> {
 
   // Set groups frontmatter
   await app.fileManager.processFrontMatter(file, (frontmatter) => {
-    frontmatter.groups = [`[[${groupFile.basename}]]`]
+    // Beside the groups the template gave it, and by a link that means this very note.
+    const link = groupLink(app.metadataCache.fileToLinktext(groupFile, file.path, true))
+    const target = (entry: string) => {
+      const linkpath = groupLinkpath(entry)
+      return app.metadataCache.getFirstLinkpathDest(linkpath, file.path)?.path ?? linkpath
+    }
+    const groups = addGroup(frontmatter.groups, link, target)
+    if (groups) frontmatter.groups = groups
   })
 
   // Open the new note

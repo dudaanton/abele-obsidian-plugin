@@ -983,6 +983,12 @@ export function buildFakeVault(
         stats.getFirstLinkpathDest++
         return resolveLink(linkpath, sourcePath)
       },
+      /** The shortest text that names the file: its name alone unless another note shares it. */
+      fileToLinktext(file: TFile, _sourcePath: string, omitExtension = true) {
+        const same = files.filter((other) => other.name === file.name)
+        const text = same.length > 1 ? file.path : file.name
+        return omitExtension ? text.replace(/\.md$/, '') : text
+      },
       trigger() {
         // Obsidian fires metadata events here; nothing in these tests observes them.
       },

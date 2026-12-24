@@ -16,9 +16,13 @@ export function timerActiveFor(filePath: string, entries: readonly TimeEntry[]):
 function entryFor(filePath: string, entries: readonly TimeEntry[]): TimeEntry | undefined {
   const basename = filePath.replace(/\.md$/, '').split('/').pop() || ''
   const pathNoExt = filePath.replace(/\.md$/, '')
+  const cache = GlobalStore.getInstance().app?.metadataCache
   return entries.find((entry) =>
     entry.groups.some((g) => {
       const linkPath = wikilinkToPath(g)?.replace(/\.md$/, '')
+      // Of two notes with one name, the one the link opens; a link to no note is read by name.
+      const dest = linkPath && cache?.getFirstLinkpathDest(linkPath, entry.entryPath)
+      if (dest) return dest.path === filePath
       return linkPath === basename || linkPath === pathNoExt
     })
   )
