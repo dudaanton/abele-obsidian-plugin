@@ -37,16 +37,16 @@ export function useSortedTasks(
     return place.value ?? task.getSortTimestamp()
   }
 
-  let last: Task[] = []
-  const sort = (): Task[] => {
+  let last: Row[] = []
+  const sort = (): Row[] => {
     const list = GlobalStore.getInstance().tasksList.value as TasksList | null
     const rows: Row[] = []
     for (const [path, task] of list?.tasks.entries() ?? [])
       rows.push({ path, task, at: placeOf(task) })
     rows.sort((a, b) => b.at - a.at || ties(a.path, b.path))
     // The same list again is no news to what is drawn from it.
-    if (rows.length !== last.length || rows.some(({ task }, i) => task !== last[i]))
-      last = rows.map(({ task }) => task)
+    if (rows.length !== last.length || rows.some(({ task }, i) => task !== last[i].task))
+      last = rows
     return last
   }
 
@@ -58,6 +58,16 @@ export function useSortedTasks(
   }
   const following = computed(() => active.value && !settling.value)
   const sorted = pausedWhileHidden(following, sort)
+  // A deleted task is blank from that moment, so it does not wait for the burst to end.
+  let shown: Task[] = []
+  const present = pausedWhileHidden(active, () => {
+    const list = GlobalStore.getInstance().tasksList.value as TasksList | null
+    const tasks = sorted.value
+      .filter(({ path, task }) => list?.tasks.get(path) === task)
+      .map(({ task }) => task)
+    if (tasks.length !== shown.length || tasks.some((task, i) => task !== shown[i])) shown = tasks
+    return shown
+  })
   watch(sorted, () => {
     if (!active.value) return
     settling.value = true
@@ -67,5 +77,5 @@ export function useSortedTasks(
   // Seen again, the panel is current at once.
   watch(active, settled, { flush: 'sync' })
   onScopeDispose(() => uiTimers.clearTimeout(timer))
-  return sorted
+  return present
 }

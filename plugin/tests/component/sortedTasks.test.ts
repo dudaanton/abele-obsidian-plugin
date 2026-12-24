@@ -108,6 +108,49 @@ it('shows the first change at once and takes the rest of a burst together', asyn
   expect(sorted()[0]).toBe(1)
 })
 
+it.each([
+  ['Todo', TodoSidebar, TodoList, 'created' as const],
+  ['Timeline', TimelineSidebar, Timeline, 'due' as const],
+])(
+  'drops each deleted task at once, in the middle of a burst: %s',
+  async (_n, panel, list, date) => {
+    for (let n = 0; n < 5; n++) add(n, { [date]: n })
+    view = mount(panel, {
+      props: { active: true },
+      global: { stubs: { TodoList: true, Timeline: true, Calendar: true } },
+    })
+    const shown = () => names(view!.getComponent(list).props('tasks') as Task[])
+    const remove = async (n: number) => {
+      const task = tasks.get(`Tasks/${n}.md`)!
+      task.cleanup()
+      tasks.delete(`Tasks/${n}.md`)
+      await nextTick()
+    }
+    await remove(4)
+    expect(shown()).toEqual([3, 2, 1, 0])
+    await vi.advanceTimersByTimeAsync(20)
+    await remove(2)
+    expect(shown()).toEqual([3, 1, 0])
+    await vi.advanceTimersByTimeAsync(20)
+    await remove(3)
+    expect(shown()).toEqual([1, 0])
+    await vi.advanceTimersByTimeAsync(500)
+    expect(shown()).toEqual([1, 0])
+  }
+)
+
+it('shows no dated task in Todo once it is deleted in the middle of a burst', async () => {
+  add(0, { created: 0 })
+  add(1, { due: 1 })
+  view = mount(TodoSidebar, { props: { active: true }, global: { stubs: { TodoList: true } } })
+  add(2, { created: 2 })
+  await nextTick()
+  tasks.get('Tasks/1.md')!.cleanup()
+  tasks.delete('Tasks/1.md')
+  await nextTick()
+  expect(names(view.getComponent(TodoList).props('tasks') as Task[])).toEqual([2, 0])
+})
+
 it('is current the moment the panel is seen again, even in the middle of a burst', async () => {
   for (let n = 0; n < 3; n++) add(n, { due: n })
   const { sorted, active } = sortedIn()
