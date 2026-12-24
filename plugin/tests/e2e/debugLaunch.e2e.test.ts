@@ -18,6 +18,7 @@ async function probe(device: string) {
       await until(() => [...document.querySelectorAll('.modal.abele-modal')].at(-1)?.querySelector('[role="checkbox"][aria-label="Stop at start"]'), 'opening the launch form');
       await wait(400);
       const modal = [...document.querySelectorAll('.modal.abele-modal')].at(-1);
+      let failed = false;
       try {
         const inputs = modal.querySelectorAll('input');
         const stopAtStart = modal.querySelector('[role="checkbox"][aria-label="Stop at start"]');
@@ -69,10 +70,18 @@ async function probe(device: string) {
         const image = await require('@electron/remote').getCurrentWebContents().capturePage();
         require('fs').writeFileSync(${JSON.stringify(shots)}+'/'+${JSON.stringify(device)}+'-'+state+'.png', image.toPNG());
         states.push(state);
+      } catch (error) {
+        failed = true;
+        throw error;
       } finally {
         document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', bubbles:true}));
         // The next form is found as the last one on screen, so this one has to be gone.
-        await until(() => !modal.isConnected, 'closing the launch form');
+        try { await until(() => !modal.isConnected, 'closing the launch form') }
+        catch (error) {
+          // A failed check stays the reported cause.
+          if (!failed) throw error;
+          console.error('Cleanup also failed:', error);
+        }
       }
     }
     return JSON.stringify(states);
