@@ -3,6 +3,7 @@ import { ChannelError } from '@abele/channel-protocol'
 import { MemoryClientStore, NodeClient } from '@abele/node-client'
 import { NodePathMutations } from '@/node/NodePathMutations'
 import {
+  NodePathFileModel,
   NodePathModel,
   pathTargetKey,
   type NodePathPort,
@@ -675,4 +676,41 @@ it('falls back automatically when a catalogue retains the selected secondary che
   expect(stop).toHaveBeenCalledOnce()
   expect(port.inspect.mock.calls.at(-1)?.[0]).toEqual(root)
   model.destroy()
+})
+it('reads an open file again and watches it anew after a reconnect', async () => {
+  const { model, port, stop } = fixture()
+  const unlisted = { ...target, id: 'sample-unlisted-tree' }
+  let text = 'before'
+  const file = vi.fn(async (at: PathTarget, path: string) => ({
+    target: at,
+    path,
+    text,
+    contentId: text,
+    revision: {
+      kind: 'working' as const,
+      observation_id: text,
+      head: 'a'.repeat(40),
+      observed_at: '2025-01-01T00:00:00.000Z',
+    },
+  }))
+  Object.assign(port, { file })
+  const tabs = [target, unlisted].map((at) => new NodePathFileModel(model, at))
+  try {
+    await model.selectTarget(target)
+    for (const tab of tabs) await tab.open('sample.ts')
+    expect(port.watch).toHaveBeenCalledTimes(2)
+    file.mockClear()
+    text = 'after'
+    await model.reconnected()
+    await vi.waitFor(() =>
+      expect(tabs.map((tab) => tab.document.value?.text)).toEqual(['after', 'after'])
+    )
+    // One read and one new watch each, and the old watches are let go.
+    expect(file).toHaveBeenCalledTimes(2)
+    expect(port.watch).toHaveBeenCalledTimes(4)
+    expect(stop).toHaveBeenCalledTimes(2)
+  } finally {
+    for (const tab of tabs) tab.destroy()
+    model.destroy()
+  }
 })

@@ -406,10 +406,21 @@ export class NodePathModel {
   }
   async reconnected(): Promise<void> {
     const target = this.current.value
-    for (const known of this.targets.value) this.discardTarget(known)
+    // A file tab may watch a copy the panel does not list.
+    const known = new Map(
+      [...this.targets.value, ...[...this.targetWatches.values()].map((w) => w.target)].map(
+        (entry) => [pathTargetKey(entry), entry] as const
+      )
+    )
+    for (const entry of known.values()) this.discardTarget(entry)
     this.port.invalidate?.()
     const generation = this.selectionGeneration
-    await this.refresh()
+    try {
+      await this.refresh()
+    } finally {
+      // Open files read again and take a new watch; theirs went with the old connection.
+      if (!this.disposed) for (const key of known.keys()) this.refreshFiles(key)
+    }
     if (this.disposed || generation !== this.selectionGeneration) return
     if (target) {
       if (!this.hasTarget(target)) throw new ChannelError('stale_resource')
@@ -455,7 +466,10 @@ export class NodePathModel {
       this.panelPulls.value = undefined
     }
   }
-  private readonly targetWatches = new Map<string, { users: number; stop: Promise<() => void> }>()
+  private readonly targetWatches = new Map<
+    string,
+    { target: PathTarget; users: number; stop: Promise<() => void> }
+  >()
   /** File tabs and the selected folder share one lease; a tab outlives sidebar selection. */
   watchFileTarget(target: PathTarget): Promise<() => void> {
     return this.watchTarget(target)
@@ -471,7 +485,7 @@ export class NodePathModel {
     ])
     let shared = this.targetWatches.get(key)
     if (!shared) {
-      shared = { users: 0, stop: this.startTargetWatch(target) }
+      shared = { target, users: 0, stop: this.startTargetWatch(target) }
       this.targetWatches.set(key, shared)
     }
     shared.users++
