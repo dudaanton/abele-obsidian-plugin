@@ -86,6 +86,9 @@ const codeOf = (e: unknown) =>
   e && typeof e === 'object' && 'code' in e ? e.code : e instanceof Error ? e.message : undefined
 /** The node refused a save: what it was based on has changed there since. */
 export const isConflict = (e: unknown) => codeOf(e) === 'http_conflict'
+/** An environment has changed since it was opened, and nothing of the save was written. */
+export const isEnvironmentChanged = (e: unknown) =>
+  isConflict(e) || codeOf(e) === 'environment_changed'
 /** The node has no request under that id. */
 export const isMissing = (e: unknown) =>
   codeOf(e) === 'http_request_not_found' ||

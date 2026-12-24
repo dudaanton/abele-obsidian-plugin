@@ -33,6 +33,8 @@ export const es = {
   'requests.takeTheirsHint': 'Se descarta tu cambio sin guardar',
   'requests.keepMine': 'Conservar la mía',
   'requests.keepMineHint': 'Tu cambio sustituye la versión del nodo',
+  'requests.env.changedToo':
+    'Cambiado mientras tanto en otro lugar: {names}. Guarda otra vez para conservar tus valores.',
   'requests.valuesNotKept':
     'Se envió y hubo respuesta, pero no se guardaron los valores del script: {reason}',
   'requests.unfilledValue':

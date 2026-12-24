@@ -28879,6 +28879,16 @@
       "de"
     ]
   },
+  "requests.env.changedToo": {
+    "englishHash": "05eb40bceca55864829a141aee10f27ab3546d3909f03d01d0451efe12c3e12e",
+    "context": "Environment values changed elsewhere while the environment dialog was open",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "requests.valuesNotKept": {
     "englishHash": "fef0437440d8540c72be34148f49d5fc400c634b69b24de4f88e16d6760336dd",
     "context": "A send that went through whose script values could not be saved",

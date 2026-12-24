@@ -32,6 +32,8 @@ export const de = {
   'requests.takeTheirsHint': 'Deine nicht gespeicherte Änderung wird verworfen',
   'requests.keepMine': 'Meine behalten',
   'requests.keepMineHint': 'Deine Änderung ersetzt die Version auf dem Knoten',
+  'requests.env.changedToo':
+    'Inzwischen anderswo geändert: {names}. Speichere erneut, um deine Werte zu behalten.',
   'requests.valuesNotKept':
     'Gesendet und beantwortet, aber die Werte des Skripts wurden nicht gespeichert: {reason}',
   'requests.unfilledValue':

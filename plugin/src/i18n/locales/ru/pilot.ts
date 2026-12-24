@@ -32,6 +32,8 @@ export const ru = {
   'requests.takeTheirsHint': 'Ваша несохранённая правка пропадёт',
   'requests.keepMine': 'Оставить мою',
   'requests.keepMineHint': 'Ваша правка заменит версию на ноде',
+  'requests.env.changedToo':
+    'Тем временем изменено в другом месте: {names}. Сохраните ещё раз, чтобы оставить свои значения.',
   'requests.valuesNotKept':
     'Отправлено, ответ получен, но значения из скрипта не сохранены: {reason}',
   'requests.unfilledValue':

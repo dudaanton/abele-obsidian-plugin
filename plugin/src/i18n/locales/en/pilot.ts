@@ -29,6 +29,8 @@ export const en = {
   'requests.takeTheirsHint': 'Your unsaved edit is dropped',
   'requests.keepMine': 'Keep mine',
   'requests.keepMineHint': 'Your edit replaces the version on the node',
+  'requests.env.changedToo':
+    'Changed elsewhere meanwhile: {names}. Save again to keep your values.',
   'requests.valuesNotKept':
     'Sent and answered, but the values from its script were not kept: {reason}',
   'requests.unfilledValue':

@@ -32,6 +32,8 @@ export const lv = {
   'requests.takeTheirsHint': 'Jūsu nesaglabātais labojums tiks atmests',
   'requests.keepMine': 'Paturēt manu',
   'requests.keepMineHint': 'Jūsu labojums aizstās versiju mezglā',
+  'requests.env.changedToo':
+    'Pa to laiku mainīts citur: {names}. Saglabājiet vēlreiz, lai paturētu savas vērtības.',
   'requests.valuesNotKept':
     'Nosūtīts, atbilde saņemta, bet skripta vērtības nav saglabātas: {reason}',
   'requests.unfilledValue':

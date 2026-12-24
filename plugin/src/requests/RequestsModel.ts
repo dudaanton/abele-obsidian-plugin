@@ -371,9 +371,19 @@ export class RequestsModel {
           await this.readEnvironment(env.name).catch((e) =>
             console.debug('[requests] Changed environment not read', e)
           )
-        throw new Error(reasonOf(error))
+        throw Object.assign(new Error(reasonOf(error)), { code: 'http_conflict' })
       }
     })
+  }
+
+  /** An environment as it is where it is kept, and what a save of it is based on. */
+  async environmentNow(name: string): Promise<{ env: EnvironmentDoc; base?: FileEnvironmentBase }> {
+    if (!this.files?.wasEnvironment(name))
+      return { env: await this.rpc.environment(this.projectId, name) }
+    await this.refreshFiles()
+    const env = this.files.environments.find((e) => e.id === name)?.doc
+    if (!env) throw new Error('The environment file is gone')
+    return { env, base: this.files.environmentBase(name) }
   }
 
   private async environmentInTurn<T>(work: () => Promise<T>): Promise<T> {

@@ -8,6 +8,7 @@ import { openComponentDialog } from '@/modal/componentDialog'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { RequestsService, type RequestsContext } from './RequestsService'
 import type { RequestsModel } from './RequestsModel'
+import { EnvironmentEditing } from './environmentEdit'
 import { toCurl } from './resolve'
 import { confirmDialog, promptDialog } from '@/components/obsidian/dialogs'
 import { DebuggerService } from '@/debugger/DebuggerService'
@@ -141,7 +142,7 @@ export function requestMenu(context: RequestsContext, id: string, event: MouseEv
 export function editEnvironment(model: RequestsModel) {
   const env = model.state.env
   if (!env) return
-  const base = model.files?.environmentBase(env.name)
+  const editing = new EnvironmentEditing(model, env)
   const dialog = openComponentDialog(
     async () => (await import('@/components/debugger/http/EnvironmentDialog.vue')).default,
     {
@@ -181,16 +182,12 @@ export function editEnvironment(model: RequestsModel) {
           .catch(say)
       },
       onSave: (edit: EnvironmentEdit) => {
-        void model
-          .saveEnvironment(
-            {
-              name: edit.name,
-              vars: edit.vars,
-              ...(edit.stepHeader ? { step_header: true } : {}),
-              ...(env.revision ? { revision: env.revision } : {}),
-            },
-            base
-          )
+        void editing
+          .save({
+            name: edit.name,
+            vars: edit.vars,
+            ...(edit.stepHeader ? { step_header: true } : {}),
+          })
           .then(() => dialog.close())
           .catch(say)
       },

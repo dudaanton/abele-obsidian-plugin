@@ -532,7 +532,10 @@ export class FileCollections {
       const source = sources.get(path)
       const current = await this.port.read(path)
       if (current.contentId !== source?.contentId || current.text !== source.text)
-        throw new Error('The environment file changed; open it to review the conflict')
+        throw Object.assign(
+          new Error('The environment file changed; open it to review the conflict'),
+          { code: 'environment_changed' }
+        )
     }
     for (const path of paths) {
       const source = sources.get(path)!
