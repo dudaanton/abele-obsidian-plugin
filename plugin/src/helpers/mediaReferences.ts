@@ -1,5 +1,5 @@
 import { requireSmallChat } from '@/ai/chatReadPolicy'
-import type { App } from 'obsidian'
+import type { App, TFile } from 'obsidian'
 import { parseYaml } from 'obsidian'
 import { markdownLinkTargets } from './markdownLinkTargets'
 import { SCAN_MEDIA_EXTENSIONS as MEDIA_EXTENSIONS } from '@/media/extensions'
@@ -46,24 +46,66 @@ function resolveMediaTargets(app: App, target: string, source: string): string[]
   return [target]
 }
 
+/** What each unchanged source refers to, for checking again and again during one deletion. */
+export class MediaReferenceCache {
+  private files = new Set<string>()
+  private readonly sources = new Map<string, { mtime: number; size: number; paths: string[] }>()
+
+  /**
+   * Trashing a file nothing refers to changes no link. Any other change in the list of files,
+   * a new path or a lost target, can lead the same links elsewhere: then all is read again.
+   */
+  update(files: TFile[]): void {
+    const now = new Set(files.map((file) => file.path))
+    const lost = [...this.files].filter((path) => !now.has(path))
+    const moved =
+      [...now].some((path) => !this.files.has(path)) ||
+      (lost.length > 0 &&
+        [...this.sources.values()].some(({ paths }) => paths.some((path) => !now.has(path))))
+    if (moved) this.sources.clear()
+    this.files = now
+  }
+
+  get(file: TFile): string[] | null {
+    const known = this.sources.get(file.path)
+    return known?.mtime === file.stat.mtime && known.size === file.stat.size ? known.paths : null
+  }
+
+  /** `stat` is the one from before the reading, so a write during it is noticed. */
+  set(path: string, stat: { mtime: number; size: number }, paths: Set<string>): void {
+    const existing = [...paths].filter((target) => this.files.has(target))
+    this.sources.set(path, { ...stat, paths: existing })
+  }
+}
+
 /**
  * Conservative reference collection for destructive media operations. A read/parse error is
  * deliberately fatal: an unreadable chat is not evidence that its attachments are unused.
  * Keep historical log records too, since they can still be recovered from the chat.
  */
-export async function collectMediaReferences(app: App): Promise<Set<string>> {
+export async function collectMediaReferences(
+  app: App,
+  cache?: MediaReferenceCache
+): Promise<Set<string>> {
   const referenced = new Set<string>()
   for (const links of Object.values(app.metadataCache.resolvedLinks)) {
     for (const path of Object.keys(links)) referenced.add(path)
   }
-  for (const file of app.vault.getFiles()) {
+  const files = app.vault.getFiles()
+  cache?.update(files)
+  for (const file of files) {
     const ext = file.extension.toLowerCase()
     if (ext !== 'md' && ext !== 'svg' && !STRUCTURED.has(ext)) continue
     requireSmallChat(file)
-    const text = await app.vault.read(file)
-    for (const path of mediaReferencesInText(app, text, file.path, STRUCTURED.has(ext))) {
-      referenced.add(path)
+    let paths: Iterable<string> | null = cache?.get(file) ?? null
+    if (!paths) {
+      const { mtime, size } = file.stat
+      const text = await app.vault.read(file)
+      const found = mediaReferencesInText(app, text, file.path, STRUCTURED.has(ext))
+      cache?.set(file.path, { mtime, size }, found)
+      paths = found
     }
+    for (const path of paths) referenced.add(path)
     if (ext === 'md') {
       // Preserve support for properties represented by Obsidian's cache as nested values.
       collectStrings(app.metadataCache.getFileCache(file)?.frontmatter, (s) => {

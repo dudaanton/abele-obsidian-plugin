@@ -86,7 +86,7 @@ import ResultMark from './obsidian/ResultMark.vue'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { vaultUrl } from '@/helpers/vaultUrl'
-import { collectMediaReferences } from '@/helpers/mediaReferences'
+import { collectMediaReferences, MediaReferenceCache } from '@/helpers/mediaReferences'
 import { formatBytes as formatSize } from '@/helpers/displayFormat'
 import {
   SCAN_MEDIA_EXTENSIONS as MEDIA_EXT,
@@ -194,12 +194,12 @@ const scan = async () => {
 
 // ── Deleting ──
 
-const deleteOne = async (item: MediaFileItem) => {
+const deleteOne = async (item: MediaFileItem, cache: MediaReferenceCache) => {
   const file = app.vault.getAbstractFileByPath(item.path)
   if (!(file instanceof TFile)) return
 
   try {
-    if ((await collectMediaReferences(app)).has(file.path)) {
+    if ((await collectMediaReferences(app, cache)).has(file.path)) {
       throw new Error('File is now referenced. Scan again before deleting.')
     }
     await app.fileManager.trashFile(file)
@@ -218,8 +218,10 @@ const deleteOne = async (item: MediaFileItem) => {
 
 const deleteAll = async () => {
   deleting.value = true
+  // Each file is checked again before it goes, reading only what changed since the last check.
+  const cache = new MediaReferenceCache()
   try {
-    for (const item of [...chosenPending.value]) await deleteOne(item)
+    for (const item of [...chosenPending.value]) await deleteOne(item, cache)
   } finally {
     deleting.value = false
   }

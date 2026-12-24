@@ -90,6 +90,71 @@ describe('unused media safety', () => {
     expect(state.items[0].status).toBe('error')
   })
 
+  it('reads an unchanged note once however many files are deleted', async () => {
+    const { state, app } = await open([
+      { path: 'sample-one.md', content: 'One' },
+      { path: 'sample-two.md', content: 'Two' },
+      ...['a', 'b', 'c'].map((n) => ({ path: `sample-${n}.png` })),
+    ])
+    const read = vi.spyOn(app.vault, 'read')
+    await state.deleteAll()
+    expect(state.items.map((i: any) => i.status)).toEqual(['deleted', 'deleted', 'deleted'])
+    expect(read.mock.calls.map(([file]) => file.path).sort()).toEqual([
+      'sample-one.md',
+      'sample-two.md',
+    ])
+  })
+
+  /** Runs `change` once, right after the first file has gone to the trash. */
+  function afterFirstDeletion(app: any, change: () => Promise<unknown>) {
+    const trash = app.fileManager.trashFile.bind(app.fileManager)
+    let done = false
+    vi.spyOn(app.fileManager, 'trashFile').mockImplementation(async (file: unknown) => {
+      await trash(file)
+      if (done) return
+      done = true
+      await change()
+    })
+  }
+
+  it('keeps a file a note or a new chat starts to use while others are being deleted', async () => {
+    const { state, app } = await open([
+      { path: 'sample-note.md', content: 'Nothing yet' },
+      ...['a', 'b', 'c'].map((n) => ({ path: `sample-${n}.png` })),
+    ])
+    const [, second, third] = state.items.map((i: any) => i.path)
+    afterFirstDeletion(app, async () => {
+      const note = app.vault.getFileByPath('sample-note.md')!
+      await app.vault.modify(note, `<img src="${second}">`)
+      await (app.vault as any).create('sample.abchat', JSON.stringify({ attachments: [third] }))
+    })
+    await state.deleteAll()
+    expect(state.items.map((i: any) => i.status)).toEqual(['deleted', 'error', 'error'])
+  })
+
+  it('looks again where unchanged links lead once the file they led to is gone', async () => {
+    const { state, app } = await open([
+      { path: 'sample-chat.json', content: '{"image":"sample-pick"}' },
+      { path: 'sample-pick.png' },
+      { path: 'sample-a.png' },
+      { path: 'sample-b.png' },
+    ])
+    const last = state.items[1].path
+    const find = app.metadataCache.getFirstLinkpathDest.bind(app.metadataCache)
+    let moved = false
+    vi.spyOn(app.metadataCache, 'getFirstLinkpathDest').mockImplementation((target, source) =>
+      moved && target.startsWith('sample-pick')
+        ? app.vault.getFileByPath(last)
+        : find(target, source)
+    )
+    afterFirstDeletion(app, async () => {
+      await (app.vault as any).delete(app.vault.getFileByPath('sample-pick.png'))
+      moved = true
+    })
+    await state.deleteAll()
+    expect(state.items.map((i: any) => i.status)).toEqual(['deleted', 'error'])
+  })
+
   it('fails closed on unreadable structured data rather than offering its attachments for deletion', async () => {
     const { state } = await open([
       { path: 'sample-torn.abchat', content: '{"attachments":[' },
