@@ -172,7 +172,9 @@ watch(
         old = await props.read(file)
       }
       const next =
-        name === 'deck_create' ? prepareDeckCreate(p) : prepareSlideEdit(old, p as SlideEdit)
+        name === 'deck_create'
+          ? prepareDeckCreate(p)
+          : prepareSlideEdit(old, p as unknown as SlideEdit)
       if (version === deckPreviewVersion) deckPreview.value = { old, new: next }
     } catch (error) {
       if (version === deckPreviewVersion) deckPreviewError.value = (error as Error).message
