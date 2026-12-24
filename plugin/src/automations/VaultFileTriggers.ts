@@ -118,7 +118,16 @@ export function startVaultFileTriggers(app: App, ready = () => true): () => void
       })
     }),
   ]
+  // The app closing, or a phone stopping it in the background, may come before a burst is written.
+  const saveNow = () => triggers.savePendingNow()
+  const saveWhenHidden = () => {
+    if (document.visibilityState === 'hidden') saveNow()
+  }
+  window.addEventListener('pagehide', saveNow)
+  document.addEventListener('visibilitychange', saveWhenHidden)
   return () => {
+    window.removeEventListener('pagehide', saveNow)
+    document.removeEventListener('visibilitychange', saveWhenHidden)
     current = undefined
     writes = undefined
     for (const ref of refs) vault.offref(ref)

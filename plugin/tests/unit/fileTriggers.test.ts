@@ -164,3 +164,51 @@ it('recognizes a prior causal chat after its transcript is renamed', async () =>
     vi.useRealTimers()
   }
 })
+
+it('writes the queue of a burst a few times, and all of it once the burst is over', async () => {
+  vi.useFakeTimers()
+  try {
+    const persistPending = vi.fn()
+    const wake = vi.fn().mockResolvedValue(false)
+    const triggers = new FileTriggers([], () => {}, wake, [], persistPending)
+    triggers.add('chat', ['notes/'])
+    for (let n = 0; n < 1000; n++) {
+      triggers.receive({ kind: 'created', path: `notes/${n}.md` })
+      if (n % 3 === 0) await vi.advanceTimersByTimeAsync(1)
+    }
+    await vi.advanceTimersByTimeAsync(166)
+    expect(persistPending.mock.calls.length).toBeLessThanOrEqual(3)
+    // The first event is written at once; the chat is busy, and asking it again writes nothing.
+    expect(persistPending.mock.calls[0][0].length).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(500)
+    const settled = persistPending.mock.calls.length
+    expect(persistPending.mock.lastCall![0]).toHaveLength(1000)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(persistPending).toHaveBeenCalledTimes(settled)
+    triggers.stop()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('writes at once what a wake delivered, and what is left when the app closes', async () => {
+  vi.useFakeTimers()
+  try {
+    const persistPending = vi.fn()
+    const wake = vi.fn().mockImplementation(async (_chat, changes) => changes)
+    const triggers = new FileTriggers([], () => {}, wake, [], persistPending)
+    triggers.add('chat', ['notes/'])
+    triggers.receive({ kind: 'created', path: 'notes/a.md' })
+    await vi.advanceTimersByTimeAsync(500)
+    // Written later, a restart in between would have the chat told of it twice.
+    expect(persistPending).toHaveBeenLastCalledWith([])
+    triggers.receive({ kind: 'created', path: 'notes/b.md' })
+    await vi.advanceTimersByTimeAsync(1)
+    triggers.receive({ kind: 'created', path: 'notes/c.md' })
+    triggers.savePendingNow()
+    expect(persistPending.mock.lastCall![0]).toHaveLength(2)
+    triggers.stop()
+  } finally {
+    vi.useRealTimers()
+  }
+})

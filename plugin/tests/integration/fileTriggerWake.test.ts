@@ -86,3 +86,32 @@ it('attributes referring notes changed by a vault rename', async () => {
     vi.useRealTimers()
   }
 })
+
+it('writes the rest of a burst when the app closes in the middle of it', async () => {
+  vi.useFakeTimers()
+  const handlers = new Map<string, (file: TFile) => void>()
+  const save = vi.fn()
+  const vault = {
+    on: (event: string, handler: (file: TFile) => void) => {
+      handlers.set(event, handler)
+      return event
+    },
+    offref: () => {},
+  }
+  const app = { vault, loadLocalStorage: () => null, saveLocalStorage: save } as unknown as App
+  const stop = startVaultFileTriggers(app)
+  try {
+    vaultFileTriggers().add('sample-chat', ['Sample/'])
+    for (const name of ['a', 'b', 'c']) {
+      handlers.get('create')!(Object.assign(new TFile(), { path: `Sample/${name}.md` }))
+      await vi.advanceTimersByTimeAsync(1)
+    }
+    window.dispatchEvent(new Event('pagehide'))
+    const [key, pending] = save.mock.lastCall!
+    expect(key).toBe('abele-file-trigger-pending')
+    expect(pending).toHaveLength(3)
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})

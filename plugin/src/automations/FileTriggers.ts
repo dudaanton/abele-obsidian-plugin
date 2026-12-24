@@ -90,6 +90,8 @@ export class FileTriggers {
   private readonly pending = new Map<string, PendingWake>()
   private stopped = false
   private persistenceQueued = false
+  private unsaved = false
+  private saveTimer?: number
 
   constructor(
     restored: FileTrigger[],
@@ -242,13 +244,27 @@ export class FileTriggers {
     this.savePending()
   }
 
+  /** The first change is written at once and the rest of its burst together, half a second on. */
   private savePending(): void {
-    if (this.persistenceQueued) return
+    this.unsaved = true
+    if (this.persistenceQueued || this.saveTimer !== undefined) return
     this.persistenceQueued = true
     queueMicrotask(() => {
       this.persistenceQueued = false
-      if (!this.stopped) this.writePending()
+      this.savePendingNow()
     })
+  }
+
+  /** Writes what a burst still holds back: the app may be closing. */
+  savePendingNow(): void {
+    if (this.stopped || !this.unsaved) return
+    this.unsaved = false
+    window.clearTimeout(this.saveTimer)
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = undefined
+      this.savePendingNow()
+    }, 500)
+    this.writePending()
   }
 
   private writePending(): void {
@@ -336,7 +352,12 @@ export class FileTriggers {
           pending.started = Date.now()
           if (delay) this.schedule(pending, delay)
         } else this.pending.delete(pending.chat)
-        this.savePending()
+        // Asking a busy chat again changes nothing. What was delivered is taken off at once, or
+        // a restart would have the chat told of it twice.
+        if (!retry) {
+          this.unsaved = true
+          this.savePendingNow()
+        }
       }
     }
   }
@@ -349,6 +370,7 @@ export class FileTriggers {
   stop(): void {
     this.writePending()
     this.stopped = true
+    window.clearTimeout(this.saveTimer)
     for (const pending of this.pending.values()) window.clearTimeout(pending.timer)
     this.pending.clear()
   }
