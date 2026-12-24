@@ -105,7 +105,7 @@
     <!-- Changing the cell, under the bar it was chosen in: what it is, its value, and how it looks. -->
     <form v-if="editing && canEdit" class="abele-workbook-editor" @submit.prevent="saveCell">
       <div class="abele-workbook-editor__row">
-        <span class="abele-workbook-editor__where">{{ sheetName }}!{{ editAddress }}</span>
+        <span class="abele-workbook-editor__where">{{ editSheet }}!{{ editAddress }}</span>
         <select v-model="editType" class="dropdown" :aria-label="t('streamC.df3d482d287d96fe')">
           <option value="text">{{ t('settings.ai.AgentEditorModal.text.71988c4d') }}</option>
           <option value="number">{{ t('streamC.bd82cf16699be29e') }}</option>
@@ -261,7 +261,8 @@ import type { CellFormat } from './format'
 const props = defineProps<{
   book: Workbook
   mobile: boolean
-  save?: (edit: WorkbookEdit) => Promise<void>
+  /** Saves the edits together, in turn, and draws the grid anew. */
+  save?: (...edits: WorkbookEdit[]) => Promise<void>
   initialSheet?: string
   initialAddress?: string
   initialZoom?: number
@@ -394,6 +395,7 @@ watch(
 )
 const busy = ref(false)
 const editType = ref('text')
+const editSheet = ref('')
 const editAddress = ref('A1')
 const editValue = ref('')
 const formatRange = ref('A1')
@@ -406,13 +408,17 @@ function markFormat(property: keyof CellFormat) {
   formatChanged.add(property)
 }
 watch(sheetName, () => {
-  editing.value = false
+  // Typed for a cell of the sheet it was opened on, it waits there for Save.
+  if (!editorChanged()) editing.value = false
   selected.value = returning ? inCell.value.address : 'A1'
 })
 /** The editor under the bar as it opened. */
 let editorWas = { type: '', value: '' }
 function beginEdit() {
+  // What is typed in it for another cell, or this one, is saved before the editor starts afresh.
+  if (editorChanged()) return void saveCell()
   const cell = selectedCell.value
+  editSheet.value = sheetName.value
   editAddress.value = selected.value
   editType.value =
     cell?.formula !== undefined
@@ -432,30 +438,62 @@ function beginEdit() {
   editorWas = { type: editType.value, value: editValue.value }
   editing.value = true
 }
-async function saveFormat() {
-  if (!canEdit.value || busy.value || backToUnsaved()) return
+const valueChanged = () => editType.value !== editorWas.type || editValue.value !== editorWas.value
+const editorChanged = () => editing.value && (valueChanged() || formatChanged.size > 0)
+
+function valueEdit(): WorkbookEdit {
+  let value: CellInput = { value: editValue.value }
+  if (editType.value === 'formula') value = { formula: editValue.value }
+  if (editType.value === 'number') {
+    if (!editValue.value.trim() || !Number.isFinite(Number(editValue.value)))
+      throw new Error(t('streamC.ac69409ff3df45cf'))
+    value = Number(editValue.value)
+  }
+  if (editType.value === 'boolean') {
+    if (!/^(true|false)$/i.test(editValue.value)) throw new Error(t('streamC.b4b35cf46853b453'))
+    value = editValue.value.toLowerCase() === 'true'
+  }
+  if (editType.value === 'clear') value = null
+  return { sheet: editSheet.value, range: editAddress.value, values: [[value]] }
+}
+function formatEdit(): WorkbookEdit {
+  const format: CellFormat = {}
+  if (formatChanged.has('bold')) format.bold = formatBold.value
+  if (formatChanged.has('italic')) format.italic = formatItalic.value
+  if (formatChanged.has('fill')) format.fill = formatFill.value
+  if (formatChanged.has('number_format')) format.number_format = numberFormat.value
+  if (!formatChanged.size) throw new Error(t('streamC.d09bd58d5d52fd70'))
+  return {
+    operation: 'format',
+    sheet: editSheet.value,
+    range: formatRange.value,
+    values: [],
+    format,
+  }
+}
+/** What the editor under the bar holds and the file does not: any save draws the grid anew
+ *  without the editor, so it goes along with that save, ahead of it. */
+const typedEdits = (): WorkbookEdit[] =>
+  editing.value
+    ? [...(valueChanged() ? [valueEdit()] : []), ...(formatChanged.size ? [formatEdit()] : [])]
+    : []
+
+/** Saves the edits and closes the editor when they are its own; says why when it cannot. */
+async function send(edits: () => WorkbookEdit[], ofEditor = editorChanged()) {
   busy.value = true
   error.value = ''
   try {
-    const format: CellFormat = {}
-    if (formatChanged.has('bold')) format.bold = formatBold.value
-    if (formatChanged.has('italic')) format.italic = formatItalic.value
-    if (formatChanged.has('fill')) format.fill = formatFill.value
-    if (formatChanged.has('number_format')) format.number_format = numberFormat.value
-    if (!formatChanged.size) throw new Error(t('streamC.d09bd58d5d52fd70'))
-    await props.save({
-      operation: 'format',
-      sheet: sheetName.value,
-      range: formatRange.value,
-      values: [],
-      format,
-    })
-    editing.value = false
+    await props.save(...edits())
+    if (ofEditor) editing.value = false
   } catch (e) {
     error.value = (e as Error).message
   } finally {
     busy.value = false
   }
+}
+async function saveFormat() {
+  if (!canEdit.value || busy.value || backToUnsaved()) return
+  await send(() => [...(valueChanged() ? [valueEdit()] : []), formatEdit()], true)
 }
 /** The rarer edits, in a menu under the bar's last glyph. */
 function rowMenu(event: MouseEvent) {
@@ -478,63 +516,22 @@ function rowMenu(event: MouseEvent) {
 
 async function changeRow(operation: 'row_add' | 'row_delete') {
   if (!canEdit.value || busy.value || backToUnsaved()) return
-  busy.value = true
-  error.value = ''
-  try {
-    await props.save({
-      operation,
-      sheet: sheetName.value,
-      range: selected.value,
-      values: [],
-      rows: 1,
-    })
-  } catch (e) {
-    error.value = (e as Error).message
-  } finally {
-    busy.value = false
-  }
+  const edit = { operation, sheet: sheetName.value, range: selected.value, values: [], rows: 1 }
+  await send(() => [...typedEdits(), edit])
 }
 async function recalculate() {
   if (!canEdit.value || busy.value || backToUnsaved()) return
-  busy.value = true
-  error.value = ''
-  try {
-    await props.save({
-      operation: 'recalculate',
-      sheet: sheetName.value,
-      range: selected.value,
-      values: [],
-    })
-  } catch (e) {
-    error.value = (e as Error).message
-  } finally {
-    busy.value = false
+  const edit = {
+    operation: 'recalculate' as const,
+    sheet: sheetName.value,
+    range: selected.value,
+    values: [],
   }
+  await send(() => [...typedEdits(), edit])
 }
 async function saveCell() {
   if (!canEdit.value || busy.value || backToUnsaved()) return
-  busy.value = true
-  error.value = ''
-  try {
-    let value: CellInput = { value: editValue.value }
-    if (editType.value === 'formula') value = { formula: editValue.value }
-    if (editType.value === 'number') {
-      if (!editValue.value.trim() || !Number.isFinite(Number(editValue.value)))
-        throw new Error(t('streamC.ac69409ff3df45cf'))
-      value = Number(editValue.value)
-    }
-    if (editType.value === 'boolean') {
-      if (!/^(true|false)$/i.test(editValue.value)) throw new Error(t('streamC.b4b35cf46853b453'))
-      value = editValue.value.toLowerCase() === 'true'
-    }
-    if (editType.value === 'clear') value = null
-    await props.save({ sheet: sheetName.value, range: editAddress.value, values: [[value]] })
-    editing.value = false
-  } catch (e) {
-    error.value = (e as Error).message
-  } finally {
-    busy.value = false
-  }
+  await send(() => [valueEdit(), ...(formatChanged.size ? [formatEdit()] : [])], true)
 }
 const columns = computed(() => {
   const result: { column: number; left: number; width: number }[] = []
@@ -695,7 +692,10 @@ async function commitInCell(move?: { row: number; column: number }) {
     if (text !== was) {
       busy.value = true
       error.value = ''
-      await props.save?.({ sheet: name, range: address, values: [[typedValue(text)]] })
+      // On the way out each part is saved for itself: one refused keeps no other back.
+      const beside = leaving ? [] : typedEdits()
+      await props.save?.(...beside, { sheet: name, range: address, values: [[typedValue(text)]] })
+      if (beside.length) editing.value = false
     }
   } catch (e) {
     error.value = (e as Error).message
@@ -744,12 +744,12 @@ async function saveTyped(): Promise<string | undefined> {
   }
   if (editing.value) {
     const formatted = formatChanged.size > 0
-    if (editType.value !== editorWas.type || editValue.value !== editorWas.value) {
-      await saveCell()
+    if (valueChanged()) {
+      await send(() => [valueEdit()], true)
       note()
     }
     if (formatted) {
-      await saveFormat()
+      await send(() => [formatEdit()], true)
       note()
     }
   }

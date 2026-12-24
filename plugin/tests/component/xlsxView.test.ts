@@ -212,6 +212,94 @@ it('leaves the focus where it went when a cell is left unchanged', async () => {
   outside.remove()
 })
 
+describe('the editor under the bar with something typed in it', () => {
+  async function typedInEditor() {
+    const all = await opened()
+    const { contentEl } = all
+    contentEl.querySelector<HTMLElement>('.abele-workbook-edit')!.click()
+    await flushPromises()
+    const area = () => contentEl.querySelector('textarea')
+    const press = async (label: string) => {
+      contentEl
+        .querySelectorAll<HTMLElement>('.abele-workbook-editor button, .clickable-icon')
+        .forEach((el) => {
+          if (el.textContent?.trim() === label || el.getAttribute('aria-label') === label)
+            el.click()
+        })
+      await flushPromises()
+    }
+    area()!.value = 'Sample title'
+    area()!.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const title = async () => (await all.cells()).get('A1')
+    return { ...all, area, press, title }
+  }
+
+  it('is saved together with a format', async () => {
+    const { press, title } = await typedInEditor()
+    await press('Italic')
+    await press('Apply formatting')
+    await vi.waitFor(async () => expect((await title())?.style.italic).toBe(false))
+    expect((await title())?.value).toBe('Sample title')
+  })
+
+  it('takes a chosen format along when the value is saved', async () => {
+    const { press, title } = await typedInEditor()
+    await press('Italic')
+    await press('Save')
+    await vi.waitFor(async () => expect((await title())?.value).toBe('Sample title'))
+    expect((await title())?.style.italic).toBe(false)
+  })
+
+  it.each(['a recalculation', 'a new row', 'a cell written beside it'])(
+    'is saved before %s',
+    async (act) => {
+      const { press, title, type, field, view, cells } = await typedInEditor()
+      if (act === 'a recalculation') await press('Recalculate the formulas')
+      else if (act === 'a new row') {
+        const grid = Reflect.get(view, 'grid') as { $: { setupState: Record<string, any> } }
+        void grid.$.setupState.changeRow('row_add')
+      } else {
+        await type('B1', '11')
+        field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      }
+      await vi.waitFor(async () => expect((await title())?.value).toBe('Sample title'))
+      if (act === 'a cell written beside it') expect((await cells()).get('B1')?.value).toBe(11)
+    }
+  )
+
+  it('waits through a look at another sheet, and goes into the cell it was opened on', async () => {
+    const { press, title, contentEl, area } = await typedInEditor()
+    const sheets = contentEl.querySelector<HTMLSelectElement>('.abele-workbook-sheet')!
+    sheets.value = 'Other'
+    sheets.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(area()?.value).toBe('Sample title')
+    expect(contentEl.querySelector('.abele-workbook-editor__where')?.textContent).toBe('Sample!A1')
+    await press('Save')
+    await vi.waitFor(async () => expect((await title())?.value).toBe('Sample title'))
+  })
+
+  it('is saved, not started afresh, by the pencil', async () => {
+    const { press, title } = await typedInEditor()
+    await press('Edit this cell and its formatting')
+    await vi.waitFor(async () => expect((await title())?.value).toBe('Sample title'))
+  })
+
+  it('stays open and says why when it cannot be saved with the rest', async () => {
+    const { app, contentEl, area, press } = await typedInEditor()
+    const type = contentEl.querySelector<HTMLSelectElement>('.abele-workbook-editor select')!
+    type.value = 'number'
+    type.dispatchEvent(new Event('change'))
+    const write = vi.spyOn(app.vault, 'modifyBinary')
+    await press('Italic')
+    await press('Apply formatting')
+    expect(write).not.toHaveBeenCalled()
+    expect(area()?.value).toBe('Sample title')
+    expect(contentEl.querySelector('.abele-workbook-status')?.textContent?.trim()).not.toBe('')
+  })
+})
+
 describe('quitting with a workbook open', () => {
   const quit = async (view: XlsxView) => {
     const work: Promise<unknown>[] = []

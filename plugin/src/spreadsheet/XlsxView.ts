@@ -157,12 +157,21 @@ export class XlsxView extends FileView {
           if (!open && !this.closing && this.externalChange && this.file === file)
             void this.onLoadFile(file)
         },
-        save: async (edit: WorkbookEdit) => {
-          if (Platform.isMobile || book.readOnly) throw new Error(t('screens.tabs.sheetDesktop'))
+        save: async (...edits: WorkbookEdit[]) => {
+          if (Platform.isMobile || book.readOnly)
+            throw new Error(t('screens.tabs.sheetDesktop'))
           if (this.file !== file || this.workbook !== book)
             throw new Error(t('screens.tabs.sheetGone'))
-          const calculated = await applyCalculatedEdit(current, edit, undefined, yieldWorkbookTask)
-          const updated = calculated.bytes
+          // Written once, with all of them or none.
+          let updated = current.original
+          let note: string | undefined
+          for (const [i, edit] of edits.entries()) {
+            const before = i ? await loadWorkbookBytes(updated) : current
+            const calculated = await applyCalculatedEdit(before, edit, undefined, yieldWorkbookTask)
+            updated = calculated.bytes
+            // A format's note says nothing of the values, and hides no warning about them.
+            if (!note || edit.operation !== 'format') note = calculated.note || note
+          }
           if (this.file !== file || this.workbook !== book)
             throw new Error(t('screens.tabs.sheetGone'))
           this.saving = true
@@ -180,7 +189,7 @@ export class XlsxView extends FileView {
           }
           // The grid is drawn anew: whoever was working in it goes on from the chosen cell.
           const working = this.contentEl.contains(this.contentEl.ownerDocument.activeElement)
-          await this.onLoadFile(file, calculated.note, working)
+          await this.onLoadFile(file, note, working)
         },
       }
       this.vue = mountKit(this.contentEl, {
