@@ -913,8 +913,9 @@ async function forgejo(req: IncomingMessage, res: ServerResponse, url: URL, orig
     return files ? send(res, 200, tarball(files, 'sample-project'), 'application/gzip') : fail()
   }
   const nativeCommit = /^\/git\/commits\/([a-f\d]{40})(\.diff)?$/.exec(path)
-  if (nativeCommit) {
-    const detail = f.commitDetail(nativeCommit[1])
+  const detail = nativeCommit && f.commitDetail(nativeCommit[1])
+  // A commit known only by its files is answered below, by its SHA alone.
+  if (nativeCommit && (detail || nativeCommit[2])) {
     if (!detail) return fail()
     if (nativeCommit[2])
       return send(

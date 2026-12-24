@@ -75,6 +75,10 @@ describe.each(['forgejo', 'gitea'] as const)('local %s API personality', (mode) 
       })
       expect((await globalThis.fetch(`${api}/commits/${ref}`)).status).toBe(404)
     }
+    // The commit a comparison starts from has files and no page of its own, and still resolves.
+    expect(await (await globalThis.fetch(`${api}/git/commits/${BASE_SHA}`)).json()).toMatchObject({
+      sha: BASE_SHA,
+    })
   })
   it('refuses text that cannot be a ref before looking it up', async () => {
     const api = `${server.origin}/forge/api/v1/repos/${OWNER}/${REPO}`

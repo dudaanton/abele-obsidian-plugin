@@ -239,7 +239,8 @@ const heldPrelude = `
       if (found) return found
       await wait(50)
     }
-    throw Error('Did not appear: ' + what)
+    const card = document.querySelector('.modal .abele-voice')
+    throw Error('Did not appear: ' + what + (card ? '; the card says: ' + card.textContent.replace(/\\s+/g, ' ').trim() : ''))
   }
   const button = (root, text) => [...root.querySelectorAll('button')].find(one => one.textContent.trim() === text)
 `
@@ -282,7 +283,8 @@ it.skipIf(!available)(
     const record = `
       window.__abeleVoiceHeld.words = api.dictate(app)
       const card = await until(() => document.querySelector('.modal .abele-voice'), 'voice card')
-      const finish = await until(() => card.querySelector('[aria-label="Finish recording"]'), 'recording')
+      const finish = await until(() => card.querySelector('[aria-label="Finish recording"]'),
+        'recording with ' + (navigator.mediaDevices?.getUserMedia === window.__abeleVoiceHeld.microphone ? 'the made up' : 'another') + ' microphone')
       await wait(300)
       finish.click()
       ;(await until(() => button(card, 'Insert'), 'Insert')).click()
@@ -320,10 +322,11 @@ it.skipIf(!available)(
             const media = navigator.mediaDevices, Recorder = window.MediaRecorder
             window.__abeleVoiceHeld = { data: await plugin.loadData(), local: locals.map(name => app.loadLocalStorage(name)),
               media: Object.getOwnPropertyDescriptor(media, 'getUserMedia'), Recorder }
-            Object.defineProperty(media, 'getUserMedia', { configurable: true, value: async () => {
+            window.__abeleVoiceHeld.microphone = async () => {
               const context = window.__abeleVoiceHeld.context = new AudioContext()
               return context.createMediaStreamDestination().stream
-            } })
+            }
+            Object.defineProperty(media, 'getUserMedia', { configurable: true, value: window.__abeleVoiceHeld.microphone })
             const sound = new Uint8Array(${JSON.stringify(wav)})
             window.MediaRecorder = class {
               static isTypeSupported() { return false }
