@@ -44,7 +44,8 @@ export function traceCompaction(program: string, progressPath?: string) {
       if (path) {
         const storage = api.ChatStorage.getInstance();
         trace(storage, 'ChatStorage', ['recentPages', 'openDisplayPages', 'loadChat', 'saveChat',
-          'savePreparedChat', 'prepareDiscussionLocked', 'cachePages', 'refreshHistory', 'deleteRunsOf']);
+          'savePreparedChat', 'cachePages', 'refreshHistory', 'deleteRunsOf']);
+        trace(storage.discussions, 'ChatStorage', ['prepareDiscussionLocked']);
         trace(storage.pages, 'ChatPages', ['open', 'write', 'append']);
         trace(api.AgentsService?.getInstance(), 'AgentsService', ['inspect', 'acceptDisk']);
         trace(app.vault.adapter, 'adapter', ['exists', 'write', 'read', 'append']);
