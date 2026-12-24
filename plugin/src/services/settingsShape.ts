@@ -290,7 +290,9 @@ export function normalizeHeaderButton(
 }
 
 // Defaults are complete; the persisted shape stays optional for older settings files.
-export const DEFAULT_SETTINGS: Required<Omit<AbeleSettings, 'secretStore'>> = {
+export const DEFAULT_SETTINGS: Required<
+  Omit<AbeleSettings, 'secretStore' | 'fireflyUnconfirmedAddresses'>
+> = {
   refreshDelay: 300,
   tasksFolder: 'Tasks',
   logsNotesTypes: ['journal', 'log', 'daily'],
