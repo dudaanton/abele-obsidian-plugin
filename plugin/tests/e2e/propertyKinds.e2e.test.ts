@@ -359,10 +359,10 @@ describe.skipIf(!available)('date, priority and labels properties', () => {
         const dateRow = cell(leaf, '${DATE}').querySelector('.abele-property-date')
         const box = (sel) => dateRow.querySelector(sel).getBoundingClientRect()
         const field = dateRow.querySelector('.abele-property-date__value')
-        const need =
+        const wanted =
           box('.abele-property-date__later').right - dateRow.getBoundingClientRect().left + 8 +
           box('.abele-property-date__relative').width + box('.abele-property-date__daily').width / 2
-        const spare = need - dateRow.getBoundingClientRect().width
+        const spare = wanted - dateRow.getBoundingClientRect().width
         field.style.flex = '0 0 ' + Math.max(20, field.getBoundingClientRect().width - spare) + 'px'
         await wait(200)
         const rel = box('.abele-property-date__relative')
