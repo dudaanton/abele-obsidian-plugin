@@ -183,6 +183,8 @@ import { Notice } from 'obsidian'
 import MapBackgroundSettings from './MapBackgroundSettings.vue'
 import MapStylePreview from './MapStylePreview.vue'
 import { openChangelog } from '@/changelog/ChangelogView'
+import { useSettingsFields } from '@/composables/useSettingsFields'
+import { parseCommaList } from '@/helpers/displayFormat'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { SnippetService } from '@/services/SnippetService'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -190,12 +192,12 @@ import { setKeyboardDiagnostics } from '@/helpers/keyboardDiagnostics'
 
 const config = AbeleConfig.getInstance()
 
-const selectProperties = ref<SelectProperty[]>(config.selectProperties ?? [])
-const updateSelectProperties = (list: SelectProperty[]) => {
-  selectProperties.value = list
-  config.selectProperties = list
-  void config.saveSettings()
-}
+const { field } = useSettingsFields()
+
+const { shown: selectProperties, set: updateSelectProperties } = field<SelectProperty[]>(
+  () => config.selectProperties ?? [],
+  (list) => (config.selectProperties = list)
+)
 const frontmatters = () => {
   const { app } = GlobalStore.getInstance()
   return app.vault.getMarkdownFiles().map((f) => app.metadataCache.getFileCache(f)?.frontmatter)
@@ -249,7 +251,11 @@ const editorSyntaxHighlight = computed(() => {
 })
 const propertyWidgets = ref(config.propertyWidgets)
 const rememberNotePlaces = ref(config.rememberNotePlaces)
-const counterProperties = ref((config.counterProperties ?? []).join(', '))
+// The rows on screen are drawn again by the plugin as the saved list moves.
+const { shown: counterProperties, set: updateCounterProperties } = field(
+  () => (config.counterProperties ?? []).join(', '),
+  (value) => (config.counterProperties = parseCommaList(value))
+)
 
 const applyClass = (enabled: boolean) => {
   viewDocument(GlobalStore.getInstance().app.workspace.containerEl).body.classList.toggle(
@@ -342,43 +348,15 @@ const toggleRememberNotePlaces = async () => {
   await config.saveSettings()
 }
 
-// The rows on screen are drawn again by the plugin as the saved list moves.
-const saveCounterProperties = debounce(async (value: string) => {
-  config.counterProperties = value
-    .split(',')
-    .map((name) => name.trim())
-    .filter((name) => name.length > 0)
-  await config.saveSettings()
-}, 500)
-
-const updateCounterProperties = (value: string) => {
-  counterProperties.value = value
-  saveCounterProperties(value)
-}
-
 type ListKey = 'dateProperties' | 'priorityProperties' | 'labelProperties' | 'groupProperties'
 
 /** A comma-separated list of property names, saved as the list it spells. */
 const propertyList = (key: ListKey, name: string, desc: string, placeholder: string) => {
-  const text = ref((config[key] ?? []).join(', '))
-  const save = debounce(async (value: string) => {
-    config[key] = value
-      .split(',')
-      .map((n) => n.trim())
-      .filter((n) => n.length > 0)
-    await config.saveSettings()
-  }, 500)
-  return {
-    key,
-    name,
-    desc,
-    placeholder,
-    text,
-    update: (value: string) => {
-      text.value = value
-      save(value)
-    },
-  }
+  const { shown: text, set: update } = field(
+    () => (config[key] ?? []).join(', '),
+    (value) => (config[key] = parseCommaList(value))
+  )
+  return { key, name, desc, placeholder, text, update }
 }
 
 const propertyLists = [

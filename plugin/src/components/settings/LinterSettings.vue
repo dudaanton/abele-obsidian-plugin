@@ -19,7 +19,7 @@
         :desc="t('settings.LinterSettings.no_rule_looks_in_these.2a478951')"
       >
         <Input
-          v-model="excludeText"
+          :model-value="excludeText"
           :placeholder="t('settings.LinterSettings.templates_attachments.2440bdba')"
           @update:model-value="setExclude"
         />
@@ -99,6 +99,7 @@ import Icon from '../obsidian/Icon.vue'
 import Input from '../obsidian/Input.vue'
 import EmptyState from '../obsidian/EmptyState.vue'
 import LintRuleModal from './LintRuleModal.vue'
+import { useSettingsFields } from '@/composables/useSettingsFields'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { LinterService } from '@/linter/LinterService'
@@ -201,11 +202,11 @@ const words = (text: string): string[] =>
     .filter(Boolean)
 
 // The field keeps what is typed, commas and all; the list it stands for is what is saved.
-const excludeText = ref(linterSettingsFrom(config.linter).exclude.join(', '))
-const setExclude = (text: string) => {
-  config.linter = { ...linterSettingsFrom(config.linter), exclude: words(text) }
-  saveSoon()
-}
+const { field } = useSettingsFields()
+const { shown: excludeText, set: setExclude } = field(
+  () => linterSettingsFrom(config.linter).exclude.join(', '),
+  (text) => (config.linter = { ...linterSettingsFrom(config.linter), exclude: words(text) })
+)
 
 const openTab = () => {
   ;(app as unknown as { setting?: { close?: () => void } }).setting?.close?.()

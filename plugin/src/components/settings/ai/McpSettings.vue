@@ -73,7 +73,7 @@
 import { t } from '@/i18n'
 import { settingsCount } from '@/i18n/settingsCounts'
 import StatusDot from '../../obsidian/StatusDot.vue'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { nanoid } from 'nanoid'
 import Section from '../../obsidian/Section.vue'
 import Card from '../../obsidian/Card.vue'
@@ -95,7 +95,10 @@ import { keyDestinations, acceptIntroducedDestinations } from '@/secrets/destina
 
 const config = AbeleConfig.getInstance()
 
-const servers = ref<McpServer[]>(JSON.parse(JSON.stringify(config.ai.mcpServers ?? [])))
+const stored = () => JSON.parse(JSON.stringify(config.ai.mcpServers ?? [])) as McpServer[]
+const servers = ref<McpServer[]>(stored())
+// Written whole on every change, so the list follows servers that arrive from another device.
+watch(config.version, () => (servers.value = stored()))
 const editing = ref<{ server: McpServer; isNew: boolean } | null>(null)
 /** The server a person asked to delete, held until they confirm. */
 const pendingRemoval = ref<McpServer | null>(null)

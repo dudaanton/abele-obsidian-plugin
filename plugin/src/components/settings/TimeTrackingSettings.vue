@@ -44,39 +44,29 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { ref } from 'vue'
 import Setting from '../obsidian/Setting.vue'
 import Input from '../obsidian/Input.vue'
 import Checkbox from '../obsidian/Checkbox.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { debounce } from 'obsidian'
+import { useSettingsFields } from '@/composables/useSettingsFields'
 import { parseCommaList } from '@/helpers/displayFormat'
 
-const timeEntryPathTemplate = ref(AbeleConfig.getInstance().timeEntryPathTemplate)
-const timeTrackableNoteTypes = ref(AbeleConfig.getInstance().timeTrackableNoteTypes.join(','))
-const timeTrackAllNotes = ref(AbeleConfig.getInstance().timeTrackAllNotes)
+const config = AbeleConfig.getInstance()
+const { field } = useSettingsFields()
 
-const saveSettings = debounce(async () => {
-  const config = AbeleConfig.getInstance()
-  config.timeEntryPathTemplate = timeEntryPathTemplate.value.trim()
-  config.timeTrackableNoteTypes = parseCommaList(timeTrackableNoteTypes.value)
-  config.timeTrackAllNotes = timeTrackAllNotes.value
+const { shown: timeEntryPathTemplate, set: timeEntryPathTemplateChanged } = field(
+  () => config.timeEntryPathTemplate,
+  (value) => (config.timeEntryPathTemplate = value.trim())
+)
 
-  await config.saveSettings()
-}, 500)
+const { shown: timeTrackableNoteTypes, set: timeTrackableNoteTypesChanged } = field(
+  () => config.timeTrackableNoteTypes.join(','),
+  (value) => (config.timeTrackableNoteTypes = parseCommaList(value))
+)
 
-const timeEntryPathTemplateChanged = (value: string) => {
-  timeEntryPathTemplate.value = value
-  saveSettings()
-}
-
-const timeTrackableNoteTypesChanged = (value: string) => {
-  timeTrackableNoteTypes.value = value
-  saveSettings()
-}
-
-const timeTrackAllNotesChanged = () => {
-  timeTrackAllNotes.value = !timeTrackAllNotes.value
-  saveSettings()
-}
+const { shown: timeTrackAllNotes, set: setTimeTrackAllNotes } = field(
+  () => config.timeTrackAllNotes,
+  (value) => (config.timeTrackAllNotes = value)
+)
+const timeTrackAllNotesChanged = () => setTimeTrackAllNotes(!timeTrackAllNotes.value)
 </script>

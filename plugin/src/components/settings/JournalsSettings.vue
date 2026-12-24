@@ -65,7 +65,7 @@
                   : journal.dayOfPeriod
               "
               :placeholder="t('settings.JournalsSettings.path_template.ec234daf')"
-              @update:model-value="journal.dayOfPeriod = $event as Journal['dayOfPeriod']"
+              @update:model-value="journal.dayOfPeriod = $event as JournalDTO['dayOfPeriod']"
             />
           </Setting>
           <Setting
@@ -84,7 +84,7 @@
               :model-value="journal.recurrence"
               :options="journalReccurenceOptions"
               @update:model-value="
-                changeJournalReccurence(journal, $event as Journal['recurrence'])
+                changeJournalReccurence(journal, $event as JournalDTO['recurrence'])
               "
             />
           </Setting>
@@ -101,7 +101,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { reactive, watch } from 'vue'
+import { watch } from 'vue'
 import Setting from '../obsidian/Setting.vue'
 import Search from '../obsidian/Search.vue'
 import Input from '../obsidian/Input.vue'
@@ -111,11 +111,15 @@ import Icon from '../obsidian/Icon.vue'
 import Checkbox from '../obsidian/Checkbox.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { FileSuggest } from '@/helpers/suggesters/FileSuggester'
-import { debounce } from 'obsidian'
-import { Journal } from '@/entities/Journal'
+import { useSettingsFields } from '@/composables/useSettingsFields'
+import { Journal, type JournalDTO } from '@/entities/Journal'
 import { nanoid } from 'nanoid'
 
-const journals = reactive([...AbeleConfig.getInstance().journals])
+const config = AbeleConfig.getInstance()
+const stored = (): JournalDTO[] => config.journals.map((j) => j.toDTO())
+const { shown: journals, set: setJournals } = useSettingsFields().field(stored, (list) => {
+  config.journals = list.map((j) => new Journal(j))
+})
 
 const journalReccurenceOptions = [
   { value: 'daily', display: t('settings.JournalsSettings.daily.b36c2611') },
@@ -124,22 +128,23 @@ const journalReccurenceOptions = [
   { value: 'yearly', display: t('settings.JournalsSettings.yearly.6e69b59e') },
 ]
 
-const saveSettings = debounce(async () => {
-  const config = AbeleConfig.getInstance()
-  config.journals = journals.map((j) => new Journal(j))
-  await config.saveSettings()
-}, 500)
-
-watch(journals, saveSettings, { deep: true })
+watch(
+  journals,
+  (list) => {
+    // Journals that arrived from another device are shown, not an edit to save.
+    if (JSON.stringify(list) !== JSON.stringify(stored())) setJournals(list)
+  },
+  { deep: true }
+)
 
 const removeJournal = (id: number) => {
-  journals.splice(id, 1)
+  journals.value.splice(id, 1)
 }
 
 const addJournal = () => {
-  const hasDefault = journals.some((j) => j.isDefault)
+  const hasDefault = journals.value.some((j) => j.isDefault)
 
-  journals.push(
+  journals.value.push(
     new Journal({
       id: nanoid(),
       name: '',
@@ -150,20 +155,20 @@ const addJournal = () => {
       newPathTemplate: '',
       recurrence: 'daily',
       dayOfPeriod: 'first',
-    })
+    }).toDTO()
   )
 }
 
-const toggleJournalDefault = (journal: Journal) => {
+const toggleJournalDefault = (journal: JournalDTO) => {
   if (journal.recurrence !== 'daily') return
 
-  journals.forEach((j) => {
+  journals.value.forEach((j) => {
     j.isDefault = false
   })
   journal.isDefault = true
 }
 
-const changeJournalReccurence = (journal: Journal, value: Journal['recurrence']) => {
+const changeJournalReccurence = (journal: JournalDTO, value: JournalDTO['recurrence']) => {
   if (journal.isDefault && value !== 'daily') return
 
   journal.recurrence = value

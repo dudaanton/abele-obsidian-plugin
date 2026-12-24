@@ -7,11 +7,11 @@
     :desc="t('area.selectSettingsDesc')"
   >
     <template #actions>
-      <Icon icon="plus" :tooltip="t('area.selectAddPropertyTip')" @click="editing = -1" />
+      <Icon icon="plus" :tooltip="t('area.selectAddPropertyTip')" @click="editing = ''" />
     </template>
     <EmptyState v-if="!list.length" :text="t('area.selectSettingsEmpty')" />
     <Setting
-      v-for="(property, idx) in list"
+      v-for="property in list"
       :key="property.key"
       class="abele-select-settings__property"
       :name="property.key"
@@ -28,23 +28,23 @@
       <Icon
         icon="pencil"
         :tooltip="t('area.selectEdit', { key: property.key })"
-        @click="editing = idx"
+        @click="editing = property.key"
       />
       <Icon
         icon="x"
         :tooltip="t('area.selectRemoveProperty', { key: property.key })"
-        @click="remove(idx)"
+        @click="remove(property)"
       />
     </Setting>
 
     <SelectPropertyModal
       v-if="editing !== null"
-      :property="editing >= 0 ? list[editing]! : { key: '', multiple: false, options: [] }"
-      :taken="list.filter((_, i) => i !== editing).map((p) => p.key)"
-      :uses="(value: string) => uses(editing! >= 0 ? list[editing!]!.key : '', value)"
+      :property="edited ?? { key: '', multiple: false, options: [] }"
+      :taken="list.filter((p) => p !== edited).map((p) => p.key)"
+      :uses="(value: string) => uses(editing ?? '', value)"
       :open-at="openAt"
       @save="save"
-      @rename="(from: string, to: string) => emit('rename', editingKey, from, to)"
+      @rename="(from: string, to: string) => emit('rename', editing ?? '', from, to)"
       @close="editing = null"
     />
   </Section>
@@ -80,28 +80,29 @@ const emit = defineEmits<{
 }>()
 
 const list = computed(() => props.modelValue)
-const editing = ref<number | null>(props.initialEdit?.property ?? null)
+/** The property open in its window, by its name — empty for a new one. Not by its place, which
+    properties from another device may move. */
+const initialKey = props.initialEdit && list.value[props.initialEdit.property]?.key
+const editing = ref<string | null>(initialKey ?? null)
+const edited = computed(() => list.value.find((p) => p.key === editing.value))
 const openAt = computed(() =>
-  editing.value === props.initialEdit?.property ? props.initialEdit?.option : undefined
-)
-const editingKey = computed(() =>
-  editing.value !== null && editing.value >= 0 ? list.value[editing.value].key : ''
+  initialKey !== undefined && editing.value === initialKey ? props.initialEdit?.option : undefined
 )
 
 const summary = (p: SelectProperty) =>
   t(p.multiple ? 'area.selectSummaryMany' : 'area.selectSummaryOne', { count: p.options.length })
 
 const save = (property: SelectProperty) => {
-  const next = [...list.value]
-  if (editing.value !== null && editing.value >= 0) next[editing.value] = property
-  else next.push(property)
+  const next = edited.value
+    ? list.value.map((p) => (p === edited.value ? property : p))
+    : [...list.value, property]
   emit('update:modelValue', next)
 }
 
-const remove = (idx: number) =>
+const remove = (property: SelectProperty) =>
   emit(
     'update:modelValue',
-    list.value.filter((_, i) => i !== idx)
+    list.value.filter((p) => p !== property)
   )
 </script>
 

@@ -91,7 +91,6 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { ref } from 'vue'
 import Setting from '../obsidian/Setting.vue'
 import Search from '../obsidian/Search.vue'
 import Input from '../obsidian/Input.vue'
@@ -99,96 +98,74 @@ import Checkbox from '../obsidian/Checkbox.vue'
 import TaskLabelsSettings from './TaskLabelsSettings.vue'
 import { FolderSuggest } from '@/helpers/suggesters/FolderSuggester'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { debounce } from 'obsidian'
+import { folderText, useSettingsFields } from '@/composables/useSettingsFields'
+import { parseCommaList } from '@/helpers/displayFormat'
 import dayjs from 'dayjs'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { DEFAULT_LIFE_YEARS, isBirthDate, lifeYears } from '@/bases/lifeWeeks'
 
-const tasksFolder = ref(AbeleConfig.getInstance().tasksFolder)
-const tasksTimeChoices = ref(AbeleConfig.getInstance().tasksTimeChoices.join(','))
-const tasksDateChoices = ref(AbeleConfig.getInstance().tasksDateChoices.join(','))
-const tasksRecurrenceChoices = ref(AbeleConfig.getInstance().tasksRecurrenceChoices.join(','))
-const busyDayThreshold = ref(AbeleConfig.getInstance().busyDayThreshold.toString())
-const weekStartsOnMonday = ref(AbeleConfig.getInstance().weekStartsOnMonday)
-const birthDate = ref(AbeleConfig.getInstance().birthDate)
-const lifeExpectancy = ref(String(AbeleConfig.getInstance().lifeExpectancy))
+const config = AbeleConfig.getInstance()
+const { field } = useSettingsFields()
 
-const saveSettings = debounce(async () => {
-  const config = AbeleConfig.getInstance()
-  config.tasksFolder = tasksFolder.value.endsWith('/')
-    ? tasksFolder.value.slice(0, -1).trim()
-    : tasksFolder.value.trim()
-  config.tasksTimeChoices = tasksTimeChoices.value
-    .split(',')
-    .map((t) => t.trim())
-    .filter((t) => t.match(/^\d{2}:\d{2}$/))
-  config.tasksDateChoices = tasksDateChoices.value
-    .split(',')
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0)
-  config.tasksRecurrenceChoices = tasksRecurrenceChoices.value
-    .split(',')
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0)
-  config.weekStartsOnMonday = weekStartsOnMonday.value
+const { shown: tasksFolder, set: tasksFolderChanged } = field(
+  () => config.tasksFolder,
+  (value) => (config.tasksFolder = folderText(value))
+)
 
-  await config.saveSettings()
-}, 500)
+const { shown: tasksTimeChoices, set: tasksTimeChoicesChanged } = field(
+  () => config.tasksTimeChoices.join(','),
+  (value) =>
+    (config.tasksTimeChoices = parseCommaList(value).filter((t) => t.match(/^\d{2}:\d{2}$/)))
+)
 
-const tasksFolderChanged = (value: string) => {
-  tasksFolder.value = value.trim()
-  saveSettings()
-}
+const { shown: tasksDateChoices, set: tasksDateChoicesChanged } = field(
+  () => config.tasksDateChoices.join(','),
+  (value) => (config.tasksDateChoices = parseCommaList(value))
+)
 
-const tasksTimeChoicesChanged = (value: string) => {
-  tasksTimeChoices.value = value
-  saveSettings()
-}
+const { shown: tasksRecurrenceChoices, set: tasksRecurrenceChoicesChanged } = field(
+  () => config.tasksRecurrenceChoices.join(','),
+  (value) => (config.tasksRecurrenceChoices = parseCommaList(value))
+)
 
-const tasksDateChoicesChanged = (value: string) => {
-  tasksDateChoices.value = value
-  saveSettings()
-}
-
-const tasksRecurrenceChoicesChanged = (value: string) => {
-  tasksRecurrenceChoices.value = value
-  saveSettings()
-}
-
-const busyDayThresholdChanged = async (value: string) => {
-  const num = parseInt(value, 10)
-  if (!isNaN(num) && num >= 0) {
-    busyDayThreshold.value = value
-    AbeleConfig.getInstance().busyDayThreshold = num
-    await AbeleConfig.getInstance().saveSettings()
+const { shown: busyDayThreshold, set: busyDayThresholdChanged } = field(
+  () => config.busyDayThreshold.toString(),
+  (value) => {
+    const num = parseInt(value, 10)
+    if (!isNaN(num) && num >= 0) config.busyDayThreshold = num
   }
-}
+)
+
+const { shown: weekStartsOnMonday, set: setWeekStartsOnMonday } = field(
+  () => config.weekStartsOnMonday,
+  (value) => (config.weekStartsOnMonday = value)
+)
 
 const weekStartsOnMondayChanged = () => {
-  weekStartsOnMonday.value = !weekStartsOnMonday.value
+  const monday = !weekStartsOnMonday.value
 
   dayjs.updateLocale('en', {
-    weekStart: weekStartsOnMonday.value ? 1 : 0,
+    weekStart: monday ? 1 : 0,
   })
 
-  GlobalStore.getInstance().weekStartsOnMonday.value = weekStartsOnMonday.value
+  GlobalStore.getInstance().weekStartsOnMonday.value = monday
 
-  saveSettings()
+  setWeekStartsOnMonday(monday)
 }
 
 /** A date the field has finished with, or none at all to take it away. */
-const birthDateChanged = async (value: string) => {
-  birthDate.value = value
-  if (value && !isBirthDate(value)) return
-  AbeleConfig.getInstance().birthDate = value
-  await AbeleConfig.getInstance().saveSettings()
-}
+const { shown: birthDate, set: birthDateChanged } = field(
+  () => config.birthDate,
+  (value) => {
+    if (!value || isBirthDate(value)) config.birthDate = value
+  }
+)
 
-const lifeExpectancyChanged = async (value: string) => {
-  lifeExpectancy.value = value
-  const years = lifeYears(value, 0)
-  if (!years) return
-  AbeleConfig.getInstance().lifeExpectancy = years
-  await AbeleConfig.getInstance().saveSettings()
-}
+const { shown: lifeExpectancy, set: lifeExpectancyChanged } = field(
+  () => String(config.lifeExpectancy),
+  (value) => {
+    const years = lifeYears(value, 0)
+    if (years) config.lifeExpectancy = years
+  }
+)
 </script>

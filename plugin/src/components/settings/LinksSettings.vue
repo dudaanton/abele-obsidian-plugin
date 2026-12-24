@@ -6,7 +6,7 @@
     >
       <!-- One row per link: its name and what it runs, the address to copy, and the rest in a
            window of its own. -->
-      <Setting v-for="(link, idx) in links" :key="link.id" class="abele-links__row">
+      <Setting v-for="link in links" :key="link.id" class="abele-links__row">
         <template #name>{{
           link.name || t('settings.LinksSettings.untitled_link.be1c93df')
         }}</template>
@@ -19,7 +19,7 @@
         <Icon
           icon="settings"
           :tooltip="t('settings.LinksSettings.change_this_link.f6aa89bf')"
-          @click="editing = idx"
+          @click="editingId = link.id"
         />
       </Setting>
       <Setting
@@ -39,62 +39,59 @@
     </Section>
 
     <ObsidianModal
-      v-if="editing !== null && links[editing]"
-      :title="links[editing].name || t('settings.LinksSettings.new_link.98ee0dfb')"
-      @close="editing = null"
+      v-if="editing"
+      :title="editing.name || t('settings.LinksSettings.new_link.98ee0dfb')"
+      @close="editingId = null"
     >
       <Setting
         :name="t('settings.LinksSettings.name.dcd1d522')"
         :desc="t('settings.LinksSettings.the_part_of_the_address.2929fc21')"
       >
         <Input
-          :model-value="links[editing].name"
+          :model-value="editing.name"
           :placeholder="t('settings.LinksSettings.add_movie.2f79eca6')"
-          @update:model-value="updateField(editing, 'name', $event)"
+          @update:model-value="updateField(editing.id, 'name', $event)"
         />
       </Setting>
       <Setting :name="t('settings.LinksSettings.runs.848f54e8')">
         <Dropdown
-          :model-value="links[editing].type"
+          :model-value="editing.type"
           :options="typeOptions"
-          @update:model-value="updateField(editing, 'type', $event)"
+          @update:model-value="updateField(editing.id, 'type', $event)"
         />
       </Setting>
-      <Setting
-        v-if="links[editing].type === 'script'"
-        :name="t('settings.LinksSettings.script.102acc10')"
-      >
+      <Setting v-if="editing.type === 'script'" :name="t('settings.LinksSettings.script.102acc10')">
         <Button
-          :text="links[editing].scriptName || t('settings.LinksSettings.choose_a_script.d8ff6dd0')"
+          :text="editing.scriptName || t('settings.LinksSettings.choose_a_script.d8ff6dd0')"
           :tooltip="t('settings.LinksSettings.search_the_scripts_for_the.e5119ad8')"
-          @click="chooseScript(editing)"
+          @click="chooseScript(editing.id)"
         />
       </Setting>
       <Setting
-        v-if="links[editing].type === 'command'"
+        v-if="editing.type === 'command'"
         :name="t('settings.LinksSettings.command.71316697')"
       >
         <Button
-          :text="commandLabel(links[editing].commandId)"
+          :text="commandLabel(editing.commandId)"
           :tooltip="t('settings.LinksSettings.search_the_commands_for_the.ebe2fa5b')"
-          @click="chooseCommand(editing)"
+          @click="chooseCommand(editing.id)"
         />
       </Setting>
       <Setting
         :name="t('settings.LinksSettings.wait_for_sync.8d3efbd1')"
         :desc="t('settings.LinksSettings.run_only_once_obsidian_sync.91ba259b')"
       >
-        <Checkbox :is-enabled="links[editing].waitForSync" @toggle="toggleWaitForSync(editing)" />
+        <Checkbox :is-enabled="editing.waitForSync" @toggle="toggleWaitForSync(editing.id)" />
       </Setting>
       <Setting
         :name="t('settings.LinksSettings.address.56ef8f20')"
         :desc="t('settings.LinksSettings.add_param_value_to_hand.2c89675e')"
       >
-        <code class="abele-links__url">{{ buildUrl(links[editing]) }}</code>
+        <code class="abele-links__url">{{ buildUrl(editing) }}</code>
         <Icon
           icon="copy"
           :tooltip="t('settings.LinksSettings.copy_the_link_s_address.331a3bd9')"
-          @click="copyUrl(links[editing])"
+          @click="copyUrl(editing)"
         />
       </Setting>
       <template #footer>
@@ -110,7 +107,7 @@
             :text="t('settings.LinksSettings.done.11a6767d')"
             accent
             :tooltip="t('settings.LinksSettings.close_this_window_changes_are.91342d87')"
-            @click="editing = null"
+            @click="editingId = null"
           />
         </div>
       </template>
@@ -120,8 +117,8 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { ref } from 'vue'
-import { debounce, Notice } from 'obsidian'
+import { computed, ref } from 'vue'
+import { Notice } from 'obsidian'
 import { nanoid } from 'nanoid'
 import Setting from '../obsidian/Setting.vue'
 import Input from '../obsidian/Input.vue'
@@ -131,6 +128,7 @@ import Icon from '../obsidian/Icon.vue'
 import Checkbox from '../obsidian/Checkbox.vue'
 import Section from '../obsidian/Section.vue'
 import ObsidianModal from '../obsidian/Modal.vue'
+import { useSettingsFields } from '@/composables/useSettingsFields'
 import { AbeleConfig, type LinkDefinition } from '@/services/AbeleConfig'
 import { ScriptService } from '@/scripting/ScriptService'
 import { pickScript, pickCommand, listCommands } from '@/helpers/suggesters/RunnablePicker'
@@ -139,7 +137,12 @@ import { GlobalStore } from '@/stores/GlobalStore'
 const config = AbeleConfig.getInstance()
 const app = GlobalStore.getInstance().app
 const vaultName = app.vault.getName()
-const links = ref<LinkDefinition[]>(JSON.parse(JSON.stringify(config.links || [])))
+const copy = (list: LinkDefinition[]) => JSON.parse(JSON.stringify(list)) as LinkDefinition[]
+const { shown: links, set: setLinks } = useSettingsFields().field(
+  () => copy(config.links || []),
+  (list) => (config.links = copy(list))
+)
+const save = () => setLinks(links.value)
 
 const typeOptions = [
   { value: 'script', display: t('settings.LinksSettings.script.102acc10') },
@@ -152,20 +155,15 @@ const commandLabel = (id: string): string => {
   return listCommands(app).find((command) => command.id === id)?.name ?? id
 }
 
-const chooseScript = async (idx: number) => {
+const chooseScript = async (id: string) => {
   const script = await pickScript(app, ScriptService.getInstance().getAll())
-  if (script) updateField(idx, 'scriptName', script.meta.name)
+  if (script) updateField(id, 'scriptName', script.meta.name)
 }
 
-const chooseCommand = async (idx: number) => {
+const chooseCommand = async (id: string) => {
   const command = await pickCommand(app)
-  if (command) updateField(idx, 'commandId', command.id)
+  if (command) updateField(id, 'commandId', command.id)
 }
-
-const save = debounce(async () => {
-  config.links = JSON.parse(JSON.stringify(links.value))
-  await config.saveSettings()
-}, 500)
 
 const addLink = () => {
   links.value.push({
@@ -179,23 +177,20 @@ const addLink = () => {
   save()
 }
 
-const removeLink = (idx: number) => {
-  links.value.splice(idx, 1)
-  save()
-}
-
-/** The link open in its window, by its place in the list. */
-const editing = ref<number | null>(null)
+/** The link open in its window, by its id: links from another device may move its place. */
+const editingId = ref<string | null>(null)
+const linkOf = (id: string | null) => links.value.find((link) => link.id === id)
+const editing = computed(() => linkOf(editingId.value))
 
 const addAndEdit = () => {
   addLink()
-  editing.value = links.value.length - 1
+  editingId.value = links.value[links.value.length - 1].id
 }
 
 const removeEditing = () => {
-  if (editing.value === null) return
-  removeLink(editing.value)
-  editing.value = null
+  if (editingId.value === null) return
+  setLinks(links.value.filter((link) => link.id !== editingId.value))
+  editingId.value = null
 }
 
 /** What a link runs, in words, under its name. */
@@ -212,19 +207,23 @@ const runsText = (link: LinkDefinition): string =>
         })
       : t('settings.LinksSettings.runs_a_command_none_chosen.67edb64d')
 
-const updateField = (idx: number, field: keyof LinkDefinition, value: string) => {
+const updateField = (id: string, field: keyof LinkDefinition, value: string) => {
+  const link = linkOf(id)
+  if (!link) return
   if (field === 'name') {
-    links.value[idx].name = value.replace(/[^a-zA-Z0-9_-]/g, '-')
+    link.name = value.replace(/[^a-zA-Z0-9_-]/g, '-')
   } else if (field === 'type') {
-    links.value[idx].type = value as 'script' | 'command'
+    link.type = value as 'script' | 'command'
   } else if (field === 'scriptName' || field === 'commandId') {
-    links.value[idx][field] = value
+    link[field] = value
   }
   save()
 }
 
-const toggleWaitForSync = (idx: number) => {
-  links.value[idx].waitForSync = !links.value[idx].waitForSync
+const toggleWaitForSync = (id: string) => {
+  const link = linkOf(id)
+  if (!link) return
+  link.waitForSync = !link.waitForSync
   save()
 }
 

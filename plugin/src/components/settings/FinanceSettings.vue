@@ -155,8 +155,13 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { fireflyToken as readFireflyToken, setFireflyToken } from '@/secrets/legacy'
-import { computed, ref } from 'vue'
+import {
+  FIREFLY_TOKEN_KEY_ID,
+  fireflyToken as readFireflyToken,
+  setFireflyToken,
+} from '@/secrets/legacy'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { uiTimers } from '@/helpers/viewDocument'
 import Setting from '../obsidian/Setting.vue'
 import Search from '../obsidian/Search.vue'
 import Input from '../obsidian/Input.vue'
@@ -165,13 +170,14 @@ import SecretField from './SecretField.vue'
 import { secrets } from '@/secrets/SecretStore'
 import { FolderSuggest } from '@/helpers/suggesters/FolderSuggester'
 import { FileSuggest } from '@/helpers/suggesters/FileSuggester'
+import { folderText, useSettingsFields } from '@/composables/useSettingsFields'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { debounce } from 'obsidian'
 import dayjs from 'dayjs'
 import Checkbox from '../obsidian/Checkbox.vue'
 import { exchangeRates, ratesStatus } from '@/finance/rates/exchangeRates'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { keyDestinations, acceptIntroducedDestinations } from '@/secrets/destinations'
+import { keyDestinations, acceptDestinations } from '@/secrets/destinations'
 
 // Both are settings that travel; the store follows them once they are saved.
 const fetchRatesToggled = () => {
@@ -237,13 +243,63 @@ const ratesLine = computed(() => {
   return `${parts.join('. ')}.`
 })
 
-const transactionPathTemplate = ref(AbeleConfig.getInstance().transactionPathTemplate)
-const transactionTemplatePath = ref(AbeleConfig.getInstance().transactionTemplatePath)
-const accountsFolder = ref(AbeleConfig.getInstance().accountsFolder)
-const financeCategoriesFolder = ref(AbeleConfig.getInstance().financeCategoriesFolder)
-const defaultCurrency = ref(AbeleConfig.getInstance().defaultCurrency)
-const pinnedCurrencies = ref(AbeleConfig.getInstance().pinnedCurrencies)
-const fireflyBaseUrl = ref(AbeleConfig.getInstance().fireflyBaseUrl)
+const { field } = useSettingsFields()
+const settings = AbeleConfig.getInstance()
+
+const { shown: transactionPathTemplate, set: transactionPathTemplateChanged } = field(
+  () => settings.transactionPathTemplate,
+  (value) => (settings.transactionPathTemplate = value.trim())
+)
+
+const { shown: transactionTemplatePath, set: transactionTemplatePathChanged } = field(
+  () => settings.transactionTemplatePath,
+  (value) => (settings.transactionTemplatePath = value.trim())
+)
+
+const { shown: accountsFolder, set: accountsFolderChanged } = field(
+  () => settings.accountsFolder,
+  (value) => (settings.accountsFolder = folderText(value))
+)
+
+const { shown: financeCategoriesFolder, set: financeCategoriesFolderChanged } = field(
+  () => settings.financeCategoriesFolder,
+  (value) => (settings.financeCategoriesFolder = folderText(value))
+)
+
+const { shown: defaultCurrency, set: defaultCurrencyChanged } = field(
+  () => settings.defaultCurrency,
+  (value) => (settings.defaultCurrency = value.trim().toUpperCase())
+)
+
+const { shown: pinnedCurrencies, set: pinnedCurrenciesChanged } = field(
+  () => settings.pinnedCurrencies,
+  (value) => (settings.pinnedCurrencies = value.trim())
+)
+
+/**
+ * Typing the address allows the token to go to it — once the typing stops, so no half-typed
+ * address is allowed on the way, and never one that arrived from another device meanwhile.
+ */
+let acceptTimer = 0
+const acceptTyped = () => {
+  uiTimers.clearTimeout(acceptTimer)
+  acceptTimer = 0
+  if (settings.fireflyBaseUrl !== typedAddress) return
+  acceptDestinations(
+    keyDestinations(settings).filter(({ keyId }) => keyId === FIREFLY_TOKEN_KEY_ID)
+  )
+}
+let typedAddress = ''
+onBeforeUnmount(() => acceptTimer && acceptTyped())
+const { shown: fireflyBaseUrl, set: fireflyBaseUrlChanged } = field(
+  () => settings.fireflyBaseUrl,
+  (value) => {
+    typedAddress = value.trim().replace(/\/$/, '')
+    settings.fireflyBaseUrl = typedAddress
+    uiTimers.clearTimeout(acceptTimer)
+    acceptTimer = uiTimers.setTimeout(acceptTyped, 400)
+  }
+)
 const tokenInput = ref('')
 /** Bumped on a save here, for a keychain that changes nothing the store can see. */
 const tokenVersion = ref(0)
@@ -252,60 +308,6 @@ const fireflyToken = computed(() => {
   void secrets().version.value
   return readFireflyToken()
 })
-
-const saveSettings = debounce(async () => {
-  const config = AbeleConfig.getInstance()
-  const before = keyDestinations(config)
-  config.transactionPathTemplate = transactionPathTemplate.value.trim()
-  config.transactionTemplatePath = transactionTemplatePath.value.trim()
-  config.accountsFolder = accountsFolder.value.endsWith('/')
-    ? accountsFolder.value.slice(0, -1).trim()
-    : accountsFolder.value.trim()
-  config.financeCategoriesFolder = financeCategoriesFolder.value.endsWith('/')
-    ? financeCategoriesFolder.value.slice(0, -1).trim()
-    : financeCategoriesFolder.value.trim()
-  config.defaultCurrency = defaultCurrency.value.trim().toUpperCase()
-  config.pinnedCurrencies = pinnedCurrencies.value.trim()
-  config.fireflyBaseUrl = fireflyBaseUrl.value.trim().replace(/\/$/, '')
-
-  acceptIntroducedDestinations(before, keyDestinations(config))
-  await config.saveSettings()
-}, 500)
-
-const transactionPathTemplateChanged = (value: string) => {
-  transactionPathTemplate.value = value
-  saveSettings()
-}
-
-const transactionTemplatePathChanged = (value: string) => {
-  transactionTemplatePath.value = value.trim()
-  saveSettings()
-}
-
-const accountsFolderChanged = (value: string) => {
-  accountsFolder.value = value.trim()
-  saveSettings()
-}
-
-const financeCategoriesFolderChanged = (value: string) => {
-  financeCategoriesFolder.value = value.trim()
-  saveSettings()
-}
-
-const defaultCurrencyChanged = (value: string) => {
-  defaultCurrency.value = value.trim()
-  saveSettings()
-}
-
-const pinnedCurrenciesChanged = (value: string) => {
-  pinnedCurrencies.value = value
-  saveSettings()
-}
-
-const fireflyBaseUrlChanged = (value: string) => {
-  fireflyBaseUrl.value = value.trim()
-  saveSettings()
-}
 
 const saveToken = () => {
   if (!tokenInput.value.trim()) return
