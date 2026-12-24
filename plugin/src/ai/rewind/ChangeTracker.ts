@@ -24,7 +24,8 @@ import {
 /** Where an operation's changes go: a chat's log, which also keeps the copies of binaries. */
 export interface Recording {
   record(op: string, changes: Change[], blobs: Map<string, ArrayBuffer>): void
-  /** Whether an operation starting now is this recording's; asked once, before it runs. */
+  /** Whether an operation starting now is this recording's; asked once, before it runs. What a
+   * move that was accepted goes on to write belongs with it and is not asked about. */
   accepts?(): boolean
 }
 
@@ -160,6 +161,8 @@ export class ChangeTracker {
   private readonly fs: VaultFs
   private readonly recordings = new Map<Recording, number>()
   private readonly inFlight = new Map<string, number>()
+  /** Moves under way, each with the recordings that took it. */
+  private readonly moving = new Set<Recording[]>()
   private readonly restores: (() => void)[] = []
   private muted = 0
 
@@ -372,7 +375,12 @@ export class ChangeTracker {
     )
     if (!mine.length) return run()
 
-    const recordings = [...this.recordings.keys()].filter((r) => r.accepts?.() ?? true)
+    // A move goes on to rewrite the links in other notes. Those writes are part of it even when a
+    // stop came between them, or taking the move back would leave every link behind.
+    const recordings = [...this.recordings.keys()].filter(
+      (r) => (r.accepts?.() ?? true) || [...this.moving].some((taken) => taken.includes(r))
+    )
+    if (op === 'fileManager.renameFile') this.moving.add(recordings)
     for (const other of others) other.uncertain = true
     const active = { paths: mine, uncertain: others.length > 0 }
     this.ownerRoot.active.push(active)
@@ -429,6 +437,7 @@ export class ChangeTracker {
         }
       }
     } finally {
+      this.moving.delete(recordings)
       this.ownerRoot.active = this.ownerRoot.active.filter((item) => item !== active)
       for (const p of mine) {
         const left = (this.inFlight.get(p) ?? 1) - 1

@@ -51,6 +51,42 @@ it('keeps the change of a write that was under way when the turn was stopped', a
   expect(await app.vault.read(file)).toBe('before')
 })
 
+it('takes back the links a move was still updating when the turn was stopped', async () => {
+  const app = useVault([
+    { path: 'sample.md', content: 'before' },
+    { path: 'linking.md', content: 'see [[sample]]' },
+  ]) as unknown as App
+  AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS }
+  const file = app.vault.getAbstractFileByPath('sample.md') as TFile
+  const linking = app.vault.getAbstractFileByPath('linking.md') as TFile
+  let current = true
+  // As Obsidian does it: the move, then the links in the other notes, all inside one call.
+  app.fileManager.renameFile = async function (this: { vault: App['vault'] }, note, to) {
+    await this.vault.rename(note, to)
+    current = false
+    await this.vault.modify(linking, 'see [[moved]]')
+  } as App['fileManager']['renameFile']
+  ChangeTracker.install(app)
+  const log = new ChatRewind(
+    app,
+    { key: () => 'sample-chat', turn: () => 'sample-turn' },
+    memoryStore()
+  )
+  const owner = log.track('mv', 'sample-run', undefined, () => current)
+  await owner.app.fileManager.renameFile(file, 'moved.md')
+  // Started after the stop, on its own: not part of the move.
+  await owner.app.vault.create('late.md', 'late')
+  await owner.close()
+  expect(log.entries.value.flatMap((entry) => entry.changes.map((c) => c.path)).sort()).toEqual([
+    'linking.md',
+    'moved.md',
+    'sample.md',
+  ])
+  await log.apply(await log.planTurn('sample-turn'))
+  expect(await app.vault.read(linking)).toBe('see [[sample]]')
+  expect(app.vault.getAbstractFileByPath('sample.md')).toBeTruthy()
+})
+
 it.each(['chat-b', null])(
   'saves late text and binary edits under the captured owner after host becomes %s',
   async (next) => {
