@@ -71,7 +71,7 @@ export interface ReplyEditsHost {
   /** Counts every local change; a reader that saw another value has a stale picture. */
   localRevision: number
   dirty: boolean
-  readonly persistence: Pick<ChatPersistence, 'writing'>
+  readonly persistence: Pick<ChatPersistence, 'writing' | 'holdWriter'>
 }
 
 /**
@@ -199,16 +199,7 @@ export class ChatReplyEdits {
         (m) => ({ ...m, highlights })
       )
     })
-    // Waiters must not inherit another operation's error. The caller still receives it.
-    this.host.persistence.writing = operation.then(
-      (): void => {},
-      (): void => {}
-    )
-    try {
-      await operation
-    } finally {
-      this.host.persistence.writing = null
-    }
+    await this.host.persistence.holdWriter(operation)
   }
 
   /**
@@ -318,15 +309,7 @@ export class ChatReplyEdits {
       )
       return result
     })
-    this.host.persistence.writing = operation.then(
-      (): void => {},
-      (): void => {}
-    )
-    try {
-      return await operation
-    } finally {
-      this.host.persistence.writing = null
-    }
+    return this.host.persistence.holdWriter(operation)
   }
 
   bindingState(): BindingState {
@@ -521,15 +504,7 @@ export class ChatReplyEdits {
       this.host.chatIdentity = chatId
       return chatId
     })
-    this.host.persistence.writing = operation.then(
-      (): void => {},
-      (): void => {}
-    )
-    try {
-      return await operation
-    } finally {
-      this.host.persistence.writing = null
-    }
+    return this.host.persistence.holdWriter(operation)
   }
 
   /** Protected owner edits share one external-change guard and persistence recovery path. */

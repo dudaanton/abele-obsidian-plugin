@@ -750,6 +750,20 @@ export class ChatPersistence {
     return this.host.kind === 'chat' && !this.host.commentId
   }
 
+  /** Keeps every other writer waiting until this operation settles. */
+  async holdWriter<T>(operation: Promise<T>): Promise<T> {
+    // Waiters must not inherit another operation's error. The caller still receives it.
+    this.writing = operation.then(
+      (): void => {},
+      (): void => {}
+    )
+    try {
+      return await operation
+    } finally {
+      this.writing = null
+    }
+  }
+
   get titleForRename(): string {
     return this.chatTitle.value || this.fallbackTitle()
   }
