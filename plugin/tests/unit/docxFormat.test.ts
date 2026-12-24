@@ -321,6 +321,35 @@ describe('inline Word images', () => {
       unzipSync(original)['word/media/sample.png']
     )
   })
+  it('replaces the vector original of a picture together with its fallback', async () => {
+    const effects = '<a:ext uri="{sample-dpi}"/>'
+    const svg =
+      '<a:ext uri="{sample-svg}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rId9"/></a:ext>'
+    const replaced = async (extensions: string) => {
+      const body = sampleBody.replace(
+        '<a:blip r:embed="rId4"/>',
+        `<a:blip r:embed="rId4"><a:extLst>${extensions}</a:extLst></a:blip>`
+      )
+      const doc = await openDocx(sampleDocx(body))
+      const change = {
+        operation: 'image_replace',
+        paragraph: doc.images[0].paragraph,
+        image: 1,
+        image_path: 'other.png',
+      }
+      return text(
+        await applyWordEdit(doc, change as never, {
+          loadImage: async () => ({ bytes: SAMPLE_IMAGE, extension: 'png', mime: 'image/png' }),
+        })
+      )
+    }
+    const both = await replaced(effects + svg)
+    expect(both).not.toContain('svgBlip')
+    expect(both).toContain(`<a:extLst>${effects}</a:extLst></a:blip>`)
+    expect(both).not.toContain('r:embed="rId4"')
+    expect(await replaced(svg)).not.toContain('extLst')
+    expect(await replaced(effects)).toContain(`<a:extLst>${effects}</a:extLst></a:blip>`)
+  })
   it('refuses anchored/floating images without altering their bytes', async () => {
     const original = sampleDocx(paragraph('picture'))
     const inline = await applyWordEdit(

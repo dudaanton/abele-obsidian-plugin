@@ -6,6 +6,8 @@ import { WordMutation, setAttribute } from './mutation'
 import { assertPlain, inlineSlice, paragraphWith, wTag } from './structure'
 import { attr, descendants, escapeXml, patchXml, rawNode, R, type Patch, type XmlNode } from './xml'
 
+const SVG = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
+
 export interface WordImageResource {
   bytes: Uint8Array
   extension: string
@@ -59,6 +61,17 @@ async function addMedia(
   await m.ensureType(path, resource.mime)
   const id = await m.relation(path.slice('word/'.length), `${R}/image`)
   return { id, name: path.split('/').at(-1)! }
+}
+/** The SVG a picture was made from, which Word draws rather than the picture itself. */
+function vectorOriginals(blip: XmlNode): XmlNode[] {
+  return blip.children
+    .filter((n) => n.ns === A && n.local === 'extLst')
+    .flatMap((list) => {
+      const vector = list.children.filter((ext) =>
+        ext.children.some((n) => n.ns === SVG && n.local === 'svgBlip')
+      )
+      return vector.length === list.children.length ? [list] : vector
+    })
 }
 export async function imageOperation(
   m: WordMutation,
@@ -124,8 +137,14 @@ export async function imageOperation(
     const blip = descendants(image.node, A, 'blip')[0]
     const prefix =
       Object.keys(blip.namespaces).find((prefix) => blip.namespaces[prefix] === R && prefix) ?? 'r'
+    const open = setAttribute(source, blip, `${prefix}:embed`, id)
     return [
-      { start: blip.start, end: blip.end, text: setAttribute(source, blip, `${prefix}:embed`, id) },
+      {
+        start: blip.start,
+        end: blip.openEnd,
+        text: open.slice(0, open.length - (blip.end - blip.openEnd)),
+      },
+      ...vectorOriginals(blip).map((n) => ({ start: n.start, end: n.end, text: '' })),
     ]
   }
   if (e.operation === 'image_resize') {
