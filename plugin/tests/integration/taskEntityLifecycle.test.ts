@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Task } from '@/entities/Task'
+import { TaskHeader } from '@/entities/TaskHeader'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import { timestampTextSchema } from '@/helpers/yamlDates'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -730,6 +731,79 @@ describe('changing a note that moved on since its card was drawn', () => {
         expect(Notice.shown).toEqual(['Could not save the task: Task not found'])
       }
     )
+
+    describe('and another note was made under its name', () => {
+      const OTHER = '---\nstatus: draft\n---\nSample shopping list\n'
+      const replace = async (env: Awaited<ReturnType<typeof orphan>>['env']) => {
+        await env.app.vault.delete(env.file)
+        await env.app.vault.create(TASK_PATH, OTHER)
+      }
+      const expectOnlyOther = async (env: Awaited<ReturnType<typeof orphan>>['env']) => {
+        expect(env.app.vault.getMarkdownFiles().map((file) => file.path)).toEqual([TASK_PATH])
+        expect(await env.app.vault.read(env.app.vault.getFileByPath(TASK_PATH)!)).toBe(OTHER)
+      }
+
+      it('makes no next occurrence and leaves the other note as it is', async () => {
+        const { env, task } = await orphan()
+        const exists = env.app.vault.adapter.exists.bind(env.app.vault.adapter)
+        vi.spyOn(env.app.vault.adapter, 'exists').mockImplementation(async (path) => {
+          if (env.app.vault.getFileByPath(TASK_PATH) === env.file) await replace(env)
+          return exists(path)
+        })
+        await expect(task.toggle()).rejects.toThrow('Task not found')
+        await expectOnlyOther(env)
+        expect(task.completedAt).toBeNull()
+        expect(Notice.shown).toEqual(['Could not save the task: Task not found'])
+      })
+
+      it('does not complete the other note once the next occurrence is made', async () => {
+        const { env, task } = await orphan()
+        const create = env.app.vault.create.bind(env.app.vault)
+        vi.spyOn(env.app.vault, 'create').mockImplementationOnce(async (path, text) => {
+          const made = await create(path, text)
+          await replace(env)
+          return made
+        })
+        await expect(task.toggle()).rejects.toThrow('Task not found')
+        expect(await env.app.vault.read(env.app.vault.getFileByPath(TASK_PATH)!)).toBe(OTHER)
+        expect(task.completedAt).toBeNull()
+      })
+
+      it.each(['toggle', 'shiftDays'] as const)(
+        'does not write %s into it after the read',
+        async (change) => {
+          const { env, task } = await orphan()
+          const read = task.readNote.bind(task)
+          vi.spyOn(task, 'readNote').mockImplementationOnce(async () => {
+            const note = await read()
+            await replace(env)
+            return note
+          })
+          await expect(change === 'toggle' ? task.toggle() : task.shiftDays(1)).rejects.toThrow()
+          await expectOnlyOther(env)
+        }
+      )
+
+      it('does not complete it from the header of the note that went', async () => {
+        const { env } = await orphan()
+        const header = new TaskHeader({ id: 'header', filePath: TASK_PATH })
+        await header.load()
+        const before = env.text()
+        const create = env.app.vault.create.bind(env.app.vault)
+        vi.spyOn(env.app.vault, 'create').mockImplementationOnce(async (path, text) => {
+          const made = await create(path, text)
+          await replace(env)
+          return made
+        })
+        try {
+          await expect(header.toggle()).rejects.toThrow('Task not found')
+          expect(env.text()).toBe(before)
+          expect(header.completedAt).toBeNull()
+        } finally {
+          header.cleanup()
+        }
+      })
+    })
   })
 
   it('answers two quick clicks in turn', async () => {

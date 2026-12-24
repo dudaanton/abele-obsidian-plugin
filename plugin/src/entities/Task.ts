@@ -38,6 +38,7 @@ import {
   getEditorForFile,
   getFileByPath,
   getFileByPathOrName,
+  isStillInVault,
 } from '@/helpers/vaultUtils'
 import { genid } from '@/helpers/vueUtils'
 import { groupEntries } from '@/properties/groups'
@@ -67,6 +68,14 @@ export interface TaskCreateDTO {
  * before their metadata is, and through a rename of either note.
  */
 const madeOccurrences = new WeakMap<TFile, TFile | null>()
+
+/**
+ * To be asked right before each write of a change that began on `file`: a note deleted since, even
+ * with another made under its name, is not to be written.
+ */
+export function requireTaskNote(file: TFile | null): asserts file is TFile {
+  if (!isStillInVault(file)) throw new Error(t('area.taskNotFound'))
+}
 
 /** The next occurrence being made now: a second one waits, not to be given the same free name. */
 let making: Promise<void> = Promise.resolve()
@@ -294,13 +303,14 @@ export class Task {
     return file?.basename ?? this._taskName
   }
 
-  async createNewRecurrentTask() {
-    const run = making.then(() => this.makeNextOccurrence())
+  /** `source` is the note this task was in when its completion began. */
+  async createNewRecurrentTask(source = getFileByPath(this.taskPath)) {
+    const run = making.then(() => this.makeNextOccurrence(source))
     making = run.catch(() => {})
     return run
   }
 
-  private async makeNextOccurrence() {
+  private async makeNextOccurrence(source: TFile | null) {
     const recurrenceParser = new RecurrenceParser()
     if (this.recurrence && recurrenceParser.parse(this.recurrence)) {
       let newTaskDue: dayjs.Dayjs | null = null
@@ -317,7 +327,7 @@ export class Task {
       const newTaskTitle = getRecurrentTaskTitle(this.content, newTaskDue || newTaskDate)
 
       // Ticked, unticked and ticked again: the occurrence made the first time is still there.
-      if (await this.hasOpenOccurrence(newTaskTitle, newTaskDate, newTaskDue)) return
+      if (await this.hasOpenOccurrence(source, newTaskTitle, newTaskDate, newTaskDue)) return
 
       const cleanedContent = this.content?.replace(/- \[x\]/gi, '- [ ]') || ''
 
@@ -335,15 +345,17 @@ export class Task {
           rethrowWriteError: true,
           // The note may have gone during the reads above: nothing is to follow it then.
           beforeWrite: () => {
-            if (getFileByPath(this.taskPath)) return
-            const error = t('area.taskNotFound')
-            new Notice(t('area.taskNotSaved', { error }))
-            throw new Error(error)
+            try {
+              requireTaskNote(source)
+            } catch (error) {
+              new Notice(t('area.taskNotSaved', { error: (error as Error).message }))
+              throw error
+            }
           },
         }
       )
       const file = made ? getFileByPath(made.task.taskPath) : null
-      if (file) madeOccurrences.set(file, getFileByPath(this.taskPath))
+      if (file) madeOccurrences.set(file, source)
     }
   }
 
@@ -353,13 +365,13 @@ export class Task {
    * where that is no longer known, when it looks the same and no other task accounts for it.
    */
   private async hasOpenOccurrence(
+    own: TFile | null,
     title: string,
     date: dayjs.Dayjs | null,
     due: dayjs.Dayjs | null
   ): Promise<boolean> {
     const { app } = GlobalStore.getInstance()
     const generated = getNewTaskPathFromString(title)
-    const own = getFileByPath(this.taskPath)
     const files = app.vault.getMarkdownFiles()
     // Tasks whose own next occurrence is known, and so is not among the ones counted here.
     const settled = new Set<TFile | null>([own])
@@ -438,7 +450,7 @@ export class Task {
   }
 
   /** Shared completion transition; each surface persists the original note in its own way. */
-  async toggleCompletion() {
+  async toggleCompletion(source?: TFile | null) {
     delete this.oldProps[AUTO_COMPLETED]
     if (this.completedAt) {
       this.completedAt = null
@@ -448,7 +460,7 @@ export class Task {
         if (!this.content) {
           await this.loadContent()
         }
-        await this.createNewRecurrentTask()
+        await this.createNewRecurrentTask(source)
       } catch (error) {
         this.completedAt = null
         throw error
@@ -458,10 +470,11 @@ export class Task {
 
   async toggle() {
     const before = this.toggling
+    const source = getFileByPath(this.taskPath)
     const run = (async () => {
       if (before) await before.catch(() => {})
       try {
-        await this.toggleInNote()
+        await this.toggleInNote(source)
       } finally {
         await this.reloadMissed()
       }
@@ -489,7 +502,7 @@ export class Task {
     }
   }
 
-  private async toggleInNote() {
+  private async toggleInNote(source: TFile | null) {
     const shown = this.completedAt
     // The card answers the click at once; the note is read before anything is written to it.
     this.completedAt = shown ? null : dayjs()
@@ -505,6 +518,7 @@ export class Task {
       note = await this.readNote()
       // Before a next occurrence is made of a task that is no longer there.
       if (!note) throw new Error(t('area.taskNotFound'))
+      requireTaskNote(source)
     } catch (error) {
       notSaved(error)
       throw error
@@ -515,11 +529,12 @@ export class Task {
       return
     }
     this.completedAt = shown
-    await this.toggleCompletion()
+    await this.toggleCompletion(source)
     const completed = this.completedAt?.format(DATE_FORMAT)
     try {
       await this.writeTaskToFile(false, true, {
         rethrow: true,
+        source,
         change: (frontmatter) => {
           if (completed) frontmatter.completed = completed
           else delete frontmatter.completed
@@ -540,11 +555,12 @@ export class Task {
    * the note could not be written.
    */
   async shiftDays(days: number) {
+    const source = getFileByPath(this.taskPath)
     const { date, due, dateTime, dueTime } = this
     this.shifting = true
     this.moveDates(days)
     try {
-      await this.shiftInNote(days)
+      await this.shiftInNote(days, source)
     } catch (error) {
       Object.assign(this, { date, due, dateTime, dueTime })
       throw error
@@ -560,12 +576,13 @@ export class Task {
       if (this[field]) this[field] = this[field].add(days, 'day')
   }
 
-  private async shiftInNote(days: number) {
+  private async shiftInNote(days: number, source: TFile | null) {
     if (!(await this.readNote(days))) throw new Error('Task no longer exists')
     const { date, due } = this
     let written: TaskDates | null = null
     await this.writeTaskToFile(false, true, {
       rethrow: true,
+      source,
       change: (frontmatter) => {
         if (date) frontmatter.date = shiftStored(frontmatter.date, days, date)
         if (due) frontmatter.due = shiftStored(frontmatter.due, days, due)
@@ -578,19 +595,26 @@ export class Task {
 
   /**
    * With `change`, the note keeps everything but the properties the change touches, and one that is
-   * gone is not made again. Without it the note is written whole, made if there is none.
+   * gone is not made again: `source` is the note the change began on. Without `change` the note is
+   * written whole, made if there is none.
    */
   async writeTaskToFile(
     focus = false,
     overwrite = true,
-    options: { rethrow?: boolean; change?: (frontmatter: Record<string, unknown>) => void } = {}
+    options: {
+      rethrow?: boolean
+      change?: (frontmatter: Record<string, unknown>) => void
+      source?: TFile | null
+    } = {}
   ) {
     const { app } = GlobalStore.getInstance()
     const { change } = options
     if (change) {
-      const file = getFileByPath(this.taskPath)
-      if (!file) throw new Error(t('area.taskNotFound'))
+      const { source: file = getFileByPath(this.taskPath) } = options
+      requireTaskNote(file)
       await app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+        // Again after its read, which goes by the path.
+        requireTaskNote(file)
         frontmatter.type = 'task'
         change(frontmatter)
       })

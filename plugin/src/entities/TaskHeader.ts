@@ -20,9 +20,10 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from 'dayjs'
-import { debounce, type EventRef } from 'obsidian'
+import { debounce, Notice, type EventRef, type TFile } from 'obsidian'
+import { t } from '@/i18n'
 import { toRaw } from 'vue'
-import { Task } from './Task'
+import { requireTaskNote, Task } from './Task'
 import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
 
 export class TaskHeader {
@@ -175,9 +176,16 @@ export class TaskHeader {
       oldProps: { ...currentContent, content: undefined },
     })
     try {
-      await task.toggleCompletion()
+      await task.toggleCompletion(file)
+      const shown = this.completedAt
       this.completedAt = task.completedAt
-      await this.writeContentToEditor(true)
+      try {
+        await this.writeContentToEditor(true, file)
+      } catch (error) {
+        this.completedAt = shown
+        new Notice(t('area.taskNotSaved', { error: (error as Error).message }))
+        throw error
+      }
       await completeTaskParents(task)
     } finally {
       task.cleanup()
@@ -301,10 +309,12 @@ export class TaskHeader {
     return this.writeContentToEditor()
   }
 
-  async writeContentToEditor(manualCompletion = false) {
+  /** With `source`, the change began on that very note, and no other is written in its place. */
+  async writeContentToEditor(manualCompletion = false, source?: TFile) {
     const { app } = GlobalStore.getInstance()
 
-    const file = getFileByPath(this.filePath)
+    if (source) requireTaskNote(source)
+    const file = source ?? getFileByPath(this.filePath)
     const editor = file ? getEditorForFile(file) : null
     if (!editor) return
 
@@ -319,6 +329,7 @@ export class TaskHeader {
       content: currentContent.content,
     })
 
+    if (source) requireTaskNote(source)
     editor.setValue(newContent)
   }
 

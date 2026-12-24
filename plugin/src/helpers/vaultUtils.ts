@@ -67,6 +67,13 @@ export function getFileByPath(path: string): TFile | null {
   return file instanceof TFile ? file : null
 }
 
+/**
+ * Whether this very note is still in the vault. Asked of the file, not of its path: another note
+ * may have been made under the name since, and a renamed one keeps its file.
+ */
+export const isStillInVault = (file: TFile | null): file is TFile =>
+  !!file && getFileByPath(file.path) === file
+
 /** Read the persisted source used by model context; absent files have no source text. */
 export async function readCachedFileContent(path: string): Promise<string | null> {
   const { app } = GlobalStore.getInstance()
