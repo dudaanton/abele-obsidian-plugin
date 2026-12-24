@@ -32,6 +32,8 @@ export interface PagerHost {
   stage(): HTMLElement | null
   /** Pages of a fixed size, each a document of its own. */
   fixed(): boolean
+  /** The book is read from right to left: its next page is on the left. */
+  rtl?(): boolean
   /** The range on screen, as the reader last reported it. */
   visible(): Range | null
   /** Words are being selected or a selection is being changed (`true`), or it has been made. */
@@ -384,6 +386,7 @@ export class SelectionPager {
       range,
       box: this.pageBox(),
       paged,
+      rtl: this.host.rtl?.(),
       stopped: this.stopped,
       moved: this.moved,
       page: () => this.page(),
@@ -472,12 +475,13 @@ export class SelectionPager {
   /**
    * A tap on the edge of the page while words were selected: the page turns and the selection
    * goes on onto it. The platform lets a selection go on a tap, so the one the tap began with
-   * is put back first.
+   * is put back first. `side` is the edge of the screen: -1 left, 1 right.
    */
-  async tapTurn(dir: 1 | -1, started: { anchor: Point; focus: Point } | null): Promise<boolean> {
+  async tapTurn(side: 1 | -1, started: { anchor: Point; focus: Point } | null): Promise<boolean> {
     if (!this.selection() && started) this.set(started.anchor, started.focus)
     if (!this.selection()) return false
-    return this.extend(dir)
+    const forward = this.host.rtl?.() ? side < 0 : side > 0
+    return this.extend(forward ? 1 : -1)
   }
 
   /** Moves the page on under the selection, within its document; says so at the end of it. */

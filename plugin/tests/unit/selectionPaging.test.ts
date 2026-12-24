@@ -241,7 +241,13 @@ describe('a selection on pages turned one at a time', () => {
    * the range on screen from one to the other and says so, as the engine does.
    */
   function pager(
-    opts: { page?: number; pages?: number; fixed?: boolean; scrolled?: boolean } = {}
+    opts: {
+      page?: number
+      pages?: number
+      fixed?: boolean
+      scrolled?: boolean
+      rtl?: boolean
+    } = {}
   ) {
     const doc = page()
     const a = doc.getElementById('a')!.firstChild as Text
@@ -290,6 +296,7 @@ describe('a selection on pages turned one at a time', () => {
         renderer: () => renderer,
         stage: () => stageOf(400),
         fixed: () => !!opts.fixed,
+        rtl: () => !!opts.rtl,
         visible: () => visible,
         adjusting: (on) => adjusted.push(on),
       },
@@ -324,6 +331,29 @@ describe('a selection on pages turned one at a time', () => {
       selected,
     }
   }
+
+  it('in a book read from right to left, turns forward at the left edge and back at the right', async () => {
+    const { a, renderer, pager: p, move, press, handle } = pager({ rtl: true, page: 3 })
+    press()
+    handle([a, 0], [a, 5])
+    move(396)
+    vi.advanceTimersByTime(EDGE_HOLD_MS + 50)
+    expect(renderer.prev).toHaveBeenCalledTimes(1)
+    expect(renderer.next).not.toHaveBeenCalled()
+    renderer.prev.mockClear()
+    await p.tapTurn(-1, null)
+    expect(renderer.next).toHaveBeenCalledTimes(1)
+    expect(renderer.prev).not.toHaveBeenCalled()
+  })
+
+  it('in a book read from right to left, turns forward once held at the left edge', () => {
+    const { a, renderer, move, press, handle } = pager({ rtl: true })
+    press()
+    handle([a, 0], [a, 5])
+    move(4)
+    vi.advanceTimersByTime(EDGE_HOLD_MS + 50)
+    expect(renderer.next).toHaveBeenCalledTimes(1)
+  })
 
   it('turns forward once a pointer has held it at the right edge, and again while it stays there', () => {
     const { a, renderer, move, press, handle } = pager()

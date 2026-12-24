@@ -1,6 +1,7 @@
 /**
  * Which way a selection is held against the edge of the page, if it is: by the pointer where one
- * reports itself — the bottom or right edge forward, the top or left back — and otherwise, as
+ * reports itself — the bottom or right edge forward, the top or left back, the sides the other way
+ * round in a book read from right to left — and otherwise, as
  * under iOS's handles, which tell the page nothing of the finger, by the selection itself.
  */
 import { before, type Point } from './pageWords'
@@ -12,6 +13,8 @@ export interface HeldAt {
   box: DOMRect | null
   /** Pages, or a chapter scrolled for now while a selection is carried on — not for good. */
   paged: boolean
+  /** The book is read from right to left: its next page is on the left. */
+  rtl?: boolean
   /** Where a pointer that is down is, in the page's box; null for none. */
   pointer: { x: number; y: number } | null
   /** Which end went past the page's text and was stopped at its edge. */
@@ -29,8 +32,10 @@ export function heldAt(h: HeldAt): 1 | -1 | null {
     const band = Math.max(32, box.height * 0.07)
     // Scrolled, only its foot and head lead on: its sides are not the way the text goes.
     const side = h.paged ? Math.max(24, box.width * 0.06) : -1
-    if (x >= box.width - side || y >= box.height - band) return 1
-    if (x <= side || y <= band) return -1
+    const right = x >= box.width - side
+    const left = x <= side
+    if ((h.rtl ? left : right) || y >= box.height - band) return 1
+    if ((h.rtl ? right : left) || y <= band) return -1
     return null
   }
   if (h.stopped === 'end') return 1

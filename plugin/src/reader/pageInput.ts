@@ -72,6 +72,7 @@ export function watchPage(host: PageHost, doc: Document): void {
     },
     stage: () => host.stage(),
     fixed: () => host.fixed(),
+    rtl: () => host.reader()?.book?.dir === 'rtl',
     visible: () => host.reader()?.lastLocation?.range ?? null,
     // The bars stay out of the way while words are being selected.
     adjusting: (on) => (host.model.selecting = on),
