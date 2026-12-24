@@ -40,7 +40,7 @@ const PAINT_EVERY_MS = 150
 export interface FixSummary {
   fixed: number
   unchanged: number
-  /** Notes that changed while their fix was being worked out, and were left alone. */
+  /** Notes that changed or went while their fix was being worked out, and were left alone. */
   skipped: number
 }
 
@@ -256,7 +256,13 @@ export class LinterService {
     try {
       for (const [i, path] of paths.entries()) {
         const file = this.file(path)
-        const outcome = file ? await fixFile(this.app, file, this.rules) : 'unchanged'
+        const outcome = file
+          ? await fixFile(this.app, file, this.rules).catch((err: unknown): FixOutcome => {
+              // Gone or unreadable by its turn: left alone like a changed one, and the rest go on.
+              console.warn(`[Abele] could not fix ${path}`, err)
+              return 'changed-underneath'
+            })
+          : 'unchanged'
         if (outcome === 'fixed') summary.fixed++
         else if (outcome === 'changed-underneath') summary.skipped++
         else summary.unchanged++

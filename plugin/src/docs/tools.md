@@ -634,7 +634,7 @@ properties, dates written YYYY-MM-DD, and rules of their own written as scripts 
 `lint` takes a note or a folder in `path` (empty for everything in scope), optionally one `rule`,
 and answers with the issues grouped by folder and note — `L<line> <rule> (<severity>, fixable):
 message`. It changes nothing. `lint_fix` applies the fixes for a note or a folder (`"/"` for all
-in scope), optionally one `rule`, and names what it changed; what is not marked fixable is left
+in scope), optionally one `rule`, and names what it changed and what it had to skip; what is not marked fixable is left
 for an ordinary edit. Asked to tidy notes to the person's conventions, lint first, fix what can be
 fixed, then edit the rest by hand — and read a note again before editing it after `lint_fix`.
 

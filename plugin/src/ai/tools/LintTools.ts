@@ -135,12 +135,18 @@ export function createLintFixTool(): AgentTool {
         typeof params.rule === 'string' && params.rule.trim() ? params.rule.trim() : undefined
       const fixed: string[] = []
       const skipped: string[] = []
+      const failed: string[] = []
       for (const file of files) {
         if (signal?.aborted) break
         if (!rulesFor(app, file, rules).some((r) => r.rule.fix !== undefined)) continue
-        const outcome = await fixFile(app, file, rules, only)
-        if (outcome === 'fixed') fixed.push(file.path)
-        if (outcome === 'changed-underneath') skipped.push(file.path)
+        try {
+          const outcome = await fixFile(app, file, rules, only)
+          if (outcome === 'fixed') fixed.push(file.path)
+          if (outcome === 'changed-underneath') skipped.push(file.path)
+        } catch (err) {
+          // Deleted, moved or unreadable mid-run: said about that note, and the run goes on.
+          failed.push(`${file.path} (${err instanceof Error ? err.message : String(err)})`)
+        }
       }
       const lines = [`Fixed ${fixed.length} of ${files.length} notes.`]
       if (fixed.length)
@@ -152,6 +158,7 @@ export function createLintFixTool(): AgentTool {
           )
         )
       if (skipped.length) lines.push(`Changed while being fixed, left alone: ${skipped.join(', ')}`)
+      if (failed.length) lines.push(`Could not be fixed, skipped: ${failed.join(', ')}`)
       return {
         content: [{ type: 'text', text: lines.join('\n') }],
         details: fixed.length === 1 ? { path: fixed[0] } : undefined,

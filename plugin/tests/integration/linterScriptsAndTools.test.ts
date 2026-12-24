@@ -212,6 +212,21 @@ function check() { return [] }
     expect(await app.vault.read(app.vault.getFileByPath('Notes/bare.md')!)).toBe('text\n')
   })
 
+  it('lint_fix goes on past a note that is gone, and names it', async () => {
+    await app.vault.create('Notes/first.md', '# first\ntext\n')
+    await app.vault.create('Notes/last.md', '# last\ntext\n')
+    const read = app.vault.read.bind(app.vault)
+    app.vault.read = async (f) => {
+      if (f.path === 'Notes/bare.md') throw new Error('no such file')
+      return read(f)
+    }
+    const out = text(await createLintFixTool().execute('1', { path: 'Notes', rule: 'no-h1' }))
+    expect(out).toContain('Fixed 2 of 4 notes.')
+    expect(out).toContain('Could not be fixed, skipped: Notes/bare.md (no such file)')
+    for (const path of ['Notes/first.md', 'Notes/last.md'])
+      expect(await read(app.vault.getFileByPath(path)!)).toBe('text\n')
+  })
+
   it('refuses a path that is neither a note nor a folder', async () => {
     await expect(createLintTool().execute('1', { path: 'Nowhere' })).rejects.toThrow(
       /No note or folder/
@@ -279,5 +294,18 @@ describe('the report on screen', () => {
       expect.objectContaining({ path: 'Notes/good.md', rule: 'unreadable', fixable: false })
     )
     expect(report.issues.some((i) => i.path === 'Notes/bare.md')).toBe(true)
+  })
+
+  it('fixes the rest when one note is gone by its turn', async () => {
+    await app.vault.create('Notes/last.md', '# last\ntext\n')
+    const service = LinterService.getInstance()
+    await service.run({ kind: 'folder', path: 'Notes' })
+    const read = app.vault.read.bind(app.vault)
+    app.vault.read = async (f) => {
+      if (f.path === 'Notes/bare.md') throw new Error('no such file')
+      return read(f)
+    }
+    expect(await service.fixAll()).toMatchObject({ fixed: 1, skipped: 1 })
+    expect(await read(app.vault.getFileByPath('Notes/last.md')!)).not.toContain('# last')
   })
 })
