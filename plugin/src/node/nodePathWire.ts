@@ -29,6 +29,14 @@ export interface PathNode {
   /** Its description, read once until `refresh` or the connection asks for another. */
   describe(refresh?: boolean): ReturnType<ReadClient['describe']>
 }
+/** The node left part of an answer out: what it says it left, or `otherwise` when it does not. */
+export const incompleteRead = (
+  omissions: string[],
+  otherwise = uiMessage('streamBError.e12006025a')
+): UiError => {
+  const said = omissions.join(' · ')
+  return new UiError(said ? uiErrorMessage(new Error(said)) : otherwise)
+}
 export async function pathPages<T>(
   read: (
     cursor?: string
@@ -39,12 +47,7 @@ export async function pathPages<T>(
   let cursor: string | undefined
   for (;;) {
     const page = await read(cursor)
-    if (page.incomplete)
-      throw new UiError(
-        page.omissions.join(' · ')
-          ? uiErrorMessage(new Error(page.omissions.join(' · ')))
-          : uiMessage('streamBError.e12006025a')
-      )
+    if (page.incomplete) throw incompleteRead(page.omissions)
     entries.push(...page.entries)
     if (!page.cursor) return entries
     if (visited.has(page.cursor)) throw new UiError(uiMessage('streamBError.fd3e95b2aa'))

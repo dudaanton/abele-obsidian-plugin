@@ -591,13 +591,7 @@ export class NodePathModel {
         await this.selectTargetOnce(replacement)
       } else if (this.currentFolder.value?.missing || this.currentCopy.value?.missing) {
         if (this.current.value) this.discardTarget(this.current.value)
-        this.report(
-          new ChannelError(
-            this.currentFolder.value?.identityChanged
-              ? 'folder_identity_changed'
-              : 'repository_unavailable'
-          )
-        )
+        this.reportMissing()
       } else if (removedSelected) this.report(new ChannelError('stale_resource'))
     } catch (error) {
       if (generation === this.catalogueGeneration) this.report(error)
@@ -613,13 +607,7 @@ export class NodePathModel {
       this.stopWatch?.()
       this.stopWatch = undefined
       this.selected.value = id
-      this.report(
-        new ChannelError(
-          this.currentFolder.value?.identityChanged
-            ? 'folder_identity_changed'
-            : 'repository_unavailable'
-        )
-      )
+      this.reportMissing()
       return
     }
     return this.selectTarget(this.target(id))
@@ -644,13 +632,7 @@ export class NodePathModel {
     this.selected.value = next
     if (this.currentFolder.value?.missing || this.currentCopy.value?.missing) {
       this.discardTarget(target)
-      this.report(
-        new ChannelError(
-          this.currentFolder.value?.identityChanged
-            ? 'folder_identity_changed'
-            : 'repository_unavailable'
-        )
-      )
+      this.reportMissing()
       return
     }
     const previousWatch = this.stopWatch
@@ -806,6 +788,16 @@ export class NodePathModel {
     return this.folders.value
       .find((f) => f.id === target.projectId)
       ?.copies.find((c) => c.id === target.id)
+  }
+  /** The selected place is not on the node's disk, or another folder stands in its place. */
+  private reportMissing(): void {
+    this.report(
+      new ChannelError(
+        this.currentFolder.value?.identityChanged
+          ? 'folder_identity_changed'
+          : 'repository_unavailable'
+      )
+    )
   }
   /** A healthy peer reply retires only the transient connection banner. */
   connectionRecovered(): void {

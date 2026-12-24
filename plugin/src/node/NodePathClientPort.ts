@@ -1,4 +1,4 @@
-import { uiErrorMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
+import { UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { searchNodePathCode } from './NodePathSearch'
 import type { RepositoryRevision } from '@abele/node-protocol'
@@ -8,6 +8,7 @@ import { formatTimestamp } from '@/helpers/displayFormat'
 import { COMMIT_FILE_READS, eachBounded } from './bounded'
 import {
   commitSummary,
+  incompleteRead,
   pathPages,
   pathStatus,
   supportedNodePathCapabilities,
@@ -294,12 +295,7 @@ export class NodePathClientPort implements NodePathPort {
             })
           )
         : await this.treeRead(() => this.client.listFiles(target.id, path, cursor))
-    if ('incomplete' in page && page.incomplete)
-      throw new UiError(
-        page.omissions.join(' · ')
-          ? uiErrorMessage(new Error(page.omissions.join(' · ')))
-          : uiMessage('streamBError.e12006025a')
-      )
+    if ('incomplete' in page && page.incomplete) throw incompleteRead(page.omissions)
     return {
       revision,
       cursor: 'cursor' in page ? page.cursor : (page.next ?? null),
@@ -352,12 +348,7 @@ export class NodePathClientPort implements NodePathPort {
       cursor,
       limit: 100,
     })
-    if (page.incomplete)
-      throw new UiError(
-        page.omissions.join(' · ')
-          ? uiErrorMessage(new Error(page.omissions.join(' · ')))
-          : uiMessage('streamBError.7d3850fd71')
-      )
+    if (page.incomplete) throw incompleteRead(page.omissions, uiMessage('streamBError.7d3850fd71'))
     return { entries: page.entries.map(commitSummary), cursor: page.cursor, revision }
   }
   /** A commit and every file it changed, contents included. */

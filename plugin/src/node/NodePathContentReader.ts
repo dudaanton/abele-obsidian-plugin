@@ -1,4 +1,4 @@
-import { uiErrorMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
+import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { responseSchema } from '@abele/channel-protocol'
 import type { NodeClient } from '@abele/node-client'
 import { RepositoryBlobSchema, type RepositoryRevision } from '@abele/node-protocol'
@@ -13,7 +13,16 @@ import type {
   PathFileStage,
   PathTarget,
 } from './NodePathPort'
-import { changeKind, pathPages, pathStatus, type PathNode } from './nodePathWire'
+import { changeKind, incompleteRead, pathPages, pathStatus, type PathNode } from './nodePathWire'
+
+/** How many lines a unified patch adds and removes, its file headers aside. */
+const diffLines = (diff: string): { added: number; removed: number } => {
+  const lines = diff.split('\n')
+  return {
+    added: lines.filter((line) => line.startsWith('+') && !line.startsWith('+++')).length,
+    removed: lines.filter((line) => line.startsWith('-') && !line.startsWith('---')).length,
+  }
+}
 
 type StatusEntries = Awaited<ReturnType<NodeClient['repository']['status']>>['entries']
 
@@ -152,10 +161,7 @@ export class NodePathContentReader {
     const before = diff ? reverseNodePatch(after, diff) : after
     change.before = before
     change.after = after
-    change.added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).length
-    change.removed = diff
-      .split('\n')
-      .filter((l) => l.startsWith('-') && !l.startsWith('---')).length
+    Object.assign(change, diffLines(diff))
     change.stage = mode
     return {
       ...loaded,
@@ -221,12 +227,7 @@ export class NodePathContentReader {
       )
       change.after = loaded.text
       change.before = reverseNodePatch(loaded.text, diff)
-      change.added = diff
-        .split('\n')
-        .filter((line) => line.startsWith('+') && !line.startsWith('+++')).length
-      change.removed = diff
-        .split('\n')
-        .filter((line) => line.startsWith('-') && !line.startsWith('---')).length
+      Object.assign(change, diffLines(diff))
     }
     return {
       ...loaded,
@@ -327,11 +328,7 @@ export class NodePathContentReader {
       mode,
     })
     if (manifest.incomplete)
-      throw new UiError(
-        manifest.omissions.join(' · ')
-          ? uiErrorMessage(new Error(manifest.omissions.join(' · ')))
-          : uiMessage('streamBMeta.fdaefbc963')
-      )
+      throw incompleteRead(manifest.omissions, uiMessage('streamBMeta.fdaefbc963'))
     const blob = await this.node.client.repository.patch({
       worktree_id: target.id,
       comparison_id: manifest.comparison_id,
