@@ -4,7 +4,7 @@ import type { App } from 'obsidian'
 import type { FileSystem, StateStore } from '@abele/sync-sdk/core'
 import { ExternalState } from './state'
 import { ExternalRepresentation, type RepresentationOptions } from './representation'
-import { ExternalFileHost } from './ObsidianExternalFileHost'
+import { ExternalFileHost, externalArtifactPath } from './ObsidianExternalFileHost'
 import { ExternalRecoveryRequired, type RuntimeFence } from './recovery'
 import type { ConnectionBinding } from './records'
 import { IndexedDbStateStore } from '../IndexedDbStateStore'
@@ -110,6 +110,7 @@ export async function pluginRepresentation(options: {
     emptyView: { ledgerId, binding },
     ledger: options.ledger ?? store,
     configDir: app.vault.configDir,
+    artifactPath: (name) => externalArtifactPath(app, name),
     assertOwned: () => fence.assertOwned(),
     installProjection: async (path, bytes, operationId) => {
       if ((await store.getExternalState()) === null)

@@ -58,6 +58,7 @@ import {
 } from './external/pluginSafety'
 import { tokenOffloadsOf } from './tokenOffloadCoordinator'
 import { tokenOffloadConnection } from './tokenOffloadConnection'
+import { absentOriginals } from './external/absentOriginals'
 import { tokenExternalBinding } from './tokenExternalBinding'
 import { TokenSettingsPort } from './tokenSettingsPort'
 import { TokenAttachmentHost } from './tokenAttachmentHost'
@@ -513,28 +514,12 @@ export class TokenEngines {
       const manager = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
       for (const document of found) {
         if (this.closed) return
-        manager.remember(
-          document.ledgerId,
-          document.files
-            .filter((one) => one.representation !== 'hydrated')
-            .flatMap((one) =>
-              one.lastProvenLocalBase
-                ? [
-                    {
-                      path: one.lastProvenLocalBase.path,
-                      size: one.lastProvenLocalBase.size,
-                      mtime: one.lastProvenLocalBase.mtime,
-                    },
-                  ]
-                : []
-            ),
-          [
-            ...document.files.flatMap((one) => (one.projectionPath ? [one.projectionPath] : [])),
-            ...document.operations.flatMap((one) =>
-              one.ownedArtifacts.map((artifact) => artifact.path)
-            ),
-          ]
-        )
+        manager.remember(document.ledgerId, absentOriginals(document), [
+          ...document.files.flatMap((one) => (one.projectionPath ? [one.projectionPath] : [])),
+          ...document.operations.flatMap((one) =>
+            one.ownedArtifacts.map((artifact) => artifact.path)
+          ),
+        ])
       }
     })
     // Stages consume these barriers independently; observe rejection immediately.
@@ -1203,6 +1188,8 @@ export class TokenEngines {
         )
         this.offloadPorts.set(record.id, offloads)
         assertActive()
+        // Hashing a finished download may take longer than an ordinary stage allows.
+        await stage('Preparing file access', () => offloads.recover(), true)
         const fs = coordinatedFileSystem(
           offloads.fs,
           pathCoordinatorOf(this.app.vault),

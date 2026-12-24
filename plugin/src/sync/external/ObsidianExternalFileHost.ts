@@ -59,6 +59,11 @@ export interface ExternalHostRequest extends ExternalReservationRequest {
   assertIntent: ExternalEffectGuards['assertIntent']
 }
 
+/** Where a connection stages offloaded files and stubs: its private area when it has one. */
+export function externalArtifactPath(app: App, name: string): string {
+  const area = connectionPrivateArea(app)
+  return `${area ? area + '/external' : stagingDirectory(app.vault.configDir)}/${name}`
+}
 /** Thin Obsidian port. No automatic caller or UI: attachment API composition comes later. */
 export class ExternalFileHost {
   readonly coordination: ExternalFileCoordination
@@ -95,7 +100,19 @@ export class ExternalFileHost {
     this.options.assertOwned()
   }
   artifactPath(name: string): string {
-    return `${connectionPrivateArea(this.app) ? connectionPrivateArea(this.app) + '/external' : stagingDirectory(this.app.vault.configDir)}/${name}`
+    return externalArtifactPath(this.app, name)
+  }
+  /** Private work files are named by where they are, never by the folder a connection maps.
+   * Stub refreshes were once named in the ordinary directory beside a private area too. */
+  ownsArtifact(path: string): boolean {
+    const area = connectionPrivateArea(this.app)
+    return (
+      [...(area ? [area] : []), stagingDirectory(this.app.vault.configDir)].some((root) =>
+        path.startsWith(root + '/')
+      ) &&
+      !path.includes('\\') &&
+      path.split('/').every((part) => part !== '.' && part !== '..' && part.length > 0)
+    )
   }
   private effect<T>(work: () => T): T {
     this.assertOwned()
@@ -132,6 +149,12 @@ export class ExternalFileHost {
   async exists(path: string): Promise<boolean> {
     this.assertOwned()
     return guardedVaultAdapter(vaultDisk(this.app.vault)).exists(path)
+  }
+  /** Cheap evidence only: a different size disproves a copy, an equal one proves nothing. */
+  async size(path: string): Promise<number | null> {
+    this.assertOwned()
+    const stat = await guardedVaultAdapter(vaultDisk(this.app.vault)).stat(path)
+    return stat?.type === 'file' ? stat.size : null
   }
   openRead(path: string): Promise<ChunkSource> {
     return this.io.openRead(path)

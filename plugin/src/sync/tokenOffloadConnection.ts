@@ -1,6 +1,5 @@
 import { PHONE_FALLBACK_BYTES } from './mobileWholeRead'
 import { nativeChunkPort, vaultDisk } from './vaultPathLinks'
-import { connectionPrivateArea, withinRoot } from './connectionPaths'
 import { preservePrivateArtifacts, privateArtifactRecovered } from './privateRecovery'
 import type { App } from 'obsidian'
 import {
@@ -27,6 +26,8 @@ import { saveExternalPreview } from './external/preview'
 import type { LocalFolderPlacement } from './localFolderPlacement'
 import type { InspectionEntry } from './external/inspectionIdentity'
 import { placedExternalHost } from './placedExternalHost'
+import { absentOriginals } from './external/absentOriginals'
+import { EXTERNAL_HELD } from './notSyncedState'
 
 /** Composition of the existing durable external-file state machine with token authority. */
 export async function tokenOffloadConnection(input: {
@@ -57,15 +58,7 @@ export async function tokenOffloadConnection(input: {
 }) {
   const { state, ledgerId, fence, manager } = input
   const toLocal = (path: string) => input.placement?.toLocal(path) ?? path
-  const localArtifact = (path: string) => {
-    const owned = connectionPrivateArea(input.app)
-    const prefix = host.artifactPath('')
-    return (owned && withinRoot(path, owned)) ||
-      (path.startsWith(prefix) &&
-        path.split('/').every((part) => part !== '.' && part !== '..' && part.length > 0))
-      ? path
-      : toLocal(path)
-  }
+  const localArtifact = (path: string) => (localHost.ownsArtifact(path) ? path : toLocal(path))
   const toServer = (path: string) =>
     input.placement?.toServer(path, 'tokenOffloadConnection') ?? path
   const representation = await pluginRepresentation({
@@ -110,16 +103,23 @@ export async function tokenOffloadConnection(input: {
       .catch((error) => console.debug('[abele-sync] cannot retry released external paths', error))
   })
   const host = placedExternalHost(localHost, input.placement)
+  /** A file the server renamed is found by its new name as well as by the one it left. */
+  const offloaded = async (canonical: string): Promise<ExternalRecord | undefined> => {
+    const files = (await external?.snapshot())?.files.filter(
+      (one) => one.representation !== 'hydrated'
+    )
+    if (!files?.length) return undefined
+    const known = files.find((one) => one.lastProvenLocalBase?.path === canonical)
+    if (known) return known
+    const entry = await state.get(canonical)
+    return entry ? files.find((one) => one.fileId === entry.fileId) : undefined
+  }
   const describe = async (
     path: string,
     record?: ExternalRecord
   ): Promise<ExternalDescription | null> => {
     const canonical = record ? path : toServer(path)
-    const file =
-      record ??
-      (await external?.snapshot())?.files.find(
-        (one) => one.lastProvenLocalBase?.path === canonical && one.representation !== 'hydrated'
-      )
+    const file = record ?? (await offloaded(canonical))
     if (!file?.projectionPath || !file.projectionSha) return null
     const bytes = await host.read(file.projectionPath)
     if ((await sha256(bytes)) !== file.projectionSha) throw new Error('The local stub changed')
@@ -145,21 +145,18 @@ export async function tokenOffloadConnection(input: {
         console.debug('[abele-sync] external description is unavailable', error)
       }
     }
+    const heads = new Map<string, StateEntry>()
+    for (const file of document?.files ?? []) {
+      if (file.representation === 'hydrated' && !file.pendingOperationId) continue
+      const entry = await state.byFileId(file.fileId)
+      if (entry) heads.set(file.fileId, entry)
+    }
     manager.remember(
       ledgerId,
-      (document?.files ?? [])
-        .filter((one) => one.representation !== 'hydrated')
-        .flatMap((one) =>
-          one.lastProvenLocalBase
-            ? [
-                {
-                  path: toLocal(one.lastProvenLocalBase.path),
-                  size: one.lastProvenLocalBase.size,
-                  mtime: one.lastProvenLocalBase.mtime,
-                },
-              ]
-            : []
-        ),
+      (document ? absentOriginals(document, (id) => heads.get(id)) : []).map((one) => ({
+        ...one,
+        path: toLocal(one.path),
+      })),
       [
         ...(document?.files ?? []).flatMap((one) =>
           one.projectionPath ? [localArtifact(one.projectionPath)] : []
@@ -306,8 +303,22 @@ export async function tokenOffloadConnection(input: {
     }
   }
   const hydrate = async (path: string, signal?: AbortSignal) => {
-    const entry = await head(path),
-      api = await store()
+    fence.assertReady()
+    const record = await offloaded(toServer(path))
+    const moved = record && (await state.byFileId(record.fileId))
+    await download(path, moved ?? (await head(path)), signal)
+  }
+  const download = async (path: string, entry: StateEntry, signal?: AbortSignal) => {
+    const api = await store()
+    if ((await api.get(entry.fileId))?.pendingOperationId) {
+      // Retrying after an interruption starts from what that attempt already achieved.
+      await api.settleInterrupted(entry.fileId)
+      await publishHeld()
+      if ((await api.get(entry.fileId))?.representation === 'hydrated') {
+        await input.hydratedIdentity(toLocal(entry.path))
+        return
+      }
+    }
     const controller = new AbortController()
     const cancel = () => controller.abort()
     signal?.addEventListener('abort', cancel, { once: true })
@@ -324,12 +335,36 @@ export async function tokenOffloadConnection(input: {
       )
       if (result.status !== 'complete') throw new Error('File hydration stopped: ' + result.status)
       await refresh()
-      await input.hydratedIdentity(path)
+      await input.hydratedIdentity(toLocal(entry.path))
     } finally {
       stop()
       signal?.removeEventListener('abort', cancel)
       manager.progress(path)
     }
+  }
+  /** The files this connection cannot finish by itself, for the list of what is not synced. */
+  const publishHeld = async () => {
+    const document = external ? await external.snapshot() : null
+    const rows = []
+    for (const op of document?.operations ?? []) {
+      if (
+        !['eviction', 'hydration'].includes(op.kind) ||
+        ['complete', 'remote-only', 'hydrated'].includes(op.phase) ||
+        !op.expected
+      )
+        continue
+      const entry = await state.byFileId(op.expected.fileId)
+      rows.push({
+        path: entry?.path ?? op.expected.path,
+        reason:
+          op.kind === 'eviction'
+            ? 'Moving this file to the server was interrupted; the copy on this device is kept'
+            : 'Downloading this file was interrupted; both copies are kept',
+      })
+    }
+    const saved = rows.length ? JSON.stringify(rows) : null
+    if ((await state.getMeta(EXTERNAL_HELD)) !== saved)
+      await run(() => state.setMeta(EXTERNAL_HELD, saved))
   }
   manager.hydrator(ledgerId, hydrate)
   await refresh()
@@ -384,6 +419,27 @@ export async function tokenOffloadConnection(input: {
       ledgerId
     ),
     state: representation.stateStore(),
+    /** Settle what an earlier run left behind. Called before the first exchange, offline safe. */
+    recover: async () => {
+      if (!external) return
+      const document = await external.snapshot()
+      if (
+        document.operations.some(
+          (op) =>
+            op.kind !== 'disconnect-preparation' &&
+            !['complete', 'remote-only', 'hydrated'].includes(op.phase)
+        )
+      ) {
+        const settled = await (await store()).settleInterrupted()
+        for (const id of settled.hydrated) {
+          const entry = await state.byFileId(id)
+          if (entry) await input.hydratedIdentity(toLocal(entry.path))
+        }
+        if (settled.held.length)
+          console.debug('[abele-sync] offloaded files held for safety', settled.held.length)
+      }
+      await publishHeld()
+    },
     client: representation.engineClient.bind(representation),
     hydrate,
     evict: async (path: string, version?: string) => {
@@ -402,7 +458,16 @@ export async function tokenOffloadConnection(input: {
           expectedVersionId: entry.versionId,
           preview,
         })
-      ).catch((error: unknown) => {
+      ).catch(async (error: unknown) => {
+        // A refusal before the deletion is certain: the original is still here, so give the
+        // file back to ordinary sync now rather than after the next start.
+        if (error instanceof ExternalFilePortError) {
+          await api
+            .settleInterrupted(entry.fileId)
+            .catch((failure) => console.debug('[abele-sync] offload is not settled', failure))
+          await publishHeld()
+          await refresh()
+        }
         if (error instanceof ExternalFilePortError && error.reason === 'pinned')
           return { status: 'pinned' as const, reclaimedBytes: 0 }
         throw error
@@ -412,9 +477,12 @@ export async function tokenOffloadConnection(input: {
     },
     prepareDisconnect: async () => {
       if (!external) return
+      await (await store()).settleInterrupted()
       for (const file of (await external.snapshot()).files)
-        if (file.representation !== 'hydrated' && file.lastProvenLocalBase)
-          await hydrate(toLocal(file.lastProvenLocalBase.path))
+        if (file.representation !== 'hydrated' && file.lastProvenLocalBase) {
+          const path = toLocal(file.lastProvenLocalBase.path)
+          await download(path, (await state.byFileId(file.fileId)) ?? (await head(path)))
+        }
       const api = await store(),
         saved = await state.getMeta('token-offload-disconnect'),
         operationId = saved ?? crypto.randomUUID()

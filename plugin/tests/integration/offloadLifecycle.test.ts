@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import type { ExternalDocument } from '@/sync/external/records'
+import { offloadConnections } from '../helpers/offloadConnections'
+
+const path = 'Media/sample.bin',
+  content = 'sample attachment bytes'
+const files = [
+  { path, content },
+  { path: 'Media/second.bin', content: 'second sample bytes' },
+  { path: 'Notes/plain.txt', content: 'ordinary note' },
+]
+const reached =
+  (kind: string, phase: string, moment: 'before' | 'after') => (document: ExternalDocument) =>
+    document.operations.some((op) => op.kind === kind && op.phase === phase) ? moment : null
+
+describe('starting beside unfinished offloaded files', () => {
+  it('starts every connection after another device edited an offloaded file', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media'),
+        notes = await s.add('notes', 'Notes')
+      expect(await s.host.evict(media.id, path)).toMatchObject({ status: 'complete' })
+      await media.server.edit(path, 'newer sample bytes')
+      await s.ui.sync(media.id)
+      const commits = media.server.commits.length
+      for (let start = 0; start < 2; start++) {
+        await s.restart()
+        await Promise.all([s.running(media.id), s.running(notes.id)])
+        await Promise.all([s.ui.sync(media.id), s.ui.sync(notes.id)])
+      }
+      expect(await s.app.vault.adapter.exists(path)).toBe(false)
+      expect(media.server.commits).toHaveLength(commits)
+      expect(media.server.downloads).toEqual([])
+      await s.host.hydrate(path)
+      expect(await s.app.vault.adapter.read(path)).toBe('newer sample bytes')
+    } finally {
+      await s.close()
+    }
+  })
+
+  it.each(['edited', 'renamed', 'deleted'] as const)(
+    'starts from the state an earlier version saved for a file %s elsewhere',
+    async (change) => {
+      const s = await offloadConnections(files)
+      try {
+        const media = await s.add('media', 'Media'),
+          notes = await s.add('notes', 'Notes')
+        await s.host.evict(media.id, path)
+        // Stubs were staged under a name the connection itself was not allowed to touch.
+        s.saveAs((document) =>
+          document.replace(
+            /"[^"]*\/external\/(\.abele-external-[^"]*)"/g,
+            '".obsidian/plugins/abele/sync-staging/$1"'
+          )
+        )
+        if (change === 'edited') await media.server.edit(path, 'newer sample bytes')
+        else if (change === 'renamed') media.server.rename(path, 'Media/moved.bin')
+        else media.server.delete(path)
+        await s.ui.sync(media.id).catch(() => {})
+        const commits = media.server.commits.length
+        for (let start = 0; start < 2; start++) {
+          await s.restart()
+          await Promise.all([s.running(media.id), s.running(notes.id)])
+          await Promise.all([s.ui.sync(media.id), s.ui.sync(notes.id)])
+        }
+        expect(media.server.commits).toHaveLength(commits)
+        expect(await s.app.vault.adapter.exists(path)).toBe(false)
+        // The other offloading in the same connection keeps working.
+        expect(await s.host.evict(media.id, 'Media/second.bin')).toMatchObject({
+          status: 'complete',
+        })
+        if (change === 'deleted') return
+        const now = change === 'renamed' ? 'Media/moved.bin' : path
+        await s.host.hydrate(now)
+        expect(await s.app.vault.adapter.read(now)).toBe(
+          change === 'edited' ? 'newer sample bytes' : content
+        )
+      } finally {
+        await s.close()
+      }
+    }
+  )
+
+  it.each([
+    ['eviction', 'prepared', 'after', true],
+    ['eviction', 'delete-ready', 'after', true],
+    ['eviction', 'remote-only', 'before', false],
+    ['hydration', 'download-intent', 'after', false],
+    ['hydration', 'ready-to-install', 'before', true],
+    ['hydration', 'cleanup-pending', 'after', true],
+  ] as const)(
+    'starts every connection when %s stopped at %s (%s)',
+    async (kind, phase, moment, local) => {
+      const s = await offloadConnections(files)
+      try {
+        const media = await s.add('media', 'Media'),
+          notes = await s.add('notes', 'Notes')
+        if (kind === 'hydration') await s.host.evict(media.id, path)
+        s.dieWhen(reached(kind, phase, moment))
+        await expect(
+          kind === 'eviction' ? s.host.evict(media.id, path) : s.host.hydrate(path)
+        ).rejects.toThrow()
+        const commits = media.server.commits.length,
+          downloads = media.server.downloads.length
+        for (let start = 0; start < 2; start++) {
+          await s.restart()
+          await Promise.all([s.running(media.id), s.running(notes.id)])
+          await Promise.all([s.ui.sync(media.id), s.ui.sync(notes.id)])
+        }
+        // Nothing was deleted or uploaded on the server, and nothing was fetched twice.
+        expect(media.server.commits).toHaveLength(commits)
+        expect([...media.server.items.values()].map((one) => one.path)).toContain(path)
+        expect(media.server.downloads).toHaveLength(downloads)
+        expect(await s.app.vault.adapter.exists(path)).toBe(local)
+        if (!local) await s.host.hydrate(path)
+        expect(await s.app.vault.adapter.read(path)).toBe(content)
+      } finally {
+        await s.close()
+      }
+    }
+  )
+})

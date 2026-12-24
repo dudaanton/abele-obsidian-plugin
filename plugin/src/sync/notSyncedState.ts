@@ -4,10 +4,17 @@ import { SyncTaskBudget, yieldSyncTask } from './syncTaskBudget'
 import { STATE_PROJECTION_PASS, type StateProjectionPass } from './stateProjectionPass'
 
 const SUMMARY = 'not-synced-v1'
+/** Files whose move to or from the server stopped halfway and could not be settled. */
+export const EXTERNAL_HELD = 'external-held-v1'
 const PREFIXES = ['file-retry:', 'pull-held:', 'pull-refused:', 'not-synced-outgoing:']
 export const notSyncedMetadata = (key: string): boolean =>
-  ['v2-directories', 'held-deletes', 'token-asset-outbox', 'not-synced-collisions'].includes(key) ||
-  PREFIXES.some((prefix) => key.startsWith(prefix))
+  [
+    'v2-directories',
+    'held-deletes',
+    'token-asset-outbox',
+    'not-synced-collisions',
+    EXTERNAL_HELD,
+  ].includes(key) || PREFIXES.some((prefix) => key.startsWith(prefix))
 const serverCodes = new Set([
   'quota_exceeded',
   'quota_waiting',
@@ -258,6 +265,16 @@ export class NotSyncedState {
             !held
           )
         }
+        await budget.account(8192)
+      }
+    }
+    const external = await state.getMeta?.(EXTERNAL_HELD)
+    if (external) {
+      const values: unknown = JSON.parse(external)
+      if (!Array.isArray(values)) throw new Error('Invalid held offload metadata')
+      for (const value of values) {
+        const row = object(value)
+        add(row.path, text(row.reason), 'out', true)
         await budget.account(8192)
       }
     }

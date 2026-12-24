@@ -51,7 +51,12 @@ import { DISCONNECT_PROOF_KEY } from './attachmentStore'
 import { installationBase, installationProofKey } from './installationProof'
 import { EXTERNAL_RETIRED_KEY } from './connectionSwitch'
 import { SCOPED_CONNECTION_KEY, SCOPED_JOIN_KEY } from '../scoped/scopedJoin'
-import { ConnectionBindingSchema, sameConnection, type ConnectionBinding } from './records'
+import {
+  ConnectionBindingSchema,
+  sameConnection,
+  type ConnectionBinding,
+  type ExternalOperation,
+} from './records'
 import { decodeExternalDocument, ExternalState } from './state'
 import { MAX_PROJECTION_BYTES, recognizeProjection } from './projection'
 import { inspectionCache } from './inspectionCache'
@@ -156,6 +161,16 @@ export async function retiredArtifactPaths(
         paths.add(artifact.path.normalize('NFC').toLowerCase())
   }
   return paths
+}
+/** Stub names an operation wrote or was about to write, journalled before their files exist. */
+function stubPaths(op: ExternalOperation): string[] {
+  const paths =
+    op.kind === 'eviction'
+      ? [op.targetPath]
+      : ['projection-update', 'projection-move'].includes(op.kind)
+        ? [op.sourcePath, op.targetPath]
+        : []
+  return paths.filter((path) => path !== null)
 }
 function persist(storage: RecoveryStorage, key: string, value: unknown): void {
   const target = key === EXTERNAL_ACTIVATION_KEY ? hostStorageOf(storage) : storage
@@ -804,8 +819,8 @@ export async function recoverExternalState(
     }
     if ((document.files.length || document.operations.length) && item?.phase !== 'active')
       throw new ExternalRecoveryRequired('external representation has no activated instance proof')
-    // Task-six jobs can be resumed/held per file; destructive eviction/hydration recovery
-    // remains a connection hold until the explicit attachment state machine is implemented.
+    // Unfinished work of one file never stops the connection. Its file stays out of ordinary
+    // sync until the attachment store settles or holds it, before the first exchange.
     for (const operation of document.operations) {
       if (!['complete', 'remote-only', 'hydrated'].includes(operation.phase)) {
         for (const artifact of operation.ownedArtifacts) recoveryPaths.add(artifact.path)
@@ -817,23 +832,11 @@ export async function recoverExternalState(
         !document.files.some((file) => file.fileId === operation.expected.fileId)
       )
         throw new ExternalRecoveryRequired('external job has no owned file')
-      if (
-        ![
-          'projection-update',
-          'projection-move',
-          'tombstone',
-          'detach',
-          'disconnect-preparation',
-        ].includes(operation.kind) &&
-        !['complete', 'remote-only', 'hydrated'].includes(operation.phase)
-      )
-        throw new ExternalRecoveryRequired()
       for (const artifact of operation.ownedArtifacts)
         if (artifact.role === 'projection')
           ownedProjectionPaths.add(artifact.path.normalize('NFC').toLowerCase())
-      if (['projection-update', 'projection-move'].includes(operation.kind))
-        for (const path of [operation.sourcePath, operation.targetPath])
-          if (path) ownedProjectionPaths.add(path.normalize('NFC').toLowerCase())
+      for (const path of stubPaths(operation))
+        ownedProjectionPaths.add(path.normalize('NFC').toLowerCase())
     }
     for (const file of document.files) {
       if (
@@ -1167,21 +1170,19 @@ export async function requireExternalLifecycleSafety(
         name !== departingLedger &&
         activated &&
         !retiredOnly &&
-        !database &&
-        doc.operations.every((op) => ['complete', 'remote-only', 'hydrated'].includes(op.phase)) &&
-        doc.files.every(
-          (file) =>
-            !file.pendingOperationId &&
-            !file.blockingReason &&
-            ['hydrated', 'remote-only'].includes(file.representation)
-        )
+        !database
       ) {
+        // Nobody is leaving this ledger, so nothing has to be proven about its files here.
+        // Unfinished work and changed bytes concern one file and are settled by its connection.
         for (const file of doc.files)
           if (file.projectionPath)
             ownedPaths.add(file.projectionPath.normalize('NFC').toLowerCase())
         for (const op of doc.operations)
-          for (const artifact of op.ownedArtifacts)
-            ownedPaths.add(artifact.path.normalize('NFC').toLowerCase())
+          for (const path of [
+            ...op.ownedArtifacts.map((artifact) => artifact.path),
+            ...stubPaths(op),
+          ])
+            ownedPaths.add(path.normalize('NFC').toLowerCase())
         continue
       }
       // Deleting a database still owning retained evidence is never authorized by a

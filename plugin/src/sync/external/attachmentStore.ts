@@ -14,6 +14,9 @@ import type {
 } from './records'
 import type { ExternalSerialization } from './coordination'
 import { installationBase, installationProofKey } from './installationProof'
+import { FolderScopeError } from '../scopedFileSystem'
+import { unexpectedKey } from './representation'
+import type { ExternalFileEffects } from './filesystem'
 
 export type AttachmentReason =
   | 'offline'
@@ -62,6 +65,14 @@ export type AttachmentPublication = {
 }
 const requestKey = (id: string) => 'external-eviction-request-v1:' + id
 export const DISCONNECT_PROOF_KEY = 'external-disconnect-ready-v1'
+/** Phases with nothing left to do. Everything else is unfinished work of some run. */
+const SETTLED = ['complete', 'remote-only', 'hydrated']
+const PROJECTION = ['projection-update', 'projection-move']
+type Settlement = 'settled' | 'again' | 'effects' | 'held'
+type SettlementEffects = {
+  effects: ExternalFileEffects
+  allow(phase: 'install' | 'retire-projection' | null): void
+}
 export type DisconnectCheck = {
   safe: boolean
   revision: number
@@ -193,7 +204,8 @@ export class AttachmentStore {
     file: ExternalRecord,
     op?: ExternalOperation,
     request?: string,
-    installation?: string
+    installation?: string,
+    metadata: { key: string; value: string | null }[] = []
   ): Promise<void> {
     this.owned()
     const doc = await this.document()
@@ -204,10 +216,11 @@ export class AttachmentStore {
         expectedRevision: doc.revision,
         files: [{ expectedRevision: prior?.localRevision ?? null, next: file }],
         ...(op ? { operations: [{ expectedRevision: previous?.revision ?? null, next: op }] } : {}),
-        ...((request && op) || installation
+        ...((request && op) || installation || metadata.length
           ? {
               ledger: {
                 metadata: [
+                  ...metadata,
                   ...(request && op ? [{ key: requestKey(op.operationId), value: request }] : []),
                   ...(installation
                     ? [{ key: installationProofKey(file.fileId), value: installation }]
@@ -589,13 +602,23 @@ export class AttachmentStore {
     }
     const staging = this.stagingPath(head.path, opts.operationId)
     const quarantine = staging.replace(/\.incoming$/, '.projection')
+    const stub = (await this.snapshot(id))?.projectionPath
     let phase: 'none' | 'download-intent' | 'ready-to-install' | 'cleanup-pending' = 'none'
     return this.options.host.run(
       this.options.serial,
       {
         operationId: opts.operationId,
         fileId: id,
-        paths: [head.path, staging, projectionPath(head.path), quarantine],
+        paths: [
+          ...new Set([
+            head.path,
+            staging,
+            projectionPath(head.path),
+            quarantine,
+            // After a rename elsewhere the stub may still be under the old name.
+            ...(stub ? [stub] : []),
+          ]),
+        ],
         assertIntent: (effect) => {
           this.owned()
           if (opts.signal?.aborted) throw new ExternalFilePortError('recovery-required')
@@ -1071,6 +1094,345 @@ export class AttachmentStore {
       }
       return { pending: (await this.document()).files.filter((f) => f.pendingOperationId).length }
     })
+  }
+  /** Finish or undo what an interrupted run left behind, one file at a time.
+   *
+   * Every caller enters the exclusive queue, which a live operation holds from its first commit
+   * to its last. Unfinished work seen from inside it therefore belongs to a run that is over.
+   * An original is never deleted here, a file missing locally always stays on the server, and
+   * whatever cannot be proven is reported as held without touching any other file. */
+  async settleInterrupted(only?: string): Promise<{ held: string[]; hydrated: string[] }> {
+    const held: string[] = []
+    const document = await this.document()
+    const unfinished = new Set(
+      document.operations
+        .filter((op) => op.kind !== 'disconnect-preparation' && !SETTLED.includes(op.phase))
+        .map((op) => op.expected?.fileId)
+    )
+    if (!only && unfinished.size) await this.recover()
+    for (const { fileId } of document.files) {
+      if (!unfinished.has(fileId) || (only && fileId !== only)) continue
+      let outcome: Settlement = 'again'
+      try {
+        // A transfer overtaken by a remote change leaves that change's stub work to settle next.
+        for (let pass = 0; pass < 3 && outcome === 'again'; pass++) {
+          outcome = await this.options.serial.run(() => this.settleFile(fileId))
+          if (outcome === 'effects') outcome = await this.settleWithEffects(fileId)
+        }
+      } catch (error) {
+        // An unknown durable outcome or lost ownership ends the whole pass.
+        this.owned()
+        console.debug('[abele-sync] interrupted offload stays held', fileId, error)
+        outcome = 'held'
+      }
+      if (outcome !== 'settled') held.push(fileId)
+    }
+    if (!only) await this.options.serial.run(() => this.retireSuperseded())
+    const downloading = new Set(
+      document.operations
+        .filter((op) => op.kind === 'hydration' && !SETTLED.includes(op.phase))
+        .map((op) => op.expected?.fileId)
+    )
+    const hydrated = (await this.document()).files
+      .filter(
+        (file) =>
+          downloading.has(file.fileId) &&
+          file.representation === 'hydrated' &&
+          !file.pendingOperationId
+      )
+      .map((file) => file.fileId)
+    return { held, hydrated }
+  }
+  /** Stub work that a later remote change replaced has no file waiting for it any more. */
+  private async retireSuperseded(): Promise<void> {
+    const document = await this.document()
+    const waiting = new Set(document.files.map((file) => file.pendingOperationId))
+    const superseded = document.operations.filter(
+      (op) =>
+        [...PROJECTION, 'tombstone', 'detach'].includes(op.kind) &&
+        !SETTLED.includes(op.phase) &&
+        !waiting.has(op.operationId)
+    )
+    if (!superseded.length) return
+    try {
+      await this.options.state.commit({
+        expectedRevision: document.revision,
+        operations: superseded.map((op) => ({
+          expectedRevision: op.revision,
+          next: { ...op, revision: op.revision + 1, phase: 'complete', cleanupReason: null },
+        })),
+      })
+    } catch (error) {
+      this.stopped = true
+      throw error
+    }
+    await this.options.refreshed?.()
+  }
+  private async settleWithEffects(id: string): Promise<Settlement> {
+    const document = await this.document()
+    const op = document.operations.find(
+      (one) =>
+        one.expected?.fileId === id &&
+        ['eviction', 'hydration'].includes(one.kind) &&
+        !SETTLED.includes(one.phase)
+    )
+    const file = document.files.find((one) => one.fileId === id)
+    if (!op || !file || !op.sourcePath || !op.targetPath) return 'held'
+    const staging = this.stagingPath(op.expected.path, op.operationId)
+    const quarantine = staging.replace(/\.incoming$/, '.projection')
+    let allowed: 'install' | 'retire-projection' | null = null
+    return this.options.host.run(
+      this.options.serial,
+      {
+        operationId: op.operationId,
+        fileId: id,
+        // The original of an interrupted offload is only released, never written. It may be the
+        // very file the owner has open, which must not keep it held.
+        paths: [
+          ...new Set([
+            staging,
+            quarantine,
+            op.targetPath,
+            ...(op.kind === 'hydration' && file.projectionPath ? [file.projectionPath] : []),
+          ]),
+        ],
+        assertIntent: (phase) => {
+          this.owned()
+          if (phase !== allowed) throw new ExternalFilePortError('recovery-required')
+        },
+      },
+      (effects) =>
+        this.settleFile(id, {
+          effects,
+          allow: (phase) => {
+            allowed = phase
+          },
+        })
+    )
+  }
+  private async settleFile(id: string, work?: SettlementEffects): Promise<Settlement> {
+    const document = await this.document()
+    const file = document.files.find((one) => one.fileId === id)
+    if (!file) return 'settled'
+    const op = document.operations.find(
+      (one) =>
+        one.expected?.fileId === id &&
+        ['eviction', 'hydration'].includes(one.kind) &&
+        !SETTLED.includes(one.phase)
+    )
+    if (!op) {
+      const pending = document.operations.find((one) => one.operationId === file.pendingOperationId)
+      return pending ? this.settleProjection(file, pending) : 'settled'
+    }
+    const host = this.options.host
+    const head = await this.head(id)
+    const evicting = op.kind === 'eviction'
+    const original = evicting ? op.sourcePath : op.targetPath
+    if (!original) return 'held'
+    const current = file.pendingOperationId === op.operationId
+    const unchanged =
+      head?.versionId === op.expected.versionId &&
+      head.wirePath === op.expected.path &&
+      head.sha === op.expected.sha &&
+      head.size === op.expected.size
+    const incoming = op.ownedArtifacts.find((artifact) => artifact.role === 'incoming')
+    const stub = evicting ? op.targetPath : file.projectionPath
+    const stubSha = evicting ? op.projectionDigest : file.projectionSha
+    let installed = await host.exists(original)
+    if (
+      !installed &&
+      incoming &&
+      current &&
+      unchanged &&
+      ['download-intent', 'ready-to-install'].includes(op.phase) &&
+      (await host.size(incoming.path)) === incoming.size &&
+      (await host.matches(incoming))
+    ) {
+      // The whole version is already on this device. Install it rather than fetch it again.
+      if (!work) return 'effects'
+      if (op.phase === 'download-intent') {
+        await this.commit(
+          { ...file, localRevision: file.localRevision + 1 },
+          { ...op, revision: op.revision + 1, phase: 'ready-to-install' }
+        )
+        return this.settleFile(id, work)
+      }
+      work.allow('install')
+      const result = await work.effects.install(incoming, original)
+      work.allow(null)
+      if (result.status !== 'installed') return 'held'
+      installed = true
+    }
+    if (!installed) {
+      // The server holds this version: it was verified before the operation was journalled.
+      // Whoever removed the local copy, "only on the server" is true and deletes nothing.
+      if (incoming && (await host.exists(incoming.path))) {
+        if (!this.options.preservePrivateArtifacts) return 'held'
+        await this.options.preservePrivateArtifacts([incoming.path])
+      }
+      const kept = !!stub && (await host.exists(stub))
+      await this.commit(
+        {
+          ...file,
+          localRevision: file.localRevision + 1,
+          representation: 'remote-only',
+          pendingOperationId: current ? null : file.pendingOperationId,
+          blockingReason: current ? null : file.blockingReason,
+          projectionPath: kept ? stub : null,
+          projectionSha: kept ? stubSha : null,
+        },
+        { ...op, revision: op.revision + 1, phase: 'complete', cleanupReason: null }
+      )
+      return current ? 'settled' : 'again'
+    }
+    // Local bytes exist. A newer server version arrived since, so they are neither that
+    // version nor an ordinary edit of it: publishing them could undo the remote change.
+    if (!current || !unchanged) return 'held'
+    if (!evicting && op.phase !== 'cleanup-pending') {
+      // Bytes equal to the server version are that version, whoever put them there.
+      if (!(await host.matches({ path: original, sha: head.sha, size: head.size }))) return 'held'
+      await this.commit(
+        {
+          ...file,
+          localRevision: file.localRevision + 1,
+          representation: 'hydrated',
+          blockingReason: 'cleanup-pending',
+        },
+        {
+          ...op,
+          revision: op.revision + 1,
+          phase: 'cleanup-pending',
+          cleanupReason: 'projection-retirement',
+        },
+        undefined,
+        JSON.stringify({
+          schema: 1,
+          ledgerId: document.ledgerId,
+          generation: document.binding.generation,
+          operationId: op.operationId,
+          base: {
+            fileId: id,
+            versionId: head.versionId,
+            path: head.path,
+            sha: head.sha,
+            size: head.size,
+            mtime: head.mtime,
+          },
+        })
+      )
+      return this.settleFile(id, work)
+    }
+    const quarantine = {
+      operationId: op.operationId,
+      path: this.stagingPath(op.expected.path, op.operationId).replace(
+        /\.incoming$/,
+        '.projection'
+      ),
+      sha: stubSha ?? '',
+      size: 0,
+      role: 'retained' as const,
+    }
+    let retired = op.ownedArtifacts.find((artifact) => artifact.role === 'retained')
+    if (stub && stubSha && (await host.exists(stub))) {
+      const bytes = await host.read(stub)
+      // A stub somebody edited is their content. Moving it away silently is not ours to do.
+      if ((await sha256(bytes)) !== stubSha) return 'held'
+      if (!work) return 'effects'
+      const artifact = {
+        ...quarantine,
+        path: stub,
+        size: bytes.length,
+        role: 'projection' as const,
+      }
+      retired = { ...quarantine, size: bytes.length }
+      work.allow('retire-projection')
+      const result = await work.effects.retire(artifact, retired)
+      work.allow(null)
+      if (result.status !== 'retired') return 'held'
+    }
+    const kept: ExternalOperation['ownedArtifacts'] = []
+    for (const artifact of [retired, evicting ? undefined : incoming])
+      if (artifact && (await host.exists(artifact.path))) kept.push(artifact)
+    await this.commit(
+      {
+        ...file,
+        localRevision: file.localRevision + 1,
+        representation: 'hydrated',
+        pendingOperationId: null,
+        blockingReason: null,
+        projectionPath: null,
+        projectionSha: null,
+        retained: [...file.retained, ...kept],
+      },
+      {
+        ...op,
+        revision: op.revision + 1,
+        phase: evicting ? 'complete' : 'hydrated',
+        cleanupReason: null,
+        ownedArtifacts: [
+          ...op.ownedArtifacts,
+          ...kept.filter((one) => !op.ownedArtifacts.some((other) => other.path === one.path)),
+        ],
+      },
+      undefined,
+      undefined,
+      [{ key: unexpectedKey(id), value: null }]
+    )
+    return 'settled'
+  }
+  /** Refreshing a stub is cosmetic. The file stays on the server with its accepted head, and
+   * every later download verifies that head again. */
+  private async settleProjection(file: ExternalRecord, op: ExternalOperation): Promise<Settlement> {
+    // A server deletion or lost access is an answer, not interrupted work.
+    if (!PROJECTION.includes(op.kind)) return 'settled'
+    if (
+      file.representation !== 'remote-only' ||
+      !(file.availability === 'active' || op.unresolvedOutcome === 'verification-unavailable') ||
+      ![
+        null,
+        'cleanup-pending',
+        'recovery-required',
+        'unavailable',
+        'unexpected-original',
+      ].includes(file.blockingReason)
+    )
+      return 'held'
+    const host = this.options.host
+    // An original that appeared beside the stub holds the file for as long as it is there.
+    for (const path of [op.expected?.path, file.lastProvenLocalBase?.path])
+      if (path && (await host.exists(path))) return 'held'
+    // Earlier versions named this copy where the connection may not write, so it never existed.
+    const staged = (path: string) =>
+      host.exists(path).catch((error: unknown) => {
+        if (error instanceof FolderScopeError) return false
+        throw error
+      })
+    for (const artifact of op.ownedArtifacts)
+      if (await staged(artifact.path)) {
+        if (!this.options.preservePrivateArtifacts) return 'held'
+        await this.options.preservePrivateArtifacts([artifact.path])
+      }
+    const written =
+      !!op.targetPath &&
+      op.targetPath !== file.projectionPath &&
+      !!op.projectionDigest &&
+      (await host.exists(op.targetPath)) &&
+      (await sha256(await host.read(op.targetPath))) === op.projectionDigest
+    await this.commit(
+      {
+        ...file,
+        localRevision: file.localRevision + 1,
+        pendingOperationId: null,
+        blockingReason: null,
+        availability: 'active',
+        ...(written ? { projectionPath: op.targetPath, projectionSha: op.projectionDigest } : {}),
+      },
+      { ...op, revision: op.revision + 1, phase: 'complete', cleanupReason: null },
+      undefined,
+      undefined,
+      [{ key: unexpectedKey(file.fileId), value: null }]
+    )
+    return 'settled'
   }
   async inspectDisconnect(): Promise<DisconnectCheck> {
     return this.options.serial.run(() => this.disconnectInventory())

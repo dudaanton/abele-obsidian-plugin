@@ -28,10 +28,11 @@ export function placedExternalHost(
   const privatePrefix = host.artifactPath?.('')
   const privatePath = (path: string) => {
     return (
-      !!privatePrefix &&
-      path.startsWith(privatePrefix) &&
-      !path.includes('\\') &&
-      path.split('/').every((part) => part !== '.' && part !== '..' && part.length > 0)
+      host.ownsArtifact?.(path) ||
+      (!!privatePrefix &&
+        path.startsWith(privatePrefix) &&
+        !path.includes('\\') &&
+        path.split('/').every((part) => part !== '.' && part !== '..' && part.length > 0))
     )
   }
   const local = (value: unknown) =>
@@ -71,7 +72,7 @@ export function placedExternalHost(
           )
       const value = Reflect.get(target, key)
       if (
-        ['read', 'exists', 'openRead', 'fingerprint', 'prepareRemoval', 'matches'].includes(
+        ['read', 'exists', 'size', 'openRead', 'fingerprint', 'prepareRemoval', 'matches'].includes(
           String(key)
         )
       )

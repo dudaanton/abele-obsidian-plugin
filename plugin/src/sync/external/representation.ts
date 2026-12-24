@@ -54,6 +54,8 @@ export interface RepresentationOptions {
   assertOwned(): void
   scriptsFolder(): string
   configDir?: string
+  /** Where a stub is staged. A connection with a private area may write nowhere else. */
+  artifactPath?(name: string): string
   excluded?(path: string, size: number): boolean
   /** Task-3 stat-first projection inspection cache, scoped to this vault. Never authority for
    * owned paths; a changed stat forces fresh inspection. */
@@ -98,7 +100,7 @@ export type RepresentationDecision =
       base?: ExternalRecord['lastProvenLocalBase']
     }
 const key = caseKey
-const unexpectedKey = (id: string) => 'external-unexpected-original-v1:' + id
+export const unexpectedKey = (id: string) => 'external-unexpected-original-v1:' + id
 const terminal = new Set([
   'complete',
   'remote-only',
@@ -232,6 +234,13 @@ export class ExternalRepresentation {
       const entry = await this.options.ledger.byFileId(file.fileId)
       if (entry) this.entries.set(file.fileId, entry)
       else this.entries.delete(file.fileId)
+      // Settling an interrupted download withdraws its saved dirty evidence with the same commit.
+      if (
+        this.unexpected.has(file.fileId) &&
+        !this.managed(file) &&
+        (await this.options.ledger.getMeta(unexpectedKey(file.fileId))) === null
+      )
+        this.unexpected.delete(file.fileId)
     }
     this.owned()
     await this.flushInspection()
@@ -1202,15 +1211,14 @@ export class ExternalRepresentation {
             mtime: change.mtime ?? entry.mtime,
           })
     const cut = expected.path.lastIndexOf('/')
+    const incomingName = '.abele-external-' + operationId + '.incoming'
     const incomingPath =
+      this.options.artifactPath?.(incomingName) ??
       (this.options.configDir
         ? stagingDirectory(this.options.configDir) + '/'
         : cut < 0
           ? ''
-          : expected.path.slice(0, cut + 1)) +
-      '.abele-external-' +
-      operationId +
-      '.incoming'
+          : expected.path.slice(0, cut + 1)) + incomingName
     let incoming = projection
       ? {
           operationId,
