@@ -5,6 +5,7 @@ import { getAvailablePath } from '@/helpers/vaultUtils'
 import { cleanFileName, extractAliasOrNameFromWikilink } from '@/helpers/pathsHelpers'
 import { renderTemplate } from '@/helpers/notesUtils'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { DATETIME_FORMAT } from '@/entities/TimeEntry'
 import { DATE_FORMAT } from '@/constants/dates'
 import dayjs from 'dayjs'
 
@@ -104,6 +105,26 @@ async function ensureNote(folder: string, name: string, groups?: string[]): Prom
   await app.vault.create(path, content)
 }
 
+/** Where and when an entry was, for telling one imported before its id was kept. */
+const entryKey = (start: unknown, end: unknown, groups: string[]) =>
+  JSON.stringify([start, end, groups])
+
+/** The entries the vault already holds: by the id kept in them, or by what they say. */
+function importedEntries(): { ids: Set<number>; keys: Set<string> } {
+  const { app } = GlobalStore.getInstance()
+  const ids = new Set<number>()
+  const keys = new Set<string>()
+  for (const file of app.vault.getMarkdownFiles()) {
+    const fm = app.metadataCache.getFileCache(file)?.frontmatter as
+      | Record<string, unknown>
+      | undefined
+    if (fm?.type !== 'time-entry') continue
+    if (fm.togglId !== undefined && fm.togglId !== null) ids.add(Number(fm.togglId))
+    else if (Array.isArray(fm.groups)) keys.add(entryKey(fm.start, fm.end, fm.groups as string[]))
+  }
+  return { ids, keys }
+}
+
 export async function migrateFromToggl(
   apiToken: string,
   startDate: dayjs.Dayjs,
@@ -144,6 +165,7 @@ export async function migrateFromToggl(
   const { app } = GlobalStore.getInstance()
   const config = AbeleConfig.getInstance()
   const createdNotes = new Set<string>()
+  const imported = importedEntries()
   const total = entries.length
 
   for (let i = 0; i < total; i++) {
@@ -151,7 +173,7 @@ export async function migrateFromToggl(
     const percent = 20 + Math.round(((i + 1) / total) * 75)
 
     try {
-      if (!entry.stop) {
+      if (!entry.stop || imported.ids.has(entry.id)) {
         result.skipped++
         continue
       }
@@ -195,6 +217,16 @@ export async function migrateFromToggl(
       const start = dayjs(entry.start)
       const end = dayjs(entry.stop)
 
+      if (
+        groups.length &&
+        imported.keys.has(
+          entryKey(start.format(DATETIME_FORMAT), end.format(DATETIME_FORMAT), groups)
+        )
+      ) {
+        result.skipped++
+        continue
+      }
+
       const groupsLabel =
         groups.length > 0
           ? groups.map((g) => extractAliasOrNameFromWikilink(g)).join(', ')
@@ -223,7 +255,10 @@ export async function migrateFromToggl(
       const entryFolder = parts.join('/')
 
       const template = new TimeEntryNoteTemplate(app)
-      await template.createNoteWithTemplate({ start, end, groups, entryName, entryFolder }, false)
+      await template.createNoteWithTemplate(
+        { start, end, groups, entryName, entryFolder, togglId: entry.id },
+        false
+      )
 
       result.entriesCreated++
       report(`Importing ${i + 1}/${total}...`, percent)

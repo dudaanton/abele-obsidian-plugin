@@ -1681,11 +1681,12 @@ ordinary Properties editor.
 
 `type: time-entry`. One note per tracked stretch.
 
-| Property | Meaning                                                             |
-| -------- | ------------------------------------------------------------------- |
-| `start`  | Start, date and time                                                |
-| `end`    | End, date and time. Absent or null means the timer is still running |
-| `groups` | What the time was spent on                                          |
+| Property  | Meaning                                                             |
+| --------- | ------------------------------------------------------------------- |
+| `start`   | Start, date and time                                                |
+| `end`     | End, date and time. Absent or null means the timer is still running |
+| `groups`  | What the time was spent on                                          |
+| `togglId` | The Toggl entry it was imported from; importing again skips it      |
 
 Totals roll up through `groups`: time tracked against a task also counts towards the project
 that task belongs to, and so on up.

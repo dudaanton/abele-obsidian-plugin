@@ -18,6 +18,8 @@ export interface TimeEntryNoteParams {
   groups?: string[]
   entryName?: string
   entryFolder?: string
+  /** The entry this was imported from, so a second import knows it. */
+  togglId?: number
 }
 
 export class TimeEntryNoteTemplate extends GenericTemplate<TimeEntryNoteParams> {
@@ -77,6 +79,8 @@ export class TimeEntryNoteTemplate extends GenericTemplate<TimeEntryNoteParams> 
     if (params.groups?.length) {
       frontmatterData.groups = params.groups
     }
+
+    if (params.togglId !== undefined) frontmatterData.togglId = params.togglId
 
     const frontmatter = dump(frontmatterData, { quotingType: "'" })
 
