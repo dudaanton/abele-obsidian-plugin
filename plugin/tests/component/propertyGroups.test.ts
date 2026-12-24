@@ -13,6 +13,7 @@ import { PropertyWidgets, type TypeWidget } from '@/properties/widgets'
 import { GroupPicker } from '@/properties/groupsWidget'
 import type { GroupNote } from '@/properties/groups'
 import { useVault } from '../helpers/testEnv'
+import type { FakeApp } from '../helpers/fakeVault'
 
 /** Whether the stock list draws its pills in a `.multi-select-container`, as Obsidian's does. */
 let withContainer = true
@@ -190,6 +191,37 @@ describe('a groups property', () => {
       new MouseEvent('click')
     )
     expect(changes).toEqual([['[[Garden]]', '[[New idea]]', '[[Kitchen]]']])
+  })
+
+  const pick = (el: HTMLElement, title: string) =>
+    press(el).selectSuggestion(
+      { path: `Projects/${title}.md`, title, members: 1 },
+      new MouseEvent('click')
+    )
+
+  it('keeps the first of two groups picked before the note’s cache has caught up', () => {
+    const changes: unknown[] = []
+    const el = draw('multitext', ['[[Garden]]'], ctx('groups', changes))
+    pick(el, 'Kitchen')
+    pick(el, 'Reading list')
+    expect(changes.at(-1)).toEqual(['[[Garden]]', '[[Kitchen]]', '[[Reading list]]'])
+  })
+
+  it('does not bring back a picked group that was taken off since', () => {
+    const changes: unknown[] = []
+    const el = draw('multitext', ['[[Garden]]'], ctx('groups', changes))
+    const note = app.vault.getAbstractFileByPath('Inbox/Sample note.md') as TFile
+    const cached = app.metadataCache.getFileCache(note)!
+    const fake = app as unknown as FakeApp
+    const written = (groups: string[]) => {
+      cached.frontmatter!.groups = groups
+      fake.emit('metadataCache', 'changed', note, '', cached)
+    }
+    pick(el, 'Kitchen')
+    written(['[[Garden]]', '[[Kitchen]]'])
+    written(['[[Garden]]'])
+    pick(el, 'Reading list')
+    expect(changes.at(-1)).toEqual(['[[Garden]]', '[[Reading list]]'])
   })
 
   it('adds to an empty or missing value', () => {

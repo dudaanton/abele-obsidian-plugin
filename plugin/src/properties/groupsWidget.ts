@@ -9,7 +9,7 @@ import { t } from '@/i18n'
  * An empty property has no type of its own yet and is drawn as text; it gets the list editor
  * here too, so the first group goes in the way the rest do.
  */
-import { SuggestModal, TFile, type App } from 'obsidian'
+import { SuggestModal, TFile, type App, type EventRef } from 'obsidian'
 import './kinds.css'
 import {
   addGroup,
@@ -59,6 +59,39 @@ function heldNow(app: App, ctx: WidgetContext, drawn: unknown): unknown {
   const want = ctx.key.toLowerCase()
   for (const k in fm) if (k.toLowerCase() === want) return fm[k]
   return null
+}
+
+/**
+ * What the property holds, counting the groups just sent to it: the note's cache answers a moment
+ * after a pick, and a second pick built on the old answer would drop the first.
+ */
+function heldWithSent(app: App, ctx: WidgetContext, el: HTMLElement) {
+  let sent: unknown = null
+  let waiting: EventRef | null = null
+  // What the cache may still answer until it has caught up.
+  const stale = new Set<string>()
+  const key = (value: unknown) => JSON.stringify(value ?? null)
+
+  const settle = () => {
+    if (waiting) app.metadataCache.offref(waiting)
+    waiting = null
+    stale.clear()
+  }
+  const now = (drawn: unknown): unknown => {
+    const held = heldNow(app, ctx, drawn)
+    return waiting && stale.has(key(held)) ? sent : held
+  }
+  const send = (value: unknown, drawn: unknown) => {
+    stale.add(key(heldNow(app, ctx, drawn)))
+    if (waiting) stale.add(key(sent))
+    sent = value
+    stale.delete(key(value))
+    waiting ??= app.metadataCache.on('changed', (file) => {
+      if (!el.isConnected) return settle()
+      if (file.path === ctx.sourcePath && !stale.has(key(heldNow(app, ctx, sent)))) settle()
+    })
+  }
+  return { now, send }
 }
 
 /** The list the button opens: Obsidian's own suggester dialog, typed into to narrow it. */
@@ -122,6 +155,7 @@ export function renderGroups(
   const { app } = ctx
   const widget = list(el, value, ctx) as { setValue?: (v: unknown) => void } | null
   let drawn = value
+  const held = heldWithSent(app, ctx, el)
 
   const add = (note: GroupNote) => {
     const file = app.vault.getAbstractFileByPath(note.path)
@@ -131,8 +165,9 @@ export function renderGroups(
         : note.path.replace(/\.md$/i, '')
     const target = (entry: string) =>
       resolve(app, entry, ctx.sourcePath)?.path ?? groupLinkpath(entry)
-    const next = addGroup(heldNow(app, ctx, drawn), groupLink(linktext), target)
+    const next = addGroup(held.now(drawn), groupLink(linktext), target)
     if (!next) return
+    held.send(next, drawn)
     drawn = next
     widget?.setValue?.(next)
     ctx.onChange(next)
@@ -166,13 +201,13 @@ export function renderGroups(
   button.addEventListener('click', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    const held = new Set([
+    const taken = new Set([
       ctx.sourcePath,
-      ...groupEntries(heldNow(app, ctx, drawn))
+      ...groupEntries(held.now(drawn))
         .map((entry) => resolve(app, entry, ctx.sourcePath)?.path)
         .filter((p): p is string => !!p),
     ])
-    new GroupPicker(app, ctx.key, held, add).open()
+    new GroupPicker(app, ctx.key, taken, add).open()
   })
 
   if (widget && typeof widget === 'object') return widget
