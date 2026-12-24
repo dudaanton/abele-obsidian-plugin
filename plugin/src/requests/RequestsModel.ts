@@ -252,6 +252,15 @@ export class RequestsModel {
     return turn.work
   }
 
+  /** Until a send has its environment whole: the one it names, or else the one picked last. */
+  private async settleEnvironment(name?: string) {
+    while (this.switching || (name !== undefined && this.state.environment !== name)) {
+      if (name !== undefined && this.chosenEnvironment() !== name)
+        await this.selectEnvironment(name)
+      else await this.switching?.work
+    }
+  }
+
   async selectEnvironment(name: string) {
     await this.readEnvironment(name)
     if (this.state.environment === name) this.ports.prefs.set('environment', name)
@@ -705,12 +714,12 @@ export class RequestsModel {
 
   async send(id: string, options: SendOptions): Promise<HttpOutcome> {
     // An environment just picked is the one meant: its values first, and no send if they fail.
-    await this.switching?.work
+    await this.settleEnvironment(options.environment)
     await this.flush(id)
     const entry = this.entry(id)
     if (!entry.doc && id.startsWith('file:')) await this.open(id)
     const doc = (entry.doc ??= await this.rpc.get(this.projectId, id))
-    while (this.switching) await this.switching.work
+    await this.settleEnvironment(options.environment)
     const file = this.files?.get(id)
     if (file?.gone) throw new Error('The request file is gone')
     const missingCapture = this.files?.captures(id).find((c) => c.value === undefined)

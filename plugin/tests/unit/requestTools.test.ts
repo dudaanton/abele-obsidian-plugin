@@ -181,6 +181,49 @@ describe('the agent’s tools over saved requests', () => {
     ).rejects.toThrow('No environment named nowhere')
   })
 
+  it('sends in the environment it names while the person is switching to another', async () => {
+    const { call, node, model } = setup()
+    await model.load()
+    await model.selectEnvironment('staging')
+    const read = node.rpc.environment.bind(node.rpc)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.spyOn(node.rpc, 'environment').mockImplementation(async (project, name) => {
+      if (name === 'local') await held
+      return read(project, name)
+    })
+    const picked = model.selectEnvironment('local')
+    const sent = call('http_send', { id: 'Samples/Create sample.http', environment: 'staging' })
+    await new Promise((resolve) => window.setTimeout(resolve, 0))
+    release()
+    await picked
+    expect(await sent).toContain('in staging.')
+    expect(node.sent).toHaveLength(1)
+    expect(node.sent[0]).toMatchObject({
+      environment: 'staging',
+      url: 'https://staging.test/samples',
+    })
+  })
+
+  it('goes back to the environment it names when another is picked while it waits', async () => {
+    const { call, node, model } = setup()
+    await model.load()
+    const read = node.rpc.environment.bind(node.rpc)
+    let picked: Promise<void> | undefined
+    vi.spyOn(node.rpc, 'environment').mockImplementation(async (project, name) => {
+      if (name === 'staging') picked ??= model.selectEnvironment('local')
+      return read(project, name)
+    })
+    await call('http_send', { id: 'Samples/Create sample.http', environment: 'staging' })
+    await picked
+    expect(node.sent[0]).toMatchObject({
+      environment: 'staging',
+      url: 'https://staging.test/samples',
+    })
+  })
+
   it('takes only request ids and collections inside the requests folder', async () => {
     const { call, node } = setup()
     for (const id of ['../outside.http', '/etc/x.http', 'Samples/.hidden.http', 'Samples/x.txt'])

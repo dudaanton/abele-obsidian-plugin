@@ -400,13 +400,12 @@ export function createRequestTools(
       async (c, p, signal, startedSend) => {
         const m = await loaded(c)
         const env = str(p.environment)
-        if (env && env !== m.state.environment) {
-          if (!m.state.environments.includes(env)) throw new Error(`No environment named ${env}`)
-          await m.selectEnvironment(env)
-        }
+        if (env && !m.state.environments.includes(env))
+          throw new Error(`No environment named ${env}`)
         const id = requestId(p.id)
         const outcome = await m.send(id, {
           interactive: false,
+          ...(env ? { environment: env } : {}),
           timeoutMs: sendTimeout(p),
           signal,
           intoRecording: p.into_recording === true,
@@ -414,7 +413,7 @@ export function createRequestTools(
         const e = m.entry(id)
         const sendId = startedSend?.()
         const run = sendId ? e.runs.get(sendId) : undefined
-        const head = `Send ${sendId ?? '(id unknown)'} in ${m.state.environment ?? 'no environment'}.`
+        const head = `Send ${sendId ?? '(id unknown)'} in ${env || (m.state.environment ?? 'no environment')}.`
         switch (outcome.kind) {
           case 'answered': {
             const r = outcome.response

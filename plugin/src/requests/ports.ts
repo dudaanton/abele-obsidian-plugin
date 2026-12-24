@@ -52,6 +52,8 @@ export interface SendOptions {
   /** A person pressed Send: questions may be asked of them. An agent's send asks nothing. */
   interactive: boolean
   signal?: AbortSignal
+  /** The environment it must go in, whatever is picked meanwhile; without it, the one in use. */
+  environment?: string
   /** For one send, rather than the switch the view keeps. */
   timeoutMs?: number
   intoRecording?: boolean
