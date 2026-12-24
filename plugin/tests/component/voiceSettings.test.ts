@@ -5,16 +5,32 @@
  * the sort of thing a person needs told rather than looked up — so the note travels with the
  * choice. The key is deliberately the one OpenRouter key, shared with image generation.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import GeneralSettings from '@/components/settings/ai/GeneralSettings.vue'
 import Input from '@/components/obsidian/Input.vue'
+import Icon from '@/components/obsidian/Icon.vue'
+import Setting from '@/components/obsidian/Setting.vue'
 import Dropdown from '@/components/obsidian/Dropdown.vue'
 import SecretField from '@/components/settings/SecretField.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type AiSettings } from '@/ai/types'
-import { TRANSCRIPTION_MODELS, DEFAULT_TRANSCRIPTION } from '@/ai/transcription'
-import { transcriptionOptions, voiceSettings } from '@/ai/transcriptionSettings'
+import { transcribe, TRANSCRIPTION_MODELS, DEFAULT_TRANSCRIPTION } from '@/ai/transcription'
+import {
+  SPEECH_KEY_ID,
+  transcriptionOptions,
+  voiceSettings,
+  type VoiceSettings,
+} from '@/ai/transcriptionSettings'
+import { setRequestTransport } from '@/helpers/http'
+import {
+  acceptDestinations,
+  initializeDestinations,
+  keyDestinations,
+  keyFor,
+} from '@/secrets/destinations'
+import { collectEntries } from '@/transfer/entries'
 import { useVault } from '../helpers/testEnv'
 import type { FakeApp } from '../helpers/fakeVault'
 
@@ -142,19 +158,231 @@ it('opens the speech server fields without borrowing the chat connection', async
   })
 })
 
-it('offers the selected key when only the voice settings and secret were transferred', async () => {
-  const id = 'sample-transferred-key'
-  app.secretStorage.setSecret(id, 'sample-value')
-  AbeleConfig.getInstance().ai.voice = {
-    ...voiceSettings(),
-    kind: 'speech',
-    speechApiKeyId: id,
+describe('the speech server key', () => {
+  const address = 'https://speech.example.com/v1'
+  const endpoint = `${address}/audio/transcriptions`
+  let screen: VueWrapper | undefined
+  let sent: { url: string; headers?: Record<string, string> }[] = []
+
+  const openForm = () =>
+    (screen = mount(GeneralSettings, {
+      props: { page: 'models' },
+      global: { stubs: { Search: true, Dropdown: true, Checkbox: true } },
+    }))
+  const row = (name: string) =>
+    screen!.findAllComponents(Setting).find((item) => item.props('name') === name)!
+  const keyField = () => row('API key').findComponent(SecretField)
+  const press = (tooltip: string) =>
+    keyField()
+      .findAllComponents(Icon)
+      .find((icon) => icon.props('tooltip') === tooltip)!
+      .trigger('click')
+  const typeKey = async (value: string) => {
+    await keyField().find('input').setValue(value)
+    await press('Save key')
   }
-  const wrapper = open()
-  const picker = wrapper
-    .findAllComponents(Dropdown)
-    .find((field) => field.props('modelValue') === id)
-  expect(picker?.props('options')).toContainEqual({ value: id, display: id })
-  await picker?.vm.$emit('update:model-value', '')
-  expect(voiceSettings().speechApiKeyId).toBe('')
+  const typeAddress = async (value: string) => {
+    const input = row('Server URL').find('input')
+    await input.setValue(value)
+    await input.trigger('change')
+  }
+  /** What arrives by sync or an import: written past the settings screen. */
+  const arrive = async (voice: Partial<VoiceSettings>) => {
+    const config = AbeleConfig.getInstance()
+    config.editSettings(() => {
+      config.ai = { ...config.ai, voice: { ...voiceSettings(), kind: 'speech', ...voice } }
+    })
+    config.version.value++
+    await nextTick()
+  }
+  const dictate = () => transcribe(new Uint8Array([1, 2]), transcriptionOptions())
+
+  beforeEach(() => {
+    sent = []
+    const config = AbeleConfig.getInstance()
+    config.applySettings(undefined)
+    config.ai.enabled = true
+    // The approvals of a first start are recorded before anything here is typed.
+    initializeDestinations(config)
+    setRequestTransport(async ({ url, headers }) => {
+      sent.push({ url, headers })
+      return {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        text: '{"text":"Sample transcript"}',
+        arrayBuffer: new ArrayBuffer(0),
+        json: undefined,
+      }
+    })
+  })
+
+  afterEach(() => {
+    setRequestTransport(undefined)
+    screen?.unmount()
+    screen = undefined
+  })
+
+  it('is typed beside the address and goes out with the recording, in one place', async () => {
+    const logged = (['log', 'debug', 'info', 'warn', 'error'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {})
+    )
+    openForm()
+    await screen!
+      .findAllComponents(Dropdown)
+      .find((field) => field.props('modelValue') === 'chat')!
+      .vm.$emit('update:model-value', 'speech')
+    await typeAddress(address)
+    await row('Model id').find('input').setValue('sample-model')
+    await typeKey('sample-speech-value')
+
+    await expect(dictate()).resolves.toBe('Sample transcript')
+    expect(sent).toEqual([
+      {
+        url: endpoint,
+        headers: expect.objectContaining({ Authorization: 'Bearer sample-speech-value' }),
+      },
+    ])
+    expect(app.secretStorage.getSecret(SPEECH_KEY_ID)).toBe('sample-speech-value')
+    expect(JSON.stringify(AbeleConfig.getInstance().ai)).not.toContain('sample-speech-value')
+    expect(keyField().find('input').element.value).toBe('')
+    expect(screen!.text()).not.toContain('sample-speech-value')
+    expect(JSON.stringify(logged.flatMap((spy) => spy.mock.calls))).not.toContain(
+      'sample-speech-value'
+    )
+    logged.forEach((spy) => spy.mockRestore())
+  })
+
+  it('works when the key is typed before the address', async () => {
+    await arrive({ speechModelId: 'sample-model' })
+    openForm()
+    await typeKey('sample-speech-value')
+    await typeAddress(address)
+    await dictate()
+    expect(sent[0].headers?.Authorization).toBe('Bearer sample-speech-value')
+  })
+
+  it('is replaced and forgotten in place, and a server without a key gets none', async () => {
+    await arrive({ speechModelId: 'sample-model' })
+    openForm()
+    await typeAddress(address)
+    await dictate()
+    await typeKey('sample-first-value')
+    await typeKey('sample-second-value')
+    await dictate()
+    await press('Forget the key')
+    await dictate()
+
+    expect(sent.map(({ headers }) => headers?.Authorization)).toEqual([
+      undefined,
+      'Bearer sample-second-value',
+      undefined,
+    ])
+    expect(app.secretStorage.getSecret(SPEECH_KEY_ID)).toBeFalsy()
+    expect(voiceSettings().speechApiKeyId).toBe('')
+  })
+
+  describe('chosen from the saved keys in 2.21.0', () => {
+    const saved = 'abele-secret-sample'
+    beforeEach(async () => {
+      app.secretStorage.setSecret(saved, 'sample-saved-value')
+      const config = AbeleConfig.getInstance()
+      config.ai.secrets = [{ id: 'sample', name: 'Sample saved key', keyId: saved }]
+      await arrive({
+        speechEndpoint: address,
+        speechModelId: 'sample-model',
+        speechApiKeyId: saved,
+      })
+      acceptDestinations(keyDestinations(config))
+    })
+
+    it('goes on working untouched and is shown as the key in use', async () => {
+      await dictate()
+      expect(sent[0].headers?.Authorization).toBe('Bearer sample-saved-value')
+      openForm()
+      expect(keyField().props('value')).toBe('sample-saved-value')
+      await dictate()
+      expect(voiceSettings().speechApiKeyId).toBe(saved)
+      expect(sent[1].headers?.Authorization).toBe('Bearer sample-saved-value')
+    })
+
+    it.each(['replaced', 'forgotten'])(
+      'is not lost to its other uses when %s here',
+      async (way) => {
+        openForm()
+        if (way === 'replaced') await typeKey('sample-speech-value')
+        else await press('Forget the key')
+        await dictate()
+        expect(sent[0].headers?.Authorization).toBe(
+          way === 'replaced' ? 'Bearer sample-speech-value' : undefined
+        )
+        expect(app.secretStorage.getSecret(saved)).toBe('sample-saved-value')
+        expect(AbeleConfig.getInstance().ai.secrets).toHaveLength(1)
+      }
+    )
+  })
+
+  it('does not follow an address changed elsewhere until its key is typed here', async () => {
+    await arrive({ speechModelId: 'sample-model' })
+    openForm()
+    await typeAddress(address)
+    await typeKey('sample-speech-value')
+    await arrive({ speechEndpoint: 'https://other.example.com/v1' })
+
+    expect(() => transcriptionOptions()).toThrow(/Confirm https:\/\/other\.example\.com/)
+    expect(sent).toEqual([])
+
+    await typeKey('sample-other-value')
+    await dictate()
+    expect(sent[0]).toMatchObject({
+      url: 'https://other.example.com/v1/audio/transcriptions',
+      headers: { Authorization: 'Bearer sample-other-value' },
+    })
+  })
+
+  it('follows an address edited here, exactly as a model provider does', async () => {
+    const config = AbeleConfig.getInstance()
+    config.ai.providers = [
+      { id: 'p', name: 'Sample', baseUrl: address, apiKeyId: 'abele-provider-p', models: [] },
+    ]
+    app.secretStorage.setSecret('abele-provider-p', 'sample-provider-value')
+    await arrive({ speechModelId: 'sample-model' })
+    openForm()
+    await typeAddress(address)
+    await typeKey('sample-speech-value')
+
+    const next = 'https://next.example.com/v1'
+    await typeAddress(next)
+    await screen!
+      .findAllComponents(Icon)
+      .find((icon) => icon.props('tooltip') === 'Change this provider and its models')!
+      .trigger('click')
+    await screen!
+      .findAllComponents(Input)
+      .find((field) => field.props('placeholder') === 'https://api.openai.com/v1')!
+      .vm.$emit('update:model-value', next)
+
+    expect(keyFor('abele-provider-p', next, config)).toBe('sample-provider-value')
+    expect(transcriptionOptions().apiKey).toBe('sample-speech-value')
+  })
+
+  it('shows the key in use when only the voice settings and secret were transferred', async () => {
+    const id = 'sample-transferred-key'
+    app.secretStorage.setSecret(id, 'sample-value')
+    await arrive({ speechApiKeyId: id })
+    openForm()
+    expect(keyField().props('value')).toBe('sample-value')
+    await press('Forget the key')
+    expect(voiceSettings().speechApiKeyId).toBe('')
+  })
+
+  it('travels with the voice settings', async () => {
+    await arrive({ speechModelId: 'sample-model' })
+    openForm()
+    await typeAddress(address)
+    await typeKey('sample-speech-value')
+    const entry = collectEntries(AbeleConfig.getInstance().exportSettings()).find(
+      ({ section }) => section === 'ai-voice'
+    )
+    expect(entry?.secretIds).toContain(SPEECH_KEY_ID)
+  })
 })

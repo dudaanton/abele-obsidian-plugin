@@ -12,6 +12,9 @@ import type { VoiceSettings } from './types'
 
 export type { VoiceSettings }
 
+/** Where a key typed for the speech server is kept. */
+export const SPEECH_KEY_ID = 'abele-speech-server'
+
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   kind: 'chat',
   modelId: DEFAULT_TRANSCRIPTION.modelId,

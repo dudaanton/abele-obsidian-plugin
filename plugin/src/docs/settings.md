@@ -454,5 +454,7 @@ note, 0 for every change; `includeExternal` also runs it for changes that arrive
 In Models → Voice input, choose **Speech-to-text server** to send dictation to a
 speech server. Enter its HTTPS base URL with the API prefix the server uses, such as `/v1`, or
 the full `/audio/transcriptions` URL. Enter the server's model name and optionally a language
-code. Select a key from the saved secrets if the server requires one. The connection uses its
-own key selection.
+code. If the server requires a key, the person types it in **API key** in the same section, as for
+a model provider; that allows the key for that address. Blank means no key is sent. An address
+changed by sync, import or `write_settings` holds the key until the person types it again there
+or confirms the address in **Review key destinations**.

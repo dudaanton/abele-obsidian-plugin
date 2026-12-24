@@ -8,8 +8,9 @@ export const de = {
   'settings.voice.baseUrlHint':
     'HTTPS-Basis-URL eingeben, meist mit /v1 am Ende, oder die vollständige Adresse /audio/transcriptions.',
   'settings.voice.languageHint': 'Optionaler Sprachcode. Leer lassen für automatische Erkennung.',
-  'settings.voice.savedKey': 'Gespeicherter Schlüssel',
-  'settings.voice.noKey': 'Kein Schlüssel',
+  'settings.voice.keyHint':
+    'Wird im Schlüsselbund gespeichert. Leer lassen, wenn der Server keinen Schlüssel braucht.',
+  'settings.voice.forgetKey': 'Schlüssel entfernen',
   'settings.metadata.tracePointRemove': 'Aufzeichnungspunkt entfernen',
   'requests.file.formUnsupported':
     'Dieses Formularfeld kann nicht in einer Bruno-Datei dargestellt werden',

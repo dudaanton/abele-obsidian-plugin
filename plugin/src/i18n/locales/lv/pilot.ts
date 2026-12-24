@@ -9,8 +9,9 @@ export const lv = {
     'Ievadiet HTTPS pamata URL, kas parasti beidzas ar /v1, vai pilnu /audio/transcriptions adresi.',
   'settings.voice.languageHint':
     'Neobligāts valodas kods. Atstājiet tukšu automātiskai noteikšanai.',
-  'settings.voice.savedKey': 'Saglabātā atslēga',
-  'settings.voice.noKey': 'Bez atslēgas',
+  'settings.voice.keyHint':
+    'Glabājas atslēgu saišķī. Atstājiet tukšu, ja serverim atslēga nav vajadzīga.',
+  'settings.voice.forgetKey': 'Noņemt atslēgu',
   'settings.metadata.tracePointRemove': 'Dzēst ieraksta punktu',
   'requests.file.formUnsupported': 'Šo formas lauku nevar attēlot Bruno failā',
   'requests.file.secretPending':

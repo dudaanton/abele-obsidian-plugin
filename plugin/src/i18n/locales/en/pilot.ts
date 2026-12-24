@@ -7,8 +7,8 @@ export const en = {
   'settings.voice.baseUrlHint':
     'Enter the HTTPS base URL, usually ending in /v1, or the full /audio/transcriptions endpoint.',
   'settings.voice.languageHint': 'Optional language code. Leave blank for automatic detection.',
-  'settings.voice.savedKey': 'Saved key',
-  'settings.voice.noKey': 'No key',
+  'settings.voice.keyHint': 'Stored in the keychain. Leave blank if the server needs no key.',
+  'settings.voice.forgetKey': 'Forget the key',
   'settings.metadata.tracePointRemove': 'Remove record point',
   'requests.file.formUnsupported': 'This form field cannot be represented in a Bruno file',
   'requests.file.secretPending':

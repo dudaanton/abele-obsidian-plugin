@@ -808,6 +808,11 @@
     },
     {
       "path": "components/settings/ai/GeneralSettings.vue",
+      "text": "sk-...",
+      "reason": "Brand, protocol, currency, identifier, or literal input example"
+    },
+    {
+      "path": "components/settings/ai/GeneralSettings.vue",
       "text": "ID",
       "reason": "Brand, protocol, currency, identifier, or literal input example"
     },

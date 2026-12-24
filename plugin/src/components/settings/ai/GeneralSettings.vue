@@ -519,12 +519,25 @@
               @update:model-value="setVoice('speechLanguage', $event)"
             />
           </Setting>
-          <Setting :name="t('settings.voice.savedKey')">
-            <Dropdown
-              :model-value="voice.speechApiKeyId || ''"
-              :options="speechKeyOptions"
-              @update:model-value="setVoice('speechApiKeyId', $event)"
-            />
+          <Setting
+            :name="t('settings.ai.ProviderSettings.api_key.16f0ee47')"
+            :desc="t('settings.voice.keyHint')"
+          >
+            <SecretField
+              v-model="speechSecretInput"
+              :value="storedSecret(voice.speechApiKeyId || '')"
+              placeholder="sk-..."
+              @save="applySpeechSecret"
+            >
+              <template #actions>
+                <Icon
+                  icon="trash-2"
+                  with-bg
+                  :tooltip="t('settings.voice.forgetKey')"
+                  @click="forgetSpeechSecret"
+                />
+              </template>
+            </SecretField>
           </Setting>
         </template>
         <template v-else>
@@ -852,7 +865,11 @@ import I18nText from '@/components/obsidian/I18nText.vue'
 import { t } from '@/i18n'
 import { DEFAULT_REWIND_LIMIT_MB } from '@/ai/rewind/ChatRewind'
 import { mobileBackground } from '@/ai/mobileBackground'
-import { keyDestinations, acceptIntroducedDestinations } from '@/secrets/destinations'
+import {
+  acceptDestinations,
+  acceptIntroducedDestinations,
+  keyDestinations,
+} from '@/secrets/destinations'
 import { reviewKeyDestinations } from '@/secrets/destinationReview'
 import { secrets as secretStore } from '@/secrets/SecretStore'
 import { MEMORY_PLACEHOLDER } from '@/ai/agents/memory'
@@ -882,7 +899,12 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { savedKeysWithIds } from '@/ai/savedKeyIds'
 import { speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
 import { DEFAULT_RETRY, type RetrySettings } from '@/ai/retry'
-import { DEFAULT_VOICE_SETTINGS, voiceKeyId, type VoiceSettings } from '@/ai/transcriptionSettings'
+import {
+  DEFAULT_VOICE_SETTINGS,
+  SPEECH_KEY_ID,
+  voiceKeyId,
+  type VoiceSettings,
+} from '@/ai/transcriptionSettings'
 import { CLIENT_NAME_DESCRIPTION } from '@/ai/client/clientName'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { CommentService } from '@/ai/CommentService'
@@ -1230,6 +1252,7 @@ const setRetry = <K extends keyof RetrySettings>(key: K, value: RetrySettings[K]
 
 const voice = ref<VoiceSettings>({ ...DEFAULT_VOICE_SETTINGS, ...(config.ai.voice ?? {}) })
 const voiceSecretInput = ref('')
+const speechSecretInput = ref('')
 const speechAddressInput = ref(voice.value.speechEndpoint ?? '')
 watch(
   () => voice.value.speechEndpoint,
@@ -1247,19 +1270,6 @@ const voiceConnectionOptions = computed(() => [
 const speechAddressInvalid = computed(() =>
   Boolean(speechAddressInput.value.trim() && !speechEndpoint(speechAddressInput.value))
 )
-const speechKeyOptions = computed(() => {
-  const options = [
-    { value: '', display: t('settings.voice.noKey') },
-    ...secrets.value
-      .filter((secret) => secret.keyId)
-      .map((secret) => ({ value: secret.keyId, display: secret.name || secret.keyId })),
-  ]
-  const selected = voice.value.speechApiKeyId
-  if (selected && !options.some((option) => option.value === selected)) {
-    options.push({ value: selected, display: selected })
-  }
-  return options
-})
 const chooseVoiceConnection = (value: string) => {
   if (value === 'chat' || value === 'speech') setVoice('kind', value)
 }
@@ -1303,6 +1313,25 @@ const applyVoiceSecret = () => {
   secretStore().set(voiceKeyName.value, voiceSecretInput.value)
   voiceSecretInput.value = ''
   saveVoice()
+}
+
+/**
+ * A typed key always gets the speech server's own slot: a named key chosen here in 2.21.0 may
+ * serve other things too, so replacing it here must not overwrite it there.
+ */
+const applySpeechSecret = () => {
+  if (!speechSecretInput.value) return
+  secretStore().set(SPEECH_KEY_ID, speechSecretInput.value)
+  speechSecretInput.value = ''
+  setVoice('speechApiKeyId', SPEECH_KEY_ID)
+  // Typing the key beside the address allows that address, even one that arrived by sync.
+  acceptDestinations(keyDestinations(config).filter(({ keyId }) => keyId === SPEECH_KEY_ID))
+}
+
+const forgetSpeechSecret = () => {
+  // A named key is only let go of here; it stays among the saved keys.
+  if (voice.value.speechApiKeyId === SPEECH_KEY_ID) secretStore().set(SPEECH_KEY_ID, '')
+  setVoice('speechApiKeyId', '')
 }
 
 const {

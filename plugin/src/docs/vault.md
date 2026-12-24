@@ -4293,7 +4293,8 @@ backlog without acknowledging it. Deleting the chat removes the local subscripti
 The device-local inbox does not move with the chat to another device.
 
 Voice input stores its connection kind in `ai.voice.kind`. Older settings default to Chat
-Completions. The speech server connection stores its address, model, optional language and saved
+Completions. The speech server connection stores its address, model, optional language and
 key ID in `speechEndpoint`, `speechModelId`, `speechLanguage` and `speechApiKeyId` within
-`ai.voice`. The Voice input transfer section carries both connections and can include their
-referenced secrets. Key values live in the secret store.
+`ai.voice`. A key typed for the server is stored under `abele-speech-server`; settings from an
+earlier version may name another saved key, which goes on working. The Voice input transfer
+section carries both connections and can include their referenced secrets. Key values live in the secret store.

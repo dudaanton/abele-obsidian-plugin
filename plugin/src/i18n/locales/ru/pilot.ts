@@ -9,8 +9,9 @@ export const ru = {
     'Укажите базовый адрес HTTPS, который обычно заканчивается на /v1, или полный адрес /audio/transcriptions.',
   'settings.voice.languageHint':
     'Необязательный код языка. Оставьте поле пустым для автоопределения.',
-  'settings.voice.savedKey': 'Сохранённый ключ',
-  'settings.voice.noKey': 'Без ключа',
+  'settings.voice.keyHint':
+    'Хранится в связке ключей. Оставьте поле пустым, если серверу не нужен ключ.',
+  'settings.voice.forgetKey': 'Удалить ключ',
   'settings.metadata.tracePointRemove': 'Удалить точку записи',
   'requests.file.formUnsupported': 'Это поле формы нельзя записать в файл Bruno',
   'requests.file.secretPending':

@@ -9,8 +9,9 @@ export const es = {
     'Introduce la URL base HTTPS, que suele terminar en /v1, o la dirección completa /audio/transcriptions.',
   'settings.voice.languageHint':
     'Código de idioma opcional. Déjalo vacío para que se detecte automáticamente.',
-  'settings.voice.savedKey': 'Clave guardada',
-  'settings.voice.noKey': 'Sin clave',
+  'settings.voice.keyHint':
+    'Se guarda en el llavero. Déjalo en blanco si el servidor no necesita clave.',
+  'settings.voice.forgetKey': 'Quitar la clave',
   'settings.metadata.tracePointRemove': 'Eliminar punto de registro',
   'requests.file.formUnsupported':
     'Este campo de formulario no se puede representar en un archivo Bruno',

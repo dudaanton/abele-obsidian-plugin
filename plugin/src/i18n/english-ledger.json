@@ -64,8 +64,8 @@
       "lv"
     ]
   },
-  "settings.voice.savedKey": {
-    "englishHash": "d09f00d7a5abd04af4edf77eaa783c4710154a22622049a1842660dade79d2fa",
+  "settings.voice.keyHint": {
+    "englishHash": "ff83ed503ae4e019fd369a1371c9dd171a627b5a5aa90ea2b86c18b66fcfd654",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
@@ -74,8 +74,8 @@
       "lv"
     ]
   },
-  "settings.voice.noKey": {
-    "englishHash": "e8ecb7825729be493934f8e4b76aa399bd53f4790487af963c900491d29c570d",
+  "settings.voice.forgetKey": {
+    "englishHash": "b7bb4cef2b04489e7edc25e222c37ddb6070023bf36ef62ceab19298022004f8",
     "context": "Voice input settings",
     "reviewedLocales": [
       "ru",
