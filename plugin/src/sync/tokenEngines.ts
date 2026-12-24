@@ -530,6 +530,7 @@ export class TokenEngines {
         ])
       }
     })
+    this.ui.clearInterruptedProtection()
     // Stages consume these barriers independently; observe rejection immediately.
     void documents.catch(() => {})
     void beforeOpening.catch(() => {})

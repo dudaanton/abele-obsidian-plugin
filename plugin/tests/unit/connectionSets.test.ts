@@ -526,6 +526,72 @@ describe('connection item sets', () => {
       await vi.waitFor(() => expect(ui.itemSets.deleteFacts('share-a', 'item-a')).not.toBe(null))
     }
   )
+  it.each(['manifest', 'stop', 'safety'] as const)(
+    'lets every connection go on when preparing an item deletion fails at %s',
+    async (failing) => {
+      const { storage, data } = setup()
+      data.delete(TOKEN_REGISTRY_KEY)
+      const registry = TokenConnectionRegistry.open(storage),
+        key = 'a'.repeat(43)
+      const secrets = { get: () => key, set: () => {}, remove: () => {} }
+      const [first, second] = ['one', 'two'].map((name) => {
+        const id = registry.add(),
+          scope = { kind: 'folder' as const, id: name, path: name }
+        registry.attach(
+          id,
+          { v: 1, address: 'https://sync.example', key, scope },
+          { protocol: 2, token_id: name, space_id: 'space', scope, status: 'active' },
+          secrets
+        )
+        return id
+      })
+      const ui = new TokenUi(registry, secrets, async () => {
+        throw new Error('unused')
+      })
+      const refuse = (id: string | undefined, at: string) => {
+        if (id === second && failing === at) throw new Error('Sample failure')
+      }
+      ui.stopRuntime = async (id) => refuse(id, 'stop')
+      ui.connectionChangeGuard = async (id) => refuse(id, 'safety')
+      ui.existingLocalCopies = async (_id, paths) => paths
+      const disconnected: string[] = []
+      ui.disconnectRuntime = async (id) => void disconnected.push(id)
+      const marks = () =>
+        [first, second].map((id) =>
+          registry.storage(id).loadLocalStorage('abele-sync-token-state:server-delete')
+        )
+      ui.connectionsChanged = vi.fn(async () => {
+        expect(marks()).toEqual([null, null])
+        expect(disconnected).toEqual([first, second])
+      })
+      vi.spyOn(ui, 'client').mockImplementation(
+        (id) =>
+          ({
+            manifest: async () => {
+              refuse(id, 'manifest')
+              return { items: [{ path: 'one/sample.md' }], next: null }
+            },
+          }) as never
+      )
+      await expect(ui.protectLocalFilesForItemDeletion(first)).rejects.toThrow('Sample failure')
+      expect(marks()).toEqual([null, null])
+      expect(ui.connectionsChanged).toHaveBeenCalledOnce()
+      // What was already fenced never becomes publishable by a failure.
+      expect(
+        registry.storage(first).loadLocalStorage('abele-sync-token-state:local-only-pending')
+      ).toEqual(['one/sample.md'])
+      // The next attempt is not blocked by the failed one.
+      ui.connectionsChanged = async () => {}
+      ui.stopRuntime = ui.connectionChangeGuard = async () => {}
+      vi.spyOn(ui, 'client').mockReturnValue({
+        manifest: async () => ({ items: [], next: null }),
+      } as never)
+      await (
+        await ui.protectLocalFilesForItemDeletion(first)
+      )(true)
+      expect(marks()).toEqual([null, null])
+    }
+  )
   it('keeps the selected item on direct rename confirmation requests', async () => {
     const scope = { kind: 'folder' as const, id: 'folder-a', path: 'Shared' }
     const state = new MemoryStateStore(),

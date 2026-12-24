@@ -446,6 +446,8 @@ export class TokenUi {
   stopRuntime: (id: string, leaving?: boolean) => Promise<void> = async (id) => {
     await this.runtimes.get(id)?.disconnect()
   }
+  /** Attempts of this session that are still fencing local copies. */
+  private readonly protecting = new Set<string>()
   private readonly deletionStops = new Map<string, Promise<void>>()
   private readonly deletionGuards = new Map<string, Promise<void>>()
   private readonly deletionSafetyPhases = new Map<string, DeletionSafetyPhase>()
@@ -1329,47 +1331,59 @@ export class TokenUi {
       } while (next !== null)
       return paths
     }
-    for (const record of records) {
-      const storage = this.registry.storage(record.id)
-      const previous = storage.loadLocalStorage(slot) as { itemDeletion?: boolean } | null
-      if (previous && !previous.itemDeletion)
-        throw new Error('An earlier server deletion is unresolved')
-      storage.saveLocalStorage(slot, { key: crypto.randomUUID(), itemDeletion: true })
-      if (!(storage.loadLocalStorage(slot) as { itemDeletion?: boolean })?.itemDeletion)
-        throw new Error('Could not retain local-copy protection')
-    }
-    for (const record of records) {
-      await this.stopForDeletion(record.id)
-      await this.waitForDeletion(
-        this.connectionChangeGuard(record.id, undefined, undefined, undefined, true),
-        'safety'
+    const attempt = crypto.randomUUID()
+    this.protecting.add(attempt)
+    try {
+      for (const record of records) {
+        const storage = this.registry.storage(record.id)
+        const previous = storage.loadLocalStorage(slot) as { itemDeletion?: boolean } | null
+        if (previous && !previous.itemDeletion)
+          throw new Error('An earlier server deletion is unresolved')
+        storage.saveLocalStorage(slot, { key: attempt, itemDeletion: true })
+        if (!(storage.loadLocalStorage(slot) as { itemDeletion?: boolean })?.itemDeletion)
+          throw new Error('Could not retain local-copy protection')
+      }
+      for (const record of records) {
+        await this.stopForDeletion(record.id)
+        await this.waitForDeletion(
+          this.connectionChangeGuard(record.id, undefined, undefined, undefined, true),
+          'safety'
+        )
+        assertCurrent(record.id)
+        const storage = this.registry.storage(record.id)
+        const candidates = (await inventory(record.id)).filter(
+          (path) =>
+            !affected ||
+            affected.some((root) => root === '/' || path === root || path.startsWith(root + '/'))
+        )
+        // The server manifest includes payloads a partial download never installed.
+        // Only copies observed after the writer drain become new kept-copy obligations.
+        // Earlier pending obligations remain fenced independently below.
+        const paths = await this.existingLocalCopies(record.id, candidates)
+        assertCurrent(record.id)
+        const pending = (storage.loadLocalStorage(pendingSlot) ?? []) as string[]
+        inventories.set(record.id, [...new Set([...pending, ...paths])])
+        const previous = (storage.loadLocalStorage(heldSlot) ?? []) as string[]
+        previousHolds.set(record.id, previous)
+        const held = inventories.get(record.id) ?? []
+        await this.fencePublicationJournal(record.id, held)
+        assertCurrent(record.id)
+        storage.saveLocalStorage(pendingSlot, held)
+        if (JSON.stringify(storage.loadLocalStorage(pendingSlot)) !== JSON.stringify(held))
+          throw new Error('Could not retain local-only paths')
+      }
+      this.localOnlyChanged()
+      // Once every path fence is durable, restart is safe even if the HTTP result is lost.
+      for (const record of records) this.registry.storage(record.id).saveLocalStorage(slot, null)
+    } catch (error) {
+      await this.abandonProtection(
+        records.map((one) => one.id),
+        attempt
       )
-      assertCurrent(record.id)
-      const storage = this.registry.storage(record.id)
-      const candidates = (await inventory(record.id)).filter(
-        (path) =>
-          !affected ||
-          affected.some((root) => root === '/' || path === root || path.startsWith(root + '/'))
-      )
-      // The server manifest includes payloads a partial download never installed.
-      // Only copies observed after the writer drain become new kept-copy obligations.
-      // Earlier pending obligations remain fenced independently below.
-      const paths = await this.existingLocalCopies(record.id, candidates)
-      assertCurrent(record.id)
-      const pending = (storage.loadLocalStorage(pendingSlot) ?? []) as string[]
-      inventories.set(record.id, [...new Set([...pending, ...paths])])
-      const previous = (storage.loadLocalStorage(heldSlot) ?? []) as string[]
-      previousHolds.set(record.id, previous)
-      const held = inventories.get(record.id) ?? []
-      await this.fencePublicationJournal(record.id, held)
-      assertCurrent(record.id)
-      storage.saveLocalStorage(pendingSlot, held)
-      if (JSON.stringify(storage.loadLocalStorage(pendingSlot)) !== JSON.stringify(held))
-        throw new Error('Could not retain local-only paths')
+      throw error
+    } finally {
+      this.protecting.delete(attempt)
     }
-    this.localOnlyChanged()
-    // Once every path fence is durable, restart is safe even if the HTTP result is lost.
-    for (const record of records) this.registry.storage(record.id).saveLocalStorage(slot, null)
     return async (completed) => {
       let failure: unknown
       for (const record of records) {
@@ -1411,6 +1425,40 @@ export class TokenUi {
       await this.connectionsChanged()
       if (failure) throw failure
     }
+  }
+  /** Nothing was sent, so every connection goes on. Paths already fenced as local-only stay
+   * fenced: a copy held for too long is safe, one published by mistake is not. */
+  private async abandonProtection(ids: string[], attempt: string): Promise<void> {
+    const marked = ids.filter((id) => this.clearProtection(id, (key) => key === attempt))
+    const restore = (async () => {
+      for (const id of marked) {
+        // A writer that is still draining finishes before its successor may start.
+        await this.disconnectRuntime(id)
+        this.deletionStops.delete(id)
+      }
+      await this.connectionsChanged()
+    })()
+    await this.waitForDeletion(restore, 'stop').catch((error: unknown) =>
+      console.debug('[Abele Sync] Connections resume after an abandoned deletion later', error)
+    )
+  }
+  private clearProtection(id: string, abandoned: (key?: string) => boolean): boolean {
+    if (!this.registry.records().some((one) => one.id === id)) return false
+    const storage = this.registry.storage(id)
+    const slot = 'abele-sync-token-state:server-delete'
+    const mark = storage.loadLocalStorage(slot) as { key?: string; itemDeletion?: boolean } | null
+    if (!mark?.itemDeletion || !abandoned(mark.key)) return false
+    storage.saveLocalStorage(slot, null)
+    if (this.registry.records().find((one) => one.id === id)?.status !== 'needs-token')
+      this.registry.setStatus(id, 'idle')
+    this.publish(id, { error: undefined })
+    return true
+  }
+  /** The mark is always removed before the deletion is requested. One that outlived its attempt
+   * therefore belongs to a deletion that never happened, and must not keep sync stopped. */
+  clearInterruptedProtection(): void {
+    for (const { id } of this.registry.records())
+      this.clearProtection(id, (key) => !key || !this.protecting.has(key))
   }
   private async performServerDeletion(id: string, requesting: () => void): Promise<void> {
     const disconnecting = this.deletionDisconnects.get(id)

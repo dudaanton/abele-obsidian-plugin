@@ -194,4 +194,23 @@ describe('offloaded files while something else about the connections changes', (
       await s.close()
     }
   })
+
+  it('starts connections an earlier session left stopped for a deletion it never sent', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      s.registry.storage(media.id).saveLocalStorage('abele-sync-token-state:server-delete', {
+        key: 'sample-attempt',
+        itemDeletion: true,
+      })
+      await s.restart()
+      await s.running(media.id)
+      expect(
+        s.registry.storage(media.id).loadLocalStorage('abele-sync-token-state:server-delete')
+      ).toBeNull()
+      expect(s.registry.records()[0].status).not.toBe('error')
+    } finally {
+      await s.close()
+    }
+  })
 })
