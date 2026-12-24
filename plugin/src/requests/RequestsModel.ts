@@ -301,7 +301,7 @@ export class RequestsModel {
     const id = doc
       ? Object.keys(this.state.entries).find((id) => this.entry(id).doc === doc)
       : undefined
-    const captures = id ? (this.files?.values(id) ?? {}) : {}
+    const captures = id ? (this.files?.values(id, varsOf(this.state.env, {})) ?? {}) : {}
     if (!doc || !this.state.environment) return { ...varsOf(this.state.env, {}), ...captures }
     const to = this.targetOf(doc)
     return {

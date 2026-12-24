@@ -2,6 +2,7 @@ import { t } from '@/i18n'
 import { reactive } from 'vue'
 import type { HttpCapture } from '@/components/debugger/http/types'
 import { SECRET_NAME, literalSecretParts } from './importers/shared'
+import { nested } from './resolve'
 import type { EnvironmentDoc, RequestDoc, WireResponse } from './wire'
 import {
   parseRequestFile,
@@ -358,8 +359,10 @@ export class FileCollections {
       }
     })
   }
-  values(id: string) {
-    const vars = this.fileVars.get(this.get(id)?.origin.file ?? '') ?? {}
+  /** The values of a request's file, written with each other or with the environment's `plain`. */
+  values(id: string, plain: Record<string, string> = {}) {
+    const own = this.fileVars.get(this.get(id)?.origin.file ?? '') ?? {}
+    const vars = nested(own, { ...plain, ...own })
     const captures = Object.fromEntries(
       this.captures(id).flatMap((c) => (c.value === undefined ? [] : [[c.expression, c.value]]))
     )

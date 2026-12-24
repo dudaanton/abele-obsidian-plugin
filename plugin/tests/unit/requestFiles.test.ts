@@ -708,3 +708,32 @@ describe('writing an edit back into its file', () => {
     expect(new Set(ids).size).toBe(2)
   })
 })
+
+it('fills file variables written with each other and with the environment', async () => {
+  const { RequestsModel } = await import('@/requests/RequestsModel')
+  const { fakeNode, ports } = await import('../helpers/requestsFakeNode')
+  const contents: Record<string, string> = {
+    'sample.http':
+      '@base = {{host}}/{{version}}\n@version = v1\n@note = {{password}}\n\nGET {{base}}/items\n',
+    'http-client.env.json': '{"dev":{"host":"https://example.test","password":"sample-password"}}',
+  }
+  const model = new RequestsModel(
+    fakeNode().rpc,
+    'project-1',
+    ports({
+      files: {
+        list: async () => Object.keys(contents),
+        read: async (path) => ({ text: contents[path], contentId: path }),
+        write: async () => {},
+        watch: async () => () => {},
+      },
+    })
+  )
+  await model.load()
+  await model.selectEnvironment(model.files!.environments[0].id)
+  const id = model.files!.collections[0].requests[0].id
+  await model.open(id)
+  expect((await model.prepared(id)).url).toBe('https://example.test/v1/items')
+  expect(model.vars(model.entry(id).doc).note).toBe('{{password}}')
+  model.destroy()
+})

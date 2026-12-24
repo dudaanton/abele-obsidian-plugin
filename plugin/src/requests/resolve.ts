@@ -1,6 +1,7 @@
 // A saved request made ready to go: the environment's `{{variables}}` put in, the query built from
 // the lines that are on, keys left as `${abele_key:name}` for the key store to fill at the last
 // moment. Pure, so what is sent is tested without a node, a key store or Obsidian.
+import { SECRET_NAME } from './importers/shared'
 import type { HttpCheck, HttpPair } from '@/components/debugger/http/types'
 import type { EnvironmentDoc, Method, Pair, RequestDoc } from './wire'
 
@@ -8,18 +9,37 @@ const VAR = /\{\{\s*([\w.$[\]-]+)\s*\}\}/g
 const KEY = /\$\{abele_key:([^}]+)\}/g
 const PLACEHOLDER = /\$\{abele_key:[^}]+\}|\{\{[^{}]*\}\}/g
 
+/** Values with the plain values they are written with put in, `{{host}}/v1`. A secret is never
+ * put into another value: under that value's name nothing would know to hide it. */
+export function nested(vars: Record<string, string>, plain = vars): Record<string, string> {
+  const usable = Object.fromEntries(Object.entries(plain).filter(([key]) => !SECRET_NAME.test(key)))
+  return Object.fromEntries(
+    Object.entries(vars).map(([key, value]) => {
+      // Values naming each other in a circle stop after a few rounds.
+      for (let round = 0; round < 5; round++) {
+        const next = fill(value, usable)
+        if (next === value) break
+        value = next
+      }
+      return [key, value]
+    })
+  )
+}
+
 /** What the request goes out with: the environment's values that are on, secrets from memory. */
 export function varsOf(
   env: EnvironmentDoc | undefined,
   secrets: Record<string, string>
 ): Record<string, string> {
-  const out: Record<string, string> = {}
+  const plain: Record<string, string> = {}
+  const held: Record<string, string> = {}
   for (const v of env?.vars ?? []) {
     if (v.off) continue
-    const value = v.secret ? secrets[v.key] : v.value
-    if (value !== undefined) out[v.key] = value
+    if (!v.secret) {
+      if (v.value !== undefined) plain[v.key] = v.value
+    } else if (secrets[v.key] !== undefined) held[v.key] = secrets[v.key]
   }
-  return out
+  return { ...nested(plain), ...held }
 }
 
 export function fill(text: string, vars: Record<string, string>) {

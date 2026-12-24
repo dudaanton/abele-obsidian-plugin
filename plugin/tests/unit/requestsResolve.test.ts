@@ -155,3 +155,23 @@ it('says a form body is a form unless the request names another type', () => {
     {}
   )
 })
+
+it('fills a plain value written with other plain values, never with a secret', () => {
+  const nested: EnvironmentDoc = {
+    name: 'local',
+    vars: [
+      { key: 'base', value: '{{host}}/{{version}}' },
+      { key: 'host', value: 'https://{{name}}.example.test' },
+      { key: 'name', value: 'api' },
+      { key: 'version', value: 'v1' },
+      { key: 'loop', value: '{{loop}}x' },
+      { key: 'header', value: 'Bearer {{token}} {{apiKey}}' },
+      { key: 'token', secret: true },
+      { key: 'apiKey', value: 'sample-plain-key' },
+    ],
+  }
+  const vars = varsOf(nested, { token: 'sample-token' })
+  expect(vars.base).toBe('https://api.example.test/v1')
+  expect(vars.header).toBe('Bearer {{token}} {{apiKey}}')
+  expect(vars.loop).toMatch(/^\{\{loop\}\}x*$/)
+})
