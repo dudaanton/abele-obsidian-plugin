@@ -206,6 +206,14 @@ it('goes on saving a page that stayed open though the app was about to quit', as
   expect(view.document?.paragraphs[0].text).toBe('Sample outside change')
 })
 
+it('keeps words that could not be saved on quitting when the app stays after all', async () => {
+  const { app, file, view, mend } = await twoFailed()
+  await quit(view)
+  mend()
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['Sample one, changed', 'Sample two, changed'])
+})
+
 it('writes nothing on closing a page nothing was typed in', async () => {
   const { app, view } = await opened()
   const write = vi.spyOn(app.vault, 'modifyBinary')

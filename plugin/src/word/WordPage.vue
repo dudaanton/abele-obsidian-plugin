@@ -327,6 +327,8 @@ const coming = computed(() => waiting.value.find((one) => one.wanted))
 const hold = ref<HTMLTextAreaElement>()
 /** The page is being closed: what is not saved by then is told by `unsaved`, not handed over. */
 let closing = false
+/** The drafts `unsaved` gave to the caller, with what their paragraphs held then. */
+let handedBack: { number: number; text: string; was: string }[] = []
 /** Where the caret stands in the letters typed for it; after them when there is no telling. */
 const caretInHold = (one: ComingParagraph): WordRange => {
   const el = hold.value
@@ -866,6 +868,7 @@ const unsaved = (): WordUnsaved[] => {
     return [{ text: whole, edits }]
   })
   if (closing) {
+    handedBack = [...pendingDrafts].map(([number, text]) => ({ number, text, was: held(number) }))
     pendingDrafts.clear()
     waiting.value = []
   }
@@ -912,7 +915,14 @@ const close = () => {
   letGo()
 }
 
-defineExpose({ open, leave: close, unsaved, drafts, restore })
+/** The page was not closed after all: what the caller could not save is a draft again. */
+const stay = () => {
+  closing = false
+  for (const { number, text, was } of handedBack.splice(0))
+    if (text !== was && held(number) === was) pendingDrafts.set(number, text)
+}
+
+defineExpose({ open, leave: close, stay, unsaved, drafts, restore })
 </script>
 
 <style lang="scss">

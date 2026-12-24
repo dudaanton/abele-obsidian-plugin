@@ -39,6 +39,7 @@ import './word.css'
 export const DOCX_VIEW_TYPE = 'abele-word'
 interface WordPageHandle {
   leave(): void
+  stay(): void
   unsaved(): WordUnsaved[]
   drafts(): WordDraft[]
   restore(words: WordDraft[]): void
@@ -101,6 +102,7 @@ export class DocxView extends FileView {
       if (token !== this.token || this.unloading) return
       this.closing = false
       this.lost = ''
+      this.page?.stay()
       if (this.externalChange && this.file) void this.onDocumentModified(this.file)
     })
   }
