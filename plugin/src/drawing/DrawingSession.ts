@@ -54,6 +54,8 @@ export class DrawingSession {
   private cam: Camera = { x: 0, y: 0, zoom: 1 }
   private penDown = false
   private penSeen = false
+  /** Whether a finger draws, as the editor asked; null where the device decides. */
+  private fingerAsked: boolean | null = null
   private settle = 0
   private frame = 0
   private readonly win: Window
@@ -144,7 +146,8 @@ export class DrawingSession {
   start(): void {
     if (this.model.on) return
     // A phone has no pen: its finger draws. A tablet's finger moves the drawing, the pen draws.
-    if (!this.penSeen) this.model.finger = Platform.isPhone
+    // Unless the editor itself said who draws.
+    if (!this.penSeen) this.model.finger = this.fingerAsked ?? Platform.isPhone
     this.model.on = true
     this.surface.el.addClass('abele-drawing-surface_drawing')
   }
@@ -199,6 +202,7 @@ export class DrawingSession {
   }
 
   setFinger(on: boolean): void {
+    this.fingerAsked = on
     this.model.finger = on
   }
 
