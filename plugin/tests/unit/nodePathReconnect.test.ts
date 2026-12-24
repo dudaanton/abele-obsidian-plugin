@@ -9,6 +9,8 @@ const fixture = vi.hoisted(() => ({
   calls: [] as string[],
   failures: [] as unknown[],
   reported: undefined as unknown[] | undefined,
+  mode: 'files',
+  panelFailure: undefined as unknown,
 }))
 vi.mock('@/stores/GlobalStore', () => ({
   GlobalStore: { getInstance: () => ({ app: { loadLocalStorage() {}, saveLocalStorage() {} } }) },
@@ -35,7 +37,7 @@ vi.mock('@/node/NodePathModel', () => ({
     selected = ref('sample-folder')
     receivedAt = ref(0)
     current = ref({ id: 'sample-folder' })
-    panelMode = ref('files')
+    panelMode = ref(fixture.mode)
     restoreSnapshot() {}
     async start() {}
     async refresh() {
@@ -54,6 +56,14 @@ vi.mock('@/node/NodePathModel', () => ({
       fixture.calls.push('old-watch')
     }
     connectionRecovered() {}
+    async loadPanelPulls() {
+      fixture.calls.push('pulls')
+      throw fixture.panelFailure
+    }
+    async loadPanelHistory() {
+      fixture.calls.push('history')
+      throw fixture.panelFailure
+    }
     report(error: unknown) {
       if (fixture.reported) return void fixture.reported.push(error)
       throw error
@@ -80,6 +90,7 @@ it('re-reads the catalogue and acquires a new folder watch after reconnection', 
 it.each([
   ['retries a lost reload on the next healthy answer until it succeeds', 'outcome_unknown', 3],
   ['does not read again for a place that is gone', 'stale_resource', 1],
+  ['does not read again after a refusal of the node', 'unauthorized', 1],
 ] as const)('%s', async (_name, code, reads) => {
   fixture.state = ref('offline')
   fixture.epoch = ref(0)
@@ -112,3 +123,32 @@ it.each([
     Object.assign(fixture, { epoch: undefined, failures: [], reported: undefined })
   }
 })
+
+it.each(['pulls', 'history'])(
+  'reports a failed %s read once without reloading the panel on every healthy answer',
+  async (mode) => {
+    const failure = new Error('Sample list is incomplete')
+    fixture.state = ref('offline')
+    fixture.epoch = ref(0)
+    fixture.calls = []
+    fixture.reported = []
+    Object.assign(fixture, { mode, panelFailure: failure })
+    const beat = async () => {
+      ++fixture.epoch.value
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    try {
+      await NodePathService.getInstance().ready('sample-registration')
+      fixture.state.value = 'connected'
+      await beat()
+      await beat()
+      await beat()
+      expect(fixture.calls).toEqual(['catalogue', 'watch:sample-folder', mode])
+      expect(fixture.reported).toEqual([failure])
+    } finally {
+      NodePathService.destroyCurrent()
+      Object.assign(fixture, { epoch: undefined, reported: undefined, mode: 'files' })
+    }
+  }
+)

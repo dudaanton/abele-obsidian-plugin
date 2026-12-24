@@ -146,12 +146,21 @@ export class NodePathService {
             return
           // reconnected() re-lists, drops the previous process's handles and reselects;
           // panels that read their own lists reload after it.
-          if (model.panelMode.value === 'history') await model.loadPanelHistory()
-          if (model.panelMode.value === 'pulls') await model.loadPanelPulls()
+          // Their failure (a spent GitHub allowance, no account) says nothing about the node:
+          // it is shown once and never reloads the rest of the panel.
+          try {
+            if (model.panelMode.value === 'history') await model.loadPanelHistory()
+            if (model.panelMode.value === 'pulls') await model.loadPanelPulls()
+          } catch (e) {
+            model.report(e)
+          }
         })
         .catch((e) => {
-          // A place that is gone stays gone; reading again would only say so again.
-          if (mine === attempt) owed = !(e instanceof ChannelError && e.code === 'stale_resource')
+          // Only a lost answer is worth asking for again; a refusal would be repeated.
+          if (mine === attempt)
+            owed =
+              e instanceof ChannelError &&
+              ['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(e.code)
           model.report(e)
         })
     }
