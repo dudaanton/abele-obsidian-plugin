@@ -30,6 +30,7 @@ beforeEach(async () => {
   service.tabOrder.value = ['tab-a', 'tab-b']
   service.activeTabId.value = 'tab-a'
   service.pendingInput.value = null
+  service.unsentWords.value = ''
   a = fakeChatSession({ kind: 'chat', overrides: { sendMessage: vi.fn() } })
   b = fakeChatSession({ kind: 'chat', overrides: { sendMessage: vi.fn() } })
   vi.spyOn(service, 'ensureInitialized').mockImplementation(() => {})
@@ -73,6 +74,71 @@ it('keeps dictated words with the chat they were spoken in', async () => {
   expect(b.draft.value.text).toBe('Sample other draft')
   expect(a.draft.value.text).toBe('Typed before spoken words')
 })
+
+it('leaves dictated words unsent in the field when their chat was replaced in its tab', async () => {
+  await wrapper.get('[aria-label="Dictate a message"]').trigger('click')
+  const recorder = wrapper.getComponent(VoiceRecorder)
+  recorder.vm.$emit('transcribing')
+  a.conversationVersion.value++
+  await flushPromises()
+  recorder.vm.$emit('send', 'spoken words')
+  await flushPromises()
+
+  expect(a.sendMessage).not.toHaveBeenCalled()
+  expect(a.draft.value.text).toBe('spoken words')
+  expect(fakeNoteEditors.at(-1)!.value).toBe('spoken words')
+})
+
+/** Closes the first tab the way the service does: the session is over, the next tab is shown. */
+const closeFirst = () => {
+  Object.assign(a, { isDestroyed: true })
+  a.conversationVersion.value++
+  service.tabOrder.value = ['tab-b']
+  return show('tab-b')
+}
+
+it('leaves dictated words unsent in the chat in front when their tab was closed', async () => {
+  b.draft.value.text = 'Sample other draft'
+  await wrapper.get('[aria-label="Dictate a message"]').trigger('click')
+  const recorder = wrapper.getComponent(VoiceRecorder)
+  recorder.vm.$emit('transcribing')
+  await closeFirst()
+  recorder.vm.$emit('send', 'spoken words')
+  await flushPromises()
+
+  expect(b.sendMessage).not.toHaveBeenCalled()
+  expect(b.draft.value.text).toBe('Sample other draft\nspoken words')
+})
+
+it.each(['open', 'closed'])(
+  'keeps words that arrive after the composer has gone, their chat still %s',
+  async (chat) => {
+    a.draft.value.text = 'Typed before'
+    await wrapper.get('[aria-label="Dictate a message"]').trigger('click')
+    const recorder = wrapper.getComponent(VoiceRecorder)
+    const heir = recorder.props('heir') as () => ((text: string) => void) | null
+    expect(heir()).toBeNull()
+    recorder.vm.$emit('transcribing')
+    wrapper.unmount()
+    const take = heir()!
+    if (chat === 'closed') await closeFirst()
+    take('spoken words')
+
+    if (chat === 'open') expect(a.draft.value.text).toBe('Typed before spoken words')
+    else {
+      // No composer is left to show them: the next one that opens does, once.
+      expect(service.unsentWords.value).toBe('spoken words')
+      b.draft.value.text = 'Sample other draft'
+      wrapper = mount(AiChat, {
+        attachTo: document.body,
+        global: { stubs: { AiRunView: true, VoiceRecorder: true } },
+      })
+      await flushPromises()
+      expect(b.draft.value.text).toBe('Sample other draft\nspoken words')
+      expect(service.unsentWords.value).toBe('')
+    }
+  }
+)
 
 it('still sends dictated words from the chat in front', async () => {
   await wrapper.get('[aria-label="Dictate a message"]').trigger('click')

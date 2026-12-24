@@ -268,6 +268,33 @@ describe('once there is a recording', () => {
     expect(recorder.reset).not.toHaveBeenCalled()
   })
 
+  it.each(['Insert', 'Send', 'Copy'])(
+    'finishes %s for whoever takes the words when the panel goes away',
+    async (action) => {
+      let finish!: (value: string) => void
+      transcribe.mockReturnValue(new Promise<string>((resolve) => (finish = resolve)))
+      const take = vi.fn()
+      const wrapper = open({ canSend: true, heir: () => take })
+      await clickButton(wrapper, action)
+      wrapper.unmount()
+      expect((transcribe.mock.calls[0][1].signal as AbortSignal).aborted).toBe(false)
+      finish('Late transcript')
+      await flushPromises()
+      expect(take).toHaveBeenCalledExactlyOnceWith('Late transcript')
+    }
+  )
+
+  it.each([undefined, () => null])(
+    'cancels the request when the panel goes away and nobody takes the words',
+    async (heir) => {
+      transcribe.mockReturnValue(new Promise<string>(() => {}))
+      const wrapper = open({ heir })
+      await clickButton(wrapper, 'Insert')
+      wrapper.unmount()
+      expect((transcribe.mock.calls[0][1].signal as AbortSignal).aborted).toBe(true)
+    }
+  )
+
   it('says it is working while the model has it', async () => {
     let release = (_: string) => {}
     transcribe.mockReturnValue(new Promise<string>((resolve) => (release = resolve)))

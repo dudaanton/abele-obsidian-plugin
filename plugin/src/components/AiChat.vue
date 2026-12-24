@@ -445,6 +445,7 @@
         :is-busy="isBusy"
         :attachment-owner="attachmentOwner"
         :conversation-draft="session?.draft.value"
+        :draft-home="draftHome"
         :send-clearing="
           session?.phoneHistoryPaged &&
           !session.draft.value.editingDraftId &&
@@ -2040,14 +2041,25 @@ function takePending(pending: PendingInput) {
 function consumePendingInput() {
   void nextTick(() => {
     const pending = pendingFor(chatService.activeTabId.value)
-    if (!pending || !chatInput.value || !chatInput.value.isDraftFor(attachmentOwner.value)) return
-    chatInput.value.putDraft(pendingDraft(pending, chatInput.value.takeDraft(), []))
-    for (const file of filesOf(pending.attachments)) chatInput.value.addAttachment(file)
-    takePending(pending)
+    const input = chatInput.value
+    if (!input || !input.isDraftFor(attachmentOwner.value)) return
+    if (pending) {
+      input.putDraft(pendingDraft(pending, input.takeDraft(), []))
+      for (const file of filesOf(pending.attachments)) input.addAttachment(file)
+      takePending(pending)
+    }
+    // After it, because new-chat text replaces the draft these join.
+    const words = chatService.unsentWords.value
+    if (!words || !session.value) return
+    input.putDraft(pendingDraft({ text: words, append: true }, input.takeDraft(), []))
+    chatService.unsentWords.value = ''
   })
 }
 
-watch(() => chatService.pendingInput.value, consumePendingInput)
+watch(
+  [() => chatService.pendingInput.value, () => chatService.unsentWords.value],
+  consumePendingInput
+)
 // A pending clone hides the composer without changing tab or conversation lifetime.
 // Retry delivery when its editor mounts; consumePendingInput retains the ownership checks.
 watch(
@@ -2382,6 +2394,18 @@ const importBridge = computed(() => {
   }
   return { owns, ready }
 })
+
+/** The conversation in front now, and later its draft, for as long as its tab still shows it. */
+const draftHome = () => {
+  const origin = session.value
+  const tab = chatService.activeTabId.value
+  const { owns } = importBridge.value
+  const owner = attachmentOwner.value
+  return () =>
+    origin && tab && chatService.tabOrder.value.includes(tab) && owns(owner)
+      ? origin.draft.value
+      : null
+}
 
 function isCurrentImportConversation(owner?: ConversationOwner): boolean {
   return sameConversation(owner, attachmentOwner.value) && importBridge.value.owns(owner)

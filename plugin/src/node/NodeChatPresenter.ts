@@ -284,6 +284,9 @@ export class NodeChatPresenter implements ChatPresentationSession {
       { flush: 'sync' }
     )
   }
+  get isDestroyed(): boolean {
+    return this.destroyed
+  }
   get id(): string {
     return `node:${this.reference.registrationId}:${this.reference.sessionId}`
   }

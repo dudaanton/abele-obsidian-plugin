@@ -246,6 +246,7 @@
       :key="presenter.id"
       v-model:expanded="expanded"
       :conversation-draft="presenter.draft.value"
+      :draft-home="draftHome"
       send-clearing="owner"
       :send-label="
         presenter.draftNotice?.value ? t('streamB.sendAgain.feead9') : t('streamB.send.f6f468')
@@ -902,6 +903,11 @@ const send = async (text: string, _files: string[] = [], replyTo?: ChatReplyTo[]
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }
 const chatInput = ref<InstanceType<typeof AiChatInput> | null>(null)
+/** This session's draft for words still being transcribed, until its tab is closed. */
+const draftHome = () => {
+  const { presenter } = props
+  return () => (presenter.isDestroyed ? null : presenter.draft.value)
+}
 const attachmentInput = ref<HTMLInputElement | null>(null)
 const attaching = ref(false)
 let disposed = false

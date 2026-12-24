@@ -159,6 +159,16 @@ export class ChatService {
   public readonly pendingInput = ref<PendingInput | null>(null)
 
   /**
+   * Dictated words whose chat was closed or replaced before they came. The next chat to be in
+   * front takes them beside its own draft, unsent. Apart from `pendingInput`, which the next
+   * thing put in a chat replaces.
+   */
+  public readonly unsentWords = ref('')
+  keepUnsent(words: string): void {
+    this.unsentWords.value = [this.unsentWords.value, words].filter(Boolean).join(' ')
+  }
+
+  /**
    * A message to bring into view in the active chat, by id — a card in a note was pressed.
    * The chat component consumes it, as it does `pendingInput`.
    */

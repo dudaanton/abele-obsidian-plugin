@@ -76,6 +76,7 @@
         can-send
         auto-start
         :can-note="canNote && !noteBlocked"
+        :heir="voiceHeir"
         class="abele-chat-input__voice"
         @transcribing="onTranscribing"
         @text="onVoiceText"
@@ -214,8 +215,9 @@
 <script setup lang="ts">
 import { registerTestComponent } from '@/testing/componentAccess'
 import { t } from '@/i18n'
-import { ref, computed, inject, nextTick, watch } from 'vue'
+import { ref, computed, inject, nextTick, onBeforeUnmount, watch } from 'vue'
 import { TFile, type Scope } from 'obsidian'
+import { ChatService } from '@/ai/ChatService'
 import { CHAT_KEY_SCOPE } from '@/ai/chatKeyScope'
 import { stopTooltip } from '@/ai/chatTabKeyMap'
 import Icon from './obsidian/Icon.vue'
@@ -251,6 +253,11 @@ const props = defineProps<{
   attachmentOwner?: ConversationOwner
   /** A session-owned object: neither mounting nor replacing an editor changes its lifetime. */
   conversationDraft?: ChatDraft
+  /**
+   * Asked when a recording starts being read: where the words' own conversation keeps its draft
+   * by the time they come, or null once that conversation is closed or replaced.
+   */
+  draftHome?: () => () => ChatDraft | null
   /** Admission-aware owners clear their draft only after a turn is durably admitted. */
   sendClearing?: 'composer' | 'owner'
   sendLabel?: string
@@ -504,18 +511,32 @@ const withDictated = (dictated: string) => {
 }
 
 /** The conversation a recording was made for; another may be in this composer when it is read. */
-let voiceFor: { owner?: ConversationOwner; draft: ChatDraft } | null = null
+let voiceHome: (() => ChatDraft | null) | null = null
+let leaving = false
+onBeforeUnmount(() => {
+  leaving = true
+})
 const onTranscribing = () => {
-  voiceFor = { owner: draftOwner, draft: draft.value }
+  const owner = draftOwner
+  const captured = draft.value
+  voiceHome =
+    props.draftHome?.() ?? (() => (sameConversation(owner, draftOwner) ? draft.value : captured))
 }
-/** Words for a chat no longer in front wait in its own draft, unsent. */
+/**
+ * Words for a chat no longer in front wait in its own draft, unsent; when that chat is closed
+ * or replaced, they wait in the one in front instead.
+ */
 const keptForOtherChat = (dictated: string): boolean => {
-  const target = voiceFor
-  voiceFor = null
-  if (!target || sameConversation(target.owner, draftOwner)) return false
-  target.draft.text = [target.draft.text.trim(), dictated].filter(Boolean).join(' ')
+  if (!voiceHome) return false
+  const home = voiceHome()
+  voiceHome = null
+  if (home && home === draft.value && !leaving) return false
+  if (home) home.text = [home.text.trim(), dictated].filter(Boolean).join(' ')
+  else ChatService.getInstance().keepUnsent(dictated)
   return true
 }
+/** The composer itself going away does not lose what is being read; closing the panel does. */
+const voiceHeir = () => (leaving ? (dictated: string) => void keptForOtherChat(dictated) : null)
 
 const onVoiceText = (dictated: string) => {
   if (keptForOtherChat(dictated)) return

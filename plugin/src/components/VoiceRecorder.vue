@@ -113,12 +113,18 @@ const props = withDefaults(
     autoStart?: boolean
     /** Its own close: off in a dialog, which has one already. */
     closable?: boolean
+    /**
+     * Asked when the panel goes away while it is transcribing: who takes the words then.
+     * With nobody to take them, the request is cancelled.
+     */
+    heir?: () => ((text: string) => void) | null
   }>(),
   {
     canSend: false,
     canNote: false,
     autoStart: false,
     closable: true,
+    heir: undefined,
   }
 )
 
@@ -224,7 +230,11 @@ const words = async (): Promise<string | null> => {
     const text = await transcribe(wav, { ...transcriptionOptions(), signal: request.signal })
     return mine === attempt ? text : null
   } catch (error) {
-    if (mine === attempt) failure.value = error instanceof Error ? error.message : String(error)
+    if (mine === attempt) {
+      failure.value = error instanceof Error ? error.message : String(error)
+      // The panel that would have shown it has gone.
+      if (takeOver) new Notice(failure.value)
+    }
     return null
   } finally {
     if (mine === attempt) {
@@ -232,6 +242,13 @@ const words = async (): Promise<string | null> => {
       busy.value = false
     }
   }
+}
+
+/** Set once the panel has gone and somebody waits for its words: events reach no one then. */
+let takeOver: ((text: string) => void) | null = null
+const takenOver = (text: string): boolean => {
+  takeOver?.(text)
+  return !!takeOver
 }
 
 /**
@@ -249,7 +266,7 @@ const cancelWords = () => {
 
 const toText = async () => {
   const text = await words()
-  if (text === null) return
+  if (text === null || takenOver(text)) return
 
   emit('text', text)
   recorder.reset()
@@ -259,7 +276,7 @@ const toText = async () => {
 /** The words to the clipboard: for somewhere this panel cannot reach on its own. */
 const toClipboard = async () => {
   const text = await words()
-  if (text === null) return
+  if (text === null || takenOver(text)) return
 
   await win().navigator.clipboard.writeText(text)
   new Notice('Transcript copied')
@@ -269,7 +286,7 @@ const toClipboard = async () => {
 
 const toSend = async () => {
   const text = await words()
-  if (text === null) return
+  if (text === null || takenOver(text)) return
 
   emit('send', text)
   recorder.reset()
@@ -278,7 +295,7 @@ const toSend = async () => {
 
 const toNote = async () => {
   const text = await words()
-  if (text === null) return
+  if (text === null || takenOver(text)) return
 
   emit('note', text)
   recorder.reset()
@@ -288,7 +305,8 @@ const toNote = async () => {
 if (props.autoStart) void begin()
 
 onBeforeUnmount(() => {
-  cancelWords()
+  if (busy.value) takeOver = props.heir?.() ?? null
+  if (!takeOver) cancelWords()
   stopPlaying()
   recorder.dispose()
 })
