@@ -163,7 +163,6 @@ export class DocxView extends FileView {
     this.externalChange = false
     this.pending = Promise.resolve()
     this.moves = []
-    this.state.outdated = false
     this.lost = ''
     this.contentEl.empty()
     this.contentEl.addClass('abele-word')
@@ -487,6 +486,7 @@ export class DocxView extends FileView {
       ? { ...model, readOnly: t('streamC.33aa26b75e194848') }
       : model
     this.state.save = { state: 'idle' }
+    this.state.outdated = false
     const host = this.contentEl.createDiv({ cls: 'abele-word-page-host' })
     this.vue = mountKit(host, {
       render: () =>
