@@ -65,6 +65,7 @@ import type { BindingState, BindingStateChange } from './chatBindingWrite'
 import { ChatLogWriter, type ChatSnapshot, type ParsedChat } from './ChatLog'
 import { sectionsOfLegacyGroups } from './toolSections'
 import { deferChat } from './chatCopy'
+import type { PathRename } from './noteRenames'
 import { isReplyCorrection } from './replyAnnotations'
 import type { HighlightColor } from '@/reader/highlights'
 import { CommentService } from './CommentService'
@@ -2687,8 +2688,8 @@ export class ChatSession
   undoReplyRevision(id: string): Promise<void> {
     return this.replyEdits.undoReplyRevision(id)
   }
-  followReplyProposalRename(oldPath: string, newPath: string): boolean {
-    return this.replyEdits.followReplyProposalRename(oldPath, newPath)
+  followReplyProposalRenames(renames: readonly PathRename[]): boolean {
+    return this.replyEdits.followReplyProposalRenames(renames)
   }
   decideReplyProposal(id: string, accept: boolean): Promise<void> {
     return this.replyEdits.decideReplyProposal(id, accept)

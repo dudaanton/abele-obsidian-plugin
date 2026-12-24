@@ -26,7 +26,8 @@ import { showMarkdown } from '@/scripting/formModal'
 import { SCRIPT_API_DOCS } from '@/scripting/apiDocs'
 import { SCRIPT_VIEW_DOCS } from '@/scripting/view/viewDocs'
 import { ChatStorage } from '@/ai/ChatStorage'
-import { followChatBindingRename } from '@/ai/chatBindingRenames'
+import { followChatBindingRenames } from '@/ai/chatBindingRenames'
+import { NoteRenames } from '@/ai/noteRenames'
 import { renameDelegationIdentity } from '@/ai/delegationIdentity'
 import { dictate } from '@/audio/voiceModal'
 import { applyQuickButton } from '@/quickButton/mount'
@@ -34,6 +35,9 @@ import { openQuickMenu } from '@/quickButton/open'
 import { HeaderCommands } from '@/headerButtons/viewActions'
 import { moveFooterFolds } from '@/composables/useFooterFold'
 import { moveFooterView } from '@/composables/useFooterView'
+
+/** The renames chats have still to follow, kept on this device until they have. */
+const RENAMES_KEY = 'abele-note-renames'
 
 interface AiFeatureHost extends Plugin {
   activateView(viewType: string): Promise<void>
@@ -162,6 +166,36 @@ export function registerAiFeatures(
     new Notice(t('streamB.couldNotFollowACardRenameIn.37cba1'))
     console.error('[Abele] Card link rename failed', error)
   }
+  const renames = new NoteRenames(
+    {
+      records: async (moved) => {
+        const followed = await Promise.allSettled([
+          CommentService.getInstance().handleRenames(moved),
+          ChatStorage.getInstance().handleNoteRenames(moved),
+        ])
+        for (const result of followed) if (result.status === 'rejected') throw result.reason
+      },
+      bindings: followChatBindingRenames,
+    },
+    {
+      load: () => plugin.app.loadLocalStorage(RENAMES_KEY),
+      save: (left) => plugin.app.saveLocalStorage(RENAMES_KEY, left),
+    },
+    renameNotFollowed
+  )
+  onPluginLayoutReady(plugin, () =>
+    renames.resume((path) => !!plugin.app.vault.getAbstractFileByPath(path))
+  )
+  plugin.registerEvent(plugin.app.workspace.on('quit', () => renames.flush()))
+  // A phone may stop the app in the background without it ever hearing that it quits.
+  const flushWhenHidden = () => {
+    if (document.visibilityState === 'hidden') renames.flush()
+  }
+  document.addEventListener('visibilitychange', flushWhenHidden)
+  plugin.register(() => {
+    document.removeEventListener('visibilitychange', flushWhenHidden)
+    renames.stop()
+  })
   plugin.registerEvent(
     plugin.app.vault.on('rename', (file, oldPath) => {
       if (file instanceof TFolder) renameDelegationIdentity(oldPath, file.path)
@@ -169,7 +203,7 @@ export function registerAiFeatures(
       // A chat is renamed after its title; comments on its answers name it by path.
       if (file.extension === 'abchat') {
         renameDelegationIdentity(oldPath, file.path)
-        void CommentService.getInstance().handleRename(oldPath, file.path).catch(renameNotFollowed)
+        renames.follow(oldPath, file.path)
         return
       }
       // A script's chats name it by path too, and follow it the same way a note's do.
@@ -181,17 +215,7 @@ export function registerAiFeatures(
       // The lists folded under it stay folded, and as far down and as open as they were.
       moveFooterFolds(oldPath, file.path)
       moveFooterView(oldPath, file.path)
-      // Keep binding rewrites behind existing maintenance of the same chat records.
-      void Promise.allSettled([
-        CommentService.getInstance().handleRename(oldPath, file.path),
-        ChatStorage.getInstance().handleNoteRename(oldPath, file.path),
-      ])
-        .then(async (followed) => {
-          // One chat that could not follow leaves the links of the others to be brought over.
-          await followChatBindingRename(oldPath, file.path)
-          for (const result of followed) if (result.status === 'rejected') throw result.reason
-        })
-        .catch(renameNotFollowed)
+      renames.follow(oldPath, file.path)
     })
   )
 

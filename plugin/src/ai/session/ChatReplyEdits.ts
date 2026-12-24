@@ -33,6 +33,7 @@ import {
   BindingWriteFailure,
 } from '../chatBindingWrite'
 import { readChat, deferRecovery, inspectMainChat } from '../chatCopy'
+import { leftPaths, movedPath, type PathRename } from '../noteRenames'
 import { ChatStorage } from '../ChatStorage'
 import { canClaimDelegationIdentity, claimDelegationIdentity } from '../delegationIdentity'
 import { CommentService } from '../CommentService'
@@ -615,12 +616,17 @@ export class ChatReplyEdits {
   }
 
   /** Path-only maintenance; safe during a turn and written by this session's usual writer. */
-  followReplyProposalRename(oldPath: string, newPath: string): boolean {
+  followReplyProposalRenames(renames: readonly PathRename[]): boolean {
+    const left = leftPaths(renames)
     let changed = false
     this.transcript.allChatMessages = this.transcript.allChatMessages.map((message) => {
-      if (message.replyProposal?.parent !== oldPath) return message
+      const proposal = message.replyProposal
+      if (!proposal || !left.has(proposal.parent)) return message
       changed = true
-      return { ...message, replyProposal: { ...message.replyProposal, parent: newPath } }
+      return {
+        ...message,
+        replyProposal: { ...proposal, parent: movedPath(proposal.parent, renames) },
+      }
     })
     if (changed) this.transcript.updateVisibleMessages()
     return changed

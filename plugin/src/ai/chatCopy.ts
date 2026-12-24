@@ -47,13 +47,32 @@ export async function deferRecovery(app: App, file: TFile): Promise<boolean> {
   }
 }
 
+/** Where a chat's records name the notes they belong to: comments and links, and bound cards. */
+const NOTE_FIELDS = /"(?:note|path|parent)"\s*:\s*("[^"\\]*(?:\\.[^"\\]*)*")/g
+const CARD_FIELDS = /"targetPath"\s*:\s*("[^"\\]*(?:\\.[^"\\]*)*")/g
+
+/** One walk of the text without parsing the chat, however many paths are asked about. */
+function namesAny(text: string, fields: RegExp, paths: ReadonlySet<string>): boolean {
+  for (const [, value] of text.matchAll(fields)) {
+    try {
+      if (paths.has(JSON.parse(value) as string)) return true
+    } catch {
+      return true
+    }
+  }
+  return false
+}
+
 /**
- * Whether a chat's file holds `value` as JSON text, without parsing it. A file that cannot be
- * told from its own bytes — another copy of it waits, or it is escaped some other way — may.
+ * Whether a chat's file names one of these notes, without parsing it. A file that cannot be told
+ * from its own bytes, as another copy of it waits, may.
  */
-export async function mayMention(app: App, file: TFile, value: string): Promise<boolean> {
-  const text = await app.vault.read(file)
-  if (text.includes(JSON.stringify(value).slice(1, -1)) || /\\[u/]/.test(text)) return true
+export async function mayMention(
+  app: App,
+  file: TFile,
+  notes: ReadonlySet<string>
+): Promise<boolean> {
+  if (namesAny(await app.vault.read(file), NOTE_FIELDS, notes)) return true
   return app.vault.adapter.exists(chatCopyPath(app, file.path))
 }
 
@@ -486,7 +505,33 @@ export async function readChatSnapshot(
   app: App,
   file: TFile,
   validate?: (content: string) => void
-): Promise<{ content: string; parsed: ParsedChat }> {
+): Promise<ChatFileSnapshot> {
+  const { content, parsed } = await readRecovered(app, file, validate)
+  return { content, parsed: parsed ?? (await parseChatCooperatively(content)) }
+}
+
+/** The same read of a chat with a card at one of `paths`. Null, and not parsed, without one. */
+export async function readChatWithCards(
+  app: App,
+  file: TFile,
+  paths: ReadonlySet<string>
+): Promise<ChatFileSnapshot | null> {
+  const { content, parsed } = await readRecovered(app, file)
+  if (!namesAny(content, CARD_FIELDS, paths)) return null
+  return { content, parsed: parsed ?? (await parseChatCooperatively(content)) }
+}
+
+interface ChatFileSnapshot {
+  content: string
+  parsed: ParsedChat
+}
+
+/** Parsed only when a waiting copy had to be compared with the file. */
+async function readRecovered(
+  app: App,
+  file: TFile,
+  validate?: (content: string) => void
+): Promise<{ content: string; parsed?: ParsedChat }> {
   let parsed: ParsedChat | undefined
   let parsedContent: string | undefined
   const content = await readChatText(
@@ -502,8 +547,7 @@ export async function readChatSnapshot(
     },
     validate
   )
-  if (parsed && parsedContent === content) return { content, parsed }
-  return { content, parsed: await parseChatCooperatively(content) }
+  return { content, parsed: parsedContent === content ? parsed : undefined }
 }
 
 /**

@@ -14,7 +14,7 @@ import {
 } from '@/editor/CommentPlugin'
 import type { ChatSession } from './ChatSession'
 import { ParentChats } from './comments/ParentChats'
-import { followNoteRename } from './comments/followNoteRename'
+import { followNoteRenames } from './comments/followNoteRename'
 import { expandComment, type CommentMoveResult } from './comments/expandComment'
 import { CommentLoads } from './comments/CommentLoads'
 import type { PreparedDiscussion } from './chatDiscussions'
@@ -23,6 +23,7 @@ import { ChatStorage } from './ChatStorage'
 import { AgentRegistry } from './agents/AgentRegistry'
 import { parseChatMetadata, serializeChat } from './ChatLog'
 import { deferRecovery, inspectChat } from './chatCopy'
+import type { PathRename } from './noteRenames'
 import { navigationPath } from './chatNavigation'
 import type { ReplyProposal } from './replyAnnotations'
 import { firstQuestion } from './chatText'
@@ -760,13 +761,18 @@ export class CommentService implements CommentInfoSource {
    *
    * A discussion can live in a chat folder; the storage inventory also finds those files.
    */
-  async handleRename(oldPath: string, newPath: string): Promise<void> {
+  handleRename(oldPath: string, newPath: string): Promise<void> {
+    return this.handleRenames([[oldPath, newPath]])
+  }
+
+  /** Every file is read once, however many notes moved together. */
+  async handleRenames(renames: readonly PathRename[]): Promise<void> {
     // Every comment file is about to be read anyway; an id written off earlier deserves
     // another look rather than staying blank for the rest of the session.
     this.missing.clear()
 
-    const failures = await followNoteRename(this, this.folder(), oldPath, newPath)
-    dispatchCommentsChanged(newPath)
+    const failures = await followNoteRenames(this, this.folder(), renames)
+    for (const [, newPath] of renames) dispatchCommentsChanged(newPath)
     if (failures.length) throw failures[0]
   }
 

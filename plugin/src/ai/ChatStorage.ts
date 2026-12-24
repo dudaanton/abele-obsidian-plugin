@@ -40,6 +40,7 @@ import {
   rewriteChat,
   rewriteSettled,
 } from './chatCopy'
+import { leftPaths, movedPath, type PathRename } from './noteRenames'
 import {
   chatPrefix,
   encodeRewriteCopy,
@@ -1938,69 +1939,84 @@ export class ChatStorage {
    * Static because `CommentService` needs the same rewrite over a comment's file, and a rename
    * that produced two different answers in the two places is the bug this avoids.
    */
-  static renamedNotes(notes: TouchedNote[], oldPath: string, newPath: string): TouchedNote[] {
-    return notes.map((note) => (note.path === oldPath ? { path: newPath, at: note.at } : note))
+  static renamedNotes(notes: TouchedNote[], renames: readonly PathRename[]): TouchedNote[] {
+    return notes.map((note) => {
+      const path = movedPath(note.path, renames)
+      return path === note.path ? note : { path, at: note.at }
+    })
+  }
+
+  handleNoteRename(oldPath: string, newPath: string): Promise<void> {
+    return this.handleNoteRenames([[oldPath, newPath]])
   }
 
   /**
-   * Follows a renamed note into every chat that wrote it — the index entry and the file both.
+   * Follows renamed notes into every chat that wrote them — the index entry and the file both.
    *
-   * Only the chats that name the old path are read: a rename of a note nothing worked on costs
+   * Only the chats that name an old path are read: a rename of a note nothing worked on costs
    * one walk of an in-memory array and no disk at all.
    */
-  async handleNoteRename(oldPath: string, newPath: string): Promise<void> {
-    const { app } = GlobalStore.getInstance()
-    const config = AbeleConfig.getInstance()
+  async handleNoteRenames(renames: readonly PathRename[]): Promise<void> {
+    const left = leftPaths(renames)
     const affected = this.getHistory().filter((entry) =>
-      entry.notes?.some((note) => note.path === oldPath)
+      entry.notes?.some((note) => left.has(note.path))
     )
     if (!affected.length) return
 
+    // One chat that cannot be written must not keep the ones after it, or the index, behind.
+    const failures: unknown[] = []
     for (const entry of affected) {
-      entry.notes = ChatStorage.renamedNotes(entry.notes ?? [], oldPath, newPath)
-
-      // Through the open session when there is one, so its log writer stays in step with the
-      // file it thinks it wrote; otherwise straight onto the end of the file, which is what a
-      // chat log is — the last meta record wins.
-      const session = ChatService.getInstance().getSessionByFile(entry.path)
-      if (session) {
-        session.touched.value = ChatStorage.renamedNotes(session.touched.value, oldPath, newPath)
-        await session.save()
-        continue
+      entry.notes = ChatStorage.renamedNotes(entry.notes ?? [], renames)
+      try {
+        await this.followNotes(entry.path, renames)
+      } catch (error) {
+        console.error('[Abele] Chat links did not follow a rename', entry.path, error)
+        failures.push(error)
       }
-
-      // A comment's file belongs to `CommentService.handleRename`, which rewrites `touched`
-      // there alongside the anchor. Both walks run on the same rename, and two of them reading
-      // this file and appending to it would leave whichever landed last overwriting the
-      // other's field — the anchor or the links, at random.
-      if (this.isCommentPath(entry.path)) continue
-
-      const file = app.vault.getAbstractFileByPath(entry.path)
-      if (!(file instanceof TFile)) continue
-      if (await deferRecovery(app, file)) continue
-      const metadata = parseChatMetadata(await app.vault.read(file))
-      if (isDiscussion(metadata)) continue // Its anchor and touched links have one writer.
-      if (!metadata?.touched?.length) continue
-      const touched = ChatStorage.renamedNotes(metadata.touched, oldPath, newPath)
-      if (JSON.stringify(touched) === JSON.stringify(metadata.touched)) continue
-      await this.transformDiscussion(file, (content) => {
-        const current = parseChatMetadata(content)
-        if (!current) throw new UiError(uiMessage('streamBError.1af2ceac85'))
-        return (
-          content +
-          serializeMetadata(
-            {
-              ...current,
-              touched: ChatStorage.renamedNotes(current.touched ?? [], oldPath, newPath),
-            },
-            current
-          )
-        )
-      })
     }
 
     GlobalStore.getInstance().chatLinksVersion.value++
-    await config.saveChatIndex()
+    await AbeleConfig.getInstance().saveChatIndex()
+    if (failures.length) throw failures[0]
+  }
+
+  private async followNotes(path: string, renames: readonly PathRename[]): Promise<void> {
+    const { app } = GlobalStore.getInstance()
+    // Through the open session when there is one, so its log writer stays in step with the
+    // file it thinks it wrote; otherwise straight onto the end of the file, which is what a
+    // chat log is — the last meta record wins.
+    const session = ChatService.getInstance().getSessionByFile(path)
+    if (session) {
+      session.touched.value = ChatStorage.renamedNotes(session.touched.value, renames)
+      await session.save()
+      return
+    }
+
+    // A comment's file belongs to `CommentService.handleRenames`, which rewrites `touched`
+    // there alongside the anchor. Both walks run on the same rename, and two of them reading
+    // this file and appending to it would leave whichever landed last overwriting the
+    // other's field — the anchor or the links, at random.
+    if (this.isCommentPath(path)) return
+
+    const file = app.vault.getAbstractFileByPath(path)
+    if (!(file instanceof TFile)) return
+    if (await deferRecovery(app, file)) return
+    const metadata = parseChatMetadata(await app.vault.read(file))
+    if (isDiscussion(metadata)) return // Its anchor and touched links have one writer.
+    if (!metadata?.touched?.length) return
+    const touched = ChatStorage.renamedNotes(metadata.touched, renames)
+    if (JSON.stringify(touched) === JSON.stringify(metadata.touched)) return
+    await this.transformDiscussion(file, (content) => {
+      const current = parseChatMetadata(content)
+      if (!current) throw new UiError(uiMessage('streamBError.1af2ceac85'))
+      return (
+        content +
+        serializeMetadata(
+          { ...current, touched: ChatStorage.renamedNotes(current.touched ?? [], renames) },
+          current
+        )
+      )
+    })
   }
 
   /** Public because `CommentService` creates the comment folder before writing into it. */
