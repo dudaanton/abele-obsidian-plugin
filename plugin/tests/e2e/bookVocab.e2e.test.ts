@@ -28,6 +28,7 @@ import { readerTapPoint } from './helpers/readerTapPoint'
 import { MADE_UP, VOCAB_COUNTS, buildVocabEpub } from '../fixtures/books/vocabBook'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { SCRIPT_FIXTURE, type ScriptFixtureSnapshot } from './helpers/scriptFixture'
+import { READER_REST } from './helpers/readerRest'
 
 targets('desktop', 'phone')
 
@@ -226,7 +227,9 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
         '---\\nword-forms: [māja, mājas, mājā]\\nword-books: ["[[words.epub]]"]\\n---\\n**māja** — a house\\n')
       const view = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(view.model.toc[0].href)
-      await until(() => vocab(view).count() > 0 && drawn(view).length, 8000)
+      await pageReady(view, 0)
+      // The card is indexed a while after it is written, and the lines are drawn a frame after the words are found.
+      await ready(() => section(view).done && vocab(view).count() > 0 && drawn(view).length && lines(view) === drawn(view).length, 'the card’s words underlined', 15000)
       const found = vocab(view).count()
       const onScreen = drawn(view).map((d) => d.text)
       const count = lines(view)
@@ -235,13 +238,13 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const link = doc.getElementById('to-two')
       const plain = drawn(view).find((d) => !link.contains(doc.elementFromPoint(d.rect.left + 1, d.rect.top + 1)))
       tapAt(doc, plain.rect)
-      const opened = await until(() => activePath() === ${JSON.stringify(CARD)} && activePath(), 5000)
+      const opened = await until(() => activePath() === ${JSON.stringify(CARD)} && activePath())
       closeNotes(); backToBook()
       // The book's own link, underlined too, is followed.
       await anchorReady(view, link)
       const rect = link.getClientRects()[0]
       tapAt(doc, rect)
-      const followed = await until(() => view.engine.renderer.getContents()[0]?.index === 1 ? 1 : null, 5000)
+      const followed = await until(() => view.engine.renderer.getContents()[0]?.index === 1 ? 1 : null)
       return { found, onScreen, lines: count, opened, followed, openedByLink: activePath() }
     `)
     expect(r.error).toBeUndefined()
@@ -263,11 +266,13 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
     async () => {
       const at = await runLong<{ error?: string; x?: number; y?: number; word?: string }>(
         `
+      ${READER_REST}
       const view = bookLeaf().view
       closeNotes(); backToBook()
       await view.engine.goTo(view.model.toc[0].href)
       await pageReady(view, 0)
-      await ready(() => drawn(view).length, 'underlined words', 5000)
+      // The finger comes from outside, a while after the word was measured: it must stand by then.
+      await rest(view, { index: 0, until: () => drawn(view).length, label: 'The page with its words underlined' })
       const doc = docOf(view)
       const link = doc.getElementById('to-two')
       await window.__e2eHost?.shot(${JSON.stringify(`${SHOTS}/book-vocab-lines.png`)})
@@ -292,10 +297,13 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
         stage?: number[]
       }>(
         `
-      const opened = await until(() => activePath() === ${JSON.stringify(CARD)} && activePath(), 5000)
+      ${READER_REST}
+      const opened = await until(() => activePath() === ${JSON.stringify(CARD)} && activePath())
       closeNotes(); backToBook()
       const view = bookLeaf().view
       await pageReady(view)
+      // Shown again, the page is laid out anew: where it starts and where it lies are read after that.
+      await rest(view, { label: 'The book back in front' })
       const r = view.contentEl.getBoundingClientRect()
       return { opened, from: view.engine.renderer.start, stage: [r.left, r.top, r.width, r.height] }
     `,
@@ -313,7 +321,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const turned = await runLong<{ error?: string; to?: number; lines?: number }>(
         `
       const view = bookLeaf().view
-      await ready(() => view.engine.renderer.start > ${opened.from} && drawn(view).length, 'swipe to underlined words', 5000)
+      await ready(() => view.engine.renderer.start > ${opened.from} && drawn(view).length, 'swipe to underlined words')
       await window.__e2eHost?.shot(${JSON.stringify(`${SHOTS}/book-vocab-turned.png`)})
       return { to: view.engine.renderer.start, lines: drawn(view).length }
     `,
@@ -347,22 +355,22 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const range = doc.createRange(); range.setStart(node, at); range.setEnd(node, at + 5)
       await anchorReady(view, range)
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await ready(() => view.model.selection, 'the word selected')
       await view.reading.highlight('green')
-      const h = await until(() => view.model.highlights.find((x) => x.text === 'kaķis'), 5000)
+      const h = await ready(() => view.model.highlights.find((x) => x.text === 'kaķis'), 'the highlight on the word')
       view.model.active = h
-      ;(await until(() => view.contentEl.querySelector('.abele-book-selection__more'), 3000)).click()
-      const button = await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 3000)
+      ;(await ready(() => view.contentEl.querySelector('.abele-book-selection__more'), 'the highlight’s bar')).click()
+      const button = await ready(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 'the menu’s item for the word’s forms')
       button.click()
-      const input = await until(() => document.querySelector('.abele-book-forms textarea'), 3000)
+      const input = await ready(() => document.querySelector('.abele-book-forms textarea'), 'the dialog for the word’s forms')
       const prefilled = input.value
       document.querySelector('.modal .mod-cta').click()
       const note = await until(async () => {
         const t = await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))
         return t.includes('forms::') ? t : null
-      }, 5000)
-      await until(() => vocab(view).rules().some((r) => r.target.kind === 'highlight'), 5000)
-      await until(() => drawn(view).some((d) => d.text === 'kaķis'), 5000)
+      })
+      await ready(() => vocab(view).rules().some((r) => r.target.kind === 'highlight'), 'the highlight’s rule')
+      await ready(() => section(view)?.matches.some((m) => m.key === 'kaķis'), 'the word found elsewhere')
       const found = section(view).matches.filter((m) => m.key === 'kaķis').length
       // Its own words are not underlined: only the highlight's colour is there.
       const own = doc.createRange(); own.setStart(node, at); own.setEnd(node, at + 5)
@@ -376,8 +384,8 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const drawnHere = drawn(view).map((d) => d.text)
       view.model.active = null
       tapAt(doc, other.getClientRects()[0])
-      const opened = await until(() => activePath() === ${JSON.stringify(NOTE)} && activePath(), 5000)
-      const flashed = !!(await until(() => [...document.querySelectorAll('.abele-line-flash')].some((el) => el.textContent.includes('kaķis')), 3000))
+      const opened = await until(() => activePath() === ${JSON.stringify(NOTE)} && activePath())
+      const flashed = !!(await until(() => [...document.querySelectorAll('.abele-line-flash')].some((el) => el.textContent.includes('kaķis'))))
       closeNotes(); backToBook()
       return { prefilled, note, found, drawnHere, ownDrawn, opened, flashed }
     `)
@@ -397,7 +405,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
         '---\\nword-forms: [kaķis]\\nword-language: lv\\nword-scope: language\\n---\\n**kaķis** — a cat\\n')
       const view = bookLeaf().view
       backToBook()
-      await until(() => vocab(view).rules().some((r) => r.id === 'note:' + ${JSON.stringify(CAT)}), 5000)
+      await ready(() => vocab(view).rules().some((r) => r.id === 'note:' + ${JSON.stringify(CAT)}), 'the second card’s rule')
       await view.engine.goTo(view.model.toc[0].href)
       const doc = await pageReady(view, 0)
       const h = view.model.highlights.find((x) => x.text === 'kaķis')
@@ -434,15 +442,17 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const before = vocab(view).count()
       await setProps(${JSON.stringify(CARD)}, (fm) => { fm['word-underline'] = false })
       await setProps(${JSON.stringify(CAT)}, (fm) => { fm['word-underline'] = false })
-      const afterCard = await until(() => vocab(view).count() === ${VOCAB_COUNTS.kakis} ? vocab(view).count() : null, 5000)
+      const afterCard = await until(() => vocab(view).count() === ${VOCAB_COUNTS.kakis} ? vocab(view).count() : null)
       const h = view.model.highlights.find((x) => x.text === 'kaķis')
       view.model.active = h
-      ;(await until(() => view.contentEl.querySelector('.abele-book-selection__more'), 3000)).click()
-      ;(await until(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 3000)).click()
-      const stop = await until(() => [...document.querySelectorAll('.modal button')].find((b) => b.textContent.trim() === 'Stop underlining'), 3000)
+      ;(await ready(() => view.contentEl.querySelector('.abele-book-selection__more'), 'the highlight’s bar')).click()
+      ;(await ready(() => (window.__e2eHost?.surfaces.menuItems() ?? [...document.querySelectorAll('.menu-item')]).find(item => /^(Underline this word|Change the words)/.test(item.querySelector('.menu-item-title')?.textContent)), 'the menu’s item for the word’s forms')).click()
+      const stop = await ready(() => [...document.querySelectorAll('.modal button')].find((b) => b.textContent.trim() === 'Stop underlining'), 'the button that stops underlining')
       stop.click()
-      await ready(() => vocab(view).count() === 0 && lines(view) === 0, 'vocabulary lines removed', 5000)
-      const note = await app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))
+      await ready(() => vocab(view).count() === 0 && lines(view) === 0, 'vocabulary lines removed')
+      const readNote = () => app.vault.read(app.vault.getAbstractFileByPath(${JSON.stringify(NOTE)}))
+      await until(async () => !(await readNote()).includes('forms::'))
+      const note = await readNote()
       return { before, afterCard, afterAll: lines(view) + vocab(view).count(), note }
     `)
     expect(r.error).toBeUndefined()
@@ -460,7 +470,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       const out = await t.execute(s.path, {}, { source: 'command' })
       const view = bookLeaf().view
       // Switched off at the end: the book had it, and does not now.
-      const ruled = !!(await until(() => !vocab(view).rules().some((r) => r.id === 'note:' + ${JSON.stringify(API_CARD)}), 5000))
+      const ruled = !!(await until(() => !vocab(view).rules().some((r) => r.id === 'note:' + ${JSON.stringify(API_CARD)})))
       return { out, ruled }
     `)
     expect(r.error).toBeUndefined()
@@ -504,7 +514,7 @@ describe.skipIf(!available)('words underlined everywhere in a book', () => {
       closeNotes()
       const leaf = (${createFixtureTab})(app.workspace)
       await leaf.setViewState({ type: 'markdown', state: { file: ${JSON.stringify(TERMS)}, mode: 'preview' }, active: true })
-      const link = await until(() => leaf.view.containerEl.querySelector('.markdown-reading-view a.abele-forms-link'), 5000)
+      const link = await until(() => leaf.view.containerEl.querySelector('.markdown-reading-view a.abele-forms-link'))
       if (!link) return { linked: null }
       const linked = link.textContent
       view.reading.stopSearch()
