@@ -1,12 +1,12 @@
 export const streamC = {
   'sync.sections.storageUnavailable':
-    'Abele nevarēja atvērt šīs ierīces iestatījumu krātuvi. Tiek izmantoti noklusējuma iestatījumi; iestatījumu ielāde un saglabāšana ir apturēta, lai aizsargātu ierīces lokālos iestatījumus. Mēģiniet vēlreiz, pārlādējot Abele, vai aizveriet un atkal atveriet glabātuvi.',
+    'Abele nevarēja atvērt šīs ierīces iestatījumu krātuvi. Tiek izmantoti noklusējuma iestatījumi; iestatījumu ielāde un saglabāšana ir pauzēta, lai aizsargātu ierīces lokālos iestatījumus. Mēģiniet vēlreiz, pārlādējot Abele, vai aizveriet un atkal atveriet krātuvi.',
   'sync.sections.retryStorage': 'Mēģināt vēlreiz un pārlādēt Abele',
   'sync.deviceScope.keyName': 'Šīs ierīces piekļuves atslēga',
   'sync.deviceScope.copyKey': 'Kopēt ierīces piekļuves atslēgu',
   'sync.deviceScope.key': 'Šīs ierīces piekļuves atslēga: {id}',
   'sync.deviceScope.preparing': 'Sagatavo ierīces piekļuvi…',
-  'sync.deviceScope.choose': 'Izvēlies vismaz vienu mapi, grupu vai failu.',
+  'sync.deviceScope.choose': 'Izvēlieties vismaz vienu mapi, grupu vai failu.',
   'sync.deviceScope.retains': 'Izņemtie faili paliek ierīcē un serverī. Nekas netiek dzēsts.',
   'sync.deviceScope.addedOne': 'Tiks sinhronizēts: {name}.',
   'sync.deviceScope.addedMany': 'Sinhronizācijai pievienots: {count}.',
@@ -25,11 +25,11 @@ export const streamC = {
   'sync.deviceScope.missingServer': 'Vēl nav serverī',
   'sync.deviceScope.sending': 'Sūta {completed} no {total}',
   'sync.deviceScope.beforeKey':
-    'Serverī vēl nav failu: {count}. Vispirms tos nosūta, tad izveido atslēgu.',
-  'sync.deviceScope.afterSend': 'Atslēgu izveido, kad faili ir serverī.',
+    'Serverī vēl nav failu: {count}. Vispirms tie tiks nosūtīti, tad tiks izveidots marķieris.',
+  'sync.deviceScope.afterSend': 'Marķieris tiks izveidots, kad faili būs serverī.',
   'sync.scopePicker.findKind': 'Ko meklēt',
   'sync.scopePicker.noNotes': 'vēl nav piezīmju',
-  'sync.scopePicker.noteCount': '{count} piezīmes',
+  'sync.scopePicker.noteCount': 'Piezīmes: {count}',
   'sync.scopePicker.folder.title': 'Mapes',
   'sync.scopePicker.folder.add': 'Pievienot mapi…',
   'sync.scopePicker.folder.find': 'Meklēt mapi',
@@ -56,7 +56,7 @@ export const streamC = {
 
   'debug.requestsBrowserOnly':
     'Pieprasījumi tiek ierakstīti no pievienota pārlūka. Šis mezgls neieraksta programmas saņemtos vai nosūtītos HTTP pieprasījumus.',
-  'debug.referencesTextFallback': 'Atrast atsauces uz {name} (teksta meklēšana)',
+  'debug.referencesTextFallback': 'Atrast {name} lietojumus (teksta meklēšana)',
   'sync.phone.offline': 'Sinhronizācija: serveris nav pieejams',
   'sync.phone.error': 'Sinhronizācijai jāpievērš uzmanība',
   'sync.phone.held': 'Sinhronizācija: dzēšana aizturēta',
@@ -91,7 +91,7 @@ export const streamC = {
   'sync.status.joining': 'Savienojas',
   'sync.status.idle': 'Viss sinhronizēts',
   'sync.status.syncing': 'Sinhronizē',
-  'sync.status.paused': 'Apturēts',
+  'sync.status.paused': 'Pauzēts',
   'sync.status.offline': 'Bezsaistē',
   'sync.status.error': 'Sinhronizācijas kļūda',
   'sync.status.held': 'Dzēšana aizturēta',
@@ -104,13 +104,13 @@ export const streamC = {
     other: '{count} konflikti',
   },
   'sync.status.heldLine': {
-    zero: 'Šajā ierīcē dzēsto failu skaits: {count}. Dzēšana citās ierīcēs ir aizturēta, jo vienlaikus dzēsts pārāk daudz failu. Cilnē «Sinhronizācija» izvēlieties dzēst tos visur vai atjaunot.',
-    one: 'Šajā ierīcē dzēsto failu skaits: {count}. Dzēšana citās ierīcēs ir aizturēta, jo vienlaikus dzēsts pārāk daudz failu. Cilnē «Sinhronizācija» izvēlieties dzēst tos visur vai atjaunot.',
+    zero: 'Šajā ierīcē dzēsto failu skaits: {count}. Dzēšana citās ierīcēs ir aizturēta, jo vienlaikus dzēsts pārāk daudz failu. Cilnē “Sinhronizācija” izvēlieties dzēst tos visur vai atjaunot.',
+    one: 'Šajā ierīcē dzēsto failu skaits: {count}. Dzēšana citās ierīcēs ir aizturēta, jo vienlaikus dzēsts pārāk daudz failu. Cilnē “Sinhronizācija” izvēlieties dzēst tos visur vai atjaunot.',
     other:
-      'Šajā ierīcē dzēsto failu skaits: {count}. Dzēšana citās ierīcēs ir aizturēta, jo vienlaikus dzēsts pārāk daudz failu. Cilnē «Sinhronizācija» izvēlieties dzēst tos visur vai atjaunot.',
+      'Šajā ierīcē dzēsto failu skaits: {count}. Dzēšana citās ierīcēs ir aizturēta, jo vienlaikus dzēsts pārāk daudz failu. Cilnē “Sinhronizācija” izvēlieties dzēst tos visur vai atjaunot.',
   },
   'sync.status.stagedLine':
-    'Gaida iestatījumi ({count}) — lietojiet tos un pārlādējiet cilnē «Sinhronizācija».',
+    'Gaida iestatījumi ({count}) — lietojiet tos un pārlādējiet cilnē “Sinhronizācija”.',
   'sync.status.changesAre': {
     zero: '{count} izmaiņu',
     one: '{count} izmaiņa',
@@ -118,7 +118,7 @@ export const streamC = {
   },
   'sync.status.title': 'Abele Sync: {status}',
   'sync.status.found': {
-    zero: 'Atrastas {count} nosūtāmas izmaiņas',
+    zero: 'Atrasts {count} nosūtāmu izmaiņu',
     one: 'Atrasta {count} nosūtāma izmaiņa',
     other: 'Atrastas {count} nosūtāmas izmaiņas',
   },
@@ -128,27 +128,27 @@ export const streamC = {
     other: 'Nosūtīšanu gaida {count} izmaiņas',
   },
   'sync.status.copies': {
-    zero: 'Blakus oriģinālam saglabāto konflikta kopiju skaits: {count}. Atveriet tās cilnē «Sinhronizācija».',
-    one: 'Blakus oriģinālam saglabāta {count} konflikta kopija. Atveriet tās cilnē «Sinhronizācija».',
+    zero: 'Blakus oriģinālam saglabāto konflikta kopiju skaits: {count}. Atveriet tās cilnē “Sinhronizācija”.',
+    one: 'Blakus oriģinālam saglabāta {count} konflikta kopija. Atveriet tās cilnē “Sinhronizācija”.',
     other:
-      'Blakus oriģinālam saglabātas {count} konflikta kopijas. Atveriet tās cilnē «Sinhronizācija».',
+      'Blakus oriģinālam saglabātas {count} konflikta kopijas. Atveriet tās cilnē “Sinhronizācija”.',
   },
-  'sync.status.decision': 'Cilnē «Sinhronizācija» jūsu lēmumu gaida: {count}.',
+  'sync.status.decision': 'Cilnē “Sinhronizācija” jūsu lēmumu gaida: {count}.',
   'sync.status.connecting': 'Savienojas ar sinhronizācijas serveri.',
   'sync.status.last': 'Pēdējā sinhronizācija: {when}',
   'sync.when.never': 'nekad',
   'sync.held.title': 'Dzēšana aizturēta',
   'sync.held.later': 'Izlemt vēlāk',
   'sync.held.laterTip':
-    'Aizvērt; dzēšana paliek aizturēta, un jautājums paliek cilnē «Sinhronizācija»',
+    'Aizvērt; dzēšana paliek aizturēta, un jautājums paliek cilnē “Sinhronizācija”',
   'sync.arrived.title': 'Iestatījumi mainīti citā ierīcē',
   'sync.arrived.later': 'Vēlāk',
-  'sync.arrived.laterTip': 'Aizvērt; iestatījumi turpinās gaidīt cilnē «Sinhronizācija»',
+  'sync.arrived.laterTip': 'Aizvērt; iestatījumi turpinās gaidīt cilnē “Sinhronizācija”',
   'sync.qr.title': 'Nolasīt QR kodu',
   'sync.qr.description': 'Nofotografējiet kodu ar tālruni vai izvēlieties tā attēlu.',
   'sync.qr.read': 'Nolasīt QR…',
   'sync.qr.readTip': 'Izmantot kameru vai izvēlēties QR koda attēlu',
   'sync.qr.missing':
-    'Savienojuma tokens nav atrasts. Pietuviniet kameru, lai kods aizpildītu lielāko daļu attēla, vai ielīmējiet tokenu.',
-  'sync.qr.error': 'Attēlu nevarēja nolasīt. Izmēģiniet citu attēlu vai ielīmējiet tokenu.',
+    'Savienojuma marķieris nav atrasts. Pietuviniet kameru, lai kods aizpildītu lielāko daļu attēla, vai ielīmējiet marķieri.',
+  'sync.qr.error': 'Attēlu nevarēja nolasīt. Izmēģiniet citu attēlu vai ielīmējiet marķieri.',
 } as const
