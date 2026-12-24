@@ -95,6 +95,8 @@ import {
   bytesOf,
   type NativeFs,
 } from './vaultWrites'
+import { folderOf, normalizationPossible, notFound, stamp } from './hostFs/fileFacts'
+import { RetentionIdle } from './hostFs/retentionIdle'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -237,8 +239,6 @@ const STARTUP_INDEX_POLL_MS = 50
 const INVENTORY_PASS = Symbol.for('abele.sync.inventory-pass-v1')
 const INVENTORY_DIRECTORIES = Symbol.for('abele.sync.inventory-directories-v1')
 const INVENTORY_CHILDREN = Symbol.for('abele.sync.inventory-children-v1')
-const normalizationPossible = (path: string) =>
-  path !== path.normalize('NFC') || path.normalize('NFD') !== path
 
 export interface ObsidianFileSystemOptions {
   adapter?: DataAdapter
@@ -528,61 +528,63 @@ export class ObsidianFileSystem implements FileSystem {
     if (host)
       for (const item of items)
         pending.push(host.deferScanInstallation(this.pathKey(item.path), receiptsReady))
-    const batch = this.withScanMutation(paths, () =>
-      nativeInstallBatch(
-        {
-          fs: this,
-          disk: this.disk,
-          native,
-          io: this.io,
-          journal: this.journal,
-          freeName: (path) => this.writer.freeName(path, 'tmp'),
-          ownsStage: (path) =>
-            isAdapterTemp(path) &&
-            (!this.privateRoot ||
-              withinRoot(path, stagingDirectory(this.configDir, this.privateRoot))),
-          assertReady: () => this.runtimeFence?.assertReady(),
-          validate: (path) => this.validateConditionalPath(path),
-          parents: (path) => this.makeParents(path),
-          publish: async (from, to, signal) => {
-            const release = this.beginEngineMutation([to])
-            try {
-              await this.beforeEngineMutation?.([to])
-              signal?.throwIfAborted()
-              this.runtimeFence?.assertReady()
-              await native.installExclusive(from, to)
-            } finally {
-              release()
-            }
-          },
-          recoveryVerification: (receipt) => {
-            // Device-local lifecycle evidence; never an installation acknowledgement.
-            this.diagnostic?.(
-              'stage recovery verification',
-              receipt.startedAt,
-              JSON.stringify(receipt),
-              [receipt.target, receipt.stage]
-            )
-            console.debug('[abele-sync] stage recovery verification', receipt)
-          },
-          retire: host
-            ? (work) => {
-                retire = work
+    const batch = this.withScanMutation(
+      paths,
+      () =>
+        nativeInstallBatch(
+          {
+            fs: this,
+            disk: this.disk,
+            native,
+            io: this.io,
+            journal: this.journal,
+            freeName: (path) => this.writer.freeName(path, 'tmp'),
+            ownsStage: (path) =>
+              isAdapterTemp(path) &&
+              (!this.privateRoot ||
+                withinRoot(path, stagingDirectory(this.configDir, this.privateRoot))),
+            assertReady: () => this.runtimeFence?.assertReady(),
+            validate: (path) => this.validateConditionalPath(path),
+            parents: (path) => this.makeParents(path),
+            publish: async (from, to, signal) => {
+              const release = this.beginEngineMutation([to])
+              try {
+                await this.beforeEngineMutation?.([to])
+                signal?.throwIfAborted()
+                this.runtimeFence?.assertReady()
+                await native.installExclusive(from, to)
+              } finally {
+                release()
               }
-            : undefined,
-          installed: async (item) => {
-            this.writtenStat = { path: item.path, size: item.size, mtime: item.mtime }
-            this.awaitingIndex.add(item.path)
-            this.wrote([item.path], 'file')
-            installed.push(item)
-            // A later cohort failure must not lose proof for names already published.
-            const clock = await native.fileContentRevision?.(item.path)
-            if (clock) publishedClocks.set(item.path, clock)
+            },
+            recoveryVerification: (receipt) => {
+              // Device-local lifecycle evidence; never an installation acknowledgement.
+              this.diagnostic?.(
+                'stage recovery verification',
+                receipt.startedAt,
+                JSON.stringify(receipt),
+                [receipt.target, receipt.stage]
+              )
+              console.debug('[abele-sync] stage recovery verification', receipt)
+            },
+            retire: host
+              ? (work) => {
+                  retire = work
+                }
+              : undefined,
+            installed: async (item) => {
+              this.writtenStat = { path: item.path, size: item.size, mtime: item.mtime }
+              this.awaitingIndex.add(item.path)
+              this.wrote([item.path], 'file')
+              installed.push(item)
+              // A later cohort failure must not lose proof for names already published.
+              const clock = await native.fileContentRevision?.(item.path)
+              if (clock) publishedClocks.set(item.path, clock)
+            },
           },
-        },
-        items,
-        work
-      ),
+          items,
+          work
+        ),
       items.map((item) => item.path)
     )
     return batch
@@ -1947,6 +1949,7 @@ export class ObsidianFileSystem implements FileSystem {
         return this.native.fileIdentity(path)
       }
     this.conditional = new ConditionalFiles(conditionalHost)
+    this.retention = new RetentionIdle(this.conditional)
   }
 
   private leasedConditionalHost(base: ConditionalFileHost, check: () => void): ConditionalFileHost {
@@ -2198,60 +2201,9 @@ export class ObsidianFileSystem implements FileSystem {
     if (inspectedAbsent(this.startupInventory?.(), this.conditionalRoot)) return Promise.resolve()
     return this.conditional.recover()
   }
-  private retentionIdle = false
-  private retentionTimer?: number
-  private retentionRunning?: Promise<void>
-  private retentionScheduling?: Promise<void>
-  private retentionAbort?: AbortController
-  private retentionGeneration = 0;
+  private readonly retention: RetentionIdle;
   [RETENTION_IDLE](idle: boolean): Promise<void> {
-    if (idle === this.retentionIdle)
-      return Promise.all([this.retentionRunning, this.retentionScheduling]).then(() => {})
-    this.retentionIdle = idle
-    this.retentionAbort?.abort()
-    const controller = new AbortController()
-    this.retentionAbort = controller
-    const generation = ++this.retentionGeneration
-    window.clearTimeout(this.retentionTimer)
-    this.retentionTimer = undefined
-    if (!idle) return Promise.all([this.retentionRunning, this.retentionScheduling]).then(() => {})
-    let retryDelay = 0
-    const schedule = async () => {
-      await this.retentionRunning
-      if (!this.retentionIdle || generation !== this.retentionGeneration) return
-      const delay = await this.conditional.maintenanceDelay()
-      if (!this.retentionIdle || generation !== this.retentionGeneration || delay === null) return
-      this.retentionTimer = window.setTimeout(
-        () => {
-          if (!this.retentionIdle || generation !== this.retentionGeneration) return
-          this.retentionRunning = this.conditional
-            .maintenanceStep(() => {
-              if (!this.retentionIdle || generation !== this.retentionGeneration)
-                throw new Error('retention idle period ended')
-            }, controller.signal)
-            .then(() => {
-              retryDelay = 0
-            })
-            .catch((error) => {
-              retryDelay = 1000
-              if (this.retentionIdle && generation === this.retentionGeneration)
-                console.debug('[abele-sync] retention maintenance remains pending', error)
-            })
-            .finally(() => {
-              this.retentionRunning = undefined
-              if (this.retentionIdle && generation === this.retentionGeneration)
-                this.retentionScheduling = schedule().catch((error) =>
-                  console.debug('[abele-sync] retention scheduling remains pending', error)
-                )
-            })
-        },
-        Math.max(25, retryDelay, Math.min(delay, 0x7fffffff))
-      )
-    }
-    this.retentionScheduling = schedule().catch((error) =>
-      console.debug('[abele-sync] retention scheduling remains pending', error)
-    )
-    return Promise.resolve()
+    return this.retention.set(idle)
   }
 
   /** Obsidian desktop's `fs.promises`, or null on a phone (`vaultWrites.nativeOf`). */
@@ -2304,8 +2256,9 @@ export class ObsidianFileSystem implements FileSystem {
             if (key === 'syncPath' || key === 'syncFile')
               return this.trackMutation(Promise.resolve(value.apply(target, args)))
             const count = key === 'archiveBackup' || key === 'rmdirEmpty' ? 1 : 2
-            return this.withScanMutation(args.slice(0, count) as string[], () =>
-              value.apply(target, args),
+            return this.withScanMutation(
+              args.slice(0, count) as string[],
+              () => value.apply(target, args),
               key === 'installExclusive' ? [args[1] as string] : []
             )
           }
@@ -5525,23 +5478,6 @@ export class ObsidianFileSystem implements FileSystem {
       return null
     }
   }
-}
-
-/** The folder holding `target`; `/` for a file at the root, which is what `list` takes. */
-function folderOf(target: string): string {
-  const cut = target.lastIndexOf('/')
-  return cut === -1 ? '/' : target.slice(0, cut)
-}
-
-/** The wire has no time before 1970; a file that claims one is dated at the epoch. */
-function stamp(mtime: number): number {
-  return Math.max(0, Math.round(mtime))
-}
-
-/** Adapter null and explicit missing-path errors mean absent; access and I/O errors do not. */
-function notFound(cause: unknown): boolean {
-  const code = typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 function conflictAt(path: string, standing: Stat): EngineError {
