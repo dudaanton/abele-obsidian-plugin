@@ -1460,6 +1460,10 @@ export class AttachmentStore {
   async inspectDisconnect(): Promise<DisconnectCheck> {
     return this.options.serial.run(() => this.disconnectInventory())
   }
+  private async anyExists(paths: string[]): Promise<boolean> {
+    for (const path of paths) if (await this.options.host.exists(path)) return true
+    return false
+  }
   private async disconnectInventory(): Promise<DisconnectCheck> {
     const doc = await this.document()
     const blockers: string[] = []
@@ -1479,11 +1483,19 @@ export class AttachmentStore {
         doc,
         file
       )
-      if (!base || !(await this.options.host.exists(base.path))) {
+      // Once back on this device the file is an ordinary one again. What sync recorded for it
+      // since, an exchanged edit, move or deletion, proves it as well as the download did.
+      const entry = await this.options.ledger.byFileId(file.fileId)
+      if (!base || (entry && !(await this.anyExists([entry.path, base.path])))) {
         blockers.push(file.fileId + ':local-original-missing')
         continue
       }
-      if (!(await this.options.host.matches(base))) blockers.push(file.fileId + ':local-changed')
+      if (
+        entry &&
+        !(await this.options.host.matches(entry)) &&
+        !(await this.options.host.matches(base))
+      )
+        blockers.push(file.fileId + ':local-changed')
       for (const artifact of file.retained) {
         if (await this.options.privateArtifactRecovered?.(artifact.path)) continue
         if (!(await this.options.host.exists(artifact.path))) {

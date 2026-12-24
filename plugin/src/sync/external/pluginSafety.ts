@@ -234,6 +234,30 @@ export async function inspectExistingLedger(
   }
 }
 
+type LedgerHead = { path: string; sha: string; size: number }
+/** What ordinary sync last recorded for these files, read without opening the ledger. */
+async function ledgerHeads(
+  factory: IDBFactory,
+  name: string,
+  ids: string[]
+): Promise<Map<string, LedgerHead>> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = factory.open(name)
+    request.onupgradeneeded = () => request.transaction.abort()
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => resolve(request.result)
+  })
+  try {
+    const tx = db.transaction('entries', 'readonly')
+    const done = completion(tx, 'cannot inspect offloaded file heads')
+    const index = tx.objectStore('entries').index('byFileId')
+    const rows = await Promise.all(ids.map((id) => wait<LedgerHead | undefined>(index.get(id))))
+    await done
+    return new Map(ids.flatMap((id, at) => (rows[at] ? [[id, rows[at]] as const] : [])))
+  } finally {
+    db.close()
+  }
+}
 /** Missing activated databases are refused before even the ordinary open can allocate one. */
 export async function checkExternalMigration(app: App, factory: IDBFactory): Promise<void> {
   if (app.loadLocalStorage(EXTERNAL_SWITCH_KEY) != null)
@@ -841,7 +865,9 @@ export async function recoverExternalState(
     for (const file of document.files) {
       if (
         !file.lastProvenLocalBase ||
-        !(await stage('external-proven-base', () => store.byFileId(file.fileId)))
+        // A file that came back and was then deleted everywhere has no head any more.
+        ((file.representation !== 'hydrated' || file.pendingOperationId) &&
+          !(await stage('external-proven-base', () => store.byFileId(file.fileId))))
       )
         throw new ExternalRecoveryRequired('external proven base/head is missing')
       if (file.projectionPath)
@@ -1226,6 +1252,15 @@ export async function requireExternalLifecycleSafety(
         : undefined
       if (proofKeys.length && (!proofs || proofs.identity !== found?.identity))
         throw new ExternalRecoveryRequired('ledger identity changed during inspection')
+      const heads = proofKeys.length
+        ? await inspectionRead(inspection, assertCurrent, () =>
+            ledgerHeads(
+              factory,
+              name,
+              doc.files.map((file) => file.fileId)
+            )
+          )
+        : new Map<string, LedgerHead>()
       const verifyLocal = async (path: string, sha: string, size: number) => {
         const scope = inspection.scope ?? connectionRoot(app)
         if (scope && !withinRoot(path, scope)) return
@@ -1274,7 +1309,14 @@ export async function requireExternalLifecycleSafety(
             throw new ExternalRecoveryRequired('installation proof is unreadable')
           const base = installationBase(typeof rawProof === 'string' ? rawProof : null, doc, file)
           if (!base) throw new ExternalRecoveryRequired('materialization is incomplete')
-          await verifyLocal(base.path, base.sha, base.size)
+          // Back on this device it is an ordinary file: sync may have exchanged an edit, a
+          // move or its deletion since, and then its own record is the proof.
+          const head = heads.get(file.fileId)
+          if (head)
+            await verifyLocal(head.path, head.sha, head.size).catch(async () => {
+              assertCurrent()
+              await verifyLocal(base.path, base.sha, base.size)
+            })
         }
         for (const artifact of file.retained) {
           await verifyLocal(artifact.path, artifact.sha, artifact.size)

@@ -214,3 +214,54 @@ describe('offloaded files while something else about the connections changes', (
     }
   })
 })
+
+describe('disconnecting after a file that came back was used', () => {
+  it.each([
+    ['edited', false],
+    ['edited', true],
+    ['deleted', false],
+    ['deleted', true],
+    ['renamed', false],
+  ] as const)('leaves when the file was %s and synced (restart %s)', async (change, restart) => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      await s.host.hydrate(path)
+      if (change === 'edited') await s.app.vault.adapter.write(path, 'an edit made here')
+      else if (change === 'deleted') await s.app.vault.adapter.remove(path)
+      else await s.app.vault.rename(s.app.vault.getAbstractFileByPath(path)!, 'Media/moved.bin')
+      await s.ui.sync(media.id)
+      const now = change === 'renamed' ? 'Media/moved.bin' : path
+      expect([...media.server.items.values()].some((one) => one.path === now)).toBe(
+        change !== 'deleted'
+      )
+      if (restart) {
+        await s.restart()
+        await s.running(media.id)
+      }
+      await s.ui.disconnect(media.id)
+      expect(s.registry.records()).toEqual([])
+      expect(await s.app.vault.adapter.exists(now)).toBe(change !== 'deleted')
+      if (change === 'edited')
+        expect(await s.app.vault.adapter.read(path)).toBe('an edit made here')
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('still refuses to leave with bytes neither the download nor sync ever recorded', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      await s.host.hydrate(path)
+      await s.app.vault.adapter.write(path, 'an unexchanged edit')
+      await expect(s.ui.disconnect(media.id)).rejects.toThrow()
+      expect(await s.app.vault.adapter.read(path)).toBe('an unexchanged edit')
+      expect(s.registry.records()).toHaveLength(1)
+    } finally {
+      await s.close()
+    }
+  })
+})
