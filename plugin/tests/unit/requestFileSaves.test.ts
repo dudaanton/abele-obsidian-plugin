@@ -56,6 +56,27 @@ it('keeps an edit just typed when its tab is opened again before it is written',
   model.destroy()
 })
 
+/** An edit the node was away for: typed, refused once, and still in the tab. */
+async function refusedOnce() {
+  vi.useFakeTimers()
+  const { file, port } = slowFile(two, 0)
+  const all = await opened(port)
+  vi.spyOn(port, 'read').mockRejectedValueOnce(new Error('The node is away'))
+  all.address(all.ids[0], 'typed')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(all.model.entry(all.ids[0]).error).toMatch(/Not saved: .*away/)
+  expect(file.text).toBe(two)
+  return { ...all, file, port, id: all.ids[0] }
+}
+
+it('keeps an edit that was not saved when its request is opened again', async () => {
+  const { model, id } = await refusedOnce()
+  await model.open(id)
+  expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
+  expect(model.entry(id).error).toMatch(/Not saved/)
+  model.destroy()
+})
+
 it('saves an edit made while the previous one is still being written', async () => {
   vi.useFakeTimers()
   const { file, port } = slowFile(two)

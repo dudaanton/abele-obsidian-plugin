@@ -471,7 +471,8 @@ export class RequestsModel {
         await this.refreshFiles()
         const file = this.files?.get(id)
         if (!file) throw new Error('The request file is gone')
-        if (!this.saves.has(id)) {
+        // An edit the file does not have yet stays, with why it is not saved.
+        if (!this.saves.has(id) && !this.files?.isEditing(id)) {
           entry.doc = file.doc
           entry.error = undefined
         }
