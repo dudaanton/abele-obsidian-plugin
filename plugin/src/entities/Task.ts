@@ -122,8 +122,10 @@ export class Task {
   private cleanedUp = false
   // a second click waits for the first one to be written
   private toggling: Promise<void> | null = null
-  // a reload asked for meanwhile, which would have taken the click back
-  private reloadAfterToggle = false
+  // a move to another day shown already and not written yet
+  private shifting = false
+  // a reload asked for during either, which would have taken it back
+  private reloadAfterChange = false
 
   constructor(data: TaskCreateDTO & { id?: string; wikilink: string; filePath?: string }) {
     this.id = data.id || genid()
@@ -206,10 +208,11 @@ export class Task {
   /**
    * Takes the text and properties from the note itself, for a change about to be made to it: the
    * metadata cache may still hold the version before the last save. Completion is returned, not
-   * applied, as the caller is usually the one changing it. A note that is gone leaves the task
-   * as it was.
+   * applied, as the caller is usually the one changing it. `shift` moves the dates read by days in
+   * the same step, so a card moved already is never drawn back on its old day. A note that is gone
+   * leaves the task as it was.
    */
-  async readNote(): Promise<{ completedAt: dayjs.Dayjs | null } | null> {
+  async readNote(shift = 0): Promise<{ completedAt: dayjs.Dayjs | null } | null> {
     const note = await getNoteData(this.taskPath)
     if (!note) {
       if (!this.content) this.taskNotFound = true
@@ -218,6 +221,7 @@ export class Task {
     this.taskNotFound = false
     this.createdAt = parseDateOrNull(note.created)
     this.applyProperties(note)
+    this.moveDates(shift)
     this.applyContent(note.content)
     return { completedAt: parseDateOrNull(note.completed) }
   }
@@ -226,10 +230,10 @@ export class Task {
     if (this.cleanedUp || (this.loaded && !force)) {
       return
     }
-    // The cache may be of any moment before the click: applied now, it would undo the completion
-    // that is about to be written.
-    if (this.loaded && this.toggling !== null) {
-      this.reloadAfterToggle = true
+    // The cache may be of any moment before the click or drop: applied now, it would undo the
+    // completion or the dates that are about to be written.
+    if (this.loaded && (this.toggling !== null || this.shifting)) {
+      this.reloadAfterChange = true
       return
     }
     this.loaded = true
@@ -470,17 +474,17 @@ export class Task {
     }
   }
 
-  /** The reload held back by a toggle, from the note itself: its cache may not have the toggle. */
+  /** The reload held back by a change, from the note itself: its cache may not have the change. */
   private async reloadMissed() {
     // Again when one more was asked for during the read.
-    while (this.reloadAfterToggle && !this.cleanedUp) {
-      this.reloadAfterToggle = false
+    while (this.reloadAfterChange && !this.cleanedUp) {
+      this.reloadAfterChange = false
       try {
         const note = await this.readNote()
         if (note) this.completedAt = note.completedAt
         else this.taskNotFound = true
       } catch (error) {
-        console.debug('Could not reload a task after its completion', error)
+        console.debug('Could not reload a task after its change', error)
       }
     }
   }
@@ -531,12 +535,33 @@ export class Task {
 
   /**
    * Moves the whole task by days, in the note as it is now. Only `date` and `due` are written: a
-   * time beside them, or inside them, stays as it is.
+   * time beside them, or inside them, stays as it is. The card moves at once, not when the note has
+   * been read: a dropped card was drawn on its old day meanwhile, and then jumped. It goes back if
+   * the note could not be written.
    */
   async shiftDays(days: number) {
-    if (!(await this.readNote())) throw new Error('Task no longer exists')
+    const { date, due, dateTime, dueTime } = this
+    this.shifting = true
+    this.moveDates(days)
+    try {
+      await this.shiftInNote(days)
+    } catch (error) {
+      Object.assign(this, { date, due, dateTime, dueTime })
+      throw error
+    } finally {
+      this.shifting = false
+      await this.reloadMissed()
+    }
+  }
+
+  private moveDates(days: number) {
+    if (!days) return
     for (const field of ['date', 'due', 'dateTime', 'dueTime'] as const)
       if (this[field]) this[field] = this[field].add(days, 'day')
+  }
+
+  private async shiftInNote(days: number) {
+    if (!(await this.readNote(days))) throw new Error('Task no longer exists')
     const { date, due } = this
     let written: TaskDates | null = null
     await this.writeTaskToFile(false, true, {

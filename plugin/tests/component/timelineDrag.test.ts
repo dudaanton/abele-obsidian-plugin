@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import dayjs from 'dayjs'
 import 'dayjs/locale/ru'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -549,6 +549,71 @@ describe('timeline task dragging', () => {
     expect(current.date?.format('YYYY-MM-DD')).toBe('2030-06-15')
     expect(days()).toEqual(['date:2030-06-15'])
   })
+
+  it.each([false, true])(
+    'keeps the card where it was let go in every frame until the month folds (reindexed meanwhile: %s)',
+    async (reindexed) => {
+      const app = useVault([
+        {
+          path: 'Sample/sample-current.md',
+          frontmatter: { type: 'task', date: '2030-06-15' },
+          content: 'sample-current',
+        },
+      ])
+      const current = reactive(sample('sample-current', '2030-06-15')) as Task
+      await render([current])
+      vi.mocked(row().element.getBoundingClientRect).mockRestore()
+      useDragClock()
+      // Both the note's read and its write take several frames, as on a real disk.
+      const slow = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+      const read = app.vault.read.bind(app.vault)
+      vi.spyOn(app.vault, 'read').mockImplementation(async (file) => {
+        await slow(80)
+        return read(file)
+      })
+      const process = app.fileManager.processFrontMatter.bind(app.fileManager)
+      vi.spyOn(app.fileManager, 'processFrontMatter').mockImplementation(async (file, change) => {
+        await slow(80)
+        await process(file, change)
+      })
+      const blocks = view.get('.abele-timeline__blocks').element as HTMLElement
+      const nativeRect = HTMLElement.prototype.getBoundingClientRect
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        if (this.classList.contains('abele-timeline__drag-card'))
+          return new DOMRect(20, parseFloat(this.style.top), 250, 40)
+        const day = this.closest<HTMLElement>('.abele-timeline__date-block')?.dataset.abeleAnchor
+        if (!day || !this.classList.contains('abele-timeline__task')) return nativeRect.call(this)
+        const padding = parseFloat(blocks.style.paddingTop) || 0
+        return new DOMRect(20, 180 + padding + days().indexOf(day) * 70 - owner.scrollTop, 250, 40)
+      })
+
+      await pointer('pointerdown', 80, 190, row().element)
+      await pointer('pointermove', 80, 205)
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(
+        view.get('[data-abele-anchor="date:2030-06-16"]').element
+      )
+      await pointer('pointermove', 80, 270)
+      const dropped = document
+        .querySelector('.abele-timeline__drag-card')!
+        .getBoundingClientRect().top
+      await pointer('pointerup', 80, 270)
+      const tops: number[] = []
+      for (let at = 0; at < 1500 && !blocks.className.includes('settling'); at += 16) {
+        tops.push(row().element.getBoundingClientRect().top)
+        // An index pass over the note as it was before the drop.
+        if (reindexed && tops.length === 3) void current.load(true)
+        await vi.advanceTimersByTimeAsync(16)
+      }
+      expect(tops.length).toBeGreaterThan(10)
+      expect(Math.max(...tops.map((top) => Math.abs(top - dropped)))).toBeLessThanOrEqual(1)
+      expect(days()).toEqual(['date:2030-06-16'])
+      expect(await read(app.vault.getFileByPath('Sample/sample-current.md')!)).toContain(
+        '2030-06-16'
+      )
+    }
+  )
 
   it('cancels a drop outside, a cancelled pointer, and disposal without writing', async () => {
     const current = sample('sample-current', '2030-06-15')
