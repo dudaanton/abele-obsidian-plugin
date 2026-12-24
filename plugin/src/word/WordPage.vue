@@ -163,6 +163,7 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 
+import { Notice } from 'obsidian'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { paragraphTextEdit } from './textEditor'
 import { movedParagraphs } from './movedParagraphs'
@@ -187,8 +188,10 @@ const props = withDefaults(
   defineProps<{
     model: WordPageModel
     save?: WordSaveState
+    /** Where the edit this model comes from moved the paragraphs; told from the text without it. */
+    moved?: (paragraph: number) => number | null
   }>(),
-  { save: () => ({ state: 'idle' }) }
+  { save: () => ({ state: 'idle' }), moved: undefined }
 )
 
 const emit = defineEmits<{
@@ -258,20 +261,32 @@ watch(editing, (value) => emit('editorState', value !== null))
 /** A paragraph added or taken out moves the numbers after it, and what is kept by them. */
 watch(paragraphs, (now, before) => {
   if (now.length === before.length) return
-  const moved = movedParagraphs(before, now)
-  const drafts = [...pendingDrafts]
+  const moved = props.moved ?? movedParagraphs(before, now)
+  const drafts = new Map(pendingDrafts)
   pendingDrafts.clear()
+  // The field left open is a draft too, and goes the way of the others when its place is gone.
+  if (editing.value !== null && moved(editing.value) === null) {
+    if (draft.value !== baseline.value) drafts.set(editing.value, draft.value)
+    editing.value = null
+  }
   for (const [number, text] of drafts) {
     const to = moved(number)
+    const was = before.find((p) => p.number === number)
     if (to !== null) pendingDrafts.set(to, text)
+    // Its paragraph was taken apart or away: the words are shown, never put into another one.
+    else if (!was || text !== paragraphText(was))
+      new Notice(t('streamC.7e1efe342c6d71de', { v1: text }), 0)
   }
   for (const place of [editing, selected])
-    if (place.value !== null) place.value = moved(place.value) ?? place.value
+    if (place.value !== null) place.value = moved(place.value)
 })
 watch(
   () => props.save.state,
   (state) => {
-    if (state === 'failed' && pendingDrafts.size) {
+    if (state === 'failed' && editing.value !== null && draft.value !== baseline.value) {
+      // Someone is typing: the field stays, and what it held before counts as unsaved again.
+      if (pendingDrafts.has(editing.value)) baseline.value = paragraphText(current.value)
+    } else if (state === 'failed' && pendingDrafts.size) {
       const first = pendingDrafts.entries().next().value
       const p = first && paragraphs.value.find((p) => p.number === first[0])
       if (p) {

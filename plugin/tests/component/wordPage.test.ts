@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { Notice } from 'obsidian'
 import WordPage from '@/word/WordPage.vue'
 import type { WordPageModel } from '@/word/pageModel'
 
@@ -178,6 +179,58 @@ describe('the Word page', () => {
     })
     expect(page.find('[role="toolbar"]').exists()).toBe(false)
     expect(page.text()).toContain('Read only: the file is protected')
+    page.unmount()
+  })
+})
+
+/** A document of paragraphs with these texts. */
+const pageOf = (...texts: string[]): WordPageModel => ({
+  styles: [],
+  blocks: texts.map((text, i) => ({ kind: 'paragraph', number: i + 1, runs: [{ text }] })),
+})
+
+describe('typing while another edit is being saved', () => {
+  async function typing(texts: string[], number: number, text: string) {
+    Notice.shown.length = 0
+    const page = mount(WordPage, { props: { model: pageOf(...texts) }, attachTo: document.body })
+    await page.find(`[data-paragraph="${number}"] .abele-word-line__text`).trigger('click')
+    await page.find('textarea').setValue(text)
+    return page
+  }
+
+  it('shows text that lost its paragraph instead of putting it into another', async () => {
+    const page = await typing(['One', 'Two', 'Three'], 2, 'Two, typed late')
+    await page.setProps({ model: pageOf('One', 'Three'), save: { state: 'saved' } })
+    expect(page.find('textarea').exists()).toBe(false)
+    expect(Notice.shown).toEqual(['Not saved: Two, typed late'])
+    page.unmount()
+  })
+
+  it('shows a kept draft that lost its paragraph', async () => {
+    const page = await typing(['One', 'Two', 'Three'], 2, 'Two, typed late')
+    await page.find('textarea').trigger('keydown', { key: 'Escape' })
+    await page.setProps({ model: pageOf('One', 'Three'), save: { state: 'saved' } })
+    expect(Notice.shown).toEqual(['Not saved: Two, typed late'])
+    page.unmount()
+  })
+
+  it('follows the open paragraph when the ones around it look the same', async () => {
+    const page = await typing(['', '', ''], 2, 'Typed late')
+    const moved = (number: number) => (number === 1 ? null : number - 1)
+    await page.setProps({ model: pageOf('', ''), moved, save: { state: 'saved' } })
+    expect(page.find('[data-paragraph="1"] textarea').exists()).toBe(true)
+    expect(Notice.shown).toEqual([])
+    page.unmount()
+  })
+
+  it('does not pull the caret or the text away when another paragraph fails to save', async () => {
+    const page = await typing(['One', 'Two'], 1, 'One, changed')
+    await page.find('[data-paragraph="2"] .abele-word-line__text').trigger('click')
+    await page.find('textarea').setValue('Two, being typed')
+    await page.setProps({ save: { state: 'failed', reason: 'Sample failure' } })
+    expect(page.find<HTMLTextAreaElement>('[data-paragraph="2"] textarea').element.value).toBe(
+      'Two, being typed'
+    )
     page.unmount()
   })
 })

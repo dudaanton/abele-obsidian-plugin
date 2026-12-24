@@ -276,3 +276,75 @@ it('opens the same rows read only on a phone without enabling document writes', 
     Platform.isMobile = prior
   }
 })
+
+/** The body's paragraphs as the file now holds them. */
+const texts = async (app: ReturnType<typeof useVault>, file: TFile) =>
+  (await openDocx(new Uint8Array(await app.vault.readBinary(file)))).paragraphs
+    .filter((p) => p.part === 'word/document.xml')
+    .map((p) => p.text)
+
+it('puts an edit into the paragraph it was made in while a split is being saved', async () => {
+  const { app, file, edit } = await opened(
+    paragraph('Sample first') + paragraph('Sample second') + paragraph('Sample third')
+  )
+  await Promise.all([
+    edit({ operation: 'paragraph_split', paragraph: 1, offset: 6 }),
+    edit({ operation: 'insert', paragraph: 3, offset: 0, text: 'The ' }),
+    edit({ operation: 'paragraph_delete', paragraph: 2 }),
+    edit({ operation: 'insert', paragraph: 3, offset: 16, text: ' too' }),
+  ])
+  expect(await texts(app, file)).toEqual(['Sample', ' first', 'The Sample third too'])
+})
+
+it('refuses an edit in a paragraph another edit took away', async () => {
+  const { app, file, edit, state } = await opened(paragraph('Same') + paragraph('Same'))
+  const removed = edit({ operation: 'paragraph_delete', paragraph: 1 })
+  const late = edit({ operation: 'insert', paragraph: 1, offset: 4, text: ' late' })
+  await removed
+  await expect(late).rejects.toThrow(/paragraph/)
+  expect(state.save.state).toBe('failed')
+  expect(await texts(app, file)).toEqual(['Same'])
+})
+
+it('asks about the paragraph pressed, wherever a queued edit moves it', async () => {
+  const { app, file, view, edit } = await opened(paragraph('Sample one') + paragraph('Sample two'))
+  const split = edit({ operation: 'paragraph_split', paragraph: 1, offset: 6 })
+  await dialogs(view).askLink({ operation: 'link', paragraph: 2, from: 7, to: 10 })
+  await split
+  await vi.waitFor(() => expect(modal()?.textContent).toContain('On «two»'))
+  const field = document.querySelector<HTMLInputElement>('.modal input[aria-label="Link address"]')!
+  field.value = 'https://example.com/sample'
+  field.dispatchEvent(new Event('input'))
+  await flush()
+  button('Link the words to this address')!.click()
+  await vi.waitFor(async () => {
+    const doc = await openDocx(new Uint8Array(await app.vault.readBinary(file)))
+    expect(doc.links.map((link) => link.paragraph)).toEqual([3])
+  })
+})
+
+it('puts a picked picture after the paragraph it was asked for', async () => {
+  const { app, view, edit } = await opened(paragraph('Sample one') + paragraph('Sample two'))
+  await app.vault.createBinary('sample-image.png', SAMPLE_IMAGE.buffer as ArrayBuffer)
+  const open = vi.spyOn(WordPicturePicker.prototype, 'open').mockImplementation(() => {})
+  const split = edit({ operation: 'paragraph_split', paragraph: 1, offset: 6 })
+  dialogs(view).pickImage(2)
+  await split
+  const picker = open.mock.contexts[0] as WordPicturePicker
+  picker.selectSuggestion({ path: 'sample-image.png' }, new KeyboardEvent('keydown'))
+  await vi.waitFor(() => expect(view.document?.images[0]?.paragraph).toBe(3))
+})
+
+it('does not put a picked picture into a document opened since', async () => {
+  const { app, file, view } = await opened()
+  await app.vault.createBinary('sample-image.png', SAMPLE_IMAGE.buffer as ArrayBuffer)
+  const open = vi.spyOn(WordPicturePicker.prototype, 'open').mockImplementation(() => {})
+  dialogs(view).pickImage(1)
+  await view.onLoadFile(file)
+  const write = vi.spyOn(app.vault, 'modifyBinary')
+  Notice.shown.length = 0
+  const picker = open.mock.contexts[0] as WordPicturePicker
+  picker.selectSuggestion({ path: 'sample-image.png' }, new KeyboardEvent('keydown'))
+  await vi.waitFor(() => expect(Notice.shown).toHaveLength(1))
+  expect(write).not.toHaveBeenCalled()
+})

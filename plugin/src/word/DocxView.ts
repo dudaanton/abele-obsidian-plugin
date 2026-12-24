@@ -10,6 +10,7 @@ import { loadWordBytes, vaultWordResources, writeWordChange } from './vaultAdapt
 import type { WordPackage } from './package'
 import { wordPageModel } from './pageAdapter'
 import { allParagraphs, type WordPageModel, type WordSaveState } from './pageModel'
+import { movedByEdit } from './movedParagraphs'
 import { pageControlsTitle } from './controlsTitle'
 import { insertSize, linkAsk, pictureSize } from './pageDialogs'
 import { WordPicturePicker, isPicture } from './WordPicturePicker'
@@ -36,7 +37,14 @@ export class DocxView extends FileView {
   private closeDialog: (() => void) | null = null
   private pending: Promise<void> = Promise.resolve()
   private abort = new AbortController()
-  private state = shallowReactive<{ model: WordPageModel; save: WordSaveState }>({
+  /** What each edit saved since the document was read did to the paragraphs' numbers. */
+  private moves: ((paragraph: number) => number | null)[] = []
+  private state = shallowReactive<{
+    model: WordPageModel
+    save: WordSaveState
+    /** Where the last saved edit moved the paragraphs of the page before it. */
+    moved?: (paragraph: number) => number | null
+  }>({
     model: { blocks: [], styles: [] },
     save: { state: 'idle' },
   })
@@ -96,6 +104,7 @@ export class DocxView extends FileView {
     this.editing = false
     this.externalChange = false
     this.pending = Promise.resolve()
+    this.moves = []
     this.contentEl.empty()
     this.contentEl.addClass('abele-word')
     const status = this.contentEl.createDiv({
@@ -146,8 +155,16 @@ export class DocxView extends FileView {
     if (!shown && save.state === 'failed')
       new Notice(t('streamC.7e1efe342c6d71de', { v1: String(save.reason) }))
   }
-  /** Serialize emitted operations: a flush followed by formatting uses the saved package. */
-  private enqueue(edit: WordEdit): Promise<void> {
+  /** Where a paragraph stands now, given its number when only the first `since` edits were in;
+   *  null when an edit after them took it apart or away. */
+  private place(paragraph: number, since: number): number | null {
+    return this.moves
+      .slice(since)
+      .reduce<number | null>((number, move) => (number === null ? null : move(number)), paragraph)
+  }
+  /** Serialize emitted operations: a flush followed by formatting uses the saved package. The
+   *  paragraph is the one it was made in, wherever the edits saved before it move that one. */
+  private enqueue(edit: WordEdit, since = this.moves.length): Promise<void> {
     if (this.state.save.state === 'failed') this.state.save = { state: 'idle' }
     const token = this.token
     const signal = this.abort.signal
@@ -157,6 +174,9 @@ export class DocxView extends FileView {
         throw new Error('Document is no longer open')
       if (Platform.isMobile) throw new Error('Hand editing is desktop-only for Word documents')
       if (this.state.save.state === 'failed') throw new Error(this.state.save.reason)
+      const paragraph = this.place(edit.paragraph, since)
+      if (paragraph === null) throw new Error('Another edit changed this paragraph first')
+      edit = { ...edit, paragraph }
       const doc = this.document
       this.state.save = { state: 'saving' }
       this.saving = true
@@ -168,7 +188,10 @@ export class DocxView extends FileView {
           throw new Error('Document is no longer open')
         await writeWordChange(this.app, file, doc.original, updated, signal)
         if (token !== this.token) return
+        const moved = movedByEdit(doc.paragraphs, next.paragraphs, edit)
+        this.moves.push(moved)
         this.document = next
+        this.state.moved = moved
         this.state.model = Platform.isMobile
           ? { ...model, readOnly: t('streamC.33aa26b75e194848') }
           : model
@@ -204,10 +227,12 @@ export class DocxView extends FileView {
     this.editing = true
   }
   /** What the ribbon has no room for, about the paragraph or the picture chosen on the page. */
-  private async advanced(paragraph: number, picture = false): Promise<void> {
+  private async advanced(pressed: number, picture = false): Promise<void> {
     const token = this.token
+    const since = this.moves.length
     await this.pending
     if (token !== this.token || !this.document) return
+    const paragraph = this.place(pressed, since)
     if (!allParagraphs(this.state.model).some((p) => p.number === paragraph)) return
     this.openDialog((close) =>
       h(
@@ -244,10 +269,14 @@ export class DocxView extends FileView {
     )
   }
   /** The ribbon's link: the address for the words chosen on the page. */
-  private async askLink(edit: Omit<WordEdit, 'url'>): Promise<void> {
+  private async askLink(made: Omit<WordEdit, 'url'>): Promise<void> {
     const token = this.token
+    const since = this.moves.length
     await this.pending
     if (token !== this.token || !this.document) return
+    const paragraph = this.place(made.paragraph, since)
+    if (paragraph === null) return
+    const edit = { ...made, paragraph }
     const ask = linkAsk(this.state.model, edit)
     if (!ask) return
     this.openDialog((close) =>
@@ -275,6 +304,8 @@ export class DocxView extends FileView {
     })
   }
   private choosePicture(purpose: string, edit: (path: string) => WordEdit | Promise<WordEdit>) {
+    const token = this.token
+    const since = this.moves.length
     const files = this.app.vault
       .getFiles()
       .filter((file) => isPicture(file.path))
@@ -283,7 +314,12 @@ export class DocxView extends FileView {
       void Promise.resolve()
         .then(() => edit(file.path))
         .then(
-          (change) => this.enqueue(change),
+          (change) => {
+            if (token === this.token) return this.enqueue(change, since)
+            // The document was read anew, or another took its place: the number means nothing.
+            const reason = 'Document changed while the picture was chosen. Choose it again.'
+            new Notice(t('streamC.7e1efe342c6d71de', { v1: reason }))
+          },
           (error: Error) => {
             console.warn('[Abele] the picture could not be read', error)
             this.state.save = { state: 'failed', reason: error.message }
@@ -295,6 +331,7 @@ export class DocxView extends FileView {
   protected async showDocument(doc: WordPackage, token = this.token): Promise<void> {
     const model = await wordPageModel(doc)
     if (token !== this.token) return
+    this.state.moved = undefined
     this.state.model = Platform.isMobile
       ? { ...model, readOnly: t('streamC.33aa26b75e194848') }
       : model
@@ -308,6 +345,7 @@ export class DocxView extends FileView {
           },
           model: this.state.model,
           save: this.state.save,
+          moved: this.state.moved,
           onEdit: (edit: WordEdit) => {
             void this.enqueue(edit).catch(() => {})
           },
