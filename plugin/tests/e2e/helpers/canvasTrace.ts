@@ -13,7 +13,7 @@ export const CANVAS_TRACE_INSTALL = `
     const document = view()?.documentLease?.document, session = document?.session
     return {
       editing: editor.editing, composing: editor.composing, waiting: editor.waiting,
-      textTimer: editor.textTimer !== null, failing: editor.writeFailing,
+      textTimer: editor.words.textTimer !== null, failing: editor.writeFailing,
       dirty: session?.dirty, active: !!session?.draft?.active, steps: session?.pendingSteps,
       writing: session?.writing, conflict: session?.conflict, native: document?.state.native,
       draftPath: document?.draftPath === document?.file.path,
@@ -26,14 +26,15 @@ export const CANVAS_TRACE_INSTALL = `
   }
   if (!editor.__abeleTraced) {
     editor.__abeleTraced = true
-    const ports = editor.writes.ports
+    const ports = editor.writes.scheduler.ports
+    const text = editor.panel.text
     const pending = ports.pending, write = ports.write, failed = ports.failed
     ports.pending = (d) => { const value = pending(d); note('pending', { value }); return value }
     ports.write = (d) => { note('write'); return Promise.resolve(write(d)).then(
       (v) => { note('written'); return v }, (e) => { note('write threw', { error: String(e) }); throw e }) }
     ports.failed = (d, e) => { note('failed', { error: String(e) }); return failed(d, e) }
     for (const type of ['focus', 'blur', 'input', 'compositionstart', 'compositionend'])
-      editor.text.addEventListener(type, () => note(type, { value: editor.text.value }))
+      text.addEventListener(type, () => note(type, { value: text.value }))
     window.addEventListener('blur', () => note('window blur'))
     globalThis.document.addEventListener('visibilitychange', () => note('visibility ' + globalThis.document.visibilityState))
   }
@@ -43,5 +44,5 @@ export const CANVAS_TRACE_INSTALL = `
 export const CANVAS_TRACE_DUMP = `
   const editor = view()?.editor
   return { trace: window.__abeleCanvasTrace ?? [], focused: document.activeElement?.outerHTML?.slice(0, 120),
-    status: view()?.viewer?.status?.textContent, editorStatus: editor?.status?.textContent }
+    status: view()?.viewer?.status?.textContent, editorStatus: editor?.panel?.status?.textContent }
 `
