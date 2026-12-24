@@ -11,12 +11,16 @@ interface Wait {
   until: number
   delay: number
   notified: boolean
+  /** Set once the wait is over, and kept until the edit is sent: the clock can move
+   * back into the wait, when no timer is left to announce the edit again. */
+  released: boolean
 }
 /** More time left than the whole wait means the system clock moved back; the wait is over. */
 const expired = ({ until, delay }: Pick<Wait, 'until' | 'delay'>): boolean => {
   const left = until - Date.now()
   return left <= 0 || left > delay
 }
+const released = (one: Wait): boolean => (one.released ||= expired(one))
 
 /** Local pacing uses the engine's transient per-path refusal port. It leaves the
  * real disk and ledger visible to incoming conflict checks and later scans. */
@@ -90,8 +94,9 @@ export class UploadQuietPeriod {
               ? UPLOAD_QUIET_MEDIUM_MS
               : UPLOAD_QUIET_LARGE_MS
         const until = (this.last.get(path) ?? -Infinity) + delay
-        if (!this.flushing && !expired({ until, delay })) {
-          this.waiting.set(path, { until, delay, notified: false })
+        const held = this.waiting.get(path)
+        if (!this.flushing && !(held && released(held)) && !expired({ until, delay })) {
+          this.waiting.set(path, { until, delay, notified: false, released: false })
         } else ready.push(path)
       }
       if (ready.length && !this.paused) this.notify(ready)
@@ -104,7 +109,7 @@ export class UploadQuietPeriod {
 
   refusal(path: string): Refusal | undefined {
     const one = this.waiting.get(path)
-    if (!this.flushing && one && !expired(one))
+    if (!this.flushing && one && !released(one))
       return { code: 'rate_limited', message: QUIET_MESSAGE }
     return undefined
   }
@@ -141,7 +146,7 @@ export class UploadQuietPeriod {
     try {
       await this.noticing
       if (this.stopped || this.paused) return
-      for (const one of this.waiting.values()) one.notified = true
+      for (const one of this.waiting.values()) one.notified = one.released = true
       if (this.waiting.size) this.notify([...this.waiting.keys()])
       await work()
     } finally {
@@ -167,13 +172,13 @@ export class UploadQuietPeriod {
     const due = [...this.waiting.values()].filter((one) => !one.notified)
     if (!due.length) return
     let next = Infinity
-    for (const one of due) next = Math.min(next, expired(one) ? 0 : one.until - Date.now())
+    for (const one of due) next = Math.min(next, released(one) ? 0 : one.until - Date.now())
     this.timer = window.setTimeout(
       () => {
         this.timer = undefined
         const paths: string[] = []
         for (const [path, one] of this.waiting) {
-          if (!one.notified && expired(one)) {
+          if (!one.notified && released(one)) {
             one.notified = true
             paths.push(path)
           }
