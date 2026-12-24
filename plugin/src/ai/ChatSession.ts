@@ -4520,13 +4520,19 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async injectSkill(skillName: string, args?: string, accepted?: () => void): Promise<void> {
-    if (this.isStreaming.value || this.isCompacting.value) return
+    // Not accepted while a turn is unfinished: the composer keeps the command, and it says why.
+    const refused = () => {
+      if (!this.isBusy && !this.isMidTurn) return false
+      new Notice(t('streamB.theChatIsBusyStopItOr.62cfb3', { v0: 'retry' }))
+      return true
+    }
+    if (refused()) return
 
     const generation = this.generation
     const content = await loadSkillContent(skillName)
     if (!content || this.destroyed || generation !== this.generation) return
     if (this.displayPages?.phone) await this.ensureModelHistory()
-    if (this.destroyed || generation !== this.generation) return
+    if (this.destroyed || generation !== this.generation || refused()) return
     accepted?.()
 
     const chatMsg: ChatMessage = {

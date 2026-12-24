@@ -231,3 +231,17 @@ it('adds files to a held draft beside the ones it already has', () => {
     attachments: ['sample-first.png', 'sample-image.png'],
   })
 })
+
+it.each(['reply', 'approval'])('does not accept a skill during a pending %s', async (state) => {
+  const session = service.getSession(service.createTab())!
+  if (state === 'reply') session.isStreaming.value = true
+  else
+    session.pendingToolCalls.value = [
+      { type: 'toolCall', id: 'sample-call', name: 'sample_action', arguments: {} },
+    ]
+  const accepted = vi.fn()
+  await session.injectSkill('sample-skill', 'do this', accepted)
+  expect(accepted).not.toHaveBeenCalled()
+  expect(session.messages.value).toEqual([])
+  expect(Notice.shown.join(' ')).toContain('busy')
+})

@@ -246,9 +246,25 @@ describe('the chat around an opened composer', () => {
     vi.spyOn(service, 'activeSession', 'get').mockReturnValue({ value: session } as never)
   })
 
-  it('keeps a skill command until the paged session accepts it', async () => {
+  it('keeps a skill the working chat refuses, and does not switch the model for it', async () => {
     vi.spyOn(skills, 'discoverSkills').mockReturnValue([{ name: 'sample' }] as never)
-    const wrapper = composer({ sendClearing: 'owner' })
+    const switchModel = vi.spyOn(ChatService.getInstance(), 'switchModel')
+    const injectSkill = vi.fn(async () => {})
+    Object.assign(session, { injectSkill })
+    const wrapper = mount(AiChat, { attachTo: document.body })
+    mounted.push(wrapper)
+    await nextTick()
+    editor().type('/sample Important input')
+    editor().press('Shift-Enter')
+    await nextTick()
+    expect(injectSkill).toHaveBeenCalledWith('sample', 'Important input', expect.any(Function))
+    expect(editor().value).toBe('/sample Important input')
+    expect(switchModel).not.toHaveBeenCalled()
+  })
+
+  it.each(['owner', 'composer'] as const)('keeps a skill command until the session accepts it (%s)', async (sendClearing) => {
+    vi.spyOn(skills, 'discoverSkills').mockReturnValue([{ name: 'sample' }] as never)
+    const wrapper = composer({ sendClearing })
     editor().type('/sample Important input')
     editor().press('Shift-Enter')
     expect(wrapper.emitted('command')?.[0][0]).toBe('/sample Important input')

@@ -402,7 +402,8 @@ const send = () => {
     const cmd = name.toLowerCase()
     // A leading slash also appears in paths and prose. Consume only an actual command/skill.
     if (COMMANDS.includes(cmd) || discoverSkills().some((skill) => skill.name === name.slice(1))) {
-      if (!COMMANDS.includes(cmd) && props.sendClearing === 'owner') {
+      // A skill can be refused while the agent works: its words go once the chat takes them.
+      if (!COMMANDS.includes(cmd)) {
         const owner = draft.value
         const original = text.value
         emit('command', msg, () => {
@@ -417,7 +418,7 @@ const send = () => {
         })
         return
       }
-      emit('command', COMMANDS.includes(cmd) ? cmd : msg)
+      emit('command', cmd)
       write('')
       setExpanded(false)
       nextTick(autoResize)

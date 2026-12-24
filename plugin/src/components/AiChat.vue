@@ -2308,17 +2308,12 @@ const onSkillCommand = async (command: string, accepted?: () => void) => {
     applyAiModelProperty(getSkillModelKey(skillName))
     scrollOnUserSend()
   }
-  if (!accepted) {
-    apply()
-    await owner.injectSkill(skillName, args || undefined)
-    return
-  }
   awaitingAdmission.add(owner)
   try {
     await owner.injectSkill(skillName, args || undefined, () => {
       awaitingAdmission.delete(owner)
       apply()
-      accepted()
+      accepted?.()
     })
   } catch (error) {
     if (!(error instanceof DOMException && error.name === 'AbortError')) reportReplyError(error)
