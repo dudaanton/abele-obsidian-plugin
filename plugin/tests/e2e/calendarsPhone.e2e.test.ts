@@ -118,6 +118,19 @@ const PRELUDE = `
     while (Date.now() < deadline) { const v = fn(); if (v) return v; await wait(100) }
     return null
   }
+  const still = async (read, what) => {
+    const deadline = Date.now() + 15000
+    let last, same = 0
+    while (Date.now() < deadline) {
+      const now = JSON.stringify(read())
+      same = now === last ? same + 1 : 0
+      last = now
+      if (same >= 4) return
+      await wait(100)
+    }
+    throw Error('Never came to rest: ' + what + '; last ' + last)
+  }
+  const box = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }
   const name = (el) => el.tagName.toLowerCase() + '.' + [...el.classList].join('.')
   const overEdge = (root) => {
     const edge = Math.min(root.getBoundingClientRect().right, root.ownerDocument.defaultView.innerWidth)
@@ -211,14 +224,19 @@ describe.skipIf(!available)('calendars on a phone', () => {
           root.scrollTop = root.scrollHeight
           await wait(250)
         }
-        for (let i = 0; i < 10; i++) {
+        // Then on to the end of the list: every page drawn, the height the same for ten looks.
+        let height = -1, same = 0
+        for (let i = 0; i < 120 && same < 10; i++) {
           root.scrollTop = root.scrollHeight
           await wait(250)
+          const drawn = root.querySelectorAll('.abele-calendar-event').length >= 8
+          same = drawn && root.scrollHeight === height ? same + 1 : 0
+          height = root.scrollHeight
         }
         const first = root.querySelector('.abele-calendar-event')
         if (!first) return { ...report, error: 'no event in the timeline' }
         first.closest('.abele-timeline__date-block').scrollIntoView({ block: 'start' })
-        await wait(800)
+        await still(() => [root.scrollTop, root.scrollHeight, root.scrollWidth], 'the timeline')
         report.events = root.querySelectorAll('.abele-calendar-event').length
         report.checkboxes = [...root.querySelectorAll('.abele-calendar-event')].filter((e) => e.querySelector('input')).length
         report.marks = root.querySelectorAll('.abele-calendar__day-event').length
@@ -240,12 +258,13 @@ describe.skipIf(!available)('calendars on a phone', () => {
         app.setting.open()
         app.setting.openTabById('abele')
         const d = await until(() => app.setting.activeTab?.containerEl?.ownerDocument, 5000)
+        if (!d) return { ...report, error: 'the settings did not open' }
         const tab = await until(() => [...d.querySelectorAll('.abele-settings__nav .abele-tabs__tab')].find((t) => t.textContent.trim() === 'Calendars'), 5000)
         if (!tab) return { ...report, error: 'no Calendars tab' }
         tab.click()
         const root = await until(() => d.querySelector('.abele-calendars-settings'), 5000)
         if (!root) return { ...report, error: 'no Calendars page' }
-        await wait(800)
+        await still(() => [box(root), root.scrollWidth, root.querySelectorAll('.abele-calendars-settings__feed').length], 'the calendars page')
         report.over = overEdge(root)
         report.sideways = root.scrollWidth - root.clientWidth
         report.events = root.querySelectorAll('.abele-calendars-settings__feed').length
@@ -258,7 +277,7 @@ describe.skipIf(!available)('calendars on a phone', () => {
           action.click()
           const modal = await until(() => d.querySelector('.modal.abele-modal'), 5000)
           if (!modal) throw Error('calendar editor missing')
-          await wait(600)
+          await still(() => [box(modal), modal.scrollWidth], 'the calendar editor')
           report.over = [...report.over, ...overEdge(modal)]
           report.sideways = Math.max(report.sideways, modal.scrollWidth - modal.clientWidth)
           await picture('calendars-settings-card-' + (i + 1) + '.png')
@@ -299,7 +318,7 @@ describe.skipIf(!available)('calendars on a phone', () => {
     } catch (e) {
       console.warn('[abele e2e] calendars not restored', e)
     }
-    await server?.stop()
+    await server?.stop().catch((e) => console.warn('[abele e2e] calendar server not stopped', e))
     // The window first: leaving emulation reloads the app at whatever size the window is.
     if (size[0]) await setWindowSize(size[0], size[1])
     await reload('app.emulateMobile(false)')

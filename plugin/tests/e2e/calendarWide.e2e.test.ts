@@ -182,6 +182,18 @@ const probe = (tag: string, sidebarWidth: number | null): Promise<Screen> =>
       while (Date.now() < deadline) { const v = fn(); if (v) return v; await wait(100) }
       return null
     }
+    const still = async (read, what) => {
+      const deadline = Date.now() + 15000
+      let last, same = 0
+      while (Date.now() < deadline) {
+        const now = JSON.stringify(read())
+        same = now === last ? same + 1 : 0
+        last = now
+        if (same >= 4) return
+        await wait(100)
+      }
+      throw Error('Never came to rest: ' + what + '; last ' + last)
+    }
     const name = (el) => el.tagName.toLowerCase() + '.' + [...el.classList].join('.')
     const picture = async (file) => {
       require('fs').mkdirSync(${JSON.stringify(SHOTS)}, { recursive: true })
@@ -211,6 +223,7 @@ const probe = (tag: string, sidebarWidth: number | null): Promise<Screen> =>
       })`
           : ''
       }
+      await still(() => root.getBoundingClientRect().width, 'the timeline width')
       report.width = Math.round(root.getBoundingClientRect().width)
       const find = () => {
         const event = [...root.querySelectorAll('.abele-calendar-event')].find((e) => e.textContent.includes(${JSON.stringify(EVENT_TITLE)}))
@@ -222,10 +235,21 @@ const probe = (tag: string, sidebarWidth: number | null): Promise<Screen> =>
         root.scrollTop = root.scrollHeight
         await wait(250)
       }
-      const found = find()
-      if (!found) return { ...report, error: 'the wide entries never showed' }
+      if (!find()) return { ...report, error: 'the wide entries never showed' }
+      // Asked again each time: the list can draw its rows anew while they are measured.
+      const entries = () => {
+        const now = find()
+        if (!now) throw Error('the wide entries went away')
+        return now
+      }
+      const box = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height] }
+      const rest = (what) => still(() => {
+        const { event, task } = entries()
+        return [box(event), box(task), root.scrollTop, root.scrollWidth]
+      }, what)
       const measure = () => {
         const edge = Math.min(root.getBoundingClientRect().right, window.innerWidth)
+        const found = entries()
         const over = []
         for (const entry of [found.event, found.task]) {
           for (const el of [entry, ...entry.querySelectorAll('*')]) {
@@ -237,19 +261,23 @@ const probe = (tag: string, sidebarWidth: number | null): Promise<Screen> =>
         }
         return { sideways: root.scrollWidth - root.clientWidth, over: over.slice(0, 12) }
       }
-      found.event.scrollIntoView({ block: 'start' })
-      await wait(600)
+      entries().event.scrollIntoView({ block: 'start' })
+      await rest('the folded entries')
       report.folded = measure()
       await picture('calendar-wide-${tag}-folded.png')
       // The chevron of each opens its description.
       const chevron = (entry) => [...entry.querySelectorAll('.abele-obsidian-icon')].find((i) => i.querySelector('.lucide-chevron-down'))
+      const found = entries()
       const toggles = [chevron(found.event), chevron(found.task)]
       if (toggles.some((t) => !t)) return { ...report, error: 'no chevron to open a description' }
       for (const t of toggles) t.click()
-      await until(() => found.event.querySelector('.abele-calendar-event__description') && found.task.querySelector('.abele-task-view__description'), 5000)
-      await wait(800)
-      found.event.scrollIntoView({ block: 'start' })
-      await wait(400)
+      const opened = await until(() => {
+        const now = find()
+        return now?.event.querySelector('.abele-calendar-event__description') && now.task.querySelector('.abele-task-view__description')
+      }, 15000)
+      if (!opened) throw Error('the descriptions never opened')
+      entries().event.scrollIntoView({ block: 'start' })
+      await rest('the open entries')
       report.open = measure()
       report.shot = await picture('calendar-wide-${tag}-open.png')
       // Folded again, so the next pass starts where this one did.
@@ -278,9 +306,14 @@ describe.skipIf(!available)('a wide entry in the sidebar timeline', () => {
       const existing = app.vault.getAbstractFileByPath(${JSON.stringify(TASK_PATH)})
       if (existing) await app.vault.modify(existing, text)
       else await app.vault.create(${JSON.stringify(TASK_PATH)}, text)
+      const indexed = () => {
+        const task = window.__abeleTest.GlobalStore.getInstance().tasksList.value?.tasks.get(${JSON.stringify(TASK_PATH)})
+        return task?.date?.format('YYYY-MM-DD') === ${JSON.stringify(today())}
+      }
+      for (let i = 0; i < 200 && !indexed(); i++) await new Promise((r) => setTimeout(r, 100))
+      if (!indexed()) throw Error('the wide task never reached the task list')
       return 'ok'
     })()`)
-    await pause(1500)
 
     reads.desktop = await setUpCalendar(link)
     screens.desktop = await probe('desktop', SIDEBAR_WIDTH)
@@ -304,17 +337,22 @@ describe.skipIf(!available)('a wide entry in the sidebar timeline', () => {
 
   afterAll(async () => {
     if (!available) return
+    // One failing step must not leave the note, the server or the window behind.
     try {
       restoreCalendar()
+    } catch (e) {
+      console.warn('[abele e2e] wide calendar not restored', e)
+    }
+    try {
       evalRaw(`(async () => {
         const file = app.vault.getAbstractFileByPath(${JSON.stringify(TASK_PATH)})
         if (file) await app.vault.delete(file)
         return 'ok'
       })()`)
     } catch (e) {
-      console.warn('[abele e2e] wide calendar not restored', e)
+      console.warn('[abele e2e] wide task not removed', e)
     }
-    await server?.stop()
+    await server?.stop().catch((e) => console.warn('[abele e2e] calendar server not stopped', e))
     // The window first: leaving emulation reloads the app at whatever size the window is.
     if (size[0]) await setWindowSize(size[0], size[1])
     await reloadApp('app.emulateMobile(false)')

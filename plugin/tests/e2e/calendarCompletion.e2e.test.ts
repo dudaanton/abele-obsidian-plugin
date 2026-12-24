@@ -3,19 +3,25 @@ import { dateRelativeScript } from './helpers/dateRelativeClock'
 /** One owner checkbox, not a series edit, in the live timeline and calendar on both devices. */
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { evalRaw, hasTestApi, isObsidianRunning, reloadApp } from './helpers/obsidianCli'
+import {
+  enterPhone,
+  evalRaw,
+  hasTestApi,
+  isObsidianRunning,
+  reloadApp,
+} from './helpers/obsidianCli'
 import { onPhone, targets } from './helpers/target'
 import { startCalendarProcess, type CalendarProcess } from './helpers/calendarProcess'
 import { LINK_TOKEN } from '../helpers/fakeCalendarServer'
 import { shotDir } from './helpers/shots'
 import { closeFixtureLeaves } from './helpers/fixtureBoundary'
+import { until } from './helpers/wait'
 
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
 const SHOTS = shotDir('abele-phone')
 const FOLDER = 'SampleCalendarCompletionE2E'
 const KEY = 'sample-calendar-completion-key' + '-' + randomUUID()
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const exec = <T>(code: string): T => {
   const result = evalRaw(dateRelativeScript(code), 120_000)
   if (result.startsWith('Error:')) throw new Error(result)
@@ -49,6 +55,16 @@ const PRELUDE = `
     const deadline = Date.now() + 15000
     while (Date.now() < deadline) { const value = fn(); if (value) return value; await wait(100) }
     throw Error('Timed out waiting for ' + stage)
+  }
+  const shown = async (row, stage) => {
+    let last, same = 0
+    row.scrollIntoView({ block: 'center' })
+    await until(() => {
+      const r = row.getBoundingClientRect(), now = [r.x, r.y, r.width, r.height].join()
+      same = row.isConnected && r.height > 0 && now === last ? same + 1 : 0
+      last = now
+      return same >= 3
+    }, stage + ' at rest')
   }
   const shot = async (name) => {
     const path = ${JSON.stringify(SHOTS)} + '/calendar-completion-' + name + '.png'
@@ -85,11 +101,20 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
     async (profile) => {
       if (!onPhone()) {
         emulated = profile === 'emulated phone'
-        await reloadApp(`app.emulateMobile(${emulated})`)
-        evalRaw(
-          `require('@electron/remote').getCurrentWindow().setContentSize(${emulated ? '390, 844' : '1100, 850'})`
-        )
-        await pause(700)
+        if (emulated) await enterPhone(390, 844)
+        else {
+          await reloadApp('app.emulateMobile(false)')
+          evalRaw(
+            `require('@electron/remote').getCurrentWindow().setContentSize(1100, 850); 'asked'`
+          )
+          const resized = await until(
+            () => evalRaw('String(innerWidth === 1100 && innerHeight === 850)') === 'true'
+          )
+          if (!resized)
+            throw Error(
+              'The window did not take its size: ' + evalRaw(`innerWidth + 'x' + innerHeight`)
+            )
+        }
       }
       const link = `${server.origin}/secret/${LINK_TOKEN}.ics?fixture=${KEY}`
       try {
@@ -106,7 +131,8 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         const t = window.__abeleTest, config = t.AbeleConfig.getInstance(), service = t.calendars()
         const adapter = app.vault.adapter, dir = t.plugin.manifest.dir
         const data = dir + '/data.json', cache = dir + '/calendars-cache.json'
-        window.__sampleCompletionE2E = {
+        // A record still here is what the vault had before a run whose restore failed.
+        window.__sampleCompletionE2E ??= {
           calendars: JSON.stringify(config.calendars), marks: JSON.stringify(config.calendarCompletion ?? {}),
           secret: app.secretStorage.getSecret, layout: app.workspace.getLayout(), journals: config.journals,
           data, dataText: await adapter.exists(data) ? await adapter.read(data) : null,
@@ -123,6 +149,9 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
           .filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')}))
         await (${closeFixtureLeaves.toString()})(fixtureLeaves())
         if (staleFixture) await app.vault.delete(staleFixture, true)
+        // The index can miss a folder an interrupted run left on disk, and create() then refuses.
+        if (await adapter.exists(${JSON.stringify(FOLDER)})) await adapter.rmdir(${JSON.stringify(FOLDER)}, true)
+        await until(() => !app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)}), 'leftover fixture folder gone')
         // A startup/settings refresh can still be reading this newly configured feed.
         const events = await until(() => {
           const status = service.state.status['sample-feed']
@@ -173,8 +202,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         if (pastRow.hasAttribute('data-task')) throw Error('Past occurrence marked as a pending task')
         if (pastRow.closest('.abele-timeline__date-block').querySelector('.abele-timeline__date-indicator_overdue'))
           throw Error('Event-only past date shown as overdue')
-        pastRow.scrollIntoView({ block: 'center' })
-        await wait(300)
+        await shown(pastRow, 'past daily row')
         await shot(${JSON.stringify(profile.replaceAll(' ', '-'))} + '-past-neutral')
         pastRow.querySelector('input[type=checkbox]').click()
         const pastChecked = await until(() => service.isDone(pastEvent) && daily.querySelector(pastSelector + ' input:checked'), 'marked past event stays while shown')
@@ -195,8 +223,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         await hideCompleted(timeline)
         const selector = '[data-timeline-item="event:' + events[0].id + '"]'
         const row = await until(() => timeline()?.querySelector(selector), 'first recurring sidebar row after daily note')
-        row.scrollIntoView({ block: 'center' })
-        await wait(300)
+        await shown(row, 'first recurring sidebar row')
         const input = row.querySelector('input[type=checkbox]')
         if (!input) throw Error('Timeline event has no completion checkbox')
         input.click()
@@ -232,7 +259,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         })
         agenda.scrollIntoView({ block: 'center' })
         agenda.click()
-        await until(() => !service.isDone(events[0]))
+        await until(() => !service.isDone(events[0]), 'occurrence reopened in the calendar')
         const calendarUndone = done()
         const checkbox = await until(() => root.querySelector('.abele-calendar-base__agenda input'))
         checkbox.click()
@@ -243,7 +270,7 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         const sideways = Math.max(0, root.scrollWidth - root.clientWidth)
         await shot(${JSON.stringify(profile.replaceAll(' ', '-'))} + '-calendar')
         root.querySelector('.abele-calendar-base__completed-toggle').click()
-        await wait(200)
+        await until(() => !root.querySelector('.abele-calendar-base__agenda input'), 'completed occurrence hidden in the calendar')
         const hidden = root.querySelectorAll('.abele-calendar-base__agenda input').length
         root.querySelector('.abele-calendar-base__completed-toggle').click()
         const restored = await until(() => root.querySelector('.abele-calendar-base__agenda input:checked'))
@@ -260,23 +287,31 @@ describe.skipIf(!available)('single external occurrence completion in the runnin
         expect(result.sideways).toBe(0)
       } finally {
         exec(`(async () => {
+        const removeFixture = async () => {
+          await (${closeFixtureLeaves.toString()})(['markdown', 'bases'].flatMap(type => app.workspace.getLeavesOfType(type))
+            .filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})))
+          const fixture = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
+          if (fixture) await app.vault.delete(fixture, true)
+        }
         const saved = window.__sampleCompletionE2E
-        if (!saved) return { restored: false }
+        if (!saved) { await removeFixture(); return { restored: false } }
+        // Every step runs, and the first failure is still reported.
+        const errors = []
+        const attempt = async (label, step) => { try { await step() } catch (error) { errors.push(label + ': ' + String(error)) } }
         const config = window.__abeleTest.AbeleConfig.getInstance(), adapter = app.vault.adapter
         config.calendars = JSON.parse(saved.calendars); config.calendarCompletion = JSON.parse(saved.marks)
         config.journals = saved.journals
         app.secretStorage.getSecret = saved.secret
         config.version.value++
-        await window.__abeleTest.calendars().refreshChanged()
-        await (${closeFixtureLeaves.toString()})(['markdown', 'bases'].flatMap(type => app.workspace.getLeavesOfType(type))
-          .filter(leaf => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})))
-        await app.workspace.changeLayout(saved.layout)
-        const fixture = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
-        if (fixture) await app.vault.delete(fixture, true)
-        for (const [path, text] of [[saved.data, saved.dataText], [saved.cache, saved.cacheText]]) {
-          if (text !== null) await adapter.write(path, text)
-          else if (await adapter.exists(path)) await adapter.remove(path)
-        }
+        await attempt('calendars', () => window.__abeleTest.calendars().refreshChanged())
+        await attempt('fixture', removeFixture)
+        await attempt('layout', () => app.workspace.changeLayout(saved.layout))
+        for (const [path, text] of [[saved.data, saved.dataText], [saved.cache, saved.cacheText]])
+          await attempt(path, async () => {
+            if (text !== null) await adapter.write(path, text)
+            else if (await adapter.exists(path)) await adapter.remove(path)
+          })
+        if (errors.length) throw Error('Calendar completion cleanup: ' + errors.join('; '))
         delete window.__sampleCompletionE2E
         return { restored: true }
       })()`)

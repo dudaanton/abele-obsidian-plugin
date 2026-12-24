@@ -19,6 +19,7 @@ import {
   reloadApp,
 } from './helpers/obsidianCli'
 import { shotDir } from './helpers/shots'
+import { closeFixtureLeaves } from './helpers/fixtureBoundary'
 import { until, WAIT_PRELUDE } from './helpers/wait'
 
 const PHONE = { width: 390, height: 844 }
@@ -194,6 +195,14 @@ const setWindowSize = async (width: number, height: number): Promise<void> => {
   if (!resized) throw Error('Calendar window did not resize')
 }
 
+/** The folder is this file's own; a run stopped before its cleanup leaves it behind. */
+const REMOVE = `
+  await (${closeFixtureLeaves.toString()})(['markdown', 'bases'].flatMap((type) => app.workspace.getLeavesOfType(type))
+    .filter((leaf) => leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})))
+  const left = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
+  if (left) await app.vault.delete(left, true)
+`
+
 interface Desktop {
   error?: string
   month?: Record<string, string[]>
@@ -233,6 +242,7 @@ describe.skipIf(!available)('the calendar view of a base', () => {
 
   beforeAll(async () => {
     evalAsync<string>(`(async () => {
+      ${REMOVE}
       await app.vault.adapter.mkdir(${JSON.stringify(`${FOLDER}/Tasks`)})
       const files = ${JSON.stringify(FILES)}
       for (const [name, content] of Object.entries(files)) {
@@ -425,11 +435,7 @@ describe.skipIf(!available)('the calendar view of a base', () => {
     try {
       evalRaw(
         `(async () => {
-          for (const leaf of app.workspace.getLeavesOfType('bases')) {
-            if (leaf.view.file?.path?.startsWith(${JSON.stringify(FOLDER + '/')})) leaf.detach()
-          }
-          const folder = app.vault.getAbstractFileByPath(${JSON.stringify(FOLDER)})
-          if (folder) await app.vault.delete(folder, true)
+          ${REMOVE}
           return 'removed'
         })()`,
         60_000

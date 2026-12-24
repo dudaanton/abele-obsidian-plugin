@@ -69,6 +69,24 @@ const PRELUDE = `
     while (Date.now() < deadline) { const v = fn(); if (v) return v; await wait(100) }
     return null
   }
+  const need = async (fn, what) => {
+    const value = await until(fn, 15000)
+    if (!value) throw Error('Timed out: ' + what)
+    return value
+  }
+  /** The same reading five times in a row, 100 ms apart. */
+  const still = async (read, what) => {
+    const deadline = Date.now() + 15000
+    let last, same = 0
+    while (Date.now() < deadline) {
+      const now = JSON.stringify(read())
+      same = now === last ? same + 1 : 0
+      last = now
+      if (same >= 4) return
+      await wait(100)
+    }
+    throw Error('Never came to rest: ' + what + '; last ' + last)
+  }
   const name = (el) => el.tagName.toLowerCase() + '.' + [...el.classList].join('.')
   const overEdge = (root) => {
     const edge = Math.min(root.getBoundingClientRect().right, window.innerWidth)
@@ -110,13 +128,13 @@ const PRELUDE = `
     return [box.left + x, box.top + y]
   }
   const press = async (canvas, index) => {
-    const [x, y] = weekPoint(canvas, index)
     canvas.scrollIntoView({ block: 'nearest' })
-    await wait(200)
+    await still(() => [weekPoint(canvas, index), canvas.dataset.grid], 'the grid before a week is pressed')
     const [cx, cy] = weekPoint(canvas, index)
     canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: cx, clientY: cy }))
     canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cx, clientY: cy }))
-    await wait(400)
+    const panel = () => canvas.closest('.abele-calendar-base').querySelector('.abele-calendar-base__life-week')
+    await need(() => panel()?.dataset.week === String(index) && chips(panel()).length > 0, 'the pressed week listed under the grid')
   }
   const cfg = window.__abeleTest.AbeleConfig.getInstance()
 `
@@ -171,9 +189,15 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
         await app.vault.create(${JSON.stringify(`${FOLDER}/Tasks/`)} + name, content)
       }
       await app.vault.create(${JSON.stringify(`${FOLDER}/Calendar.base`)}, ${JSON.stringify(BASE)})
+      // The base filters on the metadata cache, which reads the notes after they are created.
+      const indexed = () => Object.keys(files).every((name) => {
+        const file = app.vault.getAbstractFileByPath(${JSON.stringify(`${FOLDER}/Tasks/`)} + name)
+        return file && app.metadataCache.getFileCache(file)?.frontmatter?.type === 'task'
+      })
+      for (let i = 0; i < 200 && !indexed(); i++) await new Promise((r) => setTimeout(r, 100))
+      if (!indexed()) throw Error('Life calendar fixture metadata was not indexed')
       return JSON.stringify(saved)
     })()`)
-    await pause(2000)
 
     desktop = evalAsync<Report>(`(async () => {
       ${PRELUDE}
@@ -181,15 +205,14 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
       try {
         const root = await openBase()
         if (!root) return { error: 'the calendar did not open' }
-        await wait(800)
-        const prompt = root.querySelector('.abele-calendar-base__birth')
+        const prompt = await need(() => root.querySelector('.abele-calendar-base__birth'), 'the birth date prompt')
         report.prompt = !!prompt
         report.shots.push(await picture('calendar-life-desktop-prompt.png'))
         const input = prompt?.querySelector('input')
         if (input) {
           input.value = ${JSON.stringify(BIRTH)}
           input.dispatchEvent(new Event('input', { bubbles: true }))
-          await wait(200)
+          await need(() => prompt.querySelector('button')?.disabled === false, 'the birth date can be saved')
           const work = (${measureAnimationWork.toString()})(window, () => performance.now())
           try {
             prompt.querySelector('button').click()
@@ -205,26 +228,28 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
             report.drawFrames = measured.frames
           }
         }
-        await wait(500)
+        const panel = () => root.querySelector('.abele-calendar-base__life-week')
+        await need(() => panel()?.dataset.week && chips(panel()).length > 1, 'this week listed under the grid')
         const canvas = root.querySelector('.abele-calendar-life__grid')
         report.canvas = canvas ? [canvas.width, canvas.height] : null
         report.lived = root.querySelector('.abele-calendar-life__lived')?.textContent.trim()
         report.left = root.querySelector('.abele-calendar-life__left')?.textContent.trim()
         report.percent = root.querySelector('.abele-calendar-life__percent')?.textContent.trim()
-        const panel = () => root.querySelector('.abele-calendar-base__life-week')
         report.panelWeek = panel()?.dataset.week
         report.panelItems = chips(panel())
         report.shots.push(await picture('calendar-life-desktop.png'))
         // With the sidebars away the boxes are big enough to carry their counts.
         const left = app.workspace.leftSplit, right = app.workspace.rightSplit
         const wasOpen = [!left?.collapsed, !right?.collapsed]
+        const grid = () => [root.clientWidth, left?.collapsed, right?.collapsed, root.querySelector('.abele-calendar-life__grid')?.dataset.grid]
         left?.collapse?.(); right?.collapse?.()
-        await wait(800)
+        await need(() => left?.collapsed !== false && right?.collapsed !== false, 'both sidebars closed')
+        await still(grid, 'the grid with the sidebars away')
         report.wideCell = JSON.parse(root.querySelector('.abele-calendar-life__grid')?.dataset.grid ?? '{}').cell
         report.shots.push(await picture('calendar-life-desktop-wide.png'))
         if (wasOpen[0]) left?.expand?.()
         if (wasOpen[1]) right?.expand?.()
-        await wait(800)
+        await still(grid, 'the grid with the sidebars back')
         if (canvas) {
           await press(canvas, ${oldWeek})
           report.pressedWeek = panel()?.dataset.week
@@ -253,8 +278,11 @@ describe.skipIf(!available)('the life in weeks of a calendar base', () => {
         app.workspace.rightSplit?.collapse?.()
         const root = await openBase()
         if (!root) return { ...report, error: 'the calendar did not open' }
-        await wait(1200)
-        const canvas = root.querySelector('.abele-calendar-life__grid')
+        const canvas = await need(() => {
+          const el = root.querySelector('.abele-calendar-life__grid')
+          return el?.dataset.grid && el.width > 0 && el
+        }, 'the weeks drawn on the phone')
+        await still(() => [root.clientWidth, canvas.clientWidth, canvas.clientHeight, canvas.dataset.grid], 'the grid on the phone')
         report.canvas = canvas ? [canvas.clientWidth, canvas.clientHeight] : null
         report.over = overEdge(root)
         report.shots.push(await picture('calendar-life-phone.png'))
