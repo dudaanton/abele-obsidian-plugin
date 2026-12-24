@@ -18,7 +18,7 @@ import {
   validateParams,
 } from '@abele/node-protocol'
 import type { ChatPresentationSession, ChatReference } from '@/ai/ChatPresentationSession'
-import type { ChatDraft, ChatReplyTo } from '@/ai/types'
+import type { ChatReplyTo } from '@/ai/types'
 import { agentReplyText } from '@/ai/replyLinks'
 import { mobileBackground } from '@/ai/mobileBackground'
 import { generateChatTitle } from '@/ai/chatTitle'
@@ -44,6 +44,7 @@ import {
   readNodeArtifact,
 } from './NodeChatArtifacts'
 import { NodeChatWindow } from './NodeChatWindow'
+import { NodeChatDraft } from './NodeChatDraft'
 import { NodeChatHistory, type NodeHistoryAction, type NodeChatPreview } from './NodeChatHistory'
 import { restoredTranscript } from './restoredTranscript'
 import { deliverChatLetter } from './nodeChatLetterDelivery'
@@ -148,13 +149,12 @@ export class NodeChatPresenter implements ChatPresentationSession {
   )
   readonly workspaceId = computed(() => this.projection.value.session?.workspace_id)
   readonly nativeSessionId = computed(() => this.projection.value.session?.native_session_id)
-  readonly draft = ref<ChatDraft>({ text: '', attachments: [] })
-  readonly draftNotice = ref('')
-  private draftLoaded = false
-  private draftRevision = 0
-  private restoringDraft = false
-  private draftWrite: Promise<void> = Promise.resolve()
-  private stopDraftWatch: WatchStopHandle
+  private readonly drafts: NodeChatDraft
+  readonly draft: NodeChatDraft['draft']
+  readonly draftNotice: NodeChatDraft['draftNotice']
+  private get draftWrite(): Promise<void> {
+    return this.drafts.written
+  }
   readonly queued = ref<{ id: string; text: string }[]>([])
   readonly error = ref('')
   readonly rejected = ref<{ id: string; text: string; error: string }[]>([])
@@ -211,6 +211,13 @@ export class NodeChatPresenter implements ChatPresentationSession {
     readonly connection: NodeConnection
   ) {
     this.reference = NodeReferenceSchema.parse(reference)
+    this.drafts = new NodeChatDraft({
+      client: () => connection.client,
+      sessionId: this.reference.sessionId,
+      report: (error) => this.report(error),
+    })
+    this.draft = this.drafts.draft
+    this.draftNotice = this.drafts.draftNotice
     this.window = new NodeChatWindow({
       client: () => connection.client,
       nodeId: this.reference.nodeId,
@@ -247,15 +254,6 @@ export class NodeChatPresenter implements ChatPresentationSession {
     const expected = connection.client.target.expected_node_id
     if (expected && expected !== reference.nodeId)
       throw new UiError(uiMessage('streamB.nodeTabIdentityDoesNotMatchIts.8a5f7e'))
-    this.stopDraftWatch = watch(
-      () => [this.draft.value.text, this.draftNotice.value],
-      () => {
-        if (this.restoringDraft) return
-        ++this.draftRevision
-        this.persistDraft()
-      },
-      { flush: 'sync' }
-    )
     this.stopEvent = connection.client.onEvent((event) => {
       if (event.stream_id === reference.sessionId) {
         if (['chat.checkpoint', 'chat.restored', 'session.updated'].includes(event.type))
@@ -353,7 +351,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
       while (this.dirty && !this.destroyed) {
         this.dirty = false
         const client = this.connection.client
-        const draftRevision = this.draftRevision
+        const draftRevision = this.drafts.revision
         const {
           history,
           pending,
@@ -383,16 +381,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
           }
         })
         if (this.destroyed) return
-        if (!this.draftLoaded || (this.draftRevision === 0 && !this.draft.value.text && draft)) {
-          this.draftLoaded = true
-          // A delayed read must not replace text entered while reopening the chat.
-          if (draft && this.draftRevision === draftRevision && this.draftRevision === 0) {
-            this.restoringDraft = true
-            this.draft.value.text = draft.text
-            uiField(this.draftNotice, 'value', uiErrorMessage(draft.notice))
-            this.restoringDraft = false
-          }
-        }
+        this.drafts.restore(draft, draftRevision)
         this.answers.value = answers
         const latest = this.window.head
         const first = firstKept
@@ -621,24 +610,6 @@ export class NodeChatPresenter implements ChatPresentationSession {
     end()
   }
 
-  private persistDraft(onlyIfVacant = false): void {
-    const saved = { text: this.draft.value.text, notice: this.draftNotice.value }
-    this.draftWrite = this.draftWrite
-      .catch(() => {})
-      .then(() =>
-        this.connection.client.store.transaction((raw) => {
-          const state = raw as NodeClientState
-          state.chatDrafts ??= {}
-          const current = state.chatDrafts[this.reference.sessionId]
-          // A closed presenter must not overwrite another composer's newer draft.
-          if (onlyIfVacant && current && current.text !== saved.text) return
-          if (saved.text) state.chatDrafts[this.reference.sessionId] = saved
-          else delete state.chatDrafts[this.reference.sessionId]
-        })
-      )
-    void this.draftWrite.catch((error: unknown) => this.report(error))
-  }
-
   receiveChatLetter(text: string, from: LetterChat, signal?: AbortSignal): Promise<string> {
     return deliverChatLetter(this, text, from, signal)
   }
@@ -819,7 +790,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
         this.draft.value.text = ''
         uiField(this.draftNotice, 'value', uiErrorMessage(''))
       }
-      if (retain) this.persistDraft(this.destroyed)
+      if (retain) this.drafts.persist(this.destroyed)
       await this.draftWrite.catch((error: unknown) => this.report(error))
       await this.refresh().catch((error: unknown) => this.report(error))
     }
@@ -1120,7 +1091,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
     this.nodeDescription.value = undefined
     this.stopEvent()
     this.stopWatch()
-    this.stopDraftWatch()
+    this.drafts.destroy()
     this.visibleEvents.clear()
     this.artifacts.clear()
   }

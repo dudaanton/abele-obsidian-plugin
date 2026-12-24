@@ -592,6 +592,7 @@
     "github/tree/repoTree.ts",
     "github/users.ts",
     "node/NodeChatArtifacts.ts",
+    "node/NodeChatDraft.ts",
     "node/NodeChatPresenter.ts",
     "node/NodeChatWindow.ts",
     "node/nodeChatLetterDelivery.ts",
