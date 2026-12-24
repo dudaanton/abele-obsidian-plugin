@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { openDocx } from '@/word/package'
 import { applyWordEdit } from '@/word/edit'
-import { paragraph, sampleDocx, SAMPLE_IMAGE } from '../fixtures/docx/sampleDocx'
+import {
+  paragraph,
+  sampleBody,
+  sampleDocx,
+  sampleParts,
+  SAMPLE_IMAGE,
+  W,
+} from '../fixtures/docx/sampleDocx'
 
 const text = (bytes: Uint8Array) => strFromU8(unzipSync(bytes)['word/document.xml'])
 const table = () =>
@@ -119,6 +126,30 @@ describe('surgical basic Word formatting', () => {
     await unchangedParts(original, numbered, ['word/document.xml', 'word/numbering.xml'])
     const clear = await edit(numbered, { operation: 'list', list: 'none' })
     expect(text(clear)).not.toContain('numPr')
+  })
+  it('keeps the paragraph a cell ends with after a table inside it', async () => {
+    const inner = table()
+    const cell = (body: string) =>
+      sampleDocx(
+        `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${body}</w:tc></w:tr></w:tbl>`
+      )
+    // Before, the four cells of the inner table, and the last one of the outer cell.
+    await expect(
+      edit(cell(paragraph('Before') + inner + '<w:p/>'), {
+        operation: 'paragraph_delete',
+        paragraph: 6,
+      })
+    ).rejects.toThrow(/table/)
+    const first = await edit(cell(paragraph('Before') + inner + '<w:p/>'), {
+      operation: 'paragraph_delete',
+      paragraph: 1,
+    })
+    expect(text(first)).not.toContain('Before')
+    const spare = await edit(cell(inner + '<w:p/>' + paragraph('End')), {
+      operation: 'paragraph_delete',
+      paragraph: 5,
+    })
+    expect(text(spare)).toContain('End')
   })
   it('adds, edits and removes links without changing text or other relationships', async () => {
     const original = sampleDocx(paragraph('go sample now'))

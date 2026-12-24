@@ -298,7 +298,8 @@ Further `operation` values (always with `path`, `revision`, and a body `paragrap
   or minimal numbering is added without rewriting old definitions.
 - `paragraph_add`: `text`, added below the selected paragraph; `paragraph_split`: `offset`;
   `paragraph_merge`: merge with the next adjacent paragraph in the same container, retaining
-  the first paragraph's properties; `paragraph_delete`: delete it (keep one in the container).
+  the first paragraph's properties; `paragraph_delete`: delete it (keep one in the container, and
+  the one a table cell ends with after a nested table).
 - `link`: selected `from`/`to`, `url` (HTTP(S) or mail). To edit/remove an existing link, select
   it whole; empty `url` removes its wrapper. Unrelated relationships are not rewritten.
 - `row_add` / `row_delete`: `table`, `row` (from 1); add below or remove the row.

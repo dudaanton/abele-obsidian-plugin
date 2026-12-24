@@ -246,6 +246,11 @@ export async function paragraphOperation(
             text: carryContents(source, existing, p.node.namespaces),
           },
         ]
+    const left = p.node.parent!.children.filter(
+      (n) => n !== p.node && ['p', 'tbl', 'sdt'].some((name) => isW(n, name))
+    )
+    if (isW(p.node.parent!, 'tc') && isW(left.at(-1)!, 'tbl'))
+      throw new Error('Keep the paragraph after the table: a table cell must end with one')
     } else if ([...links].some(Boolean))
       throw new Error('Select one whole link, or text outside links')
     if (!e.url) throw new Error('No existing link to remove')
