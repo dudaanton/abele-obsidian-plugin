@@ -119,17 +119,7 @@ import Button from '../obsidian/Button.vue'
 import MetaLine from '../obsidian/MetaLine.vue'
 import EmptyState from '../obsidian/EmptyState.vue'
 import PlaceGlyph from './PlaceGlyph.vue'
-import type { MapPlace, MapPlacePhoto } from './places'
-
-export type CardContent = {
-  state: 'ready' | 'deleted' | 'error'
-  text?: string
-  photos?: MapPlacePhoto[]
-  /** The state of what the text embeds; the text is drawn again when it changes. */
-  embeds?: string
-  /** Something it embeds changed after the text was given and before `embeds` was known. */
-  stale?: boolean
-}
+import type { CardContent, MapPlace, MapPlacePhoto } from './places'
 
 const props = withDefaults(
   defineProps<{

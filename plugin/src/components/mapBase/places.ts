@@ -6,7 +6,7 @@ export type {
   MapSkipReason,
   MapSkipped,
 } from '@/maps/core/records'
-import type { MapPlace, MapSkipReason } from '@/maps/core/records'
+import type { MapPlace, MapPlacePhoto, MapSkipReason } from '@/maps/core/records'
 
 export const skipWords: Record<MapSkipReason, string> = {
   'no-coordinates': 'No coordinates',
@@ -83,3 +83,14 @@ export const sortWords: Record<MapSortFrom, string> = {
 
 /** A named background of a base's map: Obsidian Maps' tile set, light addresses and optional dark. */
 export type MapBackground = { id: string; name: string; light: string[]; dark: string[] }
+
+/** What an open place card shows. */
+export type CardContent = {
+  state: 'ready' | 'deleted' | 'error'
+  text?: string
+  photos?: MapPlacePhoto[]
+  /** The state of what the text embeds; the text is drawn again when it changes. */
+  embeds?: string
+  /** Something it embeds changed after the text was given and before `embeds` was known. */
+  stale?: boolean
+}

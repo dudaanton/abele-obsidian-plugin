@@ -154,7 +154,7 @@ import ObsidianModal from '../obsidian/Modal.vue'
 import { renderKit, unrenderKit } from '../obsidian/mount'
 import GalleryViewer, { type ViewerImage } from '../GalleryViewer.vue'
 import MapControls from '../map/MapControls.vue'
-import MapPlaceCard, { type CardContent } from './MapPlaceCard.vue'
+import MapPlaceCard from './MapPlaceCard.vue'
 import { viewerPhotos } from '@/maps/cardContent'
 import { pinElement } from './pins'
 import { selectionLayout } from '@/maps/core/selection'
@@ -170,6 +170,7 @@ import { plateFor, type MapProblem } from './problems'
 import {
   distance,
   formatDistance,
+  type CardContent,
   type MapPlace,
   type MapSkipped,
   type MapSortFrom,

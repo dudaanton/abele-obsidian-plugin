@@ -170,7 +170,9 @@ export function installNodeOutbox(client: NodeClient): void {
       ...(answers !== undefined ? { answers } : {}),
     }
     if (!target.channel) throw new ChannelError('disconnected')
-    return responseSchema(PromptSchema).parse(await target.mutation('prompt.answer', params))
+    return responseSchema(PromptSchema).parse(
+      await target.mutation('prompt.answer', params)
+    ) as Awaited<ReturnType<NodeClient['answerPrompt']>>
   }
 }
 

@@ -14,7 +14,7 @@ import {
 } from 'obsidian'
 import { defineComponent, h, shallowReactive, watch } from 'vue'
 import MapBaseView from '@/components/mapBase/MapBaseView.vue'
-import type { CardContent } from '@/components/mapBase/MapPlaceCard.vue'
+import type { CardContent } from '@/components/mapBase/places'
 import MapFormulaCreate from '@/components/mapBase/MapFormulaCreate.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { confirmDialog } from '@/components/obsidian/dialogs'
