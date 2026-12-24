@@ -29,7 +29,9 @@ export class TabDrafts {
       () =>
         host.tabOrder.value.map((id) => {
           const draft = draftOf(id)
-          return [id, draft?.text, draft?.attachments, draft?.editingDraftId] as const
+          // The paths, not the list: a file is taken off it in place.
+          const files = draft?.attachments.map((file) => file.path)
+          return [id, draft?.text, files, draft?.editingDraftId] as const
         }),
       () => {
         if (!tabsRestored()) return

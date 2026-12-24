@@ -1,7 +1,9 @@
 /** What was typed and not sent, after the app was ended in the background. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { mount } from '@vue/test-utils'
 import { TFile } from 'obsidian'
+import AiChatInput from '@/components/AiChatInput.vue'
 import { ChatService } from '@/ai/ChatService'
 import { ChatSession } from '@/ai/ChatSession'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -9,6 +11,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { useVault } from '../helpers/testEnv'
 
+vi.mock('@/editor/embeddedEditor', () => import('../helpers/fakeNoteEditor'))
 vi.mock('obsidian', async (importOriginal) => ({
   ...(await importOriginal<typeof import('obsidian')>()),
   debounce: (await import('../helpers/deferredDebounce')).deferredDebounce,
@@ -83,6 +86,33 @@ it('is not written on every key, and goes from the device as soon as it is sent'
   session(service).draft.value.text = ''
   await nextTick()
   expect(drafts()[0].draft).toBeUndefined()
+})
+
+it.each(['Sample words', ''])('does not bring back a file taken off it (%j)', async (text) => {
+  const service = ChatService.getInstance()
+  await service.restoreTabs()
+  const draft = session(service).draft.value
+  draft.text = text
+  draft.attachments = [photo()]
+  await hide()
+  expect(drafts()[0].draft).toMatchObject({ attachments: ['sample-image.png'] })
+
+  const composer = mount(AiChatInput, {
+    props: {
+      isStreaming: false,
+      isBusy: false,
+      canContinue: false,
+      tokenDisplay: '',
+      scopeLabel: '',
+      conversationDraft: draft,
+    },
+  })
+  await composer.get('.abele-chat-input__attachment-remove').trigger('click')
+  await hide()
+  composer.unmount()
+  const again = await killAndReopen()
+  expect(session(again).draft.value.text).toBe(text)
+  expect(session(again).draft.value.attachments).toEqual([])
 })
 
 it('waits in the chat in front when its own is no longer there', async () => {
