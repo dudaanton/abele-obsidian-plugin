@@ -244,6 +244,7 @@ export class DocxView extends FileView {
     await this.pending
     if (token !== this.token || !this.document) return
     const paragraph = this.place(pressed, since)
+    if (paragraph === null) return
     if (!allParagraphs(this.state.model).some((p) => p.number === paragraph)) return
     this.openDialog((close) =>
       h(
