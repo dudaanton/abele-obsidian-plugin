@@ -1,34 +1,33 @@
 import { App, Editor, MarkdownView, Notice } from 'obsidian'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { codeAt } from '@/helpers/markdownCode'
 
 const FOOTNOTE_REF_RE = /\[\^(\d+)\]/g
 const FOOTNOTE_DEF_RE = /^\[\^(\d+)\]:/
 
+/** The text with everything written in code blanked out, every offset and line kept. */
+function withoutCode(text: string): string {
+  const inCode = codeAt(text)
+  return text.replace(/\S/g, (char, at: number) => (inCode(at) ? '\0' : char))
+}
+
 /**
  * Reindex all numeric footnotes so they follow sequential order (1, 2, 3, …)
- * based on the order references appear in the document.
+ * based on the order references appear in the document. Definitions nothing refers to are
+ * numbered after them, so no two footnotes end up under one number. Code is left as it is.
  */
 export function reindexFootnotes(editor: Editor) {
   const content = editor.getValue()
-  const lines = content.split('\n')
+  const prose = withoutCode(content)
 
   // Collect references in order of appearance
   const refOrder: string[] = []
-  const seenLabels = new Set<string>()
+  const rest: string[] = []
 
-  for (const line of lines) {
-    if (FOOTNOTE_DEF_RE.test(line)) continue
-
-    FOOTNOTE_REF_RE.lastIndex = 0
-    let match: RegExpExecArray | null
-    while ((match = FOOTNOTE_REF_RE.exec(line)) !== null) {
-      const label = match[1]
-      if (!seenLabels.has(label)) {
-        seenLabels.add(label)
-        refOrder.push(label)
-      }
-    }
+  for (const line of prose.split('\n')) {
+    const found = FOOTNOTE_DEF_RE.test(line) ? rest : refOrder
+    for (const match of line.matchAll(FOOTNOTE_REF_RE)) found.push(match[1])
   }
 
   if (refOrder.length === 0) {
@@ -38,10 +37,10 @@ export function reindexFootnotes(editor: Editor) {
 
   // Build old→new mapping
   const mapping = new Map<string, string>()
+  const used = new Set(refOrder).size
   let needsChange = false
-  for (let i = 0; i < refOrder.length; i++) {
-    const oldLabel = refOrder[i]
-    const newLabel = String(i + 1)
+  for (const oldLabel of new Set([...refOrder, ...rest])) {
+    const newLabel = String(mapping.size + 1)
     mapping.set(oldLabel, newLabel)
     if (oldLabel !== newLabel) needsChange = true
   }
@@ -51,29 +50,20 @@ export function reindexFootnotes(editor: Editor) {
     return
   }
 
-  // Use a temporary placeholder to avoid collisions during renaming
-  const tempMapping = new Map<string, string>()
-  for (const [oldLabel, newLabel] of mapping) {
-    tempMapping.set(oldLabel, `__FN_TEMP_${newLabel}__`)
+  // Every label is replaced at once, so no new number meets an old one on the way.
+  let result = ''
+  let copied = 0
+  for (const match of prose.matchAll(FOOTNOTE_REF_RE)) {
+    result += `${content.slice(copied, match.index)}[^${mapping.get(match[1])}]`
+    copied = match.index + match[0].length
   }
-
-  let result = content
-
-  // First pass: old labels → temp placeholders
-  for (const [oldLabel, temp] of tempMapping) {
-    result = result.replace(new RegExp(`\\[\\^${escapeRegex(oldLabel)}\\]`, 'g'), `[^${temp}]`)
-  }
-
-  // Second pass: temp placeholders → new labels
-  for (const [, newLabel] of mapping) {
-    const temp = `__FN_TEMP_${newLabel}__`
-    result = result.replace(new RegExp(`\\[\\^${escapeRegex(temp)}\\]`, 'g'), `[^${newLabel}]`)
-  }
+  result += content.slice(copied)
 
   // Reorder definition blocks to match new numbering
   const resultLines = result.split('\n')
-  const defBlocks = extractDefinitionBlocks(resultLines)
-  const nonDefLines = removeDefinitionBlocks(resultLines)
+  const proseLines = withoutCode(result).split('\n')
+  const defBlocks = extractDefinitionBlocks(resultLines, proseLines)
+  const nonDefLines = removeDefinitionBlocks(resultLines, proseLines)
 
   // Sort definitions by their numeric label
   defBlocks.sort((a, b) => {
@@ -100,7 +90,7 @@ export function reindexFootnotes(editor: Editor) {
   editor.setValue(finalLines.join('\n'))
   editor.setCursor({ line: Math.min(cursor.line, finalLines.length - 1), ch: cursor.ch })
 
-  new Notice(`Reindexed ${refOrder.length} footnotes`)
+  new Notice(`Reindexed ${used} footnotes`)
 }
 
 /**
@@ -205,12 +195,13 @@ interface DefinitionBlock {
   startIndex: number
 }
 
-function extractDefinitionBlocks(lines: string[]): DefinitionBlock[] {
+/** `prose` is the same lines with code blanked out: a definition shown in code is not one. */
+function extractDefinitionBlocks(lines: string[], prose: string[]): DefinitionBlock[] {
   const blocks: DefinitionBlock[] = []
   let i = 0
 
   while (i < lines.length) {
-    const match = FOOTNOTE_DEF_RE.exec(lines[i])
+    const match = FOOTNOTE_DEF_RE.exec(prose[i])
     if (!match) {
       i++
       continue
@@ -249,12 +240,12 @@ function extractDefinitionBlocks(lines: string[]): DefinitionBlock[] {
   return blocks
 }
 
-function removeDefinitionBlocks(lines: string[]): string[] {
+function removeDefinitionBlocks(lines: string[], prose: string[]): string[] {
   const result: string[] = []
   let i = 0
 
   while (i < lines.length) {
-    if (FOOTNOTE_DEF_RE.test(lines[i])) {
+    if (FOOTNOTE_DEF_RE.test(prose[i])) {
       i++
       i = skipContinuationLines(lines, i)
       continue
