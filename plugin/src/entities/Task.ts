@@ -38,6 +38,7 @@ import {
   getFileByPathOrName,
 } from '@/helpers/vaultUtils'
 import { genid } from '@/helpers/vueUtils'
+import { groupEntries } from '@/properties/groups'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
@@ -68,16 +69,12 @@ const madeOccurrences = new WeakMap<TFile, TFile | null>()
 /** The next occurrence being made now: a second one waits, not to be given the same free name. */
 let making: Promise<void> = Promise.resolve()
 
-/** The groups as written. */
-const groupsOf = (groups: unknown): string[] =>
-  Array.isArray(groups) ? groups.filter((g): g is string => typeof g === 'string') : []
-
 /** What an occurrence takes from the one before it and tells two series of one title apart. */
 const seriesMark = (times: Pick<TaskDates, 'dateTime' | 'dueTime'>, groups: unknown) =>
   JSON.stringify([
     times.dateTime?.format('HH:mm') ?? null,
     times.dueTime?.format('HH:mm') ?? null,
-    groupsOf(groups),
+    groupEntries(groups),
   ])
 
 /**
@@ -268,9 +265,9 @@ export class Task {
     return parseLabels(this.oldProps?.[config.taskLabelProperty || DEFAULT_LABEL_PROPERTY])
   }
 
-  /** The task's groups as written. A task named among them is this one's parent. */
+  /** The task's groups, one written without a list too. A task named there is its parent. */
   get groups(): string[] {
-    return groupsOf(this.oldProps?.groups)
+    return groupEntries(this.oldProps?.groups)
   }
 
   /** Path to the task file with extension */

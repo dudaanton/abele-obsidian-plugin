@@ -182,6 +182,7 @@ describe('task completion in a card and in the note header', () => {
     it.each([
       ['times', { dueTime: '09:00' }, { dueTime: '21:00' }],
       ['groups', { groups: ['[[Garden]]'] }, { groups: ['[[Balcony]]'] }],
+      ['one group each, as text', { groups: '[[Garden]]' }, { groups: '[[Balcony]]' }],
       ['nothing else', {}, {}],
     ])('each get their own next occurrence, told apart by %s', async (_by, first, second) => {
       const env = taskHarness({ due: '2028-01-30', recurrence: 'every day', ...first }, [
@@ -250,6 +251,15 @@ describe('task completion in a card and in the note header', () => {
       const env = taskHarness({ due: '2028-01-30', dueTime: '09:00', recurrence: 'every day' }, [
         series(occurrence, { due: '2028-01-31', dueTime: '21:00' }),
       ])
+      await card().toggle()
+      expect(made(env)).toHaveLength(2)
+    })
+
+    it('leaves one of another group, written without a list, to its own series', async () => {
+      const env = taskHarness(
+        { due: '2028-01-30', groups: '[[Garden]]', recurrence: 'every day' },
+        [series(occurrence, { due: '2028-01-31', groups: '[[Balcony]]' })]
+      )
       await card().toggle()
       expect(made(env)).toHaveLength(2)
     })

@@ -107,7 +107,10 @@ describe('subtask parent chooser', () => {
     })
   })
 
-  it('completing the last subtask also completes its parent', async () => {
+  it.each([
+    ['a list', ['[[Sample parent]]']],
+    ['plain text', '[[Sample parent]]'],
+  ])('completing the last subtask also completes its parent named as %s', async (_as, groups) => {
     useVault([
       {
         path: 'Tasks/Sample parent.md',
@@ -116,7 +119,7 @@ describe('subtask parent chooser', () => {
       },
       {
         path: 'Tasks/Sample final step.md',
-        frontmatter: { type: 'task', groups: ['[[Sample parent]]'] },
+        frontmatter: { type: 'task', groups },
         content: 'Sample task body',
       },
     ])
