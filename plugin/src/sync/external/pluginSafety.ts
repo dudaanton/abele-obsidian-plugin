@@ -115,12 +115,31 @@ function retiredLedgers(storage: RecoveryStorage): Activation['ledgers'] {
   if (!parsed.success) throw new ExternalRecoveryRequired('retired ledger inventory is unreadable')
   return parsed.data.flatMap((item) => item.ledgers)
 }
+/** The app was stopped while it prepared this ledger's first record. No file can be offloaded
+ * before the ledger is active, and its own connection completes it at the next start. */
+function preparedOnly(
+  item: Activation['ledgers'][number],
+  found: Awaited<ReturnType<typeof inspectExistingLedger>>
+): boolean {
+  if (item.phase !== 'preparing' || found?.identity !== item.databaseIdentity) return false
+  const raw = found.metadata.get('plugin:external-files')
+  if (raw === undefined) return true
+  if (typeof raw !== 'string') return false
+  const document = decodeExternalDocument(raw)
+  return (
+    document.ledgerId === item.ledgerId &&
+    sameConnection(document.binding, item.binding) &&
+    !document.files.length &&
+    !document.operations.length
+  )
+}
 /** Only explicitly activated, identity-checked journals contribute a vault-wide absence view. */
 export async function activeExternalDocuments(storage: RecoveryStorage, factory: IDBFactory) {
   const documents = []
   for (const item of activation(storage)?.ledgers ?? []) {
     const found = await inspectExistingLedger(factory, item.databaseName, ['plugin:external-files'])
     const raw = found?.metadata.get('plugin:external-files')
+    if (preparedOnly(item, found)) continue
     if (
       !found ||
       found.identity !== item.databaseIdentity ||
@@ -1171,6 +1190,14 @@ export async function requireExternalLifecycleSafety(
       ])
     )
     const activated = activatedLedgers.find((item) => item.databaseName === name)
+    // One that leaves has to be complete, or its marker would outlive its database.
+    if (
+      activated &&
+      name !== departingLedger &&
+      name !== database &&
+      preparedOnly(activated, found)
+    )
+      continue
     // An active marker always keeps original-byte protection, even if also retired.
     const retiredOnly =
       retired.some((item) => item.databaseName === name) &&
