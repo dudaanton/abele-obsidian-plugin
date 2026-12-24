@@ -20,6 +20,8 @@ it('sends a script multipart upload with exact binary bytes', async () => {
   const contentType = 'multipart/form-data; boundary=sample'
   const received: unknown[] = []
   const server = createServer(async (req, res) => {
+    // The phone tunnel probes its port before the script runs.
+    if (req.url !== '/upload') return res.writeHead(204).end()
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk)
     received.push([req.method, req.headers['content-type'], Buffer.concat(chunks)])
