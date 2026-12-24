@@ -188,6 +188,30 @@ describe('typing', () => {
     expect(refreshed).not.toHaveBeenCalled()
   })
 
+  it('asks again for a refused query only once it is typed again', async () => {
+    vi.useFakeTimers()
+    const { client: c, calls } = client({})
+    const leaf = githubLeaf('https://github.com/octo-org/octo-repo/issues/5')
+    const search = new OpenSearch(() => c)
+    const lookup = vi.spyOn(search, 'fetch').mockResolvedValue()
+    vi.spyOn(search, 'unasked').mockReturnValue(true)
+    const picker = new OpenPicker(app(leaf), '', search)
+    // As the field does: every input asks for its suggestions.
+    picker.inputEl.addEventListener('input', () => picker.getSuggestions(picker.inputEl.value))
+    const type = async (text: string) => {
+      picker.inputEl.value = text
+      picker.inputEl.dispatchEvent(new Event('input'))
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 10)
+    }
+    await type('login')
+    expect(lookup).toHaveBeenCalledTimes(1)
+    picker.inputEl.value = 'logi'
+    picker.inputEl.dispatchEvent(new Event('input'))
+    await type('login')
+    expect(lookup).toHaveBeenCalledTimes(2)
+    expect(calls).toEqual([])
+  })
+
   it('puts the reason there is nothing in the empty state', () => {
     const picker = new OpenPicker(app(), '', new OpenSearch(() => client({}).client))
     expect(picker.getSuggestions('#3')).toEqual([])

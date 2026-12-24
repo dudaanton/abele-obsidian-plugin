@@ -515,6 +515,8 @@ export class OpenSearch {
         },
         (e: unknown): void => {
           this.settled.set(lookup.key, { rows: [], error: problem(e, search) })
+          // The refusal is shown, but the question stays open: asked again, it is sent again.
+          this.started.delete(lookup.key)
         }
       )
       this.started.set(lookup.key, running)
@@ -533,9 +535,13 @@ export class OpenSearch {
    * decides one more question.
    */
   async fetch(q: OpenQuery, defaultHost: string): Promise<void> {
-    await Promise.all(this.lookups(q, defaultHost).map((l) => this.start(l)))
-    // The branch list may have just said there are more; ask by prefix then.
-    const more = this.lookups(q, defaultHost).filter((l) => !this.started.has(l.key))
+    const first = this.lookups(q, defaultHost)
+    await Promise.all(first.map((l) => this.start(l)))
+    // The branch list may have just said there are more; ask by prefix then. What was refused
+    // just now waits for the next time it is typed.
+    const more = this.lookups(q, defaultHost).filter(
+      (l) => !this.started.has(l.key) && !first.some((asked) => asked.key === l.key)
+    )
     await Promise.all(more.map((l) => this.start(l)))
   }
 

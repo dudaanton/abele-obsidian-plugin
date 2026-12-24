@@ -307,6 +307,29 @@ describe('words', () => {
   })
 })
 
+describe('a lookup that failed', () => {
+  it('is sent again when the same words are typed again, once each time', async () => {
+    let online = false
+    const { run, calls, search } = setup({
+      '/search/repositories': () =>
+        online
+          ? { json: { items: [{ name: 'octo-repo', owner: { login: 'octo-org' } }] } }
+          : { status: 502, json: { message: 'Bad gateway' } },
+    })
+    const anywhere = { ...ctx, repo: null as null }
+    expect((await run('octo', anywhere)).rows.filter((r) => r.kind !== 'note')).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(search.unasked(parseOpenQuery('octo', anywhere), 'github.com')).toBe(true)
+    online = true
+    expect((await run('octo', anywhere)).rows).toEqual([
+      expect.objectContaining({ kind: 'repo', title: 'octo-org/octo-repo' }),
+    ])
+    expect(calls).toHaveLength(2)
+    await run('octo', anywhere)
+    expect(calls).toHaveLength(2)
+  })
+})
+
 describe('a pasted link', () => {
   it('opens as it is, asking nothing', async () => {
     const { run, calls } = setup({})

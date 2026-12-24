@@ -116,6 +116,8 @@ export class OpenPicker extends SuggestModal<OpenRow> {
   private readonly repo: RepoRef | null
   private readonly defaultHost: string
   private readonly defaultOrigin: string
+  /** The query whose lookups were just answered, or refused. */
+  private answered?: string
   private timer: number | null = null
   private readonly contextId?: string
   private readonly contextManual: boolean
@@ -305,12 +307,16 @@ export class OpenPicker extends SuggestModal<OpenRow> {
     // A new input: whatever was waiting to be asked for the one before is not asked now.
     if (this.timer !== null) window.clearTimeout(this.timer)
     this.timer = null
-    if (this.search.unasked(q, this.defaultHost)) {
+    // The redraw after an answer shows a refusal; only typing the query again asks again.
+    if (this.answered !== query) this.answered = undefined
+    if (this.answered === undefined && this.search.unasked(q, this.defaultHost)) {
       this.timer = window.setTimeout(() => {
         this.timer = null
         void this.search.fetch(q, this.defaultHost).then(() => {
           // Shown only if the answer is still for what is in the field.
-          if (this.inputEl.value === query) this.inputEl.dispatchEvent(new Event('input'))
+          if (this.inputEl.value !== query) return
+          this.answered = query
+          this.inputEl.dispatchEvent(new Event('input'))
         })
       }, DEBOUNCE_MS)
     }
