@@ -91,7 +91,7 @@ function inlineCodeRegions(line: string, base: number): Region[] {
 }
 
 /** Frontmatter, fenced code and inline code — the places a marker is neither read nor written. */
-function excludedRegions(text: string): Region[] {
+export function excludedRegions(text: string): Region[] {
   const regions: Region[] = []
   const lines = text.split('\n')
 

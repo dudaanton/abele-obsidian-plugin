@@ -1,6 +1,7 @@
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TFile } from 'obsidian'
-import { dump, load } from 'js-yaml'
+import { codeAt } from '@/helpers/markdownCode'
+import { dumpCalendarYaml, loadCalendarYaml } from '@/helpers/yamlDates'
 
 /**
  * One `[key:: value]` occurrence.
@@ -34,8 +35,9 @@ export interface MigrateDataviewFieldsResult {
 
 export function parseInlineFields(content: string): FieldOccurrence[] {
   const fields: FieldOccurrence[] = []
+  const inCode = codeAt(content)
   for (const match of content.matchAll(INLINE_FIELD_RE)) {
-    if (!isFieldStart(content, match.index)) continue
+    if (!isFieldStart(content, match.index) || inCode(match.index)) continue
     fields.push({ key: match[1].trim(), value: match[2].trim() })
   }
   return fields
@@ -43,9 +45,26 @@ export function parseInlineFields(content: string): FieldOccurrence[] {
 
 /** Removes the same occurrences `parseInlineFields` reports, leaving the rest untouched. */
 export function stripInlineFields(content: string): string {
+  const inCode = codeAt(content)
   return content.replace(INLINE_FIELD_RE, (whole, _key, _value, index: number) =>
-    isFieldStart(content, index) ? '' : whole
+    isFieldStart(content, index) && !inCode(index) ? '' : whole
   )
+}
+
+/** Closes the gaps the fields left; code keeps its blank lines as written. */
+function tidyBlankLines(body: string): string {
+  const inCode = codeAt(body)
+  const collapsed = body.replace(/\n{3,}/g, (gap, at: number) => (inCode(at) ? gap : '\n\n'))
+  const stillInCode = codeAt(collapsed)
+  let at = 0
+  return collapsed
+    .split('\n')
+    .map((line) => {
+      const from = at
+      at += line.length + 1
+      return line.trim() === '' && !stillInCode(from) ? '' : line
+    })
+    .join('\n')
 }
 
 function hasFrontmatter(content: string): { start: number; end: number; yaml: string } | null {
@@ -68,6 +87,48 @@ function coerceValue(raw: string): any {
   return raw
 }
 
+const SKIP = Symbol('skip')
+
+/**
+ * The note with its inline fields moved into its properties: null when it has none, SKIP when
+ * they cannot be moved without losing something. The properties already there stay as written.
+ */
+function migrateNote(content: string): string | typeof SKIP | null {
+  const fm = hasFrontmatter(content)
+  const body = fm ? content.slice(fm.end) : content
+  const fields = parseInlineFields(body)
+  if (!fields.length) return null
+  if (new Set(fields.map((f) => f.key)).size !== fields.length) return SKIP
+
+  let existing: Record<string, unknown> = {}
+  if (fm) {
+    try {
+      const loaded = loadCalendarYaml(fm.yaml) || {}
+      if (typeof loaded !== 'object' || Array.isArray(loaded)) return SKIP
+      existing = loaded as Record<string, unknown>
+    } catch {
+      return SKIP
+    }
+  }
+  if (fields.some((f) => f.key in existing)) return SKIP
+
+  const added = Object.fromEntries(fields.map((f) => [f.key, coerceValue(f.value)]))
+  const options = { quotingType: "'", lineWidth: -1 } as const
+  let yaml = dumpCalendarYaml(added, options)
+  if (fm?.yaml.trim()) {
+    const appended = `${fm.yaml}\n${yaml}`
+    try {
+      loadCalendarYaml(appended)
+      yaml = appended
+    } catch {
+      // Properties in a form that takes no more lines, such as `{a: 1}`, are written out anew.
+      yaml = dumpCalendarYaml({ ...existing, ...added }, options)
+    }
+  }
+  const newBody = tidyBlankLines(stripInlineFields(body))
+  return `---\n${yaml}---${fm ? '' : '\n'}${newBody}`
+}
+
 export async function migrateDataviewFields(dryRun = false): Promise<MigrateDataviewFieldsResult> {
   const { app } = GlobalStore.getInstance()
   const files = app.vault.getMarkdownFiles()
@@ -76,67 +137,26 @@ export async function migrateDataviewFields(dryRun = false): Promise<MigrateData
   const skippedPaths: string[] = []
 
   for (const file of files) {
-    const content = await app.vault.read(file)
-    const fields = parseInlineFields(content)
-    if (!fields.length) continue
-
-    const keyCounts = new Map<string, number>()
-    for (const f of fields) {
-      keyCounts.set(f.key, (keyCounts.get(f.key) || 0) + 1)
-    }
-
-    const hasDuplicates = [...keyCounts.values()].some((c) => c > 1)
-    if (hasDuplicates) {
+    const planned = migrateNote(await app.vault.read(file))
+    if (planned === null) continue
+    if (planned === SKIP) {
       skippedPaths.push(file.path)
       continue
     }
-
-    const fm = hasFrontmatter(content)
-    let existingFm: Record<string, any> = {}
-    let bodyContent = content
-
-    if (fm) {
-      try {
-        existingFm = (load(fm.yaml) as Record<string, any>) || {}
-      } catch {
-        skippedPaths.push(file.path)
-        continue
-      }
-      bodyContent = content.slice(fm.end)
-    }
-
-    let hasConflict = false
-    for (const f of fields) {
-      if (f.key in existingFm) {
-        hasConflict = true
-        break
-      }
-    }
-
-    if (hasConflict) {
-      skippedPaths.push(file.path)
+    if (dryRun) {
+      migratedPaths.push(file.path)
       continue
     }
 
-    migratedPaths.push(file.path)
-
-    if (dryRun) continue
-
-    for (const f of fields) {
-      existingFm[f.key] = coerceValue(f.value)
-    }
-
-    let newBody = stripInlineFields(bodyContent)
-    newBody = newBody.replace(/\n{3,}/g, '\n\n')
-    newBody = newBody
-      .split('\n')
-      .map((line) => (line.trim() === '' ? '' : line))
-      .join('\n')
-
-    const newYaml = dump(existingFm, { quotingType: "'", lineWidth: -1 })
-    const newContent = `---\n${newYaml}---${newBody}`
-
-    await app.vault.modify(file, newContent)
+    // Worked out again from the note as it is when written: it may have changed since the read.
+    let migrated = false
+    await app.vault.process(file, (current) => {
+      const next = migrateNote(current)
+      if (next === null || next === SKIP) return current
+      migrated = true
+      return next
+    })
+    ;(migrated ? migratedPaths : skippedPaths).push(file.path)
   }
 
   const reportPath = 'dataview-migration-report.md'
