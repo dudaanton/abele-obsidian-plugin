@@ -17,6 +17,7 @@ import { ChatService } from '@/ai/ChatService'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { GlobalStore } from '@/stores/GlobalStore'
 import { DEFAULT_AI_SETTINGS, type AiProvider, type ChatMetadata } from '@/ai/types'
 import type { AgentTool, Message, ToolCallContent } from '@/ai/client'
 import { useVault } from '../helpers/testEnv'
@@ -67,6 +68,13 @@ const demoTool = (): AgentTool => ({
     return { content: [{ type: 'text' as const, text: 'done' }] }
   },
 })
+
+/**
+ * The loop gives a repeated call id a new one, and a start is recorded by id, so an id met twice
+ * comes only from a chat whose first call ran before starts were recorded on this device.
+ */
+const ranBeforeStartsWereRecorded = () =>
+  GlobalStore.getInstance().app.saveLocalStorage('abele-started-calls-v1', null)
 
 /** Turns taken by the model, so a queue that runs out can be seen going back to it. */
 let turns: ReturnType<typeof vi.spyOn>
@@ -252,6 +260,7 @@ describe('stopping from an approval', () => {
       turn++
       if (turn === 1) return { messages: [...opts.messages], pausedAt: [call('one')] }
       if (turn === 2) {
+        ranBeforeStartsWereRecorded()
         // A save during the continued turn brings back the state committed while the call ran.
         session.applyAttentionTruth(
           { attention: { tools: { one: 'executing' } } } as unknown as ChatMetadata,
@@ -357,6 +366,7 @@ describe('a call id the provider gives again on another branch', () => {
       )
     await session.sendMessage('add the cards')
     await answer()
+    ranBeforeStartsWereRecorded()
     const first = session.messages.value.find((m) => m.toolCallId === 'same')!
     session.repeatMessage(session.messages.value.find((m) => m.role === 'user')!.id)
     await vi.waitFor(() => expect(session.pendingToolCalls.value).toHaveLength(1))
