@@ -253,7 +253,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { Menu } from 'obsidian'
 import Icon from '../components/obsidian/Icon.vue'
 import EmptyState from '../components/obsidian/EmptyState.vue'
-import { cellAddress, columnName, contains, parseCell } from './address'
+import { cellAddress, columnName, contains, MAX_COLUMNS, MAX_ROWS, parseCell } from './address'
 import { formatValue } from './styles'
 import type { Workbook, WorkbookSheet } from './package'
 import type { CellInput, WorkbookEdit } from './edit'
@@ -302,7 +302,16 @@ const height = ref(600)
 const width = ref(800)
 const rowHeight = computed(() => 28 * zoom.value)
 const rowNumberWidth = computed(() => 48 * zoom.value)
-const logicalHeight = computed(() => ((sheet.value?.maxRow ?? 1) + 1) * rowHeight.value)
+/** The used cells, and one more row or column while the chosen cell stands in it. */
+const lastRow = computed(() => {
+  const used = sheet.value?.maxRow ?? 1
+  return parseCell(selected.value).row === used + 1 ? used + 1 : used
+})
+const lastColumn = computed(() => {
+  const used = sheet.value?.maxColumn ?? 1
+  return parseCell(selected.value).column === used + 1 ? used + 1 : used
+})
+const logicalHeight = computed(() => (lastRow.value + 1) * rowHeight.value)
 // WebViews impose physical layout limits; scroll fractions map into the full logical sheet.
 const canvasHeight = computed(() => Math.min(8000000, logicalHeight.value))
 const canvasWidth = computed(() => Math.min(8000000, totalWidth.value))
@@ -527,7 +536,7 @@ async function saveCell() {
 const columns = computed(() => {
   const result: { column: number; left: number; width: number }[] = []
   let left = rowNumberWidth.value
-  for (let column = 1; column <= (sheet.value?.maxColumn ?? 1); column++) {
+  for (let column = 1; column <= lastColumn.value; column++) {
     const w = (sheet.value?.columnWidths.get(column) ?? 100) * zoom.value
     result.push({ column, left, width: w })
     left += w
@@ -549,7 +558,7 @@ const visibleColumns = computed(() =>
 const visibleRows = computed(() => {
   if (!sheet.value) return []
   const from = Math.max(frozen.value + 1, Math.floor(logicalY.value / rowHeight.value) - 2)
-  const to = Math.min(sheet.value.maxRow, from + Math.ceil(height.value / rowHeight.value) + 5)
+  const to = Math.min(lastRow.value, from + Math.ceil(height.value / rowHeight.value) + 5)
   const rows = frozen.value ? [1] : []
   for (let row = from; row <= to; row++) rows.push(row)
   // Include merge anchors just outside the viewport so their spanning cell stays visible.
@@ -706,8 +715,11 @@ function cancelInCell() {
 
 function step(rows: number, columns: number) {
   const pos = parseCell(selected.value)
-  const row = Math.max(1, pos.row + rows)
-  const column = Math.max(1, pos.column + columns)
+  const row = Math.max(1, Math.min(pos.row + rows, (sheet.value?.maxRow ?? 1) + 1, MAX_ROWS))
+  const column = Math.max(
+    1,
+    Math.min(pos.column + columns, (sheet.value?.maxColumn ?? 1) + 1, MAX_COLUMNS)
+  )
   selected.value = cellAddress(row, column)
 }
 
@@ -784,14 +796,14 @@ function go() {
     selected.value = cellAddress(pos.row, pos.column)
     if (viewport.value && sheet.value) {
       viewport.value.scrollTop = mapScroll(
-        Math.max(0, Math.min(pos.row, sheet.value.maxRow) - 2) * rowHeight.value,
+        Math.max(0, Math.min(pos.row, lastRow.value) - 2) * rowHeight.value,
         logicalHeight.value,
         canvasHeight.value,
         height.value
       )
       viewport.value.scrollLeft = mapScroll(
-        (columns.value[Math.min(pos.column, sheet.value.maxColumn) - 1]?.left ??
-          rowNumberWidth.value) - rowNumberWidth.value,
+        (columns.value[Math.min(pos.column, lastColumn.value) - 1]?.left ?? rowNumberWidth.value) -
+          rowNumberWidth.value,
         totalWidth.value,
         canvasWidth.value,
         width.value

@@ -6,6 +6,7 @@ import { sampleXlsx, sampleParts } from '../fixtures/xlsx/sampleXlsx'
 import { zipSync, strToU8, strFromU8, unzipSync } from 'fflate'
 import { applyWorkbookFormat } from '@/spreadsheet/format'
 import { parseXml } from '@/ooxml/xml'
+import { cellAddress } from '@/spreadsheet/address'
 
 describe('workbook grid', () => {
   it('sends only changed formatting properties, retaining theme fill and unknown built-in number format', async () => {
@@ -221,6 +222,55 @@ describe('text a cell would not take', () => {
     await flushPromises()
     expect(save).toHaveBeenCalledTimes(1)
     expect(document.activeElement).toBe(field().element)
+    wrapper.unmount()
+  })
+})
+
+describe('stepping off the used cells', () => {
+  async function grid(rows?: number, columns?: number) {
+    const book = await openXlsx(sampleXlsx())
+    const sheet = await book.sheet('Sample')
+    sheet.maxRow = rows ?? sheet.maxRow
+    sheet.maxColumn = columns ?? sheet.maxColumn
+    const wrapper = mount(WorkbookGrid, {
+      props: { book, mobile: false, save: vi.fn().mockResolvedValue(undefined) },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const goTo = async (address: string) => {
+      await wrapper.find('[aria-label="Cell address"]').setValue(address)
+      await wrapper.find('[aria-label="Cell address"]').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      ;(wrapper.find(`[data-cell="${address}"]`).element as HTMLElement).focus()
+    }
+    const press = async (key: string) => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      await flushPromises()
+    }
+    const focused = () => document.activeElement?.getAttribute('data-cell')
+    return { wrapper, sheet, goTo, press, focused }
+  }
+
+  it('goes on to a new row after Enter and a new column after Tab', async () => {
+    const { wrapper, sheet, goTo, press, focused } = await grid()
+    await goTo(cellAddress(sheet.maxRow, 3))
+    await press('9')
+    await press('Enter')
+    expect(focused()).toBe(cellAddress(sheet.maxRow + 1, 3))
+    await press('ArrowDown')
+    expect(focused()).toBe(cellAddress(sheet.maxRow + 1, 3))
+
+    await goTo(cellAddress(1, sheet.maxColumn))
+    await press('Tab')
+    expect(focused()).toBe(cellAddress(1, sheet.maxColumn + 1))
+    wrapper.unmount()
+  })
+
+  it('stops at the last row a sheet can have', async () => {
+    const { wrapper, goTo, press, focused } = await grid(1048576)
+    await goTo('A1048576')
+    await press('ArrowDown')
+    expect(focused()).toBe('A1048576')
     wrapper.unmount()
   })
 })
