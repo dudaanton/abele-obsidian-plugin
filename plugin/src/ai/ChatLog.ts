@@ -841,6 +841,27 @@ function committedMessage(message: ChatMessage, line: string): ChatMessage {
   return committed
 }
 
+/** Whether one version of a message is another one further on: longer, or with its result. */
+function continues(later: ChatMessage, earlier: ChatMessage): boolean {
+  if (
+    earlier.toolCallId &&
+    earlier.toolCallId === later.toolCallId &&
+    earlier.toolResult === undefined &&
+    later.toolResult !== undefined
+  )
+    return true
+  return Object.entries(earlier).every(([key, value]) => {
+    const next = later[key as keyof ChatMessage]
+    if (sameRecord(next, value)) return true
+    if (key === 'toolStatus') return value === 'pending'
+    return (
+      (key === 'content' || key === 'thinking') &&
+      typeof next === 'string' &&
+      next.startsWith(value as string)
+    )
+  })
+}
+
 /**
  * One sequence out of two that share some of their rows, those rows in the order both have them.
  * Null when they disagree about it, or `between` cannot place what each has between two of them.
@@ -1130,6 +1151,8 @@ export class ChatLogWriter {
     }
     if (this.lostFrom(parsed)) return true
     if (this.attemptedPrivate && parsed.internalMessages.length > this.internalCount) return true
+    if (parsed.records < this.records && parsed.messages.some((theirs) => this.pageChanged(theirs)))
+      return true
     const edits = new Map(
       messages
         .filter((message) => this.pageChanged(message))
@@ -1153,7 +1176,8 @@ export class ChatLogWriter {
   /**
    * The conversation in memory joined with a file somebody else has written since: every message
    * of both, by id, in the order both agree on. Null when one message was changed on both sides,
-   * or when nothing says which of two rows came first: neither version may then go.
+   * when nothing says which of its versions is the later one, or which of two rows came first:
+   * neither version may then go.
    *
    * `lines` stand for the private records as the file would hold them, one for each of
    * `internal`, and `next` for the file: a writer that has adopted it. See `recordEvidence`.
@@ -1170,9 +1194,19 @@ export class ChatLogWriter {
     const held = new Map(messages.map((message) => [message.id, message]))
     // One comparison each: on a long chat a second pass over every message is felt.
     const mine = new Set<string>()
+    const lost = this.lostFrom(disk)
     for (const ours of messages) {
       const theirs = onDisk.get(ours.id)
-      if (!theirs || sameRecord(theirs, ours, true) || !this.pageChanged(ours)) continue
+      if (!theirs || sameRecord(theirs, ours, true)) continue
+      if (!this.pageChanged(ours)) {
+        // A log only grows, so a file with more records was changed since and its version stands.
+        // One that lost rows is an older one; one that is only shorter may be written anew.
+        if (!lost && disk.records >= this.records) continue
+        if (lost && continues(theirs, ours)) continue
+        if (!lost || !continues(ours, theirs)) return null
+        mine.add(ours.id)
+        continue
+      }
       if (this.contradicts(theirs, ours)) return null
       mine.add(ours.id)
     }

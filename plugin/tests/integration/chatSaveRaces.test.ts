@@ -329,6 +329,81 @@ describe('a call answered somewhere else', () => {
   )
 })
 
+/** A reply saved while it was streaming, and saved again once it was whole. */
+async function finished(padding = 0) {
+  const partial = conversation(2, padding)
+  partial.messages[3].content = 'answer'
+  const old = serializeChat(partial)
+  const opened = await open(old)
+  held(opened.session).updateChatMessage(
+    (m) => m.id === 'a2',
+    (m) => ({ ...m, content: 'answer 2, whole' })
+  )
+  await opened.session.save()
+  return { ...opened, old }
+}
+
+describe('a reply that is shorter in the file', () => {
+  it.each([0, 80_000])('stays whole through a rollback (padding %i)', async (padding) => {
+    const { session, file, old } = await finished(padding)
+    await session.sendMessage('later')
+    await arrive(file, old)
+    await session.sendMessage('last')
+    await session.save()
+    const again = await afterReload(session)
+    expect(contents(again).slice(-5)).toEqual([
+      'answer 2, whole',
+      'later',
+      'reply to later',
+      'last',
+      'reply to last',
+    ])
+    expect(chatFiles()).toHaveLength(1)
+  })
+
+  it.each([0, 80_000])(
+    'is in one of two chats when only it was taken back (padding %i)',
+    async (padding) => {
+      const { session, file, old } = await finished(padding)
+      await arrive(file, old)
+      await session.sendMessage('last')
+      await session.save()
+      expect(contents(session)).toContain('answer 2, whole')
+      const again = await afterReload(session)
+      expect(contents(again).slice(-3)).toEqual(['answer 2, whole', 'last', 'reply to last'])
+    }
+  )
+
+  it.each([0, 80_000])(
+    'is taken when it was made shorter there since (padding %i)',
+    async (padding) => {
+      const { session, file } = await finished(padding)
+      await arrive(
+        file,
+        (await app.vault.read(file)) + line({ k: 'msg', ...turn(2)[1], content: 'answer' })
+      )
+      await session.sendMessage('last')
+      await session.save()
+      const again = await afterReload(session)
+      expect(contents(again).slice(-3)).toEqual(['answer', 'last', 'reply to last'])
+      expect(chatFiles()).toHaveLength(1)
+    }
+  )
+
+  it('is kept beside the other one when an older file says something else', async () => {
+    const { session, file, old } = await finished()
+    await session.sendMessage('later')
+    const theirs = old.replace('"content":"answer"', '"content":"other words"')
+    expect(theirs).not.toBe(old)
+    await arrive(file, theirs)
+    await session.sendMessage('last')
+    await session.save()
+    expect(await app.vault.read(file)).toBe(theirs)
+    expect(chatFiles()).toHaveLength(2)
+    expect(contents(await afterReload(session))).toContain('answer 2, whole')
+  })
+})
+
 describe('one message changed on both sides', () => {
   it.each([0, 80_000])('keeps both versions (padding %i)', async (padding) => {
     const { session, file, row } = await waiting(padding)
