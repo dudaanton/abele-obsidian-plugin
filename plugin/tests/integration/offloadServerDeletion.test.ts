@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ServerDeleteWait } from '@/components/sync/serverDelete'
 import { SERVER_DELETE, type ServerDeletion } from '@/sync/serverDeletion'
+import { OnlyOnServer } from '@/sync/external/onlyOnServer'
 import { STARTUP_STOP } from '@/sync/startupSafety'
 import { offloadConnections } from '../helpers/offloadConnections'
 
@@ -150,6 +151,81 @@ describe('deleting a whole connection from the server', () => {
       await s.running(vault.id)
       await s.ui.deleteFromServer(media.id)
       expect(await s.app.vault.adapter.read(path)).toBe(content)
+    } finally {
+      await s.close()
+    }
+  })
+})
+
+describe('what a deletion takes changes while it is being prepared', () => {
+  /** Another device moves the offloaded note into the deleted folder at the given moment. */
+  const moveWhen = async (kind: 'connection' | 'item', stage: 'stopped' | 'fenced') => {
+    const s = await offloadConnections(files)
+    const vault = await s.add('vault', '/'),
+      media = await s.add('media', 'Media', vault.server)
+    await s.host.evict(vault.id, 'Notes/plain.txt')
+    const move = () => {
+      if ([...vault.server.items.values()].some((one) => one.path === 'Notes/plain.txt'))
+        vault.server.rename('Notes/plain.txt', 'Media/plain.txt')
+    }
+    if (stage === 'stopped') {
+      const stop = s.ui.stopRuntime
+      s.ui.stopRuntime = async (id, leaving) => {
+        await stop(id, leaving)
+        if (id === vault.id) move()
+      }
+    } else {
+      const fence = s.ui.fencePublicationJournal
+      s.ui.fencePublicationJournal = async (id, paths) => {
+        await fence(id, paths)
+        move()
+      }
+    }
+    const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Sample share')
+    const act = async () => {
+      if (kind === 'connection') return s.ui.deleteFromServer(media.id)
+      await s.ui.itemSets.shares(vault.id)
+      await vi.waitFor(() =>
+        expect(s.ui.itemSets.deleteFacts(share.id, share.item.id)?.canWrite).toBe(true)
+      )
+      return s.ui.itemSets.deleteFromServer(share.id, share.item.id)
+    }
+    return { s, vault, act }
+  }
+  it.each([
+    ['connection', 'stopped'],
+    ['connection', 'fenced'],
+    ['item', 'stopped'],
+    ['item', 'fenced'],
+  ] as const)('refuses to delete the only copy of it (%s, %s)', async (kind, stage) => {
+    const { s, vault, act } = await moveWhen(kind, stage)
+    try {
+      await expect(act()).rejects.toBeInstanceOf(OnlyOnServer)
+      expect(vault.server.deletions).toEqual([])
+      await s.running(vault.id)
+      await s.ui.sync(vault.id)
+      await act()
+      expect(vault.server.deletions).toEqual(['Media'])
+      expect(await s.app.vault.adapter.read('Media/plain.txt')).toBe('ordinary note')
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('is not held up by another connection whose access has ended', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const vault = await s.add('vault', '/'),
+        media = await s.add('media', 'Media', vault.server),
+        notes = await s.add('notes', 'Notes', vault.server)
+      await s.host.evict(vault.id, path)
+      for (const [key, scope] of vault.server.access)
+        if (scope.id === 'notes') vault.server.revoked.set(key, 'unauthorized')
+      await s.ui.deleteFromServer(media.id)
+      expect(vault.server.deletions).toEqual(['Media'])
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+      expect(s.registry.records().map((one) => one.id)).toEqual([vault.id, notes.id])
+      await s.running(vault.id)
     } finally {
       await s.close()
     }

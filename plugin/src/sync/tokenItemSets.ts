@@ -1063,21 +1063,24 @@ export class TokenItemSets implements ShareSetSource {
     const items = (await client.ownedItems(shareId)).items
       .filter(visible)
       .filter((one) => itemId === null || one.id === itemId)
-    const preview =
-      itemId === null
-        ? await client.previewToken(shareId)
-        : await client.previewTokenItem(shareId, itemId)
-    const previews = 'items' in preview ? preview.items.filter(visible) : [preview]
-    const complete = previews.every(
-      (one) => one.scope.kind !== 'group' || one.files.length === one.file_count
-    )
-    const affected = complete
-      ? previews.flatMap((one) =>
-          one.scope.kind === 'group'
-            ? [one.scope.path, ...one.files.map((file) => file.path)]
-            : [one.scope.path]
-        )
-      : undefined
+    /** What the items hold now: a group gains and loses members at any time. */
+    const affected = async () => {
+      const preview =
+        itemId === null
+          ? await client.previewToken(shareId)
+          : await client.previewTokenItem(shareId, itemId)
+      const previews = 'items' in preview ? preview.items.filter(visible) : [preview]
+      const complete = previews.every(
+        (one) => one.scope.kind !== 'group' || one.files.length === one.file_count
+      )
+      return complete
+        ? previews.flatMap((one) =>
+            one.scope.kind === 'group'
+              ? [one.scope.path, ...one.files.map((file) => file.path)]
+              : [one.scope.path]
+          )
+        : undefined
+    }
     const resume = await this.ui.protectLocalFilesForItemDeletion(issued.connectionId, [], affected)
     let completed = false
     try {
