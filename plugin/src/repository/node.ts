@@ -7,14 +7,9 @@ import {
   uiField,
   UiError,
 } from '@/i18n/streamBErrors'
-
 import { reactive } from 'vue'
 import { compileQuery } from '@/github/search/textSearch'
-import type {
-  NodeClient,
-  RepositoryClient,
-  RepositoryRevision as NodeRevision,
-} from '@abele/node-client'
+import type { RepositoryRevision as NodeRevision } from '@abele/node-client'
 import {
   RepositoryChangeBatchSchema,
   RepositoryInvalidationSchema,
@@ -52,47 +47,24 @@ import { readNodeText } from '@/node/NodeFilesModel'
 import { readNodeImage } from '@/node/nodeImagePreview'
 import { nodeRepositoryLink } from './nodeLinks'
 import { applyTreeChanges, nodeTreeNode } from './nodeTreeChanges'
+import {
+  type Commit,
+  EMPTY_TREE,
+  isStale,
+  type NodeReads,
+  type NodeRepositoryClient,
+  type Page,
+  staleComparison,
+  summary,
+  WORKING_TREE,
+} from './nodeReads'
+import { blame } from './nodeBlame'
 
-export const WORKING_TREE = 'Working tree'
-export const EMPTY_TREE = 'Empty tree'
+export { EMPTY_TREE, WORKING_TREE, type NodeRepositoryClient } from './nodeReads'
 const workingPrefix = 'working-'
 export const nodeRevisionLabel = (ref: string): string =>
   ref === WORKING_TREE || ref.startsWith(workingPrefix) ? 'Current files' : ref
-export type NodeRepositoryClient = Pick<
-  NodeClient,
-  'repository' | 'onEvent' | 'subscribe' | 'connected'
-> &
-  Partial<Pick<NodeClient, 'nodePath' | 'describe'>>
 type NodeIdentity = Extract<RepositoryIdentity, { provider: 'node' }>
-const isStale = (error: unknown) =>
-  !!error && typeof error === 'object' && (error as { code?: unknown }).code === 'stale_revision'
-const staleComparison = () => new UiError(uiMessage('streamBError.9ae33c33a2'))
-type Page<T> = { entries: T[]; cursor: string | null; incomplete: boolean; omissions: string[] }
-type Commit = Awaited<ReturnType<RepositoryClient['commit']>>
-const summary = (c: Commit): CommitSummary => ({
-  sha: c.commit,
-  author: c.author,
-  date: c.authored_at,
-  message: c.message,
-})
-// Tabs share the node's read capacity. Keep room for file and tree reads as well.
-const blameCommitQueues = new WeakMap<
-  NodeRepositoryClient,
-  { active: number; waiting: (() => void)[] }
->()
-async function withBlameCommitSlot<T>(client: NodeRepositoryClient, read: () => Promise<T>) {
-  let queue = blameCommitQueues.get(client)
-  if (!queue) blameCommitQueues.set(client, (queue = { active: 0, waiting: [] }))
-  if (queue.active >= 2) await new Promise<void>((resolve) => queue.waiting.push(resolve))
-  else ++queue.active
-  try {
-    return await read()
-  } finally {
-    const next = queue.waiting.shift()
-    if (next) next()
-    else --queue.active
-  }
-}
 const changedStatus = (s: string): FileChange['status'] =>
   s.startsWith('A') || s === '??'
     ? 'added'
@@ -105,7 +77,7 @@ const changedStatus = (s: string): FileChange['status'] =>
           : 'modified'
 
 /** One tab/source lifetime. Mutable aliases are separate from retained immutable revision keys. */
-export class NodeRepositorySource implements RepositorySource {
+export class NodeRepositorySource implements RepositorySource, NodeReads {
   readonly cacheNamespace: string
   private disposed = false
   private retired = false
@@ -143,7 +115,7 @@ export class NodeRepositorySource implements RepositorySource {
   private comparisonIds = new WeakMap<ComparisonIndex, string>()
   readonly navigation: RepositorySource['navigation']
   constructor(
-    private readonly client: NodeRepositoryClient,
+    readonly client: NodeRepositoryClient,
     readonly identity: NodeIdentity,
     private readonly labels: { node: string; project: string; isCurrent?: () => boolean },
     revision?: RepositoryRevision
@@ -210,7 +182,7 @@ export class NodeRepositorySource implements RepositorySource {
   assertCurrent() {
     if (!this.isCurrent) throw new UiError(uiMessage('streamBError.a890b77334'))
   }
-  private async read<T>(work: () => Promise<T>): Promise<T> {
+  async read<T>(work: () => Promise<T>): Promise<T> {
     this.assertCurrent()
     const generation = this.authorityGeneration
     const value = await work()
@@ -219,10 +191,10 @@ export class NodeRepositorySource implements RepositorySource {
       throw new UiError(uiMessage('streamBError.1d3298ac1d'))
     return value
   }
-  private get target() {
+  get target() {
     return { worktree_id: this.identity.workspace }
   }
-  private remember(revision: NodeRevision): string {
+  remember(revision: NodeRevision): string {
     const key =
       revision.kind === 'commit' ? revision.commit : workingPrefix + revision.observation_id
     this.revisions.set(key, revision)
@@ -249,6 +221,9 @@ export class NodeRepositorySource implements RepositorySource {
     this.textCache.clear()
     this.textBytes = 0
     this.emit({ kind: 'workspace' })
+  }
+  observeAgain() {
+    this.aliases.delete(WORKING_TREE)
   }
   async resolve(ref = WORKING_TREE): Promise<string> {
     // Agent reads use the protocol-neutral selector; owner tab state retains its legacy alias.
@@ -281,13 +256,13 @@ export class NodeRepositorySource implements RepositorySource {
     }
     return pending
   }
-  private async at(ref: string): Promise<NodeRevision> {
+  async at(ref: string): Promise<NodeRevision> {
     const key = await this.resolve(ref)
     const revision = this.revisions.get(key)
     if (!revision) throw new UiError(uiMessage('streamBError.1a2309dd33'))
     return revision
   }
-  private async pages<T>(
+  async pages<T>(
     load: (cursor?: string) => Promise<Page<T>>,
     max = 4096,
     allowIncomplete = false
@@ -438,7 +413,7 @@ export class NodeRepositorySource implements RepositorySource {
         console.debug('[Abele] node repository: stale live tree; observing again', {
           path: node.path,
         })
-        this.aliases.delete(WORKING_TREE)
+        this.observeAgain()
         return read(node, true, false)
       }
     }
@@ -496,7 +471,7 @@ export class NodeRepositorySource implements RepositorySource {
     } catch (error) {
       if (ref !== WORKING_TREE || !isStale(error)) throw error
       console.debug('[Abele] node repository: stale live folder; observing again', { path })
-      this.aliases.delete(WORKING_TREE)
+      this.observeAgain()
       result = await read()
     }
     const { sha, page } = result
@@ -512,7 +487,7 @@ export class NodeRepositorySource implements RepositorySource {
       })),
     }
   }
-  private async content(id: string, limit = 1024 * 1024): Promise<string> {
+  async content(id: string, limit = 1024 * 1024): Promise<string> {
     this.assertCurrent()
     const cached = this.textCache.get(id)
     if (cached !== undefined) {
@@ -573,7 +548,7 @@ export class NodeRepositorySource implements RepositorySource {
       // A cached observation can expire before the change stream reaches this view.
       // Only the live alias may move; retained bytes and explicit revisions stay fixed.
       console.debug('[Abele] node repository: stale live file; observing again', { path })
-      this.aliases.delete(WORKING_TREE)
+      this.observeAgain()
       return this.readBlob(ref, path, undefined, larger)
     }
   }
@@ -647,7 +622,7 @@ export class NodeRepositorySource implements RepositorySource {
       }
     )
   }
-  private rememberContent(ref: string, path: string, id: string) {
+  rememberContent(ref: string, path: string, id: string) {
     this.fileContents.set(JSON.stringify([ref, path]), id)
     if (this.fileContents.size > 2048)
       this.fileContents.delete(this.fileContents.keys().next().value!)
@@ -744,92 +719,8 @@ export class NodeRepositorySource implements RepositorySource {
     await walk(tree.root)
     return files
   }
-  async blame(ref: string, path: string): Promise<BlameRange[]> {
-    const revision = await this.at(ref)
-    const load = (start: number) =>
-      this.pages(
-        (cursor) =>
-          this.client.repository.blame({
-            ...this.target,
-            revision,
-            path,
-            start,
-            count: 1500,
-            cursor,
-          }),
-        1500
-      )
-    const page = await load(1)
-    let batch = page,
-      bytes = JSON.stringify(page.entries).length
-    // Count selects a line range; cursors only paginate within that range.
-    while (batch.entries.length === 1500) {
-      batch = await load(batch.entries.at(-1)!.line + 1)
-      bytes += JSON.stringify(batch.entries).length
-      if (page.entries.length + batch.entries.length > 100000 || bytes > 4 * 1024 * 1024)
-        throw new UiError(uiMessage('streamBError.b930e16c73'))
-      page.entries.push(...batch.entries)
-    }
-    // Blame lines carry identities and authors only. Read immutable commit metadata without
-    // loading each commit's changed files, and share it across every range of that commit.
-    const commits = [...new Set(page.entries.flatMap((line) => (line.commit ? [line.commit] : [])))]
-    const metadata = new Map<string, CommitSummary>()
-    for (let from = 0; from < commits.length; from += 2) {
-      await Promise.all(
-        commits.slice(from, from + 2).map(async (commit): Promise<void> => {
-          const result = await withBlameCommitSlot(this.client, () =>
-            this.read(async () => {
-              for (let attempt = 0; attempt < 3; ++attempt) {
-                this.assertCurrent()
-                try {
-                  return await this.client.repository.commit({
-                    ...this.target,
-                    revision: { kind: 'commit', commit },
-                  })
-                } catch (error) {
-                  this.assertCurrent()
-                  if (
-                    attempt === 2 ||
-                    !error ||
-                    typeof error !== 'object' ||
-                    (error as { code?: unknown }).code !== 'resource_busy'
-                  ) {
-                    console.debug('[Abele] node blame: commit metadata unavailable', commit, error)
-                    return undefined
-                  }
-                  console.debug(
-                    '[Abele] node blame: retrying busy commit metadata',
-                    commit,
-                    attempt + 1
-                  )
-                  await new Promise((resolve) => window.setTimeout(resolve, 50 * (attempt + 1)))
-                }
-              }
-            })
-          )
-          if (result) metadata.set(commit, summary(result))
-        })
-      )
-    }
-    const ranges: BlameRange[] = []
-    for (const line of page.entries) {
-      const sha = line.commit ?? '',
-        previous = ranges.at(-1)
-      if (previous && previous.commit.sha === sha && previous.end + 1 === line.line)
-        previous.end = line.line
-      else
-        ranges.push({
-          start: line.line,
-          end: line.line,
-          commit: metadata.get(sha) ?? {
-            sha,
-            author: line.commit ? line.author : 'Uncommitted',
-            message: line.commit ? '' : WORKING_TREE,
-            date: '',
-          },
-        })
-    }
-    return ranges
+  blame(ref: string, path: string): Promise<BlameRange[]> {
+    return blame(this, ref, path)
   }
   private async manifest(base: string, head: string, mode: RepositoryComparisonMode = 'endpoint') {
     const from = base === EMPTY_TREE ? { kind: 'empty' as const } : await this.at(base)
@@ -847,7 +738,7 @@ export class NodeRepositorySource implements RepositorySource {
       if (to.kind !== 'working') throw staleComparison()
       // The current files moved on since they were observed: compare them as they are now.
       console.debug('[Abele] node comparison: the current files changed, observing them again')
-      this.aliases.delete(WORKING_TREE)
+      this.observeAgain()
       to = await this.at(WORKING_TREE)
       first = await ask().catch((again) => {
         throw isStale(again) ? staleComparison() : again
@@ -1431,7 +1322,7 @@ export class NodeRepositorySource implements RepositorySource {
     this.recent.push(batch)
     if (this.recent.length > 32) this.recent.shift()
     // Reads after this one observe the files again; rows on screen are patched, not reread.
-    this.aliases.delete(WORKING_TREE)
+    this.observeAgain()
     if (batch.entries.length) {
       let paths: string[] | null = null
       for (const ref of this.liveTrees) {

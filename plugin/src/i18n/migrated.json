@@ -602,6 +602,8 @@
     "node/repositoryReadApproval.ts",
     "node/repositorySettings.ts",
     "repository/node.ts",
+    "repository/nodeBlame.ts",
+    "repository/nodeReads.ts",
     "startup/registerAiFeatures.ts",
     "github/itemHead.ts",
     "components/nodeWork/codes.ts",
