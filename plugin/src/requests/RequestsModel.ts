@@ -440,9 +440,9 @@ export class RequestsModel {
 
   /** The values a request is filled with besides held secrets: its own file's before the
    * environment's, wherever the address and what is in it are worked out. */
-  private plainVars(id?: string, use = this.inUse()): Record<string, string> {
+  private plainVars(id?: string, use = this.inUse(), shown = false): Record<string, string> {
     const env = varsOf(use.env, {})
-    return { ...env, ...(id ? this.files?.values(id, env) : undefined) }
+    return { ...env, ...(id ? this.files?.values(id, env, shown) : undefined) }
   }
 
   /** The values the environment in use puts into this request: a secret only for its origin,
@@ -966,7 +966,8 @@ export class RequestsModel {
   async prepared(id: string): Promise<Outgoing> {
     if (!this.entry(id).doc && id.startsWith('file:')) await this.open(id)
     const doc = this.entry(id).doc ?? (await this.rpc.get(this.projectId, id))
-    const byName = Object.entries(this.plainVars(id)).filter(([key]) => !SECRET_NAME.test(key))
+    const vars = this.plainVars(id, this.inUse(), true)
+    const byName = Object.entries(vars).filter(([key]) => !SECRET_NAME.test(key))
     return outgoing(doc, Object.fromEntries(byName), this.files?.get(id)?.query)
   }
 

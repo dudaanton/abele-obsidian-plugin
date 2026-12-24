@@ -378,12 +378,18 @@ export class FileCollections {
       }
     })
   }
-  /** The values of a request's file, written with each other or with the environment's `plain`. */
-  values(id: string, plain: Record<string, string> = {}) {
+  /** The values of a request's file, written with each other or with the environment's `plain`.
+   * To be `shown`, a secret of an earlier answer stays by name: the variable it is put into may
+   * have a name that says nothing of it. */
+  values(id: string, plain: Record<string, string> = {}, shown = false) {
     const own = this.fileVars.get(this.get(id)?.origin.file ?? '') ?? {}
     const vars = nested(own, { ...plain, ...own })
     const captures = Object.fromEntries(
-      this.captures(id).flatMap((c) => (c.value === undefined ? [] : [[c.expression, c.value]]))
+      this.captures(id).flatMap((c) =>
+        c.value === undefined || (shown && SECRET_NAME.test(c.expression))
+          ? []
+          : [[c.expression, c.value]]
+      )
     )
     const filled = Object.fromEntries(
       Object.entries(vars).map(([key, value]) => [

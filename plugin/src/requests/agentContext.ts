@@ -174,7 +174,7 @@ export async function sendPreview(
       if (fileEnvironment.locations[exposed.key] === exposed.file) delete vars[exposed.key]
     }
   // The file's own values win over the environment's, as they do when it is sent.
-  for (const [key, value] of Object.entries(m.files?.values(id, vars) ?? {}))
+  for (const [key, value] of Object.entries(m.files?.values(id, vars, true) ?? {}))
     if (SECRET_NAME.test(key)) delete vars[key]
     else vars[key] = value
   const out = outgoing(doc, vars, m.files?.get(id)?.query)

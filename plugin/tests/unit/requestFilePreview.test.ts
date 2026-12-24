@@ -50,3 +50,54 @@ it.each([false, true])(
     expect(preview?.text).not.toContain('sample-private-value')
   }
 )
+
+it.each(['the curl line', "the agent's card"])(
+  'keeps a secret of an earlier answer by name in %s, whatever variable holds it',
+  async (place) => {
+    const text = [
+      '@bearer = {{login.response.body.$.access_token}}',
+      '@outer = {{bearer}}',
+      '@item = {{login.response.body.$.id}}',
+      '### Login',
+      '# @name login',
+      'POST https://example.test/login',
+      '',
+      '### Read',
+      'GET https://example.test/items/{{item}}',
+      'Authorization: Bearer {{bearer}}',
+      'X-Outer: {{outer}}',
+      'X-Inline: {{login.response.body.$.access_token}}',
+    ].join('\n')
+    const model = new RequestsModel(
+      fakeNode().rpc,
+      'sample-project',
+      ports({
+        files: {
+          list: async () => ['sample.http'],
+          read: async (path) => ({ text, contentId: path }),
+          write: async () => {},
+          watch: async () => () => {},
+        },
+      })
+    )
+    context.model = model
+    await model.load()
+    const [login, read] = model.files!.collections[0].requests
+    await model.open(read.id)
+    model.files!.capture(login.id, {
+      status: 200,
+      headers: [],
+      body: '{"access_token":"sample-private-value","id":"sample-42"}',
+    })
+    const shown =
+      place === 'the curl line'
+        ? JSON.stringify(await model.prepared(read.id))
+        : (await sendPreview(read.id))!.text
+    expect(shown).not.toContain('sample-private-value')
+    expect(shown.split('Bearer {{login.response.body.$.access_token}}')).toHaveLength(2)
+    expect(shown).toContain('https://example.test/items/sample-42')
+    // What is sent still has it.
+    expect(model.vars(model.entry(read.id).doc).bearer).toBe('sample-private-value')
+    model.destroy()
+  }
+)
