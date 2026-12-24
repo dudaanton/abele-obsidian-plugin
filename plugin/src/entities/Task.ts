@@ -80,10 +80,16 @@ const seriesMark = (times: Pick<TaskDates, 'dateTime' | 'dueTime'>, groups: unkn
     groupsOf(groups),
   ])
 
-/** The stored date moved to another day, any time written inside it kept. */
-function withDay(stored: unknown, day: dayjs.Dayjs): string {
-  const time = typeof stored === 'string' ? /^\d{4}-\d{2}-\d{2}([T ].*)$/.exec(stored.trim()) : null
-  return day.format(DATE_FORMAT) + (time?.[1] ?? '')
+/**
+ * The stored date moved by days, any time written inside it kept. Counted from the day as written:
+ * with a time zone beside it, the same moment may be another day here. `day` is for a value that
+ * has no such day in it.
+ */
+function shiftStored(stored: unknown, days: number, day: dayjs.Dayjs): string {
+  const parts =
+    typeof stored === 'string' ? /^(\d{4}-\d{2}-\d{2})([T ].*)?$/.exec(stored.trim()) : null
+  if (!parts) return day.format(DATE_FORMAT)
+  return dayjs(parts[1]).add(days, 'day').format(DATE_FORMAT) + (parts[2] ?? '')
 }
 
 export class Task {
@@ -527,13 +533,17 @@ export class Task {
     for (const field of ['date', 'due', 'dateTime', 'dueTime'] as const)
       if (this[field]) this[field] = this[field].add(days, 'day')
     const { date, due } = this
+    let written: TaskDates | null = null
     await this.writeTaskToFile(false, true, {
       rethrow: true,
       change: (frontmatter) => {
-        if (date) frontmatter.date = withDay(frontmatter.date, date)
-        if (due) frontmatter.due = withDay(frontmatter.due, due)
+        if (date) frontmatter.date = shiftStored(frontmatter.date, days, date)
+        if (due) frontmatter.due = shiftStored(frontmatter.due, days, due)
+        written = readTaskDates(frontmatter)
       },
     })
+    // The card lands on the day now in the note.
+    if (written) Object.assign(this, written)
   }
 
   /** With `change`, an existing note keeps everything but the properties the change touches. */

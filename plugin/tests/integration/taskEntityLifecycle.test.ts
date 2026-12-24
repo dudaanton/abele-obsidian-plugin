@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Task } from '@/entities/Task'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
+import { timestampTextSchema } from '@/helpers/yamlDates'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { VaultWatcherWrapper } from '@/helpers/VaultWatcherWrapper'
 import { gate, taskHarness, TASK_BODY, TASK_PATH } from '../helpers/taskHarness'
 import { getBacklinksByPath } from '@/helpers/vaultUtils'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { flushPromises } from '@vue/test-utils'
-import { load } from 'js-yaml'
+import { dump, load } from 'js-yaml'
 import { templateHarness } from '../helpers/templateHarness'
 
 const models: Task[] = []
@@ -568,6 +569,30 @@ describe('changing a note that moved on since its card was drawn', () => {
     })
     expect(text).toContain('New text')
     expect(task.due.format('YYYY-MM-DD HH:mm')).toBe('2028-02-05 17:00')
+  })
+
+  it.each([
+    ['2028-03-01T23:30:00Z', '2028-03-02T23:30:00Z'],
+    ['2028-03-01T00:30:00+09:00', '2028-03-02T00:30:00+09:00'],
+  ])('moves a date with a time zone (%s) by the days it was dragged', async (due, moved) => {
+    const env = taskHarness({ due })
+    await overtake(env, `---\ntype: task\ndue: ${due}\n---\nWater seedlings\n`)
+    // As in Obsidian, a date reaches the change as the text it is written with, quoted or not.
+    vi.spyOn(env.app.fileManager, 'processFrontMatter').mockImplementation(async (file, change) => {
+      const [, props, body] = (await env.read(file)).split('---')
+      const frontmatter = load(props, { schema: timestampTextSchema }) as Record<string, unknown>
+      change(frontmatter)
+      await env.app.vault.modify(file, `---\n${dump(frontmatter)}---${body}`)
+    })
+    const task = make()
+    await task.load()
+    const shown = task.due
+    await task.shiftDays(1)
+    expect(load((await env.read()).split('---')[1], { schema: timestampTextSchema })).toEqual({
+      type: 'task',
+      due: moved,
+    })
+    expect(task.due.diff(shown.startOf('day'), 'day')).toBe(1)
   })
 
   it('makes the next occurrence from the note, not from the text on the card', async () => {
