@@ -66,11 +66,12 @@ export function removeHighlight(editor: Editor) {
 export async function insertHighlight(editor: Editor) {
   const app = GlobalStore.getInstance().app
 
-  // Check if cursor is inside an existing highlight
-  const existing = getHighlightAtCursor(editor)
-
   const color = await pickColor(app)
   if (!color) return
+
+  // Whether the cursor is inside an existing highlight, asked only now: the note can change
+  // while the colours are open, and the editor carries its cursor along, not a kept position.
+  const existing = getHighlightAtCursor(editor)
 
   if (existing) {
     // Change color of existing highlight
