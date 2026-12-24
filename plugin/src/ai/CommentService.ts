@@ -2,7 +2,7 @@ import { pageOpenChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { ref, shallowReactive, watch, type Ref, type WatchStopHandle } from 'vue'
-import { Notice, Platform, TFile } from 'obsidian'
+import { Notice, TFile } from 'obsidian'
 import dayjs from 'dayjs'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -12,20 +12,22 @@ import {
   type CommentInfo,
   type CommentInfoSource,
 } from '@/editor/CommentPlugin'
-import { ChatSession } from './ChatSession'
+import type { ChatSession } from './ChatSession'
 import { ParentChats } from './comments/ParentChats'
 import { followNoteRename } from './comments/followNoteRename'
 import { expandComment, type CommentMoveResult } from './comments/expandComment'
+import { CommentLoads } from './comments/CommentLoads'
+import type { PreparedDiscussion } from './chatDiscussions'
 import { ChatService } from './ChatService'
 import { ChatStorage } from './ChatStorage'
 import { AgentRegistry } from './agents/AgentRegistry'
 import { parseChatMetadata, serializeChat } from './ChatLog'
 import { deferRecovery, inspectChat } from './chatCopy'
 import { navigationPath } from './chatNavigation'
-import { type ReplyProposal } from './replyAnnotations'
+import type { ReplyProposal } from './replyAnnotations'
 import { firstQuestion } from './chatText'
 import { baseName, commentLineage, commentName, commentTrail, type TrailStep } from './commentTrail'
-import { type ChatMessage, type ChatMetadata, type CommentAnchor } from './types'
+import type { ChatMessage, ChatMetadata, CommentAnchor } from './types'
 
 export type { CommentMoveResult } from './comments/expandComment'
 export type { TrailStep } from './commentTrail'
@@ -179,7 +181,7 @@ export class CommentService implements CommentInfoSource {
    * asks about the id — so they are kept here to be answered with, and above all so `touch`
    * never loads the same file into a second session.
    */
-  private readonly expanded = new Map<string, ChatSession>()
+  readonly expanded = new Map<string, ChatSession>()
 
   /**
    * Comments being read in a sidebar tab while still being comments.
@@ -307,33 +309,14 @@ export class CommentService implements CommentInfoSource {
   /** Stops the state watcher of each session, so a removed comment stops repainting. */
   private readonly watchers = new Map<string, WatchStopHandle>()
 
-  /** Loads in flight: a field that repaints twice must not start two of them. */
-  private readonly loading = new Map<string, Promise<ChatSession | null>>()
-
-  /**
-   * Ids with no file behind them.
-   *
-   * Without this a marker whose comment has been deleted by hand livelocks the editor: the
-   * load finds nothing, the answer repaints the field, the field touches the id again. They
-   * are forgotten whenever the folder's contents may have changed under us.
-   */
-  private readonly missing = shallowReactive(new Set<string>())
+  /** Reads in progress, and the ids there was nothing to read for. */
+  private readonly loads = new CommentLoads(this)
+  private readonly missing: Set<string> = this.loads.missing
 
   /** True once an id has been written off, which is what a card says instead of "reading…". */
   isMissing(id: string): boolean {
     return this.missing.has(this.canonicalId(id))
   }
-
-  /**
-   * Bumped when a comment is removed, so a load already reading that file does not adopt it
-   * afterwards and quietly resurrect a comment the person deleted.
-   */
-  private readonly generations = new Map<string, number>()
-
-  /** Loads started since the last repaint, and the notes waiting to hear about them. */
-  private readonly batch: Promise<ChatSession | null>[] = []
-  private readonly pendingNotes = new Set<string>()
-  private settling = false
 
   private folder(): string {
     return ChatStorage.commentsFolder()
@@ -361,11 +344,7 @@ export class CommentService implements CommentInfoSource {
     ChatStorage.getInstance().noteDiscussionRename(file, oldPath)
     // Only the actual old/new path can select an owner. A matching basename is unrelated.
     const owner = this.sessionOnFile(file.path) ?? this.sessionOnFile(oldPath)
-    const pending = this.loading.get(oldPath)
-    if (pending) {
-      this.loading.set(file.path, pending)
-      this.loading.delete(oldPath)
-    }
+    const pending = this.loads.followRename(oldPath, file.path)
     const session = owner ?? (pending ? await pending : null)
     if (
       pageOpenChat(file) ||
@@ -449,7 +428,7 @@ export class CommentService implements CommentInfoSource {
   }
 
   /** Drops every trace of a session without touching the file it was read from. */
-  private forget(id: string): void {
+  forget(id: string): void {
     ChatService.getInstance().mutatePresentation(() => this.forgetNow(id))
   }
 
@@ -607,7 +586,7 @@ export class CommentService implements CommentInfoSource {
   }
 
   /** Files it and starts watching its state, so the icon follows the conversation. */
-  private adopt(id: string, session: ChatSession): void {
+  adopt(id: string, session: ChatSession): void {
     const path = session.currentChatFile.value?.path
     const storage = ChatStorage.getInstance()
     if (!path || storage.discussionIdAt(path) !== id || storage.discussionPathFor(id) !== path)
@@ -662,50 +641,10 @@ export class CommentService implements CommentInfoSource {
   }
 
   touch(notePath: string, ids: string[]): void {
-    ids = ids.map((id) => this.canonicalId(id))
-    const unseen = ids.filter(
-      (id) =>
-        !this.sessionFor(id) && !this.loading.has(this.commentPath(id)) && !this.missing.has(id)
+    this.loads.touch(
+      notePath,
+      ids.map((id) => this.canonicalId(id))
     )
-    if (!unseen.length) return
-
-    for (const id of unseen)
-      this.batch.push(Platform.isPhone ? this.load(id, undefined, true) : this.load(id))
-    this.pendingNotes.add(notePath)
-    this.scheduleRepaint()
-  }
-
-  /**
-   * One repaint per batch of loads, once they have all settled.
-   *
-   * The field calls `touch` once per marker inside a single synchronous rebuild, so answering
-   * each one separately would repaint a note with five comments five times, and every repaint
-   * asks again. The microtask is what collects that whole rebuild into one answer; nothing is
-   * dispatched at all unless a load actually produced a session, which is what keeps a marker
-   * with no file from starting the cycle over.
-   */
-  private scheduleRepaint(): void {
-    if (this.settling) return
-    this.settling = true
-
-    void Promise.resolve().then(async () => {
-      let produced = false
-
-      // A load may adopt a session whose watcher starts another; draining rather than
-      // awaiting once keeps those in the same batch instead of giving them a repaint each.
-      while (this.batch.length) {
-        const wave = this.batch.splice(0)
-        const results = await Promise.allSettled(wave)
-        produced ||= results.some((r) => r.status === 'fulfilled' && r.value !== null)
-      }
-
-      const notes = [...this.pendingNotes]
-      this.pendingNotes.clear()
-      this.settling = false
-
-      if (!produced) return
-      for (const note of notes) dispatchCommentsChanged(note)
-    })
   }
 
   /** Contents-list inspection must not create a writer, migrate a file or repair a safety copy. */
@@ -735,91 +674,14 @@ export class CommentService implements CommentInfoSource {
     }
   }
 
-  async load(
+  /** Reads a comment into its one session, or finds the session that already has it. */
+  load(
     id: string,
     sourceFile?: TFile,
     passive = false,
-    prepared?: Awaited<ReturnType<ChatStorage['prepareDiscussion']>>
+    prepared?: PreparedDiscussion
   ): Promise<ChatSession | null> {
-    id = this.canonicalId(id)
-    const generation = this.generations.get(id) ?? 0
-    const validated =
-      sourceFile ??
-      (await ChatStorage.getInstance().findDiscussion(id, passive, (value) => {
-        prepared = value
-      }))
-    if (!validated) {
-      this.missing.add(id)
-      return null
-    }
-    if ((this.generations.get(id) ?? 0) !== generation) return null
-    const path = validated.path
-    const known = this.sessionOnFile(path)
-    if (known) {
-      try {
-        await known.reconcileForSelectionReturn()
-      } catch {
-        return null
-      }
-      const committedId = known.commentId
-      if (!committedId || (!sourceFile && committedId !== id)) return null
-      for (const [key, owner] of [...this.sessions, ...this.expanded])
-        if (owner === known && key !== committedId) this.forget(key)
-      if (!this.sessions.has(committedId) && !this.expanded.has(committedId))
-        this.adopt(committedId, known)
-      return known
-    }
-
-    const pending = this.loading.get(path)
-    if (pending !== undefined) return pending
-
-    const task = (async (): Promise<ChatSession | null> => {
-      const { app } = GlobalStore.getInstance()
-      const file = validated
-      if (!(file instanceof TFile)) {
-        this.missing.add(id)
-        return null
-      }
-
-      const session = new ChatSession(ChatService.getInstance(), undefined, { kind: 'comment' })
-      let resolvedId: string | undefined
-      try {
-        await session.load(file, prepared)
-        resolvedId = session.commentId ?? undefined
-      } catch (e) {
-        // A file that will not parse is a file no repeat will fix, and the marker asks again
-        // every repaint — so it is written off here rather than retried for ever, and the
-        // half-built session goes with it.
-        console.error(`[Abele] Failed to read comment ${id}:`, e)
-        session.destroy()
-        this.missing.add(id)
-        return null
-      }
-
-      if ((this.generations.get(id) ?? 0) !== generation) {
-        // Removed while this was reading it. Filing it now would put a deleted comment back.
-        session.destroy()
-        return null
-      }
-
-      if (
-        !resolvedId ||
-        (!sourceFile && resolvedId !== id) ||
-        app.vault.getAbstractFileByPath(file.path) !== file
-      ) {
-        session.destroy()
-        return null
-      }
-      this.adopt(session.commentId ?? id, session)
-      return session
-    })()
-
-    this.loading.set(path, task)
-    try {
-      return await task
-    } finally {
-      for (const [key, pending] of this.loading) if (pending === task) this.loading.delete(key)
-    }
+    return this.loads.load(this.canonicalId(id), sourceFile, passive, prepared)
   }
 
   /**
@@ -945,7 +807,7 @@ export class CommentService implements CommentInfoSource {
         const owner = this.sessions.get(id) ?? this.expanded.get(id) ?? null
         // A colliding basename is never enough to destroy an owner of another file.
         if (owner?.currentChatFile.value && owner.currentChatFile.value.path !== path) continue
-        this.generations.set(id, (this.generations.get(id) ?? 0) + 1)
+        this.loads.supersede(id)
         const note = owner?.anchor.value?.note
         this.forgetNow(id)
         if (owner) {
@@ -970,7 +832,7 @@ export class CommentService implements CommentInfoSource {
     id = this.canonicalId(id)
     // Before the first await: a load already reading this file checks it after, and a marker
     // the person left behind must not fetch the file back.
-    this.generations.set(id, (this.generations.get(id) ?? 0) + 1)
+    this.loads.supersede(id)
     this.missing.add(id)
     const passive = !this.sessionFor(id)
     const validated = await ChatStorage.getInstance().findDiscussion(id, passive)
@@ -1121,12 +983,7 @@ export class CommentService implements CommentInfoSource {
     }
     this.expanded.clear()
     this.shown.clear()
-    this.loading.clear()
-    this.missing.clear()
-    this.generations.clear()
-    this.batch.length = 0
-    this.pendingNotes.clear()
-    this.settling = false
+    this.loads.clear()
     this.open.value = null
     CommentService.instance = null
   }

@@ -418,6 +418,7 @@
     "ai/comments/ParentChats.ts",
     "ai/comments/followNoteRename.ts",
     "ai/comments/expandComment.ts",
+    "ai/comments/CommentLoads.ts",
     "ai/agents/types.ts",
     "ai/chatHistoryOrder.ts",
     "ai/chatNavigationDiscussionSearch.ts",
