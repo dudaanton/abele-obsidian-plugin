@@ -317,10 +317,15 @@ it.skipIf(onPhone())(
     for (let i = 0; i < ops.length; i += 100) await s.commit(ops.slice(i, i + 100))
     await preserveCleanupError(
       async () => {
+        // Opening the confirmation takes several calls and a picture. Without a hold the whole
+        // folder can arrive meanwhile, and there is no running download left to delete under.
+        s.server.holdTransfer('pull')
         a.run(
           `void svc.sync(${JSON.stringify(id)}).catch(()=>{});await poll(()=>app.plugins.plugins.abele.tokenEngines.live.get(${JSON.stringify(id)})?.engine.status.state==='syncing',30000,'download pass to start');return true`
         )
+        await waitFor('download to reach the server', () => s.server.transferHeld(), 30_000)
         await openConfirmation(a, id, 'in-flight', issuedLabel)
+        s.server.resume()
         const elapsed = await a.long<{ ms: number; syncing: boolean }>(
           'delete while syncing',
           `const syncing=app.plugins.plugins.abele.tokenEngines.live.get(${JSON.stringify(id)})?.engine.status.state==='syncing';const started=Date.now();await press(${dialog},'Delete from the server');await poll(()=>!(${dialog})||(${dialog})?.querySelector('[role="alert"]'),90000,'deletion to finish');const alert=(${dialog})?.querySelector('[role="alert"]');if(alert) throw new Error('Deletion failed: '+textOf(alert));return {ms:Date.now()-started,syncing}`
@@ -338,6 +343,7 @@ it.skipIf(onPhone())(
         await a.syncNow(id)
       },
       async () => {
+        s.server.resume()
         closeSyncScreens(a)
       }
     )

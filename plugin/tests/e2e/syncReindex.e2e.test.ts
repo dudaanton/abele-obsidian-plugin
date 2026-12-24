@@ -47,8 +47,10 @@ it.each(['upload', 'pull'] as const)(
       const match=phase==='upload'?init?.method==='PUT'&&url.includes('/v2/uploads/'):url.includes('/content');
       if(match&&!window.__reindexProbe.reached){
         window.__reindexProbe.reached=true;
-        // Hold the active transfer until the settings click reloads this window.
-        await new Promise(resolve=>{const timer=setTimeout(resolve,30000);window.__reindexProbe.release=()=>{clearTimeout(timer);resolve()}});
+        // Hold the active transfer until the settings click reloads this window; the case's
+        // finally releases it if the reload never comes. A timer here let the transfer finish
+        // before a slow reload, and the counts below then described another scenario.
+        await new Promise(resolve=>{window.__reindexProbe.release=resolve});
       }
       return original(input,init);
     };
