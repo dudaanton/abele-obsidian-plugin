@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ExternalDocument } from '@/sync/external/records'
+import { STARTUP_STOP } from '@/sync/startupSafety'
 import { offloadConnections } from '../helpers/offloadConnections'
 
 const path = 'Media/sample.bin',
@@ -119,6 +120,39 @@ describe('starting beside unfinished offloaded files', () => {
       }
     }
   )
+})
+
+it('protects an offloaded file of a relocated folder while its own connection cannot start', async () => {
+  const s = await offloadConnections([
+    { path: 'Shared/sample.bin', content },
+    { path: 'Shared/second.bin', content: 'second sample bytes' },
+  ])
+  try {
+    const first = await s.add('first', 'Shared')
+    await s.restart(async () => {
+      s.registry.setLocalRoot(first.id, 'Moved')
+      for (const name of ['sample.bin', 'second.bin'])
+        await s.app.vault.rename(
+          s.app.vault.getAbstractFileByPath('Shared/' + name)!,
+          'Moved/' + name
+        )
+    })
+    await s.running(first.id)
+    const second = await s.add('second', 'Moved')
+    expect(second.server.items.size).toBe(2)
+    expect(await s.host.evict(first.id, 'Moved/sample.bin')).toMatchObject({ status: 'complete' })
+    for (let start = 0; start < 2; start++) {
+      await s.restart(() => {
+        s.registry.storage(first.id).saveLocalStorage(STARTUP_STOP, 'Sample reason')
+      })
+      await s.running(second.id)
+      expect(s.ui.runtimes.has(first.id)).toBe(false)
+      await s.ui.sync(second.id)
+      expect([...second.server.items.values()].map((one) => one.path)).toContain('Moved/sample.bin')
+    }
+  } finally {
+    await s.close()
+  }
 })
 
 describe('offloaded files while something else about the connections changes', () => {

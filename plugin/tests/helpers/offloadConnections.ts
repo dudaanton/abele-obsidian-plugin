@@ -301,8 +301,10 @@ export async function offloadConnections(files: { path: string; content: string 
     saveAs: (change: typeof rewrite) => {
       rewrite = change
     },
-    restart: async () => {
+    /** `meanwhile` happens while the app is not running. */
+    restart: async (meanwhile?: () => void | Promise<void>) => {
       await host.close()
+      await meanwhile?.()
       dies = null
       rewrite = null
       host = makeHost()

@@ -81,6 +81,17 @@ import type { InspectionEntry } from './external/inspectionIdentity'
 import { inspectionCache } from './external/inspectionCache'
 import { SyncTaskBudget } from './syncTaskBudget'
 
+/** Where a connection's server folder lives in this vault, for its live engine and its ledger. */
+function localPlacementOf(
+  record: TokenConnectionRecord,
+  localRoot = record.localRoot ?? record.scope?.path
+): LocalFolderPlacement | undefined {
+  if (record.scopePlacement)
+    return new LocalFolderPlacement(record.scopePlacement.server, record.scopePlacement.local)
+  if (record.scope?.kind !== 'folder' || record.scope.path === '/') return undefined
+  return new LocalFolderPlacement(record.scope.path, localRoot)
+}
+
 /** One native host, independent durable engines, and one vault-wide placement coordinator. */
 export class TokenEngines {
   private readonly engines = new ConnectionEngines()
@@ -539,18 +550,35 @@ export class TokenEngines {
       const manager = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
       for (const document of found) {
         if (this.closed) return
-        manager.remember(document.ledgerId, absentOriginals(document), [
-          ...document.files.flatMap((one) => (one.projectionPath ? [one.projectionPath] : [])),
-          ...document.operations.flatMap((one) =>
-            one.ownedArtifacts.map((artifact) => artifact.path)
-          ),
-        ])
+        const record = records.find((one) => one.ledgerId === document.ledgerId)
+        const placement = record && localPlacementOf(record)
+        const toLocal = (path: string) => {
+          try {
+            return placement?.toLocal(path) ?? path
+          } catch {
+            // A private work file, or a name from before the server folder was renamed.
+            return path
+          }
+        }
+        manager.remember(
+          document.ledgerId,
+          absentOriginals(document).map((one) => ({ ...one, path: toLocal(one.path) })),
+          [
+            ...document.files.flatMap((one) =>
+              one.projectionPath ? [toLocal(one.projectionPath)] : []
+            ),
+            ...document.operations.flatMap((one) =>
+              one.ownedArtifacts.map((artifact) => toLocal(artifact.path))
+            ),
+          ]
+        )
       }
     })
     this.ui.clearInterruptedProtection()
     // Stages consume these barriers independently; observe rejection immediately.
     void documents.catch(() => {})
     void beforeOpening.catch(() => {})
+      const records = this.ui.registry.records()
     const records = this.ui.registry
       .records()
       .filter(
@@ -901,11 +929,7 @@ export class TokenEngines {
       closeStore = () => state.close()
       assertActive()
       const storage = this.ui.registry.storage(record.id)
-      const externalPlacement = record.scopePlacement
-        ? new LocalFolderPlacement(record.scopePlacement.server, record.scopePlacement.local)
-        : record.scope.kind === 'folder' && record.scope.path !== '/'
-          ? new LocalFolderPlacement(record.scope.path, localRoot)
-          : undefined
+      const externalPlacement = localPlacementOf(record, localRoot)
       state.onRecoveryRequired((error) => {
         active = false
         fence?.release()
@@ -2010,11 +2034,7 @@ export class TokenEngines {
       )
       fence.activate()
       const raw = new ObsidianFileSystem(this.app, { runtimeFence: fence, journalOwner: id })
-      const placement = record.scopePlacement
-        ? new LocalFolderPlacement(record.scopePlacement.server, record.scopePlacement.local)
-        : record.scope.kind === 'folder' && record.scope.path !== '/'
-          ? new LocalFolderPlacement(record.scope.path, record.localRoot ?? record.scope.path)
-          : null
+      const placement = localPlacementOf(record)
       const fs = placement?.fileSystem(raw) ?? raw
       const covered = (path: string) =>
         retainedCopyCovered(
