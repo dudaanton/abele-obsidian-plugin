@@ -668,6 +668,17 @@ describe('writing an edit back into its file', () => {
       bru.replace('/items?', '/other?')
     )
   })
+  it('keeps the query of a Bruno address as it is written when only the rest changes', () => {
+    const text = 'get {\n  url: https://example.test/a?ids=1,2&flag\n}\n'
+    const other = () => ({ url: 'https://example.test/b' })
+    expect(edited('sample.bru', text, other).next).toBe(text.replace('/a?', '/b?'))
+    const listed = `${text}\nparams:query {\n  ids: 1,2\n  flag: \n  ~debug: 1\n}\n`
+    expect(edited('sample.bru', listed, other).next).toBe(listed.replace('/a?', '/b?'))
+    // A query that did change is written anew.
+    expect(
+      edited('sample.bru', text, () => ({ params: [{ key: 'ids', value: '3' }] })).next
+    ).toContain('url: https://example.test/a?ids=3\n')
+  })
   it('keeps Bruno assertions the plugin has no check for', () => {
     const { next, doc } = edited('sample.bru', bru, () => ({ checks: ['status == 201'] }))
     expect(doc.checks).toEqual(['status == 201'])
@@ -735,5 +746,38 @@ it('fills file variables written with each other and with the environment', asyn
   await model.open(id)
   expect((await model.prepared(id)).url).toBe('https://example.test/v1/items')
   expect(model.vars(model.entry(id).doc).note).toBe('{{password}}')
+  model.destroy()
+})
+
+it('sends the query of a Bruno file as it is written, its variables filled', async () => {
+  const { RequestsModel } = await import('@/requests/RequestsModel')
+  const { fakeNode, ports } = await import('../helpers/requestsFakeNode')
+  const contents: Record<string, string> = {
+    'bruno.json': '{}',
+    'sample.bru': 'get {\n  url: {{base}}/a?ids=1,2&flag&q={{word}}&once=%2C\n}\n',
+    'http-client.env.json': '{"dev":{"base":"https://example.test","word":"a&b"}}',
+  }
+  const model = new RequestsModel(
+    fakeNode().rpc,
+    'project-1',
+    ports({
+      files: {
+        list: async () => Object.keys(contents),
+        read: async (path) => ({ text: contents[path], contentId: path }),
+        write: async () => {},
+        watch: async () => () => {},
+      },
+    })
+  )
+  await model.load()
+  await model.selectEnvironment(model.files!.environments[0].id)
+  const id = model.files!.collections[0].requests[0].id
+  await model.open(id)
+  expect((await model.prepared(id)).url).toBe(
+    'https://example.test/a?ids=1,2&flag&q=a%26b&once=%2C'
+  )
+  const shown = model.entry(id).doc!
+  model.entry(id).doc = { ...shown, params: shown.params.filter((p) => p.key !== 'flag') }
+  expect((await model.prepared(id)).url).toBe('https://example.test/a?ids=1%2C2&q=a%26b&once=%2C')
   model.destroy()
 })

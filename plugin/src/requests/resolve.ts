@@ -60,10 +60,40 @@ export function encodePart(text: string) {
 
 const on = (pairs: Pair[]) => pairs.filter((p) => !p.off && p.key.trim())
 
-export function addressOf(doc: RequestDoc, vars: Record<string, string>) {
-  const query = on(doc.params)
-    .map((p) => `${encodePart(fill(p.key, vars))}=${encodePart(fill(p.value, vars))}`)
-    .join('&')
+/** Whether a query as written still says what the lines that are on do: `ids=1,2&flag`. */
+function says(written: string, pairs: Pair[]) {
+  const parts = written.split('&').filter(Boolean)
+  const same = (text: string, value: string) => {
+    if (text === value) return true
+    try {
+      return decodeURIComponent(text.replace(/\+/g, ' ')) === value
+    } catch {
+      return false
+    }
+  }
+  return (
+    parts.length === pairs.length &&
+    parts.every((part, i) => {
+      const eq = part.indexOf('=')
+      return (
+        same(eq < 0 ? part : part.slice(0, eq), pairs[i].key) &&
+        same(eq < 0 ? '' : part.slice(eq + 1), pairs[i].value)
+      )
+    })
+  )
+}
+
+/** `written` is the query as the request's file has it: kept to the letter, only its variables
+ * filled, until the lines say something else. */
+export function addressOf(doc: RequestDoc, vars: Record<string, string>, written = '') {
+  const query =
+    written && says(written, on(doc.params))
+      ? written.replace(VAR, (whole, name: string) =>
+          vars[name] === undefined ? whole : encodePart(vars[name])
+        )
+      : on(doc.params)
+          .map((p) => `${encodePart(fill(p.key, vars))}=${encodePart(fill(p.value, vars))}`)
+          .join('&')
   const url = fill(doc.url, vars)
   return query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url
 }
@@ -89,7 +119,11 @@ const BODY_TYPE: Partial<Record<string, string>> = {
   form: 'application/x-www-form-urlencoded',
 }
 
-export function outgoing(doc: RequestDoc, vars: Record<string, string>): Outgoing {
+export function outgoing(
+  doc: RequestDoc,
+  vars: Record<string, string>,
+  written?: string
+): Outgoing {
   const headers: Record<string, string> = {}
   for (const h of on(doc.headers)) headers[fill(h.key, vars).trim()] = fill(h.value, vars)
   const body =
@@ -101,7 +135,7 @@ export function outgoing(doc: RequestDoc, vars: Record<string, string>): Outgoin
     headers['Content-Type'] = type
   return {
     method: doc.method,
-    url: addressOf(doc, vars),
+    url: addressOf(doc, vars, written),
     headers,
     ...(body !== undefined ? { body } : {}),
   }

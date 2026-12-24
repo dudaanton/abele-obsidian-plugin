@@ -702,7 +702,7 @@ export class RequestsModel {
   async prepared(id: string): Promise<Outgoing> {
     if (!this.entry(id).doc && id.startsWith('file:')) await this.open(id)
     const doc = this.entry(id).doc ?? (await this.rpc.get(this.projectId, id))
-    return outgoing(doc, this.vars(doc, false, id))
+    return outgoing(doc, this.vars(doc, false, id), this.files?.get(id)?.query)
   }
 
   /** Why it cannot go as it is, in words; nothing when it can. */
@@ -749,7 +749,7 @@ export class RequestsModel {
     let unkept: unknown
     try {
       const vars = this.vars(doc, options.interactive, id)
-      let out = outgoing(doc, vars)
+      let out = outgoing(doc, vars, file?.query)
       // The secrets held in memory that it takes: whatever else had no value stopped it above.
       const taken = missingVars(doc, this.plainVars(id))
       if (options.interactive) this.bindSecrets(taken, originOf(out.url))

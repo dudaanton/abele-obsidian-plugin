@@ -12,6 +12,8 @@ export interface FileRequest {
   sequence?: number
   captureName?: string
   script?: string
+  /** The query of a Bruno address as its file writes it. */
+  query?: string
   start: number
   end: number
   gone?: boolean
@@ -36,12 +38,14 @@ export function parseRequestFile(file: string, text: string): ParsedFile {
   if (/\.bru$/i.test(file)) {
     try {
       const parsed = importBruno(text, { source: true })
+      const query = /^\s*url:[^?\r\n]*\?(.+)$/m.exec(text)?.[1].trim()
       const line =
         lines.findIndex((l) => /^(get|post|put|patch|delete|head|options)\s*\{/i.test(l)) + 1
       requests.push({
         id: fileRequestId(file, 0),
         doc: parsed.requests[0].doc,
         origin: { file, line },
+        ...(query ? { query } : {}),
         sequence: Number(/^\s*seq:\s*(\d+)/m.exec(text)?.[1] ?? 0),
         start: 0,
         end: lines.length,
@@ -159,7 +163,7 @@ export function replaceRequestBlock(text: string, request: FileRequest, doc: Req
         block = block.replace(
           /^(\s*url:[ \t]*)(.*)$/m,
           (_, prefix: string, old: string) =>
-            prefix + (old.includes('?') ? addressOf(doc, {}) : doc.url)
+            prefix + (old.includes('?') ? addressOf(doc, {}, request.query) : doc.url)
         )
       if (JSON.stringify(doc.body) !== JSON.stringify(request.doc.body))
         block = block.replace(
