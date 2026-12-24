@@ -383,6 +383,8 @@ export const streamB = {
   'streamB.recordingEndedItself.0aba77':
     'Das Mikrofon wurde getrennt. Das bis dahin Aufgenommene ist erhalten.',
   'streamB.nothingWasRecorded.92fdf9': 'Es wurde nichts aufgenommen.',
+  'streamB.transcriptNotCopied.0c4a73':
+    'Der Text ist fertig, konnte aber nicht kopiert werden. Drücken Sie noch einmal auf „Copy“.',
   'streamB.dictateAMessage.1393f9': 'Eine Nachricht diktieren',
   'streamB.sendWhenTheAgentGetsThere.99298e': 'Senden, sobald der Agent so weit ist',
   'streamB.copyingTheFilesIntoTheVault.69a783': 'Die Dateien werden in den Vault kopiert',

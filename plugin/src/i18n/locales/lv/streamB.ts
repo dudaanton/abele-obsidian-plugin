@@ -366,6 +366,8 @@ export const streamB = {
   'streamB.microphoneCouldNotStart.2d9a22': 'Mikrofonu neizdevās ieslēgt: {reason}',
   'streamB.recordingEndedItself.0aba77': 'Mikrofons atslēdzās. Līdz tam ierakstītais ir saglabāts.',
   'streamB.nothingWasRecorded.92fdf9': 'Nekas netika ierakstīts.',
+  'streamB.transcriptNotCopied.0c4a73':
+    'Teksts ir gatavs, bet to neizdevās nokopēt. Nospiediet “Copy” vēlreiz.',
   'streamB.dictateAMessage.1393f9': 'Diktējiet ziņojumu',
   'streamB.sendWhenTheAgentGetsThere.99298e': 'Sūtīt, kad aģents tur nokļūst',
   'streamB.copyingTheFilesIntoTheVault.69a783': 'Failu kopēšana glabātavā',

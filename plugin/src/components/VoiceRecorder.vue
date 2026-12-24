@@ -240,10 +240,17 @@ const togglePlay = () => {
  *
  * Recorded as webm or mp4 depending on the engine, and sent as WAV, because that is the one
  * format every provider behind OpenRouter accepts — see `audio/wav.ts`.
+ *
+ * Read once: what is done with the words next, or tried again, does not pay for them twice.
  */
+let read: { blob: Blob; text: string } | null = null
 const words = async (again: () => Promise<void>): Promise<string | null> => {
   const blob = recorder.recording.value
   if (!blob) return null
+  if (read?.blob === blob) {
+    failure.value = ''
+    return read.text
+  }
 
   const mine = ++attempt
   const request = new AbortController()
@@ -257,7 +264,9 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
     const wav = await toWav(blob, win() as Window & typeof window)
     if (request.signal.aborted) return null
     const text = await transcribe(wav, { ...options, signal: request.signal })
-    return mine === attempt ? text : null
+    if (mine !== attempt) return null
+    read = { blob, text }
+    return text
   } catch (error) {
     if (mine === attempt) {
       failure.value = presentUiError(error)
@@ -345,7 +354,15 @@ const toClipboard = async (): Promise<void> => {
   const text = await words(toClipboard)
   if (text === null || takenOver(text)) return
 
-  await win().navigator.clipboard.writeText(text)
+  try {
+    await win().navigator.clipboard.writeText(text)
+  } catch (error) {
+    // The window is behind another one, or the tap is too long ago to count as one. The words
+    // are kept, and the next press writes them at once.
+    console.warn('[Abele] the transcript could not be copied', error)
+    failure.value = t('streamB.transcriptNotCopied.0c4a73')
+    return
+  }
   new Notice('Transcript copied')
   recorder.reset()
   emit('close')

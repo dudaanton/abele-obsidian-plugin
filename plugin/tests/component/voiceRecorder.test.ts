@@ -504,6 +504,32 @@ describe('copying the words out', () => {
     expect(wrapper.emitted('send')).toBeFalsy()
   })
 
+  /** The window lost the focus, or the tap is too old: transcribing took a while. */
+  it.each(['Copy', 'Insert'])(
+    'keeps the words when the clipboard refuses, and %s then uses them unpaid',
+    async (next) => {
+      let refuse = true
+      const writeText = (text: string) =>
+        refuse
+          ? Promise.reject(new Error('NotAllowedError'))
+          : (written.push(text), Promise.resolve())
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+      const wrapper = open()
+
+      await clickButton(wrapper, 'Copy')
+      expect(wrapper.find('[role="alert"]').text()).toContain('could not be copied')
+      expect(wrapper.emitted('close')).toBeFalsy()
+      expect(recorder.reset).not.toHaveBeenCalled()
+
+      refuse = false
+      await clickButton(wrapper, next)
+      if (next === 'Copy') expect(written).toEqual(['привет как дела'])
+      else expect(wrapper.emitted('text')?.[0]).toEqual(['привет как дела'])
+      expect(transcribe).toHaveBeenCalledOnce()
+      expect(wrapper.emitted('close')).toBeTruthy()
+    }
+  )
+
   /** Nothing to copy: the clipboard keeps what it had and the recording is still there. */
   it('leaves the clipboard alone when transcribing failed', async () => {
     transcribe.mockRejectedValue(new Error('Insufficient credits'))
