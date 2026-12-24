@@ -688,6 +688,46 @@ describe('changing a note that moved on since its card was drawn', () => {
         })
         await expect(change === 'toggle' ? task.toggle() : task.shiftDays(1)).rejects.toThrow()
         expect(env.app.vault.getFileByPath(TASK_PATH)).toBeNull()
+        expect(env.app.vault.getMarkdownFiles()).toEqual([])
+      }
+    )
+
+    it.each(['the look for an open occurrence', 'the look for a free name'])(
+      'makes no next occurrence when it goes during %s',
+      async (moment) => {
+        const { env, task, remove } = await orphan()
+        const next = 'Water seedlings 2028-02-02'
+        if (moment === 'the look for a free name') {
+          const exists = env.app.vault.adapter.exists.bind(env.app.vault.adapter)
+          vi.spyOn(env.app.vault.adapter, 'exists').mockImplementation(async (path) => {
+            if (path.includes(next) && env.app.vault.getFileByPath(TASK_PATH)) await remove()
+            return exists(path)
+          })
+        } else {
+          // A finished one of the same name, read to see whether it is still open.
+          const folder = AbeleConfig.getInstance().tasksFolder
+          const done = await env.app.vault.create(
+            `${folder ? `${folder}/` : ''}${next}.md`,
+            "---\ntype: task\ndue: '2028-02-02'\nrecurrence: every day\ncompleted: '2028-02-02'\n---\nWater seedlings\n"
+          )
+          env.app.setFrontmatter(done.path, {
+            type: 'task',
+            due: '2028-02-02',
+            recurrence: 'every day',
+            completed: '2028-02-02',
+          })
+          const read = env.app.vault.read.bind(env.app.vault)
+          vi.spyOn(env.app.vault, 'read').mockImplementation(async (file) => {
+            const text = await read(file)
+            if (file.path === done.path && env.app.vault.getFileByPath(TASK_PATH)) await remove()
+            return text
+          })
+        }
+        const others = env.app.vault.getMarkdownFiles().filter((file) => file !== env.file)
+        await expect(task.toggle()).rejects.toThrow('Task not found')
+        expect(env.app.vault.getMarkdownFiles()).toEqual(others)
+        expect(task.completedAt).toBeNull()
+        expect(Notice.shown).toEqual(['Could not save the task: Task not found'])
       }
     )
   })

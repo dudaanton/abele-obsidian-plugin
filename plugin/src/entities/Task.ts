@@ -327,7 +327,16 @@ export class Task {
           date: newTaskDate,
         },
         false,
-        { rethrowWriteError: true }
+        {
+          rethrowWriteError: true,
+          // The note may have gone during the reads above: nothing is to follow it then.
+          beforeWrite: () => {
+            if (getFileByPath(this.taskPath)) return
+            const error = t('area.taskNotFound')
+            new Notice(t('area.taskNotSaved', { error }))
+            throw new Error(error)
+          },
+        }
       )
       const file = made ? getFileByPath(made.task.taskPath) : null
       if (file) madeOccurrences.set(file, getFileByPath(this.taskPath))
