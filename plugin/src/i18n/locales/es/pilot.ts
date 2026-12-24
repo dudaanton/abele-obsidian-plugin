@@ -28,6 +28,11 @@ export const es = {
   'requests.file.sensitiveUnavailable': 'La escritura de archivos sensibles no está disponible',
   'requests.file.pendingEdit': 'Revisa primero la edición pendiente del archivo',
   'requests.file.methodProblem': 'Se esperaba un método HTTP y una dirección',
+  'requests.changedElsewhere': 'Esta solicitud se cambió en otro dispositivo.',
+  'requests.takeTheirs': 'Usar la versión del nodo',
+  'requests.takeTheirsHint': 'Se descarta tu cambio sin guardar',
+  'requests.keepMine': 'Conservar la mía',
+  'requests.keepMineHint': 'Tu cambio sustituye la versión del nodo',
   'requests.valuesNotKept':
     'Se envió y hubo respuesta, pero no se guardaron los valores del script: {reason}',
   'requests.unfilledValue':

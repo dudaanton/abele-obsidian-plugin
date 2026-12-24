@@ -27,6 +27,11 @@ export const lv = {
   'requests.file.sensitiveUnavailable': 'Sensitīvu failu ierakstīšana nav pieejama',
   'requests.file.pendingEdit': 'Vispirms pārskatiet gaidošo faila labojumu',
   'requests.file.methodProblem': 'Jānorāda HTTP metode un adrese',
+  'requests.changedElsewhere': 'Šis pieprasījums ir mainīts citā ierīcē.',
+  'requests.takeTheirs': 'Izmantot mezgla versiju',
+  'requests.takeTheirsHint': 'Jūsu nesaglabātais labojums tiks atmests',
+  'requests.keepMine': 'Paturēt manu',
+  'requests.keepMineHint': 'Jūsu labojums aizstās versiju mezglā',
   'requests.valuesNotKept':
     'Nosūtīts, atbilde saņemta, bet skripta vērtības nav saglabātas: {reason}',
   'requests.unfilledValue':

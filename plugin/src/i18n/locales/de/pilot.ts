@@ -27,6 +27,11 @@ export const de = {
   'requests.file.sensitiveUnavailable': 'Das Schreiben sensibler Dateien ist nicht verfügbar',
   'requests.file.pendingEdit': 'Prüfen Sie zuerst die ausstehende Dateiänderung',
   'requests.file.methodProblem': 'HTTP-Methode und Adresse erwartet',
+  'requests.changedElsewhere': 'Diese Anfrage wurde auf einem anderen Gerät geändert.',
+  'requests.takeTheirs': 'Version des Knotens verwenden',
+  'requests.takeTheirsHint': 'Deine nicht gespeicherte Änderung wird verworfen',
+  'requests.keepMine': 'Meine behalten',
+  'requests.keepMineHint': 'Deine Änderung ersetzt die Version auf dem Knoten',
   'requests.valuesNotKept':
     'Gesendet und beantwortet, aber die Werte des Skripts wurden nicht gespeichert: {reason}',
   'requests.unfilledValue':

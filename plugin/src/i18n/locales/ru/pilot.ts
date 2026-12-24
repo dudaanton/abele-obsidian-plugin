@@ -27,6 +27,11 @@ export const ru = {
   'requests.file.sensitiveUnavailable': 'Защищённая запись файла недоступна',
   'requests.file.pendingEdit': 'Сначала разберите несохранённое изменение файла',
   'requests.file.methodProblem': 'Ожидаются HTTP-метод и адрес',
+  'requests.changedElsewhere': 'Этот запрос изменили на другом устройстве.',
+  'requests.takeTheirs': 'Взять версию с ноды',
+  'requests.takeTheirsHint': 'Ваша несохранённая правка пропадёт',
+  'requests.keepMine': 'Оставить мою',
+  'requests.keepMineHint': 'Ваша правка заменит версию на ноде',
   'requests.valuesNotKept':
     'Отправлено, ответ получен, но значения из скрипта не сохранены: {reason}',
   'requests.unfilledValue':

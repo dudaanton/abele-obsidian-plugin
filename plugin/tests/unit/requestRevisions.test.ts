@@ -7,6 +7,7 @@ import { doc, fakeNode, ports } from '../helpers/requestsFakeNode'
 
 const id = 'Samples/Create sample.http'
 const STALE = 'The data has changed. Refresh before trying again.'
+const ELSEWHERE = 'This request was changed on another device.'
 const at = (path: string) => doc({ url: `https://example.test/${path}` })
 
 const opened = async (revisions = true) => {
@@ -29,20 +30,86 @@ describe('a request changed on another device', () => {
     model.change(id, at('typed'))
     await vi.advanceTimersByTimeAsync(1000)
     expect(node.files.get(id)?.url).toBe('https://example.test/elsewhere')
-    expect(model.entry(id).error).toBe(`Not saved: ${STALE}`)
+    expect(model.entry(id)).toMatchObject({ error: `Not saved: ${ELSEWHERE}`, unsaved: true })
     expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
   })
 
-  it('is saved again once it was read again', async () => {
+  /** Typed here after another device wrote its own, and refused. */
+  const refused = async () => {
     const { node, model } = await opened()
     node.files.set(id, at('elsewhere'))
     model.change(id, at('typed'))
     await vi.advanceTimersByTimeAsync(1000)
+    return { node, model }
+  }
+
+  it('keeps what was typed when it is read again, by the tab or by an agent', async () => {
+    const { node, model } = await refused()
     await model.open(id)
+    expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
+    expect(model.entry(id).error).toBe(`Not saved: ${ELSEWHERE}`)
+    await expect(model.replace(id, at('agent'))).rejects.toThrow(ELSEWHERE)
+    expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
+    expect(node.files.get(id)?.url).toBe('https://example.test/elsewhere')
+  })
+
+  it('is not sent or renamed until one of the two is chosen, but can be copied', async () => {
+    const { node, model } = await refused()
+    await expect(model.send(id, { interactive: true })).rejects.toThrow(ELSEWHERE)
+    await expect(model.rename(id, 'Other')).rejects.toThrow(ELSEWHERE)
+    expect(node.sent).toHaveLength(0)
+    const copy = await model.duplicate(id)
+    expect(node.files.get(copy)?.url).toBe('https://example.test/typed')
+  })
+
+  it('goes on from the node’s version when that is chosen', async () => {
+    const { node, model } = await refused()
+    await model.takeTheirs(id)
     expect(model.entry(id).doc?.url).toBe('https://example.test/elsewhere')
+    expect(model.entry(id).error).toBeUndefined()
     model.change(id, at('again'))
     await model.flush(id)
     expect(node.files.get(id)?.url).toBe('https://example.test/again')
+  })
+
+  it('goes on from what was typed when that is chosen, the last of it too', async () => {
+    const { node, model } = await refused()
+    model.change(id, at('typed-on'))
+    await model.keepMine(id)
+    expect(node.files.get(id)?.url).toBe('https://example.test/typed-on')
+    expect(model.entry(id).error).toBeUndefined()
+    model.change(id, at('again'))
+    await model.flush(id)
+    expect(node.files.get(id)?.url).toBe('https://example.test/again')
+  })
+
+  it('keeps what was typed when the request was deleted there, and can write it again', async () => {
+    const { node, model } = await opened()
+    node.files.delete(id)
+    model.change(id, at('typed'))
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(model.takeTheirs(id)).rejects.toThrow()
+    expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
+    await model.keepMine(id)
+    expect(node.files.get(id)?.url).toBe('https://example.test/typed')
+  })
+
+  it('does not drop what is typed while the node’s version is read', async () => {
+    const { node, model } = await refused()
+    const read = node.rpc.read.bind(node.rpc)
+    vi.spyOn(node.rpc, 'read').mockImplementationOnce(async (...args) => {
+      const answer = await read(...args)
+      model.change(id, at('typed-on'))
+      return answer
+    })
+    await model.takeTheirs(id)
+    expect(model.entry(id).doc?.url).toBe('https://example.test/typed-on')
+  })
+
+  it('leaves the choice in sight while typing goes on', async () => {
+    const { model } = await refused()
+    model.change(id, at('typed-on'))
+    expect(model.entry(id).error).toBe(`Not saved: ${ELSEWHERE}`)
   })
 
   it('is not renamed over', async () => {
@@ -171,6 +238,20 @@ describe('the saves of one device', () => {
     go.forEach((f) => f())
     await vi.advanceTimersByTimeAsync(0)
     expect(node.files.get(id)?.url).toBe('https://example.test/two')
+  })
+})
+
+describe('an edit the node did not take', () => {
+  it('is kept when the request is opened again, and saved once the node answers', async () => {
+    const { node, model } = await opened()
+    vi.spyOn(node.rpc, 'save').mockRejectedValueOnce(new Error('disconnected'))
+    model.change(id, at('typed'))
+    await vi.advanceTimersByTimeAsync(1000)
+    await model.open(id)
+    expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
+    await model.flush(id)
+    expect(node.files.get(id)?.url).toBe('https://example.test/typed')
+    expect(model.entry(id).error).toBeUndefined()
   })
 })
 

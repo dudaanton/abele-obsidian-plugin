@@ -98,7 +98,21 @@
             >{{ resolved }}</code
           >
         </div>
-        <GithubNotice v-if="saveError" :text="saveError" :retry="false" />
+        <GithubNotice v-if="saveError" :text="saveError" :retry="false">
+          <!-- What was typed is not on the node: which of the two stays is the person's to say. -->
+          <template v-if="unsaved" #actions>
+            <Button
+              :text="t('requests.takeTheirs')"
+              :tooltip="t('requests.takeTheirsHint')"
+              @click="emit('take-theirs')"
+            />
+            <Button
+              :text="t('requests.keepMine')"
+              :tooltip="t('requests.keepMineHint')"
+              @click="emit('keep-mine')"
+            />
+          </template>
+        </GithubNotice>
         <!-- Read from a file of the project: where, as a way back to it; an edit goes there. -->
         <div v-if="request.origin" class="abele-http-request__resolved abele-http-request__origin">
           <Icon icon="file-code" size="xs" no-hover />
@@ -209,8 +223,10 @@ const props = withDefaults(
     pausedAt?: string
     /** Why a named script cannot run, when it cannot: gone, or not made to run around requests. */
     scriptProblems?: { before?: string; after?: string }
-    /** Values earlier answers give it, for a request read from a file of the project. */
     saveError?: string
+    /** What is shown was typed here and the node did not take it. */
+    unsaved?: boolean
+    /** Values earlier answers give it, for a request read from a file of the project. */
     sourceScript?: string
     captures?: HttpCapture[]
     /** The file it was read from is no longer there; its last answer is still shown. */
@@ -218,6 +234,7 @@ const props = withDefaults(
   }>(),
   {
     saveError: undefined,
+    unsaved: false,
     sourceScript: undefined,
     vars: () => [],
     collection: undefined,
@@ -238,6 +255,9 @@ const props = withDefaults(
 const emit = defineEmits<{
   (e: 'change', request: HttpRequest): void
   (e: 'send'): void
+  /** Which version of a request that was not saved stays. */
+  (e: 'take-theirs'): void
+  (e: 'keep-mine'): void
   (e: 'timeout', ms: number): void
   (e: 'open-debugger'): void
   (e: 'open-run'): void

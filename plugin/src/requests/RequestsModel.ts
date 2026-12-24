@@ -28,6 +28,7 @@ import {
   followSend,
   freeName,
   isConflict,
+  isMissing,
   isUnanswered,
   originOf,
   outcomeOf,
@@ -55,6 +56,9 @@ export interface RequestEntry {
   /** What `doc` was read or last written as, where the node says so. */
   revision?: string
   error?: string
+  /** `doc` was typed here and the node did not take it: nothing read later goes over it, until it
+   * is saved or the person chooses the node's version. */
+  unsaved?: boolean
   history: HttpSend[]
   /** The answer shown: the latest, or the one of `shown`. */
   outcome?: HttpOutcome
@@ -453,14 +457,19 @@ export class RequestsModel {
       const seen = this.touched.get(id)
       const read = await this.rpc.read(this.projectId, id)
       // An edit waiting to be written, or written while this was read, is newer than the answer.
-      if (!this.saves.has(id) && !this.writing.has(id) && this.touched.get(id) === seen) {
+      if (
+        !entry.unsaved &&
+        !this.saves.has(id) &&
+        !this.writing.has(id) &&
+        this.touched.get(id) === seen
+      ) {
         entry.doc = read.request
         entry.revision = read.revision
         entry.error = undefined
       }
       await this.readHistory(id)
     } catch (e) {
-      entry.error = reasonOf(e)
+      if (!entry.unsaved) entry.error = reasonOf(e)
       throw e
     }
   }
@@ -515,12 +524,9 @@ export class RequestsModel {
     }
     this.files?.beginEdit(id)
     this.touch(id)
-    entry.error = undefined
+    if (!entry.unsaved) entry.error = undefined
     entry.doc = doc
-    for (const collection of this.state.collections) {
-      const row = collection.requests.find((r) => r.id === id)
-      if (row) Object.assign(row, { name: doc.name, method: doc.method, url: doc.url })
-    }
+    this.showRow(id, doc)
     const pending = this.saves.get(id)
     if (pending) window.clearTimeout(pending.timer)
     const save = { timer: 0 } as { timer: number; work?: Promise<void> }
@@ -537,11 +543,20 @@ export class RequestsModel {
     this.saves.set(id, save)
   }
 
-  /** Writes an edit still waiting, now. */
+  private showRow(id: string, doc: RequestDoc) {
+    for (const collection of this.state.collections) {
+      const row = collection.requests.find((r) => r.id === id)
+      if (row) Object.assign(row, { name: doc.name, method: doc.method, url: doc.url })
+    }
+  }
+
+  /** Writes an edit still waiting, now; one the node did not take is tried once more. */
   async flush(id: string) {
     const pending = this.saves.get(id)
     if (!pending) {
       if (id.startsWith('file:') && this.entry(id).error) throw new Error(this.entry(id).error)
+      const entry = this.state.entries[id]
+      if (entry?.unsaved && entry.doc) await this.saveDoc(id, entry.doc)
       return
     }
     if (pending.work === undefined) {
@@ -552,22 +567,68 @@ export class RequestsModel {
       return
     }
     await pending.work
-    if (id.startsWith('file:') && this.entry(id).error) throw new Error(this.entry(id).error)
+    const { error, unsaved } = this.entry(id)
+    if ((id.startsWith('file:') || unsaved) && error) throw new Error(error)
+  }
+
+  /** Lets the edits typed before a choice was pressed settle: one still waiting is not written. */
+  private async settleEdits(id: string) {
+    const pending = this.saves.get(id)
+    if (pending?.work) await pending.work
+    else if (pending) {
+      window.clearTimeout(pending.timer)
+      this.saves.delete(id)
+    }
+    await this.writing.get(id)?.catch(() => {})
+  }
+
+  /** The person drops an edit that was not saved for what the node has now. */
+  async takeTheirs(id: string) {
+    await this.settleEdits(id)
+    const seen = this.touched.get(id)
+    const read = await this.rpc.read(this.projectId, id)
+    // Typed on meanwhile: that was not what they chose to drop.
+    if (this.touched.get(id) !== seen) return
+    Object.assign(this.entry(id), {
+      doc: read.request,
+      revision: read.revision,
+      error: undefined,
+      unsaved: undefined,
+    })
+    this.unanswered.delete(id)
+    this.showRow(id, read.request)
+  }
+
+  /** The person puts an edit that was not saved in place of what the node has now, whatever that
+   * is: also nothing, when the request was deleted there. */
+  async keepMine(id: string) {
+    await this.settleEdits(id)
+    const now = await this.rpc.read(this.projectId, id).catch((error: unknown) => {
+      if (!isMissing(error)) throw error
+      return undefined
+    })
+    const entry = this.entry(id)
+    entry.revision = now?.revision
+    if (entry.doc) await this.saveDoc(id, entry.doc)
   }
 
   private async saveDoc(id: string, doc: RequestDoc) {
     try {
       if (id.startsWith('file:') && this.files) await this.files.save(id, doc)
       else await this.write(id, doc)
-      this.entry(id).error = undefined
+      Object.assign(this.entry(id), { error: undefined, unsaved: undefined })
     } catch (error) {
-      this.entry(id).error = `Not saved: ${reasonOf(error)}`
-      throw error
+      const why = isConflict(error) ? new Error(t('requests.changedElsewhere')) : error
+      this.entry(id).error = `Not saved: ${reasonOf(why)}`
+      if (!id.startsWith('file:')) this.entry(id).unsaved = true
+      throw why
     }
   }
 
-  /** A whole request in place of the one there, as an agent saves it. */
+  /** A whole request in place of the one there, as an agent saves it: never of an edit the person
+   * has not saved, which goes first or stops it. */
   async replace(id: string, doc: RequestDoc) {
+    if (this.entry(id).unsaved) await this.flush(id)
     try {
       await this.write(id, doc)
     } catch (error) {
@@ -576,7 +637,8 @@ export class RequestsModel {
       await this.open(id).catch((e) => console.debug('[requests] Changed request not read', e))
       throw new Error(reasonOf(error))
     }
-    this.entry(id).doc = doc
+    // Typed on while it was written: that is saved next, and stays in the tab.
+    if (!this.saves.has(id)) this.entry(id).doc = doc
   }
 
   private async write(id: string, doc: RequestDoc) {
@@ -813,7 +875,8 @@ export class RequestsModel {
   }
 
   async duplicate(id: string) {
-    await this.flush(id)
+    // An edit the node did not take can still be copied: the copy is one way to keep it.
+    if (!this.entry(id).unsaved) await this.flush(id)
     if (id.startsWith('file:') && !this.entry(id).doc) await this.open(id)
     const original = this.entry(id).doc ?? (await this.rpc.get(this.projectId, id))
     const doc = id.startsWith('file:')

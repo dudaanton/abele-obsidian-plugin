@@ -439,7 +439,8 @@ export class RequestTab extends ItemView {
           /outcome_unknown|disconnected|timeout|timed_out|unreachable|connection_failed/.test(
             `${(e as { code?: string })?.code ?? ''} ${e instanceof Error ? e.message : String(e)}`
           )
-        model.entry(s.id).error = reasonOf(e)
+        const entry = model.entry(s.id)
+        if (!entry.unsaved) entry.error = reasonOf(e)
         console.debug('[requests] Request not read', e)
       })
       .finally(() => {
@@ -495,6 +496,9 @@ export class RequestTab extends ItemView {
                 ...(model.files?.get(s.id) ? { origin: model.files.get(s.id)!.origin } : {}),
               },
               saveError: entry.error,
+              unsaved: entry.unsaved,
+              onTakeTheirs: (): void => void model.takeTheirs(s.id).then(header).catch(say),
+              onKeepMine: (): void => void model.keepMine(s.id).catch(say),
               gone: model.files?.get(s.id)?.gone,
               sourceScript: model.files?.get(s.id)?.script,
               captures: (model.files?.captures(s.id) ?? []).map((c) => ({

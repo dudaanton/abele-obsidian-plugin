@@ -28829,6 +28829,56 @@
       "de"
     ]
   },
+  "requests.changedElsewhere": {
+    "englishHash": "a31c26bbb363b53a6ffe6f56efab15b46f97a2a955e8491323fbebe894037804",
+    "context": "A request edited here while another device changed it on the node",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "requests.takeTheirs": {
+    "englishHash": "24770d9dc45f07e23050f318ebbc4a21ba438a78a4ddc7f5c4df7410bf3466e7",
+    "context": "A request edited here while another device changed it on the node",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "requests.takeTheirsHint": {
+    "englishHash": "9d81e36889b21dab4261701cb1f42a47a4a6067f99a987d44b46b0a88f20faed",
+    "context": "A request edited here while another device changed it on the node",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "requests.keepMine": {
+    "englishHash": "a263a1eeb2142c1d639e69fbb2c3009f21a12a8ddbe4a651fc2af9ef4f7a9b5c",
+    "context": "A request edited here while another device changed it on the node",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "requests.keepMineHint": {
+    "englishHash": "9af427f2e8779800578bb44abf44aebad7950e29c0ae78a94609ce33d4dd6bc3",
+    "context": "A request edited here while another device changed it on the node",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "requests.valuesNotKept": {
     "englishHash": "fef0437440d8540c72be34148f49d5fc400c634b69b24de4f88e16d6760336dd",
     "context": "A send that went through whose script values could not be saved",

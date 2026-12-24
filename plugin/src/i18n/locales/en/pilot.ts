@@ -24,6 +24,11 @@ export const en = {
   'requests.file.sensitiveUnavailable': 'Sensitive file writes are unavailable',
   'requests.file.pendingEdit': 'Review the pending file edit first',
   'requests.file.methodProblem': 'Expected an HTTP method and address',
+  'requests.changedElsewhere': 'This request was changed on another device.',
+  'requests.takeTheirs': "Use the node's version",
+  'requests.takeTheirsHint': 'Your unsaved edit is dropped',
+  'requests.keepMine': 'Keep mine',
+  'requests.keepMineHint': 'Your edit replaces the version on the node',
   'requests.valuesNotKept':
     'Sent and answered, but the values from its script were not kept: {reason}',
   'requests.unfilledValue':

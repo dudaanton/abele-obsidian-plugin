@@ -17,6 +17,9 @@
         @click="emit('retry')"
       />
     </div>
+    <div v-if="$slots.actions" class="abele-github-notice__actions">
+      <slot name="actions" />
+    </div>
     <Disclosure
       v-if="parts.rest"
       v-model="open"
@@ -101,6 +104,14 @@ const parts = computed(() => {
   &__retry {
     flex: 0 0 auto;
     margin-block: calc((1lh - var(--icon-size) - 2 * var(--size-2-2)) / 2);
+  }
+
+  // Level with the words, a long pair one under the other on a phone.
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--size-4-2);
+    padding-inline-start: calc(var(--icon-xs) + var(--size-4-2));
   }
 
   &__more {

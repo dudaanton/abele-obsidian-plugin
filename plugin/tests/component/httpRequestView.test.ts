@@ -56,6 +56,31 @@ const request = (missing?: string): HttpRequest => ({
 })
 const vars = [{ key: 'base', value: 'http://localhost:4000' }]
 
+describe('a request that could not be saved', () => {
+  const shown = (unsaved: boolean) =>
+    mount(RequestView, {
+      props: { request: request(), environment: 'local', vars, saveError: 'Not saved', unsaved },
+    })
+
+  it('offers both versions beside the reason', async () => {
+    const view = shown(true)
+    const buttons = view.findAll('.abele-github-notice button')
+    expect(buttons.map((b) => b.text())).toEqual(["Use the node's version", 'Keep mine'])
+    await buttons[0].trigger('click')
+    await buttons[1].trigger('click')
+    expect(view.emitted('take-theirs')).toHaveLength(1)
+    expect(view.emitted('keep-mine')).toHaveLength(1)
+    view.unmount()
+  })
+
+  it('offers nothing for another failure', () => {
+    const view = shown(false)
+    expect(view.find('.abele-github-notice').text()).toBe('Not saved')
+    expect(view.find('.abele-github-notice button').exists()).toBe(false)
+    view.unmount()
+  })
+})
+
 describe('request script slots', () => {
   it('offers the paused controls even before the debugger supplies a source location', async () => {
     const view = mount(RequestView, {

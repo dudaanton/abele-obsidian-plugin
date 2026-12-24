@@ -288,6 +288,12 @@ export function createRequestTools(
           `  ${x.off ? '(off) ' : ''}${x.key}: ${x.value}`
         return bounded(
           [
+            ...(e.unsaved
+              ? [
+                  `${e.error}`,
+                  'Below is the edit in the person’s tab, not what the node has. They choose there which one stays; until then it is neither sent nor replaced.',
+                ]
+              : []),
             `${d.name} · ${d.method} ${d.url}`,
             ...(d.params.length ? ['Params:', ...d.params.map(pair)] : []),
             ...(d.headers.length ? ['Headers:', ...d.headers.map(pair)] : []),

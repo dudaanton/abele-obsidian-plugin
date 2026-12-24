@@ -89,6 +89,18 @@ describe('the agent’s tools over saved requests', () => {
     expect(read).toMatch(/Last sends:\n {2}s\d+ · .* · local · 201/)
   })
 
+  it('says that what it reads is an edit the person has not saved', async () => {
+    const { call, model, node } = setup()
+    const id = 'Samples/Create sample.http'
+    await model.open(id)
+    vi.spyOn(node.rpc, 'save').mockRejectedValueOnce(new Error('http_conflict'))
+    model.change(id, doc({ url: 'https://example.test/typed' }))
+    await expect(model.flush(id)).rejects.toThrow('changed on another device')
+    const read = await call('http_request_read', { id })
+    expect(read).toContain('https://example.test/typed')
+    expect(read).toContain('Not saved: This request was changed on another device.')
+  })
+
   it('makes a request and replaces one, keys only by name', async () => {
     const { call, node } = setup()
     expect(
