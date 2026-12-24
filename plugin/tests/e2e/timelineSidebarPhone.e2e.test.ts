@@ -30,7 +30,15 @@ it('shows every visible task title on first reveal and after reopening the drawe
         const date = window.moment().format('YYYY-MM-DD')
         for (let n = 1; n <= 4; n++) {
           const name = 'Sample drawer task ' + n
-          files.push(await app.vault.create(name + '.md', '---\\ntype: task\\ndate: ' + date + '\\n---\\n' + name + '\\n'))
+          const text = '---\\ntype: task\\ndate: ' + date + '\\n---\\n' + name + '\\n'
+          // A run stopped before its cleanup leaves these behind; only a note this probe wrote goes.
+          const stale = app.vault.getAbstractFileByPath(name + '.md')
+          if (stale) {
+            const old = (await app.vault.read(stale)).replace(/^date: .*$/m, 'date: ' + date)
+            if (old !== text) throw Error('Unowned note in the way: ' + stale.path)
+            await app.vault.delete(stale)
+          }
+          files.push(await app.vault.create(name + '.md', text))
         }
         const tasks = window.__abeleTest.GlobalStore.getInstance().tasksList.value.tasks
         await until('dated tasks', () => files.every(f => tasks.get(f.path)?.dates.length))
@@ -54,9 +62,12 @@ it('shows every visible task title on first reveal and after reopening the drawe
         await collapse()
         return JSON.stringify([first, await reveal()])
       } finally {
-        ws.detachLeavesOfType(type)
-        for (const file of files) if (app.vault.getAbstractFileByPath(file.path) === file) await app.vault.delete(file)
-        await ws.changeLayout(layout)
+        try {
+          ws.detachLeavesOfType(type)
+          for (const file of files) if (app.vault.getAbstractFileByPath(file.path) === file) await app.vault.delete(file)
+        } finally {
+          await ws.changeLayout(layout)
+        }
       }
     })()`,
     100000

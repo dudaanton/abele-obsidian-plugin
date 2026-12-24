@@ -32,7 +32,9 @@ const probe = (footer: boolean) => String.raw`(async () => {
   const previousLeaf=app.workspace.activeLeaf
   const cleanups=[]
   try {
-    if (app.vault.getAbstractFileByPath(folder))throw Error('Owned drag fixture already exists')
+    // The name carries this run's id: a folder already there is an earlier case's leftover.
+    const leftover=app.vault.getAbstractFileByPath(folder)
+    if (leftover) await app.vault.delete(leftover,true)
     await app.vault.createFolder(folder);owned=true
     const write = async (name, text) => { const f = app.vault.getAbstractFileByPath(folder+'/'+name+'.md'); if (f) await app.vault.modify(f,text); else await app.vault.create(folder+'/'+name+'.md',text) }
     await write('Sample group','Sample group\n')
@@ -109,7 +111,8 @@ const probe = (footer: boolean) => String.raw`(async () => {
     scroller.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-1}))
     scroller.scrollTop=0
     scroller.dispatchEvent(new Event('scroll'))
-    await wait(900)
+    await until('spacing left by mounting given back', () => !root.querySelector('.abele-timeline__blocks').style.paddingTop && !root.querySelector('.abele-timeline__anchor-space').style.height)
+    await settle()
     report.initialState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height}
     const initial=dates()
     const overdueState=()=>{
@@ -154,8 +157,11 @@ const probe = (footer: boolean) => String.raw`(async () => {
     startFrames.push(startGeometry('before'))
     pointer('pointerdown',x,y,row()); pointer('pointermove',x,y+12)
     startFrames.push(startGeometry('dispatched'))
-    const startEnd=performance.now()+1000
-    while(performance.now()<startEnd){await new Promise(r=>requestAnimationFrame(r));startFrames.push(startGeometry('frame'))}
+    // At least a second of frames, and on until the month is drawn: a busy machine can take
+    // longer than that over it. The assertions below still judge what was drawn.
+    const startEnd=performance.now()+1000, startLimit=performance.now()+15000
+    const expanded=()=>dates().length>=59 && overdueState()?.visibility==='hidden'
+    while(performance.now()<startEnd || (!expanded() && performance.now()<startLimit)){await new Promise(r=>requestAnimationFrame(r));startFrames.push(startGeometry('frame'))}
     edgeBlocks.removeEventListener('abele-settle-trace',traceStart)
     report.startFrames=startFrames
     report.startWrites=startWrites
@@ -181,11 +187,15 @@ const probe = (footer: boolean) => String.raw`(async () => {
     report.syntheticEdgeBand=syntheticBand.bounds
     pointer('pointermove',x,edge); const start=scroller.scrollTop
     await wait(100); report.edgeDelay=scroller.scrollTop-start
-    await wait(500); report.edgeScroll=scroller.scrollTop-start
+    await wait(500)
+    await until('scrolling at the lower edge', () => scroller.scrollTop!==start)
+    report.edgeScroll=scroller.scrollTop-start
     pointer('pointermove',x,scroller.getBoundingClientRect().top+240); const stopped=scroller.scrollTop
     await wait(300); report.edgeStopped=scroller.scrollTop-stopped
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
-    await wait(1000)
+    await until('the cancelled drag put back', () => JSON.stringify(dates())===JSON.stringify(initial) && !document.querySelector('.abele-timeline__drag-card') &&
+      !root.querySelector('.abele-timeline__blocks').style.paddingTop && !root.querySelector('.abele-timeline__anchor-space').style.height)
+    await settle()
     report.cancelled=JSON.stringify(dates())===JSON.stringify(initial) && (await app.vault.read(app.vault.getAbstractFileByPath(folder+'/Sample moving.md')))===initialSource
     report.overdueCancel=overdueState()
     if(report.overdueCancel?.height!==report.overdueBefore?.height)report.cancelLayout=layoutState()
@@ -195,7 +205,9 @@ const probe = (footer: boolean) => String.raw`(async () => {
     await picture('cancel')
     align(); await settle()
     const a=row().getBoundingClientRect(), ax=a.left+a.width/2, ay=a.top+10
-    pointer('pointerdown',ax,ay,row()); pointer('pointermove',ax,ay+12); await wait(900)
+    pointer('pointerdown',ax,ay,row()); pointer('pointermove',ax,ay+12)
+    await until('the month drawn for the drop', () => dates().length>=59 && root.querySelector('[data-abele-anchor="date:'+day(1)+'"]'))
+    await settle()
     const target=root.querySelector('[data-abele-anchor="date:'+day(1)+'"]')
     const t=target.getBoundingClientRect(), ty=t.top+Math.min(15,t.height/2)
     pointer('pointermove',ax,ty); await wait(100)
@@ -204,7 +216,10 @@ const probe = (footer: boolean) => String.raw`(async () => {
     pointer('pointerup',ax,ty)
     const dropFrames=[]
     const dropStarted=performance.now()
-    while(performance.now()-dropStarted<1400){
+    // The write, the metadata and the folding of the month each take their own time.
+    const written=(name,offset)=>app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(folder+'/'+name+'.md'))?.frontmatter?.date===day(offset)
+    const dropDone=()=>{const state=JSON.parse(edgeBlocks.getAttribute('data-abele-settle-result')||'null');return state?.phase==='settled' && state.at>=dropStarted && written('Sample moving',1) && dates().length===2 }
+    while(performance.now()-dropStarted<1400 || (!dropDone() && performance.now()-dropStarted<15000)){
       await new Promise(resolve=>requestAnimationFrame(resolve))
       dropFrames.push({top:row()?.getBoundingClientRect().top,transition:!!root.querySelector('.abele-timeline__settling-leading,.abele-timeline__settling-trailing')})
     }
@@ -216,7 +231,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
     report.dropAnchor=[report.dropTop,row()?.getBoundingClientRect().top]
     report.dropState={padding:root.querySelector('.abele-timeline__blocks').style.paddingTop,space:root.querySelector('.abele-timeline__anchor-space').style.height,visible:!!row() && row().getBoundingClientRect().bottom>scroller.getBoundingClientRect().top && row().getBoundingClientRect().top<scroller.getBoundingClientRect().bottom}
     await picture('drop')
-    report.written=app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(folder+'/Sample moving.md'))?.frontmatter?.date===day(1)
+    report.written=written('Sample moving',1)
     report.overdueDrop=overdueState()
     report.extraGone=dates().length===2 && !root.querySelector('[data-abele-anchor="task:'+folder+'/Sample completed.md"]') && !root.querySelector('[data-abele-anchor="task:'+folder+'/Sample past.md"]')
     // Exercise the real WebKit touch path: a fast swipe scrolls, a held swipe drags.
@@ -265,7 +280,7 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.phase='native fast swipe';const fast=await nativePoint()
       await window.__e2eHost.swipe(fast.x,fast.y,fast.x,fast.y-100,{velocity:500})
       await wait(700); report.nativeSwipe=!expanded
-      align(); await wait(600)
+      align(); await settle()
       const c=row().getBoundingClientRect()
       const nativeTarget=root.querySelector('[data-abele-anchor="date:'+day(2)+'"]').getBoundingClientRect()
       let nativeEnd
@@ -310,8 +325,9 @@ const probe = (footer: boolean) => String.raw`(async () => {
       report.phase='native held drag';const held=await nativePoint()
       await window.__e2eHost.swipe(held.x,held.y,held.x,nativeTarget.top+15,{hold:0.65,velocity:100})
       document.removeEventListener('touchend',record,true); document.removeEventListener('touchend',startTrace,true); document.removeEventListener('touchmove',beforeMove,true); observer.disconnect(); await wait(1200); await traceDone
+      if(expanded) await until('the native drop written and folded', () => written('Sample moving',2) && dates().length<20)
       report.nativeDropTrace=nativeTrace
-      report.nativeWritten=app.metadataCache.getFileCache(app.vault.getAbstractFileByPath(folder+'/Sample moving.md'))?.frontmatter?.date===day(2)
+      report.nativeWritten=written('Sample moving',2)
       report.nativeDrag=expanded
       if(!expanded)report.nativeLayout=layoutState()
       report.nativeOverdueHidden=nativeOverdueHidden

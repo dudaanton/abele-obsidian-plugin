@@ -775,7 +775,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     yield* hoverCheck('overdue open')
     await shot('overdue-open')
     // Keep the first incomplete row under the eye while completed rows appear above it.
-    await align(row(0)); await wait(500)
+    await align(row(0)); await settleUI()
     const before = row(0).getBoundingClientRect().top
     await toggleCompleted()
     report.anchored = [before, row(0)?.getBoundingClientRect().top ?? -9999]
@@ -790,7 +790,7 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
     report.overflow = scroller.scrollWidth - scroller.clientWidth
     yield* hoverCheck('completed shown')
     await shot('completed')
-    await align(row(0)); await wait(500)
+    await align(row(0)); await settleUI()
     const beforeHide = row(0)?.getBoundingClientRect().top ?? -9999
     await toggleCompleted()
     report.hiddenAnchor = [beforeHide, row(0)?.getBoundingClientRect().top ?? -9999]
@@ -838,8 +838,13 @@ const script = (footer: boolean, short = false) => String.raw`(async function* (
       await wait(500)
       await leaf.openFile(app.vault.getAbstractFileByPath(folder + '/Sample group.md'))
       await wait(2000)
-      const foldedAgain = leaf.view.containerEl.querySelector('.abele-timeline')
-      report.restoredCollapsed = foldedAgain?.querySelector('.abele-timeline__overdue')?.getAttribute('aria-expanded') === 'false' &&
+      // As above: a loaded machine draws the reopened note later than any fixed wait.
+      const foldedAgain = await until(() => {
+        const timeline = leaf.view.containerEl.querySelector('.abele-timeline')
+        return timeline?.querySelector('.abele-timeline__overdue') && timeline
+      }, 'timeline of the note reopened with overdue folded')
+      await settleUI(() => true, foldedAgain, leaf.view.containerEl.querySelector('.cm-scroller'))
+      report.restoredCollapsed = foldedAgain.querySelector('.abele-timeline__overdue')?.getAttribute('aria-expanded') === 'false' &&
         ![...foldedAgain.querySelectorAll('.abele-timeline__date-block')].some(x => x.dataset.abeleAnchor < 'date:' + day(0))
     }
   } catch (e) { report.error = String(e) + '\n' + (e?.stack ?? '') }
