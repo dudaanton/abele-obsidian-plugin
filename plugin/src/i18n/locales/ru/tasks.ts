@@ -11,6 +11,7 @@ export const tasks = {
   'area.openTheEventLink': 'Открыть ссылку события',
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Не удалось найти свободный путь для новой задачи.',
+  'area.taskNotSaved': 'Не удалось сохранить задачу: {error}',
   'area.noActiveMarkdownEditorFound': 'Активный редактор Markdown не найден.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Не удалось найти свободный путь для новой записи времени.',

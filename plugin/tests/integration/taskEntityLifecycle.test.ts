@@ -597,6 +597,16 @@ describe('changing a note that moved on since its card was drawn', () => {
     expect(env.app.vault.getMarkdownFiles()).toHaveLength(1)
   })
 
+  it('shows what the note says when a tick could not be written', async () => {
+    const env = taskHarness()
+    const task = make()
+    await task.load()
+    vi.spyOn(env.app.fileManager, 'processFrontMatter').mockRejectedValue(new Error('disk full'))
+    await expect(task.toggle()).rejects.toThrow('disk full')
+    expect(task.completedAt).toBeNull()
+    await expect(task.shiftDays(1)).rejects.toThrow('disk full')
+  })
+
   it('answers two quick clicks in turn', async () => {
     const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
     const task = make()

@@ -11,6 +11,7 @@ export const tasks = {
   'area.openTheEventLink': 'Abrir enlace del evento',
   'area.failedToDetermineAvailablePathForTheNewTask':
     'No se pudo encontrar una ruta disponible para la nueva tarea.',
+  'area.taskNotSaved': 'No se pudo guardar la tarea: {error}',
   'area.noActiveMarkdownEditorFound': 'No se encontró un editor Markdown activo.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'No se pudo encontrar una ruta disponible para el nuevo registro de tiempo.',

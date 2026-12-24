@@ -521,6 +521,28 @@ describe('timeline task dragging', () => {
     expect(document.querySelector('.abele-timeline__drag-card')).toBeNull()
   })
 
+  it('puts the card back when the note itself could not be written', async () => {
+    const app = useVault([
+      {
+        path: 'Sample/sample-current.md',
+        frontmatter: { type: 'task', date: '2030-06-15' },
+        content: 'sample-current',
+      },
+    ])
+    vi.spyOn(app.vault as never, 'modify' as never).mockRejectedValue(new Error('locked') as never)
+    vi.spyOn(app.fileManager, 'processFrontMatter').mockRejectedValue(new Error('locked'))
+    const current = sample('sample-current', '2030-06-15')
+    await render([current])
+    await pointer('pointerdown', 80, 190, row().element)
+    await pointer('pointermove', 80, 205)
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(
+      view.find('[data-abele-anchor="date:2030-06-18"]').element
+    )
+    await pointer('pointerup', 80, 300)
+    expect(current.date?.format('YYYY-MM-DD')).toBe('2030-06-15')
+    expect(days()).toEqual(['date:2030-06-15'])
+  })
+
   it('cancels a drop outside, a cancelled pointer, and disposal without writing', async () => {
     const current = sample('sample-current', '2030-06-15')
     const write = vi.spyOn(current, 'writeTaskToFile').mockResolvedValue(undefined)

@@ -11,6 +11,7 @@ export const tasks = {
   'area.openTheEventLink': 'Open the event link',
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Failed to determine available path for the new task.',
+  'area.taskNotSaved': 'Could not save the task: {error}',
   'area.noActiveMarkdownEditorFound': 'No active Markdown editor found.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Failed to determine available path for the new time entry.',

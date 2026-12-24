@@ -30,7 +30,8 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from '@/helpers/dateLibrary'
-import { debounce } from 'obsidian'
+import { debounce, Notice } from 'obsidian'
+import { t } from '@/i18n'
 
 export interface TaskCreateDTO {
   title?: string
@@ -342,13 +343,23 @@ export class Task {
     this.completedAt = shown
     await this.toggleCompletion()
     const completed = this.completedAt?.format(DATE_FORMAT)
-    await this.writeTaskToFile(false, true, {
-      change: (frontmatter) => {
-        if (completed) frontmatter.completed = completed
-        else delete frontmatter.completed
-        delete frontmatter[AUTO_COMPLETED]
-      },
-    })
+    try {
+      await this.writeTaskToFile(false, true, {
+        rethrow: true,
+        change: (frontmatter) => {
+          if (completed) frontmatter.completed = completed
+          else delete frontmatter.completed
+          delete frontmatter[AUTO_COMPLETED]
+        },
+      })
+    } catch (error) {
+      // The note is as it was, so the card is too, and no parent follows it.
+      this.completedAt = shown
+      new Notice(
+        t('area.taskNotSaved', { error: error instanceof Error ? error.message : String(error) })
+      )
+      throw error
+    }
     await completeTaskParents(this)
   }
 
@@ -363,6 +374,7 @@ export class Task {
       if (this[field]) this[field] = this[field].add(days, 'day')
     const { date, due } = this
     await this.writeTaskToFile(false, true, {
+      rethrow: true,
       change: (frontmatter) => {
         if (date) frontmatter.date = withDay(frontmatter.date, date)
         if (due) frontmatter.due = withDay(frontmatter.due, due)

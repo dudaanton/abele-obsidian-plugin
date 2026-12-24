@@ -91,6 +91,23 @@ describe('persisted parent completion', () => {
     expect(parent.completedAt).toBeNull()
   })
 
+  it('leaves the child open and its parent alone when the disk refuses the write', async () => {
+    const {
+      app,
+      tasks: [parent, child],
+    } = setup([{ name: 'Sample parent' }, { name: 'Sample child', groups: ['[[Sample parent]]'] }])
+    const text = () => app.vault.read(app.vault.getFileByPath(parent.taskPath)!)
+    const before = await text()
+    vi.spyOn(app.fileManager, 'processFrontMatter').mockRejectedValueOnce(new Error('locked'))
+    vi.spyOn(app.vault as never, 'modify' as never).mockRejectedValueOnce(
+      new Error('locked') as never
+    )
+    await child.toggle().catch(() => {})
+    expect(child.completedAt).toBeNull()
+    expect(parent.completedAt).toBeNull()
+    expect(await text()).toBe(before)
+  })
+
   it('does not reopen a parent whose persisted completion was manually replaced', async () => {
     const {
       app,

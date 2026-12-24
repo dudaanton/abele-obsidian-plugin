@@ -11,6 +11,7 @@ export const tasks = {
   'area.openTheEventLink': 'Atvērt notikuma saiti',
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Neizdevās atrast brīvu ceļu jaunajam uzdevumam.',
+  'area.taskNotSaved': 'Neizdevās saglabāt uzdevumu: {error}',
   'area.noActiveMarkdownEditorFound': 'Nav atrasts aktīvs Markdown redaktors.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Neizdevās atrast brīvu ceļu jaunajam laika ierakstam.',

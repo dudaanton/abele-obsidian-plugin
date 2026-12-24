@@ -11,6 +11,7 @@ export const tasks = {
   'area.openTheEventLink': 'Terminlink öffnen',
   'area.failedToDetermineAvailablePathForTheNewTask':
     'Kein freier Pfad für die neue Aufgabe gefunden.',
+  'area.taskNotSaved': 'Aufgabe konnte nicht gespeichert werden: {error}',
   'area.noActiveMarkdownEditorFound': 'Kein aktiver Markdown-Editor gefunden.',
   'area.failedToDetermineAvailablePathForTheNewTimeEntry':
     'Kein freier Pfad für den neuen Zeiteintrag gefunden.',
