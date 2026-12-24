@@ -27,12 +27,8 @@ import { CARD_SIZE, connectionAt } from './input'
 import { allInkEntries, inkEntries } from './core/ink'
 import { canvasVisibility } from './core/visibility'
 import type { CanvasSession, GraphTransform } from './core/session'
-import { CanvasSessionError } from './core/session'
-import {
-  CANVAS_TEXT_SCHEDULE,
-  CanvasWriteScheduler,
-  type CanvasWriteSchedule,
-} from './core/writeScheduler'
+import { CANVAS_TEXT_SCHEDULE, type CanvasWriteSchedule } from './core/writeScheduler'
+import { CanvasDocumentWrites } from './documentWrites'
 import type { CanvasViewer } from './Viewer'
 import { CanvasInput, OPPOSITE, type CanvasDrop, type CanvasInputTool } from './input'
 import { toWorld } from '../drawing/camera'
@@ -170,10 +166,7 @@ export class CanvasEditor {
   private textFirst: number | null = null
   private waiting = false
   private destroyed = false
-  private readonly writes: CanvasWriteScheduler<CanvasEditorDocument>
-  /** The last batched write failed with the work still in memory; Retry and Discard show. */
-  private writeFailed: CanvasEditorDocument | null = null
-  private flushHook: { document: CanvasEditorDocument; flush(): Promise<boolean> } | null = null
+  private readonly writes: CanvasDocumentWrites
   private readonly bar: HTMLElement
   private readonly panel: HTMLElement
   private readonly text: HTMLTextAreaElement
@@ -276,7 +269,7 @@ export class CanvasEditor {
         if (document.session.draft?.active) document.cancelDraft()
         throw error
       }
-      this.changed(document)
+      this.writes.changed(document)
     },
     /** A connection let go over nothing, waiting to be told what to make there. */
     drop: (): CanvasDrop | null => this.drop,
@@ -300,38 +293,16 @@ export class CanvasEditor {
     readonly viewer: CanvasViewer,
     private readonly ports: CanvasEditorPorts
   ) {
-    this.writes = new CanvasWriteScheduler<CanvasEditorDocument>(
+    this.writes = new CanvasDocumentWrites(
+      viewer.el,
       {
-        pending: (document) => this.writable(document),
-        write: (document) => {
-          console.debug('[abele] canvas: writing batched changes', {
-            steps: document.session.pendingSteps,
-          })
-          return this.ports.publish(document)
+        document: () => this.ports.document(),
+        publish: (document) => this.ports.publish(document),
+        settleText: (document) => {
+          if (this.ownedDraft === document) this.settleText()
         },
-        failed: (document, error) => {
-          // A local edit begun while the write was being prepared only postpones it.
-          if (
-            error instanceof CanvasSessionError &&
-            (error.code === 'busy' || error.code === 'stale') &&
-            !document.session.conflict &&
-            !document.session.publicationOutcome
-          ) {
-            this.writes.changed(document)
-            return
-          }
-          // One failure is told once; later attempts that fail the same way stay quiet.
-          const repeated = this.writeFailed === document
-          this.writeFailed = document
-          if (!repeated) this.fail(error)
-          // The views were redrawn before the failure reached here; their status says it now.
-          if (document.notify) document.notify()
-          else this.refresh()
-        },
-      },
-      {
-        set: (run, ms) => viewer.el.ownerDocument.defaultView.setTimeout(run, ms),
-        clear: (id) => viewer.el.ownerDocument.defaultView.clearTimeout(id),
+        fail: (error) => this.fail(error),
+        refresh: () => this.refresh(),
       },
       ports.schedule
     )
@@ -701,7 +672,7 @@ export class CanvasEditor {
       followViewWindow(viewer.el, (win) => {
         // Work whose write failed waits for the person's own Retry or Discard.
         const leave = (): void => {
-          if (this.writeFailed !== this.ports.document()) void this.flush()
+          if (!this.writeFailing) void this.flush()
         }
         const hidden = () => {
           if (win.document.visibilityState === 'hidden') leave()
@@ -812,41 +783,13 @@ export class CanvasEditor {
       (!session.dirty || document.draftPath === document.file.path)
     )
   }
-  /** Unwritten human work the scheduler may write now. */
-  private writable(document: CanvasEditorDocument): boolean {
-    const session = document.session
-    // A gesture still in progress is left out of the write and goes with the next one.
-    return (
-      session.dirty &&
-      (session.pendingSteps > 0 || !session.draft?.active) &&
-      !session.writing &&
-      !session.conflict &&
-      !session.publicationOutcome &&
-      !document.recovery &&
-      !document.error &&
-      !document.state.native &&
-      !document.state.conflict &&
-      document.draftPath === document.file.path
-    )
-  }
-  /** A local change was made: show it now, write it later. */
-  private changed(document: CanvasEditorDocument): void {
-    if (this.writeFailed === document && !document.session.dirty) this.writeFailed = null
-    this.writes.changed(document)
-    this.refresh()
-  }
   /** The last write of this document failed and its work waits for Retry or Discard. */
   get writeFailing(): boolean {
-    return !!this.writeFailed && this.writeFailed === this.ports.document()
+    return this.writes.failing
   }
   /** Writes all unwritten work now; false when some is still only in memory. */
-  async flush(): Promise<boolean> {
-    const document = this.ports.document()
-    if (!document) return true
-    const ok = await this.writes.flush(document)
-    if (ok && this.writeFailed === document) this.writeFailed = null
-    if (!this.destroyed) this.refresh()
-    return ok
+  flush(): Promise<boolean> {
+    return this.writes.flush()
   }
   private canGesture(): boolean {
     return !this.editing && (this.editable(this.ports.document()) || this.validGeometry())
@@ -907,7 +850,7 @@ export class CanvasEditor {
       if (g.document.session.draft?.active) g.document.cancelDraft()
       throw error
     }
-    this.changed(g.document)
+    this.writes.changed(g.document)
   }
   private ready(): CanvasEditorDocument {
     const document = this.ports.document()
@@ -929,7 +872,7 @@ export class CanvasEditor {
       if (document.session.draft?.active) document.cancelDraft()
       throw error
     }
-    this.changed(document)
+    this.writes.changed(document)
   }
   /**
    * Where something new of this size goes: the free place nearest the middle of what is shown,
@@ -1093,7 +1036,7 @@ export class CanvasEditor {
       this.text.blur()
       this.fail(error)
     }
-    this.changed(document)
+    this.writes.changed(document)
     return document
   }
   /** Typing paused or the field was left: write the text now, keep the card open. */
@@ -1120,7 +1063,7 @@ export class CanvasEditor {
     this.text.blur()
     // The keys go back to the canvas, so the next letter takes a tool rather than going nowhere.
     if (had || doc.activeElement === doc.body) this.viewer.el.focus({ preventScroll: true })
-    if (document) this.changed(document)
+    if (document) this.writes.changed(document)
     else this.refresh()
     return document
   }
@@ -1156,7 +1099,7 @@ export class CanvasEditor {
   }
   private async retry(): Promise<void> {
     const document = this.ports.document()
-    if (!document || this.waiting || !this.writable(document)) return
+    if (!document || this.waiting || !this.writes.writable(document)) return
     await this.flush()
   }
   private async pick(kind: 'file' | 'link'): Promise<void> {
@@ -1307,7 +1250,7 @@ export class CanvasEditor {
       throw error
     }
     if (!ungroup) this.naming = id
-    this.changed(document)
+    this.writes.changed(document)
   }
   /**
    * The card made at the loose end of a connection stands with its near edge where it was let go,
@@ -1447,7 +1390,7 @@ export class CanvasEditor {
     const document = this.ready()
     if (direction === 'undo') document.undoLocal()
     else document.redoLocal()
-    this.changed(document)
+    this.writes.changed(document)
   }
   private async discard(): Promise<void> {
     const document = this.ports.document()
@@ -1470,7 +1413,7 @@ export class CanvasEditor {
       )
         throw new Error('Canvas changed while confirmation was open; draft was kept')
       document.discardDraft()
-      if (this.writeFailed === document) this.writeFailed = null
+      this.writes.settled(document)
       this.clearText()
       this.editing = null
       this.ownedDraft = null
@@ -1485,7 +1428,7 @@ export class CanvasEditor {
     this.inputAdapter.cancel()
     if (this.editing) this.endText()
     // Native Canvas reads the file: write what is only in memory first.
-    await this.writes.flush(document)
+    await this.writes.leave(document)
     if (this.destroyed || this.ports.document() !== document) return false
     if (document.session.busy) {
       this.ports.notice('Another canvas edit is active; finish it before opening native Canvas')
@@ -1555,32 +1498,10 @@ export class CanvasEditor {
     this.viewer.selection = this.selected
     this.viewer.writingLabel = this.labelling
     this.viewer.draw()
-    if (document && this.flushHook?.document !== document) {
-      // The store writes this document's unwritten work before anyone else reads or writes it.
-      if (this.flushHook && this.flushHook.document.writes === this.flushHook)
-        this.flushHook.document.writes = null
-      this.flushHook = {
-        document,
-        flush: () => {
-          // A reader or a closing tab gets the text typed so far, too.
-          if (this.ownedDraft === document) this.settleText()
-          return this.writes.flush(document)
-        },
-      }
-      document.writes = this.flushHook
-      // Work left unwritten by an earlier tab is written like a new change.
-      if (this.writable(document)) this.writes.changed(document)
-    }
+    this.writes.adopt(document)
     const active = !!this.editing,
       blocked = !this.editable(document),
-      // Unwritten work is normal; it is only shown as retained when it cannot simply be written.
-      retained =
-        !!session?.dirty &&
-        (this.writeFailed === document ||
-          !!session.conflict ||
-          !!document.recovery ||
-          !!session.publicationOutcome ||
-          document.draftPath !== document.file.path)
+      retained = this.writes.retained(document)
     for (const label of [
       'Shapes and connections',
       'Add text card',
@@ -1752,7 +1673,7 @@ export class CanvasEditor {
     // Text being typed is written as it goes, so a failed write offers Retry while typing too.
     retry.hidden =
       !!this.geometry || !retained || !!document?.recovery || !!session?.publicationOutcome
-    retry.disabled = this.waiting || !document || !this.writable(document)
+    retry.disabled = this.waiting || !document || !this.writes.writable(document)
     discard.hidden =
       !!this.geometry || !retained || !!document?.recovery || !!session?.publicationOutcome
     discard.disabled =
@@ -2342,7 +2263,7 @@ export class CanvasEditor {
     this.inputAdapter.destroy()
     if (this.ownedDraft === document) this.endText()
     this.clearText()
-    const written = document ? this.writes.flush(document) : Promise.resolve(true)
+    const written = document ? this.writes.leave(document) : Promise.resolve(true)
     this.writes.dispose()
     this.destroyed = true
     this.off.splice(0).forEach((fn) => fn())
