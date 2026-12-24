@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { SERVER_DELETE, type ServerDeletion } from '@/sync/serverDeletion'
 import { OnlyOnServer } from '@/sync/external/onlyOnServer'
 import { offloadConnections } from '../helpers/offloadConnections'
 
@@ -16,6 +17,8 @@ const refused = (route: string) =>
     : null
 const lost = (route: string) =>
   route.endsWith('/delete') ? new Response(null, { status: 502 }) : null
+const attempt = (s: Connections, id: string) =>
+  s.registry.storage(id).loadLocalStorage(SERVER_DELETE) as ServerDeletion | null
 /** An ordinary edit on this device reaches the server. */
 async function edits(s: Connections, id: string, path: string, content: string) {
   const [server] = s.servers.values()
@@ -181,6 +184,30 @@ describe('files a deletion does not take', () => {
         await s.ui.sync(vault.id)
         expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('edited elsewhere')
       })
+    } finally {
+      await s.close()
+    }
+  })
+})
+
+describe('a deletion whose answer was lost before a restart', () => {
+  it.each([true, false])('can be given up by disconnecting (applied %s)', async (applied) => {
+    const s = await offloadConnections(files)
+    try {
+      const vault = await s.add('vault', '/'),
+        media = await s.add('media', 'Media', vault.server)
+      if (applied) s.loseAnswer('/v2/connection/delete')
+      else vault.server.intercept = lost
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toMatchObject({
+        deletionOutcome: 'unknown',
+      })
+      vault.server.intercept = null
+      await s.restart()
+      expect(attempt(s, media.id)).toMatchObject({ phase: 'sent' })
+      await s.ui.disconnect(media.id)
+      expect(s.registry.records().map((one) => one.id)).toEqual([vault.id])
+      expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('sample attachment bytes')
+      await edits(s, vault.id, 'Notes/plain.txt', 'edited note')
     } finally {
       await s.close()
     }

@@ -366,9 +366,17 @@ export class TokenEngines {
       // Without a running connection nothing can come back, so it may not be given up yet.
       // Once the server itself took the access away, there is nothing to wait for.
       const state = ui.registry.records().find((one) => one.id === id)?.state
+      const deletion = state?.[SERVER_DELETE] as ServerDeletion | undefined
+      if (deletion && !deletion.itemDeletion && !this.live.has(id)) {
+        // It has not run since the app started, so nothing of it writes any more. Whether files
+        // are still only on the server is checked before it may leave.
+        await this.engines.remove(id)
+        this.drained.add(id)
+        return
+      }
       if (
         state?.['abele-sync-token-state:scope-deleted'] ||
-        state?.[SERVER_DELETE] ||
+        deletion ||
         ui.itemSets.store.forRecord(id)?.item.detached
       )
         return
