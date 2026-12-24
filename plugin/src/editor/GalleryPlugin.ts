@@ -123,8 +123,11 @@ function buildGalleryDecorations(state: EditorState): DecorationSet {
  * lands among the pictures takes the whole gallery in the direction it is going: to the block's
  * end going down, to its header going up. Snapping it to the header used to throw away what it
  * covered.
+ *
+ * An edit is left alone: the blocks read here are from before it, and its cursor is after it.
  */
 const galleryCursorFilter = EditorState.transactionFilter.of((tr) => {
+  if (tr.docChanged) return tr
   if (tr.newSelection.eq(tr.startState.selection)) return tr
 
   if (!tr.startState.field(editorLivePreviewField, false)) return tr

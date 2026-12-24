@@ -95,3 +95,17 @@ describe('a selection made by hand', () => {
     expect(select(s, { selection: range, userEvent: 'select.pointer' })).toEqual(range)
   })
 })
+
+describe('an edit above a gallery', () => {
+  it('leaves the cursor after the pasted text, however long it is', () => {
+    const s = state()
+    const at = lineTo(s, 1)
+    const text = 'x'.repeat(40)
+    const got = select(s, {
+      changes: { from: at, insert: text },
+      selection: { anchor: at + text.length },
+      userEvent: 'input.paste',
+    })
+    expect(got).toEqual({ anchor: at + text.length, head: at + text.length })
+  })
+})
