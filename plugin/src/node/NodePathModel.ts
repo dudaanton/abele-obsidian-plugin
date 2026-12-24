@@ -1308,10 +1308,12 @@ export class NodePathModel {
       ...c,
       unseen: !!c.changeId && this.seen.get(this.seenKey(target, c.path)) !== c.changeId,
     }))
+    const byPath = new Map<string, PathChange>()
+    for (const change of changes) if (!byPath.has(change.path)) byPath.set(change.path, change)
     const walk = (entries: TreeEntry[]): TreeEntry[] =>
       entries.map((e) => ({
         ...e,
-        change: changes.find((c) => c.path === e.path),
+        change: byPath.get(e.path),
         ...(e.children ? { children: walk(e.children) } : {}),
       }))
     return { ...inspection, changes, entries: walk(inspection.entries) }

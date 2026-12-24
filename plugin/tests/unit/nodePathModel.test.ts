@@ -638,3 +638,36 @@ it('localizes offline file errors without changing their original message', asyn
     initializeLocale('en', testCatalogs['en' as keyof typeof testCatalogs])
   }
 })
+
+it('finds the change of every tree row with one pass over the changes', async () => {
+  const { model, port } = fake()
+  let reads = 0
+  const changes = Array.from({ length: 200 }, (_, index) =>
+    Object.defineProperty({ ...change(), path: '' }, 'path', {
+      enumerable: true,
+      get: () => {
+        reads++
+        return `file-${index}.ts`
+      },
+    })
+  )
+  const mark = (
+    model as unknown as {
+      mark(target: PathTarget, inspection: unknown): { entries: { change?: { path: string } }[] }
+    }
+  ).mark.bind(model)
+  const entries = Array.from({ length: 400 }, (_, index) => ({
+    path: `file-${index}.ts`,
+    name: `file-${index}.ts`,
+    kind: 'file' as const,
+  }))
+  const marked = mark(target(), { changes, entries })
+  expect(marked.entries[199].change?.path).toBe('file-199.ts')
+  expect(marked.entries[200].change).toBeUndefined()
+  expect(reads).toBeLessThan(200 * 10)
+  const copies = [{ ...change('first') }, { ...change('second') }]
+  const twice = mark(target(), { changes: copies, entries: [{ ...entries[0], path: 'sample.ts' }] })
+  expect(twice.entries[0].change).toMatchObject({ changeId: 'first' })
+  expect(port.file).not.toHaveBeenCalled()
+  model.destroy()
+})
