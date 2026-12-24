@@ -1210,7 +1210,7 @@ class KF8 {
         const { doc, type } = this.#parse(replaced)
         for (const [url, node] of this.#inlineMap) {
             for (const el of doc.querySelectorAll(`img[src="${url}"]`))
-                el.replaceWith(node)
+                el.replaceWith(node.cloneNode(true)) // ABELE PATCH: a copy for each place it stands
         }
         const url = URL.createObjectURL(
             new Blob([this.serializer.serializeToString(doc)], { type }))

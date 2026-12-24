@@ -134,6 +134,19 @@ describe('a Kindle book', () => {
     })
     expect(await (await shown(book, 0)).text()).toContain('Words beside it.')
   })
+
+  it('shows a drawing with a picture in it every time the part has it', async () => {
+    const drawing = '<img src="kindle:flow:0001?mime=image/svg+xml"/>'
+    const book = await engine({
+      parts: [{ skeleton: page(), fragment: `<p>${drawing}</p><p>${drawing}</p>` }],
+      flows: [
+        '<svg xmlns="http://www.w3.org/2000/svg"><image href="kindle:embed:0001?mime=image/png"/></svg>',
+      ],
+      resources: [strToU8('picture')],
+    })
+    const html = await (await shown(book, 0)).text()
+    expect(html.match(/<svg/g)).toHaveLength(2)
+  })
 })
 
 describe('a part of a Kindle book that is not well-formed', () => {
