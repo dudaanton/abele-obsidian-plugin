@@ -147,8 +147,9 @@ export class RequestsModel {
   private readonly touched = new Map<string, number>()
   /** The write of a saved request on its way to the node. */
   private readonly writing = new Map<string, Promise<unknown>>()
-  /** What was sent to be saved with no answer: it may be what the node has now. */
-  private readonly unanswered = new Map<string, RequestDoc>()
+  /** All that was sent to be saved with no answer since the last save confirmed: any of it may
+   * be what the node has now. */
+  private readonly unanswered = new Map<string, Set<string>>()
   /** A new send or answer selection supersedes reads already in flight. */
   private readonly answerReads = new Map<string, symbol>()
   /** The sends of a request side by side, in the order Send was pressed. The tab shows the last of
@@ -596,20 +597,25 @@ export class RequestsModel {
   private async writeOver(id: string, doc: RequestDoc) {
     const entry = this.entry(id)
     const save = async () => {
-      entry.revision = (
-        await this.rpc.save(this.projectId, id, doc, { revision: entry.revision })
-      ).revision
-      this.unanswered.delete(id)
+      try {
+        entry.revision = (
+          await this.rpc.save(this.projectId, id, doc, { revision: entry.revision })
+        ).revision
+        this.unanswered.delete(id)
+      } catch (error) {
+        if (isUnanswered(error))
+          this.unanswered.set(id, (this.unanswered.get(id) ?? new Set()).add(canonicalJson(doc)))
+        throw error
+      }
     }
     try {
       await save()
     } catch (error) {
-      if (isUnanswered(error)) this.unanswered.set(id, doc)
       const ours = isConflict(error) ? this.unanswered.get(id) : undefined
       if (!ours) throw error
       // An earlier save from here got no answer: what the node has may be its doing.
       const now = await this.rpc.read(this.projectId, id)
-      if (canonicalJson(now.request) !== canonicalJson(ours)) throw error
+      if (!ours.has(canonicalJson(now.request))) throw error
       entry.revision = now.revision
       await save()
     }

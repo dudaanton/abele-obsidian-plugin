@@ -113,6 +113,53 @@ describe('the saves of one device', () => {
     expect(node.files.get(id)?.url).toBe('https://example.test/two')
   })
 
+  /** Fails saves one by one: written first or not, and with what. */
+  const failing = (node: ReturnType<typeof fakeNode>, saves: { written: boolean }[]) => {
+    const save = node.rpc.save.bind(node.rpc)
+    vi.spyOn(node.rpc, 'save').mockImplementation(async (...args) => {
+      const next = saves.shift()
+      if (!next || next.written) {
+        const saved = await save(...args)
+        if (!next) return saved
+      }
+      throw Object.assign(new Error('outcome_unknown'), { code: 'outcome_unknown' })
+    })
+  }
+
+  it('go on when only the first of two without an answer was written', async () => {
+    const { node, model } = await opened()
+    failing(node, [{ written: true }, { written: false }])
+    model.change(id, at('one'))
+    await vi.advanceTimersByTimeAsync(1000)
+    model.change(id, at('two'))
+    await vi.advanceTimersByTimeAsync(1000)
+    model.change(id, at('three'))
+    await model.flush(id)
+    expect(node.files.get(id)?.url).toBe('https://example.test/three')
+    expect(model.entry(id).error).toBeUndefined()
+  })
+
+  it('go on when the answer is lost again to the save tried over', async () => {
+    const { node, model } = await opened()
+    const save = node.rpc.save.bind(node.rpc)
+    const lost = () => Object.assign(new Error('outcome_unknown'), { code: 'outcome_unknown' })
+    let n = 0
+    vi.spyOn(node.rpc, 'save').mockImplementation(async (...args) => {
+      const saved = await save(...args)
+      // A refusal is thrown above: these are the first and the one tried over after it.
+      if (++n <= 2) throw lost()
+      return saved
+    })
+    model.change(id, at('one'))
+    await vi.advanceTimersByTimeAsync(1000)
+    model.change(id, at('two'))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(node.files.get(id)?.url).toBe('https://example.test/two')
+    model.change(id, at('three'))
+    await model.flush(id)
+    expect(node.files.get(id)?.url).toBe('https://example.test/three')
+  })
+
   it('leave at once when the plugin unloads while another is on its way', async () => {
     const { node, model } = await opened()
     const go = slow(node)
