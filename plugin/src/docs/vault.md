@@ -472,8 +472,10 @@ under the gate only its size and mtime are compared, since hashing it would outl
 Bytes that then differ from the expected base return as a visible conflict copy beside the new file.
 Sync-owned adapter mutations use functions captured beneath the gate, including when
 a later third-party wrapper forwards to the gated public method. There is no ambient bypass flag.
-A checked lease has a two-second deadline. Expiry logs a bug, releases queued user saves
-and refuses the sync operation; its active journal and any captured bytes remain for recovery.
+A checked lease ends when a save has waited behind it for two seconds, or when none of its
+own steps has answered for two seconds. Slow steps that keep answering do not end it while
+nothing waits, and time when the whole app was suspended is not counted. Expiry logs a bug,
+releases queued user saves and refuses the sync operation; its active journal and any captured bytes remain for recovery.
 The host API cannot cancel an already-issued adapter syscall. Late acknowledgements cannot
 resume the revoked operation or authorize journal retirement.
 Displaced files are quarantined before replacement or removal. Incoming bytes are written

@@ -8,6 +8,7 @@ const overlaps = (a: string, b: string) =>
   a === '' || b === '' || a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
 interface Request {
   paths: string[]
+  work: unknown
   at: number
   enter(): void
 }
@@ -53,6 +54,7 @@ export class PathCoordinator {
       }
       const request: Request = {
         paths: keys,
+        work,
         at: Date.now(),
         enter: () => {
           cancelWarning?.()
@@ -108,6 +110,14 @@ export class PathCoordinator {
         cancelWarning = () => timers.clearTimeout(warning)
       }
     })
+  }
+  /** Whether a later overlapping request is waiting behind this work, queued or active. */
+  holdsUp(work: unknown): boolean {
+    const own = [...this.active, ...this.waiting].find((request) => request.work === work)
+    if (!own) return false
+    return this.waiting
+      .slice(this.waiting.indexOf(own) + 1)
+      .some((other) => own.paths.some((a) => other.paths.some((b) => overlaps(a, b))))
   }
   private dispatch(): void {
     const blocked: Request[] = []

@@ -2601,6 +2601,7 @@ export function connectionFilePort(
 }
 
 export const CHECKED_LEASE_MS = 2000
+const CHECKED_LEASE_SLICE_MS = 250
 
 /** Narrow checked-publication port; raw queue and vault writes stay at the guarded boundary. */
 export function checkedVaultPort(
@@ -2636,7 +2637,11 @@ export function checkedVaultPort(
         entered = resolve
       })
       const host = (Reflect.get(vault, CONNECTION_HOST) ?? vault) as Vault
-      // Count queued acquisition too: older checked requests cannot multiply a save deadline.
+      const locks = adapterPathGate(host.adapter)
+      const hold = async () => {
+        entered()
+        await held
+      }
       const abort = new AbortController()
       const expired = Object.assign(
         new EngineError('conflict', 'checked file lease expired; retry later'),
@@ -2647,7 +2652,25 @@ export function checkedVaultPort(
         rejectExpired = reject
       })
       void revoked.catch(() => {})
-      const timer = timers.setTimeout(() => {
+      // Two things end a lease: a save that has waited behind it for the whole limit, or
+      // no step of its own answering for as long. A slow device that keeps working is
+      // neither. Queued acquisition counts too: older checked requests cannot multiply a
+      // save deadline. Short slices keep out time when the whole thread was stopped (a
+      // suspended app, a starved machine): neither saves nor our steps could run then.
+      let age = 0,
+        waited = 0,
+        idle = 0
+      const slice = () => {
+        waited = locks.holdsUp(hold) ? waited + CHECKED_LEASE_SLICE_MS : 0
+        age += CHECKED_LEASE_SLICE_MS
+        idle += CHECKED_LEASE_SLICE_MS
+        // Progress early in a slice loses the rest of it: a stuck step ends the lease on
+        // time even when another one beside it answered just after the lease began.
+        const stuck = age >= CHECKED_LEASE_MS && idle >= CHECKED_LEASE_MS - CHECKED_LEASE_SLICE_MS
+        if (!stuck && waited < CHECKED_LEASE_MS) {
+          timer = timers.setTimeout(slice, CHECKED_LEASE_SLICE_MS)
+          return
+        }
         abort.abort()
         rejectExpired(expired)
         console.error(
@@ -2655,11 +2678,9 @@ export function checkedVaultPort(
           CHECKED_LEASE_MS
         )
         release()
-      }, CHECKED_LEASE_MS)
-      const operation = adapterPathGate(host.adapter).run(paths, async () => {
-        entered()
-        await held
-      })
+      }
+      let timer = timers.setTimeout(slice, CHECKED_LEASE_SLICE_MS)
+      const operation = locks.run(paths, hold)
       try {
         await Promise.race([entering, revoked])
         if (abort.signal.aborted) throw expired
@@ -2676,8 +2697,10 @@ export function checkedVaultPort(
           void operation
         },
         {
+          // Asked around every host step and chunk, so it also marks that work advances.
           check() {
             if (abort.signal.aborted) throw expired
+            idle = 0
           },
           wait<T>(work: Promise<T>): Promise<T> {
             return Promise.race([work, revoked])

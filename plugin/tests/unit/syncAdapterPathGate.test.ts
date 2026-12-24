@@ -125,6 +125,80 @@ it('revokes an overdue checked lease without dropping the waiting save', async (
     vi.useRealTimers()
   }
 })
+it('keeps a working checked lease until a save has waited two seconds for it', async () => {
+  vi.useFakeTimers()
+  const loud = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const app = buildFakeVault([])
+  const port = checkedVaultPort(app.vault as never, app.vault.adapter as never, {
+    ready() {},
+    effect: (work) => work(),
+  })
+  const release = await port.acquire(['sample.md'])
+  let saved = false,
+    pending: Promise<void> | undefined
+  const work = async (steps: number) => {
+    for (let step = 0; step < steps; step++) {
+      await vi.advanceTimersByTimeAsync(500)
+      release.check()
+    }
+  }
+  try {
+    await work(20)
+    // Saves of other files never shorten it.
+    await app.vault.adapter.writeBinary('other.md', bytes)
+    await work(4)
+    pending = app.vault.adapter.writeBinary('sample.md', bytes).then(() => {
+      saved = true
+    })
+    // Progress no longer extends it: the save must not wait for a long operation.
+    await work(3)
+    await vi.advanceTimersByTimeAsync(499)
+    expect(saved).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(saved).toBe(true)
+    expect(() => release.check()).toThrow('lease')
+    expect(loud).toHaveBeenCalledOnce()
+  } finally {
+    release()
+    await pending
+    loud.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+it('counts a save behind a queued checked lease from when the save began to wait', async () => {
+  vi.useFakeTimers()
+  const loud = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const app = buildFakeVault([])
+  const port = checkedVaultPort(app.vault as never, app.vault.adapter as never, {
+    ready() {},
+    effect: (work) => work(),
+  })
+  const first = await port.acquire(['sample.md'])
+  const queued = port.acquire(['sample.md'])
+  let saved = false
+  const pending = app.vault.adapter.writeBinary('sample.md', bytes).then(() => {
+    saved = true
+  })
+  let second: Awaited<typeof queued> | undefined
+  try {
+    await vi.advanceTimersByTimeAsync(1000)
+    first()
+    second = await queued
+    await vi.advanceTimersByTimeAsync(500)
+    second.check()
+    await vi.advanceTimersByTimeAsync(499)
+    expect(saved).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(saved).toBe(true)
+  } finally {
+    first()
+    second?.()
+    await pending
+    loud.mockRestore()
+    vi.useRealTimers()
+  }
+})
 const tick = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
