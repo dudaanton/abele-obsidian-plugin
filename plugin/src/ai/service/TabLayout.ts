@@ -247,17 +247,17 @@ export class TabLayout {
   save(): void {
     // An early selection/save must not persist just the hydrated prefix and lose pending tabs.
     if (this.host.disposed || this.restoringTabs) return
+    // The tabs of runs are not saved, so they do not count towards the active one's place either.
+    const saved = (ids: string[]) => ids.filter((id) => !this.host.isRunTab(id))
+    const order = this.host.tabOrder.value
+    const active = this.host.activeTabId.value ? order.indexOf(this.host.activeTabId.value) : 0
     const state: TabsState = {
-      tabs: this.host.tabOrder.value
-        .filter((id) => !this.host.isRunTab(id))
-        .map((id) => {
-          return (
-            this.host.getPresentation(id)?.reference ?? { kind: 'local-chat', chatFilePath: null }
-          )
-        }),
-      activeIndex: this.host.activeTabId.value
-        ? this.host.tabOrder.value.indexOf(this.host.activeTabId.value)
-        : 0,
+      tabs: saved(order).map((id) => {
+        return (
+          this.host.getPresentation(id)?.reference ?? { kind: 'local-chat', chatFilePath: null }
+        )
+      }),
+      activeIndex: saved(order.slice(0, Math.max(0, active))).length,
       ...(this.closedNodeChats.value.length
         ? {
             closedNodes: this.closedNodeChats.value.map((chat) => ({

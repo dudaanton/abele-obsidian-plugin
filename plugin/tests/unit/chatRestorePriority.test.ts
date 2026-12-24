@@ -4,6 +4,7 @@ import { TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { ChatSession } from '@/ai/ChatSession'
 import { CommentService } from '@/ai/CommentService'
+import { RunStorage, type RunFile } from '@/ai/RunStorage'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
@@ -203,3 +204,41 @@ it('preserves the saved layout when a destroyed service receives a late persiste
   service.saveTabs()
   expect(app.loadLocalStorage('abele-agent-tabs')).toEqual(saved)
 })
+
+it.each([
+  ['after the run', 1],
+  ['before the run', 0],
+] as const)(
+  'brings the same chat back to the front when it stood %s, whose tab is not saved',
+  async (_place, chosen) => {
+    const paths = ['sample-first', 'sample-second', 'sample-third'].map(
+      (name) => `SampleChats/${name}.abchat`
+    )
+    const app = useVault(paths.map((path) => ({ path, content: '' })))
+    AgentRegistry.destroy()
+    AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, enabled: true, agents: [] }
+    ChatService.getInstance().destroy()
+    const service = ChatService.getInstance()
+    app.saveLocalStorage('abele-agent-tabs', {
+      tabs: paths.map((chatFilePath) => ({ chatFilePath })),
+      activeIndex: 0,
+    })
+    vi.spyOn(ChatSession.prototype, 'load').mockImplementation(async function (file) {
+      this.currentChatFile.value = file
+    })
+    vi.spyOn(RunStorage.getInstance(), 'load').mockResolvedValue({
+      runId: 'sample-run',
+      parentChat: paths[0],
+      branches: [],
+    } as unknown as RunFile)
+    await service.restoreTabs()
+    const [first, second, third] = service.tabOrder.value
+    await service.openRun('sample-run')
+    service.tabOrder.value = [first, 'run:sample-run', second, third]
+    service.switchTab([first, second][chosen])
+
+    await service.restoreTabs()
+
+    expect(service.activeSession.value?.currentChatFile.value?.path).toBe(paths[chosen])
+  }
+)
