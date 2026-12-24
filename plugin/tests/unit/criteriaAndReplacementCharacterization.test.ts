@@ -252,6 +252,14 @@ describe('ReplacementAction', () => {
     expect(a.applyContentReplacement('keep')).toBe('keep')
   })
 
+  it.each(['$$a$$', '$&', '$`', "$'", '$1'])(
+    'inserts %s in place of plain text exactly',
+    (value) => {
+      const a = action({ type: 'replace-in-content', oldValue: 'X', value })
+      expect(a.applyContentReplacement('one X two')).toBe(`one ${value} two`)
+    }
+  )
+
   it('replaces only string values of the selected property, retaining nonstrings and other keys', () => {
     const a = action({ type: 'replace-in-property', property: 'p', oldValue: 'old', value: 'new' })
     const source = { p: ['old old', 2, null, { text: 'old' }], other: 'old' }

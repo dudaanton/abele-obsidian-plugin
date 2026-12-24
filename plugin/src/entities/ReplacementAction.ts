@@ -2,6 +2,8 @@ import { resolvePath } from '@/helpers/pathsHelpers'
 import { nanoid } from 'nanoid'
 
 const ARRAY_SEPARATOR = ';'
+/** An old value written as `/pattern/flags`. */
+const REGEX_VALUE = /^\/(.+)\/([gimsuvy]*)$/
 
 export class ReplacementAction {
   id: string
@@ -126,7 +128,7 @@ export class ReplacementAction {
       return content
     }
 
-    const regexMatch = this.oldValue.match(/^\/(.+)\/([gimsuvy]*)$/)
+    const regexMatch = this.oldValue.match(REGEX_VALUE)
 
     console.debug(regexMatch)
 
@@ -142,8 +144,21 @@ export class ReplacementAction {
         return content
       }
     } else {
-      // A function, so that a dollar sign in the text stays a dollar sign.
+      // A function, not the string: in a replacement string `$$` and `$&` are patterns, not text.
       return content.replaceAll(this.oldValue, () => this.value)
+    }
+  }
+
+  /** Why the pattern in `oldValue` cannot be used, for a caller that has to say so. */
+  patternError(): string | null {
+    if (this.type !== 'replace-in-content' && this.type !== 'replace-in-property') return null
+    const match = this.oldValue.match(REGEX_VALUE)
+    if (!match) return null
+    try {
+      new RegExp(match[1], match[2])
+      return null
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e)
     }
   }
 
