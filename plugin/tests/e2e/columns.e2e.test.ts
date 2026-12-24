@@ -261,7 +261,7 @@ describe.skipIf(!available)('note columns foundation', () => {
     `)
     await click(point.x, point.y)
     const edit = asyncEval<{ line: string; rendered: boolean; raw: boolean; selected: number }>(`
-      await until(()=>!root().querySelector('.abele-columns'),5000);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),rendered:!!root().querySelector('.abele-columns'),raw:root().textContent.includes('[!abele-columns|ratio=2:1 mobile=stack]'),selected:view.editor.getSelection().length};
+      await until(()=>!root().querySelector('.abele-columns'),5000);await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),rendered:!!root().querySelector('.abele-columns'),raw:root().textContent.includes('[!abele-columns|ratio=2:1 mobile=stack]'),selected:view.editor.getSelection().length};
     `)
     console.log('edit transition', JSON.stringify(edit))
     await shot('editing')
@@ -296,7 +296,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       rendered: boolean
       focused: boolean
     }>(`
-      await until(()=>!root().querySelector('.abele-columns'),5000);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns'),focused:view.editor.cm.hasFocus};
+      await until(()=>!root().querySelector('.abele-columns'),5000);await wait(300);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns'),focused:view.editor.cm.hasFocus};
     `)
     console.log('focused entry', JSON.stringify(result))
     expect(result.line).toBe('> > Second column paragraph.')
@@ -332,7 +332,7 @@ describe.skipIf(!available)('note columns foundation', () => {
       selected: number
       text: string
     }>(`
-      await until(()=>!root().querySelector('.abele-columns'),5000);return {cursor:view.editor.getCursor(),selected:view.editor.getSelection().length,text:view.editor.getValue()};
+      await until(()=>!root().querySelector('.abele-columns'),5000);await wait(300);return {cursor:view.editor.getCursor(),selected:view.editor.getSelection().length,text:view.editor.getValue()};
     `)
     expect(result).toEqual({ cursor: { line: 5, ch: 13 }, selected: 0, text: duplicate })
     await shot('duplicate-entry')

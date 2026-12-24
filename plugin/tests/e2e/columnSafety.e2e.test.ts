@@ -176,7 +176,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     )
     await click(at)
     const result = evaluate<{ line: string; ch: number; selected: number }>(
-      `await until(()=>!root().querySelector('.abele-columns'),5000);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length}`
+      `await until(()=>!root().querySelector('.abele-columns'),5000);await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length}`
     )
     expect(result).toEqual({ line: '> > Before [[Sample]]', ch: 10, selected: 0 })
     await shot('trailing-link-caret')
@@ -348,7 +348,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     // The final text node is " C". Hit its C at the leading edge, not a markup delimiter.
     await click(point('.abele-column p', 1))
     const result = evaluate<{ line: string; ch: number; selected: number; rendered: boolean }>(
-      `await until(()=>!root().querySelector('.abele-columns'),5000);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
+      `await until(()=>!root().querySelector('.abele-columns'),5000);await wait(300);const pos=view.editor.getCursor();return {line:view.editor.getLine(pos.line),ch:pos.ch,selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
     )
     expect(result).toEqual({ line: '> > A ==B== C', ch: 12, selected: 0, rendered: false })
     await shot('highlight-entry')
@@ -358,7 +358,7 @@ describe.skipIf(!available)('column source and menu safety', () => {
     show(text)
     await click(point('.abele-column p:nth-of-type(2)'))
     const result = evaluate<{ line: string; selected: number; rendered: boolean }>(
-      `await until(()=>!root().querySelector('.abele-columns'),5000);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
+      `await until(()=>!root().querySelector('.abele-columns'),5000);await wait(300);return {line:view.editor.getLine(view.editor.getCursor().line),selected:view.editor.getSelection().length,rendered:!!root().querySelector('.abele-columns')}`
     )
     expect(result).toEqual({ line: '> > Edit here.', selected: 0, rendered: false })
     await shot('inline-math-entry')
