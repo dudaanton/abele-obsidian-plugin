@@ -114,3 +114,16 @@ it('reaches the trash of a connection whose own record never runs', () => {
   expect(tokenHistory().client()).toBe(client)
   expect(tokenHistory().status.value.state).toBe('idle')
 })
+
+it('forgets a disconnected connection and opens the trash of one that is left', () => {
+  const { ui, leader, member } = setFixture()
+  tokenUi.value = ui
+  const client = trashClient([])
+  Object.assign(ui.runtimes.get(leader)!, { historyClient: client })
+  historyConnection.value = 'disconnected-connection'
+  expect(tokenHistory().client()).toBe(client)
+  // Asked for by name but not running: another connection's trash would be the wrong answer.
+  const third = ui.rows.value.find((row) => row.id !== leader && row.id !== member)!.id
+  historyConnection.value = third
+  expect(tokenHistory().client()).toBeNull()
+})

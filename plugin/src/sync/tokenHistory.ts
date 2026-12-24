@@ -13,7 +13,12 @@ export function tokenHistory() {
           return live?.historyClient ? [live] : []
         })
       : []
-  const id = historyConnection.value ?? ui?.rows.value.find((one) => liveOf(one.id).length > 0)?.id
+  // What was chosen may have been disconnected since; one that only is not running stays chosen.
+  const chosen = historyConnection.value
+  const present =
+    chosen !== null &&
+    (ui?.runtimes.has(chosen) || ui?.registry.records().some((one) => one.id === chosen))
+  const id = present ? chosen : ui?.rows.value.find((one) => liveOf(one.id).length > 0)?.id
   const live = id ? liveOf(id) : []
   const runtime = live[0]
   return {
