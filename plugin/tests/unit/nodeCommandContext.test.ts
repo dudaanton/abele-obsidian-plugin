@@ -820,6 +820,47 @@ it('requires fresh local permission for an owner decision and routes cancel thro
   }
 })
 
+it.each(['command', 'integration'] as const)(
+  'cancels a running %s past a slow entry and keeps the reason of a refusal',
+  async (kind) => {
+    const f = fixture(true, kind)
+    const original = f.request.getMockImplementation()!
+    let refused = true
+    f.request.mockImplementation(async (method, params, operation) => {
+      if (method === 'workspace.remove') return new Promise<never>(() => {})
+      if (method !== `${kind}.context.v1.cancel`) return original(method, params, operation)
+      if (refused) throw new ChannelError('resource_busy', 'The sample command is still starting.')
+      return { ...f.run, state: 'cancelled', approval: null }
+    })
+    const cancel = (operation: string) =>
+      f.controller.mutate(
+        'sample-parent',
+        'command.v1.cancel',
+        { session_id: 'sample-stream', run_id: 'sample-run' },
+        operation
+      )
+    try {
+      await submitContext(f.controller, kind, 'sample-action')
+      await f.store.transaction((s) => {
+        s.outbox.push({
+          operation_id: 'sample-slow',
+          method: 'workspace.remove',
+          params: { workspace_id: 'sample-workspace' },
+        })
+      })
+      void f.client.flush()
+      await expect(cancel('sample-refused')).rejects.toThrow(
+        'The sample command is still starting.'
+      )
+      refused = false
+      await expect(cancel('sample-cancel')).resolves.toMatchObject({ state: 'cancelled' })
+      expect((await f.client.pending()).map((e) => e.operation_id)).toEqual(['sample-slow'])
+    } finally {
+      f.store.close()
+    }
+  }
+)
+
 it('records a background baseline before command preparation and suppresses the legacy wake', async () => {
   const f = fixture(true, 'command')
   const baseline = vi.fn(async () => {

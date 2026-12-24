@@ -55,7 +55,12 @@ async function deliver(client: NodeClient, entry: Entry): Promise<void> {
       markUnsettled(client)
       throw error
     }
-    receipt = { error: error.code, details: error.details }
+    // Context methods explain a refusal in words; the ordinary queue keeps the same form.
+    const explained = /^(command|integration)\.context\.v1\./.test(entry.method)
+    receipt = {
+      error: explained ? `${error.code}: ${error.message}` : error.code,
+      details: error.details,
+    }
   }
   await client.store.transaction((s) => {
     const request = { method: entry.method, params: entry.params }

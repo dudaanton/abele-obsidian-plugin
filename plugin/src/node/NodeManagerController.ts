@@ -15,6 +15,7 @@ import { z } from 'zod'
 import type { NodeClientState, NodeClientStore } from './NodeClientStore'
 import { openWindow, catchUp } from './sessionWindow'
 import { cardTranscript } from './cardTranscript'
+import { flushControl } from './nodeOutbox'
 import { pendingOwnerPrompts, promptAnswerStates } from './promptAnswers'
 import { t } from '@/i18n'
 import { nodeErrorDetails } from './errorWords'
@@ -285,7 +286,8 @@ export class NodeManagerController {
       }
       return operation
     })
-    await this.client.flush()
+    if (method.endsWith('.cancel')) await flushControl(this.client, operation)
+    else await this.client.flush()
     const receipt = await this.store.read((s) => s.results[operation])
     if (!receipt)
       throw new Error(
@@ -786,7 +788,8 @@ export class NodeManagerController {
       if (!s.results[operation] && !s.outbox.some((e) => e.operation_id === operation))
         s.outbox.push({ operation_id: operation, method, params })
     })
-    await this.client.flush()
+    if (method === 'command.v1.cancel') await flushControl(this.client, operation)
+    else await this.client.flush()
     const receipt = await this.store.read((s) => s.results[operation])
     if (!receipt)
       throw new Error(

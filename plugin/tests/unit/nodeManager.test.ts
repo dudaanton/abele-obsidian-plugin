@@ -309,6 +309,40 @@ it('marks a successful cancellation delivered without a parent wake', async () =
     f.store.close()
   }
 })
+it('cancels a command past a slow entry of the queue', async () => {
+  const f = fixture()
+  const request = vi.fn(async (method: string) =>
+    method === 'command.v1.cancel'
+      ? { ...receipt, state: 'cancelled' }
+      : new Promise<never>(() => {})
+  )
+  vi.spyOn(f.controller, 'status').mockResolvedValue(receipt as never)
+  f.client.flush.mockImplementation(() => new Promise<never>(() => {}))
+  Object.assign(f.client, {
+    channel: { request },
+  })
+  try {
+    await f.store.transaction((s) => {
+      s.outbox.push({
+        operation_id: 'sample-slow',
+        method: 'workspace.remove',
+        params: { workspace_id: 'sample-workspace' },
+      })
+    })
+    await expect(
+      f.controller.mutate(
+        'sample-parent',
+        'command.v1.cancel',
+        { session_id: 'sample-session', run_id: 'sample-run' },
+        'sample-cancel'
+      )
+    ).resolves.toMatchObject({ state: 'cancelled' })
+    expect(request.mock.calls.map(([method]) => method)).toEqual(['command.v1.cancel'])
+    expect(await f.store.read((s) => s.outbox.map((e) => e.operation_id))).toEqual(['sample-slow'])
+  } finally {
+    f.store.close()
+  }
+})
 it('reuses an admitted legacy ID only for its original chat and exact action after upgrade', async () => {
   const f = fixture()
   const params = { session_id: 'sample-session', project_id: 'sample-project', argv: ['pwd'] }
