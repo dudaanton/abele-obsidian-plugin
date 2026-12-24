@@ -6,6 +6,7 @@ import { evalAsync } from './helpers/githubLive'
 import { shotDir } from './helpers/shots'
 import { withEmulatedPhone } from './helpers/emulatedPhone'
 import { drawingSvg } from '../../src/drawing/drawingFile'
+import { WAIT_PRELUDE } from './helpers/wait'
 
 const available = isObsidianRunning() && hasTestApi()
 const FOLDER = 'Sample PDF export'
@@ -102,7 +103,9 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
   beforeAll(() => {
     evalAsync(String.raw`(async () => {
       const folder = ${JSON.stringify(FOLDER)}
-      if (app.vault.getAbstractFileByPath(folder)) throw new Error('Synthetic fixture already exists')
+      // Left by a run that was stopped; the folder's name is this file's alone.
+      const left = app.vault.getAbstractFileByPath(folder)
+      if (left) await app.vault.delete(left, true)
       await app.vault.createFolder(folder)
       try {
       await app.vault.createFolder(folder + '/Rows')
@@ -126,7 +129,18 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
       await app.vault.create(folder + '/Sample log.md', '---\ntype: log\ngroups: ["[[Sample export]]"]\n---\nSample log excerpt')
       const file = app.vault.getFileByPath(${JSON.stringify(NOTE)})
       const leaf = (${createFixtureTab})(app.workspace); await leaf.openFile(file)
-      await new Promise(resolve => setTimeout(resolve, 1200))
+      ${WAIT_PRELUDE}
+      // The tables and the header and footer are made from the index: every note has to be in it.
+      await waitFor(() => {
+        const notes = app.vault.getMarkdownFiles().filter(f => f.path.startsWith(folder + '/'))
+        const cache = f => app.metadataCache.getFileCache(f)
+        return {
+          rows: notes.filter(f => f.path.startsWith(folder + '/Rows/') && cache(f)?.frontmatter?.coordinates).length,
+          linked: !!app.metadataCache.resolvedLinks[folder + '/Sample backlink.md']?.[file.path],
+          members: notes.filter(f => cache(f)?.frontmatter?.groups).length,
+          drawn: !!leaf.view.printToPdf && leaf.view.file === file,
+        }
+      }, s => s.rows === 65 && s.linked && s.members === 2 && s.drawn, 'the notes to be indexed', 30000)
       return true
       } catch (error) {
         for (const leaf of app.workspace.getLeavesOfType('markdown')) if (leaf.view.file?.path.startsWith(folder + '/')) leaf.detach()
@@ -338,15 +352,22 @@ describe.skipIf(!available)('PDF export of rendered note content', () => {
   it('shows the PDF preference in desktop and phone settings', async () => {
     const shot = (name: string) =>
       evalAsync(String.raw`(async () => {
+      ${WAIT_PRELUDE}
       app.setting.open(); app.setting.openTabById('abele')
-      const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-      await wait(500)
+      const tab = await until(() => app.setting.activeTab?.id === 'abele' && app.setting.activeTab.containerEl.querySelector('[data-tab-id="other"]'))
+      if (!tab) throw new Error('The settings did not open on their tabs')
       const root = app.setting.activeTab.containerEl
-      root.querySelector('[data-tab-id="other"]').click()
-      await wait(300)
-      const row = [...root.querySelectorAll('.setting-item')].find(el => el.textContent.includes('Include Abele header and footer'))
+      tab.click()
+      const row = await until(() => [...root.querySelectorAll('.setting-item')].find(el => el.textContent.includes('Include Abele header and footer')))
       if (!row) throw new Error('PDF preference is missing')
-      row.scrollIntoView({block:'center'}); await wait(200)
+      let last = ''
+      if (!await until(() => {
+        row.scrollIntoView({block:'center'})
+        const box = row.getBoundingClientRect(), now = JSON.stringify([box.top, box.left, box.width])
+        const still = box.height > 0 && now === last
+        last = now
+        return still
+      })) throw new Error('PDF preference did not come to rest on screen')
       const remote = require('@electron/remote')
       const settingsWindow = remote.BrowserWindow.getAllWindows().find(w => w.getTitle().startsWith('Settings - ' + app.vault.getName() + ' - ')) || remote.getCurrentWindow()
       require('fs').writeFileSync(${JSON.stringify(SHOTS)} + '/settings-${name}.png', (await settingsWindow.webContents.capturePage()).toPNG())
