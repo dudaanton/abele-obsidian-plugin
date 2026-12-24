@@ -1,6 +1,7 @@
 import { Notice, type Plugin } from 'obsidian'
 import { nanoid } from 'nanoid'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 import { convertDrawings } from './conversion'
 
@@ -44,7 +45,7 @@ export function registerDrawingConversion(plugin: Plugin): void {
         )
       } catch (error) {
         console.error('[Abele] drawing conversion failed', error)
-        new Notice(String(error))
+        new Notice(saidWords(String(error)))
       } finally {
         running = false
       }

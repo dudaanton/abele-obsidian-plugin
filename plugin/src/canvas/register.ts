@@ -1,5 +1,6 @@
 import { onPluginLayoutReady } from '@/helpers/pluginLayoutReady'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { ViewPlugin } from '@codemirror/view'
 import { editorInfoField, Notice, TFile, TFolder, type Plugin } from 'obsidian'
 import { AbeleConfig } from '../services/AbeleConfig'
@@ -35,7 +36,9 @@ export function registerCanvas(plugin: Plugin): void {
       }
       adopting = true
       void adoptCanvasLeaves(app)
-        .catch((error) => new Notice(t('streamC.44302fa7e19be922', { v1: String(String(error)) })))
+        .catch(
+          (error) => new Notice(t('streamC.44302fa7e19be922', { v1: saidWords(String(error)) }))
+        )
         .finally(() => {
           adopting = false
         })

@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { type EditorView } from '@codemirror/view'
 import {
   MarkdownRenderChild,
@@ -135,7 +136,7 @@ export class CanvasEmbed extends MarkdownRenderChild {
           })
         : openCanvas(this.app, file, { ...options, play: false }, leaf)
     ).catch((error) => {
-      this.status.setText(String(error))
+      this.status.setText(saidWords(String(error)))
     })
   }
   private async refresh(): Promise<void> {
@@ -184,10 +185,12 @@ export class CanvasEmbed extends MarkdownRenderChild {
       const width = Number(this.embed.getAttribute('width'))
       this.box.setCssStyles({ width: Number.isFinite(width) && width > 0 ? `${width}px` : '100%' })
       this.narration.setText(picture.say ?? '')
-      this.status.setText(stepError ? t('streamC.2d8009648825a67e', { v1: String(stepError) }) : '')
+      this.status.setText(
+        stepError ? t('streamC.2d8009648825a67e', { v1: saidWords(stepError) }) : ''
+      )
     } catch (error) {
       if (!this.stopped && token === this.token && !signal.aborted) {
-        this.status.setText(t('streamC.24d9050826ca52a8', { v1: String(String(error)) }))
+        this.status.setText(t('streamC.24d9050826ca52a8', { v1: saidWords(String(error)) }))
         this.image.removeAttribute('src')
       }
     }

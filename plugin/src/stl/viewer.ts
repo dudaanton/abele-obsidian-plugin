@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { setIcon, type App, type TFile } from 'obsidian'
 import type { Material, Object3D, Texture } from 'three'
 import WorkerConstructor from './parse.worker?worker&inline'
@@ -183,10 +184,7 @@ export async function createStlViewer(
     }
   } catch (error) {
     result.failed = true
-    if (!stopped)
-      status.setText(
-        t('screens.stl.failed', { reason: error instanceof Error ? error.message : String(error) })
-      )
+    if (!stopped) status.setText(t('screens.stl.failed', { reason: errorWords(error) }))
     worker?.terminate()
   }
   return result

@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { prepareExternalFile } from '@/sync/external/fileAccess'
 /**
  * A tab showing one book from the vault.
@@ -703,7 +704,7 @@ export class BookView extends FileView {
       if (token !== this.loadToken) return
       console.error('[Abele] book did not open', e)
       this.teardown()
-      this.fail(`${t('screens.book.notOpened')} ${(e as Error).message ?? ''}`.trim())
+      this.fail(`${t('screens.book.notOpened')} ${errorWords(e)}`.trim())
     }
   }
 

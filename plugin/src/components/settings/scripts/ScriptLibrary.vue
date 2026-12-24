@@ -133,6 +133,7 @@
 import { settingsCount } from '@/i18n/settingsCounts'
 import I18nText from '@/components/obsidian/I18nText.vue'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { computed, ref } from 'vue'
 import { nanoid } from 'nanoid'
 import { Notice } from 'obsidian'
@@ -220,7 +221,7 @@ const verdictOf = (script: ParsedScript) => {
 const review = (script: ParsedScript) => {
   void ScriptService.getInstance()
     .review(script)
-    .catch((error) => new Notice(error instanceof Error ? error.message : String(error)))
+    .catch((error) => new Notice(errorWords(error)))
 }
 
 const run = (script: ParsedScript) => {

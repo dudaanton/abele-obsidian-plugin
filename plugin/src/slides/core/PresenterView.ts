@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { DeckViewer, interactive } from './DeckViewer'
 import type { BlockRenderer, Deck, MediaResolver } from './model'
 import { slideForKey } from './navigation'
@@ -172,7 +173,7 @@ export class PresenterView {
       } catch (error) {
         if (!this.closed && revision === this.revision)
           el.textContent = t('streamC.24d82bf63f1d76f3', {
-            v1: String(error instanceof Error ? error.message : error),
+            v1: errorWords(error),
           })
       }
     }

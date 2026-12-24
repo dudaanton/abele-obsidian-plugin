@@ -5,6 +5,7 @@
  * gives a note — so the book tools can read around the words.
  */
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { Notice, type TFile } from 'obsidian'
 import { ChatService } from '@/ai/ChatService'
 import { grantNote } from '@/commands/chatAboutNote'
@@ -39,7 +40,7 @@ export async function askAboutBook(book: TFile, link: string, text?: string): Pr
     console.error('[Abele] Asking about a book failed:', e)
     new Notice(
       t('screens.noteActions.openChatFailed', {
-        reason: e instanceof Error ? e.message : String(e),
+        reason: errorWords(e),
       })
     )
     return false

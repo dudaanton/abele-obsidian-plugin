@@ -155,6 +155,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Menu } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
@@ -336,7 +337,7 @@ async function run(work: () => Promise<void>, undo?: () => void) {
     await work()
   } catch (cause) {
     undo?.()
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = errorWords(cause)
   } finally {
     busy.value = false
   }

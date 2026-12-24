@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 /**
  * Canvas content attached to the chat in front as a picture: a PNG saved with the vault's attachments,
  * put into what is being written there — models take pictures, not the drawing's SVG.
@@ -33,9 +34,7 @@ export async function attachDrawingToChat(
     made = await app.vault.createBinary(path, await blob.arrayBuffer())
   } catch (e) {
     console.error('[Abele] Attaching a drawing to the chat failed:', e)
-    new Notice(
-      t('streamC.5f081782590e50ea', { v1: String(e instanceof Error ? e.message : String(e)) })
-    )
+    new Notice(t('streamC.5f081782590e50ea', { v1: errorWords(e) }))
     return null
   }
   const session = chats.activeSession.value ?? (await chats.openBlankChat())

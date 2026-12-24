@@ -121,6 +121,7 @@ import { viewWindow, viewDocument } from '@/helpers/viewDocument'
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useViewWindow } from '@/composables/useViewWindow'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import EmptyState from './obsidian/EmptyState.vue'
 import { displayLocale } from '@/i18n/screensText'
 import { useViewerImageSource } from '@/composables/useViewerImageSource'
@@ -549,7 +550,7 @@ async function downloadImage() {
     )
     new Notice(t('screens.viewer.downloaded', { path: file.path }))
   } catch (e) {
-    new Notice(t('screens.viewer.downloadFailed', { error: String(e) }))
+    new Notice(t('screens.viewer.downloadFailed', { error: saidWords(String(e)) }))
   }
 }
 

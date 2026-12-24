@@ -75,7 +75,7 @@
             </p>
           </div>
 
-          <div v-if="run.error" class="abele-runs__error">{{ run.error }}</div>
+          <div v-if="run.error" class="abele-runs__error">{{ saidWords(run.error) }}</div>
           <div v-else-if="finalResult(run)" class="abele-runs__result">{{ finalResult(run) }}</div>
 
           <!-- What can be done with it, as glyphs in a row; the words are in their tooltips. -->
@@ -119,6 +119,7 @@
 import { uiTimers } from '@/helpers/viewDocument'
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
+import { errorWords, saidWords } from '@/i18n/saidWords'
 
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
 /**
@@ -296,7 +297,7 @@ const asNew = async (run: ScriptRun) => {
     script = await ScriptService.getInstance().admit(run.path, rerunSource(run))
   } catch (err) {
     if (!(err instanceof ScriptWaitingError)) {
-      new Notice(err instanceof Error ? err.message : String(err))
+      new Notice(errorWords(err))
     }
     console.debug('[ScriptRuns] not run', err)
     return

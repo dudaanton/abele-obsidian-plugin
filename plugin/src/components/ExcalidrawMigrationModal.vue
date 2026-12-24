@@ -70,6 +70,7 @@
  * what of the drawings the canvases could not carry, and the canvases made.
  */
 import { t } from '@/i18n'
+import { errorWords, saidWords } from '@/i18n/saidWords'
 import { computed, ref } from 'vue'
 import ObsidianModal from './obsidian/Modal.vue'
 import Button from './obsidian/Button.vue'
@@ -148,7 +149,7 @@ const errors = computed(() =>
           (report.value?.files ?? []).flatMap((f) =>
             (f.references?.files ?? [])
               .filter((file) => file.error)
-              .map((file) => `${file.path}: ${file.error}`)
+              .map((file) => `${file.path}: ${saidWords(file.error ?? '')}`)
           )
         )
 )
@@ -188,7 +189,7 @@ async function start(): Promise<void> {
   try {
     report.value = await props.run((n) => (done.value = n))
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error)
+    failure.value = errorWords(error)
     console.debug('[Abele] Excalidraw migration stopped', error)
   } finally {
     running.value = false

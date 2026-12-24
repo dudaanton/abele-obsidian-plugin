@@ -114,6 +114,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { ref, computed, reactive } from 'vue'
 import { hashMediaBytes } from '@/media/contentHash'
 import { TFile } from 'obsidian'
@@ -293,7 +294,7 @@ const mergeGroup = async (gIdx: number) => {
     groups.value[gIdx] = {
       ...group,
       status: 'error',
-      error: err instanceof Error ? err.message : String(err),
+      error: errorWords(err),
     }
   }
 }

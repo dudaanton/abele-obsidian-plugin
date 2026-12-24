@@ -9,6 +9,7 @@
  * it. Nothing is ever written into the book.
  */
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { App, Notice, type TFile } from 'obsidian'
 import { choiceDialog } from '@/components/obsidian/dialogs'
 import { CommentService } from '@/ai/CommentService'
@@ -41,9 +42,7 @@ export async function startDiscussion(
     return await CommentService.getInstance().createOnBook(book, cfi, quote)
   } catch (e) {
     console.error('[Abele] a discussion could not be started', e)
-    new Notice(
-      t('screens.book.startFailed', { reason: e instanceof Error ? e.message : String(e) })
-    )
+    new Notice(t('screens.book.startFailed', { reason: errorWords(e) }))
     return null
   }
 }

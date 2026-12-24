@@ -119,6 +119,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { ref, computed, reactive } from 'vue'
 import { hashMediaBytes } from '@/media/contentHash'
 import { TFile, TFolder } from 'obsidian'
@@ -565,7 +566,7 @@ const downloadItem = async (item: MediaItem) => {
     items.value[idx] = {
       ...item,
       status: 'error',
-      error: err instanceof Error ? err.message : String(err),
+      error: errorWords(err),
     }
   }
 }

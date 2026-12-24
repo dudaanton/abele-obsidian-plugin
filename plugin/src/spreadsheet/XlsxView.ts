@@ -1,5 +1,6 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import {
   FileView,
   Notice,
@@ -201,8 +202,7 @@ export class XlsxView extends FileView {
           }),
       })
     } catch (e) {
-      if (token === this.token)
-        status.setText(t('streamC.a44e9d1d09577f0e', { v1: String((e as Error).message) }))
+      if (token === this.token) status.setText(t('streamC.a44e9d1d09577f0e', { v1: errorWords(e) }))
     }
   }
   async onUnloadFile(): Promise<void> {

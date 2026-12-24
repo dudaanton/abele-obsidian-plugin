@@ -2,6 +2,7 @@ import { isDomNode } from '@/helpers/viewDocument'
 import { streamCUI } from '@/i18n/streamCLabels'
 
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 /** DOM viewer with an optional editor input adapter; vault and rendering behavior comes through ports. */
 import { fitRect, panBy, toWorld, visibleRect, zoomAt, type Camera } from '../drawing/camera'
 import { guardSurface } from '../reader/ink/inkGuard'
@@ -325,7 +326,7 @@ export class CanvasViewer {
         ? t('streamC.3e28d21707fe8fcb', { v1: String(this.steps.length) })
         : `${this.step} / ${this.steps.length}`
     this.narration.textContent = this.step === null ? '' : (this.steps[this.step - 1]?.say ?? '')
-    this.status.textContent = this.error
+    this.status.textContent = saidWords(this.error)
     this.el.dataset.step = this.step === null ? 'all' : String(this.step)
     // What the canvas does under a finger, said for its mode: steps change only in a walkthrough.
     this.canvas.setAttribute(
@@ -540,7 +541,7 @@ export class CanvasViewer {
         })
         .catch((error) => {
           if (!signal.aborted && !this.destroyed) {
-            this.status.textContent = String(error)
+            this.status.textContent = saidWords(String(error))
           }
         })
     }

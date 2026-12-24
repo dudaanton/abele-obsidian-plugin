@@ -10,6 +10,7 @@
 import { Notice, normalizePath, TFile, type Plugin, type App, type Events } from 'obsidian'
 import { watch } from 'vue'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { settingsSlice } from '@/composables/settingsSlice'
 import { BookBookmarks, type BookmarkStorage } from './bookmarks'
 import { MOVE_AFTER_MS, type PlacesAdapter } from './places'
@@ -95,7 +96,7 @@ export function initBookBookmarks(plugin: Plugin): BookBookmarks {
     try {
       moved = await store.moveTo(bookmarkFiles(vault.adapter, dir, next, key))
     } catch (e) {
-      new Notice(t('reader.bookmarks.not-moved', { old, next, reason: (e as Error).message }))
+      new Notice(t('reader.bookmarks.not-moved', { old, next, reason: errorWords(e) }))
       return
     }
     if (!moved) {

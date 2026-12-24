@@ -1,5 +1,6 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
+import { errorWords, saidWords } from '@/i18n/saidWords'
 import {
   FileView,
   Notice,
@@ -184,7 +185,7 @@ export class DocxView extends FileView {
       this.unmountPage()
       this.contentEl.empty()
       status.setText(
-        `${this.document ? t('streamC.37449b696f21432e') : t('streamC.640c27da57faef42')}: ${(error as Error).message}`
+        `${this.document ? t('streamC.37449b696f21432e') : t('streamC.640c27da57faef42')}: ${errorWords(error)}`
       )
       this.contentEl.appendChild(status)
       if (this.document) {
@@ -227,7 +228,7 @@ export class DocxView extends FileView {
       left.push({ edits: failed.edits, since: this.moves.length })
     }
     if (!reason) return left
-    const told = t('streamC.7e1efe342c6d71de', { v1: [reason, ...words].join('\n') })
+    const told = t('streamC.7e1efe342c6d71de', { v1: [saidWords(reason), ...words].join('\n') })
     // The words are nowhere else now: they stay on the screen until the person has seen them.
     if (words.length) new Notice(told, 0)
     else new Notice(told)

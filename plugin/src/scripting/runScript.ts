@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { Notice } from 'obsidian'
 import { ScriptService } from './ScriptService'
 import { showFormModal } from './formModal'
@@ -89,7 +90,7 @@ export async function runScriptByName(
     // Put in front of the person to confirm and left waiting: they know, nothing to add.
     if (err instanceof ScriptWaitingError || err instanceof ScriptsEndedError) return
     const msg = err instanceof Error ? err.message : String(err)
-    new Notice(t('streamC.583d4e5e95dd934b', { v1: String(label), v2: String(msg) }), 10000)
+    new Notice(t('streamC.583d4e5e95dd934b', { v1: String(label), v2: saidWords(msg) }), 10000)
     console.error(`[Abele] Error executing script "${name}":`, err)
   }
 }

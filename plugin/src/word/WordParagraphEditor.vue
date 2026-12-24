@@ -220,6 +220,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 
 // Plain desktop fields acting on the package's own operations, one group per subject. Each
 // button sends one edit to the host, which saves it and redraws the page.
@@ -396,7 +397,7 @@ async function run(edit: WordEdit, textChange = false): Promise<void> {
     await props.host.apply(edit)
     closeSuggestions()
   } catch (error) {
-    status.value = (error as Error).message
+    status.value = errorWords(error)
     busy.value = false
   }
 }

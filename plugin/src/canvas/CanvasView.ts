@@ -1,6 +1,7 @@
 import { streamCUI } from '@/i18n/streamCLabels'
 
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import {
   EditableFileView,
   Menu,
@@ -168,7 +169,7 @@ export class CanvasView extends EditableFileView {
       }
     } catch (error) {
       if (token === this.refreshToken && !this.closed && this.requestedFile === file) {
-        this.attachmentError = t('streamC.40d65b6820096501', { v1: String(String(error)) })
+        this.attachmentError = t('streamC.40d65b6820096501', { v1: saidWords(String(error)) })
         this.viewer?.status.setText(this.attachmentError)
       }
     }
@@ -281,7 +282,7 @@ export class CanvasView extends EditableFileView {
       if (file && this.file === file && epoch === this.refreshToken && !this.closed)
         await nativeCanvas(this.leaf, file)
     } catch (error) {
-      new Notice(t('streamC.c2f411c9402b31cf', { v1: String(String(error)) }))
+      new Notice(t('streamC.c2f411c9402b31cf', { v1: saidWords(String(error)) }))
     }
   }
   private releaseDocument(): void {
@@ -321,9 +322,9 @@ export class CanvasView extends EditableFileView {
     // editor), so it is not called unsaved there. A leaf without an editor still says so.
     const status = document.session.publicationOutcome
       ? canvasPublicationStatus(document.session.publicationOutcome) +
-        (state.error ? t('streamC.8a442af8e1d53f95', { v1: String(state.error) }) : '')
+        (state.error ? t('streamC.8a442af8e1d53f95', { v1: saidWords(state.error) }) : '')
       : state.error
-        ? t('streamC.40d65b6820096501', { v1: String(state.error) })
+        ? t('streamC.40d65b6820096501', { v1: saidWords(state.error) })
         : state.conflict
           ? t('streamC.3eee7b6973c05abc')
           : state.dirty
@@ -347,7 +348,7 @@ export class CanvasView extends EditableFileView {
       try {
         byId = stepsOf(viewer.graph).findIndex((s) => s.id === state.stepId) + 1
       } catch (error) {
-        viewer.status.setText(t('streamC.bbbf0ff52ccc9b59', { v1: String(String(error)) }))
+        viewer.status.setText(t('streamC.bbbf0ff52ccc9b59', { v1: saidWords(String(error)) }))
       }
     }
     const playback = byId || typeof state.step === 'number' || state.play === true
@@ -460,14 +461,14 @@ export class CanvasView extends EditableFileView {
             try {
               await store.recoverFile(file, snapshot.revision, recovery.proposal, action)
             } catch (error) {
-              new Notice(t('streamC.0ddb44c5ceb3f06d', { v1: String(String(error)) }))
+              new Notice(t('streamC.0ddb44c5ceb3f06d', { v1: saidWords(String(error)) }))
             }
           })
         )
       if (!this.closed && this.requestedFile === file && this.documentLease?.document === document)
         menu.showAtMouseEvent(e)
     } catch (error) {
-      new Notice(t('streamC.06314626bf44a8fa', { v1: String(String(error)) }))
+      new Notice(t('streamC.06314626bf44a8fa', { v1: saidWords(String(error)) }))
     }
   }
   private exportMenu(e: MouseEvent): void {
@@ -530,7 +531,7 @@ export class CanvasView extends EditableFileView {
             result.warnings.length
               ? t('streamC.d3490aad36ab4d03', {
                   v1: String(result.warnings.length),
-                  v2: String(result.warnings.map((w) => w.message).join('; ')),
+                  v2: result.warnings.map((w) => saidWords(w.message)).join('; '),
                 })
               : ''
           ),
@@ -541,7 +542,7 @@ export class CanvasView extends EditableFileView {
       new Notice(
         controller.signal.aborted
           ? t('streamC.bd3350eadcf46b8c')
-          : t('streamC.267b5d8ea08f1971', { v1: String(String(error)) })
+          : t('streamC.267b5d8ea08f1971', { v1: saidWords(String(error)) })
       )
       return null
     } finally {
@@ -567,7 +568,7 @@ export class CanvasView extends EditableFileView {
       )
       new Notice(t('streamC.d918bc0039439865'))
     } catch (error) {
-      new Notice(t('streamC.13eb66cbbcf9f0a1', { v1: String(String(error)) }))
+      new Notice(t('streamC.13eb66cbbcf9f0a1', { v1: saidWords(String(error)) }))
     }
   }
   /** SVG is a self-contained image document, not a second editable canvas format. */
@@ -616,7 +617,7 @@ export class CanvasView extends EditableFileView {
       new Notice(t('streamC.savedPictures', { count: saved.length }))
     } catch (error) {
       new Notice(
-        t('streamC.11c2bbca806af05e', { v1: String(saved.length), v2: String(String(error)) })
+        t('streamC.11c2bbca806af05e', { v1: String(saved.length), v2: saidWords(String(error)) })
       )
     }
     return saved

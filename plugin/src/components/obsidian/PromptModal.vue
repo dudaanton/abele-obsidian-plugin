@@ -27,6 +27,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { nextTick, onMounted, ref } from 'vue'
 import ObsidianModal from './Modal.vue'
 import Input from './Input.vue'
@@ -88,7 +89,7 @@ function submit(): void {
     emit('answer', answer)
     emit('close')
   } catch (cause) {
-    error.value = String(cause)
+    error.value = saidWords(String(cause))
   }
 }
 

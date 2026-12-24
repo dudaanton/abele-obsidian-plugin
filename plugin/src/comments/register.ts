@@ -1,5 +1,6 @@
 import { openDocuments } from '@/helpers/windowDocuments'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { MarkdownView, Notice, TFile, TFolder, type TAbstractFile, type Plugin } from 'obsidian'
 import { watch } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -52,7 +53,7 @@ export function registerTextComments(plugin: Plugin): TextComments {
         if (view.file?.path !== selection.note) throw new Error(t('screens.commentAnchor.moved'))
         await view.save()
       })
-      .catch((error) => new Notice(error instanceof Error ? error.message : String(error)))
+      .catch((error) => new Notice(errorWords(error)))
   }
   plugin.addCommand({
     id: 'add-text-comment',
@@ -96,7 +97,7 @@ export function registerTextComments(plugin: Plugin): TextComments {
             (error) =>
               new Notice(
                 t('screens.commentAnchor.anchorsFailed', {
-                  reason: error instanceof Error ? error.message : String(error),
+                  reason: errorWords(error),
                 })
               )
           )

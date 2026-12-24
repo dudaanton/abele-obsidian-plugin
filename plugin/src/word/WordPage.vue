@@ -191,6 +191,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 import { Notice } from 'obsidian'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -520,7 +521,7 @@ const saveText = computed(() =>
         ? t('streamC.a710c2b90913b537')
         : t('streamC.b5c120b316c237a0')
       : props.save.state === 'failed'
-        ? t('streamC.7e1efe342c6d71de', { v1: String(props.save.reason) })
+        ? t('streamC.7e1efe342c6d71de', { v1: saidWords(props.save.reason) })
         : ''
 )
 

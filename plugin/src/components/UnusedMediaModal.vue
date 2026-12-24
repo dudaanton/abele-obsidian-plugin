@@ -80,6 +80,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { ref, computed, reactive } from 'vue'
 import { TFile } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
@@ -192,7 +193,7 @@ const scan = async () => {
   } catch (err: unknown) {
     items.value = []
     scanError.value = t('screens.unusedMedia.scanFailed', {
-      error: err instanceof Error ? err.message : String(err),
+      error: errorWords(err),
     })
   } finally {
     scanning.value = false
@@ -219,7 +220,7 @@ const deleteOne = async (item: MediaFileItem, cache: MediaReferenceCache) => {
       items.value[idx] = {
         ...item,
         status: 'error',
-        error: err instanceof Error ? err.message : String(err),
+        error: errorWords(err),
       }
   }
 }

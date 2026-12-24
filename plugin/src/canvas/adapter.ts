@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { workspaceTab } from '../helpers/workspaceTab'
 /** Obsidian is one client of the portable graph/presentation model and DOM viewer. */
 import {
@@ -155,7 +156,7 @@ class LiveCards implements ViewerCards {
             )
           }
           void render().catch((error) => {
-            if (this.cards.get(node.id) === current) textBody.setText(String(error))
+            if (this.cards.get(node.id) === current) textBody.setText(saidWords(String(error)))
           })
         }
       }

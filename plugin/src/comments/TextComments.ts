@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { viewDocument } from '@/helpers/viewDocument'
 import { MarkdownView, Notice, Platform, SuggestModal, TFile, type App } from 'obsidian'
 import { ChatStorage } from '@/ai/ChatStorage'
@@ -166,7 +167,7 @@ export class TextComments implements CommentInfoSource {
       }
       await this.show({ origin, initial: threads[0] })
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error))
+      new Notice(errorWords(error))
     }
   }
   async add(selection: CommentSelection, beforeWrite: () => Promise<void>): Promise<void> {

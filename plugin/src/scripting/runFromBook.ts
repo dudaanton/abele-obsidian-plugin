@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 /** Reader-compatible launch adapter. Both sources share admission, parameters and picker UI. */
 import { Notice, type App } from 'obsidian'
 import { ScriptService } from './ScriptService'
@@ -34,7 +35,7 @@ export async function runScriptOnBook(
     else new Notice(t('streamC.f079c95a97ab0381', { v1: String(script.meta.name) }))
   } catch (err) {
     if (err instanceof ScriptWaitingError || err instanceof ScriptsEndedError) return
-    new Notice(`${script.meta.name}: ${err instanceof Error ? err.message : String(err)}`, 10000)
+    new Notice(`${script.meta.name}: ${errorWords(err)}`, 10000)
     console.error(`[Abele] script "${script.meta.name}" on a book failed`, err)
   }
 }

@@ -1,6 +1,7 @@
 import { streamCUI } from '@/i18n/streamCLabels'
 
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 /** Obsidian pickers and delivery for the human editor. */
 import { Notice, TFile, type App, type TFolder } from 'obsidian'
 import { choiceDialog, promptDialog } from '@/components/obsidian/dialogs'
@@ -129,6 +130,6 @@ export async function newCanvas(app: App, folder?: TFolder): Promise<void> {
     const file = app.vault.getAbstractFileByPath(path)
     if (file instanceof TFile) await openCanvas(app, file)
   } catch (error) {
-    new Notice(t('streamC.5643906c62bc8ea2', { v1: String(String(error)) }))
+    new Notice(t('streamC.5643906c62bc8ea2', { v1: saidWords(String(error)) }))
   }
 }

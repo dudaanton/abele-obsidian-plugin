@@ -67,6 +67,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { onUnmounted, ref } from 'vue'
 import { Notice, Platform } from 'obsidian'
 import ObsidianModal from './obsidian/Modal.vue'
@@ -134,7 +135,7 @@ const importFiles = async (fileList: File[]) => {
       entry.done = true
       saved++
     } catch (err: unknown) {
-      entry.error = err instanceof Error ? err.message : String(err)
+      entry.error = errorWords(err)
     }
     entry.importing = false
     files.value = [...files.value]

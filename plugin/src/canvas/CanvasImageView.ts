@@ -1,5 +1,6 @@
 import { ItemView, TFile, type ViewStateResult } from 'obsidian'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { vaultDisk } from '@/sync/vaultPathLinks'
 import GalleryViewer from '@/components/GalleryViewer.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
@@ -89,7 +90,7 @@ export class CanvasImageView extends ItemView {
         },
       })
     } catch (error) {
-      if (!abort.signal.aborted) this.contentEl.setText(String(error))
+      if (!abort.signal.aborted) this.contentEl.setText(saidWords(String(error)))
     }
   }
   getState(): Record<string, unknown> {

@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import {
   EditableFileView,
   Notice,
@@ -354,7 +355,7 @@ export class DeckView extends EditableFileView {
       show.end()
       new Notice(
         t('streamC.f0f0032c562542dc', {
-          v1: String(error instanceof Error ? error.message : error),
+          v1: errorWords(error),
         })
       )
     }

@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 /**
  * Drawing on a picture, in a tab of its own: the picture under the ink, the same bar and tools as
  * a drawing, and, in the bar's menu, what becomes of it — saved over the picture, saved beside it
@@ -426,7 +427,7 @@ export class ImageInkView extends ItemView {
       console.warn('[Abele] picture save failed', error)
       this.editor.status = {
         kind: 'error',
-        text: t('streamC.1989a39653aa3a9d', { v1: String(String(error)) }),
+        text: t('streamC.1989a39653aa3a9d', { v1: saidWords(String(error)) }),
       }
     }
   }

@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { Notice, type App } from 'obsidian'
 import type { ChatSession } from '@/ai/ChatSession'
 import { captureSelectionSource, SelectionCaptureConflict } from '@/ai/openChat'
@@ -75,7 +76,7 @@ export function chatScriptAction(app: App, target: SelectionLaunchTarget): (name
       }
     } catch (error) {
       if (error instanceof ScriptWaitingError || error instanceof ScriptsEndedError) return
-      new Notice(`${name}: ${error instanceof Error ? error.message : String(error)}`, 10000)
+      new Notice(`${name}: ${errorWords(error)}`, 10000)
       console.error('[Abele] chat selection script failed', error)
     }
   }

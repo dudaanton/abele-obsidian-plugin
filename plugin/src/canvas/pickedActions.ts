@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 /**
  * What the canvas's "more" menus do outside the canvas itself: a picture of the picked part saved
  * with the vault's attachments, an embed of it copied, the part attached to the chat or asked
@@ -164,7 +165,7 @@ export function canvasHostActions(
         new Notice(t('streamC.929a747e8b44fb91', { v1: String(made.path) }))
         return made
       } catch (error) {
-        new Notice(t('streamC.6b9973d3c4172e3c', { v1: String(String(error)) }))
+        new Notice(t('streamC.6b9973d3c4172e3c', { v1: saidWords(String(error)) }))
         return null
       }
     },
@@ -176,7 +177,7 @@ export function canvasHostActions(
         new Notice(t('streamC.e562fe46c19b77d7'))
         return true
       } catch (error) {
-        new Notice(t('streamC.9220b5df0f507319', { v1: String(String(error)) }))
+        new Notice(t('streamC.9220b5df0f507319', { v1: saidWords(String(error)) }))
         return false
       }
     },
@@ -209,7 +210,7 @@ export function canvasHostActions(
         return true
       } catch (error) {
         console.error('[Abele] Asking about a canvas failed:', error)
-        new Notice(t('streamC.7ea956d728134cf3', { v1: String(String(error)) }))
+        new Notice(t('streamC.7ea956d728134cf3', { v1: saidWords(String(error)) }))
         return false
       }
     },
@@ -226,7 +227,7 @@ export function canvasHostActions(
         const made = await app.vault.create(path, text.endsWith('\n') ? text : `${text}\n`)
         return made.path
       } catch (error) {
-        new Notice(t('streamC.03ef5be2488698a4', { v1: String(String(error)) }))
+        new Notice(t('streamC.03ef5be2488698a4', { v1: saidWords(String(error)) }))
         return null
       }
     },

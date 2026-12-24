@@ -9,6 +9,7 @@
 import { nanoid } from 'nanoid'
 import { followViewWindow, isDomElement } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { WIDTHS } from '../drawing/model'
 import type { Thickness } from '../ink/thickness'
 import { CanvasCardText } from './cardText'
@@ -483,7 +484,7 @@ export class CanvasEditor {
   private fail(error: unknown): void {
     this.ports.notice(
       t('streamC.f7b9ae50b6f30312', {
-        v1: String(error instanceof Error ? error.message : 'Local failure'),
+        v1: saidWords(error instanceof Error ? error.message : 'Local failure'),
       })
     )
     this.refresh()

@@ -1,5 +1,6 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { Notice, type App, type TFolder } from 'obsidian'
 import { promptDialog } from '@/components/obsidian/dialogs'
 import { newDocumentParent } from '@/helpers/newDocument'
@@ -38,7 +39,7 @@ export async function newDeck(app: App, folder?: TFolder): Promise<void> {
     console.error('[Abele] Presentation creation failed:', error)
     new Notice(
       t('streamC.cfeba168b4a56a5f', {
-        v1: String(error instanceof Error ? error.message : 'unknown error'),
+        v1: errorWords(error),
       })
     )
   }

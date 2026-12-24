@@ -14,6 +14,7 @@
 import { Notice, normalizePath, TFile, type Plugin } from 'obsidian'
 import { watch } from 'vue'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { settingsSlice } from '@/composables/settingsSlice'
 import { BookPlaces, type PlaceStorage } from './positions'
 import { PlaceFollow } from './placeFollow'
@@ -79,7 +80,7 @@ export function initBookPlaces(plugin: Plugin): BookPlaces {
     try {
       moved = await store.moveTo(placeFiles(vault.adapter, dir, next))
     } catch (e) {
-      new Notice(t('reader.places.not-moved', { old, next, reason: (e as Error).message }))
+      new Notice(t('reader.places.not-moved', { old, next, reason: errorWords(e) }))
       return
     }
     if (!moved) {

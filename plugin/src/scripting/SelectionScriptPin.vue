@@ -13,6 +13,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { streamCUI } from '@/i18n/streamCLabels'
 
 import { computed, ref } from 'vue'
@@ -58,6 +59,6 @@ function toggle(evt: MouseEvent): void {
   void props
     .setOnMenu(now !== 'setting')
     .then(() => (place.value = props.placeOf()))
-    .catch((error) => new Notice(error instanceof Error ? error.message : String(error)))
+    .catch((error) => new Notice(errorWords(error)))
 }
 </script>

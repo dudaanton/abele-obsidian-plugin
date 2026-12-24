@@ -19,7 +19,7 @@
           writing === selected
             ? inCellValue
             : selectedCell?.formulaProblem
-              ? t('streamC.ae255f9c8846dfbc', { v1: selectedCell.formulaProblem })
+              ? t('streamC.ae255f9c8846dfbc', { v1: saidWords(selectedCell.formulaProblem) })
               : selectedCell?.formula
                 ? selectedCell.formula
                 : String(selectedCell?.value ?? '')
@@ -249,6 +249,7 @@
 </template>
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords, saidWords } from '@/i18n/saidWords'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { Menu } from 'obsidian'
@@ -278,7 +279,7 @@ const statusText = computed(
   () =>
     error.value ||
     unsaved.value ||
-    props.book.calculationNote ||
+    saidWords(props.book.calculationNote ?? '') ||
     (props.book.stale ? t('streamC.32f0ac2f6e540bdc') : '')
 )
 const sheetName = ref(
@@ -357,7 +358,7 @@ watch(
       }
     } catch (e) {
       if (v !== version) return
-      error.value = (e as Error).message
+      error.value = errorWords(e)
       returning = false
     }
   },
@@ -489,7 +490,7 @@ async function send(edits: () => WorkbookEdit[], ofEditor = editorChanged()): Pr
     if (ofEditor) editing.value = false
     return true
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = errorWords(e)
     return false
   } finally {
     busy.value = false
@@ -703,7 +704,7 @@ async function commitInCell(move?: { row: number; column: number }) {
       if (beside.length) editing.value = false
     }
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = errorWords(e)
     // What was typed stays in its cell, to be mended, tried again or let go with Esc.
     if (move) selected.value = address
     if (text !== '') {
@@ -872,7 +873,7 @@ function go() {
     }
     error.value = ''
   } catch (e) {
-    error.value = (e as Error).message
+    error.value = errorWords(e)
   }
 }
 function setZoom(value: number) {

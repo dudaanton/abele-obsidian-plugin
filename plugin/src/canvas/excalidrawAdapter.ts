@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 /**
  * The vault as the Excalidraw migrator sees it, and the ways a person starts it: a command and a
  * file menu item for one drawing, a command for all of them. The migration itself is
@@ -137,7 +138,7 @@ export class ObsidianExcalidrawVault implements ExcalidrawVault {
 /** One line for a person about one drawing's migration. */
 export function reportLine(report: FileReport): string {
   if (report.status === 'failed')
-    return t('streamC.41ddd18106e858ef', { v1: String(report.reason) })
+    return t('streamC.41ddd18106e858ef', { v1: saidWords(report.reason ?? '') })
   if (report.status === 'skipped')
     return t('streamC.97bfa2c591c97ac0', { v1: String(report.target) })
   const lost = report.losses.map((l) => l.what.toLowerCase()).join(', ')
@@ -150,7 +151,7 @@ export function reportLine(report: FileReport): string {
     (lost ? t('streamC.809074bb701635a5', { v1: String(lost) }) : '') +
     errors
       .map((file) =>
-        t('streamC.efc54a5a5e5cbef7', { v1: String(file.path), v2: String(file.error) })
+        t('streamC.efc54a5a5e5cbef7', { v1: String(file.path), v2: saidWords(file.error ?? '') })
       )
       .join('')
   )

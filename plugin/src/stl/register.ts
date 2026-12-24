@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import {
   FileView,
   MarkdownRenderChild,
@@ -107,7 +108,7 @@ export class StlSurface {
       })
       .catch((error) => {
         if (generation !== this.generation) return
-        this.status.setText(t('screens.stl.failed', { reason: String(error) }))
+        this.status.setText(t('screens.stl.failed', { reason: saidWords(String(error)) }))
         active.delete(this)
         startWaiting()
       })

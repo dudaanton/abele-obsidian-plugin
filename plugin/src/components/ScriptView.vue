@@ -16,7 +16,7 @@
     />
 
     <div v-else-if="model.status.kind === 'failed'" class="abele-script-view__failed">
-      <EmptyState :text="model.status.message" />
+      <EmptyState :text="saidWords(model.status.message)" />
       <Button
         :text="t('streamC.3e310b75051c78a3')"
         icon="rotate-cw"
@@ -29,7 +29,7 @@
       <div v-if="model.view.errors.length" class="abele-script-view__errors" role="alert">
         <div class="abele-script-view__errors-list">
           <div v-for="(message, i) in model.view.errors" :key="i" class="abele-script-view__error">
-            {{ message }}
+            {{ saidWords(message) }}
           </div>
         </div>
         <Icon
@@ -52,6 +52,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 /**
  * A script's tab: what it shows while the script is starting, when it failed, and once the

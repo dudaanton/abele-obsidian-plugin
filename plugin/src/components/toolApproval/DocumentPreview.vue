@@ -45,6 +45,7 @@
 import { ref, watch } from 'vue'
 import { TFile } from 'obsidian'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import type { ChatSession } from '@/ai/ChatSession'
 import type { ChatMessage } from '@/ai/types'
 import { prepareDeckCreate, prepareSlideEdit, type SlideEdit } from '@/slides/core/edit'
@@ -143,7 +144,7 @@ watch(
             )
       if (version === wordPreviewVersion) wordPreview.value = prepared.diff
     } catch (error) {
-      if (version === wordPreviewVersion) wordPreviewError.value = (error as Error).message
+      if (version === wordPreviewVersion) wordPreviewError.value = errorWords(error)
     }
   },
   { immediate: true }
@@ -177,7 +178,7 @@ watch(
           : prepareSlideEdit(old, p as unknown as SlideEdit)
       if (version === deckPreviewVersion) deckPreview.value = { old, new: next }
     } catch (error) {
-      if (version === deckPreviewVersion) deckPreviewError.value = (error as Error).message
+      if (version === deckPreviewVersion) deckPreviewError.value = errorWords(error)
     }
   },
   { immediate: true }

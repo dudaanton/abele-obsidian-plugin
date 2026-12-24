@@ -1,5 +1,6 @@
 import { followViewWindow } from '@/helpers/viewDocument'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { scopeCss } from '@/scripting/view/scopeCss'
 import type {
   BlockRenderer,
@@ -456,7 +457,7 @@ export class DeckViewer {
           } catch (error) {
             if (!entry.gone)
               el.textContent = t('streamC.96ae4da82dc83d07', {
-                v1: String(error instanceof Error ? error.message : error),
+                v1: errorWords(error),
               })
           }
         }
@@ -627,7 +628,7 @@ export class DeckViewer {
         } catch (error) {
           if (!signal.aborted && current())
             target.textContent = t('streamC.e7b3e3468c5687a5', {
-              v1: String(error instanceof Error ? error.message : error),
+              v1: errorWords(error),
             })
         }
       }

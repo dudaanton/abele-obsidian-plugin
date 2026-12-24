@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import { Notice, MarkdownView } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 
@@ -554,7 +555,7 @@ export class ScriptExecutor {
       // Left waiting in the dialog just now: nothing more to say.
       if (err instanceof ScriptWaitingError || err instanceof ScriptsEndedError) return
       const msg = err instanceof Error ? err.message : String(err)
-      new Notice(t('streamC.5f7ef21a7e6d0579', { v1: String(msg) }), 10000)
+      new Notice(t('streamC.5f7ef21a7e6d0579', { v1: saidWords(msg) }), 10000)
       console.error(`[ScriptService] Error executing ${path}:`, err)
     }
   }

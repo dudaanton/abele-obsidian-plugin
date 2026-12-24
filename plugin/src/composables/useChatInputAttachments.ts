@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { uiTimers } from '@/helpers/viewDocument'
 import { ref, type Ref } from 'vue'
 import { Menu, TFile, Notice } from 'obsidian'
@@ -201,7 +202,7 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
         new Notice(
           t('screens.chatAttach.importFailed', {
             name: file.name,
-            reason: err instanceof Error ? err.message : String(err),
+            reason: errorWords(err),
           })
         )
       })
@@ -236,7 +237,7 @@ export function useChatInputAttachments(options: InputAttachmentOptions) {
           new Notice(
             t('screens.chatAttach.importFailed', {
               name: file.name,
-              reason: err instanceof Error ? err.message : String(err),
+              reason: errorWords(err),
             })
           )
         }

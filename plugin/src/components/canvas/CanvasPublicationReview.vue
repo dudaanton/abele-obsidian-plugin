@@ -71,6 +71,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ObsidianModal from '@/components/obsidian/Modal.vue'
@@ -116,7 +117,7 @@ const anchor = ref<HTMLElement | null>(null)
 let finished = false
 
 const parseError = computed(() =>
-  t('streamC.62d470a828fadb6a', { v1: String(props.review.source.error) })
+  t('streamC.62d470a828fadb6a', { v1: saidWords(props.review.source.error ?? '') })
 )
 
 // Shown as text only, in `<pre>` by interpolation: source and extension contents cannot execute
@@ -186,7 +187,7 @@ async function commitDiscard(): Promise<void> {
   } catch (cause) {
     if (finished) return
     const message = cause instanceof Error ? cause.message : t('streamC.6c92820b72ce4dcf')
-    failure.value = t('streamC.3c846dc47c38405f', { v1: String(message) })
+    failure.value = t('streamC.3c846dc47c38405f', { v1: saidWords(message) })
     screen.value = 'failed'
   }
 }

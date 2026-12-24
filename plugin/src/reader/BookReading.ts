@@ -4,6 +4,7 @@
  * tab makes it once the book is showing and drops it when the book closes.
  */
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { MarkdownView, Notice, TFile, type App, type PaneType } from 'obsidian'
 import { flashLines } from '@/lineLinks/open'
 import { openNoteInTab } from '@/helpers/openLeaves'
@@ -208,7 +209,7 @@ export class BookReading {
         })
       )
     } catch (e) {
-      if (!this.disposed) new Notice(t('screens.book.repairFailed', { reason: (e as Error).message }))
+      if (!this.disposed) new Notice(t('screens.book.repairFailed', { reason: errorWords(e) }))
     } finally {
       this.repairing = false
     }
@@ -276,7 +277,7 @@ export class BookReading {
       if (this.model.active?.cfi === h.cfi) this.model.active = { ...h }
       return true
     } catch (e) {
-      new Notice(t('screens.book.highlightFailed', { reason: (e as Error).message }))
+      new Notice(t('screens.book.highlightFailed', { reason: errorWords(e) }))
       return false
     }
   }
@@ -292,14 +293,14 @@ export class BookReading {
     try {
       await deleteHighlight(this.app, this.file, this.where(), h.cfi)
     } catch (e) {
-      new Notice(t('reader.highlight.not-removed', { reason: (e as Error).message }))
+      new Notice(t('reader.highlight.not-removed', { reason: errorWords(e) }))
       return
     }
     // Only now: a mark that stayed would lead to a chat that is gone.
     try {
       if (h.discussion && choice) await discussions?.releaseDiscussion(h.discussion, choice)
     } catch (e) {
-      new Notice(t('reader.highlight.chat-left', { reason: (e as Error).message }))
+      new Notice(t('reader.highlight.chat-left', { reason: errorWords(e) }))
     }
     this.model.active = null
     await this.loadHighlights()
