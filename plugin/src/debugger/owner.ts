@@ -29,6 +29,9 @@ export function debugIdentity(owner: DebugOwner, sessionId?: string) {
           : owner.reference.sessionId,
       }
 }
+/** One folder of one node, whatever object carries it. */
+export const folderKey = (target: PathTarget) =>
+  JSON.stringify([target.registrationId, target.nodeId, target.kind, target.id])
 export function debugOwnerParams(owner: DebugOwner) {
   return isFolderOwner(owner)
     ? { folder: wirePathTarget(owner.target) }
