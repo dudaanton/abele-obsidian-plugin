@@ -1337,4 +1337,9 @@ export const screens = {
     other: 'Viens no {count} virzieniem, kā čats turpinājās no šejienes',
   },
   'screens.chart.yaml': 'YAML parsēšanas kļūda: {error}',
+  'screens.agentDefault.scope': 'Piekļuves apjomu nosaka šī čata aģents.',
+  'screens.agentDefault.permission': 'Atļauju režīmu nosaka šī čata aģents.',
+  'screens.chatError.compact': 'Neizdevās saspiest čatu: {error}',
+  'screens.gitAccess.changed':
+    'Piekļuve repozitorijam ir mainījusies. Izveidojiet savienojumu no jauna vai izvēlieties citu darbvietu.',
 }

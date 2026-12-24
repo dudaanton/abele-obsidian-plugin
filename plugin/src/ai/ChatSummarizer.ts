@@ -1,4 +1,5 @@
 import type { Ref, ShallowRef } from 'vue'
+import { uiMessage, type UiMessage } from '@/i18n/streamBErrors'
 import type { TFile } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { OpenAIClient } from './client/OpenAIClient'
@@ -28,6 +29,8 @@ export interface SummarizerHost {
   isCompacting: Ref<boolean>
   isStreaming: Ref<boolean>
   error: Ref<string | null>
+  /** The same error for the screen; `error` itself stays in English. */
+  errorPresentation?: Ref<UiMessage | null>
   pendingToolCalls: Ref<ToolCallContent[]>
   /** One sentence on what the chat did, shown on the card under a note it changed. */
   recap: Ref<string>
@@ -332,6 +335,8 @@ Do not call tools. Reply with ONLY the continuation summary. This is a record of
       console.error('[Abele] compact error:', err)
       const msg = err instanceof Error ? err.message : String(err)
       this.failedCompaction = true
+      if (this.host.errorPresentation)
+        this.host.errorPresentation.value = uiMessage('screens.chatError.compact', { error: msg })
       this.host.error.value = `Compact failed: ${msg}`
     } finally {
       this.host.isCompacting.value = false

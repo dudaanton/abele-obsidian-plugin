@@ -3,6 +3,7 @@ import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Changelog from '@/components/changelog/Changelog.vue'
 import LogsCalendar from '@/components/LogsCalendar.vue'
+import DateDivider from '@/components/obsidian/DateDivider.vue'
 import PeriodSelector from '@/components/obsidian/PeriodSelector.vue'
 import ProtocolWriteModal from '@/components/protocol/ProtocolWriteModal.vue'
 import RemoveCopyModal from '@/components/sync/RemoveCopyModal.vue'
@@ -202,5 +203,27 @@ describe('the card beside a bar of the timeline', () => {
     expect(text).toContain('Продолжительность жизни: около 72 лет')
     expect(text).toContain('Возраст: 40, год: 1840')
     expect(text).not.toMatch(/[A-Za-z]/)
+  })
+})
+
+describe('the heading of a day', () => {
+  const heading = (offset: number) =>
+    mount(DateDivider, {
+      props: { date: dayjs().add(offset, 'day').format('YYYY-MM-DD') },
+    }).text()
+  const day = (offset: number) => dayjs().add(offset, 'day').format('DD.MM.YYYY')
+
+  it('keeps its English words and date', () => {
+    expect(heading(0)).toBe(`Today · ${day(0)}`)
+    expect(heading(-1)).toBe(`Yesterday · ${day(-1)}`)
+    expect(heading(1)).toBe(`Tomorrow · ${day(1)}`)
+    expect(heading(-2)).toBe(day(-2))
+  })
+
+  it('names the near days in the interface language', () => {
+    initializeLocale('ru')
+    expect(heading(0)).toBe(`Сегодня · ${day(0)}`)
+    expect(heading(-1)).toBe(`Вчера · ${day(-1)}`)
+    expect(heading(-2)).toBe(day(-2))
   })
 })

@@ -11,7 +11,7 @@
 import { computed } from 'vue'
 import dayjs from 'dayjs'
 import { DISPLAY_DATE_FORMAT, DATE_FORMAT } from '@/constants/dates'
-import { relativeDayLabel } from '@/helpers/displayFormat'
+import { areaDate, relativeDay } from '@/helpers/areaDateFormat'
 import GroupHeading from './GroupHeading.vue'
 
 const props = defineProps<{
@@ -26,9 +26,10 @@ const label = computed(() => {
   const d = day.value
   if (!d.isValid()) return props.date
   const diff = d.startOf('day').diff(dayjs().startOf('day'), 'day')
-  const formatted = d.format(DISPLAY_DATE_FORMAT)
-  const relative = relativeDayLabel(diff)
-  return relative ? `${relative} · ${formatted}` : formatted
+  const formatted = areaDate(d, DISPLAY_DATE_FORMAT)
+  if (Math.abs(diff) > 1) return formatted
+  const near = relativeDay(diff)
+  return `${near.charAt(0).toLocaleUpperCase()}${near.slice(1)} · ${formatted}`
 })
 </script>
 

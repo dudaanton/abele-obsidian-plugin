@@ -1,6 +1,6 @@
 <template>
   <div class="abele-scope-mgr">
-    <AgentOverrideNotice field="scope" from-agent="Scope comes from this chat's agent." />
+    <AgentOverrideNotice field="scope" :from-agent="t('screens.agentDefault.scope')" />
     <AiScopeEditor
       :entries="scopeEntries"
       :full-vault-access="scope?.fullVaultAccess.value ?? false"
@@ -13,12 +13,9 @@
     <div class="abele-scope-mgr__group">
       <AgentOverrideNotice
         field="permissionMode"
-        from-agent="Permission mode comes from this chat's agent."
+        :from-agent="t('screens.agentDefault.permission')"
       />
-      <Setting
-        :name="t('streamB.permissionMode.c7a8e6')"
-        :desc="t('chatTree.permissionNodes')"
-      >
+      <Setting :name="t('streamB.permissionMode.c7a8e6')" :desc="t('chatTree.permissionNodes')">
         <Dropdown
           :model-value="permissionMode"
           :options="PERMISSION_OPTIONS"

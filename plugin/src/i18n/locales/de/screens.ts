@@ -1,6 +1,6 @@
 /** Dialogs, menus and notices that were moved into the catalogs after the first areas. */
 export const screens = {
-  'screens.removeCopy.title': 'Deine Kopie von {name} entfernen?',
+  'screens.removeCopy.title': 'Ihre Kopie von {name} entfernen?',
   'screens.removeCopy.filesHere': 'Dateien hier',
   'screens.removeCopy.changedHere': 'Hier geändert',
   'screens.removeCopy.none': 'Keine',
@@ -10,14 +10,15 @@ export const screens = {
     other: '{number}, bleiben',
   },
   'screens.removeCopy.note':
-    'Dateien, die du nicht geändert hast, werden von diesem Gerät entfernt. Auf dem Server und für andere ändert sich nichts.',
+    'Dateien, die Sie nicht geändert haben, werden von diesem Gerät entfernt. Auf dem Server und für andere ändert sich nichts.',
   'screens.removeCopy.cancelTip': 'Schließen und nichts ändern',
   'screens.removeCopy.removing': 'Wird entfernt…',
   'screens.removeCopy.remove': {
     one: '{number} Datei entfernen',
     other: '{number} Dateien entfernen',
   },
-  'screens.removeCopy.removeTip': 'Dateien, die du nicht geändert hast, von diesem Gerät entfernen',
+  'screens.removeCopy.removeTip':
+    'Dateien, die Sie nicht geändert haben, von diesem Gerät entfernen',
   'screens.unusedMedia.title': 'Unbenutzte Medien',
   'screens.unusedMedia.working': 'Suche nach Medien, auf die nichts verweist',
   'screens.unusedMedia.inVault': {
@@ -49,7 +50,7 @@ export const screens = {
   },
   'screens.unusedMedia.scanFailed': 'Suche fehlgeschlagen; es wird nichts gelöscht: {error}',
   'screens.unusedMedia.nowLinked':
-    'Auf die Datei wird jetzt verwiesen. Suche vor dem Löschen erneut.',
+    'Auf die Datei wird jetzt verwiesen. Suchen Sie vor dem Löschen erneut.',
   'screens.unusedMedia.askTitle': 'In den Papierkorb verschieben?',
   'screens.unusedMedia.ask': {
     one: '{count} Datei, auf die nichts verweist, kommt in den Papierkorb. Sie lässt sich von dort zurückholen.',
@@ -182,7 +183,7 @@ export const screens = {
   'screens.comments.edited': 'bearbeitet',
   'screens.comments.edit': 'Diesen Kommentar bearbeiten',
   'screens.comments.delete': 'Diesen Kommentar löschen',
-  'screens.comments.intoLast': 'Kommt in deinen letzten Kommentar',
+  'screens.comments.intoLast': 'Kommt in Ihren letzten Kommentar',
   'screens.comments.asNew': 'Stattdessen als neuen Kommentar senden',
   'screens.comments.reply': 'Antworten…',
   'screens.comments.write': 'Kommentar schreiben…',
@@ -203,7 +204,7 @@ export const screens = {
   'screens.comments.askThread':
     'Alle Kommentare und die Markierung in der Notiz werden gelöscht; der Text der Notiz bleibt.',
   'screens.comments.threadGone':
-    'Der Thread wurde gelöscht. Dein neuer Text ist noch da; sende ihn, um zu dieser Stelle einen neuen Thread zu beginnen.',
+    'Der Thread wurde gelöscht. Ihr neuer Text ist noch da; senden Sie ihn, um zu dieser Stelle einen neuen Thread zu beginnen.',
   'screens.comments.openHuman': 'Textkommentare öffnen',
   'screens.comments.openHumanLost': 'Textkommentare öffnen (Stelle nicht gefunden)',
   'screens.comments.openAsk': 'Gespräch mit dem Agenten öffnen',
@@ -266,10 +267,10 @@ export const screens = {
   },
   'screens.dedup.badSyntax': 'Nicht unterstützte Linksyntax. Die Duplikate wurden behalten.',
   'screens.dedup.linksChanged':
-    'Die Linkdaten haben sich geändert. Suche vor dem Zusammenführen erneut.',
+    'Die Linkdaten haben sich geändert. Suchen Sie vor dem Zusammenführen erneut.',
   'screens.dedup.gone': 'Datei existiert nicht mehr: {path}',
   'screens.dedup.differ':
-    'Die Dateiinhalte unterscheiden sich. Suche vor dem Zusammenführen erneut.',
+    'Die Dateiinhalte unterscheiden sich. Suchen Sie vor dem Zusammenführen erneut.',
   'screens.dedup.cannotRewrite':
     'Der Verweis in {path} lässt sich nicht sicher umschreiben. Die Duplikate wurden behalten.',
   'screens.dedup.noteChanged':
@@ -337,19 +338,19 @@ export const screens = {
   'screens.replace.more': 'Weitere gefundene Notizen darunter',
   'screens.replace.ask': 'Änderungen anwenden',
   'screens.replace.askText': {
-    one: 'Möchtest du die Änderungen wirklich auf {count} Notiz anwenden?',
-    other: 'Möchtest du die Änderungen wirklich auf {count} Notizen anwenden?',
+    one: 'Möchten Sie die Änderungen wirklich auf {count} Notiz anwenden?',
+    other: 'Möchten Sie die Änderungen wirklich auf {count} Notizen anwenden?',
   },
   'screens.replace.askTip': 'Die gezeigten Änderungen auf diese Notizen anwenden',
   'screens.replace.badFrontmatter':
     'Die Eigenschaften der Notiz müssen als „Name: Wert“ geschrieben sein.',
-  'screens.replace.noteGone': 'Die Notiz existiert nicht mehr. Öffne die Vorschau erneut.',
+  'screens.replace.noteGone': 'Die Notiz existiert nicht mehr. Öffnen Sie die Vorschau erneut.',
   'screens.replace.noteChanged':
-    'Die Notiz hat sich nach der Vorschau geändert. Öffne die Vorschau vor dem Ersetzen erneut.',
+    'Die Notiz hat sich nach der Vorschau geändert. Öffnen Sie die Vorschau vor dem Ersetzen erneut.',
   'screens.replace.destinationTaken':
-    'Das Ziel existiert bereits. Öffne die Vorschau mit einem anderen Pfad erneut.',
+    'Das Ziel existiert bereits. Öffnen Sie die Vorschau mit einem anderen Pfad erneut.',
   'screens.replace.changedBeforeRename':
-    'Die Notiz hat sich vor dem Umbenennen geändert. Öffne die Vorschau erneut.',
+    'Die Notiz hat sich vor dem Umbenennen geändert. Öffnen Sie die Vorschau erneut.',
   'screens.importFiles.title': 'Dateien importieren',
   'screens.importFiles.drop': 'Dateien hier ablegen',
   'screens.importFiles.choose': 'Dateien auswählen',
@@ -433,11 +434,11 @@ export const screens = {
   },
   'screens.dataview.summary': '{found}: würden zu Notizen',
   'screens.dataview.missing':
-    'Es ist kein Plugin mit der ID „{id}“ installiert und aktiviert. Aktiviere Dataview unter „Externe Plugins“ oder gib die ID an, unter der es installiert ist.',
+    'Es ist kein Plugin mit der ID „{id}“ installiert und aktiviert. Aktivieren Sie Dataview unter „Externe Plugins“ oder geben Sie die ID an, unter der es installiert ist.',
   'screens.dataview.noTasks': 'Das Abfrageergebnis enthält keine Aufgaben.',
   'screens.dataview.askTitle': 'Aus Dataview übernehmen',
   'screens.dataview.ask':
-    'Hast du Sicherungskopien deiner Notizen? Wenn du fortfährst, werden die Aufgaben aus deinen Notizen entfernt.',
+    'Haben Sie Sicherungskopien Ihrer Notizen? Wenn Sie fortfahren, werden die Aufgaben aus Ihren Notizen entfernt.',
   'screens.dataview.proceed': 'Fortfahren',
   'screens.dataview.proceedTip':
     'Aufgabennotizen erstellen und die ursprünglichen Aufgaben entfernen',
@@ -464,7 +465,7 @@ export const screens = {
   'screens.fields.moved': 'Felder in Eigenschaften verschoben',
   'screens.firefly.title': 'Aus Firefly III importieren',
   'screens.firefly.address': 'Firefly-III-Adresse',
-  'screens.firefly.addressDesc': 'Wo sich dein Firefly III im Browser öffnet.',
+  'screens.firefly.addressDesc': 'Wo sich Ihr Firefly III im Browser öffnet.',
   'screens.firefly.token': 'Persönliches Zugriffstoken',
   'screens.firefly.tokenDesc': 'In Firefly III: Profile, dann OAuth.',
   'screens.firefly.tokenPlaceholder': 'Token',
@@ -497,7 +498,7 @@ export const screens = {
   },
   'screens.firefly.imported': 'Aus Firefly III importiert',
   'screens.firefly.needToken':
-    'Die Basis-URL von Firefly III und ein API-Token werden benötigt. Lege sie in den Plugin-Einstellungen fest.',
+    'Die Basis-URL von Firefly III und ein API-Token werden benötigt. Legen Sie sie in den Plugin-Einstellungen fest.',
   'screens.firefly.apiError': 'API-Fehler: {status} bei {url}',
   'screens.firefly.fetchAccounts': 'Konten werden abgerufen... Seite {page}/{total} ({fetched})',
   'screens.firefly.createAccounts': {
@@ -624,7 +625,7 @@ export const screens = {
   'screens.templates.enterValue': 'Wert für {name} eingeben',
   'screens.templates.enter': '{name} eingeben',
   'screens.templates.held':
-    'Vorlage „{name}“: Befehle und Plugin-Methoden wurden nicht ausgeführt. Die Notiz kann trotzdem erstellt werden. Prüfe und bestätige diese Version auf diesem Gerät, damit sie beim nächsten Mal ausgeführt werden.',
+    'Vorlage „{name}“: Befehle und Plugin-Methoden wurden nicht ausgeführt. Die Notiz kann trotzdem erstellt werden. Prüfen und bestätigen Sie diese Version auf diesem Gerät, damit sie beim nächsten Mal ausgeführt werden.',
   'screens.templates.review': 'Prüfen',
   'screens.templates.reviewTip': 'Diese Version der Vorlage prüfen und bestätigen',
   'screens.templates.createFailed': '{path} konnte nicht erstellt werden: {error}',
@@ -645,9 +646,9 @@ export const screens = {
   'screens.protocol.notNote': 'Keine Notiz: {path}',
   'screens.protocol.notFound': 'Datei nicht gefunden: {path}',
   'screens.protocol.targetChanged':
-    'Das Ziel hat sich geändert; öffne den Link erneut, um es zu prüfen',
+    'Das Ziel hat sich geändert; öffnen Sie den Link erneut, um es zu prüfen',
   'screens.protocol.noteChanged':
-    'Die Notiz hat sich geändert; öffne den Link erneut, um sie zu prüfen',
+    'Die Notiz hat sich geändert; öffnen Sie den Link erneut, um sie zu prüfen',
   'screens.share.vault': 'Gesamter Vault',
   'screens.share.folder': 'Ordner: {name}',
   'screens.share.group': 'Gruppe: {name}',
@@ -658,7 +659,7 @@ export const screens = {
   'screens.share.receiving': 'Empfangen: {completed} von {total}',
   'screens.share.paused': 'Auf diesem Gerät pausiert',
   'screens.share.moved': 'Auf dem Server verschoben nach {path}',
-  'screens.share.detached': 'Nicht mehr freigegeben · deine Kopie bleibt',
+  'screens.share.detached': 'Nicht mehr freigegeben · Ihre Kopie bleibt',
   'screens.share.attention': {
     one: '{count} von {total} braucht Aufmerksamkeit',
     other: '{count} von {total} brauchen Aufmerksamkeit',
@@ -667,22 +668,22 @@ export const screens = {
   'screens.share.loses': 'Verliert den Zugriff · {item}',
   'screens.share.limit': 'Ein Token öffnet bis zu {count} Elemente',
   'screens.share.takeOut': '{name} herausnehmen',
-  'screens.share.ownDevices': 'Für deine eigenen Geräte',
+  'screens.share.ownDevices': 'Für Ihre eigenen Geräte',
   'screens.share.inside': 'Schon enthalten in {name}',
   'screens.connectionItems.title': 'Was freigegeben ist',
-  'screens.connectionItems.detachedTip': 'In Dateien anzeigen, deine Kopie entfernen',
+  'screens.connectionItems.detachedTip': 'In Dateien anzeigen, Ihre Kopie entfernen',
   'screens.connectionItems.movedTip': 'Folgen, auf diesem Gerät pausieren, in Dateien anzeigen',
   'screens.connectionItems.itemTip': 'Auf diesem Gerät pausieren, in Dateien anzeigen',
   'screens.connectionItems.follow': 'Folgen nach {path}',
   'screens.connectionItems.resume': 'Auf diesem Gerät fortsetzen',
   'screens.connectionItems.pause': 'Auf diesem Gerät pausieren',
   'screens.connectionItems.reveal': 'In Dateien anzeigen',
-  'screens.connectionItems.removeCopy': 'Deine Kopie entfernen…',
+  'screens.connectionItems.removeCopy': 'Ihre Kopie entfernen…',
   'screens.shareDialog.title': 'Zugriff teilen',
   'screens.shareDialog.intro':
-    'Gib jemandem Ordner, Gruppen und einzelne Notizen mit einem einzigen Token oder verbinde ein weiteres eigenes Gerät mit dem gesamten Vault. Was ein Token öffnet, lässt sich später ändern.',
+    'Geben Sie jemandem Ordner, Gruppen und einzelne Notizen mit einem einzigen Token oder verbinden Sie ein weiteres eigenes Gerät mit dem gesamten Vault. Was ein Token öffnet, lässt sich später ändern.',
   'screens.shareDialog.what': 'Was geteilt wird',
-  'screens.shareDialog.whatDesc': 'Der gesamte Vault ist für deine eigenen Geräte gedacht.',
+  'screens.shareDialog.whatDesc': 'Der gesamte Vault ist für Ihre eigenen Geräte gedacht.',
   'screens.shareDialog.readOnly': 'Nur lesen',
   'screens.shareDialog.readOnlyDesc':
     'Sie erhalten jede Änderung, können aber selbst nichts ändern.',
@@ -697,10 +698,10 @@ export const screens = {
     'Wer diesen Token hat, kann alles lesen und ändern, was er öffnet. Verschicke ihn privat.',
   'screens.shareDialog.copy': 'Kopieren',
   'screens.shareDialog.copyTip': 'Diesen Token in die Zwischenablage kopieren',
-  'screens.shareDialog.scan': 'Scannen, um dich mit diesen freigegebenen Dateien zu verbinden',
+  'screens.shareDialog.scan': 'Scannen, um sich mit diesen freigegebenen Dateien zu verbinden',
   'screens.shareDialog.given': 'Vergebene Token',
   'screens.shareDialog.givenDesc':
-    'Öffne einen, um etwas hinzuzufügen, herauszunehmen oder ihn zu widerrufen. Was die andere Seite schon hat, bleibt bei ihr.',
+    'Öffnen Sie einen, um etwas hinzuzufügen, herauszunehmen oder ihn zu widerrufen. Was die andere Seite schon hat, bleibt bei ihr.',
   'screens.shareDialog.noneGiven': 'Noch keine Token vergeben.',
   'screens.shareDialog.close': 'Schließen',
   'screens.shareDialog.items': {
@@ -730,7 +731,7 @@ export const screens = {
   'screens.shareDetail.removeTip': '{name} nicht mehr teilen; die Kopie dort bleibt',
   'screens.shareDetail.addPlaceholder': 'Ordner, Gruppe oder Datei hinzufügen…',
   'screens.shareDetail.addDesc':
-    'Was du hinzufügst, kommt von selbst an ({who}). Kein neuer Token nötig.',
+    'Was Sie hinzufügen, kommt von selbst an ({who}). Kein neuer Token nötig.',
   'screens.shareDetail.revokeAsk': '{name} widerrufen?',
   'screens.shareDetail.revokeDesc':
     'Dieser Token empfängt und sendet keine Änderungen mehr. Was sie schon haben, bleibt bei ihnen.',
@@ -745,24 +746,24 @@ export const screens = {
   'screens.shareDetail.deleteMenu': 'Vom Server löschen…',
   'screens.serverDelete.forbidden': 'Diese Verbindung erlaubt das nicht.',
   'screens.serverDelete.unread':
-    'Die Dateien, die gelöscht würden, konnten nicht gelesen werden. Versuche es erneut.',
+    'Die Dateien, die gelöscht würden, konnten nicht gelesen werden. Versuchen Sie es erneut.',
   'screens.serverDelete.oldServer':
-    'Dieser Server ist zu alt. Aktualisiere ihn, um eine Verbindung zu löschen.',
+    'Dieser Server ist zu alt. Aktualisieren Sie ihn, um eine Verbindung zu löschen.',
   'screens.serverDelete.readOnly':
     'Dieser Schlüssel erlaubt nur das Lesen. Nur wer diese Dateien ändern darf, kann sie löschen.',
   'screens.serverDelete.waitStop': 'Die Synchronisierung wird noch angehalten.',
   'screens.serverDelete.waitSafety': 'Die Sicherheitsprüfung läuft noch.',
   'screens.serverDelete.waitDisconnect': 'Das lokale Trennen ist noch nicht abgeschlossen.',
   'screens.serverDelete.waitAgain':
-    'Lokale Dateien bleiben erhalten. Versuche erneut „Vom Server löschen“.',
+    'Lokale Dateien bleiben erhalten. Versuchen Sie erneut „Vom Server löschen“.',
   'screens.serverDelete.installRecovery':
     'Die lokale Installation oder die Wiederherstellung aufbewahrter Daten ist nicht abgeschlossen. Verbindung und Wiederherstellungsdaten bleiben unversehrt.',
   'screens.serverDelete.externalRecovery':
     'Lokale externe Dateien müssen wiederhergestellt oder das Trennen vorbereitet werden. Verbindung und Wiederherstellungsdaten bleiben unversehrt.',
   'screens.serverDelete.stopFailed':
-    'Die Synchronisierung konnte nicht angehalten werden. Lokale Dateien bleiben erhalten. Versuche es erneut.',
+    'Die Synchronisierung konnte nicht angehalten werden. Lokale Dateien bleiben erhalten. Versuchen Sie es erneut.',
   'screens.serverDelete.safetyFailed':
-    'Die lokalen Sicherheitsprüfungen konnten nicht abgeschlossen werden. Dateien und Wiederherstellungsdaten bleiben erhalten. Versuche es erneut.',
+    'Die lokalen Sicherheitsprüfungen konnten nicht abgeschlossen werden. Dateien und Wiederherstellungsdaten bleiben erhalten. Versuchen Sie es erneut.',
   'screens.share.allDetached': 'Nicht mehr freigegeben · Kopie behalten',
   'screens.fileApproval.queued':
     'Genehmigt – wird installiert, sobald die Verbindung verfügbar ist.',
@@ -819,7 +820,7 @@ export const screens = {
   'screens.header.addNext': 'Nächste hinzufügen',
   'screens.header.run': '{name} ausführen',
   'screens.attention.interrupted':
-    'Die Arbeit wurde unterbrochen. Fahre fort, wenn du bereit bist.',
+    'Die Arbeit wurde unterbrochen. Fahren Sie fort, wenn Sie bereit sind.',
   'screens.attention.notWaiting':
     'Die Arbeit wurde unterbrochen. Der Agent wartet im ursprünglichen Lauf nicht mehr.',
   'screens.attention.answer': 'Antwort: {answer}',
@@ -846,7 +847,7 @@ export const screens = {
   },
   'screens.changelog.since': 'Seit {version}',
   'screens.changelog.updated':
-    'Abele wurde auf {to} aktualisiert. Sieh dir an, was seit {from} neu ist.',
+    'Abele wurde auf {to} aktualisiert. Sehen Sie sich an, was seit {from} neu ist.',
   'screens.changelog.openTip': 'Änderungen seit der vorherigen Version öffnen',
   'screens.changelog.dismiss': 'Schließen',
   'screens.changelog.dismissTip': 'Diesen Update-Hinweis schließen',
@@ -863,7 +864,7 @@ export const screens = {
   'screens.forge.mergeTip':
     'Prüfen und bestätigen, dass genau dieser Stand des Pull Requests zusammengeführt wird',
   'screens.forge.noThreads':
-    'Antworten in Review-Threads sind über die API dieses Dienstes nicht möglich. Öffne solche Unterhaltungen im Browser.',
+    'Antworten in Review-Threads sind über die API dieses Dienstes nicht möglich. Öffnen Sie solche Unterhaltungen im Browser.',
   'screens.forge.mergeTitle': 'Pull Request zusammenführen',
   'screens.forge.mergeAsk':
     'Pull Request #{number} bei {head} zusammenführen? Der Branch bleibt erhalten.',
@@ -890,9 +891,9 @@ export const screens = {
   'screens.forgeInbox.github': 'GitHub-Benachrichtigungskonto',
   'screens.forgeInbox.unavailableConnection': 'Verbindung nicht verfügbar',
   'screens.forgeInbox.notChecked': 'Konto nicht geprüft',
-  'screens.forgeInbox.gone': 'Diese Verbindung ist nicht verfügbar. Wähle ein anderes Konto.',
+  'screens.forgeInbox.gone': 'Diese Verbindung ist nicht verfügbar. Wählen Sie ein anderes Konto.',
   'screens.forgeInbox.off':
-    'Git-Dienste sind ausgeschaltet. Schalte sie in den Einstellungen ein, um Benachrichtigungen zu lesen.',
+    'Git-Dienste sind ausgeschaltet. Schalten Sie sie in den Einstellungen ein, um Benachrichtigungen zu lesen.',
   'screens.propertyFile.open': 'Öffnen',
   'screens.propertyFile.remove': 'Entfernen',
   'screens.propertyFile.pickPicture': 'Bild aus dem Vault wählen',
@@ -951,7 +952,7 @@ export const screens = {
   'screens.forgeInbox.typeRepository': 'Repository',
   'screens.panels.unknownLower': 'unbekannter Fehler',
   'screens.panels.linkCopied': 'Link kopiert',
-  'screens.checkbox.changed': 'Die Checkliste hat sich geändert. Öffne ihr Statusmenü erneut.',
+  'screens.checkbox.changed': 'Die Checkliste hat sich geändert. Öffnen Sie ihr Statusmenü erneut.',
   'screens.checkbox.failed': 'Der Status konnte nicht geändert werden.',
   'screens.checkbox.open': 'Offen',
   'screens.checkbox.progress': 'In Arbeit',
@@ -964,8 +965,8 @@ export const screens = {
   'screens.columns.proportionsTitle': 'Spaltenverhältnisse',
   'screens.columns.weights': 'Gewichte',
   'screens.columns.weightsDesc': 'Eine positive Zahl pro Spalte, durch Doppelpunkt getrennt.',
-  'screens.columns.weightsWrong': 'Gib pro Spalte eine positive Zahl an.',
-  'screens.columns.changed': 'Die Notiz hat sich geändert. Öffne das Spaltenmenü erneut.',
+  'screens.columns.weightsWrong': 'Geben Sie pro Spalte eine positive Zahl an.',
+  'screens.columns.changed': 'Die Notiz hat sich geändert. Öffnen Sie das Spaltenmenü erneut.',
   'screens.columns.failed': 'Die Spalten konnten nicht geändert werden.',
   'screens.columns.add': 'Spalte hinzufügen',
   'screens.columns.left': 'Spalte nach links verschieben',
@@ -981,7 +982,7 @@ export const screens = {
   'screens.columns.remove': 'Spalten entfernen',
   'screens.columns.options': 'Spaltenoptionen',
   'screens.columns.unrendered':
-    'Die Spalten konnten nicht dargestellt werden. Öffne den Quelltext, um diesen Bereich zu bearbeiten.',
+    'Die Spalten konnten nicht dargestellt werden. Öffnen Sie den Quelltext, um diesen Bereich zu bearbeiten.',
   'screens.noteActions.attachChatTo': 'Chat an {name} anhängen…',
   'screens.noteActions.attached': '„{chat}“ an {name} angehängt',
   'screens.noteActions.theChat': 'der Chat',
@@ -1042,7 +1043,7 @@ export const screens = {
   'screens.abeleLink.failed': 'Fehler im Abele-Link: {reason}',
   'screens.mapPlace.locate': 'Meinen Standort anzeigen',
   'screens.mapPlace.noLocation':
-    'Der Standort ist auf diesem Gerät nicht verfügbar. Prüfe die Ortungsdienste und die Berechtigungen von Obsidian und versuche es erneut.',
+    'Der Standort ist auf diesem Gerät nicht verfügbar. Prüfen Sie die Ortungsdienste und die Berechtigungen von Obsidian und versuchen Sie es erneut.',
   'screens.mapPlace.selected': 'Ausgewählter Ort',
   'screens.picker.chat': 'Chat suchen…',
   'screens.picker.chatNone': 'Kein Chat hat das im Namen.',
@@ -1078,19 +1079,19 @@ export const screens = {
   'screens.startup.newSnippet': 'Neues CSS-Snippet',
   'screens.startup.exists': 'Datei existiert bereits: {path}',
   'screens.startup.settingsUnread':
-    'Abele konnte seine Einstellungsdatei nicht lesen, daher werden Änderungen an den Einstellungen nicht gespeichert. Repariere die Datei oder stelle eine frühere Kopie aus dem Versionsverlauf wieder her und lade das Plugin neu. Wird sie gelöscht, verschwindet sie auch von allen synchronisierten Geräten.',
+    'Abele konnte seine Einstellungsdatei nicht lesen, daher werden Änderungen an den Einstellungen nicht gespeichert. Reparieren Sie die Datei oder stellen Sie eine frühere Kopie aus dem Versionsverlauf wieder her und laden Sie das Plugin neu. Wird sie gelöscht, verschwindet sie auch von allen synchronisierten Geräten.',
   'screens.startup.syncPaused':
-    'Die Synchronisierung ist pausiert. Setze sie fort, um dieses Gerät zu synchronisieren.',
+    'Die Synchronisierung ist pausiert. Setzen Sie sie fort, um dieses Gerät zu synchronisieren.',
   'screens.startup.syncAttention':
     'Einige Verbindungen brauchen Aufmerksamkeit. Details stehen in den Synchronisierungseinstellungen.',
   'screens.startup.syncPauseFailed':
     'Einige Verbindungen konnten nicht pausiert oder fortgesetzt werden. Details stehen in den Synchronisierungseinstellungen.',
   'screens.startup.syncConfig':
-    'Die Synchronisierungskonfiguration konnte nicht aktualisiert werden. Starte Obsidian neu, um sie wiederherzustellen.',
+    'Die Synchronisierungskonfiguration konnte nicht aktualisiert werden. Starten Sie Obsidian neu, um sie wiederherzustellen.',
   'screens.startup.privateFile':
-    'Die Frage zur privaten Datei konnte nicht geöffnet werden. Öffne die Notiz erneut, um es noch einmal zu versuchen.',
+    'Die Frage zur privaten Datei konnte nicht geöffnet werden. Öffnen Sie die Notiz erneut, um es noch einmal zu versuchen.',
   'screens.startup.twoCursors':
-    'Abele merkt sich jetzt, wo du jede Notiz verlassen hast, und das Plugin „Remember cursor position“ ebenfalls. Beide scrollen Notizen beim Öffnen: Schalte jenes Plugin aus oder das Merken der Position in den Einstellungen von Abele. Abele lässt Sprünge zu einer Überschrift, einem Suchergebnis oder einer Buchmarkierung an ihrem Ziel.',
+    'Abele merkt sich jetzt, wo Sie jede Notiz verlassen haben, und das Plugin „Remember cursor position“ ebenfalls. Beide scrollen Notizen beim Öffnen: Schalten Sie jenes Plugin aus oder das Merken der Position in den Einstellungen von Abele. Abele lässt Sprünge zu einer Überschrift, einem Suchergebnis oder einer Buchmarkierung an ihrem Ziel.',
   'screens.stl.waiting': 'Warten auf eine freie Ansicht…',
   'screens.stl.failed': 'Das Modell konnte nicht angezeigt werden: {reason}',
   'screens.stl.loading': 'Modell wird geladen…',
@@ -1102,7 +1103,7 @@ export const screens = {
   'screens.columns.three': 'Drei gleiche Spalten',
   'screens.columns.withAside': 'Text mit Randspalte',
   'screens.commentAnchor.moved':
-    'Die Notiz wurde verschoben oder geschlossen. Wähle die Stelle erneut aus',
+    'Die Notiz wurde verschoben oder geschlossen. Wählen Sie die Stelle erneut aus',
   'screens.zen.exit': 'Zen-Modus verlassen',
   'screens.stl.badGeometry': 'Ungültige Modellgeometrie',
   'screens.stl.unparsed': 'Das Modell konnte nicht verarbeitet werden',
@@ -1112,11 +1113,11 @@ export const screens = {
   'screens.book.repairFailed':
     'Die Links der Markierungen konnten nicht repariert werden: {reason}',
   'screens.book.highlightFailed': 'Die Markierung konnte nicht gespeichert werden: {reason}',
-  'screens.book.openNote': 'Öffne eine Notiz für das Zitat',
+  'screens.book.openNote': 'Öffnen Sie eine Notiz für das Zitat',
   'screens.book.quoteAdded': 'Zitat zu {name} hinzugefügt',
   'screens.book.theNote': 'der Notiz',
   'screens.book.discussionGone':
-    'Den Chat dieser Diskussion gibt es nicht mehr. Frage hier, um einen neuen zu beginnen.',
+    'Den Chat dieser Diskussion gibt es nicht mehr. Fragen Sie hier, um einen neuen zu beginnen.',
   'screens.book.page': 'Seite {number}',
   'screens.book.untitled': 'Ohne Titel',
   'screens.book.opening': 'Buch wird geöffnet…',
@@ -1129,7 +1130,7 @@ export const screens = {
   'screens.book.deleteChat': 'Auch den Chat löschen',
   'screens.book.deleteChatTip': 'Chat zusammen mit der Markierung löschen',
   'screens.book.cancelTip': 'Markierung und Chat behalten',
-  'screens.book.chatKept': 'Der Chat wurde behalten; öffne ihn über den Verlauf.',
+  'screens.book.chatKept': 'Der Chat wurde behalten; öffnen Sie ihn über den Verlauf.',
   'screens.book.bookmarksStay': 'Die Lesezeichen bleiben in {old}: {next} enthält etwas anderes.',
   'screens.book.placesStay': 'Die Lesepositionen bleiben in {old}: {next} enthält etwas anderes.',
   'screens.book.noTemplate':
@@ -1155,15 +1156,16 @@ export const screens = {
   'screens.request.newPlaceholder': 'Bestellung anlegen',
   'screens.request.server': 'Serveradresse',
   'screens.request.createEnv': 'Umgebung erstellen',
-  'screens.request.httpOnly': 'Gib eine HTTP-Serveradresse ein',
+  'screens.request.httpOnly': 'Geben Sie eine HTTP-Serveradresse ein',
   'screens.request.newCollection': 'Neue Sammlung',
   'screens.request.collectionPlaceholder': 'Bestellungen',
   'screens.request.none': 'Keine Anfrage',
   'screens.request.reading': 'Anfrage wird gelesen…',
   'screens.request.noScript': 'Es gibt kein Skript namens {name}',
-  'screens.request.chooseFirst': 'Wähle zuerst ein Projekt in der Anfragen-Ansicht',
-  'screens.request.chooseProject': 'Wähle das Node-Projekt, dessen Anfragen gezeigt werden sollen.',
-  'screens.request.oldNode': 'Dieser Node speichert noch keine Anfragen. Aktualisiere ihn.',
+  'screens.request.chooseFirst': 'Wählen Sie zuerst ein Projekt in der Anfragen-Ansicht',
+  'screens.request.chooseProject':
+    'Wählen Sie das Node-Projekt, dessen Anfragen gezeigt werden sollen.',
+  'screens.request.oldNode': 'Dieser Node speichert noch keine Anfragen. Aktualisieren Sie ihn.',
   'screens.bases.chart': 'Diagramm',
   'screens.bases.chartType': 'Diagrammtyp',
   'screens.bases.line': 'Linie',
@@ -1224,24 +1226,24 @@ export const screens = {
   'screens.savedKey.copiedStays':
     '{what} kopiert. Es bleibt in der Zwischenablage, bis etwas anderes kopiert wird.',
   'screens.savedKey.refused': 'Die Zwischenablage hat es abgelehnt: Nichts wurde kopiert.',
-  'screens.savedKey.address': 'Gib eine HTTP(S)-Adresse ohne Zugangsdaten in der URL ein.',
+  'screens.savedKey.address': 'Geben Sie eine HTTP(S)-Adresse ohne Zugangsdaten in der URL ein.',
   'screens.savedKey.publicHttp':
-    'Öffentliches HTTP darf keine Schlüssel empfangen. Verwende HTTPS.',
+    'Öffentliches HTTP darf keine Schlüssel empfangen. Verwenden Sie HTTPS.',
   'screens.savedKey.chooseKey':
-    'Wähle einen gespeicherten Schlüssel, der auf diesem Gerät verfügbar ist.',
-  'screens.savedKey.nameValue': 'Gib Namen und Wert für den neuen Schlüssel ein.',
+    'Wählen Sie einen gespeicherten Schlüssel, der auf diesem Gerät verfügbar ist.',
+  'screens.savedKey.nameValue': 'Geben Sie Namen und Wert für den neuen Schlüssel ein.',
   'screens.savedKey.collision':
-    'Ein Schlüssel hat bereits diesen Namen. Wähle einen anderen; vorhandene Schlüssel werden nie überschrieben.',
-  'screens.savedKey.changed': 'Der gewählte Schlüssel hat sich geändert. Wähle ihn erneut.',
+    'Ein Schlüssel hat bereits diesen Namen. Wählen Sie einen anderen; vorhandene Schlüssel werden nie überschrieben.',
+  'screens.savedKey.changed': 'Der gewählte Schlüssel hat sich geändert. Wählen Sie ihn erneut.',
   'screens.savedKey.unreadable':
-    'Die Schlüsselberechtigung konnte nicht gespeichert werden. Die Einstellungen sind nicht lesbar; stelle die Einstellungsdatei wieder her und lade neu, bevor du Berechtigungen speicherst.',
+    'Die Schlüsselberechtigung konnte nicht gespeichert werden. Die Einstellungen sind nicht lesbar; stellen Sie die Einstellungsdatei wieder her und laden Sie neu, bevor Sie Berechtigungen speichern.',
   'screens.savedKey.persistence':
-    'Die Schlüsselberechtigung konnte nicht gespeichert werden. Es wurde keine neue Berechtigung bestätigt; prüfe den Speicher und versuche es erneut.',
+    'Die Schlüsselberechtigung konnte nicht gespeichert werden. Es wurde keine neue Berechtigung bestätigt; prüfen Sie den Speicher und versuchen Sie es erneut.',
   'screens.automation.failed': 'Automatisierung „{name}“ ist fehlgeschlagen: {reason}',
   'screens.calendarFeed.linkRefused':
     'Der Kalender hat den Link abgelehnt ({status}). Möglicherweise wurde er zurückgesetzt; kopiere ihn erneut.',
   'screens.calendarFeed.loginRefused':
-    'Der Server hat Benutzername und Passwort nicht akzeptiert ({status}). Verwende für iCloud ein app-spezifisches Passwort.',
+    'Der Server hat Benutzername und Passwort nicht akzeptiert ({status}). Verwenden Sie für iCloud ein app-spezifisches Passwort.',
   'screens.calendarFeed.linkGone': 'Unter diesem Link gibt es keinen Kalender mehr ({status}).',
   'screens.calendarFeed.serverNone':
     'Der Server hat unter dieser Adresse keinen Kalender ({status}).',
@@ -1259,9 +1261,9 @@ export const screens = {
   'screens.tabs.allPulls': 'Alle Pull Requests mit Filtern in einem Tab',
   'screens.tabs.allIssues': 'Alle Issues mit Filtern in einem Tab',
   'screens.tabs.actionFailed':
-    'Die Aktion konnte nicht abgeschlossen werden. Versuche es erneut, wenn der Server verfügbar ist.',
+    'Die Aktion konnte nicht abgeschlossen werden. Versuchen Sie es erneut, wenn der Server verfügbar ist.',
   'screens.tabs.pictureStale':
-    'Das Dokument hat sich geändert, während das Bild gewählt wurde. Wähle es erneut.',
+    'Das Dokument hat sich geändert, während das Bild gewählt wurde. Wählen Sie es erneut.',
   'screens.book.readAloud': 'Vorlesen',
   'screens.book.searchIn': 'Im Buch suchen',
   'screens.book.panel': 'Buchleiste',
@@ -1322,4 +1324,9 @@ export const screens = {
     other: 'Einer von {count} Wegen, die der Chat von hier aus nahm',
   },
   'screens.chart.yaml': 'YAML-Fehler: {error}',
+  'screens.agentDefault.scope': 'Der Zugriffsbereich kommt vom Agenten dieses Chats.',
+  'screens.agentDefault.permission': 'Der Berechtigungsmodus kommt vom Agenten dieses Chats.',
+  'screens.chatError.compact': 'Komprimieren fehlgeschlagen: {error}',
+  'screens.gitAccess.changed':
+    'Der Zugriff auf das Repository hat sich geändert. Verbinden Sie sich erneut oder wählen Sie einen anderen Arbeitsbereich.',
 }

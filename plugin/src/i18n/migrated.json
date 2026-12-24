@@ -937,7 +937,9 @@
     "debugger/DebuggerGrantsDialog.vue",
     "debugger/NodeDebugActions.vue",
     "debugger/NodeDebuggerAccess.vue",
-    "debugger/ProgramLaunchDialog.vue"
+    "debugger/ProgramLaunchDialog.vue",
+    "ai/ChatSummarizer.ts",
+    "github/item/useLiveItemRefresh.ts"
   ],
   "exceptions": [
     {

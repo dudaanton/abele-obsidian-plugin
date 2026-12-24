@@ -24,7 +24,8 @@
 import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import Disclosure from './Disclosure.vue'
-import { formatTimestamp, type TimestampValue } from '@/helpers/displayFormat'
+import { streamBTime } from '@/i18n/streamBDate'
+import type { TimestampValue } from '@/helpers/displayFormat'
 const props = defineProps<{
   value?: TimestampValue
   now?: Date
@@ -32,7 +33,7 @@ const props = defineProps<{
   diagnostic?: boolean
   timeZone?: string
 }>()
-const formatted = computed(() => formatTimestamp(props.value, props))
+const formatted = computed(() => streamBTime(props.value, props))
 const opened = ref(false)
 </script>
 <style>

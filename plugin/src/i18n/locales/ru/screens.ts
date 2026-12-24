@@ -1385,4 +1385,9 @@ export const screens = {
     other: 'Один из {count} путей, которыми чат пошёл отсюда',
   },
   'screens.chart.yaml': 'Ошибка разбора YAML: {error}',
+  'screens.agentDefault.scope': 'Область доступа задана агентом этого чата.',
+  'screens.agentDefault.permission': 'Режим разрешений задан агентом этого чата.',
+  'screens.chatError.compact': 'Не удалось сжать чат: {error}',
+  'screens.gitAccess.changed':
+    'Доступ к репозиторию изменился. Подключитесь заново или выберите другое рабочее пространство.',
 }

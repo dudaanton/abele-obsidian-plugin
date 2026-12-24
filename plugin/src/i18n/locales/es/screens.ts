@@ -1348,4 +1348,9 @@ export const screens = {
     other: 'Una de las {count} direcciones que tomó el chat desde aquí',
   },
   'screens.chart.yaml': 'Error al leer el YAML: {error}',
+  'screens.agentDefault.scope': 'El alcance viene del agente de este chat.',
+  'screens.agentDefault.permission': 'El modo de permisos viene del agente de este chat.',
+  'screens.chatError.compact': 'No se pudo compactar el chat: {error}',
+  'screens.gitAccess.changed':
+    'El acceso al repositorio ha cambiado. Vuelve a conectarte o elige otro espacio de trabajo.',
 }

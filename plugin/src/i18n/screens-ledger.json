@@ -5273,5 +5273,25 @@
     "englishHash": "fc9e877623248a8d22f6e4513ff4ef00d6bfc7a45d4fe5a7bd222c7a3899fb96",
     "context": "What a chart block shows instead of a chart",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.agentDefault.scope": {
+    "englishHash": "80f73d65bfec76d6d8fc834cb740b99d13f06b39186834df55d13060d888dec1",
+    "context": "Chat settings: says that a value comes from the agent of the chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.agentDefault.permission": {
+    "englishHash": "becb125f93bddf15dbbe43e045e28df5d9d1217f9f646423e5e5fe7cfded3bdf",
+    "context": "Chat settings: says that a value comes from the agent of the chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.chatError.compact": {
+    "englishHash": "1b04b065ca521314faccf2dbbd111fe57c06562daec9ac3acec6670610ae7a28",
+    "context": "Error shown in a chat",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "screens.gitAccess.changed": {
+    "englishHash": "05797202979a6bc8ce1e9956735dab3f7b2bdebfe921562e5956bab45fa4188d",
+    "context": "Notice over a repository page whose access was changed while it was open",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

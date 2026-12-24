@@ -1270,4 +1270,8 @@ export const screens = {
     other: 'One of {count} ways the chat went from here',
   },
   'screens.chart.yaml': 'YAML parse error: {error}',
+  'screens.agentDefault.scope': "Scope comes from this chat's agent.",
+  'screens.agentDefault.permission': "Permission mode comes from this chat's agent.",
+  'screens.chatError.compact': 'Compact failed: {error}',
+  'screens.gitAccess.changed': 'Repository access changed. Reconnect or choose another workspace.',
 } as const

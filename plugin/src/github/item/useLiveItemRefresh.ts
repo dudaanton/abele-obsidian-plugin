@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import { nextTick, onBeforeUnmount, watch } from 'vue'
 import {
   type RepositoryChange,
@@ -62,7 +63,7 @@ export function useLiveItemRefresh(options: LiveRefreshOptions) {
           if (change.kind === 'authority') {
             main.clear()
             Object.assign(screen, emptyScreen())
-            main.error.value = 'Repository access changed. Reconnect or choose another workspace.'
+            main.error.value = t('screens.gitAccess.changed')
             return
           }
           const location = props.sourceLocation

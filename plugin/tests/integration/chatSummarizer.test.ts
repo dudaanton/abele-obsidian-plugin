@@ -6,6 +6,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, shallowRef } from 'vue'
 import type { TFile } from 'obsidian'
+import { presentUiMessage, type UiMessage } from '@/i18n/streamBErrors'
+import { initializeLocale } from '../helpers/i18n'
 import { ChatSummarizer, type SummarizerHost } from '@/ai/ChatSummarizer'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
@@ -400,11 +402,16 @@ Fix the empty-input branch and rerun only the local parser unit test. Do not run
   it('reports a failed compaction, unlike a failed title', async () => {
     // Compaction is user-visible work: the chat is about to overflow and did not get shorter.
     nextError = new Error('offline')
-    const { host } = buildHost()
+    const errorPresentation = ref<UiMessage | null>(null)
+    const { host } = buildHost({ errorPresentation })
 
     await new ChatSummarizer(host).compact()
 
     expect(host.error.value).toBe('Compact failed: offline')
+    expect(presentUiMessage(errorPresentation.value!)).toBe('Compact failed: offline')
+    initializeLocale('ru')
+    expect(presentUiMessage(errorPresentation.value!)).toBe('Не удалось сжать чат: offline')
+    initializeLocale('en')
     expect(host.isCompacting.value).toBe(false)
   })
 })
