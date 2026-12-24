@@ -258,6 +258,7 @@ export class SettingsKeeper {
       file === null || file === undefined ? null : { sync: (file as { sync?: unknown }).sync }
     this.host.fresh(file === null)
     this.unreadable = file === undefined
+    const stoodIn = this.defaultsInMemory
     this.defaultsInMemory = this.unreadable
     this.gone = false
     this.unreadableTold = false
@@ -275,7 +276,9 @@ export class SettingsKeeper {
     const sections = this.asked.sections
     let completed = false
     if (sections && isSettingsObject(file)) {
-      const mine = this.base === null ? undefined : edits.apply(this.host.export())
+      // Defaults standing in for a file that could not be read are nobody's edits: what this
+      // device last had is in the sections' own record, as at a start.
+      const mine = this.base === null || stoodIn ? undefined : edits.apply(this.host.export())
       const whole = sections.complete(file as unknown as AbeleSettings, mine)
       completed = (whole as unknown) !== file
       const selected = sections.receive(

@@ -188,6 +188,23 @@ describe('a file from an older version that came while the app was closed', () =
   })
 })
 
+describe('a file read again after a start that could not read it', () => {
+  it('is taken as it is, not as the defaults that stood in for it', async () => {
+    const config = await start(FILLED, true)
+    const before = clone(onDisk())
+    config.destroy()
+
+    disk = { file: undefined, mtime: 5000 }
+    const next = install(true)
+    await next.loadSettings()
+    arrive(without(before, 'linter'))
+    await next.reloadSettings()
+    await next.saveSettings()
+
+    expect(onDisk()).toEqual(before)
+  })
+})
+
 describe('a key whose absence says something', () => {
   it('is one of these, and every other setting is always written', () => {
     const always = clone(
