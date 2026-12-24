@@ -11,6 +11,9 @@ import { READ_FIRST_EDIT } from './fileToolDescriptions'
 import { noteFileToolScriptWrite } from '@/scripting/trust/fileToolScriptWrite'
 import { noteAgentScriptWrite } from '@/scripting/trust/agentScriptWrites'
 
+/** How often the text is worked out again when the note is saved to at the same moment. */
+const MAX_BODY_ATTEMPTS = 5
+
 interface ActionParam {
   type:
     | 'set-property'
@@ -118,8 +121,23 @@ export function createReplaceTool(opts?: {
 
       // Apply actions
       let newPath = path
-      let oldContent: string | null = null
-      let newContent: string | null = null
+
+      const applyToProperties = (properties: Record<string, any>): Record<string, any> => {
+        let next = { ...properties }
+        for (const action of actions) {
+          next = action.applyPropertyReplacement(next)
+          next = action.applyPropertyContentReplacement(next)
+        }
+        return next
+      }
+      const bodyActions = actions.filter((action) => action.type === 'replace-in-content')
+      const applyToBody = (body: string): string =>
+        bodyActions.reduce((text, action) => action.applyContentReplacement(text), body)
+
+      // The body as this call alone would leave it. The person may be typing meanwhile: every
+      // step works on the text it finds at that moment, and this tells whether it found theirs.
+      let expectedBody = getNoteBody(await app.vault.read(file))
+      let othersWrote = false
 
       // Read current frontmatter
       if (!opts?.scriptAuthor && actions.some((action) => action.type !== 'move'))
@@ -129,24 +147,8 @@ export function createReplaceTool(opts?: {
         signal?.throwIfAborted()
         frontmatter = { ...fm }
       })
-      let newFrontmatter = { ...frontmatter }
-
-      for (const action of actions) {
-        newFrontmatter = action.applyPropertyReplacement(newFrontmatter)
-        newFrontmatter = action.applyPropertyContentReplacement(newFrontmatter)
-        newPath = action.applyPathReplacement(newPath)
-
-        if (action.type === 'replace-in-content') {
-          if (newContent === null) {
-            const raw = await app.vault.read(file)
-            newContent = oldContent = getNoteBody(raw)
-          }
-          newContent = action.applyContentReplacement(newContent)
-        }
-      }
-
-      // A call that matched nothing writes nothing, and says so.
-      const contentChanged = newContent !== oldContent
+      const newFrontmatter = applyToProperties(frontmatter)
+      for (const action of actions) newPath = action.applyPathReplacement(newPath)
 
       if (newPath !== path) assertExternalDestinationAvailable(app, newPath)
 
@@ -156,21 +158,29 @@ export function createReplaceTool(opts?: {
         signal?.throwIfAborted()
         await app.fileManager.processFrontMatter(file, (fm) => {
           signal?.throwIfAborted()
-          for (const [key, value] of Object.entries(newFrontmatter)) {
+          if (JSON.stringify({ ...fm }) !== JSON.stringify(frontmatter)) othersWrote = true
+          const next = applyToProperties(fm)
+          for (const [key, value] of Object.entries(next)) {
             fm[key] = value
           }
           for (const key of Object.keys(fm || {})) {
-            if (!(key in newFrontmatter)) {
+            if (!(key in next)) {
               delete fm[key]
             }
           }
         })
       }
 
-      // Apply content changes
-      if (contentChanged && newContent !== null) {
+      // Apply content changes. A call that matched nothing writes nothing, and says so.
+      let contentChanged = false
+      for (let attempt = 1; bodyActions.length && !contentChanged; attempt++) {
         const raw = await app.vault.read(file)
-        const updated = replaceNoteBody(raw, newContent)
+        const body = getNoteBody(raw)
+        const newBody = applyToBody(body)
+        if (newBody === body) break
+        if (attempt > MAX_BODY_ATTEMPTS)
+          throw new Error(`${path} keeps changing, so its text was not replaced. Read it again.`)
+        const updated = replaceNoteBody(raw, newBody)
         signal?.throwIfAborted()
         await noteFileToolScriptWrite(
           app,
@@ -180,7 +190,17 @@ export function createReplaceTool(opts?: {
           ctx?.session?.scriptReviewChatId
         )
         signal?.throwIfAborted()
-        await app.vault.modify(file, updated)
+        await app.vault.process(file, (current) => {
+          signal?.throwIfAborted()
+          // Saved to since it was read: the replacement is worked out again on the new text.
+          if (current !== raw) return current
+          contentChanged = true
+          return updated
+        })
+        if (contentChanged) {
+          if (body !== expectedBody) othersWrote = true
+          expectedBody = newBody
+        }
       }
 
       // An open editor is left to Obsidian, which merges the write into what is being typed:
@@ -201,10 +221,12 @@ export function createReplaceTool(opts?: {
       }
 
       // The text as this call left it, for the read guard. Only when it wrote: a call that
-      // just moved the note has shown the agent nothing it did not know.
+      // just moved the note has shown the agent nothing it did not know. Nor when somebody else
+      // wrote meanwhile: the agent has not seen their words, and must read before it writes again.
+      const left = fmChanged || contentChanged ? await app.vault.read(file) : null
       const seen =
-        fmChanged || contentChanged
-          ? { path: file.path, hash: contentHash(await app.vault.read(file)) }
+        left !== null && !othersWrote && getNoteBody(left) === expectedBody
+          ? { path: file.path, hash: contentHash(left) }
           : undefined
 
       const parts: string[] = []
