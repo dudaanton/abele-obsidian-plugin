@@ -1,0 +1,100 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { forgetRequestSecrets, RequestsModel } from '@/requests/RequestsModel'
+import { fakeNode, ports } from '../helpers/requestsFakeNode'
+
+const id = 'Samples/Create sample.http'
+beforeEach(() => forgetRequestSecrets())
+
+function deferred() {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { held, release }
+}
+
+/** Two environments, the read of each held back until its test lets it go. */
+async function switching() {
+  const node = fakeNode()
+  const p = ports()
+  p.prefs.set('environment', 'staging')
+  const model = new RequestsModel(node.rpc, 'project-1', p)
+  await model.load()
+  const read = node.rpc.environment.bind(node.rpc)
+  const gates = new Map<string, ReturnType<typeof deferred>>()
+  const failing = new Set<string>()
+  vi.spyOn(node.rpc, 'environment').mockImplementation(async (projectId, name) => {
+    await gates.get(name)?.held
+    if (failing.has(name)) throw new Error('disconnected')
+    return read(projectId, name)
+  })
+  const hold = (name: string) => {
+    const gate = deferred()
+    gates.set(name, gate)
+    return gate.release
+  }
+  return { node, model, prefs: p.prefs, hold, failing }
+}
+
+it('waits for the environment just picked instead of sending to the previous address', async () => {
+  const { node, model, hold } = await switching()
+  const release = hold('local')
+  const picked = model.selectEnvironment('local')
+  const sent = model.send(id, { interactive: true })
+  await Promise.resolve()
+  expect([model.state.environment, model.state.env?.name]).toEqual(['staging', 'staging'])
+  release()
+  await Promise.all([picked, sent])
+  expect(node.sent).toHaveLength(1)
+  expect(node.sent[0]).toMatchObject({
+    environment: 'local',
+    url: 'http://localhost:4000/samples',
+  })
+})
+
+it('keeps the environment whole and sends nothing meanwhile when the new one cannot be read', async () => {
+  const { node, model, prefs, hold, failing } = await switching()
+  const release = hold('local')
+  failing.add('local')
+  const picked = model.selectEnvironment('local')
+  const sent = model.send(id, { interactive: true })
+  release()
+  await expect(picked).rejects.toThrow('disconnected')
+  await expect(sent).rejects.toThrow('disconnected')
+  expect(node.sent).toHaveLength(0)
+  expect([model.state.environment, model.state.env?.name]).toEqual(['staging', 'staging'])
+  expect(prefs.get('environment')).toBe('staging')
+  await model.send(id, { interactive: true })
+  expect(node.sent[0]).toMatchObject({
+    environment: 'staging',
+    url: 'https://staging.test/samples',
+  })
+})
+
+it('the last of two quick switches wins whichever answer comes first', async () => {
+  const { model, prefs, hold } = await switching()
+  const release = hold('local')
+  const first = model.selectEnvironment('local')
+  await model.selectEnvironment('staging')
+  release()
+  await first
+  expect([model.state.environment, model.state.env?.name]).toEqual(['staging', 'staging'])
+  expect(prefs.get('environment')).toBe('staging')
+})
+
+it('a list read again meanwhile does not undo a switch under way', async () => {
+  const { model, hold } = await switching()
+  const release = hold('local')
+  const picked = model.selectEnvironment('local')
+  await model.load()
+  release()
+  await picked
+  expect([model.state.environment, model.state.env?.name]).toEqual(['local', 'local'])
+})
+
+it('removing the environment in use moves on to the next one with its own values', async () => {
+  const { node, model } = await switching()
+  vi.spyOn(node.rpc, 'removeEnvironment').mockResolvedValue(undefined)
+  await model.removeEnvironment('staging')
+  expect([model.state.environment, model.state.env?.name]).toEqual(['local', 'local'])
+})

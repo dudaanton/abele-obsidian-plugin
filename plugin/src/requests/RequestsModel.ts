@@ -88,6 +88,8 @@ export class RequestsModel {
   private stopListPolling?: () => void
   private readonly wait: (ms: number) => Promise<void>
   private readonly held: HeldSecrets
+  /** The environment being read; the one shown stays whole until its values are in. */
+  private switching?: { name: string | undefined; work: Promise<void> }
 
   constructor(
     readonly rpc: HttpRpc,
@@ -174,21 +176,27 @@ export class RequestsModel {
       ]
       this.state.error = ''
       const remembered = this.ports.prefs.get('environment')
+      const chosen = this.chosenEnvironment()
       const pick =
-        this.state.environment && this.state.environments.includes(this.state.environment)
-          ? this.state.environment
+        chosen && this.state.environments.includes(chosen)
+          ? chosen
           : remembered && this.state.environments.includes(remembered)
             ? remembered
             : this.state.environments[0]
-      if (pick !== this.state.environment || !this.state.env) await this.readEnvironment(pick)
+      if (pick !== chosen || (!this.state.env && !this.switching)) await this.readEnvironment(pick)
       await this.refreshFiles()
       // File environments are known only after that inventory. Keep a person's selection
       // made while it ran; otherwise restore the remembered file environment as well.
+      const kept = this.ports.prefs.get('environment')
       const filePick =
-        remembered && this.state.environments.includes(remembered)
-          ? remembered
+        kept && this.state.environments.includes(kept)
+          ? kept
           : (this.state.environment ?? this.state.environments[0])
-      if (this.state.environment === pick && (filePick !== pick || !this.state.env))
+      if (
+        !this.switching &&
+        this.state.environment === pick &&
+        (filePick !== pick || !this.state.env)
+      )
         await this.readEnvironment(filePick)
     } catch (e) {
       console.debug('[requests] List unavailable', e)
@@ -199,17 +207,36 @@ export class RequestsModel {
     }
   }
 
-  private async readEnvironment(name: string | undefined) {
-    this.state.environment = name
-    this.state.env = name
-      ? (this.files?.environments.find((e) => e.id === name)?.doc ??
-        (await this.rpc.environment(this.projectId, name)))
-      : undefined
+  /** The environment asked for last, its values read or still on their way. */
+  private chosenEnvironment() {
+    return this.switching ? this.switching.name : this.state.environment
+  }
+
+  /** The name and its values change together, or not at all; the latest choice wins. */
+  private readEnvironment(name: string | undefined): Promise<void> {
+    const turn = { name, work: Promise.resolve() }
+    this.switching = turn
+    turn.work = (async () => {
+      try {
+        const env = name
+          ? (this.files?.environments.find((e) => e.id === name)?.doc ??
+            (await this.rpc.environment(this.projectId, name)))
+          : undefined
+        if (this.switching !== turn) return
+        this.state.environment = name
+        this.state.env = env
+      } catch (e) {
+        if (this.switching === turn) throw e
+      } finally {
+        if (this.switching === turn) this.switching = undefined
+      }
+    })()
+    return turn.work
   }
 
   async selectEnvironment(name: string) {
     await this.readEnvironment(name)
-    this.ports.prefs.set('environment', name)
+    if (this.state.environment === name) this.ports.prefs.set('environment', name)
   }
 
   async createEnvironment(name: string, base?: string) {
@@ -242,7 +269,12 @@ export class RequestsModel {
     await this.rpc.removeEnvironment(this.projectId, name)
     this.held.forget(name)
     this.state.environments = this.state.environments.filter((e) => e !== name)
-    if (this.state.environment === name) await this.readEnvironment(this.state.environments[0])
+    const chosen = this.chosenEnvironment()
+    if (this.state.environment === name) {
+      this.state.environment = undefined
+      this.state.env = undefined
+    }
+    if (chosen === name) await this.readEnvironment(this.state.environments[0])
   }
 
   /** The secret values of the environment in use, held in memory. */
@@ -645,10 +677,13 @@ export class RequestsModel {
   // ── Sending ──
 
   async send(id: string, options: SendOptions): Promise<HttpOutcome> {
+    // An environment just picked is the one meant: its values first, and no send if they fail.
+    await this.switching?.work
     await this.flush(id)
     const entry = this.entry(id)
     if (!entry.doc && id.startsWith('file:')) await this.open(id)
     const doc = (entry.doc ??= await this.rpc.get(this.projectId, id))
+    while (this.switching) await this.switching.work
     const file = this.files?.get(id)
     if (file?.gone) throw new Error('The request file is gone')
     const missingCapture = this.files?.captures(id).find((c) => c.value === undefined)
