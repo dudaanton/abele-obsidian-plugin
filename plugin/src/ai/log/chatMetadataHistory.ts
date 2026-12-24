@@ -7,8 +7,6 @@ import {
 } from './cooperativeWork'
 import { isMetadataLine, logLines, parseLegacy } from './chatRecords'
 
-/** What a log says about its chat now: the last metadata record, less what earlier ones settled for good. */
-
 /** Kept self-contained with the log codec: only positive records retire an identity. */
 function settledAttention(state: NonNullable<ChatMetadata['attention']> = {}): Set<string> {
   const settled = new Set(state.resolved ?? [])
@@ -18,7 +16,7 @@ function settledAttention(state: NonNullable<ChatMetadata['attention']> = {}): S
     settled.add(state.question.id)
   // Metadata is appended on every checkpoint. Avoid allocating entry tuples and several
   // intermediate arrays for every historical copy of the (potentially large) tool ledger.
-  for (const id of Object.keys(state.tools ?? {})) if (state.tools[id] === 'done') settled.add(id)
+  for (const id of Object.keys(state.tools ?? {})) if (state.tools![id] === 'done') settled.add(id)
   return settled
 }
 
@@ -80,7 +78,7 @@ export function mergeMetadataEvidence(
   for (const id of settled) if (!currentSettled.has(id)) extra.push(id)
   const accepted: [string, NonNullable<typeof prior.tools>[string]][] = []
   for (const id of Object.keys(prior.tools ?? {})) {
-    const phase = prior.tools[id]
+    const phase = prior.tools![id]
     if (phase !== 'done' && !state.tools?.[id] && !currentSettled.has(id))
       accepted.push([id, phase])
   }
