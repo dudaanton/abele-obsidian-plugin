@@ -186,7 +186,7 @@ const concatTypedArray3 = (a, b, c) => {
 const decoder = new TextDecoder()
 const getString = buffer => decoder.decode(buffer)
 const getUint = buffer => {
-    if (!buffer) return
+    if (!buffer?.byteLength) return // ABELE PATCH: a field past the end of a short header
     const l = buffer.byteLength
     const func = l === 4 ? 'getUint32' : l === 2 ? 'getUint16' : 'getUint8'
     return new DataView(buffer)[func](0)
@@ -547,6 +547,9 @@ export class MOBI extends PDB {
     #getHeaders(buf) {
         const palmdoc = getStruct(PALMDOC_HEADER, buf)
         const mobi = getStruct(MOBI_HEADER, buf)
+        // ABELE PATCH: a header shorter than this has no flags for what trails each text record;
+        // what stands there is the title or the metadata, and read as flags it ate the text.
+        if (mobi.length < 228) mobi.trailingFlags = 0
         if (mobi.magic !== 'MOBI') throw new Error('Missing MOBI header')
 
         const { titleOffset, titleLength, localeLanguage, localeRegion } = mobi

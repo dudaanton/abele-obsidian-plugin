@@ -123,6 +123,39 @@ describe('a Kindle book', () => {
   })
 })
 
+describe('an old Mobipocket book', () => {
+  /** Version 4: a header of 116 bytes, with the title where later ones keep their flags. */
+  const build = (title: string) => {
+    const text = strToU8('<html><body><p>All of the old book is here.</p></body></html>')
+    const name = strToU8(title)
+    const record0 = new Uint8Array(132 + name.length)
+    const v = new DataView(record0.buffer)
+    v.setUint16(0, 1)
+    v.setUint32(4, text.length)
+    v.setUint16(8, 1)
+    v.setUint16(10, 4096)
+    record0.set(strToU8('MOBI'), 16)
+    v.setUint32(20, 116)
+    v.setUint32(24, 2)
+    v.setUint32(28, 65001)
+    v.setUint32(36, 4)
+    v.setUint32(84, 132)
+    v.setUint32(88, name.length)
+    v.setUint32(108, 0xffffffff)
+    record0.set(name, 132)
+    return new Blob([pdb([record0, text]) as BlobPart])
+  }
+
+  it.each([
+    ['short', 'Old book'],
+    ['long', 'An old book with a long name '.repeat(6)],
+  ])('with a %s title keeps all of its text', async (_, title) => {
+    const book = await new MOBI({ unzlib: (data) => data }).open(build(title))
+    expect(book.metadata?.title).toBe(title)
+    expect(await textOf(book, 0)).toContain('All of the old book is here.')
+  })
+})
+
 it('a section without a page is left as it is by the cleaning', () => {
   const book = { sections: [{ linear: 'no' }] } as unknown as FoliateBook
   expect(() => cleanSections(book)).not.toThrow()
