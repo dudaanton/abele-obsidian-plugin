@@ -4,6 +4,7 @@
  * Used by Duplicate, by Alt-dragging, and by pasting what was copied, on this canvas or another.
  */
 import { nanoid } from 'nanoid'
+import { pointSchema } from './authoring'
 import type { CanvasOperation } from './edit'
 import { parentsOf, type CanvasGraph } from './model'
 import { moveIds } from './selection'
@@ -31,18 +32,21 @@ export function clipOf(graph: CanvasGraph, ids: ReadonlySet<string>): CanvasClip
   }
 }
 
-type Point = { x: number; y: number }
-/** Connections and lines keep their bends and label in world coordinates, so those move too. */
-const moved = (extra: Record<string, unknown> | undefined, dx: number, dy: number) => {
-  const shift = (p: unknown) =>
-    p && typeof p === 'object' && 'x' in p && 'y' in p
-      ? { ...p, x: (p as Point).x + dx, y: (p as Point).y + dy }
-      : p
-  return {
-    ...(Array.isArray(extra?.waypoints) ? { waypoints: extra.waypoints.map(shift) } : {}),
-    ...(extra?.labelPosition ? { labelPosition: shift(extra.labelPosition) } : {}),
-  }
+/**
+ * Connections and lines keep their bends and label in the canvas's own coordinates, so those
+ * move with the copy.
+ */
+const shifted = (point: unknown, dx: number, dy: number) => {
+  const parsed = pointSchema.safeParse(point)
+  return parsed.success ? { x: parsed.data.x + dx, y: parsed.data.y + dy } : point
 }
+const movedRoute = (abele: Record<string, unknown>, dx: number, dy: number) => ({
+  ...abele,
+  ...(Array.isArray(abele.waypoints)
+    ? { waypoints: abele.waypoints.map((p) => shifted(p, dx, dy)) }
+    : {}),
+  ...(abele.labelPosition ? { labelPosition: shifted(abele.labelPosition, dx, dy) } : {}),
+})
 
 /**
  * Edits that put a copy of a clip on a canvas, moved by dx, dy, with fresh ids: frames before
@@ -93,7 +97,7 @@ export function copyOps(
           id: nanoid(),
           fromNode: fresh.get(e.fromNode),
           toNode: fresh.get(e.toNode),
-          ...(e.abele ? { abele: { ...e.abele, ...moved(e.abele, dx, dy) } } : {}),
+          ...(e.abele ? { abele: movedRoute(e.abele, dx, dy) } : {}),
         },
       })
   for (const line of linesOf(graph)) {
@@ -103,7 +107,9 @@ export function copyOps(
       op: 'add_line',
       line: {
         ...line,
-        ...moved(line, dx, dy),
+        ...(line.labelPosition
+          ? { labelPosition: { x: line.labelPosition.x + dx, y: line.labelPosition.y + dy } }
+          : {}),
         id,
         from: { x: line.from.x + dx, y: line.from.y + dy },
         to: { x: line.to.x + dx, y: line.to.y + dy },
