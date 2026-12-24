@@ -77,6 +77,31 @@ it('keeps an edit that was not saved when its request is opened again', async ()
   model.destroy()
 })
 
+it('writes an edit that was not saved before it is sent or its tab closes', async () => {
+  const { model, id, file } = await refusedOnce()
+  await Promise.all([model.flush(id), vi.advanceTimersByTimeAsync(10)])
+  expect(file.text).toContain('/typed')
+  expect(model.entry(id).error).toBeUndefined()
+  model.destroy()
+})
+
+it('still refuses an edit that was not saved once the file says something else', async () => {
+  const { model, id, file } = await refusedOnce()
+  file.text = two.replace('/first', '/outside')
+  await expect(model.flush(id)).rejects.toThrow(/changed/)
+  expect(file.text).toContain('/outside')
+  expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
+  model.destroy()
+})
+
+it('writes an edit that was not saved when the plugin unloads', async () => {
+  const { model, port } = await refusedOnce()
+  const last: string[] = []
+  port.writeLast = async (_path, _base, text) => void last.push(text)
+  model.destroy()
+  expect(last).toEqual([two.replace('/first', '/typed')])
+})
+
 it('saves an edit made while the previous one is still being written', async () => {
   vi.useFakeTimers()
   const { file, port } = slowFile(two)

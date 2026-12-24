@@ -583,9 +583,12 @@ export class RequestsModel {
   async flush(id: string) {
     const pending = this.saves.get(id)
     if (!pending) {
-      if (id.startsWith('file:') && this.entry(id).error) throw new Error(this.entry(id).error)
       const entry = this.state.entries[id]
-      if (entry?.unsaved && entry.doc) await this.saveDoc(id, entry.doc)
+      const waits = id.startsWith('file:')
+        ? entry?.error && this.files?.isEditing(id)
+        : entry?.unsaved
+      if (waits && entry.doc) await this.saveDoc(id, entry.doc)
+      else if (id.startsWith('file:') && entry?.error) throw new Error(entry.error)
       return
     }
     if (pending.work === undefined) {
@@ -791,6 +794,10 @@ export class RequestsModel {
           console.debug('[requests] Last edit not written', e)
         )
     }
+    // So is one its file did not take before.
+    for (const [id, entry] of Object.entries(this.state.entries))
+      if (entry.doc && entry.error && this.files?.port.writeLast && this.files.isEditing(id))
+        inFiles.set(id, entry.doc)
     for (const work of this.files?.saveLast(inFiles) ?? [])
       void work.catch((e) => console.debug('[requests] Last edit not written', e))
   }
