@@ -233,3 +233,37 @@ describe('a timer started again before its note is indexed', () => {
     expect((await ends()).filter((end) => end === null)).toHaveLength(1)
   })
 })
+
+describe('a new timer whose name another note takes at the moment of writing', () => {
+  const TAKEN = 'Timers/2024-03-01 Sample 00-01.md'
+  const OWN = 'Timers/2024-03-01 Sample 00-01 (1).md'
+  const textAt = (path: string) => app.vault.read(app.vault.getFileByPath(path)!)
+
+  it('starts under the next name and is the one that is stopped', async () => {
+    installList()
+    const create = app.vault.create.bind(app.vault)
+    vi.spyOn(app.vault, 'create').mockImplementationOnce(async () => {
+      await create(TAKEN, 'Arrived first')
+      throw new Error('File already exists.')
+    })
+    await createTimeEntry({ groups: ['[[Sample]]'] }, false)
+    expect(await getNoteData(OWN)).toMatchObject({ start: '2024-03-01T00:01:00', end: null })
+
+    expect(await stopActiveTimeEntry()).toBe(true)
+    expect(await getNoteData(OWN)).toMatchObject({ end: '2024-03-01T00:01:00' })
+    expect(await textAt(TAKEN)).toBe('Arrived first')
+  })
+
+  it('leaves that note alone when the timer could not be made at all', async () => {
+    installList()
+    const create = app.vault.create.bind(app.vault)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(app.vault, 'create').mockImplementationOnce(async () => {
+      await create(TAKEN, 'Arrived first')
+      throw new Error('locked')
+    })
+    await createTimeEntry({ groups: ['[[Sample]]'] }, false)
+    expect(await stopActiveTimeEntry()).toBe(false)
+    expect(await textAt(TAKEN)).toBe('Arrived first')
+  })
+})

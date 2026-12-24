@@ -143,8 +143,19 @@ const startTimer = async (data: TimeEntryCreateDTO | undefined, focus: boolean):
   const { app } = GlobalStore.getInstance()
   const template = new TimeEntryNoteTemplate(app)
 
-  await template.createNoteWithTemplate({ start, end: null, groups, entryName, entryFolder }, focus)
-
-  const file = app.vault.getAbstractFileByPath(availablePath)
-  if (list && file instanceof TFile) started = { file, key, list, at: Date.now() }
+  await template.createNoteWithTemplate(
+    { start, end: null, groups, entryName, entryFolder },
+    focus,
+    false,
+    {
+      newNote: {
+        path: availablePath,
+        // Only the note made here is this timer's: whatever has the name it asked for may not be.
+        created: (path) => {
+          const file = app.vault.getAbstractFileByPath(path)
+          if (list && file instanceof TFile) started = { file, key, list, at: Date.now() }
+        },
+      },
+    }
+  )
 }
