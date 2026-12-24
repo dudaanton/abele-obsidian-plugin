@@ -12,8 +12,9 @@ import { credential, SECRET_NAME, scrubSecrets, literalSecretParts } from './imp
 import { FileCollections } from './FileCollections'
 import type { HttpOutcome, HttpSend } from '@/components/debugger/http/types'
 import {
+  addressOf,
+  carries,
   evaluateChecks,
-  fill,
   missingVars,
   outgoing,
   varsOf,
@@ -313,23 +314,30 @@ export class RequestsModel {
     if (this.state.environment) this.held.set(this.state.environment, key, value, origin)
   }
 
-  /** Where a request goes, with the environment's plain values put in. */
-  private targetOf(doc: RequestDoc) {
-    return originOf(fill(doc.url, varsOf(this.state.env, {})))
+  private idOf(doc: RequestDoc) {
+    return Object.keys(this.state.entries).find((id) => this.entry(id).doc === doc)
+  }
+
+  /** The values a request is filled with besides held secrets: its own file's before the
+   * environment's, wherever the address and what is in it are worked out. */
+  private plainVars(id?: string): Record<string, string> {
+    const env = varsOf(this.state.env, {})
+    return { ...env, ...(id ? this.files?.values(id, env) : undefined) }
   }
 
   /** The values the environment in use puts into this request: a secret only for its origin,
    * see `HeldSecrets`. Without a request, none of the secrets. */
-  vars(doc?: RequestDoc, person = false): Record<string, string> {
-    const id = doc
-      ? Object.keys(this.state.entries).find((id) => this.entry(id).doc === doc)
-      : undefined
-    const captures = id ? (this.files?.values(id, varsOf(this.state.env, {})) ?? {}) : {}
-    if (!doc || !this.state.environment) return { ...varsOf(this.state.env, {}), ...captures }
-    const to = this.targetOf(doc)
+  vars(
+    doc?: RequestDoc,
+    person = false,
+    id = doc ? this.idOf(doc) : undefined
+  ): Record<string, string> {
+    const plain = this.plainVars(id)
+    if (!doc || !this.state.environment) return plain
+    const to = originOf(addressOf(doc, plain))
     return {
       ...varsOf(this.state.env, this.held.forTarget(this.state.environment, to, person)),
-      ...captures,
+      ...plain,
     }
   }
 
@@ -690,12 +698,12 @@ export class RequestsModel {
   async prepared(id: string): Promise<Outgoing> {
     if (!this.entry(id).doc && id.startsWith('file:')) await this.open(id)
     const doc = this.entry(id).doc ?? (await this.rpc.get(this.projectId, id))
-    return outgoing(doc, this.vars(doc))
+    return outgoing(doc, this.vars(doc, false, id))
   }
 
   /** Why it cannot go as it is, in words; nothing when it can. */
-  blocked(doc: RequestDoc, person = true): string | undefined {
-    const vars = this.vars(doc, person)
+  blocked(doc: RequestDoc, person = true, id = this.idOf(doc)): string | undefined {
+    const vars = this.vars(doc, person, id)
     const why = this.state.environment
       ? this.held.why(this.state.environment, missingVars(doc, vars))
       : undefined
@@ -704,10 +712,8 @@ export class RequestsModel {
   }
 
   /** Binds the secrets a person's send takes with no origin yet to where it goes. */
-  private bindSecrets(doc: RequestDoc) {
-    const to = this.targetOf(doc)
-    if (to && this.state.environment)
-      this.held.bind(this.state.environment, missingVars(doc, varsOf(this.state.env, {})), to)
+  private bindSecrets(taken: string[], to: string | undefined) {
+    if (to && this.state.environment) this.held.bind(this.state.environment, taken, to)
   }
 
   // ── Sending ──
@@ -724,7 +730,7 @@ export class RequestsModel {
     if (file?.gone) throw new Error('The request file is gone')
     const missingCapture = this.files?.captures(id).find((c) => c.value === undefined)
     if (missingCapture) throw new Error(`Send ${missingCapture.from.name} first`)
-    const why = this.blocked(doc, options.interactive)
+    const why = this.blocked(doc, options.interactive, id)
     if (why) throw new Error(why)
     // The environment it goes in, whatever is picked while it is on its way.
     const environment = this.state.environment ?? ''
@@ -738,9 +744,11 @@ export class RequestsModel {
     let answered: HttpOutcome
     let unkept: unknown
     try {
-      const vars = this.vars(doc, options.interactive)
-      if (options.interactive) this.bindSecrets(doc)
+      const vars = this.vars(doc, options.interactive, id)
       let out = outgoing(doc, vars)
+      // The secrets held in memory that it takes: whatever else had no value stopped it above.
+      const taken = missingVars(doc, this.plainVars(id))
+      if (options.interactive) this.bindSecrets(taken, originOf(out.url))
       if (doc.scripts.before) {
         const r = await this.ports.scripts.run(
           doc.scripts.before,
@@ -758,6 +766,10 @@ export class RequestsModel {
             throw new Error(
               `The script ${doc.scripts.before} sends this request to another address; send it yourself`
             )
+          // A person's may, but without the secrets meant for where it was going.
+          const strayed = taken.filter((name) => carries(out, vars[name]!))
+          if (originOf(out.url) !== to && strayed.length)
+            throw new Error(this.held.why(environment, strayed))
         }
       }
       const keyed = await this.ports.keys.prepare(out, options.interactive, options.signal)

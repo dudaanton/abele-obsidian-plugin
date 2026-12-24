@@ -1,6 +1,7 @@
 // The saved requests the agent's tools work on: the project the Requests view shows.
 import type { RequestToolContext } from '@/ai/tools/RequestTools'
 import { RequestsService } from './RequestsService'
+import { SECRET_NAME } from './importers/shared'
 import { outgoing, varsOf } from './resolve'
 import type { ChatSession } from '@/ai/ChatSession'
 import {
@@ -172,6 +173,10 @@ export async function sendPreview(
     for (const exposed of fileEnvironment.exposed) {
       if (fileEnvironment.locations[exposed.key] === exposed.file) delete vars[exposed.key]
     }
+  // The file's own values win over the environment's, as they do when it is sent.
+  for (const [key, value] of Object.entries(m.files?.values(id, vars) ?? {}))
+    if (SECRET_NAME.test(key)) delete vars[key]
+    else vars[key] = value
   const out = outgoing(doc, vars)
   const plain = (t: string) => t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
   const scripts = [

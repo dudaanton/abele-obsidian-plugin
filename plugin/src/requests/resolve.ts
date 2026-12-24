@@ -75,6 +75,14 @@ export interface Outgoing {
   body?: string
 }
 
+/** Whether a value is in a request somewhere, as it is or as an address or a form writes it. */
+export function carries(out: Outgoing, value: string) {
+  if (!value) return false
+  return [out.url, ...Object.entries(out.headers).flat(), out.body ?? ''].some(
+    (text) => text.includes(value) || text.includes(encodeURIComponent(value))
+  )
+}
+
 /** What a body is said to be when the request does not say it itself. */
 const BODY_TYPE: Partial<Record<string, string>> = {
   json: 'application/json',
