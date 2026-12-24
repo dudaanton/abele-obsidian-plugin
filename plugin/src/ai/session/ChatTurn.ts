@@ -25,6 +25,7 @@ import type { nodeScopeEntries } from '../nodeScope'
 import type { PolicyDecision } from '../interceptor/policy'
 import type { TurnPolicy } from '../interceptor/turnPolicy'
 import { AgentLoop } from '../client/AgentLoop'
+import { waitingServiceFor } from '@/secrets/destinations'
 import { DEFAULT_RETRY, retryPlan, providerErrorPresentation } from '../retry'
 import type { ChatMessage } from '../types'
 import { mobileBackground } from '../mobileBackground'
@@ -94,6 +95,10 @@ export interface TurnHost {
   readonly wakes: Pick<ChatWakes, 'resumeDelegationWake'>
   readonly persistence: Pick<ChatPersistence, 'persistTimer'>
 }
+
+/** A key that waits for its address is said in the person's language; the rest as the provider did. */
+const presentTurnError = (error: string): UiMessage | null =>
+  waitingServiceFor(error, AbeleConfig.getInstance())?.message ?? providerErrorPresentation(error)
 
 /**
  * One turn of the agent loop at a time: the request, what streams back, automatic retries and the
@@ -203,7 +208,7 @@ export class ChatTurn {
           this.streamingThinking.value += se.delta
         } else if (se.type === 'error') {
           this.host.errorPresentation.value = se.error
-            ? providerErrorPresentation(se.error)
+            ? presentTurnError(se.error)
             : uiMessage('streamBError.545311af41')
           this.host.error.value = se.error || 'Unknown streaming error'
           console.error('[Abele AI]', se.error)
@@ -217,7 +222,7 @@ export class ChatTurn {
           const am = msg
 
           if (am.errorMessage) {
-            this.host.errorPresentation.value = providerErrorPresentation(am.errorMessage)
+            this.host.errorPresentation.value = presentTurnError(am.errorMessage)
             this.host.error.value = am.errorMessage
             console.error('[Abele AI]', am.errorMessage)
           }
@@ -696,7 +701,7 @@ export class ChatTurn {
       const errObj = err instanceof Error ? err : new Error(String(err))
       if (errObj.name === 'AbortError') return
       this.host.errorPresentation.value = errObj.message
-        ? (providerErrorPresentation(errObj.message) ?? uiErrorMessage(errObj))
+        ? (presentTurnError(errObj.message) ?? uiErrorMessage(errObj))
         : uiMessage('streamBError.0f56130f3d')
       this.host.error.value = errObj.message || 'An unknown error occurred'
       console.error('[Abele AI]', err)

@@ -100,6 +100,8 @@ export function retryPlan(
   failure: string,
   attempt: number
 ): { of: number; waitMs: number } | null {
+  // A key waiting for a person is not a failure that passes, whatever words the address holds.
+  if (/^The key for .+ was not sent: /.test(failure)) return null
   const of =
     isTransportFailure(failure) && settings.attempts >= 0
       ? Math.max(2, settings.attempts)

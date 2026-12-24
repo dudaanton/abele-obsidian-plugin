@@ -90,12 +90,26 @@
       </div>
     </template>
 
-    <span v-if="failure" class="abele-voice__error">{{ failure }}</span>
+    <span v-if="failure" class="abele-voice__error" role="alert">{{ failure }}</span>
+    <div v-if="waiting && !busy" class="abele-voice__row">
+      <Button
+        class="abele-voice__allow"
+        :text="t('settings.keyAddress.allowAndContinue')"
+        accent
+        :tooltip="
+          t('settings.keyAddress.allowTooltip', {
+            name: waiting.destination.name,
+            origin: waiting.destination.origin,
+          })
+        "
+        @click="allowAndContinue"
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 import { Notice } from 'obsidian'
 import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
@@ -104,6 +118,10 @@ import { useRecorder } from '@/audio/useRecorder'
 import { toWav } from '@/audio/wav'
 import { transcribe } from '@/ai/transcription'
 import { transcriptionOptions } from '@/ai/transcriptionSettings'
+import { t } from '@/i18n'
+import { presentUiError } from '@/i18n/streamBErrors'
+import { KeyAddressWaits, type Destination } from '@/secrets/destinations'
+import { allowWaitingService, keyConsentError } from '@/secrets/manualConsent'
 
 const props = withDefaults(
   defineProps<{
@@ -146,6 +164,8 @@ const win = () => root.value?.win ?? window
 const recorder = useRecorder(window)
 const busy = ref(false)
 const failure = ref('')
+/** The key waits for this address; `again` is what was asked for when it was found waiting. */
+const waiting = shallowRef<{ destination: Destination; again: () => Promise<void> } | null>(null)
 const playing = ref(false)
 const progress = ref<number | undefined>(undefined)
 
@@ -167,6 +187,7 @@ const clock = (ms: number) => {
 
 const begin = async () => {
   failure.value = ''
+  waiting.value = null
   await recorder.start()
 }
 
@@ -175,6 +196,7 @@ const finish = async () => {
 }
 
 const discard = () => {
+  waiting.value = null
   stopPlaying()
   recorder.reset()
   emit('close')
@@ -214,7 +236,7 @@ const togglePlay = () => {
  * Recorded as webm or mp4 depending on the engine, and sent as WAV, because that is the one
  * format every provider behind OpenRouter accepts — see `audio/wav.ts`.
  */
-const words = async (): Promise<string | null> => {
+const words = async (again: () => Promise<void>): Promise<string | null> => {
   const blob = recorder.recording.value
   if (!blob) return null
 
@@ -224,14 +246,19 @@ const words = async (): Promise<string | null> => {
   transcriptionRequest = request
   busy.value = true
   failure.value = ''
+  waiting.value = null
   try {
+    // Before the slow part: a key that waits is said while the recording is still on screen.
+    const options = transcriptionOptions()
     const wav = await toWav(blob, win() as Window & typeof window)
     if (request.signal.aborted) return null
-    const text = await transcribe(wav, { ...transcriptionOptions(), signal: request.signal })
+    const text = await transcribe(wav, { ...options, signal: request.signal })
     return mine === attempt ? text : null
   } catch (error) {
     if (mine === attempt) {
-      failure.value = error instanceof Error ? error.message : String(error)
+      failure.value = presentUiError(error)
+      if (error instanceof KeyAddressWaits)
+        waiting.value = { destination: error.destination, again }
       // The panel that would have shown it has gone.
       if (takeOver) new Notice(failure.value)
     }
@@ -242,6 +269,21 @@ const words = async (): Promise<string | null> => {
       busy.value = false
     }
   }
+}
+
+/** Allows exactly the address named, then does what was asked with the same recording. */
+const allowAndContinue = async () => {
+  const held = waiting.value
+  if (!held) return
+  waiting.value = null
+  try {
+    await allowWaitingService(held.destination)
+  } catch (error) {
+    failure.value = keyConsentError(error)
+    waiting.value = held
+    return
+  }
+  await held.again()
 }
 
 /** Set once the panel has gone and somebody waits for its words: events reach no one then. */
@@ -264,8 +306,8 @@ const cancelWords = () => {
   busy.value = false
 }
 
-const toText = async () => {
-  const text = await words()
+const toText = async (): Promise<void> => {
+  const text = await words(toText)
   if (text === null || takenOver(text)) return
 
   emit('text', text)
@@ -274,8 +316,8 @@ const toText = async () => {
 }
 
 /** The words to the clipboard: for somewhere this panel cannot reach on its own. */
-const toClipboard = async () => {
-  const text = await words()
+const toClipboard = async (): Promise<void> => {
+  const text = await words(toClipboard)
   if (text === null || takenOver(text)) return
 
   await win().navigator.clipboard.writeText(text)
@@ -284,8 +326,8 @@ const toClipboard = async () => {
   emit('close')
 }
 
-const toSend = async () => {
-  const text = await words()
+const toSend = async (): Promise<void> => {
+  const text = await words(toSend)
   if (text === null || takenOver(text)) return
 
   emit('send', text)
@@ -293,8 +335,8 @@ const toSend = async () => {
   emit('close')
 }
 
-const toNote = async () => {
-  const text = await words()
+const toNote = async (): Promise<void> => {
+  const text = await words(toNote)
   if (text === null || takenOver(text)) return
 
   emit('note', text)

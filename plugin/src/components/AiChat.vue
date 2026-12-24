@@ -352,6 +352,21 @@
               @click="onRetryWithFallback"
             />
             <Button
+              v-if="waitingAddress"
+              data-testid="chat-allow-address"
+              :text="t('settings.keyAddress.allowAndContinue')"
+              accent
+              :disabled="allowingAddress"
+              :tooltip="
+                t('settings.keyAddress.allowTooltip', {
+                  name: waitingAddress.name,
+                  origin: waitingAddress.origin,
+                })
+              "
+              @click="onAllowAddress"
+            />
+            <Button
+              v-else
               :text="retrying ? t('streamB.retryNow.5148c3') : t('streamB.retry.942087')"
               accent
               @click="onRetryRequest"
@@ -613,6 +628,8 @@ import AiCommentTrail from './AiCommentTrail.vue'
 import AiDiscussionAnchor from './AiDiscussionAnchor.vue'
 import TemplateVariablesModal from './TemplateVariablesModal.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { waitingServiceFor } from '@/secrets/destinations'
+import { allowWaitingService, keyConsentError } from '@/secrets/manualConsent'
 import { ChatService } from '@/ai/ChatService'
 import AiNodeScopeChips from './AiNodeScopeChips.vue'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -1646,6 +1663,29 @@ const fallbackModelName = computed(
 
 const onRetryRequest = async () => {
   await session.value?.retryRequest()
+}
+
+/** The failed request's key waits for its address: the card allows it and asks again. */
+const waitingAddress = computed(() => {
+  const failed = session.value?.error.value
+  void AbeleConfig.getInstance().version.value
+  return failed ? waitingServiceFor(failed, AbeleConfig.getInstance())?.destination : undefined
+})
+const allowingAddress = ref(false)
+const onAllowAddress = async () => {
+  const destination = waitingAddress.value
+  const asked = session.value
+  if (!destination || allowingAddress.value) return
+  allowingAddress.value = true
+  try {
+    await allowWaitingService(destination)
+  } catch (error) {
+    new Notice(keyConsentError(error))
+    return
+  } finally {
+    allowingAddress.value = false
+  }
+  await asked?.retryRequest()
 }
 
 const onRetryWithFallback = async () => {

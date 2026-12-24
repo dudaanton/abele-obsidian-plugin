@@ -9,11 +9,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { ref } from 'vue'
+import { setTestLocale } from '@/testing/i18nLocale'
+import { KeyAddressWaits } from '@/secrets/destinations'
 import VoiceRecorder from '@/components/VoiceRecorder.vue'
 import Button from '@/components/obsidian/Button.vue'
 import Waveform from '@/components/obsidian/Waveform.vue'
 
-const { recorder, transcribe, toWav } = vi.hoisted(() => {
+const { recorder, transcribe, toWav, options, allow } = vi.hoisted(() => {
   const state = { value: 'idle' as string }
   return {
     recorder: {
@@ -31,6 +33,8 @@ const { recorder, transcribe, toWav } = vi.hoisted(() => {
     },
     transcribe: vi.fn(),
     toWav: vi.fn(),
+    options: vi.fn(),
+    allow: vi.fn(),
   }
 })
 
@@ -38,7 +42,11 @@ vi.mock('@/audio/useRecorder', () => ({ useRecorder: () => recorder }))
 vi.mock('@/audio/wav', () => ({ toWav }))
 vi.mock('@/ai/transcription', () => ({ transcribe }))
 vi.mock('@/ai/transcriptionSettings', () => ({
-  transcriptionOptions: () => ({ apiKey: 'sk', modelId: 'm' }),
+  transcriptionOptions: options,
+}))
+vi.mock('@/secrets/manualConsent', () => ({
+  allowWaitingService: allow,
+  keyConsentError: () => 'Could not save key permission',
 }))
 
 const icons = (wrapper: ReturnType<typeof mount>) =>
@@ -69,6 +77,8 @@ beforeEach(() => {
   recorder.recording.value = null
   recorder.error.value = ''
   vi.clearAllMocks()
+  options.mockReturnValue({ apiKey: 'sk', modelId: 'm' })
+  allow.mockResolvedValue(undefined)
   toWav.mockResolvedValue(new Uint8Array([1, 2, 3]))
   transcribe.mockResolvedValue('привет как дела')
 })
@@ -246,6 +256,74 @@ describe('once there is a recording', () => {
     expect(wrapper.emitted('text')).toBeFalsy()
     expect(wrapper.emitted('close')).toBeFalsy()
     expect(recorder.reset).not.toHaveBeenCalled()
+  })
+
+  describe('when the key waits for its address', () => {
+    const destination = {
+      keyId: 'sample-speech',
+      name: 'Speech server',
+      origin: 'https://speech.example',
+    }
+    beforeEach(() => {
+      options.mockImplementation(() => {
+        throw new KeyAddressWaits(destination, 'unconfirmed')
+      })
+      allow.mockImplementation(async () => {
+        options.mockReturnValue({ apiKey: 'sk', modelId: 'm' })
+      })
+    })
+
+    it.each([
+      ['Insert', 'text'],
+      ['Send', 'send'],
+    ])(
+      'one button allows exactly it and finishes %s with the same recording',
+      async (label, event) => {
+        const wrapper = open({ canSend: true })
+        const recording = recorder.recording.value
+        await clickButton(wrapper, label)
+
+        expect(wrapper.get('[role="alert"]').text()).toContain('https://speech.example')
+        expect(transcribe).not.toHaveBeenCalled()
+        expect(recorder.reset).not.toHaveBeenCalled()
+        expect(wrapper.emitted('close')).toBeFalsy()
+
+        await clickButton(wrapper, 'Allow and continue')
+
+        expect(allow).toHaveBeenCalledExactlyOnceWith(destination)
+        expect(toWav).toHaveBeenCalledExactlyOnceWith(recording, expect.anything())
+        expect(wrapper.emitted(event)).toEqual([['привет как дела']])
+      }
+    )
+
+    it('says it in the language of the interface', async () => {
+      await setTestLocale('de')
+      try {
+        const wrapper = open()
+        await wrapper
+          .findAllComponents(Button)
+          .find((b) => b.props('accent'))!
+          .trigger('click')
+        await flushPromises()
+        const said = wrapper.get('[role="alert"]').text()
+        expect(said).toContain('https://speech.example')
+        expect(said).not.toContain('was not sent')
+      } finally {
+        await setTestLocale('en')
+      }
+    })
+
+    it('keeps the recording and the button when the permission cannot be saved', async () => {
+      allow.mockRejectedValue(new Error('disk'))
+      const wrapper = open()
+      await clickButton(wrapper, 'Insert')
+      await clickButton(wrapper, 'Allow and continue')
+
+      expect(wrapper.text()).toContain('Could not save key permission')
+      expect(wrapper.text()).toContain('Allow and continue')
+      expect(transcribe).not.toHaveBeenCalled()
+      expect(recorder.reset).not.toHaveBeenCalled()
+    })
   })
 
   it('cancels a pending request and keeps the recording ready to retry', async () => {
