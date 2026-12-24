@@ -517,7 +517,8 @@ function rowMenu(event: MouseEvent) {
 async function changeRow(operation: 'row_add' | 'row_delete') {
   if (!canEdit.value || busy.value || backToUnsaved()) return
   const edit = { operation, sheet: sheetName.value, range: selected.value, values: [], rows: 1 }
-  await send(() => [...typedEdits(), edit])
+  // Deleting takes the last row there is: what is typed past it must not become that row.
+  await send(() => (operation === 'row_delete' ? [edit, ...typedEdits()] : [...typedEdits(), edit]))
 }
 async function recalculate() {
   if (!canEdit.value || busy.value || backToUnsaved()) return

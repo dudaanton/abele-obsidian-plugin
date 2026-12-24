@@ -4,7 +4,8 @@ import { openXlsx } from '@/spreadsheet/package'
 import { flushPromises } from '@vue/test-utils'
 import { XlsxView } from '@/spreadsheet/XlsxView'
 import { useVault } from '../helpers/testEnv'
-import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
+import { strToU8, zipSync } from 'fflate'
+import { sampleParts, sampleXlsx, sheetXml } from '../fixtures/xlsx/sampleXlsx'
 
 const attached: XlsxView[] = []
 afterEach(async () => {
@@ -14,9 +15,9 @@ afterEach(async () => {
   }
 })
 
-async function opened() {
+async function opened(data = sampleXlsx()) {
   const app = useVault([])
-  const file = await app.vault.createBinary('sample.xlsx', sampleXlsx().buffer as ArrayBuffer)
+  const file = await app.vault.createBinary('sample.xlsx', data.buffer as ArrayBuffer)
   const contentEl = document.createElement('div')
   document.body.append(contentEl)
   const view = Object.assign(Object.create(XlsxView.prototype) as XlsxView, {
@@ -267,6 +268,32 @@ describe('the editor under the bar with something typed in it', () => {
       if (act === 'a cell written beside it') expect((await cells()).get('B1')?.value).toBe(11)
     }
   )
+
+  it('is still there when the last row is deleted under it', async () => {
+    const parts = sampleParts()
+    parts['xl/worksheets/sheet1.xml'] = strToU8(
+      sheetXml(
+        '<row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row>'
+      ).replace('A1:D6', 'A1:A2')
+    )
+    parts['xl/worksheets/sheet2.xml'] = strToU8(sheetXml(''))
+    const { view, contentEl, cells } = await opened(zipSync(parts))
+    const address = contentEl.querySelector<HTMLInputElement>('.abele-workbook-address')!
+    address.value = 'A3'
+    address.dispatchEvent(new Event('input'))
+    address.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushPromises()
+    contentEl.querySelector<HTMLElement>('.abele-workbook-edit')!.click()
+    await flushPromises()
+    const area = contentEl.querySelector('textarea')!
+    area.value = 'Sample title'
+    area.dispatchEvent(new Event('input'))
+    const grid = Reflect.get(view, 'grid') as { $: { setupState: Record<string, any> } }
+    await grid.$.setupState.changeRow('row_delete')
+    expect((await cells()).get('A3')?.value).toBe('Sample title')
+    expect((await cells()).get('A2')).toBeUndefined()
+    expect((await cells()).get('A1')?.value).toBe(1)
+  })
 
   it('waits through a look at another sheet, and goes into the cell it was opened on', async () => {
     const { press, title, contentEl, area } = await typedInEditor()
