@@ -4,6 +4,7 @@ import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
 import { evalAsync } from './helpers/githubLive'
 import { hasTestApi, isObsidianRunning, phoneEntry, reloadApp } from './helpers/obsidianCli'
+import { READER_REST } from './helpers/readerRest'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { shotDir } from './helpers/shots'
 
@@ -44,6 +45,7 @@ describe.runIf(available)('reader jump history', () => {
           const result = evalAsync<{ error?: string; back: boolean; forward: boolean }>(
             `(async () => {
         ${WAIT_PRELUDE}
+        ${READER_REST}
         const path = 'sample-history-${run}-${device}-${kind}.' + ${JSON.stringify(kind)}
         const data = Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString('base64'))}), c => c.charCodeAt(0))
         const file = await app.vault.createBinary(path, data.buffer)
@@ -52,36 +54,40 @@ describe.runIf(available)('reader jump history', () => {
           await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
           await app.workspace.revealLeaf(leaf)
           const view = leaf.view
-          if (!await until(() => view.model?.status === 'ready' && view.engine?.lastLocation?.cfi))
-            throw new Error('Reader did not open')
-          await wait(800)
+          // Back and Forward start going there and say nothing of having arrived: each next step
+          // only from the page the last one led to.
+          const at = (index, label) => rest(view, { label, until: () => view.engine.lastLocation?.section?.current === index })
+          await rest(view, { label: 'The opened book' })
+          // Another file's copy of the book may have left it further on.
+          await view.engine.goTo(0)
+          await at(0, 'The first part')
           const origin = view.engine.lastLocation.cfi
           await view.engine.goTo(1)
-          await wait(400)
+          await at(1, 'The second part')
           await view.engine.goTo(2)
-          await wait(400)
+          await at(2, 'The third part')
           const destination = view.engine.lastLocation.cfi
           view.engine.history.back()
           if (!await until(() => view.model.canGoBack && view.model.canGoForward))
             throw new Error('Both history actions did not appear')
-          await wait(500)
+          await at(1, 'The second part, gone back to')
           const footer = view.contentEl.querySelector('.abele-book-reader__footer')
-          if (footer.querySelectorAll('button').length < 3) throw new Error('History controls absent')
+          if (!await until(() => footer.querySelectorAll('button').length >= 3, 3000)) throw new Error('History controls absent')
           const image = await require('@electron/remote').getCurrentWebContents().capturePage()
           require('fs').writeFileSync(${JSON.stringify(shots)} + '/${device}-${kind}-back-forward.png', image.toPNG())
           view.engine.history.back()
           if (!await until(() => view.engine.lastLocation.cfi === origin))
             throw new Error('Back did not restore the exact original place')
+          await at(0, 'The original place')
           view.engine.history.forward()
-          await wait(400)
+          await at(1, 'The second part, gone forward to')
           view.engine.history.forward()
           if (!await until(() => view.engine.lastLocation.cfi === destination))
             throw new Error('Forward did not restore the destination')
           return { back: view.model.canGoBack, forward: view.model.canGoForward }
         } catch (e) { return { error: String(e) } }
         finally {
-          leaf.detach()
-          await app.vault.delete(file, true)
+          try { leaf.detach() } finally { await app.vault.delete(file, true) }
         }
       })()`,
             90_000
