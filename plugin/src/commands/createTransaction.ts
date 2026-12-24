@@ -9,6 +9,7 @@ import {
 import { renderTemplate } from '@/helpers/notesUtils'
 import dayjs from 'dayjs'
 import { getAvailablePath } from '@/helpers/vaultUtils'
+import { replaceOnce } from '@/helpers/editorHelpers'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { DATE_FORMAT } from '@/constants/dates'
@@ -66,7 +67,7 @@ export const createTransaction = async (
     return
   }
 
-  const wikilink = pathToWikilink(availablePath)
+  let wikilink = pathToWikilink(availablePath)
 
   // Resolve currency from accounts if not explicitly provided
   let resolvedCurrency = data?.currency
@@ -115,7 +116,12 @@ export const createTransaction = async (
     })
   }
 
-  await transactionModel.writeTransactionToFile(focus)
+  await transactionModel.createTransactionFile(focus, {
+    path: availablePath,
+    created: (path) => {
+      wikilink = pathToWikilink(path)
+    },
+  })
 
   return { transaction: transactionModel, wikilink }
 }
@@ -139,7 +145,8 @@ export const createTransactionAndInsert = async (editor: Editor) => {
   }
 
   const wikilink = pathToWikilink(availablePath)
-  const link = `${shouldCreateNewLine ? '\n' : ''}${wikilink}\n`
+  const lineWith = (target: string) => `${shouldCreateNewLine ? '\n' : ''}${target}\n`
+  const link = lineWith(wikilink)
 
   if (selection) {
     editor.replaceSelection(link)
@@ -161,5 +168,21 @@ export const createTransactionAndInsert = async (editor: Editor) => {
     transactionModel.content = selection
   }
 
-  return transactionModel.writeTransactionToFile(true)
+  try {
+    await transactionModel.createTransactionFile(
+      true,
+      {
+        path: availablePath,
+        // Before the note opens in place of this one.
+        created: (path) => {
+          if (path !== availablePath) replaceOnce(editor, link, lineWith(pathToWikilink(path)))
+        },
+      },
+      true
+    )
+  } catch (error) {
+    // The words have already given way to the link: with no note to hold them, they go back.
+    console.debug('The transaction was not written, its words return to the note', error)
+    replaceOnce(editor, link, selection)
+  }
 }

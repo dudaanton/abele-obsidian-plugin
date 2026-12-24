@@ -1,5 +1,5 @@
 import { App, TFile } from 'obsidian'
-import { GenericTemplate } from './GenericTemplate'
+import { GenericTemplate, type NewNote } from './GenericTemplate'
 import { DATE_FORMAT } from '@/constants/dates'
 import dayjs, { Dayjs } from 'dayjs'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -59,7 +59,8 @@ export class TransactionNoteTemplate extends GenericTemplate<TransactionNotePara
   public async createNoteWithTemplate(
     params: TransactionNoteParams,
     focus = true,
-    overwrite = false
+    overwrite = false,
+    options: { rethrow?: boolean; newNote?: NewNote } = {}
   ): Promise<void> {
     const config = AbeleConfig.getInstance()
 
@@ -118,7 +119,7 @@ export class TransactionNoteTemplate extends GenericTemplate<TransactionNotePara
     }
 
     try {
-      await super.createNoteWithTemplate(params, focus, overwrite)
+      await super.createNoteWithTemplate(params, focus, overwrite, options)
     } finally {
       // The base class may return before createTemplate consumes the prepared body.
       this._renderedTemplate = null

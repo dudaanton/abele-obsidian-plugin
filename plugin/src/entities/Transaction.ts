@@ -13,6 +13,7 @@ import { genid } from '@/helpers/vueUtils'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TransactionNoteTemplate } from '@/templates/TransactionNoteTemplate'
+import type { NewNote } from '@/templates/GenericTemplate'
 import dayjs from '@/helpers/dateLibrary'
 import { debounce } from 'obsidian'
 
@@ -152,7 +153,23 @@ export class Transaction {
 
   async writeTransactionToFile(focus = false, overwrite = true) {
     const { app } = GlobalStore.getInstance()
-    new TransactionNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite)
+    await new TransactionNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite)
+  }
+
+  /** Makes the note, or one under the next free name, which is then this transaction's. */
+  async createTransactionFile(focus: boolean, newNote: NewNote, rethrow = false) {
+    const { app } = GlobalStore.getInstance()
+    await new TransactionNoteTemplate(app).createNoteWithTemplate(this, focus, false, {
+      rethrow,
+      newNote: {
+        path: newNote.path,
+        created: (path) => {
+          this._transactionPath = path
+          this._transactionName = getNameFromPath(path)
+          newNote.created?.(path)
+        },
+      },
+    })
   }
 
   /** Everything a balance is reckoned from. */
