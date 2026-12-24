@@ -639,7 +639,16 @@ export class ChatService {
       () => {
         const holder = this.sessions.get(tabId)
         // A comment belongs to its marker; an in-flight load has already reserved its holder.
-        if (holder && holder.kind !== 'comment' && !this.isLoading(holder)) return holder
+        // A working chat and an unsent draft stay in their own tab too.
+        if (
+          holder &&
+          holder.kind !== 'comment' &&
+          !this.isLoading(holder) &&
+          // Opening another chat over a copy still being made is how the copy is cancelled.
+          (holder.preparingClone.value ||
+            (holder.canCloseIdleTab && !hasRunningListener(holder.delegationParentId)))
+        )
+          return holder
         if (!this.canCreateTab) {
           new Notice(ChatService.TABS_FULL)
           return null

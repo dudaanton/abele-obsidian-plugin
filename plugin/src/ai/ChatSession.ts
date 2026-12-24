@@ -2899,7 +2899,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.agentLoop = null
       if (this.stopMarkPending) {
         this.stopMarkPending = false
-        if (!this.destroyed) this.appendStopMark()
+        // A tab reused for another chat must not show the stop of the one it replaced.
+        if (!this.destroyed && generation === this.generation) this.appendStopMark()
       }
       const settlement = this.stoppedLoopSettlement
       this.stoppedLoopSettlement = null
