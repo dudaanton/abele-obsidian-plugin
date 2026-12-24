@@ -98,6 +98,7 @@ import {
 import { folderOf, normalizationPossible, notFound, stamp } from './hostFs/fileFacts'
 import { RetentionIdle } from './hostFs/retentionIdle'
 import { WatchClock } from './hostFs/watchClock'
+import { HostIndex } from './hostFs/hostIndex'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -233,7 +234,6 @@ interface InventoryPass {
   id: number
 }
 let inventoryIds = 0
-const STARTUP_INDEX_POLL_MS = 50
 const INVENTORY_PASS = Symbol.for('abele.sync.inventory-pass-v1')
 const INVENTORY_DIRECTORIES = Symbol.for('abele.sync.inventory-directories-v1')
 const INVENTORY_CHILDREN = Symbol.for('abele.sync.inventory-children-v1')
@@ -370,7 +370,7 @@ export class ObsidianFileSystem implements FileSystem {
         if (
           // A pass already waited for startup indexing. Content metadata can become
           // busy during a pull without making the vault's current children stale.
-          (!this.startupIndexSettled && !this.inventory && !this.indexReady()) ||
+          (!this.index.settled && !this.inventory && !this.index.ready()) ||
           name.startsWith('.') ||
           directory.split('/').some((part) => part.startsWith('.')) ||
           (directory !== '' &&
@@ -456,7 +456,7 @@ export class ObsidianFileSystem implements FileSystem {
   private unchangedIndexReason(path: string): string {
     if (!this.prepareStartupInventory) return 'index-disabled'
     if (!this.inventory) return 'no-inventory'
-    if (!this.indexReady()) return 'index-not-clean'
+    if (!this.index.ready()) return 'index-not-clean'
     if (this.awaitingIndex.has(path) || this.inventory.mutations.has(path)) return 'pending-event'
     const key = this.pathKey(path)
     if (this.inventoryRevision(path) > this.inventory.pollRevision) return 'pending-event'
@@ -737,10 +737,7 @@ export class ObsidianFileSystem implements FileSystem {
   private inventoryDepth = 0
   private writtenStat: FileInfo | null = null
   private indexProbe = 0
-  private indexFallback = false
-  private layoutReady = false
-  private startupIndexSettled = false
-  private indexWaiters = 0
+  private readonly index: HostIndex
   private runIndexSignal?: AbortSignal
   private readonly indexWaitSignal?: () => AbortSignal | undefined
   private readonly onIndexWait?: (waiting: boolean) => void;
@@ -750,66 +747,8 @@ export class ObsidianFileSystem implements FileSystem {
   }
 
   /** A dirty host index cannot authorize a startup scan. Let the host finish indexing. */
-  async waitForStartupIndex(signal?: AbortSignal): Promise<void> {
-    if (!this.prepareStartupInventory) return
-    const runSignal = this.runIndexSignal
-    const cancellation =
-      signal ??
-      (runSignal?.aborted
-        ? (this.indexWaitSignal?.() ?? runSignal)
-        : (runSignal ?? this.indexWaitSignal?.()))
-    const cache = this.app.metadataCache as typeof this.app.metadataCache & {
-      initialized?: boolean
-      isCacheClean?: () => boolean
-    }
-    const ready = () => {
-      try {
-        return (
-          (this.app.workspace?.layoutReady ?? this.layoutReady) === true &&
-          cache.initialized !== false &&
-          cache.isCacheClean?.() === true
-        )
-      } catch {
-        return false
-      }
-    }
-    cancellation?.throwIfAborted()
-    if (ready()) {
-      this.startupIndexSettled = true
-      return
-    }
-    if (this.indexWaiters++ === 0) this.onIndexWait?.(true)
-    try {
-      while (!ready()) {
-        if (cancellation) cancellation.throwIfAborted()
-        else this.runtimeFence?.assertReady()
-        await new Promise<void>((resolve) => window.setTimeout(resolve, STARTUP_INDEX_POLL_MS))
-      }
-      cancellation?.throwIfAborted()
-      this.startupIndexSettled = true
-    } finally {
-      if (--this.indexWaiters === 0) this.onIndexWait?.(false)
-    }
-  }
-
-  private indexReady(): boolean {
-    const cache = this.app.metadataCache as typeof this.app.metadataCache & {
-      initialized?: boolean
-      isCacheClean?: () => boolean
-    }
-    if (
-      (this.app.workspace?.layoutReady ?? this.layoutReady) !== true ||
-      cache?.initialized === false
-    )
-      this.indexFallback = true
-    try {
-      const clean = cache?.isCacheClean?.()
-      if (clean !== true) this.indexFallback = true
-      return !this.indexFallback
-    } catch {
-      this.indexFallback = true
-      return false
-    }
+  waitForStartupIndex(signal?: AbortSignal): Promise<void> {
+    return this.index.wait(signal)
   }
 
   async [Symbol.for('abele.sync.index-absent-v1')](path: string): Promise<boolean> {
@@ -817,7 +756,7 @@ export class ObsidianFileSystem implements FileSystem {
     // This is a preflight hint, never permission to publish. The raw target check
     // under the placement lease still protects files that have not reached the index.
     if (
-      this.indexReady() === false ||
+      this.index.ready() === false ||
       !this.inventory ||
       this.awaitingIndex.has(path) ||
       this.inventory.mutations.has(path)
@@ -878,8 +817,8 @@ export class ObsidianFileSystem implements FileSystem {
       this.candidateDirectories = new WeakMap()
       this.changedCandidateDirectories.clear()
       await this.waitForStartupIndex()
-      this.indexFallback = false
-      this.indexReady()
+      this.index.fallback = false
+      this.index.ready()
     }
     // Shared filesystem instances may have overlapping engines. Never share their snapshots.
     this.inventory = ++this.inventoryDepth === 1 ? this.createInventory() : null
@@ -975,7 +914,7 @@ export class ObsidianFileSystem implements FileSystem {
         stopConfig()
         this.inventoryDepth--
         this.inventory = null
-        if (this.inventoryDepth === 0) this.indexFallback = false
+        if (this.inventoryDepth === 0) this.index.fallback = false
       }
     }
   }
@@ -1112,7 +1051,7 @@ export class ObsidianFileSystem implements FileSystem {
     if (parent && !this.inventoryVisible(parent)) return []
     const inventory = this.inventory
     if (
-      !this.indexReady() ||
+      !this.index.ready() ||
       !inventory ||
       normalizationPossible(target) ||
       inventory.listings.wasRead(parent)
@@ -1445,10 +1384,13 @@ export class ObsidianFileSystem implements FileSystem {
     private readonly app: App,
     options: ObsidianFileSystemOptions = {}
   ) {
-    this.app.workspace?.onLayoutReady?.(() => {
-      this.layoutReady = true
+    this.index = new HostIndex(app, {
+      waits: !!options.prepareStartupInventory,
+      runSignal: () => this.runIndexSignal,
+      waitSignal: () => this.indexWaitSignal?.(),
+      onWait: (waiting) => this.onIndexWait?.(waiting),
+      assertReady: () => this.runtimeFence?.assertReady(),
     })
-    this.indexReady()
     this.pathKey = vaultPathKey(app.vault)
     this.placementStages = privatePlacementStages(
       this,
@@ -2473,7 +2415,7 @@ export class ObsidianFileSystem implements FileSystem {
     signal?.throwIfAborted()
     if (this.prepareStartupInventory) {
       await this.waitForStartupIndex(signal)
-      if (this.inventoryDepth === 0) this.indexFallback = false
+      if (this.inventoryDepth === 0) this.index.fallback = false
     }
     for (;;) {
       signal?.throwIfAborted()
@@ -2481,7 +2423,7 @@ export class ObsidianFileSystem implements FileSystem {
       try {
         for await (const directory of this.listDirectoriesUnlocked())
           if (this.inventoryVisible(directory.path)) directories.push(directory)
-        if (this.prepareStartupInventory && this.indexReady() === false)
+        if (this.prepareStartupInventory && this.index.ready() === false)
           throw new ScanInterrupted('Host index changed during inventory; wait for indexing')
       } catch (error) {
         if (!(error instanceof ScanInterrupted) || !this.prepareStartupInventory) throw error
@@ -2489,7 +2431,7 @@ export class ObsidianFileSystem implements FileSystem {
         await yieldSyncTask()
         signal?.throwIfAborted()
         await this.waitForStartupIndex(signal)
-        this.indexFallback = false
+        this.index.fallback = false
         this.directories.invalidateInventory()
         continue
       }
@@ -2553,7 +2495,7 @@ export class ObsidianFileSystem implements FileSystem {
     }
     if (scope && !this.withinFileScope(parent))
       throw new EngineError('protocol', 'Inventory path is outside this connection')
-    if (this.discovery && this.discovery.roots.length === 0 && this.indexReady()) {
+    if (this.discovery && this.discovery.roots.length === 0 && this.index.ready()) {
       const children = new Map<string, InventoryChild>()
       for (const file of this.app.vault.getFiles()) {
         if (
@@ -3126,7 +3068,7 @@ export class ObsidianFileSystem implements FileSystem {
       if (own && this.prepareStartupInventory) {
         this.listPhase('host index')
         await this.waitForStartupIndex(signal)
-        this.indexFallback = false
+        this.index.fallback = false
       }
       if (own) this.inventory = inventory = this.createInventory()
       for (;;) {
@@ -3155,7 +3097,7 @@ export class ObsidianFileSystem implements FileSystem {
           signal?.throwIfAborted()
           if (this.prepareStartupInventory) {
             await this.waitForStartupIndex(signal)
-            this.indexFallback = false
+            this.index.fallback = false
           }
           // A conditional effect or folder mutation crossed this inventory. None of
           // its entries has escaped to the engine, so start with a fresh view.
@@ -3198,7 +3140,7 @@ export class ObsidianFileSystem implements FileSystem {
   ): Promise<string | undefined> {
     if (
       !this.watched.scanWatchers ||
-      this.indexReady() !== false ||
+      this.index.ready() !== false ||
       (this.discovery && this.discovery.roots.length === 0)
     )
       return undefined
@@ -3255,7 +3197,7 @@ export class ObsidianFileSystem implements FileSystem {
       (indexedKeys ??= new Set([...indexedExact].map((path) => this.pathKey(path))))
     const withinScope = (path: string) => this.withinFileScope(path)
     const files =
-      this.discovery && this.discovery.roots.length === 0 && this.indexReady()
+      this.discovery && this.discovery.roots.length === 0 && this.index.ready()
         ? this.app.vault.getFiles().filter((file) => this.discovery.includes(file.path))
         : this.rawVaultFiles(scope)
     this.listPhase('indexed files')
@@ -3375,7 +3317,7 @@ export class ObsidianFileSystem implements FileSystem {
   private async physicalPaths(
     scope?: string
   ): Promise<{ files: Set<string>; folders: Set<string> }> {
-    if (this.indexReady() === false) {
+    if (this.index.ready() === false) {
       if (this.prepareStartupInventory)
         throw new ScanInterrupted('Host index changed during inventory; wait for indexing')
       const files = new Set<string>()
@@ -3558,7 +3500,7 @@ export class ObsidianFileSystem implements FileSystem {
     if (this.prepareStartupInventory)
       await this.waitForStartupIndex(this.runIndexSignal ?? this.indexWaitSignal?.())
     const indexed = new Map((await this.indexedFiles(scope)).map((file) => [file.path, file]))
-    const readiness = this.indexReady()
+    const readiness = this.index.ready()
     if (readiness === false && this.prepareStartupInventory)
       throw new ScanInterrupted('Host index changed during inventory; wait for indexing')
     let useDisk = readiness === false
@@ -3580,10 +3522,10 @@ export class ObsidianFileSystem implements FileSystem {
           stat.size !== file.stat.size ||
           stat.mtime !== file.stat.mtime
         )
-          useDisk = this.indexFallback = true
+          useDisk = this.index.fallback = true
       }
-      if (this.indexReady() !== true || (await this.indexedFiles(scope)).length !== indexed.size)
-        useDisk = this.indexFallback = true
+      if (this.index.ready() !== true || (await this.indexedFiles(scope)).length !== indexed.size)
+        useDisk = this.index.fallback = true
     }
     if (useDisk) {
       if (this.prepareStartupInventory)
@@ -3592,7 +3534,7 @@ export class ObsidianFileSystem implements FileSystem {
       return
     }
     for (const path of (await this.physicalPaths(scope)).files) {
-      if (readiness === true && this.indexReady() !== true)
+      if (readiness === true && this.index.ready() !== true)
         throw new ScanInterrupted('Host index changed during inventory; wait for indexing')
       if (isHidden(path, '')) continue
       const file = indexed.get(path)
@@ -3824,7 +3766,7 @@ export class ObsidianFileSystem implements FileSystem {
       if (await this.io.verifiedInstallation(path, expected)) return true
       // An exact indexed name needs no alias search after a receipt miss. This
       // declines attestation; the caller must still prove the bytes afresh.
-      if (this.indexReady() && this.app.vault.getFileByPath(path)?.path === path) return false
+      if (this.index.ready() && this.app.vault.getFileByPath(path)?.path === path) return false
       const before = await this.rawStat(path)
       if (before?.type !== 'file') return false
       const actual = await this.spellingOnDisk(path)
@@ -3903,7 +3845,7 @@ export class ObsidianFileSystem implements FileSystem {
   async [SCAN_HASH_READY](info: FileInfo, pass: object): Promise<boolean | undefined> {
     const local = storageOf(this.app)
     const host = local ? durableHostOf(local) : undefined
-    if (!host || !this.indexReady() || !this.cacheableScanPath(info.path)) return undefined
+    if (!host || !this.index.ready() || !this.cacheableScanPath(info.path)) return undefined
     const indexed = this.app.vault.getFileByPath(info.path)
     if (!indexed || indexed.path !== info.path) return undefined
     if (this.awaitingIndex.has(info.path)) return false
@@ -3925,7 +3867,7 @@ export class ObsidianFileSystem implements FileSystem {
       saved.size === indexed.stat.size &&
       stamp(saved.mtime) === info.mtime &&
       /^[a-f0-9]{64}$/.test(saved.sha) &&
-      this.indexReady() &&
+      this.index.ready() &&
       host.scanFingerprintRevision(key) === revision
     )
   }
@@ -3991,7 +3933,7 @@ export class ObsidianFileSystem implements FileSystem {
       !legacyKey &&
       indexedStat &&
       indexed.path === path &&
-      this.indexReady() &&
+      this.index.ready() &&
       !this.awaitingIndex.has(path) &&
       saved?.size === indexedStat.size &&
       saved.mtime === indexedStat.mtime &&
@@ -4006,7 +3948,7 @@ export class ObsidianFileSystem implements FileSystem {
         after.stat.size === indexedStat.size &&
         after.stat.mtime === indexedStat.mtime &&
         (typeof after.stat.ctime !== 'number' || after.stat.ctime === indexedStat.ctime) &&
-        this.indexReady() &&
+        this.index.ready() &&
         host.scanFingerprintRevision(key) === revision
       ) {
         this.observedBases.set(key, { sha: saved.sha })
@@ -4023,7 +3965,7 @@ export class ObsidianFileSystem implements FileSystem {
       // Portable hosts have no object identity. The settled index is sufficient for
       // scan hints, just as on native hosts; destructive checks still read fresh bytes.
       const before = indexedStat && { ...indexedStat }
-      const trusted = this.indexReady() && !this.awaitingIndex.has(path)
+      const trusted = this.index.ready() && !this.awaitingIndex.has(path)
       const result = await this.fingerprintFresh(path, signal)
       const after = this.app.vault.getFileByPath(path)
       signal?.throwIfAborted()
@@ -4037,7 +3979,7 @@ export class ObsidianFileSystem implements FileSystem {
         after.stat.ctime === before.ctime &&
         result.size === before.size &&
         result.mtime === stamp(before.mtime) &&
-        this.indexReady() &&
+        this.index.ready() &&
         !this.awaitingIndex.has(path) &&
         host.scanFingerprintRevision(key) === revision
       )
@@ -4168,16 +4110,16 @@ export class ObsidianFileSystem implements FileSystem {
       ) => { hash?: unknown; size?: unknown; mtime?: unknown } | undefined
     }
     try {
-      if (this.indexReady() === false) return null
+      if (this.index.ready() === false) return null
       const row = cache.getFileInfo?.(path)
       if (!row || typeof row.hash !== 'string' || !/^[a-f0-9]{64}$/.test(row.hash)) return null
       const { hash, size, mtime } = row
       const actual = await this.rawStat(path)
       if (!actual || actual.type !== 'file' || actual.size !== size || actual.mtime !== mtime) {
-        this.indexFallback = true
+        this.index.fallback = true
         return null
       }
-      if (this.indexReady() === false) return null
+      if (this.index.ready() === false) return null
       const after = cache.getFileInfo?.(path)
       if (after?.hash !== hash || after.size !== size || after.mtime !== mtime) return null
       return { sha: hash, size: actual.size, mtime: stamp(actual.mtime) }
@@ -4825,7 +4767,7 @@ export class ObsidianFileSystem implements FileSystem {
   /** The file at `path` as the disk has it, before `told`; null for none, or not a file. */
   private async fileAt(path: string): Promise<FileInfo | null> {
     const indexed = this.app.vault.getFileByPath(path)
-    if (indexed && this.indexReady() !== false && !this.awaitingIndex.has(path))
+    if (indexed && this.index.ready() !== false && !this.awaitingIndex.has(path))
       return {
         path,
         size: indexed.stat.size,
@@ -5132,7 +5074,7 @@ export class ObsidianFileSystem implements FileSystem {
     const changed: string[] = []
     if (!this.ordinaryVerificationReady || this.now() < this.ordinaryVerificationReadyAt)
       return changed
-    if (!this.indexReady()) return changed
+    if (!this.index.ready()) return changed
     const scope = this.scopedRoot()
     const roots = this.discovery?.roots ?? [scope ?? '']
     const key = JSON.stringify(roots)
@@ -5177,7 +5119,7 @@ export class ObsidianFileSystem implements FileSystem {
     let directories = 0
     let rows = 0
     while (rows < 256) {
-      if (!check() || !this.indexReady()) return changed
+      if (!check() || !this.index.ready()) return changed
       if (!this.verificationListing) {
         if (directories >= 8 || this.verificationPosition >= this.verificationDirectories.length)
           break
