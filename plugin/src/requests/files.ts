@@ -91,8 +91,10 @@ export function parseRequestFile(file: string, text: string): ParsedFile {
     const captureName = block
       .map((l) => /^(?:#|\/\/)\s*@name\s+([\w.-]+)\s*$/.exec(l.trim())?.[1])
       .find(Boolean)
+    // A name given twice, a block copied most often, still means two requests.
+    const named = captureName && !requests.some((r) => r.captureName === captureName)
     requests.push({
-      id: fileRequestId(file, captureName ? `name:${captureName}` : requests.length),
+      id: fileRequestId(file, named ? `name:${captureName}` : requests.length),
       doc,
       origin: { file, line: start + method + 1 },
       start,

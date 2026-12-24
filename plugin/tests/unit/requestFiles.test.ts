@@ -701,4 +701,10 @@ describe('writing an edit back into its file', () => {
       })
     ).toBe(next.replace('X-Two: 2', 'X-Two: 3'))
   })
+  it('tells apart two requests of a file given the same name', () => {
+    const text =
+      '# @name same\nGET https://example.test/first\n###\n# @name same\nGET https://example.test/second\n'
+    const ids = parseRequestFile('sample.http', text).requests.map((r) => r.id)
+    expect(new Set(ids).size).toBe(2)
+  })
 })
