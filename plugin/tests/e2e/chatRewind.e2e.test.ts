@@ -88,6 +88,42 @@ const script = `(async () => {
   return out
 })()`
 
+/** The agent renames a note; the person edits one that links to it and adds another that does. */
+const linksScript = `(async () => {
+  const t = window.__abeleTest
+  ${WAIT_PRELUDE}
+  const dir = ${JSON.stringify(DIR + ' links')}
+  const get = (p) => app.vault.getAbstractFileByPath(p)
+  const linked = (from, to) => until(() => (app.metadataCache.resolvedLinks[dir + from] || {})[dir + to])
+  const out = {}
+  try {
+    if (get(dir)) await app.vault.delete(get(dir), true)
+    await app.vault.createFolder(dir)
+    await app.vault.create(dir + '/Rewind alpha.md', 'alpha')
+    await app.vault.create(dir + '/Edited.md', 'see [[Rewind alpha]]\\n')
+    await app.vault.create(dir + '/Untouched.md', 'see [[Rewind alpha]]\\n')
+    if (!(await linked('/Edited.md', '/Rewind alpha.md')) || !(await linked('/Untouched.md', '/Rewind alpha.md'))) throw Error('The links were never indexed')
+    const log = new t.rewind.ChatRewind(app, { key: () => 'e2e-links', turn: () => 'e2e-turn' }, t.rewind.memoryStore())
+    const end = log.begin('mv')
+    await end.app.fileManager.renameFile(get(dir + '/Rewind alpha.md'), dir + '/Rewind beta.md')
+    await end()
+    await app.vault.append(get(dir + '/Edited.md'), 'mine\\n')
+    await app.vault.create(dir + '/Mine.md', 'see [[Rewind beta]]\\n')
+    if (!(await linked('/Edited.md', '/Rewind beta.md')) || !(await linked('/Mine.md', '/Rewind beta.md'))) throw Error('The new links were never indexed')
+    const plan = await log.planSince(0)
+    out.broken = plan.items.find((i) => i.action === 'move-back')?.brokenLinks
+    await log.apply(plan, {})
+    out.back = !!get(dir + '/Rewind alpha.md')
+    out.edited = await app.vault.read(get(dir + '/Edited.md'))
+    out.untouched = await app.vault.read(get(dir + '/Untouched.md'))
+  } catch (e) {
+    out.error = String((e && e.stack) || e)
+  } finally {
+    if (get(dir)) await app.vault.delete(get(dir), true)
+  }
+  return out
+})()`
+
 /** The dialog opened over two changes, "Go back in chat" switched off and Rewind pressed. */
 const dialogScript = `(async () => {
   const t = window.__abeleTest
@@ -157,6 +193,23 @@ describe.skipIf(!available)('rewind in the app', () => {
       Moved: null,
     })
     expect(outcome.left).toBe(0)
+  })
+})
+
+describe.skipIf(!available)('rewinding a move other notes link to, in the app', () => {
+  it('names the notes it leaves with a broken link, and does not touch them', () => {
+    const result = evalAsync<{
+      error?: string
+      broken?: string[]
+      back?: boolean
+      edited?: string
+      untouched?: string
+    }>(linksScript, 60_000)
+    expect(result.error).toBeUndefined()
+    expect(result.broken).toEqual([`${DIR} links/Edited.md`, `${DIR} links/Mine.md`])
+    expect(result.back).toBe(true)
+    expect(result.edited).toBe('see [[Rewind beta]]\nmine\n')
+    expect(result.untouched).toBe('see [[Rewind alpha]]\n')
   })
 })
 

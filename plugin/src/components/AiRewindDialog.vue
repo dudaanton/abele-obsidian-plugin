@@ -51,6 +51,11 @@
           </template>
           <div class="abele-rewind__detail">
             <p class="abele-rewind__note">{{ explain(item) }}</p>
+            <p v-if="item.brokenLinks" class="abele-rewind__note abele-rewind__links">
+              {{
+                t('streamB.linksInTheseNotesWillBreak.dbdbd6', { v0: namesOf(item.brokenLinks) })
+              }}
+            </p>
             <Diff
               v-if="item.diff"
               :text-left="item.diff.old"
@@ -111,7 +116,8 @@ import type { ItemAction, RestoreItem, RestorePlan, RestoreResult } from '@/ai/r
  * `since` is a rewind to a message: every change made from the moment it was sent, by any turn,
  * and the choice to go back in the conversation too. `turn` undoes what that message's turn
  * alone changed. Each file says what will happen to it, opens to the difference, and — when
- * somebody changed it after the agent — explains why it must be left untouched.
+ * somebody changed it after the agent — explains why it must be left untouched. A file moved back
+ * names the notes whose links to it stop working, since those notes are left alone too.
  */
 const props = defineProps<{
   rewind: ChatRewind
@@ -200,6 +206,14 @@ function stateOf(item: RestoreItem): { tone: 'orange' | 'red'; label: string } |
       label: t('streamB.leftAsItIs.a4be48', { v0: presentUiField(item, 'reason') }),
     }
   if (item.conflict) return { tone: 'orange', label: t('streamB.changedSinceLeftAsItIs.f18403') }
+  if (item.brokenLinks) return { tone: 'orange', label: t('streamB.linksToItWillBreak.2c5157') }
+}
+
+/** Notes as a line of names; a long list says how many more there are. */
+function namesOf(paths: string[]): string {
+  const shown = paths.slice(0, 10).map((path) => path.replace(/\.md$/, ''))
+  const more = paths.length - shown.length
+  return shown.join(', ') + (more > 0 ? ` +${more}` : '')
 }
 
 function describe(row: unknown, item: RestoreItem): void {
@@ -254,6 +268,8 @@ onMounted(async () => {
       props.mode === 'since'
         ? await props.rewind.planSince(props.since)
         : await props.rewind.planTurn(props.messageId)
+    // Notes that will lose their links are named before the click, not behind a closed row.
+    open.value = items.value.find((item) => item.brokenLinks)?.path ?? null
   } catch (err) {
     error.value = presentUiError(err)
   } finally {
@@ -312,6 +328,10 @@ async function finish(files: boolean, conversation: boolean): Promise<void> {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
+}
+
+.abele-rewind__links {
+  overflow-wrap: anywhere;
 }
 
 .abele-rewind__detail {

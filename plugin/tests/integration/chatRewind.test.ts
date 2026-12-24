@@ -381,3 +381,64 @@ describe('the room the copies may take', () => {
     expect(log.entries.value).toEqual([])
   })
 })
+
+describe('links to a note that is moved back', () => {
+  const OTHER = 'Notes/Other.md'
+  /** What Obsidian's index holds once `path` links to the note under its new name. */
+  const links = (path: string, link: string, to: string) => {
+    const known = app.metadataCache.getFileCache.bind(app.metadataCache)
+    vi.spyOn(app.metadataCache, 'getFileCache').mockImplementation((note) =>
+      note.path === path ? ({ ...known(note), links: [{ link }] } as never) : known(note)
+    )
+    const found = app.metadataCache.getFirstLinkpathDest.bind(app.metadataCache)
+    vi.spyOn(app.metadataCache, 'getFirstLinkpathDest').mockImplementation((name, from) =>
+      name === link ? app.vault.getFileByPath(to) : found(name, from)
+    )
+    app.metadataCache.resolvedLinks[path] = { [to]: 1 }
+  }
+  /** The agent renames Plan, and the link in Other is rewritten with it. */
+  const move = async (to: string, link: string) => {
+    await app.vault.create(OTHER, 'see [[Plan]]')
+    const since = Date.now()
+    await asAgent(async () => {
+      await app.fileManager.renameFile(file('Notes/Plan.md'), to)
+      await app.vault.modify(file(OTHER), `see [[${link}]]`)
+    }, 'mv')
+    links(OTHER, link, to)
+    return since
+  }
+  const moveOf = (plan: { items: { action: string; brokenLinks?: string[] }[] }) =>
+    plan.items.find((item) => item.action === 'move-back')
+
+  it('names the note the person edited, and still leaves it alone', async () => {
+    const since = await move('Notes/Renamed.md', 'Renamed')
+    await app.vault.modify(file(OTHER), 'see [[Renamed]]\nmine')
+    expect(moveOf(await log.planSince(since))?.brokenLinks).toEqual([OTHER])
+    await log.apply(await log.planSince(since))
+    expect(await app.vault.read(file(OTHER))).toBe('see [[Renamed]]\nmine')
+    expect(exists('Notes/Plan.md')).toBe(true)
+  })
+
+  it('names a note outside the rewind that links to the new name', async () => {
+    await app.vault.create('Notes/Mine.md', 'see [[Renamed]]')
+    const since = Date.now()
+    await asAgent(() => app.fileManager.renameFile(file('Notes/Plan.md'), 'Notes/Renamed.md'), 'mv')
+    links('Notes/Mine.md', 'Renamed', 'Notes/Renamed.md')
+    expect(moveOf(await log.planSince(since))?.brokenLinks).toEqual(['Notes/Mine.md'])
+  })
+
+  it('names nothing when the note gets its old link back with its text', async () => {
+    const since = await move('Notes/Renamed.md', 'Renamed')
+    const item = moveOf(await log.planSince(since))
+    expect(item).toBeDefined()
+    expect(item?.brokenLinks).toBeUndefined()
+  })
+
+  it('names nothing when the link is the name alone and only the folder changes', async () => {
+    const since = await move('Archive/Plan.md', 'Plan')
+    await app.vault.modify(file(OTHER), 'see [[Plan]]\nmine')
+    const item = moveOf(await log.planSince(since))
+    expect(item).toBeDefined()
+    expect(item?.brokenLinks).toBeUndefined()
+  })
+})

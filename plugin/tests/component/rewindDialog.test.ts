@@ -4,7 +4,7 @@
  * switches and its button do — to the files and to the conversation. Files go back only from a
  * button that says so, with the switch for them turned on here: it starts off.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { TFile, type App } from 'obsidian'
 import AiRewindDialog from '@/components/AiRewindDialog.vue'
@@ -239,5 +239,64 @@ describe('a file changed since', () => {
     await main(view).trigger('click')
     await flushPromises()
     expect(await app.vault.read(file('Notes/Plan.md'))).toBe('first draft')
+  })
+})
+
+describe('a file moved back that other notes link to', () => {
+  const planned = (brokenLinks?: string[]) => ({
+    entryIds: [],
+    settled: [],
+    items: [
+      {
+        path: 'Notes/New.md',
+        action: 'remove',
+        conflict: false,
+        target: { t: 'missing' },
+        refs: [],
+      },
+      {
+        path: 'Notes/Plan.md',
+        action: 'move-back',
+        from: 'Notes/Renamed.md',
+        conflict: false,
+        target: { t: 'text', hash: 'h', text: '' },
+        refs: [],
+        ...(brokenLinks ? { brokenLinks } : {}),
+      },
+    ],
+  })
+
+  it('names the notes whose links will break, in sight, and puts nothing back by itself', async () => {
+    vi.spyOn(rewind, 'planSince').mockResolvedValue(
+      planned(['Notes/Other.md', 'Notes/Mine.md']) as never
+    )
+    const apply = vi.spyOn(rewind, 'apply')
+    const view = await open()
+    const row = view.findAllComponents(TreeItem)[1]
+    expect(row.props('collapsed')).toBe(false)
+    expect(row.text()).toContain('Moved back from Notes/Renamed.md.')
+    expect(row.text()).toContain('their links to it will break: Notes/Other, Notes/Mine.')
+    expect(row.findComponent(StatusDot).props()).toMatchObject({
+      tone: 'orange',
+      label: 'Links to it will break',
+    })
+    expect(toggle(view, 'Put files back').props('isEnabled')).toBe(false)
+    expect(apply).not.toHaveBeenCalled()
+  })
+
+  it('counts the ones past the tenth', async () => {
+    const many = Array.from({ length: 13 }, (_, i) => `Notes/Sample ${i + 1}.md`)
+    vi.spyOn(rewind, 'planSince').mockResolvedValue(planned(many) as never)
+    const text = (await open()).text()
+    expect(text).toContain('Notes/Sample 10 +3.')
+    expect(text).not.toContain('Notes/Sample 11')
+  })
+
+  it('says nothing, and opens nothing, when no link breaks', async () => {
+    vi.spyOn(rewind, 'planSince').mockResolvedValue(planned() as never)
+    const view = await open()
+    const row = view.findAllComponents(TreeItem)[1]
+    expect(row.props('collapsed')).toBe(true)
+    expect(row.findComponent(StatusDot).exists()).toBe(false)
   })
 })

@@ -1794,6 +1794,9 @@ export const streamB = {
   'streamB.read.331634': 'lasīšana',
   'streamB.whatChanged.e9dd31': 'Ko mainīja {v0} · {v1}',
   'streamB.movedBackFrom.9118ee': 'Tiks pārvietots atpakaļ no {v0}.',
+  'streamB.linksToItWillBreak.2c5157': 'Saites uz failu vairs nedarbosies',
+  'streamB.linksInTheseNotesWillBreak.dbdbd6':
+    'Šīs piezīmes paliek nemainītas, un to saites uz failu vairs nedarbosies: {v0}.',
   'streamB.putBack.313739': 'Atjaunoti: {v0}',
   'streamB.leftAsTheyAre.69c9f8': 'Atstāti nemainīti: {v0}',
   'streamB.tool.7c9bbe': 'rīks',

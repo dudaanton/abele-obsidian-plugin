@@ -1791,6 +1791,9 @@ export const streamB = {
   'streamB.read.331634': 'чтение',
   'streamB.whatChanged.e9dd31': 'Изменения от {v0} · {v1}',
   'streamB.movedBackFrom.9118ee': 'Вернётся из {v0}.',
+  'streamB.linksToItWillBreak.2c5157': 'Ссылки на файл сломаются',
+  'streamB.linksInTheseNotesWillBreak.dbdbd6':
+    'Эти заметки останутся как есть, и ссылки на файл в них сломаются: {v0}.',
   'streamB.putBack.313739': 'Восстановлено: {v0}',
   'streamB.leftAsTheyAre.69c9f8': 'Оставлены без изменений: {v0}',
   'streamB.tool.7c9bbe': 'инструмент',

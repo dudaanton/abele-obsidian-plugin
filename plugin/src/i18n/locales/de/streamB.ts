@@ -1861,6 +1861,9 @@ export const streamB = {
   'streamB.read.331634': 'Lesen',
   'streamB.whatChanged.e9dd31': 'Was {v0} geändert hat · {v1}',
   'streamB.movedBackFrom.9118ee': 'Von {v0} zurückverschoben.',
+  'streamB.linksToItWillBreak.2c5157': 'Links darauf funktionieren dann nicht mehr',
+  'streamB.linksInTheseNotesWillBreak.dbdbd6':
+    'Diese Notizen bleiben unverändert, ihre Links darauf funktionieren dann nicht mehr: {v0}.',
   'streamB.putBack.313739': 'Wiederhergestellt: {v0}',
   'streamB.leftAsTheyAre.69c9f8': 'Unverändert belassen: {v0}',
   'streamB.tool.7c9bbe': 'Werkzeug',

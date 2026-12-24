@@ -320,3 +320,7 @@ the agent's change and is recorded with it.
 
 The copies live on this device only — see *Chats* in the vault section — so a chat opened on
 another device can be read but not rewound there.
+
+Moving a file back does not touch the notes that link to it. When notes the rewind leaves alone
+link to its present name, the dialog names them on that file's row before anything is put back:
+their links will need mending by hand.

@@ -196,6 +196,19 @@ export async function planRestore(entries: RewindEntry[], fs: VaultFs): Promise<
     }
   })
 
+  // Moving a file back does not touch the links to it. A note the restore puts back gets its own
+  // links back with its text; one it leaves alone is named, so the person knows before the click.
+  const restored = new Set(
+    shown
+      .filter((item) => !item.conflict && item.action !== 'unrestorable')
+      .flatMap((item) => [item.path, ...(item.from ? [item.from] : [])])
+  )
+  for (const item of shown) {
+    if (item.action !== 'move-back' || item.conflict || !item.from) continue
+    const lost = fs.linksLost(item.from, item.path).filter((path) => !restored.has(path))
+    if (lost.length) item.brokenLinks = lost
+  }
+
   for (const item of shown)
     if (item.reason) uiFields(item, { reason: uiMessage('streamBError.7281f22f0a') })
   return {

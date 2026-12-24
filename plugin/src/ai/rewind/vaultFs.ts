@@ -77,6 +77,30 @@ export class VaultFs {
     return this.app.vault.adapter as Adapter
   }
 
+  /** Notes with a link that reaches `from` now, and nothing once it is moved to `to`. */
+  linksLost(from: string, to: string): string[] {
+    const cache = this.app.metadataCache
+    const bare = (path: string) => path.replace(/^\//, '').replace(/\.md$/i, '').toLowerCase()
+    const there = bare(to)
+    // A link holds a name or the end of a path; a move alone leaves the name as it was.
+    const survives = (link: string) => there === bare(link) || there.endsWith('/' + bare(link))
+    const lost: string[] = []
+    for (const [path, targets] of Object.entries(cache.resolvedLinks ?? {})) {
+      if (path === from || !targets[from]) continue
+      const file = this.app.vault.getAbstractFileByPath(path)
+      const held = file instanceof TFile ? cache.getFileCache(file) : null
+      const links = [
+        ...(held?.links ?? []),
+        ...(held?.embeds ?? []),
+        ...(held?.frontmatterLinks ?? []),
+      ]
+        .map(({ link }) => link.split(/[#|]/)[0].trim())
+        .filter((link) => link && cache.getFirstLinkpathDest(link, path)?.path === from)
+      if (!links.length || !links.every(survives)) lost.push(path)
+    }
+    return lost.sort((a, b) => a.localeCompare(b))
+  }
+
   async kind(path: string): Promise<'file' | 'folder' | null> {
     const known = this.app.vault.getAbstractFileByPath(path)
     if (known instanceof TFolder) return 'folder'

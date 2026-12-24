@@ -87,6 +87,8 @@ export interface RestoreItem {
   expected?: After
   /** The move source is checked too, so a later edit there cannot be moved or removed. */
   sourceExpected?: After
+  /** For `move-back`: notes left as they are, whose links to the file stop working with it gone. */
+  brokenLinks?: string[]
   /** Text now, and the text it will have — for the preview. Absent for binaries and folders. */
   diff?: { old: string; new: string }
   /** The state that will be put back. */

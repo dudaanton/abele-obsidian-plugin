@@ -1772,6 +1772,9 @@ export const streamB = {
   'streamB.read.331634': 'read',
   'streamB.whatChanged.e9dd31': 'What {v0} changed · {v1}',
   'streamB.movedBackFrom.9118ee': 'Moved back from {v0}.',
+  'streamB.linksToItWillBreak.2c5157': 'Links to it will break',
+  'streamB.linksInTheseNotesWillBreak.dbdbd6':
+    'These notes stay as they are, so their links to it will break: {v0}.',
   'streamB.putBack.313739': '{v0} put back',
   'streamB.leftAsTheyAre.69c9f8': '{v0} left as they are',
   'streamB.tool.7c9bbe': 'tool',

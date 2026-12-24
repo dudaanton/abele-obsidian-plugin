@@ -1830,6 +1830,9 @@ export const streamB = {
   'streamB.read.331634': 'lectura',
   'streamB.whatChanged.e9dd31': 'Qué cambió {v0} · {v1}',
   'streamB.movedBackFrom.9118ee': 'Devuelto desde {v0}.',
+  'streamB.linksToItWillBreak.2c5157': 'Los enlaces a este archivo dejarán de funcionar',
+  'streamB.linksInTheseNotesWillBreak.dbdbd6':
+    'Estas notas se quedan como están y sus enlaces a este archivo dejarán de funcionar: {v0}.',
   'streamB.putBack.313739': 'Restaurados: {v0}',
   'streamB.leftAsTheyAre.69c9f8': 'Sin cambios: {v0}',
   'streamB.tool.7c9bbe': 'herramienta',
