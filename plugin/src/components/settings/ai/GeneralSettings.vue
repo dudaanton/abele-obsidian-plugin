@@ -39,74 +39,7 @@
           @click="reviewKeyDestinations"
         />
       </Setting>
-      <Section
-        data-testid="settings-auto-retry"
-        :title="t('settings.ai.GeneralSettings.when_a_request_fails.8adc1690')"
-        :desc="t('settings.ai.GeneralSettings.retry_builtin_and_patterns')"
-      >
-        <Setting
-          :name="t('settings.ai.GeneralSettings.try_again_automatically.84c6a3e7')"
-          :desc="t('settings.ai.GeneralSettings.how_many_further_tries_after.21ca31fd')"
-        >
-          <Input
-            :model-value="String(retry.attempts < 0 ? 3 : retry.attempts)"
-            type="number"
-            min="0"
-            step="1"
-            :disabled="retry.attempts < 0"
-            @update:model-value="setRetry('attempts', Math.max(0, Math.floor(Number($event) || 0)))"
-          />
-        </Setting>
-        <Setting
-          v-if="retry.attempts !== 0"
-          :name="t('settings.ai.GeneralSettings.retry_no_limit')"
-          :desc="t('settings.ai.GeneralSettings.retry_no_limit_desc')"
-        >
-          <Checkbox
-            :is-enabled="retry.attempts < 0"
-            @toggle="setRetry('attempts', retry.attempts < 0 ? 3 : -1)"
-          />
-        </Setting>
-
-        <Setting
-          v-if="retry.attempts !== 0"
-          :name="t('settings.ai.GeneralSettings.first_wait.548b0480')"
-          :desc="t('settings.ai.GeneralSettings.retry_wait_seconds')"
-        >
-          <Input
-            :model-value="String(retry.firstDelayMs / 1000)"
-            type="number"
-            min="0"
-            step="0.1"
-            @update:model-value="setRetry('firstDelayMs', Math.max(0, Number($event) || 0) * 1000)"
-          />
-        </Setting>
-        <Setting
-          v-if="retry.attempts !== 0"
-          :name="t('settings.ai.GeneralSettings.retry_increase_wait')"
-          :desc="t('settings.ai.GeneralSettings.retry_increase_wait_desc')"
-        >
-          <Checkbox
-            :is-enabled="retry.increaseWait !== false"
-            @toggle="setRetry('increaseWait', retry.increaseWait === false)"
-          />
-        </Setting>
-        <Setting
-          v-if="retry.attempts !== 0"
-          :name="t('settings.ai.GeneralSettings.retry_patterns')"
-          :desc="t('settings.ai.GeneralSettings.retry_patterns_desc')"
-          :error="patternError"
-        >
-          <Input
-            :model-value="patternInput"
-            as-text-area
-            :rows="Math.max(4, Math.min(9, patternInput.split(/\r?\n/).length + 1))"
-            :invalid="!!patternError"
-            spellcheck="false"
-            @update:model-value="setRetryPatterns"
-          />
-        </Setting>
-      </Section>
+      <RetrySection :retry-settings="retrySettings" />
       <Section :title="t('settings.ai.GeneralSettings.chat_storage.b1ad73cf')">
         <Setting
           :name="t('settings.ai.GeneralSettings.chat_path_template.306fa23b')"
@@ -895,10 +828,10 @@ import Icon from '../../obsidian/Icon.vue'
 import StatusDot from '../../obsidian/StatusDot.vue'
 import SecretField from '../SecretField.vue'
 import ProviderSettings from './ProviderSettings.vue'
+import RetrySection from './RetrySection.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { savedKeysWithIds } from '@/ai/savedKeyIds'
 import { speechEndpoint, TRANSCRIPTION_MODELS } from '@/ai/transcription'
-import { DEFAULT_RETRY, type RetrySettings } from '@/ai/retry'
 import {
   DEFAULT_VOICE_SETTINGS,
   SPEECH_KEY_ID,
@@ -909,6 +842,7 @@ import { CLIENT_NAME_DESCRIPTION } from '@/ai/client/clientName'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { CommentService } from '@/ai/CommentService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
+import { useRetrySettings } from '@/composables/useRetrySettings'
 import { useAiProviderModels } from '@/composables/useAiProviderModels'
 import { useAiImageModels } from '@/composables/useAiImageModels'
 import type { AiProvider, AiPrompts, AiSecret } from '@/ai/types'
@@ -1133,9 +1067,7 @@ watch(config.version, () => {
   }
   pendingRemoval.value = null
   prompts.value = JSON.parse(JSON.stringify(config.ai.prompts || {}))
-  const incomingRetry = { ...DEFAULT_RETRY, ...(config.ai.autoRetry ?? {}) }
-  if (incomingRetry.patterns !== retry.value.patterns) patternInput.value = incomingRetry.patterns
-  retry.value = incomingRetry
+  retrySettings.acceptIncoming()
   voice.value = { ...DEFAULT_VOICE_SETTINGS, ...(config.ai.voice ?? {}) }
 })
 
@@ -1207,46 +1139,8 @@ const applyBraveSecret = () => {
 
 // ── Retrying a failed request ───────────────────────────────
 
-const retry = ref<RetrySettings>({ ...DEFAULT_RETRY, ...(config.ai.autoRetry ?? {}) })
-
-const patternInput = ref(retry.value.patterns ?? '')
-const patternError = computed(() => {
-  const index = patternInput.value.split(/\r?\n/).findIndex((line) => {
-    if (!line.trim()) return false
-    try {
-      new RegExp(line.trim(), 'i')
-      return false
-    } catch {
-      return true
-    }
-  })
-  return index < 0
-    ? ''
-    : t('settings.ai.GeneralSettings.retry_invalid_line', { line: String(index + 1) })
-})
-const setRetryPatterns = (value: string) => {
-  patternInput.value = value
-  retry.value = {
-    ...retry.value,
-    patterns: value
-      .split(/\r?\n/)
-      .filter((line) => {
-        if (!line.trim()) return false
-        try {
-          new RegExp(line.trim(), 'i')
-          return true
-        } catch {
-          return false
-        }
-      })
-      .join('\n'),
-  }
-  save()
-}
-const setRetry = <K extends keyof RetrySettings>(key: K, value: RetrySettings[K]) => {
-  retry.value = { ...retry.value, [key]: value }
-  save()
-}
+const retrySettings = useRetrySettings({ config, save })
+const { retry } = retrySettings
 
 // ── Voice input ─────────────────────────────────────────────
 
