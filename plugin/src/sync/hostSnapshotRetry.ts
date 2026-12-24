@@ -1,3 +1,4 @@
+import type { ReopeningDatabase } from '@/node/reopeningDatabase'
 import { mergeHostChange, type HostChange, type HostRecord } from './hostSyncRecords'
 import { RECORDS, recordKey, STORE } from './hostSyncSchema'
 import { completion, wait } from './idbRequests'
@@ -18,27 +19,28 @@ export function snapshotChanges(batch: readonly HostChange[]): HostChange[] {
   return [...retries.values()]
 }
 
-export async function stageSnapshotRetry(
-  db: IDBDatabase,
+export function stageSnapshotRetry(
+  db: ReopeningDatabase,
   namespace: string,
   key: string,
   value: HostChange[]
 ): Promise<void> {
-  const tx = db.transaction(STORE, 'readwrite')
-  const done = completion(tx, 'cannot retain pending settings snapshots')
-  void done.catch(() => {})
-  try {
-    await wait(tx.objectStore(STORE).put({ namespace, key, value }))
-    await done
-  } catch (error) {
+  return db.transaction(STORE, 'readwrite', undefined, async (tx) => {
+    const done = completion(tx, 'cannot retain pending settings snapshots')
+    void done.catch(() => {})
     try {
-      tx.abort()
-    } catch {
-      /* Already settled. */
+      await wait(tx.objectStore(STORE).put({ namespace, key, value }))
+      await done
+    } catch (error) {
+      try {
+        tx.abort()
+      } catch {
+        /* Already settled. */
+      }
+      await done.catch(() => {})
+      throw error
     }
-    await done.catch(() => {})
-    throw error
-  }
+  })
 }
 
 export async function readSnapshotRetries(

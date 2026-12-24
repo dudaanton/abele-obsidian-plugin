@@ -778,6 +778,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Verbunden über {v1}',
   'streamC.0084334e7798b7a9': '„{v1}“ wird an das Ende dieses Absatzes angefügt',
   'streamC.7e1efe342c6d71de': 'Nicht gespeichert: {v1}',
+  'settings.not-saved':
+    'Die Einstellungen konnten nicht gespeichert werden. Lassen Sie Obsidian geöffnet: Abele versucht es weiter, und diese Meldung verschwindet, sobald sie gespeichert sind. Wenn sie bleibt, geben Sie auf diesem Gerät Speicherplatz frei.',
+  'settings.not-saved-sync':
+    'Änderungen an den Einstellungen werden nicht gespeichert, weil die Abele-Synchronisierung nicht gestartet ist. Starten Sie Obsidian neu und nehmen Sie die letzten Änderungen an den Einstellungen noch einmal vor.',
   'streamC.59f494f4a625f9a0': 'Letzte Seite im Kapitel',
   'streamC.b740c237ed4ab69d': 'Zelladresse',
   'streamC.91a661b24f1bc2bf': 'Zoom zurücksetzen',

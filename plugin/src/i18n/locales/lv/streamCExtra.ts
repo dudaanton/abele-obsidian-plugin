@@ -766,6 +766,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Apvienots: {v1}',
   'streamC.0084334e7798b7a9': '“{v1}” pārvietojas uz pašreizējās rindkopas beigām',
   'streamC.7e1efe342c6d71de': 'Nav saglabāts: {v1}',
+  'settings.not-saved':
+    'Iestatījumus neizdevās saglabāt. Neaizveriet Obsidian: Abele turpina mēģināt, un šis ziņojums pazudīs, kad tie būs saglabāti. Ja tas nepazūd, atbrīvojiet vietu ierīcē.',
+  'settings.not-saved-sync':
+    'Iestatījumu izmaiņas netiek saglabātas, jo Abele sinhronizācija netika palaista. Restartējiet Obsidian un vēlreiz veiciet pēdējās iestatījumu izmaiņas.',
   'streamC.59f494f4a625f9a0': 'Pēdējā nodaļas lapa',
   'streamC.b740c237ed4ab69d': 'Šūnas adrese',
   'streamC.91a661b24f1bc2bf': 'Atiestatīt mērogu',

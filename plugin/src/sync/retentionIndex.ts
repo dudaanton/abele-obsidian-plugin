@@ -1,3 +1,4 @@
+import type { ReopeningDatabase } from '@/node/reopeningDatabase'
 import { completion, wait } from './idbRequests'
 
 export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000
@@ -33,28 +34,29 @@ export const emptyRetention = (): RetentionSummary => ({
 export class IndexedRetention implements RetentionIndex {
   private readonly prefix: string
   constructor(
-    private readonly db: IDBDatabase,
+    private readonly db: ReopeningDatabase,
     private readonly namespace: string,
     root: string
   ) {
     this.prefix = '!retention:' + root + ':'
   }
-  private async run<T>(write: boolean, work: (store: IDBObjectStore) => Promise<T>): Promise<T> {
-    const tx = this.db.transaction('host', write ? 'readwrite' : 'readonly')
-    const done = completion(tx, 'retention index')
-    try {
-      const result = await work(tx.objectStore('host'))
-      await done
-      return result
-    } catch (error) {
+  private run<T>(write: boolean, work: (store: IDBObjectStore) => Promise<T>): Promise<T> {
+    return this.db.transaction('host', write ? 'readwrite' : 'readonly', undefined, async (tx) => {
+      const done = completion(tx, 'retention index')
       try {
-        tx.abort()
-      } catch {
-        /* already settled */
+        const result = await work(tx.objectStore('host'))
+        await done
+        return result
+      } catch (error) {
+        try {
+          tx.abort()
+        } catch {
+          /* already settled */
+        }
+        await done.catch(() => {})
+        throw error
       }
-      await done.catch(() => {})
-      throw error
-    }
+    })
   }
   private async get<T>(store: IDBObjectStore, key: string): Promise<T | undefined> {
     return (await wait<{ value: T } | undefined>(store.get([this.namespace, this.prefix + key])))

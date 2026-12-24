@@ -778,6 +778,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Combinado en {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» se une al final del párrafo actual',
   'streamC.7e1efe342c6d71de': 'Sin guardar: {v1}',
+  'settings.not-saved':
+    'No se pudieron guardar los ajustes. No cierres Obsidian: Abele sigue intentándolo y este mensaje desaparecerá cuando se guarden. Si no desaparece, libera espacio en el dispositivo.',
+  'settings.not-saved-sync':
+    'Los cambios en los ajustes no se están guardando porque la sincronización de Abele no se inició. Reinicia Obsidian y vuelve a hacer los últimos cambios en los ajustes.',
   'streamC.59f494f4a625f9a0': 'Última página del capítulo',
   'streamC.b740c237ed4ab69d': 'Dirección de celda',
   'streamC.91a661b24f1bc2bf': 'Restablecer zoom',

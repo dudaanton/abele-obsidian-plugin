@@ -4,12 +4,16 @@ import { lostTransaction } from '@/sync/idbRequests'
  * it with the app in the background, and another window's upgrade closes it. */
 export class ReopeningDatabase {
   private opening?: Promise<IDBDatabase>
+  /** The open connection itself: work on it begins at once, in the caller's own turn. */
+  private live?: IDBDatabase
   private closed = false
   constructor(private readonly connect: () => Promise<IDBDatabase>) {}
 
   open(): Promise<IDBDatabase> {
     if (this.opening) return this.opening
+    if (this.closed) return Promise.reject(new Error('The database is closed'))
     const opening = this.connect().then((db) => {
+      this.live = db
       db.onclose = () => this.forget(opening)
       db.onversionchange = () => {
         this.forget(opening)
@@ -24,7 +28,9 @@ export class ReopeningDatabase {
 
   private forget(opening: Promise<IDBDatabase>): void {
     // After an explicit close the dead handle stays, so a late caller cannot reopen it.
-    if (!this.closed && this.opening === opening) this.opening = undefined
+    if (this.closed || this.opening !== opening) return
+    this.opening = undefined
+    this.live = undefined
   }
 
   /** `run` receives the transaction in the task that began it. Only a transaction that could
@@ -37,14 +43,14 @@ export class ReopeningDatabase {
   ): Promise<T> {
     for (let retried = false; ; retried = true) {
       const opening = this.open()
-      const db = await opening
+      const db = this.live ?? (await opening)
       let tx: IDBTransaction
       try {
         tx = db.transaction(stores, mode, options)
       } catch (error) {
         const dead = (error as { name?: string })?.name === 'InvalidStateError'
         if (this.closed || retried || !(dead || lostTransaction(error))) throw error
-        console.debug('[Abele node] storage connection was lost; reopening', error)
+        console.debug('[Abele] storage connection was lost; reopening', error)
         this.forget(opening)
         db.close()
         continue
@@ -61,6 +67,7 @@ export class ReopeningDatabase {
 
   close(): void {
     this.closed = true
+    if (this.live) return this.live.close()
     void this.opening?.then(
       (db) => db.close(),
       () => {}

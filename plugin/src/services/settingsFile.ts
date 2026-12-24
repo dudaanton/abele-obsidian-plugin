@@ -24,6 +24,9 @@ import { isPrototypeName } from '@/helpers/prototypeNames'
  */
 export const UNREADABLE_RETRY_MS = 500
 
+/** How long a save that did not reach the disk waits before each next try; the last one repeats. */
+export const SAVE_RETRY_MS = [5_000, 30_000, 60_000]
+
 export { canonicalJson } from '@/helpers/canonicalJson'
 
 /** Whether a value read off disk is a settings object at all, rather than nothing or garbage. */

@@ -132,6 +132,9 @@ export class AbeleConfig {
   /** Where the chat index is kept: its own file, or `data.json` until that file holds it. */
   private readonly chatIndex = new ChatIndexKeeper()
 
+  /** A `saveSettings` that failed before what depends on the settings heard of them. */
+  private unannouncedSave = false
+
   /** The settings file itself: every load, reload and write of it, one at a time. */
   private readonly file = new SettingsKeeper({
     sections: () => {
@@ -152,6 +155,7 @@ export class AbeleConfig {
     secretStore: () => this.secretStore,
     chatHistory: () => this.ai?.chatHistory ?? [],
     index: this.chatIndex,
+    saveAgain: () => (this.unannouncedSave ? this.saveSettings() : this.writeSettings()),
     reloaded: () => {
       this.version.value++
       this.tellSaved()
@@ -323,7 +327,9 @@ export class AbeleConfig {
     // A credential still held in the clear goes to the keychain before the file is written,
     // so the write that follows is the one that drops it.
     moveLegacySecrets(this)
+    this.unannouncedSave = true
     await this.writeSettings()
+    this.unannouncedSave = false
     this.version.value++
 
     // The agent's commands and ribbon icon are registered from a setting, and this is the one

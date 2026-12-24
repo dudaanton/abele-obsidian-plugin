@@ -1,5 +1,7 @@
 import { t } from '@/i18n'
 import { Notice } from 'obsidian'
+import { t } from '@/i18n'
+import { beforeHidden } from '@/helpers/beforeHidden'
 import type { SectionSettings } from '@/sync/abeleSectionEngine'
 import { SettingsEdits, settingsSnapshot } from './settingsEdits'
 import { ManagedSettingsValue } from './managedSettingsValue'
@@ -16,6 +18,7 @@ import {
   localChanges,
   pause,
   reapply,
+  SAVE_RETRY_MS,
   settingsStampOf,
   UNREADABLE_RETRY_MS,
 } from './settingsFile'
@@ -45,7 +48,12 @@ export interface SettingsHost {
    * reload — the secret store, the AI features — is still to be done.
    */
   arrivedUnannounced(): void
+  /** Asks for the whole save again, after one that did not reach the disk. */
+  saveAgain(): Promise<void>
 }
+
+/** What became of one write: `later` is one that could not be made now and nobody else makes. */
+type Written = 'saved' | 'refused' | 'later'
 
 /**
  * The plugin's `data.json` as `AbeleConfig` reads and writes it: every load, reload and write,
@@ -145,6 +153,13 @@ export class SettingsKeeper {
     sections: undefined,
     plugin: null,
   }
+  /** How many writes in a row did not reach the disk; what is in memory is newer than the file. */
+  private failures = 0
+  /** Stays on the screen until a write succeeds, so it is said once and taken back when over. */
+  private notice: Notice | null = null
+  private cancelRetry: (() => void) | null = null
+  /** A write put off was given its time and still could not be made: worth a word now. */
+  private overdue = false
   private readonly managedStore = new ManagedSettingsValue()
 
   constructor(private readonly host: SettingsHost) {}
@@ -546,21 +561,81 @@ export class SettingsKeeper {
     return this.onFile(() => this.writeNow(plugin, edits))
   }
 
-  /** `write` for a step already on the queue — a load or a reload writing. */
+  /**
+   * `write` for a step already on the queue — a load or a reload writing. One that did not reach
+   * the disk is made again after a while, and the person is told once, not at every try.
+   */
   private async writeNow(
     plugin: AbelePlugin | null = this.host.plugin(),
     edits: SettingsEdits = this.host.edits()
   ): Promise<void> {
     if (!plugin) return
+    try {
+      const written = await this.tryWrite(plugin, edits)
+      if (written === 'saved') this.saved()
+      else if (written === 'later') this.retryLater(plugin)
+    } catch (error) {
+      this.retryLater(plugin)
+      if (this.host.plugin() === plugin) this.notice ??= new Notice(t('settings.not-saved'), 0)
+      throw error
+    }
+  }
+
+  private saved(): void {
+    this.failures = 0
+    this.overdue = false
+    this.unreadableTold = false
+    this.cancelRetry?.()
+    this.notice?.hide()
+    this.notice = null
+  }
+
+  private retryLater(plugin: AbelePlugin): void {
+    // A plugin that has unloaded wrote for the last time.
+    if (this.cancelRetry || this.host.plugin() !== plugin) return
+    const again = () => {
+      this.cancelRetry?.()
+      if (this.host.plugin() !== plugin) return
+      this.host
+        .saveAgain()
+        .catch((error: unknown) => console.error('[Abele] settings are still not saved', error))
+    }
+    // Sync's own start takes longer than a file being written.
+    const tries = Math.max(this.failures++, this.pendingLegacySync === null ? 0 : 1)
+    const timer = window.setTimeout(
+      () => {
+        this.overdue = true
+        again()
+      },
+      SAVE_RETRY_MS[Math.min(tries, SAVE_RETRY_MS.length - 1)]
+    )
+    // The app may be ended in the background, and the timer with it. Nothing can be written
+    // then either while sync's start is waited for.
+    const forget = this.pendingLegacySync === null ? beforeHidden(again) : () => {}
+    this.cancelRetry = () => {
+      window.clearTimeout(timer)
+      forget()
+      this.cancelRetry = null
+    }
+  }
+
+  private async tryWrite(plugin: AbelePlugin, edits: SettingsEdits): Promise<Written> {
     if (this.unreadable) {
       this.tellUnreadable()
-      return
+      return 'refused'
     }
     if (this.pendingLegacySync !== null) {
       this.deferredRewrite = true
-      return
+      // At a start this lasts a moment and ends in a write (`acknowledgeSyncMigration`). When
+      // it does not end, sync never started, and only the next launch can write.
+      if (this.overdue) this.notice ??= new Notice(t('settings.not-saved-sync'), 0)
+      return 'later'
     }
-    if (!(await this.catchUp(plugin, edits))) return
+    if (!(await this.catchUp(plugin, edits))) {
+      // Half written is over in a moment; one that stays so needs the person.
+      if (this.overdue) this.tellUnreadable()
+      return 'later'
+    }
     const accepted = this.host.export()
     const managedWritten = this.managedStore.beginWrite()
     const next = this.asked.sections?.project(accepted) ?? accepted
@@ -576,7 +651,7 @@ export class SettingsKeeper {
       edits.written()()
       managedWritten()
       this.base = accepted
-      return
+      return 'saved'
     }
     const written = edits.written()
     await plugin.saveData(settingsSnapshot(next))
@@ -588,6 +663,7 @@ export class SettingsKeeper {
     this.onDisk = text
     this.base = accepted
     this.stamp = await this.readStamp(plugin)
+    return 'saved'
   }
 
   /**
@@ -640,14 +716,20 @@ export class SettingsKeeper {
   /**
    * The plugin is unloading. A file a pull removed is written again now if no save has done it:
    * see `gone`. So is one a reload still under way was about to find gone: it gives up once the
-   * plugin has unloaded. Not waited for here; `settled` is what the section storage waits on.
+   * plugin has unloaded. And so are settings whose last write failed. Not waited for here; `settled` is what the section storage waits on.
    */
   leaving(): void {
     const plugin = this.host.plugin()
+    const failed = this.failures > 0
+    this.failures = 0
+    this.overdue = false
+    this.cancelRetry?.()
+    this.notice?.hide()
+    this.notice = null
     if (this.unreadable || plugin === null) return
     let writing: Promise<void>
-    if (this.gone) {
-      console.debug('[Abele] data.json went and nothing wrote it since; writing it on the way out')
+    if (this.gone || failed) {
+      console.debug('[Abele] data.json lacks the last changes; writing it on the way out')
       writing = this.write()
     } else if (this.reloading > 0) {
       const edits = this.host.edits()

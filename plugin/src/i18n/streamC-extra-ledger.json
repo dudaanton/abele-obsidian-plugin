@@ -3439,6 +3439,16 @@
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "settings.not-saved": {
+    "englishHash": "ff4e30d739b87d315249585c13967e093792d9aaff44cb4bb35b405f3c19e177",
+    "context": "Notice while settings cannot be written",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "settings.not-saved-sync": {
+    "englishHash": "8fff985ea7da86a94aeabed663ff4ac15c48c9548df50ad77b931c75de04f25e",
+    "context": "Notice while settings wait for sync that did not start",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "streamC.59f494f4a625f9a0": {
     "englishHash": "186c7d64fe573b0fb7587654e3fe39aebc62576ef586d4aa7c9b0f1384fcb2a1",
     "context": "Canvas, sync, debugger, reader and editor display only; identifiers and saved content retain their original bytes",

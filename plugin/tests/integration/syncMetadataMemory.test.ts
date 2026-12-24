@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { IndexedDbStateStore } from '@/sync/IndexedDbStateStore'
+import { ReopeningDatabase } from '@/node/reopeningDatabase'
 import { HostScanCache } from '@/sync/hostScanCache'
 import { openHostDatabase, STORE } from '@/sync/hostSyncSchema'
 import { completion } from '@/sync/idbRequests'
@@ -48,7 +49,7 @@ it('keeps 33000 ledger rows and scan fingerprints within the metadata heap budge
       })
     }
     await done
-    const cache = new HostScanCache(host, 'sample')
+    const cache = new HostScanCache(new ReopeningDatabase(async () => host), 'sample')
     await collectHeap()
     const before = process.memoryUsage().heapUsed
     let ledgerBytes = 0,

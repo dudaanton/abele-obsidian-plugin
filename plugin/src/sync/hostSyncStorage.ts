@@ -1,4 +1,5 @@
 import type { App } from 'obsidian'
+import { ReopeningDatabase } from '@/node/reopeningDatabase'
 import type { LocalStorage } from './ledgerId'
 import { completion, wait } from './idbRequests'
 import { IndexedRetention } from './retentionIndex'
@@ -134,7 +135,7 @@ export class HostSyncStorage implements LocalStorage {
     return this.scan.writeInspections(entries, retired)
   }
   retentionIndex(root: string): IndexedRetention {
-    return new IndexedRetention(this.db, this.namespace, root)
+    return new IndexedRetention(this.database, this.namespace, root)
   }
   private readonly values = new Map<string, unknown>()
   private readonly journalHints = new Map<string, Map<string, unknown>>()
@@ -159,12 +160,15 @@ export class HostSyncStorage implements LocalStorage {
     return this.closed
   }
   private constructor(
+    /** The connection as first opened: migration and replay run on it before anything else. */
     private readonly db: IDBDatabase,
+    /** Opened again when the browser takes the connection away: every write goes through it. */
+    private readonly database: ReopeningDatabase,
     private readonly namespace: string,
     private readonly local: LocalStorage,
     private readonly factory: IDBFactory
   ) {
-    this.scan = new HostScanCache(db, namespace)
+    this.scan = new HostScanCache(database, namespace)
   }
 
   static async open(
@@ -173,15 +177,16 @@ export class HostSyncStorage implements LocalStorage {
     local: LocalStorage
   ): Promise<HostSyncStorage> {
     if (!namespace) throw new Error('Sync host storage requires a vault identity')
-    const db = await openHostDatabase(factory)
+    const database = new ReopeningDatabase(() => openHostDatabase(factory))
+    const db = await database.open()
     try {
-      const result = new HostSyncStorage(db, namespace, local, factory)
-      for (const [key, value] of await migrateHostStorage(db, namespace, local))
+      const result = new HostSyncStorage(db, database, namespace, local, factory)
+      for (const [key, value] of await migrateHostStorage(result.db, namespace, local))
         result.setView(key, value)
       // Replay before exposing a draft or removing legacy data. Each failed writer
       // has its own receipt, so one window cannot erase another's pending recovery.
-      for (const retry of await readSnapshotRetries(db, namespace)) {
-        await replaySnapshotRetry(db, namespace, retry.key)
+      for (const retry of await readSnapshotRetries(result.db, namespace)) {
+        await replaySnapshotRetry(result.db, namespace, retry.key)
         // The live receipt may differ from discovery, or its writer may already
         // have committed. Refresh both snapshots rather than trust that old draft.
         for (const key of ['abele-sync-settings-sections-v1', 'abele-external-last-opened-v1'])
@@ -216,7 +221,7 @@ export class HostSyncStorage implements LocalStorage {
       }
       return result
     } catch (error) {
-      db.close()
+      database.close()
       throw error
     }
   }
@@ -292,8 +297,7 @@ export class HostSyncStorage implements LocalStorage {
   async readValue(key: string): Promise<unknown> {
     await this.flush()
     const version = this.draftVersion
-    const tx = this.db.transaction(RECORDS, 'readonly')
-    const rows = await readGroup(tx.objectStore(RECORDS), this.namespace, key)
+    const rows = await this.read((store) => readGroup(store, this.namespace, key))
     const value = joinHostValue(rows)
     if (this.draftVersion === version) {
       this.setView(key, value)
@@ -303,11 +307,15 @@ export class HostSyncStorage implements LocalStorage {
 
   async readRecord(key: string, id: string): Promise<unknown> {
     await this.flush()
-    const tx = this.db.transaction(RECORDS, 'readonly')
-    const row = await wait<HostRecord | undefined>(
-      tx.objectStore(RECORDS).get(recordKey(this.namespace, key, id))
+    const row = await this.read((store) =>
+      wait<HostRecord | undefined>(store.get(recordKey(this.namespace, key, id)))
     )
     return row?.value
+  }
+  private read<T>(work: (store: IDBObjectStore) => Promise<T>): Promise<T> {
+    return this.database.transaction(RECORDS, 'readonly', undefined, (tx) =>
+      work(tx.objectStore(RECORDS))
+    )
   }
 
   /** Journal ids begin with their owner. Seek that prefix without cloning other
@@ -315,13 +323,13 @@ export class HostSyncStorage implements LocalStorage {
   async readJournalOwner(key: string, owner: string): Promise<unknown[]> {
     if (!journalKey(key)) throw new Error('Expected a journal key')
     await this.flush()
-    const tx = this.db.transaction(RECORDS, 'readonly')
-    const store = tx.objectStore(RECORDS)
     const prefix = 'entry:[' + JSON.stringify(owner) + ','
-    const [first, rows] = await Promise.all([
-      wait<HostRecord | undefined>(store.get(recordKey(this.namespace, key, '!header'))),
-      readGroup(store, this.namespace, key, undefined, prefix),
-    ])
+    const [first, rows] = await this.read((store) =>
+      Promise.all([
+        wait<HostRecord | undefined>(store.get(recordKey(this.namespace, key, '!header'))),
+        readGroup(store, this.namespace, key, undefined, prefix),
+      ])
+    )
     const value = joinHostValue([...(first ? [first] : []), ...rows])
     if (value == null) return []
     if (!Array.isArray(value)) throw new Error('Sync journal is not an array')
@@ -340,12 +348,11 @@ export class HostSyncStorage implements LocalStorage {
     values: readonly string[]
   ): Promise<unknown[]> {
     await this.flush()
-    const tx = this.db.transaction(RECORDS, 'readonly')
     const rows = (
-      await Promise.all(
-        [...new Set(values)].map((value) =>
-          wait<HostRecord[]>(
-            tx.objectStore(RECORDS).index(index).getAll([this.namespace, key, value])
+      await this.read((store) =>
+        Promise.all(
+          [...new Set(values)].map((value) =>
+            wait<HostRecord[]>(store.index(index).getAll([this.namespace, key, value]))
           )
         )
       )
@@ -391,7 +398,7 @@ export class HostSyncStorage implements LocalStorage {
         const snapshots = snapshotChanges(batch)
         if (snapshots.length) {
           this.snapshotRetryDurable = false
-          await stageSnapshotRetry(this.db, this.namespace, this.snapshotRetryKey, snapshots)
+          await stageSnapshotRetry(this.database, this.namespace, this.snapshotRetryKey, snapshots)
           this.snapshotRetryKeys.add(this.snapshotRetryKey)
           this.snapshotRetryDurable = true
         }
@@ -412,14 +419,22 @@ export class HostSyncStorage implements LocalStorage {
     return running
   }
 
-  private async commit(
+  private commit(
     changes: HostChange[],
     receipts: readonly { path: string; value: ScanFingerprint; revision: number }[] = []
   ): Promise<void> {
-    const tx = this.db.transaction(
+    return this.database.transaction(
       receipts.length || this.snapshotRetryKeys.size ? [RECORDS, STORE] : RECORDS,
-      'readwrite'
+      'readwrite',
+      undefined,
+      (tx) => this.commitIn(tx, changes, receipts)
     )
+  }
+  private async commitIn(
+    tx: IDBTransaction,
+    changes: HostChange[],
+    receipts: readonly { path: string; value: ScanFingerprint; revision: number }[]
+  ): Promise<void> {
     const done = completion(tx, 'cannot commit sync host records')
     void done.catch(() => {})
     const groups = new Map<string, Map<string, HostRecord>>()
@@ -527,13 +542,13 @@ export class HostSyncStorage implements LocalStorage {
     this.closed = true
     if (prepared.get(this.local) === this) prepared.delete(this.local)
     this.channel?.close()
-    this.db.close()
+    this.database.close()
   }
   /** Only after engine shutdown: recover a receipt even if the old IDB connection died. */
   async retainSnapshotsOnFreshConnection(): Promise<void> {
     const changes = snapshotChanges([...this.retryable, ...this.pending])
     if (!changes.length) throw new Error('No pending settings snapshot can recover this shutdown')
-    const db = await openHostDatabase(this.factory)
+    const db = new ReopeningDatabase(() => openHostDatabase(this.factory))
     try {
       await stageSnapshotRetry(db, this.namespace, this.snapshotRetryKey, changes)
       this.snapshotRetryDurable = true

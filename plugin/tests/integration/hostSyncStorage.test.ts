@@ -21,9 +21,14 @@ import { checkExternalMigration } from '@/sync/external/pluginSafety'
 import type { App } from 'obsidian'
 
 const sampleBinding = {
-  endpoint: 'https://sync.example.invalid', vaultId: 'sample-vault', mode: 'personal' as const,
-  principalId: 'sample-device', principalType: 'device' as const, grantId: null,
-  generation: 1, credentialAssociation: 'sample-slot',
+  endpoint: 'https://sync.example.invalid',
+  vaultId: 'sample-vault',
+  mode: 'personal' as const,
+  principalId: 'sample-device',
+  principalType: 'device' as const,
+  grantId: null,
+  generation: 1,
+  credentialAssociation: 'sample-slot',
 }
 
 function local() {
@@ -41,7 +46,18 @@ it('recovers an activated marker when host local storage loses every unflushed w
   const factory = new IDBFactory()
   const volatile = local()
   let host = await HostSyncStorage.open(factory, 'sample-activation', volatile)
-  const marker = { schema: 1, ledgers: [{ ledgerId: 'sample', databaseName: 'sample', databaseIdentity: 'sample', binding: sampleBinding, phase: 'active' }] }
+  const marker = {
+    schema: 1,
+    ledgers: [
+      {
+        ledgerId: 'sample',
+        databaseName: 'sample',
+        databaseIdentity: 'sample',
+        binding: sampleBinding,
+        phase: 'active',
+      },
+    ],
+  }
   host.saveLocalStorage(EXTERNAL_ACTIVATION_KEY, marker)
   await host.flush()
   host.close()
@@ -57,11 +73,21 @@ it('checks the committed activation marker when the local preview is older', asy
   const host = await HostSyncStorage.open(factory, localApp.appId, localApp)
   host.saveLocalStorage(EXTERNAL_ACTIVATION_KEY, {
     schema: 1,
-    ledgers: [{ ledgerId: 'sample', databaseName: 'sample-missing', databaseIdentity: 'sample', binding: sampleBinding, phase: 'active' }],
+    ledgers: [
+      {
+        ledgerId: 'sample',
+        databaseName: 'sample-missing',
+        databaseIdentity: 'sample',
+        binding: sampleBinding,
+        phase: 'active',
+      },
+    ],
   })
   await host.flush()
   localApp.data.clear()
-  await expect(checkExternalMigration(localApp as unknown as App, factory)).rejects.toThrow('activated ledger is missing')
+  await expect(checkExternalMigration(localApp as unknown as App, factory)).rejects.toThrow(
+    'activated ledger is missing'
+  )
   host.close()
 })
 
@@ -73,7 +99,8 @@ it('validates 33k unchanged ownership checks without copying the registry docume
     await registry.flush()
     const clone = vi.spyOn(globalThis, 'structuredClone')
     try {
-      for (let i = 0; i < 33000; i++) expect(registry.hasRecord((record) => record.id === id)).toBe(true)
+      for (let i = 0; i < 33000; i++)
+        expect(registry.hasRecord((record) => record.id === id)).toBe(true)
       expect(clone.mock.calls.length).toBeLessThan(100)
     } finally {
       clone.mockRestore()
@@ -1309,3 +1336,26 @@ it('keeps connection-bound adapter journals on the durable host across reopen', 
   await disk().discardStage(stage.id)
   host.close()
 })
+
+it.each(['closed by the browser', 'upgraded by another window'])(
+  'opens a connection %s again, so no later write is refused',
+  async (how) => {
+    const factory = new IDBFactory()
+    const host = await HostSyncStorage.open(factory, 'sample-lost-connection', local())
+    const key = 'abele-external-last-opened-v1'
+    try {
+      const db = Reflect.get(host, 'db') as IDBDatabase
+      if (how === 'closed by the browser') db.close()
+      else db.onversionchange?.(new Event('versionchange') as IDBVersionChangeEvent)
+      host.saveLocalStorage(key, { sample: 1 })
+      await host.flush()
+      expect(await host.readValue(key)).toEqual({ sample: 1 })
+      await host.withScanMutation(['Notes/Sample.md'], async () => {})
+      expect(await host.retentionIndex('sample-root').summary()).toMatchObject({ count: 0 })
+      expect(await host.readInspections()).toEqual([])
+    } finally {
+      host.close()
+    }
+    await expect(host.flush()).rejects.toThrow('closed')
+  }
+)

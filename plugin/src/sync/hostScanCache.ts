@@ -1,3 +1,4 @@
+import type { ReopeningDatabase } from '@/node/reopeningDatabase'
 import { completion, wait } from './idbRequests'
 import { STORE } from './hostSyncSchema'
 import { readIdbSnapshot } from './idbSnapshot'
@@ -71,7 +72,7 @@ export class HostScanCache {
     if (!this.installations.size) this.installationParents.clear()
   }
   constructor(
-    private readonly db: IDBDatabase,
+    private readonly db: ReopeningDatabase,
     private readonly namespace: string
   ) {}
   private reviseScan(path: string): void {
@@ -111,41 +112,42 @@ export class HostScanCache {
       // Pending mutations fence caches, but cannot prove durable invalidation.
       // Only an already committed covering scope lets this writer skip its own barrier.
       if (!invalidated) {
-        const tx = this.db.transaction(STORE, 'readwrite')
-        const done = completion(tx, 'invalidate scan fingerprints')
-        for (const key of keys) {
-          tx.objectStore(STORE).delete([this.namespace, '!scan-fingerprint-v1:' + key])
-          // A fresh file can only own its exact path. Its parent is invalidated
-          // separately if this placement created one; no child can exist below it.
-          if (exactFiles.has(key)) continue
-          // Seek just this subtree; directory moves never enumerate unrelated records.
-          const prefix = '!scan-fingerprint-v1:' + key + '/'
-          if (typeof IDBKeyRange !== 'undefined') {
-            tx.objectStore(STORE).delete(
-              IDBKeyRange.bound(
-                [this.namespace, prefix],
-                [this.namespace, '!scan-fingerprint-v1:' + key + '0'],
-                false,
-                true
+        await this.db.transaction(STORE, 'readwrite', undefined, async (tx) => {
+          const done = completion(tx, 'invalidate scan fingerprints')
+          for (const key of keys) {
+            tx.objectStore(STORE).delete([this.namespace, '!scan-fingerprint-v1:' + key])
+            // A fresh file can only own its exact path. Its parent is invalidated
+            // separately if this placement created one; no child can exist below it.
+            if (exactFiles.has(key)) continue
+            // Seek just this subtree; directory moves never enumerate unrelated records.
+            const prefix = '!scan-fingerprint-v1:' + key + '/'
+            if (typeof IDBKeyRange !== 'undefined') {
+              tx.objectStore(STORE).delete(
+                IDBKeyRange.bound(
+                  [this.namespace, prefix],
+                  [this.namespace, '!scan-fingerprint-v1:' + key + '0'],
+                  false,
+                  true
+                )
               )
-            )
-            continue
-          }
-          const request = tx.objectStore(STORE).openKeyCursor()
-          request.onsuccess = () => {
-            const cursor = request.result
-            if (!cursor) return
-            const [namespace, name] = cursor.key as [string, string]
-            if (namespace < this.namespace || (namespace === this.namespace && name < prefix)) {
-              cursor.continue([this.namespace, prefix])
-              return
+              continue
             }
-            if (namespace !== this.namespace || !name.startsWith(prefix)) return
-            tx.objectStore(STORE).delete(cursor.primaryKey)
-            cursor.continue()
+            const request = tx.objectStore(STORE).openKeyCursor()
+            request.onsuccess = () => {
+              const cursor = request.result
+              if (!cursor) return
+              const [namespace, name] = cursor.key as [string, string]
+              if (namespace < this.namespace || (namespace === this.namespace && name < prefix)) {
+                cursor.continue([this.namespace, prefix])
+                return
+              }
+              if (namespace !== this.namespace || !name.startsWith(prefix)) return
+              tx.objectStore(STORE).delete(cursor.primaryKey)
+              cursor.continue()
+            }
           }
-        }
-        await done
+          await done
+        })
       }
       // Count each lifetime even when it reuses a covering cohort: nested work may outlive it.
       for (const key of keys)
@@ -168,36 +170,39 @@ export class HostScanCache {
     }
   }
   async readScanFingerprint(path: string): Promise<ScanFingerprint | undefined> {
-    const tx = this.db.transaction(STORE, 'readonly')
-    const done = completion(tx, 'read scan fingerprint')
-    const row = await wait<{ value: ScanFingerprint } | undefined>(
-      tx.objectStore(STORE).get([this.namespace, '!scan-fingerprint-v1:' + path])
-    )
-    await done
-    return this.scanMutationActive(path) ? undefined : row?.value
+    return this.db.transaction(STORE, 'readonly', undefined, async (tx) => {
+      const done = completion(tx, 'read scan fingerprint')
+      const row = await wait<{ value: ScanFingerprint } | undefined>(
+        tx.objectStore(STORE).get([this.namespace, '!scan-fingerprint-v1:' + path])
+      )
+      await done
+      return this.scanMutationActive(path) ? undefined : row?.value
+    })
   }
   /** One bounded metadata snapshot per content-discovery pass, rather than one IDB
    * transaction for every untracked file. Live mutation revisions fence each lookup. */
   async readScanFingerprints(): Promise<ScanFingerprintSnapshot> {
     const revision = this.scanGeneration
-    const tx = this.db.transaction(STORE, 'readonly')
-    const done = completion(tx, 'read scan fingerprints')
     const prefix = '!scan-fingerprint-v1:'
-    const range =
-      typeof IDBKeyRange === 'undefined'
-        ? undefined
-        : IDBKeyRange.bound(
-            [this.namespace, prefix],
-            [this.namespace, '!scan-fingerprint-v1;'],
-            false,
-            true
-          )
-    const rows = await readIdbSnapshot<{ namespace: string; key: string; value: ScanFingerprint }>(
-      tx.objectStore(STORE),
-      (row) => [row.namespace, row.key],
-      range
-    )
-    await done
+    const rows = await this.db.transaction(STORE, 'readonly', undefined, async (tx) => {
+      const done = completion(tx, 'read scan fingerprints')
+      const range =
+        typeof IDBKeyRange === 'undefined'
+          ? undefined
+          : IDBKeyRange.bound(
+              [this.namespace, prefix],
+              [this.namespace, '!scan-fingerprint-v1;'],
+              false,
+              true
+            )
+      const rows = await readIdbSnapshot<{
+        namespace: string
+        key: string
+        value: ScanFingerprint
+      }>(tx.objectStore(STORE), (row) => [row.namespace, row.key], range)
+      await done
+      return rows
+    })
     const found = new Map<string, ScanFingerprint>()
     const budget = new SyncTaskBudget()
     for (const row of rows) {
@@ -234,10 +239,11 @@ export class HostScanCache {
       )
     )
       return
-    const tx = this.db.transaction(STORE, 'readwrite')
-    const done = completion(tx, 'write scan fingerprints')
-    this.putScanFingerprints(tx, rows)
-    await done
+    await this.db.transaction(STORE, 'readwrite', undefined, async (tx) => {
+      const done = completion(tx, 'write scan fingerprints')
+      this.putScanFingerprints(tx, rows)
+      await done
+    })
   }
   /** Enqueue coherent receipts into an existing host journal transaction. */
   putScanFingerprints(
@@ -256,43 +262,44 @@ export class HostScanCache {
   /** The projection classification cache, one row per physical path. It grows with the vault,
    * so it lives here rather than in the host's small local-storage quota. */
   async readInspections(): Promise<unknown[]> {
-    const tx = this.db.transaction(STORE, 'readonly')
-    const done = completion(tx, 'read inspection cache')
-    // Bounded ranged requests where the host has key ranges; a seeking cursor otherwise.
-    if (typeof IDBKeyRange !== 'undefined') {
-      const range = IDBKeyRange.bound(
-        [this.namespace, INSPECTION],
-        [this.namespace, '!inspection-v1;'],
-        false,
-        true
-      )
-      const rows = await readIdbSnapshot<{ namespace: string; key: string; value: unknown }>(
-        tx.objectStore(STORE),
-        (row) => [row.namespace, row.key],
-        range
-      )
-      await done
-      return rows.map((row) => row.value)
-    }
-    const rows = await new Promise<unknown[]>((resolve, reject) => {
-      const values: unknown[] = []
-      const request = tx.objectStore(STORE).openCursor()
-      request.onerror = () => reject(request.error)
-      request.onsuccess = () => {
-        const cursor = request.result
-        if (!cursor) return resolve(values)
-        const [namespace, name] = cursor.key as [string, string]
-        if (namespace < this.namespace || (namespace === this.namespace && name < INSPECTION)) {
-          cursor.continue([this.namespace, INSPECTION])
-          return
-        }
-        if (namespace !== this.namespace || !name.startsWith(INSPECTION)) return resolve(values)
-        values.push((cursor.value as { value: unknown }).value)
-        cursor.continue()
+    return this.db.transaction(STORE, 'readonly', undefined, async (tx) => {
+      const done = completion(tx, 'read inspection cache')
+      // Bounded ranged requests where the host has key ranges; a seeking cursor otherwise.
+      if (typeof IDBKeyRange !== 'undefined') {
+        const range = IDBKeyRange.bound(
+          [this.namespace, INSPECTION],
+          [this.namespace, '!inspection-v1;'],
+          false,
+          true
+        )
+        const rows = await readIdbSnapshot<{ namespace: string; key: string; value: unknown }>(
+          tx.objectStore(STORE),
+          (row) => [row.namespace, row.key],
+          range
+        )
+        await done
+        return rows.map((row) => row.value)
       }
+      const rows = await new Promise<unknown[]>((resolve, reject) => {
+        const values: unknown[] = []
+        const request = tx.objectStore(STORE).openCursor()
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const cursor = request.result
+          if (!cursor) return resolve(values)
+          const [namespace, name] = cursor.key as [string, string]
+          if (namespace < this.namespace || (namespace === this.namespace && name < INSPECTION)) {
+            cursor.continue([this.namespace, INSPECTION])
+            return
+          }
+          if (namespace !== this.namespace || !name.startsWith(INSPECTION)) return resolve(values)
+          values.push((cursor.value as { value: unknown }).value)
+          cursor.continue()
+        }
+      })
+      await done
+      return rows
     })
-    await done
-    return rows
   }
   async writeInspections(
     entries: readonly { path: string }[],
@@ -306,20 +313,22 @@ export class HostScanCache {
       let removed = 0
       let saved = 0
       while (removed < pendingRetired.length || saved < pendingEntries.length) {
-        const tx = this.db.transaction(STORE, 'readwrite')
-        const done = completion(tx, 'write inspection cache')
-        const store = tx.objectStore(STORE)
-        let count = 0
-        while (count < 256 && removed < pendingRetired.length) {
-          store.delete([this.namespace, INSPECTION + pendingRetired[removed++]])
-          count++
-        }
-        while (count < 256 && saved < pendingEntries.length) {
-          const entry = pendingEntries[saved++]
-          store.put({ namespace: this.namespace, key: INSPECTION + entry.path, value: entry })
-          count++
-        }
-        await done
+        const count = await this.db.transaction(STORE, 'readwrite', undefined, async (tx) => {
+          const done = completion(tx, 'write inspection cache')
+          const store = tx.objectStore(STORE)
+          let count = 0
+          while (count < 256 && removed < pendingRetired.length) {
+            store.delete([this.namespace, INSPECTION + pendingRetired[removed++]])
+            count++
+          }
+          while (count < 256 && saved < pendingEntries.length) {
+            const entry = pendingEntries[saved++]
+            store.put({ namespace: this.namespace, key: INSPECTION + entry.path, value: entry })
+            count++
+          }
+          await done
+          return count
+        })
         await budget.account(count * 512)
       }
     })

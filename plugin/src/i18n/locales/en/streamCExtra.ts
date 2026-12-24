@@ -754,6 +754,10 @@ export const extra = {
   'streamC.4b3ec72ef8f9690d': 'Merged across {v1}',
   'streamC.0084334e7798b7a9': '«{v1}» moves up onto its end',
   'streamC.7e1efe342c6d71de': 'Not saved: {v1}',
+  'settings.not-saved':
+    'Your settings could not be saved. Keep Obsidian open: Abele keeps trying, and this message goes away once they are saved. If it stays, free up space on this device.',
+  'settings.not-saved-sync':
+    'Changes to settings are not being saved, because Abele Sync did not start. Restart Obsidian, then make your latest changes to settings again.',
   'streamC.59f494f4a625f9a0': 'Last page in chapter',
   'streamC.b740c237ed4ab69d': 'Cell address',
   'streamC.91a661b24f1bc2bf': 'Reset zoom',

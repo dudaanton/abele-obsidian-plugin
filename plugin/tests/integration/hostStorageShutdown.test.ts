@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { HostSyncStorage } from '@/sync/hostSyncStorage'
+import { ReopeningDatabase } from '@/node/reopeningDatabase'
 import { retireHostStorage } from '@/sync/hostStorageShutdown'
 import { pendingTeardown } from '@/sync/teardownBarrier'
 import * as snapshotRetry from '@/sync/hostSnapshotRetry'
@@ -153,7 +154,12 @@ it.each([false, true])(
     const db = await openHostDatabase(factory)
     const receiptKey = snapshotRetry.SNAPSHOT_RETRY_PREFIX + 'sample'
     const changes = hostChanges(key, { sample: 1 }, { sample: 2 })
-    await snapshotRetry.stageSnapshotRetry(db, namespace, receiptKey, changes)
+    await snapshotRetry.stageSnapshotRetry(
+      new ReopeningDatabase(async () => db),
+      namespace,
+      receiptKey,
+      changes
+    )
     try {
       if (interrupted) {
         const put = IDBObjectStore.prototype.put
