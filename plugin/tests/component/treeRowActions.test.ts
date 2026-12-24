@@ -93,8 +93,15 @@ describe('tree row action isolation', () => {
     const sheet = document.createElement('div')
     sheet.className = 'modal'
     sheet.style.transitionProperty = 'transform'
-    sheet.style.transitionDuration = '300ms'
+    // Only the end event may finish this move; the fallback timer must not outrun a slow run.
+    sheet.style.transitionDuration = '600s'
     sheet.style.transform = 'translateY(20px)'
+    let moving = true
+    let y = 20
+    sheet.getBoundingClientRect = () => {
+      if (moving) y += 5
+      return { x: 0, y, width: 320, height: 640 } as DOMRect
+    }
     document.body.append(sheet)
     const view = mount(TreeItem, {
       attachTo: sheet,
@@ -108,6 +115,7 @@ describe('tree row action isolation', () => {
       expect(view.find('[contenteditable]').exists()).toBe(false)
       const ended = new Event('transitionend', { bubbles: true })
       Object.defineProperty(ended, 'propertyName', { value: 'transform' })
+      moving = false
       sheet.dispatchEvent(ended)
       await vi.waitFor(() => expect(view.find('[contenteditable]').exists()).toBe(true))
     } finally {
