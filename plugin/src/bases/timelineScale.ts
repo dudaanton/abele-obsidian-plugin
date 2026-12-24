@@ -5,6 +5,7 @@
  * The scale is uniform, always: lengths are what gets compared on a timeline, and a scale that
  * squeezes the quiet centuries would make two lives of the same length look different.
  */
+import { dateFormatter } from '@/i18n/format'
 import { astroYear, dayPoint, daysIn, formatYear, humanYear, type HistLang } from './historyDates'
 
 export interface Viewport {
@@ -98,48 +99,23 @@ export interface Ticks {
 }
 
 const YEAR_STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000]
-const MONTHS_EN = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-]
-const MONTHS_RU = [
-  'янв',
-  'фев',
-  'мар',
-  'апр',
-  'мая',
-  'июн',
-  'июл',
-  'авг',
-  'сен',
-  'окт',
-  'ноя',
-  'дек',
-]
-const MONTH_NAMES_RU = [
-  'янв',
-  'фев',
-  'мар',
-  'апр',
-  'май',
-  'июн',
-  'июл',
-  'авг',
-  'сен',
-  'окт',
-  'ноя',
-  'дек',
-]
+const MONTHS_EN = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+const MONTHS_RU = 'янв фев мар апр мая июн июл авг сен окт ноя дек'.split(' ')
+const MONTH_NAMES_RU = 'янв фев мар апр май июн июл авг сен окт ноя дек'.split(' ')
+
+/** A month in the axis, alone or after its day, the way the language writes it. */
+export function monthLabel(lang: HistLang, month: number, day?: number): string {
+  if (lang === 'en' || lang === 'ru') {
+    const names = lang === 'en' ? MONTHS_EN : day === undefined ? MONTH_NAMES_RU : MONTHS_RU
+    return day === undefined ? names[month - 1] : `${day} ${names[month - 1]}`
+  }
+  // A leap year, so that 29 February is itself.
+  return dateFormatter(lang, {
+    month: 'short',
+    ...(day === undefined ? {} : { day: 'numeric' }),
+    timeZone: 'UTC',
+  }).format(Date.UTC(2000, month - 1, day ?? 1))
+}
 
 /** Human years `step` apart, on the line: 500 BC, 1, 500, 1000 — no year zero to land on. */
 function yearTicks(t0: number, t1: number, step: number): number[] {
@@ -193,8 +169,6 @@ export function calendarOf(t: number): [number, number, number] {
 
 /** The axis between `t0` and `t1`, major ticks at least `minPx` apart. */
 export function ticks(t0: number, t1: number, ppy: number, lang: HistLang, minPx = 90): Ticks {
-  const months = lang === 'ru' ? MONTHS_RU : MONTHS_EN
-  const monthNames = lang === 'ru' ? MONTH_NAMES_RU : MONTHS_EN
   // Days, a week, months: below a year a step.
   const sub: [number, 'day' | 'month', number][] = [
     [1 / 365, 'day', 1],
@@ -212,9 +186,7 @@ export function ticks(t0: number, t1: number, ppy: number, lang: HistLang, minPx
       const label =
         m === 1 && d === 1
           ? formatYear(y, lang)
-          : unit === 'day'
-            ? `${d} ${months[m - 1]}`
-            : monthNames[m - 1]
+          : monthLabel(lang, m, unit === 'day' ? d : undefined)
       return { t, label }
     })
     const minor = unit === 'day' ? [] : every > 1 ? monthTicks(t0, t1, 1) : dayTicks(t0, t1, 7)

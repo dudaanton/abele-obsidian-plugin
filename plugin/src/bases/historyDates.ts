@@ -50,7 +50,8 @@ export interface HistParseOptions {
   now: number
 }
 
-export type HistLang = 'en' | 'ru'
+/** The languages the dates are written in: those of the interface. */
+export type HistLang = 'en' | 'ru' | 'lv' | 'es' | 'de'
 
 /** A person's year (…, -2, -1, 1, 2, …) on the line, where 1 BC is 0. */
 export const astroYear = (human: number): number => (human < 0 ? human + 1 : human)
@@ -113,10 +114,11 @@ function ordinal(text: string): number | null {
 }
 
 const NOW_RE =
-  /^(now|present|today|сейчас|наст\.? время|настоящее время|по настоящее время|по н\.в\.|н\.в\.|до сих пор)$/
+  /^(now|present|today|tagad|hoy|heute|сейчас|наст\.? время|настоящее время|по настоящее время|по н\.в\.|н\.в\.|до сих пор)$/
 const APPROX_RE = /^(ок\.|около|примерно|приблизительно|~|c\.|ca\.?|circa|approx\.?|about)\s*/
-const BCE_RE = /\s*(до\s*н\.?\s*э\.?|до\s*р\.?\s*х\.?|b\.?\s*c\.?\s*e?\.?)$/
-const CE_RE = /\s*(н\.?\s*э\.?|a\.?\s*d\.?|c\.?\s*e\.?)$/
+const BCE_RE =
+  /\s*(до\s*н\.?\s*э\.?|до\s*р\.?\s*х\.?|b\.?\s*c\.?\s*e?\.?|v\.?\s*chr\.?|a\.?\s*c\.?|p\.?\s*m\.?\s*ē\.?)$/
+const CE_RE = /\s*(н\.?\s*э\.?|a\.?\s*d\.?|c\.?\s*e\.?|n\.?\s*chr\.?|d\.?\s*c\.?|m\.?\s*ē\.?)$/
 const AD_PREFIX_RE = /^a\.?d\.?\s+/
 const YEAR_WORD_RE = /\s*(гг?\.|года?|год)$/
 
@@ -423,17 +425,31 @@ export function parsePeriod(
 /** Whole years from one date to another, counted from where each is drawn. */
 export const yearsBetween = (a: HistDate, b: HistDate): number => Math.floor(b.at - a.at + 1e-9)
 
+const BC_WORD: Record<HistLang, string> = {
+  en: 'BC',
+  ru: 'до н.э.',
+  lv: 'p. m. ē.',
+  es: 'a. C.',
+  de: 'v. Chr.',
+}
+
 /** The year a point falls in, the way the app's language writes it. */
 export function formatYear(t: number, lang: HistLang): string {
   const y = Math.floor(t)
   if (y > 0) return String(y)
-  return lang === 'ru' ? `${1 - y} до н.э.` : `${1 - y} BC`
+  return `${1 - y} ${BC_WORD[lang]}`
 }
 
 const plain = (d: HistDate) =>
   !d.approx && !d.uncertain && !d.now && ['year', 'month', 'day'].includes(d.precision)
 
-const NOW_WORD: Record<HistLang, string> = { en: 'now', ru: 'сейчас' }
+const NOW_WORD: Record<HistLang, string> = {
+  en: 'now',
+  ru: 'сейчас',
+  lv: 'tagad',
+  es: 'hoy',
+  de: 'heute',
+}
 
 /** A date in a label: a plain one as its year, anything vague as it was written. */
 export function formatDate(d: HistDate, lang: HistLang): string {
@@ -445,8 +461,7 @@ export function formatDate(d: HistDate, lang: HistLang): string {
 export function formatSpan(start: HistDate, end: HistDate | null, lang: HistLang): string {
   if (!end) return formatDate(start, lang)
   if (plain(start) && plain(end) && start.at < 1 && end.at < 1) {
-    const era = lang === 'ru' ? 'до н.э.' : 'BC'
-    return `${1 - Math.floor(start.at)}–${1 - Math.floor(end.at)} ${era}`
+    return `${1 - Math.floor(start.at)}–${1 - Math.floor(end.at)} ${BC_WORD[lang]}`
   }
   return `${formatDate(start, lang)}–${formatDate(end, lang)}`
 }

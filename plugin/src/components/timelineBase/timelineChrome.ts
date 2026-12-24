@@ -6,7 +6,7 @@ import { t } from '@/i18n'
  */
 import { formatYear, type HistLang } from '@/bases/historyDates'
 import { density } from '@/bases/timelineLayout'
-import { calendarOf, xToT, type Ticks } from '@/bases/timelineScale'
+import { calendarOf, monthLabel, xToT, type Ticks } from '@/bases/timelineScale'
 import type { Hit } from './timelineScene'
 import type { Frame } from './timelineDraw'
 import { ellipsis, fontOf, measure, withAlpha } from './timelineText'
@@ -165,41 +165,9 @@ export function paintCursor(ctx: CanvasRenderingContext2D, f: Frame, top: number
 export function cursorLabel(t: number, f: { ticks: Ticks; lang: HistLang }): string {
   if (f.ticks.step >= 1) return formatYear(t, f.lang)
   const [y, month, day] = calendarOf(t)
-  const names = f.lang === 'ru' ? MONTHS_RU : MONTHS_EN
-  const year = formatYear(y, f.lang)
-  return f.ticks.step < 1 / 12
-    ? `${day} ${names[month - 1]} ${year}`
-    : `${names[month - 1]} ${year}`
+  const label = monthLabel(f.lang, month, f.ticks.step < 1 / 12 ? day : undefined)
+  return `${label} ${formatYear(y, f.lang)}`
 }
-
-const MONTHS_EN = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-]
-const MONTHS_RU = [
-  'янв',
-  'фев',
-  'мар',
-  'апр',
-  'мая',
-  'июн',
-  'июл',
-  'авг',
-  'сен',
-  'окт',
-  'ноя',
-  'дек',
-]
 
 export function paintOverview(ctx: CanvasRenderingContext2D, f: Frame, y: number) {
   const { palette: p, scene, width } = f

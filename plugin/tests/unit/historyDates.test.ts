@@ -256,6 +256,23 @@ describe('writing a year down', () => {
     expect(formatYear(0.5, 'ru')).toBe('1 до н.э.')
   })
 
+  it('writes years and the open end in every language of the interface, and reads them back', () => {
+    const p = (t: string) => parse(t)!
+    for (const [lang, bc, now] of [
+      ['lv', '490 p. m. ē.', 'tagad'],
+      ['es', '490 a. C.', 'hoy'],
+      ['de', '490 v. Chr.', 'heute'],
+    ] as const) {
+      expect(formatYear(-489, lang)).toBe(bc)
+      expect(p(bc).at).toBe(astroYear(-490))
+      expect(formatSpan(p('-470'), p('-399'), lang)).toBe(`470–399 ${bc.slice(4)}`)
+      expect(formatSpan(p('1947'), p(now), lang)).toBe(`1947–${now}`)
+    }
+    expect(p('14 n. Chr.').at).toBe(14)
+    expect(p('14 d. C.').at).toBe(14)
+    expect(p('14 m. ē.').at).toBe(14)
+  })
+
   it('writes a span the way it was written when it is not a plain year', () => {
     const p = (t: string) => parse(t)!
     expect(formatSpan(p('1564'), p('1616'), 'en')).toBe('1564–1616')

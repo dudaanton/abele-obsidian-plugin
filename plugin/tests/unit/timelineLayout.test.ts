@@ -312,6 +312,18 @@ describe('the axis', () => {
     ])
   })
 
+  it('names months and days in the language of the interface', () => {
+    const labels = (lang: 'en' | 'ru' | 'lv' | 'es' | 'de', ppy: number) =>
+      ticks(1900, 1900.5, ppy, lang).major.map((one) => one.label)
+    expect(labels('en', 1200).slice(0, 3)).toEqual(['1900', 'Feb', 'Mar'])
+    expect(labels('ru', 1200).slice(0, 5)).toEqual(['1900', 'фев', 'мар', 'апр', 'май'])
+    expect(labels('de', 1200)[1]).toMatch(/^Feb/)
+    expect(labels('es', 1200)[1]).toMatch(/^feb/)
+    expect(labels('lv', 1200)[1]).toMatch(/^febr/)
+    expect(labels('en', 40000)[1]).toBe('2 Jan')
+    expect(labels('de', 40000)[1]).toMatch(/^2\. Jan/)
+  })
+
   it('ticks centuries in Russian', () => {
     const t = ticks(astroYear(-300), 300, 1, 'ru')
     expect(t.major.map((m) => m.label)).toContain('200 до н.э.')

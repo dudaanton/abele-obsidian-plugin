@@ -17,6 +17,7 @@ import { ref, shallowRef, type Ref, type ShallowRef } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { KitColor } from '@/constants/colors'
 import { coverLink, resourceUrl } from '@/helpers/resourceUrl'
+import { resolveLocale } from '@/i18n/core'
 import { todayPoint, type HistLang } from './historyDates'
 import { placeGroups, toTimelineItem, type TimelineItem } from './timelineLayout'
 
@@ -176,7 +177,7 @@ function linkCounts(): Map<string, number> {
 
 const appLanguage = (): HistLang => {
   try {
-    return getLanguage().toLowerCase().startsWith('ru') ? 'ru' : 'en'
+    return resolveLocale(getLanguage()).language
   } catch {
     return 'en'
   }
