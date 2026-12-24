@@ -84,10 +84,14 @@ async function shot(a: SyncDriver, state: string, selector: string): Promise<voi
   }
 }
 
-async function openCard(a: SyncDriver, path: string): Promise<void> {
+/**
+ * Opens the card and waits for the line it is expected to say. The card is drawn first with what
+ * is known at once, and a change heard meanwhile restarts the reading of its facts.
+ */
+async function openCard(a: SyncDriver, path: string, says: string): Promise<void> {
   await a.long(
     'open external file through native link routing',
-    `await closeSettings();await app.workspace.openLinkText(${JSON.stringify(path)},'',false);await poll(()=>document.querySelector(${JSON.stringify(card)}));return true`
+    `await closeSettings();await app.workspace.openLinkText(${JSON.stringify(path)},'',false);await poll(()=>document.querySelector(${JSON.stringify(card)}));await poll(()=>textOf(document.querySelector(${JSON.stringify(card)})).includes(${JSON.stringify(says)}),30000,'card to say '+${JSON.stringify(says)});return true`
   )
 }
 
@@ -132,7 +136,7 @@ it('offloads real synced attachments and opens cards separately from downloading
     [video, 'card-video'],
     [image, 'card-image-preview'],
   ]) {
-    await openCard(a, path)
+    await openCard(a, path, 'On the server since')
     const text = a.run<string>(`return textOf(document.querySelector(${JSON.stringify(card)}))`)
     expect(text).toContain(path.split('/').at(-1))
     expect(text).toContain('On the server since')
@@ -178,7 +182,7 @@ it('offloads real synced attachments and opens cards separately from downloading
   expect(a.read(note)).toBe(`# Sample attachments\n\n![[${image}]]\n\n![[${other}]]\n`)
   await shot(a, 'embed-local', '.workspace-leaf.mod-active .markdown-preview-view')
   await openingStep(async () => {
-    await openCard(a, other)
+    await openCard(a, other, 'On the server since')
     s.server.suspend()
     try {
       a.run(
@@ -218,7 +222,7 @@ it('retains offloaded stubs when the real server is offline and shows a newer se
   s.server.suspend()
   try {
     await expect(a.syncNow(id)).rejects.toThrow()
-    await openCard(a, path)
+    await openCard(a, path, 'Not available offline')
     expect(a.run(`return textOf(document.querySelector(${JSON.stringify(card)}))`)).toContain(
       'Not available offline'
     )
@@ -243,7 +247,7 @@ it('retains offloaded stubs when the real server is offline and shows a newer se
   }
   await s.put(path, 'sample newer server bytes')
   await a.syncNow(id)
-  await openCard(a, path)
+  await openCard(a, path, 'A newer version is on the server')
   expect(a.run(`return textOf(document.querySelector(${JSON.stringify(card)}))`)).toContain(
     'A newer version is on the server'
   )

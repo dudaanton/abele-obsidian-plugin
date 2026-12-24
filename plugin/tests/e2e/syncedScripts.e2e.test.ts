@@ -286,7 +286,14 @@ describe.skipIf(!available)('scripts from elsewhere wait to be confirmed', () =>
         throw new Error('Phone toolbar command is not registered: ' + command)
       const box = await until(() => dialog())
       if (!box) throw new Error('Disk change -> phone launch review timed out after 8000ms')
-      await wait(500)
+      // The sheet slides up: measured on its way, its foot is still below the screen.
+      let last = '', same = 0
+      if (!await until(() => {
+        const b = box.getBoundingClientRect(), now = [b.left, b.top, b.right, b.bottom].join()
+        same = now === last && b.height > 0 ? same + 1 : 0
+        last = now
+        return same >= 3 && !box.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
+      })) throw new Error('Phone review sheet never came to rest: ' + last)
       const rect = box.getBoundingClientRect()
       const inView = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= window.innerWidth + 0.5 && b.top >= 0 && b.bottom <= window.innerHeight + 0.5 }
       const buttons = [...box.querySelectorAll('.abele-modal__footer button')].filter(inView).map((b) => b.textContent)

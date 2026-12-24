@@ -39,6 +39,17 @@ describe.skipIf(!available)('sync inspection desktop captures', () => {
       const win = remote.getCurrentWindow(), contents = win.webContents
       const dir = ${JSON.stringify(shotDir('abele-sync-inspection-desktop'))}
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+      const until = async (fn, ms) => {
+        for(const end=Date.now()+ms;Date.now()<end;await wait(100)) if(fn()) return true
+        return false
+      }
+      // Open and laid out: the same dialogs, boxes and text for six readings in a row. Some
+      // names open a second dialog over the first, so one dialog being there is not enough.
+      const settled = async name => {
+        let last='', same=0
+        const read=()=>[...document.querySelectorAll('.modal.abele-modal')].map(one=>{const r=one.getBoundingClientRect();return [r.left,r.top,r.width,r.height,one.textContent.length]})
+        if(!await until(()=>{const boxes=read(),now=JSON.stringify(boxes);same=boxes.length&&now===last?same+1:0;last=now;return same>=6},15000)) throw new Error(name+' did not open and settle; last seen '+last)
+      }
       const names = [...Array.from({length:11},(_,i)=>'sync-sections-'+(i+1)), ...Array.from({length:8},(_,i)=>'sync-check-'+(i+1))]
       const report = []
       const phoneClasses = () => [document.body,document.documentElement].some(el=>['is-mobile','is-phone','is-tablet'].some(name=>el.classList.contains(name)))
@@ -50,13 +61,14 @@ describe.skipIf(!available)('sync inspection desktop captures', () => {
           ;(${modalDismiss})(modals.at(-1))?.click()
           await wait(200)
         }
+        if(!await until(()=>!document.querySelector('.modal.abele-modal'),5000)) throw new Error('The previous dialog did not close')
       }
       try {
         fs.mkdirSync(dir,{recursive:true})
         for(const name of names) {
           await close()
           void window.__abeleTest.openDialog(name)
-          await wait(600)
+          await settled(name)
           contents.sendInputEvent({type:'mouseMove',x:0,y:0})
           await wait(100)
           const modal=[...document.querySelectorAll('.modal.abele-modal')].at(-1)
