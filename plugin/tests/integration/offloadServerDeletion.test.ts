@@ -84,6 +84,34 @@ describe('deleting a shared item that holds offloaded files', () => {
       await s.close()
     }
   })
+
+  it('keeps a file that another server holds alone', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const one = await s.add('one', 'Media'),
+        two = await s.add('two', 'Media')
+      await s.host.evict(one.id, path)
+      const resume = await s.ui.protectLocalFilesForItemDeletion(two.id, [], ['Media'])
+      for (const lost of [path, second]) two.server.delete(lost)
+      await resume(true)
+      for (let start = 0; start < 2; start++) {
+        await Promise.all([s.running(one.id), s.running(two.id)])
+        await s.ui.sync(two.id)
+        await s.ui.sync(one.id)
+        await s.restart()
+      }
+      await Promise.all([s.running(one.id), s.running(two.id)])
+      // Offloading a copy kept from that deletion does not send it back to the second server.
+      expect(await s.host.evict(one.id, second)).toMatchObject({ status: 'complete' })
+      await s.ui.sync(two.id)
+      expect([...two.server.items.values()]).toEqual([])
+      expect([...one.server.items.values()].map((item) => item.path)).toContain(path)
+      await s.host.hydrate(path)
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+    } finally {
+      await s.close()
+    }
+  })
 })
 
 describe('deleting a whole connection from the server', () => {

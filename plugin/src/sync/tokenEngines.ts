@@ -148,8 +148,7 @@ export class TokenEngines {
         if (this.closed) throw new Error('Connection host closed; recovery required')
         const pause = budget.metadataRow()
         if (pause !== undefined) await pause
-        if (await vaultDisk(this.app.vault).stat(this.localOnly.physical(record, path)))
-          found.push(path)
+        if (await this.keptHere(this.localOnly.physical(record, path))) found.push(path)
       }
       return found
     }
@@ -166,10 +165,7 @@ export class TokenEngines {
       await port.bringBack(files)
     }
     ui.forgetMissingKeptCopy = async (path) => {
-      await this.localOnly.forgetMissing(
-        path,
-        async (candidate) => !!(await vaultDisk(this.app.vault).stat(candidate))
-      )
+      await this.localOnly.forgetMissing(path, (candidate) => this.keptHere(candidate))
       for (const record of ui.registry.records()) {
         ui.publish(record.id, {
           missingKeptCopies: ui.activity.value[record.id]?.missingKeptCopies?.filter(
@@ -185,9 +181,7 @@ export class TokenEngines {
     ui.localOnlyChanged = () => this.localOnly.refresh()
     ui.releaseLocalOnly = async (id, paths) => {
       try {
-        await this.localOnly.assertPublishSafe(
-          async (path) => !!(await vaultDisk(this.app.vault).stat(path))
-        )
+        await this.localOnly.assertPublishSafe((path) => this.keptHere(path))
         await this.localOnly.releaseSelected(id, paths, async (held) => {
           // Every connection may have seen this physical copy before it became local-only.
           // Keep its exclusion until all stopped ledgers have retired the old server identity.
@@ -267,7 +261,10 @@ export class TokenEngines {
       }
     })
     this.deleteEvent = app.vault.on('delete', (file) =>
-      this.localOnly.deleted(file.path, (path) => !!app.vault.getAbstractFileByPath(path))
+      this.localOnly.deleted(
+        file.path,
+        (path) => !!app.vault.getAbstractFileByPath(path) || this.offloadedElsewhere(path)
+      )
     )
     ui.connectionsChanged = async (assertCurrent) => {
       assertCurrent?.()
@@ -456,6 +453,13 @@ export class TokenEngines {
       if (this.closed) throw new Error('Connection host closed; recovery required')
       if (inspecting) this.startupCancels.get(id)?.()
     }
+  }
+  private offloadedElsewhere(path: string): boolean {
+    return tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault)).isOffloaded(path)
+  }
+  /** A copy this device keeps for itself, on its disk or offloaded to another server. */
+  private async keptHere(path: string): Promise<boolean> {
+    return !!(await vaultDisk(this.app.vault).stat(path)) || this.offloadedElsewhere(path)
   }
   updateScriptsFolder(folder: string): Promise<void> {
     const work = this.rebuilding.then(async () => {
@@ -929,7 +933,7 @@ export class TokenEngines {
       let discoveryScope = record.scope
       await stage('Checking kept copies', () =>
         this.localOnly.assertPublishSafe(
-          async (path) => !!(await vaultDisk(this.app.vault).stat(path)),
+          (path) => this.keptHere(path),
           (paths) => this.ui.publish(record.id, { missingKeptCopies: paths })
         )
       )
