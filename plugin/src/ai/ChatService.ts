@@ -12,6 +12,7 @@ import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatFileLoads } from './service/ChatFileLoads'
 import { cloneIntoTab } from './service/cloneIntoTab'
+import { hasDraft } from './savedDrafts'
 import type { TabDrafts } from './service/TabDrafts'
 import { TabLayout } from './service/TabLayout'
 import { systemPrompt, turnContext } from './service/chatPrompt'
@@ -539,6 +540,13 @@ export class ChatService {
       !s.currentChatFile.value &&
       s.allMessages.value.length === 0 &&
       !s.isStreaming.value
+    )
+  }
+
+  /** Blank, with nothing written or attached in its composer either: it can be used for another. */
+  private static isUnused(s: ChatSession | null | undefined): s is ChatSession {
+    return (
+      ChatService.isBlank(s) && !hasDraft(s.draft.value) && !s.draft.value.imports?.pending.size
     )
   }
 
@@ -1146,7 +1154,7 @@ export class ChatService {
       () => {
         if (!current()) return null
         const active = this.activeSession.value
-        if (ChatService.isBlank(active) && !this.fileLoads.isLoading(active)) return active
+        if (ChatService.isUnused(active) && !this.fileLoads.isLoading(active)) return active
         if (!this.canCreateTab) {
           new Notice(ChatService.TABS_FULL)
           return null
@@ -1197,18 +1205,18 @@ export class ChatService {
    * A fresh chat on the default agent, in front: a blank tab already open is used rather than
    * another one added — the active one first — and a new tab is made only when there is none.
    *
-   * Blank means nothing would be lost: an ordinary chat, never saved, with no messages. It is
-   * reset all the same, so it starts on the default agent with none of the changes somebody
-   * made to it. `null` when every tab holds a conversation and the bar will take no more; the
-   * person is told why.
+   * Blank means nothing would be lost: an ordinary chat, never saved, with no messages and no
+   * draft. It is reset all the same, so it starts on the default agent with none of the changes
+   * somebody made to it. `null` when every tab holds a conversation or a draft and the bar will
+   * take no more; the person is told why.
    */
   async openBlankChat(): Promise<ChatSession | null> {
     const intent = this.presentations.begin('blank-chat', true)
-    const isBlank = ChatService.isBlank
+    const isUnused = ChatService.isUnused
     const active = this.activeSession.value
-    let session: ChatSession | null = isBlank(active)
+    let session: ChatSession | null = isUnused(active)
       ? active
-      : (this.tabOrder.value.map((id) => this.sessions.get(id)).find(isBlank) ?? null)
+      : (this.tabOrder.value.map((id) => this.sessions.get(id)).find(isUnused) ?? null)
 
     if (session) {
       await session.reset()
