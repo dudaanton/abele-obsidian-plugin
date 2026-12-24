@@ -68,6 +68,8 @@ export interface ReplyEditsHost {
   readonly delegationParentId: string | undefined
   bindLocalNodeActionModes(identity: string): void
   writeNow(): Promise<void>
+  /** The chat's file as it is on disk now. */
+  readChatFile(file: TFile): Promise<string>
   /** Counts every local change; a reader that saw another value has a stale picture. */
   localRevision: number
   dirty: boolean
@@ -132,8 +134,7 @@ export class ChatReplyEdits {
       const file = this.host.currentChatFile.value
       if (!file) throw new UiError(uiMessage('streamBError.3865c0186d'))
       while (this.host.persistence.writing) await this.host.persistence.writing
-      const { app } = GlobalStore.getInstance()
-      if (!this.host.log.matches(parseChat(await app.vault.read(file))))
+      if (!this.host.log.matches(parseChat(await this.host.readChatFile(file))))
         throw new UiError(uiMessage('streamBError.c85c1160fb'))
       await this.host.flush()
       const before = this.transcript.allChatMessages.find((m) => m.id === id)

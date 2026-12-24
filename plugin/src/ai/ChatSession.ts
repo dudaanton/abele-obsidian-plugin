@@ -1830,6 +1830,11 @@ export class ChatSession
     )
   }
 
+  /** The chat's file as it is on disk now; its parts read it only through here. */
+  readChatFile(file: TFile): Promise<string> {
+    return GlobalStore.getInstance().app.vault.read(file)
+  }
+
   /** Adopt into the reserved empty session without resetting any draft delivered meanwhile. */
   async initializeClone(file: TFile, isCurrent: () => boolean): Promise<void> {
     const result = await ChatStorage.getInstance().loadChat(file)
