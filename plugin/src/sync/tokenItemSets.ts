@@ -15,7 +15,7 @@ import {
   type StoredSetItem,
 } from './connectionSets'
 import { V2Client, decodeAccessToken, type ScopeItem } from './v2/client'
-import type { TokenUi } from './tokenUi'
+import { connectionError, type TokenUi } from './tokenUi'
 import type { DeviceTokenSecrets, TokenConnectionRecord } from './tokenConnectionRegistry'
 import {
   shareSetSource,
@@ -44,6 +44,9 @@ export class TokenItemSets implements ShareSetSource {
   readonly store: ConnectionSets
   private readonly capabilities = new Map<string, boolean>()
   private readonly pending = new Map<string, Promise<boolean>>()
+  /** Items shared again whose connection has not been restored yet. After a restart the
+   * constructor restores them, because their record is still paused and the item is not. */
+  private readonly returning = new Set<string>()
   private readonly pauseTransitions = new Map<string, Promise<void>>()
   private readonly choiceCache = shallowReactive(new Map<string, ShareItem[]>())
   private readonly issued = new Map<string, { connectionId: string; share: IssuedShare }>()
@@ -561,10 +564,10 @@ export class TokenItemSets implements ShareSetSource {
     if (this.store.get(id).items.some((item) => item.recordId === id && item.detached))
       this.ui.publish(id, { error: undefined, startup: undefined })
     let changed = changes.added.length > 0 || changes.detached.length > 0
-    let bound = false,
-      failure: unknown
+    let failure: unknown
     for (const item of this.store.get(id).items) {
       if (item.detached) {
+        this.returning.delete(item.recordId)
         if (item.recordId && (changes.detached.includes(item.id) || !this.counts.has(item.id))) {
           // Trouble with an item that is gone concerns only that item.
           try {
@@ -614,9 +617,8 @@ export class TokenItemSets implements ShareSetSource {
           this.ui.registry.setSelective(added, record.selective)
           if (record.trusted) this.ui.registry.setTrusted(added, true)
           changed = true
-          bound = true
-        } else if (changes.added.includes(item.id)) {
-          await this.ui.disconnectRuntime(item.recordId)
+        } else if (changes.added.includes(item.id) || this.returning.has(item.recordId)) {
+          this.returning.add(item.recordId)
           const authority = await new V2Client(
             decodeAccessToken(this.encoded(record)),
             this.transport,
@@ -629,16 +631,24 @@ export class TokenItemSets implements ShareSetSource {
             prior.scope.kind !== authority.scope.kind
           )
             throw new Error('Share item identity changed')
-          this.ui.registry.setPaused(item.recordId, item.paused)
+          await this.ui.disconnectRuntime(item.recordId)
+          // The person may have paused the item while this was waiting.
+          const paused =
+            this.store.get(id)?.items.find((one) => one.id === item.id)?.paused ?? item.paused
+          this.ui.registry.setPaused(item.recordId, paused)
           this.ui.registry.setStatus(
             item.recordId,
-            authority.status === 'active' ? (item.paused ? 'paused' : 'idle') : authority.status
+            authority.status === 'active' ? (paused ? 'paused' : 'idle') : authority.status
           )
+          this.returning.delete(item.recordId)
+          this.ui.publish(item.recordId, { error: undefined })
+          changed = true
         }
       } catch (error) {
         // The other items still get their connections; this one is tried at the next refresh.
         console.debug('[Abele Sync items] cannot connect an item', item.id, error)
         failure ??= error
+        if (item.recordId) this.ui.publish(item.recordId, { error: connectionError(error) })
       }
     }
     for (const item of changes.added)
@@ -654,7 +664,11 @@ export class TokenItemSets implements ShareSetSource {
       )
     await this.ui.registry.flush()
     this.changed()
-    if (failure && !bound) throw failure
+    // One item that cannot connect yet does not stop the exchange of the others.
+    const connected = this.store
+      .get(id)
+      .items.some((item) => !item.detached && item.recordId && !this.returning.has(item.recordId))
+    if (failure && !connected) throw failure
     return changed
   }
   async refreshAll(ready: (id: string) => boolean = () => true): Promise<boolean> {

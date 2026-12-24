@@ -1230,6 +1230,85 @@ describe('connection item sets', () => {
     expect(data.get(TOKEN_REGISTRY_KEY)).toEqual(before)
   })
 
+  it.each(['refresh', 'restart', 'paused by the person'] as const)(
+    'reconnects a returned item whose first attempt failed (%s)',
+    async (way) => {
+      const { storage, data } = setup()
+      data.delete(TOKEN_REGISTRY_KEY)
+      const keys = new Map<string, string>()
+      const secrets = {
+        get: (id: string) => keys.get(id) ?? null,
+        set: (id: string, key: string) => void keys.set(id, key),
+        remove: (id: string) => void keys.delete(id),
+      }
+      let shared = ['first', 'second'],
+        failing = false
+      const scopeOf = (name: string) => ({ kind: 'folder' as const, id: name, path: name })
+      const transport: typeof fetch = async (input, init) => {
+        if (new URL(String(input)).pathname.endsWith('/items'))
+          return Response.json({
+            items: shared.map((name) => ({
+              id: 'item-' + name,
+              scope_id: 'server-' + name,
+              scope: scopeOf(name),
+              added_at: '2025-01-01T00:00:00Z',
+              removed_at: null,
+            })),
+          })
+        const item = new Headers(init?.headers).get('abele-scope-item') ?? 'item-first'
+        if (failing && item === 'item-second') return new Response(null, { status: 503 })
+        return Response.json({
+          protocol: 2,
+          token_id: 'sample-token',
+          space_id: 'sample-space',
+          scope: scopeOf(item.replace('item-', '')),
+          status: 'active',
+          limits: { max_file_bytes: 1000, quota_bytes: null },
+        })
+      }
+      const ui = new TokenUi(TokenConnectionRegistry.open(storage), secrets, transport)
+      await ui.connect(
+        encodeAccessToken({
+          v: 2,
+          address: 'https://sync.example',
+          key: 'a'.repeat(43),
+          items: [{ id: 'item-first', kind: 'folder', scope_id: 'server-first', path: 'first' }],
+        })
+      )
+      const id = ui.rows.value[0].id
+      const second = ui.itemSets.store.get(id)!.items[1].recordId!
+      const row = (from = ui) => from.registry.records().find((one) => one.id === second)!
+      if (way === 'paused by the person') await ui.itemSets.pauseItem(id, 'item-second', true)
+      shared = ['first']
+      await ui.itemSets.refresh(id)
+      expect(row().paused).toBe(true)
+      shared = ['first', 'second', 'third']
+      failing = true
+      expect(await ui.itemSets.refresh(id)).toBe(true)
+      expect(row().paused).toBe(true)
+      await ui.itemSets.refresh(id)
+      expect(row().paused).toBe(true)
+      // The row of this item says why it waits; the other items keep going.
+      expect(ui.itemSets.items(id)!.map((one) => one.state.kind)).toEqual(
+        way === 'paused by the person'
+          ? ['synced', 'paused', 'synced']
+          : ['synced', 'error', 'synced']
+      )
+      failing = false
+      if (way === 'restart') {
+        const next = new TokenUi(TokenConnectionRegistry.open(storage), secrets, transport)
+        expect(row(next).paused).toBe(false)
+        return
+      }
+      // The connection has to start again, so the refresh says that something changed.
+      expect(await ui.itemSets.refresh(id)).toBe(true)
+      expect(row()).toMatchObject(
+        way === 'refresh' ? { paused: false, status: 'idle' } : { paused: true, status: 'paused' }
+      )
+      expect(await ui.itemSets.refresh(id)).toBe(false)
+    }
+  )
+
   it.each(['stop', 'count', 'offloaded'] as const)(
     'binds an added item although losing another one failed at %s',
     async (failing) => {
