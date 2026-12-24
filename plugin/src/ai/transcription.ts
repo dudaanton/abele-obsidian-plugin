@@ -86,6 +86,8 @@ export async function transcribe(wav: Uint8Array, options: TranscribeOptions): P
   const response = await requestUrl({
     url: options.endpoint || DEFAULT_TRANSCRIPTION.endpoint,
     method: 'POST',
+    // The upload and the whole transcription, as for a speech server: minutes, not seconds.
+    timeoutMs: 600_000,
     signal: options.signal,
     headers: {
       ...clientHeaders(options.clientName),

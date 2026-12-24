@@ -370,3 +370,23 @@ it.each(['ios', 'android'])(
     }
   }
 )
+
+it('waits for a long recording longer than an ordinary request', async () => {
+  vi.useFakeTimers()
+  try {
+    requestUrl.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve({ status: 200, json: { choices: [{ message: { content: 'Sample' } }] } }),
+            31_000
+          )
+        )
+    )
+    const result = transcribe(wav(), options).catch((error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect(await result).toBe('Sample')
+  } finally {
+    vi.useRealTimers()
+  }
+})
