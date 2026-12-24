@@ -112,7 +112,8 @@ async function load(app: App, file: TFile): Promise<LoadedBook> {
     return {
       index,
       label: pdf ? `Page ${index + 1}` : (named?.label ?? ''),
-      size: pdf ? 0 : s.size,
+      // An empty part of a Kindle book has no size at all.
+      size: pdf ? 0 : s.size || 0,
     }
   })
   return {

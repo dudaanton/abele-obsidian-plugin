@@ -57,6 +57,10 @@ export class TOCProgress {
 
 export class SectionProgress {
     constructor(sections, sizePerLoc, sizePerTimeUnit) {
+        // ABELE PATCH: the first and the last part with a page: a Kindle book's may be empty.
+        this.first = Math.max(0, sections.findIndex(s => s.load))
+        const last = sections.findLastIndex(s => s.load)
+        this.last = last < 0 ? sections.length - 1 : last
         this.sizes = sections.map(s => s.linear != 'no' && s.size > 0 ? s.size : 0)
         this.sizePerLoc = sizePerLoc
         this.sizePerTimeUnit = sizePerTimeUnit
@@ -99,12 +103,12 @@ export class SectionProgress {
     // the inverse of `getProgress`
     // get index of and fraction in section based on total fraction
     getSection(fraction) {
-        if (fraction <= 0) return [0, 0]
-        if (fraction >= 1) return [this.sizes.length - 1, 1]
+        if (fraction <= 0) return [this.first, 0]
+        if (fraction >= 1) return [this.last, 1]
         fraction = fraction + Number.EPSILON
         const { sizeTotal } = this
         let index = this.sectionFractions.findIndex(x => x > fraction) - 1
-        if (index < 0) return [0, 0]
+        if (index < 0) return [this.first, 0]
         while (!this.sizes[index]) index++
         const fractionInSection = (fraction - this.sectionFractions[index])
             / (this.sizes[index] / sizeTotal)
