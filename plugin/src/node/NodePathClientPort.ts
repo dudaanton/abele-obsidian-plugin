@@ -3,26 +3,14 @@ import { readWithIgnoredFallback } from './ignoredRead'
 import { uiErrorMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import type { NodeClient } from '@abele/node-client'
-import { sessionActivity } from './sessionActivity'
 import { searchNodePathCode } from './NodePathSearch'
-import { worktreeDisplayPath } from './worktreePresentation'
-import { nodeAdvertisesMethod } from './advertisedMethods'
-import { ChannelError } from '@abele/channel-protocol'
-import { bindPathTarget } from './nodePathChat'
-import { supportsExpectedTarget } from './expectedTarget'
-import {
-  RepositoryBlobSchema,
-  type RepositoryRevision,
-  type WorktreeEntry,
-} from '@abele/node-protocol'
+import { RepositoryBlobSchema, type RepositoryRevision } from '@abele/node-protocol'
 import type { PathTreeBatch } from './nodePathChanges'
 import type { BranchState, CommitSummary, FileChange, TreeEntry } from '@/components/nodeWork/types'
 import { formatTimestamp } from '@/helpers/displayFormat'
 import { shortRef } from './presentation'
-import { nodePages } from './nodePages'
 import { readNodeText } from './NodeFilesModel'
 import { COMMIT_FILE_READS, eachBounded } from './bounded'
-import { readStore } from './NodeClientStore'
 import { readNodeImage, isNodeImagePath, NODE_IMAGE_MAX_BYTES } from './nodeImagePreview'
 import {
   branchName,
@@ -30,10 +18,11 @@ import {
   commitSummary,
   pathPages,
   pathStatus,
-  record,
   supportedNodePathCapabilities,
+  type PathNode,
   type ReadClient,
 } from './nodePathWire'
+import { NodePathCatalogueReader } from './NodePathCatalogueReader'
 import { watchNodePath } from './nodePathWatch'
 import { GIT_WRITE_CAPABILITY, nodePathGit, type NodeGitClient, type PathGit } from './nodePathGit'
 import type { PathForge } from './nodePathForge'
@@ -54,22 +43,11 @@ import type {
 
 export { pathPages, pathStatus, supportedNodePathCapabilities } from './nodePathWire'
 
-/** Session bindings read at once; the node refuses reads beyond a few together. */
-const SESSION_READS = 2
-
 /** Schema-validated node reads; enriched fields are explicitly capability-gated. */
 export class NodePathClientPort implements NodePathPort {
-  protected worktrees = new Map<string, WorktreeEntry>()
   protected capabilities: string[] = []
-  private subscribedSessions = new Set<string>()
-  /** Where each session works, kept only while the node's events say when it moves. */
-  private readonly sessionTargets = new Map<
-    string,
-    { workspace: string | null | undefined; target: PathTarget }
-  >()
-  /** Moves with every forgotten binding, so a read begun before it is not kept. */
-  private sessionEpoch = 0
-  private listeners = 0
+  private readonly node: PathNode
+  private readonly places: NodePathCatalogueReader
   private description?: ReturnType<ReadClient['describe']>
   private treeReads = 0
   private treeQueue: (() => void)[] = []
@@ -81,29 +59,27 @@ export class NodePathClientPort implements NodePathPort {
     readonly identity: { nodeId: string; registrationId: string },
     /** The git service a folder's remote lives on, for its pull requests. */
     private readonly forge?: PathForge
-  ) {}
+  ) {
+    this.node = {
+      client,
+      identity,
+      capabilities: () => this.capabilities,
+      describe: (refresh) => this.describe(refresh),
+    }
+    this.places = new NodePathCatalogueReader(this.node)
+  }
   invalidate(target?: PathTarget): void {
     if (target) {
-      this.worktrees.delete(target.id)
-      for (const [session, bound] of this.sessionTargets)
-        if (bound.target.id === target.id) this.sessionTargets.delete(session)
-      ++this.sessionEpoch
+      this.places.forget(target)
       for (const key of this.statusReads.keys()) {
         const [nodeId, id] = JSON.parse(key) as [string, string]
         if (nodeId === target.nodeId && id === target.id) this.statusReads.delete(key)
       }
     } else {
       this.statusReads.clear()
-      this.worktrees.clear()
-      this.subscribedSessions.clear()
-      this.forgetSessionTargets()
+      this.places.forget()
       this.description = undefined
     }
-  }
-  private forgetSessionTargets(session?: string): void {
-    ++this.sessionEpoch
-    if (session) this.sessionTargets.delete(session)
-    else this.sessionTargets.clear()
   }
   /** Git writes, once the node says it has them and its client speaks them. */
   get git(): PathGit | undefined {
@@ -148,24 +124,6 @@ export class NodePathClientPort implements NodePathPort {
       return made
     }
   }
-  protected binding(projectId: string, kind: PathTarget['kind'], id: string): PathTarget {
-    return { ...this.identity, projectId, kind, id }
-  }
-  private async folderAbsent(path: string): Promise<boolean> {
-    const root = path.replace(/\/+$/, '') || '/'
-    const parent = root.slice(0, root.lastIndexOf('/')) || '/'
-    if (parent === root) return false
-    try {
-      const entries = await pathPages((cursor) =>
-        this.client.nodePath.directories({ path: parent, ...(cursor ? { cursor } : {}) })
-      )
-      return !entries.some((entry) => entry.path.replace(/\/+$/, '') === root)
-    } catch (error) {
-      // An unreadable parent cannot prove the folder is gone; retain confirmation recovery.
-      console.debug('[Abele] node path: parent directory check unavailable', error)
-      return false
-    }
-  }
   private describe(refresh = false): ReturnType<ReadClient['describe']> {
     if (refresh) this.description = undefined
     return (this.description ??= this.client
@@ -179,256 +137,11 @@ export class NodePathClientPort implements NodePathPort {
         throw error
       }))
   }
-  private readonly workspaceCatalogues = new Map<
-    string,
-    Awaited<ReturnType<ReadClient['listWorkspaces']>>
-  >()
-  async catalogue(capabilities?: (capabilities: string[]) => void): Promise<PathCatalogue> {
-    const started = performance.now()
-    const timed = async <T>(call: string, read: () => Promise<T>): Promise<T> => {
-      const start = performance.now()
-      try {
-        return await read()
-      } finally {
-        console.debug('[Abele] node path: catalogue call', call, {
-          ms: Math.round(performance.now() - start),
-        })
-      }
-    }
-    const description = await timed('describe', () => this.describe(true))
-    capabilities?.([...this.capabilities])
-    const guarded = supportsExpectedTarget(description)
-    const enriched = this.capabilities.includes('node_path_v2')
-    const [projects, sessions] = await Promise.all([
-      nodePages(
-        (after) => timed('listProjects', () => this.client.listProjects(after)),
-        (p) => p.project_id
-      ),
-      nodePages(
-        (after) => timed('listSessions', () => this.client.listSessions(after)),
-        (s) => s.session_id
-      ),
-    ])
-    const targets: PathTarget[] = [],
-      workspaceTargets = new Map<string, PathTarget>()
-    const folders: PathCatalogue['folders'] = []
-    /** Places this read found in order; a kept binding to any other is read again. */
-    const present = new Set<string>()
-    for (const project of projects) {
-      let unavailable = false
-      let identityChanged = false
-      const captureUnavailable = (error: ChannelError) => {
-        unavailable = true
-        identityChanged ||=
-          error.code === 'stale_resource' &&
-          error.details?.reason === 'folder_identity_changed' &&
-          error.details.project_id === project.project_id &&
-          error.details.path === project.root_path &&
-          error.details.recovery === 'confirm_re_registration'
-      }
-      const workspaces = await nodePages(
-        (after) =>
-          timed('listWorkspaces', () => this.client.listWorkspaces(project.project_id, after)),
-        (w) => w.workspace_id
-      ).catch((error: unknown) => {
-        if (
-          !(error instanceof ChannelError) ||
-          !['repository_unavailable', 'stale_resource'].includes(error.code)
-        )
-          throw error
-        console.debug('[Abele] node path: registered workspace unavailable', project.project_id)
-        captureUnavailable(error)
-        return this.workspaceCatalogues.get(project.project_id) ?? []
-      })
-      if (!unavailable) this.workspaceCatalogues.set(project.project_id, workspaces)
-      if (unavailable && !project.repository_path) {
-        const confirmIdentity = identityChanged && !(await this.folderAbsent(project.root_path))
-        const root = workspaces.find((w) => w.kind === 'root' && w.state !== 'removed')
-        if (root) targets.push(this.binding(project.project_id, 'workspace', root.workspace_id))
-        folders.push({
-          id: project.project_id,
-          name: project.root_path.split('/').pop() || project.root_path,
-          path: project.root_path,
-          git: false,
-          missing: true,
-          ...(confirmIdentity
-            ? { identityChanged: { path: project.root_path, trust: project.trust } }
-            : {}),
-          copies: [],
-        })
-        continue
-      }
-      if (project.repository_path) {
-        const rows = unavailable
-          ? []
-          : await pathPages((cursor) =>
-              timed('repository.v1.worktrees', () =>
-                this.client.repository.worktrees({
-                  project_id: project.project_id,
-                  cursor,
-                  ...(enriched ? { include_selection: true } : {}),
-                  ...(nodeAdvertisesMethod(this.client, 'repository.v1.file.directory')
-                    ? { include_identity: true }
-                    : {}),
-                })
-              )
-            ).catch((error: unknown): WorktreeEntry[] => {
-              // The project's fingerprint is checked before filesystem availability. A
-              // removed .git can therefore refuse the entire catalogue as stale_resource.
-              // This is not an obsolete worktree ID: choosing another row cannot repair it.
-              if (
-                !(error instanceof ChannelError) ||
-                !['repository_unavailable', 'stale_resource'].includes(error.code)
-              )
-                throw error
-              console.debug(
-                '[Abele] node path: registered repository unavailable',
-                project.project_id
-              )
-              captureUnavailable(error)
-              return []
-            })
-        if (unavailable) {
-          const confirmIdentity = identityChanged && !(await this.folderAbsent(project.root_path))
-          const root = workspaces.find((w) => w.kind === 'root' && w.state !== 'removed')
-          if (root) targets.push(this.binding(project.project_id, 'workspace', root.workspace_id))
-          folders.push({
-            id: project.project_id,
-            name: project.root_path.split('/').pop() || project.root_path,
-            path: project.root_path,
-            git: true,
-            missing: true,
-            ...(confirmIdentity
-              ? { identityChanged: { path: project.root_path, trust: project.trust } }
-              : {}),
-            copies: [],
-          })
-          continue
-        }
-        rows.sort((a, b) => Number(b.kind === 'root') - Number(a.kind === 'root'))
-        const listed = rows.filter((w) =>
-          enriched ? w.listed === true || w.kind === 'root' : w.kind !== 'external'
-        )
-        for (const row of rows) {
-          this.worktrees.set(row.worktree_id, row)
-          if (row.availability === 'available') present.add(row.worktree_id)
-        }
-        for (const row of listed) {
-          const target = this.binding(project.project_id, 'worktree', row.worktree_id)
-          const workspace = workspaces.find((w) => w.workspace_id === row.workspace_id)
-          const path =
-            row.kind === 'root'
-              ? project.root_path
-              : (row.identity?.canonical_path ??
-                workspace?.path ??
-                (row.path_label.startsWith('/') ? row.path_label : undefined))
-          if (path?.startsWith('/'))
-            target.location = {
-              root: project.root_path,
-              path,
-              kind: row.kind,
-            }
-          targets.push(target)
-          if (row.workspace_id) workspaceTargets.set(row.workspace_id, target)
-        }
-        folders.push({
-          id: project.project_id,
-          name: project.root_path.split('/').pop() || project.root_path,
-          path: project.root_path,
-          git: true,
-          copies: listed.map((w) => ({
-            id: w.worktree_id,
-            kind: w.kind === 'root' ? 'project' : w.detached ? 'detached' : 'worktree',
-            branch: branchName(w.branch),
-            path: worktreeDisplayPath(w.path_label, w.branch),
-            changed: 0,
-            missing: w.availability !== 'available',
-          })),
-        })
-      } else {
-        const root = workspaces.find((w) => w.kind === 'root' && w.state !== 'removed')
-        if (root) {
-          const target = this.binding(project.project_id, 'workspace', root.workspace_id)
-          targets.push(target)
-          present.add(root.workspace_id)
-          workspaceTargets.set(root.workspace_id, target)
-        }
-        folders.push({
-          id: project.project_id,
-          name: project.root_path.split('/').pop() || project.root_path,
-          path: project.root_path,
-          git: false,
-          copies: [],
-        })
-      }
-    }
-    const bound: PathCatalogue['sessions'] = []
-    let failed = false
-    const readSession = async (session: (typeof sessions)[number], index: number) => {
-      let target = session.workspace_id ? workspaceTargets.get(session.workspace_id) : undefined
-      if (this.capabilities.includes('node_path_execution')) {
-        const known = this.sessionTargets.get(session.session_id)
-        if (known && known.workspace === session.workspace_id && present.has(known.target.id))
-          target = known.target
-        else {
-          const epoch = this.sessionEpoch
-          try {
-            const binding = await timed('sessionWorktreeGet', () =>
-              this.client.nodePath.sessionWorktreeGet({
-                session_id: session.session_id,
-                ...(guarded ? { include_incarnation: true } : {}),
-              })
-            )
-            target = {
-              ...bindPathTarget(this.identity, binding.project_id, binding.target),
-              ...(binding.incarnation ? { incarnation: binding.incarnation } : {}),
-            }
-            if (this.listeners && epoch === this.sessionEpoch)
-              this.sessionTargets.set(session.session_id, {
-                workspace: session.workspace_id,
-                target,
-              })
-          } catch (error) {
-            if (
-              !(
-                error instanceof ChannelError &&
-                ['workspace_required', 'stale_resource', 'repository_unavailable'].includes(
-                  error.code
-                )
-              )
-            )
-              throw error
-            // A dead binding is unresolved, never rebound to a replacement worktree.
-            target = undefined
-          }
-        }
-      }
-      if (target && !this.subscribedSessions.has(session.session_id)) {
-        await timed('subscribe(session)', () => this.client.subscribe(session.session_id))
-        this.subscribedSessions.add(session.session_id)
-      }
-      // Runs and a long-lived session's turns alike, and a question waiting for the owner.
-      const activity = await readStore(this.client.store, (state) =>
-        sessionActivity(state.events[session.session_id] ?? [])
-      )
-      bound[index] = { session, target, running: activity.running, activity }
-    }
-    await eachBounded(
-      sessions,
-      SESSION_READS,
-      (session, index) =>
-        readSession(session, index).catch((error: unknown) => {
-          failed = true
-          throw error
-        }),
-      () => failed
-    )
-    console.debug('[Abele] node path: catalogue ready', {
-      ms: Math.round(performance.now() - started),
-      projects: projects.length,
-      sessions: sessions.length,
-    })
-    return { folders, targets, capabilities: this.capabilities, sessions: bound }
+  catalogue(capabilities?: (capabilities: string[]) => void): Promise<PathCatalogue> {
+    return this.places.catalogue(capabilities)
+  }
+  subscribe(notify: () => void): Promise<() => void> {
+    return this.places.subscribe(notify)
   }
   async inspect(
     target: PathTarget,
@@ -471,7 +184,7 @@ export class NodePathClientPort implements NodePathPort {
     await this.describe()
     if (target.kind !== 'worktree' || !this.capabilities.includes('node_path_v2'))
       throw new UiError(uiMessage('streamBError.d4a2fc884b'))
-    const own = this.worktrees.get(target.id)?.branch ?? null
+    const own = this.places.worktrees.get(target.id)?.branch ?? null
     const name = own ? branchName(own) : null
     let [divergence, refs] = await Promise.all([
       this.client.nodePath.divergence({
@@ -489,7 +202,7 @@ export class NodePathClientPort implements NodePathPort {
     // branch of the same name stands in for the upstream.
     const info = await this.git?.info(target)
     if (!base && !divergence.base_ref && divergence.reason === 'default_branch_required') {
-      const rootBranch = [...this.worktrees.values()].find(
+      const rootBranch = [...this.places.worktrees.values()].find(
         (row) => row.project_id === target.projectId && row.kind === 'root'
       )?.branch
       const candidates = [
@@ -1193,55 +906,6 @@ export class NodePathClientPort implements NodePathPort {
       ...(previewNote ? { previewNote } : {}),
       added: 0,
       removed: 0,
-    }
-  }
-  async subscribe(notify: () => void): Promise<() => void> {
-    const stop = this.client.onEvent((event) => {
-      // A batch that only moves files changes no folder, copy or branch; the watch applies it.
-      if (event.type === 'lsp.diagnostics' || event.type === 'lsp.status') return
-      const data = record(event.data)
-      if (event.type === 'repository.changed' && data.complete === true && data.git === null) return
-      if (event.type === 'workspace.files_changed' && data.complete === true) return
-      // A run moves no session to another place; anything else in the catalogue might.
-      if (event.type === 'session.worktree.changed' || event.type === 'session.updated')
-        this.forgetSessionTargets(
-          typeof data.session_id === 'string'
-            ? data.session_id
-            : event.stream_id === 'catalog'
-              ? undefined
-              : event.stream_id
-        )
-      else if (
-        event.type === 'stream.redacted' ||
-        (event.stream_id === 'catalog' && !event.type.startsWith('run.'))
-      )
-        this.forgetSessionTargets()
-      if (
-        event.stream_id === 'catalog' ||
-        event.type === 'stream.redacted' ||
-        [
-          'run.started',
-          'run.completed',
-          'run.failed',
-          'run.interrupted',
-          'session.worktree.changed',
-        ].includes(event.type)
-      )
-        notify()
-    })
-    try {
-      await this.client.subscribe('catalog')
-    } catch (error) {
-      stop()
-      throw error
-    }
-    ++this.listeners
-    let listening = true
-    return () => {
-      stop()
-      if (!listening) return
-      listening = false
-      if (--this.listeners === 0) this.forgetSessionTargets()
     }
   }
   /**

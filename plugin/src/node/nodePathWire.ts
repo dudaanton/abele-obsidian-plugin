@@ -21,6 +21,14 @@ export type ReadClient = Pick<
   | 'store'
 > &
   Partial<Pick<NodeClient, 'request'>>
+/** The node as one reader sees it; the capabilities are those of its latest description. */
+export interface PathNode {
+  client: ReadClient
+  identity: { nodeId: string; registrationId: string }
+  capabilities(): string[]
+  /** Its description, read once until `refresh` or the connection asks for another. */
+  describe(refresh?: boolean): ReturnType<ReadClient['describe']>
+}
 export async function pathPages<T>(
   read: (
     cursor?: string
