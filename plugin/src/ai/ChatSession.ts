@@ -337,6 +337,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   /** A retry countdown handing back to its loop is still the same unfinished turn. */
   private readonly activeAgentTurns = ref(0)
   private activeMessageTurns = 0
+  /**
+   * Turns admitted but not streaming yet: attachments are being read or the history loaded.
+   * Raised before the first await, so a message sent in that gap waits instead of overlapping.
+   */
+  private readonly startingTurns = ref(0)
   private fileTriggerChain: string[] = []
   private automaticTurn = false
   private retryTimer: number | null = null
@@ -907,6 +912,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     return (
       this.preparingClone.value ||
       this.replyChanging ||
+      this.startingTurns.value > 0 ||
       this.isStreaming.value ||
       this.isCompacting.value ||
       this.isExecutingTool.value ||
@@ -916,6 +922,17 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       // The interceptor reading the finished answer: the next message waits for what stays.
       this.answerCheck.value !== null
     )
+  }
+
+  /** Holds the chat busy until the returned release is called; calling it again does nothing. */
+  private holdTurnStart(): () => void {
+    let held = true
+    this.startingTurns.value++
+    return () => {
+      if (!held) return
+      held = false
+      this.startingTurns.value--
+    }
   }
 
   /** Automatic tab eviction must leave every unfinished turn with its presenter. */
@@ -1654,7 +1671,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (this.displayPages) await this.ensureModelHistory()
     // Pressing it during a countdown means now, not in eight seconds.
     this.cancelAutoRetry()
-    if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
+    if (
+      this.startingTurns.value ||
+      this.isStreaming.value ||
+      this.isExecutingTool.value ||
+      this.isCompacting.value
+    )
+      return
     if (this.allInternalMessages.length === 0) return
 
     const retryCompaction = this.summarizer.hasFailedCompaction
@@ -2494,7 +2517,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     unattended = false,
     onFirstAssistantTurn?: () => Promise<void>
   ): Promise<void> {
-    await this.ensureModelHistory()
+    const started = this.holdTurnStart()
+    try {
+      await this.ensureModelHistory()
+    } catch (error) {
+      started()
+      throw error
+    }
     this.turnStartedAt = Date.now()
     this.activeAgentTurns.value++
     const endBackgroundTurn = mobileBackground.beginTurn()
@@ -2519,7 +2548,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.retryHasOutput = false
         this.requestRetryHandled = false
         this.autoRetryInProgress = attempt > 0
-        await this.runAgentLoopOnce(unattended, onFirstAssistantTurn)
+        await this.runAgentLoopOnce(unattended, onFirstAssistantTurn, started)
         this.autoRetryInProgress = false
 
         const failure = this.error.value
@@ -2580,6 +2609,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         if (!carryOn || this.turnAborted || this.destroyed || generation !== this.generation) return
       }
     } finally {
+      started()
       this.autoRetryInProgress = false
       this.activeAgentTurns.value--
       endBackgroundTurn()
@@ -2640,7 +2670,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   private async runAgentLoopOnce(
     unattended: boolean,
-    onFirstAssistantTurn?: () => Promise<void>
+    onFirstAssistantTurn: (() => Promise<void>) | undefined,
+    started: () => void
   ): Promise<void> {
     const controller = new AbortController()
     this.turnAbortController = controller
@@ -2648,6 +2679,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.resumeDelegationWake()
     const generation = this.generation
     this.isStreaming.value = true
+    started()
     this.streamingContent.value = ''
     this.streamingThinking.value = ''
     this.errorPresentation.value = null
@@ -3032,7 +3064,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.isExecutingTool.value = false
     }
 
-    // All pending tools resolved — restart loop. `runAgentLoop` raises the streaming flag
+    // All pending tools resolved — restart loop. `runAgentLoop` holds the chat busy
     // before it yields, so the chat never reads as idle in between.
     await this.runAgentLoop()
   }
@@ -3665,6 +3697,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (this.kind !== 'run')
       this.fileTriggerChain = [...(causalChain ?? delegationWake?.fileTriggerChain ?? [])]
     this.activeMessageTurns++
+    const started = this.holdTurnStart()
     try {
       if (delegationWake?.taskWakeId) {
         const marker = delegationWake.taskWakeId
@@ -3700,7 +3733,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.rememberInternal(message)
       }
       const taskWakeId = delegationWake?.taskWakeId
-      await this.runAgentLoop(
+      const turn = this.runAgentLoop(
         !!delegationWake,
         taskWakeId
           ? async () => {
@@ -3726,6 +3759,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             }
           : undefined
       )
+      started()
+      await turn
 
       if (gen !== this.generation) return
 
@@ -3737,6 +3772,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       await this.checkAnswer()
       await this.afterTurn()
     } finally {
+      started()
       this.activeMessageTurns--
       this.endTurnPolicy()
       // Whatever became of the turn — an answer, a bare tool call, an error, a title that
@@ -4298,25 +4334,32 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   }
 
   async rejectToolCall(reason?: string): Promise<void> {
-    if (this.displayPages) await this.ensureModelHistory()
-    if (this.isStreaming.value) return
-    const tc = this.pendingToolCalls.value[0]
-    if (!tc) return
-
-    this.recordRefusal(
-      tc,
-      reason || 'User rejected this action',
-      'Do not retry this action unchanged or work around the refusal. Ask the user before attempting it again.'
-    )
-
-    const listenerMarker = this.pendingListenerMarker()
+    // Held before the first await: the message that refuses a call is sent right behind it.
+    const started = this.holdTurnStart()
+    let refused = false
     try {
-      await this.processAllPendingToolCalls()
+      if (this.displayPages) await this.ensureModelHistory()
+      if (this.isStreaming.value) return
+      const tc = this.pendingToolCalls.value[0]
+      if (!tc) return
+
+      refused = true
+      this.recordRefusal(
+        tc,
+        reason || 'User rejected this action',
+        'Do not retry this action unchanged or work around the refusal. Ask the user before attempting it again.'
+      )
+
+      const listenerMarker = this.pendingListenerMarker()
+      const turn = this.processAllPendingToolCalls()
+      started()
+      await turn
       this.markDirty()
       if (listenerMarker) await this.completeListenerTurn(listenerMarker)
       await this.checkAnswer()
     } finally {
-      this.endTurnPolicy()
+      started()
+      if (refused) this.endTurnPolicy()
       await this.drainQueue()
     }
   }
@@ -6498,7 +6541,13 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   async confirmDraft(draftMsgId: string): Promise<void> {
     if (this.displayPages) await this.ensureModelHistory()
     // A script still deciding about it: the person's send waits for, not over, its answer.
-    if (this.isStreaming.value || this.isCompacting.value || this.interceptor.working.value) return
+    if (
+      this.startingTurns.value ||
+      this.isStreaming.value ||
+      this.isCompacting.value ||
+      this.interceptor.working.value
+    )
+      return
 
     const draftMsg = this.allChatMessages.find((m) => m.id === draftMsgId)
     if (!draftMsg || !draftMsg.draft) return
@@ -6523,9 +6572,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
     this.acceptUserFileTriggerMessage(bubble)
     this.activeMessageTurns++
+    const started = this.holdTurnStart()
     try {
       this.rememberInternal(await this.modelMessage(bubble))
-      await this.runAgentLoop()
+      const turn = this.runAgentLoop()
+      started()
+      await turn
 
       if (gen !== this.generation) return
 
@@ -6534,6 +6586,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       await this.checkAnswer()
       await this.afterTurn()
     } finally {
+      started()
       this.activeMessageTurns--
       this.endTurnPolicy()
       await this.drainQueue()

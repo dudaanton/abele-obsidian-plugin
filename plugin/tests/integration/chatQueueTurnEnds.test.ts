@@ -241,3 +241,67 @@ describe('a turn whose housekeeping fails', () => {
     expect(session.queuedMessages.value).toEqual([])
   })
 })
+
+describe('a message sent before the turn it follows has begun to stream', () => {
+  /** Holds every request to the model, counting how many are open at once. */
+  function heldModel() {
+    const gates: ReturnType<typeof deferred<void>>[] = []
+    const seen: string[][] = []
+    let open = 0
+    let most = 0
+    vi.spyOn(AgentLoop.prototype, 'run').mockImplementation(async (opts) => {
+      most = Math.max(most, ++open)
+      const injected = opts.beforeIteration ? await opts.beforeIteration() : []
+      const messages = [...opts.messages, ...injected]
+      seen.push(messages.filter((m) => m.role === 'user').map((m) => String(m.content)))
+      const gate = deferred<void>()
+      gates.push(gate)
+      await gate.promise
+      open--
+      return { messages: [...messages, reply('ok')] }
+    })
+    return { gates, seen, most: () => most }
+  }
+
+  it('joins the turn that a refused approval continues', async () => {
+    model(asksToRunTheTool)
+    await session.sendMessage('go')
+    const held = heldModel()
+
+    // What the composer does with a message typed over an approval: refuse, then send at once.
+    const refused = session.rejectToolCall('User sent a new message')
+    const sent = session.sendMessage('do this instead')
+    await vi.waitFor(() => expect(held.gates).toHaveLength(1))
+    await sent
+    held.gates[0].resolve()
+    await refused
+
+    expect(held.most()).toBe(1)
+    expect(held.seen).toEqual([['go', 'do this instead']])
+    expect(session.queuedMessages.value).toEqual([])
+  })
+
+  it('does not overlap a message whose attachments are still being read', async () => {
+    const held = heldModel()
+    const internals = session as unknown as {
+      modelMessage(bubble: { id: string; content: string }): Promise<Message>
+    }
+    const read = deferred<void>()
+    const original = internals.modelMessage.bind(session)
+    vi.spyOn(internals, 'modelMessage').mockImplementationOnce(async (bubble) => {
+      await read.promise
+      return original(bubble)
+    })
+
+    const first = session.sendMessage('first')
+    const second = session.sendMessage('second')
+    read.resolve()
+    await vi.waitFor(() => expect(held.gates).toHaveLength(1))
+    await second
+    held.gates[0].resolve()
+    await first
+
+    expect(held.most()).toBe(1)
+    expect(held.seen).toEqual([['first', 'second']])
+  })
+})
