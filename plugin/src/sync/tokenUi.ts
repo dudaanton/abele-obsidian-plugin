@@ -1495,6 +1495,8 @@ export class TokenUi {
         const mark = savedDeletion(this.registry.storage(id))
         // Its own attempt holds it, or one that another deletion has put up meanwhile.
         if (mark && (mark.key !== key || (!nothingDone && !mark.itemDeletion))) continue
+        // A stop that outlived its deletion would otherwise stop the successor instead.
+        await this.deletionStops.get(id)?.catch(() => {})
         this.clearAttempt(id)
         // A writer that is still draining finishes before its successor may start.
         await this.disconnectRuntime(id)

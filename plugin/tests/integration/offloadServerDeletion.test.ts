@@ -411,6 +411,44 @@ describe('a connection deletion the app did not live to finish', () => {
   )
 })
 
+it.each(['resume', 'disconnect'] as const)(
+  'waits for a stop that outlived its deletion before the connection goes on (%s)',
+  async (choice) => {
+    const s = await offloadConnections(files)
+    try {
+      const media = await s.add('media', 'Media')
+      await s.host.evict(media.id, path)
+      s.ui.runtimeStopLimitMs = 20
+      let release!: () => void
+      const held = new Promise<void>((done) => (release = done))
+      const stop = s.ui.stopRuntime
+      s.ui.stopRuntime = async (...args) => {
+        await held
+        return stop(...args)
+      }
+      await expect(s.ui.deleteFromServer(media.id)).rejects.toBeInstanceOf(ServerDeleteWait)
+      s.ui.runtimeStopLimitMs = 5000
+      s.ui.stopRuntime = stop
+      const chosen = choice === 'resume' ? s.ui.pause(media.id, false) : s.ui.disconnect(media.id)
+      setTimeout(release, 50)
+      await chosen
+      if (choice === 'disconnect') expect(s.registry.records()).toEqual([])
+      else {
+        await s.running(media.id)
+        // It really runs, and nothing of the abandoned attempt stops it afterwards.
+        await new Promise((done) => setTimeout(done, 100))
+        expect(s.ui.runtimes.has(media.id)).toBe(true)
+        await s.ui.disconnect(media.id)
+        expect(s.registry.records()).toEqual([])
+      }
+      expect(await s.app.vault.adapter.read(path)).toBe(content)
+      expect(media.server.deletions).toEqual([])
+    } finally {
+      await s.close()
+    }
+  }
+)
+
 it('does not give up a connection that is not running while it holds an offloaded file', async () => {
   const s = await offloadConnections(files)
   try {
