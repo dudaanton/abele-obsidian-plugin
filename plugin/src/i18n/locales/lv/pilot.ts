@@ -23,6 +23,8 @@ export const lv = {
   'requests.file.methodProblem': 'Jānorāda HTTP metode un adrese',
   'requests.valuesNotKept':
     'Nosūtīts, atbilde saņemta, bet skripta vērtības nav saglabātas: {reason}',
+  'requests.unfilledValue':
+    '{name} satur {variable}, kas tur netiek aizstāts. Ieraksti {variable} pašā pieprasījumā.',
   'requests.file.environmentProblem': '{file} nav derīgs vides fails',
   'requests.import.bodyFile':
     'Pamatteksts tiek lasīts no faila {file} un nav importēts: ielīmējiet to pieprasījumā.',

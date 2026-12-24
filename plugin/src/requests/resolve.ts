@@ -1,6 +1,7 @@
 // A saved request made ready to go: the environment's `{{variables}}` put in, the query built from
 // the lines that are on, keys left as `${abele_key:name}` for the key store to fill at the last
 // moment. Pure, so what is sent is tested without a node, a key store or Obsidian.
+import { t } from '@/i18n'
 import { SECRET_NAME } from './importers/shared'
 import type { HttpCheck, HttpPair } from '@/components/debugger/http/types'
 import type { EnvironmentDoc, Method, Pair, RequestDoc } from './wire'
@@ -155,18 +156,28 @@ export function keyNamesOf(doc: RequestDoc): string[] {
   return [...new Set(texts(doc).flatMap((t) => [...t.matchAll(KEY)].map((m) => m[1])))]
 }
 
+/** The variables a request uses, in the order they appear. */
+const usedVars = (doc: RequestDoc) => [
+  ...new Set(texts(doc).flatMap((text) => [...text.matchAll(VAR)].map((m) => m[1]))),
+]
+
 /** The variables a request uses that the environment has no value for. */
 export function missingVars(doc: RequestDoc, vars: Record<string, string>): string[] {
-  return [
-    ...new Set(
-      texts(doc)
-        .flatMap((t) => [...t.matchAll(VAR)].map((m) => m[1]))
-        .filter((name) => vars[name] === undefined)
-    ),
-  ]
+  return usedVars(doc).filter((name) => vars[name] === undefined)
 }
 
-/** Why a request cannot go as it is, in words: a variable with no value, a key not there. */
+/** A value the request uses that is itself written with one left as it is, a secret most often:
+ * it would go out as `{{name}}`. What an earlier answer holds is data, braces and all. */
+function unfilledVar(doc: RequestDoc, vars: Record<string, string>) {
+  for (const name of usedVars(doc)) {
+    const inner = name.includes('.response.') ? undefined : [...vars[name].matchAll(VAR)][0]
+    if (inner) return { name, variable: inner[0] }
+  }
+  return undefined
+}
+
+/** Why a request cannot go as it is, in words: a variable with no value or one only half filled,
+ * a key not there. */
 export function whyBlocked(
   doc: RequestDoc,
   vars: Record<string, string>,
@@ -175,6 +186,8 @@ export function whyBlocked(
 ): string | undefined {
   const missing = missingVars(doc, vars)[0]
   if (missing) return `${missing} has no value in ${environment ?? 'any environment'}`
+  const unfilled = unfilledVar(doc, vars)
+  if (unfilled) return t('requests.unfilledValue', unfilled)
   const absent = keyNamesOf(doc).find((name) => !hasKey(name))
   return absent ? `The key ${absent} is not on this device` : undefined
 }

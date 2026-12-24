@@ -8,6 +8,7 @@ import {
   pairsForView,
   toCurl,
   varsOf,
+  whyBlocked,
 } from '@/requests/resolve'
 import type { RequestDoc, EnvironmentDoc } from '@/requests/wire'
 
@@ -174,4 +175,38 @@ it('fills a plain value written with other plain values, never with a secret', (
   expect(vars.base).toBe('https://api.example.test/v1')
   expect(vars.header).toBe('Bearer {{token}} {{apiKey}}')
   expect(vars.loop).toMatch(/^\{\{loop\}\}x*$/)
+})
+
+it('does not send a value still written with one that is not put into it', () => {
+  const vars = varsOf(
+    {
+      name: 'local',
+      vars: [
+        { key: 'header', value: 'Bearer {{token}}' },
+        { key: 'path', value: 'items/{{nowhere}}' },
+        { key: 'token', secret: true },
+      ],
+    },
+    { token: 'sample-token' }
+  )
+  const why = (over: Partial<RequestDoc>) =>
+    whyBlocked(
+      doc({ url: 'https://example.test', params: [], headers: [], ...over }),
+      vars,
+      'local',
+      () => true
+    )
+  const header = [{ key: 'Authorization', value: '{{header}}' }]
+  expect(why({ body: undefined, headers: header })).toBe(
+    'header is written with {{token}}, which is not filled in there. Write {{token}} in the request itself.'
+  )
+  expect(why({ body: undefined, url: 'https://example.test/{{path}}' })).toContain('{{nowhere}}')
+  expect(why({ body: undefined, headers: [{ ...header[0]!, off: true }] })).toBeUndefined()
+  expect(
+    why({ body: undefined, headers: [{ key: 'X-Token', value: '{{token}}' }] })
+  ).toBeUndefined()
+  // An answer is data: braces in it are no variables of ours.
+  const taken = 'first.response.body.$.text'
+  vars[taken] = 'a {{word}}'
+  expect(why({ body: { format: 'text', text: `{{${taken}}}` } })).toBeUndefined()
 })

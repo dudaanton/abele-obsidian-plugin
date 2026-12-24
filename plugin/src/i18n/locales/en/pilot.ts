@@ -20,6 +20,8 @@ export const en = {
   'requests.file.methodProblem': 'Expected an HTTP method and address',
   'requests.valuesNotKept':
     'Sent and answered, but the values from its script were not kept: {reason}',
+  'requests.unfilledValue':
+    '{name} is written with {variable}, which is not filled in there. Write {variable} in the request itself.',
   'requests.file.environmentProblem': '{file} is not a valid environment file',
   'requests.import.bodyFile':
     'The body is read from {file} and was not imported: paste it into the request.',

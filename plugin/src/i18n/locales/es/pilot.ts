@@ -24,6 +24,8 @@ export const es = {
   'requests.file.methodProblem': 'Se esperaba un método HTTP y una dirección',
   'requests.valuesNotKept':
     'Se envió y hubo respuesta, pero no se guardaron los valores del script: {reason}',
+  'requests.unfilledValue':
+    '{name} contiene {variable}, que ahí no se sustituye. Escribe {variable} en la propia solicitud.',
   'requests.file.environmentProblem': '{file} no es un archivo de entorno válido',
   'requests.import.bodyFile': 'El cuerpo se lee de {file} y no se importó: pégalo en la solicitud.',
   'requests.import.multipart':

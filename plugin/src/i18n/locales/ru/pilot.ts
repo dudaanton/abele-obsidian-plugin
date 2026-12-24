@@ -23,6 +23,8 @@ export const ru = {
   'requests.file.methodProblem': 'Ожидаются HTTP-метод и адрес',
   'requests.valuesNotKept':
     'Отправлено, ответ получен, но значения из скрипта не сохранены: {reason}',
+  'requests.unfilledValue':
+    'В значении {name} есть {variable}, туда оно не подставляется. Напишите {variable} в самом запросе.',
   'requests.file.environmentProblem': '{file} — некорректный файл окружения',
   'requests.import.bodyFile':
     'Тело читается из файла {file} и не импортировано: вставьте его в запрос.',

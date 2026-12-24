@@ -28729,6 +28729,16 @@
       "de"
     ]
   },
+  "requests.unfilledValue": {
+    "englishHash": "15efe128fc3b3a27bc98a30efb4c96863d45699a20023def53dd57db06952f40",
+    "context": "Why a saved request cannot be sent",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "requests.valuesNotKept": {
     "englishHash": "fef0437440d8540c72be34148f49d5fc400c634b69b24de4f88e16d6760336dd",
     "context": "A send that went through whose script values could not be saved",
