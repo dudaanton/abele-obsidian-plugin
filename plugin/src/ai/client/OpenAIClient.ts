@@ -726,7 +726,10 @@ export class OpenAIClient {
     // Correction: some providers count cacheWrite in cachedTokens
     const cacheRead = cacheWrite > 0 ? Math.max(0, reportedCached - cacheWrite) : reportedCached
     const input = Math.max(0, promptTokens - cacheRead - cacheWrite)
-    const output = completionTokens + reasoningTokens
+    // Reasoning is normally part of the completion count. It is added only when the reported
+    // total shows a provider that counts it apart.
+    const separate = (usage.total_tokens ?? 0) >= promptTokens + completionTokens + reasoningTokens
+    const output = completionTokens + (separate ? reasoningTokens : 0)
 
     return {
       input,
