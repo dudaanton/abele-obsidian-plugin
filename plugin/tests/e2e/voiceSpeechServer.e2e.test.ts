@@ -225,3 +225,210 @@ it.skipIf(!available)(
   },
   240_000
 )
+
+/** What every step of the second case starts with: its state outlives one evaluated script. */
+const heldPrelude = `
+  const api = window.__abeleTest, plugin = app.plugins.plugins.abele
+  const config = api.AbeleConfig.getInstance(), store = api.secrets()
+  const keyId = 'sample-synced-speech', value = 'sample-synced-value'
+  const locals = ['abele-key-destinations-v1', 'abele-key-refused-v1']
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const until = async (fn, what) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const found = fn()
+      if (found) return found
+      await wait(50)
+    }
+    throw Error('Did not appear: ' + what)
+  }
+  const button = (root, text) => [...root.querySelectorAll('button')].find(one => one.textContent.trim() === text)
+`
+
+it.skipIf(!available)(
+  'sends the key to an address from another device, and asks about one nobody chose',
+  async () => {
+    const seen: (string | undefined)[] = []
+    const server = createServer((req, res) => {
+      req.resume()
+      req.on('end', () => {
+        if (req.method === 'GET') return res.end('ready')
+        seen.push(req.headers.authorization)
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ text: 'Sample transcript' }))
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    let port = (server.address() as import('node:net').AddressInfo).port
+    let unexpose: (() => Promise<void>) | undefined
+    const run = async (body: string): Promise<string> => {
+      const raw = await evalLong(`(async () => { ${heldPrelude} ${body} })()`, 60_000)
+      if (raw.startsWith('Error:')) throw new Error(raw)
+      return raw
+    }
+    const wav = [...encodeWav(new Float32Array(8000).fill(0.1), TARGET_SAMPLE_RATE)]
+    /** Settings written by another device, on one that was never asked about any address. */
+    const arrive = (held: boolean) => `
+      for (const name of locals) app.saveLocalStorage(name, {})
+      const arrived = JSON.parse(JSON.stringify(window.__abeleVoiceHeld.data ?? {}))
+      const origin = 'http://127.0.0.1:${port}'
+      arrived.ai = { ...arrived.ai, enabled: true, voice: { modelId: '', endpoint: '', apiKeyId: '', language: '',
+        kind: 'speech', speechEndpoint: origin + '/v1', speechModelId: 'sample-model', speechApiKeyId: keyId,
+        ...(${held} ? { unconfirmedAddresses: [{ keyId, origin }] } : {}) } }
+      await plugin.saveData(arrived)
+      await config.reloadSettings()
+      if (config.ai.voice?.speechEndpoint !== origin + '/v1') throw Error('The arrived settings were not read')
+    `
+    /** Records through the real card; only the microphone is made up. */
+    const record = `
+      window.__abeleVoiceHeld.words = api.dictate(app)
+      const card = await until(() => document.querySelector('.modal .abele-voice'), 'voice card')
+      const finish = await until(() => card.querySelector('[aria-label="Finish recording"]'), 'recording')
+      await wait(300)
+      finish.click()
+      ;(await until(() => button(card, 'Insert'), 'Insert')).click()
+    `
+    const allowed = `
+      const saved = await plugin.loadData()
+      if (saved.ai.voice.unconfirmedAddresses?.length) throw Error('The wait is still in the settings')
+    `
+    try {
+      if (realPhone) {
+        const excluded = new Set([port])
+        unexpose = await exposeToPhone(port, 20000, true, async () => {
+          port = await rebindFixtureListener(server, excluded)
+          return port
+        })
+      }
+      const layouts = realPhone
+        ? [true]
+        : process.env.ABELE_E2E_REAL_PHONE === '1'
+          ? [false]
+          : [false, true]
+      for (const mobile of layouts) {
+        if (mobile && !realPhone) await enterPhone()
+        const prefix = shots + (realPhone ? '/real-phone-' : mobile ? '/phone-' : '/desktop-')
+        const picture = (name: string, window: string) =>
+          realPhone
+            ? ''
+            : `await wait(300)
+               const image = await (${boundedCapture.toString()})(() => (${window}).webContents.capturePage(), 15000)
+               require('fs').writeFileSync(${JSON.stringify(prefix + name + '.png')}, image.toPNG())`
+        seen.length = 0
+        try {
+          await run(`
+            if (store.get(keyId)) throw Error('The sample key slot is occupied')
+            const media = navigator.mediaDevices, Recorder = window.MediaRecorder
+            window.__abeleVoiceHeld = { data: await plugin.loadData(), local: locals.map(name => app.loadLocalStorage(name)),
+              media: Object.getOwnPropertyDescriptor(media, 'getUserMedia'), Recorder }
+            Object.defineProperty(media, 'getUserMedia', { configurable: true, value: async () => {
+              const context = window.__abeleVoiceHeld.context = new AudioContext()
+              return context.createMediaStreamDestination().stream
+            } })
+            const sound = new Uint8Array(${JSON.stringify(wav)})
+            window.MediaRecorder = class {
+              static isTypeSupported() { return false }
+              state = 'inactive'
+              mimeType = 'audio/wav'
+              start() { this.state = 'recording' }
+              pause() { this.state = 'paused' }
+              resume() { this.state = 'recording' }
+              stop() {
+                this.state = 'inactive'
+                setTimeout(() => {
+                  this.ondataavailable?.({ data: new Blob([sound], { type: 'audio/wav' }) })
+                  this.onstop?.()
+                }, 0)
+              }
+            }
+            store.set(keyId, value)
+            await store.flush()
+            return 'ready'
+          `)
+
+          expect(
+            await run(`${arrive(false)} ${record} return await window.__abeleVoiceHeld.words`)
+          ).toBe('Sample transcript')
+          expect(seen).toEqual(['Bearer sample-synced-value'])
+
+          const said = await run(`${arrive(true)} ${record}
+            const alert = await until(() => card.querySelector('[role="alert"]'), 'the reason')
+            await until(() => button(card, 'Allow and continue'), 'Allow and continue')
+            const box = button(card, 'Allow and continue').getBoundingClientRect()
+            if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) throw Error('The button is off the screen')
+            ${picture('voice-held', `require('@electron/remote').getCurrentWindow()`)}
+            return alert.textContent`)
+          if (realPhone) screenshot(prefix + 'voice-held.png')
+          expect(said).toContain(`http://127.0.0.1:${port}`)
+          expect(seen).toHaveLength(1)
+
+          expect(
+            await run(`
+              button(document.querySelector('.modal .abele-voice'), 'Allow and continue').click()
+              const words = await window.__abeleVoiceHeld.words
+              ${allowed}
+              return words`)
+          ).toBe('Sample transcript')
+          expect(seen).toEqual(['Bearer sample-synced-value', 'Bearer sample-synced-value'])
+
+          await run(`${arrive(true)}
+            app.setting.open()
+            app.setting.openTabById('abele')
+            if (app.setting.activeTab?.id === 'abele') app.setting.activeTab.display()
+            const root = await until(() => app.setting.activeTab?.id === 'abele' && app.setting.activeTab.containerEl, 'settings')
+            const press = async (selector, label) =>
+              (await until(() => [...root.querySelectorAll(selector)].find(one => one.textContent.trim() === label), label)).click()
+            await press('.abele-settings__nav .abele-tabs__tab', 'AI Agent')
+            await press('.abele-ai-settings__tabs .abele-tabs__tab', 'Models')
+            const row = await until(() => root.querySelector('.abele-key-address-notice'), 'the row of the held address')
+            row.scrollIntoView({ block: 'center', behavior: 'instant' })
+            await wait(300)
+            ${picture(
+              'settings-held',
+              `await (${waitForLiveWindow.toString()})(
+                () => require('@electron/remote').BrowserWindow.getAllWindows(), app.vault.getName(), 5000, wait,
+                () => root.ownerDocument === document ? require('@electron/remote').getCurrentWindow() : undefined
+              )`
+            )}
+            return 'shown'`)
+          if (realPhone) screenshot(prefix + 'settings-held.png')
+
+          await run(`
+            const root = app.setting.activeTab.containerEl
+            button(root.querySelector('.abele-key-address-notice'), 'Allow this address').click()
+            await until(() => !root.querySelector('.abele-key-address-notice'), 'the row to go')
+            ${allowed}
+            return 'allowed'`)
+          expect(seen).toHaveLength(2)
+        } finally {
+          await run(`
+            const before = window.__abeleVoiceHeld
+            if (!before) return 'nothing to restore'
+            app.setting.close()
+            document.querySelector('.modal .abele-voice')?.closest('.modal-container')?.querySelector('.modal-close-button')?.click()
+            window.MediaRecorder = before.Recorder
+            if (before.media) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', before.media)
+            else delete navigator.mediaDevices.getUserMedia
+            if (store.get(keyId) === value) { store.remove(keyId); await store.flush() }
+            await plugin.saveData(before.data)
+            await config.reloadSettings()
+            locals.forEach((name, index) => app.saveLocalStorage(name, before.local[index]))
+            delete window.__abeleVoiceHeld
+            return 'restored'`)
+        }
+      }
+    } finally {
+      try {
+        if (!realPhone && evalJson<boolean>('!!app.isMobile'))
+          await reloadApp('app.emulateMobile(false)')
+      } finally {
+        try {
+          await unexpose?.()
+        } finally {
+          server.closeAllConnections()
+          await new Promise<void>((resolve) => server.close(() => resolve()))
+        }
+      }
+    }
+  },
+  300_000
+)

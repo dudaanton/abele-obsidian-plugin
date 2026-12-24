@@ -112,6 +112,7 @@ import { desktopTransport, getDesktopNet } from '@/helpers/netTransport'
 import { request as networkRequest, setRequestTransport } from '@/helpers/http'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
 import { transcribe } from '@/ai/transcription'
+import { dictate } from '@/audio/voiceModal'
 import { buildScriptContext } from '@/scripting/ScriptContext'
 import { prepareImageForApi } from '@/ai/imagePrep'
 import { importExternalFile, resolveAttachmentsForApi } from '@/ai/attachments'
@@ -423,6 +424,8 @@ interface AbeleTestApi {
   createGithubTools: typeof createGithubTools
   OpenAIClient: typeof OpenAIClient
   transcribe: typeof transcribe
+  /** The voice card in its own dialog, as a note opens it. */
+  dictate: typeof dictate
   requestUrl: typeof requestUrl
   singleHopRequest: typeof singleHopRequest
   connectionApproval: typeof connectionApproval
@@ -1106,6 +1109,7 @@ export function exposeTestApi(plugin: Plugin): void {
     createGithubTools,
     OpenAIClient,
     transcribe,
+    dictate,
     requestUrl,
     singleHopRequest,
     connectionApproval,
