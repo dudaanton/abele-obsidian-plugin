@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { parseRequestFile, replaceRequestBlock } from '@/requests/files'
+import { addressOf } from '@/requests/resolve'
+import type { RequestDoc } from '@/requests/wire'
 import { FileCollections } from '@/requests/FileCollections'
 import { validateParams } from '@abele/node-protocol'
 
@@ -639,4 +641,37 @@ it('keeps an unrepresentable Bruno form unsaved and exposes the save error', asy
   } finally {
     model.destroy()
   }
+})
+
+describe('writing an edit back into its file', () => {
+  const edited = (file: string, text: string, over: (doc: RequestDoc) => Partial<RequestDoc>) => {
+    const request = parseRequestFile(file, text).requests[0]
+    const next = replaceRequestBlock(text, request, { ...request.doc, ...over(request.doc) })
+    return { next, doc: parseRequestFile(file, next).requests[0].doc }
+  }
+  const bru =
+    'get {\n  url: https://example.test/items?page=2\n}\n\nparams:query {\n  page: 2\n  ~debug: 1\n}\n\nassert {\n  res.status: eq 200\n  res.body.id: isDefined\n  ~res.body.name: eq sample\n}\n'
+
+  it('counts a Bruno query once, though the file writes it in the address and in a block', () => {
+    const doc = parseRequestFile('sample.bru', bru).requests[0].doc
+    expect(addressOf(doc, {})).toBe('https://example.test/items?page=2')
+    const plain = parseRequestFile('sample.bru', 'get {\n  url: https://example.test/a?page=2\n}')
+    expect(addressOf(plain.requests[0].doc, {})).toBe('https://example.test/a?page=2')
+  })
+  it('keeps the address and the block of a Bruno query the same after an edit', () => {
+    const { next, doc } = edited('sample.bru', bru, () => ({
+      params: [{ key: 'page', value: '{{page}}' }],
+    }))
+    expect(next).toContain('url: https://example.test/items?page={{page}}\n')
+    expect(doc.params).toEqual([{ key: 'page', value: '{{page}}' }])
+    expect(edited('sample.bru', bru, () => ({ url: 'https://example.test/other' })).next).toBe(
+      bru.replace('/items?', '/other?')
+    )
+  })
+  it('keeps Bruno assertions the plugin has no check for', () => {
+    const { next, doc } = edited('sample.bru', bru, () => ({ checks: ['status == 201'] }))
+    expect(doc.checks).toEqual(['status == 201'])
+    expect(next).toContain('res.body.id: isDefined')
+    expect(next).toContain('~res.body.name: eq sample')
+  })
 })

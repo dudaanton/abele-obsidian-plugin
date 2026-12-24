@@ -2,7 +2,7 @@
 // kind, `params:query`, `headers`, `body:*` and `assert`, which become checks.
 import { encodePart } from '../resolve'
 import type { Pair } from '../wire'
-import { credential, isMethod, leave, request, type Imported } from './shared'
+import { credential, isMethod, leave, request, splitQuery, type Imported } from './shared'
 
 function blocks(text: string): Map<string, string[]> {
   const out = new Map<string, string[]>()
@@ -34,6 +34,20 @@ const OPS: Record<string, string> = {
   contains: 'contains',
 }
 
+/** An assertion as a check of the plugin, or nothing when it has none like it. */
+function checkOf(a: Pair): string | undefined {
+  const m = /^(\w+)\s+(.+)$/.exec(a.value.trim())
+  const op = m && OPS[m[1]!]
+  return m && op && !a.off ? `${a.key.replace(/^res\./, '')} ${op} ${m[2]}` : undefined
+}
+/** The lines of `assert` that are no check here: an edit of the checks leaves them be. */
+export function otherAssertions(text: string): string[] {
+  return (blocks(text).get('assert') ?? []).filter((line) => {
+    const [pair] = pairs([line])
+    return line.trim() && !(pair && checkOf(pair))
+  })
+}
+
 export function importBruno(text: string, options: { source?: boolean } = {}): Imported {
   const b = blocks(text)
   const leftOut: string[] = []
@@ -61,13 +75,11 @@ export function importBruno(text: string, options: { source?: boolean } = {}): I
         .map((p) => `${encodePart(p.key)}=${encodePart(p.value)}`)
         .join('&')
     : (raw ?? []).join('\n').trim()
-  const checks = pairs(b.get('assert')).flatMap((a) => {
-    const m = /^(\w+)\s+(.+)$/.exec(a.value.trim())
-    const op = m && OPS[m[1]!]
-    if (!m || !op || a.off) return []
-    const subject = a.key.replace(/^res\./, '')
-    return [`${subject} ${op} ${m[2]}`]
-  })
+  const checks = pairs(b.get('assert')).flatMap((a) => checkOf(a) ?? [])
+  // Bruno writes the query twice, in the address and as a block that also has what is off.
+  const params = pairs(b.get('params:query'))
+  const { url, params: written } = splitQuery(field('url'))
+  params.push(...written.filter((p) => !params.some((q) => q.key === p.key)))
   return {
     collection: 'Imported',
     requests: [
@@ -78,8 +90,8 @@ export function importBruno(text: string, options: { source?: boolean } = {}): I
               .find((p) => p.key === 'name')
               ?.value.trim() || verb.toUpperCase(),
           method: verb.toUpperCase() as ReturnType<typeof request>['method'],
-          url: field('url'),
-          params: pairs(b.get('params:query')),
+          url,
+          params,
           headers,
           ...(bodyText
             ? {

@@ -1,6 +1,6 @@
 import { t } from '@/i18n'
 import { importHttp } from './importers/http'
-import { importBruno } from './importers/bruno'
+import { importBruno, otherAssertions } from './importers/bruno'
 import { credential, isMethod, scrubSecrets } from './importers/shared'
 import { addressOf } from './resolve'
 import type { EnvVar, RequestDoc } from './wire'
@@ -150,8 +150,15 @@ export function replaceRequestBlock(text: string, request: FileRequest, doc: Req
     const httpBlock = new RegExp(`^${verb}\\s*\\{([^]*?)^\\}`, 'm')
     next = next.replace(httpBlock, (whole: string) => {
       let block = whole
-      if (doc.url !== request.doc.url)
-        block = block.replace(/^(\s*url:\s*).*$/m, (_, prefix: string) => prefix + doc.url)
+      if (
+        doc.url !== request.doc.url ||
+        JSON.stringify(doc.params) !== JSON.stringify(request.doc.params)
+      )
+        block = block.replace(
+          /^(\s*url:[ \t]*)(.*)$/m,
+          (_, prefix: string, old: string) =>
+            prefix + (old.includes('?') ? addressOf(doc, {}) : doc.url)
+        )
       if (JSON.stringify(doc.body) !== JSON.stringify(request.doc.body))
         block = block.replace(
           /^(\s*body:\s*).*$/m,
@@ -206,13 +213,14 @@ export function replaceRequestBlock(text: string, request: FileRequest, doc: Req
       next = replace(
         next,
         'assert',
-        doc.checks
-          .map((check) => {
+        [
+          ...doc.checks.map((check) => {
             const match = /^(\S+)\s+(==|!=|>=|<=|>|<|contains)\s+(.+)$/.exec(check)
             if (!match) throw new Error('This check cannot be written as a Bruno assertion')
             return `  res.${match[1]}: ${ops[match[2]]} ${match[3]}`
-          })
-          .join(newline)
+          }),
+          ...otherAssertions(next).map((line) => `  ${line}`),
+        ].join(newline)
       )
     }
     if (
