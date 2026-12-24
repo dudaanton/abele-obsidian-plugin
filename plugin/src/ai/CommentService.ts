@@ -17,7 +17,7 @@ import { ChatService } from './ChatService'
 import { ChatStorage } from './ChatStorage'
 import { AgentRegistry } from './agents/AgentRegistry'
 import { parseChat, parseChatMetadata, serializeChat, serializeMetadata } from './ChatLog'
-import { deferChat, deferRecovery, inspectChat, transformChat } from './chatCopy'
+import { deferChat, deferRecovery, inspectChat, mayMention, transformChat } from './chatCopy'
 import { navigationPath } from './chatNavigation'
 import { acceptRevision, compatibleReplyHistory, type ReplyProposal } from './replyAnnotations'
 import { firstQuestion } from './chatText'
@@ -1020,6 +1020,13 @@ export class CommentService implements CommentInfoSource {
       ...(folder instanceof TFolder ? folder.children : []),
       ...(await ChatStorage.getInstance().discussionFiles()),
     ])
+    // One file that cannot be written must not keep the comments after it on the old path: it is
+    // passed over, and told of once the rest have followed.
+    const failures: unknown[] = []
+    const passOver = (file: TFile) => (error: unknown) => {
+      console.error('[Abele] Comment did not follow a rename', file.path, error)
+      failures.push(error)
+    }
     for (const child of files) {
       if (!(child instanceof TFile) || child.extension !== 'abchat') continue
 
@@ -1037,12 +1044,13 @@ export class CommentService implements CommentInfoSource {
           loaded.touched.value = ChatStorage.renamedNotes(loaded.touched.value, oldPath, newPath)
         }
         // The session owns this file; letting it write keeps its log writer in step.
-        await loaded.save()
+        await loaded.save().catch(passOver(child))
         continue
       }
 
       if (await deferRecovery(app, child)) continue
-      await ChatStorage.getInstance().transformDiscussion(
+      if (!(await mayMention(app, child, oldPath).catch(passOver(child)))) continue
+      const following = ChatStorage.getInstance().transformDiscussion(
         child,
         (content) => {
           const parsed = parseChat(content)
@@ -1078,9 +1086,11 @@ export class CommentService implements CommentInfoSource {
             throw new UiError(uiMessage('streamBError.1fa876b018'))
         }
       )
+      await following.catch(passOver(child))
     }
 
     dispatchCommentsChanged(newPath)
+    if (failures.length) throw failures[0]
   }
 
   // ── Following the folder ──────────────────────────────────────

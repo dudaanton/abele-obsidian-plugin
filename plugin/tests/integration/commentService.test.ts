@@ -859,6 +859,49 @@ describe('the note being renamed', () => {
   })
 })
 
+describe('a note renamed with a comment file that cannot be written', () => {
+  const NEXT = 'Notes/B.md'
+  async function storedComments(count: number) {
+    const service = CommentService.getInstance()
+    const ids: string[] = []
+    for (let i = 0; i < count; i++) {
+      const session = await service.create(noteFile(), SELECTION_END, 'The selected passage')
+      ids.push(session.commentId!)
+    }
+    service.destroy()
+    return ids.map(
+      (id) => app.vault.getAbstractFileByPath(CommentService.getInstance().commentPath(id)) as TFile
+    )
+  }
+  const anchorOf = async (file: TFile) =>
+    parseChatMetadata((await app.vault.read(file)) as string)?.anchor?.note
+
+  it('moves the comments after it, and says that one did not follow', async () => {
+    const [bad, healthy, last] = await storedComments(3)
+    const storage = ChatStorage.getInstance()
+    const transform = storage.transformDiscussion.bind(storage)
+    vi.spyOn(storage, 'transformDiscussion').mockImplementation((file, change, check) =>
+      file.path === bad.path
+        ? Promise.reject(new Error('Two files claim this comment'))
+        : transform(file, change, check)
+    )
+
+    await expect(CommentService.getInstance().handleRename('Notes/A.md', NEXT)).rejects.toThrow(
+      'Two files claim this comment'
+    )
+    expect(await anchorOf(bad)).toBe('Notes/A.md')
+    expect(await anchorOf(healthy)).toBe(NEXT)
+    expect(await anchorOf(last)).toBe(NEXT)
+  })
+
+  it('does not process comments that never name the note', async () => {
+    await storedComments(3)
+    const transform = vi.spyOn(ChatStorage.getInstance(), 'transformDiscussion')
+    await CommentService.getInstance().handleRename('Notes/Elsewhere.md', 'Notes/Moved.md')
+    expect(transform).not.toHaveBeenCalled()
+  })
+})
+
 describe('a comment file appearing under the folder', () => {
   it('lets a marker that had given up on it find it again', async () => {
     const service = CommentService.getInstance()

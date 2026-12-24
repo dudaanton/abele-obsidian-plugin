@@ -147,6 +147,10 @@ export function registerAiFeatures(
     })
   )
 
+  const renameNotFollowed = (error: unknown) => {
+    new Notice(t('streamB.couldNotFollowACardRenameIn.37cba1'))
+    console.error('[Abele] Card link rename failed', error)
+  }
   plugin.registerEvent(
     plugin.app.vault.on('rename', (file, oldPath) => {
       if (file instanceof TFolder) renameDelegationIdentity(oldPath, file.path)
@@ -154,7 +158,7 @@ export function registerAiFeatures(
       // A chat is renamed after its title; comments on its answers name it by path.
       if (file.extension === 'abchat') {
         renameDelegationIdentity(oldPath, file.path)
-        void CommentService.getInstance().handleRename(oldPath, file.path)
+        void CommentService.getInstance().handleRename(oldPath, file.path).catch(renameNotFollowed)
         return
       }
       // A script's chats name it by path too, and follow it the same way a note's do.
@@ -167,15 +171,16 @@ export function registerAiFeatures(
       moveFooterFolds(oldPath, file.path)
       moveFooterView(oldPath, file.path)
       // Keep binding rewrites behind existing maintenance of the same chat records.
-      void Promise.all([
+      void Promise.allSettled([
         CommentService.getInstance().handleRename(oldPath, file.path),
         ChatStorage.getInstance().handleNoteRename(oldPath, file.path),
       ])
-        .then(() => followChatBindingRename(oldPath, file.path))
-        .catch((error) => {
-          new Notice(t('streamB.couldNotFollowACardRenameIn.37cba1'))
-          console.error('[Abele] Card link rename failed', error)
+        .then(async (followed) => {
+          // One chat that could not follow leaves the links of the others to be brought over.
+          await followChatBindingRename(oldPath, file.path)
+          for (const result of followed) if (result.status === 'rejected') throw result.reason
         })
+        .catch(renameNotFollowed)
     })
   )
 

@@ -46,6 +46,16 @@ export async function deferRecovery(app: App, file: TFile): Promise<boolean> {
   }
 }
 
+/**
+ * Whether a chat's file holds `value` as JSON text, without parsing it. A file that cannot be
+ * told from its own bytes — another copy of it waits, or it is escaped some other way — may.
+ */
+export async function mayMention(app: App, file: TFile, value: string): Promise<boolean> {
+  const text = await app.vault.read(file)
+  if (text.includes(JSON.stringify(value).slice(1, -1)) || /\\[u/]/.test(text)) return true
+  return app.vault.adapter.exists(chatCopyPath(app, file.path))
+}
+
 const activeByVault = new WeakMap<App['vault'], Set<string>>()
 const recoveriesByVault = new WeakMap<App['vault'], Map<string, Promise<string>>>()
 type CheckedAppend = { prior: ChatPrefix; next: ChatPrefix; data: string; changed: Error }
