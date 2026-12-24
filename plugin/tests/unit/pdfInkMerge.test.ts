@@ -245,6 +245,64 @@ describe('a page drawn on here while another device writes it', () => {
   })
 })
 
+describe('a page whose file was deleted elsewhere before that was heard here', () => {
+  const remove = () =>
+    app.fileManager.trashFile(app.vault.getAbstractFileByPath(INK) as TFile) as Promise<void>
+
+  it('keeps only what was drawn since the last save', async () => {
+    await put(50)
+    const mac = device()
+    await mac.ink.load()
+    mac.draw(1)
+    await mac.ink.flush()
+    mac.draw(2)
+    await remove()
+    await mac.ink.flush()
+    await mac.arrived()
+    expect(await kept()).toEqual([2])
+    expect(mac.shown()).toEqual([2])
+    mac.draw(3)
+    await mac.ink.flush()
+    expect(await kept()).toEqual([2, 3])
+  })
+
+  it('is not made again when nothing new is on it', async () => {
+    await put(50, 60)
+    const mac = device()
+    await mac.ink.load()
+    mac.erase(50)
+    await remove()
+    await mac.ink.flush()
+    expect(await kept()).toBeNull()
+    expect(mac.shown()).toEqual([])
+  })
+
+  it('keeps only the new strokes when writing them fails at first', async () => {
+    await put(50)
+    const mac = device()
+    await mac.ink.load()
+    mac.draw(1)
+    await remove()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(app.vault, 'create').mockRejectedValueOnce(new Error('Sample file is locked'))
+    await mac.ink.flush()
+    expect(await kept()).toBeNull()
+    await mac.ink.flush()
+    expect(await kept()).toEqual([1])
+  })
+
+  it('is written whole when the file was only moved with its book', async () => {
+    await put(50)
+    const mac = device()
+    await mac.ink.load()
+    mac.draw(1)
+    const file = app.vault.getAbstractFileByPath(INK) as TFile
+    await app.fileManager.renameFile(file, 'Papers/Sample moved.svg')
+    await mac.ink.flush()
+    expect(await kept()).toEqual([50, 1])
+  })
+})
+
 describe('two devices writing in turn', () => {
   it('ends with every stroke drawn on either and none erased on either', async () => {
     await put(100, 200, 300)

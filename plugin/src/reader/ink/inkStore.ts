@@ -30,6 +30,8 @@ import type { InkStroke } from './stroke'
 export class InkStore {
   /** What was last written to each file, so the vault's news of it is not taken for a change. */
   private readonly written = new Map<string, string>()
+  /** The file each page was last read from or written to: one moved is not one deleted. */
+  private readonly files = new Map<number, TFile>()
 
   constructor(
     private readonly app: App,
@@ -52,7 +54,9 @@ export class InkStore {
       const index = this.pageOf(file.path)
       if (index === null) continue
       const page = parseInkSvg(await this.app.vault.read(file))
-      if (page) out.set(index, page)
+      if (!page) continue
+      out.set(index, page)
+      this.files.set(index, file)
     }
     return out
   }
@@ -63,9 +67,11 @@ export class InkStore {
    * short on its way here says nothing of what was erased.
    */
   async changed(path: string): Promise<InkPage | null | undefined> {
-    if (this.pageOf(path) === null) return undefined
+    const index = this.pageOf(path)
+    if (index === null) return undefined
     const file = this.app.vault.getAbstractFileByPath(path)
     const text = file instanceof TFile ? await this.app.vault.read(file) : ''
+    if (file instanceof TFile) this.files.set(index, file)
     if (this.written.get(path) === text) return undefined
     this.written.delete(path)
     if (file instanceof TFile)
@@ -76,7 +82,8 @@ export class InkStore {
   /**
    * Writes a page's ink; a page left with none has its file and its callout removed. A file that
    * is not what this device wrote last is merged with, against `base`, the strokes it had when it
-   * was last read; `landed` is told what the file holds now, before the note is seen to.
+   * was last read; one that was deleted meanwhile takes those strokes with it, and only what was
+   * drawn since is written. `landed` is told what the file holds now, before the note is seen to.
    */
   async write(
     index: number,
@@ -95,7 +102,10 @@ export class InkStore {
       return { ...disk, ...page, strokes: mergeInk(base, page?.strokes ?? [], theirs) }
     }
     const before = existing instanceof TFile ? await vault.read(existing) : ''
-    let out = existing instanceof TFile ? merged(before) : page
+    let out = page
+    if (existing instanceof TFile) out = merged(before)
+    else if (page && !this.moved(index))
+      out = { ...page, strokes: mergeInk(base, page.strokes, []) }
     if (!out?.strokes.length) {
       if (existing instanceof TFile) {
         await this.app.fileManager.trashFile(existing)
@@ -108,17 +118,26 @@ export class InkStore {
     let text = inkSvg(out)
     if (!(existing instanceof TFile)) {
       await this.ensureFolder(inkFolderOf(this.book.path))
-      await vault.create(path, text)
-    } else if (before !== text)
-      // Another device's file may land between the read and the write: merged with there.
-      await vault.process(existing, (now) => {
-        if (now === before) return text
-        out = merged(now)
-        return (text = inkSvg(out))
-      })
+      this.files.set(index, await vault.create(path, text))
+    } else {
+      this.files.set(index, existing)
+      if (before !== text)
+        // Another device's file may land between the read and the write: merged with there.
+        await vault.process(existing, (now) => {
+          if (now === before) return text
+          out = merged(now)
+          return (text = inkSvg(out))
+        })
+    }
     this.written.set(path, text)
     landed(out)
     await this.addCallout(index, path)
+  }
+
+  /** Whether the page's file is still in the vault under another path, as while its book moves. */
+  private moved(index: number): boolean {
+    const file = this.files.get(index)
+    return !!file && this.app.vault.getAbstractFileByPath(file.path) === file
   }
 
   /** The page's callout in the note new highlights go to, the note made if there is none. */
