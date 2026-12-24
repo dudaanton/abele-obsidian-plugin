@@ -86,16 +86,8 @@ export class ParentChats {
 
   /** The selection offset lives in the parent, beside the comment's message id. */
   async replyCommentStart(path: string, commentId: string): Promise<number> {
-    const live = this.host.getSessionByFile(path)
-    let comments = live?.messageComments.value
-    if (!comments) {
-      const { app } = GlobalStore.getInstance()
-      const file = app.vault.getAbstractFileByPath(path)
-      if (file instanceof TFile) requireSmallChat(file)
-      if (file instanceof TFile)
-        comments = parseChatMetadata(await this.host.readChatFile(file))?.comments
-    }
-    const start = comments?.find((comment) => comment.id === commentId)?.start
+    const comments = await this.commentsOn(path)
+    const start = comments.find((comment) => comment.id === commentId)?.start
     if (start === undefined) throw new UiError(uiMessage('streamBError.7190d9a20e'))
     return start
   }
