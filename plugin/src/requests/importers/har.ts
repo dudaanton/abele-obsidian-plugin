@@ -36,8 +36,11 @@ export function importHar(value: { log: { entries: { request?: HarRequest }[] } 
   const base = [...origins].sort((a, b) => b[1] - a[1])[0]?.[0]
   const skipped: string[] = []
   const requests = entries.flatMap((r) => {
-    const { url: whole } = splitQuery(r.url!)
-    const url = base && whole.startsWith(base) ? `{{base}}${whole.slice(base.length)}` : whole
+    const { url: whole, params: written } = splitQuery(r.url!)
+    const url =
+      base && (whole === base || whole.startsWith(`${base}/`))
+        ? `{{base}}${whole.slice(base.length)}`
+        : whole
     const headers: Pair[] = []
     for (const h of r.headers ?? []) {
       const key = h.name ?? ''
@@ -45,7 +48,10 @@ export function importHar(value: { log: { entries: { request?: HarRequest }[] } 
       if (credential(key, h.value ?? '')) leave(leftOut, key)
       else headers.push({ key, value: h.value ?? '' })
     }
-    const params = (r.queryString ?? []).map((q) => ({ key: q.name ?? '', value: q.value ?? '' }))
+    // Browsers differ in whether the listed query is still encoded; the address always is.
+    const params = written.length
+      ? written
+      : (r.queryString ?? []).map((q) => ({ key: q.name ?? '', value: q.value ?? '' }))
     const text =
       r.postData?.text ??
       (r.postData?.params ?? [])

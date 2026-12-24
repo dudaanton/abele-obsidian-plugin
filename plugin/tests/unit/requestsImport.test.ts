@@ -739,3 +739,26 @@ describe('what exports of other clients say about a request', () => {
     ])
   })
 })
+
+it('reads the query of a HAR entry off its address and tells apart addresses that start alike', () => {
+  const entry = (url: string, queryString: unknown[] = []) => ({
+    request: { method: 'GET', url, headers: [], queryString },
+  })
+  const r = importRequests(
+    JSON.stringify({
+      log: {
+        entries: [
+          entry('https://example.test/a?q=a%20b', [{ name: 'q', value: 'a%20b' }]),
+          entry('https://example.test/b'),
+          entry('https://example.test.other.test/c'),
+        ],
+      },
+    })
+  )
+  expect(r.requests[0]!.doc.params).toEqual([{ key: 'q', value: 'a b' }])
+  expect(r.requests.map((x) => x.doc.url)).toEqual([
+    '{{base}}/a',
+    '{{base}}/b',
+    'https://example.test.other.test/c',
+  ])
+})
