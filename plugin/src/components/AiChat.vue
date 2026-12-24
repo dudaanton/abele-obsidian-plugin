@@ -574,19 +574,17 @@ import {
   watch,
   nextTick,
   computed,
-  onMounted,
   onUnmounted,
   provide,
   reactive,
   type ComputedRef,
 } from 'vue'
-import { ItemView, Notice, Platform, TFile } from 'obsidian'
+import { ItemView, Notice, TFile } from 'obsidian'
 import FileTriggerIndicator from './FileTriggerIndicator.vue'
 import Icon from './obsidian/Icon.vue'
 import AgentsButton from './AgentsButton.vue'
 import { AgentsService } from '@/agents/AgentsService'
-import { openAgents } from '@/agents/openAgents'
-import SheetHeaderActions, { type HeaderAction } from './obsidian/SheetHeaderActions.vue'
+import SheetHeaderActions from './obsidian/SheetHeaderActions.vue'
 import LocalAttentionPanel from './LocalAttentionPanel.vue'
 import Markdown from './obsidian/Markdown.vue'
 import Button from './obsidian/Button.vue'
@@ -604,6 +602,7 @@ import { chatTabScope, onStopKey } from '@/ai/chatTabKeys'
 import { CHAT_KEY_SCOPE } from '@/ai/chatKeyScope'
 import type { FindPart } from '@/ai/chatFind'
 import { useChatScroll } from '@/composables/useChatScroll'
+import { useChatHeaderActions } from '@/composables/useChatHeaderActions'
 import { useChatNavigation } from '@/composables/useChatNavigation'
 import { filesOf, useChatComposer } from '@/composables/useChatComposer'
 import { useChatNodeAccess } from '@/composables/useChatNodeAccess'
@@ -654,7 +653,6 @@ import type { ChatMessage, ChatReplyTo, MessageComment } from '@/ai/types'
 import { composerText } from '@/ai/replyLinks'
 import { sameConversation, type ConversationOwner } from '@/ai/draftImports'
 import ChatBindingState from './ChatBindingState.vue'
-import { copyFullChatLog } from '@/ai/chatOwnerExport'
 import { isChatLog } from '@/ai/chatText'
 import { insertMessageCard } from '@/ai/messageCards'
 import ChatArtifacts from './ChatArtifacts.vue'
@@ -1278,24 +1276,6 @@ const { access, onNodeAccess, refusalGiven, refusalApproves } = useChatNodeAcces
 
 const chatContainer = ref<HTMLElement | null>(null)
 const headerContainer = ref<HTMLElement | null>(null)
-const compactHeader = ref(Platform.isPhone)
-watch(
-  headerContainer,
-  (header, _previous, cleanup) => {
-    if (!header) return
-    const update = () => {
-      const find = header.querySelector<HTMLElement>('.abele-ai-chat__find')
-      compactHeader.value =
-        phone ||
-        (!!find && header.ownerDocument.defaultView?.getComputedStyle(find).display === 'none')
-    }
-    const observer = new ResizeObserver(update)
-    observer.observe(header)
-    update()
-    cleanup(() => observer.disconnect())
-  },
-  { flush: 'post' }
-)
 const messagesContainer = ref<HTMLElement | null>(null)
 const chatInput = ref<InstanceType<typeof AiChatInput> | null>(null)
 const historyOpen = ref(false)
@@ -1718,162 +1698,33 @@ const onCloseTab = async (id: string) => {
   }
 }
 
-// What the chat is set up with and the rarer ways out of it, in the header's ⋯ menu.
-const phone = Platform.isPhone
 const inDrawer = ref(false)
-const headerOverflowActions = computed<HeaderAction[]>(() => [
-  { id: 'rename', label: t('chatTree.rename'), icon: 'pencil' },
-  { id: 'history', label: t('streamB.openAChatYouHaveHad.31b24c'), icon: 'history' },
-  ...(compactHeader.value
-    ? [
-        { id: 'find', label: t('streamB.findInThisChat.49be9b'), icon: 'search' },
-        { id: 'outline', label: t('streamB.outlineOfThisChat.60a8ef'), icon: 'list-tree' },
-      ]
-    : []),
-  ...(commentSession.value
-    ? [
-        {
-          id: 'promote',
-          label: t('streamB.turnThisCommentIntoAnOrdinaryChat.183d06'),
-          icon: 'messages-square',
-          disabled: blocked.value,
-          reason: blockedTooltip.value,
-        },
-      ]
-    : []),
-  {
-    id: 'setup',
-    label: t('streamB.accessToolsAndChatSettings.756b84'),
-    icon: 'sliders-horizontal',
+const {
+  phone,
+  agentsNeedYou,
+  deleting,
+  deleteChat,
+  headerOverflowActions,
+  onHeaderOverflowAction,
+} = useChatHeaderActions({
+  session,
+  chatService,
+  headerContainer,
+  commentSession,
+  blocked,
+  blockedTooltip,
+  openAsChat,
+  backToNote,
+  openFind: () => find.open(),
+  openNavigation: () => void openNavigation(),
+  openSetup: () => openSetup(),
+  openHistory: () => {
+    historyOpen.value = true
   },
-  ...(commentSession.value
-    ? []
-    : [{ id: 'artifacts', label: t('streamB.filesFromThisChat.781223'), icon: 'boxes' }]),
-  ...(agentsNeedYou.value
-    ? []
-    : [{ id: 'agents', label: t('streamB.agents.279b44'), icon: 'activity' }]),
-  ...(commentSession.value
-    ? []
-    : [
-        {
-          id: 'reload',
-          label: t('streamB.reloadFromFile.2aa723'),
-          icon: 'refresh-cw',
-          section: 'file',
-          disabled: !session.value?.currentChatFile.value,
-          reason: t('streamB.nothingWrittenYet.9aea7a'),
-        },
-        { id: 'debug', label: t('streamB.copyDebugData.866a72'), icon: 'bug', section: 'file' },
-        {
-          id: 'export',
-          label: t('chat.copyFullLog'),
-          icon: 'copy',
-          section: 'file',
-          disabled: !session.value?.currentChatFile.value,
-          reason: t('streamB.nothingWrittenYet.9aea7a'),
-        },
-        {
-          id: 'delete',
-          label: t('streamB.deleteChat.93291d'),
-          icon: 'trash-2',
-          section: 'danger',
-          warning: true,
-          disabled: !session.value?.currentChatFile.value,
-          reason: t('streamB.nothingWrittenYet.9aea7a'),
-        },
-      ]),
-])
-const deleting = ref(false)
-let deletionTarget: { session: ChatSession; path: string } | undefined
-watch(
-  [session, () => session.value?.currentChatFile.value?.path],
-  () => {
-    deleting.value = false
-    deletionTarget = undefined
+  openArtifacts: () => {
+    artifactsSession.value = session.value ?? null
   },
-  { flush: 'sync' }
-)
-const deleteChat = async () => {
-  const target = deletionTarget
-  const confirmed = deleting.value
-  deleting.value = false
-  deletionTarget = undefined
-  const current = session.value
-  if (
-    confirmed &&
-    target?.session === current &&
-    current?.currentChatFile.value?.path === target.path
-  )
-    await chatService.deleteChat(current.id)
-}
-/** Some other conversation waits for an answer from you. */
-const agentsNeedYou = computed(() => {
-  const current = session.value
-  const path = current?.currentChatFile.value?.path
-  return AgentsService.getInstance().rows.value.filter((row) => {
-    if (
-      row.reference.kind === 'local' &&
-      (row.reference.sessionId === current?.id || (!!path && row.reference.path === path))
-    )
-      return false
-    return row.reasons.some((reason) => reason.kind === 'approval' || reason.kind === 'question')
-  }).length
 })
-const onHeaderOverflowAction = (id: string) => {
-  switch (id) {
-    case 'rename':
-      if (chatService.activeTabId.value) {
-        tree.rename(chatService.activeTabId.value)
-        chatService.treeRequest.value++
-      }
-      break
-    case 'back':
-      void backToNote()
-      break
-    case 'promote':
-      if (!blocked.value) void openAsChat()
-      break
-    case 'history':
-      historyOpen.value = true
-      break
-    case 'find':
-      find.open()
-      break
-    case 'reload':
-      void reloadChat()
-      break
-    case 'debug':
-      showDebug()
-      break
-    case 'export':
-      if (session.value) {
-        void copyFullChatLog(session.value).then(
-          () => new Notice(t('chat.fullLogCopied')),
-          () => new Notice(t('chat.fullLogCopyFailed'))
-        )
-      }
-      break
-    case 'delete':
-      if (session.value?.currentChatFile.value) {
-        deletionTarget = { session: session.value, path: session.value.currentChatFile.value.path }
-        deleting.value = true
-      }
-      break
-    case 'outline':
-      openNavigation()
-      break
-    case 'setup':
-      openSetup()
-      break
-    case 'artifacts':
-      artifactsSession.value = session.value ?? null
-      break
-    case 'agents':
-      openAgents()
-      break
-  }
-}
-
 /**
  * A chat picked in the history. Picked by a match in its messages, it opens on that message with
  * the find bar on the words, so the rest of them are a press of Enter away.
@@ -1882,26 +1733,6 @@ const onLoadChat = async (file: TFile, found?: { query: string; messageId: strin
   const id = session.value?.id
   if (found) chatService.pendingFind.value = { path: file.path, ...found }
   if (id) await chatService.openChatInTab(id, file)
-}
-
-const reloadChat = async () => {
-  const file = session.value?.currentChatFile.value
-  if (!file) {
-    new Notice(t('streamB.noChatFileToReload.094465'))
-    return
-  }
-  await session.value?.load(file)
-  new Notice(t('streamB.chatReloadedFromDisk.131044'))
-}
-
-const showDebug = async () => {
-  if (session.value?.historyIsPaged) await session.value.ensureCompleteHistory()
-  const data = JSON.stringify(session.value?.getDebugData() ?? {}, null, 2)
-  console.debug('[Abele AI Debug]', data)
-  navigator.clipboard.writeText(data).then(
-    () => new Notice(t('streamB.debugJsonCopiedToClipboard.24c959')),
-    () => new Notice(t('streamB.failedToCopyToClipboard.978a1d'))
-  )
 }
 </script>
 
