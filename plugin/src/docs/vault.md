@@ -3933,6 +3933,19 @@ saved by an earlier version: it counts as unsent only when its ledger holds no d
 which was always required before sending. The request carries no server revision, so a file
 another device adds between the last check and the request is deleted too.
 
+Everything a deletion saves or stops is settled in one place, by how it ended:
+
+- Confirmed: copies the server no longer lists stay here alone, the rest sync again, the
+  connection leaves. Narrower keys a device scope issued under it are dropped without a request
+  when the managing key is over; the server ended them in the same step.
+- Refused, or abandoned before it was sent: nothing was deleted, so every copy syncs again and
+  every connection goes on. A refusal counts only for the first request; after an answer was
+  lost, a later refusal does not prove that nothing was deleted.
+- Unknown: the attempt stays `sent` and its connection stopped, and only the copies the deletion
+  would take stay out of sync. A retry, a disconnect or a later server inventory settles them.
+
+An interrupted settlement is finished by the next start.
+
 A connection whose access ended can be disconnected although its ledger never received a
 departure proof; its records and recovery evidence stay. One that only needs a new token still
 refuses while a file of it exists only on the server.
@@ -3981,7 +3994,17 @@ Startup and runtime journal reads enforce the same rule. Mixed batches are never
 replayed with a different receipt key; normal scanning regenerates unrelated work.
 Only the deleting device keeps its copies: other connected devices apply the server deletion.
 The server retains deleted content in trash for 30 days.
-An uncertain request retains its candidate exclusions rather than risking a destructive replay.
+Which deletion excluded which paths is in `abele-sync-token-state:deletion-fences`: per deletion
+its key, the server file id of each path, the paths nothing else excluded before, and `sent` once
+the request may have left. A fence without `sent` proves that the server was never asked. An
+uncertain request retains only its own exclusions. They are settled by the server's inventory
+when nothing waits for that request any more and ten minutes have passed since it was sent.
+Exclusions saved by an earlier version, without a fence, are settled the same way.
+`abele-sync-token-state:deletion-fences-released` counts paths given back to sync; a change makes
+the connection read the whole server inventory again, since news about them was passed over.
+A copy may lie under the name its server file had before a move, which the connection's own
+ledger knows. It is excluded by that name, and server news about the same file id is not applied
+to it while it is excluded.
 Item deletion cannot be replayed as whole-scope deletion. Whole-token deletion from Share access
 uses the same protection. Deleting a connection itself still disconnects its revoked token while
 protecting and resuming other connections to that server space. Explicit local-copy removal
