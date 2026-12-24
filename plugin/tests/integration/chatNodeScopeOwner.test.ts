@@ -1,3 +1,4 @@
+import { DraftImports } from '@/ai/draftImports'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import AiChatSettings from '@/components/AiChatSettings.vue'
@@ -176,9 +177,14 @@ describe('owner node scope actions', () => {
       content_id: 'a'.repeat(64),
       lines: { start: 4, end: 5 },
     }
+    const imports = new DraftImports(session.draft.value)
+    session.draft.value.imports = imports
     const addition = addNodeContextToObsidianChat(session, reference, 'Selected sample bytes')
     reference.path = 'changed-selection.txt'
     await addition
+    // A photo still being imported is delivered to the draft the quote went into.
+    session.draft.value.imports!.target.text += ' '
+    expect(session.draft.value.text.endsWith(' ')).toBe(true)
     expect(session.draft.value.text).toContain('Sample draft')
     // Context is readable in the composer; opaque routing metadata must stay out of it.
     expect(session.draft.value.text).toContain('sample.txt:4-5\n\n> Selected sample bytes')

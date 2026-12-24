@@ -72,8 +72,9 @@ export async function addNodeContextToObsidianChat(
     nodes.find((entry) => entry.node_id === snapshot.node_id)
   const place = `${snapshot.path ?? 'Node selection'}${lines}${side}${revision}`
   const quote = sourceQuote(node?.label ? `${node.label} · ${place}` : place, bytes)
-  const before = session.draft.value
-  session.draft.value = { ...before, text: before.text ? `${before.text}\n\n${quote}` : quote }
+  // In place: a file still being imported is delivered to this very draft.
+  const draft = session.draft.value
+  draft.text = draft.text ? `${draft.text}\n\n${quote}` : quote
 }
 
 /** Ask here focuses the explicitly chosen chat's draft; it never starts a provider run. */

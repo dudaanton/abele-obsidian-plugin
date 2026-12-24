@@ -11,6 +11,8 @@
  * The loop is faked because none of this is about a model: what matters is a turn that pauses
  * with more than one call queued behind it.
  */
+import { TFile } from 'obsidian'
+import { DraftImports } from '@/ai/draftImports'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
@@ -222,6 +224,22 @@ describe('stopping from an approval', () => {
         )
       )
     )
+  })
+
+  it('leaves a photo still being imported to arrive in the draft', async () => {
+    await askedAbout('one')
+    session.queuedMessages.value = [{ id: 'queued', content: 'Unsent follow-up' }]
+    const imports = new DraftImports(session.draft.value)
+    session.draft.value.imports = imports
+    const done = imports.begin('sample-image.png')
+
+    await session.stopFromApproval('one')
+    const photo = Object.assign(new TFile(), { path: 'sample-image.png' })
+    session.draft.value.imports!.target.attachments = [photo]
+    done?.()
+
+    expect(session.draft.value.text).toBe('Unsent follow-up')
+    expect(session.draft.value.attachments.map((file) => file.path)).toEqual(['sample-image.png'])
   })
 
   it('keeps one result for an approved call that is rejected while it runs', async () => {

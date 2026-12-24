@@ -740,16 +740,14 @@ export class ChatApprovals {
         .flatMap((q) => q.attachments ?? [])
         .map((path) => GlobalStore.getInstance().app.vault.getAbstractFileByPath(path))
         .filter((file): file is TFile => file instanceof TFile)
-      this.host.draft.value = {
-        ...draft,
-        text: [...queued.map((q) => composerText(q.content, q.replyTo)), draft.text]
-          .filter(Boolean)
-          .join('\n'),
-        attachments: [
-          ...draft.attachments,
-          ...files.filter((file) => !draft.attachments.includes(file)),
-        ],
-      }
+      // In place: a file still being imported is delivered to this very draft.
+      draft.text = [...queued.map((q) => composerText(q.content, q.replyTo)), draft.text]
+        .filter(Boolean)
+        .join('\n')
+      draft.attachments = [
+        ...draft.attachments,
+        ...files.filter((file) => !draft.attachments.includes(file)),
+      ]
     }
     // Fence loops, scripts, retries and delegated wakes before settling any call.
     this.host.abort()
