@@ -20,6 +20,7 @@ import {
   reloadApp,
   runCli,
 } from './helpers/obsidianCli'
+import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildLongPdf } from '../fixtures/books/pdfFixture'
 import { shotDir } from './helpers/shots'
@@ -50,6 +51,12 @@ const PRELUDE = `
     if (!await until(() => view.model?.status === 'ready' && view.bookmarks && view.engine?.lastLocation?.cfi &&
       button(view)?.getBoundingClientRect().width > 0)) throw new Error('reader bookmarks did not become ready')
     return { leaf, view }
+  }
+  /** The book without a bookmark. They are read a moment after it opens: taken away before that, none are. */
+  const unmarked = async (view) => {
+    await view.bookmarks.load()
+    for (const b of view.model.bookmarks) await view.bookmarks.remove(b)
+    if (!await until(() => view.model.bookmarks.length === 0 && filled(view) === false)) throw new Error('the bookmarks of the book did not go')
   }
   const button = (view) => view.contentEl.querySelector('.abele-book-reader__bookmark')
   const press = async (view) => {
@@ -114,6 +121,8 @@ const reload = async (how: string): Promise<void> => {
 
 describe.skipIf(!available)('bookmarks in the reader', () => {
   let savedReader: unknown = null
+  // Kept here, not on the app's window: the phone part reloads the app, and it was lost with it.
+  let savedFiles: Record<string, string | null> = {}
 
   beforeAll(() => {
     const files = {
@@ -121,7 +130,7 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
       'long.pdf': Buffer.from(buildLongPdf(12)).toString('base64'),
     }
     savedReader = evalJson<unknown>('window.__abeleTest.AbeleConfig.getInstance().reader')
-    evalRaw(
+    savedFiles = evalAsync<Record<string, string | null>>(
       `(async () => {
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
         const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
@@ -135,12 +144,12 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
         // The places and bookmarks files are the vault's; they are put back as they were.
         const places = cfg.reader?.placesPath || 'abele-book-places.json'
         const marks = (places.includes('/') ? places.slice(0, places.lastIndexOf('/')) + '/' : '') + 'abele-book-bookmarks.json'
-        window.__bookBookmarksFiles = {}
+        const files = {}
         for (const f of [places, marks])
-          window.__bookBookmarksFiles[f] = (await app.vault.adapter.exists(f)) ? await app.vault.adapter.read(f) : null
+          files[f] = (await app.vault.adapter.exists(f)) ? await app.vault.adapter.read(f) : null
         cfg.reader = { ...cfg.reader, flow: 'paginated', fontSize: 100 }
         await cfg.saveSettings()
-        return 'ok'
+        return files
       })()`,
       60_000
     )
@@ -155,12 +164,12 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
         await cfg.saveSettings()
         const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
         if (dir) await app.vault.delete(dir, true)
-        // The fixture vault holds nothing of the tests' own afterwards.
+        // The fixture vault holds nothing of the tests' own afterwards. Longer than the reader
+        // waits before it writes either file, so nothing of ours comes after.
         await new Promise((r) => setTimeout(r, 1500))
-        for (const [f, text] of Object.entries(window.__bookBookmarksFiles ?? {}))
+        for (const [f, text] of Object.entries(${JSON.stringify(savedFiles)}))
           if (text !== null) await app.vault.adapter.write(f, text)
           else if (await app.vault.adapter.exists(f)) await app.vault.adapter.remove(f)
-        delete window.__bookBookmarksFiles
         return 'ok'
       })()`,
       60_000
@@ -183,8 +192,7 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
     }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       const key = 'id:' + ${JSON.stringify(BOOK_ID)}
-      for (const b of view.model.bookmarks) await view.bookmarks.remove(b)
-      await until(() => view.model.bookmarks.length === 0 && filled(view) === false)
+      await unmarked(view)
       await chapterAt(view, 2)
       const before = filled(view)
       await press(view)
@@ -256,9 +264,10 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
       again?: boolean | null
     }>(`
       const { leaf, view } = await open(${JSON.stringify(PDF)})
-      for (const b of view.model.bookmarks) await view.bookmarks.remove(b)
+      await unmarked(view)
       await view.engine.goTo(4)
-      await until(() => view.model.chapter?.startsWith('Page 5 of 12') && filled(view) === false)
+      if (!await until(() => view.model.chapter?.startsWith('Page 5 of 12') && filled(view) === false))
+        throw new Error('page 5 did not come without a bookmark: ' + view.model.chapter)
       await press(view)
       await until(() => view.model.bookmarks.length === 1, 5000)
       const [b] = view.model.bookmarks
@@ -290,8 +299,11 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
     }, 240_000)
 
     afterAll(async () => {
-      if (size[0]) await setWindowSize(size[0], size[1])
-      await reload('app.emulateMobile(false)')
+      try {
+        if (size[0]) await setWindowSize(size[0], size[1])
+      } finally {
+        await reload('app.emulateMobile(false)')
+      }
     }, 180_000)
 
     it('the bookmark sits in the line under the page, and the list fits the drawer', async () => {
@@ -311,7 +323,7 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
         rows?: { left: number; right: number }[]
       }>(`
         const { leaf, view } = await open(${JSON.stringify(BOOK)})
-        for (const b of view.model.bookmarks) await view.bookmarks.remove(b)
+        await unmarked(view)
         await chapterAt(view, 1)
         await press(view)
         await chapterAt(view, 2)
@@ -337,8 +349,7 @@ describe.skipIf(!available)('bookmarks in the reader', () => {
         const rows = [...view.contentEl.querySelectorAll('.abele-book-bookmarks__item')].map(rect)
         view.model.panel = false
         await until(() => !view.contentEl.querySelector('.abele-book-reader__panel'))
-        for (const b of view.model.bookmarks) await view.bookmarks.remove(b)
-        await until(() => view.model.bookmarks.length === 0)
+        await unmarked(view)
         await marksWritten(view, 'id:' + ${JSON.stringify(BOOK_ID)})
         leaf.detach()
         return { phone: document.body.classList.contains('is-phone'), button, screen: { width: innerWidth, height: innerHeight }, tabs, drawer, rows }
