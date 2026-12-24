@@ -254,3 +254,36 @@ it('retains a known final result when a history append reply is lost and replays
     f.store.close()
   }
 })
+it('releases the retained requests of a finished run and keeps those of an unfinished one', async () => {
+  const f = fixture()
+  const kept = () => f.store.read((state) => Object.keys(state.operationRequests ?? {}))
+  const original = f.request.getMockImplementation()!
+  let lost = true
+  f.request.mockImplementation(async (method, params) => {
+    if (lost && method.endsWith('.record') && params.state !== 'running') {
+      lost = false
+      throw new Error('Sample lost final reply')
+    }
+    return original(method, params)
+  })
+  try {
+    await f.store.transaction((state) => {
+      state.operationRequests = {
+        'host:sample-other:begin:sample-call': {
+          method: 'obsidian.tools.v1.delegate.get',
+          params: { invocation_id: 'sample-other' },
+        },
+      }
+    })
+    await expect(f.host.handle(f.invocation, new AbortController().signal)).rejects.toThrow(
+      'Sample lost final reply'
+    )
+    expect(await kept()).toContain('host:sample-invocation:branch:sample-branch:final')
+    await f.host.handle(f.invocation, new AbortController().signal)
+    expect(f.branch.state).toBe('done')
+    expect(f.starts).toHaveBeenCalledOnce()
+    expect(await kept()).toEqual(['host:sample-other:begin:sample-call'])
+  } finally {
+    f.store.close()
+  }
+})

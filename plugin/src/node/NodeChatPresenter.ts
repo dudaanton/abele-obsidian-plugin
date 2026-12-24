@@ -67,6 +67,8 @@ const NORMALIZED_ARTIFACT_EVENTS = new Set([
 ])
 /** Immutable bytes that cannot be projected; transport/storage failures are retryable. */
 class UnusableArtifactError extends UiError {}
+/** Tool outputs kept on the device across all chats; the oldest leave first. */
+const ARTIFACT_CACHE = 256
 class OfflineTurnError extends UiError {}
 /** The longest an event waits to be shown while others keep arriving. */
 const REFRESH_MS = 50
@@ -1519,7 +1521,22 @@ export class NodeChatPresenter implements ChatPresentationSession {
       throw new UnusableArtifactError(uiMessage('streamB.invalidNormalizedArtifact.035180'))
     const data = payload as Record<string, unknown>
     await this.connection.client.store.transaction((raw) => {
-      ;((raw as NodeClientState).artifactData ??= {})[id] = data
+      const cache = ((raw as NodeClientState).artifactData ??= {})
+      delete cache[id]
+      cache[id] = data
+      // The node keeps the originals. What this chat shows stays, or it would be read again.
+      const shown = new Set(
+        [...this.visibleEvents.values(), ...this.older.value].map(
+          (event) => (event.data as Record<string, unknown> | undefined)?.artifact_id
+        )
+      )
+      let excess = Object.keys(cache).length - ARTIFACT_CACHE
+      for (const old of Object.keys(cache)) {
+        if (excess <= 0) break
+        if (old === id || shown.has(old)) continue
+        delete cache[old]
+        --excess
+      }
     })
     return data
   }

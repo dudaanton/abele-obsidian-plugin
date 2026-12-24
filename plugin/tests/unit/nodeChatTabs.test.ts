@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { NodeClient, MemoryClientStore } from '@abele/node-client'
 import { ChatService } from '@/ai/ChatService'
+import type { NodeClientState } from '@/node/NodeClientStore'
 import { NodeChatPresenter } from '@/node/NodeChatPresenter'
 import { NodeService, type NodeConnection } from '@/node/NodeService'
 import { newChatMenu } from '@/node/openSession'
@@ -149,6 +150,35 @@ it('hydrates large normalized output through artifact reads without appending fi
   expect(restored.messages.value.map((m) => m.content)).toEqual(['Large **answer**'])
   presenter.destroy()
   restored.destroy()
+})
+
+it('keeps a bounded number of tool outputs, never dropping one the chat shows', async () => {
+  const f = await normalizedArtifact()
+  try {
+    await f.store.transaction((raw) => {
+      ;(raw as NodeClientState).artifactData = Object.fromEntries(
+        Array.from({ length: 300 }, (_, i) => ['sample-' + i, { index: i }])
+      )
+      raw.events[reference.sessionId].push({
+        ...raw.events[reference.sessionId][0],
+        seq: 2,
+        type: 'sample.unknown',
+        data: { artifact_id: 'sample-0' },
+      })
+    })
+    await f.presenter.refresh()
+    const ids = Object.keys(
+      (await f.store.transaction((raw) => (raw as NodeClientState).artifactData))!
+    )
+    expect(ids).toHaveLength(256)
+    expect(ids).toEqual(expect.arrayContaining(['artifact', 'sample-0', 'sample-299']))
+    expect(ids).not.toContain('sample-1')
+    f.request.mockClear()
+    await f.presenter.refresh()
+    expect(f.request).not.toHaveBeenCalled()
+  } finally {
+    f.presenter.destroy()
+  }
 })
 
 async function normalizedArtifact() {

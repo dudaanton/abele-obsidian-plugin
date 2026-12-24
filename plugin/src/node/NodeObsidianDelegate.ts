@@ -159,6 +159,18 @@ export class NodeObsidianDelegate {
     return this.client.request(request.method, request.params as Record<string, unknown>)
   }
   async handle(i: ObsidianInvocation, signal: AbortSignal): Promise<void> {
+    await this.settle(i, signal)
+    // Every retained request has its receipt now and the node keeps the run's history itself.
+    await this.store
+      .transaction((state) => {
+        for (const key of Object.keys(state.operationRequests ?? {}))
+          if (key.startsWith(`host:${i.invocation_id}:`)) delete state.operationRequests![key]
+      })
+      .catch((error: unknown) =>
+        console.debug('[Abele node] finished delegate requests were not released', error)
+      )
+  }
+  private async settle(i: ObsidianInvocation, signal: AbortSignal): Promise<void> {
     const cancelled = i.action === 'cancel' || i.cancel_requested || signal.aborted
     const root = z.object({
       runs: z.array(z.object({ run_id: z.string(), call_id: z.string().optional() })),
