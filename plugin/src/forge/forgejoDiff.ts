@@ -43,7 +43,12 @@ function gitPath(value: string): string | null {
 export function forgejoPatch(diff: string, path: string, deleted: boolean): string | undefined {
   for (const block of diff.split(/(?=^diff --git )/m)) {
     const header = block.split('\n').find((line) => line.startsWith(deleted ? '--- ' : '+++ '))
-    if (!header || gitPath(header.slice(4)) !== `${deleted ? 'a' : 'b'}/${path}`) continue
+    // After a path with a space Git writes a tab, which is not part of it.
+    if (
+      !header ||
+      gitPath(header.slice(4).replace(/\t?\r?$/, '')) !== `${deleted ? 'a' : 'b'}/${path}`
+    )
+      continue
     const at = block.search(/^@@ /m)
     if (at >= 0) return block.slice(at)
   }
