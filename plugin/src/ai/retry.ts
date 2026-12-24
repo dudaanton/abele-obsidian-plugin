@@ -88,3 +88,27 @@ export function backoffDelay(attempt: number, firstDelayMs: number): number {
   if (firstDelayMs <= 0) return 0
   return Math.min(MAX_DELAY_MS, firstDelayMs * 2 ** (attempt - 1))
 }
+
+/**
+ * Whether a failed request deserves another go under these settings, and after what wait.
+ * Transport failures get at least two retries even when the setting allows fewer.
+ *
+ * @param attempt how many retries were already made
+ */
+export function retryPlan(
+  settings: RetrySettings,
+  failure: string,
+  attempt: number
+): { of: number; waitMs: number } | null {
+  const of =
+    isTransportFailure(failure) && settings.attempts >= 0
+      ? Math.max(2, settings.attempts)
+      : settings.attempts
+  if (of >= 0 && attempt >= of) return null
+  if (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns)) return null
+  const waitMs =
+    settings.increaseWait === false
+      ? settings.firstDelayMs
+      : backoffDelay(attempt + 1, settings.firstDelayMs)
+  return { of, waitMs }
+}

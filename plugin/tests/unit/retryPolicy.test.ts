@@ -12,6 +12,7 @@ import {
   DEFAULT_RETRY,
   providerErrorPresentation,
   matchingRetryPattern,
+  retryPlan,
 } from '@/ai/retry'
 import { presentUiMessage } from '@/i18n/streamBErrors'
 
@@ -136,5 +137,36 @@ describe('error text patterns', () => {
     expect(backoffDelay(1, 0)).toBe(0)
     expect(backoffDelay(10, 0)).toBe(0)
     expect(backoffDelay(1200, 0)).toBe(0)
+  })
+})
+
+describe('retryPlan', () => {
+  const settings = { ...DEFAULT_RETRY, firstDelayMs: 1000 }
+
+  it('gives a dropped connection two retries when none are configured', () => {
+    expect(retryPlan(settings, 'fetch failed', 0)).toEqual({ of: 2, waitMs: 1000 })
+    expect(retryPlan(settings, 'fetch failed', 1)).toEqual({ of: 2, waitMs: 2000 })
+    expect(retryPlan(settings, 'fetch failed', 2)).toBeNull()
+  })
+
+  it('keeps a rate limit to the configured number', () => {
+    expect(retryPlan(settings, 'HTTP 429', 0)).toBeNull()
+    expect(retryPlan({ ...settings, attempts: 1 }, 'HTTP 429', 0)).toEqual({ of: 1, waitMs: 1000 })
+    expect(retryPlan({ ...settings, attempts: 1 }, 'HTTP 429', 1)).toBeNull()
+  })
+
+  it('never runs out when attempts are unlimited', () => {
+    expect(
+      retryPlan({ ...settings, attempts: -1, increaseWait: false }, 'fetch failed', 50)
+    ).toEqual({ of: -1, waitMs: 1000 })
+  })
+
+  it('repeats a permanent failure only when a saved pattern matches it', () => {
+    const generous = { ...settings, attempts: 3 }
+    expect(retryPlan(generous, 'HTTP 401', 0)).toBeNull()
+    expect(retryPlan({ ...generous, patterns: 'http 401' }, 'HTTP 401', 0)).toEqual({
+      of: 3,
+      waitMs: 1000,
+    })
   })
 })

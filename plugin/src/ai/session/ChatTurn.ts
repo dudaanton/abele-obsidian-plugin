@@ -26,14 +26,7 @@ import type { nodeScopeEntries } from '../nodeScope'
 import type { PolicyDecision } from '../interceptor/policy'
 import type { TurnPolicy } from '../interceptor/turnPolicy'
 import { AgentLoop } from '../client/AgentLoop'
-import {
-  DEFAULT_RETRY,
-  isTransportFailure,
-  isTransient,
-  matchingRetryPattern,
-  backoffDelay,
-  providerErrorPresentation,
-} from '../retry'
+import { DEFAULT_RETRY, retryPlan, providerErrorPresentation } from '../retry'
 import type { ChatMessage } from '../types'
 import type { ReplyProposal } from '../replyAnnotations'
 import { nodeAccessRefusalOf } from '../tools/node/accessRefusal'
@@ -170,33 +163,17 @@ export class ChatTurn {
   async retryCompaction(failure: string, attempt: number, signal: AbortSignal): Promise<boolean> {
     const generation = this.host.generation
     const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
-    const attempts =
-      isTransportFailure(failure) && settings.attempts >= 0
-        ? Math.max(2, settings.attempts)
-        : settings.attempts
-    if (
-      signal.aborted ||
-      this.host.destroyed ||
-      this.retryStoppedByMessage ||
-      (attempts >= 0 && attempt >= attempts) ||
-      (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns))
-    )
-      return false
+    const plan = retryPlan(settings, failure, attempt)
+    if (!plan || signal.aborted || this.host.destroyed || this.retryStoppedByMessage) return false
     console.debug('[Abele compact] retrying request', {
       attempt: attempt + 1,
-      of: attempts,
+      of: plan.of,
       failure,
     })
     const cancel = () => this.cancelAutoRetry()
     signal.addEventListener('abort', cancel, { once: true })
     try {
-      const carryOn = await this.waitBeforeRetry(
-        settings.increaseWait === false
-          ? settings.firstDelayMs
-          : backoffDelay(attempt + 1, settings.firstDelayMs),
-        attempt + 1,
-        attempts
-      )
+      const carryOn = await this.waitBeforeRetry(plan.waitMs, attempt + 1, plan.of)
       return (
         carryOn && !signal.aborted && !this.host.destroyed && generation === this.host.generation
       )
@@ -442,17 +419,8 @@ export class ChatTurn {
             ],
           }
         }
-        const attempts =
-          failure && isTransportFailure(failure) && settings.attempts >= 0
-            ? Math.max(2, settings.attempts)
-            : settings.attempts
-        if (
-          !failure ||
-          this.retryStoppedByMessage ||
-          (attempts >= 0 && attempt >= attempts) ||
-          (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns))
-        )
-          return
+        const plan = failure ? retryPlan(settings, failure, attempt) : null
+        if (!plan || this.retryStoppedByMessage) return
         // The reader is in charge: a pending tool call or a stopped turn is not retried behind
         // their back.
         if (
@@ -467,17 +435,11 @@ export class ChatTurn {
 
         console.debug('[Abele AI] retrying request', {
           attempt: attempt + 1,
-          of: attempts,
+          of: plan.of,
           failure,
         })
 
-        const carryOn = await this.waitBeforeRetry(
-          settings.increaseWait === false
-            ? settings.firstDelayMs
-            : backoffDelay(attempt + 1, settings.firstDelayMs),
-          attempt + 1,
-          attempts
-        )
+        const carryOn = await this.waitBeforeRetry(plan.waitMs, attempt + 1, plan.of)
         if (
           !carryOn ||
           this.turnAborted ||
@@ -633,14 +595,10 @@ export class ChatTurn {
           // AgentLoop owns the request boundary; never restart the whole turn afterwards.
           this.requestRetryHandled = true
           const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
-          const attempts =
-            isTransportFailure(failure) && settings.attempts >= 0
-              ? Math.max(2, settings.attempts)
-              : settings.attempts
+          const plan = retryPlan(settings, failure, attempt)
           if (
+            !plan ||
             this.retryStoppedByMessage ||
-            (attempts >= 0 && attempt >= attempts) ||
-            (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns)) ||
             controller.signal.aborted ||
             this.turnAborted ||
             this.host.destroyed ||
@@ -650,16 +608,10 @@ export class ChatTurn {
             return false
           console.debug('[Abele AI] retrying request', {
             attempt: attempt + 1,
-            of: attempts,
+            of: plan.of,
             failure,
           })
-          const carryOn = await this.waitBeforeRetry(
-            settings.increaseWait === false
-              ? settings.firstDelayMs
-              : backoffDelay(attempt + 1, settings.firstDelayMs),
-            attempt + 1,
-            attempts
-          )
+          const carryOn = await this.waitBeforeRetry(plan.waitMs, attempt + 1, plan.of)
           if (carryOn) this.autoRetryInProgress = true
           return (
             carryOn &&
