@@ -7844,6 +7844,11 @@
     "context": "Server deletion safety check phase while preserving local recovery evidence",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "sync.disconnectOnlyOnServer": {
+    "englishHash": "3cbc4a3be4e1621ea3c7be38dd9d65a1d9ae71a167be12aefc1551f10d1f3285",
+    "context": "Notice after disconnecting a connection whose server folder was deleted; lists the files left behind",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "sync.deleteOnlyOnServer": {
     "englishHash": "e897ff5ed849c8cb3b88fcd5b959f1961b4e5e0d4f9af230ebdba49ddecfba95",
     "context": "Server deletion refused because the named file has no copy on this device",

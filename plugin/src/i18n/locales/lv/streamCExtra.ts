@@ -1807,6 +1807,8 @@ export const extra = {
   'sync.deleteSafetyRetained': 'Pārbauda saglabātos atkopšanas datus.',
   'sync.deleteSafetyListing': 'Izveido lokālo failu sarakstu atkopšanas pārbaudēm.',
   'sync.deleteSafetyClassification': 'Pārbauda lokālos atkopšanas marķierus.',
+  'sync.disconnectOnlyOnServer':
+    'Bija tikai serverī, un pirms atvienošanas to neizdevās atgriezt šajā ierīcē: {v1}',
   'sync.deleteOnlyOnServer':
     '“{v1}” glabājas tikai serverī, un to neizdevās atgriezt šajā ierīcē, tāpēc dzēšana netika nosūtīta. Lejupielādējiet failu un mēģiniet vēlreiz.',
   'sync.sections.title': 'Abele iestatījumi',

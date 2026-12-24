@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { Notice } from '../mocks/obsidian'
 import { offloadConnections } from '../helpers/offloadConnections'
 
 const path = 'Media/sample.bin',
@@ -58,4 +59,69 @@ it('keeps a connection that needs a new token while a file is only on its server
   } finally {
     await s.close()
   }
+})
+
+describe('a connection whose folder was deleted on the server while the app is running', () => {
+  /** Its file is only on the server, and its own access cannot download it any more. */
+  const cut = async (beside: 'another server' | 'the same files') => {
+    Notice.shown.length = 0
+    const s = await offloadConnections(files)
+    const media = await s.add('media', 'Media'),
+      other =
+        beside === 'another server'
+          ? await s.add('notes', 'Notes')
+          : await s.add('vault', '/', media.server)
+    await s.host.evict(media.id, path)
+    media.server.confirmsOnlyCurrent = true
+    if (beside === 'the same files') media.server.rename(path, 'Shared/sample.bin')
+    for (const [key, scope] of media.server.access)
+      if (scope.id === 'media') media.server.revoked.set(key, 'scope_deleted')
+    return { s, media, other }
+  }
+  const away = () => Notice.shown.filter((one) => one.startsWith('Only on the server'))
+
+  it.each(['its sync', 'its shared items', 'nothing yet', 'a restart'] as const)(
+    'can be disconnected at once and says what stays away (noticed by %s)',
+    async (noticed) => {
+      const { s, media, other } = await cut('another server')
+      try {
+        if (noticed === 'its sync') await s.ui.sync(media.id).catch(() => {})
+        if (noticed === 'its shared items') await s.ui.scopeDeleted(media.id)
+        if (noticed === 'a restart') await s.restart()
+        await s.ui.disconnect(media.id)
+        expect(s.registry.records().map((one) => one.id)).toEqual([other.id])
+        await vi.waitFor(() =>
+          expect(away()).toEqual([
+            `Only on the server, and could not be brought back to this device before disconnecting: ${path}`,
+          ])
+        )
+        // What it left behind holds nobody up, now or after a restart.
+        await s.running(other.id)
+        await s.ui.sync(other.id)
+        await s.restart()
+        await s.running(other.id)
+        await s.ui.sync(other.id)
+      } finally {
+        await s.close()
+      }
+    }
+  )
+
+  it('says nothing about a file that another connection reaches', async () => {
+    const { s, media, other } = await cut('the same files')
+    let manifests = 0
+    try {
+      media.server.intercept = (route) => {
+        if (route === '/v2/manifest') manifests++
+        return null
+      }
+      await s.ui.disconnect(media.id)
+      expect(s.registry.records().map((one) => one.id)).toEqual([other.id])
+      await vi.waitFor(() => expect(manifests).toBeGreaterThan(0))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(away()).toEqual([])
+    } finally {
+      await s.close()
+    }
+  })
 })

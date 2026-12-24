@@ -3948,7 +3948,9 @@ An interrupted settlement is finished by the next start.
 
 A connection whose access ended can be disconnected although its ledger never received a
 departure proof; its records and recovery evidence stay. One that only needs a new token still
-refuses while a file of it exists only on the server.
+refuses while a file of it exists only on the server. When the server deleted the folder, the
+connection can leave at once, running or after a restart. A notice then lists its files that
+could not be brought back, except those that the server lists for another connection here.
 
 Deleting server items from an issued share drains issuer connections in the same server space.
 Before the request, candidate paths are persisted in each connection's device-only

@@ -1,3 +1,4 @@
+import { Notice } from 'obsidian'
 import { DirectoryScopeError } from './vaultDirectories'
 import { DeviceScopedConnections, SCOPE_SOURCE, SCOPE_STOPPED } from './deviceScopedConnections'
 import { checkedDeviceScope, readDeviceScope, writeDeviceScope } from './deviceScope'
@@ -1996,9 +1997,42 @@ export class TokenUi {
   async disconnect(id: string): Promise<void> {
     await this.cancelServerDeletion(id)
     const attempt = this.registry.records().find((one) => one.id === id)?.state[SERVER_DELETE]
+    const before = await this.leftBehind()
     await this.leave(id)
+    // It has left already, so a slow answer from another server holds nobody up.
+    if (before) void this.sayWhatStayedAway(before)
     // Nobody is left to ask how that deletion ended, so the server's own list has to tell.
     if (attempt) void this.settleLateDeletions()
+  }
+  /** Files only on the server whose own connection is gone, or nothing when that is unknown. */
+  private async leftBehind(): Promise<Map<string, string> | null> {
+    try {
+      return new Map(
+        (await this.offloadLedgers())
+          .filter((one) => !one.id)
+          .flatMap((one) => one.files.map((file) => [file.fileId, file.path] as const))
+      )
+    } catch (error) {
+      console.debug('[Abele Sync] Offloaded files of earlier connections are unknown', error)
+      return null
+    }
+  }
+  /** A connection whose access was over left without some of its files. Name those that no other
+   * connection here is known to reach; one that does brings its file back by itself. */
+  private async sayWhatStayedAway(before: ReadonlyMap<string, string>): Promise<void> {
+    const away = new Map([...((await this.leftBehind()) ?? [])].filter(([id]) => !before.has(id)))
+    for (const { id, state } of away.size ? this.registry.records() : []) {
+      if (state['abele-sync-token-state:scope-deleted']) continue
+      try {
+        for (const one of await this.serverInventory(id)) if (one.file_id) away.delete(one.file_id)
+      } catch (error) {
+        console.debug('[Abele Sync] What another connection reaches is unknown', id, error)
+      }
+    }
+    if (!away.size) return
+    const paths = [...away.values()].sort()
+    const more = paths.length > 5 ? ` … +${paths.length - 5}` : ''
+    new Notice(t('sync.disconnectOnlyOnServer', { v1: paths.slice(0, 5).join(', ') + more }), 0)
   }
   private async leave(id: string): Promise<void> {
     await this.deviceScopes.remove(id)

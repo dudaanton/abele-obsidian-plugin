@@ -59,6 +59,8 @@ export class SampleServer {
   readonly revoked = new Map<string, 'scope_deleted' | 'unauthorized'>()
   /** What a key is told after the deletion of its folder. An older server cannot say why. */
   deletedKeysAre: 'scope_deleted' | 'unauthorized' = 'scope_deleted'
+  /** Whether it refuses to confirm a version or a path that a file has left since. */
+  confirmsOnlyCurrent = false
   readonly tokens = new Map<string, Token>()
   /** Deletions that were applied, each once. */
   readonly deletions: string[] = []
@@ -166,7 +168,10 @@ export class SampleServer {
     const refused = this.revoked.get(key)
     if (refused) {
       if (init?.method === 'DELETE') this.futileRevocations.push(route)
-      return Response.json({ error: { code: refused } }, { status: 401 })
+      return Response.json(
+        { error: { code: refused, message: 'This access has ended', details: {} } },
+        { status: 401 }
+      )
     }
     // A key reads only files that are inside its scope now, whatever it could read before.
     const file = /^\/v2\/files\/([^/]+)\//.exec(route)
@@ -278,6 +283,16 @@ export class SampleServer {
     if (route.endsWith('/external/verify')) {
       const id = decodeURIComponent(route.split('/')[3])
       const expected = JSON.parse(String(init?.body)) as Record<string, unknown>
+      const { version_id, path, sha, size } = this.items.get(id)!
+      if (
+        this.confirmsOnlyCurrent &&
+        JSON.stringify(Object.entries({ version_id, path, sha, size }).sort()) !==
+          JSON.stringify(Object.entries(expected).sort())
+      )
+        return Response.json(
+          { error: { code: 'stale_base', message: 'The file has changed', details: {} } },
+          { status: 412 }
+        )
       return Response.json({ ...expected, file_id: id, verified: true })
     }
     if (route.startsWith('/v2/uploads/')) {

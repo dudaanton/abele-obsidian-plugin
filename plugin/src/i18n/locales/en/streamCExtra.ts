@@ -1770,6 +1770,8 @@ export const extra = {
   'sync.deleteSafetyRetained': 'Checking retained recovery bytes.',
   'sync.deleteSafetyListing': 'Listing local files for recovery checks.',
   'sync.deleteSafetyClassification': 'Checking local recovery markers.',
+  'sync.disconnectOnlyOnServer':
+    'Only on the server, and could not be brought back to this device before disconnecting: {v1}',
   'sync.deleteOnlyOnServer':
     '“{v1}” is only on the server and could not be brought back to this device, so the deletion was not sent. Download the file and try again.',
   'sync.sections.title': 'Abele settings',

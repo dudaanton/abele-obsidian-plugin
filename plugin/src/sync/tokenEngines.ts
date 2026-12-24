@@ -358,6 +358,11 @@ export class TokenEngines {
       } else await this.engines.remove(id)
       this.drained.add(id)
     }
+    /** The server deleted what the access opened, so nothing can be downloaded through it again. */
+    const accessDeleted = (id: string) =>
+      !!ui.registry.records().find((one) => one.id === id)?.state[
+        'abele-sync-token-state:scope-deleted'
+      ]
     ui.prepareDisconnect = async (id) => {
       await startedForDeparture(id)
       // Unpublished startup has no UI claim to retain: cancel and drain it before
@@ -365,13 +370,24 @@ export class TokenEngines {
       if (this.live.has(id) && this.startupCancels.has(id) && !ui.runtimes.has(id)) {
         // Hydration and its departure proof still need the current authenticated
         // port. Removing startup first would close it before the safety guard.
-        await this.offloadPorts.get(id)?.prepareDisconnect()
+        await this.offloadPorts
+          .get(id)
+          ?.prepareDisconnect()
+          .catch((error: unknown) => {
+            if (!accessDeleted(id)) throw error
+            console.debug('[Abele Sync] Offloaded files stay on the server', id, error)
+          })
         await this.engines.remove(id)
         this.drained.add(id)
         return
       }
       if (this.live.has(id) && !this.drained.has(id)) {
-        await ui.stopRuntime(id, true)
+        await ui.stopRuntime(id, true).catch(async (error: unknown) => {
+          // Often this very attempt finds out that the access is over.
+          if (!accessDeleted(id)) throw error
+          console.debug('[Abele Sync] Offloaded files stay on the server', id, error)
+          await ui.stopRuntime(id)
+        })
         return
       }
       // Without a running connection nothing can come back, so it may not be given up yet.
@@ -407,8 +423,9 @@ export class TokenEngines {
       await this.withRecovery(id, async () => {
         await this.engines.started(id)
         const usable = this.offloadPorts.has(id) && !this.drained.has(id)
-        // Only the start may have found out that the access is over, with every file back here.
-        if (!usable && !files && ended()) return
+        // Only the start may have found out that the access is over. A file still on the server
+        // keeps the connection while a new token could bring it back, not once it was deleted.
+        if (!usable && (accessDeleted(id) || (!files && ended()))) return
         if (!usable)
           throw new ExternalRecoveryRequired('offloaded files are still only on the server')
         await ui.stopRuntime(id, true)
@@ -537,7 +554,7 @@ export class TokenEngines {
       // whose access ended cannot prove it any more: its records stay, and it may still leave.
       const ended =
         !deleting &&
-        !this.live.has(id) &&
+        (!this.live.has(id) || this.drained.has(id)) &&
         (!!record?.state?.['abele-sync-token-state:scope-deleted'] ||
           (record?.status === 'needs-token' && !(await ui.offloadedFiles(id)).length))
       phase?.('retained')
