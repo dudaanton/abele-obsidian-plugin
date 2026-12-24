@@ -609,6 +609,7 @@ import { CHAT_KEY_SCOPE } from '@/ai/chatKeyScope'
 import type { FindPart } from '@/ai/chatFind'
 import { useChatScroll } from '@/composables/useChatScroll'
 import { useChatNavigation } from '@/composables/useChatNavigation'
+import { filesOf, useChatComposer } from '@/composables/useChatComposer'
 import { useChatNodeAccess } from '@/composables/useChatNodeAccess'
 export type { BranchInfo } from '@/composables/useChatBranchInfo'
 import { useChatKeyboardGap } from '@/composables/useChatKeyboardGap'
@@ -646,7 +647,7 @@ import AiDiscussionAnchor from './AiDiscussionAnchor.vue'
 import { CommentService } from '@/ai/CommentService'
 import TemplateVariablesModal from './TemplateVariablesModal.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { ChatService, type PendingInput } from '@/ai/ChatService'
+import { ChatService } from '@/ai/ChatService'
 import AiNodeScopeChips from './AiNodeScopeChips.vue'
 import { fileMentions } from '@/ai/fileMentions'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -657,7 +658,7 @@ import {
 } from '@/templates/TemplateParser'
 import { allowTemplateExecution } from '@/templates/TemplateTrust'
 
-import type { ChatDraft, ChatMessage, ChatReplyTo, MessageComment } from '@/ai/types'
+import type { ChatMessage, ChatReplyTo, MessageComment } from '@/ai/types'
 import { agentReplyText, composerText } from '@/ai/replyLinks'
 import { sameConversation, type ConversationOwner } from '@/ai/draftImports'
 import { revealAnchor, captureSelectionLink } from '@/ai/openChat'
@@ -1864,156 +1865,16 @@ watch(
   }
 )
 
-/** The vault files a pending input attaches, those still there. */
-function filesOf(paths: string[] | undefined): TFile[] {
-  const { app } = GlobalStore.getInstance()
-  return (paths ?? [])
-    .map((p) => app.vault.getAbstractFileByPath(p))
-    .filter((f): f is TFile => f instanceof TFile)
-}
-
-/** Inserted links and files alone join the draft; new-chat text still replaces it. */
-function pendingDraft(
-  pending: PendingInput,
-  saved?: ChatDraft,
-  incoming = filesOf(pending.attachments)
-): ChatDraft {
-  const join = pending.append || (!pending.text && !!pending.attachments?.length)
-  const before = saved?.text ?? ''
-  const attachments = [...(saved?.attachments ?? [])]
-  const index = attachments.findIndex((f) => f.path === pending.replaceAttachment)
-  if (pending.replaceAttachment && index >= 0) attachments.splice(index, 1)
-  return {
-    ...saved,
-    text: join
-      ? `${before}${before && pending.text && !before.endsWith('\n') ? '\n' : ''}${pending.text}`
-      : pending.text,
-    attachments: [...attachments, ...incoming],
-  }
-}
-
-/** The text waiting to go into this tab's input, if any. */
-function pendingFor(tabId: string | null | undefined): PendingInput | null {
-  const pending = chatService.pendingInput.value
-  if (!pending || !tabId) return null
-  if (pending.tabId && pending.tabId !== tabId) return null
-  if (
-    pending.conversationVersion !== undefined &&
-    pending.conversationVersion !== attachmentOwner.value?.version
-  ) {
-    if (chatService.pendingInput.value === pending) chatService.pendingInput.value = null
-    new Notice(t('streamB.theConversationChangedAttachTheSavedPicture.a1c452'))
-    return null
-  }
-  return pending
-}
-
-/** Marks it taken, and puts the cursor after it when that was asked for. */
-function takePending(pending: PendingInput) {
-  if (chatService.pendingInput.value === pending) chatService.pendingInput.value = null
-  if (pending.focus) void nextTick(focusComposer)
-}
-
-// Text from outside — a context menu, "Chat about this" — for the tab in front. One arriving
-// with a tab switch is put in by the switch above, so this waits a tick and takes only what
-// is still left, rather than racing it.
-function consumePendingInput() {
-  void nextTick(() => {
-    const pending = pendingFor(chatService.activeTabId.value)
-    const input = chatInput.value
-    if (!input || !input.isDraftFor(attachmentOwner.value)) return
-    if (pending) {
-      input.putDraft(pendingDraft(pending, input.takeDraft(), []))
-      for (const file of filesOf(pending.attachments)) input.addAttachment(file)
-      takePending(pending)
-    }
-    // After it, because new-chat text replaces the draft these join.
-    const words = chatService.unsentWords.value
-    if (!words || !session.value) return
-    input.putDraft(pendingDraft({ text: words, append: true }, input.takeDraft(), []))
-    chatService.unsentWords.value = ''
-  })
-}
-
-watch(
-  [() => chatService.pendingInput.value, () => chatService.unsentWords.value],
-  consumePendingInput
-)
-// A pending clone hides the composer without changing tab or conversation lifetime.
-// Retry delivery when its editor mounts; consumePendingInput retains the ownership checks.
-watch(
-  () => chatInput.value,
-  (input) => {
-    if (input) consumePendingInput()
-  },
-  { flush: 'post' }
-)
-
 // On a phone the chat shrinks to sit above the keyboard; see `useChatKeyboardGap`.
 const { measure: measureBottomGap } = useChatKeyboardGap(chatContainer)
 
-onMounted(() => {
-  // The sidebar may have been opened for this very text.
-  consumePendingInput()
+const { focusComposer, stopFocusing, consumePendingInput } = useChatComposer({
+  session,
+  chatService,
+  chatContainer,
+  chatInput,
+  attachmentOwner,
 })
-
-/**
- * Puts the cursor in the composer, after whatever is already typed there, and goes on trying
- * for a moment when it does not take.
- *
- * A focus given to a field not on screen yet is dropped without a word, and a new chat is
- * asked for at exactly that moment: the panel's leaf is still being made, a phone's drawer is
- * still sliding in, the tab just added has not rendered. One try on a timer lost that race as
- * often as it won it. Once the cursor is in, nothing more is tried, so a click somewhere else
- * afterwards is left alone.
- */
-const FOCUS_TRIES_FOR_MS = 1000
-const FOCUS_RETRY_MS = 50
-let focusTimer: number | null = null
-/**
- * The window the chat is drawn in, whose clock the retries run on: a chat in a popout window
- * waits on that window, and the timers go with it when it closes.
- */
-let focusWindow: Window | null = null
-
-function stopFocusing() {
-  if (focusTimer !== null) focusWindow?.clearTimeout(focusTimer)
-  focusTimer = null
-}
-
-function focusComposer() {
-  stopFocusing()
-  if (chatService.openingSelection.value || chatService.pendingAnchorReturn.value) return
-  focusWindow = chatContainer.value?.ownerDocument.defaultView ?? window
-  const win = focusWindow
-  const until = Date.now() + FOCUS_TRIES_FOR_MS
-  const attempt = () => {
-    focusTimer = null
-    if (chatService.openingSelection.value || chatService.pendingAnchorReturn.value) return
-    const input = chatInput.value
-    input?.focus({ atEnd: true })
-    if (input?.hasFocus()) return
-    if (Date.now() < until) focusTimer = win.setTimeout(attempt, FOCUS_RETRY_MS)
-  }
-  attempt()
-}
-
-/**
- * The panel opening puts the cursor in the composer, except over a conversation on a phone: there
- * the keyboard comes up with the cursor and covers half of what the panel was opened to read. A
- * new chat is for writing, so it still gets the cursor there.
- */
-onMounted(() => {
-  if (Platform.isPhone && !ChatService.isBlank(session.value)) return
-  void nextTick(focusComposer)
-})
-onUnmounted(stopFocusing)
-
-// A new chat or a new comment, and somebody about to type into it. After the tab has rendered.
-watch(
-  () => chatService.focusRequest.value,
-  () => void nextTick(focusComposer)
-)
 
 const awaitingAdmission = new WeakSet<ChatSession>()
 const onSend = async (content: string, attachments: string[] = [], replyTo?: ChatReplyTo[]) => {
