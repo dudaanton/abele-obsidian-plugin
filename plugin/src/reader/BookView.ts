@@ -413,6 +413,10 @@ export class BookView extends FileView {
     this.follow?.stop()
     this.follow = null
     this.closeFootnote()
+    // Before the rest: its last strokes go to the note the book's highlights go to, which the
+    // reading says.
+    this.ink?.destroy()
+    this.ink = null
     this.reading?.stopSearch()
     this.reading?.dispose()
     this.reading?.speech.stop()
@@ -424,8 +428,6 @@ export class BookView extends FileView {
     this.vocab = null
     this.bookmarks?.stop()
     this.bookmarks = null
-    this.ink?.destroy()
-    this.ink = null
     this.pdfZoom?.destroy()
     this.pdfZoom = null
     void bookPlaces()?.flush()

@@ -1,0 +1,132 @@
+/**
+ * A book tab over the life of one book (`src/reader/BookView.ts`): what it keeps following when
+ * the book is renamed, and what it leaves behind when it is closed.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FileView, TFile, type Plugin } from 'obsidian'
+import { buildFakeVault, type FakeApp } from '../helpers/fakeVault'
+import { deferred } from '../helpers/deferred'
+import { configureAbele } from '../helpers/testEnv'
+import { BookView } from '@/reader/BookView'
+import { bookPlaces, initBookPlaces } from '@/reader/places'
+import { bookBookmarks, initBookBookmarks } from '@/reader/bookmarkFiles'
+import { openVaultBook } from '@/reader/vaultBook'
+import type { NotesPlace } from '@/reader/companion'
+
+vi.mock('@/vendor/foliate-js/view.js', () => ({}))
+vi.mock('@/reader/vaultBook', () => ({ openVaultBook: vi.fn() }))
+vi.mock('@/sync/external/fileAccess', () => ({ prepareExternalFile: async () => {} }))
+vi.mock('@/reader/bookLinkedNotes', () => ({ linkedNotesFor: () => ({ stop: () => {} }) }))
+vi.mock('@/reader/vocab/bookVocab', () => ({ vocabFor: () => ({ stop: () => {} }) }))
+
+const OLD = 'Papers/Paper.pdf'
+const NEW = 'Shelf/Essay.pdf'
+
+// What Obsidian's own file view does of these is nothing a book tab needs here.
+Object.assign(FileView.prototype, { onUnloadFile: async () => {}, setEphemeralState: () => {} })
+
+let app: FakeApp
+let unload: (() => void)[] = []
+
+/** The engine as the tab uses it, each opened book with one of its own. */
+function fakeReader(init: () => Promise<void> = async () => {}) {
+  const renderer = Object.assign(document.createElement('div'), { getContents: () => [] as [] })
+  return Object.assign(document.createElement('div'), {
+    renderer,
+    isFixedLayout: true,
+    history: Object.assign(new EventTarget(), { canGoBack: false, canGoForward: false }),
+    book: { sections: [{}, {}, {}] },
+    lastLocation: { cfi: 'epubcfi(/6/2)', index: 0 },
+    open: async () => {},
+    init: vi.fn(init),
+    goTo: vi.fn(async () => {}),
+    close: vi.fn(),
+    clearSearch: () => {},
+  })
+}
+
+interface Inner {
+  resolveStage(el: HTMLElement): void
+  stage: HTMLElement
+  onRelocate(detail: unknown): void
+}
+
+function tab(...readers: ReturnType<typeof fakeReader>[]) {
+  const view = new BookView({} as never)
+  Object.assign(view, { app, contentEl: view.containerEl.children[1] })
+  const stage = document.createElement('div')
+  Object.defineProperty(stage, 'createEl', { value: () => stage.appendChild(readers.shift()) })
+  const inner = view as unknown as Inner
+  inner.stage = stage
+  inner.resolveStage(stage)
+  return {
+    view,
+    show: async (path: string) => {
+      const file = app.vault.getAbstractFileByPath(path) as TFile
+      view.file = file
+      await (view as unknown as { show(f: TFile): Promise<void> }).show(file)
+    },
+    turn: (n: number) =>
+      inner.onRelocate({
+        cfi: `epubcfi(/6/${n})`,
+        fraction: n / 10,
+        section: { current: 0, total: 3 },
+      }),
+    close: () => view.onUnloadFile(view.file),
+  }
+}
+
+beforeEach(async () => {
+  configureAbele()
+  app = buildFakeVault([{ path: OLD }, { path: 'Papers/Other.pdf' }])
+  Object.assign(app.workspace, { getActiveViewOfType: (): null => null })
+  await app.vault.adapter.mkdir('.obsidian/plugins/sample')
+  const plugin = {
+    app,
+    manifest: { dir: '.obsidian/plugins/sample' },
+    registerEvent: () => {},
+    register: (fn: () => void) => unload.push(fn),
+  } as unknown as Plugin
+  initBookPlaces(plugin)
+  initBookBookmarks(plugin)
+  vi.mocked(openVaultBook).mockImplementation(
+    async () =>
+      ({
+        book: { sections: [{}, {}, {}], metadata: {}, pageEvents: new EventTarget() },
+        destroy: () => {},
+      }) as never
+  )
+})
+afterEach(async () => {
+  await bookPlaces().flush()
+  await bookBookmarks().flush()
+  for (const fn of unload.splice(0)) fn()
+})
+
+describe('ink drawn just before the tab closes', () => {
+  it('has its callout put in the note this book’s highlights go to', async () => {
+    const { view, show, close } = tab(fakeReader())
+    await show(OLD)
+    const shared: NotesPlace = {
+      title: 'Paper',
+      author: '',
+      target: { to: 'note', path: 'Notes/Shared.md', template: '', alsoIn: [] },
+    }
+    vi.spyOn(view.reading, 'where').mockReturnValue(shared)
+    const a = app as unknown as Record<'fileManager' | 'metadataCache', Record<string, unknown>>
+    a.fileManager.generateMarkdownLink = (f: TFile) => `[[${f.path}]]`
+    a.metadataCache.fileToLinktext = (f: TFile) => f.path
+    const ink = view.ink
+    const inner = ink as unknown as {
+      pages: Map<number, unknown>
+      add(index: number, stroke: unknown): void
+    }
+    inner.pages.set(0, { width: 600, height: 800, strokes: [] })
+    inner.add(0, { tool: 'pen', color: 'black', size: 2, points: [1, 2, 0.5] })
+    await close()
+    await ink.flush()
+    const note = app.vault.getAbstractFileByPath('Notes/Shared.md') as TFile
+    expect(note && (await app.vault.read(note))).toContain('[!ink]')
+    expect(app.vault.getAbstractFileByPath('Papers/Paper highlights.md')).toBeNull()
+  })
+})

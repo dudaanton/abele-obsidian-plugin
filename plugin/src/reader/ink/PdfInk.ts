@@ -86,6 +86,9 @@ export class PdfInk {
   private timer = 0
   /** Writes that failed since the last one that went through. */
   private failures = 0
+  /** Where the callouts of the pages being written go, and of any written once the tab closed. */
+  private target: NotesPlace | null = null
+  private closedTarget: NotesPlace | null = null
   private writing: Promise<void> = Promise.resolve()
   private disposed = false
   private penDown = false
@@ -100,7 +103,7 @@ export class PdfInk {
   }
 
   constructor(private readonly h: PdfInkHost) {
-    this.store = new InkStore(h.app, h.file, () => h.where())
+    this.store = new InkStore(h.app, h.file, () => this.target ?? h.where())
     live.add(this)
     h.pdf.pageEvents.addEventListener('drawn', this.onDrawn)
     const changed = (file: TAbstractFile): void => void this.fileChanged(file.path)
@@ -114,7 +117,8 @@ export class PdfInk {
     return this.queue(async () => {
       // Taken even when the tab has closed meanwhile: a stroke drawn by then is still to be
       // written, over what the file holds.
-      for (const [index, page] of await this.store.readAll()) this.take(index, this.baseOf(index), page)
+      for (const [index, page] of await this.store.readAll())
+        this.take(index, this.baseOf(index), page)
     }, 'the ink could not be read')
   }
 
@@ -212,6 +216,8 @@ export class PdfInk {
   destroy(): void {
     if (this.disposed) return
     this.disposed = true
+    // The tab may show another book, or none, by the time the last strokes are written.
+    this.closedTarget = this.h.where()
     this.stop()
     this.h.pdf.pageEvents.removeEventListener('drawn', this.onDrawn)
     for (const ref of this.refs) this.h.app.vault.offref(ref)
@@ -224,7 +230,9 @@ export class PdfInk {
     this.timer = 0
     const pages = [...this.dirty]
     this.dirty.clear()
+    const target = this.closedTarget ?? (pages.length ? this.h.where() : null)
     return this.queue(async () => {
+      this.target = target
       let failed = false
       for (const index of pages)
         try {
