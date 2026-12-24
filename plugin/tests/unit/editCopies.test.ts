@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import { MemoryFileSystem, MemoryStateStore } from '@abele/sync-sdk/core'
 import { vi } from 'vitest'
 import { EditCopies, EDIT_COPIES_KEY } from '@/sync/editCopies'
+import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
+import { buildFakeVault } from '../helpers/fakeVault'
 
 it('validates retained history once for a batch and rechecks it once inside the durable transaction', async () => {
   const fs = new MemoryFileSystem(),
@@ -171,3 +173,111 @@ function observeMetadata(store: MemoryStateStore) {
   )
   return { read, write }
 }
+
+const ARCHIVE_LIMIT = 256 * 1024 * 1024
+/** The real staging filesystem, so a leaked private copy shows up in its own inventory. */
+async function stagedVault(files: Record<string, string>, destinations = ['sample']) {
+  const app = buildFakeVault(
+    Object.entries(files).map(([path, content]) => ({ path, content, mtime: 1000 }))
+  )
+  const fs = new ObsidianFileSystem(app as never)
+  const copies = new EditCopies()
+  copies.expect(destinations)
+  const stores = destinations.map((id) => {
+    const store = new MemoryStateStore()
+    copies.register(id, store, () => true)
+    return store
+  })
+  const stages = async () => (await Array.fromAsync(fs.listStages())).map((stage) => stage.id)
+  return { app, fs, copies, stores, stages }
+}
+
+it('checks the archive limit before staging, so refused retries leave no private copy', async () => {
+  const { app, fs, copies, stages } = await stagedVault({ 'sample.bin': 'local edit' })
+  vi.spyOn(copies, 'list').mockResolvedValue([
+    {
+      id: 'kept',
+      path: 'older.bin',
+      sha: 'a'.repeat(64),
+      mtime: 1,
+      bytes: [],
+      source: { id: 'kept-stage', size: ARCHIVE_LIMIT - 1 },
+      base: null,
+    },
+  ])
+  const begin = vi.spyOn(fs, 'beginAtomicWrite')
+  for (let attempt = 0; attempt < 2; attempt++)
+    await expect(copies.capture(fs, ['sample.bin'])).rejects.toThrow('budget reached')
+  expect(begin).not.toHaveBeenCalled()
+  expect(await stages()).toEqual([])
+  expect(await app.vault.adapter.read('sample.bin')).toBe('local edit')
+})
+
+it('discards every private copy of a capture that a later local edit refuses', async () => {
+  const { fs, copies, stores, stages } = await stagedVault({ 'a.bin': 'first', 'b.bin': 'second' })
+  const stat = fs.stat.bind(fs)
+  let looks = 0
+  vi.spyOn(fs, 'stat').mockImplementation(async (path) => {
+    const info = await stat(path)
+    return path === 'b.bin' && ++looks % 2 === 0 ? { ...info!, mtime: 2000 } : info
+  })
+  for (let attempt = 0; attempt < 2; attempt++)
+    await expect(copies.capture(fs, ['a.bin', 'b.bin'])).rejects.toThrow('changed during capture')
+  expect(looks).toBe(4)
+  expect(await stages()).toEqual([])
+  expect(await copies.list(stores[0])).toEqual([])
+})
+
+it('discards the private copy when its archive record is not saved', async () => {
+  const { fs, copies, stores, stages } = await stagedVault({ 'sample.bin': 'local edit' })
+  vi.spyOn(stores[0], 'transaction').mockRejectedValue(new Error('storage refused'))
+  await expect(copies.capture(fs, ['sample.bin'])).rejects.toThrow('storage refused')
+  expect(await stages()).toEqual([])
+})
+
+it('keeps the private copy when its record was saved but the acknowledgement was lost', async () => {
+  const { fs, copies, stores, stages } = await stagedVault({ 'sample.bin': 'local edit' })
+  const transaction = stores[0].transaction.bind(stores[0])
+  vi.spyOn(stores[0], 'transaction').mockImplementationOnce(async (work) => {
+    await transaction(work)
+    throw new Error('acknowledgement lost')
+  })
+  await expect(copies.capture(fs, ['sample.bin'])).rejects.toThrow('acknowledgement lost')
+  const [copy] = await copies.list(stores[0])
+  expect(await stages()).toEqual([copy.source!.id])
+  await copies.capture(fs, ['sample.bin'])
+  expect(await stages()).toEqual([copy.source!.id])
+})
+
+it('keeps the private copy when the archive cannot tell whether it was recorded', async () => {
+  const { fs, copies, stores, stages } = await stagedVault({ 'sample.bin': 'local edit' })
+  const transaction = stores[0].transaction.bind(stores[0])
+  const read = stores[0].getMeta.bind(stores[0])
+  vi.spyOn(stores[0], 'transaction').mockImplementationOnce(async (work) => {
+    await transaction(work)
+    vi.spyOn(stores[0], 'getMeta').mockRejectedValue(new Error('storage closed'))
+    throw new Error('acknowledgement lost')
+  })
+  await expect(copies.capture(fs, ['sample.bin'])).rejects.toThrow('acknowledgement lost')
+  vi.spyOn(stores[0], 'getMeta').mockImplementation(read)
+  expect(await stages()).toEqual([(await copies.list(stores[0]))[0].source!.id])
+})
+
+it('keeps a private copy one destination recorded when another destination fails', async () => {
+  const { fs, copies, stores, stages } = await stagedVault({ 'sample.bin': 'local edit' }, [
+    'first',
+    'second',
+  ])
+  vi.spyOn(stores[1], 'transaction').mockRejectedValue(new Error('storage refused'))
+  await expect(copies.capture(fs, ['sample.bin'])).rejects.toThrow('storage refused')
+  const [copy] = await copies.list(stores[0])
+  expect(await stages()).toEqual([copy.source!.id])
+})
+
+it('discards the duplicate private copy when two captures keep the same edit', async () => {
+  const { fs, copies, stores, stages } = await stagedVault({ 'sample.bin': 'local edit' })
+  await Promise.all([copies.capture(fs, ['sample.bin']), copies.capture(fs, ['sample.bin'])])
+  const kept = await copies.list(stores[0])
+  expect(kept).toHaveLength(1)
+  expect(await stages()).toEqual([kept[0].source!.id])
+})

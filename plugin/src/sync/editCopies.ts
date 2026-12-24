@@ -1,6 +1,7 @@
 import { PHONE_FALLBACK_BYTES } from './mobileWholeRead'
 import { sha256 } from './external/hash'
 import {
+  type AtomicStage,
   type FileSystem,
   type StateEntry,
   type StateStore,
@@ -29,6 +30,13 @@ interface Destination {
   tail: Promise<void>
 }
 const LIMIT = 256 * 1024 * 1024
+/** Private copies one capture staged, until an archive record owns them. */
+interface CaptureStages {
+  staged: AtomicStage[]
+  recorded: Set<string>
+  /** Archives whose write failed: the record may still have been saved. */
+  uncertain: Set<Store>
+}
 
 /** Durable per-destination preservation. No upload routing or authority inference. */
 export class EditCopies {
@@ -100,6 +108,39 @@ export class EditCopies {
   ): Promise<void> {
     this.filesystem = fs
     if (!this.expected.length) return
+    const stages: CaptureStages = { staged: [], recorded: new Set(), uncertain: new Set() }
+    try {
+      await this.preserve(fs, paths, acknowledgedFingerprint, stages)
+    } finally {
+      await this.discardUnrecorded(stages)
+    }
+  }
+  /** A stage without an archive record is unreachable, and each retry would add another. */
+  private async discardUnrecorded({ staged, recorded, uncertain }: CaptureStages): Promise<void> {
+    const loose = staged.filter((stage) => !recorded.has(stage.id))
+    if (!loose.length) return
+    const archives: string[] = []
+    try {
+      for (const store of uncertain) archives.push((await store.getMeta(EDIT_COPIES_KEY)) ?? '')
+    } catch (error) {
+      console.debug('[abele-sync] edit archive unreadable; keeping its private copies', error)
+      return
+    }
+    for (const stage of loose) {
+      if (archives.some((raw) => raw.includes(JSON.stringify(stage.id)))) continue
+      try {
+        await stage.discard()
+      } catch (error) {
+        console.debug('[abele-sync] cannot discard an unrecorded edit copy', stage.id, error)
+      }
+    }
+  }
+  private async preserve(
+    fs: FileSystem,
+    paths: readonly string[],
+    acknowledgedFingerprint: ((path: string) => Promise<{ size: number; sha: string }>) | undefined,
+    stages: CaptureStages
+  ): Promise<void> {
     const batches = new Map<
       Destination,
       {
@@ -154,11 +195,22 @@ export class EditCopies {
         needed.push(destination)
       }
       if (!needed.length) continue
+      // The archive only grows, so a copy that cannot fit is refused before it is written.
+      if (retainedBytes + identity.size > LIMIT)
+        throw new Error('Local edit capture budget reached; placement held')
+      for (const destination of needed) {
+        let size = identity.size
+        for (const copy of await histories.get(destination))
+          size += copy.source?.size ?? copy.bytes.length
+        for (const copy of batches.get(destination) ?? [])
+          size += copy.source?.size ?? copy.bytes.length
+        if (size > LIMIT) throw new Error('Local edit capture budget reached; placement held')
+      }
       let source: { id: string; size: number } | undefined
       let bytes: Uint8Array
       if (fs.openRead && fs.beginAtomicWrite) {
         const incoming = await fs.openRead(path)
-        let stage
+        let stage: AtomicStage
         try {
           const privateStages = Reflect.get(fs, PRIVATE_PLACEMENT_STAGES) as
             | ReturnType<typeof import('./privatePlacementStages').privatePlacementStages>
@@ -176,6 +228,7 @@ export class EditCopies {
           await incoming.close()
           throw error
         }
+        stages.staged.push(stage)
         await receiveToStage(
           incoming,
           stage,
@@ -213,6 +266,7 @@ export class EditCopies {
     // revalidating the entire accumulated archive for every installed plugin file.
     for (const [destination, batch] of batches) {
       const { store } = destination
+      let added: string[] = []
       const preserving = destination.tail.then(() =>
         store.transaction(async (tx) => {
           const copies = await this.list(tx)
@@ -221,6 +275,7 @@ export class EditCopies {
               0
             ),
             changed = false
+          added = []
           for (const { path, sha, mtime, bytes, source } of batch) {
             const base = await tx.get(path)
             if (
@@ -250,13 +305,20 @@ export class EditCopies {
               ...(source ? { source } : {}),
               base,
             })
+            if (source) added.push(source.id)
             changed = true
           }
           if (changed) await tx.setMeta(EDIT_COPIES_KEY, JSON.stringify(copies))
         })
       )
       destination.tail = preserving.catch(() => {})
-      await preserving
+      try {
+        await preserving
+      } catch (error) {
+        stages.uncertain.add(store)
+        throw error
+      }
+      for (const id of added) stages.recorded.add(id)
     }
   }
 }
