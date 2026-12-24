@@ -265,6 +265,80 @@ it.each([
   30_000
 )
 
+/** A file last synced under one pre-1970 date; identity and size alone survive a later edit. */
+async function filedBefore1970() {
+  const { root, disk } = await setup()
+  const path = join(root, 'old.bin')
+  const edit = async (content: string, date: string) => {
+    await fs.writeFile(path, content)
+    await fs.utimes(path, new Date(date), new Date(date))
+  }
+  await edit('old bytes', '1960-01-01T00:00:00Z')
+  const host = disk()
+  const identity = await host.fileIdentity!('old.bin')
+  expect(identity).toMatch(/^node-v1:/)
+  const expected = { ...(await host.fingerprint('old.bin')), identity: identity! }
+  expect(expected.mtime).toBe(0)
+  return { root, path, host, edit, expected }
+}
+const effects1970 = {
+  remove: { kind: 'remove' },
+  move: { kind: 'move', to: 'moved.bin' },
+  write: { kind: 'write', bytes: new TextEncoder().encode('new bytes'), mtime: 2000 },
+} as const
+
+it.each(
+  (['remove', 'move', 'write'] as const).flatMap((kind) =>
+    ['1965-01-01T00:00:00Z', '1970-01-01T00:00:00Z'].map((date) => ({ kind, date }))
+  )
+)(
+  'refuses a $kind of the same file edited to the same length and dated $date',
+  async ({ kind, date }) => {
+    const { root, path, host, edit, expected } = await filedBefore1970()
+    await edit('my edits!', date)
+    // Only the bytes tell the two versions apart.
+    expect(await host.fileIdentity!('old.bin')).toBe(expected.identity)
+    expect(await host.stat('old.bin')).toMatchObject({ size: expected.size, mtime: 0 })
+    expect(
+      await host.conditionalFile({ path: 'old.bin', expected, effect: effects1970[kind] })
+    ).toBe(false)
+    expect(await fs.readFile(path, 'utf8')).toBe('my edits!')
+    expect((await fs.readdir(root)).filter((name) => name.endsWith('.bin'))).toEqual(['old.bin'])
+  }
+)
+
+it.each(['remove', 'move', 'write'] as const)(
+  'restores an edit under another date before 1970 that lands just before the capture of a %s',
+  async (kind) => {
+    const { root, path, host, edit, expected } = await filedBefore1970()
+    const port = Reflect.get(Reflect.get(host, 'conditional'), 'host') as ConditionalFileHost
+    const capture = port.capture.bind(port)
+    let edited = false
+    port.capture = async (from, to) => {
+      if (from === 'old.bin' && !edited) {
+        edited = true
+        await edit('my edits!', '1965-01-01T00:00:00Z')
+      }
+      await capture(from, to)
+    }
+    expect(
+      await host.conditionalFile({ path: 'old.bin', expected, effect: effects1970[kind] })
+    ).toBe(false)
+    expect(edited).toBe(true)
+    expect(await fs.readFile(path, 'utf8')).toBe('my edits!')
+    expect((await fs.readdir(root)).filter((name) => name.endsWith('.bin'))).toEqual(['old.bin'])
+  }
+)
+
+it('settles a file redated before 1970 once its bytes are proved unchanged', async () => {
+  const { path, host, edit, expected } = await filedBefore1970()
+  await edit('old bytes', '1965-01-01T00:00:00Z')
+  expect(
+    await host.conditionalFile({ path: 'old.bin', expected, effect: { kind: 'remove' } })
+  ).toBe(true)
+  await expect(fs.stat(path)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
 it('puts back a file dated before 1970 after an interrupted replacement', async () => {
   const { root, app, disk } = await setup()
   const backup = '.obsidian/plugins/abele/sync-staging/.abele-sync-abcd1234.old'

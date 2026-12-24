@@ -85,7 +85,8 @@ const idOf = (id: string) => {
     throw new EngineError('protocol', 'invalid installation receipt')
   return id
 }
-/** Sync records a date before 1970 as 0, so every comparison must read the disk that way. */
+/** Sync records a date before 1970 as 0, so every comparison must read the disk that way.
+ * Two such dates compare equal: a match at 0 never proves that the bytes are unchanged. */
 export const wireMtime = (mtime: number) => Math.max(0, Math.round(mtime))
 const missing = (error: unknown) =>
   (error as { code?: string })?.code === 'ENOENT' ||
@@ -147,18 +148,30 @@ function leasedHost(
 export class ConditionalFiles {
   // In-process proof only. Recovery always re-establishes content durability.
   private readonly durableIntents = new Set<string>()
+  /** Identity and date stand in for the content of a dated file. A file recorded at 0 is
+   * read instead, so the answer can carry other bytes than expected: callers compare it. */
   private async pairedVersion(
     path: string,
     expected: FileVersion | null
   ): Promise<FileVersion | null> {
     if (!expected?.identity || !this.host.fileIdentity) return null
     const info = await this.host.stat(path)
-    return info?.type === 'file' &&
-      info.size === expected.size &&
-      wireMtime(info.mtime) === wireMtime(expected.mtime) &&
-      (await this.host.fileIdentity(path)) === expected.identity
-      ? expected
-      : null
+    if (
+      info?.type !== 'file' ||
+      info.size !== expected.size ||
+      wireMtime(info.mtime) !== wireMtime(expected.mtime)
+    )
+      return null
+    let have = expected
+    if (wireMtime(info.mtime) === 0)
+      try {
+        have = await this.host.fingerprint(path)
+      } catch (error) {
+        // Bytes that changed or cannot be verified are not proved to be this version.
+        if (error instanceof EngineError && error.code === 'conflict' && !error.cause) return null
+        throw error
+      }
+    return (await this.host.fileIdentity(path)) === expected.identity ? have : null
   }
   private readonly lateRepairs = new Set<Promise<void>>()
   private reviewsInspected?: number
@@ -871,8 +884,10 @@ export class ConditionalFiles {
     h.check()
     h.validate(op.path)
     if (op.effect.kind === 'move') h.validate(op.effect.to)
-    if (op.expected?.identity !== undefined && !(await this.pairedVersion(op.path, op.expected)))
-      return false
+    if (op.expected?.identity !== undefined) {
+      const have = await this.pairedVersion(op.path, op.expected)
+      if (!have || have.sha !== op.expected.sha || have.size !== op.expected.size) return false
+    }
     if (retainUnknown && op.effect.kind !== 'move')
       throw new EngineError('protocol', 'Retention requires an exclusive move')
     if (!h.sameObject && h.checked) return this.applyChecked(op, retainUnknown)
