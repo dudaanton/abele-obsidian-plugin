@@ -21,11 +21,10 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
-import { TasksList } from '@/entities/TasksList'
 import Timeline from './Timeline.vue'
 import SidebarPanel from './obsidian/SidebarPanel.vue'
 import Calendar from './Calendar.vue'
-import { computed, ref, toRef, unref } from 'vue'
+import { computed, ref, toRef } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { Menu, Notice } from 'obsidian'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -34,6 +33,7 @@ import dayjs from 'dayjs'
 import { useCalendarDays } from '@/composables/useCalendarDays'
 import { useOwnerVisibility } from '@/composables/useOwnerVisibility'
 import { useDate } from '@/composables/useDate'
+import { useSortedTasks } from '@/composables/useSortedTasks'
 import { DATE_FORMAT } from '@/constants/dates'
 
 import { pausedWhileHidden } from '@/helpers/pausedWhileHidden'
@@ -52,22 +52,9 @@ const rememberCalendarView = (view: 'month' | 'year') => {
 }
 const { selectedJournal } = GlobalStore.getInstance()
 
-const tasks = pausedWhileHidden(active, () => {
-  const { tasksList: tasksListRef } = GlobalStore.getInstance()
-
-  const tasksList = unref(tasksListRef) as TasksList
-
-  if (!tasksList) return []
-
-  // Vault enumeration order can reverse on reload. Keep equal-time sidebar rows stable
-  // so hiding history chooses the same nearest replacement, without reordering note lists.
-  return Array.from(tasksList.tasks.entries())
-    .sort(
-      ([pathA, a], [pathB, b]) =>
-        b.getSortTimestamp() - a.getSortTimestamp() || pathA.localeCompare(pathB)
-    )
-    .map(([, task]) => task)
-})
+// Vault enumeration order can reverse on reload. Keep equal-time sidebar rows stable
+// so hiding history chooses the same nearest replacement, without reordering note lists.
+const tasks = useSortedTasks(active, (a, b) => a.localeCompare(b))
 
 const journal = computed(() => {
   return AbeleConfig.getInstance().journals.find((j) => {
@@ -113,7 +100,7 @@ const upcomingEvents = pausedWhileHidden(active, () => calendarDays.value)
 
 // const todoTasks = computed(() => tasks.value.filter((t) => !t.taskNotFound && !t.dates.length))
 const timelineTasks = pausedWhileHidden(active, () =>
-  tasks.value.filter((t) => !t.taskNotFound && t.dates.length)
+  tasks.value.filter((t) => !t.taskNotFound && (t.date || t.due))
 )
 </script>
 

@@ -273,8 +273,9 @@ const dates = computed(() => {
   }
 
   for (const task of search.results.value) {
+    // Asked first: the days of every task ever finished need not be laid out to be left out.
+    if (task.completedAt && hideCompleted.value) continue
     for (const date of task.dates) {
-      if (task.completedAt && hideCompleted.value) continue
       // A task with no time sorts to the end of its day, as it always has.
       itemsOf(date).push({ key: `task:${task.id}`, at: task.getSortTimestamp() * 1000, task })
     }

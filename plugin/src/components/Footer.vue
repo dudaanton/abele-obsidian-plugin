@@ -54,9 +54,13 @@ const props = defineProps<{
 provideFooterFold(() => props.footer.filePath)
 
 const tasks = computed(() => {
-  return Array.from(props.footer.noteRelations.tasks.values()).sort(
-    (a, b) => b.getSortTimestamp() - a.getSortTimestamp()
-  )
+  // Its place is worked out once for each, not again in every comparison.
+  return Array.from(props.footer.noteRelations.tasks.values(), (task) => ({
+    task,
+    at: task.getSortTimestamp(),
+  }))
+    .sort((a, b) => b.at - a.at)
+    .map(({ task }) => task)
 })
 
 const todoTasks = computed(() => tasks.value.filter((t) => !t.taskNotFound && !t.dates.length))
