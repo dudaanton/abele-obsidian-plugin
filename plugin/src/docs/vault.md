@@ -4003,6 +4003,9 @@ uncertain request retains only its own exclusions. They are settled by the serve
 when nothing waits for that request any more and ten minutes have passed since it was sent.
 Exclusions saved by an earlier version, without a fence, are settled the same way, and so are
 those of a paused connection, which stays paused: a path one connection excludes is excluded for all.
+The hidden original of a connection narrowed on this device is settled like a paused one. For a
+connection whose access ended, the inventory of another running connection to the same server space
+settles the paths inside that one's folder; the others wait until it is disconnected.
 `abele-sync-token-state:deletion-fences-released` counts paths given back to sync, by
 whichever connection; a change makes each one read the whole server inventory again, since news
 about them was passed over.

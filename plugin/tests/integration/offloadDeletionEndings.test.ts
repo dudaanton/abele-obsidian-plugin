@@ -269,6 +269,89 @@ describe('a paused connection beside one that syncs the same files', () => {
   )
 })
 
+describe('a deletion that never happened, beside a connection that does not run', () => {
+  it.each(['scope_deleted', 'unauthorized'] as const)(
+    'gives back what one whose access has ended kept out of sync (%s)',
+    async (ended) => {
+      const s = await offloadConnections(files)
+      try {
+        const vault = await s.add('vault', '/')
+        await s.add('media', 'Media', vault.server)
+        const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Share')
+        vault.server.intercept = lost
+        await expect(deleteItem(s, vault.id, share)).rejects.toBeTruthy()
+        for (const [key, scope] of vault.server.access)
+          if (scope.id === 'media' && key !== share.key) vault.server.revoked.set(key, ended)
+        await vault.server.edit('Media/sample.bin', 'edited elsewhere')
+        await s.restart()
+        await s.running(vault.id)
+        s.ui.deletionArrivalLimitMs = 0
+        await vi.waitFor(async () => {
+          await s.ui.sync(vault.id)
+          expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('edited elsewhere')
+        })
+        await edits(s, vault.id, 'Media/sample.bin', 'edited here')
+      } finally {
+        await s.close()
+      }
+    }
+  )
+
+  it('sends nothing back when the deletion did happen', async () => {
+    const s = await offloadConnections(files)
+    try {
+      const vault = await s.add('vault', '/')
+      await s.add('media', 'Media', vault.server)
+      const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Share')
+      s.loseAnswer(`/v2/connection/items/${share.item.id}/delete`)
+      await deleteItem(s, vault.id, share).catch(() => {})
+      expect(vault.server.deletions).toEqual(['Media'])
+      s.ui.deletionArrivalLimitMs = 0
+      for (let start = 0; start < 2; start++) {
+        await s.restart()
+        await s.running(vault.id)
+        s.ui.deletionArrivalLimitMs = 0
+        await s.ui.settleLateDeletions()
+        await edits(s, vault.id, 'Notes/plain.txt', 'edited note ' + start)
+        expect(on(vault.server)).toEqual(['Notes/plain.txt', 'Shared/other.bin'])
+        expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('sample attachment bytes')
+      }
+    } finally {
+      await s.close()
+    }
+  })
+
+  it.each([false, true])(
+    'gives back what the original of a narrowed one kept out of sync (paused %s)',
+    async (paused) => {
+      const s = await offloadConnections(files)
+      try {
+        const vault = await s.add('vault', '/')
+        const { file_id: id } = [...vault.server.items.values()].find(
+          (one) => one.path === 'Media/sample.bin'
+        )!
+        await s.ui.deviceScopes.change(vault.id, [{ kind: 'file', id, path: 'Media/sample.bin' }])
+        const share = vault.server.issue({ kind: 'folder', id: 'media', path: 'Media' }, 'Share')
+        vault.server.intercept = lost
+        await expect(deleteItem(s, vault.id, share)).rejects.toBeTruthy()
+        if (paused) await s.ui.pause(vault.id, true)
+        await vault.server.edit('Media/sample.bin', 'edited elsewhere')
+        await s.restart()
+        s.ui.deletionArrivalLimitMs = 0
+        const parts = s.registry.records().filter((one) => one.id !== vault.id)
+        if (paused)
+          for (const id of [vault.id, ...parts.map((one) => one.id)]) await s.ui.pause(id, false)
+        await vi.waitFor(async () => {
+          for (const one of parts) await s.ui.sync(one.id)
+          expect(await s.app.vault.adapter.read('Media/sample.bin')).toBe('edited elsewhere')
+        })
+      } finally {
+        await s.close()
+      }
+    }
+  )
+})
+
 describe('a deletion whose answer was lost before a restart', () => {
   it.each([true, false])('can be given up by disconnecting (applied %s)', async (applied) => {
     const s = await offloadConnections(files)

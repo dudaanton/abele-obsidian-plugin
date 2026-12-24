@@ -140,27 +140,34 @@ export class DeletionFences {
   /**
    * What the server lists now decides: a copy of a file it no longer has stays here alone, and
    * the others sync again, unless a deletion that is not over yet still relies on them.
+   * `covers`: the paths this list can speak for. The others go on waiting.
    */
   settle(
     id: string,
     listed: Listed,
-    keep: (fence: { key: string; sent?: number }) => boolean
+    keep: (fence: { key: string; sent?: number }) => boolean,
+    covers: (path: string) => boolean = () => true
   ): void {
     const fences = this.of(id)
     const paths = new Set(listed.map((one) => one.path)),
       ids = new Set(listed.map((one) => one.file_id))
     const alive = (path: string) =>
       paths.has(path) || fences.some((one) => one.files[path] && ids.has(one.files[path]))
-    const pending = this.pending(id)
+    const waiting = this.pending(id).filter((path) => !covers(path))
+    const pending = this.pending(id).filter(covers)
     const gone = pending.filter((path) => !alive(path))
     const kept = pending.filter(
       (path) => alive(path) && fences.some((one) => path in one.files && keep(one))
     )
     const held = (this.registry.storage(id).loadLocalStorage(LOCAL_ONLY) ?? []) as string[]
     this.save(id, LOCAL_ONLY, [...new Set([...held, ...gone])])
-    this.save(id, LOCAL_ONLY_PENDING, kept)
+    this.save(id, LOCAL_ONLY_PENDING, [...waiting, ...kept])
     this.released(pending.filter((path) => alive(path) && !kept.includes(path)))
-    this.save(id, FENCES, fences.filter(keep))
+    this.save(
+      id,
+      FENCES,
+      fences.filter((one) => keep(one) || waiting.some((path) => path in one.files))
+    )
   }
   private released(paths: string[]): void {
     if (!paths.length) return

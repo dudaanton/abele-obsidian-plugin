@@ -1594,16 +1594,18 @@ export class TokenUi {
       return !!attempt && !attempt.itemDeletion && !known.has(attempt.key)
     })
     let settled = false
-    for (const { id, ledgerId, paused, state } of this.registry.records()) {
-      // What one connection keeps out of sync no other one syncs either, so a paused one gives
-      // it back too. Reading the server's list does not start it.
-      if (state[SERVER_DELETE] || (!paused && !this.runtimes.has(id))) continue
+    for (const record of this.registry.records()) {
+      const { id, ledgerId, state } = record
+      // What one connection keeps out of sync no other one syncs either, so one that does not
+      // run gives it back too, unless it is only starting. Reading a list does not start it.
+      const idle = record.paused || !this.deviceScopes.runnable(id) || this.accessHasEnded(record)
+      if (state[SERVER_DELETE] || (!idle && !this.runtimes.has(id))) continue
       if (!this.fences.late(id, keep) || (nameless && this.fences.nameless(id))) continue
       try {
-        const listed = await this.serverInventory(id)
+        const lists = await this.listsFor(id)
         const now = this.registry.records().find((one) => one.id === id)
         if (now?.ledgerId !== ledgerId || now.state[SERVER_DELETE]) continue
-        this.fences.settle(id, listed, keep)
+        for (const { listed, covers } of lists) this.fences.settle(id, listed, keep, covers)
         this.localOnlyChanged()
         settled = true
       } catch (error) {
@@ -1619,6 +1621,31 @@ export class TokenUi {
         console.debug('[Abele Sync] Released copies sync later', id, error)
       }
     }
+  }
+  private accessHasEnded(record: ReturnType<TokenConnectionRegistry['records']>[number]): boolean {
+    return record.status === 'needs-token' || !!record.state['abele-sync-token-state:scope-deleted']
+  }
+  /** What the server has of the files this connection reaches. Once its own access has ended,
+   * other connections to the same space can say it about their folders. */
+  private async listsFor(
+    id: string
+  ): Promise<{ listed: ServerFile[]; covers?: (path: string) => boolean }[]> {
+    const record = this.registry.records().find((one) => one.id === id)
+    try {
+      return [{ listed: await this.serverInventory(id) }]
+    } catch (error) {
+      if (!ACCESS_OVER.includes((error as { code?: string })?.code ?? '')) throw error
+    }
+    const lists = []
+    for (const { id: other, address, spaceId, scope } of this.registry.records()) {
+      if (other === id || address !== record.address || spaceId !== record.spaceId) continue
+      if (scope?.kind !== 'folder' || !this.runtimes.has(other)) continue
+      lists.push({
+        listed: await this.serverInventory(other),
+        covers: (path: string) => withinServerRoot(path, scope.path),
+      })
+    }
+    return lists
   }
   /** An earlier version saved this attempt, and it is now known that it sent nothing. */
   dropUnsentDeletion(id: string): void {
