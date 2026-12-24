@@ -274,6 +274,7 @@ describe('what the pages must at least mention', () => {
     'time-tracking',
     'templates',
     'ai-chat',
+    'nodes',
     'comments',
     'scripts',
     'github',

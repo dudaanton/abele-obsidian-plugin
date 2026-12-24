@@ -309,7 +309,7 @@ not a command and not a tool for the agent.
 
 ## Scripts around a request
 
-A script whose header says `// @request` can run around a [saved request](ai-chat#saved-requests):
+A script whose header says `// @request` can run around a [saved request](nodes#saved-requests):
 named under the request's **Scripts**, before it goes or after its answer comes. Only such a
 script can be named there, since a request's file can be written by anyone working in the
 project. It gets `params.request` (method, url, headers, body, with keys still by name),

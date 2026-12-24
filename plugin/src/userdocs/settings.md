@@ -113,7 +113,7 @@ connections use paired WSS over tailnet-only Tailscale Serve, never a local bear
 require explicit independent verification. Revocation is performed by the owner on the node.
 Connections, tokens, non-extractable device keys, pending invitations and history never travel with
 settings or the synced key store. Workspaces offer Claude Code, pi and non-executing fake sessions
-according to the node's availability/capability report. See [Node sessions](ai-chat#node-sessions).
+according to the node's availability/capability report. See [Nodes](nodes).
 
 Node failures use a status dot and a plain explanation, with one recovery action where it is
 safe to offer one. An operation timeout does not mean the node disconnected. **Details**

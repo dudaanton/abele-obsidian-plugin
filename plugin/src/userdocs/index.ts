@@ -7,6 +7,7 @@ import finance from './finance.md?packed'
 import timeTracking from './time-tracking.md?packed'
 import templates from './templates.md?packed'
 import aiChat from './ai-chat.md?packed'
+import nodes from './nodes.md?packed'
 import comments from './comments.md?packed'
 import scripts from './scripts.md?packed'
 import github from './github.md?packed'
@@ -67,6 +68,7 @@ const FILES: [id: string, read: () => string][] = [
   ['time-tracking', timeTracking],
   ['templates', templates],
   ['ai-chat', aiChat],
+  ['nodes', nodes],
   ['comments', comments],
   ['scripts', scripts],
   ['github', github],
@@ -220,7 +222,7 @@ const SETTINGS_TAB_PAGES: Record<string, string> = {
   scripts: 'scripts',
   links: 'scripts',
   github: 'github',
-  nodes: 'ai-chat',
+  nodes: 'nodes',
   reader: 'books',
   transfer: 'transfer',
   'quick-button': 'quick-button',
