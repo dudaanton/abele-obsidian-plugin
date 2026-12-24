@@ -63,10 +63,18 @@ export class FileCollections {
   private readonly answers = reactive(
     new Map<string, { response: Pick<WireResponse, 'status' | 'body' | 'headers'>; at: string }>()
   )
+  /** `changes` counts what was typed, so a save knows whether something newer still waits. */
   private readonly edits = new Map<
     string,
-    { request: FileRequest; base: { text: string; contentId: string | null }; conflicted?: boolean }
+    {
+      request: FileRequest
+      base: { text: string; contentId: string | null }
+      changes: number
+      conflicted?: boolean
+    }
   >()
+  /** The last save of each file: requests of one file are written one after another. */
+  private readonly saving = new Map<string, Promise<void>>()
   private refreshing?: Promise<void>
   private refreshAgain = false
   constructor(readonly port: RequestFilePort) {}
@@ -83,11 +91,17 @@ export class FileCollections {
     return this.edits.has(id)
   }
   beginEdit(id: string) {
+    const edit = this.edits.get(id)
+    if (edit) {
+      edit.changes++
+      return
+    }
     const request = this.get(id)
-    if (request && !this.edits.has(id))
+    if (request)
       this.edits.set(id, {
         request: JSON.parse(JSON.stringify(request)),
         base: { ...this.sources.get(request.origin.file) },
+        changes: 1,
       })
   }
   get collections() {
@@ -317,24 +331,70 @@ export class FileCollections {
   }
   async save(id: string, doc: RequestDoc) {
     const edit = this.edits.get(id)
+    const path = (edit?.request ?? this.get(id))?.origin.file
+    if (!path) throw new Error('The request file is gone')
+    const changes = edit?.changes
+    const work = (this.saving.get(path) ?? Promise.resolve()).then(async () => {
+      // The conflict this edit was in was settled in the file while the save waited its turn.
+      if (edit && this.edits.get(id) !== edit) return
+      await this.write(id, doc, changes)
+    })
+    const settled = work.catch(() => {})
+    this.saving.set(path, settled)
+    void settled.then(() => {
+      if (this.saving.get(path) === settled) this.saving.delete(path)
+    })
+    return work
+  }
+  private async write(id: string, doc: RequestDoc, changes: number | undefined) {
+    const edit = this.edits.get(id)
     const request = edit?.request ?? this.get(id)
     if (!request || this.get(id)?.gone) throw new Error('The request file is gone')
-    const base = edit?.base ?? this.sources.get(request.origin.file)
-    const current = await this.port.read(request.origin.file)
+    const path = request.origin.file
+    const base = edit?.base ?? this.sources.get(path)
+    const current = await this.port.read(path)
     const text = replaceRequestBlock(base.text, request, doc)
     if (current.contentId !== base.contentId || current.text !== base.text) {
       if (edit) edit.conflicted = true
-      await this.port.conflict?.(request.origin.file, base, text)
+      await this.port.conflict?.(path, base, text)
       throw new Error('The request file changed; open the file to review the conflict')
     }
     try {
-      await this.port.write(request.origin.file, base, text)
+      await this.port.write(path, base, text)
     } catch (error) {
       if (edit) edit.conflicted = true
       throw error
     }
-    this.edits.delete(id)
-    await this.refresh()
+    if (edit?.changes === changes) this.edits.delete(id)
+    try {
+      await this.refresh()
+    } catch (error) {
+      // The edit is in its file; the rest of the project is read again at the next refresh.
+      console.debug('[requests] Project not read again after a save', error)
+      await this.reread(path).catch((e) => console.debug('[requests] Saved file not read', e))
+    }
+    this.rebase(id, path, base.text, text)
+  }
+  /** Edits begun before this write go on from what it wrote, unless the file changed otherwise. */
+  private rebase(saved: string, path: string, before: string, written: string) {
+    const source = this.sources.get(path)
+    if (source?.text !== written) return
+    for (const [id, edit] of this.edits) {
+      const now = this.get(id)
+      if (!now || now.gone || edit.conflicted) continue
+      if (edit.request.origin.file !== path || edit.base.text !== before) continue
+      if (id !== saved && JSON.stringify(now.doc) !== JSON.stringify(edit.request.doc)) continue
+      edit.request = JSON.parse(JSON.stringify(now))
+      edit.base = { ...source }
+    }
+  }
+  private async reread(path: string) {
+    const source = await this.port.read(path)
+    const parsed = new Map(parseRequestFile(path, source.text).requests.map((r) => [r.id, r]))
+    this.sources.set(path, source)
+    for (const [id, request] of parsed) this.state.entries[id] = request
+    for (const collection of this.state.collections)
+      collection.requests = collection.requests.map((r) => parsed.get(r.id) ?? r)
   }
   async saveEnvironment(doc: EnvironmentDoc) {
     const environment = this.environments.find((e) => e.id === doc.name)
