@@ -114,8 +114,19 @@ export function parseRequestFile(file: string, text: string): ParsedFile {
 export const fileRequestId = (file: string, block: number | string) =>
   `file:${encodeURIComponent(file)}:${block}`
 
-/** Replace one block, leaving its neighbours and source-only script text intact. */
-export function replaceRequestBlock(text: string, request: FileRequest, doc: RequestDoc): string {
+/** Headers switched off, as a `.http` file keeps them: the format has none, so each a comment. */
+export const offLines = (doc: RequestDoc) =>
+  doc.headers.filter((p) => p.off).map((p) => `# ${p.key}: ${p.value}`)
+
+/** Replace one block, leaving its neighbours and source-only script text intact. `written` are
+ * the comments the plugin made of switched-off headers before: one goes once its header is
+ * written again, while a comment of the file's own stays. */
+export function replaceRequestBlock(
+  text: string,
+  request: FileRequest,
+  doc: RequestDoc,
+  written: string[] = []
+): string {
   if (
     doc.headers.some(
       (h) =>
@@ -267,9 +278,13 @@ export function replaceRequestBlock(text: string, request: FileRequest, doc: Req
   }
   if (JSON.stringify(doc.headers) !== JSON.stringify(original.headers)) {
     const end = headerEnd
-    const comments = block.slice(method + 1, end).filter((line) => /^\s*(#|\/\/)/.test(line))
-    // The format has no header that is off: it stays in the file as a comment.
-    const off = doc.headers.filter((p) => p.off).map((p) => `# ${p.key}: ${p.value}`)
+    const off = offLines(doc)
+    const stale = written.filter(
+      (line) => !off.includes(line) && doc.headers.some((p) => line.startsWith(`# ${p.key}: `))
+    )
+    const comments = block
+      .slice(method + 1, end)
+      .filter((line) => /^\s*(#|\/\/)/.test(line) && !stale.includes(line))
     block.splice(
       method + 1,
       end - method - 1,

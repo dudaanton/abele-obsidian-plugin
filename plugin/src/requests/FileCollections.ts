@@ -5,6 +5,7 @@ import { SECRET_NAME, literalSecretParts } from './importers/shared'
 import { nested } from './resolve'
 import type { EnvironmentDoc, RequestDoc, WireResponse } from './wire'
 import {
+  offLines,
   parseRequestFile,
   replaceRequestBlock,
   type FileRequest,
@@ -105,6 +106,8 @@ export class FileCollections {
       conflicted?: boolean
     }
   >()
+  /** The comments written for each request's switched-off headers, to take back later. */
+  private readonly offComments = new Map<string, string[]>()
   /** The last save of each file: requests of one file are written one after another. */
   private readonly saving = new Map<string, Promise<void>>()
   private refreshing?: Promise<void>
@@ -419,7 +422,10 @@ export class FileCollections {
         // An edit before this one in the file may have moved the lines of its block.
         const request = parseRequestFile(path, file.text).requests.find((r) => r.id === id)
         if (!request) continue
-        texts.set(path, { ...file, text: replaceRequestBlock(file.text, request, doc) })
+        texts.set(path, {
+          ...file,
+          text: replaceRequestBlock(file.text, request, doc, this.offComments.get(id)),
+        })
       } catch (error) {
         console.debug('[requests] Last edit cannot be written', error)
       }
@@ -433,7 +439,8 @@ export class FileCollections {
     const path = request.origin.file
     const base = edit?.base ?? this.sources.get(path)
     const current = await this.port.read(path)
-    const text = replaceRequestBlock(base.text, request, doc)
+    const ours = this.offComments.get(id) ?? []
+    const text = replaceRequestBlock(base.text, request, doc, ours)
     if (current.contentId !== base.contentId || current.text !== base.text) {
       if (edit) edit.conflicted = true
       await this.port.conflict?.(path, base, text)
@@ -445,6 +452,13 @@ export class FileCollections {
       if (edit) edit.conflicted = true
       throw error
     }
+    const before = base.text.split(/\r\n|\n|\r/).slice(request.start, request.end)
+    const added = offLines(doc).filter((line) => !before.includes(line))
+    const after = text.split(/\r\n|\n|\r/)
+    this.offComments.set(
+      id,
+      [...new Set([...ours, ...added])].filter((line) => after.includes(line))
+    )
     if (edit?.changes === changes) this.edits.delete(id)
     try {
       await this.refresh()

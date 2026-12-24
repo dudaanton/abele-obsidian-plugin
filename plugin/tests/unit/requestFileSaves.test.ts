@@ -241,3 +241,45 @@ it('keeps requests refreshing beside an environment file that is no text', async
   expect(files.collections[0].file.problem).toMatchObject({ file: 'http-client.env.json', line: 1 })
   expect(files.environments).toEqual([known])
 })
+
+it('takes back the comment it wrote for a header once that header is written again', async () => {
+  const text = 'GET https://example.test/a\n# X-One: a note of the file\nX-One: 1\nX-Two: 2\n'
+  const contents: Record<string, string> = { 'sample.http': text }
+  const files = project(contents)
+  await files.refresh()
+  const { id, doc: shown } = files.collections[0].requests[0]
+  // The tab keeps the header it switched off, though the file read again has none.
+  const save = async (value: string, off: boolean) => {
+    files.beginEdit(id)
+    await files.save(id, {
+      ...shown,
+      headers: [
+        { key: 'X-One', value, ...(off ? { off: true } : {}) },
+        { key: 'X-Two', value: '2' },
+      ],
+    })
+    return contents['sample.http']
+  }
+  const off = (value: string) => text.replace('\nX-One: 1', `\n# X-One: ${value}`)
+  expect(await save('1', true)).toBe(off('1'))
+  expect(await save('2', true)).toBe(off('2'))
+  expect(await save('3', true)).toBe(off('3'))
+  expect(await save('3', false)).toBe(text.replace('X-One: 1', 'X-One: 3'))
+})
+
+it('keeps the comment of a switched-off header the tab no longer holds', async () => {
+  const contents: Record<string, string> = {
+    'sample.http': 'GET https://example.test/a\nX-One: 1\nX-Two: 2\n',
+  }
+  const files = project(contents)
+  await files.refresh()
+  const { id, doc: shown } = files.collections[0].requests[0]
+  files.beginEdit(id)
+  await files.save(id, {
+    ...shown,
+    headers: shown.headers.map((h) => (h.key === 'X-One' ? { ...h, off: true } : h)),
+  })
+  files.beginEdit(id)
+  await files.save(id, { ...files.get(id).doc, headers: [{ key: 'X-Two', value: '3' }] })
+  expect(contents['sample.http']).toBe('GET https://example.test/a\n# X-One: 1\nX-Two: 3\n')
+})
