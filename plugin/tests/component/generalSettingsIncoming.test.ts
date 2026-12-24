@@ -217,3 +217,52 @@ it('keeps a half-typed retry pattern while the agent is switched off and on agai
     config.destroy()
   }
 })
+
+it('takes in a skills folder changed elsewhere instead of overwriting it on the next edit', async () => {
+  useVault([])
+  const disk = new FakeSettings()
+  const config = AbeleConfig.getInstance()
+  config.init(disk as never)
+  await config.loadSettings()
+  config.ai.enabled = true
+  config.ai.skillsFolder = 'Sample/Before'
+  const screen = mount(GeneralSettings, { global: { stubs: { Dropdown: true, Search: true } } })
+  const folder = () => screen.get('input[placeholder="AI/Skills"]')
+  try {
+    const incoming = config.exportSettings()
+    incoming.ai = { ...incoming.ai!, skillsFolder: 'Sample/After' }
+    disk.stored = incoming
+    await config.reloadSettings()
+    await nextTick()
+    expect(folder().element).toHaveProperty('value', 'Sample/After')
+    await screen.findAllComponents(Checkbox)[0].trigger('click')
+    expect(config.ai.skillsFolder).toBe('Sample/After')
+  } finally {
+    screen.unmount()
+    config.destroy()
+  }
+})
+
+it('leaves a skills folder being typed alone when an earlier save completes', async () => {
+  useVault([])
+  const disk = new FakeSettings()
+  const config = AbeleConfig.getInstance()
+  config.init(disk as never)
+  await config.loadSettings()
+  config.ai.enabled = true
+  const screen = mount(GeneralSettings, { global: { stubs: { Dropdown: true, Search: true } } })
+  const held = disk.delays.holdNext('save')
+  try {
+    const folder = screen.get('input[placeholder="AI/Skills"]')
+    await folder.setValue('Sample/')
+    await held.entered
+    held.release()
+    await flushPromises()
+    expect(folder.element).toHaveProperty('value', 'Sample/')
+    expect(config.ai.skillsFolder).toBe('Sample')
+  } finally {
+    held.release()
+    screen.unmount()
+    config.destroy()
+  }
+})

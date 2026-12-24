@@ -438,6 +438,8 @@ const enabled = ref(config.ai.enabled)
 const providers = ref<AiProvider[]>(JSON.parse(JSON.stringify(config.ai.providers)))
 const chatFolder = ref(config.ai.chatFolder)
 const skillsFolder = ref(config.ai.skillsFolder ?? '')
+/** The folder as it is saved; the field keeps the slash being typed at its end. */
+const savedSkillsFolder = () => skillsFolder.value.trim().replace(/^\/+|\/+$/g, '')
 const rewindLimitMb = ref(config.ai.rewindLimitMb ?? DEFAULT_REWIND_LIMIT_MB)
 const commentAgentId = ref(config.ai.commentAgentId ?? '')
 const commentFolder = ref(config.ai.commentFolder ?? DEFAULT_AI_SETTINGS.commentFolder)
@@ -529,7 +531,7 @@ const applyFields = () => {
     rewindLimitMb: rewindLimitMb.value,
     commentAgentId: commentAgentId.value,
     commentFolder: commentFolder.value,
-    skillsFolder: skillsFolder.value.trim().replace(/^\/+|\/+$/g, ''),
+    skillsFolder: savedSkillsFolder(),
     braveSearchApiKey: braveSearchApiKey.value,
     imageGenerationTimeLimitMinutes: imageGenerationTimeLimitMinutes.value,
     imageProviders: JSON.parse(JSON.stringify(imageProviders.value)),
@@ -557,6 +559,8 @@ watch(config.version, () => {
   rewindLimitMb.value = config.ai.rewindLimitMb ?? DEFAULT_REWIND_LIMIT_MB
   commentAgentId.value = config.ai.commentAgentId ?? ''
   commentFolder.value = config.ai.commentFolder ?? DEFAULT_AI_SETTINGS.commentFolder
+  const incomingSkillsFolder = config.ai.skillsFolder ?? ''
+  if (incomingSkillsFolder !== savedSkillsFolder()) skillsFolder.value = incomingSkillsFolder
   braveSearchApiKey.value = config.ai.braveSearchApiKey
   imageGenerationTimeLimitMinutes.value = config.ai.imageGenerationTimeLimitMinutes ?? 0
   imageProviders.value = JSON.parse(JSON.stringify(config.ai.imageProviders || []))
