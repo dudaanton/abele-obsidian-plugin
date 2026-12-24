@@ -23,6 +23,7 @@ import {
 import {
   collectionOf,
   followSend,
+  freeName,
   originOf,
   outcomeOf,
   reasonOf,
@@ -634,9 +635,8 @@ export class RequestsModel {
         }).requests[0].doc
       : original
     const taken = new Set(this.state.collections.flatMap((c) => c.requests.map((r) => r.id)))
-    let name = `${doc.name} copy`
     const destination = id.startsWith('file:') ? '' : collectionOf(id)
-    for (let n = 2; taken.has(requestIdFor(destination, name)); n++) name = `${doc.name} copy ${n}`
+    const name = freeName(destination, `${doc.name} copy`, taken)
     return this.create(destination, name, { ...doc, name })
   }
 

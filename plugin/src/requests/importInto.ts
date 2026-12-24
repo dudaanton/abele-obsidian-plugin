@@ -2,7 +2,7 @@
 // and the values the source named into the environment in use, never over one already there.
 import type { RequestsModel } from './RequestsModel'
 import type { Imported } from './importers'
-import { requestIdFor } from './shapes'
+import { freeName, requestIdFor } from './shapes'
 
 export interface ImportOutcome {
   made: string[]
@@ -33,8 +33,7 @@ export async function importInto(
           ''
         ) || 'Imported'
       into.set(folder, (into.get(folder) ?? 0) + 1)
-      let name = r.doc.name
-      for (let n = 2; taken.has(requestIdFor(folder, name)); n++) name = `${r.doc.name} ${n}`
+      const name = freeName(folder, r.doc.name, taken)
       taken.add(requestIdFor(folder, name))
       made.push(await model.create(folder, name, { ...r.doc, name }, false))
     }

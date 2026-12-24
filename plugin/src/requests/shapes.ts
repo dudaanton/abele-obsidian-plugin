@@ -27,6 +27,7 @@ export function forgetRequestSecrets() {
   SECRETS.clear()
 }
 
+const NAME_LIMIT = 120
 const FORBIDDEN = /[\\/:*?"<>|\0]/g
 export function requestIdFor(collection: string, name: string) {
   // A folder is plain names: nothing that climbs out of the requests folder or hides in it.
@@ -45,8 +46,18 @@ export function requestIdFor(collection: string, name: string) {
       .replace(FORBIDDEN, '-')
       .replace(/^[\s.]+/, '')
       .trim()
-      .slice(0, 120) || 'Request'
+      .slice(0, NAME_LIMIT) || 'Request'
   return `${collection ? `${collection}/` : ''}${file}.http`
+}
+/** A name whose file is not taken yet: `Ping`, `Ping 2`. A long one gives way to its number, which
+ * the file name would otherwise be cut before. */
+export function freeName(collection: string, name: string, taken: Set<string>) {
+  let free = name
+  for (let n = 2; taken.has(requestIdFor(collection, free)); n++) {
+    const end = ` ${n}`
+    free = name.trim().slice(0, NAME_LIMIT - end.length) + end
+  }
+  return free
 }
 export const collectionOf = (id: string) =>
   id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : ''

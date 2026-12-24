@@ -576,3 +576,22 @@ it('encodes a curl value given without a name as that value alone', () => {
   expect(body('=a b')?.text).toBe('a%20b')
   expect(body('note=a b')?.text).toBe('note=a%20b')
 })
+
+it('finds a free name for requests whose long names differ only past the limit', async () => {
+  const { importInto } = await import('@/requests/importInto')
+  const { RequestsModel } = await import('@/requests/RequestsModel')
+  const { doc, fakeNode, ports } = await import('../helpers/requestsFakeNode')
+  const model = new RequestsModel(fakeNode().rpc, 'project-1', ports())
+  await model.load()
+  const name = `GET /${'long-path/'.repeat(20)}`
+  const made = await importInto(model, {
+    collection: 'Long',
+    requests: [{ doc: doc({ name }) }, { doc: doc({ name }) }, { doc: doc({ name }) }],
+    vars: [],
+    leftOut: [],
+  })
+  expect(new Set(made.made).size).toBe(3)
+  await model.open(made.made[0]!)
+  const copies = [await model.duplicate(made.made[0]!), await model.duplicate(made.made[0]!)]
+  expect(new Set([...made.made, ...copies]).size).toBe(5)
+}, 5000)
