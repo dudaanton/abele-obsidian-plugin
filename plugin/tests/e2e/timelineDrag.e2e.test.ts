@@ -195,6 +195,8 @@ const probe = (footer: boolean) => String.raw`(async () => {
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
     await until('the cancelled drag put back', () => JSON.stringify(dates())===JSON.stringify(initial) && !document.querySelector('.abele-timeline__drag-card') &&
       !root.querySelector('.abele-timeline__blocks').style.paddingTop && !root.querySelector('.abele-timeline__anchor-space').style.height)
+    // Long enough for a write that must not come.
+    await wait(1000)
     await settle()
     report.cancelled=JSON.stringify(dates())===JSON.stringify(initial) && (await app.vault.read(app.vault.getAbstractFileByPath(folder+'/Sample moving.md')))===initialSource
     report.overdueCancel=overdueState()
