@@ -109,6 +109,24 @@ describe('a script that asks for parameters', () => {
     expect(ScriptRuns.getInstance().runs.value[0].status).toBe('done')
   })
 
+  it('writes the answers into the note as it is by then, not as it was when the form opened', async () => {
+    const app = useVault([{ path: 'Notes/Words.md', content: '# Words\n\n## End\n' }])
+    const words = () => app.vault.getFileByPath('Notes/Words.md')!
+    const code = `
+      const answers = await form([{ name: 'word', label: 'Word', required: true }])
+      await edit('Notes/Words.md', '## End', '- ' + answers.word + '\\n\\n## End')
+      return 'written'
+    `
+    withScripts(script('Word list', code))
+    const asked = text(await createScriptTools()[0].execute('c1', {}))
+    const run_id = /run_id "([^"]+)"/.exec(asked)?.[1] ?? ''
+    await app.vault.modify(words(), '# Words\n\n- synced\n\n## End\n')
+
+    const done = await createAnswerFormTool().execute('c2', { run_id, values: '{"word":"apple"}' })
+    expect(text(done)).toContain('written')
+    expect(await app.vault.read(words())).toBe('# Words\n\n- synced\n\n- apple\n\n## End\n')
+  })
+
   it('asks again when the script has a second question', async () => {
     withScripts(script('Twice', ASKS_TWICE))
     const first = text(await createScriptTools()[0].execute('c1', {}))
