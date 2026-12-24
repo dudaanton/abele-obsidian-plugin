@@ -162,3 +162,38 @@ it('blanks the secrets of the environment a request goes in, not of one picked m
   expect(node.sent[0]).toMatchObject({ environment: 'local' })
   expect(node.sent[0]!.secrets).toContain('local-token')
 })
+
+it('a send to a named environment leaves the one in use and its values alone', async () => {
+  const { node, model, prefs } = await switching()
+  node.files.set(id, doc({ headers: [{ key: 'X-Token', value: '{{token}}' }] }))
+  model.setSecret('token', 'staging-token', 'https://staging.test')
+  await model.selectEnvironment('local')
+  model.setSecret('token', 'local-token', 'http://localhost:4000')
+  await model.selectEnvironment('staging')
+  await model.send(id, { interactive: false, environment: 'local' })
+  expect(node.sent[0]).toMatchObject({
+    environment: 'local',
+    url: 'http://localhost:4000/samples',
+    headers: expect.arrayContaining([{ key: 'X-Token', value: 'local-token' }]),
+  })
+  expect(node.sent[0]!.secrets).toContain('local-token')
+  expect([model.state.environment, model.state.env?.name]).toEqual(['staging', 'staging'])
+  expect(prefs.get('environment')).toBe('staging')
+})
+
+it('a send stays shown as under way until every send of that request is answered', async () => {
+  const { node, model } = await switching()
+  const status = node.rpc.status.bind(node.rpc)
+  const slow = deferred()
+  vi.spyOn(node.rpc, 'status').mockImplementation(async (project, send) => {
+    if (send.endsWith('2')) await slow.held
+    return status(project, send)
+  })
+  const first = model.send(id, { interactive: false, environment: 'staging' })
+  const second = model.send(id, { interactive: false, environment: 'staging' })
+  await first
+  expect(model.state.sending).toEqual([id])
+  slow.release()
+  await second
+  expect(model.state.sending).toEqual([])
+})

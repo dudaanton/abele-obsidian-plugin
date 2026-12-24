@@ -402,6 +402,9 @@ export function createRequestTools(
         const env = str(p.environment)
         if (env && !m.state.environments.includes(env))
           throw new Error(`No environment named ${env}`)
+        // Shown once, as the parameter says. The send reads its own values: another send or the
+        // person may show a different environment meanwhile.
+        if (env && env !== m.state.environment) await m.selectEnvironment(env)
         const id = requestId(p.id)
         const outcome = await m.send(id, {
           interactive: false,

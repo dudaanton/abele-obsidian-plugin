@@ -224,6 +224,35 @@ describe('the agent’s tools over saved requests', () => {
     })
   })
 
+  it('sends side by side to two environments, each reading its own', async () => {
+    const { call, node, model } = setup()
+    await model.load()
+    node.envs.set('preview', {
+      name: 'preview',
+      vars: [{ key: 'base', value: 'https://preview.test' }],
+    })
+    model.state.environments.push('preview')
+    const read = node.rpc.environment.bind(node.rpc)
+    let reads = 0
+    vi.spyOn(node.rpc, 'environment').mockImplementation(async (project, name) => {
+      if (++reads > 20) throw new Error('the environments are being switched forever')
+      await new Promise((resolve) => window.setTimeout(resolve, 0))
+      return read(project, name)
+    })
+    const id = 'Samples/Create sample.http'
+    const said = await Promise.all([
+      call('http_send', { id, environment: 'staging' }),
+      call('http_send', { id, environment: 'preview' }),
+    ])
+    expect(said[0]).toContain('in staging.')
+    expect(said[1]).toContain('in preview.')
+    expect(node.sent.map((s) => [s.environment, s.url]).sort()).toEqual([
+      ['preview', 'https://preview.test/samples'],
+      ['staging', 'https://staging.test/samples'],
+    ])
+    expect(model.state.sending).toEqual([])
+  })
+
   it('takes only request ids and collections inside the requests folder', async () => {
     const { call, node } = setup()
     for (const id of ['../outside.http', '/etc/x.http', 'Samples/.hidden.http', 'Samples/x.txt'])

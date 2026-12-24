@@ -53,6 +53,12 @@ export interface RequestEntry {
   runs: Map<string, { runId: string; step?: string }>
 }
 
+/** An environment and its values as one send takes them. */
+interface InUse {
+  name?: string
+  env?: EnvironmentDoc
+}
+
 const SAVE_AFTER_MS = 400
 export class RequestsModel {
   readonly files?: FileCollections
@@ -237,10 +243,7 @@ export class RequestsModel {
     this.switching = turn
     turn.work = (async () => {
       try {
-        const env = name
-          ? (this.files?.environments.find((e) => e.id === name)?.doc ??
-            (await this.rpc.environment(this.projectId, name)))
-          : undefined
+        const env = name ? await this.environmentDoc(name) : undefined
         if (this.switching !== turn) return
         this.state.environment = name
         this.state.env = env
@@ -253,13 +256,25 @@ export class RequestsModel {
     return turn.work
   }
 
-  /** Until a send has its environment whole: the one it names, or else the one picked last. */
-  private async settleEnvironment(name?: string) {
-    while (this.switching || (name !== undefined && this.state.environment !== name)) {
-      if (name !== undefined && this.chosenEnvironment() !== name)
-        await this.selectEnvironment(name)
-      else await this.switching?.work
-    }
+  private async environmentDoc(name: string): Promise<EnvironmentDoc> {
+    return (
+      this.files?.environments.find((e) => e.id === name)?.doc ??
+      (await this.rpc.environment(this.projectId, name))
+    )
+  }
+
+  /** The environment shown, whole. */
+  private inUse(): InUse {
+    return { name: this.state.environment, env: this.state.env }
+  }
+
+  /** What a send goes in: the environment it names, read for it alone, or else the one picked
+   * last, once its values are in. */
+  private async environmentToSend(name?: string): Promise<InUse> {
+    if (name !== undefined && name !== this.state.environment)
+      return { name, env: await this.environmentDoc(name) }
+    if (name === undefined) while (this.switching) await this.switching.work
+    return this.inUse()
   }
 
   async selectEnvironment(name: string) {
@@ -320,8 +335,8 @@ export class RequestsModel {
 
   /** The values a request is filled with besides held secrets: its own file's before the
    * environment's, wherever the address and what is in it are worked out. */
-  private plainVars(id?: string): Record<string, string> {
-    const env = varsOf(this.state.env, {})
+  private plainVars(id?: string, use = this.inUse()): Record<string, string> {
+    const env = varsOf(use.env, {})
     return { ...env, ...(id ? this.files?.values(id, env) : undefined) }
   }
 
@@ -330,13 +345,14 @@ export class RequestsModel {
   vars(
     doc?: RequestDoc,
     person = false,
-    id = doc ? this.idOf(doc) : undefined
+    id = doc ? this.idOf(doc) : undefined,
+    use = this.inUse()
   ): Record<string, string> {
-    const plain = this.plainVars(id)
-    if (!doc || !this.state.environment) return plain
+    const plain = this.plainVars(id, use)
+    if (!doc || !use.name) return plain
     const to = originOf(addressOf(doc, plain))
     return {
-      ...varsOf(this.state.env, this.held.forTarget(this.state.environment, to, person)),
+      ...varsOf(use.env, this.held.forTarget(use.name, to, person)),
       ...plain,
     }
   }
@@ -706,39 +722,42 @@ export class RequestsModel {
   }
 
   /** Why it cannot go as it is, in words; nothing when it can. */
-  blocked(doc: RequestDoc, person = true, id = this.idOf(doc)): string | undefined {
-    const vars = this.vars(doc, person, id)
-    const why = this.state.environment
-      ? this.held.why(this.state.environment, missingVars(doc, vars))
-      : undefined
+  blocked(
+    doc: RequestDoc,
+    person = true,
+    id = this.idOf(doc),
+    use = this.inUse()
+  ): string | undefined {
+    const vars = this.vars(doc, person, id, use)
+    const why = use.name ? this.held.why(use.name, missingVars(doc, vars)) : undefined
     if (why) return why
-    return whyBlocked(doc, vars, this.state.environment, (name) => this.ports.keys.has(name))
+    return whyBlocked(doc, vars, use.name, (name) => this.ports.keys.has(name))
   }
 
   /** Binds the secrets a person's send takes with no origin yet to where it goes. */
-  private bindSecrets(taken: string[], to: string | undefined) {
-    if (to && this.state.environment) this.held.bind(this.state.environment, taken, to)
+  private bindSecrets(environment: string, taken: string[], to: string | undefined) {
+    if (to && environment) this.held.bind(environment, taken, to)
   }
 
   // ── Sending ──
 
   async send(id: string, options: SendOptions): Promise<HttpOutcome> {
     // An environment just picked is the one meant: its values first, and no send if they fail.
-    await this.settleEnvironment(options.environment)
+    if (options.environment === undefined) await this.environmentToSend()
     await this.flush(id)
     const entry = this.entry(id)
     if (!entry.doc && id.startsWith('file:')) await this.open(id)
     const doc = (entry.doc ??= await this.rpc.get(this.projectId, id))
-    await this.settleEnvironment(options.environment)
+    // The environment it goes in, whatever is picked while it is on its way.
+    const use = await this.environmentToSend(options.environment)
     const file = this.files?.get(id)
     if (file?.gone) throw new Error('The request file is gone')
     const missingCapture = this.files?.captures(id).find((c) => c.value === undefined)
     if (missingCapture) throw new Error(`Send ${missingCapture.from.name} first`)
-    const why = this.blocked(doc, options.interactive, id)
+    const why = this.blocked(doc, options.interactive, id, use)
     if (why) throw new Error(why)
-    // The environment it goes in, whatever is picked while it is on its way.
-    const environment = this.state.environment ?? ''
-    const env = this.state.env
+    const environment = use.name ?? ''
+    const env = use.env
     this.state.sending = [...this.state.sending, id]
     this.answerReads.set(id, Symbol())
     entry.outcome = { kind: 'sending' }
@@ -748,11 +767,11 @@ export class RequestsModel {
     let answered: HttpOutcome
     let unkept: unknown
     try {
-      const vars = this.vars(doc, options.interactive, id)
+      const vars = this.vars(doc, options.interactive, id, use)
       let out = outgoing(doc, vars, file?.query)
       // The secrets held in memory that it takes: whatever else had no value stopped it above.
-      const taken = missingVars(doc, this.plainVars(id))
-      if (options.interactive) this.bindSecrets(taken, originOf(out.url))
+      const taken = missingVars(doc, this.plainVars(id, use))
+      if (options.interactive) this.bindSecrets(environment, taken, originOf(out.url))
       if (doc.scripts.before) {
         const r = await this.ports.scripts.run(
           doc.scripts.before,
@@ -901,7 +920,9 @@ export class RequestsModel {
       entry.outcome = undefined
       throw e
     } finally {
-      this.state.sending = this.state.sending.filter((s) => s !== id)
+      // The same request may be on its way twice: only this send is done.
+      const done = this.state.sending.indexOf(id)
+      this.state.sending = this.state.sending.filter((_, i) => i !== done)
     }
     if (unkept) throw new Error(t('requests.valuesNotKept', { reason: reasonOf(unkept) }))
     return answered
