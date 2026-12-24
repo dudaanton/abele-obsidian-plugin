@@ -7,6 +7,7 @@ const STARTED_AT_KEY = 'abele-agents-started-at'
 export type CheckedRevision = {
   mtime: number
   size: number
+  /** The latest few: the file has them all, and is read again whenever it changes. */
   resolved: string[]
   tools?: LocalAttention['tools']
   reasons: string
@@ -24,6 +25,25 @@ class CheckedRevisions extends Map<string, CheckedRevision> {
     return super.delete(path)
   }
 }
+/** How many finished calls a checked chat is remembered by; a long one has thousands. */
+const REMEMBERED_DECISIONS = 10
+export const latestDecisions = (settled: ReadonlySet<string>) =>
+  [...settled].slice(-REMEMBERED_DECISIONS)
+/** A call that has finished must not outlive its decision here, or it would look cut short. */
+export const openTools = (
+  tools: LocalAttention['tools'],
+  settled: ReadonlySet<string>
+): LocalAttention['tools'] =>
+  tools &&
+  Object.fromEntries(
+    Object.entries(tools).filter(([id, phase]) => phase !== 'done' && !settled.has(id))
+  )
+/** Every decision a remembered chat holds, the calls it only marks as done included. */
+export function settledRevision({ resolved, tools }: CheckedRevision): Set<string> {
+  const settled = new Set(resolved)
+  for (const [id, phase] of Object.entries(tools ?? {})) if (phase === 'done') settled.add(id)
+  return settled
+}
 export const indexReasons = (reasons: AttentionReason[]) =>
   reasons.map(({ kind, id, at, target, expires }) => ({ kind, id, at, target, expires }))
 
@@ -38,6 +58,8 @@ export class AttentionIndex {
   private savedIndex = ''
   private savedRevisions = ''
   private savedChanges = -1
+  /** The change that could not be saved, and how often it was tried. */
+  private failedSave = { changes: -1, attempts: 0 }
 
   /** When this device first kept a list, written once. */
   startedAt(): number {
@@ -85,7 +107,13 @@ export class AttentionIndex {
           !revision.resolved.every((id: unknown) => typeof id === 'string')
         )
           continue
-        this.checked.set(path, revision)
+        // Earlier versions kept every finished call of the chat.
+        const settled = settledRevision(revision)
+        this.checked.set(path, {
+          ...revision,
+          resolved: latestDecisions(settled),
+          tools: openTools(revision.tools, settled),
+        })
         restore(path, revision)
       }
   }
@@ -106,6 +134,11 @@ export class AttentionIndex {
     // No title, quote, tool arguments, error text or transcript is stored here.
     const changes = this.checked.changes
     if (changes !== this.savedChanges) {
+      // Tried once more, then left until another chat changes: a list the device has no
+      // room for would otherwise be written out again for every token of a reply.
+      if (this.failedSave.changes !== changes) this.failedSave = { changes, attempts: 0 }
+      if (this.failedSave.attempts >= 2) throw new Error('The checked chats do not fit')
+      this.failedSave.attempts++
       const revisions = [...this.checked]
       const encodedRevisions = JSON.stringify(revisions)
       if (encodedRevisions !== this.savedRevisions) {

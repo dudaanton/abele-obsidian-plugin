@@ -62,3 +62,70 @@ it('writes the checked chats out only when one of them changed', async () => {
   publish()
   expect(JSON.stringify(save.mock.calls)).toContain('sample-d')
 })
+
+const revisionsOf = (app: ReturnType<typeof useAttentionVault>) =>
+  app.loadLocalStorage('abele-agents-revisions-v1') as [string, { resolved: string[] }][]
+const calls = (count: number) => Array.from({ length: count }, (_, n) => `sample-call-${n}`)
+
+it('keeps a small stamp of a chat, however many tools it ran, and still trusts it', async () => {
+  const path = 'Chats/sample-long.abchat'
+  const app = useAttentionVault([{ path, content: chat(calls(5000)) }])
+  await AgentsService.getInstance().start()
+  expect(JSON.stringify(revisionsOf(app)[0]).length).toBeLessThan(1024)
+
+  AgentsService.destroyCurrent()
+  const read = vi.spyOn(ChatStorage.getInstance(), 'readNavigationFile')
+  await AgentsService.getInstance().start()
+  expect(read).not.toHaveBeenCalled()
+  expect(AgentsService.getInstance().rows.value).toEqual([])
+})
+
+it('makes the stamp an earlier version left small without reading the chat again', async () => {
+  const path = 'Chats/sample-long.abchat'
+  const app = useAttentionVault([{ path, content: chat(calls(5000)) }])
+  const { mtime, size } = app.vault.getFileByPath(path)!.stat
+  app.saveLocalStorage('abele-agents-revisions-v1', [
+    [
+      path,
+      {
+        mtime,
+        size,
+        resolved: calls(5000),
+        tools: { 'sample-call-1': 'executing' },
+        reasons: '[]',
+        discussion: false,
+      },
+    ],
+  ])
+  const read = vi.spyOn(ChatStorage.getInstance(), 'readNavigationFile')
+  await AgentsService.getInstance().start()
+  expect(read).not.toHaveBeenCalled()
+  expect(JSON.stringify(revisionsOf(app)[0]).length).toBeLessThan(1024)
+
+  // The call it had seen running is long finished; no later start may take it for interrupted.
+  AgentsService.destroyCurrent()
+  await AgentsService.getInstance().start()
+  expect(JSON.stringify(revisionsOf(app)[0])).not.toContain('executing')
+  expect(AgentsService.getInstance().rows.value).toEqual([])
+})
+
+it('tries a list the device has no room for once more, and then waits for a change', async () => {
+  const path = 'Chats/sample-one.abchat'
+  const app = useAttentionVault([{ path, content: chat(['sample-a']) }])
+  const agents = AgentsService.getInstance()
+  await agents.start()
+  const publish = () => (agents as unknown as { publish(): void }).publish()
+  const save = vi.spyOn(app, 'saveLocalStorage').mockImplementation(() => {
+    throw new Error('sample storage full')
+  })
+  const file = app.vault.getFileByPath(path)!
+  await app.vault.modify(file, chat(['sample-a', 'sample-b']))
+  await agents.updateFile(file)
+  for (let i = 0; i < 10; i++) publish()
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(agents.incomplete.value).toBe(true)
+
+  await app.vault.modify(file, chat(['sample-a', 'sample-b', 'sample-c']))
+  await agents.updateFile(file)
+  expect(save).toHaveBeenCalledTimes(3)
+})

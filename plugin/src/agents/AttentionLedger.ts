@@ -13,7 +13,13 @@ import {
   type AttentionRow,
   type LocalAttention,
 } from './attention'
-import { type CheckedRevision, indexReasons } from './AttentionIndex'
+import {
+  type CheckedRevision,
+  indexReasons,
+  latestDecisions,
+  openTools,
+  settledRevision,
+} from './AttentionIndex'
 
 /**
  * What each saved chat still asks of the person, and what its file has already settled. A row
@@ -132,9 +138,10 @@ export class AttentionLedger {
   revision(path: string): Omit<CheckedRevision, 'mtime' | 'size'> | undefined {
     const row = this.files.get(path)
     if (row?.uncertain) return undefined
+    const settled = this.settledTruths.get(path) ?? new Set<string>()
     return {
-      resolved: [...(this.settledTruths.get(path) ?? [])],
-      tools: this.truths.get(path)?.tools,
+      resolved: latestDecisions(settled),
+      tools: openTools(this.truths.get(path)?.tools, settled),
       reasons: JSON.stringify(indexReasons(row?.reasons ?? [])),
       discussion: row?.reference.kind === 'local' && !!row.reference.commentId,
     }
@@ -159,16 +166,12 @@ export class AttentionLedger {
     })
   }
   restoreRevision(path: string, revision: CheckedRevision): void {
-    const tools = revision.tools as LocalAttention['tools'] | undefined
-    const settled = new Set<string>(revision.resolved)
-    for (const [id, phase] of Object.entries(tools ?? {})) if (phase === 'done') settled.add(id)
+    const settled = settledRevision(revision)
     this.settledTruths.set(path, settled)
     const relevant = new Set(this.files.get(path)?.reasons.map((reason) => reason.id) ?? [])
     this.truths.set(path, {
       resolved: [...relevant].filter((id) => settled.has(id)),
-      tools: Object.fromEntries(
-        Object.entries(tools ?? {}).filter(([, phase]) => phase !== 'done')
-      ),
+      tools: openTools(revision.tools, settled) ?? {},
     })
   }
   /** Moves the only durable evidence with its file. */
