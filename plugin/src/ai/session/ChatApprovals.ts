@@ -48,13 +48,43 @@ import type { ChatTranscript } from './ChatTranscript'
 import type { ChatToolset, ToolWriteDetails } from './ChatToolset'
 
 /** What a map tool hands back beside its text, for the chat to draw. */
-export interface ToolMapDetails {
+interface ToolMapDetails {
   map?: MapBlock
 }
 
-export function savedImagePath(result: AgentToolResult, isError: boolean): string | undefined {
+function savedImagePath(result: AgentToolResult, isError: boolean): string | undefined {
   const path = (result.details as { imagePath?: unknown } | undefined)?.imagePath
   return !isError && typeof path === 'string' ? path : undefined
+}
+
+function backgroundOutputReference(toolName: string, result: AgentToolResult): unknown {
+  return toolName === 'manage_background_tasks'
+    ? (result.details as { backgroundOutputReference?: unknown } | undefined)
+        ?.backgroundOutputReference
+    : undefined
+}
+
+/** What a finished call leaves on its bubble, whether the loop ran it or the person approved it. */
+export function finishedCallFields(
+  toolName: string,
+  result: AgentToolResult,
+  isError: boolean
+): Partial<ChatMessage> {
+  const outputReference = backgroundOutputReference(toolName, result)
+  const diff = (result.details as ToolWriteDetails)?.diff
+  return {
+    toolResult: outputReference
+      ? JSON.stringify(outputReference)
+      : result.content?.map((c) => c.text).join('') || '',
+    nodeCommandRun: nodeCommandIdentity(toolName, result),
+    toolExecution: undefined,
+    toolImagePath: savedImagePath(result, isError),
+    toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
+    toolMap: (result.details as ToolMapDetails)?.map,
+    replyProposal: (result.details as { replyProposal?: ReplyProposal })?.replyProposal,
+    nodeAccessRefusal: isError ? nodeAccessRefusalOf(result.details) : undefined,
+    toolStatus: isError ? 'rejected' : 'approved',
+  }
 }
 
 /** The call at the head of the pending queue that the reader has just let through by hand. */
@@ -572,11 +602,7 @@ export class ChatApprovals {
       isError = true
     }
 
-    const outputReference =
-      tc.name === 'manage_background_tasks'
-        ? (toolResult.details as { backgroundOutputReference?: unknown } | undefined)
-            ?.backgroundOutputReference
-        : undefined
+    const outputReference = backgroundOutputReference(tc.name, toolResult)
     const modelContent = [...toolResult.content]
     if (JSON.stringify(args) !== JSON.stringify(tc.arguments)) {
       // Guidance for the model, never shown to the person, so it stays in English.
@@ -590,25 +616,11 @@ export class ChatApprovals {
 
     this.transcript.updateChatMessage(
       (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
-      (m) => {
-        const resultText = outputReference
-          ? JSON.stringify(outputReference)
-          : toolResult.content.map((c) => c.text).join('')
-        const diff = (toolResult.details as ToolWriteDetails)?.diff
-        return {
-          ...m,
-          toolParams: copyToolArgs(args),
-          toolResult: resultText,
-          nodeCommandRun: nodeCommandIdentity(tc.name, toolResult),
-          toolExecution: undefined,
-          toolImagePath: savedImagePath(toolResult, isError),
-          toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
-          toolMap: (toolResult.details as ToolMapDetails)?.map,
-          replyProposal: (toolResult.details as { replyProposal?: ReplyProposal })?.replyProposal,
-          nodeAccessRefusal: isError ? nodeAccessRefusalOf(toolResult.details) : undefined,
-          toolStatus: isError ? ('rejected' as const) : ('approved' as const),
-        }
-      }
+      (m) => ({
+        ...m,
+        toolParams: copyToolArgs(args),
+        ...finishedCallFields(tc.name, toolResult, isError),
+      })
     )
 
     this.transcript.rememberInternal({

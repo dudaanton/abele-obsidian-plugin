@@ -5,7 +5,6 @@ import { listenerRefusal } from '@/automations/listenerPermission'
 import { type UiMessage, uiMessage, uiErrorMessage } from '@/i18n/streamBErrors'
 import type { LocalAttention } from '@/agents/attention'
 import { AbeleConfig } from '@/services/AbeleConfig'
-import { nodeCommandIdentity } from '@/node/commandIdentity'
 import { t } from '@/i18n'
 import type {
   ToolCallContent,
@@ -28,18 +27,10 @@ import type { TurnPolicy } from '../interceptor/turnPolicy'
 import { AgentLoop } from '../client/AgentLoop'
 import { DEFAULT_RETRY, retryPlan, providerErrorPresentation } from '../retry'
 import type { ChatMessage } from '../types'
-import type { ReplyProposal } from '../replyAnnotations'
-import { nodeAccessRefusalOf } from '../tools/node/accessRefusal'
 import { mobileBackground } from '../mobileBackground'
 import { resolveChatEffort } from '../chatEffort'
 import { chatPromptCacheKey } from '../client/promptCache'
-import {
-  type ApprovedCall,
-  savedImagePath,
-  type ToolMapDetails,
-  type ChatApprovals,
-} from './ChatApprovals'
-import type { ToolWriteDetails } from './ChatToolset'
+import { type ApprovedCall, finishedCallFields, type ChatApprovals } from './ChatApprovals'
 import type { ChatWakes } from './ChatWakes'
 import type { ChatPersistence } from './ChatPersistence'
 import type { ChatTranscript } from './ChatTranscript'
@@ -320,32 +311,7 @@ export class ChatTurn {
       case 'tool_end': {
         this.transcript.updateChatMessage(
           (m) => m.role === 'tool-call' && m.toolCallId === event.toolCallId,
-          (m) => {
-            const outputReference =
-              event.toolName === 'manage_background_tasks'
-                ? (event.result.details as { backgroundOutputReference?: unknown } | undefined)
-                    ?.backgroundOutputReference
-                : undefined
-            const resultText = outputReference
-              ? JSON.stringify(outputReference)
-              : event.result.content?.map((c) => c.text).join('') || ''
-            const diff = (event.result.details as ToolWriteDetails)?.diff
-            return {
-              ...m,
-              toolResult: resultText,
-              nodeCommandRun: nodeCommandIdentity(event.toolName, event.result),
-              toolExecution: undefined,
-              toolImagePath: savedImagePath(event.result, event.isError),
-              toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
-              toolMap: (event.result.details as ToolMapDetails)?.map,
-              replyProposal: (event.result.details as { replyProposal?: ReplyProposal })
-                ?.replyProposal,
-              nodeAccessRefusal: event.isError
-                ? nodeAccessRefusalOf(event.result.details)
-                : undefined,
-              toolStatus: event.isError ? 'rejected' : 'approved',
-            }
-          }
+          (m) => ({ ...m, ...finishedCallFields(event.toolName, event.result, event.isError) })
         )
         break
       }
