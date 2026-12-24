@@ -85,6 +85,8 @@ export class RequestsModel {
   private readonly saves = new Map<string, { timer: number; work?: Promise<void> }>()
   /** A new send or answer selection supersedes reads already in flight. */
   private readonly answerReads = new Map<string, symbol>()
+  /** The comparison asked for last, while its body is read. */
+  private readonly comparisons = new Map<string, symbol>()
   private readonly listFollowers = new Set<() => boolean>()
   private stopListPolling?: () => void
   private readonly wait: (ms: number) => Promise<void>
@@ -838,6 +840,9 @@ export class RequestsModel {
       // a background history reread may still be in flight when the tab changes or reopens.
       entry.history.unshift(this.sendView(id, status.send))
       entry.outcome = JSON.stringify(entry.doc) === JSON.stringify(doc) ? outcome : undefined
+      // An earlier answer opened while this one was out gives way to it, by name too.
+      entry.shown = undefined
+      entry.compare = undefined
       if (!file)
         await Promise.all([this.readHistory(id, false), this.refreshList()]).catch((e) =>
           console.debug('[requests] History not read again', e)
@@ -930,8 +935,11 @@ export class RequestsModel {
   async compare(id: string, sendId: string | undefined) {
     const entry = this.entry(id)
     const send = sendId ? entry.history.find((h) => h.id === sendId) : undefined
-    entry.compare = send
+    const asked = Symbol()
+    this.comparisons.set(id, asked)
+    const compare = send
       ? { ...send, body: await wholeBody(this.rpc, this.projectId, send.id) }
       : undefined
+    if (this.comparisons.get(id) === asked) entry.compare = compare
   }
 }

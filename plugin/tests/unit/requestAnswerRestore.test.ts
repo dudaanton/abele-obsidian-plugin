@@ -343,3 +343,49 @@ it('still shows the start of a long answer whose rest cannot be read', async () 
   })
   model.destroy()
 })
+
+it('marks the new answer as the one shown when an earlier one was opened meanwhile', async () => {
+  const node = fakeNode()
+  const id = 'Samples/Create sample.http'
+  const model = new RequestsModel(node.rpc, 'sample-project', ports())
+  await model.load()
+  await model.send(id, { interactive: true })
+  const earlier = model.entry(id).latestSend!
+  const status = node.rpc.status.bind(node.rpc)
+  vi.spyOn(node.rpc, 'status').mockImplementation(async (project, sendId) => {
+    if (sendId !== earlier && model.entry(id).shown !== earlier) await model.showSend(id, earlier)
+    return status(project, sendId)
+  })
+  const outcome = await model.send(id, { interactive: true })
+  expect(model.entry(id).outcome).toEqual(outcome)
+  expect(model.entry(id).shown).toBeUndefined()
+  model.destroy()
+})
+
+it('compares with the answer picked last, and stays closed once closed', async () => {
+  const node = fakeNode()
+  const id = 'Samples/Create sample.http'
+  const model = new RequestsModel(node.rpc, 'sample-project', ports())
+  await model.load()
+  await model.send(id, { interactive: true })
+  await model.send(id, { interactive: true })
+  const [latest, first] = model.entry(id).history
+  const body = node.rpc.body.bind(node.rpc)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  vi.spyOn(node.rpc, 'body').mockImplementation(async (project, sendId, from) => {
+    if (sendId === first.id) await held
+    return body(project, sendId, from)
+  })
+  const slow = model.compare(id, first.id)
+  await model.compare(id, latest.id)
+  const closed = model.compare(id, first.id)
+  expect(model.entry(id).compare?.id).toBe(latest.id)
+  await model.compare(id, undefined)
+  release()
+  await Promise.all([slow, closed])
+  expect(model.entry(id).compare).toBeUndefined()
+  model.destroy()
+})
