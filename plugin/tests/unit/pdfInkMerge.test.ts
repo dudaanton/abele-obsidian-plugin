@@ -310,6 +310,76 @@ describe('ink that could not be written', () => {
   })
 })
 
+describe('ink still unwritten when its tab closes', () => {
+  /** Page 1's file fails to be written until it is let go. */
+  const lockedUntilFreed = () => {
+    const create = app.vault.create.bind(app.vault)
+    let free = false
+    vi.spyOn(app.vault, 'create').mockImplementation(async (path: string, text: string) => {
+      if (path === INK && !free) throw new Error('Sample file is locked')
+      return create(path, text)
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    Notice.shown.length = 0
+    return () => void (free = true)
+  }
+
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  it('has all its tries after the close, however many failed before it', async () => {
+    const free = lockedUntilFreed()
+    const mac = device()
+    mac.draw(1)
+    await vi.advanceTimersByTimeAsync(40_000)
+    mac.ink.destroy()
+    await vi.advanceTimersByTimeAsync(1000)
+    free()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await kept()).toEqual([1])
+    expect(Notice.shown).toHaveLength(1)
+  })
+
+  it('is said to be unsaved when the tries end, and still written when the app is hidden', async () => {
+    const free = lockedUntilFreed()
+    const mac = device()
+    mac.draw(1)
+    mac.ink.destroy()
+    await vi.advanceTimersByTimeAsync(3600_000)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(Notice.shown).toHaveLength(2)
+    await flushOpenInk()
+    expect(await kept()).toBeNull()
+    expect(Notice.shown).toHaveLength(2)
+    free()
+    await flushOpenInk()
+    expect(await kept()).toEqual([1])
+  })
+
+  it('is waited for on quitting when an earlier write has just ended', async () => {
+    const mac = device()
+    const held = deferred()
+    const create = app.vault.create.bind(app.vault)
+    vi.spyOn(app.vault, 'create').mockImplementation(async (path: string, text: string) => {
+      if (path === INK) await held.promise
+      return create(path, text)
+    })
+    mac.draw(2, 1)
+    void mac.ink.flush()
+    mac.draw(1)
+    mac.ink.destroy()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await kept(INK_2)).toEqual([2])
+    let quit = false
+    const quitting = flushOpenInk().then(() => (quit = true))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(quit).toBe(false)
+    held.resolve()
+    await quitting
+    expect(await kept()).toEqual([1])
+  })
+})
+
 describe('ink just drawn', () => {
   it('is written at once when the app is hidden, and on asking for every open PDF', async () => {
     const mac = device()

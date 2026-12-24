@@ -53,7 +53,7 @@ const WRITE_AFTER = 600
 /** How long after a failed write it is tried again: twice as long each time, up to a minute. */
 const RETRY_AFTER = 2000
 const RETRY_AT_MOST = 60_000
-/** How many times in a row it is tried once the tab has closed. */
+/** How many times it is tried on a timer once the tab has closed; hiding or quitting tries again. */
 const RETRIES_CLOSED = 5
 
 /** The PDFs with ink that may still have to be written: open ones, and closed ones not done. */
@@ -94,6 +94,8 @@ export class PdfInk {
   private timer = 0
   /** Writes that failed since the last one that went through. */
   private failures = 0
+  /** Those of them since the tab closed. */
+  private closedFailures = 0
   /** Where the callouts of the pages being written go, and of any written once the tab closed. */
   private target: NotesPlace | null = null
   private closedTarget: NotesPlace | null = null
@@ -239,7 +241,7 @@ export class PdfInk {
     const pages = [...this.dirty]
     this.dirty.clear()
     const target = this.closedTarget ?? (pages.length ? this.h.where() : null)
-    return this.queue(async () => {
+    const done = this.queue(async () => {
       this.target = target
       let failed = false
       for (const index of pages)
@@ -252,15 +254,24 @@ export class PdfInk {
         }
       if (failed) this.retry()
       else if (pages.length) this.failures = 0
-      if (this.disposed && !this.timer) live.delete(this)
+      // Ink still waiting, or being written by a later call, keeps it where quitting finds it.
+      if (this.disposed && !this.dirty.size && this.writing === done) live.delete(this)
     }, 'the ink could not be saved')
+    return done
   }
 
-  /** What could not be written is said once, and tried again until it is. */
+  /**
+   * What could not be written is said once, and tried again until it is. After the tab has closed
+   * the timed tries end, which is said too; the ink is kept for when the app is hidden or quits.
+   */
   private retry(): void {
     if (!this.failures++) new Notice(t('reader.ink.not-saved'))
-    if (this.timer || (this.disposed && this.failures > RETRIES_CLOSED)) return
-    const wait = Math.min(RETRY_AT_MOST, RETRY_AFTER * 2 ** (this.failures - 1))
+    if (this.disposed) this.closedFailures++
+    if (this.closedFailures === RETRIES_CLOSED + 1) new Notice(t('reader.ink.still-not-saved'), 0)
+    if (this.timer || this.closedFailures > RETRIES_CLOSED) return
+    // Once the tab has closed the tries start over, soon at first.
+    const tries = this.closedFailures || this.failures
+    const wait = Math.min(RETRY_AT_MOST, RETRY_AFTER * 2 ** (tries - 1))
     this.timer = window.setTimeout((): void => void this.flush(), wait)
   }
 

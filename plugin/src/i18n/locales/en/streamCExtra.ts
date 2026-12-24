@@ -1862,5 +1862,7 @@ export const extra = {
   'sync.check.fact.local-only': 'not on the server',
   'sync.check.fact.unknown': 'reason unavailable',
   'reader.ink.not-saved': 'The ink on this PDF could not be saved. Abele will keep trying.',
+  'reader.ink.still-not-saved':
+    'The ink on a closed PDF is still not saved. Abele will try again when you leave or quit the app.',
   'reader.aloud.no-text': 'There is no text to read aloud from here on.',
 } as const

@@ -1909,5 +1909,7 @@ export const extra = {
   'sync.check.fact.local-only': 'nav serverī',
   'sync.check.fact.unknown': 'iemesls nav pieejams',
   'reader.ink.not-saved': 'Zīmējumu šajā PDF neizdevās saglabāt. Abele mēģinās vēlreiz.',
+  'reader.ink.still-not-saved':
+    'Zīmējums aizvērtajā PDF joprojām nav saglabāts. Abele mēģinās vēlreiz, kad pametīsiet vai aizvērsiet lietotni.',
   'reader.aloud.no-text': 'Tālāk nav teksta, ko lasīt balsī.',
 } as const

@@ -1950,5 +1950,7 @@ export const extra = {
   'sync.check.fact.local-only': 'нет на сервере',
   'sync.check.fact.unknown': 'причина недоступна',
   'reader.ink.not-saved': 'Не удалось сохранить рисунок на этом PDF. Abele попробует ещё раз.',
+  'reader.ink.still-not-saved':
+    'Рисунок на закрытом PDF всё ещё не сохранён. Abele попробует ещё раз, когда вы свернёте или закроете приложение.',
   'reader.aloud.no-text': 'Дальше нет текста, который можно прочитать вслух.',
 } as const

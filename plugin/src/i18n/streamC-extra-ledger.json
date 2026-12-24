@@ -8174,6 +8174,11 @@
     "context": "Book reader notice",
     "reviewedLocales": ["ru", "lv", "es", "de"]
   },
+  "reader.ink.still-not-saved": {
+    "englishHash": "f8b2f33ec5721903e6b168c8def55630799ccb4014d9df33796aa828b67b60f2",
+    "context": "Book reader notice",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
   "reader.aloud.no-text": {
     "englishHash": "a8a4af3758a504141b127e20fd9df60a0d24fcb63f20a61b607fab41e986d2e4",
     "context": "Book reader notice",
