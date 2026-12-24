@@ -129,7 +129,9 @@ watch(
   { immediate: true }
 )
 
+/** The caret is told of first: it says where in the text the change was made. */
 const onInput = (e: Event) => {
+  onSelect()
   emit('input', (e.target as HTMLTextAreaElement).value)
   fit()
 }
@@ -145,8 +147,10 @@ const onKeydown = (e: KeyboardEvent) => {
   emit('keys', e)
 }
 
-/** Leaving for the ribbon keeps writing; leaving for anything else ends it. */
+/** Leaving for the ribbon keeps writing; leaving for anything else ends it. A field taken away
+ *  because its paragraph moved on is not left: the writing goes on in the one that took its place. */
 const onBlur = (e: FocusEvent) => {
+  if (!props.editing) return
   const to = e.relatedTarget as HTMLElement | null
   if (to?.closest('.abele-word-page__ribbon')) return
   emit('leave')

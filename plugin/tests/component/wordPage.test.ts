@@ -358,6 +358,69 @@ describe('writing on after Enter', () => {
     page.unmount()
   })
 
+  const pressLine = (page: ReturnType<typeof mount>, number: number) =>
+    page.find(`[data-paragraph="${number}"] .abele-word-line__text`).trigger('click')
+
+  it('keeps the field opened meanwhile when several lines land behind it', async () => {
+    const page = await writing(['Sample', 'Next'], 1)
+    press('Enter')
+    await settle()
+    type('one')
+    press('Enter')
+    type('two')
+    await pressLine(page, 2)
+    await settle()
+    type(' too')
+    await land(page, 'Sample', '', 'Next')
+    expect(field(page, 3).element.value).toBe('Next too')
+    await land(page, 'Sample', 'one', 'Next')
+    await land(page, 'Sample', 'one', '', 'Next')
+    expect(edits(page).at(-1)).toEqual({
+      operation: 'insert',
+      paragraph: 3,
+      offset: 0,
+      text: 'two',
+    })
+    expect(document.activeElement).toBe(field(page, 4).element)
+    type(' and on')
+    expect(field(page, 4).element.value).toBe('Next too and on')
+    page.unmount()
+  })
+
+  it('puts returned words into the open field of their paragraph when the save fails', async () => {
+    const page = await writing(['Sample'], 1)
+    press('Enter')
+    await settle()
+    type(' hello')
+    await pressLine(page, 1)
+    await settle()
+    type(' more')
+    await page.setProps({ save: { state: 'failed', reason: 'Sample failure' } })
+    await settle()
+    expect(field(page, 1).element.value).toBe('Sample more hello')
+    // The caret stays where it was typing.
+    type('!')
+    press('Escape')
+    expect(edits(page).at(-1)).toMatchObject({ operation: 'insert', text: ' more! hello' })
+    page.unmount()
+  })
+
+  it('puts landed words into the open field of the same paragraph', async () => {
+    const page = await writing(['Words'], 1)
+    field(page, 1).element.setSelectionRange(0, 0)
+    press('Enter')
+    await settle()
+    type('x')
+    await pressLine(page, 1)
+    await settle()
+    type('y')
+    await land(page, '', 'Words')
+    expect(field(page, 2).element.value).toBe('xWordsy')
+    type('z')
+    expect(field(page, 2).element.value).toBe('xWordsyz')
+    page.unmount()
+  })
+
   it('gives the words back to the paragraph Enter was pressed in when the save fails', async () => {
     const page = await writing(['Sample words'], 1)
     field(page, 1).element.setSelectionRange(7, 7)

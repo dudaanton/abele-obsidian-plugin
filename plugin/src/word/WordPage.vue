@@ -106,7 +106,7 @@
             @open="open"
             @keys="onKeys"
             @leave="leave"
-            @input="draft = $event"
+            @input="typed"
             @select="selection = $event"
             @picture="selectPicture"
           />
@@ -121,7 +121,7 @@
             @open="open(block)"
             @keys="onKeys"
             @leave="leave"
-            @input="draft = $event"
+            @input="typed"
             @select="selection = $event"
           />
         </template>
@@ -130,7 +130,7 @@
 
     <!-- Enter was pressed and its paragraph is being saved: the letters typed meanwhile. -->
     <textarea
-      v-if="coming?.wanted"
+      v-if="coming"
       ref="hold"
       :value="coming.text"
       class="abele-word-page__hold"
@@ -280,30 +280,86 @@ const draft = ref('')
 const baseline = ref('')
 /** Where the caret stands when a paragraph opens; at its end when nothing says otherwise. */
 const caret = ref<number>()
-const pendingDrafts = reactive(new Map<number, string>())
-/** The drafts handed over and not refused yet: what is typed next goes on from them. */
-const underWay = new Set<number>()
 /**
- * Paragraphs asked for and not in the document yet, in the order they were: the one each comes
- * after, and what was typed for it meanwhile, a line for every paragraph.
+ * What was typed in the paragraphs that are not open and is not in the document yet. The words of
+ * the open one are in its field alone: whatever lands or fails meanwhile is put into them there.
+ */
+const pendingDrafts = reactive(new Map<number, string>())
+/** What each paragraph will hold once the edits handed over are saved; gone when they are, or fail. */
+const sent = new Map<number, string>()
+/**
+ * Paragraphs asked for and not in the document yet, those of one paragraph in the order they will
+ * stand: the one each comes after, and what was typed for it meanwhile, a line for every paragraph.
  */
 interface ComingParagraph {
   paragraph: number
-  /** Where in the paragraph it was asked for, to give the words back if it does not come. */
+  /** Where it was asked for, in the paragraph's text as it is now being written. */
   offset: number
   text: string
-  /** The caret still waits for it: nothing else was opened since. */
+  /** The caret waits for it: nothing else was opened since. */
   wanted: boolean
-  /** It is in the document, and the page was closing by then: only its words are still missing. */
-  there?: boolean
+  /** An empty paragraph added after this one, not this one split. */
+  added: boolean
+  /** Its place among the edits handed over; 0 while it waits for one before it to land. */
+  turn: number
+  /** Where the split takes the paragraph's text: whole to one side, or apart. */
+  cut: 'before' | 'inside' | 'after'
 }
 const waiting = ref<ComingParagraph[]>([])
-const coming = computed(() => waiting.value.at(-1))
+let turns = 0
+/** The one that holds the caret. */
+const coming = computed(() => waiting.value.find((one) => one.wanted))
 const hold = ref<HTMLTextAreaElement>()
-/** The page is being closed: what is typed for a paragraph still coming is told by `unsaved`. */
+/** The page is being closed: what is not saved by then is told by `unsaved`, not handed over. */
 let closing = false
 const letGo = () => {
   for (const one of waiting.value) one.wanted = false
+}
+const waitingOn = (number: number) => waiting.value.filter((one) => one.paragraph === number)
+const notSaved = (text: string) => {
+  if (text) new Notice(t('streamC.7e1efe342c6d71de', { v1: text }), 0)
+}
+
+const held = (number: number, list = paragraphs.value) => {
+  const p = list.find((p) => p.number === number)
+  return p ? paragraphText(p) : ''
+}
+/** A paragraph's text as it is being written, wherever that is kept. */
+const written = (number: number, list = paragraphs.value) =>
+  editing.value === number ? draft.value : (pendingDrafts.get(number) ?? held(number, list))
+/** A paragraph's text once everything handed over is saved. */
+const expected = (number: number) => sent.get(number) ?? held(number)
+
+/** Changes the open field's text from here, and leaves the caret in the words it stands in. */
+const rewrite = (text: string, at: number) => {
+  draft.value = text
+  caret.value = at
+  selection.value = { from: at, to: at }
+  void nextTick(() =>
+    root.value
+      ?.querySelector<HTMLTextAreaElement>('.abele-word-line__field')
+      ?.setSelectionRange(at, at)
+  )
+}
+
+/** Typing in the open field; the paragraphs asked for inside it keep their places in its words. */
+const typed = (text: string) => {
+  const was = draft.value
+  const caretAt = selection.value.to
+  const grown = text.length - was.length
+  // The change ends at the caret, which tells apart letters that repeat.
+  const limit = Math.min(was.length, text.length, Math.max(0, caretAt - Math.max(0, grown)))
+  let from = 0
+  while (from < limit && was[from] === text[from]) from++
+  let end = was.length
+  while (end > from && end + grown > from && was[end - 1] === text[end + grown - 1]) end--
+  for (const one of editing.value === null ? [] : waitingOn(editing.value)) {
+    // Words typed right at a split stay before it, unless all of the paragraph is after it.
+    if (one.offset < from) continue
+    if (one.offset === from && (end > from || one.cut === 'before')) continue
+    one.offset = one.offset >= end ? one.offset + grown : end + grown
+  }
+  draft.value = text
 }
 watch(
   () => editing.value !== null || waiting.value.length > 0,
@@ -313,73 +369,82 @@ watch(
 watch(paragraphs, (now, before) => {
   if (now.length === before.length) return
   const moved = props.moved ?? movedParagraphs(before, now)
+  const come = now.length === before.length + 1 ? landed() : undefined
+  const at = come?.paragraph
+  const text = at === undefined ? '' : written(at, before)
+  const wasSent = at === undefined ? undefined : sent.get(at)
+  const isOpen = at !== undefined && editing.value === at
+  if (at !== undefined) {
+    // Known by the split itself, and put into its two paragraphs below.
+    pendingDrafts.delete(at)
+    sent.delete(at)
+  }
+
   const drafts = new Map(pendingDrafts)
   pendingDrafts.clear()
-  const sent = [...underWay]
-  underWay.clear()
-  for (const number of sent) {
+  const handed = [...sent]
+  sent.clear()
+  for (const [number, words] of handed) {
     const to = moved(number)
-    if (to !== null) underWay.add(to)
+    if (to !== null) sent.set(to, words)
   }
   // The field left open is a draft too, and goes the way of the others when its place is gone.
-  if (editing.value !== null && moved(editing.value) === null) {
+  if (!isOpen && editing.value !== null && moved(editing.value) === null) {
     if (draft.value !== baseline.value) drafts.set(editing.value, draft.value)
     editing.value = null
   }
-  for (const [number, text] of drafts) {
+  for (const [number, words] of drafts) {
     const to = moved(number)
-    const was = before.find((p) => p.number === number)
-    if (to !== null) pendingDrafts.set(to, text)
+    if (to !== null) pendingDrafts.set(to, words)
     // Its paragraph was taken apart or away: the words are shown, never put into another one.
-    else if (!was || text !== paragraphText(was))
-      new Notice(t('streamC.7e1efe342c6d71de', { v1: text }), 0)
+    else if (words !== held(number, before)) notSaved(words)
   }
-  for (const place of [editing, selected])
-    if (place.value !== null) place.value = moved(place.value)
-  // Edits are saved in turn, so one paragraph more is the first of those waited for.
-  const come =
-    now.length === before.length + 1 ? waiting.value.find((one) => !one.there) : undefined
-  for (const one of waiting.value) {
-    const to = one === come ? null : moved(one.paragraph)
+  if (!isOpen)
+    for (const place of [editing, selected])
+      if (place.value !== null) place.value = moved(place.value)
+  const others = waiting.value.filter((one) => one.paragraph !== at)
+  for (const one of others) {
+    const to = moved(one.paragraph)
     if (to !== null) one.paragraph = to
+    else {
+      notSaved(one.text)
+      waiting.value = waiting.value.filter((other) => other !== one)
+    }
   }
-  if (come && closing) come.there = true
-  else if (come) {
-    waiting.value = waiting.value.filter((one) => one !== come)
-    land(come)
-  }
+  if (come) land(come, text, wasSent, isOpen)
 })
+
+/** The paragraph that has just come: edits are saved in turn, so the first one handed over. */
+const landed = () => {
+  const first = waiting.value
+    .filter((one) => one.turn)
+    .sort((a, b) => a.turn - b.turn)
+    .at(0)
+  // An edit of another kind made the page longer before it, somewhere else.
+  return first && props.moved?.(first.paragraph + 1) !== first.paragraph + 1 ? first : undefined
+}
+
 watch(
   () => props.save.state,
   (state) => {
     if (state === 'failed') {
-      underWay.clear()
-      giveBack()
-    }
-    if (
-      state === 'failed' &&
-      editing.value !== null &&
-      (draft.value !== baseline.value || (caretIn() && !pendingDrafts.has(editing.value)))
-    ) {
-      // Someone is typing: the field stays, and what it held before counts as unsaved again.
-      if (pendingDrafts.has(editing.value)) baseline.value = paragraphText(current.value)
-    } else if (state === 'failed' && pendingDrafts.size) {
-      const first = pendingDrafts.entries().next().value
-      const p = first && paragraphs.value.find((p) => p.number === first[0])
-      if (p) {
-        caret.value = undefined
-        editing.value = p.number
-        selected.value = p.number
-        draft.value = pendingDrafts.get(p.number)!
-        baseline.value = paragraphText(p)
-      }
+      sent.clear()
+      // What the open field held before counts as unsaved again.
+      if (editing.value !== null) baseline.value = held(editing.value)
+      const back = giveBack()
+      const typing = editing.value !== null && (draft.value !== baseline.value || caretIn())
+      const first = back?.paragraph ?? pendingDrafts.keys().next().value
+      const p = paragraphs.value.find((p) => p.number === first)
+      // Someone is typing: the field stays.
+      if (p && !typing) open(p, back?.at)
     }
     if (state === 'saved') {
-      for (const p of paragraphs.value)
-        if (pendingDrafts.get(p.number) === paragraphText(p)) {
+      for (const p of paragraphs.value) {
+        const text = paragraphText(p)
+        if (sent.get(p.number) === text) sent.delete(p.number)
+        if (!sent.has(p.number) && pendingDrafts.get(p.number) === text)
           pendingDrafts.delete(p.number)
-          underWay.delete(p.number)
-        }
+      }
     }
   }
 )
@@ -439,15 +504,26 @@ const base = (operation: WordPageEdit['operation']): WordPageEdit => ({
 const flush = () => {
   const p = current.value
   if (editing.value === null || !p) return
+  const number = p.number
   if (draft.value === baseline.value) {
     // Put back to what the document holds, it is no draft any more.
-    if (draft.value === paragraphText(p)) pendingDrafts.delete(p.number)
+    if (draft.value === paragraphText(p)) pendingDrafts.delete(number)
+    else if (pendingDrafts.has(number)) pendingDrafts.set(number, draft.value)
     return
   }
-  pendingDrafts.set(p.number, draft.value)
-  underWay.add(p.number)
-  emit('edit', paragraphTextEdit({ number: p.number, text: baseline.value }, draft.value))
+  pendingDrafts.set(number, draft.value)
+  if (takenApart(number)) return
+  handOver(number, baseline.value, draft.value)
   baseline.value = draft.value
+}
+
+/** A split inside the paragraph is being saved: its words are handed over when both parts are there. */
+const takenApart = (number: number) =>
+  waitingOn(number).some((one) => one.turn && one.cut === 'inside')
+
+const handOver = (number: number, from: string, to: string) => {
+  sent.set(number, to)
+  emit('edit', paragraphTextEdit({ number, text: from }, to))
 }
 
 const open = (p: WordPageParagraph, at?: number) => {
@@ -460,62 +536,157 @@ const open = (p: WordPageParagraph, at?: number) => {
   pictureChosen.value = false
   emit('context', p.number)
   draft.value = pendingDrafts.get(p.number) ?? paragraphText(p)
-  baseline.value = underWay.has(p.number) ? draft.value : paragraphText(p)
+  baseline.value = expected(p.number)
   const stands = at ?? draft.value.length
   selection.value = { from: stands, to: stands }
 }
 
-/** Asks for a paragraph after one, and holds what is typed until it is there. */
-const ask = (edit: WordPageEdit, offset: number, text = '', wanted = true) => {
+const cutOf = (number: number, offset: number): ComingParagraph['cut'] => {
+  const length = written(number).length
+  return offset >= length ? 'after' : offset === 0 ? 'before' : 'inside'
+}
+
+/** Asks for a paragraph after the open one, and holds what is typed until it is there. */
+const ask = (added: boolean) => {
+  const number = selected.value
+  flush()
+  const offset = added ? written(number).length : selection.value.from
+  const cut = cutOf(number, offset)
   letGo()
-  waiting.value.push({ paragraph: edit.paragraph, offset, text, wanted })
-  emit('edit', edit)
+  // It comes right after the words before it, ahead of what was asked for there earlier; at the
+  // start of a paragraph those come first, as the words they stand before are the same.
+  const next = waiting.value.findIndex(
+    (one) =>
+      one.paragraph === number &&
+      (one.offset > offset || (one.offset === offset && !(cut === 'before' && one.cut === cut)))
+  )
+  waiting.value.splice(next < 0 ? waiting.value.length : next, 0, {
+    paragraph: number,
+    offset,
+    text: '',
+    wanted: true,
+    added,
+    turn: 0,
+    cut,
+  })
   editing.value = null
   selected.value = null
-  if (wanted) void nextTick(() => hold.value?.focus({ preventScroll: true }))
+  askWaiting(number)
+  void nextTick(() => hold.value?.focus({ preventScroll: true }))
 }
 
-/** A paragraph waited for is there: it takes what was typed for it, and the caret. */
-const land = ({ paragraph, text, wanted }: ComingParagraph) => {
-  const p = paragraphs.value.find((p) => p.number === paragraph + 1)
-  if (!p || p.locked) {
-    if (text) new Notice(t('streamC.7e1efe342c6d71de', { v1: text }), 0)
-    return
-  }
-  const [line, ...rest] = text.split('\n')
-  if (wanted) {
-    open(p, line.length)
-    draft.value = line + draft.value
-    if (rest.length) flush()
-  } else if (line) {
-    const held = paragraphText(p)
-    pendingDrafts.set(p.number, line + held)
-    underWay.add(p.number)
-    emit('edit', paragraphTextEdit({ number: p.number, text: held }, line + held))
-  }
-  if (rest.length)
-    ask(
-      { operation: 'paragraph_split', paragraph: p.number, offset: line.length },
-      line.length,
-      rest.join('\n'),
-      wanted
+/** Hands over the paragraphs asked for in one, as far as those before them leave their place known. */
+const askWaiting = (number: number) => {
+  const all = waitingOn(number)
+  for (const [i, one] of all.entries()) {
+    if (one.turn) continue
+    if (all.some((other, j) => other.turn && (other.cut !== 'after' || j < i))) return
+    one.cut = one.added ? 'after' : cutOf(number, one.offset)
+    one.turn = ++turns
+    emit(
+      'edit',
+      one.added
+        ? { operation: 'paragraph_add', paragraph: number, text: '' }
+        : { operation: 'paragraph_split', paragraph: number, offset: one.offset }
     )
+  }
 }
 
-/** The paragraphs waited for are not coming: their words go back to where Enter was pressed. */
-const giveBack = () => {
-  for (const { paragraph, offset, text, wanted } of waiting.value.splice(0)) {
-    const p = paragraphs.value.find((p) => p.number === paragraph)
-    if (!p) {
-      if (text) new Notice(t('streamC.7e1efe342c6d71de', { v1: text }), 0)
+/** Hands over what a paragraph was waiting with. The open field is handed over when it is left. */
+const catchUp = (number: number) => {
+  if (closing) return
+  if (editing.value === number) {
+    if (waitingOn(number).some((one) => !one.turn)) flush()
+  } else if (!takenApart(number) && written(number) !== expected(number))
+    handOver(number, expected(number), written(number))
+  askWaiting(number)
+}
+
+/**
+ * A paragraph waited for is there. The text its paragraph had, `text`, is parted where it was asked
+ * for, and what was typed for it goes in front of the second part: into the open field if that part
+ * is being written in, otherwise to the drafts. The caret goes with the words it stands in.
+ */
+const land = (
+  come: ComingParagraph,
+  text: string,
+  wasSent: string | undefined,
+  isOpen: boolean
+) => {
+  const { paragraph: at, offset, cut, wanted } = come
+  const next = at + 1
+  const order = waitingOn(at)
+  const later = order.slice(order.indexOf(come) + 1)
+  const p = paragraphs.value.find((p) => p.number === next)
+  const there = !!p && !p.locked
+  if (!there) notSaved(come.text)
+  const [line, ...rest] = there ? come.text.split('\n') : ['']
+  const parts = [text.slice(0, offset), line + text.slice(offset)]
+  if (wasSent !== undefined && cut !== 'inside') sent.set(cut === 'before' ? next : at, wasSent)
+
+  const caretAt = selection.value.to
+  const second = cut === 'before' || (cut === 'inside' && caretAt > offset)
+  if (isOpen) {
+    const was = draft.value
+    const to = second ? 1 : 0
+    editing.value = at + to
+    selected.value = at + to
+    baseline.value = expected(at + to)
+    if (second || parts[to] !== was)
+      rewrite(parts[to], second ? caretAt - offset + line.length : Math.min(caretAt, offset))
+  }
+  for (const [i, words] of parts.entries())
+    if (editing.value !== at + i && (words !== held(at + i) || sent.has(at + i)))
+      pendingDrafts.set(at + i, words)
+
+  for (const one of later) {
+    one.paragraph = next
+    one.offset += line.length - offset
+    one.cut = one.added ? 'after' : cutOf(next, one.offset)
+  }
+  waiting.value = waiting.value.flatMap((one) => {
+    if (one !== come) return [one]
+    if (!rest.length) return []
+    const more = { paragraph: next, offset: line.length, text: rest.join('\n'), wanted }
+    return [{ ...more, added: false, turn: 0, cut: cutOf(next, line.length) }]
+  })
+  if (p && wanted && !rest.length) {
+    open(p, line.length)
+    // The words are in the open field now.
+    if (!sent.has(next)) pendingDrafts.delete(next)
+  }
+  catchUp(at)
+  catchUp(next)
+}
+
+/**
+ * The paragraphs waited for are not coming: their words go back to where they were asked for, into
+ * the open field if that is the paragraph. Tells where the caret waited, when it did.
+ */
+const giveBack = (): { paragraph: number; at: number } | undefined => {
+  let back: { paragraph: number; at: number } | undefined
+  // From the last to the first, so the places of the others hold.
+  for (const one of waiting.value.splice(0).reverse()) {
+    const { paragraph, offset } = one
+    if (!paragraphs.value.some((p) => p.number === paragraph)) {
+      notSaved(one.text)
       continue
     }
-    if (text) {
-      const held = pendingDrafts.get(paragraph) ?? paragraphText(p)
-      const words = text.replace(/\n/g, ' ')
-      pendingDrafts.set(paragraph, held.slice(0, offset) + words + held.slice(offset))
-    } else if (wanted && !pendingDrafts.size) open(p, offset)
+    const words = one.text.replace(/\n/g, ' ')
+    if (back?.paragraph === paragraph) back.at += words.length
+    if (one.wanted) back = { paragraph, at: offset + words.length }
+    if (!words) continue
+    const text = written(paragraph)
+    const joined = text.slice(0, offset) + words + text.slice(offset)
+    if (editing.value !== paragraph) {
+      pendingDrafts.set(paragraph, joined)
+      continue
+    }
+    const caretAt = selection.value.to
+    const after = caretAt > offset || (caretAt === offset && one.cut === 'before')
+    rewrite(joined, after ? caretAt + words.length : caretAt)
   }
+  return back
 }
 
 const leave = () => {
@@ -588,13 +759,12 @@ const advanced = () => {
 
 const addBelow = () => {
   if (!writable.value) return
-  flush()
-  ask({ ...base('paragraph_add'), text: '' }, draft.value.length)
+  ask(true)
 }
 
 const deleteCurrent = () => {
   if (!writable.value) return
-  pendingDrafts.delete(selected.value!)
+  pendingDrafts.delete(selected.value)
   emit('edit', base('paragraph_delete'))
   editing.value = null
   selected.value = null
@@ -608,9 +778,7 @@ const onKeys = (e: KeyboardEvent) => {
     leave()
   } else if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()
-    flush()
-    const offset = selection.value.from
-    ask({ ...base('paragraph_split'), offset }, offset)
+    ask(false)
   } else if (e.key === 'Backspace' && draft.value === '' && current.value) {
     e.preventDefault()
     deleteCurrent()
@@ -626,29 +794,40 @@ const onKeys = (e: KeyboardEvent) => {
 const zoom = ref(100)
 const zoomBy = (by: number) => (zoom.value = Math.min(200, Math.max(50, zoom.value + by)))
 
-/** What was typed and is not in the document, as edits that would put it there. */
-const unsaved = (): WordPageEdit[] => [
-  ...paragraphs.value.flatMap((p) => {
-    const text = pendingDrafts.get(p.number)
-    const held = paragraphText(p)
-    return text === undefined || text === held
-      ? []
-      : [paragraphTextEdit({ number: p.number, text: held }, text)]
+/** What was typed and is not in the document, as edits that would put it there. They go from the
+ *  end of the document, so the numbers of the others hold while each is written. Once the page is
+ *  closing they are the caller's to save, and the page keeps nothing of them. */
+const unsaved = (): WordPageEdit[] => {
+  const edits = [...paragraphs.value].reverse().flatMap((p): WordPageEdit[] => {
+    const number = p.number
+    const now = paragraphText(p)
+    const text = pendingDrafts.get(number) ?? now
+    return [
+      ...(text === now ? [] : [paragraphTextEdit({ number, text: now }, text)]),
+      ...waitingOn(number).reverse().flatMap(asEdits),
+    ]
+  })
+  if (closing) {
+    pendingDrafts.clear()
+    waiting.value = []
+  }
+  return edits
+}
+
+/** A paragraph not asked for yet, and its lines. */
+const asEdits = ({ paragraph, offset, text, added }: ComingParagraph): WordPageEdit[] => [
+  added
+    ? { operation: 'paragraph_add', paragraph, text: '' }
+    : { operation: 'paragraph_split', paragraph, offset },
+  ...text.split('\n').flatMap((line, i, lines): WordPageEdit[] => {
+    const number = paragraph + 1 + i
+    return [
+      ...(line ? [{ operation: 'insert' as const, paragraph: number, offset: 0, text: line }] : []),
+      ...(i < lines.length - 1
+        ? [{ operation: 'paragraph_split' as const, paragraph: number, offset: line.length }]
+        : []),
+    ]
   }),
-  // From the end of the document, so the numbers of the others hold while each is written.
-  ...[...waiting.value]
-    .sort((a, b) => b.paragraph - a.paragraph)
-    .flatMap(({ paragraph, text }) =>
-      text.split('\n').flatMap((line, i, lines): WordPageEdit[] => {
-        const number = paragraph + 1 + i
-        const write: WordPageEdit[] = line
-          ? [{ operation: 'insert', paragraph: number, offset: 0, text: line }]
-          : []
-        return i < lines.length - 1
-          ? [...write, { operation: 'paragraph_split', paragraph: number, offset: line.length }]
-          : write
-      })
-    ),
 ]
 
 /** The page is going: the open field is handed over, and nothing opens after it. */
