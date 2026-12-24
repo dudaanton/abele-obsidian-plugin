@@ -148,6 +148,16 @@ describe('the Word page', () => {
     page.unmount()
   })
 
+  it('splits where the caret stands, before the last key is let go', async () => {
+    const page = await open()
+    const field = page.find<HTMLTextAreaElement>('[data-paragraph="1"] textarea')
+    field.element.value = 'Sample text here and more'
+    await field.trigger('input')
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(edits(page).at(-1)).toEqual({ operation: 'paragraph_split', paragraph: 1, offset: 25 })
+    page.unmount()
+  })
+
   it('marks the selected words, and takes the mark off words that already carry it', async () => {
     const page = await open()
     const field = page.find<HTMLTextAreaElement>('[data-paragraph="1"] textarea')

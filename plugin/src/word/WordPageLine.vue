@@ -25,7 +25,7 @@
       @select="onSelect"
       @keyup="onSelect"
       @mouseup="onSelect"
-      @keydown="emit('keys', $event)"
+      @keydown="onKeydown"
       @blur="onBlur"
     />
     <div
@@ -139,6 +139,12 @@ const onSelect = () => {
 
 /** Leaving for the ribbon keeps writing; leaving for anything else ends it. */
 const onBlur = (e: FocusEvent) => {
+/** The caret is told of before the key: the key before it may still be held down. */
+const onKeydown = (e: KeyboardEvent) => {
+  onSelect()
+  emit('keys', e)
+}
+
   const to = e.relatedTarget as HTMLElement | null
   if (to?.closest('.abele-word-page__ribbon')) return
   emit('leave')
