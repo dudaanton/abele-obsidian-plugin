@@ -4,6 +4,7 @@ import type { ChatSession } from '@/ai/ChatSession'
 import { captureSelectionSource, SelectionCaptureConflict } from '@/ai/openChat'
 import { anchorBacklink } from '@/selection/anchorLinks'
 import { ScriptService } from './ScriptService'
+import { ScriptsEndedError } from './abort'
 import { ScriptWaitingError } from './ScriptTrust'
 import type { SelectionLaunchTarget } from './runFromSelection'
 import { SelectionScriptPicker } from './SelectionScriptPicker'
@@ -73,7 +74,7 @@ export function chatScriptAction(app: App, target: SelectionLaunchTarget): (name
         )
       }
     } catch (error) {
-      if (error instanceof ScriptWaitingError) return
+      if (error instanceof ScriptWaitingError || error instanceof ScriptsEndedError) return
       new Notice(`${name}: ${error instanceof Error ? error.message : String(error)}`, 10000)
       console.error('[Abele] chat selection script failed', error)
     }

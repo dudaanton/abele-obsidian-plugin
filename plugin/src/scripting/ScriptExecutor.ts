@@ -7,7 +7,7 @@ import { AbeleConfig } from '@/services/AbeleConfig'
 import { buildScriptContext } from './ScriptContext'
 
 import { showFormModal } from './formModal'
-import { waitForScript } from './abort'
+import { ScriptsEndedError, waitForScript } from './abort'
 import { filledParamValue } from './paramValue'
 import { ScriptRuns, type RunSource } from './ScriptRuns'
 
@@ -73,7 +73,7 @@ export class ScriptExecutor {
    */
   dispose(): void {
     this.disposed = true
-    for (const controller of [...this.active]) controller.abort()
+    for (const controller of [...this.active]) controller.abort(new ScriptsEndedError())
   }
 
   private admit(path: string, source: RunSource | 'lint', signal?: AbortSignal) {
@@ -353,7 +353,7 @@ export class ScriptExecutor {
     const path = script.path
     opts.signal?.throwIfAborted()
     // Admission may have waited past the end of the service.
-    if (this.disposed) throw new Error('Script stopped')
+    if (this.disposed) throw new ScriptsEndedError()
     const combinedController = new AbortController()
     if (!opts.background) this.active.add(combinedController)
     // Keep the parent's cancellation attached to returned closures (interceptor policies and
@@ -540,7 +540,7 @@ export class ScriptExecutor {
       }
     } catch (err) {
       // Left waiting in the dialog just now: nothing more to say.
-      if (err instanceof ScriptWaitingError) return
+      if (err instanceof ScriptWaitingError || err instanceof ScriptsEndedError) return
       const msg = err instanceof Error ? err.message : String(err)
       new Notice(t('streamC.5f7ef21a7e6d0579', { v1: String(msg) }), 10000)
       console.error(`[ScriptService] Error executing ${path}:`, err)

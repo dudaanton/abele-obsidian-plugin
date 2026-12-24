@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { Notice } from 'obsidian'
 import { buildScriptContext } from '@/scripting/ScriptContext'
 import { ScriptService } from '@/scripting/ScriptService'
 import { ScriptRuns } from '@/scripting/ScriptRuns'
+import { runScriptByName } from '@/scripting/runScript'
+import { runScriptOnBook } from '@/scripting/runFromBook'
 import { runInterceptorScript } from '@/ai/interceptor/runScript'
 import type { InterceptInput } from '@/ai/interceptor/context'
 import { showFormModal } from '@/scripting/formModal'
@@ -334,6 +337,51 @@ describe('a run still going when the script service ends', () => {
     await flushPromises()
     expect(await read(app)).toBe('original')
     expect(ScriptRuns.getInstance().runs.value[0].status).toBe('stopped')
+  })
+
+  it.each([
+    ['from a command', (service: ScriptService) => service.executeFromCommand('Scripts/sample.js')],
+    ['by name', () => runScriptByName('Sample', {})],
+    [
+      'on a book',
+      (service: ScriptService) =>
+        runScriptOnBook(service.get('Scripts/sample.js')!, {
+          path: 'sample-book.epub',
+          text: 'sample words',
+        } as never),
+    ],
+  ])('is not reported as a failure when started %s', async (_, begin) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    useVault([{ path: 'Scripts/sample.js', content: LOOP }])
+    requestUrl.mockReturnValue(deferred<any>().promise)
+    const service = ScriptService.getInstance()
+    service.ready = Promise.resolve()
+    await service.discover()
+    Notice.shown.length = 0
+    const run = begin(service)
+    await vi.waitFor(() => expect(requestUrl).toHaveBeenCalled())
+
+    ScriptService.destroy()
+    await run
+
+    expect(Notice.shown).toEqual([])
+    expect(logged).not.toHaveBeenCalled()
+  })
+
+  it('still says so when the person stops it themselves', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    useVault([{ path: 'Scripts/sample.js', content: LOOP }])
+    requestUrl.mockReturnValue(deferred<any>().promise)
+    const service = ScriptService.getInstance()
+    await service.discover()
+    Notice.shown.length = 0
+    const run = service.executeFromCommand('Scripts/sample.js')
+    await vi.waitFor(() => expect(requestUrl).toHaveBeenCalled())
+
+    ScriptRuns.getInstance().stop(ScriptRuns.getInstance().runs.value[0].id)
+    await run
+
+    expect(Notice.shown).toHaveLength(1)
   })
 
   it('is not begun once the service has ended', async () => {

@@ -1,3 +1,14 @@
+/**
+ * A run stopped because the plugin unloaded or scripts were switched off. Nothing went wrong and
+ * nobody pressed Stop, so whoever started the run has nothing to report.
+ */
+export class ScriptsEndedError extends Error {
+  constructor() {
+    super('Script stopped')
+    this.name = 'ScriptsEndedError'
+  }
+}
+
 /** Stop waiting for input without letting a late answer resume the cancelled operation. */
 export function waitForScript<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(new Error('Script stopped'))

@@ -1,6 +1,7 @@
 import { Notice } from 'obsidian'
 import dayjs from 'dayjs'
 import { ScriptService } from '@/scripting/ScriptService'
+import { ScriptsEndedError } from '@/scripting/abort'
 import { ScriptRuns } from '@/scripting/ScriptRuns'
 import { scriptParams } from '@/scripting/runScript'
 import { showFormModal } from '@/scripting/formModal'
@@ -100,6 +101,8 @@ export async function runAutomation(
       onWrite: (path) => marker.markChain(path, chain),
     })
   } catch (err) {
+    // Stopped with the plugin, or with scripts: the rule did not fail.
+    if (err instanceof ScriptsEndedError) return
     tell(rule, err instanceof Error ? err.message : String(err))
   }
 }

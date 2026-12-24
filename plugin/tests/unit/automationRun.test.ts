@@ -162,6 +162,18 @@ describe('a failure', () => {
     expect(Notice.shown.filter((m) => m.includes('Log it'))).toHaveLength(1)
   })
 
+  it('is not what being stopped with the plugin is called', async () => {
+    await register('Log', 'await new Promise(() => {})')
+    const run = runAutomation(rule(), event(), ['r1'], marker)
+    await vi.waitFor(() => expect(lastRun()?.status).toBe('running'))
+
+    ScriptService.destroy()
+    await run
+
+    expect(lastRun().status).toBe('stopped')
+    expect(Notice.shown).toEqual([])
+  })
+
   it('of a script that is not there is a failed run naming it', async () => {
     await runAutomation(rule({ scriptName: 'Missing' }), event(), ['r1'], marker)
 

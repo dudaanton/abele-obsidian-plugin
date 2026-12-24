@@ -2,6 +2,7 @@ import { t } from '@/i18n'
 /** Reader-compatible launch adapter. Both sources share admission, parameters and picker UI. */
 import { Notice, type App } from 'obsidian'
 import { ScriptService } from './ScriptService'
+import { ScriptsEndedError } from './abort'
 import { ScriptWaitingError } from './ScriptTrust'
 import {
   SelectionScriptPicker as BookScriptPicker,
@@ -32,7 +33,7 @@ export async function runScriptOnBook(
     if (result.trim()) new Notice(result.length > 500 ? `${result.slice(0, 500)}…` : result, 10000)
     else new Notice(t('streamC.f079c95a97ab0381', { v1: String(script.meta.name) }))
   } catch (err) {
-    if (err instanceof ScriptWaitingError) return
+    if (err instanceof ScriptWaitingError || err instanceof ScriptsEndedError) return
     new Notice(`${script.meta.name}: ${err instanceof Error ? err.message : String(err)}`, 10000)
     console.error(`[Abele] script "${script.meta.name}" on a book failed`, err)
   }
