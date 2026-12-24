@@ -228,7 +228,14 @@ export class BookBookmarks {
   /** Hears what another device put in the file, once it has arrived. */
   async refresh(): Promise<void> {
     await this.load()
-    this.tell(mergeBookmarks(this.books, await this.read('main')))
+    const disk = await this.read('main')
+    const took = mergeBookmarks(this.books, disk)
+    // The file that arrived replaced this device's, and lacks what only this one had written.
+    if (ahead(this.books, disk)) {
+      this.dirty = true
+      this.schedule()
+    }
+    this.tell(took)
   }
 
   /** A book's bookmarks, in the book's order; the removed ones left out. */

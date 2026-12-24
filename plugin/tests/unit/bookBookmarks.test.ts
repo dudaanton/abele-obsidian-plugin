@@ -131,6 +131,36 @@ describe('a book’s bookmarks', () => {
     expect((await marks.list('j')).map((m) => m.id)).toEqual(['y'])
   })
 
+  it.each(['added', 'removed'])(
+    'writes back a bookmark %s here that the arriving file lacks',
+    async (what) => {
+      vi.useFakeTimers({ now: 1000 })
+      const { store, storage } = memory(JSON.stringify({ k: { x: mark('x', PAGE_TWO, 1) } }))
+      const marks = new BookBookmarks(storage, 100)
+      const id =
+        what === 'added'
+          ? (await marks.add('k', { cfi: PAGE_TWO, fraction: 0, label: '', text: '' })).id
+          : 'x'
+      if (what === 'removed') await marks.remove('k', 'x')
+      await marks.flush()
+
+      store.data = JSON.stringify({
+        k: { x: mark('x', PAGE_TWO, 1), theirs: mark('theirs', PAGE_TWO, 900) },
+      })
+      await marks.refresh()
+      await vi.advanceTimersByTimeAsync(100)
+
+      const saved = JSON.parse(store.data!).k
+      expect(saved.theirs).toMatchObject({ at: 900 })
+      expect(saved[id]).toMatchObject(what === 'added' ? { cfi: PAGE_TWO } : { deleted: true })
+      // The file now says all this device knows: hearing of it again writes nothing.
+      const writes = store.writes
+      await marks.refresh()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(store.writes).toBe(writes)
+    }
+  )
+
   it('keeps what another device wrote since the file was read, when it writes its own', async () => {
     vi.useFakeTimers()
     const { store, storage } = memory(JSON.stringify({}))
