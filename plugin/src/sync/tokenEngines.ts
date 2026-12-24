@@ -466,14 +466,22 @@ export class TokenEngines {
           await settleStoppedInstallationsForDeletion(scopedApp, stopped)
         }
       }
+      // Only a connection that leaves has to prove that everything it offloaded is back. One
+      // whose access ended cannot prove it any more: its records stay, and it may still leave.
+      const ended =
+        !deleting &&
+        !this.live.has(id) &&
+        (!!record?.state?.['abele-sync-token-state:scope-deleted'] ||
+          (record?.status === 'needs-token' && !(await ui.offloadedFiles(id)).length))
       phase?.('retained')
       await requireExternalLifecycleSafety(
         scopedApp,
         factoryOf(this.deps),
         undefined,
         true,
-        // Only a connection that leaves has to prove that everything it offloaded is back.
-        staying ? undefined : this.ui.registry.records().find((one) => one.id === id)?.ledgerId,
+        staying || ended
+          ? undefined
+          : this.ui.registry.records().find((one) => one.id === id)?.ledgerId,
         assertCurrent,
         { stage: (label) => phase?.(label === 'Listing the vault' ? 'listing' : 'classification') },
         !inspecting,
