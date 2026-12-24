@@ -74,6 +74,8 @@ export function strokeGesture(
       ctx.added([stroke])
       ctx.changed()
     },
+    // The live layer drops it; the drawing never had it.
+    discard() {},
     paint(c) {
       const live: StrokeItem = {
         id: '',
@@ -125,6 +127,17 @@ export function eraseGesture(ctx: ToolContext, start: WorldPoint): ToolGesture {
       if (!taken.length) return
       ctx.items.record(taken)
       ctx.changed()
+    },
+    discard() {
+      if (!taken.length) return
+      // Back in the reverse order, so each finds the place it was taken from.
+      const back = taken
+        .splice(0)
+        .reverse()
+        .map((c): ItemChange => ({ ...c, before: null, after: c.before }))
+      ctx.items.apply(back, false)
+      const area = union(back.flatMap((c) => (c.after ? [boundsOf(c.after)] : [])))
+      if (area) ctx.repaint(area)
     },
     paint(c, zoom) {
       c.globalAlpha = 1

@@ -32,6 +32,11 @@ export interface WorldPoint {
 export interface ToolGesture {
   move(points: WorldPoint[], ahead: WorldPoint[]): void
   end(cancelled: boolean): void
+  /**
+   * The touch turned out to be a pinch or a palm: whatever it did is undone, as if it never was.
+   * Without it the touch ends as cancelled.
+   */
+  discard?(): void
   /** Its part on the live layer, the context set to the drawing's units. */
   paint?(ctx: CanvasRenderingContext2D, zoom: number): void
 }
@@ -57,6 +62,8 @@ export interface SurfaceHost {
 }
 
 const XHTML = 'http://www.w3.org/1999/xhtml'
+
+const discard = (gesture: ToolGesture) => (gesture.discard ? gesture.discard() : gesture.end(true))
 
 type Touch =
   | { kind: 'tool'; gesture: ToolGesture; touch: boolean; x: number; y: number; pressure: number }
@@ -209,7 +216,7 @@ export class DrawingSurface {
       // A hand that touched first and was taken for a finger drawing: it was the palm.
       for (const [id, t] of this.touches)
         if (t.kind === 'tool' && t.touch) {
-          t.gesture.end(true)
+          discard(t.gesture)
           this.touches.delete(id)
         }
     }
@@ -225,7 +232,7 @@ export class DrawingSurface {
     if (e.pointerType === 'touch' && route !== 'pan' && fingers.length) {
       for (const [id, t] of fingers) {
         if (t.kind !== 'tool') continue
-        t.gesture.end(true)
+        discard(t.gesture)
         this.touches.set(id, { kind: 'pan', x: t.x, y: t.y, x0: t.x, y0: t.y, moved: true })
       }
       route = 'pan'

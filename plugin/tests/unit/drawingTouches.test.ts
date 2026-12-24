@@ -4,6 +4,7 @@ import { Platform, type App } from 'obsidian'
 import { reactive } from 'vue'
 import { DrawingSession } from '@/drawing/DrawingSession'
 import { emptyDrawingModel, type DrawingModel } from '@/drawing/model'
+import type { StrokeItem } from '@/drawing/items'
 
 const sessions: DrawingSession[] = []
 beforeEach(() => {
@@ -57,6 +58,15 @@ function opened(changed: () => void = () => {}) {
   return { session, model, send, drag }
 }
 
+const line = (id: string, y: number): StrokeItem => ({
+  id,
+  type: 'stroke',
+  tool: 'pen',
+  color: 'black',
+  size: 2,
+  points: [0, y, 0.5, 40, y, 0.5, 80, y, 0.5],
+})
+
 it('keeps a finger drawing where the editor asked for it, on a tablet too', () => {
   const { session, model, drag, send } = opened()
   session.setFinger(true)
@@ -85,4 +95,44 @@ it('goes by the device where nobody asked', () => {
   Platform.isPhone = true
   session.start()
   expect(model.finger).toBe(true)
+})
+
+it.each([
+  ['a pinch', 'touch'],
+  ['a palm before the pencil', 'pen'],
+])('leaves no stroke of %s', (_name, second) => {
+  const { session, model, drag, send } = opened()
+  session.setFinger(true)
+  session.start()
+  model.finger = true
+  drag(1)
+  send('pointerdown', 2, 200, second)
+  expect(session.items.items).toHaveLength(0)
+  expect(session.items.canUndo).toBe(false)
+})
+
+it('puts back what the eraser took before the second finger came', () => {
+  const changed = vi.fn()
+  const { session, model, drag, send } = opened(changed)
+  session.load([line('a', 20), line('b', 21), line('c', 200)])
+  session.setFinger(true)
+  session.start()
+  model.finger = true
+  model.tool = 'eraser'
+  drag(1)
+  expect(session.items.items.map((i) => i.id)).toEqual(['c'])
+  send('pointerdown', 2, 200)
+  expect(session.items.items.map((i) => i.id)).toEqual(['a', 'b', 'c'])
+  expect(session.items.canUndo).toBe(false)
+  expect(changed).not.toHaveBeenCalled()
+})
+
+it('still keeps a line the system took back', () => {
+  const { session, model, drag, send } = opened()
+  session.setFinger(true)
+  session.start()
+  model.finger = true
+  drag(1)
+  send('pointercancel', 1, 60)
+  expect(session.items.items).toHaveLength(1)
 })
