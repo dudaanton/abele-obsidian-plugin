@@ -101,8 +101,8 @@ class FB2Converter {
         el.setAttribute('src', this.getImageSrc(node))
         return el
     }
-    anchor(node) {
-        const el = this.convert(node, { 'a': ['a', STYLE] })
+    anchor(node, keepWords) {
+        const el = this.convert(node, { 'a': ['a', STYLE] }, keepWords)
         el.setAttribute('href', node.getAttributeNS(NS.XLINK, 'href'))
         if (node.getAttribute('type') === 'note')
             el.setAttributeNS(NS.EPUB, 'epub:type', 'noteref')
@@ -121,20 +121,22 @@ class FB2Converter {
         for (const child of node.children) if (child.nodeName === 'v') {
             // ABELE PATCH: a line with its emphasis and note links, not only its words. Unwrapped,
             // so a plain line is the same bare text and places in it still lead there.
-            el.append(...Array.from(this.convert(child, { 'v': ['span', STYLE] }).childNodes))
+            // The words in a tag the format does not have stay, as they did when a line was all words.
+            el.append(...Array.from(this.convert(child, { 'v': ['span', STYLE] }, true).childNodes))
             el.append(this.doc.createElement('br'))
         }
         return el
     }
-    convert(node, def) {
+    convert(node, def, keepWords) {
         // not an element; return text content
         if (node.nodeType === 3) return this.doc.createTextNode(node.textContent)
         if (node.nodeType === 4) return this.doc.createCDATASection(node.textContent)
         if (node.nodeType === 8) return this.doc.createComment(node.textContent)
 
         const d = def?.[node.nodeName]
-        if (!d) return null
-        if (typeof d === 'string') return this[d](node)
+        if (!d) return keepWords && node.nodeType === 1
+            ? this.doc.createTextNode(node.textContent) : null
+        if (typeof d === 'string') return this[d](node, keepWords)
 
         const [name, opts, attrs] = d
         const el = this.doc.createElement(name)
@@ -153,7 +155,7 @@ class FB2Converter {
         const childDef = opts === 'self' ? def : opts
         let child = node.firstChild
         while (child) {
-            const childEl = this.convert(child, childDef)
+            const childEl = this.convert(child, childDef, keepWords)
             if (childEl) el.append(childEl)
             child = child.nextSibling
         }
