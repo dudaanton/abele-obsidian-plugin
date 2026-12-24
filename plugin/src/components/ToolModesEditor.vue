@@ -257,6 +257,7 @@ import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import { getToolRegistry } from '@/ai/tools'
 import { CORE_TOOLS } from '@/ai/types'
+import { ANSWER_FORM_TOOL } from '@/ai/scriptAnswers'
 import { isDefaultDescription } from '@/ai/tools/toolDescriptionOverrides'
 import type { ToolMode } from '@/ai/types'
 import { isMcpToolName } from '@/ai/mcp/names'
@@ -462,6 +463,8 @@ const visibleGroups = computed<ToolGroup[]>(() => {
     if (!props.descriptionsOnly && !showAll.value && isCore(tool.name)) continue
     // Old node names are answered when called but never offered or listed.
     if (LEGACY_NODE_TOOLS.has(tool.name)) continue
+    // Comes with the scripts, so there is only its description to edit.
+    if (!props.descriptionsOnly && tool.name === ANSWER_FORM_TOOL) continue
     if (!groups.has(tool.category)) groups.set(tool.category, [])
     groups.get(tool.category).push({
       name: tool.name,

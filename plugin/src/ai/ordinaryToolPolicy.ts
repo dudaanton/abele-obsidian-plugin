@@ -4,6 +4,7 @@ import { isDownloadTool, savedKeyApproval } from './tools/secretUtils'
 import { REPLY_REVISION_TOOL } from './tools/ReplyRevisionTool'
 import { isSectionToolName } from './toolSections'
 import { READ_RESULT } from './resultStore'
+import { ANSWER_FORM_TOOL } from './scriptAnswers'
 import {
   BOOK_READ_TOOLS,
   DECK_WRITE_TOOLS,
@@ -103,6 +104,9 @@ export function ordinaryNeedsApproval(
   // This tool only records a proposal. Accepting it is a separate owner action, never a
   // permission mode, tool call or automatic approval.
   if (toolName === REPLY_REVISION_TOOL || isSectionToolName(toolName)) return false
+
+  // It goes on with a run that was already allowed, and only one this conversation started.
+  if (toolName === ANSWER_FORM_TOOL) return false
 
   // Listing is filtered by the tool itself, including ancestors of scoped files. It never
   // grants access to the directory or needs approval to extend the scope.

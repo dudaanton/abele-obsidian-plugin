@@ -1,3 +1,4 @@
+import { ANSWER_FORM_TOOL, isScriptRunTool } from '../scriptAnswers'
 import { findModelEntry } from '@/ai/modelEntries'
 import { providerKey } from '@/secrets/destinations'
 import { reactive, ref, isReactive } from 'vue'
@@ -312,9 +313,14 @@ export class AgentRegistry {
     agent: AgentDefinition,
     tools: T[]
   ): T[] {
+    const scripts = tools.some(
+      ({ name }) => isScriptRunTool(name) && (agent.toolModes[name] ?? 'off') !== 'off'
+    )
     return tools.filter((tool) => {
       if (tool.name === 'delegate' && agent.maxDelegateDepth <= 0) return false
       if (CORE_TOOLS.has(tool.name)) return true
+      // Comes with the scripts it answers, whatever was once saved for it.
+      if (tool.name === ANSWER_FORM_TOOL) return scripts
       return (agent.toolModes[tool.permissionKey ?? tool.name] ?? 'off') !== 'off'
     })
   }

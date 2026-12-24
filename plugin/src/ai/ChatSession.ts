@@ -4,6 +4,7 @@ import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTrig
 import { identifyFileTriggerChat } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import type { ReasoningEffort } from './chatEffort'
+import { ANSWER_FORM_TOOL, answerFormMode } from './scriptAnswers'
 import {
   NODE_ACTION_TOOLS,
   localNodeActionModes,
@@ -1181,6 +1182,7 @@ export class ChatSession
     const nodeAccess = nodeToolAccess(toolName, this.effectiveNodeScope)
     if (nodeAccess !== undefined)
       return nodeAccess ? (this.needsApproval(toolName) ? 'ask' : 'auto') : 'off'
+    if (toolName === ANSWER_FORM_TOOL) return answerFormMode(this.toolModes.value)
     const saved = this.toolModes.value[this.getToolPermissionKey(toolName, toolCallId)]
     if (saved !== undefined) return saved
     if (toolName === 'rename_chat') return this.agent.value?.toolModes.rename_chat ?? 'ask'
@@ -2247,6 +2249,8 @@ export class ChatSession
       ...NODE_AGENT_TOOL_NAMES,
       ...NODE_ACTION_TOOLS,
     ])
+    // Follows from the scripts, which are compared themselves.
+    names.delete(ANSWER_FORM_TOOL)
     for (const name of names) {
       if (target.getToolMode(name) === 'auto' && this.getToolMode(name) !== 'auto')
         result.push(name)

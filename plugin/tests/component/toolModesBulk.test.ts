@@ -9,6 +9,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
+import ChatToolModes from '@/components/ChatToolModes.vue'
+import TreeItem from '@/components/obsidian/TreeItem.vue'
 import ToolModesEditor from '@/components/ToolModesEditor.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { DEFAULT_AI_SETTINGS, CORE_TOOLS, type ToolMode } from '@/ai/types'
@@ -266,5 +268,22 @@ describe('on a large vault', () => {
     await view.findAll('select.dropdown-stub')[0].setValue('auto')
     expect(vault.stats.getMarkdownFiles).toBe(0)
     view.unmount()
+  })
+})
+
+describe('answering a script’s form', () => {
+  it('has no row to choose a mode in, only a description to edit', async () => {
+    AbeleConfig.getInstance().ai = { ...AbeleConfig.getInstance().ai, scriptsEnabled: true }
+    const { view } = mountHost()
+    expect(view.text()).toContain('Create script')
+    expect(view.text()).not.toContain('Answer form')
+    const words = mount(ToolModesEditor, { props: { toolModes: {}, descriptionsOnly: true } })
+    expect(words.text()).toContain('Answer form')
+    const chat = mount(ChatToolModes, { props: { toolModes: {} } })
+    const scripts = chat.findAllComponents(TreeItem).find((i) => i.props('text') === 'Scripts')!
+    await scripts.get('.tree-item-self').trigger('click')
+    const rows = chat.findAllComponents(TreeItem).map((item) => item.props('text'))
+    expect(rows).toContain('Create script')
+    expect(rows).not.toContain('Answer form')
   })
 })

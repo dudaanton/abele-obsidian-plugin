@@ -1,3 +1,4 @@
+import { answersOnlyScripts } from '../scriptAnswers'
 import type { WritableComputedRef, ComputedRef, ShallowRef, Ref } from 'vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { snapshotZipRequest } from '@/archive/vaultZip'
@@ -277,8 +278,10 @@ export class ChatToolset {
 
     // Every agent can read on in a result it was sent only the start of. Old node names stay
     // callable for an agent that still uses them, but are never offered (`LEGACY_NODE_TOOLS`).
-    const everything = [...withBook, createReadResultTool(this.host.results)].filter(
-      (tool) => !this.host.toolCeiling || this.host.toolCeiling(tool)
+    const everything = answersOnlyScripts(
+      [...withBook, createReadResultTool(this.host.results)].filter(
+        (tool) => !this.host.toolCeiling || this.host.toolCeiling(tool)
+      )
     )
     this.hiddenTools = this.wrapToolsForSession(
       everything.filter((tool) => LEGACY_NODE_TOOLS.has(tool.name))

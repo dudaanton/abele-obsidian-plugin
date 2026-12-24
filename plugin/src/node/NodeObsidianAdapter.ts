@@ -21,6 +21,7 @@ import { ResultStore, createReadResultTool } from '@/ai/resultStore'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { toolPermissionKey } from '@/ai/mcp/permissions'
 import { AbeleConfig } from '@/services/AbeleConfig'
+import { ANSWER_FORM_TOOL } from '@/ai/scriptAnswers'
 import {
   ObsidianNotExecuted,
   type ObsidianInvocation,
@@ -139,15 +140,19 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
       inputSchema: tool.parameters,
       mode: !allowed.has(tool.name)
         ? 'off'
-        : agent.node && agent.toolModes[tool.permissionKey ?? tool.name] !== undefined
-          ? agent.permissionMode === 'allow-all' &&
-            [...NODE_ACTION_TOOLS, 'node_git_commit', 'node_worktree_remove'].includes(tool.name) &&
-            agent.toolModes[tool.permissionKey ?? tool.name] !== 'off'
-            ? 'auto'
-            : agent.toolModes[tool.permissionKey ?? tool.name]
-          : this.asks(tool.name, undefined, tool.permissionKey, false)
-            ? 'ask'
-            : 'auto',
+        : tool.name === ANSWER_FORM_TOOL
+          ? 'auto'
+          : agent.node && agent.toolModes[tool.permissionKey ?? tool.name] !== undefined
+            ? agent.permissionMode === 'allow-all' &&
+              [...NODE_ACTION_TOOLS, 'node_git_commit', 'node_worktree_remove'].includes(
+                tool.name
+              ) &&
+              agent.toolModes[tool.permissionKey ?? tool.name] !== 'off'
+              ? 'auto'
+              : agent.toolModes[tool.permissionKey ?? tool.name]
+            : this.asks(tool.name, undefined, tool.permissionKey, false)
+              ? 'ask'
+              : 'auto',
     }))
   }
   toolRegistry() {
@@ -174,6 +179,8 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
       .filter((tool) => wireName(tool.name) === i.tool_name)
     if (matches.length > 1) throw new ObsidianNotExecuted('This tool alias is ambiguous')
     const tool = matches[0]
+    // `filterTools` left it in because a script it answers is allowed; it has no mode of its own.
+    if (tool?.name === ANSWER_FORM_TOOL) return tool
     if (
       !tool ||
       (agent.node && agent.toolModes[tool.permissionKey ?? tool.name] === 'off') ||

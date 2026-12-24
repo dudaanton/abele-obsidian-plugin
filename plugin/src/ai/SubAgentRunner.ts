@@ -1,3 +1,4 @@
+import { ANSWER_FORM_TOOL, answerFormMode } from './scriptAnswers'
 import { AgentLoop } from './client/AgentLoop'
 import { needsSecretApproval } from './tools/secretUtils'
 import type { AgentTool, ModelConfig, Message, TextContent } from './client'
@@ -99,7 +100,10 @@ export function subAgentRefusal(
       ? null
       : `${toolName} needs approval (permission mode: ${agent.permissionMode})`
   }
-  const mode = agent.toolModes[permissionKey] ?? 'off'
+  const mode =
+    toolName === ANSWER_FORM_TOOL
+      ? answerFormMode(agent.toolModes)
+      : (agent.toolModes[permissionKey] ?? 'off')
   return mode === 'auto'
     ? null
     : mode === 'off'

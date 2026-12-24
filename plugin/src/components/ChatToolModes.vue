@@ -107,6 +107,7 @@ import EmptyState from './obsidian/EmptyState.vue'
 import AgentOverrideNotice from './AgentOverrideNotice.vue'
 import { getToolRegistry, type ToolInfo } from '@/ai/tools'
 import { CORE_TOOLS, type ToolMode } from '@/ai/types'
+import { ANSWER_FORM_TOOL } from '@/ai/scriptAnswers'
 import { isMcpToolName } from '@/ai/mcp/names'
 import { below } from '@/chats/chatTree'
 
@@ -150,6 +151,8 @@ const groups = computed<Group[]>(() => {
   const byCategory = new Map<string, Tool[]>()
   for (const tool of props.registry ?? getToolRegistry()) {
     if (['Nodes', 'Node files', 'Node repositories'].includes(tool.category ?? '')) continue
+    // Comes with the scripts and has no mode to choose.
+    if (tool.name === ANSWER_FORM_TOOL) continue
     const list = byCategory.get(tool.category) ?? []
     list.push({
       name: tool.name,
