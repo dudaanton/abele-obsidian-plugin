@@ -4,8 +4,8 @@ import { computed, ref, shallowRef, markRaw } from 'vue'
 import { ChannelError } from '@abele/channel-protocol'
 import { formatTimestamp } from '@/helpers/displayFormat'
 import { NodePathSnapshotSchema, emptySnapshotChange } from './nodePathSnapshot'
-import { applyPathChanges, type PathTreeBatch } from './nodePathChanges'
 import { nodeActionError } from './errorWords'
+import { NodePathTree } from './NodePathTree'
 import { NodePathHistoryModel } from './NodePathHistoryModel'
 import { panelReplacementTarget } from './nodeTargetIdentity'
 import type { PathGit } from './nodePathGit'
@@ -19,7 +19,6 @@ import type {
 
 import {
   pathTargetKey,
-  type KnownPathRead,
   type NewPull,
   type NodePathPort,
   type PathBranch,
@@ -30,9 +29,7 @@ import {
   type PathInspection,
   type PathPulls,
   type PathTarget,
-  type PathTreePage,
   type SeenChanges,
-  type TreeProgress,
 } from './NodePathPort'
 
 export * from './NodePathPort'
@@ -61,7 +58,7 @@ export class NodePathModel {
   readonly busy = ref(false)
   readonly online = ref(true)
   readonly capabilities = shallowRef<string[]>([])
-  readonly inspections = shallowRef<Record<string, PathInspection>>({})
+  readonly inspections: NodePathTree['inspections']
   readonly targets = shallowRef<PathTarget[]>([])
   readonly sessions = shallowRef<PathCatalogue['sessions']>([])
   readonly current = computed(() =>
@@ -81,12 +78,12 @@ export class NodePathModel {
   readonly panelBase = ref('')
   private comparisonBases: Record<string, string> = {}
   readonly panelBranch = shallowRef<PathBranch>()
-  readonly fileRefresh = shallowRef<Record<string, number>>({})
+  readonly fileRefresh: NodePathTree['fileRefresh']
   private branchGeneration = 0
   /** The git action under way in the panel, one at a time: `stage`, `commit`, `push`… */
   readonly gitBusy = ref('')
-  private readonly progress = shallowRef<Record<string, TreeProgress | undefined>>({})
-  private readonly cursors = shallowRef<Record<string, Record<string, string | null>>>({})
+  private readonly progress: NodePathTree['progress']
+  private readonly cursors: NodePathTree['cursors']
   readonly treeProgress = computed(() =>
     this.current.value ? this.progress.value[pathTargetKey(this.current.value)] : undefined
   )
@@ -113,25 +110,16 @@ export class NodePathModel {
   )
   private retained = new Map<string, { document: PathDocument; bytes: number }>()
   private retainedBytes = 0
+  /** The trees, changes and revisions read of each target, and the order they are read in. */
+  private readonly tree: NodePathTree
   private disposed = false
   private catalogueGeneration = 0
   private selectionGeneration = 0
-  private targetGenerations = new Map<string, number>()
-  private treeGenerations = new Map<string, number>()
-  private treeLoads = new Map<string, { dirty: boolean; promise: Promise<void> }>()
   private stopWatch?: () => void
   private stopCatalog?: () => void
   private refreshPromise?: Promise<void>
   private latestRead?: Promise<void>
   private dirty = false
-  private targetQueues = new Map<string, Promise<unknown>>()
-  private folderLoads = new Map<string, Promise<void>>()
-  private revisions = new Map<string, { at: number; read: KnownPathRead }>()
-  private revisionEpochs = new Map<string, number>()
-  private resourceEpochs = new Map<string, number>()
-  private pageRevisions = new Map<string, Map<string, RepositoryRevision | undefined>>()
-  /** Per target, the change batches applied so far and the latest of them. */
-  private batches = new Map<string, { count: number; recent: PathTreeBatch[] }>()
 
   constructor(
     readonly nodeId: string,
@@ -140,6 +128,24 @@ export class NodePathModel {
     private seen: SeenChanges,
     private now = () => new Date().toISOString()
   ) {
+    this.tree = new NodePathTree({
+      port,
+      online: this.online,
+      disposed: () => this.disposed,
+      mark: (target, inspection) => this.mark(target, inspection),
+      observed: () => {
+        this.receivedAt.value = this.now()
+        this.decorate()
+      },
+      reload: (target) => this.reloadTarget(target),
+      recover: (target, read, renewWatch, retryRead) =>
+        this.recoverRead(target, read, renewWatch, retryRead),
+      report: (error) => this.report(error),
+    })
+    this.inspections = this.tree.inspections
+    this.fileRefresh = this.tree.fileRefresh
+    this.progress = this.tree.progress
+    this.cursors = this.tree.cursors
     markRaw(this)
   }
 
@@ -286,7 +292,7 @@ export class NodePathModel {
       await this.refresh()
     } finally {
       // Open files read again and take a new watch; theirs went with the old connection.
-      if (!this.disposed) for (const key of known.keys()) this.refreshFiles(key)
+      if (!this.disposed) for (const key of known.keys()) this.tree.refreshFiles(key)
     }
     if (this.disposed || generation !== this.selectionGeneration) return
     if (target) {
@@ -304,19 +310,7 @@ export class NodePathModel {
   }
   private discardTarget(target: PathTarget): void {
     const key = pathTargetKey(target)
-    this.invalidateRevision(target)
-    this.resourceEpochs.set(key, (this.resourceEpochs.get(key) ?? 0) + 1)
-    this.pageRevisions.delete(key)
-    this.batches.delete(key)
-    this.treeLoads.delete(key)
-    for (const request of this.folderLoads.keys())
-      if ((JSON.parse(request) as [string])[0] === key) this.folderLoads.delete(request)
-    this.inspections.value = Object.fromEntries(
-      Object.entries(this.inspections.value).filter(([id]) => id !== key)
-    )
-    this.cursors.value = Object.fromEntries(
-      Object.entries(this.cursors.value).filter(([id]) => id !== key)
-    )
+    this.tree.discard(target)
     this.port.invalidate?.(target)
     for (const [watchKey, watched] of this.targetWatches) {
       if ((JSON.parse(watchKey) as [string])[0] !== key) continue
@@ -342,14 +336,11 @@ export class NodePathModel {
     return this.watchTarget(target)
   }
   fileWatchVersion(target: PathTarget): number {
-    return this.resourceEpochs.get(pathTargetKey(target)) ?? 0
+    return this.tree.epoch(target)
   }
   private async watchTarget(target: PathTarget): Promise<() => void> {
     if (this.disposed) return () => {}
-    const key = JSON.stringify([
-      pathTargetKey(target),
-      this.resourceEpochs.get(pathTargetKey(target)) ?? 0,
-    ])
+    const key = JSON.stringify([pathTargetKey(target), this.tree.epoch(target)])
     let shared = this.targetWatches.get(key)
     if (!shared) {
       shared = { target, users: 0, stop: this.startTargetWatch(target) }
@@ -374,9 +365,8 @@ export class NodePathModel {
     }
   }
   private startTargetWatch(target: PathTarget): Promise<() => void> {
-    const epoch = this.resourceEpochs.get(pathTargetKey(target)) ?? 0
-    const current = () =>
-      !this.disposed && epoch === (this.resourceEpochs.get(pathTargetKey(target)) ?? 0)
+    const epoch = this.tree.epoch(target)
+    const current = () => !this.disposed && epoch === this.tree.epoch(target)
     return this.port.watch(
       target,
       () => {
@@ -390,7 +380,7 @@ export class NodePathModel {
         })
       },
       (batch) => {
-        if (current()) this.applyBatch(target, batch)
+        if (current()) this.tree.applyBatch(target, batch)
       }
     )
   }
@@ -400,11 +390,11 @@ export class NodePathModel {
     renewWatch = true,
     retryRead = read
   ): Promise<void> {
-    const epoch = this.resourceEpochs.get(pathTargetKey(target)) ?? 0
+    const epoch = this.tree.epoch(target)
     try {
       return await read()
     } catch (error) {
-      if (this.disposed || epoch !== (this.resourceEpochs.get(pathTargetKey(target)) ?? 0)) return
+      if (this.disposed || epoch !== this.tree.epoch(target)) return
       if (
         !(error instanceof ChannelError) ||
         !['stale_resource', 'stale_revision', 'stale_cursor'].includes(error.code)
@@ -496,7 +486,7 @@ export class NodePathModel {
       throw id === 'stage' ? nodeActionError(error, 'Stage') : error
     } finally {
       this.gitBusy.value = ''
-      this.invalidateRevision(target)
+      this.tree.invalidateRevision(target)
       await this.reloadTarget(target, false).catch((error) => this.report(error))
       void this.loadPanelBranch().catch((error) => this.report(error))
     }
@@ -736,8 +726,7 @@ export class NodePathModel {
       return
     }
     this.stopWatch = stop
-    const pending = this.treeLoads.get(pathTargetKey(target))
-    await (pending?.promise ?? this.reloadTargetOnce(target))
+    await (this.tree.pending(target) ?? this.tree.reloadTargetOnce(target))
     if (this.disposed || generation !== this.selectionGeneration) return
     this.openMode(target)
     if (watchError) throw watchError
@@ -760,19 +749,11 @@ export class NodePathModel {
       this.report(new ChannelError('repository_unavailable'))
       return
     }
-    await this.recoverRead(target, () => this.reloadTargetOnce(target, files))
+    await this.recoverRead(target, () => this.tree.reloadTargetOnce(target, files))
     if (this.current.value && pathTargetKey(this.current.value) === pathTargetKey(target))
       uiField(this.error, 'value', uiErrorMessage(''))
     const key = pathTargetKey(target)
-    this.refreshFiles(key)
-  }
-  private refreshFiles(key: string, paths?: readonly string[]): void {
-    const versions = { ...this.fileRefresh.value }
-    for (const path of paths ?? [undefined]) {
-      const entry = path === undefined ? key : JSON.stringify([key, path])
-      versions[entry] = (versions[entry] ?? 0) + 1
-    }
-    this.fileRefresh.value = versions
+    this.tree.refreshFiles(key)
   }
   /** Whole-target refreshes plus streamed edits of this file or one of its parent folders. */
   fileVersion(
@@ -789,230 +770,6 @@ export class NodePathModel {
     }
     return version
   }
-  private async reloadTargetOnce(target: PathTarget, files = true): Promise<void> {
-    if (this.disposed) return
-    if (!files) return this.serialTarget(target, () => this.readTarget(target, false))
-    this.invalidateRevision(target)
-    const key = pathTargetKey(target),
-      pending = this.treeLoads.get(key)
-    if (pending) {
-      pending.dirty = true
-      return pending.promise
-    }
-    // Never continually supersede a large listing before it can publish. Burst invalidations
-    // share this read and request one fresh observation afterwards, without losing freshness.
-    const epoch = this.resourceEpochs.get(key) ?? 0
-    const load = { dirty: false, promise: Promise.resolve() }
-    this.treeLoads.set(key, load)
-    load.promise = (async () => {
-      do {
-        load.dirty = false
-        try {
-          await this.serialTarget(target, () => this.readTarget(target, true))
-        } catch (error) {
-          if (!load.dirty) throw error
-        }
-      } while (load.dirty && !this.disposed && epoch === (this.resourceEpochs.get(key) ?? 0))
-    })().finally(() => {
-      if (this.treeLoads.get(key) === load) this.treeLoads.delete(key)
-    })
-    return load.promise
-  }
-  /**
-   * Patches the rows a batch names in place; opened folders stay filled and nothing is read
-   * again. The change list is read again — not the tree — when git state moved or a file in it
-   * was touched, since its details come from the node's status.
-   */
-  private applyBatch(target: PathTarget, batch: PathTreeBatch): void {
-    if (this.disposed) return
-    const key = pathTargetKey(target)
-    const seen = this.batches.get(key) ?? { count: 0, recent: [] }
-    seen.count++
-    seen.recent.push(batch)
-    if (seen.recent.length > 32) seen.recent.shift()
-    this.batches.set(key, seen)
-    // Reads after this observe the files again.
-    const previous = this.inspections.value[key]?.revision
-    this.invalidateRevision(target)
-    this.patch(target, batch.entries)
-    if (batch.entries.length)
-      this.refreshFiles(key, [
-        ...new Set(
-          batch.entries.flatMap((entry) =>
-            entry.change === 'deleted'
-              ? [entry.path]
-              : entry.change === 'renamed'
-                ? [entry.from, entry.entry.path]
-                : [entry.entry.path]
-          )
-        ),
-      ])
-    const listed = new Set((this.inspections.value[key]?.changes ?? []).map((c) => c.path))
-    const touched = batch.entries.some((c) =>
-      c.change === 'deleted'
-        ? listed.has(c.path)
-        : listed.has(c.entry.path) || (c.change === 'renamed' && listed.has(c.from))
-    )
-    if (batch.git || touched)
-      void this.serialTarget(target, () => this.readTarget(target, false))
-        .then(() => {
-          const next = this.inspections.value[key]?.revision
-          if (
-            !this.disposed &&
-            !batch.entries.length &&
-            previous?.kind === 'working' &&
-            next?.kind === 'working' &&
-            previous.head !== next.head
-          )
-            this.refreshFiles(key)
-        })
-        .catch((e) => this.report(e))
-  }
-  private patch(target: PathTarget, changes: PathTreeBatch['entries']): void {
-    const key = pathTargetKey(target),
-      current = this.inspections.value[key]
-    if (!current || !changes.length) return
-    const entries = applyPathChanges(
-      current.entries,
-      changes,
-      target.kind === 'workspace' ? 'plain' : 'git'
-    )
-    if (entries === current.entries) return
-    this.inspections.value = {
-      ...this.inspections.value,
-      [key]: this.mark(target, { ...current, entries }),
-    }
-  }
-  /** Where a read starts in the stream, to give it afterwards the batches that overtook it. */
-  private batchMark(target: PathTarget) {
-    return this.batches.get(pathTargetKey(target))?.count ?? 0
-  }
-  private catchUp(target: PathTarget, mark: number) {
-    const seen = this.batches.get(pathTargetKey(target))
-    if (!seen || seen.count === mark) return
-    // More overtook the read than are kept: only reading it all again is right.
-    if (seen.count - mark > seen.recent.length) {
-      void this.reloadTarget(target).catch((e) => this.report(e))
-      return
-    }
-    const missed = seen.recent.slice(Math.max(0, seen.recent.length - (seen.count - mark)))
-    this.patch(
-      target,
-      missed.flatMap((batch) => batch.entries)
-    )
-  }
-  private serialTarget<T>(target: PathTarget, read: () => Promise<T>): Promise<T> {
-    const key = pathTargetKey(target),
-      previous = this.targetQueues.get(key) ?? Promise.resolve()
-    const next = previous.catch(() => {}).then(read)
-    this.targetQueues.set(key, next)
-    void next
-      .finally(() => {
-        if (this.targetQueues.get(key) === next) this.targetQueues.delete(key)
-      })
-      .catch(() => {})
-    return next
-  }
-  private invalidateRevision(target: PathTarget): void {
-    const key = pathTargetKey(target)
-    this.revisions.delete(key)
-    this.revisionEpochs.set(key, (this.revisionEpochs.get(key) ?? 0) + 1)
-  }
-  private rememberRevision(target: PathTarget, read: KnownPathRead): void {
-    const key = pathTargetKey(target),
-      previous = this.revisions.get(key)
-    const same =
-      previous && JSON.stringify(previous.read.revision) === JSON.stringify(read.revision)
-    if (
-      previous?.read.revision.kind === 'working' &&
-      read.revision.kind === 'working' &&
-      Date.parse(read.revision.observed_at) < Date.parse(previous.read.revision.observed_at)
-    )
-      return
-    // Reading bytes, another page, or metadata for A does not make A a new observation.
-    const changes = read.changes ?? (same ? previous.read.changes : undefined)
-    if (same && changes === previous.read.changes) return
-    this.revisions.set(key, {
-      at: same ? previous.at : Date.now(),
-      read: { revision: read.revision, ...(changes ? { changes } : {}) },
-    })
-    this.revisionEpochs.set(key, (this.revisionEpochs.get(key) ?? 0) + 1)
-  }
-  private knownRead(target: PathTarget): KnownPathRead | undefined {
-    const known = this.revisions.get(pathTargetKey(target))
-    return known && Date.now() - known.at < 30000 ? known.read : undefined
-  }
-  private setProgress(target: PathTarget, state?: TreeProgress['state'], error = ''): void {
-    const count = (entries: TreeEntry[]): number =>
-      entries.reduce((total, entry) => total + 1 + count(entry.children ?? []), 0)
-    const key = pathTargetKey(target)
-    this.progress.value = {
-      ...this.progress.value,
-      [key]: state
-        ? { state, count: count(this.inspections.value[key]?.entries ?? []), error }
-        : undefined,
-    }
-  }
-  private publishPage(
-    target: PathTarget,
-    path: string,
-    page: PathTreePage,
-    append: boolean,
-    /** Keep the entries already read inside folders that are still there. */
-    retain = false
-  ): void {
-    const key = pathTargetKey(target),
-      current = this.inspections.value[key] ?? { entries: [], changes: [] }
-    const kept = (previous: TreeEntry[]) => {
-      const known = new Map(previous.map((entry) => [entry.path, entry]))
-      return page.entries.map((entry) => {
-        const before = known.get(entry.path)
-        return entry.children === undefined &&
-          before?.kind === entry.kind &&
-          before.children !== undefined
-          ? { ...entry, children: before.children }
-          : entry
-      })
-    }
-    const merge = (previous: TreeEntry[]) =>
-      append
-        ? [...new Map([...previous, ...page.entries].map((entry) => [entry.path, entry])).values()]
-        : retain
-          ? kept(previous)
-          : page.entries
-    const walk = (entries: TreeEntry[]): TreeEntry[] =>
-      entries.map((entry) =>
-        entry.path === path
-          ? { ...entry, children: merge(entry.children ?? []) }
-          : entry.children
-            ? { ...entry, children: walk(entry.children) }
-            : entry
-      )
-    const entries = path ? walk(current.entries) : merge(current.entries)
-    this.inspections.value = {
-      ...this.inspections.value,
-      [key]: this.mark(target, { ...current, entries }),
-    }
-    this.cursors.value = {
-      ...this.cursors.value,
-      [key]: { ...(path || append ? this.cursors.value[key] : {}), [path]: page.cursor },
-    }
-    const revisions =
-      path || append
-        ? (this.pageRevisions.get(key) ?? new Map())
-        : new Map<string, RepositoryRevision | undefined>()
-    revisions.set(path, page.revision)
-    this.pageRevisions.set(key, revisions)
-    if (page.revision) {
-      const known = this.revisions.get(key)?.read
-      const changes =
-        known && JSON.stringify(known.revision) === JSON.stringify(page.revision)
-          ? known.changes
-          : undefined
-      this.rememberRevision(target, { revision: page.revision, ...(changes ? { changes } : {}) })
-    }
-    this.setProgress(target, 'reading')
-  }
   loadFolder(path: string): Promise<void> {
     return this.loadDirectory(path, false)
   }
@@ -1021,168 +778,7 @@ export class NodePathModel {
   }
   private loadDirectory(path: string, more: boolean): Promise<void> {
     const target = this.current.value
-    const tree = this.port.tree
-    if (!target || !tree) return Promise.resolve()
-    const key = pathTargetKey(target),
-      requestKey = JSON.stringify([key, path])
-    const pending = this.folderLoads.get(requestKey)
-    if (pending !== undefined) return pending
-    const cursor = this.cursors.value[key]?.[path]
-    if (more ? !cursor : cursor !== undefined) return Promise.resolve()
-    const retainedFolder = (entries: TreeEntry[]): TreeEntry | undefined => {
-      for (const entry of entries) {
-        if (entry.path === path) return entry
-        const nested = retainedFolder(entry.children ?? [])
-        if (nested) return nested
-      }
-    }
-    if (!more && retainedFolder(this.inspections.value[key]?.entries ?? [])?.children !== undefined)
-      return Promise.resolve()
-    const read = this.serialTarget(target, async () => {
-      if (this.disposed) return
-      const epoch = this.resourceEpochs.get(key) ?? 0
-      if (!this.online.value) throw new UiError(uiMessage('streamBError.b4836687ce'))
-      this.setProgress(target, 'reading')
-      const activeCursor = more ? this.cursors.value[key]?.[path] : undefined
-      if (more && !activeCursor) return
-      const revision = more
-        ? this.pageRevisions.get(key)?.get(path)
-        : this.knownRead(target)?.revision
-      if (more && target.kind === 'worktree' && !revision)
-        throw new UiError(uiMessage('streamBError.29f751894a'))
-      const mark = this.batchMark(target)
-      const page = await tree.call(this.port, target, path, activeCursor ?? undefined, revision)
-      if (this.disposed || epoch !== (this.resourceEpochs.get(key) ?? 0)) return
-      if (more && page.cursor === activeCursor)
-        throw new UiError(uiMessage('streamBError.fd3e95b2aa'))
-      this.publishPage(target, path, page, more)
-      this.catchUp(target, mark)
-      this.setProgress(target)
-    }).catch((error: unknown) => {
-      if (!this.disposed)
-        this.setProgress(
-          target,
-          'failed',
-          error instanceof Error ? error.message : 'Could not read folder'
-        )
-      throw error
-    })
-    const recovering = this.recoverRead(
-      target,
-      () => read,
-      true,
-      () => this.reloadTargetOnce(target)
-    )
-    this.folderLoads.set(requestKey, recovering)
-    return recovering.finally(() => {
-      if (this.folderLoads.get(requestKey) === recovering) this.folderLoads.delete(requestKey)
-    })
-  }
-  private async readTarget(target: PathTarget, files: boolean): Promise<void> {
-    if (this.disposed) return
-    const epoch = this.resourceEpochs.get(pathTargetKey(target)) ?? 0
-    const outdated = () =>
-      this.disposed || epoch !== (this.resourceEpochs.get(pathTargetKey(target)) ?? 0)
-    if (files && this.port.tree) {
-      this.setProgress(target, 'reading')
-      try {
-        const mark = this.batchMark(target)
-        const read = this.port.tree
-        const tree = (
-          at: PathTarget,
-          path: string,
-          cursor?: string,
-          revision?: RepositoryRevision
-        ) => read.call(this.port, at, path, cursor, revision)
-        const first = await tree(target, '')
-        if (outdated()) return
-        // A refresh keeps the folders the person opened filled, and as many of each one's pages
-        // as were loaded, while it reads each again at the new observation: a folder is swapped
-        // in only once all of them are read, so the tree neither collapses, shortens nor jumps.
-        const previous = this.inspections.value[pathTargetKey(target)]?.entries ?? []
-        const opened: { path: string; loaded: number }[] = []
-        const walk = (entries: TreeEntry[]) =>
-          entries.forEach((entry) => {
-            if (entry.children === undefined) return
-            opened.push({ path: entry.path, loaded: entry.children.length })
-            walk(entry.children)
-          })
-        walk(previous)
-        const pages = async (path: string, page: PathTreePage, loaded: number) => {
-          const entries = new Map(page.entries.map((entry) => [entry.path, entry]))
-          let cursor = page.cursor
-          while (cursor && entries.size < loaded && !this.disposed) {
-            const next: PathTreePage = await tree(target, path, cursor, page.revision)
-            if (next.cursor === cursor) break
-            next.entries.forEach((entry) => entries.set(entry.path, entry))
-            cursor = next.cursor
-          }
-          return { ...page, entries: [...entries.values()], cursor }
-        }
-        const page = await pages('', first, previous.length)
-        if (outdated()) return
-        this.publishPage(target, '', page, false, true)
-        for (const { path, loaded } of opened) {
-          try {
-            const folder = await pages(
-              path,
-              await tree(target, path, undefined, page.revision),
-              loaded
-            )
-            if (outdated()) return
-            this.publishPage(target, path, folder, false, true)
-          } catch (error) {
-            console.debug('[Abele] node path: an opened folder was not read again', path, error)
-            if (
-              error instanceof ChannelError &&
-              ['stale_resource', 'stale_revision', 'stale_cursor'].includes(error.code)
-            )
-              throw error
-          }
-        }
-        this.catchUp(target, mark)
-        await this.readTarget(target, false)
-        if (!this.disposed) this.setProgress(target)
-      } catch (error) {
-        if (!this.disposed)
-          this.setProgress(
-            target,
-            'failed',
-            error instanceof Error ? error.message : 'Could not read folder'
-          )
-        throw error
-      }
-      return
-    }
-    const key = pathTargetKey(target),
-      generation = (this.targetGenerations.get(key) ?? 0) + 1
-    this.targetGenerations.set(key, generation)
-    const treeGeneration = files ? (this.treeGenerations.get(key) ?? 0) + 1 : undefined
-    if (treeGeneration !== undefined) this.treeGenerations.set(key, treeGeneration)
-    let inspection: PathInspection
-    const revision = this.knownRead(target)?.revision
-    try {
-      inspection = await this.port.inspect(target, files, revision)
-    } catch (error) {
-      if (!revision || !(error instanceof ChannelError) || error.code !== 'stale_revision')
-        throw error
-      // Recording writes can expire metadata after the tree was read. Keep that tree and
-      // observe current metadata rather than restarting the entire listing and watch.
-      inspection = await this.port.inspect(target, files, undefined)
-    }
-    if (outdated()) return
-    const current = this.inspections.value[key]
-    if (generation !== this.targetGenerations.get(key)) {
-      // A metadata-only read must not cancel the only in-flight file listing. Keep the
-      // newer metadata, but admit this tree unless another full listing superseded it.
-      if (!files || treeGeneration !== this.treeGenerations.get(key)) return
-      if (current) inspection = { ...current, entries: inspection.entries }
-    } else if (!files && current) inspection.entries = current.entries
-    this.inspections.value = { ...this.inspections.value, [key]: this.mark(target, inspection) }
-    if (inspection.revision)
-      this.rememberRevision(target, { revision: inspection.revision, changes: inspection.changes })
-    this.receivedAt.value = this.now()
-    this.decorate()
+    return target ? this.tree.loadDirectory(target, path, more) : Promise.resolve()
   }
   private mark(target: PathTarget, inspection: PathInspection): PathInspection {
     const changes = inspection.changes.map((c) => ({
@@ -1228,17 +824,17 @@ export class NodePathModel {
       )
     }
     const key = pathTargetKey(target)
-    let known = revision || fresh ? undefined : this.knownRead(target)
-    let epoch = this.revisionEpochs.get(key) ?? 0
+    let known = revision || fresh ? undefined : this.tree.knownRead(target)
+    let epoch = this.tree.revisionEpoch(target)
     let file: PathDocument
     try {
       file = await this.port.file({ ...target }, path, stage, revision, known)
     } catch (error) {
       if (!known || !(error instanceof ChannelError) || error.code !== 'stale_revision') throw error
       // An error from A must not delete B if a refresh won the race while A was in flight.
-      if (epoch === (this.revisionEpochs.get(key) ?? 0)) this.invalidateRevision(target)
-      known = this.knownRead(target)
-      epoch = this.revisionEpochs.get(key) ?? 0
+      if (epoch === this.tree.revisionEpoch(target)) this.tree.invalidateRevision(target)
+      known = this.tree.knownRead(target)
+      epoch = this.tree.revisionEpoch(target)
       file = await this.port.file({ ...target }, path, stage, revision, known)
     }
     if (this.disposed) return file
@@ -1254,13 +850,16 @@ export class NodePathModel {
     if (
       !revision &&
       file.revision?.kind === 'working' &&
-      epoch === (this.revisionEpochs.get(key) ?? 0)
+      epoch === this.tree.revisionEpoch(target)
     ) {
       const changes =
         known && JSON.stringify(known.revision) === JSON.stringify(file.revision)
           ? known.changes
           : undefined
-      this.rememberRevision(target, { revision: file.revision, ...(changes ? { changes } : {}) })
+      this.tree.rememberRevision(target, {
+        revision: file.revision,
+        ...(changes ? { changes } : {}),
+      })
     }
     const bytes =
       (file.image?.bytes.byteLength ?? 0) +
