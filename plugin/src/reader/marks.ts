@@ -558,7 +558,12 @@ export class BookMarks {
   }
 
   private rangeIn(doc: Document, cfi: string): Range | null {
-    const anchor = this.resolve(cfi)?.anchor?.(doc)
+    let anchor: ReturnType<NonNullable<Resolved['anchor']>> | undefined
+    try {
+      anchor = this.resolve(cfi)?.anchor?.(doc)
+    } catch {
+      // Past the end of the text that stands there now: no place, and its words are looked for.
+    }
     if (!anchor) return null
     if (anchor instanceof doc.defaultView.Range) return anchor
     const range = doc.createRange()

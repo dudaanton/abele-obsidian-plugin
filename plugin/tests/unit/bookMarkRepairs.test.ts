@@ -62,6 +62,25 @@ describe('known misplaced marks', () => {
     expect(marks.repairs()).toEqual([])
   })
 
+  it('draws a mark on its words when its place is past the end of the text there now', async () => {
+    const doc = pageOf('<p>Short.</p><p>Fabricated later sentence.</p>')
+    const expected = fromRange(findQuote(doc, 'Fabricated later sentence.')[0])
+    const old = 'epubcfi(/4/2,/1:40,/1:66)'
+    const added = vi.fn(async () => {})
+    const engine = Object.assign(new EventTarget(), {
+      renderer: { getContents: () => [{ index: 0, doc }] },
+      resolveNavigation: (cfi: string) => ({ index: 0, anchor: (d: Document) => toRange(d, parse(cfi)) }),
+      getCFI: (_: number, range: Range) => fromRange(range),
+      addAnnotation: added,
+      deleteAnnotation: async () => {},
+    })
+    expect(() => toRange(doc, parse(old))).toThrow()
+    const marks = new BookMarks(engine as never, document.body, false, () => {})
+    marks.set([h(old, 'Fabricated later sentence.')])
+    await flush()
+    expect(added).toHaveBeenCalledWith({ value: old, cfi: expected })
+  })
+
   it('does not offer repairs for fixed-page books', async () => {
     const engine = Object.assign(new EventTarget(), {
       renderer: { getContents: () => [] },
