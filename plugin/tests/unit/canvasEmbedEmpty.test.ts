@@ -45,7 +45,8 @@ it('opens the picture of an empty canvas', async () => {
   Object.assign(view, { app, contentEl: Object.assign(document.createElement('div')) })
   try {
     await view.setState({ file: 'sample.canvas' }, { history: false })
-    expect(paint).toHaveBeenCalledTimes(1)
+    // The picture is drawn after the view's history step is done.
+    await vi.waitFor(() => expect(paint).toHaveBeenCalledTimes(1))
   } finally {
     paint.mockRestore()
   }
