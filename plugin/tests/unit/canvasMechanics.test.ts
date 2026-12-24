@@ -423,6 +423,30 @@ describe('keys', () => {
     s.key('a', { metaKey: true })
     expect(new Set(s.editor.controls.picked().ids)).toEqual(new Set(['alpha', 'beta', 'link']))
   })
+  it.each(['Delete', 'cut'])(
+    '%s takes everything picked, connections too, in one step',
+    async (how) => {
+      const s = setup(cards())
+      s.key('a', { metaKey: true })
+      if (how === 'cut') s.key('x', { metaKey: true })
+      else s.key('Delete')
+      await vi.waitFor(() => expect(s.graphNow()).toMatchObject({ nodes: [], edges: [] }))
+      expect(s.document.session.localHistory.undo).toBe(1)
+      s.key('z', { metaKey: true })
+      expect(s.graphNow()).toMatchObject(cards())
+    }
+  )
+  it('deleting one card and a connection between two others takes just those', async () => {
+    const graph = cards()
+    graph.nodes.push({ ...graph.nodes[0], id: 'gamma', y: 300 })
+    const s = setup(graph)
+    s.editor['selected'] = new Set(['gamma', 'link'])
+    s.editor.refresh()
+    s.key('Delete')
+    await flush()
+    expect(s.graphNow().nodes.map((n) => n.id)).toEqual(['alpha', 'beta'])
+    expect(s.graphNow().edges).toEqual([])
+  })
 })
 
 describe('copies', () => {

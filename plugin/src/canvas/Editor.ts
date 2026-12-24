@@ -792,11 +792,16 @@ export class CanvasEditor {
   private async remove(): Promise<void> {
     const document = this.ready()
     if (!this.selected.size) return
-    const owned = new Set(
-      allInkEntries(document.session.graph)
+    // A card takes its ink and its connections with it.
+    const graph = document.session.graph
+    const owned = new Set([
+      ...allInkEntries(graph)
         .filter((e) => e.node && this.selected.has(e.node.id))
-        .map((e) => e.stroke.id)
-    )
+        .map((e) => e.stroke.id),
+      ...graph.edges
+        .filter((e) => this.selected.has(e.fromNode) || this.selected.has(e.toNode))
+        .map((e) => e.id),
+    ])
     this.commit(
       document,
       [...this.selected].filter((id) => !owned.has(id)).map((id) => ({ op: 'remove', id }))
