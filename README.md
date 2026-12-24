@@ -1,7 +1,5 @@
 # Ābele Obsidian plugin
 
-When Obsidian uses a supported non-English language, Abele downloads its translation file from the matching GitHub release.
-
 ![Ābele plugin preview](assets/abele_preview.jpg)
 
 An Obsidian plugin that adds a lot of functionality I personally find missing:
@@ -25,6 +23,27 @@ Everything in it is a note. A task is a note, a transaction is a note, a time en
 Most of my recent work has gone into the last two items on that list. A script is plain JavaScript that runs inside Obsidian with the whole vault in scope, so anything the plugin doesn't do, I can write once and then run from a command, a note header, a link, or an agent. Agents and scripts are the part I'd point at first now. The rest of the plugin is what they're built on.
 
 The plugin has been tested on a vault with over 16k notes on both desktop and iOS.
+
+## Installation
+
+Abele needs Obsidian 1.12.7 or newer and works on the desktop, on phones and on tablets. It depends on no other plugin.
+
+**From the community plugins.** In Obsidian open **Settings → Community plugins**, turn community plugins on if they are off, press **Browse**, search for **Abele**, then **Install** and **Enable**. Obsidian offers updates in the same place.
+
+**From the release files.** Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/dudaanton/abele-obsidian-plugin/releases/latest) into `.obsidian/plugins/abele/` in your vault, restart Obsidian and enable **Abele** in **Settings → Community plugins**. To update, replace the three files. Take them from one release: files of different versions do not work together. The other files of a release are the translations, which Abele fetches itself, and checksums.
+
+**Language.** Abele follows the language of Obsidian. English is built in. Russian, Latvian, Spanish and German are downloaded from the same GitHub release the first time they are needed, kept beside the plugin, and downloaded again after an update. Without a connection the interface is in English until the next start. The documentation inside the plugin is in English.
+
+### Where to start
+
+Tasks, logs, finance, time tracking, galleries, charts, diagrams and the book reader work on your own notes and need no account or key. AI agents, GitHub, external calendars and sync do nothing until you set them up.
+
+1. In **Settings → Abele → Journals** add a daily journal, then run **Open today's daily note** from the command palette.
+2. Write a line there with links to other notes, and open one of them: the line is at its foot.
+3. Run **Create new task**, give it a date, and open the timeline from the ribbon.
+4. For an AI agent, turn it on in **Settings → Abele → AI Agent** and add a provider with its key and a model.
+
+**Open documentation** in the command palette explains the rest, starting with **Getting started**.
 
 ## Features
 
@@ -137,8 +156,10 @@ A find-and-replace tool for note contents, which I built for vault migration. Mo
 
 ## Network use
 
-Nothing leaves the device unless a feature you set up sends it:
+Nothing of yours leaves the device unless a feature you set up sends it. The first two below only download public files:
 
+- **Translations**: when Obsidian uses Russian, Latvian, Spanish or German, Abele downloads that translation file from its GitHub release, once per version. Nothing from your vault is sent.
+- **Exchange rates** are a public table fetched once a day, without a key and without saying which currencies you use. **Settings → Abele → Finance → Exchange rates** turns it off.
 - **AI agents** talk to the model providers you add, and send them the conversation, including notes the agent read. Web search goes to Brave, with your key; `fetch` and downloads go wherever the agent points them; the map tools ask OpenStreetMap services (Photon, Overpass, FOSSGIS routing) and the maps load OpenFreeMap tiles; image generation goes to the image provider you add.
 - **Scripts** you write can make requests of their own; the Firefly III migration reads from the server you name.
 - **MCP servers** you connect are sent the tool calls an agent makes to them — the arguments, which may hold text from your notes — along with the token and headers you gave that server. Only servers reached over HTTP are supported; the plugin never starts a program on your computer.
@@ -156,7 +177,7 @@ Mostly agents right now, and bug fixes. I'm using the plugin to build custom lea
 
 The original version of the plugin, its architecture and all its core functionality — logs, journals, tasks, timeline, templates, find and replace, most of the UI and the helpers — were written entirely by hand. It isn't built that way anymore. I don't write the code now: development is fully agent-driven, and what I look at is the architecture rather than the implementation. To keep control over what the agents change, I've more or less moved to TDD. I still check that the plugin works before pushing it here, and I think all of this is worth saying plainly.
 
-It's in very active development, so bugs are expected, and I haven't written detailed documentation yet. If you want to try it and can't get it running, open an Issue and I'll try to help.
+It's in very active development, so bugs are expected. The [documentation](#documentation) is inside the plugin. If something in it doesn't help and you can't get the plugin running, open an Issue and I'll try to help.
 
 ## Documentation
 
@@ -174,10 +195,6 @@ plugin live in [`docs/`](docs):
 - [Calendars](docs/Calendars.md) — other calendars beside the tasks, by link or CalDAV.
 - [Diagrams](docs/Diagrams.md) — pele diagrams with zoom, pan and export.
 - [Templates](docs/Templates.md) and [URL Protocol](docs/URL%20Protocol.md).
-
-## Installation
-
-TODO
 
 ## License
 
