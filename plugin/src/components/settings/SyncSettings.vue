@@ -145,7 +145,7 @@
 </template>
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Menu, Notice, setTooltip } from 'obsidian'
 import Section from '../obsidian/Section.vue'
 import Setting from '../obsidian/Setting.vue'
@@ -196,6 +196,14 @@ const candidates = computed(() => ui.value?.candidates.value ?? [])
 const questions = computed(() => ui.value?.questions.value ?? [])
 const errors = ref<Record<string, string>>({}),
   busy = ref(new Set<string>())
+/** The last sync known when each error was shown: a newer one means the error is over. */
+const syncedBefore = new Map<string, number>()
+watch(activity, () => {
+  for (const id of Object.keys(errors.value)) {
+    const synced = ui.value?.connectionActivity(id)?.lastSync
+    if (synced !== undefined && synced > (syncedBefore.get(id) ?? -1)) delete errors.value[id]
+  }
+})
 /** The connection whose window is open. */
 const opened = ref<string | null>(null)
 const dialog = ref<{
@@ -422,6 +430,7 @@ async function act(id: string, action: () => Promise<void>) {
     await action()
     delete errors.value[id]
   } catch (error) {
+    syncedBefore.set(id, ui.value?.connectionActivity(id)?.lastSync ?? -1)
     errors.value[id] = connectionError(error, false, settingsSyncText)
   } finally {
     busy.value.delete(id)

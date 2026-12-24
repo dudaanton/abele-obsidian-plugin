@@ -528,6 +528,35 @@ it('shows vault inspection progress in its connection row and keeps sync blocked
   expect(sync.props('disabled')).toBe(true)
   view.unmount()
 })
+it('drops the error of a manual sync once automatic sync has got through', async () => {
+  const ui = tokenUiFixture()
+  const id = ui.rows.value[0].id
+  ui.registry.setStatus(id, 'idle')
+  ui.activity.value = { [id]: { lastSync: 1000 } }
+  ui.refresh()
+  vi.spyOn(ui, 'sync').mockRejectedValueOnce(new Error('sample failure'))
+  const view = mount(SyncSettings, { props: { model: ui } })
+  try {
+    const line = () => view.get('.abele-sync-row .abele-sync-row__line')
+    await view
+      .findAllComponents(Icon)
+      .find((one) => one.props('tooltip') === 'Sync this connection now')!
+      .trigger('click')
+    await flushPromises()
+    expect(line().classes()).toContain('mod-warning')
+    const failed = line().text()
+    // Other news of the same connection is not a sync that got through.
+    ui.publish(id, { pending: 0 })
+    await flushPromises()
+    expect(line().text()).toBe(failed)
+    ui.publish(id, { lastSync: 2000 })
+    await flushPromises()
+    expect(line().classes()).not.toContain('mod-warning')
+    expect(line().text()).toMatch(/^Synced /)
+  } finally {
+    view.unmount()
+  }
+})
 it('allows Close during a slow vault check and cancels enrollment', async () => {
   const data = new Map<string, unknown>()
   const registry = TokenConnectionRegistry.open({
