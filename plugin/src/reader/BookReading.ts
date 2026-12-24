@@ -36,6 +36,9 @@ import { emptySearch, type BookModel, type SearchGroup } from './model'
 import { bookPlaces } from './places'
 import type { PdfBookExtras, PdfPageDrawn } from './pdfBook'
 
+/** How often a search under way shows what it has found since: each showing draws the list. */
+const PUBLISH_MS = 50
+
 export class BookReading {
   readonly marks: BookMarks
   readonly speech: ReadAloud
@@ -559,10 +562,21 @@ export class BookReading {
     // A form of a word may be a single letter; typed, a search needs two.
     if (!words?.length && q.length < 2) return
     this.model.search.running = true
-    const groups: SearchGroup[] = []
-    const publish = () => {
-      this.model.search.groups = groups.map((g) => ({ ...g, hits: [...g.hits] }))
-      this.model.search.count = groups.reduce((n, g) => n + g.hits.length, 0)
+    // Found and not shown yet; only these are added, so a page costs the same however many came
+    // before it.
+    let found: SearchGroup[] = []
+    let timer = 0
+    const show = () => {
+      window.clearTimeout(timer)
+      timer = 0
+      if (token !== this.searchToken || !found.length) return
+      this.model.search.groups.push(...found)
+      this.model.search.count += found.reduce((n, g) => n + g.hits.length, 0)
+      found = []
+    }
+    const publish = (group: SearchGroup) => {
+      found.push(group)
+      timer ||= window.setTimeout(show, PUBLISH_MS)
     }
     try {
       if (this.pdf) {
@@ -570,26 +584,24 @@ export class BookReading {
         // form it was found by, for its words to be selected on the page.
         const queries = words?.length ? words : [q]
         for (const [n, pdfQuery] of queries.entries())
-          for await (const found of this.pdf.searchPages(
+          for await (const page of this.pdf.searchPages(
             pdfQuery,
             () => token !== this.searchToken
           )) {
             if (token !== this.searchToken) return
-            if ('progress' in found)
-              this.model.search.progress = (n + found.progress) / queries.length
-            else {
-              groups.push({
-                label: `Page ${found.index + 1}`,
-                hits: found.items.map((item) => ({
-                  cfi: this.engine.getCFI(found.index),
-                  index: found.index,
+            if ('progress' in page)
+              this.model.search.progress = (n + page.progress) / queries.length
+            else
+              publish({
+                label: `Page ${page.index + 1}`,
+                hits: page.items.map((item) => ({
+                  cfi: this.engine.getCFI(page.index),
+                  index: page.index,
                   occurrence: item.occurrence,
                   excerpt: item.excerpt,
                   ...(words?.length ? { query: pdfQuery } : {}),
                 })),
               })
-              publish()
-            }
           }
       } else {
         const accent = getComputedStyle(this.themeEl).getPropertyValue('--text-accent').trim()
@@ -601,27 +613,26 @@ export class BookReading {
             ? { matcher: (await import('./vocab/wordsSearch')).wordsMatcher(words) }
             : {}),
         })
-        for await (const found of search) {
+        for await (const part of search) {
           if (token !== this.searchToken) return
-          if (found === 'done') break
-          const r = found as {
+          if (part === 'done') break
+          const r = part as {
             progress?: number
             label?: string
             subitems?: { cfi: string; excerpt: SearchGroup['hits'][0]['excerpt'] }[]
           }
           if (typeof r.progress === 'number') this.model.search.progress = r.progress
-          if (r.subitems) {
-            groups.push({
+          if (r.subitems)
+            publish({
               label: r.label?.trim() || 'Untitled',
               hits: r.subitems.map((s) => ({ cfi: s.cfi, excerpt: s.excerpt })),
             })
-            publish()
-          }
         }
       }
     } catch (e) {
       console.warn('[Abele] book search failed', e)
     } finally {
+      show()
       if (token === this.searchToken) {
         this.model.search.running = false
         this.model.search.progress = 1

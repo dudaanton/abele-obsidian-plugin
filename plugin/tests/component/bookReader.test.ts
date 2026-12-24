@@ -386,6 +386,36 @@ describe('the search', () => {
     expect(view.emitted('search-hit')?.[0]?.[0]).toMatchObject({ cfi: 'b' })
   })
 
+  it('draws the first of many results, the rest as the list is scrolled to them', async () => {
+    const groups = Array.from({ length: 300 }, (_, p) => ({
+      label: `Page ${p + 1}`,
+      hits: [0, 1, 2].map((n) => ({
+        cfi: `${p}-${n}`,
+        excerpt: { pre: '', match: 'fox', post: ` ${p}-${n}` },
+      })),
+    }))
+    const model = searching({ query: 'fox', count: 900, groups })
+    const view = mount(BookReader, { props: { model } })
+    await flushPromises()
+    const rows = () => view.findAll('.abele-book-search__hit')
+    const first = rows().length
+    expect(first).toBeGreaterThan(50)
+    expect(first).toBeLessThan(300)
+    const list = view.find('.abele-book-search__list')
+    let last = 0
+    while (rows().length > last) {
+      last = rows().length
+      await list.trigger('scroll')
+    }
+    expect(last).toBe(900)
+    expect(rows()[899].text()).toBe('fox 299-2')
+    await rows()[899].trigger('click')
+    expect(view.emitted('search-hit')?.[0]?.[0]).toMatchObject({ cfi: '299-2' })
+    // Another search starts from its top again.
+    await view.setProps({ model: searching({ query: 'fo', count: 900, groups: [...groups] }) })
+    expect(rows()).toHaveLength(first)
+  })
+
   it('says when nothing was found, and asks for two letters first', async () => {
     const done = mount(BookReader, { props: { model: searching({ query: 'zzz' }) } })
     await flushPromises()

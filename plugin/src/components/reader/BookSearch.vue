@@ -8,8 +8,8 @@
       />
     </div>
     <div class="abele-book-search__status">{{ status }}</div>
-    <div class="abele-book-search__list">
-      <div v-for="(group, g) in search.groups" :key="g" class="abele-book-search__group">
+    <div class="abele-book-search__list" @scroll.passive="onScroll">
+      <div v-for="(group, g) in shownGroups" :key="g" class="abele-book-search__group">
         <div class="abele-book-search__label">{{ group.label }}</div>
         <div
           v-for="(hit, h) in group.hits"
@@ -41,7 +41,7 @@ import { t } from '@/i18n'
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import Search from '../obsidian/Search.vue'
-import type { BookSearch, SearchHit } from '@/reader/model'
+import type { BookSearch, SearchGroup, SearchHit } from '@/reader/model'
 
 const props = defineProps<{
   search: BookSearch
@@ -74,6 +74,33 @@ onMounted(() => {
   const input = activeDocument.querySelector<HTMLInputElement>('.abele-book-search__field input')
   input?.focus()
 })
+
+/** How many results are drawn at first, and how many more each time the list is near its end. */
+const ROWS = 200
+const rows = ref(ROWS)
+watch(
+  () => props.search.groups,
+  () => (rows.value = ROWS)
+)
+
+/** The results drawn: all of them would make every page found redraw thousands of rows. */
+const shownGroups = computed(() => {
+  const out: SearchGroup[] = []
+  let left = rows.value
+  for (const group of props.search.groups) {
+    if (left <= 0) break
+    out.push(group.hits.length > left ? { ...group, hits: group.hits.slice(0, left) } : group)
+    left -= group.hits.length
+  }
+  return out
+})
+
+const onScroll = (e: Event) => {
+  const list = e.currentTarget as HTMLElement
+  const below = list.scrollHeight - list.scrollTop - list.clientHeight
+  // Room beyond what is found so far: a list at its very end does not scroll when more comes.
+  if (below < list.clientHeight + 400 && rows.value < props.search.count + ROWS) rows.value += ROWS
+}
 
 const status = computed(() => {
   const s = props.search
