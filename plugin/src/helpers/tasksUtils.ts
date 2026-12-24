@@ -53,6 +53,19 @@ export function createTaskLinkRegex(...filePaths: string[]): RegExp {
   return new RegExp(finalPattern, 'gm')
 }
 
+/**
+ * The text without the task links the regex finds. Where one is taken out, the blank lines that
+ * were around it become one; every other blank line stays as written.
+ */
+export function removeTaskLinks(text: string, link: RegExp): string {
+  if (text.search(link) < 0) return text
+  const around = new RegExp(`\\n*(?:${link.source})(?:\\n*(?:${link.source}))*\\n*`, 'g')
+  return text.replace(around, (removed) => {
+    const lines = removed.replace(link, '').length
+    return '\n'.repeat(Math.min(lines, 2))
+  })
+}
+
 export function cleanTaskName(fileName: string): string {
   return cleanNoteName(fileName)
 }

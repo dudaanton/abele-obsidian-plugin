@@ -12,7 +12,7 @@ import {
   wikilinkToPath,
 } from '@/helpers/pathsHelpers'
 import { RecurrenceParser } from '@/helpers/RecurrenceParser'
-import { createTaskLinkRegex, getRecurrentTaskTitle } from '@/helpers/tasksUtils'
+import { createTaskLinkRegex, getRecurrentTaskTitle, removeTaskLinks } from '@/helpers/tasksUtils'
 import {
   DEFAULT_LABEL_PROPERTY,
   parseLabels,
@@ -412,7 +412,7 @@ export class Task {
 
     const regExp = createTaskLinkRegex(this.taskPath, this.taskName)
 
-    const newContent = content.replace(regExp, '').replace(/\n{3,}/g, '\n\n')
+    const newContent = removeTaskLinks(content, regExp)
     if (newContent !== content) {
       editor.setValue(newContent)
     }
@@ -437,16 +437,15 @@ export class Task {
         const editor = getEditorForFile(file)
         if (editor) {
           const content = editor.getValue()
-          const newContent = content.replace(regExp, '').replace(/\n{3,}/g, '\n\n')
+          const newContent = removeTaskLinks(content, regExp)
           if (newContent !== content) {
             editor.setValue(newContent)
           }
         } else {
           const content = await app.vault.read(file)
-          const newContent = content.replace(regExp, '').replace(/\n{3,}/g, '\n\n')
-          if (newContent !== content) {
-            await app.vault.modify(file, newContent)
-          }
+          // Taken out of the text as it is at the moment of writing, not of the read above.
+          if (removeTaskLinks(content, regExp) !== content)
+            await app.vault.process(file, (current) => removeTaskLinks(current, regExp))
         }
       }
     }

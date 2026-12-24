@@ -700,6 +700,25 @@ describe('removing task links and notes', () => {
     expect(task.loaded).toBe(false)
   })
 
+  it('leaves blank lines elsewhere in the linking notes as they are', async () => {
+    const block = '```\none\n\n\n\ntwo\n```\n'
+    const plain = `See [[Water seedlings]]\n\n\n\n${block}`
+    const env = taskHarness({}, [
+      { path: 'Plain.md', content: plain },
+      {
+        path: 'Embeds.md',
+        content: `${block}\nBefore\n\n- [ ] [[Water seedlings]]\n\nAfter\n\n\n\nEnd`,
+      },
+    ])
+    const task = make()
+    await task.load()
+    await task.remove()
+    expect(await env.read(env.app.vault.getFileByPath('Plain.md')!)).toBe(plain)
+    expect(await env.read(env.app.vault.getFileByPath('Embeds.md')!)).toBe(
+      `${block}\nBefore\n\nAfter\n\n\n\nEnd`
+    )
+  })
+
   it('removes an orphan only from its live source editor and avoids redundant writes', () => {
     const env = taskHarness()
     env.editor.setValue('Before\n\n- [ ] [[Missing|Alias]]\n\nAfter')
