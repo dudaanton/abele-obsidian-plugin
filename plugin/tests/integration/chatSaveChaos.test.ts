@@ -21,8 +21,11 @@ vi.mock('@/ai/chatReadPolicy', async (original) => {
   }
 })
 
-const from = Number(process.env.CHAT_CHAOS_FROM ?? 1)
-const count = Number(process.env.CHAT_CHAOS_SEEDS ?? 30)
+/** Also read with `VITEST_` before it, which is passed on where the tests run somewhere else. */
+const setting = (name: string, otherwise: number) =>
+  Number(process.env[name] ?? process.env[`VITEST_${name}`] ?? otherwise)
+const from = setting('CHAT_CHAOS_FROM', 1)
+const count = setting('CHAT_CHAOS_SEEDS', 30)
 
 const phone = { phone: true, turns: 40, padding: 120_000 }
 
@@ -80,6 +83,40 @@ describe('a chat and its file, through anything', () => {
     expect(await attempt({ steps, padding: 80_000 })).toBeNull()
   })
 
+  it('opens a long chat whose last write was interrupted so that it can be saved again', async () => {
+    const steps: Run['steps'] = [
+      ['ask', 746057],
+      ['slow', 465498],
+      ['queue', 530126],
+      ['reload', 612044],
+      ['cut', 442555],
+    ]
+    expect(await attempt({ steps, padding: 80_000 })).toBeNull()
+  })
+
+  it('does not wait with a message an older version of the file lists and a tab has sent', async () => {
+    const steps: Run['steps'] = [
+      ['killed', 298161],
+      ['queue', 849825],
+      ['refused', 648288],
+      ['letGo', 299122],
+      ['older', 179235],
+      ['open', 622414],
+    ]
+    expect(await attempt({ ...phone, steps })).toBeNull()
+  })
+
+  it('sends a waiting message once when a closed tab kept the chat in a separate file', async () => {
+    const steps: Run['steps'] = [
+      ['open', 622401],
+      ['queue', 467633],
+      ['close', 640899],
+      ['open', 620329],
+      ['queue', 574887],
+    ]
+    expect(await attempt({ ...phone, padding: 60_000, steps })).toBeNull()
+  })
+
   it(`loses, doubles and reorders nothing (seeds ${from} to ${from + count - 1})`, async () => {
     const failures: string[] = []
     for (let seed = from; seed < from + count; seed++) {
@@ -87,7 +124,7 @@ describe('a chat and its file, through anything', () => {
       if (!(await attempt(run))) continue
       const least = await smallest(run)
       failures.push(`seed ${seed}: ${await attempt(least)}\n  ${JSON.stringify(least)}`)
-      if (failures.length >= Number(process.env.CHAT_CHAOS_FAILURES ?? 1)) break
+      if (failures.length >= setting('CHAT_CHAOS_FAILURES', 1)) break
     }
     expect(failures.join('\n')).toBe('')
   }, 600_000)

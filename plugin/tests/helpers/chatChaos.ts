@@ -17,6 +17,7 @@ import { Notice, Platform, type TFile, type App } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
+import { ChatTranscript } from '@/ai/session/ChatTranscript'
 import { CommentService } from '@/ai/CommentService'
 import { AgentsService } from '@/agents/AgentsService'
 import { chatCopyPath } from '@/ai/chatCopy'
@@ -114,6 +115,12 @@ function rowKey(row: Message): string {
   const call = row.role === 'toolResult' ? row.toolCallId : ''
   return JSON.stringify([row.chatMessageId ?? null, row.role, call, text])
 }
+const textIn = (row: Message): string =>
+  typeof row.content === 'string'
+    ? row.content
+    : row.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+const isPerson = (message: ChatMessage) => message.role === 'user'
+
 /** The note about the surroundings is made for each request, not something anybody said. */
 const told = (row: Message) =>
   !(typeof row.content === 'string' && row.content.startsWith('Current context snapshot'))
@@ -175,6 +182,17 @@ interface Entry {
 
 export class Broken extends Error {}
 
+/** A message a person typed, and what became of it. */
+interface Typed {
+  tab: Tab
+  /** When the row it is told to the model in was made: a second one is a second send. */
+  sent: Set<number>
+  /** Some file has had it, waiting or said: from then on it may not go missing. */
+  kept: boolean
+  /** The app was started again since: it knows only what the files say. */
+  restarted?: boolean
+}
+
 const SAFE_ACTIONS: ReadonlySet<string> = new Set([
   'wait',
   'minute',
@@ -187,6 +205,7 @@ const SAFE_ACTIONS: ReadonlySet<string> = new Set([
   'removed',
   'back',
   'leftover',
+  'unread',
   'fail',
   'refuse',
   'slow',
@@ -217,6 +236,13 @@ export class ChatChaos {
   private writes = 0
   private broken: string | null = null
   private answers: ModelAnswer[] = []
+  private readonly typed = new Map<string, Typed>()
+  /** How many times yet the whole history of a chat shown as pages cannot be read. */
+  private unread = 0
+  private unreadMet = 0
+  private readonly onUnhandled = (reason: unknown) => {
+    this.broken ??= `nobody handled ${String((reason as Error)?.message ?? reason)}`
+  }
   private readonly phone: boolean
 
   constructor(private readonly run: Run) {
@@ -567,7 +593,22 @@ export class ChatChaos {
       AgentRegistry.getInstance().create({ name: 'Sample', providerId: 'p1', modelId: 'm1' }).id
     )
     vi.spyOn(ChatService.prototype, 'saveTabs').mockReturnValue(undefined)
-    vi.spyOn(ChatService.prototype, 'getSystemPrompt').mockResolvedValue('')
+    vi.spyOn(ChatService.prototype, 'getSystemPrompt').mockImplementation(
+      async (session) => `tab ${session!.id}`
+    )
+    process.on('unhandledRejection', this.onUnhandled)
+    const whole = ChatTranscript.prototype.ensureCompleteHistory
+    const chaos = this
+    vi.spyOn(ChatTranscript.prototype, 'ensureCompleteHistory').mockImplementation(async function (
+      this: ChatTranscript
+    ) {
+      if (this.displayPages && chaos.unread > 0) {
+        chaos.unread--
+        chaos.unreadMet++
+        throw new Error('Sample unread history')
+      }
+      return whole.call(this)
+    })
     for (const key of [
       'generateTitle',
       'generateSummary',
@@ -612,7 +653,15 @@ export class ChatChaos {
         close: async () => {},
       } as never
     })
-    model.answer = () => this.answers.shift() ?? { text: ['fallback'] }
+    // Another tab may ask first: what is meant for one chat is never said in the other.
+    model.answer = (tag) => {
+      const at = this.answers.findIndex(({ text, calls }) => {
+        const meant = text?.[0]?.[0] ?? (calls?.[0]?.arguments as { tag?: string })?.tag
+        return !meant || meant === tag
+      })
+      return at < 0 ? { text: ['fallback'] } : this.answers.splice(at, 1)[0]
+    }
+    model.asked = (system, messages) => this.asked(system.slice('tab '.length), messages)
     model.summary = (tag) => `${tag}|summary ${++this.made}`
     this.folders.add('Samples')
     this.disk.set(FIRST, { bytes: this.beginning('A', this.run.padding ?? 0), mtime: 1 })
@@ -699,6 +748,69 @@ export class ChatChaos {
     return tab
   }
 
+  /** A person's message, which waits when the chat is busy. */
+  private type(tab: Tab, what = 'sent'): Promise<void> {
+    const text = this.say(tab.tag, what)
+    this.typed.set(text, { tab, sent: new Set(), kept: false })
+    this.tick()
+    const sending = tab.session.sendMessage(text)
+    this.act(tab, () => sending)
+    return sending
+  }
+
+  /** No two rows are made at the same moment, so that one is told from another by it. */
+  private tick(): void {
+    vi.setSystemTime(Date.now() + 1)
+  }
+
+  /** What the provider is asked: each message once, by the tab it was typed in while that lives. */
+  private asked(id: string, messages: Message[]): void {
+    if (this.life.dead) return
+    for (const row of messages) {
+      const typed = row.role === 'user' && this.typed.get(textIn(row))
+      if (!typed) continue
+      if (!typed.sent.size && this.tabs.includes(typed.tab) && typed.tab.session.id !== id)
+        this.broken ??= `"${textIn(row)}" was sent by another tab than the one it was typed in`
+      typed.sent.add(row.timestamp!)
+      if (typed.sent.size > 1) this.broken ??= `"${textIn(row)}" was sent ${typed.sent.size} times`
+    }
+    this.tick()
+  }
+
+  /** The texts every file has as messages, and those it says are waiting. */
+  private written(): { said: Set<string>; waiting: Set<string> } {
+    const said = new Set<string>()
+    const waiting = new Set<string>()
+    for (const path of this.disk.keys()) {
+      if (!path.startsWith('Samples/')) continue
+      const { messages, metadata } = parseChat(this.text(path))
+      for (const { content } of messages) said.add(content)
+      for (const { content } of metadata?.queuedMessages ?? []) waiting.add(content)
+    }
+    return { said, waiting }
+  }
+
+  /** What was typed is waiting, or said, or back in the field of the one who typed it. */
+  private checkTyped(when: string): void {
+    if (!this.typed.size) return
+    const { said, waiting } = this.written()
+    const held = new Set<string>()
+    for (const { session } of this.tabs) {
+      const queue = session.queuedMessages.value.map(({ content }) => content)
+      const shown = new Set(session.allChatMessages.map(({ content }) => content))
+      for (const text of queue)
+        if (shown.has(text) || queue.indexOf(text) !== queue.lastIndexOf(text))
+          throw new Broken(`"${text}" is shown twice ${when}`)
+      for (const text of [...queue, ...shown]) held.add(text)
+      for (const text of this.typed.keys())
+        if (session.draft.value.text.includes(text)) this.typed.delete(text)
+    }
+    for (const [text, typed] of this.typed) {
+      if (said.has(text) || waiting.has(text)) typed.kept = true
+      else if (typed.kept && !held.has(text)) throw new Broken(`"${text}" is lost ${when}`)
+    }
+  }
+
   /** Something a person does: it goes on by itself, and a refusal is only a refusal. */
   private act(tab: Tab, work: () => Promise<unknown> | unknown): void {
     const { life } = this
@@ -740,6 +852,14 @@ export class ChatChaos {
     model.held.clear()
     this.answers = []
     for (let i = 0; i < 20; i++) await macrotask()
+    const { said, waiting } = this.written()
+    for (const [text, typed] of this.typed) {
+      typed.restarted = true
+      if (said.has(text)) typed.kept = true
+      // Said only in the memory of the app that went away: what is left is that it waits.
+      else typed.sent.clear()
+      if (!said.has(text) && !waiting.has(text)) this.typed.delete(text)
+    }
     const tabs = this.tabs
       .map(({ tag, path, session }) => ({ tag, path: path ?? session.currentChatFile.value?.path }))
       .filter((tab, at, all) => all.findIndex(({ path }) => path === tab.path) === at)
@@ -776,6 +896,8 @@ export class ChatChaos {
     this.life.dead = true
     this.closeAll()
     for (let i = 0; i < 5; i++) await macrotask()
+    process.off('unhandledRejection', this.onUnhandled)
+    model.asked = noop
     vi.clearAllTimers()
     vi.useRealTimers()
     vi.unstubAllGlobals()
@@ -819,6 +941,7 @@ export class ChatChaos {
     for (const [id, times] of this.ran)
       if (times > 1) throw new Broken(`the call ${id} ran ${times} times ${when}`)
     for (const path of this.disk.keys()) if (path.startsWith('Samples/')) this.checkFile(path, when)
+    this.checkTyped(when)
     if (this.slow.size) return
     for (const tab of this.tabs) {
       const { session } = tab
@@ -981,6 +1104,7 @@ export class ChatChaos {
   private async recover(): Promise<void> {
     this.story.push('recover')
     this.fault = null
+    this.unread = 0
     this.wake()
     model.letGo()
     await this.settle()
@@ -1007,6 +1131,20 @@ export class ChatChaos {
 
   /** What somebody else does to a file, the app being told of it as it is of any change. */
   private async outside(path: string, bytes: Uint8Array | null): Promise<void> {
+    // Somebody else may take away what only that file had.
+    this.typed.forEach((typed) => (typed.kept = false))
+    // An older version that lists a message as waiting, after the conversation went on in another
+    // file and the app was started again: nothing in it, nor in a tab of it, says it was sent.
+    for (const { content } of bytes
+      ? (parseChat(decoder.decode(bytes)).metadata?.queuedMessages ?? [])
+      : []) {
+      const here = this.tabs.filter(({ session }) => session.currentChatFile.value?.path === path)
+      const known = here.some(({ session }) =>
+        session.allChatMessages.some((message) => message.content === content)
+      )
+      const typed = this.typed.get(content)
+      if (typed?.restarted && !known) typed.sent.clear()
+    }
     if (bytes) this.put(path, bytes, false)
     else this.drop(path)
     // Nobody can be asked for what no file has any more and no open chat remembers.
@@ -1085,10 +1223,8 @@ export class ChatChaos {
 
   static readonly steps = {
     async send(this: ChatChaos, rng: Random, tab: Tab) {
-      // A message waiting in one tab is a waiting message in every tab the chat is opened in.
-      if (tab.session.isBusy && this.tabs.length > 1) return
       this.answers = [{ text: [this.say(tab.tag, 'reply')] }]
-      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+      this.type(tab)
     },
     async tool(this: ChatChaos, rng: Random, tab: Tab) {
       const size = rng.pick([10, 2_000, 30_000, 90_000])
@@ -1098,13 +1234,13 @@ export class ChatChaos {
         { text: [this.say(tab.tag, 'looking')], calls },
         { text: [this.say(tab.tag, 'found')] },
       ]
-      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+      this.type(tab)
     },
     async ask(this: ChatChaos, rng: Random, tab: Tab) {
       const calls = [this.call(tab.tag, 'sample_ask', rng.pick([10, 40_000]))]
       if (rng.chance(0.3)) calls.push(this.call(tab.tag, 'sample_ask', 10))
       this.answers = [{ text: rng.chance(0.5) ? [this.say(tab.tag, 'asking')] : [], calls }]
-      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+      this.type(tab)
     },
     async decide(this: ChatChaos, rng: Random, tab: Tab) {
       const { session } = tab
@@ -1122,22 +1258,45 @@ export class ChatChaos {
     async cut(this: ChatChaos, rng: Random, tab: Tab) {
       const text = [this.say(tab.tag, 'cut'), ' second', ' third', ' last']
       this.answers = [{ text, holdAfter: rng.int(text.length + 1) }]
-      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+      this.type(tab)
       await this.settle()
-      this.act(tab, () => (rng.chance(0.5) ? tab.session.abort() : tab.session.stopReplyForClose()))
+      this.act(tab, () => {
+        if (!rng.chance(0.5)) return tab.session.stopReplyForClose()
+        // Stop gives what waits back to the field it was typed in.
+        const back = tab.session.takeQueuedMessages().map(({ content }) => content)
+        tab.session.draft.value.text = [tab.session.draft.value.text, ...back].join('\n')
+        tab.session.abort()
+      })
     },
     /** An answer still being written while other things happen. */
     async hold(this: ChatChaos, rng: Random, tab: Tab) {
       const text = [this.say(tab.tag, 'held'), ' second']
       this.answers = [{ text, holdAfter: rng.int(3) }]
-      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+      this.type(tab)
+    },
+    /** Typed while the chat is answering. */
+    async queue(this: ChatChaos, rng: Random, tab: Tab) {
+      if (!tab.session.isBusy) {
+        this.answers = [{ text: [this.say(tab.tag, 'held'), ' second'], holdAfter: rng.int(3) }]
+        this.type(tab)
+        await this.settle()
+      }
+      for (let n = 1 + rng.int(2); n > 0; n--) this.type(tab, 'waits')
+    },
+    /** Taken back from the queue, in whichever tab shows it. */
+    async unqueue(this: ChatChaos, rng: Random, tab: Tab) {
+      const { queuedMessages } = tab.session
+      if (!queuedMessages.value.length) return
+      const { id, content } = rng.pick(queuedMessages.value)
+      tab.session.removeQueuedMessage(id)
+      this.typed.delete(content)
     },
     async letGo(this: ChatChaos) {
       model.letGo()
     },
     async refused(this: ChatChaos, rng: Random, tab: Tab) {
       this.answers = [{ error: 'Sample 400 refusal' }]
-      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+      this.type(tab)
     },
     async again(this: ChatChaos, rng: Random, tab: Tab) {
       if (!tab.session.error.value) return
@@ -1153,9 +1312,9 @@ export class ChatChaos {
       if (session.isBusy || session.isMidTurn || !mine.length) return
       this.answers = [{ text: [this.say(tab.tag, 'reply')] }]
       this.act(tab, async () => {
-        await session.ensureCompleteHistory()
+        if (session.historyIsPaged && !(await session.readWholeHistory())) return
         session.createBranch(rng.pick(mine).parentId ?? null)
-        await session.sendMessage(this.say(tab.tag, 'edited'))
+        await this.type(tab, 'edited')
       })
     },
     async retry(this: ChatChaos, rng: Random, tab: Tab) {
@@ -1163,18 +1322,27 @@ export class ChatChaos {
       const answers = session.messages.value.filter((m) => m.role !== 'user')
       if (!answers.length || session.isBusy) return
       this.answers = [{ text: [this.say(tab.tag, 'reply')] }]
-      this.act(tab, async () => {
-        await session.ensureCompleteHistory()
-        await session.retryFromMessage(rng.pick(answers).id)
-      })
+      const { id } = rng.pick(answers)
+      const path = session.messages.value
+      const asked = path
+        .slice(
+          0,
+          path.findIndex((m) => m.id === id)
+        )
+        .findLast(isPerson)
+      // The same words, asked for a second time.
+      if (asked) this.typed.delete(asked.content)
+      await this.unlessUnread(
+        tab,
+        async () => (await session.readWholeHistory()) && session.retryFromMessage(id)
+      )
     },
     async branch(this: ChatChaos, rng: Random, tab: Tab) {
       const { session } = tab
       if (session.allMessages.value.length)
-        this.act(tab, async () => {
-          await session.ensureCompleteHistory()
+        await this.unlessUnread(tab, () =>
           session.switchBranch(rng.pick(session.allMessages.value).id)
-        })
+        )
     },
     async mark(this: ChatChaos, rng: Random, tab: Tab) {
       const replies = tab.session.messages.value.filter(
@@ -1259,6 +1427,10 @@ export class ChatChaos {
       await this.settle()
       await this.restart('reloaded')
     },
+    /** The whole of a long chat cannot be read for a moment. */
+    async unread(this: ChatChaos, rng: Random) {
+      this.unread = 1 + rng.int(3)
+    },
     async older(this: ChatChaos, rng: Random, tab: Tab | null) {
       const path = this.anyPath(rng, tab)
       const known = path && this.versions.get(path)
@@ -1317,6 +1489,18 @@ export class ChatChaos {
     },
   }
 
+  /** A press that needs the whole history changes nothing when that cannot be read. */
+  private async unlessUnread(tab: Tab, press: () => unknown): Promise<void> {
+    const { session } = tab
+    const before = session.branchLeafId
+    const met = this.unreadMet
+    const alone = !session.isBusy
+    this.act(tab, press)
+    await this.settle()
+    if (alone && this.unreadMet > met && this.tabs.includes(tab) && session.branchLeafId !== before)
+      this.broken ??= 'a press moved a chat whose history could not be read'
+  }
+
   private checkClosed(held: Known, path: string): void {
     try {
       this.checkHolds(held, path, 'though it was closed as saved')
@@ -1333,11 +1517,21 @@ export type StepName = keyof typeof ChatChaos.steps
 const PERSON: StepName[] = [
   ...(['send', 'send', 'send', 'send', 'tool', 'tool', 'ask', 'ask', 'decide', 'decide'] as const),
   ...(['cut', 'hold', 'letGo', 'refused', 'again', 'compact', 'edit', 'retry', 'branch'] as const),
+  ...(['queue', 'queue', 'queue', 'unqueue'] as const),
   ...(['mark', 'rename', 'close', 'open', 'open', 'wait', 'minute', 'wake'] as const),
 ]
 const TROUBLE: StepName[] = [
   ...(['fail', 'fail', 'refuse', 'slow', 'killed', 'killed', 'crash', 'reload'] as const),
-  ...(['older', 'foreign', 'foreign', 'truncated', 'removed', 'back', 'leftover'] as const),
+  ...([
+    'older',
+    'foreign',
+    'foreign',
+    'truncated',
+    'removed',
+    'back',
+    'leftover',
+    'unread',
+  ] as const),
 ]
 
 /** What a seed means. Every kind of chat gets its share of them. */

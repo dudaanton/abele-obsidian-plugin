@@ -20,6 +20,8 @@ export const model = {
   /** What the next request is answered with; asked with the tag of the chat it came from. */
   answer: (_tag: string): ModelAnswer => ({ text: ['ok'] }),
   summary: (_tag: string): string => 'summary',
+  /** Every request for an answer, with the system prompt that names the tab it came from. */
+  asked: (_system: string, _messages: Message[]): void => {},
   held: new Set<() => void>(),
   letGo(): void {
     for (const release of [...this.held]) release()
@@ -47,7 +49,7 @@ export function tagOf(messages: Message[]): string {
 export class ScriptedClient {
   async *stream(
     _model: unknown,
-    _system: string,
+    system: string,
     messages: Message[],
     _tools: unknown,
     options: { signal?: AbortSignal } = {}
@@ -71,6 +73,7 @@ export class ScriptedClient {
       yield finish([{ type: 'text', text }], 'stop')
       return
     }
+    model.asked(system, messages)
     const answer = model.answer(tag)
     if (answer.error) {
       yield { type: 'error', error: answer.error } as StreamEvent
