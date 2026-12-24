@@ -8,6 +8,10 @@ export const streamB = {
   'streamB.fileEmpty': 'This file is empty.',
   'streamB.emptyFileSize': 'Empty',
   'streamB.nodeImageUnavailable': '{path} could not be read from the node',
+  'streamB.picturesLeftAsTheyWere':
+    'Left as they were: {count}. GIF, SVG and pictures that cannot be rewritten here are not reduced.',
+  'streamB.pictureFormatKept':
+    '{name} was left as it was: rewriting this format here would spoil the picture',
 
   'streamB.delegationLost': 'Lost',
   'streamB.delegationRefused': 'Refused',

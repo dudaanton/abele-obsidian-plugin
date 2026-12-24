@@ -8,6 +8,10 @@ export const streamB = {
   'streamB.fileEmpty': 'Diese Datei ist leer.',
   'streamB.emptyFileSize': 'Leer',
   'streamB.nodeImageUnavailable': '{path} konnte nicht vom Knoten gelesen werden',
+  'streamB.picturesLeftAsTheyWere':
+    'Unverändert: {count}. GIF, SVG und Bilder, die hier nicht neu geschrieben werden können, werden nicht verkleinert.',
+  'streamB.pictureFormatKept':
+    '{name} bleibt unverändert: Dieses Format hier neu zu schreiben würde das Bild beschädigen',
 
   'streamB.delegationLost': 'Verloren',
   'streamB.delegationRefused': 'Abgelehnt',

@@ -18,6 +18,44 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number)
   })
 }
 
+/** What a picture is written back as, or null when a canvas can only spoil it. */
+function pictureMime(extension: string): string | null {
+  switch (extension.toLowerCase()) {
+    case 'png':
+      return 'image/png'
+    case 'webp':
+      return 'image/webp'
+    // One frame of an animation, and pixels in place of shapes.
+    case 'gif':
+    case 'svg':
+      return null
+    default:
+      return 'image/jpeg'
+  }
+}
+
+/** Whether a picture of this kind can be redrawn over itself at all. */
+export function canRewritePicture(file: TFile): boolean {
+  return pictureMime(file.extension) !== null
+}
+
+/**
+ * The canvas in the file's own format, or null when it cannot be had: writing it then would put
+ * another format's bytes under the file's name.
+ */
+export async function encodePicture(
+  canvas: HTMLCanvasElement,
+  file: TFile,
+  quality: number
+): Promise<Blob | null> {
+  const mime = pictureMime(file.extension)
+  if (!mime) return null
+  const blob = await canvasToBlob(canvas, mime, mime === 'image/png' ? undefined : quality)
+  // An engine without a WebP encoder answers with a PNG instead of failing.
+  if (mime === 'image/webp' && blob.type !== mime) return null
+  return blob
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -26,12 +64,22 @@ export function formatBytes(bytes: number): string {
 
 export interface ReduceResult {
   reduced: boolean
+  /** The file was left alone because its format could not be kept. */
+  formatKept?: boolean
   originalSize: number
   newSize: number
 }
 
 /** Re-encode image at reduced quality/size. Returns whether it was actually reduced. */
 export async function reduceImageFile(file: TFile): Promise<ReduceResult> {
+  const leftAlone = {
+    reduced: false,
+    formatKept: true,
+    originalSize: file.stat.size,
+    newSize: file.stat.size,
+  }
+  if (!canRewritePicture(file)) return leftAlone
+
   const { app } = GlobalStore.getInstance()
   const buffer = await app.vault.readBinary(file)
   const blob = new Blob([buffer])
@@ -54,9 +102,8 @@ export async function reduceImageFile(file: TFile): Promise<ReduceResult> {
     const ctx = canvas.getContext('2d')
     ctx.drawImage(img, 0, 0, width, height)
 
-    const mimeType = file.extension === 'png' ? 'image/png' : 'image/jpeg'
-    const quality = mimeType === 'image/jpeg' ? 0.8 : undefined
-    const reducedBlob = await canvasToBlob(canvas, mimeType, quality)
+    const reducedBlob = await encodePicture(canvas, file, 0.8)
+    if (!reducedBlob) return leftAlone
     const reducedBuffer = await reducedBlob.arrayBuffer()
 
     if (reducedBuffer.byteLength >= buffer.byteLength) {

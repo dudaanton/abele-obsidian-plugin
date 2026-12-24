@@ -7,6 +7,10 @@ export const streamB = {
   'streamB.fileEmpty': 'Файл пуст.',
   'streamB.emptyFileSize': 'Пусто',
   'streamB.nodeImageUnavailable': 'Не удалось прочитать {path} с ноды',
+  'streamB.picturesLeftAsTheyWere':
+    'Оставлено без изменений: {count}. GIF, SVG и картинки, которые здесь нельзя перезаписать, не уменьшаются.',
+  'streamB.pictureFormatKept':
+    'Файл {name} не изменён: перезапись этого формата здесь испортила бы картинку',
 
   'streamB.delegationLost': 'Потерян',
   'streamB.delegationRefused': 'Отказ',

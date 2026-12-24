@@ -8,6 +8,10 @@ export const streamB = {
   'streamB.fileEmpty': 'Šis fails ir tukšs.',
   'streamB.emptyFileSize': 'Tukšs',
   'streamB.nodeImageUnavailable': 'Neizdevās nolasīt {path} no mezgla',
+  'streamB.picturesLeftAsTheyWere':
+    'Atstāts bez izmaiņām: {count}. GIF, SVG un attēli, ko šeit nevar pārrakstīt, netiek samazināti.',
+  'streamB.pictureFormatKept':
+    '{name} netika mainīts: šī formāta pārrakstīšana šeit sabojātu attēlu',
 
   'streamB.delegationLost': 'Zudis',
   'streamB.delegationRefused': 'Atteikts',

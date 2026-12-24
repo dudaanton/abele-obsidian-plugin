@@ -132,7 +132,12 @@ import { useViewerPanZoom } from '@/composables/useViewerPanZoom'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { createImportedBinary } from '@/media/importImageFile'
 import { setCoverFromMedia } from '@/commands/setCover'
-import { reduceImageFile, formatBytes } from '@/helpers/reduceImage'
+import {
+  canRewritePicture,
+  encodePicture,
+  formatBytes,
+  reduceImageFile,
+} from '@/helpers/reduceImage'
 import { useFilesInAgent } from '@/helpers/useFilesInAgent'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { vaultUrl } from '@/helpers/vaultUrl'
@@ -365,9 +370,17 @@ function openOnDisk() {
   new Notice('Path copied (could not open folder)')
 }
 
+function noticeFormatKept(file: TFile) {
+  new Notice(t('streamB.pictureFormatKept', { name: file.name }))
+}
+
 async function rotateImage() {
   const file = resolveFile()
   if (!file) return
+  if (!canRewritePicture(file)) {
+    noticeFormatKept(file)
+    return
+  }
 
   const { app } = GlobalStore.getInstance()
 
@@ -385,9 +398,11 @@ async function rotateImage() {
     ctx.rotate(Math.PI / 2)
     ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
 
-    const mimeType = file.extension === 'png' ? 'image/png' : 'image/jpeg'
-    const quality = mimeType === 'image/jpeg' ? 0.95 : undefined
-    const rotatedBlob = await canvasToBlob(canvas, mimeType, quality)
+    const rotatedBlob = await encodePicture(canvas, file, 0.95)
+    if (!rotatedBlob) {
+      noticeFormatKept(file)
+      return
+    }
     const rotatedBuffer = await rotatedBlob.arrayBuffer()
 
     await app.vault.modifyBinary(file, rotatedBuffer)
@@ -405,6 +420,10 @@ async function rotateImage() {
 async function stripMetadata() {
   const file = resolveFile()
   if (!file) return
+  if (!canRewritePicture(file)) {
+    noticeFormatKept(file)
+    return
+  }
 
   const { app } = GlobalStore.getInstance()
   const buffer = await app.vault.readBinary(file)
@@ -419,9 +438,11 @@ async function stripMetadata() {
     const ctx = canvas.getContext('2d')
     ctx.drawImage(img, 0, 0)
 
-    const mimeType = file.extension === 'png' ? 'image/png' : 'image/jpeg'
-    const quality = mimeType === 'image/jpeg' ? 0.95 : undefined
-    const cleanBlob = await canvasToBlob(canvas, mimeType, quality)
+    const cleanBlob = await encodePicture(canvas, file, 0.95)
+    if (!cleanBlob) {
+      noticeFormatKept(file)
+      return
+    }
     const cleanBuffer = await cleanBlob.arrayBuffer()
 
     const saved = cleanBuffer.byteLength
@@ -447,6 +468,10 @@ async function reduceSize() {
   if (!file) return
 
   const result = await reduceImageFile(file)
+  if (result.formatKept) {
+    noticeFormatKept(file)
+    return
+  }
   if (!result.reduced) {
     new Notice('Image is already optimized')
     return
@@ -560,12 +585,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.onload = () => resolve(img)
     img.onerror = reject
     img.src = src
-  })
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), type, quality)
   })
 }
 

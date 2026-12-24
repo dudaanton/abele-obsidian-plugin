@@ -302,7 +302,8 @@ import FileThumb from './obsidian/FileThumb.vue'
 import GalleryViewer, { type ViewerImage } from './GalleryViewer.vue'
 import { setCoverFromMedia } from '@/commands/setCover'
 import { Choice, useMenu } from '@/composables/useMenu'
-import { reduceImageFile, formatBytes } from '@/helpers/reduceImage'
+import { reduceImageFile, formatBytes, type ReduceResult } from '@/helpers/reduceImage'
+import { t } from '@/i18n'
 import { isMediaPath } from '@/helpers/galleryUtils'
 import {
   galleryThumbnail,
@@ -633,7 +634,9 @@ async function handleSettingsMenu(event: string, value: string) {
 
 async function reduceAllImages() {
   const { app } = GlobalStore.getInstance()
-  const localImages = props.gallery.images.filter((img) => img.type === 'local')
+  const localImages = props.gallery.images.filter(
+    (img) => img.type === 'local' && img.mediaType !== 'video'
+  )
 
   if (localImages.length === 0) {
     new Notice('No local images to reduce')
@@ -643,18 +646,34 @@ async function reduceAllImages() {
   let reduced = 0
   let totalOriginal = 0
   let totalNew = 0
+  let left = 0
 
   for (const img of localImages) {
     const file = app.metadataCache.getFirstLinkpathDest(img.path, props.gallery.filePath)
     if (!(file instanceof TFile)) continue
 
-    const result = await reduceImageFile(file)
+    let result: ReduceResult
+    try {
+      result = await reduceImageFile(file)
+    } catch (error) {
+      // One picture this device cannot open does not stop the ones after it.
+      console.error('Gallery picture could not be reduced', file.path, error)
+      left++
+      continue
+    }
+    if (result.formatKept) {
+      left++
+      continue
+    }
     totalOriginal += result.originalSize
     totalNew += result.newSize
     if (result.reduced) reduced++
   }
 
   imageVersion.value++
+
+  if (left > 0) new Notice(t('streamB.picturesLeftAsTheyWere', { count: left }))
+  if (left === localImages.length) return
 
   if (reduced === 0) {
     new Notice('All images are already optimized')
