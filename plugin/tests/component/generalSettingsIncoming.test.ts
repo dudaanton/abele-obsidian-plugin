@@ -226,6 +226,7 @@ it('takes in a skills folder changed elsewhere instead of overwriting it on the 
   await config.loadSettings()
   config.ai.enabled = true
   config.ai.skillsFolder = 'Sample/Before'
+  await config.saveSettings()
   const screen = mount(GeneralSettings, { global: { stubs: { Dropdown: true, Search: true } } })
   const folder = () => screen.get('input[placeholder="AI/Skills"]')
   try {
