@@ -9,15 +9,18 @@ import { createFixtureTab } from './helpers/phoneFixtureWorkspace'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { READER_REST } from './helpers/readerRest'
 import { buildLineArtEpub } from '../fixtures/books/lineArtBook'
 import { shotDir } from './helpers/shots'
+import { WAIT_PRELUDE } from './helpers/wait'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader dark pictures e2e'
 const BOOK = `${DIR}/line-art.epub`
 const SHOT = `${shotDir('abele-dark-pictures')}/dark-pictures.png`
 
-const setTheme = (dark: boolean) => `
+/** `dark` is what decides it in the app, as written there. */
+const setTheme = (dark: string) => `
   document.body.classList.toggle('theme-dark', ${dark})
   document.body.classList.toggle('theme-light', ${!dark})
   app.workspace.trigger('css-change')
@@ -37,6 +40,7 @@ describe.skipIf(!available)('pictures in a dark theme', () => {
     evalRaw(
       `(async () => {
         window.__abeleReaderSaved = { ...window.__abeleTest.AbeleConfig.getInstance().reader }
+        window.__abeleThemeSaved = document.body.classList.contains('theme-dark')
         if (!app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})) await app.vault.createFolder(${JSON.stringify(DIR)})
         const bytes = Uint8Array.from(atob(${JSON.stringify(data)}), (c) => c.charCodeAt(0))
         const old = app.vault.getAbstractFileByPath(${JSON.stringify(BOOK)})
@@ -51,11 +55,12 @@ describe.skipIf(!available)('pictures in a dark theme', () => {
   afterAll(() => {
     evalRaw(
       `(async () => {
+        ${setTheme('window.__abeleThemeSaved === true')}
+        delete window.__abeleThemeSaved
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
         const cfg = window.__abeleTest.AbeleConfig.getInstance()
         if (window.__abeleReaderSaved) { cfg.reader = window.__abeleReaderSaved; await cfg.saveSettings() }
         delete window.__abeleReaderSaved
-        ${setTheme(false)}
         const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
         if (dir) await app.vault.delete(dir, true)
         const places = app.vault.getAbstractFileByPath('abele-book-places.json')
@@ -69,21 +74,17 @@ describe.skipIf(!available)('pictures in a dark theme', () => {
   it('are drawn on light paper, their dark lines showing', () => {
     const r = evalAsync<{ error?: string; pictures?: Picture[] }>(
       `(async () => {
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        const until = async (fn, ms = 15000) => {
-          const deadline = Date.now() + ms
-          while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
-          return null
-        }
+        ${WAIT_PRELUDE}
+        ${READER_REST}
         try {
           const cfg = window.__abeleTest.AbeleConfig.getInstance()
           cfg.reader = { ...cfg.reader, themeColors: true, flow: 'scrolled', columns: 1 }
           await cfg.saveSettings()
-          ${setTheme(true)}
+          ${setTheme('true')}
           const leaf = (${createFixtureTab})(app.workspace)
           await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(BOOK)}))
           const view = leaf.view
-          await until(() => view.model?.status === 'ready')
+          await rest(view, { label: 'The book opened' })
           // Nothing over the page: the side panel a desktop run may have left open.
           view.model.panel = false
           await view.engine.goTo(0)
@@ -92,7 +93,11 @@ describe.skipIf(!available)('pictures in a dark theme', () => {
             return d && [...d.images].every((i) => i.complete && i.naturalWidth) && d
           })
           if (!doc) return { error: 'the pictures never loaded' }
-          await wait(1200)
+          await rest(view, { index: 0, label: 'The page with its pictures', until: () =>
+            !view.contentEl.querySelector('.abele-book-reader__panel') &&
+            doc.defaultView.getComputedStyle(doc.getElementById('art')).backgroundColor === 'rgb(255, 255, 255)' })
+          // The picture is of what was painted last: two frames drawn after the page came to rest.
+          await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))), wait(1000)])
           const frame = doc.defaultView.frameElement.getBoundingClientRect()
           const img = await Promise.race([require('@electron/remote').getCurrentWebContents().capturePage(), wait(8000).then(() => null)])
           if (img) require('fs').writeFileSync(${JSON.stringify(SHOT)}, img.toPNG())
