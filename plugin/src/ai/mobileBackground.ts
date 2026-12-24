@@ -68,7 +68,11 @@ export class MobileBackground {
     const wanted =
       this.mobile && (this.settings.always || (this.settings.whileAgents && this.turns > 0))
     if (wanted) {
-      if (this.playing || !this.audio) return
+      if (!this.audio) return
+      // Playback that was admitted and has since stopped was paused by the system, for a call
+      // or an alarm: it starts again here. One still starting is left to finish.
+      if (this.playing && !(this.admitted && this.audio.isPlaying?.() === false)) return
+      this.admitted = false
       this.playing = true
       const generation = ++this.generation
       console.debug('[Abele background] audio start requested')

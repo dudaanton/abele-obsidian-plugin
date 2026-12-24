@@ -63,4 +63,35 @@ describe('mobile background audio lifetime', () => {
     expect(audio.start).toHaveBeenCalledTimes(2)
     runtime.destroy()
   })
+
+  it('starts again on a tap after the system paused it, and only then', async () => {
+    let playing = false
+    const audio = {
+      start: vi.fn(async () => void (playing = true)),
+      stop: vi.fn(),
+      destroy: vi.fn(),
+      isPlaying: () => playing,
+    }
+    const runtime = new MobileBackground(audio)
+    runtime.configure(true, { whileAgents: false, always: true })
+    runtime.activate() // still starting: one request is enough
+    await Promise.resolve()
+    await Promise.resolve()
+    runtime.activate() // playing
+    expect(audio.start).toHaveBeenCalledTimes(1)
+
+    playing = false
+    expect(runtime.active).toBe(false)
+    runtime.activate()
+    expect(audio.start).toHaveBeenCalledTimes(2)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(runtime.active).toBe(true)
+
+    runtime.configure(true, { whileAgents: false, always: false })
+    playing = false
+    runtime.activate()
+    expect(audio.start).toHaveBeenCalledTimes(2)
+    runtime.destroy()
+  })
 })
