@@ -30,7 +30,7 @@ export const streamC = {
   'sync.deviceScope.afterSend': 'Ключ будет создан, когда файлы окажутся на сервере.',
   'sync.scopePicker.findKind': 'Что искать',
   'sync.scopePicker.noNotes': 'пока нет заметок',
-  'sync.scopePicker.noteCount': '{count} заметок',
+  'sync.scopePicker.noteCount': 'Заметок: {count}',
   'sync.scopePicker.folder.title': 'Папки',
   'sync.scopePicker.folder.add': 'Добавить папку…',
   'sync.scopePicker.folder.find': 'Найти папку',
@@ -58,7 +58,7 @@ export const streamC = {
 
   'debug.requestsBrowserOnly':
     'Запросы записываются из подключённого браузера. Эта нода не записывает HTTP-запросы, которые программа принимает или отправляет.',
-  'debug.referencesTextFallback': 'Найти ссылки на {name} (резервный текстовый поиск)',
+  'debug.referencesTextFallback': 'Найти использования {name} (резервный текстовый поиск)',
   'sync.phone.offline': 'Синхронизация: сервер недоступен',
   'sync.phone.error': 'Синхронизация требует внимания',
   'sync.phone.held': 'Синхронизация: удаления задержаны',
@@ -81,7 +81,7 @@ export const streamC = {
     'На этом устройстве входящий код устанавливается, а связанные приватные файлы передаются автоматически, без вопросов.',
   'sync.window.recent': 'Недавнее',
   'sync.window.recentDesc':
-    'Здесь хранится активность текущего сеанса. Для диагностики откройте настройки синхронизации через палитру команд.',
+    'Здесь хранится активность за текущую сессию. Для диагностики откройте настройки синхронизации через палитру команд.',
   'sync.window.disconnect': 'Отключить…',
   'sync.window.disconnectTip': 'Остановить это подключение; файлы останутся на устройстве',
   'sync.window.close': 'Закрыть',
