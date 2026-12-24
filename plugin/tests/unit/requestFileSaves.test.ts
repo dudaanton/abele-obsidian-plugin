@@ -113,6 +113,9 @@ it('writes edits still waiting when the plugin unloads', async () => {
   await model.open(id)
   model.change(id, doc({ url: 'https://example.test/last' }))
   model.destroy()
+  // Handed over in this very turn: the shared connection closes in the same one, and sends what
+  // it was given before that.
+  expect(node.calls).toContain('http.v1.request.save')
   await vi.waitFor(() => expect(node.files.get(id)!.url).toBe('https://example.test/last'))
   expect(node.calls.filter((c) => c === 'http.v1.request.save')).toHaveLength(1)
 })
