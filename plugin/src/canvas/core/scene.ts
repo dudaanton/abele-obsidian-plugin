@@ -10,6 +10,7 @@ import {
 } from './model'
 import { pointSchema } from './authoring'
 import { obstacleRoute } from './obstacleRoute'
+import { MARKDOWN_LINK, MARKDOWN_PICTURE } from './references'
 export interface Point {
   x: number
   y: number
@@ -93,13 +94,13 @@ export function centredLabel(node: CanvasNode): boolean {
 }
 export function plainMarkdown(text: string): string {
   return text
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '[image: $1]')
+    .replace(MARKDOWN_PICTURE, '[image: $1]')
     .replace(/!\[\[([^\]]+)\]\]/g, '[image: $1]')
     .replace(
       /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
       (_m, path: string, alias: string) => alias || path
     )
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(MARKDOWN_LINK, '$1')
     .replace(/[*_`]/g, '')
 }
 export function textLines(

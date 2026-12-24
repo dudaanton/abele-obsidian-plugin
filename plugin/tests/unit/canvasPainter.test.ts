@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { paintCanvas, pictureRegion, textResolutionWarnings } from '@/canvas/core/painter'
 import { editCanvas } from '@/canvas/core/edit'
 import { emptyCanvas, SHAPES } from '@/canvas/core/model'
-import { contentBox, textLines, defaultMetrics, fitText } from '@/canvas/core/scene'
+import { contentBox, textLines, defaultMetrics, fitText, plainMarkdown } from '@/canvas/core/scene'
 import { lintCanvas } from '@/canvas/core/lint'
 import { planCanvasLayout } from '@/canvas/core/service'
 import { serializeCanvas } from '@/canvas/core/model'
@@ -308,6 +308,15 @@ describe('the shared canvas picture plan', () => {
   it('warns when a whole-node crop reduces its text below readable pixels', () => {
     expect(textResolutionWarnings(0.04, 16).map((w) => w.code)).toEqual(['unreadable-scale'])
     expect(textResolutionWarnings(1, 16)).toEqual([])
+  })
+  it.each([
+    ['![Alt](sample (1).png) after', '[image: Alt] after'],
+    ['![Alt](sample.png "A title (with brackets)") after', '[image: Alt] after'],
+    ['![Alt](<sample (1).png>) after', '[image: Alt] after'],
+    ['[label](sample (1).md) after', 'label after'],
+    ['![Alt](sample.png) ![Other](other.png)', '[image: Alt] [image: Other]'],
+  ])('leaves nothing of a link behind its words: %s', (text, words) => {
+    expect(plainMarkdown(text)).toBe(words)
   })
   it('wraps long words without losing unicode and rejects unsupported step playback', () => {
     const text = 'Sample😀Sample😀'
