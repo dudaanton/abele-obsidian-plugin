@@ -100,6 +100,7 @@ export class McpClient {
   private legacyVersion = LEGACY_VERSION
   private nextId = 1
   private probing: Promise<void> | null = null
+  private renewing: Promise<void> | null = null
   private readonly schemas = new Map<string, Record<string, unknown>>()
 
   constructor(options: McpClientOptions) {
@@ -170,17 +171,30 @@ export class McpClient {
 
     if (this.era === 'modern') return this.modern(method, params, signal)
 
+    // The session this call goes out with: another call may have begun a new one by the time it
+    // is refused.
+    const session = this.session
     try {
       return await this.legacy(method, params, signal)
     } catch (error) {
       // A legacy server that restarted has forgotten the session: begin a new one, once.
-      if (error instanceof McpError && error.status === 404 && this.session) {
-        this.session = null
-        await this.withStop(() => this.initialize(), signal)
+      if (error instanceof McpError && error.status === 404 && session) {
+        await this.withStop(() => this.renew(session), signal)
         return this.legacy(method, params, signal)
       }
       throw error
     }
+  }
+
+  /** A new session in place of `stale`; calls refused together share the one that is begun. */
+  private renew(stale: string): Promise<void> {
+    if (this.renewing) return this.renewing
+    if (this.session !== null && this.session !== stale) return Promise.resolve()
+    this.session = null
+    this.renewing = this.initialize().finally(() => {
+      this.renewing = null
+    })
+    return this.renewing
   }
 
   private ensureEra(): Promise<void> {

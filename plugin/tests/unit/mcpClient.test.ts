@@ -122,6 +122,33 @@ describe('a legacy server (initialize and a session)', () => {
     expect(methods(server).filter((m) => m === 'initialize')).toHaveLength(2)
   })
 
+  it('lets calls refused together share one new session', async () => {
+    server = await startMcpTestServer({ mode: 'legacy' })
+    const refused = deferred()
+    let refusals = 0
+    const request: McpRequest = async (sent) => {
+      const response = await nodeRequest(sent)
+      // Both calls are refused before either acts on it.
+      if (response.status === 404 && ++refusals === 2) refused.resolve()
+      if (response.status === 404) await refused.promise
+      return response
+    }
+    const client = new McpClient({ url: server.url, headers: {}, request })
+    await client.listTools()
+    server.dropSessions()
+
+    const results = await Promise.all([
+      client.callTool('echo', { text: 'one' }),
+      client.callTool('echo', { text: 'two' }),
+    ])
+
+    expect(results.map((r) => r.content[0])).toEqual([
+      { type: 'text', text: 'echo: one' },
+      { type: 'text', text: 'echo: two' },
+    ])
+    expect(methods(server).filter((m) => m === 'initialize')).toHaveLength(2)
+  })
+
   it('tells the server a call was stopped', async () => {
     const entered = deferred()
     const response = deferred()
