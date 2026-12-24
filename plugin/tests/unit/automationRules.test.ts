@@ -214,6 +214,29 @@ describe('the engine', () => {
       engine.handle(change({ path: 'Notes/later.md' }))
       expect(runs).toHaveLength(31)
     })
+
+    it('several rules kept busy by one note being typed into are not taken for one', () => {
+      rules = ['r1', 'r2', 'r3'].map((id) =>
+        rule({ id, name: id, event: 'note.changed', throttleSeconds: 5 })
+      )
+      for (let second = 0; second < 120; second++) {
+        engine.handle(change())
+        vi.advanceTimersByTime(1000)
+      }
+
+      expect(runs.length).toBeGreaterThan(60)
+      expect(notices).toEqual([])
+    })
+
+    it('one rule running away pauses the others too, and is named', () => {
+      rules = [rule({ event: 'note.changed' }), rule({ id: 'r2', name: 'Other' })]
+      for (let i = 0; i < 31; i++) engine.handle(change({ kinds: ['note.changed'] }))
+      engine.handle(change())
+
+      expect(runs).toHaveLength(30)
+      expect(notices).toHaveLength(1)
+      expect(notices[0]).toContain('Log it')
+    })
   })
 })
 

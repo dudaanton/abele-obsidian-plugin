@@ -513,9 +513,9 @@ run there plus one notice, never an error thrown at the person.
 
 What keeps them from running away: a script's own writes never set off the automation that
 ran it; one automation's write setting off another stops after three in a row; changes to one
-note within the interval are gathered into one run at its end; and more than 30 runs in a
-minute pause every automation until one of them is edited or Obsidian restarts. They do not
-run while the settings file could not be read.
+note within the interval are gathered into one run at its end; and more than 30 runs of
+one automation in a minute pause every automation until one of them is edited or Obsidian
+restarts. They do not run while the settings file could not be read.
 
 An automation runs on the device where the change was made. A change that arrives by sync —
 or from another app, or while Obsidian was closed — runs nothing, because the device where it

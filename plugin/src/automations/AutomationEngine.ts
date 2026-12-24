@@ -17,7 +17,7 @@ import {
 
 /** A rule set off by a rule set off by a rule is as deep as it goes. */
 export const MAX_CHAIN = 3
-/** More runs than this in a minute is taken for a loop. */
+/** More runs of one rule than this in a minute, over all notes, is taken for a loop. */
 export const MAX_RUNS_PER_MINUTE = 30
 
 export interface EngineDeps {
@@ -88,7 +88,8 @@ function fold(first: NoteChange, next: NoteChange): NoteChange {
 
 export class AutomationEngine {
   private slots = new Map<string, Slot>()
-  private recent: number[] = []
+  /** When each rule ran in the last minute: several busy rules are not one running away. */
+  private recent = new Map<string, number[]>()
   private paused = false
 
   constructor(private readonly deps: EngineDeps) {}
@@ -109,7 +110,7 @@ export class AutomationEngine {
   /** Lifts a pause and forgets the per-note waits: the rules were just changed. */
   reset(): void {
     this.paused = false
-    this.recent = []
+    this.recent.clear()
     for (const slot of this.slots.values()) if (slot.timer) window.clearTimeout(slot.timer)
     this.slots.clear()
   }
@@ -153,17 +154,19 @@ export class AutomationEngine {
     if (this.paused) return
 
     const now = Date.now()
-    this.recent = this.recent.filter((at) => now - at < 60_000)
-    if (this.recent.length >= MAX_RUNS_PER_MINUTE) {
+    const recent = (this.recent.get(rule.id) ?? []).filter((at) => now - at < 60_000)
+    if (recent.length >= MAX_RUNS_PER_MINUTE) {
       this.paused = true
       this.deps.notify(
-        `Abele paused automations: more than ${MAX_RUNS_PER_MINUTE} ran within a minute, ` +
+        `Abele paused automations: "${rule.name || rule.scriptName}" ran more than ` +
+          `${MAX_RUNS_PER_MINUTE} times within a minute, ` +
           'which looks like a loop. They start again when an automation is changed in ' +
           'settings, or when Obsidian restarts. Script runs lists what ran.'
       )
       return
     }
-    this.recent.push(now)
+    recent.push(now)
+    this.recent.set(rule.id, recent)
 
     const { chain, ...rest } = change
     const event: AutomationEvent = {
