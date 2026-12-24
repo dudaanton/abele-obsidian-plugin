@@ -24,6 +24,13 @@ export function formatOf(extension: string): PictureFormat {
   return { mime: 'image/png', ext: 'png', sameKind: ext === 'png' }
 }
 
+/** What the picture came out as: a device that cannot write WebP answers with a PNG instead. */
+export function writtenAs(format: PictureFormat, blob: Blob): PictureFormat {
+  return format.mime === 'image/webp' && blob.type !== format.mime
+    ? { mime: 'image/png', ext: 'png', sameKind: false }
+    : format
+}
+
 /** The name a drawn copy of a picture goes by, beside it: free, `drawn`, then numbered. */
 export function drawnPath(
   dir: string,

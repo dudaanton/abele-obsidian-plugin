@@ -28,7 +28,7 @@ import PictureSession from '@/components/drawing/PictureSession.vue'
 import { cropChanged, croppedSize, wholePicture } from './crop'
 import { PictureHistory, type PictureSessionState } from './pictureSession'
 import type { KitMount } from '@/components/obsidian/mount'
-import { drawnPath, flatten, formatOf } from './imageInk'
+import { drawnPath, flatten, formatOf, writtenAs } from './imageInk'
 import { emptyDrawingModel, type DrawingModel } from './model'
 import { keptDrawingThickness } from './penThickness'
 import { DRAWABLE_PICTURES, IMAGE_INK_VIEW_TYPE } from './viewType'
@@ -445,6 +445,10 @@ export class ImageInkView extends ItemView {
     if (!asked && !(await confirmOver(this.app, file.name))) return false
     const blob = await this.picture(file)
     if (!blob) return false
+    if (!writtenAs(formatOf(file.extension), blob).sameKind) {
+      new Notice(t('streamB.pictureFormatKept', { name: file.name }))
+      return false
+    }
     await this.app.vault.modifyBinary(file, await blob.arrayBuffer())
     new Notice(t('streamC.50152f270b1104e2', { v1: String(file.name) }))
     return true
@@ -454,7 +458,7 @@ export class ImageInkView extends ItemView {
   async saveNew(file: TFile, notice = true): Promise<TFile | null> {
     const blob = await this.picture(file)
     if (!blob) return null
-    const format = formatOf(file.extension)
+    const format = writtenAs(formatOf(file.extension), blob)
     const dir = file.parent && file.parent.path !== '/' ? `${file.parent.path}/` : ''
     const path = drawnPath(
       dir,

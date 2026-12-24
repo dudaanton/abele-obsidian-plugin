@@ -3,7 +3,8 @@ import { ImageInkView } from '@/drawing/ImageInkView'
 import { wholePicture } from '@/drawing/crop'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import { useVault } from '../helpers/testEnv'
-import type { TFile } from 'obsidian'
+import { Notice, type TFile } from 'obsidian'
+import { t } from '@/i18n'
 import { PictureHistory } from '@/drawing/pictureSession'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 
@@ -226,3 +227,27 @@ it('keeps the decode error when saving a picture with no decoded pixels', async 
   expect(action).not.toHaveBeenCalled()
   expect(editor.status).toMatchObject({ kind: 'error', text: 'Cannot decode the picture' })
 })
+
+it.each(['image/png', 'image/webp'])(
+  'keeps a WebP file a WebP when the device answers with %s',
+  async (type) => {
+    const encodes = type === 'image/webp'
+    const app = useVault([{ path: 'Pictures/sample.webp', content: 'source' }])
+    const file = app.vault.getAbstractFileByPath('Pictures/sample.webp') as TFile
+    const modify = vi.spyOn(app.vault, 'modifyBinary')
+    const create = vi
+      .spyOn(app.vault, 'createBinary')
+      .mockImplementation(async (path) => ({ path }) as TFile)
+    const host = { app, picture: vi.fn(async () => new Blob(['drawn'], { type })) }
+    Notice.shown.length = 0
+    expect(await ImageInkView.prototype.saveOver.call(host as never, file, true)).toBe(encodes)
+    expect(modify).toHaveBeenCalledTimes(encodes ? 1 : 0)
+    expect(Notice.shown).toHaveLength(1)
+    if (!encodes) expect(Notice.shown[0]).toBe(t('streamB.pictureFormatKept', { name: file.name }))
+    await ImageInkView.prototype.saveNew.call(host as never, file, false)
+    expect(create).toHaveBeenCalledWith(
+      `Pictures/sample drawn.${encodes ? 'webp' : 'png'}`,
+      expect.any(ArrayBuffer)
+    )
+  }
+)

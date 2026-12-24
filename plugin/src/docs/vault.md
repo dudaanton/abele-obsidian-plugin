@@ -3186,7 +3186,7 @@ marker paths use a filled outline with `fill-opacity="0.4"`; older marker paths 
 The picture editor saves crop, quarter turns, mirror and ink together as flattened pixels at
 the source resolution, clipped to the crop frame. Copies use a free `drawn` name beside the
 source. PNG, JPEG and WebP retain their format; HEIC/HEIF copies are JPEG and cannot overwrite
-their source. Edits remain in the open editor until explicitly saved or discarded.
+their source. Where the device cannot write WebP, a WebP is not overwritten and its copy is a PNG. Edits remain in the open editor until explicitly saved or discarded.
 
 A drawing is an `.svg` file anywhere in the vault whose root element carries
 `data-abele-drawing="1"`. Standalone editing and creation have been removed; SVGs open in
