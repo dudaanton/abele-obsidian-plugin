@@ -267,15 +267,22 @@ liveCase(
       const diagnostic = captureSyncFailure(b.vault(), 'reviewed settings apply/reload')
       throw new Error('Settings review did not finish; observed ' + diagnostic, { cause: error })
     } finally {
-      for (const device of devices) {
-        for (const id of s.ids.get(device) || [])
-          if (device.rows().some((one) => one.id === id)) await device.disconnect(id)
-      }
-      for (let i = 0; i < devices.length; i++)
-        devices[i].run(
-          `const path=${JSON.stringify(path)};if(${JSON.stringify(saved[i])}===null){if(await app.vault.adapter.exists(path))await app.vault.adapter.remove(path)}else await app.vault.adapter.write(path,${JSON.stringify(saved[i])});return true`
-        )
-      for (const device of devices) await reloadAs(device.vault(), false)
+      // Each step runs whatever the one before it did: a refused disconnect must not leave this
+      // case's hotkeys in the vault for the files after it.
+      for (const [i, device] of devices.entries())
+        try {
+          for (const id of s.ids.get(device) || [])
+            if (device.rows().some((one) => one.id === id)) await device.disconnect(id)
+        } finally {
+          try {
+            device.run(
+              `const path=${JSON.stringify(path)};if(${JSON.stringify(saved[i])}===null){if(await app.vault.adapter.exists(path))await app.vault.adapter.remove(path)}else await app.vault.adapter.write(path,${JSON.stringify(saved[i])});return true`,
+              true
+            )
+          } finally {
+            await reloadAs(device.vault(), false)
+          }
+        }
     }
   },
   fixture
