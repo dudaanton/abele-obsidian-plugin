@@ -1,3 +1,4 @@
+import { attributedApp } from '@/automations/attributedApp'
 import { hashScriptFile } from './uploadFiles'
 import { multipartFetch, type Multipart } from './multipart'
 import { workspaceTab } from '../helpers/workspaceTab'
@@ -255,6 +256,11 @@ export function buildScriptContext(opts: {
     s.throwIfAborted()
     if (!opts.onWrite) return
     for (const path of paths) if (path) opts.onWrite(path)
+  }
+  /** For work whose paths are known only as it writes: an agent's, a template's, an archive's. */
+  const writingApp = () => {
+    const app = appOf(opts.toolContext)
+    return opts.onWrite ? attributedApp(app, opts.onWrite) : app
   }
 
   const skipScope = { skipScope: true, scriptAuthor: true }
@@ -578,11 +584,7 @@ export function buildScriptContext(opts: {
     async createFromTemplate(templatePath: string): Promise<void> {
       const { getTemplateComposable } = await import('@/composables/useTemplates')
       s.throwIfAborted()
-      await getTemplateComposable().startCreateFlowWithTemplate(
-        templatePath,
-        s,
-        appOf(opts.toolContext)
-      )
+      await getTemplateComposable().startCreateFlowWithTemplate(templatePath, s, writingApp())
     },
 
     // ── Network ──
@@ -871,7 +873,7 @@ export function buildScriptContext(opts: {
             tools,
             model,
             signal: s,
-            app: appOf(opts.toolContext),
+            app: writingApp(),
           },
           target,
           // Each fan-out branch has its own cache and created-file grants.
@@ -913,7 +915,7 @@ export function buildScriptContext(opts: {
 
     async unzip(zipPath: string, targetFolder?: string): Promise<string[]> {
       const { extractArchive, MAX_ZIP_BYTES } = await import('./unzip')
-      const app = appOf(opts.toolContext)
+      const app = writingApp()
       const file = app.vault.getAbstractFileByPath(zipPath)
       if (!(file instanceof TFile)) throw new Error(`File not found: ${zipPath}`)
 
