@@ -6,6 +6,7 @@ import { reviewKeyDestinations } from '@/secrets/destinationReview'
 import { createTask, createTaskAndInsert } from '@/commands/createTask'
 import { createTransaction, createTransactionAndInsert } from '@/commands/createTransaction'
 import { createTimeEntry, stopActiveTimeEntry } from '@/commands/createTimeEntry'
+import { pathToWikilink } from '@/helpers/pathsHelpers'
 import { createNoteInGroup } from '@/commands/createNoteInGroup'
 import { findAndReplace } from '@/commands/findAndReplace'
 import { importFiles } from '@/commands/importFiles'
@@ -226,7 +227,7 @@ export function registerCoreCommands(plugin: CoreCommandHost) {
     callback: () => {
       const file = plugin.app.workspace.getActiveFile()
       if (file) {
-        void createTimeEntry({ groups: [`[[${file.basename}]]`] })
+        void createTimeEntry({ groups: [pathToWikilink(file.path)] })
       }
     },
   })

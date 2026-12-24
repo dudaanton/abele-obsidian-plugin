@@ -1,6 +1,7 @@
 import { withPluginLifecycle } from '../helpers/pluginHost'
 import { copyMapLocation } from '@/maps/copyLocation'
 import { describe, expect, it, vi } from 'vitest'
+import { createTimeEntry } from '@/commands/createTimeEntry'
 import { registerCoreCommands } from '@/startup/registerCoreCommands'
 import type { Command } from 'obsidian'
 import { TimelineSidebarView, TIMELINE_SIDEBAR_VIEW_TYPE } from '@/views/TimelineSidebarView'
@@ -9,6 +10,10 @@ import { FinanceSidebarView } from '@/views/FinanceSidebarView'
 import { TimeTrackingSidebarView } from '@/views/TimeTrackingSidebarView'
 import { ScriptRunsView } from '@/views/ScriptRunsView'
 
+vi.mock('@/commands/createTimeEntry', () => ({
+  createTimeEntry: vi.fn().mockResolvedValue(undefined),
+  stopActiveTimeEntry: vi.fn().mockResolvedValue(true),
+}))
 vi.mock('@/maps/copyLocation', () => ({ copyMapLocation: vi.fn().mockResolvedValue(undefined) }))
 
 describe('core command registration', () => {
@@ -81,5 +86,21 @@ describe('core command registration', () => {
     host.activateView.mockClear()
     ribbons[0].run()
     expect(host.activateView).toHaveBeenCalledWith(TIMELINE_SIDEBAR_VIEW_TYPE)
+  })
+
+  it('starts a timer for the note in front, not for another of the same name', () => {
+    const commands: Command[] = []
+    const host = withPluginLifecycle({
+      app: {
+        workspace: { getActiveFile: () => ({ path: 'Work/Sample.md', basename: 'Sample' }) },
+      },
+      addCommand: (command: Command) => {
+        commands.push(command)
+      },
+      addRibbonIcon: () => {},
+    })
+    registerCoreCommands(host as never)
+    commands.find((command) => command.id === 'start-timer')!.callback!()
+    expect(createTimeEntry).toHaveBeenCalledWith({ groups: ['[[Work/Sample|Sample]]'] })
   })
 })
