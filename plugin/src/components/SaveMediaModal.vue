@@ -270,6 +270,9 @@ const getMediaPatterns = (): Array<{ regex: RegExp; type: string }> => {
   return patterns
 }
 
+/** What the last scan looked for. The fields stay editable after it, the list it found does not. */
+let scannedPatterns = getMediaPatterns()
+
 const patternToRegex = (pat: string): RegExp => {
   const escaped = pat
     .replace(/[.+^${}()|[\]\\?]/g, '\\$&')
@@ -326,7 +329,7 @@ const scanFile = async (file: TFile, seen: Set<string>): Promise<MediaItem[]> =>
   const content = await app.vault.read(file)
   const found: MediaItem[] = []
 
-  for (const { regex, type } of getMediaPatterns()) {
+  for (const { regex, type } of scannedPatterns) {
     regex.lastIndex = 0
     let match: RegExpExecArray | null
     while ((match = regex.exec(content)) !== null) {
@@ -352,6 +355,7 @@ const scan = async () => {
   scanned.value = false
   items.value = []
   scannedFiles.value = 0
+  scannedPatterns = getMediaPatterns()
 
   try {
     const files = getFilesToScan()
@@ -566,7 +570,7 @@ const savedEmbed = (text: string, offset: number, words: string, localPath: stri
 const pointAtSaved = (content: string, url: string, localPath: string): string => {
   const escapedUrl = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const source = new RegExp(`(src=["'])${escapedUrl}(?=["'])`, 'gi')
-  return getMediaPatterns().reduce(
+  return scannedPatterns.reduce(
     (text, { regex, type }) =>
       text.replace(regex, (whole: string, found: string, offset: number) => {
         if (found !== url) return whole

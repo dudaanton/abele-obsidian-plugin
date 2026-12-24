@@ -16,7 +16,7 @@ afterEach(() => vi.restoreAllMocks())
 
 const URL_A = 'https://media.sample.invalid/a.png'
 
-async function save(content: string) {
+async function save(content: string, propertiesAfterScan?: string) {
   const app = useVault([{ path: 'sample-note.md', content }])
   const wrapper = mount(SaveMediaModal, {
     shallow: true,
@@ -25,6 +25,7 @@ async function save(content: string) {
   try {
     const state = (wrapper.vm as any).$.setupState
     await state.scan()
+    if (propertiesAfterScan !== undefined) state.setProps(propertiesAfterScan)
     const item = state.items.find((i: { url: string }) => i.url === URL_A)
     await state.downloadItem(item)
     await flushPromises()
@@ -101,4 +102,14 @@ it('leaves the caption out where the line may or may not be a table row', async 
     `| ![Harbour](${URL_A}) | Notes |\n| --- |\n\n| A | B |\n|---|---|\n![Quay](${URL_A})`
   )
   expect(text).toBe(`| ![[${saved}]] | Notes |\n| --- |\n\n| A | B |\n|---|---|\n![[${saved}]]`)
+})
+
+it('updates every place the scan found, whatever Properties says by then', async () => {
+  const { saved, text } = await save(`---\ncover: ${URL_A}\n---`, 'banner')
+  expect(text).toBe(`---\ncover: ${saved}\n---`)
+})
+
+it('leaves alone a property named only after the scan', async () => {
+  const { saved, text } = await save(`---\nphoto: ${URL_A}\n---\n![](${URL_A})`, 'photo')
+  expect(text).toBe(`---\nphoto: ${URL_A}\n---\n![[${saved}]]`)
 })
