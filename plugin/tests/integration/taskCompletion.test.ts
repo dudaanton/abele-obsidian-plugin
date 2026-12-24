@@ -203,6 +203,12 @@ describe('task completion in a card and in the note header', () => {
       expect(made(env)).toHaveLength(2)
     })
 
+    it('each get their own when both are done at the same moment', async () => {
+      const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' }, [series(other, {})])
+      await Promise.all([card().toggle(), cardOf(other).toggle()])
+      expect(made(env)).toHaveLength(2)
+    })
+
     it('does not take the occurrence of a reopened task for its own', async () => {
       const env = taskHarness({ due: '2028-01-30', recurrence: 'every day' }, [series(other, {})])
       const first = card()

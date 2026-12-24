@@ -65,6 +65,9 @@ export interface TaskCreateDTO {
  */
 const madeOccurrences = new WeakMap<TFile, TFile | null>()
 
+/** The next occurrence being made now: a second one waits, not to be given the same free name. */
+let making: Promise<void> = Promise.resolve()
+
 /** The groups as written. */
 const groupsOf = (groups: unknown): string[] =>
   Array.isArray(groups) ? groups.filter((g): g is string => typeof g === 'string') : []
@@ -283,6 +286,12 @@ export class Task {
   }
 
   async createNewRecurrentTask() {
+    const run = making.then(() => this.makeNextOccurrence())
+    making = run.catch(() => {})
+    return run
+  }
+
+  private async makeNextOccurrence() {
     const recurrenceParser = new RecurrenceParser()
     if (this.recurrence && recurrenceParser.parse(this.recurrence)) {
       let newTaskDue: dayjs.Dayjs | null = null
