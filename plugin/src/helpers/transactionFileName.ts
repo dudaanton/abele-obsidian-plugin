@@ -4,9 +4,8 @@ import { DATE_FORMAT } from '@/constants/dates'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { parseNoteContent, renderTemplate } from './notesUtils'
 import { cleanFileName } from './pathsHelpers'
-import { renamedElsewhere } from './renamedElsewhere'
 import { cleanTaskName } from './tasksUtils'
-import { getAvailablePath } from './vaultUtils'
+import { getAvailablePath, renamedElsewhere } from './vaultUtils'
 
 const stripWikilink = (s?: string | null) => (s ? s.replace(/\[\[|\]\]/g, '').trim() : '')
 

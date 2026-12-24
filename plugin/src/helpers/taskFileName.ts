@@ -1,9 +1,8 @@
 import type { App, TFile } from 'obsidian'
 import { parseNoteContent } from './notesUtils'
 import { getFolderFromPath, resolvePath } from './pathsHelpers'
-import { renamedElsewhere } from './renamedElsewhere'
 import { cleanTaskName } from './tasksUtils'
-import { getAvailablePath } from './vaultUtils'
+import { getAvailablePath, renamedElsewhere } from './vaultUtils'
 
 /**
  * A task note is named after the first line of its text, and renamed whenever that line
