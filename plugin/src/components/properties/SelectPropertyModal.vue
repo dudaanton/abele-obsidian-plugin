@@ -148,7 +148,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import Modal from '../obsidian/Modal.vue'
 import Setting from '../obsidian/Setting.vue'
 import Input from '../obsidian/Input.vue'
@@ -237,11 +237,16 @@ const rename = (idx: number) => {
   if (!from || !stale(idx)) return
   const to = draft.options[idx].value.trim()
   // The list takes the new name now, so that is what the option goes on from. One the list no
-  // longer has stays a change made here.
+  // longer has stays a change made here, unless the list took it back with that name.
   const option = was[idx]
-  if (option?.value === from && props.property.options.some((o) => o.value === from))
-    option.value = to
+  const listed = (name: string) => props.property.options.some((o) => o.value === name)
+  const goOn = () => {
+    if (option?.value === from) option.value = to
+  }
+  const kept = listed(from)
+  if (kept) goOn()
   emit('rename', from, to)
+  if (!kept) void nextTick(() => listed(to) && goOn())
 }
 
 const change = (patch: Partial<SelectProperty>) => Object.assign(draft, patch)

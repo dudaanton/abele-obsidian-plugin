@@ -53,14 +53,14 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Setting from '../obsidian/Setting.vue'
 import Section from '../obsidian/Section.vue'
 import EmptyState from '../obsidian/EmptyState.vue'
 import Icon from '../obsidian/Icon.vue'
 import SelectMark from '../properties/SelectMark.vue'
 import SelectPropertyModal from '../properties/SelectPropertyModal.vue'
-import type { SelectProperty } from '@/properties/select'
+import type { SelectOption, SelectProperty } from '@/properties/select'
 
 /**
  * The settings' list of select properties. Saving is the caller's: it gets the whole list back
@@ -86,6 +86,14 @@ const list = computed(() => props.modelValue)
 const initialKey = props.initialEdit && list.value[props.initialEdit.property]?.key
 const editing = ref<string | null>(initialKey ?? null)
 const edited = computed(() => list.value.find((p) => p.key === editing.value))
+/** Each option of the open property as last on the list, with its place there. */
+const seen = new Map<string, { option: SelectOption; at: number }>()
+watch(editing, () => seen.clear(), { flush: 'sync' })
+watch(
+  edited,
+  (property) => property?.options.forEach((option, at) => seen.set(option.value, { option, at })),
+  { immediate: true, flush: 'sync' }
+)
 const openAt = computed(() =>
   initialKey !== undefined && editing.value === initialKey ? props.initialEdit?.option : undefined
 )
@@ -101,7 +109,8 @@ const save = (property: SelectProperty) => {
 }
 
 /** The option's new name is saved as the notes take it, not when the window is done: closed
-    without that, the notes would hold a name the list does not have. */
+    without that, the notes would hold a name the list does not have. An option another device
+    removed meanwhile comes back under that name, as it last was. */
 const rename = (from: string, to: string) => {
   const property = edited.value
   if (property) {
@@ -109,6 +118,10 @@ const rename = (from: string, to: string) => {
     const options = taken
       ? property.options.filter((o) => o.value !== from)
       : property.options.map((o) => (o.value === from ? { ...o, value: to } : o))
+    if (!options.some((o) => o.value === to)) {
+      const last = seen.get(from)
+      options.splice(last?.at ?? options.length, 0, { ...last?.option, value: to })
+    }
     emit(
       'update:modelValue',
       list.value.map((p) => (p === property ? { ...p, options } : p))

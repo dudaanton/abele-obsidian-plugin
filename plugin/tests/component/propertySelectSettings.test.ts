@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import SelectPropertyModal from '@/components/properties/SelectPropertyModal.vue'
 import SelectPropertiesSettings from '@/components/settings/SelectPropertiesSettings.vue'
 import Input from '@/components/obsidian/Input.vue'
@@ -127,4 +127,30 @@ it('keeps an option renamed in notes that another device removed meanwhile', asy
   expect(view.emitted('save')?.[0]).toEqual([
     { ...property, options: [{ value: 'Complete' }, { value: 'Waiting' }] },
   ])
+})
+it('puts an option renamed in notes on the list though another device removed it', async () => {
+  const ready = { value: 'Ready', color: 'green' as const }
+  view = mount(SelectPropertiesSettings, {
+    props: {
+      modelValue: [{ ...property, options: [ready, { value: 'Waiting' }] }],
+      uses: (_key: string, value: string) => (value === 'Ready' ? 3 : 0),
+      initialEdit: { property: 0, option: 0 },
+      'onUpdate:modelValue': (list: SelectProperty[]) => view.setProps({ modelValue: list }),
+    },
+    global: { stubs: { Modal: modal } },
+  })
+  const window = view.findComponent(SelectPropertyModal)
+  await view.setProps({ modelValue: [{ ...property, options: [{ value: 'Waiting' }] }] })
+  await window.findAllComponents(Input)[1].vm.$emit('update:model-value', 'Complete')
+  await view.get('.abele-select-property__stale a').trigger('click')
+  await flushPromises()
+  const options = () => (view.props('modelValue') as SelectProperty[])[0].options
+  expect(options()).toEqual([{ value: 'Complete', color: 'green' }, { value: 'Waiting' }])
+  // Named once more before Done, it is still that one option.
+  await window.findAllComponents(Input)[1].vm.$emit('update:model-value', 'Final')
+  await window
+    .findAllComponents(Button)
+    .find((b) => b.props('accent'))!
+    .trigger('click')
+  expect(options()).toEqual([{ value: 'Final', color: 'green' }, { value: 'Waiting' }])
 })
