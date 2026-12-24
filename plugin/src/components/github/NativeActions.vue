@@ -1,25 +1,25 @@
 <template>
   <Section title="Conversation actions">
     <Input
-      v-model="body"
+      v-model="draft.body"
       as-text-area
       :rows="3"
       aria-label="Comment"
       placeholder="Write a comment"
-      :disabled="busy || uncertain"
+      :disabled="draft.busy || uncertain"
     />
     <div class="modal-button-container">
       <Button
         text="Comment"
         tooltip="Post this comment to the service"
-        :disabled="busy || uncertain || !body.trim()"
+        :disabled="draft.busy || uncertain || !draft.body.trim()"
         @click="comment"
       />
       <Button
         v-if="pull && open && head"
         text="Merge"
         tooltip="Review and confirm merging this exact pull request head"
-        :disabled="busy || uncertain"
+        :disabled="draft.busy || uncertain"
         @click="confirming = true"
       />
     </div>
@@ -40,54 +40,59 @@
   </Section>
 </template>
 <script setup lang="ts">
-import { ref, onBeforeUnmount } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import Section from '../obsidian/Section.vue'
 import Input from '../obsidian/Input.vue'
 import Button from '../obsidian/Button.vue'
 import ConfirmModal from '../obsidian/ConfirmModal.vue'
 import { ForgejoUnknownWrite } from '@/forge/forgejoClient'
+import { commentDraft } from '@/forge/commentDrafts'
 const props = defineProps<{
   writer: {
     comment(index: number, body: string): Promise<void>
     merge(index: number, head: string): Promise<void>
   }
+  /** Which item the text belongs to; the box can close and open again without losing it. */
+  draftKey: string
   number: number
   head?: string
   open: boolean
   pull: boolean
 }>()
 const emit = defineEmits<{ (e: 'refresh'): void }>()
-const body = ref(''),
-  error = ref(''),
-  busy = ref(false),
+const draft = computed(() => commentDraft(props.draftKey))
+const error = ref(''),
   confirming = ref(false),
   uncertain = ref(false)
 let active = true
 onBeforeUnmount(() => {
   active = false
 })
-async function send(operation: () => Promise<void>, clear: boolean) {
-  if (busy.value || uncertain.value) return
-  busy.value = true
+async function send(operation: () => Promise<void>, sent?: string) {
+  const at = draft.value
+  if (at.busy || uncertain.value) return
+  at.busy = true
   error.value = ''
   try {
     await operation()
-    if (active) {
-      if (clear) body.value = ''
-      emit('refresh')
-    }
+    // Also when the box has closed meanwhile, or the sent text would be there to send again.
+    if (sent !== undefined && at.body === sent) at.body = ''
+    if (active) emit('refresh')
   } catch (problem) {
     if (active) {
       error.value = problem instanceof Error ? problem.message : String(problem)
       uncertain.value = problem instanceof ForgejoUnknownWrite
     }
   } finally {
-    if (active) busy.value = false
+    at.busy = false
   }
 }
-const comment = () => send(() => props.writer.comment(props.number, body.value), true)
+const comment = () => {
+  const text = draft.value.body
+  return send(() => props.writer.comment(props.number, text), text)
+}
 const merge = () => {
   confirming.value = false
-  return send(() => props.writer.merge(props.number, props.head), false)
+  return send(() => props.writer.merge(props.number, props.head))
 }
 </script>

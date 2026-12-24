@@ -72,6 +72,65 @@ describe('Forgejo approved repository views', () => {
       view.unmount()
     }
   })
+  it('keeps a typed comment while the changed files or another item are looked at', async () => {
+    const answers: Record<string, unknown> = {
+      '/issues/12': { number: 12, title: 'Sample issue', state: 'open' },
+      '/issues/14': { number: 14, title: 'Sample change', state: 'open', pull_request: {} },
+      '/pulls/14': { number: 14, title: 'Sample change', state: 'open' },
+    }
+    const client = new ForgejoClient(
+      deployment('forgejo', base),
+      { connectionId: 'one', generation: 'sample', assertCurrent() {} },
+      async ({ url }) => ({
+        status: 200,
+        headers: {},
+        text: '',
+        arrayBuffer: new ArrayBuffer(0),
+        json: answers[url.split('/sample/project')[1]] ?? [],
+      }),
+      ''
+    )
+    const at = (path: string) => `${base}/sample/project/${path}`
+    const model = reactive<GithubViewModel>({
+      url: at('issues/14'),
+      target: parseForSettings(at('issues/14')),
+      nonce: 0,
+      screen: emptyScreen(),
+      tree: false,
+    })
+    const view = mount(GithubItem, {
+      props: { model, enabled: true, source: forgejoRepository(client, 'sample/project') },
+    })
+    const box = () => view.find('textarea[aria-label="Comment"]')
+    const text = () => (box().element as HTMLTextAreaElement).value
+    const tab = async (name: string) => {
+      await view
+        .findAll('[role="tab"]')
+        .find((item) => item.text().includes(name))!
+        .trigger('click')
+      await flushPromises()
+    }
+    const go = async (path: string) => {
+      model.url = at(path)
+      model.target = parseForSettings(at(path))
+      model.nonce++
+      await flushPromises()
+    }
+    try {
+      await flushPromises()
+      await box().setValue('Half a sample comment')
+      await tab('Files')
+      expect(box().exists()).toBe(false)
+      await tab('Conversation')
+      expect(text()).toBe('Half a sample comment')
+      await go('issues/12')
+      expect(text()).toBe('')
+      await go('pulls/14')
+      expect(text()).toBe('Half a sample comment')
+    } finally {
+      view.unmount()
+    }
+  })
   it('offers the shared comparison base picker for a native file', async () => {
     const sha = 'a'.repeat(40)
     const client = new ForgejoClient(

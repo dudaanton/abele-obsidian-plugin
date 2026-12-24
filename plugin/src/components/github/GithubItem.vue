@@ -358,6 +358,7 @@
               (shown.kind === 'pull' && pull && pullTab === 'conversation'))
           "
           :key="`${source.cacheNamespace}:${shown.kind}:${head.number}`"
+          :draft-key="`${sourceKey(source.identity)}#${head.number}`"
           :writer="source.github.writes"
           :number="shown.kind === 'issue' ? issue!.number : pull!.number"
           :head="pull?.headSha"
@@ -376,6 +377,7 @@ import { presentUiField } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import DrawerViewSwitch from '@/components/obsidian/DrawerViewSwitch.vue'
 import { isNativeForge, nativeLabel } from '@/forge/native'
+import { sourceKey } from '@/repository/source'
 import { computed, ref } from 'vue'
 import EmptyState from '../obsidian/EmptyState.vue'
 import { openAbeleSettings } from '@/components/settings/settingsTab'

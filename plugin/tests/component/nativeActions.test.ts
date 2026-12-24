@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import NativeActions from '@/components/github/NativeActions.vue'
 import PullRequestDialog from '@/components/nodeWork/PullRequestDialog.vue'
+import { deferred } from '../helpers/deferred'
 import { useVault } from '../helpers/testEnv'
 it('cancels native PR creation without submitting or offering an unsupported draft', async () => {
   useVault([])
@@ -33,7 +34,14 @@ it('writes only on submit, keeps failed comments, and cancels merge without a re
     merge: vi.fn(),
   }
   const view = mount(NativeActions, {
-    props: { writer, number: 14, head: 'a'.repeat(40), open: true, pull: true },
+    props: {
+      draftKey: 'sample-failed',
+      writer,
+      number: 14,
+      head: 'a'.repeat(40),
+      open: true,
+      pull: true,
+    },
   })
   await view.find('textarea').setValue('Sample comment')
   expect(writer.comment).not.toHaveBeenCalled()
@@ -51,4 +59,32 @@ it('writes only on submit, keeps failed comments, and cancels merge without a re
     .trigger('click')
   expect(writer.merge).not.toHaveBeenCalled()
   view.unmount()
+})
+const box = (view: ReturnType<typeof mount>) => view.find('textarea').element as HTMLTextAreaElement
+const press = (view: ReturnType<typeof mount>) =>
+  view
+    .findAll('button')
+    .find((b) => b.text() === 'Comment')!
+    .trigger('click')
+it('keeps a comment on its way from being sent again by a box opened meanwhile', async () => {
+  useVault([])
+  const sending = deferred<void>()
+  const writer = { comment: vi.fn(() => sending.promise), merge: vi.fn() }
+  const show = (draftKey: string) =>
+    mount(NativeActions, { props: { draftKey, writer, number: 14, open: true, pull: true } })
+  const first = show('sample-sending')
+  await first.find('textarea').setValue('Sample comment')
+  await press(first)
+  first.unmount()
+  const second = show('sample-sending')
+  expect(box(second).value).toBe('Sample comment')
+  await press(second)
+  expect(writer.comment).toHaveBeenCalledOnce()
+  sending.resolve()
+  await flushPromises()
+  expect(box(second).value).toBe('')
+  const other = show('sample-other')
+  expect(box(other).value).toBe('')
+  second.unmount()
+  other.unmount()
 })
