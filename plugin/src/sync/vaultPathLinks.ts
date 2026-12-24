@@ -38,6 +38,7 @@ import {
 } from './installationClock'
 
 export { assertNoLinkedAncestors } from './vaultPathAncestors'
+export { connectionSetting } from './connectionPathPolicy'
 export { connectionInspectionApp, connectionJournalApp } from './connectionViews'
 export type { AdapterMutation, InstallationEpochPort } from './installationClock'
 
@@ -2271,21 +2272,14 @@ export function folderMutations(vault: Vault): FolderMutations {
 }
 
 import { FolderScopeError } from './scopedFileSystem'
-import { IGNORE_FILE } from './scope'
+import { connectionPathPolicy } from './connectionPathPolicy'
 
 import {
-  withinRoot,
   connectionHost,
   CONNECTION_HOST,
   CONNECTION_ROOT_SYMLINK,
   CONNECTION_PRIVATE_SYMLINK,
 } from './connectionPaths'
-
-/** Control inputs only: no directory discovery or filesystem mutation capability. */
-export function connectionSetting(path: string): boolean {
-  return path === IGNORE_FILE
-}
-const SETTINGS_READS = new Set(['exists', 'stat', 'read', 'readBinary', 'readBinaryPrefix'])
 
 /** One adapter capability for startup, inspection and runtime; no vault-wide fallback. */
 export function connectionAdapter(
@@ -2295,80 +2289,10 @@ export function connectionAdapter(
 ): DataAdapter {
   adapter = guardedVaultAdapter(adapter)
   const currentRoot = () => (typeof rootInput === 'function' ? rootInput() : rootInput)
-  const pathArgument = (value: unknown): string => {
-    if (typeof value !== 'string')
-      throw new FolderScopeError('Invalid connection path; sync stopped')
-    return value
-  }
-  const metadata = new Set(['stat', 'exists', 'mkdir', 'access', 'lstat'])
-  const singles = new Set([
-    'list',
-    'stat',
-    'exists',
-    'read',
-    'readBinary',
-    'readBinaryPrefix',
-    'write',
-    'writeBinary',
-    'append',
-    'appendBinary',
-    'process',
-    'mkdir',
-    'remove',
-    'rmdir',
-    'trashSystem',
-    'trashLocal',
-    'getFullPath',
-    'getResourcePath',
-    'readFile',
-    'writeFile',
-    'appendFile',
-    'unlink',
-    'open',
-    'access',
-    'lstat',
-    'realpath',
-    'readlink',
-    'queue',
-    'reconcileInternalFile',
-    'chmod',
-    'utimes',
-    'readdir',
-  ])
-  const pairs = new Set(['rename', 'copy', 'copyFile', 'link'])
-  const ancestor = (path: string, target: string) => target.startsWith(path + '/')
-  const check = (
-    path: string,
-    method: string,
-    physicalRoot = currentRoot(),
-    privateArea = privateRoot,
-    native = false
-  ) => {
-    if (native) {
-      path = path.replace(/\\/g, '/')
-      physicalRoot = physicalRoot.replace(/\\/g, '/')
-      privateArea = privateArea.replace(/\\/g, '/')
-    } else if (path.includes('\\'))
-      throw new FolderScopeError('Invalid connection path; sync stopped')
-    const scaffolding = privateArea.includes('/connections/')
-      ? privateArea.slice(0, privateArea.indexOf('/connections/'))
-      : privateArea
-    const parts = path.split('/')
-    if (
-      parts.some(
-        (part, index) => part.trim() === '..' || part.trim() === '.' || (part === '' && index !== 0)
-      )
-    )
-      throw new FolderScopeError('Invalid connection path; sync stopped')
-    if (
-      (!native && connectionSetting(path) && SETTINGS_READS.has(method)) ||
-      withinRoot(path, physicalRoot) ||
-      withinRoot(path, privateArea) ||
-      (metadata.has(method) && withinRoot(path, scaffolding) && ancestor(path, privateArea))
-    )
-      return
-    throw new FolderScopeError('The local path is outside this connection; sync stopped: ' + path)
-  }
+  const { pathArgument, metadata, singles, pairs, ancestor, check } = connectionPathPolicy(
+    currentRoot,
+    privateRoot
+  )
   const native = Reflect.get(adapter, 'fsPromises')
   const full = Reflect.get(adapter, 'getFullPath')
   // This bound probe grants no general access to ancestors of the connection root.
