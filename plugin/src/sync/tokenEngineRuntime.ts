@@ -128,6 +128,8 @@ export interface TokenEngineOptions {
   engineClient?(client: EngineClient): EngineClient
   engineState?: StateStore
   publicationChanged?(): void
+  /** What interrupted downloads left behind; `settle` runs while nothing is being received. */
+  abandonedReceipts?: { any(): Promise<boolean>; settle(): Promise<void> }
   scopeInput?(
     selective: SelectiveSettings
   ): Promise<{ key: string; ignore: PathMatcher; localCandidates?: readonly string[] }>
@@ -3499,7 +3501,7 @@ export class TokenEngineRuntime
       !(await state.getMeta?.('pull-cleanup-head')) &&
       !(await state.metadataKeys?.('removal-'))?.length
     )
-      return
+      return this.settleAbandonedReceipts()
     this.assertHeld()
     await this.engine.runExclusive(async () => {
       this.assertHeld()
@@ -3512,6 +3514,16 @@ export class TokenEngineRuntime
         throw new EngineError('io', 'Connection cleanup requires recovery')
       this.assertHeld()
     })
+    await this.settleAbandonedReceipts()
+  }
+  /** The safety check that follows names whatever this could not settle. */
+  private async settleAbandonedReceipts(): Promise<void> {
+    const receipts = this.options.abandonedReceipts
+    try {
+      if (await receipts?.any()) await this.engine.runExclusive(() => receipts.settle())
+    } catch (error) {
+      console.debug('[abele-sync] what interrupted downloads left is kept', error)
+    }
   }
   async disconnect(): Promise<void> {
     this.invalidate()

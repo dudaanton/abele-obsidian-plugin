@@ -230,7 +230,12 @@ function quote(value: unknown): string {
 
 export function buildFakeVault(
   specs: FakeFileSpec[],
-  options: { sensitiveNames?: boolean; appendBinary?: boolean } = {}
+  options: {
+    sensitiveNames?: boolean
+    appendBinary?: boolean
+    /** Move a hidden folder with everything in it, as a real disk does. */
+    movesFolders?: boolean
+  } = {}
 ): FakeApp {
   const delays = new OperationDelays<'frontmatter' | 'metadata'>()
   const files: TFile[] = []
@@ -912,6 +917,26 @@ export function buildFakeVault(
 
         async rename(path: string, newPath: string) {
           const from = actualPath(path)
+          const folder =
+            from === null && options.movesFolders && isHidden(path) ? actualFolder(path) : null
+          if (folder) {
+            // A folder nobody indexes moves with everything in it, as on any disk.
+            if (actualPath(newPath) !== null || actualFolder(newPath) !== null)
+              throw new Error(`EEXIST: ${newPath} is taken`)
+            const prefix = `${folder}/`
+            const inside = [...disk.keys()].filter((held) => held.startsWith(prefix))
+            for (const held of [...diskFolders])
+              if (held === folder || held.startsWith(prefix)) {
+                diskFolders.delete(held)
+                ensureDiskFolder(newPath + held.slice(folder.length))
+              }
+            for (const held of inside) {
+              const entry = entryAt(held)
+              removeFile(held)
+              placeFile(newPath + held.slice(folder.length), entry)
+            }
+            return
+          }
           if (from === null) throw new Error(`ENOENT: no such file: ${path}`)
           const entry = entryAt(from)
           if (!entry) throw new Error(`ENOENT: no such file: ${path}`)

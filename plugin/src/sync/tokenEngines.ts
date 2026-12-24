@@ -534,16 +534,18 @@ export class TokenEngines {
             stopped
           )
           try {
+            const files = new ObsidianFileSystem(scopedApp, {
+              connectionId: id,
+              journalOwner: id,
+              beforeEngineMutation: async () => stopped(),
+            })
             if (await store.getMeta('pull-cleanup-head')) {
-              const files = new ObsidianFileSystem(scopedApp, {
-                connectionId: id,
-                journalOwner: id,
-                beforeEngineMutation: async () => stopped(),
-              })
               await recoverPendingPullWrites(files, store, [])
               if (await store.getMeta('pull-cleanup-head'))
                 throw new Error('Connection cleanup requires recovery')
             }
+            // After a deletion on the server even bytes that were only arriving are kept.
+            await files.settleAbandonedReceipts(store, deleting ? 'keep' : 'discard')
           } finally {
             store.close()
           }
@@ -1299,7 +1301,10 @@ export class TokenEngines {
           )
           await ordinary.fenceRecovery(state, head.head_seq)
         })
-      await stage('Recovering local files', () => ordinary.recover())
+      await stage('Recovering local files', async () => {
+        await ordinary.recover()
+        await ordinary.settleAbandonedReceipts(state)
+      })
       // Validate retained recovery bytes here. recoverExternalState below owns the
       // single full projection inspection, including configuration/control files.
       await stage(
@@ -1316,6 +1321,7 @@ export class TokenEngines {
             false,
             false,
             false,
+            true,
             true
           ),
         true
@@ -1547,6 +1553,10 @@ export class TokenEngines {
           takeOver: offloads.takeOver,
           exchanged: offloads.bringTaken,
           recoverPlacement: () => ordinary.recover(),
+          abandonedReceipts: {
+            any: () => ordinary.hasReceipts(),
+            settle: () => ordinary.settleAbandonedReceipts(state),
+          },
           retirePlacement: (generation, archive) => ordinary.retireGeneration(generation, archive),
           fencePlacement: (head) => ordinary.fenceRecovery(state, head),
           scopeInput: async (selective) => {

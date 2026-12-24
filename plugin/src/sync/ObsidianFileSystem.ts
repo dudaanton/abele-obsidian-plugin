@@ -1406,6 +1406,48 @@ export class ObsidianFileSystem implements FileSystem {
     if (inspectedAbsent(this.startupInventory?.(), this.conditionalRoot)) return Promise.resolve()
     return this.conditional.recover()
   }
+  /** Whether any download, running or interrupted, still has its own records on the disk. */
+  async hasReceipts(): Promise<boolean> {
+    return (
+      (await this.conditional.leftovers()).size > 0 ||
+      (await this.journal.currentEntries()).some((entry) => !!entry.conditionalReceipt)
+    )
+  }
+  /** While nothing is being received, retire what interrupted downloads left and the ledger no
+   * longer names. What it names is left to the engine, whose next exchange settles it. */
+  async settleAbandonedReceipts(
+    state: Pick<StateStore, 'getMeta' | 'metadataKeys'>,
+    incoming: 'discard' | 'keep' = 'discard'
+  ): Promise<void> {
+    this.runtimeFence?.assertOwned()
+    let named: Promise<ReadonlySet<string>> | undefined
+    const owners = () =>
+      (named ??= (async () => {
+        const budget = new SyncTaskBudget()
+        const ids = new Set<string>()
+        // Every kind of download intent counts, whatever its shape.
+        for (const key of await state.metadataKeys('pull-')) {
+          const pause = budget.metadataRow()
+          if (pause !== undefined) await pause
+          for (const [, id] of ((await state.getMeta(key)) ?? '').matchAll(
+            /"([a-zA-Z0-9-]{1,128})"/g
+          ))
+            ids.add(id)
+        }
+        return ids
+      })())
+    if (!inspectedAbsent(this.startupInventory?.(), this.conditionalRoot))
+      await this.conditional.settleAbandoned(owners)
+    if (incoming === 'keep') return
+    for (const entry of await this.journal.currentEntries()) {
+      const receipt = entry.conditionalReceipt
+      if (!receipt || entry.retiredGeneration || entry.streaming || entry.backup) continue
+      if ((await owners()).has(receipt)) continue
+      this.runtimeFence?.assertOwned()
+      console.debug('[abele-sync] retiring an abandoned installation receipt', entry.target)
+      await this.writer.discardReceipt(receipt)
+    }
+  }
   private readonly retention: RetentionIdle;
   [RETENTION_IDLE](idle: boolean): Promise<void> {
     return this.retention.set(idle)

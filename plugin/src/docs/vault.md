@@ -4174,8 +4174,15 @@ including incoming bytes, allocation, original intent and restoration plans, mov
 durably owns this handoff until the move and pointer cleanup finish; restart resumes it.
 These archives are preserved indefinitely, outside automatic retention eviction. Their
 incoming payload has no durable seal and is never certified as an installed file or blindly
-published. The SDK can retry from server state after recovery. Other unresolved reviews
-and malformed or conflicting ownership evidence still refuse startup and departure.
+published. The SDK can retry from server state after recovery.
+After that recovery a starting or leaving connection retires what interrupted operations left
+and nothing will come back for. A finished write whose receipt the ledger still names
+(any `pull-` metadata row) waits for the next exchange; one it no longer names is retired like
+any settled receipt, its displaced file kept under the retention policy. An operation that
+never took a file loses only its own records. Anything else that still holds bytes moves whole
+to `conditional/recovered/<archive-id>` through the same `retiring` handoff. Unreadable
+evidence stays in place. None of this keeps a connection from starting; leaving still
+requires every operation to be settled.
 Absence-only buffered writes use an owned installation-journal record with `conditionalReceipt`,
 `target`, `temp` and `replacementSha`; native receipt proof retains the installed inode reference
 until ledger completion. The record and private data are discarded only on explicit receipt

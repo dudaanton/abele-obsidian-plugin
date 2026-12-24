@@ -1479,6 +1479,69 @@ export class ConditionalFiles {
     if (!failed && !h.active.size) this.reviewsInspected = revision.review
     if (failed) throw new EngineError('io', 'conditional recovery remains pending', failed)
   }
+  /** What interrupted operations may have left. Their public files were settled by `recover`. */
+  async leftovers(): Promise<Set<string>> {
+    const ids = new Set<string>()
+    for (const area of ['objects', 'completed', 'review']) {
+      const root = this.host.root + '/' + area
+      if ((await this.host.stat(root)) === null) continue
+      const listed = await this.host.list(root)
+      for (const path of area === 'objects' ? listed.folders : listed.files)
+        ids.add(idOf(path.slice(root.length + 1).replace(/\.json$/, '')))
+    }
+    return ids
+  }
+  /** Retire interrupted operations that nothing will come back for, after `recover`. Only a
+   * finished write can still have an owner: the ledger that has not acknowledged it yet. Bytes
+   * that never got a public place move to the private recovery archive; none are deleted. */
+  async settleAbandoned(owners: () => Promise<ReadonlySet<string>>): Promise<void> {
+    const h = this.host
+    h.check()
+    const left = await this.leftovers()
+    if (!left.size) return
+    const owned = await owners()
+    for (const id of left) {
+      const key = h.root + '/' + id,
+        folder = h.root + '/objects/' + id
+      if (h.active.has(key)) continue
+      h.active.add(key)
+      try {
+        // An unfinished repair stays where the next recovery looks for it.
+        if (await h.stat(h.root + '/active/' + id + '.json')) continue
+        const finished =
+          (await h.stat(folder + '/complete')) !== null ||
+          (await h.stat(h.root + '/completed/' + id + '.json')) !== null
+        if (finished) {
+          if (owned.has(id)) continue
+          await this.discardOwned(id)
+          if ((await h.stat(folder)) === null) continue
+        }
+        const kept =
+          (await h.stat(folder + '/victim')) !== null || (await h.stat(folder + '/data')) !== null
+        const marker = h.root + '/retiring/' + id + '.json'
+        await h.mkdir(h.root + '/retiring')
+        if (kept) {
+          const archive = h.root + '/recovered/' + crypto.randomUUID()
+          await this.record(marker, { reviewArchive: archive })
+          await this.finishReviewArchive(id, archive)
+        } else {
+          // It never took anything: only its own notes are there.
+          const intent = folder + '/intent.json'
+          const begun = (await h.stat(h.root + '/review/' + id + '.json')) !== null
+          await this.record(
+            marker,
+            begun ? { intent: JSON.parse(new TextDecoder().decode(await h.read(intent))) } : {}
+          )
+          await this.discardOwned(id)
+        }
+        console.debug('[abele-sync] settled an abandoned conditional operation', id, kept)
+      } catch (error) {
+        console.debug('[abele-sync] abandoned conditional operation is kept', id, error)
+      } finally {
+        h.active.delete(key)
+      }
+    }
+  }
   private async settleNativeWriteReview(id: string, partialMarker = false): Promise<boolean> {
     const h = this.host,
       folder = h.root + '/objects/' + id

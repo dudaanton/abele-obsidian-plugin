@@ -1106,7 +1106,10 @@ export async function requireExternalLifecycleSafety(
   inspectProjections = true,
   metadataOnly = false,
   recoverInstallation = false,
-  allowRetiredInstallations = false
+  allowRetiredInstallations = false,
+  /** A connection that starts, after its local recovery: what is left of finished downloads is
+   * settled by its first exchange, so it must not keep that exchange from happening. */
+  starting = false
 ): Promise<void> {
   if (app.loadLocalStorage(EXTERNAL_SWITCH_KEY) != null) throw new ExternalRecoveryRequired()
   const marker = activation(app)
@@ -1122,7 +1125,7 @@ export async function requireExternalLifecycleSafety(
     !TokenConnectionRegistry.open(app)
       .records()
       .some((record) => record.id === owner)
-  if (!recoverInstallation && !enrolling) {
+  if (!recoverInstallation && !enrolling && !starting) {
     const owned = connectionPrivateArea(app) ?? (owner ? connectionPrivateRoot(owner) : undefined)
     const roots = owned
       ? [owned + '/conditional']
@@ -1151,6 +1154,7 @@ export async function requireExternalLifecycleSafety(
     ? (await installation.currentEntries()).find(
         (entry) =>
           (!allowRetiredInstallations || !entry.retiredGeneration) &&
+          !(starting && entry.conditionalReceipt && !entry.backup) &&
           (!entry.streaming || entry.backup)
       )
     : undefined
