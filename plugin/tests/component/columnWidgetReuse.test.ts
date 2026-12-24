@@ -62,7 +62,9 @@ function open(doc: string, selection = 0) {
         .join('')
       const column = (body: string) =>
         `<div class="callout" data-callout="abele-column"><div class="callout-content">${body}</div></div>`
-      el.innerHTML = `<div class="callout" data-callout="abele-columns"><div class="callout-content">${column(`<ul>${items}</ul>`)}${column('<p>right</p>')}</div></div>`
+      const html = `<div class="callout" data-callout="abele-columns"><div class="callout-content">${column(`<ul>${items}</ul>`)}${column('<p>right</p>')}</div></div>`
+      const drawn = new DOMParser().parseFromString(html, 'text/html')
+      el.replaceChildren(...drawn.body.childNodes)
       await process(el, {
         getSectionInfo: () => null,
         addChild: (child) => owner.addChild(child),
