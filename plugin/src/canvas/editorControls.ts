@@ -40,18 +40,6 @@ const askCanvasChoice = <T extends string>(
     })),
     modalClass: 'abele-canvas-choice',
   })
-/** The moment as Obsidian stamps a pasted picture's name: 20260102030405. */
-const stamp = (now = new Date()): string =>
-  [
-    now.getFullYear(),
-    now.getMonth() + 1,
-    now.getDate(),
-    now.getHours(),
-    now.getMinutes(),
-    now.getSeconds(),
-  ]
-    .map((n, i) => String(n).padStart(i ? 2 : 4, '0'))
-    .join('')
 export function hostCanvasEditor(
   app: App,
   viewer: CanvasViewer,

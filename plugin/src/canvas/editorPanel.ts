@@ -504,14 +504,7 @@ export class CanvasEditorPanel {
       'Add canvas shape',
     ])
       this.buttons.get(label).disabled = blocked
-    this.buttons.get('Edit card text').disabled =
-      !document ||
-      waiting ||
-      active ||
-      node?.type !== 'text' ||
-      !!document.error ||
-      document.state.native ||
-      blocked
+    this.buttons.get('Edit card text').disabled = blocked || active || node?.type !== 'text'
     this.buttons.get('Open selected card').disabled =
       active || !node || !['file', 'link'].includes(node.type)
     this.buttons.get('Delete selected card').disabled = blocked || !selected.size
@@ -534,7 +527,7 @@ export class CanvasEditorPanel {
     // Text being typed is written as it goes, so a failed write offers Retry while typing too.
     retry.hidden =
       view.gesturing || !retained || !!document?.recovery || !!session?.publicationOutcome
-    retry.disabled = waiting || !document || !view.writable
+    retry.disabled = waiting || !view.writable
     discard.hidden =
       view.gesturing || !retained || !!document?.recovery || !!session?.publicationOutcome
     discard.disabled = waiting || view.composing || (!!session?.busy && !view.ownsDraft)

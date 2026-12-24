@@ -1,12 +1,20 @@
-import { followViewWindow, isDomElement } from '@/helpers/viewDocument'
-
-import { t } from '@/i18n'
 /**
  * Human interaction over the existing shared document. Every change applies in memory at once,
  * one undo step each; writing the file is batched by the write scheduler, later and less often.
+ *
+ * The editor owns what is picked, the tool in hand and the gesture's draft, and turns every action
+ * into one step. Its parts own the rest: `editorPanel` the buttons and fields, `cardText` the words
+ * being written on a card, `insert` the clipboard and what lands, `documentWrites` the file.
  */
 import { nanoid } from 'nanoid'
+import { followViewWindow, isDomElement } from '@/helpers/viewDocument'
+import { t } from '@/i18n'
+import { WIDTHS } from '../drawing/model'
+import type { Thickness } from '../ink/thickness'
+import { CanvasCardText } from './cardText'
+import { clipOf, copyOps } from './core/copy'
 import { editCanvas, type CanvasOperation, type NodeInput } from './core/edit'
+import { allInkEntries, inkEntries } from './core/ink'
 import {
   canvasFingerprint,
   parentsOf,
@@ -15,26 +23,25 @@ import {
   type Rect,
   type Shape,
 } from './core/model'
-import { moveIds } from './core/selection'
-import { clipOf, copyOps } from './core/copy'
 import { pickedOn, type CanvasPicked } from './core/picked'
 import { linesOf } from './core/primitives'
-import { hitNode } from './core/selection'
-import { canvasKey, frameAround } from './editorKeys'
-import { CanvasInsert, freePlace } from './insert'
-import { CARD_SIZE, connectionAt } from './input'
-import { allInkEntries, inkEntries } from './core/ink'
-import { canvasVisibility } from './core/visibility'
+import { hitNode, moveIds } from './core/selection'
 import type { CanvasSession, GraphTransform } from './core/session'
+import { canvasVisibility } from './core/visibility'
 import type { CanvasWriteSchedule } from './core/writeScheduler'
-import { CanvasCardText } from './cardText'
-import { CanvasEditorPanel, type CanvasField } from './editorPanel'
 import { CanvasDocumentWrites } from './documentWrites'
+import { canvasKey, frameAround } from './editorKeys'
+import { CanvasEditorPanel, type CanvasField } from './editorPanel'
+import {
+  CanvasInput,
+  CARD_SIZE,
+  connectionAt,
+  OPPOSITE,
+  type CanvasDrop,
+  type CanvasInputTool,
+} from './input'
+import { CanvasInsert, freePlace } from './insert'
 import type { CanvasViewer } from './Viewer'
-import { CanvasInput, OPPOSITE, type CanvasDrop, type CanvasInputTool } from './input'
-import { toWorld } from '../drawing/camera'
-import { WIDTHS } from '../drawing/model'
-import type { Thickness } from '../ink/thickness'
 
 export type { CanvasField } from './editorPanel'
 
@@ -647,18 +654,10 @@ export class CanvasEditor {
   private editText(): void {
     const document = this.ports.document(),
       node = this.node()
-    if (
-      !document ||
-      node?.type !== 'text' ||
-      document.state.native ||
-      document.error ||
-      document.session.conflict ||
-      !this.editable(document)
-    )
-      return
+    if (node?.type !== 'text' || !this.editable(document)) return
     document.beginDraft()
     this.words.own(document)
-    this.words.show(node.id, this.node()?.text ?? '')
+    this.words.show(node.id, node.text ?? '')
   }
   private async saving(action: () => Promise<unknown>): Promise<void> {
     this.waiting = true
@@ -1287,8 +1286,6 @@ export class CanvasEditor {
     if (select) this.selected = select
     this.refresh()
   }
-  /** A double click or double tap: write in the card, on the line or in the frame's name; on
-   * empty canvas, or empty space inside a frame, a new card there. */
   /** A field focused while the touch is still being handled, so a phone raises its keyboard. */
   private primer: HTMLTextAreaElement | null = null
   /**
@@ -1310,6 +1307,10 @@ export class CanvasEditor {
     }
     this.primer.focus({ preventScroll: true })
   }
+  /**
+   * A double click or double tap: write in the card, on the line or in the frame's name; on
+   * empty canvas, or empty space inside a frame, a new card there.
+   */
   private doubleTap(event: PointerEvent): void {
     const document = this.ports.document()
     if (
