@@ -732,6 +732,30 @@ describe('changing a note that moved on since its card was drawn', () => {
       }
     )
 
+    it('makes no next occurrence when it goes while the tasks folder is being made', async () => {
+      const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+      const config = AbeleConfig.getInstance()
+      const folder = config.tasksFolder
+      config.tasksFolder = 'Sample/New'
+      const task = make()
+      try {
+        await task.load()
+        Notice.shown.length = 0
+        const createFolder = env.app.vault.createFolder.bind(env.app.vault)
+        vi.spyOn(env.app.vault, 'createFolder').mockImplementation(async (path) => {
+          if (env.app.vault.getFileByPath(TASK_PATH)) await env.app.vault.delete(env.file)
+          return createFolder(path)
+        })
+        await expect(task.toggle()).rejects.toThrow('Task not found')
+        expect(env.app.vault.createFolder).toHaveBeenCalled()
+        expect(env.app.vault.getMarkdownFiles()).toEqual([])
+        expect(task.completedAt).toBeNull()
+        expect(Notice.shown).toEqual(['Could not save the task: Task not found'])
+      } finally {
+        config.tasksFolder = folder
+      }
+    })
+
     describe('and another note was made under its name', () => {
       const OTHER = '---\nstatus: draft\n---\nSample shopping list\n'
       const replace = async (env: Awaited<ReturnType<typeof orphan>>['env']) => {

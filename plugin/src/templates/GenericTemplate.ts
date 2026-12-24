@@ -34,13 +34,15 @@ export abstract class GenericTemplate<T> {
    * @param params Parameters needed for the template, defined by generic type T
    * @param focus Whether to focus/open the note after creation (default: true)
    * @param overwrite Whether to overwrite an existing note (default: false)
-   * @param options Whether to pass a failed creation back to the caller
+   * @param options Whether to pass a failed creation back to the caller, and `beforeWrite`, run
+   * once nothing is left to wait for before the note is written: it may throw to stop that, having
+   * said why itself
    */
   public async createNoteWithTemplate(
     params: T,
     focus = true,
     overwrite = false,
-    options: { rethrow?: boolean } = {}
+    options: { rethrow?: boolean; beforeWrite?: () => void } = {}
   ): Promise<void> {
     // Get the filename and path from the parameters
     const fullpath = this.getFullPath(params)
@@ -60,10 +62,22 @@ export abstract class GenericTemplate<T> {
     // Generate content using the template
     const content = this.createTemplate(params)
 
+    let stopped = false
+    const beforeWrite = () => {
+      stopped = true
+      options.beforeWrite?.()
+      stopped = false
+    }
+
     // Create the new note
     try {
       // checking if the directory exists, if not, create it
-      const newFile = await this.createFileWithPath(`${fullpath}`, content, overwrite)
+      const newFile = await this.createFileWithPath(
+        `${fullpath}`,
+        content,
+        overwrite,
+        beforeWrite
+      )
       // Open the created note
       if (focus) {
         const leaf = this.app.workspace.getActiveViewOfType(MarkdownView)?.leaf
@@ -74,6 +88,7 @@ export abstract class GenericTemplate<T> {
         }
       }
     } catch (error) {
+      if (stopped) throw error
       new Notice(`Could not create ${fullpath}: ${error instanceof Error ? error.message : error}`)
       console.error(`Error creating note ${fullpath}:`, error)
       if (options.rethrow) throw error
@@ -83,7 +98,8 @@ export abstract class GenericTemplate<T> {
   protected async createFileWithPath(
     filePath: string,
     content = '',
-    overwrite = false
+    overwrite = false,
+    beforeWrite?: () => void
   ): Promise<TFile> {
     const { app } = GlobalStore.getInstance()
 
@@ -97,12 +113,14 @@ export abstract class GenericTemplate<T> {
     const existing = app.vault.getAbstractFileByPath(normalizedPath)
     if (existing) {
       if (overwrite && existing instanceof TFile) {
+        beforeWrite?.()
         await app.vault.modify(existing, content)
         return existing
       }
       throw new Error(`File already exists: ${normalizedPath}`)
     }
 
+    beforeWrite?.()
     return await app.vault.create(normalizedPath, content)
   }
 

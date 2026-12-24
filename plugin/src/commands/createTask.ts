@@ -11,7 +11,7 @@ const DEFAULT_TASK_NAME = 'New Task'
 export const createTask = async (
   data?: TaskCreateDTO,
   focus = true,
-  /** `beforeWrite` runs once the name is found, just before the note is made; it may throw. */
+  /** `beforeWrite` runs with nothing left to wait for before the note is written; it may throw. */
   options: { rethrowWriteError?: boolean; beforeWrite?: () => void } = {}
 ): Promise<{ task: Task; wikilink: string }> => {
   console.debug(data)
@@ -33,8 +33,10 @@ export const createTask = async (
     taskModel = new Task({ id: '', wikilink, createdAt: dayjs() })
   }
 
-  options.beforeWrite?.()
-  await taskModel.writeTaskToFile(focus, true, { rethrow: options.rethrowWriteError })
+  await taskModel.writeTaskToFile(focus, true, {
+    rethrow: options.rethrowWriteError,
+    beforeWrite: options.beforeWrite,
+  })
 
   return { task: taskModel, wikilink }
 }

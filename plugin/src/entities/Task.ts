@@ -343,7 +343,7 @@ export class Task {
         false,
         {
           rethrowWriteError: true,
-          // The note may have gone during the reads above: nothing is to follow it then.
+          // The note may have gone during the waits before this: nothing is to follow it then.
           beforeWrite: () => {
             try {
               requireTaskNote(source)
@@ -605,6 +605,7 @@ export class Task {
       rethrow?: boolean
       change?: (frontmatter: Record<string, unknown>) => void
       source?: TFile | null
+      beforeWrite?: () => void
     } = {}
   ) {
     const { app } = GlobalStore.getInstance()
@@ -622,6 +623,7 @@ export class Task {
     }
     return new TaskNoteTemplate(app).createNoteWithTemplate(this, focus, overwrite, {
       rethrow: options.rethrow,
+      beforeWrite: options.beforeWrite,
     })
   }
 
