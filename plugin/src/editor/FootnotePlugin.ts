@@ -362,12 +362,18 @@ export class FootnoteProvider {
         const storeEntry = store.footnotesContainers.value.find((f) => f.id === existing.id)
         if (
           storeEntry &&
-          (storeEntry.content !== fn.content || storeEntry.definitionFrom !== fn.definitionFrom)
+          (storeEntry.content !== fn.content || storeEntry.filePath !== fn.filePath)
         ) {
           this.removeEntry(fn.label, existing, store)
           this.createEntry(fn, store)
+        } else {
+          // Only moved: the drawn sidenote stays, and learns where its two ends are now.
+          if (storeEntry) {
+            storeEntry.definitionFrom = fn.definitionFrom
+            storeEntry.refFrom = fn.refFrom
+          }
+          existing.footnote = fn
         }
-        existing.footnote = fn
       } else {
         this.createEntry(fn, store)
       }
@@ -397,7 +403,10 @@ export class FootnoteProvider {
     el.id = id
     const mount = el.createDiv({ attr: { 'data-footnote-id': id }, cls: 'abele-vue-mount' })
 
-    el.addEventListener('mouseenter', () => this.highlightRef(fn))
+    // Read at the time of the hover: the reference moves while the sidenote stays.
+    el.addEventListener('mouseenter', () =>
+      this.highlightRef(this.entries.get(fn.label)?.footnote ?? fn)
+    )
     el.addEventListener('mouseleave', () => this.clearHighlight())
 
     const footnote = new Footnote({

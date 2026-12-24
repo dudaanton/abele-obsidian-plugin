@@ -13,6 +13,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import type { EditorView, ViewUpdate } from '@codemirror/view'
 import { FootnoteProvider } from '@/editor/FootnotePlugin'
 import { marginOverlayFor, marginOverlayIfAny } from '@/editor/MarginOverlay'
+import { GlobalStore } from '@/stores/GlobalStore'
 
 /** No reference and no definition: the provider still claims the layer, with nothing in it. */
 const DOC = 'A line with nothing hanging off it.\n'
@@ -138,5 +139,73 @@ describe('a footnote where there is no margin', () => {
     expect(document.querySelector('.abele-footnote-peek')).toBeNull()
 
     provider.destroy()
+  })
+})
+
+describe('a sidenote while the note is edited', () => {
+  const NOTE = 'First[^1] and second[^2].\n\n[^1]: One.\n[^2]: Two.\n'
+
+  function edit(
+    view: EditorView,
+    provider: FootnoteProvider,
+    changes: { from: number; to?: number; insert: string }
+  ) {
+    const startState = view.state
+    const state = startState.update({ changes }).state
+    ;(view as unknown as { state: EditorState }).state = state
+    provider.update({ docChanged: true, state, startState } as ViewUpdate)
+    return state.doc.toString()
+  }
+  const shown = () => [...GlobalStore.getInstance().footnotesContainers.value]
+  const drawn = (view: EditorView) =>
+    Array.from(view.dom.querySelectorAll('.abele-footnote-widget-container'))
+
+  it('stays drawn when it only moved, and knows its new place', () => {
+    const view = fakeView()
+    ;(view as unknown as { state: EditorState }).state = stateFor(NOTE)
+    const provider = new FootnoteProvider(view)
+    try {
+      const ids = shown().map((f) => f.id)
+      const elements = drawn(view)
+      expect(elements).toHaveLength(2)
+
+      const text = edit(view, provider, { from: 0, insert: 'x' })
+
+      expect(shown().map((f) => f.id)).toEqual(ids)
+      expect(drawn(view)).toEqual(elements)
+      expect(shown().map((f) => [f.refFrom, f.definitionFrom])).toEqual([
+        [text.indexOf('[^1]'), text.indexOf('[^1]:')],
+        [text.indexOf('[^2]'), text.indexOf('[^2]:')],
+      ])
+      const asked: number[] = []
+      Object.assign(view, {
+        domAtPos: (pos: number) => {
+          asked.push(pos)
+          return { node: view.contentDOM, offset: 0 }
+        },
+      })
+      elements[0].dispatchEvent(new MouseEvent('mouseenter'))
+      expect(asked).toEqual([text.indexOf('[^1]')])
+    } finally {
+      provider.destroy()
+      view.dom.remove()
+    }
+  })
+
+  it('is drawn again only when its own words change', () => {
+    const view = fakeView()
+    ;(view as unknown as { state: EditorState }).state = stateFor(NOTE)
+    const provider = new FootnoteProvider(view)
+    try {
+      const before = new Map(shown().map((f) => [f.label, f.id]))
+      edit(view, provider, { from: NOTE.indexOf('Two.'), insert: 'New ' })
+      const after = new Map(shown().map((f) => [f.label, f]))
+      expect(after.get('1')?.id).toBe(before.get('1'))
+      expect(after.get('2')?.id).not.toBe(before.get('2'))
+      expect(after.get('2')?.content).toBe('New Two.')
+    } finally {
+      provider.destroy()
+      view.dom.remove()
+    }
   })
 })
