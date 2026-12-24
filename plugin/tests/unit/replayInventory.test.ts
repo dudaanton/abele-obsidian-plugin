@@ -250,18 +250,19 @@ it.each([false, true])(
     let active = 0,
       peak = 0,
       completed = 0
-    let observedOverlap!: () => void
-    const overlap = new Promise<void>((resolve) => {
-      observedOverlap = resolve
+    let releaseBatch!: () => void
+    const batchStarted = new Promise<void>((resolve) => {
+      releaseBatch = resolve
     })
     const stat = vi.fn(async (path: string) => {
       active++
       peak = Math.max(peak, active)
-      if (active > 1) observedOverlap()
+      if (active === 32) releaseBatch()
       try {
+        // Workers can yield during startup. Hold every read until the full batch
+        // is in flight so failure must cancel new work and drain the other 31.
+        if (fail) await batchStarted
         if (fail && path.endsWith('sample-0.md')) {
-          // Let another in-flight stat enter before the first failure can cancel the batch.
-          await overlap
           throw new Error('sample stat failure')
         }
         await new Promise((resolve) => setTimeout(resolve, 1))
