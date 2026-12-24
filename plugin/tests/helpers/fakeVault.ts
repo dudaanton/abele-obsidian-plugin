@@ -99,6 +99,7 @@ export interface FakeAdapter {
   ): Promise<{ type: 'file' | 'folder'; ctime: number; mtime: number; size: number } | null>
   list(path: string): Promise<{ files: string[]; folders: string[] }>
   readBinary(path: string): Promise<ArrayBuffer>
+  appendBinary?(path: string, data: ArrayBuffer): Promise<void>
   writeBinary(
     path: string,
     data: ArrayBuffer,
@@ -229,7 +230,7 @@ function quote(value: unknown): string {
 
 export function buildFakeVault(
   specs: FakeFileSpec[],
-  options: { sensitiveNames?: boolean } = {}
+  options: { sensitiveNames?: boolean; appendBinary?: boolean } = {}
 ): FakeApp {
   const delays = new OperationDelays<'frontmatter' | 'metadata'>()
   const files: TFile[] = []
@@ -1069,6 +1070,26 @@ export function buildFakeVault(
       stats.read = 0
       stats.resolvedLinks = 0
     },
+  }
+  if (options.appendBinary) {
+    // Grow staging files geometrically. Only the written prefix is visible to the vault.
+    Object.assign(self.vault.adapter, {
+      async appendBinary(path: string, data: ArrayBuffer) {
+        const name = actualPath(path)
+        const entry = name === null ? null : entryAt(name)
+        if (!entry || name === null) throw new Error(`ENOENT: no such file: ${path}`)
+        const before = entry.bytes
+        const length = before.length + data.byteLength
+        let storage = before.buffer
+        if (storage.byteLength < length || before.byteOffset !== 0 || !disk.has(name)) {
+          storage = new ArrayBuffer(Math.max(length, before.length * 2))
+          new Uint8Array(storage).set(before)
+        }
+        const bytes = new Uint8Array(storage, 0, length)
+        bytes.set(new Uint8Array(data), before.length)
+        placeFile(name, { bytes, ctime: entry.ctime, mtime: diskClock++ })
+      },
+    })
   }
   // The host starts lifetime observation before a filesystem/exchange is constructed.
   primeVaultMutationEvents(self.vault as never)

@@ -144,15 +144,8 @@ it.each([
 ])(
   'streams a large pull without local reads: %s',
   async (outcome) => {
-    const app = buildFakeVault([])
+    const app = buildFakeVault([], { appendBinary: true })
     const nativeRead = app.vault.adapter.readBinary.bind(app.vault.adapter)
-    app.vault.adapter.appendBinary = async (path: string, data: ArrayBuffer) => {
-      const before = new Uint8Array(await nativeRead(path))
-      const joined = new Uint8Array(before.length + data.byteLength)
-      joined.set(before)
-      joined.set(new Uint8Array(data), before.length)
-      await app.vault.adapter.writeBinary(path, joined.buffer)
-    }
     let disk = new ObsidianFileSystem(app as never)
     const state = new MemoryStateStore()
     const size =

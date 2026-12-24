@@ -39,3 +39,16 @@ it('supplies high-level create parents while preserving adapter mutation hooks',
     app.vault.adapter.writeBinary('Missing/sample.bin', new ArrayBuffer(0))
   ).rejects.toThrow('ENOENT')
 })
+
+it('appends independent binary chunks without reading back the prefix', async () => {
+  const { adapter } = buildFakeVault([], { appendBinary: true }).vault
+  await adapter.writeBinary('.sample', new ArrayBuffer(0))
+  const read = vi.spyOn(adapter, 'readBinary')
+  const chunk = new Uint8Array([1, 2])
+  await adapter.appendBinary!('.sample', chunk.buffer)
+  chunk[0] = 3
+  await adapter.appendBinary!('.sample', chunk.buffer)
+  expect(read).not.toHaveBeenCalled()
+  expect(await adapter.stat('.sample')).toMatchObject({ size: 4 })
+  expect(new Uint8Array(await adapter.readBinary('.sample'))).toEqual(new Uint8Array([1, 2, 3, 2]))
+})
