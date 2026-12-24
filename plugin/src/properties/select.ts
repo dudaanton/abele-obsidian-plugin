@@ -8,7 +8,7 @@
  * A value the list does not have (typed by hand, or an option since removed or renamed) is kept as
  * it is and shown as unknown, never dropped.
  */
-import type { KitColor } from '@/constants/colors'
+import { isKitColor, type KitColor } from '@/constants/colors'
 
 export interface SelectOption {
   /** What is written into the note and shown. */
@@ -25,6 +25,33 @@ export interface SelectProperty {
   /** Several options at once, written as a list. */
   multiple: boolean
   options: SelectOption[]
+}
+
+/**
+ * The list as a settings file may hold it, made whole. A property or an option still without a
+ * name stays, since the settings screen saves a row while it is being filled in; what is not one
+ * at all is dropped, and so is a colour the kit does not have.
+ */
+export function selectPropertiesFrom(stored: unknown): SelectProperty[] {
+  if (!Array.isArray(stored)) return []
+  const objects = (list: unknown): Record<string, unknown>[] =>
+    Array.isArray(list)
+      ? list.filter((v): v is Record<string, unknown> => !!v && typeof v === 'object')
+      : []
+  return objects(stored)
+    .filter((p) => typeof p.key === 'string')
+    .map((p) => ({
+      key: p.key as string,
+      multiple: p.multiple === true,
+      options: objects(p.options)
+        .filter((o) => typeof o.value === 'string')
+        .map((o) => ({
+          value: o.value as string,
+          ...(typeof o.icon === 'string' ? { icon: o.icon } : {}),
+          ...(isKitColor(o.color) ? { color: o.color } : {}),
+          ...(typeof o.description === 'string' ? { description: o.description } : {}),
+        })),
+    }))
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()

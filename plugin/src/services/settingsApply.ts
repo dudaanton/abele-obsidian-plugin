@@ -27,6 +27,7 @@ import { githubSettingsFrom } from '@/github/settings'
 import { normalizeAccountsList } from '@/helpers/accountRows'
 import { linterSettingsFrom, type LinterSettings } from '@/linter/settings'
 import { attachmentRulesFrom } from '@/media/attachmentRules'
+import { selectPropertiesFrom } from '@/properties/select'
 import { quickButtonSettingsFrom } from '@/quickButton/settings'
 import { readerSettingsFrom } from '@/reader/settings'
 import { selectionMenuScriptsFrom } from '@/scripting/selectionMenuScripts'
@@ -254,6 +255,7 @@ export function applySettingsTo(
   )
   config.labelProperties = names(settings?.labelProperties, DEFAULT_SETTINGS.labelProperties)
   config.groupProperties = names(settings?.groupProperties, DEFAULT_SETTINGS.groupProperties)
+  config.selectProperties = selectPropertiesFrom(settings?.selectProperties)
   config.keyboardDiagnostics = settings?.keyboardDiagnostics ?? false
   config.github = githubSettingsFrom(settings?.github)
   if (migrateLegacyConnectionAccess(config.ai.agents ?? [], config.github.connections))
@@ -343,6 +345,7 @@ export function exportSettingsOf(config: AbeleConfig, outOfSettings: boolean): A
     priorityProperties: [...config.priorityProperties],
     labelProperties: [...config.labelProperties],
     groupProperties: [...config.groupProperties],
+    selectProperties: selectPropertiesFrom(config.selectProperties),
     keyboardDiagnostics: config.keyboardDiagnostics,
     github: projectLegacy(config.github),
     reader: { ...config.reader },
