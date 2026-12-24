@@ -275,6 +275,94 @@ describe('owner folder intents', () => {
       store.close()
     }
   )
+  describe('repeating a refused action', () => {
+    const target = {
+      nodeId: 'sample-node',
+      registrationId: 'sample-registration',
+      projectId: 'sample-project',
+      kind: 'worktree' as const,
+      id: 'sample-tree',
+    }
+    const session = {
+      session_id: 'sample-session',
+      title: 'Sample chat',
+      provider: 'acp',
+      agent: 'agent-a',
+      workspace_id: null as string | null,
+      created_at: '2025-01-01T00:00:00Z',
+    }
+    /** A real client whose queue answers each request with the next scripted receipt. */
+    async function refusing(first: { error: string } | 'lost', result: unknown) {
+      const store = new MemoryClientStore()
+      await store.transaction((state) => {
+        state.node_id = 'sample-node'
+      })
+      const client = new NodeClient(
+        { profile: 'local-token-v1', url: 'ws://127.0.0.1:1/channel', token: 'sample-token' },
+        store
+      )
+      vi.spyOn(client, 'connected', 'get').mockReturnValue(true)
+      const sent: { id: string; params: Record<string, unknown> }[] = []
+      vi.spyOn(client, 'flush').mockImplementation(async () => {
+        await store.transaction((state) => {
+          const entry = state.outbox[0]
+          if (!entry) return
+          sent.push({
+            id: entry.operation_id,
+            params: entry.params as Record<string, unknown>,
+          })
+          if (sent.length === 1 && first === 'lost') return
+          state.results[entry.operation_id] = {
+            ...(sent.length === 1 ? (first as { error: string }) : { result }),
+            request: { method: entry.method, params: entry.params },
+          }
+          state.outbox = []
+        })
+      })
+      return { client, sent }
+    }
+    it('starts a chat again once the node accepts it', async () => {
+      const { client, sent } = await refusing({ error: 'provider_unavailable' }, session)
+      const start = () =>
+        new NodePathMutations(client).session(target, 'Sample chat', 'acp', 'agent-a')
+      await expect(start()).rejects.toThrow('provider_unavailable')
+      await expect(start()).resolves.toMatchObject({ session_id: 'sample-session' })
+      expect(sent).toHaveLength(2)
+      expect(sent[1].id).not.toBe(sent[0].id)
+    })
+    it('creates a worktree again once the node accepts it', async () => {
+      const { client, sent } = await refusing(
+        { error: 'resource_busy' },
+        { workspace_id: 'sample-workspace', job_id: 'sample-job' }
+      )
+      const create = () =>
+        new NodePathMutations(client).create('sample-project', 'sample-topic', 'HEAD')
+      await expect(create()).rejects.toThrow('resource_busy')
+      await expect(create()).resolves.toMatchObject({ job_id: 'sample-job' })
+      expect(sent[1].id).not.toBe(sent[0].id)
+    })
+    it('keeps the operation of a chat whose creation is uncertain', async () => {
+      const { client, sent } = await refusing('lost', session)
+      const start = () =>
+        new NodePathMutations(client).session(target, 'Sample chat', 'acp', 'agent-a')
+      await expect(start()).rejects.toThrow('outcome_unknown')
+      await start()
+      expect(sent[1].id).toBe(sent[0].id)
+    })
+    it.each([{ error: 'provider_unavailable' }, 'lost' as const])(
+      'sends the agent chosen after another one failed with %s',
+      async (first) => {
+        const { client, sent } = await refusing(first, session)
+        const mutations = new NodePathMutations(client)
+        await expect(mutations.session(target, 'Sample chat', 'acp', 'agent-a')).rejects.toThrow()
+        await client.store.transaction((state) => {
+          state.outbox = []
+        })
+        await mutations.session(target, 'Sample chat', 'acp', 'agent-b')
+        expect(sent.map((entry) => entry.params.agent)).toEqual(['agent-a', 'agent-b'])
+      }
+    )
+  })
   it.each(['disconnected', 'outcome_unknown', 'storage_unavailable', 'reply lost'])(
     'retains registration ID and params across reopen after %s',
     async (code) => {

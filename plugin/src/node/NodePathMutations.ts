@@ -51,11 +51,10 @@ export class NodePathMutations {
       const intents = ((raw as IntentState).nodePathIntents ??= {})
       const previous = intents[key]
       const refusal = previous && raw.results[previous.id]?.error
-      // Only a new explicit registration action retires a terminal refusal, including
-      // receipts persisted before this policy. Keep receipts themselves for reconciliation.
+      // A new explicit action retires a terminal refusal, including receipts persisted
+      // before this policy: its cause may be fixed. Keep receipts themselves for reconciliation.
       // Transport uncertainty has no definitive receipt and must retain the original intent.
       if (
-        method === 'project.register' &&
         previous?.method === method &&
         refusal &&
         !['disconnected', 'outcome_unknown', 'storage_unavailable'].includes(refusal)
@@ -282,7 +281,8 @@ export class NodePathMutations {
       params,
       (id, retained) =>
         this.client.nodePath.createSession(MethodSchemas['session.create'].parse(retained), id),
-      { target: params.target, provider }
+      // Another agent of the same provider is another request, never a retry of this one.
+      { target: params.target, provider, ...(agent ? { agent } : {}) }
     )
   }
   switch(session_id: string, expected: PathTarget, target: PathTarget) {
