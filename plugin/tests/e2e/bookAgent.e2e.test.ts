@@ -195,6 +195,8 @@ describe.skipIf(!available)('the agent and books', () => {
       // The book goes there, lays the page out and selects the words; short of it, what it did show.
       const words = () => view.engine.renderer.getContents()[0]?.doc?.getSelection()?.toString()
       await until(() => words() === 'part two' && view.model.chapter === 'Chapter 2, part two')
+      // Still so once the page has come to rest.
+      await rest(view)
       const tabs = app.workspace.getLeavesOfType('abele-book').length
       const out = { answer, tabs, selected: words(), chapter: view.model.chapter }
       leaf.detach()

@@ -304,9 +304,10 @@ describe.skipIf(!available)('e-ink mode', () => {
       await touch('touchStart', [[stage.left + stage.width * 0.7, y]])
       await wait(60)
       await touch('touchEnd')
-      const tapped = !!(await until(() => where(view) !== from, 5000))
+      await until(() => where(view) !== from, 5000)
       // The swipe starts from a page at rest, not from one still being turned by the tap.
       await rest(view)
+      const tapped = where(view) !== from
       // A swipe to the left: the page stays put under the finger, and turns once it lifts.
       from = where(view)
       const start = R(view).start
@@ -315,7 +316,10 @@ describe.skipIf(!available)('e-ink mode', () => {
       for (let i = 1; i <= 6; i++) { await touch('touchMove', [[x0 - i * 40, y]]); await wait(30) }
       const during = R(view).start === start
       await touch('touchEnd')
-      const lifted = !!(await until(() => where(view) !== from, 5000))
+      await until(() => where(view) !== from, 5000)
+      // Turned for good, not sliding back.
+      await rest(view)
+      const lifted = where(view) !== from
       return { mobile: app.isMobile, kept, tapped, during, lifted }
     `)
     expect(r.error).toBeUndefined()

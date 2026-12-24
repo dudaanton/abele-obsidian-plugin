@@ -325,6 +325,8 @@ describe.skipIf(!available)('a PDF in the reader', () => {
       const leaf = await newTab()
       await leaf.openFile(file)
       await until(() => leaf.getViewState().type === 'pdf')
+      // The reader must not take it over a moment later either.
+      await wait(500)
       const offOpened = leaf.getViewState().type
       // On again, as at the start of a session with a PDF tab left open: the tab moves over.
       cfg.reader = { ...cfg.reader, pdfInReader: true }

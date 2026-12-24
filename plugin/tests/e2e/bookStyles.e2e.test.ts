@@ -72,7 +72,8 @@ const PRELUDE = `
     const filter = { urls: ['*://' + host + '/*'] }
     const session = require('@electron/remote').getCurrentWebContents().session
     session.webRequest.onBeforeRequest(filter, (details, callback) => { seen.push(details.url); callback({ cancel: true }) })
-    try { await fn() } finally { session.webRequest.onBeforeRequest(filter, null) }
+    // A page asks for what it names a moment after it is laid out: listened for a while longer.
+    try { await fn(); await wait(700) } finally { session.webRequest.onBeforeRequest(filter, null) }
     return seen
   }
 `
