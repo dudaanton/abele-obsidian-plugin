@@ -7,12 +7,12 @@ import { DebuggerSnapshotSchema, type DebuggerSnapshot } from '@abele/node-proto
 import { z } from 'zod'
 import { DebuggerBinding } from './DebuggerBinding'
 import { nodeDebuggerSupported } from '@/node/providers'
-import { Platform } from 'obsidian'
 import type { PathTarget } from '@/node/NodePathModel'
-import { GlobalStore } from '@/stores/GlobalStore'
 import { nodeAdvertisesMethod } from '@/node/advertisedMethods'
 import { attachmentSchema, type Attachment } from './trace/attachment'
+import { DebugSources, sourceKey, type DebugSourceReveal } from './DebugSources'
 export { DebuggerBinding } from './DebuggerBinding'
+export type { DebugSourceReveal } from './DebugSources'
 
 export interface SourceAdmission {
   message: string
@@ -27,21 +27,6 @@ export interface PendingPoint {
   record?: { take: string[]; note?: string }
 }
 
-type SourceMapping = {
-  path: string
-  aliases?: Set<string>
-  debugSessionId: string
-  incarnation: string
-  folder?: PathTarget
-}
-
-export interface DebugSourceReveal {
-  registrationId: string
-  conversationId: string
-  sourceId: string
-  path: string
-  line: number
-}
 export class DebuggerService {
   static readonly instance = new DebuggerService()
   readonly sourceRevision = shallowRef(0)
@@ -174,17 +159,8 @@ export class DebuggerService {
     ++this.sourceRevision.value
     this.admitPendingFiles(target)
   }
-  takenFiles(binding: DebuggerBinding): string[] {
-    return [
-      ...(this.sources.get(this.key(binding.registrationId, binding.conversationId))?.values() ??
-        []),
-    ]
-      .filter(
-        (m) =>
-          m.debugSessionId === binding.sessionId &&
-          m.incarnation === binding.controller.snapshot?.incarnation
-      )
-      .map((m) => m.path)
+  takenFiles(binding: DebuggerBinding) {
+    return this.files.takenFiles(binding)
   }
   /** Reactive lookup also observes session changes, so a file already open gains its margin. */
   folderBinding(target: PathTarget | null | undefined) {
@@ -514,9 +490,7 @@ export class DebuggerService {
           const id = peer === binding ? sessionId : peer.sessionId
           const incarnation = peer.controller.snapshot?.incarnation
           const known = new Map(
-            [
-              ...(this.sources.get(this.key(peer.registrationId, peer.conversationId)) ?? []),
-            ].filter(
+            [...(this.files.of(peer) ?? [])].filter(
               ([, source]) => source.debugSessionId === id && source.incarnation === incarnation
             )
           )
@@ -739,8 +713,10 @@ export class DebuggerService {
     }
     ++this.sourceRevision.value
   }
-  private readonly revealers = new Set<(request: DebugSourceReveal) => boolean>()
-  readonly sources = new Map<string, Map<string, SourceMapping>>()
+  private readonly files: DebugSources = new DebugSources(this)
+  get sources() {
+    return this.files.sources
+  }
   sessionName(snapshot: DebuggerSnapshot, fallback = '') {
     const launch = snapshot.target?.launch_configuration_id ?? fallback
     const program = launch.split(' · pid ')[0]
@@ -763,9 +739,6 @@ export class DebuggerService {
       pkg ??
       (parts.length > 2 && parts[parts.length - 2] === 'src' ? parts[parts.length - 3] : undefined)
     return `${folder ? folder + '/' : ''}${entry}${suffix}`
-  }
-  private key(registrationId: string, conversationId: string) {
-    return JSON.stringify([registrationId, conversationId])
   }
   binding(presenter: DebugOwner, sessionId?: string) {
     this.stopped = false
@@ -807,7 +780,7 @@ export class DebuggerService {
           return selected
       }
     }
-    const key = this.key(identity.registrationId, identity.key)
+    const key = sourceKey(identity.registrationId, identity.key)
     let binding = this.bindings.get(key)
     if (!binding) {
       binding = new DebuggerBinding(presenter.connection, identity.key, identity.registrationId)
@@ -824,7 +797,7 @@ export class DebuggerService {
     return binding
   }
   forSource(registrationId: string, conversationId: string) {
-    return this.bindings.get(this.key(registrationId, conversationId))
+    return this.bindings.get(sourceKey(registrationId, conversationId))
   }
   async sessions(presenter: DebugOwner) {
     await presenter.connection.connect()
@@ -871,195 +844,22 @@ export class DebuggerService {
     )
   }
   registerRevealer(reveal: (request: DebugSourceReveal) => boolean) {
-    this.revealers.add(reveal)
-    return () => this.revealers.delete(reveal)
+    return this.files.registerRevealer(reveal)
   }
-  registerSource(
-    registrationId: string,
-    conversationId: string,
-    sourceId: string,
-    path: string,
-    debugSessionId: string,
-    incarnation: string,
-    /** The folder the file is in, for a file the program took when it started. */
-    folder?: PathTarget,
-    alias = path
-  ) {
-    const key = this.key(registrationId, conversationId)
-    const sources = this.sources.get(key) ?? new Map<string, SourceMapping>()
-    const known = sources.get(sourceId)
-    // A tab showing a file the program took leaves its mapping when it closes or moves on.
-    if (known && known.debugSessionId === debugSessionId && known.incarnation === incarnation) {
-      if (folder) known.folder = folder
-      known.aliases ??= new Set()
-      known.aliases.add(path)
-      known.aliases.add(alias)
-      return () => {}
-    }
-    const mapping: SourceMapping = {
-      path,
-      aliases: new Set([alias]),
-      debugSessionId,
-      incarnation,
-      ...(folder ? { folder } : {}),
-    }
-    sources.set(sourceId, mapping)
-    this.sources.set(key, sources)
-    ++this.sourceRevision.value
-    const binding = this.forSource(registrationId, conversationId)
-    if (binding) this.syncSources(binding)
-    return () => {
-      if (sources.get(sourceId) === mapping) sources.delete(sourceId)
-    }
+  registerSource(...source: Parameters<DebugSources['registerSource']>) {
+    return this.files.registerSource(...source)
   }
-  /** The session mapping for a file a node file tab shows, when a live program took that file of
-   * that folder: the tab shows its margin however it came to show the file. */
   debugFor(target: PathTarget | null | undefined, path: string, sessionBinding?: DebuggerBinding) {
-    if (!target) return undefined
-    let owner = sessionBinding
-    if (!owner) {
-      try {
-        owner = this.fileBinding(target, path)
-      } catch {
-        owner = this.folderBinding(target)
-      }
-    }
-    for (const [key, sources] of this.sources) {
-      const [registrationId, conversationId] = JSON.parse(key) as [string, string]
-      if (registrationId !== target.registrationId) continue
-      const binding = this.forSource(registrationId, conversationId)
-      // A file draws its owning process's margin; a shared source uses the explicit UI selection.
-      if (binding && this.folders.has(binding) && binding !== owner) continue
-      for (const [sourceId, m] of sources)
-        if (
-          (m.path === path || m.aliases?.has(path)) &&
-          m.folder &&
-          m.folder.kind === target.kind &&
-          m.folder.id === target.id &&
-          m.debugSessionId === binding?.sessionId &&
-          m.incarnation === binding.controller.snapshot?.incarnation
-        )
-          return {
-            conversationId,
-            sourceId,
-            debugSessionId: m.debugSessionId,
-            incarnation: m.incarnation,
-          }
-    }
-    return undefined
+    return this.files.debugFor(target, path, sessionBinding)
   }
   syncSources(binding: DebuggerBinding) {
-    for (const [id, mapping] of this.sources.get(
-      this.key(binding.registrationId, binding.conversationId)
-    ) ?? []) {
-      if (
-        mapping.debugSessionId === binding.sessionId &&
-        mapping.incarnation === binding.controller.snapshot?.incarnation
-      )
-        binding.controller.registerSource(id, mapping.path)
-    }
+    this.files.syncSources(binding)
   }
-  /** The source a file of this session is known by, from the node file tab that opened it. */
   sourceFor(binding: DebuggerBinding, file: string) {
-    const sources = this.sources.get(this.key(binding.registrationId, binding.conversationId))
-    return [...(sources ?? [])].find(
-      ([id, mapping]) =>
-        mapping.debugSessionId === binding.sessionId &&
-        mapping.incarnation === binding.controller.snapshot?.incarnation &&
-        (id === file || mapping.path === file || mapping.aliases?.has(file))
-    )?.[0]
+    return this.files.sourceFor(binding, file)
   }
   reveal(binding: DebuggerBinding, file: string, line: number, keepControls = false) {
-    console.debug('[debugger] Reveal source', file, line)
-    let sources = this.sources.get(this.key(binding.registrationId, binding.conversationId))
-    let source = [...(sources ?? [])].find(
-      ([id, mapping]) =>
-        mapping.debugSessionId === binding.sessionId &&
-        mapping.incarnation === binding.controller.snapshot?.incarnation &&
-        (id === file || mapping.path === file)
-    )
-    if (!source) {
-      const mapped = binding.controller.mappedSource(file)
-      const folder = this.folder(binding)
-      const sessionId = binding.sessionId
-      const snapshot = binding.controller.snapshot
-      const prefix = folder?.location ? `${folder.location.path.replace(/\/+$/, '')}/` : undefined
-      const path =
-        mapped &&
-        (prefix && mapped[1].startsWith(prefix) ? mapped[1].slice(prefix.length) : mapped[1])
-      if (
-        mapped &&
-        folder &&
-        sessionId &&
-        snapshot &&
-        path &&
-        !/^(?:\/|[a-z]+:)|(?:^|\/)\.\.(?:\/|$)/i.test(path)
-      ) {
-        this.registerSource(
-          binding.registrationId,
-          binding.conversationId,
-          mapped[0],
-          path,
-          sessionId,
-          snapshot.incarnation,
-          folder
-        )
-        sources = this.sources.get(this.key(binding.registrationId, binding.conversationId))
-        const mapping = sources?.get(mapped[0])
-        if (mapping) source = [mapped[0], mapping]
-      }
-    }
-    if (!source) {
-      binding.controller.error = t('debug.frameSourceUnavailable')
-      ++binding.revision.value
-      return
-    }
-    if (binding.controller.error === t('debug.frameSourceUnavailable')) {
-      binding.controller.error = ''
-      ++binding.revision.value
-    }
-    for (const reveal of this.revealers)
-      if (
-        reveal({
-          registrationId: binding.registrationId,
-          conversationId: binding.conversationId,
-          sourceId: source[0],
-          path: source[1].path,
-          line,
-        })
-      )
-        return
-    // A file the program took and no tab shows: open it at the line, as the stop's place.
-    if (source[1].folder) {
-      const folder = source[1].folder
-      void import('@/node/nodePathNavigation')
-        .then(async ({ openNodePathTab, closeNodePathDrawers }) => {
-          await openNodePathTab(
-            GlobalStore.getInstance().app.workspace,
-            {
-              kind: 'file',
-              target: folder,
-              path: source[1].path,
-              debug: {
-                conversationId: binding.conversationId,
-                sourceId: source[0],
-                debugSessionId: source[1].debugSessionId,
-                incarnation: source[1].incarnation,
-                line,
-              },
-            },
-            Platform.isMobile
-          )
-          if (keepControls) {
-            const { revealSidebarView } = await import('@/views/revealSidebarView')
-            await revealSidebarView(GlobalStore.getInstance().app, 'abele-debug-view')
-          } else closeNodePathDrawers(GlobalStore.getInstance().app.workspace, Platform.isMobile)
-        })
-        .catch((e) => console.debug('[debugger] Source not opened', e))
-      return
-    }
-    binding.controller.error = 'Open the node file tab to reveal this source'
-    ++binding.revision.value
+    this.files.reveal(binding, file, line, keepControls)
   }
   cards(presenter: NodeChatPresenter) {
     const binding = this.binding(presenter)
@@ -1073,14 +873,13 @@ export class DebuggerService {
     this.initialSelection = undefined
     for (const binding of this.bindings.values()) binding.destroy()
     this.bindings.clear()
-    this.sources.clear()
+    this.files.clear()
     this.preferredSessions.clear()
     this.folders.clear()
     this.selectedFolders.clear()
     this.admissions.clear()
     this.pendingPoints.clear()
     ++this.pendingRevision.value
-    this.revealers.clear()
     this.active.value = null
   }
 }
