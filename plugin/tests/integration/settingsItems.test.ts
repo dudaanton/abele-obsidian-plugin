@@ -343,3 +343,33 @@ describe('writing a whole list', () => {
     expect(provider.apiKeyId).toBe('abele-key-1')
   })
 })
+
+describe('the review of scripts', () => {
+  it.each([
+    { path: 'ai.reviewScripts', value: 'false' },
+    { path: 'ai.reviewScripts', value: 'true' },
+    { op: 'update', path: 'ai.reviewScripts', value: '{}' },
+    { op: 'update', path: 'ai', value: '{"reviewScripts":false}' },
+    { op: 'set', path: 'ai', value: '{"reviewScripts":false}' },
+  ])('is the person’s to switch, never an agent’s: $op $path $value', async (params) => {
+    const text = await answer(write, params)
+    expect(text).toContain('Only the person can switch the review of scripts')
+    expect(AbeleConfig.getInstance().ai.reviewScripts).toBe(true)
+    expect(saved).toBe(0)
+  })
+
+  it('cannot be switched on again either, not even by leaving it out of the whole', async () => {
+    const config = AbeleConfig.getInstance()
+    config.ai = { ...config.ai, reviewScripts: false }
+    for (const params of [
+      { op: 'update', path: 'ai', value: '{"reviewScripts":null}' },
+      { op: 'set', path: 'ai', value: '{"enabled":true}' },
+    ])
+      expect(await answer(write, params)).toContain('Only the person can switch')
+    expect(config.ai.reviewScripts).toBe(false)
+    expect(await answer(read, { path: 'ai.reviewScripts' })).toContain('false')
+    expect(
+      await answer(write, { op: 'update', path: 'ai', value: '{"rewindLimitMb":7}' })
+    ).toContain('7')
+  })
+})

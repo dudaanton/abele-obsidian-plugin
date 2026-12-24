@@ -29,6 +29,7 @@ import {
 import {
   AmbiguousItem,
   isHidden,
+  isRecord,
   itemLine,
   knownRoots,
   redact,
@@ -254,6 +255,10 @@ async function write(
     return `No setting "${path}". Call \`read_settings\` for the ones there are.`
   }
 
+  if (touchesScriptReview(op, path, raw)) {
+    return 'Only the person can switch the review of scripts, in the settings under Scripts. Nothing was changed.'
+  }
+
   if (path === 'sync') {
     return 'Change `sync` one field at a time: `sync.serverUrl`, `sync.paused`, `sync.selective.images`, and so on.'
   }
@@ -316,6 +321,18 @@ async function write(
         `The key of ${destination.name} is not sent to ${destination.origin} until the person allows that address. Tell them: the button is beside the service in the settings.`
     ),
   ].join('\n')
+}
+
+/**
+ * The review of scripts is what stands between an agent's code and the person, so no agent
+ * switches it, on or off — neither by its own path nor inside the whole `ai` object.
+ */
+function touchesScriptReview(op: Op, path: string, raw: string | undefined): boolean {
+  if (rootOf(path) === 'ai.reviewScripts') return true
+  if (path !== 'ai' || raw === undefined) return false
+  const next = parseValue(raw)
+  if (!isRecord(next) || (op === 'update' && !('reviewScripts' in next))) return false
+  return next.reviewScripts !== AbeleConfig.getInstance().ai.reviewScripts
 }
 
 const waitKey = ({ destination }: WaitingService): string =>
