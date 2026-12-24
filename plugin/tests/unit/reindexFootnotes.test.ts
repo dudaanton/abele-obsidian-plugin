@@ -39,3 +39,12 @@ describe('reindexing footnotes', () => {
     expect(reindexed(`${code}\nA[^4]\n\n[^4]: Four`)).toBe(`${code}\nA[^1]\n\n[^1]: Four`)
   })
 })
+
+describe('footnotes shown in a code block inside a quote or a list', () => {
+  it.each([
+    ['a callout', '> [!note]\n> ```\n> [^7] shown\n> ```'],
+    ['a nested list', '- one\n\t- two\n\t\t```\n\t\t[^7] shown\n\t\t```'],
+  ])('%s', (_, code) => {
+    expect(reindexed(`${code}\n\nA[^4]\n\n[^4]: Four`)).toBe(`${code}\n\nA[^1]\n\n[^1]: Four`)
+  })
+})
