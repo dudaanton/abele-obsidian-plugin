@@ -123,6 +123,36 @@ describe('a Kindle book', () => {
   })
 })
 
+describe('a part of a Kindle book that is not well-formed', () => {
+  const parts = [
+    { skeleton: page(), fragment: '<p>Broken <br> words.</p>' },
+    { skeleton: page(), fragment: '<p>Whole words.</p>' },
+  ]
+  // The parser of the test environment forgives what the app's does not.
+  beforeEach(() => {
+    const parse = DOMParser.prototype.parseFromString
+    vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(function (
+      this: DOMParser,
+      text,
+      type
+    ) {
+      return type === 'application/xhtml+xml' && text.includes('<br>')
+        ? parse.call(this, '<html><body><parsererror>bad</parsererror></body></html>', type)
+        : parse.call(this, text, type)
+    })
+  })
+
+  it('is read for search and the agent as it is shown', async () => {
+    expect(await textOf(await engine({ parts }), 0)).toBe('Broken  words.')
+  })
+
+  it('does not change how the other parts are read', async () => {
+    const book = await engine({ parts })
+    expect((await shown(book, 0)).type).toBe('text/html')
+    expect((await shown(book, 1)).type).toBe('application/xhtml+xml')
+  })
+})
+
 describe('an old Mobipocket book', () => {
   /** Version 4: a header of 116 bytes, with the title where later ones keep their flags. */
   const build = (title: string) => {

@@ -959,7 +959,6 @@ class KF8 {
     #rawTail = new Uint8Array()
     #lastLoadedHead = -1
     #lastLoadedTail = -1
-    #type = MIME.XHTML
     #inlineMap = new Map()
     #reading = Promise.resolve() // ABELE PATCH: see loadRaw
     constructor(mobi) {
@@ -1184,27 +1183,30 @@ class KF8 {
         }
         return this.mobi.decode(skeleton)
     }
+    // by default, type is XHTML; change to HTML if it's not valid XHTML
+    // ABELE PATCH: each section by itself, and read the same way for its text as for its page.
+    // Upstream read every later section as HTML after one bad one, and a bad one as an error page
+    // until it was shown.
+    #parse(str) {
+        const doc = this.parser.parseFromString(str, MIME.XHTML)
+        return doc.querySelector('parsererror') || !doc.documentElement?.namespaceURI
+            ? { doc: this.parser.parseFromString(str, MIME.HTML), type: MIME.HTML }
+            : { doc, type: MIME.XHTML }
+    }
     async createDocument(section) {
-        const str = await this.loadText(section)
-        return this.parser.parseFromString(str, this.#type)
+        return this.#parse(await this.loadText(section)).doc
     }
     async loadSection(section) {
         if (this.#cache.has(section)) return this.#cache.get(section)
         const str = await this.loadText(section)
         const replaced = await this.replaceResources(str)
-
-        // by default, type is XHTML; change to HTML if it's not valid XHTML
-        let doc = this.parser.parseFromString(replaced, this.#type)
-        if (doc.querySelector('parsererror') || !doc.documentElement?.namespaceURI) {
-            this.#type = MIME.HTML
-            doc = this.parser.parseFromString(replaced, this.#type)
-        }
+        const { doc, type } = this.#parse(replaced)
         for (const [url, node] of this.#inlineMap) {
             for (const el of doc.querySelectorAll(`img[src="${url}"]`))
                 el.replaceWith(node)
         }
         const url = URL.createObjectURL(
-            new Blob([this.serializer.serializeToString(doc)], { type: this.#type }))
+            new Blob([this.serializer.serializeToString(doc)], { type }))
         this.#cache.set(section, url)
         return url
     }
