@@ -148,3 +148,31 @@ it('keeps the selected sheet and cell after the workbook is reloaded following a
   expect(contentEl.querySelector('.abele-workbook-formula')?.textContent).toContain('Sample!C1*2')
   await XlsxView.prototype.onUnloadFile.call(view as never)
 })
+
+/** Holds the workbook's next write until it is let through. */
+function heldWrite(app: ReturnType<typeof useVault>) {
+  const write = app.vault.modifyBinary.bind(app.vault)
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const spy = vi.spyOn(app.vault, 'modifyBinary').mockImplementation(async (...args) => {
+    await gate
+    return write(...args)
+  })
+  return { spy, release }
+}
+
+it('does not draw a workbook again when another took its place while it was written', async () => {
+  const { app, file, view, type, field, press, cells } = await opened()
+  const other = await app.vault.createBinary('other.xlsx', sampleXlsx().buffer as ArrayBuffer)
+  const { spy, release } = heldWrite(app)
+  await type('A1', '1')
+  press(field()!, 'Enter')
+  await vi.waitFor(() => expect(spy).toHaveBeenCalled())
+  view.file = other
+  await view.onLoadFile(other)
+  const load = vi.spyOn(view, 'onLoadFile')
+  release()
+  await vi.waitFor(async () => expect((await cells()).get('A1')?.value).toBe(1))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(load.mock.calls.map(([loaded]) => loaded.path)).not.toContain(file.path)
+})

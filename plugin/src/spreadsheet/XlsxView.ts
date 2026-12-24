@@ -125,6 +125,8 @@ export class XlsxView extends FileView {
           } finally {
             this.saving = false
           }
+          // Written, but no longer what this tab shows: another file is, or nothing.
+          if (this.file !== file || this.workbook !== book) return
           // The grid is drawn anew: whoever was working in it goes on from the chosen cell.
           const working = this.contentEl.contains(this.contentEl.ownerDocument.activeElement)
           await this.onLoadFile(file, calculated.note, working)
