@@ -324,6 +324,68 @@ describe('once there is a recording', () => {
       expect(transcribe).not.toHaveBeenCalled()
       expect(recorder.reset).not.toHaveBeenCalled()
     })
+
+    /** The permission is in memory at once; its save is what takes the time. */
+    const slowSave = () => {
+      let saved!: () => void
+      allow.mockImplementation(() => {
+        options.mockReturnValue({ apiKey: 'sk', modelId: 'm' })
+        return new Promise<void>((resolve) => (saved = resolve))
+      })
+      return () => (saved(), flushPromises())
+    }
+
+    it('offers nothing to press twice while the permission is being saved', async () => {
+      const finish = slowSave()
+      const wrapper = open({ canSend: true, canNote: true })
+      await clickButton(wrapper, 'Insert')
+      await clickButton(wrapper, 'Allow and continue')
+      expect(wrapper.findAllComponents(Button).map((b) => b.props('text'))).toEqual(['Cancel'])
+
+      await finish()
+      expect(allow).toHaveBeenCalledOnce()
+      expect(transcribe).toHaveBeenCalledOnce()
+      expect(wrapper.emitted('text')).toHaveLength(1)
+    })
+
+    it('keeps the recording and goes no further when cancelled meanwhile', async () => {
+      const finish = slowSave()
+      const wrapper = open({ canSend: true })
+      await clickButton(wrapper, 'Insert')
+      await clickButton(wrapper, 'Allow and continue')
+      await clickButton(wrapper, 'Cancel')
+      await finish()
+      expect(transcribe).not.toHaveBeenCalled()
+      expect(recorder.reset).not.toHaveBeenCalled()
+
+      await clickButton(wrapper, 'Send')
+      expect(transcribe).toHaveBeenCalledOnce()
+      expect(wrapper.emitted('send')).toHaveLength(1)
+      expect(wrapper.emitted('text')).toBeFalsy()
+    })
+
+    it('goes no further when the panel closes meanwhile and nobody takes the words', async () => {
+      const finish = slowSave()
+      const wrapper = open()
+      await clickButton(wrapper, 'Insert')
+      await clickButton(wrapper, 'Allow and continue')
+      wrapper.unmount()
+      await finish()
+      expect(transcribe).not.toHaveBeenCalled()
+      expect(recorder.reset).not.toHaveBeenCalled()
+    })
+
+    it('finishes once for whoever takes the words when the panel closes meanwhile', async () => {
+      const finish = slowSave()
+      const take = vi.fn()
+      const wrapper = open({ heir: () => take })
+      await clickButton(wrapper, 'Insert')
+      await clickButton(wrapper, 'Allow and continue')
+      wrapper.unmount()
+      await finish()
+      expect(transcribe).toHaveBeenCalledOnce()
+      expect(take).toHaveBeenCalledExactlyOnceWith('привет как дела')
+    })
   })
 
   it('cancels a pending request and keeps the recording ready to retry', async () => {

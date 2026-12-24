@@ -271,18 +271,30 @@ const words = async (again: () => Promise<void>): Promise<string | null> => {
   }
 }
 
-/** Allows exactly the address named, then does what was asked with the same recording. */
+/**
+ * Allows exactly the address named, then does what was asked with the same recording. The panel
+ * is busy from the press on, so nothing else starts a second transcription, and a cancel or a
+ * closed panel stops what would have followed.
+ */
 const allowAndContinue = async () => {
   const held = waiting.value
-  if (!held) return
+  if (!held || busy.value) return
+  const mine = ++attempt
+  busy.value = true
   waiting.value = null
+  failure.value = ''
   try {
     await allowWaitingService(held.destination)
   } catch (error) {
+    if (mine !== attempt) return
+    busy.value = false
     failure.value = keyConsentError(error)
     waiting.value = held
+    if (takeOver) new Notice(failure.value)
     return
   }
+  if (mine !== attempt) return
+  busy.value = false
   await held.again()
 }
 
