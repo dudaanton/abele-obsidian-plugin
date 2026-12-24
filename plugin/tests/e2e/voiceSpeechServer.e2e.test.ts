@@ -313,8 +313,11 @@ it.skipIf(!available)(
           realPhone
             ? ''
             : `await wait(300)
-               const image = await (${boundedCapture.toString()})(() => (${window}).webContents.capturePage(), 15000)
-               require('fs').writeFileSync(${JSON.stringify(prefix + name + '.png')}, image.toPNG())`
+               {
+                 const target = ${window}
+                 const image = await (${boundedCapture.toString()})(() => target.webContents.capturePage(), 15000)
+                 require('fs').writeFileSync(${JSON.stringify(prefix + name + '.png')}, image.toPNG())
+               }`
         seen.length = 0
         try {
           await run(`
