@@ -1,8 +1,16 @@
 import { sha256 } from '@noble/hashes/sha2'
 import { bytesToHex } from '@noble/hashes/utils'
 import type { ChatMessage, ChatMetadata } from './types'
-import { MetadataRecordReader, applyMetadataRecord, metadataDelta } from './chatMetadataRecord'
 import type { Message, AgentToolResult } from './client'
+import { MetadataRecordReader, applyMetadataRecord, metadataDelta } from './chatMetadataRecord'
+import {
+  IMMEDIATE_CHAT_LENGTH,
+  finishChatWork,
+  finishChatWorkCooperatively,
+} from './log/cooperativeWork'
+
+export { finishChatWorkCooperatively } from './log/cooperativeWork'
+
 /** Keep placement independent of the model-facing paged output. */
 export function nodeCommandIdentity(name: string, result: AgentToolResult) {
   if (!['node_command_run', 'node_git_integrate'].includes(name)) return undefined
@@ -74,7 +82,6 @@ export const CHAT_FORMAT_VERSION = 2
 /** Rewrite the file once it holds this many times more records than live entities. */
 const COMPACTION_RATIO = 2
 const MIN_OBSOLETE_LOG_LENGTH = 4 * 1024 * 1024
-const IMMEDIATE_CHAT_LENGTH = 16_384
 
 export interface ChatSnapshot {
   metadata: ChatMetadata
@@ -310,42 +317,6 @@ export function writtenChatMessages(plan: Exclude<ChatWritePlan, { kind: 'noop' 
   if (plan.kind === 'append' && plan.data.length <= IMMEDIATE_CHAT_LENGTH)
     return Promise.resolve(finishChatWork(read()))
   return finishChatWorkCooperatively(read())
-}
-
-function finishChatWork<T>(work: Generator<void, T>): T {
-  for (;;) {
-    const step = work.next()
-    if (step.done) return step.value
-  }
-}
-
-export async function finishChatWorkCooperatively<T>(work: Generator<void, T>): Promise<T> {
-  const channel = new MessageChannel()
-  const yieldControl = () =>
-    new Promise<void>((resolve) => {
-      channel.port1.onmessage = () => resolve()
-      channel.port2.postMessage(null)
-    })
-  try {
-    // The caller may already have spent its task's allowance restoring other state.
-    await yieldControl()
-    let started = performance.now()
-    for (;;) {
-      const step = work.next()
-      if (step.done) {
-        // Restoring the caller's state starts a fresh task too, not the tail of this chunk.
-        await yieldControl()
-        return step.value
-      }
-      if (performance.now() - started >= 8) {
-        await yieldControl()
-        started = performance.now()
-      }
-    }
-  } finally {
-    channel.port1.close()
-    channel.port2.close()
-  }
 }
 
 function* parseChatSteps(
