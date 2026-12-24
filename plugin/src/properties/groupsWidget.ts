@@ -62,14 +62,16 @@ function heldNow(app: App, ctx: WidgetContext, drawn: unknown): unknown {
 }
 
 /**
- * What the property holds, counting the groups just sent to it: the note's cache answers a moment
- * after a pick, and a second pick built on the old answer would drop the first.
+ * What the property holds, counting the edit just sent to it, a pick or one made in the list: the
+ * note's cache answers a moment later, and a pick built on the old answer would undo that edit.
  */
 function heldWithSent(app: App, ctx: WidgetContext, el: HTMLElement) {
   let sent: unknown = null
   let waiting: EventRef | null = null
   // What the cache may still answer until it has caught up.
   const stale = new Set<string>()
+  // The panel keeps a row, and changes its note in place, when another note opens.
+  let path = ctx.sourcePath
   const key = (value: unknown) => JSON.stringify(value ?? null)
 
   const settle = () => {
@@ -77,14 +79,21 @@ function heldWithSent(app: App, ctx: WidgetContext, el: HTMLElement) {
     waiting = null
     stale.clear()
   }
+  const follow = () => {
+    if (path !== ctx.sourcePath) settle()
+    path = ctx.sourcePath
+  }
   const now = (drawn: unknown): unknown => {
+    follow()
     const held = heldNow(app, ctx, drawn)
     return waiting && stale.has(key(held)) ? sent : held
   }
   const send = (value: unknown, drawn: unknown) => {
+    follow()
     stale.add(key(heldNow(app, ctx, drawn)))
     if (waiting) stale.add(key(sent))
-    sent = value
+    // The list may go on changing its own array.
+    sent = Array.isArray(value) ? [...(value as unknown[])] : value
     stale.delete(key(value))
     waiting ??= app.metadataCache.on('changed', (file) => {
       if (!el.isConnected) return settle()
@@ -153,9 +162,20 @@ export function renderGroups(
   if (!list) return null
   el.empty()
   const { app } = ctx
-  const widget = list(el, value, ctx) as { setValue?: (v: unknown) => void } | null
   let drawn = value
   const held = heldWithSent(app, ctx, el)
+  // Edits made in the list itself are counted too. Everything else is read from the panel's own
+  // context, which may change under the row.
+  const listCtx = Object.create(ctx, {
+    onChange: {
+      value: (next: unknown) => {
+        held.send(next, drawn)
+        drawn = next
+        ctx.onChange(next)
+      },
+    },
+  }) as WidgetContext
+  const widget = list(el, value, listCtx) as { setValue?: (v: unknown) => void } | null
 
   const add = (note: GroupNote) => {
     const file = app.vault.getAbstractFileByPath(note.path)

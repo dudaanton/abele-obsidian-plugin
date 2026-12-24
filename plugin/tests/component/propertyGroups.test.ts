@@ -18,12 +18,16 @@ import type { FakeApp } from '../helpers/fakeVault'
 /** Whether the stock list draws its pills in a `.multi-select-container`, as Obsidian's does. */
 let withContainer = true
 
+/** What the stock list drawn last does with an edit made in it. */
+let stockEdit: (value: unknown) => void
+
 const stock = (type: string): TypeWidget => ({
   type,
   name: () => type,
   icon: 'lucide-text',
   validate: () => true,
-  render(el, value) {
+  render(el, value, ctx) {
+    stockEdit = ctx.onChange
     const marker = el.createDiv({ cls: `stock-${type}`, text: JSON.stringify(value ?? null) })
     if (type === 'multitext' && withContainer) el.createDiv({ cls: 'multi-select-container' })
     return {
@@ -222,6 +226,26 @@ describe('a groups property', () => {
     written(['[[Garden]]'])
     pick(el, 'Reading list')
     expect(changes.at(-1)).toEqual(['[[Garden]]', '[[Reading list]]'])
+  })
+
+  it('does not bring back a picked group taken off before the note’s cache has caught up', () => {
+    const changes: unknown[] = []
+    const el = draw('multitext', ['[[Garden]]'], ctx('groups', changes))
+    pick(el, 'Kitchen')
+    stockEdit(['[[Garden]]'])
+    expect(changes.at(-1)).toEqual(['[[Garden]]'])
+    pick(el, 'Reading list')
+    expect(changes.at(-1)).toEqual(['[[Garden]]', '[[Reading list]]'])
+  })
+
+  it('keeps a group typed into the list just before one is picked', () => {
+    const changes: unknown[] = []
+    const el = draw('multitext', ['[[Garden]]'], ctx('groups', changes))
+    const typed = ['[[Garden]]', '[[New idea]]']
+    stockEdit(typed)
+    pick(el, 'Kitchen')
+    expect(changes.at(-1)).toEqual(['[[Garden]]', '[[New idea]]', '[[Kitchen]]'])
+    expect(typed).toEqual(['[[Garden]]', '[[New idea]]'])
   })
 
   it('adds to an empty or missing value', () => {
