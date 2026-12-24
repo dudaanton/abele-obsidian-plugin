@@ -47,6 +47,7 @@ export interface ReplyEditsHost {
   readonly isBusy: boolean
   /** The chat is being carried between the margin and a tab. */
   readonly moving: Ref<boolean>
+  markDirty(): void
   drainQueue(): Promise<void>
   ensureCompleteHistory(): Promise<void>
   /** The file this chat is saved in; null until its first save. */
@@ -549,6 +550,8 @@ export class ChatReplyEdits {
         )
           this.host.log.adopt(recovered)
         else this.host.log.forget()
+        // Nothing else may be said in the chat for hours: that save does not wait for it.
+        this.host.markDirty()
       }
       throw err
     } finally {

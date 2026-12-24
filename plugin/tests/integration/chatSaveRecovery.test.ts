@@ -730,3 +730,17 @@ describe('a line nobody can read', () => {
     expect(chatFiles()).toHaveLength(1)
   })
 })
+
+it('saves a highlight whose own write failed, with nothing more said', async () => {
+  const { session, file } = await open(serializeChat(conversation(2)))
+  const process = app.vault.process.bind(app.vault)
+  vi.spyOn(app.vault, 'process').mockImplementationOnce(async (target, update) => {
+    await process(target, update)
+    throw new Error('Sample interruption')
+  })
+  await session.highlightReply('a2', 'answer', 0).catch(() => {})
+  expect(session.persistence.dirty).toBe(true)
+  await vi.waitFor(() => expect(session.persistence.dirty).toBe(false), 3_000)
+  expect(session.unsaved.value).toBeNull()
+  expect(parseChat(await app.vault.read(file)).messages).toHaveLength(4)
+})
