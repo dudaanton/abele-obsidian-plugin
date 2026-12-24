@@ -864,3 +864,12 @@ it('leaves out a login written in the value of an imported variable', () => {
     value: 'https://{{user}}:{{password}}@example.test',
   })
 })
+
+it('reads both lengths of a unicode escape in the quoting of curl', () => {
+  const body = (line: string) => importRequests(line).requests[0]!.doc.body?.text
+  expect(
+    body(String.raw`curl https://example.test/a --data-raw $'\U0001F600 \u00E9 \x4A \ud83d\uDE00'`)
+  ).toBe('\u{1F600} \u00e9 J \u{1F600}')
+  // Only the small x starts a byte.
+  expect(body(String.raw`curl https://example.test/a --data-raw $'\X41'`)).toBe('\\X41')
+})

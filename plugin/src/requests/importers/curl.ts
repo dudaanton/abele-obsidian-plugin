@@ -33,7 +33,7 @@ function ansiQuoted(text: string, from: number) {
       word += text[i]
       continue
     }
-    const code = /^(?:x([\da-f]{1,2})|u([\da-f]{1,4})|U([\da-f]{1,8})|([0-7]{1,3}))/i.exec(
+    const code = /^(?:x([\dA-Fa-f]{1,2})|u([\dA-Fa-f]{1,4})|U([\dA-Fa-f]{1,8})|([0-7]{1,3}))/.exec(
       text.slice(i + 1, i + 10)
     )
     const hex = code?.[1] ?? code?.[2] ?? code?.[3]
