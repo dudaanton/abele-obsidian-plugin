@@ -81,22 +81,14 @@ import type {
 import { projectBranchCuts } from './chatBranchCuts'
 import { ChatStorage } from './ChatStorage'
 import { cloneChatPath } from './chatClone'
-import {
-  canClaimDelegationIdentity,
-  claimDelegationIdentity,
-  ownsDelegationIdentity,
-} from './delegationIdentity'
+import { ownsDelegationIdentity } from './delegationIdentity'
 import { NODE_AGENT_TOOL_NAMES, NODE_MUTATION_TOOLS } from './tools/node/agent'
 import { reconcileNodeScopeApproval } from './tools/node/owner'
 import { nodeRepositoryToolsHost } from './tools/node'
 import { hasNodeScope, nodeScopeEntries } from './nodeScope'
 import { isNodeDelegateInstruction, nodeToolAccess, migrateNodeAccess } from './nodeAccess'
 import { NodeService } from '@/node/NodeService'
-import {
-  prepareSelectionRevision,
-  ensureCapturedAnchor,
-  type ChatBindingRecovery,
-} from './chatAnchorStore'
+import type { ChatBindingRecovery } from './chatAnchorStore'
 import type {
   AnchorStoragePort,
   ChatAnchor,
@@ -105,15 +97,8 @@ import type {
   RevisionPorts,
   RevisionReference,
 } from '@/selection/types'
-import { sameRevision } from '@/selection/revisionMapping'
-import { BindingWriteFailure, type BindingState, type BindingStateChange } from './chatBindingWrite'
-import {
-  ChatLogWriter,
-  parseChat,
-  serializeChat,
-  type ChatSnapshot,
-  type ParsedChat,
-} from './ChatLog'
+import type { BindingState, BindingStateChange } from './chatBindingWrite'
+import { ChatLogWriter, type ChatSnapshot, type ParsedChat } from './ChatLog'
 import {
   closedSectionHint,
   emulatedTools,
@@ -130,16 +115,9 @@ import {
   nodeSectionLive,
   sectionsOfLegacyGroups,
 } from './toolSections'
-import { deferChat, deferRecovery, inspectMainChat, readChat } from './chatCopy'
-import {
-  compatibleReplyHistory,
-  interceptorRevision,
-  isReplyCorrection,
-  undoRevision,
-  type ReplyProposal,
-  type ReplyHighlight,
-} from './replyAnnotations'
-import { HIGHLIGHT_COLORS, type HighlightColor } from '@/reader/highlights'
+import { deferChat } from './chatCopy'
+import { interceptorRevision, isReplyCorrection, type ReplyProposal } from './replyAnnotations'
+import type { HighlightColor } from '@/reader/highlights'
 import { createReplyRevisionTool, REPLY_REVISION_TOOL } from './tools/ReplyRevisionTool'
 import { CommentService } from './CommentService'
 import { ChatSummarizer, type SummarizerHost } from './ChatSummarizer'
@@ -231,6 +209,7 @@ import type { ChatService } from './ChatService'
 import { type TranscriptHost, ChatTranscript, linkToBubbles } from './session/ChatTranscript'
 import { type PersistenceHost, ChatPersistence } from './session/ChatPersistence'
 import { type AttentionStateHost, ChatAttentionState } from './session/ChatAttentionState'
+import { type ReplyEditsHost, ChatReplyEdits } from './session/ChatReplyEdits'
 
 /** What a map tool hands back beside its text, for the chat to draw. */
 interface ToolMapDetails {
@@ -299,7 +278,8 @@ export class ChatSession
     AnchorStoragePort,
     TranscriptHost,
     PersistenceHost,
-    AttentionStateHost
+    AttentionStateHost,
+    ReplyEditsHost
 {
   readonly createdAt = Date.now()
   private readonly delegateHost?: ToolContext['delegate']
@@ -341,6 +321,10 @@ export class ChatSession
     answers: string[]
     resolve: (answers: string[] | null) => void
   } | null> = this.attentionState.pendingQuestions
+
+  /** Checked rewrites of messages already in the file. */
+  readonly replyEdits: ChatReplyEdits = new ChatReplyEdits(this, this.transcript)
+  readonly bindingRecoveries: ShallowRef<ChatBindingRecovery[]> = this.replyEdits.bindingRecoveries
 
   private agentLoop: AgentLoop | null = null
   private turnAbortController: AbortController | null = null
@@ -413,16 +397,6 @@ export class ChatSession
   get scriptReviewChatId(): string | undefined {
     return this.delegationParentId ?? this.currentChatFile.value?.path
   }
-  public readonly bindingRecoveries = shallowRef<ChatBindingRecovery[]>([])
-  get bindingRecovery(): ChatBindingRecovery[] | undefined {
-    return this.bindingRecoveries.value.length ? this.bindingRecoveries.value : undefined
-  }
-  set bindingRecovery(value: ChatBindingRecovery[] | undefined) {
-    this.bindingRecoveries.value = value ?? []
-  }
-  bindingWriteBlocked = false
-  /** A link write that may have landed. What of it the file shows is not to be written over. */
-  uncertainBinding: ChatMessage | null = null
   private backgroundAbort: AbortController | null = null
   private toolAbortController: AbortController | null = null
   /** Attachment preparation owns no visible bubbles or history until the batch commits. */
@@ -435,7 +409,7 @@ export class ChatSession
   public readonly preparingClone = ref(false)
   /** The live conversation owns this draft, including imports, independently of every view. */
   public readonly draft = ref<ChatDraft>({ text: '', attachments: [] })
-  private get generation(): number {
+  get generation(): number {
     return this.conversationVersion.value
   }
   /** What an interceptor script said about the tool calls of the turn running now. */
@@ -557,7 +531,7 @@ export class ChatSession
   get isBusy(): boolean {
     return (
       this.preparingClone.value ||
-      this.replyChanging ||
+      this.replyEdits.replyChanging ||
       this.startingTurns.value > 0 ||
       this.isStreaming.value ||
       this.isCompacting.value ||
@@ -608,7 +582,8 @@ export class ChatSession
   get isMidTurn(): boolean {
     // A message whose files are still being read goes out with the agent and scope it was sent to.
     if (this.preparingClone.value || this.startingTurns.value > 0) return true
-    if (this.replyChanging || this.isStreaming.value || this.isCompacting.value) return true
+    if (this.replyEdits.replyChanging || this.isStreaming.value || this.isCompacting.value)
+      return true
     if (this.interceptor.working.value || this.answerCheck.value) return true
     return this.pendingToolCalls.value.length > 0 || this.pendingQuestions.value !== null
   }
@@ -703,7 +678,7 @@ export class ChatSession
     set: (value) => this.setOverride('permissionMode', value),
   })
   private readonly pendingNodeActionAgents = new Set<string>()
-  private bindLocalNodeActionModes(identity: string): void {
+  bindLocalNodeActionModes(identity: string): void {
     for (const agent of this.pendingNodeActionAgents) {
       saveLocalNodeActionModes(identity, agent, localNodeActionModes(this.id, agent))
       saveLocalNodeActionModes(this.id, agent, {})
@@ -3374,7 +3349,7 @@ export class ChatSession
         let next: string | null = text
         if (outcome.kind === 'replace') {
           try {
-            await this.writeReplyChange(answer.id, (message) =>
+            await this.replyEdits.writeReplyChange(answer.id, (message) =>
               interceptorRevision(message, outcome.text, by, Date.now())
             )
             next = outcome.text
@@ -3492,7 +3467,7 @@ export class ChatSession
    * Waiting on approval is not the moment: the loop resumes once the tool is answered, and
    * takes the queue with it.
    */
-  private async drainQueue(): Promise<void> {
+  async drainQueue(): Promise<void> {
     if (this.stoppedQueuePreparation) return
     if (this.isBusy) return
     if (this.pendingToolCalls.value.length) return
@@ -4035,7 +4010,7 @@ export class ChatSession
     while (
       (this.persistence.dirty || this.persistence.writing !== null) &&
       !this.persistence.persistFailed &&
-      !this.bindingWriteBlocked
+      !this.replyEdits.bindingWriteBlocked
     )
   }
 
@@ -4185,8 +4160,8 @@ export class ChatSession
     this.chatCreated = ''
     this.chatIdentity = undefined
     this.commentIdentity = undefined
-    this.bindingRecovery = undefined
-    this.bindingWriteBlocked = false
+    this.replyEdits.bindingRecovery = undefined
+    this.replyEdits.bindingWriteBlocked = false
     this.lastModelId = ''
     this.customSystemPrompt.value = ''
     this.customSystemPromptNotePath.value = ''
@@ -4326,556 +4301,6 @@ export class ChatSession
     return overrides
   }
 
-  /** Serializes owner changes with normal saves, publishing only after durable success. */
-  private readonly replyChangingState = ref(false)
-  private get replyChanging(): boolean {
-    return this.replyChangingState.value
-  }
-  private set replyChanging(value: boolean) {
-    this.replyChangingState.value = value
-  }
-
-  async changeReply(id: string, change: (message: ChatMessage) => ChatMessage): Promise<void> {
-    if (this.isMidTurn || this.isBusy || this.moving.value)
-      throw new UiError(uiMessage('streamBError.854a5410e5'))
-    try {
-      await this.writeReplyChange(id, change)
-    } finally {
-      void this.drainQueue()
-    }
-  }
-
-  /**
-   * Writes a changed reply and the history the model reads from it in one write. The caller
-   * owns the moment: the person between turns, or the interceptor inside the turn it checks.
-   */
-  private async writeReplyChange(
-    id: string,
-    change: (message: ChatMessage) => ChatMessage
-  ): Promise<void> {
-    if (this.displayPages) await this.ensureCompleteHistory()
-    this.replyChanging = true
-    try {
-      const file = this.currentChatFile.value
-      if (!file) throw new UiError(uiMessage('streamBError.3865c0186d'))
-      while (this.persistence.writing) await this.persistence.writing
-      const { app } = GlobalStore.getInstance()
-      if (!this.log.matches(parseChat(await app.vault.read(file))))
-        throw new UiError(uiMessage('streamBError.c85c1160fb'))
-      await this.flush()
-      const before = this.allChatMessages.find((m) => m.id === id)
-      if (!before) throw new UiError(uiMessage('streamBError.3865c0186d'))
-      const after = change(before)
-      const snapshot = this.snapshot()
-      const messages = snapshot.messages.map((m) => (m.id === id ? after : m))
-      const internalMessages =
-        before.content !== after.content && after.revisions?.length
-          ? compatibleReplyHistory(messages, snapshot.internalMessages)
-          : snapshot.internalMessages
-      const operation = this.rewriteReply(file, {
-        ...snapshot,
-        messages,
-        internalMessages,
-      })
-      this.persistence.writing = operation.then(
-        (): void => {},
-        (): void => {}
-      )
-      try {
-        await operation
-        this.allInternalMessages = internalMessages
-        this.updateChatMessage(
-          (m) => m.id === id,
-          () => after
-        )
-      } finally {
-        this.persistence.writing = null
-      }
-    } finally {
-      this.replyChanging = false
-    }
-  }
-
-  /**
-   * Highlights do not edit conversation or provider history. Reserve the normal writer for
-   * the entire read/check/write/publication, but let the agent keep producing events. Publish
-   * only the marks after success: replacing the captured message array would lose those events.
-   * The streaming answer is not a stored message until message_end; only stored replies count.
-   */
-  private async changeReplyHighlights(
-    id: string,
-    change: (marks: ReplyHighlight[]) => ReplyHighlight[]
-  ): Promise<void> {
-    while (this.persistence.writing) await this.persistence.writing
-    if (this.replyChanging || this.moving.value)
-      throw new UiError(uiMessage('streamBError.c5908dd3f8'))
-    const file = this.currentChatFile.value
-    if (!file) throw new UiError(uiMessage('streamBError.3865c0186d'))
-    const operation = Promise.resolve().then(async () => {
-      const before = this.allChatMessages.find((m) => m.id === id)
-      if (!before || before.role !== 'assistant' || before.draft)
-        throw new UiError(uiMessage('streamBError.8d825ed127'))
-      const highlights = change(before.highlights ?? [])
-      const snapshot = this.snapshot()
-      // Internal records are appended in place by the running turn; freeze this write's cut.
-      const internalMessages = [...snapshot.internalMessages]
-      const messages = snapshot.messages.map((m) => (m.id === id ? { ...m, highlights } : m))
-      await this.rewriteReply(file, { ...snapshot, messages, internalMessages })
-      this.updateChatMessage(
-        (m) => m.id === id,
-        (m) => ({ ...m, highlights })
-      )
-    })
-    // Waiters must not inherit another operation's error. The caller still receives it.
-    this.persistence.writing = operation.then(
-      (): void => {},
-      (): void => {}
-    )
-    try {
-      await operation
-    } finally {
-      this.persistence.writing = null
-    }
-  }
-
-  /**
-   * Durable revision preparation precedes capture. The projector is injected: rendered offsets
-   * cannot be obtained by treating Markdown as plain text. No ids are exposed before success.
-   */
-  async ensureSelectionRevision(id: string, ports: RevisionPorts): Promise<ChatRevision> {
-    const captured = this.findMessage(id)
-    return this.changeSelectionAnnotations(id, ports.nextId, (message, chatId) => {
-      if (
-        !captured ||
-        captured.content !== message.content ||
-        captured.revisions !== message.revisions ||
-        (captured.selection && captured.selection.revisionId !== message.selection?.revisionId)
-      )
-        throw new UiError(uiMessage('streamBError.e6d5371478'))
-      const { selection, revision } = prepareSelectionRevision(message, chatId, ports)
-      return { selection, result: revision }
-    })
-  }
-
-  /** A return address is safe to expose only after this checked, serialized write succeeds. */
-  async ensureChatAnchor(snapshot: ChatSelectionSnapshot, nextId = nanoid): Promise<ChatAnchor> {
-    return this.changeSelectionAnnotations(snapshot.source.messageId, nextId, (message, chatId) => {
-      const { selection, anchor } = ensureCapturedAnchor(message, chatId, snapshot, nextId)
-      if (
-        this.allChatMessages.some(
-          (m) => m.id !== message.id && m.selection?.anchors.some((item) => item.id === anchor.id)
-        )
-      )
-        throw new UiError(uiMessage('streamBError.9ed6e7f6a7'))
-      return { selection, result: anchor }
-    })
-  }
-
-  async getAnchor(chatId: string, anchorId: string): Promise<ChatAnchor | undefined> {
-    if (this.displayPages) await this.ensureCompleteHistory()
-    if (chatId !== this.chatIdentity) return undefined
-    return this.allChatMessages
-      .flatMap((message) => message.selection?.anchors ?? [])
-      .find((anchor) => anchor.id === anchorId)
-  }
-
-  async getRevision(reference: RevisionReference): Promise<ChatRevision | undefined> {
-    if (this.displayPages) await this.ensureCompleteHistory()
-    if (reference.chatId !== this.chatIdentity) return undefined
-    return this.findMessage(reference.messageId)?.selection?.versions.find((revision) =>
-      sameRevision(revision.reference, reference)
-    )
-  }
-
-  /**
-   * Annotation-only writes own the same writer as saves/highlights, but never freeze the turn.
-   * Publish only selection metadata, not the captured tree or internal array: events can arrive
-   * while IO is pending. A draft/streaming bubble has no stable saved target to annotate.
-   */
-  private async changeSelectionAnnotations<T>(
-    id: string,
-    nextId: () => string,
-    change: (
-      message: ChatMessage,
-      chatId: string
-    ) => {
-      selection: NonNullable<ChatMessage['selection']>
-      result: T
-    }
-  ): Promise<T> {
-    if (this.displayPages) await this.ensureCompleteHistory()
-    const generation = this.generation
-    while (this.persistence.writing) await this.persistence.writing
-    const file = this.currentChatFile.value
-    const check = () => {
-      if (this.destroyed || generation !== this.generation || this.currentChatFile.value !== file)
-        throw new UiError(uiMessage('streamBError.392bcbe1e7'))
-    }
-    check()
-    if (this.replyChanging || this.moving.value || this.kind === 'run')
-      throw new UiError(uiMessage('streamBError.a2091f71aa'))
-    if (!file) throw new UiError(uiMessage('streamBError.0d2f0c2bed'))
-    const operation = Promise.resolve().then(async () => {
-      check()
-      const message = this.findMessage(id)
-      if (!message || message.draft || (message.role !== 'user' && message.role !== 'assistant'))
-        throw new UiError(uiMessage('streamBError.36e8bead5c'))
-      const chatId = this.chatIdentity ?? nextId()
-      const { selection, result } = change(message, chatId)
-      const snapshot = this.snapshot()
-      await this.rewriteReply(
-        file,
-        {
-          ...snapshot,
-          metadata: { ...snapshot.metadata, chatId },
-          messages: snapshot.messages.map((m) => (m.id === id ? { ...m, selection } : m)),
-          internalMessages: [...snapshot.internalMessages],
-        },
-        check
-      )
-      check()
-      this.chatIdentity = chatId
-      this.updateChatMessage(
-        (m) => m.id === id,
-        (m) => ({ ...m, selection })
-      )
-      return result
-    })
-    this.persistence.writing = operation.then(
-      (): void => {},
-      (): void => {}
-    )
-    try {
-      return await operation
-    } finally {
-      this.persistence.writing = null
-    }
-  }
-
-  bindingState(): BindingState {
-    return { messages: this.allMessages.value, recovery: this.bindingRecoveries.value }
-  }
-
-  /** Binding intent and decoration share the serialized writer; only owned fields publish. */
-  async changeBindings<T>(
-    change: (state: BindingState) => Promise<BindingStateChange<T>>
-  ): Promise<T> {
-    if (this.displayPages) await this.ensureCompleteHistory()
-    const generation = this.generation
-    const file = this.currentChatFile.value
-    while (this.persistence.writing) await this.persistence.writing
-    const check = () => {
-      if (
-        !file ||
-        this.destroyed ||
-        generation !== this.generation ||
-        file !== this.currentChatFile.value ||
-        this.replyChanging ||
-        this.moving.value ||
-        this.kind === 'run'
-      )
-        throw new UiError(uiMessage('streamBError.eda0e6622d'))
-    }
-    let attempted = false
-    let proposed: ChatMessage | undefined
-    const operation = Promise.resolve().then(async () => {
-      check()
-      const changed = await change(this.bindingState())
-      proposed = changed.message
-      check()
-      const snapshot = this.snapshot()
-      await this.rewriteReply(
-        file,
-        {
-          ...snapshot,
-          metadata: { ...snapshot.metadata, bindingRecovery: changed.recovery },
-          messages: snapshot.messages.map((m) =>
-            m.id === changed.message?.id ? changed.message : m
-          ),
-          internalMessages: [...snapshot.internalMessages],
-        },
-        check,
-        () => {
-          attempted = true
-        }
-      )
-      check()
-      this.bindingRecovery = changed.recovery
-      if (changed.message)
-        this.updateChatMessage(
-          (m) => m.id === changed.message.id,
-          (m) => ({
-            ...m,
-            content: changed.message.content,
-            selection: changed.message.selection,
-            decorationOperations: changed.message.decorationOperations,
-          })
-        )
-      return changed.result
-    })
-    this.persistence.writing = operation.then(
-      (): void => {},
-      (): void => {}
-    )
-    try {
-      return await operation
-    } catch (error) {
-      if (attempted) {
-        this.bindingWriteBlocked = true
-        this.uncertainBinding = proposed ?? null
-      }
-      throw new BindingWriteFailure(attempted, error)
-    } finally {
-      this.persistence.writing = null
-    }
-  }
-
-  /** Settlement is by atomic operation IDs in a valid log, never by matching message text. */
-  async inspectBindingWrite(operationId: string): Promise<boolean> {
-    const file = this.currentChatFile.value
-    if (!file) return false
-    const loaded = await readChat(GlobalStore.getInstance().app, file)
-    if (loaded.damaged || loaded.torn || loaded.metadata?.chatId !== this.chatIdentity) return false
-    const message = loaded.messages.find((m) =>
-      m.decorationOperations?.some((op) => op.id === operationId)
-    )
-    if (!message) return false
-    this.log.adopt(loaded)
-    this.bindingRecovery = loaded.metadata?.bindingRecovery
-    this.updateChatMessage(
-      (m) => m.id === message.id,
-      (m) => ({
-        ...m,
-        content: message.content,
-        selection: message.selection,
-        decorationOperations: message.decorationOperations,
-      })
-    )
-    this.bindingWriteBlocked = false
-    return true
-  }
-
-  /** Allocate the existing chat identity durably before an owner binds node authority.
-   * Reopening/renaming keeps it; the ordinary chat-copy path allocates its own identity.
-   */
-  async ensureDelegationParentId(): Promise<string> {
-    while (this.persistence.writing) await this.persistence.writing
-    if (this.displayPages) await this.ensureModelHistory(false)
-    if (this.delegationParentId) {
-      this.bindLocalNodeActionModes(this.delegationParentId)
-      return this.delegationParentId
-    }
-    const file = this.currentChatFile.value
-    const generation = this.generation
-    if (!file || this.kind === 'run') throw new UiError(uiMessage('streamBError.c93dfca065'))
-    const check = () => {
-      if (this.destroyed || generation !== this.generation || this.currentChatFile.value !== file)
-        throw new UiError(uiMessage('streamBError.132388cd4d'))
-    }
-    check()
-    const operation = Promise.resolve().then(async () => {
-      check()
-      const existing = this.chatIdentity
-      let chatId: string = crypto.randomUUID()
-      // An older identity may predate the device-local owner binding. Never adopt
-      // ambiguous file metadata: two physical files cannot claim one parent grant.
-      if (existing) {
-        const files = GlobalStore.getInstance()
-          .app.vault.getFiles()
-          .filter((candidate) => candidate.extension === 'abchat' && candidate.path !== file.path)
-        let duplicated = false
-        for (const candidate of files) {
-          if (await deferRecovery(GlobalStore.getInstance().app, candidate)) {
-            duplicated = true
-            break
-          }
-          const loaded = await ChatStorage.getInstance()
-            .loadChat(candidate)
-            .catch((): null => null)
-          if (loaded?.metadata?.chatId === existing) {
-            duplicated = true
-            break
-          }
-        }
-        check()
-        if (!duplicated && canClaimDelegationIdentity(existing, file.path)) {
-          // A trigger may already have allocated an in-memory identity. Publish it
-          // to the transcript before binding node authority to it.
-          const saved = this.displayPages?.phone
-            ? this.displayPages.snapshot
-            : await ChatStorage.getInstance().loadChat(file)
-          check()
-          if (saved.metadata?.chatId === existing && claimDelegationIdentity(existing, file.path)) {
-            this.bindLocalNodeActionModes(existing)
-            return existing
-          }
-          if (canClaimDelegationIdentity(existing, file.path)) chatId = existing
-        }
-      }
-      if (this.displayPages?.phone) {
-        this.chatIdentity = chatId
-        try {
-          await this.writeNow()
-        } catch (error) {
-          this.chatIdentity = existing
-          throw error
-        }
-      } else {
-        const snapshot = this.snapshot()
-        await this.rewriteReply(
-          file,
-          {
-            ...snapshot,
-            metadata: { ...snapshot.metadata, chatId },
-            internalMessages: [...snapshot.internalMessages],
-          },
-          check
-        )
-      }
-      check()
-      if (!claimDelegationIdentity(chatId, file.path))
-        throw new UiError(uiMessage('streamBError.132388cd4d'))
-      this.bindLocalNodeActionModes(chatId)
-      this.chatIdentity = chatId
-      return chatId
-    })
-    this.persistence.writing = operation.then(
-      (): void => {},
-      (): void => {}
-    )
-    try {
-      return await operation
-    } finally {
-      this.persistence.writing = null
-    }
-  }
-
-  /** Protected owner edits share one external-change guard and persistence recovery path. */
-  private async rewriteReply(
-    file: TFile,
-    snapshot: ChatSnapshot,
-    check?: () => void,
-    onAttempt?: () => void
-  ): Promise<void> {
-    if (this.bindingWriteBlocked) throw new UiError(uiMessage('streamBError.7d35f0db1e'))
-    this.localRevision++
-    const written = serializeChat(snapshot)
-    const { app } = GlobalStore.getInstance()
-    let before: ParsedChat | undefined
-    try {
-      await ChatStorage.getInstance().rewriteDiscussion(
-        file,
-        written,
-        (content) => {
-          check?.()
-          const parsed = parseChat(content)
-          if (!this.log.matches(parsed)) throw new UiError(uiMessage('streamBError.c85c1160fb'))
-          before = parsed
-          onAttempt?.()
-        },
-        Boolean(onAttempt)
-      )
-    } catch (err) {
-      if (before) {
-        // Inspect the main file without consuming the recovery copy. A valid
-        // prefix with missing records needs a full save from the live session.
-        this.dirty = true
-        const recovered = await inspectMainChat(app, file).catch((): null => null)
-        if (
-          recovered &&
-          recovered.messages.length >= before.messages.length &&
-          recovered.internalMessages.length >= before.internalMessages.length
-        )
-          this.log.adopt(recovered)
-        else this.log.forget()
-      }
-      throw err
-    } finally {
-      this.localRevision++
-    }
-    this.log.adopt(parseChat(written))
-  }
-
-  async highlightReply(
-    id: string,
-    quote: string,
-    start: number,
-    color: HighlightColor = 'yellow'
-  ): Promise<void> {
-    if (!quote.trim() || !Number.isInteger(start) || start < 0 || !HIGHLIGHT_COLORS.includes(color))
-      throw new UiError(uiMessage('streamBError.e0774494e5'))
-    await this.changeReplyHighlights(id, (marks) => {
-      const kept = marks.filter((h) => h.quote !== quote || h.start !== start)
-      return [...kept, { id: nanoid(), quote, start, color }]
-    })
-  }
-
-  async recolorReplyHighlight(id: string, highlight: string, color: HighlightColor): Promise<void> {
-    if (!HIGHLIGHT_COLORS.includes(color)) throw new UiError(uiMessage('streamBError.5d1f47524d'))
-    await this.changeReplyHighlights(id, (marks) => {
-      if (!marks.some((h) => h.id === highlight))
-        throw new UiError(uiMessage('streamBError.218b14f26c'))
-      return marks.map((h) => (h.id === highlight ? { ...h, color } : h))
-    })
-  }
-
-  async removeReplyHighlight(id: string, highlight: string): Promise<void> {
-    await this.changeReplyHighlights(id, (marks) => marks.filter((h) => h.id !== highlight))
-  }
-
-  async undoReplyRevision(id: string): Promise<void> {
-    await this.changeReply(id, (message) => undoRevision(message, Date.now()))
-  }
-
-  /** Path-only maintenance; safe during a turn and written by this session's usual writer. */
-  followReplyProposalRename(oldPath: string, newPath: string): boolean {
-    let changed = false
-    this.allChatMessages = this.allChatMessages.map((message) => {
-      if (message.replyProposal?.parent !== oldPath) return message
-      changed = true
-      return { ...message, replyProposal: { ...message.replyProposal, parent: newPath } }
-    })
-    if (changed) this.updateVisibleMessages()
-    return changed
-  }
-
-  private replyDeciding = false
-
-  async decideReplyProposal(id: string, accept: boolean): Promise<void> {
-    if (this.replyDeciding || this.isMidTurn || this.isBusy)
-      throw new UiError(uiMessage('streamBError.9b77d73c1b'))
-    let proposal = this.allChatMessages.find((m) => m.id === id)?.replyProposal
-    if (proposal?.status === 'accepted' && !accept)
-      throw new UiError(uiMessage('streamBError.9390b6928f'))
-    const resumable = proposal?.status === 'accepted' && proposal.application === 'pending'
-    if (!proposal || (proposal.status !== 'pending' && !resumable))
-      throw new UiError(uiMessage('streamBError.879f176aec'))
-    this.replyDeciding = true
-    try {
-      // Commit the owner decision first under the child file's compare-and-swap guard.
-      // A stale Reject or a failed decision write must never touch the parent. Two vault
-      // files cannot be atomically committed, so application is an explicit recoverable
-      // checkpoint; after durable Accept, Reject is no longer a valid transition.
-      await this.changeReply(id, (message) => ({
-        ...message,
-        replyProposal: {
-          ...proposal,
-          status: accept ? 'accepted' : 'rejected',
-          application: accept ? 'pending' : undefined,
-        },
-      }))
-      if (!accept) return
-      proposal = this.allChatMessages.find((m) => m.id === id).replyProposal!
-      await CommentService.getInstance().acceptReplyProposal({ ...proposal, status: 'pending' })
-      await this.changeReply(id, (message) => ({
-        ...message,
-        replyProposal: { ...proposal, application: 'done' },
-      }))
-    } finally {
-      this.replyDeciding = false
-    }
-  }
-
   // ── Save / Load ────────────────────────────────────────────────
 
   snapshot(): ChatSnapshot {
@@ -4907,7 +4332,7 @@ export class ChatSession
       chatId: this.chatIdentity,
       commentId: this.commentId ?? undefined,
       commentLocation: this.commentId ? this.currentChatFile.value?.path : undefined,
-      bindingRecovery: this.bindingRecovery,
+      bindingRecovery: this.replyEdits.bindingRecovery,
       queuedMessages: this.queuedMessages.value.length
         ? this.queuedMessages.value.map((q) => ({ ...q, attachments: q.attachments?.slice() }))
         : undefined,
@@ -5120,8 +4545,8 @@ export class ChatSession
     this.chatIdentity = result.metadata?.chatId
     this.delegationWakeStopped = false
     this.commentIdentity = result.metadata?.commentId
-    this.bindingRecovery = result.metadata?.bindingRecovery
-    this.bindingWriteBlocked = false
+    this.replyEdits.bindingRecovery = result.metadata?.bindingRecovery
+    this.replyEdits.bindingWriteBlocked = false
     const evidence = result.metadata?.attention ?? {}
     this.attentionState.committedAttention = evidence
     // Saved failures use the same retry block as an in-memory failure, not a second card.
@@ -5968,6 +5393,59 @@ export class ChatSession
   }
   abortQuestions(): void {
     return this.attentionState.abortQuestions()
+  }
+
+  // ── Edits to saved replies (ChatReplyEdits) ──
+
+  changeReply(id: string, change: (message: ChatMessage) => ChatMessage): Promise<void> {
+    return this.replyEdits.changeReply(id, change)
+  }
+  ensureSelectionRevision(id: string, ports: RevisionPorts): Promise<ChatRevision> {
+    return this.replyEdits.ensureSelectionRevision(id, ports)
+  }
+  ensureChatAnchor(snapshot: ChatSelectionSnapshot, nextId = nanoid): Promise<ChatAnchor> {
+    return this.replyEdits.ensureChatAnchor(snapshot, nextId)
+  }
+  getAnchor(chatId: string, anchorId: string): Promise<ChatAnchor | undefined> {
+    return this.replyEdits.getAnchor(chatId, anchorId)
+  }
+  getRevision(reference: RevisionReference): Promise<ChatRevision | undefined> {
+    return this.replyEdits.getRevision(reference)
+  }
+  bindingState(): BindingState {
+    return this.replyEdits.bindingState()
+  }
+  changeBindings<T>(change: (state: BindingState) => Promise<BindingStateChange<T>>): Promise<T> {
+    return this.replyEdits.changeBindings(change)
+  }
+  inspectBindingWrite(operationId: string): Promise<boolean> {
+    return this.replyEdits.inspectBindingWrite(operationId)
+  }
+  ensureDelegationParentId(): Promise<string> {
+    return this.replyEdits.ensureDelegationParentId()
+  }
+  highlightReply(
+    id: string,
+    quote: string,
+    start: number,
+    color: HighlightColor = 'yellow'
+  ): Promise<void> {
+    return this.replyEdits.highlightReply(id, quote, start, color)
+  }
+  recolorReplyHighlight(id: string, highlight: string, color: HighlightColor): Promise<void> {
+    return this.replyEdits.recolorReplyHighlight(id, highlight, color)
+  }
+  removeReplyHighlight(id: string, highlight: string): Promise<void> {
+    return this.replyEdits.removeReplyHighlight(id, highlight)
+  }
+  undoReplyRevision(id: string): Promise<void> {
+    return this.replyEdits.undoReplyRevision(id)
+  }
+  followReplyProposalRename(oldPath: string, newPath: string): boolean {
+    return this.replyEdits.followReplyProposalRename(oldPath, newPath)
+  }
+  decideReplyProposal(id: string, accept: boolean): Promise<void> {
+    return this.replyEdits.decideReplyProposal(id, accept)
   }
 
   /** The chat itself, for what is bound to the whole chat: tools, prompts, node scope. */

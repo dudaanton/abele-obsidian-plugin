@@ -20,7 +20,7 @@ import type { LocalAttention } from '@/agents/attention'
 import type { PhoneHistory } from '../phoneChatPages'
 import { renameDelegationIdentity } from '../delegationIdentity'
 import type { OpenChatPages } from '../chatPages'
-import type { ChatBindingRecovery, ChatMessage, ChatMetadata, QueuedMessage } from '../types'
+import type { ChatMetadata, QueuedMessage } from '../types'
 import type { nodeScopeEntries } from '../nodeScope'
 import type { ReadGuard } from '../readGuard'
 import type { ResultStore } from '../resultStore'
@@ -29,6 +29,7 @@ import { ChatStorage, wasDeletedHere } from '../ChatStorage'
 import { deferChat, inspectMainChat } from '../chatCopy'
 import { CommentService } from '../CommentService'
 import type { ChatAttentionState } from './ChatAttentionState'
+import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
 
 /**
@@ -80,9 +81,6 @@ export interface PersistenceHost {
   readonly onPersist: (() => void) | null
   flush(): Promise<void>
   readonly stoppedLoopSettlement: { promise: Promise<void>; resolve: () => void } | null
-  bindingWriteBlocked: boolean
-  /** A link write that may have landed. */
-  uncertainBinding: ChatMessage | null
   writeNow(): Promise<void>
   readonly commentId: string | null
   saveForRelease(): Promise<void>
@@ -117,7 +115,6 @@ export interface PersistenceHost {
   readonly attention: ShallowRef<LocalAttention>
   /** Names the conversation for its provider, its delegations and the files it can have. */
   chatIdentity: string | undefined
-  bindingRecovery: ChatBindingRecovery[] | undefined
   readonly effectiveNodeScope: ReturnType<typeof nodeScopeEntries>
   applyAttentionTruth(metadata: ChatMetadata, reconcileRequests?: boolean): void
   mirrorNoteLinks(): void
@@ -133,6 +130,10 @@ export interface PersistenceHost {
   readonly error: Ref<string | null>
   lastModelId: string
   reconcileForSelectionReturn(isCurrent?: () => boolean): Promise<void>
+  readonly replyEdits: Pick<
+    ChatReplyEdits,
+    'bindingWriteBlocked' | 'uncertainBinding' | 'bindingRecovery'
+  >
   readonly attentionState: Pick<
     ChatAttentionState,
     | 'restoringAttention'
@@ -302,7 +303,7 @@ export class ChatPersistence {
       present instanceof TFile &&
       this.conflict?.file === present &&
       this.conflict.revision === revisionOf(present)
-    if (!met && !this.host.bindingWriteBlocked) {
+    if (!met && !this.host.replyEdits.bindingWriteBlocked) {
       try {
         await this.host.writeNow()
         this.attemptedSnapshot = null
@@ -330,7 +331,7 @@ export class ChatPersistence {
         const joined = await this.joinWithFile(current)
         this.conflict = joined === 'conflict' ? { file: current, revision } : null
         if (joined !== 'conflict') {
-          this.host.bindingWriteBlocked = false
+          this.host.replyEdits.bindingWriteBlocked = false
           // The file was as this session left it, so it is the write that was refused. The next
           // one is made with what was read just now, not at once into the same trouble.
           if (joined === 'same' && failure) throw failure
@@ -383,7 +384,8 @@ export class ChatPersistence {
     if (unwanted()) return
     try {
       if (gone()) throw new UiError(uiMessage('streamBError.0550ea75bd'))
-      if (this.host.bindingWriteBlocked) throw new UiError(uiMessage('streamBError.7d35f0db1e'))
+      if (this.host.replyEdits.bindingWriteBlocked)
+        throw new UiError(uiMessage('streamBError.7d35f0db1e'))
       const plan = await this.log.planCooperatively(snapshot)
       if (plan.kind !== 'noop') await this.store(snapshot, plan, file ?? undefined, phone)
     } catch (error) {
@@ -466,8 +468,8 @@ export class ChatPersistence {
       throw new UiError(uiMessage('streamBError.c85c1160fb'))
 
     // From here to the end nothing yields, so nothing said meanwhile falls between the two.
-    const linked = this.host.uncertainBinding
-    this.host.uncertainBinding = null
+    const linked = this.host.replyEdits.uncertainBinding
+    this.host.replyEdits.uncertainBinding = null
     const landed =
       linked &&
       disk.messages.find(
@@ -524,8 +526,11 @@ export class ChatPersistence {
       this.chatTitle.value = theirs.title
       this.manualTitle.value = theirs.manualTitle === true
     }
-    if (JSON.stringify(before?.bindingRecovery) === JSON.stringify(this.host.bindingRecovery))
-      this.host.bindingRecovery = theirs.bindingRecovery
+    if (
+      JSON.stringify(before?.bindingRecovery) ===
+      JSON.stringify(this.host.replyEdits.bindingRecovery)
+    )
+      this.host.replyEdits.bindingRecovery = theirs.bindingRecovery
     this.host.attentionState.committedAttention = theirs.attention ?? {}
     // Takes up a request waiting there too, which a save without it would withdraw.
     this.host.applyAttentionTruth(theirs)
@@ -630,7 +635,7 @@ export class ChatPersistence {
     this.movedTo = saved
     this.transcript.savedPrivateCount = separate.internalMessages.length
     this.separateCopy = null
-    this.host.bindingWriteBlocked = false
+    this.host.replyEdits.bindingWriteBlocked = false
     this.host.currentChatFile.value = saved
     this.chatTitle.value = separate.metadata.title ?? ''
     this.host.attentionState.committedAttention = {}
