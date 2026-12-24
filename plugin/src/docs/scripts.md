@@ -158,6 +158,14 @@ the target still extract. The path/size validation is storage-independent.
 
 ## Execution trust
 
+The person can switch the review of scripts off for all their devices (`ai.reviewScripts`,
+**Settings → Scripts → Review scripts before they run**, on by default). Everything below about
+approvals describes the review being on. While it is off no script and no template waits,
+whoever wrote or changed it and wherever it came from: every entry point runs the current full
+file without reading or recording an approval. Shared/agent connections still refuse scripts, and
+tool modes still decide whether an agent may run one. Switching it back on makes every version
+nobody approved wait again. An agent cannot change this setting.
+
 Every entry point reads the current full file, not discovery-cached source. Managed snapshots
 are hashed and require device-local permission for that exact connection, remote file identity and
 SHA. Shared/agent connections refuse execution. Missing or unknown provenance blocks a run;
@@ -451,8 +459,9 @@ background. `ai.startupScriptsPaused` skips them all. The script running at star
 on the device while it runs, so one that froze the app is skipped, once, at the next start, with a
 notice. Runs started this way are listed as `startup` in the list of runs.
 
-With `ai.confirmForeignScripts` on, a script that appears or changes without being written on
-this device — through Obsidian Sync, iCloud, Syncthing, git — waits to be confirmed on this device.
+With `ai.confirmForeignScripts` on (and the review of scripts on, without which it does nothing),
+a script that appears or changes without being written on this device — through Obsidian Sync,
+iCloud, Syncthing, git — waits to be confirmed there.
 The whole file counts, header included. Until it is confirmed, automations, startup, agents, a
 script's `runScript`, a script view and a lint rule do not run it (a run fails saying it waits,
 and an agent is not offered it as a tool); a button, the command palette, a link or the book menu

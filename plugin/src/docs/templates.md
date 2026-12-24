@@ -16,6 +16,9 @@ produces a note with the token still in it. User templates accept both `{{date:Y
 
 ## Commands and device-local confirmation
 
+This holds while the review of scripts is on, the default. With `ai.reviewScripts` off, templates
+run their commands and plugin methods without waiting for a confirmation.
+
 Two user-template features execute code: `callbacks: "command:<id>;command:<id>"`
 runs Obsidian commands (including other plugins' commands), and
 `{{plugin-id;method-name;Label}}` calls a plugin method with the field's text. Plugin-method

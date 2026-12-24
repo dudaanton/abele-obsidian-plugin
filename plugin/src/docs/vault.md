@@ -623,6 +623,12 @@ saves and explicit review approve exact contents. Pending versions are excluded 
 pre-sync local-script upgrade snapshot. Missing storage writes and damaged records stop the
 operation; disabling foreign-script checking does not clear these holds.
 
+`ai.reviewScripts: false` in the settings switches the review off on every device the settings
+reach. These records are then not consulted, and a script or template that runs adds no approval
+to them, nor does copying one. Agent writes are still held, and so is what a running script writes
+into the scripts folder, so switching the review on makes every unapproved version wait again.
+Owner saves and a listener approved on its card are recorded as always.
+
 Explicit reviews retain the last approved source in the existing `abele-script-trust` path
 record even when foreign-script checking is off, so later reviews can show the full change
 since that decision. `explicitHashes` in this device-local state records only full-content
@@ -826,6 +832,7 @@ so lagging metadata cannot run unreviewed settings. Prompt templates keep the fu
 These are explicit approvals only: existing templates, local writes and agent writes are not
 implicitly trusted. No vault sidecar or setting is added. Records are not synced or included
 in settings transfer, and the optional script-trust switch does not control template approvals.
+`ai.reviewScripts: false` does: templates then run without one, and none is recorded.
 Notice deduplication is session memory only and lasts only while a review notice is connected;
 a dismissed notice can be shown again on the next blocked application.
 
@@ -2877,6 +2884,10 @@ notice for that exact path and content hash across reloads on this device. Up to
 revisions are kept in the device-local `abele-script-notice-dismissed` preference. A changed
 revision notifies again; an aborted review does not record a dismissal. The review command
 still lists the waiting script, and its execution approval is unchanged.
+
+While `ai.reviewScripts` is off nothing is checked against these records and the setting above
+arms no device: a device it reaches is armed when the review is switched on, with the scripts as
+they are then. A device armed earlier keeps its records.
 
 ## Sync path identity
 

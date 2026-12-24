@@ -1026,6 +1026,7 @@ and remove items themselves in the agent's settings, under Memory.
 `apply_template` still creates a note when the template's commands or plugin-method fields
 are not confirmed on this device: callbacks are skipped and method fields use the supplied
 text. Only the person can confirm through the Review notice; agents cannot approve templates.
+With the review of scripts switched off (`ai.reviewScripts`) templates run without confirmation.
 See `templates` for the content-bound, device-local confirmation rules.
 
 `skill` offers only notes in `ai.skillsFolder` or the caller's scope, narrowed by the agent's
@@ -1269,6 +1270,11 @@ own `script_<name>` tool with explicit approval or that tool's Auto permission. 
 file-writing call, including `create_script`, grants no execution permission. A later edit needs
 a fresh approval or another explicitly authorized script-tool run. Existing owner scripts and
 file operations inside already authorized scripts keep working.
+
+All of this holds while the person reviews scripts, which is the default. With
+`ai.reviewScripts` off nothing waits: a script you write runs as soon as something starts it, and
+only the tool's own Off / Ask / Auto mode decides whether you may run it. `write_settings` refuses
+to change that setting; ask the person to do it in **Settings → Scripts**.
 
 A script may stop partway and ask for more than its parameters — a form the person would fill
 in. Called from a chat there is nobody to show that form to, so it comes back instead: the
@@ -1715,6 +1721,7 @@ muted review line above its input instead of a persistent notification. The acti
 only the exact waiting versions written by that chat, using the existing review dialog.
 Confirmed, deferred or removed versions disappear from the line. Other sources retain the
 ordinary notification; closing the chat does not turn its versions into notifications.
+With the review of scripts switched off there is no such line and no notification.
 
 ### Background node commands
 

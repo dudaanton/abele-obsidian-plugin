@@ -212,8 +212,12 @@ Format: `command:<command-id>` separated by `;`
 Templates with callbacks or plugin-method placeholders require explicit confirmation on each
 device, using the same Review dialog as scripts. Approval covers the full template text and
 the execution settings used; an edit requires confirmation again. Existing templates and
-local or agent writes are not automatically approved, and the script confirmation setting
-does not disable this check.
+local or agent writes are not automatically approved, and the setting for scripts from other
+devices does not disable this check.
+
+**Settings → Scripts → Review scripts before they run** does. Switched off, every script and
+template runs without asking, on all your devices, including code an agent wrote that you have not
+seen. Switch it on again and whatever you have not approved waits for you.
 
 Until confirmed, ordinary content is applied and notes are still created, but callbacks are
 skipped and plugin-method fields retain the supplied text. A persistent notice offers
