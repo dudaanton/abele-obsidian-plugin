@@ -77,6 +77,34 @@ describe('a deferred schema', () => {
     )
   })
 
+  it.each<[string, () => z.ZodType]>([
+    ['default', () => z.number().default(10)],
+    ['refined default', () => z.number().default(10).refine(Boolean)],
+    ['optional', () => z.string().optional()],
+    ['nullish', () => z.string().nullish()],
+    ['prefault', () => z.string().prefault('a')],
+    ['nonoptional', () => z.string().optional().nonoptional()],
+    ['catch', () => z.string().catch('a')],
+    ['pipe', () => z.string().pipe(z.string().min(1))],
+    ['readonly', () => z.array(z.string()).readonly()],
+    ['lazy', () => z.lazy(() => z.string())],
+    ['nullable', () => z.string().nullable()],
+  ])('is described like the schema itself when it wraps another: %s', (_name, make) => {
+    for (const options of [{}, { io: 'input' }, { target: 'openapi-3.0' }, { reused: 'ref' }]) {
+      const params = options as Parameters<typeof z.toJSONSchema>[1]
+      const inside = (one: z.ZodType) => z.object({ a: one, b: z.array(one) })
+      const real = make()
+      const schema = lazySchema(make)
+      expect(z.toJSONSchema(schema, params)).toEqual(z.toJSONSchema(real, params))
+      expect(z.toJSONSchema(inside(schema), params)).toEqual(z.toJSONSchema(inside(real), params))
+      // Asking twice, and through a schema made from it, leaves nothing behind.
+      expect(z.toJSONSchema(schema, params)).toEqual(z.toJSONSchema(real, params))
+      expect(z.toJSONSchema(schema.optional(), params)).toEqual(
+        z.toJSONSchema(real.optional(), params)
+      )
+    }
+  })
+
   it('takes part in unions, extensions and refinements', async () => {
     const a = lazySchema(() => z.object({ kind: z.literal('a'), id: z.string() }))
     const b = lazySchema(() =>

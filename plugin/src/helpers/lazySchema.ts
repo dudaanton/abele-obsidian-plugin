@@ -2,11 +2,47 @@ interface Deferred<T> {
   make: (() => T) | null
   /** Nothing until `make` has run. */
   made: T
+  /** What everyone else holds instead of `made`. */
+  standIn: T
+}
+
+/** The parts of a zod schema and its JSON Schema conversion that `describeAsStandIn` touches. */
+interface Describable {
+  _zod?: {
+    processJSONSchema?: (context: { seen: Map<unknown, unknown> }, ...rest: unknown[]) => void
+  }
+}
+
+/**
+ * Lets `z.toJSONSchema` describe a schema it was given by its stand-in.
+ *
+ * The conversion files its notes under the schema it was handed, the stand-in, while a schema that
+ * wraps another (`optional`, `default`, `readonly`...) looks its own up by itself and fails without
+ * them. For as long as the schema describes itself, it finds the stand-in's notes.
+ */
+function describeAsStandIn(made: object, standIn: object): void {
+  const internals = (made as Describable)._zod
+  const describe = internals?.processJSONSchema
+  if (!internals || !describe) return
+  internals.processJSONSchema = (context, ...rest) => {
+    const { seen } = context
+    const notes = seen.get(standIn)
+    if (!notes) return describe(context, ...rest)
+    const own = seen.get(made)
+    seen.set(made, notes)
+    try {
+      describe(context, ...rest)
+    } finally {
+      if (own) seen.set(made, own)
+      else seen.delete(made)
+    }
+  }
 }
 
 function schemaOf<T extends object>(target: Deferred<T>): T {
   if (target.make) {
     target.made = target.make()
+    describeAsStandIn(target.made, target.standIn)
     target.make = null
   }
   return target.made
@@ -40,6 +76,7 @@ const traps: ProxyHandler<Deferred<object>> = {
  * start needs a handful.
  */
 export function lazySchema<T extends object>(make: () => T): T {
-  const target: Deferred<T> = { make, made: undefined as unknown as T }
-  return new Proxy(target, traps) as unknown as T
+  const target = { make } as Deferred<T>
+  target.standIn = new Proxy(target, traps) as unknown as T
+  return target.standIn
 }
