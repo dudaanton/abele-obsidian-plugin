@@ -180,6 +180,33 @@ describe('large gallery photos', () => {
     }
   )
 
+  it('stops measuring the page once every picture has its preview', async () => {
+    vi.useFakeTimers()
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 10,
+      bottom: 110,
+      left: 10,
+      right: 110,
+      width: 100,
+      height: 100,
+    } as DOMRect)
+    const wrapper = mount(GalleryView, {
+      attachTo: document.body,
+      props: { gallery: fixture('grid', 2) },
+    })
+    await wrapper.vm.$nextTick()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(measured).toHaveBeenCalled()
+    expect(wrapper.findAll('img').map((image) => image.attributes('src'))).toEqual([
+      'blob:reduced',
+      'blob:reduced',
+    ])
+    measured.mockClear()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(measured).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('gives a visible tile its original URL if preparation stalls', async () => {
     vi.useFakeTimers()
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({

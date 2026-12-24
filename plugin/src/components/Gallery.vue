@@ -394,6 +394,8 @@ async function prepareImage(index: number, retry = false) {
 function rescueVisibleImages() {
   const root = galleryEl.value
   if (disposed || !root?.isConnected) return
+  // Nothing is waiting for a preview: leave the page unmeasured.
+  if (!resolvedImages.value.some((image) => image.url && image.key && !image.thumbnailUrl)) return
   const rootBounds = root.getBoundingClientRect()
   if (rootBounds.width <= 0) return
   const height = root.ownerDocument.defaultView?.innerHeight ?? 0
