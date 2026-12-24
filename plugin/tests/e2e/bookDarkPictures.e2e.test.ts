@@ -22,7 +22,7 @@ const SHOT = `${shotDir('abele-dark-pictures')}/dark-pictures.png`
 /** `dark` is what decides it in the app, as written there. */
 const setTheme = (dark: string) => `
   document.body.classList.toggle('theme-dark', ${dark})
-  document.body.classList.toggle('theme-light', ${!dark})
+  document.body.classList.toggle('theme-light', !(${dark}))
   app.workspace.trigger('css-change')
 `
 
