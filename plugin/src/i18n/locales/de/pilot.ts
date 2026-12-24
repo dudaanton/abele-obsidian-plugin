@@ -29,11 +29,11 @@ export const de = {
   'requests.file.methodProblem': 'HTTP-Methode und Adresse erwartet',
   'requests.changedElsewhere': 'Diese Anfrage wurde auf einem anderen Gerät geändert.',
   'requests.takeTheirs': 'Version des Knotens verwenden',
-  'requests.takeTheirsHint': 'Deine nicht gespeicherte Änderung wird verworfen',
+  'requests.takeTheirsHint': 'Ihre nicht gespeicherte Änderung wird verworfen',
   'requests.keepMine': 'Meine behalten',
-  'requests.keepMineHint': 'Deine Änderung ersetzt die Version auf dem Knoten',
+  'requests.keepMineHint': 'Ihre Änderung ersetzt die Version auf dem Knoten',
   'requests.env.changedToo':
-    'Inzwischen anderswo geändert: {names}. Speichere erneut, um deine Werte zu behalten.',
+    'Inzwischen anderswo geändert: {names}. Speichern Sie erneut, um Ihre Werte zu behalten.',
   'requests.valuesNotKept':
     'Gesendet und beantwortet, aber die Werte des Skripts wurden nicht gespeichert: {reason}',
   'requests.unfilledValue':

@@ -9,7 +9,7 @@ import {
   Scope,
 } from 'obsidian'
 import { EditorView, lineNumbers, keymap } from '@codemirror/view'
-import { Extension } from '@codemirror/state'
+import type { Annotation, Extension } from '@codemirror/state'
 import { EditorState } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { SearchQuery, setSearchQuery } from '@codemirror/search'
@@ -172,7 +172,7 @@ export class CodeView extends TextFileView {
       this.editor.dispatch({
         changes: { from: 0, to: this.editor.state.doc.length, insert: data },
         // A step of its own to undo, apart from whatever was typed a moment before it.
-        annotations: isolateHistory.of('full'),
+        annotations: isolateHistory.of('full') as unknown as Annotation<unknown>,
       })
     }
     // Merged with what was typed here, it is still to be written.

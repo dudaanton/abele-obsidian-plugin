@@ -631,7 +631,7 @@ export class RequestsModel {
    * is: also nothing, when the request was deleted there. */
   async keepMine(id: string) {
     await this.settleEdits(id)
-    const now = await this.rpc.read(this.projectId, id).catch((error: unknown) => {
+    const now = await this.rpc.read(this.projectId, id).catch((error: unknown): undefined => {
       if (!isMissing(error)) throw error
       return undefined
     })

@@ -37,7 +37,7 @@ export function savedDrafts(
       ...(draft.editingDraftId ? { editingDraftId: draft.editingDraftId } : {}),
     }
   }
-  const out: (SavedDraft | undefined)[] = drafts.map(() => undefined)
+  const out: (SavedDraft | undefined)[] = drafts.map((): undefined => undefined)
   out[first] = save(drafts[first])
   drafts.forEach((draft, at) => {
     if (at !== first) out[at] = save(draft)
