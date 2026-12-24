@@ -320,6 +320,26 @@ describe('when there is nothing to compare against', () => {
   })
 })
 
+describe('one card asked about one call after another', () => {
+  it('drops the previous preview and reads the file again for a replaced request', async () => {
+    const wrapper = await settled(approval('write', { path: EXISTING, content: 'Next body.\n' }))
+    const { message } = wrapper.props()
+    expect(wrapper.findComponent(Diff).props('textLeft')).toBe('The original body.\n')
+
+    await app.vault.modify(app.vault.getFileByPath(EXISTING)!, 'Changed meanwhile.\n')
+    await wrapper.setProps({ message: { ...message, id: 'm2' } })
+    await flushPromises()
+    expect(wrapper.findComponent(Diff).props('textLeft')).toBe('Changed meanwhile.\n')
+
+    await wrapper.setProps({
+      message: { ...message, id: 'm3', toolName: 'rm', toolParams: { path: EXISTING } },
+    })
+    await flushPromises()
+    expect(wrapper.findComponent(Diff).exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
 describe('presentation write preview', () => {
   it('shows the resulting deck diff using the same slide transformation as the writer', async () => {
     const source = '---\ntype: presentation\n---\n# Intro\n---\n# Ending\n'

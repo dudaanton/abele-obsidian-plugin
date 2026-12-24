@@ -190,3 +190,30 @@ it('keeps an invalid retry pattern visible after saving the valid lines', async 
     config.destroy()
   }
 })
+
+it('keeps a half-typed retry pattern while the agent is switched off and on again', async () => {
+  useVault([])
+  const disk = new FakeSettings()
+  const config = AbeleConfig.getInstance()
+  config.init(disk as never)
+  await config.loadSettings()
+  config.ai.enabled = true
+  config.ai.autoRetry = { attempts: 3, firstDelayMs: 2000, increaseWait: true, patterns: '' }
+  const screen = mount(GeneralSettings, {
+    props: { page: 'general' },
+    global: { stubs: { Dropdown: true, Search: true } },
+  })
+  const field = () => screen.find('[data-testid="settings-auto-retry"] textarea')
+  const agentSwitch = () => screen.findAllComponents(Checkbox)[0]
+  try {
+    await field().setValue('(unclosed\nquota')
+    await agentSwitch().trigger('click')
+    expect(field().exists()).toBe(false)
+    await agentSwitch().trigger('click')
+    expect(field().element).toHaveProperty('value', '(unclosed\nquota')
+    expect(config.ai.autoRetry.patterns).toBe('quota')
+  } finally {
+    screen.unmount()
+    config.destroy()
+  }
+})
