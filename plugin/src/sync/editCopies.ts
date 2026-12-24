@@ -12,6 +12,7 @@ import {
 import { ConnectionRegistry, REGISTRY_KEY } from './connectionRegistry'
 import type { LocalStorage } from './ledgerId'
 import { PRIVATE_PLACEMENT_STAGES } from './privatePlacementStages'
+import { FolderScopeError } from './scopedFileSystem'
 
 export const EDIT_COPIES_KEY = 'local-edit-copies-v1'
 export interface EditCopy {
@@ -53,7 +54,9 @@ export class EditCopies {
       if (this.destinations.get(id) === destination) this.destinations.delete(id)
     }
   }
-  async list(store: Store): Promise<EditCopy[]> {
+  /** Every kept copy. One that another connection staged in its own private area cannot be read
+   * by this one; it is kept as it is and added to `elsewhere`, for it proves nothing here. */
+  async list(store: Store, elsewhere?: Set<EditCopy>): Promise<EditCopy[]> {
     const raw = await store.getMeta?.(EDIT_COPIES_KEY)
     if (!raw) return []
     const values: unknown = JSON.parse(raw)
@@ -93,7 +96,14 @@ export class EditCopies {
         throw new Error('Local edit capture integrity requires recovery')
       if (value.source) {
         if (!this.filesystem) throw new Error('Local edit capture source requires recovery')
-        const identity = await fingerprintFile(this.filesystem, value.source.id, sha256)
+        let identity: { size: number; sha: string }
+        try {
+          identity = await fingerprintFile(this.filesystem, value.source.id, sha256)
+        } catch (error) {
+          if (!(error instanceof FolderScopeError)) throw error
+          elsewhere?.add(value)
+          continue
+        }
         if (identity.size !== value.source.size || identity.sha !== value.sha)
           throw new Error('Local edit capture integrity requires recovery')
       }
@@ -155,6 +165,7 @@ export class EditCopies {
     /** Archive plus this batch per destination, summed once and then kept up to date. */
     const totals = new Map<Destination, number>()
     const histories = new Map<Destination, Promise<EditCopy[]>>()
+    const elsewhere = new Set<EditCopy>()
     for (const path of new Set(paths)) {
       if (path === '.abele-sync' || path.startsWith('.abele-sync/')) continue
       const before = await fs.stat(path)
@@ -181,12 +192,15 @@ export class EditCopies {
         if (!histories.has(destination))
           histories.set(
             destination,
-            destination.store.getMeta ? this.list(destination.store) : Promise.resolve([])
+            destination.store.getMeta
+              ? this.list(destination.store, elsewhere)
+              : Promise.resolve([])
           )
         const kept = await histories.get(destination)
         if (
           kept.some(
             (copy) =>
+              !elsewhere.has(copy) &&
               copy.path === path &&
               copy.sha === sha &&
               copy.mtime === before.mtime &&
@@ -275,7 +289,8 @@ export class EditCopies {
       let added: string[] = []
       const preserving = destination.tail.then(() =>
         store.transaction(async (tx) => {
-          const copies = await this.list(tx)
+          const unread = new Set<EditCopy>()
+          const copies = await this.list(tx, unread)
           let size = copies.reduce(
               (total, copy) => total + (copy.source?.size ?? copy.bytes.length),
               0
@@ -293,6 +308,7 @@ export class EditCopies {
             if (
               copies.some(
                 (copy) =>
+                  !unread.has(copy) &&
                   copy.path === path &&
                   copy.sha === sha &&
                   copy.mtime === mtime &&
