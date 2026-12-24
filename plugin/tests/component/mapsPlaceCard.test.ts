@@ -93,3 +93,48 @@ it('keeps note actions in the modal footer while a long body scrolls', async () 
     footer.remove()
   }
 })
+
+it('keeps the shown note while the same place is read again, and only then swaps it', async () => {
+  let finish!: (value: any) => void
+  const photos = [{ path: 'sample.png', url: 'app://sample' }]
+  const loadPlace = vi
+    .fn()
+    .mockResolvedValueOnce({ state: 'ready', text: 'Old words', photos })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+  const w = card({ loadPlace })
+  await flushPromises()
+  const image = w.get('img').element
+  const text = w.get('article').element
+  await w.setProps({ contentToken: 1, place: { ...place } })
+  expect(loadPlace).toHaveBeenCalledTimes(2)
+  expect(w.text()).toContain('Old words')
+  expect(w.text()).not.toContain('Loading')
+  finish({ state: 'ready', text: 'New words', photos })
+  await flushPromises()
+  expect(w.text()).toContain('New words')
+  expect(w.get('img').element).toBe(image)
+  expect(w.get('article').element).toBe(text)
+})
+
+it('draws the text again when something it embeds has changed', async () => {
+  const answer = (embeds: string) => ({ state: 'ready', text: 'Same words', photos: [], embeds })
+  const loadPlace = vi
+    .fn()
+    .mockResolvedValueOnce(answer('a.png:1'))
+    .mockResolvedValueOnce(answer('a.png:1'))
+    .mockResolvedValueOnce(answer('a.png:2'))
+  const w = card({ loadPlace })
+  await flushPromises()
+  const text = w.get('article').element
+  await w.setProps({ contentToken: 1 })
+  await flushPromises()
+  expect(w.get('article').element).toBe(text)
+  await w.setProps({ contentToken: 2 })
+  await flushPromises()
+  expect(w.get('article').element).not.toBe(text)
+})

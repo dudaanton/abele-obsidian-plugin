@@ -72,6 +72,7 @@
 
       <Markdown
         v-if="loaded.text"
+        :key="content?.embeds"
         class="abele-map-card__text"
         :text="loaded.text"
         :file-path="place.path"
@@ -124,6 +125,8 @@ export type CardContent = {
   state: 'ready' | 'deleted' | 'error'
   text?: string
   photos?: MapPlacePhoto[]
+  /** The state of what the text embeds; the text is drawn again when it changes. */
+  embeds?: string
 }
 
 const props = withDefaults(
@@ -159,24 +162,34 @@ const failed = shallowRef(new Set<string>())
 const content = shallowRef<CardContent | null>(null)
 const pending = shallowRef(false)
 let generation = 0
+let drawnPath: string | null = null
 watch(
   () => [props.place, props.contentToken, props.loadPlace],
   async () => {
     const mine = ++generation
-    failed.value = new Set()
+    // The same place read again keeps what it shows until the new reading is there.
+    const again = drawnPath === props.place.path
+    if (!again) failed.value = new Set()
     if (!props.loadPlace) {
+      drawnPath = null
       content.value = null
       pending.value = false
       return
     }
-    pending.value = true
+    if (!again) pending.value = true
     try {
       const result = await props.loadPlace(props.place)
-      if (mine === generation) content.value = result
+      if (mine === generation) {
+        failed.value = new Set()
+        content.value = result
+      }
     } catch {
       if (mine === generation) content.value = { state: 'error' }
     } finally {
-      if (mine === generation) pending.value = false
+      if (mine === generation) {
+        pending.value = false
+        drawnPath = props.place.path
+      }
     }
   },
   { immediate: true }

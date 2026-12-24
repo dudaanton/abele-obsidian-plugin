@@ -10,6 +10,7 @@ import {
   type BasesAllOptions,
   type HoverPopover,
   type QueryController,
+  type TAbstractFile,
 } from 'obsidian'
 import { defineComponent, h, shallowReactive, watch } from 'vue'
 import MapBaseView from '@/components/mapBase/MapBaseView.vue'
@@ -31,6 +32,7 @@ import type { MapProblem } from '@/components/mapBase/problems'
 import { t } from '@/i18n'
 import { cardContent } from '@/maps/cardContent'
 import { vaultUrl } from '@/helpers/vaultUrl'
+import { embeddedLinks, FileDependencies } from '@/helpers/fileDependencies'
 
 export const MAP_VIEW_ID = 'abele-map'
 export function mapViewOptions(): BasesAllOptions[] {
@@ -87,6 +89,8 @@ export class MapView extends BasesView {
   private mounted: KitMount | null = null
   private history: Camera | undefined
   private disposed = false
+  /** What each card read so far was made from, by its note: other files leave the cards be. */
+  private readonly cards = new Map<string, FileDependencies>()
   private selectedBackground: string | null = null
   private renderProblem: MapProblem | null = null
   private dataProblem: MapProblem | null = null
@@ -119,21 +123,17 @@ export class MapView extends BasesView {
   }
   onload(): void {
     // Body and image changes also refresh an open card when its Bases values stay the same.
-    this.registerEvent(
-      this.app.vault.on('modify', () => {
-        this.state.contentToken++
-      })
-    )
-    this.registerEvent(
-      this.app.vault.on('delete', () => {
-        this.state.contentToken++
-      })
-    )
-    this.registerEvent(
-      this.app.vault.on('rename', () => {
-        this.state.contentToken++
-      })
-    )
+    const changed = (file: TAbstractFile, oldPath?: string): void => {
+      for (const drawnFrom of this.cards.values())
+        if (drawnFrom.concerns(file.path, oldPath)) {
+          this.state.contentToken++
+          return
+        }
+    }
+    this.registerEvent(this.app.vault.on('modify', (file) => changed(file)))
+    this.registerEvent(this.app.vault.on('create', (file) => changed(file)))
+    this.registerEvent(this.app.vault.on('delete', (file) => changed(file)))
+    this.registerEvent(this.app.vault.on('rename', changed))
     this.registerEvent(
       this.app.workspace.on('css-change', () => {
         this.state.themeToken++
@@ -274,17 +274,29 @@ export class MapView extends BasesView {
   private async loadPlace(place: MapPlace) {
     const file = this.app.vault.getFileByPath(place.path)
     if (!file) return { state: 'deleted' as const }
+    const drawnFrom = new FileDependencies()
+    drawnFrom.addPath(file.path)
+    // Before the read: a write that lands during it is not missed.
+    if (!this.cards.has(place.path)) this.cards.set(place.path, drawnFrom)
     try {
       const source = await vaultDisk(this.app.vault).read(file.path)
       if (this.app.vault.getFileByPath(place.path) !== file) return { state: 'deleted' as const }
-      return {
-        state: 'ready' as const,
-        ...cardContent(source, (path) => {
-          const resolved = externalLinkPath(this.app, path, file.path)
-          const image = resolved ? this.app.vault.getFileByPath(resolved) : null
-          return image ? vaultUrl(this.app, image) : null
-        }),
-      }
+      const content = cardContent(source, (path) => {
+        drawnFrom.addLink(path)
+        const resolved = externalLinkPath(this.app, path, file.path)
+        const image = resolved ? this.app.vault.getFileByPath(resolved) : null
+        if (image) drawnFrom.addPath(image.path)
+        return image ? vaultUrl(this.app, image) : null
+      })
+      // The text draws its own embeds once: it is drawn again when one of them has changed.
+      const embeds = embeddedLinks(content.text).map((link) => {
+        drawnFrom.addLink(link)
+        const embedded = this.app.metadataCache.getFirstLinkpathDest(link, file.path)
+        if (embedded) drawnFrom.addPath(embedded.path)
+        return `${embedded?.path ?? ''}:${embedded?.stat?.mtime ?? 0}`
+      })
+      this.cards.set(place.path, drawnFrom)
+      return { state: 'ready' as const, ...content, embeds: embeds.join('|') }
     } catch {
       return {
         state: this.app.vault.getFileByPath(place.path) ? ('error' as const) : ('deleted' as const),

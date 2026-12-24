@@ -240,3 +240,60 @@ it('loads current card content and resolves gallery links relative to the note, 
   expect(await captured.props!.loadPlace(captured.props!.places[0])).toEqual({ state: 'deleted' })
   view.onunload()
 })
+
+it('reads an open card again only for its note, its pictures and what its text embeds', async () => {
+  const file = { path: 'Sample/Place.md', basename: 'Place' }
+  const image = { path: 'Sample/sample.png', stat: { mtime: 1, size: 10 } }
+  const files = [file, image]
+  const handlers = new Map<string, (file: { path: string }, oldPath?: string) => void>()
+  const controller = {
+    config: {
+      get: () => undefined,
+      getAsPropertyId: () => 'note.coordinates',
+      getOrder: () => [],
+      getDisplayName: (id: string) => id,
+    },
+    data: { data: [{ file, getValue: () => ({ toString: () => '12, 20' }) }] },
+    app: {
+      vault: {
+        on: (name: string, handler: (file: { path: string }, oldPath?: string) => void) =>
+          handlers.set(name, handler),
+        getFileByPath: (path: string) => files.find((f) => f.path === path) ?? null,
+        adapter: {
+          read: async () =>
+            'Body ![[inline.png]]\n\n::abele-gallery::\n![[sample.png]]\n![[later.png]]',
+        },
+        getResourcePath: () => 'app://sample',
+        getMarkdownFiles: () => [file],
+      },
+      workspace: { on: () => ({}) },
+      metadataCache: {
+        getFirstLinkpathDest: (link: string) => (link === 'sample.png' ? image : null),
+      },
+    },
+  }
+  const view = new MapView(controller as unknown as QueryController, document.body.createDiv())
+  view.onload()
+  view.onDataUpdated()
+  await nextTick()
+  const raised = async (name: string, path: string, oldPath?: string) => {
+    const before = captured.props!.contentToken
+    handlers.get(name)!({ path }, oldPath)
+    await nextTick()
+    return captured.props!.contentToken > before
+  }
+  // No card has been opened: nothing on the map reads files.
+  expect(await raised('modify', file.path)).toBe(false)
+  await captured.props!.loadPlace(captured.props!.places[0])
+
+  expect(await raised('modify', 'Other.md')).toBe(false)
+  expect(await raised('rename', 'New.md', 'Other.md')).toBe(false)
+  expect(await raised('delete', 'Other.md')).toBe(false)
+
+  expect(await raised('modify', file.path)).toBe(true)
+  expect(await raised('modify', image.path)).toBe(true)
+  expect(await raised('rename', 'Sample/Moved.md', file.path)).toBe(true)
+  expect(await raised('create', 'Elsewhere/later.png')).toBe(true)
+  expect(await raised('create', 'Elsewhere/inline.png')).toBe(true)
+  view.onunload()
+})
