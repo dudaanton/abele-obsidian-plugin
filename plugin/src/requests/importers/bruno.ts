@@ -75,7 +75,10 @@ export function importBruno(text: string, options: { source?: boolean } = {}): I
         .map((p) => `${encodePart(p.key)}=${encodePart(p.value)}`)
         .join('&')
     : (raw ?? []).join('\n').trim()
-  const checks = pairs(b.get('assert')).flatMap((a) => checkOf(a) ?? [])
+  const checks = pairs(b.get('assert')).flatMap((a): string[] => {
+    const check = checkOf(a)
+    return check ? [check] : []
+  })
   // Bruno writes the query twice, in the address and as a block that also has what is off.
   const params = pairs(b.get('params:query'))
   const { url, params: written } = splitQuery(field('url'))
