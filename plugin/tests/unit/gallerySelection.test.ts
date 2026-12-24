@@ -109,3 +109,41 @@ describe('an edit above a gallery', () => {
     expect(got).toEqual({ anchor: at + text.length, head: at + text.length })
   })
 })
+
+describe('a deletion that ends among the pictures', () => {
+  const remove = (from: EditorState, a: number, b: number, userEvent = 'delete.backward') =>
+    from.update({ changes: { from: a, to: b }, userEvent }).state
+
+  it('of the blank line under the gallery leaves the cursor on the header, not on a hidden line', () => {
+    const s = state(lineFrom(state(), 7))
+    const after = remove(s, lineTo(s, 6), lineFrom(s, 7))
+    expect(after.doc.line(6).text).toBe('![[c.jpg|third]]')
+    expect(after.selection.main.empty).toBe(true)
+    expect(after.selection.main.head).toBe(lineTo(after, 3))
+  })
+
+  it('above the gallery leaves the cursor where the text went', () => {
+    const s = state(lineFrom(state(), 1), lineTo(state(), 1))
+    const after = remove(s, lineFrom(s, 1), lineTo(s, 1), 'delete.selection')
+    expect(after.selection.main.head).toBe(0)
+  })
+
+  it('of the text that parted two pictures leaves the cursor on the header', () => {
+    const doc = '::abele-gallery::\n![[a.jpg]]\nx\n![[b.jpg]]'
+    const at = doc.indexOf('x')
+    const s = EditorState.create({
+      doc,
+      selection: { anchor: at },
+      extensions: [editorLivePreviewField.init(() => true), editorInfoField, ...galleryExtensions],
+    })
+    const after = remove(s, at, at + 1, 'delete.forward')
+    expect(after.selection.main.head).toBe(lineTo(after, 1))
+  })
+
+  it('made by code keeps the cursor where it was put', () => {
+    const s = state(lineFrom(state(), 7))
+    const at = lineTo(s, 6)
+    const after = s.update({ changes: { from: at, to: at + 1 } }).state
+    expect(after.selection.main.head).toBe(at)
+  })
+})

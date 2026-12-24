@@ -1,4 +1,11 @@
-import { EditorSelection, Prec, StateField, RangeSetBuilder, EditorState } from '@codemirror/state'
+import {
+  EditorSelection,
+  Prec,
+  StateField,
+  RangeSetBuilder,
+  EditorState,
+  type Text,
+} from '@codemirror/state'
 import { Decoration, DecorationSet, EditorView, keymap } from '@codemirror/view'
 import { editorLivePreviewField, editorInfoField } from 'obsidian'
 import { GalleryWidget } from './GalleryWidget'
@@ -18,16 +25,16 @@ interface GalleryBlock {
   bg: boolean
 }
 
-function findGalleryBlocks(state: EditorState): GalleryBlock[] {
+function findGalleryBlocks(doc: Text): GalleryBlock[] {
   const lines: string[] = []
-  for (let i = 1; i <= state.doc.lines; i++) lines.push(state.doc.line(i).text)
+  for (let i = 1; i <= doc.lines; i++) lines.push(doc.line(i).text)
 
   return findGalleryTextBlocks(lines).map((block) => {
-    const header = state.doc.line(block.headerLine + 1)
+    const header = doc.line(block.headerLine + 1)
     return {
       headerFrom: header.from,
       headerTo: header.to,
-      blockTo: state.doc.line(block.lastLine + 1).to,
+      blockTo: doc.line(block.lastLine + 1).to,
       images: block.images,
       layout: block.layout,
       height: block.height,
@@ -48,7 +55,7 @@ function buildGalleryDecorations(state: EditorState): DecorationSet {
     return builder.finish()
   }
 
-  const blocks = findGalleryBlocks(state)
+  const blocks = findGalleryBlocks(state.doc)
 
   const hiddenLine = Decoration.line({ class: 'abele-gallery-hidden-line' })
 
@@ -124,19 +131,21 @@ function buildGalleryDecorations(state: EditorState): DecorationSet {
  * end going down, to its header going up. Snapping it to the header used to throw away what it
  * covered.
  *
- * An edit is left alone: the blocks read here are from before it, and its cursor is after it.
+ * An edit is left alone, except a deletion made by the person: taking out the line under a gallery
+ * would leave the cursor on a picture line nobody can see, and the next key would break it. The
+ * blocks are read from the text after the deletion, as its cursor is.
  */
 const galleryCursorFilter = EditorState.transactionFilter.of((tr) => {
-  if (tr.docChanged) return tr
-  if (tr.newSelection.eq(tr.startState.selection)) return tr
+  if (tr.docChanged ? !tr.isUserEvent('delete') : tr.newSelection.eq(tr.startState.selection))
+    return tr
 
   if (!tr.startState.field(editorLivePreviewField, false)) return tr
 
-  const doc = tr.startState.doc
-  const blocks = findGalleryBlocks(tr.startState)
+  const doc = tr.newDoc
+  const blocks = findGalleryBlocks(doc)
   if (blocks.length === 0) return tr
 
-  const oldHead = tr.startState.selection.main.head
+  const oldHead = tr.changes.mapPos(tr.startState.selection.main.head)
   const sel = tr.newSelection
   let modified = false
 
@@ -185,7 +194,7 @@ const galleryCursorFilter = EditorState.transactionFilter.of((tr) => {
   })
 
   if (modified) {
-    return [tr, { selection: EditorSelection.create(ranges) }]
+    return [tr, { selection: EditorSelection.create(ranges), sequential: true }]
   }
 
   return tr
@@ -230,7 +239,7 @@ const galleryKeymap = Prec.high(
 
         if (!state.field(editorLivePreviewField, false)) return false
 
-        const blocks = findGalleryBlocks(state)
+        const blocks = findGalleryBlocks(state.doc)
         for (const block of blocks) {
           if (block.images.length === 0) continue
           if (pos >= block.headerFrom && pos <= block.headerTo) {
