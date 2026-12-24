@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { openExternal } from '@/helpers/openExternal'
 import { Menu, Notice } from 'obsidian'
 import type { CalendarEvent } from './events'
@@ -10,7 +11,7 @@ export async function toggleEventDone(event: CalendarEvent): Promise<void> {
   try {
     await calendars().setDone(event, !calendars().isDone(event))
   } catch (e) {
-    new Notice(t('area.eventSaveError', { error: (e as Error).message }))
+    new Notice(t('area.eventSaveError', { error: errorWords(e) }))
   }
 }
 
@@ -34,7 +35,7 @@ export function openEventMenu(event: CalendarEvent, day: string, e: MouseEvent |
       .setIcon('file-plus')
       .onClick(() => {
         createMeetingNote(event, day).catch((err) => {
-          new Notice(t('area.meetingCreateError', { error: (err as Error).message }))
+          new Notice(t('area.meetingCreateError', { error: errorWords(err) }))
         })
       })
   )

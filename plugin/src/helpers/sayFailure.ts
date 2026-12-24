@@ -1,5 +1,6 @@
 import { Notice } from 'obsidian'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 
 type FailureKey =
   | 'area.timerNotStopped'
@@ -15,7 +16,7 @@ export async function sayFailure<T>(key: FailureKey, work: () => Promise<T>): Pr
   try {
     return await work()
   } catch (error) {
-    new Notice(t(key, { error: error instanceof Error ? error.message : String(error) }))
+    new Notice(t(key, { error: errorWords(error) }))
     throw error
   }
 }

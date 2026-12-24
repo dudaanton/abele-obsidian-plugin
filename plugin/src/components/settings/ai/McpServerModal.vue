@@ -137,6 +137,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { settingsCount } from '@/i18n/settingsCounts'
 import { computed, reactive, ref } from 'vue'
 import ObsidianModal from '../../obsidian/Modal.vue'
@@ -233,7 +234,7 @@ async function fetchTools(): Promise<void> {
     form.tools = await McpService.getInstance().fetchTools(current(), options)
     form.fetchedAt = new Date().toISOString()
   } catch (error) {
-    fetchError.value = error instanceof Error ? error.message : String(error)
+    fetchError.value = errorWords(error)
   } finally {
     fetching.value = false
   }

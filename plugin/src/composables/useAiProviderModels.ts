@@ -3,6 +3,7 @@ import { followEditedModel } from '@/ai/followModel'
 import { computed, reactive, ref, watch, type Ref } from 'vue'
 import { nanoid } from 'nanoid'
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import type { AbeleConfig } from '@/services/AbeleConfig'
 import { secrets as secretStore } from '@/secrets/SecretStore'
 import { keyFor } from '@/secrets/destinations'
@@ -138,7 +139,7 @@ export function useAiProviderModels(options: ProviderModelsOptions) {
       )
       remoteModels[provider.id] = models
     } catch (err: unknown) {
-      fetchError[provider.id] = err instanceof Error ? err.message : String(err)
+      fetchError[provider.id] = errorWords(err)
     } finally {
       fetchingModels.value = null
     }

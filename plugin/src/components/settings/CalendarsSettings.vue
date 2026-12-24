@@ -53,7 +53,8 @@
         <template #desc>
           <span :class="{ 'mod-warning': feed.enabled && status(feed.id)?.error }">{{
             feed.enabled && status(feed.id)?.error
-              ? t('settings.CalendarsSettings.not_read.e4f441c4') + status(feed.id)?.error
+              ? t('settings.CalendarsSettings.not_read.e4f441c4') +
+                saidWords(status(feed.id)?.error ?? '')
               : statusText(feed)
           }}</span>
         </template>
@@ -268,6 +269,7 @@
 <script setup lang="ts">
 import { settingsCount } from '@/i18n/settingsCounts'
 import { t } from '@/i18n'
+import { errorWords, saidWords } from '@/i18n/saidWords'
 /**
  * Settings → Calendars: the external calendars shown beside the tasks, each connected by a
  * secret link or a CalDAV account. The link and the password go to the keychain (see
@@ -397,7 +399,7 @@ const keep = (feed: CalendarFeed, value: string): string => {
     const what = feed.source === 'ics' ? t('settings.terms.link') : t('settings.terms.password')
     return t('settings.CalendarsSettings.the_value_could_not_be.3daaa765', {
       value0: String(what),
-      value1: String((e as Error)?.message ?? e),
+      value1: errorWords(e),
     })
   }
   feed.keyId = keyId
@@ -480,7 +482,7 @@ const find = async (feed: CalendarFeed) => {
         : t('settings.CalendarsSettings.the_account_has_no_calendar.a059bc95'),
     }
   } catch (e) {
-    found[feed.id] = { calendars: [], message: (e as Error)?.message ?? String(e) }
+    found[feed.id] = { calendars: [], message: errorWords(e) }
   } finally {
     finding.value = null
   }

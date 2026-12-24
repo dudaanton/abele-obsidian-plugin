@@ -156,6 +156,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
+import { saidWords } from '@/i18n/saidWords'
 import {
   FIREFLY_TOKEN_KEY_ID,
   fireflyToken as readFireflyToken,
@@ -221,13 +222,18 @@ const withoutRate = computed(() => {
   return [...held].filter((c) => c !== 'USD' && !table.rates[c]).sort()
 })
 
+// Each source says its own reason; they are kept as one line.
+const ratesError = computed(() =>
+  (exchangeRates.lastError ?? '').split('; ').map(saidWords).join('; ')
+)
+
 const ratesLine = computed(() => {
   const table = exchangeRates.table
   if (exchangeRates.updating) return t('settings.FinanceSettings.fetching_today_s_rates.1182bcb9')
   if (!table)
     return exchangeRates.lastError
       ? t('settings.FinanceSettings.could_not_fetch_value.ae250f78', {
-          value0: String(exchangeRates.lastError),
+          value0: ratesError.value,
         })
       : t('settings.FinanceSettings.not_fetched_yet.21ca804f')
   const day = streamBDate(dayjs(table.fetchedOn), 'D MMM')
@@ -235,7 +241,7 @@ const ratesLine = computed(() => {
     ratesStatus() === 'stale'
       ? t('settings.FinanceSettings.could_not_update_since_value.9af0a0fc', {
           value0: String(day),
-          value1: String(exchangeRates.lastError ? `: ${exchangeRates.lastError}` : ''),
+          value1: String(ratesError.value ? `: ${ratesError.value}` : ''),
         })
       : t('settings.FinanceSettings.from_value_value.11c05045', {
           value0: String(day),

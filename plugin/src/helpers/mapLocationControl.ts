@@ -1,4 +1,5 @@
 import { t } from '@/i18n'
+import { errorWords } from '@/i18n/saidWords'
 import { Notice, setIcon } from 'obsidian'
 import type { IControl, Map, Marker } from 'maplibre-gl'
 import { getDeviceLocation, type DeviceLocation } from '@/services/DeviceLocation'
@@ -136,7 +137,7 @@ export class MapLocationControl implements IControl {
       )
     } catch (error) {
       if (!request.signal.aborted && this.map) {
-        new Notice(error instanceof Error ? error.message : t('screens.mapPlace.noLocation'))
+        new Notice(error instanceof Error ? errorWords(error) : t('screens.mapPlace.noLocation'))
       }
     } finally {
       if (this.request === request) {
