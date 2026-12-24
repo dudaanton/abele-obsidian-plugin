@@ -127,7 +127,10 @@ export class ChatStorage {
   private latestPrefix?: WeakRef<AppendCheckpoint>
 
   /** Files whose creation did not finish, by the path asked for, with what was to be in them. */
-  private leftovers = new Map<string, { path: string; content: string; chatId?: string }>()
+  private leftovers = new Map<
+    string,
+    { path: string; content: string; chatId?: string; failed: boolean }
+  >()
 
   private publishCheckpoint(file: TFile, checkpoint: AppendCheckpoint) {
     if (checkpoint.prefix) {
@@ -1417,7 +1420,8 @@ export class ChatStorage {
     // A creation that failed may have left its file behind: the same chat goes on with that one.
     const left = this.leftovers.get(desiredPath)
     let reused: TFile | null = null
-    if (left && metadata.chatId && left.chatId === metadata.chatId) {
+    // One still being made is another tab's, with what was said there.
+    if (left?.failed && metadata.chatId && left.chatId === metadata.chatId) {
       const held = app.vault.getAbstractFileByPath(left.path)
       if (held instanceof TFile) {
         if (left.content.startsWith(await app.vault.read(held))) reused = held
@@ -1432,17 +1436,24 @@ export class ChatStorage {
       content = serializeChat(snapshot)
       if (plan.kind === 'rewrite') plan.content = content
     }
-    this.leftovers.set(desiredPath, { path, content, chatId: metadata.chatId })
-    if (reused)
-      await app.vault.process(reused, (current) => {
-        if (!left?.content.startsWith(current))
-          throw new UiError(uiMessage('streamBError.0550ea75bd'))
-        return content
-      })
-    const file = reused ?? (await app.vault.create(path, content))
-    const revision = this.pageRevision(file)
-    const prepared = await this.prepareDiscussion(file)
-    this.leftovers.delete(desiredPath)
+    const making = { path, content, chatId: metadata.chatId, failed: false }
+    this.leftovers.set(desiredPath, making)
+    const make = async () => {
+      if (reused)
+        await app.vault.process(reused, (current) => {
+          if (!left?.content.startsWith(current))
+            throw new UiError(uiMessage('streamBError.0550ea75bd'))
+          return content
+        })
+      const file = reused ?? (await app.vault.create(path, content))
+      const revision = this.pageRevision(file)
+      return { file, revision, prepared: await this.prepareDiscussion(file) }
+    }
+    const { file, revision, prepared } = await make().catch((error) => {
+      making.failed = true
+      throw error
+    })
+    if (this.leftovers.get(desiredPath) === making) this.leftovers.delete(desiredPath)
     if (prepared.content === content)
       await this.noteCreated(file, prepared, revision).catch((error) =>
         // The file is there and whole: this only spares the next save a doubt.

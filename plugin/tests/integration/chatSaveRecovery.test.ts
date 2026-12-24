@@ -744,3 +744,24 @@ it('saves a highlight whose own write failed, with nothing more said', async () 
   expect(session.unsaved.value).toBeNull()
   expect(parseChat(await app.vault.read(file)).messages).toHaveLength(4)
 })
+
+it('gives two tabs of a chat separate files of their own', async () => {
+  const { session, file } = await open(serializeChat(conversation(2)))
+  const other = newSession()
+  await other.load(file)
+  await app.vault.delete(file)
+  const create = app.vault.create.bind(app.vault)
+  vi.spyOn(app.vault, 'create').mockImplementation(async (path, content) => {
+    if (await app.vault.adapter.exists(path)) throw new Error('Sample file already exists')
+    const made = await create(path, content)
+    // The file is there some time before whoever asked for it hears so.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return made
+  })
+  await Promise.all([session.sendMessage('said here'), other.sendMessage('said there')])
+  await Promise.all([session.save(), other.save()])
+  const texts = await Promise.all(chatFiles().map((one) => app.vault.read(one)))
+  expect(texts.join()).toContain('said here')
+  expect(texts.join()).toContain('said there')
+  expect(session.currentChatFile.value?.path).not.toBe(other.currentChatFile.value?.path)
+})
