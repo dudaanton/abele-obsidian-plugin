@@ -90,6 +90,9 @@ export class ImageInkView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    this.registerEvent(
+      this.app.vault.on('rename', (file, oldPath) => this.followRename(file.path, oldPath))
+    )
     this.contentEl.empty()
     this.contentEl.addClass('abele-drawing-view')
     this.vue = mountKit(
@@ -233,9 +236,16 @@ export class ImageInkView extends ItemView {
       await this.loadPicture()
     }
     await super.setState(state, result)
-    ;(this as unknown as { titleEl?: HTMLElement }).titleEl?.setText(
-      this.path.slice(this.path.lastIndexOf('/') + 1) || t('streamC.56519e2968b73608')
-    )
+    showTitle(this, this.path)
+  }
+
+  /** The picture, or the note it was opened from, moved: the ink is still saved where they are. */
+  private followRename(path: string, oldPath: string): void {
+    if (this.embed?.note === oldPath) this.embed = { ...this.embed, note: path }
+    if (this.path !== oldPath) return
+    this.path = path
+    showTitle(this, path)
+    ;(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.()
   }
 
   getState(): Record<string, unknown> {
@@ -457,14 +467,19 @@ export class ImageInkView extends ItemView {
   /**
    * A new picture beside the original, put in the original's place in the note the picture was
    * opened from — that one embed, written as it was. The original stays. A note changed so that
-   * the embed cannot be found for certain keeps it, and says so.
+   * the embed cannot be found for certain, or gone altogether, keeps it, and says so.
    */
   async saveInNote(file: TFile): Promise<boolean> {
     const embed = this.embed
     const note = embed && this.app.vault.getAbstractFileByPath(embed.note)
-    if (!embed || !(note instanceof TFile)) return false
+    if (!embed) return false
     const made = await this.saveNew(file, false)
     if (!made) return false
+    if (!(note instanceof TFile)) {
+      const name = embed.note.slice(embed.note.lastIndexOf('/') + 1).replace(/\.md$/, '')
+      new Notice(t('streamC.54bf13c68a38027a', { v1: String(made.path), v2: name }))
+      return false
+    }
     const link = relink(embed.original, this.app.fileManager.generateMarkdownLink(made, note.path))
     let start = -1
     await this.app.vault.process(note, (text) => {
@@ -519,6 +534,13 @@ export class ImageInkView extends ItemView {
     await chats.revealSidebar()
     return true
   }
+}
+
+/** The picture's name in the tab's own header, which Obsidian leaves as it was first drawn. */
+function showTitle(view: object, path: string): void {
+  ;(view as { titleEl?: HTMLElement }).titleEl?.setText(
+    path.slice(path.lastIndexOf('/') + 1) || t('streamC.56519e2968b73608')
+  )
 }
 
 /** An embed anchor from a tab's saved state, when it is one. */
