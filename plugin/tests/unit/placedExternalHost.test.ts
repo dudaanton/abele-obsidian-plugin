@@ -71,3 +71,69 @@ it('checks the physical ancestor after translating a placed attachment path', as
     raw.close()
   }
 })
+
+it.each([
+  ['Shared', 'Shared'],
+  ['Shared', 'Moved'],
+])(
+  'finishes a gated mobile download over the large-file limit through a folder placed at %s → %s',
+  async (server, local) => {
+    const { buildFakeVault } = await import('../helpers/fakeVault')
+    const { ExternalFileHost } = await import('@/sync/external/ObsidianExternalFileHost')
+    const { gateMobileSource, mobileLargeFileGate } = await import('@/sync/mobileLargeFileGate')
+    const app = buildFakeVault([])
+    Object.assign(app.workspace, { iterateAllLeaves: () => {} })
+    // Bytes are never kept: this case is about who holds the single large-transfer slot.
+    const size = 51 * 1024 * 1024
+    const raw = new ExternalFileHost(app as never, { platform: 'mobile', assertOwned: () => {} })
+    const { BoundedVaultIo } = await import('@/sync/boundedVaultIo')
+    const create = vi.spyOn(BoundedVaultIo.prototype, 'create').mockResolvedValue(undefined)
+    const append = vi.spyOn(BoundedVaultIo.prototype, 'append').mockResolvedValue(undefined)
+    const chunk = new Uint8Array(1024 * 1024)
+    const { sha256 } = await import('@noble/hashes/sha2')
+    const hash = sha256.create()
+    for (let at = 0; at < size; at += chunk.length) hash.update(chunk)
+    const sha = Array.from(hash.digest(), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    vi.spyOn(raw, 'matches').mockResolvedValue(true)
+    const close = vi.fn(async () => {})
+    const host = placedExternalHost(raw, new LocalFolderPlacement(server, local))
+    const artifact = {
+      operationId: 'sample-operation',
+      role: 'incoming' as const,
+      path: host.artifactPath('.abele-external-sample.incoming'),
+      size,
+      sha,
+    }
+    const abort = new AbortController()
+    try {
+      const staged = host.run(
+        { run: (work) => work() },
+        {
+          operationId: 'sample-operation',
+          fileId: 'sample-file',
+          paths: [server + '/sample.bin', artifact.path],
+          assertIntent: () => {},
+        },
+        (effects) =>
+          effects.stageSource(
+            artifact,
+            gateMobileSource(
+              { size, read: async () => chunk, assertUnchanged: async () => {}, close },
+              abort.signal
+            ),
+            abort.signal
+          )
+      )
+      const stuck = new Promise((resolve) => setTimeout(() => resolve('stuck'), 3000))
+      expect(await Promise.race([staged, stuck])).toEqual({ status: 'staged' })
+      expect(append.mock.calls.length).toBe(51)
+      expect(close).toHaveBeenCalledOnce()
+      expect(mobileLargeFileGate.snapshot()).toMatchObject({ active: false, queued: 0 })
+    } finally {
+      abort.abort()
+      create.mockRestore()
+      append.mockRestore()
+      raw.close()
+    }
+  }
+)

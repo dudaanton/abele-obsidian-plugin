@@ -9,15 +9,19 @@ export function placedExternalHost(
   placement?: LocalFolderPlacement
 ): ExternalFileHost {
   if (!placement) return host
+  const located = ['path', 'paths', 'artifact', 'artifacts']
   const map = (value: unknown, path: (value: string) => string): any => {
     if (typeof value === 'string') return path(value)
     if (Array.isArray(value)) return value.map((item) => map(item, path))
     if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype)
       return value
+    // A byte source is a capability, not a description of a path. Copying it drops its
+    // symbol-keyed ownership of the large-transfer slot, and the host then waits for itself.
+    if (!Object.keys(value).some((key) => located.includes(key))) return value
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        ['path', 'paths', 'artifact', 'artifacts'].includes(key) ? map(item, path) : item,
+        located.includes(key) ? map(item, path) : item,
       ])
     )
   }
