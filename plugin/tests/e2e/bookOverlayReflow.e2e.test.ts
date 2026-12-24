@@ -59,8 +59,10 @@ describe.skipIf(!available)('book overlay reflow', () => {
     }
     evalRaw(`(async () => {
       const cfg = window.__abeleTest.AbeleConfig.getInstance()
-      cfg.reader = { ...cfg.reader, flow: 'paginated', columns: 1, font: 'serif', fontSize: 100, lineHeight: 1.5, maxWidth: 1000, bookStyles: true, notesTo: 'book', bookNotes: {} }
+      cfg.editSettings(() => { cfg.reader = { ...cfg.reader, flow: 'paginated', columns: 1, font: 'serif', fontSize: 100, lineHeight: 1.5, maxWidth: 1000, bookStyles: true, notesTo: 'book', bookNotes: {} } })
       await cfg.saveSettings()
+      const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+      if (old) await app.vault.delete(old, true)
       await app.vault.createFolder(${JSON.stringify(DIR)})
       const bytes = Uint8Array.from(atob(${JSON.stringify(Buffer.from(buildJustifiedEpub()).toString('base64'))}), c => c.charCodeAt(0))
       await app.vault.createBinary(${JSON.stringify(BOOK)}, bytes.buffer)
@@ -186,12 +188,13 @@ describe.skipIf(!available)('book overlay reflow', () => {
         return paragraph ? parseFloat(current.defaultView.getComputedStyle(paragraph).fontSize) : null
       }
       const originalSize = fontSize()
-      cfg.reader={...cfg.reader,font:'sans',fontSize:120}; await cfg.saveSettings()
+      // Recorded as an edit: a settings reload still queued merges it rather than undoing it.
+      cfg.editSettings(() => { cfg.reader={...cfg.reader,font:'sans',fontSize:120} }); await cfg.saveSettings()
       await waitFor(() => ({requested:cfg.reader.fontSize,actual:fontSize(),chapter:contents()?.index,overlayer:!!contents()?.overlayer?.element,search:!!contents()?.overlayer?.element?.querySelector('[fill="none"]')}),
         s => s.requested===120 && s.actual!==null && s.actual>originalSize && s.chapter===0 && s.overlayer && s.search,
         'reader font and overlay application',30000)
       await check('reader font changed', () => fontSize() > originalSize)
-      cfg.reader={...cfg.reader,font:'serif',fontSize:100}; await cfg.saveSettings()
+      cfg.editSettings(() => { cfg.reader={...cfg.reader,font:'serif',fontSize:100} }); await cfg.saveSettings()
       // Outlive the startup font-repair timers: a later change must not depend on their luck.
       await wait(13000)
       await check('before late paragraph style')

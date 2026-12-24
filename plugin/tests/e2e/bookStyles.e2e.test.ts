@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { evalJson, evalLong, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { buildStyledEpub, OUTSIDE } from '../fixtures/books/styledBook'
 import { shotDir } from './helpers/shots'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader book styles e2e'
@@ -29,18 +30,30 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
   const R = (view) => view.engine.renderer
   const docOf = (view) => R(view).getContents()[0].doc
   const cfg = window.__abeleTest.AbeleConfig.getInstance()
-  const setReader = async (patch) => { cfg.reader = { ...cfg.reader, ...patch }; await cfg.saveSettings(); await wait(700) }
+  /** The page laid out for the settings given: \`applied\` says they reached it. */
+  const setReader = async (view, patch, applied) => {
+    // Recorded as an edit: a settings reload still queued merges it rather than undoing it.
+    cfg.editSettings(() => { cfg.reader = { ...cfg.reader, ...patch } })
+    await cfg.saveSettings()
+    await rest(view, { until: applied, label: 'The page with ' + JSON.stringify(patch) })
+  }
   const open = async (path) => {
     for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
     let leaf
     try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
-    const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
-    if (view.model.panel) { view.model.panel = false; await wait(400) }
-    await wait(800)
+    const view = await need(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view, 'the book to open')
+    view.model.panel = false
+    await rest(view, { until: () => !view.contentEl.querySelector('.abele-book-reader__panel'), label: 'The opened book' })
     return view
   }
   const shoot = async (name) => {
@@ -182,12 +195,12 @@ describe.skipIf(!available)("a book's own styles", () => {
         on = look(view)
         css = [...docOf(view).querySelectorAll('style[data-abele-book-style]')].map((s) => s.textContent).join('\\n')
         await shoot('on')
-        await setReader({ fontSize: 150 })
+        await setReader(view, { fontSize: 150 }, () => look(view).body > on.body * 1.4)
         larger = look(view)
-        await setReader({ fontSize: 100, bookStyles: false })
+        await setReader(view, { fontSize: 100, bookStyles: false }, () => look(view).indent === '0px' && look(view).body < on.body * 1.4)
         off = look(view)
         await shoot('off')
-        await setReader({ bookStyles: true })
+        await setReader(view, { bookStyles: true }, () => look(view).indent === on.indent)
       })
       return { on, larger, off, requests, css }
     `)
@@ -227,7 +240,7 @@ describe.skipIf(!available)("a book's own styles", () => {
       const requests = await requestsTo('idpf.org', async () => {
         const view = await open(${JSON.stringify(TEST_EPUB)})
         for (let i = 0; i < view.engine.book.sections.length; i++) {
-          await view.engine.goTo(i); await wait(400)
+          await view.engine.goTo(i); await rest(view, { index: i, label: 'Chapter ' + i })
           const doc = docOf(view)
           const styles = [...doc.querySelectorAll('style[data-abele-book-style]')]
           if (styles.length) { found++; css += styles.map((s) => s.textContent).join('\\n') }
