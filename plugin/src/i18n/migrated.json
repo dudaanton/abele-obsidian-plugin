@@ -435,6 +435,8 @@
     "components/AiSkillPromptPicker.vue",
     "components/AiSubAgentRun.vue",
     "components/AiToolApproval.vue",
+    "components/toolApproval/DocumentPreview.vue",
+    "components/toolApproval/NodeFilePreview.vue",
     "components/toolApproval/commandEvidence.ts",
     "components/toolApproval/NodePromptBody.vue",
     "components/ChatAccess.vue",

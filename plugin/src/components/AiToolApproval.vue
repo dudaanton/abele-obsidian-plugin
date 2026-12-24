@@ -141,17 +141,7 @@
       ><code><SyntaxText :text="String(params.content || '')" :path="String(params.path || params.file_path || '')" /></code></pre>
     </template>
 
-    <template v-else-if="nodeFileApproval">
-      <ChatToolFiles :message="message" />
-      <Diff
-        v-if="nodeFileDiff"
-        :text-left="nodeFileDiff.old"
-        :text-right="nodeFileDiff.new"
-        :path="String(params.path || '')"
-        class="abele-tool-approval__diff"
-      />
-      <p v-if="nodeFilePreviewError" role="status">{{ nodeErrorWords(nodeFilePreviewError) }}</p>
-    </template>
+    <NodeFilePreview v-else-if="nodeFileApproval" :message="message" :params="params" />
 
     <template v-else-if="message.toolName === 'node_git_commit'">
       <p>{{ params.message }}</p>
@@ -222,21 +212,15 @@
       </div>
     </template>
 
-    <!-- Write: an overwrite of a file that exists, so show what it does to it -->
-    <template v-else-if="message.toolName === 'write'">
-      <div class="abele-tool-approval__path">{{ params.path }}</div>
-      <Diff
-        v-if="currentContent !== null"
-        :text-left="currentContent"
-        :text-right="String(params.content || '')"
-        :path="String(params.path || '')"
-        class="abele-tool-approval__diff"
-      />
-      <pre
-        v-else
-        class="abele-tool-approval__code"
-      ><code><SyntaxText :text="String(params.content || '')" :path="String(params.path || params.file_path || '')" /></code></pre>
-    </template>
+    <DocumentPreview
+      v-else-if="DOCUMENT_TOOLS.includes(message.toolName ?? '')"
+      :message="message"
+      :params="params"
+      :effective-params="effectiveParams"
+      :session="session"
+      :node-call="!!nodePrompt"
+      :read="readFile"
+    />
 
     <!-- Edit: show diff -->
     <template v-else-if="message.toolName === 'edit'">
@@ -248,33 +232,6 @@
         :path="String(params.path || '')"
         class="abele-tool-approval__diff"
       />
-    </template>
-
-    <template v-else-if="message.toolName === 'docx_edit' || message.toolName === 'xlsx_write'">
-      <div class="abele-tool-approval__path">{{ params.path }}</div>
-      <Diff
-        v-if="wordPreview"
-        :text-left="wordPreview.old"
-        :text-right="wordPreview.new"
-        class="abele-tool-approval__diff"
-      />
-      <div v-else>{{ wordPreviewError || t('streamB.preparingOfficeEditPreview.bf8daa') }}</div>
-      <pre
-        class="abele-tool-approval__code"
-      ><code>{{ JSON.stringify(params, null, 2) }}</code></pre>
-    </template>
-
-    <template v-else-if="message.toolName === 'deck_create' || message.toolName === 'deck_edit'">
-      <div class="abele-tool-approval__path">{{ params.path }}</div>
-      <Diff
-        v-if="deckPreview"
-        :text-left="deckPreview.old"
-        :text-right="deckPreview.new"
-        class="abele-tool-approval__diff"
-      />
-      <div v-else>
-        {{ deckPreviewError || t('streamB.preparingPresentationEditPreview.5f5c0f') }}
-      </div>
     </template>
 
     <!-- eval_js: show code -->
@@ -486,6 +443,8 @@ import { presentUiError } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { openMessagingChats } from '@/ai/chatMessaging'
 import SyntaxText from './SyntaxText.vue'
+import DocumentPreview from './toolApproval/DocumentPreview.vue'
+import NodeFilePreview from './toolApproval/NodeFilePreview.vue'
 import NodePromptBody from './toolApproval/NodePromptBody.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import {
@@ -502,7 +461,6 @@ import Icon from './obsidian/Icon.vue'
 import Button from './obsidian/Button.vue'
 import Input from './obsidian/Input.vue'
 import Diff from './Diff.vue'
-import ChatToolFiles from './chat/ChatToolFiles.vue'
 import RequestCard from './obsidian/RequestCard.vue'
 import Disclosure from './obsidian/Disclosure.vue'
 import { ChatService } from '@/ai/ChatService'
@@ -515,11 +473,6 @@ import { commandText, readableToolName, toolSummary } from '@/ai/toolLine'
 import { WRITE_TOOLS, DECK_WRITE_TOOLS, type ChatMessage } from '@/ai/types'
 import { NODE_EDIT_TOOLS, NODE_MUTATION_TOOLS } from '@/ai/tools/node/agent'
 
-import { prepareWordChange } from '@/word/vaultAdapter'
-import type { WordEdit } from '@/word/edit'
-import { prepareWorkbookChange } from '@/spreadsheet/vaultAdapter'
-import type { WorkbookEdit } from '@/spreadsheet/edit'
-import { prepareDeckCreate, prepareSlideEdit, type SlideEdit } from '@/slides/core/edit'
 import { describeSettingsWrite } from '@/ai/tools/SettingsTools'
 import HttpSendPreview from './debugger/http/HttpSendPreview.vue'
 import Setting from './obsidian/Setting.vue'
@@ -527,6 +480,10 @@ import MetaLine from './obsidian/MetaLine.vue'
 import { nodeCommitPreview } from '@/node/nodeCommitPreview'
 import { nodeErrorDetails, nodeErrorWords } from '@/node/errorWords'
 import { providerLabel } from '@/node/providers'
+
+/** Tools whose effect on a vault document is worked out and shown before it is allowed. */
+const DOCUMENT_TOOLS = ['write', 'docx_edit', 'xlsx_write', 'deck_create', 'deck_edit']
+
 /** A saved request as an agent's send would put it on the wire, for its card. */
 const readHttpSend = (id: string, environment?: string) =>
   import('@/requests/agentContext').then((m) =>
@@ -582,59 +539,6 @@ const nodeFileApproval = computed(
   () =>
     !props.nodePrompt &&
     ['node_write', 'node_edit', 'node_replace', 'node_rm'].includes(props.message.toolName ?? '')
-)
-const nodeFileBefore = ref<string | null>(null)
-const nodeFilePreviewError = ref('')
-const nodeFileDiff = computed(() => {
-  const p = params.value
-  const name = props.message.toolName
-  if (name === 'node_edit' || name === 'node_replace')
-    return { old: promptString(p.old_text), new: promptString(p.new_text) }
-  if (name === 'node_write' && (p.expected_content_id === null || nodeFileBefore.value !== null))
-    return { old: nodeFileBefore.value ?? '', new: promptString(p.text) }
-  if (name === 'node_rm' && nodeFileBefore.value !== null)
-    return { old: nodeFileBefore.value, new: '' }
-  return null
-})
-watch(
-  () => [props.message.toolName, params.value] as const,
-  async ([name, p], _, onCleanup) => {
-    nodeFileBefore.value = null
-    nodeFilePreviewError.value = ''
-    if (
-      !nodeFileApproval.value ||
-      !['node_write', 'node_rm'].includes(name ?? '') ||
-      p.expected_content_id === null
-    )
-      return
-    const session = ChatService.getInstance().activeSession.value
-    if (!session) return
-    const controller = new AbortController()
-    onCleanup(() => controller.abort())
-    try {
-      const { createNodeTools } = await import('@/ai/tools/node')
-      const reader = createNodeTools().find((tool) => tool.name === 'node_read')!
-      const result = await reader.execute('owner-file-preview', p, controller.signal, {
-        session,
-        scope: session.scopeResolver,
-        interactive: true,
-        approved: false,
-      })
-      const value = JSON.parse(result.content.map((part) => part.text).join('')) as {
-        text: string
-        content_id: string
-      }
-      if (value.content_id !== p.expected_content_id || typeof value.text !== 'string')
-        throw new Error('stale_resource')
-      if (!controller.signal.aborted) nodeFileBefore.value = value.text
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        console.debug('[Abele node tools] File approval preview unavailable', error)
-        nodeFilePreviewError.value = error instanceof Error ? error.message : String(error)
-      }
-    }
-  },
-  { immediate: true }
 )
 const justificationOpen = ref(false)
 const justification = computed(() => {
@@ -995,119 +899,9 @@ const headerText = computed(() => {
   }
 })
 
-/**
- * What the file being written holds right now, or null when there is nothing to compare
- * against — the path names no file, or reading it failed.
- *
- * `write` replaces a file whole, and it only accepts a file that already exists: shown as
- * plain content, its preview says what the file will contain but not what is being taken
- * away. A diff answers the question actually being asked for approval. `create`, whose file
- * does not exist yet, keeps the plain preview: there is nothing to diff against.
- */
-const currentContent = ref<string | null>(null)
+/** Previews read the vault through the card, which is where that access is allowed. */
+const readFile = (file: TFile) => GlobalStore.getInstance().app.vault.read(file)
 
-watch(
-  () => [props.message.toolName, params.value.path] as const,
-  ([toolName, path]) => {
-    currentContent.value = null
-    if (props.nodePrompt || toolName !== 'write' || typeof path !== 'string' || !path) return
-
-    const { app } = GlobalStore.getInstance()
-    const file = app.vault.getAbstractFileByPath(path)
-    if (!(file instanceof TFile)) return
-
-    void app.vault
-      .read(file)
-      .then((content) => {
-        // The path can change while the read is in flight; a stale answer must not land.
-        if (params.value.path === path) currentContent.value = content
-      })
-      .catch(() => {
-        // An unreadable file is not worth an error in an approval prompt — it falls back to
-        // showing the content that would be written.
-      })
-  },
-  { immediate: true }
-)
-
-const wordPreview = ref<{ old: string; new: string } | null>(null)
-const wordPreviewError = ref('')
-let wordPreviewVersion = 0
-watch(
-  () => JSON.stringify(params.value),
-  async () => {
-    const version = ++wordPreviewVersion
-    wordPreview.value = null
-    wordPreviewError.value = ''
-    if (props.nodePrompt || !['docx_edit', 'xlsx_write'].includes(props.message.toolName ?? ''))
-      return
-    try {
-      const path = String(params.value.path || '')
-      if (!session.value?.scopeResolver.isInScope(path))
-        throw new Error(t('streamB.documentIsOutsideThisChatSScope.e410dd'))
-      if (
-        ['image_insert', 'image_replace'].includes(String(params.value.operation)) &&
-        !session.value.scopeResolver.isInScope(String(params.value.image_path || ''))
-      )
-        throw new Error(t('streamB.imageIsOutsideThisChatSScope.06fe27'))
-      const app = GlobalStore.getInstance().app
-      const file = app.vault.getAbstractFileByPath(path)
-      if (!(file instanceof TFile)) throw new Error(t('streamB.documentNotFound.271799'))
-      if (!session.value.scopeResolver.isInScope(file.path))
-        throw new Error(t('streamB.documentIsOutsideThisChatSScope.e410dd'))
-      const prepared =
-        props.message.toolName === 'xlsx_write'
-          ? await prepareWorkbookChange(
-              app,
-              file,
-              params.value as unknown as WorkbookEdit,
-              String(params.value.revision || '')
-            )
-          : await prepareWordChange(
-              app,
-              file,
-              params.value as unknown as WordEdit,
-              String(params.value.revision || '')
-            )
-      if (version === wordPreviewVersion) wordPreview.value = prepared.diff
-    } catch (error) {
-      if (version === wordPreviewVersion) wordPreviewError.value = (error as Error).message
-    }
-  },
-  { immediate: true }
-)
-
-const deckPreview = ref<{ old: string; new: string } | null>(null)
-const deckPreviewError = ref('')
-let deckPreviewVersion = 0
-watch(
-  () => [props.message.toolName, JSON.stringify(effectiveParams.value)],
-  async () => {
-    const version = ++deckPreviewVersion
-    deckPreview.value = null
-    deckPreviewError.value = ''
-    const name = props.message.toolName
-    if (props.nodePrompt || (name !== 'deck_create' && name !== 'deck_edit')) return
-    try {
-      const p = effectiveParams.value
-      let old = ''
-      if (name === 'deck_edit') {
-        if (!session.value?.scopeResolver.isInScope(String(p.path || '')))
-          throw new Error(t('streamB.presentationIsOutsideThisChatSScope.9783f3'))
-        const app = GlobalStore.getInstance().app
-        const file = app.vault.getAbstractFileByPath(String(p.path || ''))
-        if (!(file instanceof TFile)) throw new Error(t('streamB.presentationNotFound.427397'))
-        old = await app.vault.read(file)
-      }
-      const next =
-        name === 'deck_create' ? prepareDeckCreate(p) : prepareSlideEdit(old, p as SlideEdit)
-      if (version === deckPreviewVersion) deckPreview.value = { old, new: next }
-    } catch (error) {
-      if (version === deckPreviewVersion) deckPreviewError.value = (error as Error).message
-    }
-  },
-  { immediate: true }
-)
 /**
  * What a `write_settings` call would change, read the way the tool itself reads it — so the
  * card cannot show one value and the tool report another. Null for any other tool.
