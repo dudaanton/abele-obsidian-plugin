@@ -30,7 +30,8 @@ export function connectionBusy(row: Row, activity?: ConnectionActivity): boolean
     row.status === 'syncing' ||
     row.status === 'joining' ||
     row.status === 'scope_updating' ||
-    !!activity?.startup ||
+    // A start that failed is over: Sync now is how the person tries it again.
+    (!!activity?.startup && activity.startup.outcome !== 'failed') ||
     !!activity?.indexWaiting ||
     !!activity?.inspection ||
     !!activity?.notSyncedLoading ||

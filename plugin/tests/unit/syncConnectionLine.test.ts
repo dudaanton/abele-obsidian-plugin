@@ -67,6 +67,14 @@ describe('a connection row', () => {
     expect(connectionBusy(row, activity)).toBe(false)
     expect(connectionTone(row, activity)).toBe('red')
   })
+  it('is not busy after a start that failed, so it can be tried again', () => {
+    const startup = { stage: 'Opening', completed: 0, total: 1, startedAt: 1, progressAt: 1 }
+    const row = { status: 'error' as const, paused: false }
+    expect(connectionBusy(row, { startup })).toBe(true)
+    const failed = { startup: { ...startup, outcome: 'failed' as const } }
+    expect(connectionBusy(row, failed)).toBe(false)
+    expect(connectionTone(row, failed)).toBe('red')
+  })
   it('says when it last synced and is green when everything is through', () => {
     expect(connectionLine(idle, { lastSync: Date.now() - 120_000 })).toBe('Synced 2 minutes ago')
     expect(connectionTone(idle, { lastSync: Date.now() })).toBe('green')
