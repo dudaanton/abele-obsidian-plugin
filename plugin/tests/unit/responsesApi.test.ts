@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
+import { ResponsesStreamAdapter } from '@/ai/client/responses'
 import { isTransient } from '@/ai/retry'
 import type { ModelConfig, Message, StreamEvent } from '@/ai/client/types'
 const model = {
@@ -379,4 +380,24 @@ it('retains each call’s streamed arguments when an interleaved turn is stopped
     { type: 'toolCall', id: 'call_a', name: 'inspect', arguments: { path: 'first.md' } },
     { type: 'toolCall', id: 'call_b', name: 'inspect', arguments: { path: 'second.md' } },
   ])
+})
+
+it('takes a function call announced without arguments', async () => {
+  const item = { type: 'function_call', id: 'item_a', call_id: 'call_a', name: 'inspect' }
+  fake([
+    event('response.output_item.added', { output_index: 0, item }),
+    event('response.output_item.done', { output_index: 0, item: { ...item, arguments: '{}' } }),
+    event('response.completed', { response: {} }),
+  ])
+  expect((await run()).at(-1)).toMatchObject({
+    type: 'done',
+    message: { content: [{ type: 'toolCall', name: 'inspect', arguments: {} }] },
+  })
+})
+it('fails on an event it cannot read instead of dropping it from the answer', async () => {
+  vi.spyOn(ResponsesStreamAdapter.prototype, 'accept').mockImplementation(() => {
+    throw new Error('Unreadable event')
+  })
+  fake([event('response.output_text.delta', { delta: 'Hello' }), event('response.completed')])
+  expect((await run()).at(-1)).toMatchObject({ type: 'error', error: 'Unreadable event' })
 })

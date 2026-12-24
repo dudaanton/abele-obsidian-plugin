@@ -122,6 +122,18 @@ async function serializeRequest(
   return '{' + members.join(',') + '}'
 }
 
+/** Text that is not an event is skipped; an event that cannot be read fails the request. */
+function eventChunks(json: string, adapter?: ResponsesStreamAdapter): StreamChunk[] {
+  let raw: unknown
+  try {
+    raw = JSON.parse(json)
+  } catch {
+    return []
+  }
+  if (!raw || typeof raw !== 'object') return []
+  return adapter ? adapter.accept(raw as ResponsesEvent) : [raw as StreamChunk]
+}
+
 export class OpenAIClient {
   private static readonly DEFAULT_MAX_COMPLETION_TOKENS = 32000
   private static readonly MAX_TOOL_CALL_ID_LENGTH = 40
@@ -827,19 +839,11 @@ export class OpenAIClient {
               const jsonStr = dataLines.join('\n')
               dataLines = []
               eventSize = 0
-              try {
-                const raw = JSON.parse(jsonStr)
-                const chunks = adapter
-                  ? adapter.accept(raw as ResponsesEvent)
-                  : [raw as StreamChunk]
-                for (const chunk of chunks) {
-                  if (chunk?.choices?.[0]?.finish_reason || adapter?.completed) completed = true
-                  yield chunk
-                }
-                if (adapter?.completed) return
-              } catch {
-                // Skip malformed JSON chunks
+              for (const chunk of eventChunks(jsonStr, adapter)) {
+                if (chunk?.choices?.[0]?.finish_reason || adapter?.completed) completed = true
+                yield chunk
               }
+              if (adapter?.completed) return
             }
             continue
           }
@@ -864,15 +868,9 @@ export class OpenAIClient {
       // Flush remaining data lines (stream ended without trailing empty line)
       if (dataLines.length > 0) {
         const jsonStr = dataLines.join('\n')
-        try {
-          const raw = JSON.parse(jsonStr)
-          const chunks = adapter ? adapter.accept(raw as ResponsesEvent) : [raw as StreamChunk]
-          for (const chunk of chunks) {
-            if (chunk?.choices?.[0]?.finish_reason || adapter?.completed) completed = true
-            yield chunk
-          }
-        } catch {
-          // Skip malformed JSON chunks
+        for (const chunk of eventChunks(jsonStr, adapter)) {
+          if (chunk?.choices?.[0]?.finish_reason || adapter?.completed) completed = true
+          yield chunk
         }
       }
       // A proxy may close HTTP 200 while the model is still reasoning. EOF is not

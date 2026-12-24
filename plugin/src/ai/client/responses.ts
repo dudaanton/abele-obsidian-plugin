@@ -5,7 +5,7 @@ interface FunctionItem {
   id: string
   call_id: string
   name: string
-  arguments: string
+  arguments?: string
 }
 interface ProviderError {
   code?: string
@@ -87,7 +87,7 @@ export class ResponsesStreamAdapter {
               id: item.call_id,
               function: {
                 name: item.name,
-                arguments: item.arguments.slice(previous?.arguments.length ?? 0),
+                arguments: (item.arguments ?? '').slice(previous?.arguments?.length ?? 0),
               },
             },
           ],
@@ -135,7 +135,7 @@ export class ResponsesStreamAdapter {
           return [{ error: 'Responses function call was incomplete. Retry the request.' }]
         for (const call of this.calls.values()) {
           try {
-            const args: unknown = JSON.parse(call.arguments)
+            const args: unknown = JSON.parse(call.arguments ?? '')
             if (!args || typeof args !== 'object' || Array.isArray(args))
               throw new Error('Invalid arguments')
           } catch {
