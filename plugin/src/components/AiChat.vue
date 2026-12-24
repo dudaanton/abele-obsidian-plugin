@@ -562,7 +562,6 @@
 
 <script setup lang="ts">
 import { uiTimers } from '@/helpers/viewDocument'
-import { findModelEntry, modelEntryKey } from '@/ai/modelEntries'
 import { CHAT_IMAGE_GALLERY, resolveChatImages } from '@/composables/useChatImageGallery'
 
 import { presentUiError, presentUiMessage } from '@/i18n/streamBErrors'
@@ -611,6 +610,7 @@ import { useChatScroll } from '@/composables/useChatScroll'
 import { useChatNavigation } from '@/composables/useChatNavigation'
 import { filesOf, useChatComposer } from '@/composables/useChatComposer'
 import { useChatNodeAccess } from '@/composables/useChatNodeAccess'
+import { useChatPrompts } from '@/composables/useChatPrompts'
 export type { BranchInfo } from '@/composables/useChatBranchInfo'
 import { useChatKeyboardGap } from '@/composables/useChatKeyboardGap'
 import AiChatInput from './AiChatInput.vue'
@@ -651,12 +651,6 @@ import { ChatService } from '@/ai/ChatService'
 import AiNodeScopeChips from './AiNodeScopeChips.vue'
 import { fileMentions } from '@/ai/fileMentions'
 import { GlobalStore } from '@/stores/GlobalStore'
-import {
-  parseTemplateVariables,
-  applyTemplateVariables,
-  type TemplateVariable,
-} from '@/templates/TemplateParser'
-import { allowTemplateExecution } from '@/templates/TemplateTrust'
 
 import type { ChatMessage, ChatReplyTo, MessageComment } from '@/ai/types'
 import { agentReplyText, composerText } from '@/ai/replyLinks'
@@ -1492,12 +1486,6 @@ const revealArtifactMessage = async (messageId: string) => {
     if (session.value === owner) await revealMessage(messageId)
   }
 }
-const variablesModalOpen = ref(false)
-const pendingPromptContent = ref('')
-let pendingPromptAllowsMethods = false
-const pendingPromptAllVars = ref<TemplateVariable[]>([])
-const pendingPromptUserVars = ref<TemplateVariable[]>([])
-
 const composing = ref(false)
 const scroll = useChatScroll({
   archivedCount: () => archivedMessageCount.value,
@@ -1995,44 +1983,6 @@ const onCommand = async (command: string, accepted?: () => void) => {
   }
 }
 
-const applyAiModelProperty = (modelKey: string | undefined) => {
-  if (!modelKey) return
-  const config = AbeleConfig.getInstance()
-  let resolvedProviderId: string | undefined
-  let resolvedModelId: string | undefined
-
-  if (modelKey.includes('::')) {
-    const [providerPart, modelPart] = modelKey.split('::')
-    const provider = config.ai.providers.find(
-      (p) => p.id === providerPart || p.name === providerPart
-    )
-    if (provider) {
-      const model =
-        findModelEntry(provider.models, modelPart) ??
-        provider.models.find((m) => m.name === modelPart)
-      if (model) {
-        resolvedProviderId = provider.id
-        resolvedModelId = modelEntryKey(model)
-      }
-    }
-  } else {
-    for (const p of config.ai.providers) {
-      const m = findModelEntry(p.models, modelKey) ?? p.models.find((m) => m.name === modelKey)
-      if (m) {
-        resolvedProviderId = p.id
-        resolvedModelId = modelEntryKey(m)
-        break
-      }
-    }
-  }
-
-  if (resolvedProviderId && resolvedModelId) {
-    chatService.switchModel(resolvedProviderId, resolvedModelId)
-  } else {
-    new Notice(t('streamB.modelNotFound.19e2c3', { v0: String(modelKey) }))
-  }
-}
-
 const getSkillModelKey = (skillName: string): string | undefined => {
   const { app } = GlobalStore.getInstance()
   const skills = discoverSkills()
@@ -2077,49 +2027,20 @@ const onSkillCommand = async (command: string, accepted?: () => void) => {
   }
 }
 
-const onPromptSelected = async (file: TFile) => {
-  setupOpen.value = false
-  const { app } = GlobalStore.getInstance()
-
-  const cache = app.metadataCache.getFileCache(file)
-  applyAiModelProperty(cache?.frontmatter?.['ai-model'] as string | undefined)
-
-  const content = await app.vault.read(file)
-  const body = content.replace(/^---[\s\S]*?---\n?/, '')
-  const { variables, userVariables } = parseTemplateVariables(body)
-  pendingPromptAllowsMethods = await allowTemplateExecution(
-    file.path,
-    file.basename,
-    content,
-    variables.some((v) => v.type === 'plugin')
-  )
-
-  if (userVariables.length > 0) {
-    pendingPromptContent.value = body
-    pendingPromptAllVars.value = variables
-    pendingPromptUserVars.value = userVariables
-    variablesModalOpen.value = true
-  } else {
-    const resolved = await applyTemplateVariables(
-      body,
-      variables,
-      new Map(),
-      pendingPromptAllowsMethods
-    )
-    chatInput.value?.setText(resolved.trim())
-  }
-}
-
-const onPromptVariablesConfirm = async (values: Map<string, string>) => {
-  variablesModalOpen.value = false
-  const resolved = await applyTemplateVariables(
-    pendingPromptContent.value,
-    pendingPromptAllVars.value,
-    values,
-    pendingPromptAllowsMethods
-  )
-  chatInput.value?.setText(resolved.trim())
-}
+const {
+  variablesModalOpen,
+  pendingPromptUserVars,
+  applyAiModelProperty,
+  onPromptSelected,
+  onPromptVariablesConfirm,
+} = useChatPrompts({
+  chatService,
+  chatInput,
+  closeSetup: () => {
+    setupOpen.value = false
+  },
+  readFile: (file) => GlobalStore.getInstance().app.vault.read(file),
+})
 
 // Capture the live conversation itself when an import starts. Moving a comment out of the
 // sidebar releases its tab, not its session; a tab-registry lookup would lose that owner.
