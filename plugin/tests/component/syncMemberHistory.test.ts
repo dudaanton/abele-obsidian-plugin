@@ -36,6 +36,9 @@ afterEach(() => {
   historyConnection.value = null
 })
 
+// One moment for every file: two taken a millisecond apart would sort the other way round.
+const DELETED_AT = new Date(Date.now() - 60_000).toISOString()
+
 /** A server's trash for one item: it lists and restores only what is its own. */
 function trashClient(ids: string[]) {
   const applied = (id: string) => ({ status: 'applied', file_id: id, path: `Sample/${id}.md` })
@@ -45,7 +48,7 @@ function trashClient(ids: string[]) {
         file_id: id,
         path: `Sample/${id}.md`,
         kind: 'note',
-        deleted_at: new Date(Date.now() - 60_000).toISOString(),
+        deleted_at: DELETED_AT,
         last_version_id: `v-${id}`,
         size: 10,
       }))
