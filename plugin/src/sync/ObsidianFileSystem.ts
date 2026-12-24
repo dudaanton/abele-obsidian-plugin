@@ -99,6 +99,7 @@ import { StagedWrites } from './hostFs/stagedWrites'
 import { WriteRecovery } from './hostFs/writeRecovery'
 import { createConditionalHost } from './hostFs/conditionalHost'
 import { GuardedPorts } from './hostFs/guardedPorts'
+import { readVaultPrefix } from './hostFs/prefixRead'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -2237,7 +2238,12 @@ export class ObsidianFileSystem implements FileSystem {
     }
     // Prefix inspection has no effects. Cancel the consumer independently of host I/O,
     // while retaining the continuation that closes a handle even if open finishes late.
-    const work = this.readPrefixOwned(path, maximum, signal, step).finally(() => {
+    const files = {
+      disk: this.disk,
+      io: this.io,
+      rawStat: (path: string) => this.rawStat(path),
+    }
+    const work = readVaultPrefix(files, path, maximum, signal, step).finally(() => {
       if (this.prefixReadWait === pending) this.prefixReadWait = undefined
     })
     return waitForSyncRead(work, signal)
@@ -2247,59 +2253,6 @@ export class ObsidianFileSystem implements FileSystem {
 
   [Symbol.for('abele.sync.prefix-read-wait-v1')]() {
     return this.prefixReadWait ? { ...this.prefixReadWait } : undefined
-  }
-
-  private async readPrefixOwned(
-    path: string,
-    maximum: number,
-    signal: AbortSignal | undefined,
-    step: (name: string) => void
-  ): Promise<Uint8Array> {
-    const adapter = this.disk as DataAdapter & {
-      readBinaryPrefix?(path: string, maximum: number): Promise<ArrayBuffer | Uint8Array>
-    }
-    const native = nativeChunkPort(adapter)
-    if (adapter.readBinaryPrefix) {
-      step('adapter prefix')
-      const bytes = await adapter.readBinaryPrefix(path, maximum)
-      signal?.throwIfAborted()
-      return (bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).subarray(0, maximum)
-    }
-    if (native.fullPath && native.open) {
-      step('native open')
-      const handle = await native.open(native.fullPath(path), 'r')
-      try {
-        signal?.throwIfAborted()
-        const bytes = new Uint8Array(maximum)
-        step('native read')
-        const result = await handle.read(bytes, 0, maximum, 0)
-        signal?.throwIfAborted()
-        return bytes.subarray(0, result.bytesRead)
-      } finally {
-        step('native close')
-        await handle.close()
-      }
-    }
-    step('portable stat')
-    const info = await this.rawStat(path)
-    signal?.throwIfAborted()
-    if (info === null || info.type !== 'file' || info.size > 200 * 1024 * 1024)
-      return new Uint8Array()
-    step('portable open')
-    const source = await this.io.openRead(path)
-    try {
-      signal?.throwIfAborted()
-      step('portable read')
-      const bytes = await source.read(0, Math.min(maximum, source.size, MAX_CHUNK_BYTES), signal)
-      signal?.throwIfAborted()
-      step('portable identity')
-      await source.assertUnchanged()
-      signal?.throwIfAborted()
-      return bytes
-    } finally {
-      step('portable close')
-      await source.close()
-    }
   }
 
   async read(path: string): Promise<Uint8Array> {
