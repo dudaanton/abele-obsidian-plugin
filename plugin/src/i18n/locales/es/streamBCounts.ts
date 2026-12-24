@@ -140,9 +140,9 @@ export const streamBCounts = {
     many: 'tokens',
   },
   'streamBCount.clearedOverrides': {
-    one: 'Agente cambiado: se restableció {count} ajuste del chat',
-    other: 'Agente cambiado: se restablecieron {count} ajustes del chat',
-    many: 'Agente cambiado: se restablecieron {count} ajustes del chat',
+    one: 'Agente cambiado: se quitó {count} ajuste propio del chat',
+    other: 'Agente cambiado: se quitaron {count} ajustes propios del chat',
+    many: 'Agente cambiado: se quitaron {count} ajustes propios del chat',
   },
   'streamBCount.task': {
     one: '{count} tarea',

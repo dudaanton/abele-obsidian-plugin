@@ -36,7 +36,7 @@ it('translates built-in agent descriptions and coverage labels without changing 
     const offline = {
       ru: 'Не в сети',
       lv: 'Bezsaistē',
-      es: 'Desconectado',
+      es: 'Sin conexión',
       de: 'Offline',
       'en-XA': pseudoMessage('Offline'),
     }
