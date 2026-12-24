@@ -19,6 +19,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import dayjs from 'dayjs'
 import { debounce, type EventRef } from 'obsidian'
+import { toRaw } from 'vue'
 import { Task } from './Task'
 import { AUTO_COMPLETED, completeTaskParents } from '@/commands/taskCompletion'
 
@@ -385,10 +386,12 @@ export class TaskHeader {
 
     this.fileWatcher?.cleanup()
     ++this.pagerGeneration
-    for (const ref of this.pagerRefs) GlobalStore.getInstance().app.vault.offref(ref)
+    // Raw handles: read back through the reactive store they are Vue's proxies, which Obsidian
+    // does not know, and the listeners stayed for good.
+    for (const ref of this.pagerRefs) GlobalStore.getInstance().app.vault.offref(toRaw(ref))
     this.pagerRefs = []
     for (const ref of this.pagerMetadataRefs)
-      GlobalStore.getInstance().app.metadataCache.offref(ref)
+      GlobalStore.getInstance().app.metadataCache.offref(toRaw(ref))
     this.pagerMetadataRefs = []
     this.fileWatcher = null
     this.watcherInitialized = false

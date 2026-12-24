@@ -9,6 +9,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { reactive } from 'vue'
 import { Header } from '@/entities/Header'
+import { TaskHeader } from '@/entities/TaskHeader'
 import { VaultWatcherWrapper } from '@/helpers/VaultWatcherWrapper'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { buildFakeTaskVault, type FakeTaskVault } from '../helpers/fakeTaskVault'
@@ -53,5 +54,31 @@ describe("a note header's metadata listeners", () => {
 
     expect(listeners.changed ?? []).toEqual([])
     expect(listeners.resolved ?? []).toEqual([])
+  })
+  it('are all taken off for a task header too, on the vault as on the metadata', async () => {
+    const own: Record<string, object[]> = {}
+    Object.assign(vault.app.vault, {
+      on: (name: string, fn: unknown) => {
+        const ref = { name, fn }
+        ;(own[name] ??= []).push(ref)
+        return ref
+      },
+      offref: (ref: { name: string }) => {
+        own[ref.name] = (own[ref.name] ?? []).filter((r) => r !== ref)
+      },
+    })
+    // The file watcher shared by every note keeps its own listeners.
+    VaultWatcherWrapper.getInstance()
+    const shared = Object.fromEntries(Object.entries(own).map(([name, refs]) => [name, [...refs]]))
+    const header = reactive(new TaskHeader({ id: 't', filePath: NOTE })) as unknown as TaskHeader
+    await header.load()
+    expect(own.create).toHaveLength(1)
+    expect(listeners.resolved).toHaveLength(1)
+
+    header.cleanup()
+
+    expect(own).toEqual({ ...shared, create: [] })
+    expect(listeners.changed).toEqual([])
+    expect(listeners.resolved).toEqual([])
   })
 })
