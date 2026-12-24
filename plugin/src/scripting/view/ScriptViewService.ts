@@ -13,6 +13,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ScriptService } from '@/scripting/ScriptService'
 import { findScriptByName } from '@/scripting/runScript'
+import { filledParamValue } from '../paramValue'
 import type { View, ViewHost, Placement, VaultChange } from './View'
 import { setDefaultViewHost } from './host'
 import type { SavedViewState, ScriptView } from '@/views/ScriptView'
@@ -172,7 +173,17 @@ export class ScriptViewService implements ViewHost {
         leafView.fail(t('streamC.790d346bac907aa7', { v1: String(saved.script) }))
         return
       }
-      await ScriptService.getInstance().execute(script.path, saved.params, {
+      // A tab saved by an older version kept what a button or a link gave it as text.
+      const params = Object.fromEntries(
+        Object.entries(saved.params).map(([name, value]) => {
+          const declared = script.meta.params?.find((param) => param.name === name)
+          return [
+            name,
+            declared && typeof value === 'string' ? filledParamValue(declared, value) : value,
+          ]
+        })
+      )
+      await ScriptService.getInstance().execute(script.path, params, {
         source: 'view',
         restore: { leafId: leafView.id, state: saved.state },
       })

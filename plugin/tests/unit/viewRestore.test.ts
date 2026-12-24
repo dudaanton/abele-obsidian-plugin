@@ -260,6 +260,31 @@ describe('restoring', () => {
     execute.mockRestore()
   })
 
+  it('gives declared params their type when an older tab saved them as text', async () => {
+    findScriptByName.mockReturnValue({
+      path: 'Scripts/Demo.js',
+      meta: {
+        name: 'Demo',
+        params: [
+          { name: 'flag', type: 'boolean' },
+          { name: 'count', type: 'number' },
+          { name: 'title', type: 'string' },
+        ],
+      },
+    })
+    const execute = executeOpeningView()
+    const lv = attachView(leaves.tab)
+    const params = { flag: 'false', count: '500', title: '7', extra: '9' }
+    await lv.setState({ ...saved, params }, { history: false })
+    await vi.waitFor(() => expect(execute).toHaveBeenCalled())
+    expect(execute).toHaveBeenCalledWith(
+      'Scripts/Demo.js',
+      { flag: false, count: 500, title: '7', extra: '9' },
+      expect.objectContaining({ restore: { leafId: lv.id, state: { index: 2 } } })
+    )
+    execute.mockRestore()
+  })
+
   it('waits for the script index before deciding the script is missing', async () => {
     const index = deferred()
     let indexed = false
