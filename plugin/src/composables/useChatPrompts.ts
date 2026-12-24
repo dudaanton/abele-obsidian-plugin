@@ -2,7 +2,6 @@ import { ref, type Ref } from 'vue'
 import { Notice, type TFile } from 'obsidian'
 import type { ChatService } from '@/ai/ChatService'
 import { findModelEntry, modelEntryKey } from '@/ai/modelEntries'
-import type AiChatInput from '@/components/AiChatInput.vue'
 import { t } from '@/i18n'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
@@ -12,10 +11,11 @@ import {
   type TemplateVariable,
 } from '@/templates/TemplateParser'
 import { allowTemplateExecution } from '@/templates/TemplateTrust'
+import type { ChatComposerInput } from './useChatComposer'
 
 interface ChatPromptsOptions {
   chatService: ChatService
-  chatInput: Ref<InstanceType<typeof AiChatInput> | null>
+  chatInput: Ref<ChatComposerInput | null>
   closeSetup: () => void
   readFile: (file: TFile) => Promise<string>
 }

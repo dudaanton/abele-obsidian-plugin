@@ -4,15 +4,25 @@ import { ChatService, type PendingInput } from '@/ai/ChatService'
 import type { ChatSession } from '@/ai/ChatSession'
 import type { ConversationOwner } from '@/ai/draftImports'
 import type { ChatDraft } from '@/ai/types'
-import type AiChatInput from '@/components/AiChatInput.vue'
 import { t } from '@/i18n'
 import { GlobalStore } from '@/stores/GlobalStore'
+
+/** What the chat asks of its composer (`AiChatInput`). */
+export interface ChatComposerInput {
+  focus(options?: { atEnd?: boolean }): void
+  hasFocus(): boolean
+  setText(text: string): void
+  takeDraft(): ChatDraft
+  putDraft(draft: ChatDraft): void
+  isDraftFor(owner?: ConversationOwner): boolean
+  addAttachment(file: TFile): void
+}
 
 interface ChatComposerOptions {
   session: Ref<ChatSession | null>
   chatService: ChatService
   chatContainer: Ref<HTMLElement | null>
-  chatInput: Ref<InstanceType<typeof AiChatInput> | null>
+  chatInput: Ref<ChatComposerInput | null>
   attachmentOwner: Ref<ConversationOwner | undefined>
 }
 

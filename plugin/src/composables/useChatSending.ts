@@ -5,14 +5,13 @@ import { fileMentions } from '@/ai/fileMentions'
 import { agentReplyText, composerText } from '@/ai/replyLinks'
 import { discoverSkills } from '@/ai/tools/SkillTool'
 import type { ChatReplyTo } from '@/ai/types'
-import type AiChatInput from '@/components/AiChatInput.vue'
 import { t } from '@/i18n'
 import { GlobalStore } from '@/stores/GlobalStore'
-import { filesOf } from './useChatComposer'
+import { filesOf, type ChatComposerInput } from './useChatComposer'
 
 interface ChatSendingOptions {
   session: Ref<ChatSession | null>
-  chatInput: Ref<InstanceType<typeof AiChatInput> | null>
+  chatInput: Ref<ChatComposerInput | null>
   composing: Ref<boolean>
   isExecutingTool: Ref<boolean>
   scrollOnUserSend: () => void
@@ -237,7 +236,7 @@ export function useChatSending(options: ChatSendingOptions) {
       attachments: [
         ...draft.attachments,
         ...filesOf(queued.attachments).filter(
-          (file) => !draft.attachments.some((a: TFile) => a.path === file.path)
+          (file) => !draft.attachments.some((a) => a.path === file.path)
         ),
       ],
     })
