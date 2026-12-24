@@ -15,6 +15,7 @@ import { targets } from './helpers/target'
 import { buildProseEpub } from '../fixtures/books/proseBook'
 import { buildTinyFont } from '../helpers/tinyFont'
 import { ownAlwaysUpdateLinks } from './helpers/alwaysUpdateLinks'
+import { READER_REST } from './helpers/readerRest'
 
 targets('desktop', 'phone')
 
@@ -35,11 +36,21 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
-  const need = async (fn, label, ms = 15000) => {
+  const need = async (fn, label, ms) => {
     const value = await until(fn, ms)
     if (!value) throw Error('Timed out waiting for ' + label)
     return value
   }
+  ${READER_REST}
+  /** A tab to open a book in. Right after the last one closes, the workspace still puts a new pane in its place; one asked for then is lost with the old group. */
+  const newTab = () => need(() => {
+    let made
+    try { made = (${createFixtureTab})(app.workspace) } catch { made = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    let found = false
+    app.workspace.iterateAllLeaves((l) => { if (l === made) found = true })
+    if (found) return made
+    made.detach()
+  }, 'a tab in the workspace')
   const cfg = window.__abeleTest.AbeleConfig.getInstance()
   const setReader = async (patch) => { cfg.reader = { ...cfg.reader, ...patch }; await cfg.saveSettings() }
   const fonts = () => window.__abeleTest.reader.fonts()
@@ -68,13 +79,22 @@ const PRELUDE = `
     return { drawn, words }
   }
   const openBook = async () => {
-    let leaf
-    try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
+    const leaf = await newTab()
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const view = await need(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view, 'reader')
     await need(() => contents(view)?.doc?.querySelector('p') && contents(view).doc, 'current chapter')
-    if (view.model.panel) { view.model.panel = false; await wait(400) }
+    view.model.panel = false
+    await rest(view, { until: () => !view.contentEl.querySelector('.abele-book-reader__panel'), label: 'The opened book' })
     return view
+  }
+  /** The boxes once they lie on the words; the last ones seen if they never do, for the assertions. */
+  const settledBoxes = async (view, cfi) => {
+    await until(() => {
+      const b = boxes(view, cfi)
+      return b.drawn.length > 0 && b.drawn.length === b.words.length &&
+        b.drawn.every((d, i) => d.every((n, axis) => Math.abs(n - b.words[i][axis]) <= 1))
+    })
+    return boxes(view, cfi)
   }
 `
 
@@ -174,34 +194,36 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
     }>(`
       await put(${JSON.stringify(`${FONTS}/AbeleTinyWide-Regular.ttf`)}, ${JSON.stringify(REGULAR)})
       await fonts().scan()
-      await need(() => fonts().families.value.some(f => f.name === ${JSON.stringify(FAMILY)}), 'current font family', 5000)
+      await need(() => fonts().families.value.some(f => f.name === ${JSON.stringify(FAMILY)}), 'current font family')
       const families = fonts().families.value.map((f) => f.name)
       const view = await openBook()
-      await wait(800)
       const doc = contents(view).doc
       const serif = wordWidth(doc)
       await setReader({ font: ${JSON.stringify(`vault:${FAMILY}`)} })
-      await need(() => ours(contents(view).doc).length === 1 && wordWidth(contents(view).doc) > serif * 1.3, 'wide text', 8000)
+      await need(() => ours(contents(view).doc).length === 1 && wordWidth(contents(view).doc) > serif * 1.3, 'wide text')
+      await rest(view, { label: 'The page in the wide font' })
       const wide = wordWidth(contents(view).doc)
       const faces = () => ours(contents(view).doc).map((f) => [f.weight, f.style, f.status]).sort()
       const had = faces()
       const checked = contents(view).doc.fonts.check('16px "${FAMILY}"')
 
       await put(${JSON.stringify(`${FONTS}/AbeleTinyWide-Bold.ttf`)}, ${JSON.stringify(BOLD)})
-      await need(() => faces().length === 2, 'bold face', 5000)
+      await need(() => faces().length === 2 && faces().every((f) => f[2] === 'loaded'), 'bold face')
       const withBold = faces()
 
       const bold = app.vault.getAbstractFileByPath(${JSON.stringify(`${FONTS}/AbeleTinyWide-Bold.ttf`)})
       await app.fileManager.renameFile(bold, ${JSON.stringify(`${FONTS}/Bold face.ttf`)})
-      await wait(1000)
+      // The folder is read again a moment after a change; the page then takes the face from its new path.
+      await need(() => fonts().families.value.some((f) => f.files.some((x) => x.path.endsWith('/Bold face.ttf'))), 'the renamed font file')
+      await rest(view, { label: 'The page after the font file was renamed' })
       const renamed = faces()
 
       await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(`${FONTS}/AbeleTinyWide-Regular.ttf`)}))
-      await need(() => faces().length === 1 && faces()[0][0] === '700', 'bold-only face', 5000)
+      await need(() => faces().length === 1 && faces()[0][0] === '700' && faces()[0][2] === 'loaded', 'bold-only face')
       const boldOnly = faces()
 
       await app.vault.delete(app.vault.getAbstractFileByPath(${JSON.stringify(`${FONTS}/Bold face.ttf`)}))
-      await need(() => faces().length === 0 && wordWidth(contents(view).doc) < wide * 0.8, 'removed font', 5000)
+      await need(() => faces().length === 0 && wordWidth(contents(view).doc) < wide * 0.8, 'removed font')
       const gone = {
         families: fonts().families.value.map((f) => f.name),
         faces: faces().length,
@@ -239,39 +261,39 @@ describe.skipIf(!available)('fonts from the vault in the reader', () => {
       await setReader({ font: 'serif' })
       await put(${JSON.stringify(`${FONTS}/AbeleTinyWide-Regular.ttf`)}, ${JSON.stringify(REGULAR)})
       await fonts().scan()
-      await need(() => fonts().families.value.some(f => f.name === ${JSON.stringify(FAMILY)}), 'current font family', 5000)
+      await need(() => fonts().families.value.some(f => f.name === ${JSON.stringify(FAMILY)}), 'current font family')
       let view = await openBook()
-      await wait(800)
-      await view.engine.goTo(view.model.toc[0].href); await wait(600)
+      await view.engine.goTo(view.model.toc[0].href)
+      await rest(view, { until: () => view.model.currentHref === view.model.toc[0].href })
       let doc = contents(view).doc
       const p = doc.querySelectorAll('p')[2]
       const text = p.firstChild
       const range = doc.createRange()
       range.setStart(text, 5); range.setEnd(text, Math.min(120, text.length))
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await need(() => view.model.selection, 'selected words', 3000)
+      await need(() => view.model.selection, 'selected words')
       const cfi = view.model.selection.cfi
       await view.reading.highlight('yellow')
-      await need(() => contents(view)?.overlayer?.element?.querySelector('rect'), 'initial highlight', 5000)
-      await wait(500)
-      const before = boxes(view, cfi)
+      await need(() => contents(view)?.overlayer?.element?.querySelector('rect'), 'initial highlight')
+      await rest(view, { label: 'The highlighted page' })
+      const before = await settledBoxes(view, cfi)
+      const serif = wordWidth(contents(view).doc)
 
       // Chosen while reading: the words grow wide, the highlight goes with them.
       await setReader({ font: ${JSON.stringify(`vault:${FAMILY}`)} })
-      await need(() => ours(contents(view).doc).length === 1, 'chosen font in current chapter', 8000)
-      await wait(1000)
-      const changed = boxes(view, cfi)
+      await need(() => ours(contents(view).doc).length === 1 && wordWidth(contents(view).doc) > serif * 1.3, 'chosen font in current chapter')
+      await rest(view, { label: 'The page in the font just chosen' })
+      const changed = await settledBoxes(view, cfi)
       const moved = Math.abs(changed.words[changed.words.length - 1][0] - before.words[before.words.length - 1][0])
         + Math.abs(changed.words.length - before.words.length) * 100
 
       // A fresh open with the font already chosen: the page is laid out before the font is in.
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
-      await wait(500)
       view = await openBook()
-      await need(() => contents(view)?.doc && ours(contents(view).doc).length === 1, 'chosen font after reopening', 8000)
-      await need(() => contents(view)?.overlayer?.element?.querySelector('rect'), 'highlight after reopening', 8000)
-      await wait(1500)
-      const reopened = boxes(view, cfi)
+      await need(() => contents(view)?.doc && ours(contents(view).doc).length === 1 && wordWidth(contents(view).doc) > serif * 1.3, 'chosen font after reopening')
+      await need(() => contents(view)?.overlayer?.element?.querySelector('rect'), 'highlight after reopening')
+      await rest(view, { label: 'The reopened page' })
+      const reopened = await settledBoxes(view, cfi)
       return { before, changed, reopened, moved }
     `)
     expect(r.error).toBeUndefined()
