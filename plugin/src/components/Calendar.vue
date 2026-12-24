@@ -269,6 +269,9 @@ const previousMonth = () => {
 }
 
 const todayClick = () => {
+  // Today may be selected already, with another month or year on the screen.
+  selectedMonth.value = today.value.get('month')
+  selectedYear.value = today.value.get('year')
   emit('date-selected', today.value)
 }
 
