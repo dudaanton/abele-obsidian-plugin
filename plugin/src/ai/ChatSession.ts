@@ -433,7 +433,7 @@ export class ChatSession
    */
   get isMidTurn(): boolean {
     // A message whose files are still being read goes out with the agent and scope it was sent to.
-    if (this.preparingClone.value || this.startingTurns.value > 0) return true
+    if (this.preparingClone.value || this.turn.startingTurns.value > 0) return true
     if (this.replyEdits.replyChanging || this.isStreaming.value || this.isCompacting.value)
       return true
     if (this.interceptor.working.value || this.answerCheck.value) return true
