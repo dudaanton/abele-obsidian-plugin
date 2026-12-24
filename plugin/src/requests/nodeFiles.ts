@@ -324,6 +324,9 @@ export class NodeRequestFiles implements RequestFilePort {
       await client.disconnect()
     }
   }
+  retained(path: string) {
+    return this.conflicts.has(path)
+  }
   async resolved(path: string) {
     const revision = this.conflicts.get(path)
     if (!this.conflicts.has(path)) return false

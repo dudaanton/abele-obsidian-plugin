@@ -94,6 +94,63 @@ it('still refuses an edit that was not saved once the file says something else',
   model.destroy()
 })
 
+/** An edit in conflict with a file changed outside, kept as a draft there unless `lost`. */
+async function conflicted(lost = false) {
+  const { file, port } = slowFile(two, 0)
+  const draft = { kept: false, discarded: false }
+  port.conflict = vi.fn(async () => {
+    if (lost) throw new Error('The node is away')
+    draft.kept = true
+  })
+  port.retained = () => draft.kept
+  port.resolved = async () => {
+    const settled = draft.kept && draft.discarded
+    if (settled) draft.kept = false
+    return settled
+  }
+  const all = await opened(port)
+  all.address(all.ids[0], 'typed')
+  file.text = two.replace('/first', '/outside')
+  await expect(all.model.flush(all.ids[0])).rejects.toThrow(lost ? /away/ : /changed/)
+  expect(port.conflict).toHaveBeenCalledOnce()
+  return { ...all, file, port, draft, id: all.ids[0] }
+}
+
+it('says why an edit in conflict is not saved, and does not hand it over again', async () => {
+  const { model, port, id } = await conflicted()
+  await expect(model.flush(id)).rejects.toThrow(/Not saved: .*changed/)
+  await expect(model.flush(id)).rejects.toThrow(/changed/)
+  expect(port.conflict).toHaveBeenCalledOnce()
+  expect(model.entry(id).doc?.url).toBe('https://example.test/typed')
+  model.destroy()
+})
+
+it('goes on with the file once the edit in conflict was discarded there', async () => {
+  const { model, port, id, file, draft } = await conflicted()
+  draft.discarded = true
+  await model.flush(id)
+  expect(port.conflict).toHaveBeenCalledOnce()
+  expect(file.text).toContain('/outside')
+  expect(model.entry(id).doc?.url).toBe('https://example.test/outside')
+  expect(model.entry(id).error).toBeUndefined()
+  model.destroy()
+})
+
+it('hands an edit in conflict over again when nothing of it was kept', async () => {
+  const { model, port, id } = await conflicted(true)
+  await expect(model.flush(id)).rejects.toThrow(/away/)
+  expect(port.conflict).toHaveBeenCalledTimes(2)
+  model.destroy()
+})
+
+it('writes an edit that was not saved though the project cannot be listed', async () => {
+  const { model, port, id, file } = await refusedOnce()
+  vi.spyOn(port, 'list').mockRejectedValue(new Error('Request file discovery did not finish'))
+  await Promise.all([model.flush(id), vi.advanceTimersByTimeAsync(10)])
+  expect(file.text).toContain('/typed')
+  model.destroy()
+})
+
 it('writes an edit that was not saved when the plugin unloads', async () => {
   const { model, port } = await refusedOnce()
   const last: string[] = []

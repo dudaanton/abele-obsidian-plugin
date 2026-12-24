@@ -584,11 +584,8 @@ export class RequestsModel {
     const pending = this.saves.get(id)
     if (!pending) {
       const entry = this.state.entries[id]
-      const waits = id.startsWith('file:')
-        ? entry?.error && this.files?.isEditing(id)
-        : entry?.unsaved
-      if (waits && entry.doc) await this.saveDoc(id, entry.doc)
-      else if (id.startsWith('file:') && entry?.error) throw new Error(entry.error)
+      if (id.startsWith('file:')) await this.flushFile(id)
+      else if (entry?.unsaved && entry.doc) await this.saveDoc(id, entry.doc)
       return
     }
     if (pending.work === undefined) {
@@ -601,6 +598,21 @@ export class RequestsModel {
     await pending.work
     const { error, unsaved } = this.entry(id)
     if ((id.startsWith('file:') || unsaved) && error) throw new Error(error)
+  }
+
+  /** Tries once more an edit its file did not take, unless it is in conflict and waits there to be
+   * settled; one settled since is dropped for what the file says. */
+  private async flushFile(id: string): Promise<void> {
+    const entry = this.state.entries[id]
+    if (!entry?.error) return
+    if (this.files?.isEditing(id)) {
+      await this.refreshFiles().catch((e) => console.debug('[requests] Files unavailable', e))
+      // Typed on meanwhile: that is what is to be written now.
+      if (this.saves.has(id)) return this.flush(id)
+      if (entry.doc && this.files.isEditing(id) && !this.files.isRetained(id))
+        return this.saveDoc(id, entry.doc)
+    }
+    if (entry.error) throw new Error(entry.error)
   }
 
   /** Lets the edits typed before a choice was pressed settle: one still waiting is not written. */

@@ -316,7 +316,9 @@ it.each(['save', 'discard'])(
         draft.status = 'saved'
         draft.revision = crypto.randomUUID()
       })
+    expect(files.retained('sample.http')).toBe(true)
     expect(await files.resolved('sample.http')).toBe(true)
+    expect(files.retained('sample.http')).toBe(false)
     expect(await files.resolved('sample.http')).toBe(false)
   }
 )

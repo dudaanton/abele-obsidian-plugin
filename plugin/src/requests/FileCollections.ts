@@ -31,6 +31,8 @@ export interface RequestFilePort {
     text: string
   ): Promise<void>
   resolved?(path: string): Promise<boolean>
+  /** An edit of the file was kept as a draft, for the person to settle in the file itself. */
+  retained?(path: string): boolean
   conflict?(
     path: string,
     base: { text: string; contentId: string | null },
@@ -129,6 +131,11 @@ export class FileCollections {
   }
   isEditing(id: string) {
     return this.edits.has(id)
+  }
+  /** The edit is in conflict and waits as a draft of its file: writing it again changes nothing. */
+  isRetained(id: string) {
+    const edit = this.edits.get(id)
+    return !!edit?.conflicted && !!this.port.retained?.(edit.request.origin.file)
   }
   beginEdit(id: string) {
     const edit = this.edits.get(id)
