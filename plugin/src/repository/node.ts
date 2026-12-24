@@ -1,12 +1,5 @@
 import { responseSchema } from '@abele/channel-protocol'
-import {
-  uiFieldMessage,
-  uiFields,
-  uiMessage,
-  copyUiField,
-  uiField,
-  UiError,
-} from '@/i18n/streamBErrors'
+import { uiFieldMessage, uiFields, uiMessage, UiError } from '@/i18n/streamBErrors'
 import { reactive } from 'vue'
 import type { RepositoryRevision as NodeRevision } from '@abele/node-client'
 import {
@@ -37,45 +30,29 @@ import type {
   BlameRange,
   CodeResults,
 } from './model'
-import type { DiffFile } from '@/github/api'
-import type { FileChange } from '@/github/comparison/trees'
-import { fullDiff } from '@/github/comparison/text'
-import { parsePatch } from '@/github/patch'
 import { sortNodes, findNode } from '@/github/tree/fileTree'
 import { readNodeText } from '@/node/NodeFilesModel'
 import { readNodeImage } from '@/node/nodeImagePreview'
 import { nodeRepositoryLink } from './nodeLinks'
 import { applyTreeChanges, nodeTreeNode } from './nodeTreeChanges'
 import {
-  type Commit,
   EMPTY_TREE,
   isStale,
   type NodeReads,
   type NodeRepositoryClient,
   type Page,
-  staleComparison,
   summary,
   WORKING_TREE,
 } from './nodeReads'
 import { blame } from './nodeBlame'
 import { definitions, search } from './nodeSearch'
+import { commitFiles, compare, comparison, comparisonFile } from './nodeComparison'
 
 export { EMPTY_TREE, WORKING_TREE, type NodeRepositoryClient } from './nodeReads'
 const workingPrefix = 'working-'
 export const nodeRevisionLabel = (ref: string): string =>
   ref === WORKING_TREE || ref.startsWith(workingPrefix) ? 'Current files' : ref
 type NodeIdentity = Extract<RepositoryIdentity, { provider: 'node' }>
-const changedStatus = (s: string): FileChange['status'] =>
-  s.startsWith('A') || s === '??'
-    ? 'added'
-    : s.startsWith('D')
-      ? 'removed'
-      : s.startsWith('R')
-        ? 'renamed'
-        : s.startsWith('T')
-          ? 'type changed'
-          : 'modified'
-
 /** One tab/source lifetime. Mutable aliases are separate from retained immutable revision keys. */
 export class NodeRepositorySource implements RepositorySource, NodeReads {
   readonly cacheNamespace: string
@@ -112,7 +89,6 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
   /** Roots of the trees of the current files handed out, patched by every batch. */
   private liveRoots = new WeakSet<TreeNode>()
   private liveTrees = new Set<WeakRef<TreeNode>>()
-  private comparisonIds = new WeakMap<ComparisonIndex, string>()
   readonly navigation: RepositorySource['navigation']
   constructor(
     readonly client: NodeRepositoryClient,
@@ -673,340 +649,31 @@ export class NodeRepositorySource implements RepositorySource, NodeReads {
   async commit(ref: string): Promise<CommitData> {
     const revision = await this.at(ref),
       c = await this.read(() => this.client.repository.commit({ ...this.target, revision }))
-    // The page shows the files alone: no commit lists, and no lookups of ids the node just named.
-    const files = c.parents.length
-      ? await this.diffFiles(
-          await this.manifest(
-            this.remember({ kind: 'commit', commit: c.parents[0] }),
-            this.remember({ kind: 'commit', commit: c.commit })
-          )
-        )
-      : await this.rootCommitFiles(c.commit)
+    const files = await commitFiles(this, c)
     return { ...summary(c), parentSha: c.parents[0], url: this.navigation.commit(c.commit), files }
-  }
-  private async rootCommitFiles(ref: string): Promise<DiffFile[]> {
-    const tree = await this.tree(ref),
-      files: DiffFile[] = []
-    const walk = async (node: TreeNode): Promise<void> => {
-      if (node.kind === 'dir') {
-        await tree.expand(node)
-        for (const child of node.children ?? []) await walk(child)
-        return
-      }
-      if (files.length >= 4096) throw new UiError(uiMessage('streamBError.88e5c20cd0'))
-      const file: DiffFile = {
-        path: node.path,
-        status: 'added',
-        additions: 0,
-        deletions: 0,
-        hash: node.path,
-        reviewComments: [],
-        blobUrl: this.navigation.file(ref, node.path),
-      }
-      file.loadPatch = async () => {
-        const blob = await this.blob(ref, node.path)
-        if (blob.note) {
-          copyUiField(blob, 'note', file, 'diffNote')
-          return
-        }
-        const lines = blob.text.match(/[^\n]*\n|[^\n]+$/g) ?? []
-        if (lines.length > 100000) throw new UiError(uiMessage('streamBError.b0f4afdb21'))
-        file.patch = `--- /dev/null\n+++ b/${node.path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => '+' + line.replace(/\n$/, '')).join('\n')}`
-        file.additions = lines.length
-      }
-      files.push(file)
-    }
-    await walk(tree.root)
-    return files
   }
   blame(ref: string, path: string): Promise<BlameRange[]> {
     return blame(this, ref, path)
   }
-  private async manifest(base: string, head: string, mode: RepositoryComparisonMode = 'endpoint') {
-    const from = base === EMPTY_TREE ? { kind: 'empty' as const } : await this.at(base)
-    let to = await this.at(head)
-    console.debug('[Abele] node comparison: manifest requested', { base, head, mode, from, to })
-    const ask = () =>
-      this.read(() =>
-        this.client.repository.compare({ ...this.target, base: from, head: to, mode })
-      )
-    let first: Awaited<ReturnType<typeof ask>>
-    try {
-      first = await ask()
-    } catch (error) {
-      if (!isStale(error)) throw error
-      if (to.kind !== 'working') throw staleComparison()
-      // The current files moved on since they were observed: compare them as they are now.
-      console.debug('[Abele] node comparison: the current files changed, observing them again')
-      this.observeAgain()
-      to = await this.at(WORKING_TREE)
-      first = await ask().catch((again) => {
-        throw isStale(again) ? staleComparison() : again
-      })
-    }
-    const rest = first.cursor
-      ? await this.pages((cursor) =>
-          this.client.repository.compare({
-            ...this.target,
-            base: from,
-            head: to,
-            mode,
-            cursor: cursor ?? first.cursor!,
-          })
-        ).catch((error) => {
-          throw isStale(error) ? staleComparison() : error
-        })
-      : { entries: [], incomplete: false, omissions: [] }
-    console.debug('[Abele] node comparison: manifest answered', {
-      comparison: first.comparison_id,
-      base: first.base,
-      head: first.head,
-      mode: first.mode,
-      files: first.entries.length + rest.entries.length,
-    })
-    if (first.incomplete || rest.incomplete)
-      throw new Error(
-        [...first.omissions, ...rest.omissions].join(' · ') || 'Incomplete comparison'
-      )
-    return { ...first, entries: [...first.entries, ...rest.entries] }
-  }
-  private async diffFiles(
-    manifest: Awaited<ReturnType<NodeRepositorySource['manifest']>>
-  ): Promise<DiffFile[]> {
-    const ref = this.remember(manifest.head)
-    return manifest.entries.map((e) => {
-      const file: DiffFile = {
-        path: e.path,
-        status: changedStatus(e.status),
-        ...(e.index !== undefined
-          ? {
-              staged: ![' ', '?'].includes(e.index),
-              unstaged: ![' ', '!'].includes(e.worktree ?? ' '),
-              untracked: e.index === '?',
-            }
-          : {}),
-        additions: 0,
-        deletions: 0,
-        countsPending: true,
-        hash: e.path,
-        blobUrl: this.navigation.file(
-          e.status.startsWith('D') && manifest.base.kind !== 'empty'
-            ? this.remember(manifest.base)
-            : ref,
-          e.path
-        ),
-        reviewComments: [],
-      }
-      let pending: Promise<void> | undefined
-      file.loadPatch = () =>
-        (pending ??= this.read(async () => {
-          const blob = await this.client.repository.patch({
-            ...this.target,
-            comparison_id: manifest.comparison_id,
-            path: e.path,
-          })
-          const patch = blob.content_id
-            ? await this.content(blob.content_id, 8 * 1024 * 1024)
-            : undefined
-          this.assertCurrent()
-          file.patch = patch
-          uiField(file, 'diffNote', !patch ? uiMessage('streamBError.d2999e7b21') : undefined)
-          const lines = patch ? parsePatch(patch) : []
-          file.additions = lines.filter((l) => l.type === 'add').length
-          file.deletions = lines.filter((l) => l.type === 'del').length
-          // A file with no text patch has no lines to count: its counts stay unknown, never 0.
-          file.countsPending = !patch
-        }).catch((error) => {
-          pending = undefined
-          console.debug('[Abele] node comparison: patch unavailable', {
-            comparison: manifest.comparison_id,
-            head: manifest.head,
-            mode: manifest.mode,
-            path: e.path,
-            error,
-          })
-          throw isStale(error) ? staleComparison() : error
-        }))
-      return file
-    })
-  }
-  async compare(
+  compare(
     base: string | undefined,
     head: string,
     direct = true,
     mode?: RepositoryComparisonMode,
     baseName?: string
   ): Promise<CompareData> {
-    const from = base ?? (await this.defaultBranch()),
-      manifest = await this.manifest(from, head, mode ?? (direct ? 'endpoint' : 'merge-base'))
-    const baseSha = manifest.base.kind === 'empty' ? EMPTY_TREE : this.remember(manifest.base),
-      headSha = this.remember(manifest.head)
-    // History belongs to the commit graph, not the lifetime of a working-file observation.
-    // A concurrent index refresh must not invalidate an otherwise complete comparison.
-    const historyRevision =
-      manifest.head.kind === 'working'
-        ? manifest.head.head
-          ? { kind: 'commit' as const, commit: manifest.head.head }
-          : undefined
-        : manifest.head
-    const headHistory = !historyRevision
-      ? { entries: [] as Commit[], cursor: null as string | null, incomplete: false }
-      : await this.read(() =>
-          this.client.repository.history({ ...this.target, revision: historyRevision, limit: 100 })
-        )
-    const baseRevision = manifest.base
-    const baseHistory =
-      baseRevision.kind === 'empty'
-        ? { entries: [] as Commit[], cursor: null as string | null, incomplete: false }
-        : await this.read(() =>
-            this.client.repository.history({ ...this.target, revision: baseRevision, limit: 100 })
-          )
-    const baseCommits = new Set(baseHistory.entries.map((c) => c.commit))
-    const commits = headHistory.entries.filter((c) => !baseCommits.has(c.commit)).map(summary)
-    let divergence:
-      | Awaited<ReturnType<NonNullable<NodeRepositoryClient['nodePath']>['divergence']>>
-      | undefined
-    if (manifest.head.kind === 'working' && this.client.nodePath) {
-      const supported =
-        !this.client.describe ||
-        (await import('@/node/NodePathClientPort'))
-          .supportedNodePathCapabilities(await this.read(() => this.client.describe!()))
-          .includes('node_path_v2')
-      if (supported)
-        divergence = await this.read(() =>
-          this.client.nodePath!.divergence({
-            ...this.target,
-            ...(base && base !== EMPTY_TREE ? { base_ref: base } : {}),
-          })
-        )
-    }
-    return uiFields(
-      {
-        base: baseSha,
-        ...(baseName && baseName !== baseSha ? { baseName } : {}),
-        head: headSha,
-        direct: manifest.mode !== 'merge-base',
-        mode: manifest.mode,
-        status: manifest.entries.length ? 'changed' : 'identical',
-        aheadBy: divergence?.ahead ?? null,
-        behindBy: divergence?.behind ?? null,
-        totalCommits: commits.length,
-        commits,
-        commitsComplete:
-          !headHistory.cursor &&
-          !baseHistory.cursor &&
-          !headHistory.incomplete &&
-          !baseHistory.incomplete,
-        files: await this.diffFiles(manifest),
-        filesComplete: true,
-        additions: 0,
-        deletions: 0,
-        headSha,
-        mergeBaseSha: baseSha,
-        url: this.navigation.comparison(baseSha, headSha, direct, manifest.mode, baseName),
-        note:
-          manifest.head.kind === 'working'
-            ? 'Files can change while you look. Refresh to update.'
-            : manifest.mode === 'merge-base'
-              ? 'Changes since the common ancestor.'
-              : undefined,
-      },
-      {
-        note:
-          manifest.head.kind === 'working'
-            ? uiMessage('streamBError.b2d5677c39')
-            : manifest.mode === 'merge-base'
-              ? uiMessage('streamBError.f3d48d14b9')
-              : undefined,
-      }
-    )
+    return compare(this, base, head, direct, mode, baseName)
   }
-  async comparison(base: string, head: string, signal?: AbortSignal): Promise<ComparisonIndex> {
-    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
-    const manifest = await this.manifest(base, head),
-      baseSha = manifest.base.kind === 'empty' ? EMPTY_TREE : this.remember(manifest.base),
-      targetSha = this.remember(manifest.head)
-    const before = await this.tree(baseSha),
-      after = await this.tree(targetSha)
-    const changes: FileChange[] = manifest.entries.map((e) => ({
-      path: e.path,
-      status: changedStatus(e.status),
-      ...(e.status.startsWith('A') || e.status === '??'
-        ? {}
-        : { base: { name: e.path.split('/').pop()!, path: e.path, kind: 'file' as const } }),
-      ...(e.status.startsWith('D')
-        ? {}
-        : { target: { name: e.path.split('/').pop()!, path: e.path, kind: 'file' as const } }),
-    }))
-    const index: ComparisonIndex = {
-      baseSha,
-      targetSha,
-      base: before,
-      target: after,
-      changes,
-      counts: new Map(),
-    }
-    this.comparisonIds.set(index, manifest.comparison_id)
-    return index
+  comparison(base: string, head: string, signal?: AbortSignal): Promise<ComparisonIndex> {
+    return comparison(this, base, head, signal)
   }
-  async comparisonFile(
+  comparisonFile(
     index: ComparisonIndex,
     path: string,
     large = false,
     signal?: AbortSignal
   ): Promise<PinnedFile> {
-    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
-    const change = index.changes.find((e) => e.path === path) ?? {
-      path,
-      status: 'unchanged' as const,
-      base: { name: path.split('/').pop()!, path, kind: 'file' as const },
-      target: { name: path.split('/').pop()!, path, kind: 'file' as const },
-    }
-    const readSide = async (ref: string) => {
-      const revision = await this.at(ref),
-        blob = await this.read(() =>
-          this.client.repository.blob({ ...this.target, revision, path, larger: large })
-        )
-      if (blob.content_id) this.rememberContent(ref, path, blob.content_id)
-      return blob.binary
-        ? { kind: 'binary' as const }
-        : !blob.content_id
-          ? { kind: 'unsupported' as const }
-          : {
-              kind: 'text' as const,
-              text: await this.content(blob.content_id, large ? 16 * 1024 * 1024 : 1024 * 1024),
-            }
-    }
-    const before = change.base
-        ? await readSide(index.baseSha)
-        : { kind: 'text' as const, text: '' },
-      after = change.target ? await readSide(index.targetSha) : { kind: 'text' as const, text: '' }
-    const text =
-      before.text !== undefined && after.text !== undefined
-        ? fullDiff(before.text, after.text)
-        : undefined
-    if (text)
-      index.counts.set(path, {
-        state: 'ready',
-        additions: text.additions,
-        deletions: text.deletions,
-      })
-    this.assertCurrent()
-    return uiFields(
-      {
-        baseSha: index.baseSha,
-        targetSha: index.targetSha,
-        path,
-        index,
-        change,
-        before,
-        after,
-        text,
-        note: !text ? 'Binary or large file · open each side separately.' : undefined,
-        canLoadLarge: !text && !large,
-      },
-      { note: !text ? uiMessage('streamBError.9da9b97d87') : undefined }
-    )
+    return comparisonFile(this, index, path, large, signal)
   }
   search(request: RepositorySearch): Promise<CodeResults> {
     return search(this, request)

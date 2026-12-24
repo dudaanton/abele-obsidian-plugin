@@ -605,6 +605,7 @@
     "node/repositorySettings.ts",
     "repository/node.ts",
     "repository/nodeBlame.ts",
+    "repository/nodeComparison.ts",
     "repository/nodeReads.ts",
     "repository/nodeSearch.ts",
     "startup/registerAiFeatures.ts",
