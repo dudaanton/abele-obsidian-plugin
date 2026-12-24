@@ -643,6 +643,27 @@ describe('the places in a file in the vault, which every device writes', () => {
     expect((await places.get('id:a'))?.cfi).toBe('a-other')
   })
 
+  it('keeps a place another device puts there while the backup is being written', async () => {
+    let main = JSON.stringify({ 'id:other': at('old', 1000, 'b.epub') })
+    const store = new BookPlaces({
+      read: async (copy) => (copy === 'main' ? main : null),
+      write: async (data, copy) => {
+        // The other device's file lands between the two writes of this one.
+        if (copy === 'backup') main = JSON.stringify({ 'id:other': at('synced', 5000, 'b.epub') })
+        else main = data
+      },
+    })
+    const newer: string[][] = []
+    store.onNewer((keys) => newer.push(keys))
+    await store.set('id:mine', { cfi: 'here', fraction: 0.1, path: 'a.epub' })
+    await store.flush()
+    const kept = JSON.parse(main) as Record<string, { cfi: string }>
+    expect(kept['id:other'].cfi).toBe('synced')
+    expect(kept['id:mine'].cfi).toBe('here')
+    expect((await store.get('id:other'))?.cfi).toBe('synced')
+    expect(newer).toEqual([['id:other']])
+  })
+
   it('a place read here later than the file’s is the one written', async () => {
     const { storage, saved } = shared({ 'id:a': at('a-old', 1) })
     const places = new BookPlaces(storage, 1000)

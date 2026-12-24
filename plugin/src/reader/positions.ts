@@ -447,6 +447,22 @@ export class BookPlaces {
     }
   }
 
+  /** All the places to write, with what another device wrote since this one last read the file. */
+  private async folded(storage: PlaceStorage): Promise<string> {
+    const disk = await this.read('main', storage)
+    const previous = { ...this.places }
+    const took = mergeInto(this.places, followed(disk, this.moves))
+    if (took.length) {
+      this.changed()
+      const newer = took.filter((key) => (previous[key]?.at ?? -1) < this.places[key].at)
+      if (newer.length) for (const listener of this.listeners) listener(newer)
+    }
+    const entries = Object.entries(this.places).sort((a, b) => b[1].at - a[1].at)
+    this.places = Object.fromEntries(entries.slice(0, MAX_PLACES))
+    if (entries.length > MAX_PLACES) this.changed()
+    return JSON.stringify(this.places)
+  }
+
   /**
    * Writes the places if one changed since the last write — never otherwise, so quitting,
    * reloading or hiding the app, which all flush, touch the file only when there is news.
@@ -457,21 +473,9 @@ export class BookPlaces {
     const storage = this.storage
     this.pending = this.pending
       .then(async () => {
-        // What another device wrote since this one last read the file is kept.
-        const previous = { ...this.places }
-        const disk = await this.read('main', storage)
-        const took = mergeInto(this.places, followed(disk, this.moves))
-        if (took.length) {
-          this.changed()
-          const newer = took.filter((key) => (previous[key]?.at ?? -1) < this.places[key].at)
-          if (newer.length) for (const listener of this.listeners) listener(newer)
-        }
-        const entries = Object.entries(this.places).sort((a, b) => b[1].at - a[1].at)
-        this.places = Object.fromEntries(entries.slice(0, MAX_PLACES))
-        if (entries.length > MAX_PLACES) this.changed()
-        const data = JSON.stringify(this.places)
-        await storage.write(data, 'backup')
-        await storage.write(data, 'main')
+        await storage.write(await this.folded(storage), 'backup')
+        // Read once more: a place synced in while the backup was written would be lost under this.
+        await storage.write(await this.folded(storage), 'main')
         if (this.legacyLeft) {
           this.legacyLeft = false
           await storage.dropLegacy?.()
