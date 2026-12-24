@@ -19,7 +19,6 @@ import { isDeviceLocalPluginState } from './deviceLocalState'
 import { isHidden, isWireConfigDir } from './scope'
 import { durableHostOf } from './hostSyncStorage'
 import { SCAN_HASH_READY } from './progressiveLocalScan'
-import { MemoryRetention, type RetentionIndex } from './retentionIndex'
 import { retainedFileStat } from './vaultPathLinks'
 import {
   nativeChunkPort,
@@ -28,7 +27,6 @@ import {
   checkedVaultPort,
 } from './vaultPathLinks'
 import {
-  connectionHost,
   connectionPrivateRoot,
   withinRoot,
   CONNECTION_ROOT_SYMLINK,
@@ -101,6 +99,7 @@ import { CONFIG_WALK_DEPTH, VaultWalks } from './hostFs/vaultWalks'
 import { ContentProofs } from './hostFs/contentProofs'
 import { StagedWrites } from './hostFs/stagedWrites'
 import { WriteRecovery } from './hostFs/writeRecovery'
+import { createConditionalHost } from './hostFs/conditionalHost'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -111,22 +110,6 @@ const DEFAULT_POLL_MS = 30000
  * notice it being edited.
  */
 const IGNORE_FILE = '.abele-sync-ignore'
-const conditionalOperations = new WeakMap<object, Set<string>>()
-const retentionCaches = new WeakMap<object, Map<string, RetentionIndex>>()
-async function readConditionalRecord(disk: DataAdapter, io: BoundedVaultIo, path: string) {
-  const native = nativeChunkPort(disk)
-  if (!native.open || !native.fullPath) return io.readAll(path)
-  const source = await io.openRead(path)
-  try {
-    if (source.size > MAX_CHUNK_BYTES)
-      throw new EngineError('io', 'Conditional metadata exceeds one transfer chunk')
-    const bytes = await source.read(0, source.size)
-    await source.assertUnchanged()
-    return bytes
-  } finally {
-    await source.close()
-  }
-}
 
 export const RETENTION_IDLE = Symbol.for('abele.sync.retention-idle-v1')
 const INVENTORY_PASS = Symbol.for('abele.sync.inventory-pass-v1')
@@ -1220,165 +1203,32 @@ export class ObsidianFileSystem implements FileSystem {
         this.wrote([path], 'file')
       },
     })
-    // Scoped inspection views share physical journals with the underlying vault.
-    // Recovery through another view must not retire an in-flight writer's victim.
-    let operationHost: object = app.vault
-    while (connectionHost(operationHost) !== operationHost)
-      operationHost = connectionHost(operationHost)
-    const active = conditionalOperations.get(operationHost) ?? new Set<string>()
-    conditionalOperations.set(operationHost, active)
-    const conditionalRoot =
-      options.journalOwner || this.privateRoot
-        ? (this.privateRoot ?? connectionPrivateRoot(options.journalOwner)) + '/conditional'
-        : this.configDir + '/plugins/abele/sync-conditional'
-    this.conditionalRoot = conditionalRoot
-    const retentionStorage = options.storage ?? storageOf(app)
-    const durable = retentionStorage ? durableHostOf(retentionStorage) : undefined
-    const caches = retentionCaches.get(app.vault) ?? new Map<string, RetentionIndex>()
-    retentionCaches.set(app.vault, caches)
-    const retention =
-      durable?.retentionIndex(conditionalRoot) ??
-      caches.get(conditionalRoot) ??
-      new MemoryRetention()
-    caches.set(conditionalRoot, retention)
-    // The journal's recovery port is usable while owned but not yet active.
-    // Ordinary public operations and their leased port still require assertReady.
-    const conditionalIo = new BoundedVaultIo(
-      this.guardedAdapter,
-      () => this.runtimeFence?.assertOwned(),
-      (work) => (this.runtimeFence ? this.runtimeFence.effect(work) : work()),
-      this.scopedAdapter,
-      this.configDir,
-      this.privateRoot,
-      false,
-      vaultInstallationEpoch(this.app.vault),
-      this.app.vault
-    )
-    // Recovery must not initialize a capability through the not-yet-ready public port.
-    const conditionalHost: ConditionalFileHost = {
-      retention,
-      replaceableMetadata: (path) =>
-        path === (this.privateRemovalRoot ?? '.abele-sync') + '/retained-removals/summary.json',
-      ...(!this.native
-        ? {
-            checked: {
-              maxBytes: MOBILE_WHOLE_READ_MAX,
-              wait: (path: string) => checked.wait(path),
-              acquire: (paths: string[]) => checked.acquire(paths),
-              publicationCheck: (path: string, capturedAt?: string) =>
-                checked.publicationCheck(path, capturedAt),
-            },
-          }
-        : {}),
-      root: conditionalRoot,
-      active,
-      check: () => this.runtimeFence?.assertOwned(),
-      validate: (path, recovery = false) => {
-        const privatePath =
-          (this.privateRoot && withinRoot(path, this.privateRoot)) ||
-          (this.privateRemovalRoot &&
-            withinRoot(path, this.privateRemovalRoot + '/retained-removals')) ||
-          withinRoot(path, stagingDirectory(this.configDir, this.privateRoot)) ||
-          withinRoot(path, conditionalRoot) ||
-          this.legacyRecoveryPaths.has(path)
-        if (privatePath) {
-          const parts = path.split('/')
-          if (path.includes('\\') || parts.some((part) => !part || part === '.' || part === '..'))
-            throw new EngineError('protocol', 'Invalid private work path')
-          // Protocol names exclude leading dots; owned work names are not protocol
-          // names. Retain all other validation and physical length restrictions.
-          assertPhysicalPath(
-            parts.map((part) => (part.startsWith('.') ? 'private' + part : part)).join('/')
-          )
-        } else assertPhysicalPath(path)
-        if (
-          !recovery &&
-          !privatePath &&
-          !this.withinFileScope(path) &&
-          !(this.privateRoot && withinRoot(path, this.privateRoot))
-        )
-          throw new EngineError('conflict', 'conditional operation is outside this connection')
-        this.externalCoordination.assertEnginePaths([path])
-      },
-      stat: (path) => this.rawStat(path),
-      resumeNamespace: (paths) => {
-        if (this.native)
-          directEntryDurability(this.disk).resume(
-            paths.filter((path) => typeof path === 'string' && path.length > 0)
-          )
-      },
-      retirementStat: (path) => retainedFileStat(this.disk, path),
-      fingerprint: async (path, signal) => conditionalIo.fingerprint(path, signal, true),
-      readsInChunks: () => conditionalIo.canReplayStage(),
-      create: async (path, bytes, mtime) => {
-        // ConditionalFiles flushes the complete record before acknowledging its intent.
-        await conditionalIo.create(path, mtime, 'deferred')
-        for (let at = 0; at < bytes.length; at += MAX_CHUNK_BYTES)
-          await conditionalIo.append(
-            path,
-            at,
-            bytes.slice(at, at + MAX_CHUNK_BYTES),
-            mtime,
-            undefined,
-            'deferred'
-          )
-      },
-      read: (path) => readConditionalRecord(this.disk, conditionalIo, path),
-      mkdir: (path) => makeParents(this.disk, path + '/placeholder'),
-      list: (path) => this.disk.list(path),
-      capture: (from, to) =>
-        this.native ? this.native.rename(from, to) : this.disk.rename(from, to),
-      restoreDirectory: (from, to) => {
-        if (!this.native) return this.disk.rename(from, to)
-        if (!this.native.restoreDirectoryExclusive)
-          throw new EngineError('io', 'exclusive directory restoration is unavailable')
-        return this.native.restoreDirectoryExclusive(from, to)
-      },
-      install: async (from, to) => {
-        await conditionalIo.adoptReceipt(from, to, async () => {
-          if (!this.native) await this.disk.rename(from, to)
-          else {
-            if (!this.native.installExclusive)
-              throw new EngineError('io', 'exclusive native installation is unavailable')
-            await this.native.installExclusive(from, to)
-          }
-        })
-      },
-      flush: async (path, parentsOnly) => {
-        if (!this.native) return // Mobile adapter acknowledgement is the host durability boundary.
-        if (!this.native.syncPath) throw new EngineError('io', 'native durability is unavailable')
-        await this.native.syncPath(path, parentsOnly)
-      },
-      ...(this.native?.syncFile
-        ? { flushContents: (path: string) => this.native.syncFile(path) }
-        : {}),
-      ...(this.native?.sameObject ? { sameObject: (a, b) => this.native.sameObject(a, b) } : {}),
-      ...(this.native?.fileIdentity
-        ? { fileIdentity: (path: string) => this.native.fileIdentity(path) }
-        : {}),
-      stage: async (id) => {
-        const entry = await this.journal.currentEntry(id)
-        if (!entry?.streaming?.sealed || entry.backup || entry.retiredGeneration)
-          throw new EngineError('io', 'sealed stage is unavailable')
-        return { path: id, target: entry.target, sealed: entry.streaming.sealed }
-      },
+    const conditionalHost = createConditionalHost({
+      app,
+      storage: options.storage ?? storageOf(app),
+      journalOwner: options.journalOwner,
+      privateRoot: this.privateRoot,
+      privateRemovalRoot: this.privateRemovalRoot,
+      scopedAdapter: this.scopedAdapter,
+      externalCoordination: this.externalCoordination,
+      journal: this.journal,
+      io: this.io,
+      checked,
+      legacyRecoveryPaths: this.legacyRecoveryPaths,
+      configDir: () => this.configDir,
+      disk: () => this.disk,
+      native: () => this.native,
+      nativeFor: (disk) => this.nativeFor(disk),
+      mutationAdapter: (check) => this.mutationAdapter(check),
+      runtimeFence: () => this.runtimeFence,
+      withinFileScope: (path) => this.withinFileScope(path),
+      rawStat: (path) => this.rawStat(path),
       changed: (paths, known) => {
         for (const path of paths) this.awaitingIndex.add(path)
         this.wrote(paths, known)
       },
-      remove: (path) => this.disk.remove(path),
-      rmdir: async (path: string) => {
-        if (this.native) return this.native.rmdirEmpty(path)
-        // Only an owned, settled metadata folder reaches this callback. Public
-        // directories use the identity-bearing, empty-only directory port.
-        const entries = await this.disk.list(path)
-        if (entries.files.length || entries.folders.length)
-          throw new EngineError('conflict', 'conditional metadata folder is not empty')
-        await this.disk.rmdir(path, true)
-      },
-    }
-    conditionalHost.withMutationCheck = (check) =>
-      this.leasedConditionalHost(conditionalHost, check)
+    })
+    this.conditionalRoot = conditionalHost.root
     this.validateConditionalPath = (path) => conditionalHost.validate(path)
     if (this.native?.fileIdentity)
       this.fileIdentity = async (path) => {
@@ -1475,87 +1325,6 @@ export class ObsidianFileSystem implements FileSystem {
       ledgerEntries: () => this.ledgerEntries(),
       diskVaultFiles: (scope, folders) => this.diskVaultFiles(scope, folders),
     })
-  }
-
-  private leasedConditionalHost(base: ConditionalFileHost, check: () => void): ConditionalFileHost {
-    const disk = this.mutationAdapter(check)
-    const native = this.nativeFor(disk)
-    const io = new BoundedVaultIo(
-      disk,
-      () => {
-        check()
-        this.runtimeFence?.assertReady()
-      },
-      (work) => {
-        check()
-        return this.runtimeFence ? this.runtimeFence.effect(work) : work()
-      },
-      this.scopedAdapter,
-      this.configDir,
-      this.privateRoot,
-      false,
-      vaultInstallationEpoch(this.app.vault),
-      this.app.vault
-    )
-    io.reuseCapabilitiesFrom(this.io)
-    return {
-      ...base,
-      withMutationCheck: undefined,
-      stat: (path) => disk.stat(path),
-      fingerprint: (path, signal) => io.fingerprint(path, signal, true),
-      readsInChunks: () => io.canReplayStage(),
-      read: (path) => readConditionalRecord(disk, io, path),
-      create: async (path, bytes, mtime) => {
-        // The protocol flush is the durability barrier for this complete record.
-        await io.create(path, mtime, 'deferred')
-        for (let at = 0; at < bytes.length; at += MAX_CHUNK_BYTES)
-          await io.append(
-            path,
-            at,
-            bytes.slice(at, at + MAX_CHUNK_BYTES),
-            mtime,
-            undefined,
-            'deferred'
-          )
-      },
-      mkdir: (path) => makeParents(disk, path + '/placeholder'),
-      list: (path) => disk.list(path),
-      capture: (from, to) => (native ? native.rename(from, to) : disk.rename(from, to)),
-      restoreDirectory: (from, to) => {
-        if (!native) return disk.rename(from, to)
-        if (!native.restoreDirectoryExclusive)
-          throw new EngineError('io', 'exclusive directory restoration is unavailable')
-        return native.restoreDirectoryExclusive(from, to)
-      },
-      install: async (from, to) => {
-        await io.adoptReceipt(from, to, async () => {
-          if (!native) await disk.rename(from, to)
-          else {
-            if (!native.installExclusive)
-              throw new EngineError('io', 'exclusive native installation is unavailable')
-            await native.installExclusive(from, to)
-          }
-        })
-      },
-      flush: async (path, parentsOnly) => {
-        if (!native) return
-        if (!native.syncPath) throw new EngineError('io', 'native durability is unavailable')
-        await native.syncPath(path, parentsOnly)
-      },
-      ...(native?.syncFile ? { flushContents: (path: string) => native.syncFile(path) } : {}),
-      ...(native?.sameObject ? { sameObject: (a, b) => native.sameObject(a, b) } : {}),
-      ...(native?.fileIdentity
-        ? { fileIdentity: (path: string) => native.fileIdentity(path) }
-        : {}),
-      remove: (path) => disk.remove(path),
-      rmdir: async (path) => {
-        if (native) return native.rmdirEmpty(path)
-        const entries = await disk.list(path)
-        if (entries.files.length || entries.folders.length)
-          throw new EngineError('conflict', 'conditional metadata folder is not empty')
-        await disk.rmdir(path, true)
-      },
-    }
   }
 
   /** A streamed replacement owns incoming bytes; an unreadable source is preserved, not proved equal. */
