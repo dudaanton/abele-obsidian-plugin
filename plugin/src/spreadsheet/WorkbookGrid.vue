@@ -265,6 +265,8 @@ const props = defineProps<{
   initialSheet?: string
   initialAddress?: string
   initialZoom?: number
+  /** Drawn in place of a grid that was being worked in: the chosen cell takes the focus. */
+  initialFocus?: boolean
   context?: (sheet: string, address: string, zoom: number) => void
   editorState?: (open: boolean) => void
 }>()
@@ -337,6 +339,7 @@ watch(
         scrollTop.value = 0
         scrollLeft.value = 0
         go()
+        if (v === 1 && props.initialFocus) focusSelected()
       }
     } catch (e) {
       if (v === version) error.value = (e as Error).message
@@ -349,7 +352,14 @@ const canEdit = computed(
   () => !props.mobile && !props.book.readOnly && !!props.save && !sheet.value?.protected
 )
 const editing = ref(false)
-watch(editing, (open) => props.editorState?.(open), { flush: 'sync' })
+/** The cell written in where it stands; it counts as open until what was typed is saved. */
+const inCell = ref<string | null>(null)
+const committing = ref(false)
+watch(
+  () => editing.value || inCell.value !== null || committing.value,
+  (open) => props.editorState?.(open),
+  { flush: 'sync' }
+)
 const busy = ref(false)
 const editType = ref('text')
 const editAddress = ref('A1')
@@ -581,8 +591,7 @@ function rowCells(row: number) {
   }
   return result
 }
-/** The cell written in where it stands, and what is in its field. */
-const inCell = ref<string | null>(null)
+/** What is in the field of the cell written in. */
 const inCellValue = ref('')
 const inCellField = ref<HTMLInputElement[] | HTMLInputElement>()
 
@@ -592,11 +601,16 @@ async function startInCell(typed?: string) {
   inCell.value = selected.value
   inCellValue.value =
     typed ?? (cell?.formula !== undefined ? '=' + cell.formula : String(cell?.value ?? ''))
+  const field = await focusField()
+  if (typed === undefined) field?.select()
+}
+
+async function focusField() {
   await nextTick()
   const field = Array.isArray(inCellField.value) ? inCellField.value[0] : inCellField.value
   field?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   field?.focus()
-  if (typed === undefined) field?.select()
+  return field
 }
 
 /** What is typed is read as Excel reads it: =… a formula, a number, TRUE or FALSE, else text. */
@@ -609,29 +623,39 @@ function typedValue(text: string): CellInput {
   return { value: text }
 }
 
-let committing = false
 async function commitInCell(move?: { row: number; column: number }) {
   const address = inCell.value
-  if (!address || committing) return
-  committing = true
+  if (!address || committing.value) return
+  committing.value = true
   const before = sheet.value?.cells.get(address)
   const was = before?.formula !== undefined ? '=' + before.formula : String(before?.value ?? '')
   const text = inCellValue.value
   inCell.value = null
+  // Moved on before the save, not after: the save draws the grid anew, at the cell chosen now.
+  if (move) {
+    step(move.row, move.column)
+    focusSelected()
+  }
   try {
     if (text !== was) {
       busy.value = true
       error.value = ''
       await props.save?.({ sheet: sheetName.value, range: address, values: [[typedValue(text)]] })
     }
-    if (move) step(move.row, move.column)
   } catch (e) {
     error.value = (e as Error).message
+    // What was typed stays in its cell, to be mended, tried again or let go with Esc.
+    if (move) selected.value = address
+    if (text !== '') {
+      inCell.value = address
+      inCellValue.value = text
+    }
   } finally {
     busy.value = false
-    committing = false
+    committing.value = false
   }
-  focusSelected()
+  if (inCell.value === null) focusSelected()
+  else if (move) void focusField()
 }
 
 function cancelInCell() {

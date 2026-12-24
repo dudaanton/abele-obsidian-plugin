@@ -66,7 +66,7 @@ export class XlsxView extends FileView {
   getIcon() {
     return 'table'
   }
-  async onLoadFile(file: TFile, calculationNote?: string): Promise<void> {
+  async onLoadFile(file: TFile, calculationNote?: string, focusCell = false): Promise<void> {
     const token = ++this.token
     if (this.loadedPath && this.loadedPath !== file.path) {
       this.sheetName = ''
@@ -100,6 +100,7 @@ export class XlsxView extends FileView {
         initialSheet: this.sheetName,
         initialAddress: this.cell,
         initialZoom: this.zoom,
+        initialFocus: focusCell,
         context: (sheet: string, address: string, zoom: number) => {
           this.sheetName = sheet
           this.cell = address
@@ -124,7 +125,9 @@ export class XlsxView extends FileView {
           } finally {
             this.saving = false
           }
-          await this.onLoadFile(file, calculated.note)
+          // The grid is drawn anew: whoever was working in it goes on from the chosen cell.
+          const working = this.contentEl.contains(this.contentEl.ownerDocument.activeElement)
+          await this.onLoadFile(file, calculated.note, working)
         },
       })
     } catch (e) {

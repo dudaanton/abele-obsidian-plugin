@@ -1,9 +1,112 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { TFile } from 'obsidian'
 import { openXlsx } from '@/spreadsheet/package'
 import { flushPromises } from '@vue/test-utils'
 import { XlsxView } from '@/spreadsheet/XlsxView'
 import { useVault } from '../helpers/testEnv'
 import { sampleXlsx } from '../fixtures/xlsx/sampleXlsx'
+
+const attached: XlsxView[] = []
+afterEach(async () => {
+  for (const view of attached.splice(0)) {
+    await view.onUnloadFile()
+    view.contentEl.remove()
+  }
+})
+
+async function opened() {
+  const app = useVault([])
+  const file = await app.vault.createBinary('sample.xlsx', sampleXlsx().buffer as ArrayBuffer)
+  const contentEl = document.createElement('div')
+  document.body.append(contentEl)
+  const view = Object.assign(Object.create(XlsxView.prototype) as XlsxView, {
+    app,
+    file,
+    contentEl,
+    token: 0,
+    workbook: null,
+    vue: null,
+    sheetName: '',
+    cell: 'A1',
+    zoom: 1,
+    saving: false,
+    loadedPath: '',
+  })
+  attached.push(view)
+  await view.onLoadFile(file)
+  await flushPromises()
+  const cell = (address: string) =>
+    contentEl.querySelector<HTMLElement>(`button[data-cell="${address}"]`)
+  const field = () => contentEl.querySelector<HTMLInputElement>('input[data-cell]')
+  const press = (el: HTMLElement, key: string) =>
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  const type = async (address: string, text: string) => {
+    cell(address)!.click()
+    press(cell(address)!, text[0])
+    await flushPromises()
+    field()!.value = text
+    field()!.dispatchEvent(new Event('input'))
+  }
+  const cells = async () =>
+    (await (await openXlsx(new Uint8Array(await app.vault.readBinary(file)))).sheet('Sample')).cells
+  return { app, file, view, contentEl, cell, field, press, type, cells }
+}
+const focused = () => document.activeElement?.getAttribute('data-cell')
+
+it.each([
+  ['Enter', 'A2'],
+  ['Tab', 'B1'],
+])('goes on to the next cell after %s saves a changed one', async (key, next) => {
+  const { view, type, field, press, cells } = await opened()
+  await type('A1', '1')
+  press(field()!, key)
+  await vi.waitFor(async () => expect((await cells()).get('A1')?.value).toBe(1))
+  await vi.waitFor(() => expect(focused()).toBe(next))
+  expect(view.cell).toBe(next)
+  // The next number goes straight into it.
+  await vi.waitFor(() => {
+    press(document.activeElement as HTMLElement, '2')
+    expect(field()?.dataset.cell).toBe(next)
+  })
+})
+
+it('does not take the focus from outside when a cell is saved by leaving it', async () => {
+  const { type, field, cells, contentEl } = await opened()
+  const outside = document.createElement('input')
+  document.body.append(outside)
+  await type('A1', '1')
+  field()!.dispatchEvent(new FocusEvent('blur'))
+  outside.focus()
+  await vi.waitFor(async () => expect((await cells()).get('A1')?.value).toBe(1))
+  await vi.waitFor(() => expect(contentEl.querySelector('button[data-cell="A1"]')).not.toBeNull())
+  await flushPromises()
+  expect(document.activeElement).toBe(outside)
+  outside.remove()
+})
+
+it('keeps what is being typed in a cell when the file changes underneath', async () => {
+  const { app, file, view, type, field, press, contentEl } = await opened()
+  await type('A1', 'Sample words')
+  const other = sampleXlsx('<row r="1"><c r="A1"><v>7</v></c></row>', '')
+  await app.vault.modifyBinary(file, other.buffer as ArrayBuffer)
+  expect(file).toBeInstanceOf(TFile)
+  await view.onWorkbookModified(file)
+  await flushPromises()
+  expect(field()?.value).toBe('Sample words')
+
+  // It cannot go over the other change: it stays in its cell with the reason above it.
+  press(field()!, 'Enter')
+  await vi.waitFor(() =>
+    expect(contentEl.querySelector('.mod-error')?.textContent).toMatch(/changed/)
+  )
+  await vi.waitFor(() => expect(field()?.value).toBe('Sample words'))
+
+  // Let go, the page shows the file as it now is.
+  press(field()!, 'Escape')
+  await vi.waitFor(() =>
+    expect(contentEl.querySelector('button[data-cell="A1"]')?.textContent?.trim()).toBe('7')
+  )
+})
 it('does not replace the grid for a delayed modify event with identical workbook bytes', async () => {
   const app = useVault([])
   const data = sampleXlsx()
