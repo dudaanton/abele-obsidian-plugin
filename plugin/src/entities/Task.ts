@@ -64,10 +64,13 @@ export interface TaskCreateDTO {
 }
 
 /**
- * Next occurrences written since the plugin started, each with the note it was made from. Known
- * before their metadata is, and through a rename of either note.
+ * Next occurrences written since the plugin started, each with the note it was made from and the
+ * dates that note had then. Known before their metadata is, and through a rename of either note.
  */
-const madeOccurrences = new WeakMap<TFile, TFile | null>()
+const madeOccurrences = new WeakMap<
+  TFile,
+  { source: TFile | null } & Pick<TaskDates, 'date' | 'due'>
+>()
 
 /**
  * To be asked right before each write of a change that began on `file`: a note deleted since, even
@@ -355,7 +358,7 @@ export class Task {
         }
       )
       const file = made ? getFileByPath(made.task.taskPath) : null
-      if (file) madeOccurrences.set(file, source)
+      if (file) madeOccurrences.set(file, { source, date: this.date, due: this.due })
     }
   }
 
@@ -364,7 +367,8 @@ export class Task {
    * title and dates, so a note is taken for this task's own only when it was made from it, or,
    * where that is no longer known, when it looks the same and no other task accounts for it. One
    * made on another day stays the next one, though a rule counted from completion says a later
-   * day now.
+   * day now, and so does one moved by hand, until the dates of this task it was counted
+   * from are changed.
    */
   private async hasOpenOccurrence(
     own: TFile | null,
@@ -377,12 +381,22 @@ export class Task {
     const files = app.vault.getMarkdownFiles()
     // Tasks whose own next occurrence is known, and so is not among the ones counted here.
     const settled = new Set<TFile | null>([own])
+    // Such a rule takes nothing from the dates of the task, so a change of them changes nothing.
+    const fromCompletion = new RecurrenceParser().parse(this.recurrence ?? '')?.fromCompletion
     const alike: (Pick<TaskDates, 'date' | 'due'> & { open: boolean })[] = []
     for (const file of files) {
-      const source = madeOccurrences.get(file)
+      const from = madeOccurrences.get(file)
+      const source = from?.source
       if (source && source === own) {
         const note = await this.readSameTitle(file)
-        if (note && !note.completed) return true
+        if (!note || note.completed) continue
+        const dates = readTaskDates(note)
+        if (
+          fromCompletion ||
+          (sameOccurrenceDay(from.date, this.date) && sameOccurrenceDay(from.due, this.due)) ||
+          (sameOccurrenceDay(dates.date, date) && sameOccurrenceDay(dates.due, due))
+        )
+          return true
         continue
       }
       const earlier = this.madeEarlier(file, date, due)

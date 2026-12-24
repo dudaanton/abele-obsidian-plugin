@@ -309,6 +309,43 @@ describe('task completion in a card and in the note header', () => {
       expect(paths(env)).toHaveLength(2)
     })
 
+    it('makes the right one after the date of the task itself was corrected', async () => {
+      const env = taskHarness({ due: '2028-01-03', recurrence: 'every week' })
+      const correct = (due: string) =>
+        env.app.fileManager.processFrontMatter(env.file, (fm) => {
+          fm.due = due
+        })
+      const task = card()
+      await task.toggle()
+      const wrong = paths(env).find((path) => path !== TASK_PATH)!
+      expect(wrong).toContain('2028-01-10')
+      await task.toggle()
+      await correct('2028-03-03')
+      await task.toggle()
+      const right = paths(env).filter((path) => path !== TASK_PATH && path !== wrong)
+      expect(right).toEqual(['Tasks/Water seedlings 2028-03-10.md'])
+      // Each date now has its own: ticked again with either, nothing more is made.
+      await task.toggle()
+      await task.toggle()
+      await task.toggle()
+      await correct('2028-01-03')
+      await task.toggle()
+      expect(paths(env)).toHaveLength(3)
+    })
+
+    it('keeps the one made from completion when the date of the task was corrected', async () => {
+      const env = taskHarness({ due: '2028-01-05', recurrence: rule })
+      const task = card()
+      await task.toggle()
+      await task.toggle()
+      await env.app.fileManager.processFrontMatter(env.file, (fm) => {
+        fm.due = '2028-01-08'
+      })
+      nextDay()
+      await task.toggle()
+      expect(paths(env)).toHaveLength(2)
+    })
+
     it('makes a new one when the one made before is done', async () => {
       const env = taskHarness({ due: '2028-01-05', recurrence: rule })
       const task = card()
