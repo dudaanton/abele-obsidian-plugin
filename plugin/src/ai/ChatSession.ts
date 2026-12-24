@@ -20,7 +20,13 @@ import { fetchKeyParams } from './tools/secretUtils'
 import { ordinaryNeedsApproval, ORDINARY_SCOPED_TOOLS } from './ordinaryToolPolicy'
 import { NODE_COMMAND_TOOLS } from './tools/NodeManagerTools'
 import { nodeCommandIdentity } from '@/node/commandIdentity'
-import { uiErrorMessage, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
+import {
+  presentUiError,
+  uiErrorMessage,
+  type UiMessage,
+  UiError,
+  uiMessage,
+} from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
 import { ScriptService } from '@/scripting/ScriptService'
@@ -5446,6 +5452,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       await this.writing
       this.persistFailed = false
     } catch (err) {
+      // Said once until a save goes through again, not on every retry.
+      if (!this.persistFailed)
+        new Notice(presentUiError(new UiError(uiMessage('streamBError.dee0fd6565'))))
       this.persistFailed = true
       // The change is still only in memory, so it stays pending rather than being dropped:
       // the next save retries it, and a flush at close gets one more chance.

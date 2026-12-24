@@ -8,7 +8,8 @@
  *
  * Outside the chat nothing here is consulted, so Obsidian's own keys are exactly as they were.
  */
-import { Scope, type App } from 'obsidian'
+import { Notice, Scope, type App } from 'obsidian'
+import { presentUiError } from '@/i18n/streamBErrors'
 import { ChatService } from './ChatService'
 import { CHAT_TAB_KEYS, tabAlong, tabAt, type ChatTabAction } from './chatTabKeyMap'
 
@@ -34,7 +35,13 @@ export function closeActiveTab(chats: ChatService): void {
   const active = chats.activeTabId.value
   if (!active) return
   if (chats.tabOrder.value.length === 1 && ChatService.isBlank(chats.getSession(active))) return
-  void chats.closeTab(active)
+  void (async () => {
+    try {
+      await chats.closeTab(active)
+    } catch (error) {
+      new Notice(presentUiError(error))
+    }
+  })()
 }
 
 export function runChatTabAction(action: ChatTabAction, chats = ChatService.getInstance()): void {

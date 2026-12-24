@@ -13,7 +13,7 @@
       :tabs="tabInfos"
       :can-create="true"
       @select="chatService.switchTab($event)"
-      @close="chatService.closeTab($event)"
+      @close="onCloseTab"
       @create="onNewTab"
     />
 
@@ -2526,6 +2526,13 @@ const onContinue = async () => {
 // A new chat is the ordinary one at once; working on a node is picked in it, from its agents.
 const onNewTab = () => chatService.newTab()
 const onNewChatMenu = () => onNewTab()
+const onCloseTab = async (id: string) => {
+  try {
+    await chatService.closeTab(id)
+  } catch (error) {
+    reportReplyError(error)
+  }
+}
 
 // What the chat is set up with and the rarer ways out of it, in the header's ⋯ menu.
 const phone = Platform.isPhone

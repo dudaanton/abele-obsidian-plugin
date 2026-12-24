@@ -11,6 +11,7 @@ import { ChatService } from '@/ai/ChatService'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatStorage } from '@/ai/ChatStorage'
 import { ChatSummarizer } from '@/ai/ChatSummarizer'
+import { closeActiveTab } from '@/ai/chatTabKeys'
 import { parseChat, serializeChat } from '@/ai/ChatLog'
 import { OpenAIClient } from '@/ai/client/OpenAIClient'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
@@ -244,4 +245,38 @@ it.each(['reply', 'approval'])('does not accept a skill during a pending %s', as
   expect(accepted).not.toHaveBeenCalled()
   expect(session.messages.value).toEqual([])
   expect(Notice.shown.join(' ')).toContain('busy')
+})
+
+describe('a chat that cannot be saved', () => {
+  const unsaved = () => Notice.shown.filter((text) => text.includes('unsaved changes')).length
+
+  it('says so once until a save succeeds again', async () => {
+    heldReply('Sample answer').resolve()
+    const save = vi
+      .spyOn(ChatStorage.getInstance(), 'saveChat')
+      .mockRejectedValue(new Error('Sample disk failure'))
+    const session = service.getSession(service.createTab())!
+    await session.sendMessage('Sample question')
+    await session.save()
+    expect(unsaved()).toBe(1)
+
+    save.mockRestore()
+    await session.save()
+    vi.spyOn(ChatStorage.getInstance(), 'saveChat').mockRejectedValue(new Error('Sample again'))
+    session.chatTitle.value = 'Sample later title'
+    await session.save()
+    expect(unsaved()).toBe(2)
+  })
+
+  it('says why the tab stays when the close key is pressed', async () => {
+    const tab = service.createTab()
+    vi.spyOn(service.getSession(tab)!, 'saveForRelease').mockRejectedValue(
+      new Error('Sample save failure')
+    )
+    service.createTab()
+    service.switchTab(tab)
+    closeActiveTab(service)
+    await vi.waitFor(() => expect(Notice.shown.join()).toContain('Sample save failure'))
+    expect(service.tabOrder.value).toContain(tab)
+  })
 })
