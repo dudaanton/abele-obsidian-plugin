@@ -1153,6 +1153,7 @@ export class AttachmentStore {
       (op) =>
         [...PROJECTION, 'tombstone', 'detach'].includes(op.kind) &&
         !SETTLED.includes(op.phase) &&
+        !!op.expected &&
         !waiting.has(op.operationId)
     )
     if (!superseded.length) return
@@ -1161,14 +1162,19 @@ export class AttachmentStore {
         expectedRevision: document.revision,
         operations: superseded.map((op) => ({
           expectedRevision: op.revision,
-          next: { ...op, revision: op.revision + 1, phase: 'complete', cleanupReason: null },
+          next: {
+            ...op,
+            revision: op.revision + 1,
+            phase: 'complete' as const,
+            cleanupReason: null as string | null,
+          },
         })),
       })
     } catch (error) {
       this.stopped = true
       throw error
     }
-    await this.options.refreshed?.(superseded.flatMap((op) => op.expected?.fileId ?? []))
+    await this.options.refreshed?.(superseded.map((op) => op.expected.fileId))
   }
   private async settleWithEffects(id: string): Promise<Settlement> {
     const document = await this.document()
