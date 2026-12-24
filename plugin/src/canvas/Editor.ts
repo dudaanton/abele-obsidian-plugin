@@ -596,6 +596,11 @@ export class CanvasEditor {
   private update(document: CanvasEditorDocument, ops: CanvasOperation[]): void {
     document.updateDraft((graph) => editCanvas(graph, ops).graph)
   }
+  /** Whether these edits would leave the canvas any different; edits that do not are no step. */
+  private changes(document: CanvasEditorDocument, ops: CanvasOperation[]): boolean {
+    const graph = document.session.graph
+    return canvasFingerprint(editCanvas(graph, ops).graph) !== canvasFingerprint(graph)
+  }
   /** One local change, one undo step, written with the next batch. */
   private commit(document: CanvasEditorDocument, ops: CanvasOperation[]): void {
     document.beginDraft()
@@ -723,11 +728,7 @@ export class CanvasEditor {
         },
       },
     ]
-    if (
-      canvasFingerprint(editCanvas(document.session.graph, ops).graph) ===
-      canvasFingerprint(document.session.graph)
-    )
-      return
+    if (!this.changes(document, ops)) return
     this.commit(document, ops)
   }
   private connection() {
@@ -749,15 +750,11 @@ export class CanvasEditor {
       this.panel.releaseLabel()
       return
     }
-    if (
-      canvasFingerprint(
-        editCanvas(document.session.graph, [{ op: 'update', id: element.id, patch }]).graph
-      ) === canvasFingerprint(document.session.graph)
-    )
-      return
+    const ops: CanvasOperation[] = [{ op: 'update', id: element.id, patch }]
+    if (!this.changes(document, ops)) return
     // Release the keyboard before draft notifications disable the field.
     this.panel.releaseLabel()
-    this.commit(document, [{ op: 'update', id: element.id, patch }])
+    this.commit(document, ops)
     this.panel.applied(this.connection())
   }
   private async inkAction(action: 'color' | 'detach' | 'attach'): Promise<void> {
@@ -790,7 +787,7 @@ export class CanvasEditor {
               ...(action === 'attach' ? { node: target } : {}),
             }))
     if (!ops.length || (action === 'attach' && !target)) return
-    if (canvasFingerprint(editCanvas(graph, ops).graph) === canvasFingerprint(graph)) return
+    if (!this.changes(document, ops)) return
     this.commit(document, ops)
   }
   private async remove(): Promise<void> {
@@ -928,11 +925,7 @@ export class CanvasEditor {
   private async patchNode(id: string, patch: Record<string, unknown>): Promise<void> {
     const document = this.ready(),
       ops: CanvasOperation[] = [{ op: 'update', id, patch }]
-    if (
-      canvasFingerprint(editCanvas(document.session.graph, ops).graph) ===
-      canvasFingerprint(document.session.graph)
-    )
-      return this.refresh()
+    if (!this.changes(document, ops)) return this.refresh()
     this.commit(document, ops)
   }
 
@@ -955,11 +948,7 @@ export class CanvasEditor {
       action === 'rename'
         ? [{ op: 'update', id, patch: { label: label?.trim() || 'Frame' } }]
         : [{ op: 'collapse', id, collapsed: action === 'collapse' }]
-    if (
-      canvasFingerprint(editCanvas(document.session.graph, ops).graph) ===
-      canvasFingerprint(document.session.graph)
-    )
-      return this.refresh()
+    if (!this.changes(document, ops)) return this.refresh()
     this.commit(document, ops)
   }
   /** Undo and redo happen in memory at once; the result is written with the next batch. */
@@ -1293,11 +1282,7 @@ export class CanvasEditor {
   private async apply(ops: CanvasOperation[], select?: Set<string>): Promise<void> {
     const document = this.ready()
     if (!ops.length) return
-    if (
-      canvasFingerprint(editCanvas(document.session.graph, ops).graph) ===
-      canvasFingerprint(document.session.graph)
-    )
-      return this.refresh()
+    if (!this.changes(document, ops)) return this.refresh()
     this.commit(document, ops)
     if (select) this.selected = select
     this.refresh()
