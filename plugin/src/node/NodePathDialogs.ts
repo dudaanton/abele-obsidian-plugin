@@ -1,6 +1,6 @@
 import { nodeErrorNotice } from './errorNotice'
 import { waitForWorktreeJob } from './worktreePresentation'
-import { nodeErrorWords } from './errorWords'
+import { nodeErrorWords, nodeFailure } from './errorWords'
 import { UiError, uiMessage, presentUiError } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import { h, shallowRef, watch } from 'vue'

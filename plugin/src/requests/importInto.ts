@@ -91,7 +91,7 @@ export function importWords(
     o.collections.length > 1
       ? words('screens.request.importedMore', {
           name: first,
-          count: String(o.collections.length - 1),
+          count: o.collections.length - 1,
         })
       : (first ?? words('screens.request.importedProject'))
   return [
