@@ -188,3 +188,15 @@ it('still leaves a moved task alone when two places have its words', async () =>
   expect(await text()).toBe(now)
   expect(state.processedTasksFailed).toBe(1)
 })
+
+it('counts a task as failed when its note could not be written after the task was made', async () => {
+  // The change is worked out, and only then does the write fail.
+  vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, change) => {
+    change(await app.vault.read(file))
+    throw new Error('sample disk is full')
+  })
+  await state.createTasksNotes()
+  expect(await text()).toContain('- [ ] Buy seeds\n')
+  expect(state.processedTasksFailed).toBe(1)
+  expect(state.processedTasksSuccessfully).toBe(1)
+})

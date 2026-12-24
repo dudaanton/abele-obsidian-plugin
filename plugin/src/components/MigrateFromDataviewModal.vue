@@ -412,6 +412,8 @@ const createTasksNotes = async () => {
         })
       }
     } catch (error) {
+      // The change may have been worked out and then not written.
+      replaced = false
       console.error('Could not make a task note from a Dataview task', error)
     }
     if (!replaced) {
