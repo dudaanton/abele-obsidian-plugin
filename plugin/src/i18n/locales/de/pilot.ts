@@ -1732,7 +1732,7 @@ export const de = {
     'Wird für einen erneuten Versuch angeboten, wenn eine Anfrage fehlschlägt. In delegierten Läufen, in denen niemand eine Schaltfläche drücken kann, wird es automatisch verwendet.',
   'settings.ai.AgentEditorModal.background_model.905a0833': 'Hintergrundmodell',
   'settings.ai.AgentEditorModal.for_naming_and_compacting_this.772ec428':
-    'Zum Benennen und Komprimieren der Chats dieses Agenten. Ohne Auswahl gilt die Plugin-weite Einstellung „Hintergrundmodell“, und ist auch diese leer, das Modell des Chats.',
+    'Für Titel, Zusammenfassungen und Rückblicke der Chats dieses Agenten. Ohne Auswahl gilt die Plugin-weite Einstellung „Hintergrundmodell“, und ist auch diese leer, das Modell des Chats.',
   'settings.ai.AgentEditorModal.they_read_this_agent_s.81992c4a':
     'Sie lesen die Chats dieses Agenten in dieser Reihenfolge; jeder erhält, was der vorherige zurückgegeben hat: Ihre Nachrichten, bevor der Agent sie liest, seine Antworten, bevor sie bleiben, oder beides. Ein Agent sagt, was er denkt; ein Skript entscheidet. Ein Chat kann eine eigene Liste haben.',
   'settings.ai.AgentEditorModal.blocks_are_joined_in_order.b7a98cc9':
@@ -1918,10 +1918,10 @@ export const de = {
     'Weiteren OpenAI-kompatiblen Anbieter hinzufügen',
   'settings.ai.GeneralSettings.background_model.eefa747e': 'Hintergrundmodell',
   'settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa':
-    'Das Chatmodell wird für jeden Agenten unter „Agenten“ ausgewählt. Dieses Modell verwendet das Plugin im Hintergrund für Chattitel und zum Kürzen langer Gespräche.',
+    'Das Chatmodell wird für jeden Agenten unter „Agenten“ ausgewählt. Dieses Modell verwendet das Plugin im Hintergrund für Chattitel, Zusammenfassungen und Rückblicke.',
   'settings.ai.GeneralSettings.auxiliary_model.6c245762': 'Hilfsmodell',
   'settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143':
-    'Für Chattitel und zum Kürzen von Gesprächen. Ohne Auswahl wird das jeweilige Chatmodell verwendet. Ein beim Agenten festgelegtes Hilfsmodell hat Vorrang.',
+    'Für Chattitel, Zusammenfassungen und Rückblicke. Ohne Auswahl wird das jeweilige Chatmodell verwendet. Ein beim Agenten festgelegtes Hilfsmodell hat Vorrang.',
   'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7': 'Hilfsaufgaben nacheinander',
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Hilfsaufgaben erst ausführen, wenn das Hauptmodell fertig ist. Einschalten für lokale Modelle mit begrenztem Durchsatz.',

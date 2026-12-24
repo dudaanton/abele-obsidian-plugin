@@ -1702,7 +1702,7 @@ export const lv = {
     'Tiek piedāvāts atkārtotam mēģinājumam, ja pieprasījums neizdodas. Deleģētos darbos, kur neviens nevar nospiest pogu, tiek izmantots automātiski.',
   'settings.ai.AgentEditorModal.background_model.905a0833': 'Fona modelis',
   'settings.ai.AgentEditorModal.for_naming_and_compacting_this.772ec428':
-    'Šī aģenta sarunu nosaukšanai un saspiešanai. Ja nav iestatīts, izmanto spraudņa kopīgo fona modeli; ja nav arī tā — pašas sarunas modeli.',
+    'Šī aģenta sarunu nosaukumiem, kopsavilkumiem un atstāstiem. Ja nav iestatīts, izmanto spraudņa kopīgo fona modeli; ja nav arī tā — pašas sarunas modeli.',
   'settings.ai.AgentEditorModal.they_read_this_agent_s.81992c4a':
     'Tie lasa šī aģenta sarunas šādā secībā, un katrs saņem iepriekšējā rezultātu: jūsu ziņojumus, pirms tos lasa aģents, tā atbildes, pirms tās tiek atstātas, vai abus. Aģents izsaka savu viedokli; skripts pieņem lēmumu. Sarunai var būt savs saraksts.',
   'settings.ai.AgentEditorModal.blocks_are_joined_in_order.b7a98cc9':
@@ -1887,10 +1887,10 @@ export const lv = {
     'Pievienot vēl vienu ar OpenAI saderīgu pakalpojuma sniedzēju',
   'settings.ai.GeneralSettings.background_model.eefa747e': 'Fona modelis',
   'settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa':
-    'Sarunas modeli izvēlas katram aģentam cilnē “Aģenti”. Šo modeli spraudnis izmanto savam darbam fonā — sarunu nosaukšanai un garu sarunu saspiešanai.',
+    'Sarunas modeli izvēlas katram aģentam cilnē “Aģenti”. Šo modeli spraudnis izmanto savam darbam fonā — sarunu nosaukumiem, kopsavilkumiem un atstāstiem.',
   'settings.ai.GeneralSettings.auxiliary_model.6c245762': 'Palīgmodelis',
   'settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143':
-    'Sarunu nosaukumiem un saspiešanai. Ja nav izvēlēts, tiek izmantots pašas sarunas modelis; aģentam var norādīt savu, un tam ir priekšroka.',
+    'Sarunu nosaukumiem, kopsavilkumiem un atstāstiem. Ja nav izvēlēts, tiek izmantots pašas sarunas modelis; aģentam var norādīt savu, un tam ir priekšroka.',
   'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7': 'Palīguzdevumi pēc kārtas',
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Izpildīt palīguzdevumus pēc tam, kad galvenais modelis ir pabeidzis. Ieslēdziet lokāliem modeļiem ar ierobežotu caurlaidspēju.',

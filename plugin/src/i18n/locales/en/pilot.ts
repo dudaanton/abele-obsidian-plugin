@@ -1677,7 +1677,7 @@ export const en = {
     'Offered as a retry when a request fails. Used automatically in delegated runs,\n              where nobody can press a button.',
   'settings.ai.AgentEditorModal.background_model.905a0833': 'Background model',
   'settings.ai.AgentEditorModal.for_naming_and_compacting_this.772ec428':
-    "For naming and compacting this agent's chats. Unset, the plugin-wide Background\n              Model setting decides — and unset there too, the chat's own model does.",
+    "For the titles, summaries and recaps of this agent's chats. Unset, the plugin-wide Background\n              Model setting decides — and unset there too, the chat's own model does.",
   'settings.ai.AgentEditorModal.they_read_this_agent_s.81992c4a':
     "They read this agent's chats in this order, each given what the one before\n              returned: your messages before the agent does, its answers before they stay, or\n              both. An agent says what it thinks; a script decides. A chat can keep its own list.",
   'settings.ai.AgentEditorModal.blocks_are_joined_in_order.b7a98cc9':
@@ -1861,10 +1861,10 @@ export const en = {
     'Add another OpenAI-compatible provider',
   'settings.ai.GeneralSettings.background_model.eefa747e': 'Background Model',
   'settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa':
-    "Chat models are chosen per agent, on the Agents tab. This one is used for the\n          plugin's own background work — naming chats and compacting long conversations.",
+    "Chat models are chosen per agent, on the Agents tab. This one is used for the\n          plugin's own background work — chat titles, summaries and recaps.",
   'settings.ai.GeneralSettings.auxiliary_model.6c245762': 'Auxiliary Model',
   'settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143':
-    'Used for chat titles and compaction. Left unset, each chat uses the model it is\n            already talking to; an agent can name one of its own, which wins over this.',
+    'Used for chat titles, summaries and recaps. Left unset, each chat uses the model it is\n            already talking to; an agent can name one of its own, which wins over this.',
   'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7': 'Sequential Auxiliary',
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Run auxiliary tasks after the main model finishes. Enable for local models with limited throughput.',

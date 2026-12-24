@@ -1748,7 +1748,7 @@ export const es = {
     'Se ofrece para reintentar cuando falla una solicitud. En las ejecuciones delegadas, donde nadie puede pulsar un botón, se usa automáticamente.',
   'settings.ai.AgentEditorModal.background_model.905a0833': 'Modelo en segundo plano',
   'settings.ai.AgentEditorModal.for_naming_and_compacting_this.772ec428':
-    'Para poner nombre a los chats de este agente y compactarlos. Si no se define, decide el ajuste «Modelo en segundo plano» del complemento y, si tampoco está definido, se usa el modelo del propio chat.',
+    'Para los títulos, las descripciones y los resúmenes de los chats de este agente. Si no se define, decide el ajuste «Modelo en segundo plano» del complemento y, si tampoco está definido, se usa el modelo del propio chat.',
   'settings.ai.AgentEditorModal.they_read_this_agent_s.81992c4a':
     'Leen los chats de este agente en este orden, y cada uno recibe lo que devolvió el anterior: tus mensajes antes de que los lea el agente, sus respuestas antes de que queden en el chat, o ambos. Un agente da su opinión; un script decide. Un chat puede tener su propia lista.',
   'settings.ai.AgentEditorModal.blocks_are_joined_in_order.b7a98cc9':
@@ -1932,10 +1932,10 @@ export const es = {
     'Añadir otro proveedor compatible con OpenAI',
   'settings.ai.GeneralSettings.background_model.eefa747e': 'Modelo en segundo plano',
   'settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa':
-    'El modelo de chat se elige para cada agente en la pestaña Agentes. El complemento usa este modelo en segundo plano para titular chats y resumir conversaciones largas.',
+    'El modelo de chat se elige para cada agente en la pestaña Agentes. El complemento usa este modelo en segundo plano para los títulos, las descripciones y los resúmenes de los chats.',
   'settings.ai.GeneralSettings.auxiliary_model.6c245762': 'Modelo auxiliar',
   'settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143':
-    'Se usa para titular y resumir chats. Si no se especifica, se usa el modelo del chat. El modelo auxiliar del agente tiene prioridad.',
+    'Se usa para los títulos, las descripciones y los resúmenes de los chats. Si no se especifica, se usa el modelo del chat. El modelo auxiliar del agente tiene prioridad.',
   'settings.ai.GeneralSettings.sequential_auxiliary.f9fb6da7': 'Tareas auxiliares en secuencia',
   'settings.ai.GeneralSettings.run_auxiliary_tasks_after_the.d26cd159':
     'Ejecutar las tareas auxiliares cuando termine el modelo principal. Actívalo con modelos locales de capacidad limitada.',

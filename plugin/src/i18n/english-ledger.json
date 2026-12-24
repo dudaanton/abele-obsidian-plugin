@@ -10570,7 +10570,7 @@
     ]
   },
   "settings.ai.AgentEditorModal.for_naming_and_compacting_this.772ec428": {
-    "englishHash": "47871e7f40c2a14836ef68d211297c2e037c8bd3c49093e36baa73b1ae53f4c4",
+    "englishHash": "9037b2cb4000920871b53f1ca5b69ff95030d186d6f9320439faf31c6327dc87",
     "context": "Settings control, explanatory text, or display-only metadata",
     "reviewedLocales": [
       "ru",
@@ -11890,7 +11890,7 @@
     ]
   },
   "settings.ai.GeneralSettings.chat_models_are_chosen_per.1867a8fa": {
-    "englishHash": "329809721829f62fa7d7449bbf8848e095c880f81fe4b78ccd049cbc1fdc78cc",
+    "englishHash": "9dc20e032cc11df38ffc3d3c00b7941409af0151ee317055a9162368d4655b1d",
     "context": "Settings control, explanatory text, or display-only metadata",
     "reviewedLocales": [
       "ru",
@@ -11910,7 +11910,7 @@
     ]
   },
   "settings.ai.GeneralSettings.used_for_chat_titles_and.d3db0143": {
-    "englishHash": "9ad02152cc8391e76c0d0c6ee55cf40e1aa1776f3b3985ae196ef9f6dd016b9c",
+    "englishHash": "98959b2e7608a90e56f03fedc5ac44250db315a3d18977493f255625f7452f0f",
     "context": "Settings control, explanatory text, or display-only metadata",
     "reviewedLocales": [
       "ru",
