@@ -415,6 +415,7 @@
     "ai/session/ChatTurn.ts",
     "ai/session/ChatWakes.ts",
     "ai/CommentService.ts",
+    "ai/comments/ParentChats.ts",
     "ai/agents/types.ts",
     "ai/chatHistoryOrder.ts",
     "ai/chatNavigationDiscussionSearch.ts",
