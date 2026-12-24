@@ -51,7 +51,12 @@ function bounded(lines: string[], from = 0, unit = 'from'): string {
   for (; i < lines.length && out.length < TRACE_AGENT_LINES; i++) {
     const size = Buffer.byteLength(lines[i]) + 1
     if (bytes + size > TRACE_AGENT_BYTES && out.length) break
-    out.push(lines[i].slice(0, TRACE_AGENT_BYTES))
+    // `from` counts steps here, so a line past the ceiling is shortened, and says so.
+    out.push(
+      lines[i].length > TRACE_AGENT_BYTES
+        ? `${lines[i].slice(0, TRACE_AGENT_BYTES)}… line cut at the limit`
+        : lines[i]
+    )
     bytes += size
   }
   if (i < lines.length) out.push(`… cut at the limit; call again with ${unit}: ${from + i}`)
@@ -173,7 +178,7 @@ export function createTraceTools(resolve: () => TraceToolContext | undefined): A
       const result = await run(
         {
           ...c,
-          writeNote: (runId) => ctx?.app ? c.writeNote(runId, ctx.app) : c.writeNote(runId),
+          writeNote: (runId) => (ctx?.app ? c.writeNote(runId, ctx.app) : c.writeNote(runId)),
           removePoint: (file, line) =>
             c.removePoint(file, line, () => {
               _signal?.throwIfAborted()

@@ -634,7 +634,8 @@ fixed, then edit the rest by hand — and read a note again before editing it af
 
 `web_search` (Brave), `fetch`, `download_image`, `download_file`.
 
-Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to 30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.
+Foreground `fetch` accepts `timeout_ms` from 1 to 120000 milliseconds and defaults to
+30000. The two-minute maximum keeps a buffered request from holding the agent turn indefinitely.
 
 Use `fetch` with `background: {purpose: "Read shipment updates", format: "lines", wake: "output", contains: "READY"}` to
 collect output as complete records and return a task ID before the request finishes. Formats
@@ -1243,7 +1244,9 @@ order.http`), method, address as written and last status, and the environments.
   `into_recording` is true and no active recording handles the destination, the send stops
   before reaching the service and explains what to attach. An unknown
   outcome may have reached the service: never send again to find out.
-- `http_send_result(id, send, from?)` reads what came of a send, a page at a time.
+- `http_send_result(id, send, from?)` reads what came of a send, a page at a time. A line longer
+  than 2,000 characters, such as minified JSON, counts as several, so `from` can go on inside it.
+  A long answer from `http_send` ends with the `send` and `from` to read on with here.
 - `http_import(text, format?, collection?)` brings requests in from the text of a `.http` file, a
   curl line, a HAR file, an OpenAPI description, a Bruno request, or a Postman, Insomnia or Bruno
   export; its answer lists what was skipped and why. Values the source names go

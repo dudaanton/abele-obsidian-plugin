@@ -443,3 +443,13 @@ it('removes a point by source and requested line', async () => {
   await s.call('trace_point_remove', { file: 'src/sample.ts', line: 7 })
   expect(s.context.removePoint).toHaveBeenCalledWith('src/sample.ts', 7, expect.any(Function))
 })
+
+it('says when one step is too long for a page, instead of cutting it quietly', async () => {
+  const s = setup()
+  s.request.mockResolvedValueOnce({
+    folder: '/runs',
+    chosen: false,
+    runs: [{ ...summary, name: 'x'.repeat(7000) }],
+  })
+  expect(await s.call('trace_runs')).toMatch(/… line cut at the limit$/)
+})

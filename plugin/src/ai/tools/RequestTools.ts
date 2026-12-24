@@ -10,6 +10,7 @@ import type { RequestDoc } from '@/requests/wire'
 import type { ChatSession } from '../ChatSession'
 import { requestLifetime, untilAborted } from '@/requests/lifetime'
 import { TRACE_AGENT_BYTES, TRACE_AGENT_LINES } from './TraceTools'
+import { pieces } from '../resultStore'
 
 /** The saved requests the tools work on: the project the Requests view shows. */
 export interface RequestToolContext {
@@ -26,19 +27,31 @@ const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
 const req = (v: unknown) => (typeof v === 'string' ? v : '')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
-/** Lines under the agent's ceiling, saying where to go on when it stops. */
-function bounded(lines: string[], from = 0): string {
-  const out: string[] = []
+/**
+ * Lines under the agent's ceiling, saying where to go on when it stops. A line too long for one
+ * page goes in pieces, each counted by `from`; pieces shown together stand on one line again.
+ */
+function bounded(
+  lines: string[],
+  from = 0,
+  more = (next: number) => `call again with from: ${next}`
+): string {
+  const all = pieces(lines.join('\n'))
+  const start = Math.min(Math.max(0, Math.floor(from)), all.length)
+  let out = ''
   let bytes = 0
-  let i = from
-  for (; i < lines.length && out.length < TRACE_AGENT_LINES; i++) {
-    const size = Buffer.byteLength(lines[i]) + 1
-    if (bytes + size > TRACE_AGENT_BYTES && out.length) break
-    out.push(lines[i].slice(0, TRACE_AGENT_BYTES))
+  let i = start
+  for (; i < all.length && i - start < TRACE_AGENT_LINES; i++) {
+    const size = Buffer.byteLength(all[i].text) + 1
+    if (bytes + size > TRACE_AGENT_BYTES && i > start) break
+    if (i > start && !all[i].continued) out += '\n'
+    out += all[i].text
     bytes += size
   }
-  if (i < lines.length) out.push(`… cut at the limit; call again with from: ${i}`)
-  return out.join('\n')
+  if (all[start]?.continued) out = `(goes on inside a line)\n${out}`
+  if (i < all.length)
+    out += `\n… cut at the limit${all[i].continued ? ' inside a line' : ''}; ${more(i)}`
+  return out
 }
 
 const PAIRS = {
@@ -231,9 +244,9 @@ export function createRequestTools(
       'http_requests',
       'Saved requests',
       'List saved HTTP requests in a granted node project/worktree, without opening Requests. Pass node, project and workspace to select one; omit for the sole granted place. Lists collections, request ids, methods, addresses, last sends and environments. Read-only.',
-      {},
+      { from: { type: 'number', description: 'The line to go on from.' } },
       [],
-      async (c) => {
+      async (c, p) => {
         const m = await loaded(c)
         const lines = [
           `Project ${c.project}. Environment: ${m.state.environment ?? 'none'}${
@@ -254,7 +267,7 @@ export function createRequestTools(
           ]),
         ]
         return m.state.collections.length
-          ? bounded(lines)
+          ? bounded(lines, num(p.from))
           : `${lines[0]}\nNo saved requests yet. http_request_save makes one.`
       }
     ),
@@ -405,7 +418,7 @@ export function createRequestTools(
         switch (outcome.kind) {
           case 'answered': {
             const r = outcome.response
-            return bounded([
+            const intro = [
               head,
               `${r.status} ${r.reason} · ${r.ms} ms · ${r.bytes} B${r.cut ? ' (cut)' : ''}`,
               ...(run
@@ -417,8 +430,15 @@ export function createRequestTools(
                 ? [`Checks: ${r.checks.map((x) => `${x.passed ? '✓' : '✕'} ${x.text}`).join('; ')}`]
                 : []),
               'Body:',
-              ...r.body.split('\n'),
-            ])
+            ]
+            // Read on from the kept answer, which has one line before the body: never by sending
+            // again.
+            return bounded(
+              [...intro, ...r.body.split('\n')],
+              0,
+              (next) =>
+                `read on with http_send_result, send: ${sendId ?? '(id from http_request_read)'}, from: ${Math.max(0, next - pieces(intro.join('\n')).length + 1)}`
+            )
           }
           case 'failed':
             return `${head}\nDid not reach the service: ${outcome.reason}`
@@ -452,11 +472,17 @@ export function createRequestTools(
           imported,
           p.collection === undefined ? undefined : collectionName(p.collection)
         )
-        return bounded([
-          importWords(outcome, m.state.environment),
-          ...outcome.made,
-          ...(outcome.skipped.length ? ['Skipped:', ...outcome.skipped.map((x) => `  ${x}`)] : []),
-        ])
+        return bounded(
+          [
+            importWords(outcome, m.state.environment),
+            ...outcome.made,
+            ...(outcome.skipped.length
+              ? ['Skipped:', ...outcome.skipped.map((x) => `  ${x}`)]
+              : []),
+          ],
+          0,
+          () => 'the import is finished, do not repeat it: http_requests lists what it made'
+        )
       }
     ),
     tool(
@@ -480,10 +506,9 @@ export function createRequestTools(
           return `Outcome unknown: ${sentence(o.reason ?? `no answer in ${o.after}`)}. It may have reached the service.`
         if (o.kind !== 'answered') return 'Still sending.'
         const r = o.response
-        const from = num(p.from) ?? 0
         return bounded(
           [`${r.status} ${r.reason} · ${r.ms} ms · ${r.bytes} B`, ...r.body.split('\n')],
-          from
+          num(p.from)
         )
       }
     ),

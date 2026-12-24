@@ -270,3 +270,47 @@ it('reads a late answer from the node after an unknown result without resending'
   expect(s.node.sent).toHaveLength(1)
   expect(sent).toContain('201 Created')
 })
+
+describe('an answer on one long line', () => {
+  const body = JSON.stringify({
+    rows: Array.from({ length: 900 }, (_, i) => ({ id: i, name: `row ${i}` })),
+    last: 'the very end',
+  })
+  function answering() {
+    const s = setup()
+    const send = 's00000000000000000000000007'
+    vi.spyOn(s.node.rpc, 'send').mockResolvedValue({ send_id: send })
+    vi.spyOn(s.node.rpc, 'status').mockResolvedValue({
+      send: { id: send, at: '2026-01-02T03:04:05Z', method: 'GET', url: 'https://example.test' },
+      outcome: {
+        state: 'answered',
+        response: { status: 200, reason: 'OK', ms: 5, bytes: body.length, headers: [], body },
+      },
+    } as never)
+    vi.spyOn(s.node.rpc, 'history').mockResolvedValue([])
+    return s
+  }
+
+  it('can be read to its end from where the send stopped, without sending again', async () => {
+    const s = answering()
+    const id = 'Samples/Create sample.http'
+    const first = await s.call('http_send', { id })
+    expect(first).not.toContain('the very end')
+    const next = /read on with http_send_result, send: (\S+), from: (\d+)$/.exec(first)!
+    expect(next).not.toBeNull()
+
+    const clean = (page: string) =>
+      page.replace(/^\(goes on inside a line\)\n/, '').replace(/\n… cut at the limit.*$/, '')
+    let whole = clean(first.slice(first.indexOf('Body:\n') + 6))
+    let from: number | undefined = Number(next[2])
+    while (from !== undefined) {
+      const page = await s.call('http_send_result', { id, send: next[1], from })
+      whole += clean(page)
+      const more = /call again with from: (\d+)$/.exec(page)
+      from = more ? Number(more[1]) : undefined
+    }
+    expect(whole).toBe(body)
+    expect(s.node.rpc.send).toHaveBeenCalledOnce()
+    s.model.destroy()
+  })
+})
