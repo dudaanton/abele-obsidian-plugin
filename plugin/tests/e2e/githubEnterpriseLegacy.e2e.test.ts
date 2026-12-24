@@ -24,9 +24,6 @@ import {
 targets('desktop', 'phone')
 const available = isObsidianRunning() && hasTestApi()
 
-/** The server's log is read only while the worker is free, which it is not during an eval. */
-const settle = () => new Promise((r) => setTimeout(r, 500))
-
 for (const mode of ['legacy', 'no-raw'] as const) {
   describe.skipIf(!available)(`a GitHub file from an older Enterprise Server (${mode})`, () => {
     let gh: FakeGithub
@@ -115,8 +112,7 @@ for (const mode of ['legacy', 'no-raw'] as const) {
       expect(r.code).not.toContain('"encoding"')
       expect(r.long).toBe('export const setting200 = 200 // line 200 of a long file, reworked')
       expect(r.heading).toBe('Install')
-      await settle()
-      const blobs = gh.requests().some((l) => l.includes('/git/blobs/'))
+      const blobs = (await gh.drainRequests()).some((l) => l.includes('/git/blobs/'))
       // Only a server that ignores the raw type makes the tab go to the blob.
       expect(blobs).toBe(mode === 'no-raw')
     })
@@ -169,8 +165,7 @@ for (const mode of ['legacy', 'no-raw'] as const) {
       expect(r.small).toContain('const widgets = loadWidgets(count)')
       expect(r.small).not.toContain('"encoding"')
       expect(r.long).toContain('export const setting200 = 200')
-      await settle()
-      expect(gh.requests().some((l) => l.includes('/git/blobs/'))).toBe(true)
+      expect((await gh.drainRequests()).some((l) => l.includes('/git/blobs/'))).toBe(true)
     })
   })
 }

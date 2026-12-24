@@ -95,7 +95,8 @@ describe.skipIf(!available)('exact pinned-base GitHub links', () => {
         const paths = () => [...root.querySelectorAll('.abele-github-tree .tree-item-self')].map(r => r.dataset.path)
         report.all = paths()
         ;[...root.querySelectorAll('.abele-github-tree .abele-tabs__tab')].find(t => t.textContent.trim() === 'Changed files').click()
-        await wait(300)
+        // Assembled per file on demand: the project tree stays until the changed list replaces it.
+        await until(() => paths().includes('src/old.ts') && !paths().includes('src/README.md'), 20000)
         report.changed = paths()
         // Side-opening preserves the exact target, including for a path absent on that side.
         root.querySelector('.abele-github-tree [data-path="src/old.ts"]').click()

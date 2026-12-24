@@ -54,10 +54,9 @@ describe.skipIf(!available)('execution-agent GitHub connection boundary', () => 
   it.each(['off', 'ask'])(
     'an agent-opened tab never fetches people with its %s server-default connection',
     async (mode) => {
-      const profileQueries = () =>
-        gh.requests().filter((line) => line.startsWith('POST /api/graphql')).length
-      await new Promise((resolve) => setImmediate(resolve))
-      const before = profileQueries()
+      const profileQueries = async () =>
+        (await gh.drainRequests()).filter((line) => line.startsWith('POST /api/graphql')).length
+      const before = await profileQueries()
       const shown = evalAsync<boolean>(`(async()=>{
       ${PRELUDE}
       const agent=window.__abeleTest.AgentRegistry.getInstance().get(window.__connectionAgents[1])
@@ -73,8 +72,8 @@ describe.skipIf(!available)('execution-agent GitHub connection boundary', () => 
       } finally {leaf?.detach();agent.githubConnections.one=previous}
     })()`)
       expect(shown).toBe(true)
-      expect(await until(() => profileQueries() > before)).toBeTruthy()
-      expect(gh.requests().filter((line) => line.includes('account=one'))).toEqual([])
+      expect(await until(async () => (await profileQueries()) > before)).toBeTruthy()
+      expect((await gh.drainRequests()).filter((line) => line.includes('account=one'))).toEqual([])
     }
   )
 
@@ -100,7 +99,7 @@ describe.skipIf(!available)('execution-agent GitHub connection boundary', () => 
   })
 
   it('does not use an old Ask grant when a tool-opened tab receives another account token', async () => {
-    const before = gh.requests().filter((line) => line.includes('account=one')).length
+    const before = (await gh.drainRequests()).filter((line) => line.includes('account=one')).length
     const result = evalAsync<{ loaded: boolean; refused: boolean; empty: boolean }>(`(async()=>{
       ${PRELUDE}
       const config=window.__abeleTest.AbeleConfig.getInstance()
@@ -126,9 +125,9 @@ describe.skipIf(!available)('execution-agent GitHub connection boundary', () => 
       }
     })()`)
     expect(result).toEqual({ loaded: true, refused: true, empty: true })
-    // Yield through the request-log stream after the app has settled the refused load.
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(gh.requests().filter((line) => line.includes('account=one'))).toHaveLength(before)
+    expect((await gh.drainRequests()).filter((line) => line.includes('account=one'))).toHaveLength(
+      before
+    )
   })
 
   it('falls back for a commit even when the first account can read repository metadata', () => {

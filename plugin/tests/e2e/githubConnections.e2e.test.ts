@@ -182,15 +182,17 @@ describe.skipIf(!available)(
         exposed ||= modal.textContent.includes(token)
         const cancel = [...modal.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel')
         cancel.click()
-        await wait(100)
+        // The next credential has to go into a new form, not into this one on its way out.
+        if (!await until(() => !modal.isConnected)) throw Error('The connection form did not close')
       }
       return {accounts, exposed, unchanged:JSON.stringify(config.github) === before}
     })()`)
       expect(result.accounts).toEqual(['sample-account-one', 'sample-account-two'])
       expect(result.exposed).toBe(false)
       expect(result.unchanged).toBe(true)
-      await new Promise((resolve) => setTimeout(resolve, 200))
-      expect(server.requests().filter((r) => r.includes('/api/v3/user')).length).toBe(2)
+      expect((await server.drainRequests()).filter((r) => r.includes('/api/v3/user')).length).toBe(
+        2
+      )
     })
 
     it('keeps the long connection list and editor controls inside the phone screen', async () => {

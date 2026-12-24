@@ -90,12 +90,6 @@ const useNotificationsToken = () =>
     })()`
   )
 
-/**
- * A turn of this worker's event loop: the fake server's log is read only between the blocking
- * calls into the app, so what it answered during one is there after this.
- */
-const serverLog = () => new Promise((resolve) => setTimeout(resolve, 300))
-
 /** Closes the panel and the GitHub tabs, and folds the right sidebar the panel opened. */
 const closeAll = () =>
   evalRaw(
@@ -251,10 +245,10 @@ describe.skipIf(!available)('GitHub notifications', () => {
       { id: '103', unread: true },
       { id: '104', unread: false },
     ])
-    await serverLog()
+    const log = await gh.drainRequests()
     // Once, by the check; opening asked nothing of the kind.
-    expect(gh.requests().filter((l) => l.startsWith('PATCH '))).toEqual([])
-    expect(gh.requests().filter((l) => l.startsWith('DELETE '))).toEqual([
+    expect(log.filter((l) => l.startsWith('PATCH '))).toEqual([])
+    expect(log.filter((l) => l.startsWith('DELETE '))).toEqual([
       'DELETE /api/v3/notifications/threads/101',
     ])
     expect(r.shot).toMatch(/\.png$/)
@@ -319,13 +313,11 @@ describe.skipIf(!available)('GitHub notifications', () => {
     expect(r.afterAll).toBe(true)
     expect(r.afterRead).toEqual(['102', '103', '104'])
     expect(r.afterDone).toEqual(['102', '103'])
-    await serverLog()
-    expect(gh.requests()).toContain('DELETE /api/v3/notifications/threads/104')
-    expect(gh.requests()).toContain('PUT /api/v3/notifications')
+    const log = await gh.drainRequests()
+    expect(log).toContain('DELETE /api/v3/notifications/threads/104')
+    expect(log).toContain('PUT /api/v3/notifications')
     // Asked again for a list that had not changed, it was answered "not modified".
-    expect(
-      gh.requests().filter((l) => l.startsWith('GET /api/v3/notifications')).length
-    ).toBeGreaterThan(1)
+    expect(log.filter((l) => l.startsWith('GET /api/v3/notifications')).length).toBeGreaterThan(1)
   })
 })
 
@@ -379,7 +371,9 @@ describe.skipIf(!available || onPhone())('GitHub notifications on a phone', () =
       ${PANEL}
       const report = { phone: document.body.classList.contains('is-phone') }
       if (!(await openPanel())) return { ...report, error: 'no panel: ' + (panel()?.textContent.slice(0, 600) ?? 'none') }
-      await wait(800)
+      // The drawer slides in: measured on its way, everything in it is past the screen's edge.
+      if (!(await until(() => { const b = panel().getBoundingClientRect(); return b.width > 0 && b.left >= -1 && b.right <= innerWidth + 1 })))
+        return { ...report, error: 'the drawer never came to rest: ' + JSON.stringify(panel()?.getBoundingClientRect()) }
       const root = panel()
       const content = panelLeaf().view.contentEl
       const edge = Math.min(content.getBoundingClientRect().right, window.innerWidth)
@@ -405,7 +399,7 @@ describe.skipIf(!available || onPhone())('GitHub notifications on a phone', () =
       if (!leaf) return { ...report, error: 'no tab opened' }
       await until(() => loaded(leaf, 'Loader hangs on an empty list'), 20000)
       report.opened = leaf.view.model.url
-      await wait(800)
+      await until(() => app.workspace.rightSplit.collapsed, 5000)
       report.drawerClosed = app.workspace.rightSplit.collapsed
       await shoot('phone-opened.png')
       return report

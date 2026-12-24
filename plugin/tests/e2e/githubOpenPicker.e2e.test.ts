@@ -173,11 +173,8 @@ describe.skipIf(!available)('the Open GitHub link or item picker', () => {
       }
     })()`)
     expect(result.error).toBeUndefined()
-    // The server's log is read while this worker is free, which it was not during the eval.
-    await new Promise((resolve) => setTimeout(resolve, 500))
     // Only the searches for what was typed here: 'w', 'wi', … 'widget'.
-    const typed = gh
-      .requests()
+    const typed = (await gh.drainRequests())
       .map((r) => decodeURIComponent(r.replace(/\+/g, ' ')))
       .filter((r) => r.includes('/search/issues'))
       .map((r) => / (w\w*) in:title/.exec(r)?.[1])
