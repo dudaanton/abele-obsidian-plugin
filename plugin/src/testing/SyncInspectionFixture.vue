@@ -135,6 +135,7 @@ const history: ReturnType<typeof tokenHistory> = {
         })),
       versionBytes: async () => new TextEncoder().encode('Sample earlier contents\n'),
     }) as unknown as V2EngineClient,
+  clients: () => [],
   entryFor: async () => ({
     path: 'Notes/sample-different.md',
     wirePath: 'Notes/sample-different.md',
