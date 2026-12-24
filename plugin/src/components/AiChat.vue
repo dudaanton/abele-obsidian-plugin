@@ -611,6 +611,7 @@ import { useChatNavigation } from '@/composables/useChatNavigation'
 import { filesOf, useChatComposer } from '@/composables/useChatComposer'
 import { useChatNodeAccess } from '@/composables/useChatNodeAccess'
 import { useChatPrompts } from '@/composables/useChatPrompts'
+import { useChatSending } from '@/composables/useChatSending'
 export type { BranchInfo } from '@/composables/useChatBranchInfo'
 import { useChatKeyboardGap } from '@/composables/useChatKeyboardGap'
 import AiChatInput from './AiChatInput.vue'
@@ -649,11 +650,10 @@ import TemplateVariablesModal from './TemplateVariablesModal.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ChatService } from '@/ai/ChatService'
 import AiNodeScopeChips from './AiNodeScopeChips.vue'
-import { fileMentions } from '@/ai/fileMentions'
 import { GlobalStore } from '@/stores/GlobalStore'
 
 import type { ChatMessage, ChatReplyTo, MessageComment } from '@/ai/types'
-import { agentReplyText, composerText } from '@/ai/replyLinks'
+import { composerText } from '@/ai/replyLinks'
 import { sameConversation, type ConversationOwner } from '@/ai/draftImports'
 import { revealAnchor, captureSelectionLink } from '@/ai/openChat'
 import { ScriptService } from '@/scripting/ScriptService'
@@ -661,7 +661,6 @@ import ChatBindingState from './ChatBindingState.vue'
 import { selectionMenu } from '@/scripting/selectionMenuScripts'
 import { copyFullChatLog } from '@/ai/chatOwnerExport'
 import { captureChatScriptTarget, chatScriptAction } from '@/scripting/runFromChat'
-import { discoverSkills } from '@/ai/tools/SkillTool'
 import { isChatLog } from '@/ai/chatText'
 import { insertMessageCard } from '@/ai/messageCards'
 import ChatArtifacts from './ChatArtifacts.vue'
@@ -1864,83 +1863,6 @@ const { focusComposer, stopFocusing, consumePendingInput } = useChatComposer({
   attachmentOwner,
 })
 
-const awaitingAdmission = new WeakSet<ChatSession>()
-const onSend = async (content: string, attachments: string[] = [], replyTo?: ChatReplyTo[]) => {
-  const s = session.value
-  if (!s) return
-
-  // Update draft content if editing
-  if (s.draft.value.editingDraftId) {
-    if (attachments.length)
-      s.updateDraftContent(s.draft.value.editingDraftId, content, replyTo, attachments)
-    else if (replyTo?.length) s.updateDraftContent(s.draft.value.editingDraftId, content, replyTo)
-    else s.updateDraftContent(s.draft.value.editingDraftId, content)
-    delete s.draft.value.editingDraftId
-    return
-  }
-
-  // Answer pending question with typed text
-  if (s.pendingQuestions.value) {
-    // An answer is the tool's result, which is text. Its files go right behind it as a message
-    // of their own, which waits in the queue and reaches the agent in the same turn.
-    const files = attachments.length ? s.sendMessage('', attachments) : undefined
-    s.answerCurrentQuestion(
-      [
-        agentReplyText(content, replyTo),
-        attachments.length && `(attached: ${attachments.join(', ')})`,
-      ]
-        .filter(Boolean)
-        .join('\n')
-    )
-    await files
-    return
-  }
-
-  if (awaitingAdmission.has(s)) return
-  // Auto-reject pending tool call when user sends a message instead
-  if (s.pendingToolCalls.value.length > 0) {
-    // Whatever goes wrong with the call behind it is said on that call's own card.
-    void Promise.resolve(s.rejectToolCall('User sent a new message')).catch((error: unknown) => {
-      console.error('[Abele] Could not go on after a refused tool call', error)
-    })
-  }
-
-  for (const path of fileMentions(content)) s.scopeResolver.addFile(path)
-  scrollOnUserSend()
-  if (s.phoneHistoryPaged) {
-    const draft = s.draft.value
-    const text = draft.text
-    const files = draft.attachments.slice()
-    awaitingAdmission.add(s)
-    try {
-      await s.sendComposerMessage(content, attachments, replyTo, () => {
-        awaitingAdmission.delete(s)
-        if (
-          draft.text !== text ||
-          draft.attachments.length !== files.length ||
-          files.some((file, i) => draft.attachments[i] !== file)
-        )
-          return
-        if (session.value === s && chatInput.value?.takeDraft() === draft) {
-          chatInput.value.putDraft({ text: '', attachments: [] })
-          composing.value = false
-        } else {
-          draft.text = ''
-          draft.attachments = []
-        }
-      })
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) reportReplyError(error)
-    } finally {
-      awaitingAdmission.delete(s)
-    }
-    return
-  }
-  // A message that replies to nothing goes as it always did.
-  if (replyTo?.length) await s.sendMessage(content, attachments, undefined, replyTo)
-  else await s.sendMessage(content, attachments)
-}
-
 /**
  * The composer has the focus, and on a phone the keyboard with it. In the class binding, not
  * put on the element by hand: the binding rewrites the class list whenever another of its
@@ -1951,80 +1873,6 @@ const keyboardOpen = ref(false)
 const onInputFocus = (focused: boolean) => {
   if (focused) measureBottomGap()
   keyboardOpen.value = focused
-}
-
-const onCommand = async (command: string, accepted?: () => void) => {
-  const s = session.value
-  if (!s) return
-
-  switch (command) {
-    case '/compact':
-      s.compact().catch(() => {
-        return
-      })
-      break
-    case '/new':
-      if ((await onNewTab()) && accepted) void nextTick(accepted)
-      break
-    case '/load':
-      historyOpen.value = true
-      break
-    case '/scope':
-      openSetup('scope')
-      break
-    case '/prompt':
-      // The prompts are in the «/» list now: open it.
-      chatInput.value?.setText('/')
-      break
-    default:
-      if (command.startsWith('/')) {
-        await onSkillCommand(command, accepted)
-      }
-  }
-}
-
-const getSkillModelKey = (skillName: string): string | undefined => {
-  const { app } = GlobalStore.getInstance()
-  const skills = discoverSkills()
-  const skill = skills.find((s) => s.name === skillName)
-  if (!skill) return undefined
-  const file = app.vault.getAbstractFileByPath(skill.path)
-  if (!(file instanceof TFile)) return undefined
-  const cache = app.metadataCache.getFileCache(file)
-  return cache?.frontmatter?.['ai-model'] as string | undefined
-}
-
-const onSkillCommand = async (command: string, accepted?: () => void) => {
-  const rest = command.slice(1)
-  const spaceIdx = rest.indexOf(' ')
-  const skillName = spaceIdx >= 0 ? rest.slice(0, spaceIdx).trim() : rest.trim()
-  const args = spaceIdx >= 0 ? rest.slice(spaceIdx + 1).trim() : ''
-
-  const skills = discoverSkills()
-  if (!skills.some((s) => s.name === skillName)) {
-    new Notice(t('streamB.unknownCommand.bdfb15', { v0: String(skillName) }))
-    return
-  }
-
-  const owner = session.value
-  if (!owner || awaitingAdmission.has(owner)) return
-  const apply = () => {
-    if (session.value !== owner) return
-    applyAiModelProperty(getSkillModelKey(skillName))
-    scrollOnUserSend()
-  }
-  awaitingAdmission.add(owner)
-  try {
-    await owner.injectSkill(skillName, args || undefined, () => {
-      awaitingAdmission.delete(owner)
-      apply()
-      accepted?.()
-    })
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === 'AbortError')) reportReplyError(error)
-  } finally {
-    awaitingAdmission.delete(owner)
-  }
 }
 
 const {
@@ -2040,6 +1888,22 @@ const {
     setupOpen.value = false
   },
   readFile: (file) => GlobalStore.getInstance().app.vault.read(file),
+})
+
+const { onSend, onCommand, onAbort, onContinue, onRemoveQueued, onEditQueued } = useChatSending({
+  session,
+  chatInput,
+  composing,
+  isExecutingTool,
+  scrollOnUserSend,
+  focusComposer,
+  reportReplyError,
+  applyAiModelProperty,
+  openSetup,
+  openHistory: () => {
+    historyOpen.value = true
+  },
+  onNewTab: () => onNewTab(),
 })
 
 // Capture the live conversation itself when an import starts. Moving a comment out of the
@@ -2118,58 +1982,8 @@ const onFileDrop = async (e: DragEvent) => {
   await chatInput.value?.importFiles(fileList)
 }
 
-const onAbort = () => {
-  const s = session.value
-  if (!s) return
-
-  // Stopping cancels what was queued behind the answer, so the text goes back where it was
-  // typed rather than disappearing: after whatever is in the box now, in the order it was sent.
-  const queued = s.takeQueuedMessages()
-  if (queued.length) {
-    const { app } = GlobalStore.getInstance()
-    const draft = chatInput.value?.takeDraft() ?? { text: '', attachments: [] }
-    const files = queued
-      .flatMap((q) => q.attachments ?? [])
-      .map((path) => app.vault.getAbstractFileByPath(path))
-      .filter((file): file is TFile => file instanceof TFile)
-    chatInput.value?.putDraft({
-      text: [...queued.map((q) => composerText(q.content, q.replyTo)), draft.text]
-        .filter(Boolean)
-        .join('\n'),
-      attachments: [...draft.attachments, ...files.filter((f) => !draft.attachments.includes(f))],
-    })
-  }
-
-  if (isExecutingTool.value) {
-    s.abortToolExecution()
-  } else {
-    s.abort()
-  }
-}
-
 /** Typed while the agent was working, waiting for the next iteration of its loop. */
 const queuedMessages = computed(() => session.value?.queuedMessages.value ?? [])
-
-const onRemoveQueued = (id: string) => session.value?.removeQueuedMessage(id)
-
-const onEditQueued = (id: string) => {
-  const s = session.value
-  const input = chatInput.value
-  const queued = s?.queuedMessages.value.find((q) => q.id === id)
-  if (!s || !input || !queued) return
-  const draft = input.takeDraft()
-  input.putDraft({
-    text: [composerText(queued.content, queued.replyTo), draft.text].filter(Boolean).join('\n'),
-    attachments: [
-      ...draft.attachments,
-      ...filesOf(queued.attachments).filter(
-        (file) => !draft.attachments.some((a) => a.path === file.path)
-      ),
-    ],
-  })
-  s.removeQueuedMessage(id)
-  void nextTick(focusComposer)
-}
 
 const hasFallbackModel = computed(() => session.value?.hasFallbackModel ?? false)
 
@@ -2204,11 +2018,6 @@ const onRetryWithFallback = async () => {
   const s = session.value
   if (!s || !s.useFallbackModel()) return
   await s.retryRequest()
-}
-
-const onContinue = async () => {
-  scrollOnUserSend()
-  await session.value?.sendMessage('Continue')
 }
 
 // A new chat is the ordinary one at once; working on a node is picked in it, from its agents.
