@@ -273,6 +273,52 @@ describe('an environment changed on another device', () => {
   })
 })
 
+describe('values a script gives', () => {
+  const other = 'Samples/Read sample.http'
+  /** Two requests whose scripts keep a value of their own, a new one each time. */
+  const scripted = async (when: 'before' | 'after') => {
+    const node = fakeNode({ revisions: true })
+    node.files.set(id, doc({ scripts: { [when]: 'One' } }))
+    node.files.set(other, doc({ name: 'Read sample', scripts: { [when]: 'Two' } }))
+    let n = 0
+    const run = vi.fn(async (name: string) => ({ vars: { nonce: `n${++n}`, [name]: 'kept' } }))
+    const model = new RequestsModel(node.rpc, 'project-1', ports({ scripts: { run } }))
+    await model.load()
+    const kept = () =>
+      Object.fromEntries(node.envs.get('local')!.vars.map((v) => [v.key, v.value] as const))
+    return { node, model, kept }
+  }
+
+  it.each(['before', 'after'] as const)(
+    'are all kept when two sends go together, run %s them',
+    async (when) => {
+      const { node, model, kept } = await scripted(when)
+      await Promise.all([id, other].map((r) => model.send(r, { interactive: true })))
+      expect(node.sent).toHaveLength(2)
+      expect(kept()).toMatchObject({ nonce: 'n2', One: 'kept', Two: 'kept' })
+    }
+  )
+
+  it('go beside what another device changed, and the request goes out', async () => {
+    const { node, model, kept } = await scripted('before')
+    node.envs.set('local', {
+      name: 'local',
+      vars: [
+        { key: 'base', value: 'https://elsewhere.test' },
+        { key: 'region', value: 'north' },
+      ],
+    })
+    await model.send(id, { interactive: true })
+    expect(node.sent).toHaveLength(1)
+    expect(kept()).toMatchObject({
+      base: 'https://elsewhere.test',
+      region: 'north',
+      nonce: 'n1',
+      One: 'kept',
+    })
+  })
+})
+
 describe('a node that keeps no revisions', () => {
   it('is asked for none and takes every save, as before', async () => {
     const { node, model } = await opened(false)

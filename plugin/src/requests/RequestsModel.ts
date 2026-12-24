@@ -154,6 +154,8 @@ export class RequestsModel {
   /** All that was sent to be saved with no answer since the last save confirmed: any of it may
    * be what the node has now. */
   private readonly unanswered = new Map<string, Set<string>>()
+  /** The write of an environment on its way: each is based on what the one before wrote. */
+  private environmentTurn?: Promise<unknown>
   /** A new send or answer selection supersedes reads already in flight. */
   private readonly answerReads = new Map<string, symbol>()
   /** The sends of a request side by side, in the order Send was pressed. The tab shows the last of
@@ -358,20 +360,11 @@ export class RequestsModel {
   }
 
   /** `base` is the project file as it was when the environment was opened for editing. */
-  async saveEnvironment(env: EnvironmentDoc, base?: FileEnvironmentBase) {
-    if (this.files?.wasEnvironment(env.name)) {
-      const saved = await this.files.saveEnvironment(env, base)
-      if (env.name === this.state.environment) this.state.env = saved
-      return saved
-    }
-    // A secret's value never leaves memory: what was typed for it is kept here, not written.
-    this.held.remember(env)
-    const saved = await this.rpc
-      .saveEnvironment(this.projectId, {
-        ...env,
-        vars: env.vars.map(({ value, ...v }) => (v.secret ? v : { ...v, value: value ?? '' })),
-      })
-      .catch(async (error: unknown) => {
+  saveEnvironment(env: EnvironmentDoc, base?: FileEnvironmentBase) {
+    return this.environmentInTurn(async () => {
+      try {
+        return await this.writeEnvironment(env, base)
+      } catch (error) {
         if (!isConflict(error)) throw error
         // Opened again, it shows what the other device wrote.
         if (env.name === this.chosenEnvironment())
@@ -379,7 +372,32 @@ export class RequestsModel {
             console.debug('[requests] Changed environment not read', e)
           )
         throw new Error(reasonOf(error))
-      })
+      }
+    })
+  }
+
+  private async environmentInTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = this.environmentTurn ? this.environmentTurn.catch(() => {}).then(work) : work()
+    this.environmentTurn = turn
+    try {
+      return await turn
+    } finally {
+      if (this.environmentTurn === turn) this.environmentTurn = undefined
+    }
+  }
+
+  private async writeEnvironment(env: EnvironmentDoc, base?: FileEnvironmentBase) {
+    if (this.files?.wasEnvironment(env.name)) {
+      const saved = await this.files.saveEnvironment(env, base)
+      if (env.name === this.state.environment) this.state.env = saved
+      return saved
+    }
+    // A secret's value never leaves memory: what was typed for it is kept here, not written.
+    this.held.remember(env)
+    const saved = await this.rpc.saveEnvironment(this.projectId, {
+      ...env,
+      vars: env.vars.map(({ value, ...v }) => (v.secret ? v : { ...v, value: value ?? '' })),
+    })
     if (env.name === this.state.environment) this.state.env = saved
     if (!this.state.environments.includes(env.name)) this.state.environments.push(env.name)
     return saved
@@ -1213,12 +1231,31 @@ export class RequestsModel {
     origin: string | undefined
   ) {
     if (!environment) return
-    const env =
-      environment === this.state.environment
-        ? this.state.env
-        : this.files?.wasEnvironment(environment)
-          ? this.files.environments.find((e) => e.id === environment)?.doc
-          : await this.rpc.environment(this.projectId, environment)
+    await this.environmentInTurn(async () => {
+      const known =
+        environment === this.state.environment
+          ? this.state.env
+          : this.files?.wasEnvironment(environment)
+            ? this.files.environments.find((e) => e.id === environment)?.doc
+            : await this.rpc.environment(this.projectId, environment)
+      try {
+        await this.addVars(known, values, origin)
+      } catch (error) {
+        if (!isConflict(error)) throw error
+        // Changed on another device: the script's own values go beside what is there now.
+        const now = await this.rpc.environment(this.projectId, environment)
+        await this.addVars(now, values, origin).catch((again: unknown) => {
+          throw isConflict(again) ? new Error(reasonOf(again)) : again
+        })
+      }
+    })
+  }
+
+  private async addVars(
+    env: EnvironmentDoc | undefined,
+    values: Record<string, string>,
+    origin: string | undefined
+  ) {
     if (!env) return
     let changed = false
     const vars = env.vars.map((v) => ({ ...v }))
@@ -1235,7 +1272,7 @@ export class RequestsModel {
         changed = true
       }
     }
-    if (changed) await this.saveEnvironment({ ...env, vars })
+    if (changed) await this.writeEnvironment({ ...env, vars })
   }
 
   // ── History ──
