@@ -1,9 +1,6 @@
-import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { addFolderDebugMenu } from '@/debugger/folderActions'
 import { t } from '@/i18n'
-import { Menu, Notice, Platform } from 'obsidian'
-import { ChannelError } from '@abele/channel-protocol'
-import { NodeSuggestModal } from '@/components/nodeWork/NodeSuggestModal'
+import { Menu, Platform } from 'obsidian'
 import { confirmDialog } from '@/components/obsidian/dialogs'
 import {
   changeProjectExternalBrowsing,
@@ -13,18 +10,19 @@ import {
 import { GlobalStore } from '@/stores/GlobalStore'
 import { NodeService } from './NodeService'
 import { NodePathMutations } from './NodePathMutations'
-import { pathPages } from './nodePathWire'
 import { openNodeWorktreeDialog } from './NodePathDialogs'
 import { openNodePathTab } from './nodePathNavigation'
 import { freezeNodePathContext, nodePathOwnerActions } from './NodePathOwnerActions'
 import type { NodePathModel, PathTarget } from './NodePathModel'
-import { worktreeDisplayPath, waitForWorktreeJob } from './worktreePresentation'
-import { nodeAdvertisesMethod } from './advertisedMethods'
-import { worktreeBusy } from './worktreeBusy'
 import { nodePathAction } from './nodePathAction'
 import { addNodeTreeActions } from './nodePathFileMenu'
 import { newNodePathChat } from './nodePathNewChat'
-import { attachNodePathWorktree, removeNodePathFolder } from './nodePathFolders'
+import {
+  deleteNodePathWorktree,
+  initNodePathRepository,
+  pickNodePathWorktree,
+  removeNodePathFolder,
+} from './nodePathFolders'
 
 const app = () => GlobalStore.getInstance().app
 
@@ -115,53 +113,7 @@ function rowMenu(
       t('streamB.attachAWorktree.e28b2d'),
       'link',
       online && model.capabilities.value.includes('node_path_v2'),
-      async () => {
-        if (
-          !(await confirmDialog({
-            title: t('streamB.attachAnExistingWorktree.52c0f9'),
-            message: t('node.files.attachMessage'),
-            confirmText: t('streamB.allowEditing.8195ed'),
-          }))
-        )
-          return
-        if (external !== true) {
-          const allowed = await changeProjectExternalBrowsing(
-            connection.client,
-            target.projectId,
-            true,
-            async () => true
-          )
-          if (!allowed) return
-        }
-        const rows = await pathPages((cursor) =>
-          connection.client.repository.worktrees({
-            project_id: target.projectId,
-            include_selection: true,
-            ...(nodeAdvertisesMethod(connection.client, 'repository.v1.file.directory')
-              ? { include_identity: true }
-              : {}),
-            cursor,
-          })
-        )
-        new NodeSuggestModal(
-          app(),
-          rows
-            .filter((w) => !w.listed && w.availability === 'available')
-            .map((w) => ({
-              id: w.worktree_id,
-              title: w.branch?.replace(/^refs\/heads\//, '') ?? t('streamB.detached.134385'),
-              note: worktreeDisplayPath(w.path_label, w.branch),
-              icon: 'git-branch',
-              kind: t('streamB.pickerExistingWorktree'),
-            })),
-          t('streamB.attachAnExistingWorktree.52c0f9'),
-          (item) =>
-            nodePathAction(async () => {
-              const row = rows.find((entry) => entry.worktree_id === item.id)
-              if (row) await attachNodePathWorktree(model, target, row)
-            })
-        ).open()
-      }
+      () => pickNodePathWorktree(model, connection.client, target, external)
     )
     // The project's other worktrees, Orca's among them, opened to read-only browsing or closed
     // again. A node that says whether browsing is on gets one switch with its check; one that
@@ -207,77 +159,7 @@ function rowMenu(
         t('streamB.deleteTheWorktree.ca8a5f'),
         'trash',
         online && model.capabilities.value.includes('node_path_worktrees'),
-        async () => {
-          const rows = await pathPages((cursor) =>
-            connection.client.repository.worktrees({
-              project_id: target.projectId,
-              include_selection: true,
-              cursor,
-            })
-          )
-          const selected = rows.find((w) => w.worktree_id === target.id)
-          if (!selected || selected.kind === 'root')
-            throw new UiError(uiMessage('streamB.thisWorktreeIsNoLongerAvailableFor.44dd46'))
-          if (
-            !(await confirmDialog({
-              title: t('streamB.deleteWorktree.89ba18'),
-              message: t('streamB.deleteThisRemovesTheWorkingCopyNot.d7af59', {
-                v0: worktreeDisplayPath(selected.path_label, selected.branch),
-              }),
-              confirmText: t('streamB.deleteWorktree.348a63'),
-            }))
-          )
-            return
-          const observation = await connection.client.repository.observe({ worktree_id: target.id })
-          if (observation.revision.kind !== 'working')
-            throw new UiError(uiMessage('streamB.theNodeDidNotReturnACurrent.beb9d0'))
-          try {
-            if (selected.kind === 'managed' && selected.workspace_id) {
-              const reservation = await new NodePathMutations(connection.client).removeManaged(
-                selected.workspace_id
-              )
-              const job = await waitForWorktreeJob(() =>
-                connection.client.getJob(reservation.job_id)
-              )
-              if (job.state === 'failed' || job.state === 'needs_attention')
-                throw new ChannelError(job.error ?? 'workspace_remove_failed')
-              if (job.state === 'queued' || job.state === 'running') {
-                new Notice(t('streamB.worktreeDeletionPending'))
-                return
-              }
-            } else
-              await new NodePathMutations(connection.client).delete(
-                target,
-                selected,
-                observation.revision.observation_id
-              )
-          } catch (error) {
-            const busy = worktreeBusy(error, model, target)
-            if (!busy) throw error
-            const holders = busy.labels.join(', ') || t('node.files.unknownHolder')
-            if (!busy.sessions.length) {
-              new Notice(t('node.files.worktreeBusy', { holders }))
-              return
-            }
-            if (
-              await confirmDialog({
-                title: t('node.files.worktreeBusyTitle'),
-                message: t('node.files.worktreeBusy', { holders }),
-                confirmText: t('node.files.stopSessions'),
-              })
-            ) {
-              for (const session of busy.sessions) await connection.client.stopSession(session.id)
-              new Notice(t('node.files.sessionsStopped'))
-            }
-            return
-          }
-          if (model.selected.value === target.id) {
-            const root = folder.copies.find((copy) => copy.kind === 'project')
-            if (root) await model.select(root.id)
-            else model.selected.value = ''
-          }
-          await model.refresh()
-        }
+        () => deleteNodePathWorktree(model, connection.client, folder, target)
       )
     }
   } else
@@ -285,24 +167,7 @@ function rowMenu(
       t('streamB.makeItAGitRepository.d23582'),
       'folder-git-2',
       online && model.capabilities.value.includes('node_path_v2'),
-      async () => {
-        if (
-          !(await confirmDialog({
-            title: t('streamB.initializeGitRepository.9ce562'),
-            message: t('streamB.initializeGitInNoFirstCommitIs.2c7d56', {
-              v0: String(folder.path),
-            }),
-            confirmText: t('streamB.initializeGit.4ee149'),
-          }))
-        )
-          return
-        await new NodePathMutations(connection.client).init(folder.id, 'main')
-        await model.refresh()
-        const root = model.targets.value.find(
-          (translationItem) => translationItem.projectId === folder.id
-        )
-        if (root) await model.select(root.id)
-      }
+      () => initNodePathRepository(model, connection.client, folder)
     )
   add(t('streamB.giveAChatAccess.8fcd7f'), 'folder-key', !!owner, () =>
     owner!.grant(freezeNodePathContext({ target }))
