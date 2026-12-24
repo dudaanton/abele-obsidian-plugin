@@ -19,12 +19,12 @@ import {
 } from './core/model'
 import { moveIds } from './core/selection'
 import { clipOf, copyOps, parseClip } from './core/copy'
-import { lineBounds, linesOf } from './core/primitives'
-import { labelPoint, paintedRoute, routeSamples } from './core/scene'
+import { pickedOn, type CanvasPicked } from './core/picked'
+import { linesOf } from './core/primitives'
 import { hitNode } from './core/selection'
 import { canvasKey, frameAround, pastedUrl, PICTURE_TYPES, pictureSize } from './editorKeys'
 import { CARD_SIZE, connectionAt } from './input'
-import { allInkEntries, inkBounds, inkEntries } from './core/ink'
+import { allInkEntries, inkEntries } from './core/ink'
 import { canvasVisibility } from './core/visibility'
 import type { CanvasSession, GraphTransform } from './core/session'
 import { CanvasSessionError } from './core/session'
@@ -82,18 +82,6 @@ export interface CanvasEditorPorts {
   createNote?(name: string, text: string): Promise<string | null>
   /** What a drop from the host's own file list carries, as paths in the vault. */
   droppedPaths?(event: DragEvent): string[]
-}
-/** What is picked, for a bar of actions standing over it. */
-export interface CanvasPicked {
-  ids: string[]
-  kinds: ('text' | 'shape' | 'file' | 'link' | 'group' | 'connection' | 'line' | 'stroke')[]
-  /** Around all of it, in the canvas's own units. */
-  rect: Rect | null
-  /**
-   * Where the bar of actions stands over it: around all of it, or for one connection or line,
-   * at its label in the middle of the line, so the bar opens at the line that was pressed.
-   */
-  anchor: Rect | null
 }
 /** Fields the editor reads its next action's values from, by what they hold. */
 export type CanvasField =
@@ -218,7 +206,7 @@ export class CanvasEditor {
       // Keep those pending values until Apply reads them.
       this.refresh(false)
     },
-    picked: (): CanvasPicked => this.picked(),
+    picked: (): CanvasPicked => pickedOn(this.graph(), this.selected),
     editing: (): string | null => this.editing,
     textField: (): HTMLTextAreaElement => this.text,
     /** The frame whose name is being written, so its label opens for writing. */
@@ -793,6 +781,9 @@ export class CanvasEditor {
       })
     )
     this.refresh()
+  }
+  private graph(): CanvasGraph {
+    return this.ports.document()?.session.graph ?? { nodes: [], edges: [] }
   }
   private node() {
     return this.selected.size === 1
@@ -1402,7 +1393,7 @@ export class CanvasEditor {
       // A copy of what is picked, frames with what is inside them and the connections among
       // them, standing beside it to the right, so a copied frame never lands on its original.
       const clip = clipOf(graph, this.selected),
-        box = this.picked().rect
+        box = pickedOn(this.graph(), this.selected).rect
       if (!box) return
       const copy = copyOps(clip, box.width + COPY_GAP, 0)
       ops = copy.ops
@@ -1540,59 +1531,6 @@ export class CanvasEditor {
       routing: this.routing,
       'connection-color': this.color,
     }[field]
-  }
-  private picked(): CanvasPicked {
-    const graph = this.ports.document()?.session.graph ?? { nodes: [], edges: [] }
-    const kinds: CanvasPicked['kinds'] = [],
-      rects: Rect[] = []
-    for (const id of this.selected) {
-      const node = graph.nodes.find((n) => n.id === id)
-      if (node) {
-        kinds.push(node.type === 'text' && node.styleAttributes?.shape ? 'shape' : node.type)
-        rects.push(node)
-        continue
-      }
-      const edge = graph.edges.find((e) => e.id === id)
-      if (edge) {
-        kinds.push('connection')
-        // Where the line runs, not the cards it joins, so the bar over it stands by it.
-        const points = routeSamples(paintedRoute(edge, graph)),
-          xs = points.map((p) => p.x),
-          ys = points.map((p) => p.y)
-        if (points.length) {
-          const x = Math.min(...xs),
-            y = Math.min(...ys)
-          rects.push({ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y })
-        }
-        continue
-      }
-      const line = linesOf(graph).find((l) => l.id === id)
-      if (line) {
-        kinds.push('line')
-        rects.push(lineBounds(line))
-        continue
-      }
-      const ink = allInkEntries(graph).find((e) => e.stroke.id === id)
-      if (ink) {
-        kinds.push('stroke')
-        rects.push(inkBounds(ink))
-      }
-    }
-    const rect = rects.length ? bounds(rects) : null
-    let anchor = rect
-    if (this.selected.size === 1) {
-      // One connection or line: the bar stands at its label, in the middle of the line.
-      const id = [...this.selected][0],
-        edge = graph.edges.find((e) => e.id === id),
-        line = edge ? undefined : linesOf(graph).find((l) => l.id === id)
-      const mid = edge
-        ? labelPoint(paintedRoute(edge, graph), edge.abele?.labelPosition)
-        : line
-          ? { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 }
-          : null
-      if (mid) anchor = { x: mid.x, y: mid.y - 14, width: 0, height: 22 }
-    }
-    return { ids: [...this.selected], kinds, rect, anchor }
   }
   refresh(syncProperties = true): void {
     if (this.destroyed) return
@@ -1974,7 +1912,7 @@ export class CanvasEditor {
         this.viewer.fit()
         break
       case 'fit-selection': {
-        const rect = this.picked().rect
+        const rect = pickedOn(this.graph(), this.selected).rect
         if (rect) this.viewer.focusRegion(rect, true)
         break
       }
@@ -2038,7 +1976,7 @@ export class CanvasEditor {
     if (!graph) return
     this.selected = new Set([id])
     this.refresh()
-    const rect = this.picked().rect
+    const rect = pickedOn(this.graph(), this.selected).rect
     if (!rect) return
     const v = this.viewer.visible()
     if (this.viewer.camera.zoom < 0.6 || rect.width > v.width || rect.height > v.height)
