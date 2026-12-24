@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
 import { build, loadConfigFromFile, type Plugin } from 'vite'
+import { SourceMapConsumer, type RawSourceMap } from 'source-map-js'
 import { asciiSource, asciiSourcePlugin } from '../../scripts/ascii-source.mjs'
 
 const emit = async (source: string, plugins: Plugin[]) => {
@@ -95,4 +96,60 @@ it('stops on a tagged template whose raw text it would change', async () => {
   await expect(
     emit('export const text = String.raw`a — b`', [asciiSourcePlugin(true) as Plugin])
   ).rejects.toThrow('tagged template')
+})
+
+it('keeps the source map on the bytes it emits', async () => {
+  const source = [
+    'export const first = (value) => value.replace(/\\—+/, "日本 — 😀") + value.alpha()',
+    'export const second = (value) => `¡${value.beta()}…',
+    '— ${value.gamma()}` + "é" + value.delta()',
+    'export const third = (value) => value.epsilon()',
+  ].join('\n')
+  const emitMapped = async (enabled: boolean) => {
+    const output = await build({
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [
+        asciiSourcePlugin(enabled) as Plugin,
+        { name: 'sample', resolveId: () => '/sample.js', load: () => source },
+      ],
+      build: {
+        write: false,
+        minify: 'esbuild',
+        sourcemap: 'hidden',
+        lib: { entry: 'sample.js', formats: ['cjs'], fileName: () => 'main.js' },
+      },
+    })
+    const bundle = Array.isArray(output) ? output[0] : output
+    if (!('output' in bundle)) throw new Error('Missing output')
+    const file = bundle.output.find((one) => one.fileName === 'main.js.map')
+    if (file?.type !== 'asset') throw new Error('Missing source map')
+    const map = JSON.parse(String(file.source)) as RawSourceMap
+    expect(bundle.output[0].map?.mappings).toBe(map.mappings)
+    return { lines: bundle.output[0].code.split('\n'), map: new SourceMapConsumer(map) }
+  }
+  const segments = ({ lines, map }: Awaited<ReturnType<typeof emitMapped>>) => {
+    const found: unknown[] = []
+    map.eachMapping((one) => {
+      const rest = lines[one.generatedLine - 1].slice(one.generatedColumn)
+      found.push([asciiSource(rest), one.originalLine, one.originalColumn, one.name])
+    })
+    return found
+  }
+  const ascii = await emitMapped(true)
+  expect(ascii.lines.join('')).not.toMatch(/[^\0-\x7f]/)
+  // The same places in the text, however far each of them moved.
+  expect(segments(ascii)).toEqual(segments(await emitMapped(false)))
+  for (const name of ['alpha', 'beta', 'gamma', 'delta', 'epsilon']) {
+    const line = ascii.lines.findIndex((one) => one.includes(name))
+    const at = ascii.map.originalPositionFor({
+      line: line + 1,
+      column: ascii.lines[line].indexOf(name),
+    })
+    const wanted = source.split('\n').findIndex((one) => one.includes(name))
+    expect(at, name).toMatchObject({
+      line: wanted + 1,
+      column: source.split('\n')[wanted].indexOf(name),
+    })
+  }
 })
