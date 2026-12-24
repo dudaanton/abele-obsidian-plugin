@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises'
+import { dirname, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { deflateRawSync } from 'node:zlib'
 
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const suffix = '?packed'
 const virtual = '\0abele-packed:'
 
@@ -23,12 +26,14 @@ export function packedAssetsPlugin() {
       })
       if (!resolved) return null
       // Encoded, so nothing takes the id for a file: no extension, and no `node_modules` folder,
-      // which the test runner would hand to Node unbundled.
-      return `${virtual}${encodeURIComponent(resolved.id.split('?')[0])}?asset`
+      // which the test runner would hand to Node unbundled. Relative, because the build report
+      // names modules by id and must not depend on where the checkout is.
+      const file = relative(root, resolved.id.split('?')[0])
+      return `${virtual}${encodeURIComponent(file)}?asset`
     },
     async load(id) {
       if (!id.startsWith(virtual)) return null
-      const file = decodeURIComponent(id.slice(virtual.length, -'?asset'.length))
+      const file = resolve(root, decodeURIComponent(id.slice(virtual.length, -'?asset'.length)))
       this.addWatchFile(file)
       return packedModule(await readFile(file), file.endsWith('.md'))
     },

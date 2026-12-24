@@ -59,6 +59,16 @@ it('expands packed text and bytes only when they are read', async () => {
   }
 })
 
+it('names an asset by its place in the repository, not on the machine', async () => {
+  const plugin = packedAssetsPlugin()
+  const id = await plugin.resolveId.call(
+    { resolve: async () => ({ id: resolve('src/docs/tools.md') }) } as never,
+    './tools.md?packed',
+    resolve('src/docs/index.ts')
+  )
+  expect(id).toBe(`\0abele-packed:${encodeURIComponent('src/docs/tools.md')}?asset`)
+})
+
 it('keeps the release history out of the start in the production configuration', async () => {
   const loaded = await loadConfigFromFile(
     { command: 'build', mode: 'production' },
