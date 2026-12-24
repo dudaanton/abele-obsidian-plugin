@@ -51,9 +51,19 @@
           :text="tool.label"
           plain
           class="abele-chat-tools__tool"
-          :class="{ 'abele-chat-tools__tool_off': modeOf(tool) === 'off' }"
+          :class="{
+            'abele-chat-tools__tool_off': modeOf(tool) === 'off' && !listening?.has(tool.key),
+          }"
         >
           <template #end>
+            <!-- An approved listener runs whatever the script's own mode reads. -->
+            <Icon
+              v-if="listening?.has(tool.key)"
+              icon="ear"
+              size="xs"
+              :interactive="false"
+              :tooltip="t('chat.listenerRunning')"
+            />
             <Icon
               v-if="raisedBy?.[tool.key]"
               icon="folder"
@@ -115,6 +125,8 @@ const props = defineProps<{
   toolModes: Record<string, ToolMode>
   floor?: Record<string, ToolMode>
   raisedBy?: Record<string, string>
+  /** Script tools whose listener is running in this chat. */
+  listening?: ReadonlySet<string>
   autofocus?: boolean
   registry?: ToolInfo[]
   /** Node-hosted core tools have the same per-tool choice as every other node tool. */
@@ -199,6 +211,9 @@ const sharedMode = (tools: Tool[]) => MODE[shared(tools) ?? 'mixed']
 const modeMenu = (event: MouseEvent, tools: Tool[]) => {
   const current = shared(tools)
   const menu = new Menu()
+  // Said here too: a phone shows no tooltips.
+  if (tools.length === 1 && props.listening?.has(tools[0].key))
+    menu.addItem((item) => item.setTitle(t('chat.listenerRunning')).setIsLabel(true))
   if (props.floor && Object.keys(props.floor).length)
     menu.addItem((item) => item.setTitle(t('chatTree.additive')).setIsLabel(true))
   for (const mode of ['ask', 'auto', 'off'] as const)

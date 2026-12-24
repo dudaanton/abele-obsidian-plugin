@@ -17,6 +17,7 @@ export const chat = {
   'chat.listenerLast': 'Letzte Abfrage · {date}',
   'chat.listenerStart': 'Starten',
   'chat.listenerStop': 'Stoppen',
+  'chat.listenerRunning': 'Sein Listener läuft in diesem Chat. „Aus“ stoppt ihn.',
   'chat.listenerStartup': 'Mit Obsidian starten',
   'chat.listenerChanged':
     'Das Skript wurde geändert oder muss erneut geprüft werden. Prüfen Sie diese Version, bevor Sie sie erlauben.',

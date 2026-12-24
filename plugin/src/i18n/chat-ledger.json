@@ -1111,5 +1111,8 @@
   },
   "chat.copyTitle": {
     "englishHash": "2cf5b2e39849f056d7afc05ac9095333e951a29e622858d0e3b4e18dc6151e72"
+  },
+  "chat.listenerRunning": {
+    "englishHash": "0f81880a25f075682d6e5afd0233ebd702fbfae4b154451dd5b33488e406a520"
   }
 }

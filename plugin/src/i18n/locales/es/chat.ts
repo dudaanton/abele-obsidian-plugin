@@ -17,6 +17,7 @@ export const chat = {
   'chat.listenerLast': 'Última consulta · {date}',
   'chat.listenerStart': 'Iniciar',
   'chat.listenerStop': 'Detener',
+  'chat.listenerRunning': 'Su receptor está activo en este chat. «Desactivado» lo detiene.',
   'chat.listenerStartup': 'Iniciar con Obsidian',
   'chat.listenerChanged':
     'El script cambió o requiere otra revisión. Revisa esta versión antes de permitirla.',

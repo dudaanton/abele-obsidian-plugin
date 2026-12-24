@@ -15,6 +15,7 @@ export const chat = {
   'chat.listenerLast': 'Pēdējā aptauja · {date}',
   'chat.listenerStart': 'Sākt',
   'chat.listenerStop': 'Apturēt',
+  'chat.listenerRunning': 'Tā klausītājs darbojas šajā sarunā. “Izslēgts” to aptur.',
   'chat.listenerStartup': 'Palaist kopā ar Obsidian',
   'chat.listenerChanged':
     'Skripts mainījās vai jāpārbauda vēlreiz. Pirms atļaušanas pārbaudiet šo versiju.',

@@ -16,6 +16,8 @@ export const chat = {
   'chat.listenerLast': 'Последний опрос · {date}',
   'chat.listenerStart': 'Запустить',
   'chat.listenerStop': 'Остановить',
+  'chat.listenerRunning':
+    'Слушатель этого скрипта работает в этом чате. «Выключить» остановит его.',
   'chat.listenerStartup': 'Запускать вместе с Obsidian',
   'chat.listenerChanged':
     'Скрипт изменился или требует повторной проверки. Проверьте эту версию перед подтверждением.',

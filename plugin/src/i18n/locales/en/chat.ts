@@ -15,6 +15,7 @@ export const chat = {
   'chat.listenerLast': 'Last poll · {date}',
   'chat.listenerStart': 'Start',
   'chat.listenerStop': 'Stop',
+  'chat.listenerRunning': 'Its listener is running in this chat. Off stops it.',
   'chat.listenerStartup': 'Start with Obsidian',
   'chat.listenerChanged':
     'The script changed or needs a fresh review. Check this revision before allowing it.',
