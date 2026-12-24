@@ -7,11 +7,22 @@ export const UPLOAD_QUIET_MEDIUM_MS = 20_000
 export const UPLOAD_QUIET_LARGE_MS = 30_000
 const QUIET_MESSAGE = 'Waiting for the local upload quiet period'
 
+interface Wait {
+  until: number
+  delay: number
+  notified: boolean
+}
+/** More time left than the whole wait means the system clock moved back; the wait is over. */
+const expired = ({ until, delay }: Pick<Wait, 'until' | 'delay'>): boolean => {
+  const left = until - Date.now()
+  return left <= 0 || left > delay
+}
+
 /** Local pacing uses the engine's transient per-path refusal port. It leaves the
  * real disk and ledger visible to incoming conflict checks and later scans. */
 export class UploadQuietPeriod {
   private readonly last = new Map<string, number>()
-  private readonly waiting = new Map<string, { until: number; notified: boolean }>()
+  private readonly waiting = new Map<string, Wait>()
   private timer: number | undefined
   private paused = false
   private stopped = false
@@ -79,8 +90,8 @@ export class UploadQuietPeriod {
               ? UPLOAD_QUIET_MEDIUM_MS
               : UPLOAD_QUIET_LARGE_MS
         const until = (this.last.get(path) ?? -Infinity) + delay
-        if (!this.flushing && until > Date.now()) {
-          this.waiting.set(path, { until, notified: false })
+        if (!this.flushing && !expired({ until, delay })) {
+          this.waiting.set(path, { until, delay, notified: false })
         } else ready.push(path)
       }
       if (ready.length && !this.paused) this.notify(ready)
@@ -93,7 +104,7 @@ export class UploadQuietPeriod {
 
   refusal(path: string): Refusal | undefined {
     const one = this.waiting.get(path)
-    if (!this.flushing && one && one.until > Date.now())
+    if (!this.flushing && one && !expired(one))
       return { code: 'rate_limited', message: QUIET_MESSAGE }
     return undefined
   }
@@ -156,13 +167,13 @@ export class UploadQuietPeriod {
     const due = [...this.waiting.values()].filter((one) => !one.notified)
     if (!due.length) return
     let next = Infinity
-    for (const one of due) next = Math.min(next, one.until)
+    for (const one of due) next = Math.min(next, expired(one) ? 0 : one.until - Date.now())
     this.timer = window.setTimeout(
       () => {
         this.timer = undefined
         const paths: string[] = []
         for (const [path, one] of this.waiting) {
-          if (!one.notified && one.until <= Date.now()) {
+          if (!one.notified && expired(one)) {
             one.notified = true
             paths.push(path)
           }
@@ -170,7 +181,7 @@ export class UploadQuietPeriod {
         if (paths.length) this.notify(paths)
         this.schedule()
       },
-      Math.max(0, next - Date.now())
+      Math.max(0, next)
     )
   }
 }
