@@ -1,18 +1,16 @@
 import { pauseBackgroundWakes, resumeBackgroundWakes } from '@/automations/VaultBackgroundCommands'
-import { listenerRefusal } from '@/automations/listenerPermission'
 import type { WakeBatch } from '@/automations/BackgroundTasks'
 import type { FileChange, FileWake, FileWakeBatch } from '@/automations/FileTriggers'
 import { identifyFileTriggerChat, resetFileTriggerRate } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
-import { resolveChatEffort, type ReasoningEffort } from './chatEffort'
+import type { ReasoningEffort } from './chatEffort'
 import {
   NODE_ACTION_TOOLS,
   localNodeActionModes,
   saveLocalNodeActionModes,
   nodeActionModes,
 } from './nodeActionPermissions'
-import { nodeCommandIdentity } from '@/node/commandIdentity'
-import { uiErrorMessage, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
+import { type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
 import type { ChatLetter, LetterChat } from '@/chats/chatLetters'
 import {
@@ -34,26 +32,13 @@ import { nanoid } from 'nanoid'
 import dayjs from 'dayjs'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
-import {
-  DEFAULT_RETRY,
-  backoffDelay,
-  isTransient,
-  isTransportFailure,
-  matchingRetryPattern,
-  providerErrorPresentation,
-} from './retry'
-import { AgentLoop } from './client/AgentLoop'
 import { abortable } from './client/abortable'
-import { nodeAccessRefusalOf } from './tools/node/accessRefusal'
-import { mobileBackground } from './mobileBackground'
 import type {
   AgentEvent,
   AgentTool,
   Message,
   ModelConfig,
   ReadMark,
-  TextContent,
-  ThinkingContent,
   ToolCallContent,
   ToolDefinition,
   UserContentPart,
@@ -81,7 +66,7 @@ import type { BindingState, BindingStateChange } from './chatBindingWrite'
 import { ChatLogWriter, type ChatSnapshot, type ParsedChat } from './ChatLog'
 import { sectionsOfLegacyGroups } from './toolSections'
 import { deferChat } from './chatCopy'
-import { interceptorRevision, isReplyCorrection, type ReplyProposal } from './replyAnnotations'
+import { interceptorRevision, isReplyCorrection } from './replyAnnotations'
 import type { HighlightColor } from '@/reader/highlights'
 import { CommentService } from './CommentService'
 import { ChatSummarizer, type SummarizerHost } from './ChatSummarizer'
@@ -160,20 +145,15 @@ import { type TranscriptHost, ChatTranscript, linkToBubbles } from './session/Ch
 import { type PersistenceHost, ChatPersistence } from './session/ChatPersistence'
 import { type AttentionStateHost, ChatAttentionState } from './session/ChatAttentionState'
 import { type ReplyEditsHost, ChatReplyEdits } from './session/ChatReplyEdits'
-import { type ToolsetHost, ChatToolset, type ToolWriteDetails } from './session/ChatToolset'
+import { type ToolsetHost, ChatToolset } from './session/ChatToolset'
 import {
   type WakesHost,
   ChatWakes,
   LISTENER_AUTHORITY,
   deliverBackgroundWake,
 } from './session/ChatWakes'
-import {
-  type ApprovalsHost,
-  ChatApprovals,
-  savedImagePath,
-  type ToolMapDetails,
-  type ApprovedCall,
-} from './session/ChatApprovals'
+import { type ApprovalsHost, ChatApprovals, type ApprovedCall } from './session/ChatApprovals'
+import { type TurnHost, ChatTurn } from './session/ChatTurn'
 import { type PolicyDecision } from './interceptor/policy'
 
 export type SessionKind = 'chat' | 'run' | 'comment'
@@ -211,7 +191,8 @@ export class ChatSession
     ReplyEditsHost,
     ToolsetHost,
     WakesHost,
-    ApprovalsHost
+    ApprovalsHost,
+    TurnHost
 {
   readonly createdAt = Date.now()
   readonly delegateHost?: ToolContext['delegate']
@@ -278,31 +259,16 @@ export class ChatSession
   readonly approvalFailure: ShallowRef<{ call: string; reason: string } | null> =
     this.approvals.approvalFailure
 
-  private agentLoop: AgentLoop | null = null
-  private turnAbortController: AbortController | null = null
-  turnAborted = false
-  /** Stop pressed during a streamed reply: its mark follows the partial text the loop keeps. */
-  private stopMarkPending = false
-  /** An explicit flush after Stop waits for the loop's final history checkpoint. */
-  stoppedLoopSettlement: { promise: Promise<void>; resolve: () => void } | null = null
-  private unsubscribe: (() => void) | null = null
-  private streamStartTime = 0
-  /** The countdown to an automatic retry, for the chat to show; null when nothing is waiting. */
-  readonly retrying = ref<{ attempt: number; of: number; secondsLeft: number } | null>(null)
-  /** A retry countdown handing back to its loop is still the same unfinished turn. */
-  readonly activeAgentTurns = ref(0)
+  /** The agent loop: streaming, automatic retry and Stop. */
+  readonly turn: ChatTurn = new ChatTurn(this, this.transcript)
+  readonly retrying: Ref<{ attempt: number; of: number; secondsLeft: number } | null> =
+    this.turn.retrying
+  readonly isStreaming: Ref<boolean> = this.turn.isStreaming
+  readonly reconnecting: Ref<'waiting' | 'connecting' | null> = this.turn.reconnecting
+  readonly streamingContent: Ref<string> = this.turn.streamingContent
+  readonly streamingThinking: Ref<string> = this.turn.streamingThinking
+
   activeMessageTurns = 0
-  /**
-   * Turns admitted but not streaming yet: attachments are being read or the history loaded.
-   * Raised before the first await, so a message sent in that gap waits instead of overlapping.
-   */
-  private readonly startingTurns = ref(0)
-  private retryTimer: number | null = null
-  private retryCancel: (() => void) | null = null
-  private autoRetryInProgress = false
-  private retryStoppedByMessage = false
-  private retryHasOutput = false
-  private requestRetryHandled = false
   get phoneHistoryPaged() {
     return !!this.displayPages?.phone
   }
@@ -366,11 +332,8 @@ export class ChatSession
   public readonly answerCheck = ref<{ id: string; by: string; at?: number; of?: number } | null>(
     null
   )
-  /** When the latest agent loop started; only an answer written since then is checked. */
-  private turnStartedAt = 0
   /** Answers already checked here, so a turn resumed twice never checks one twice. */
   private readonly answersChecked = new Set<string>()
-  lastModelId = ''
   /** Refuses a write to a file this conversation has not seen as it is now. See `readGuard.ts`. */
   readonly readGuard = new ReadGuard({
     history: () => this.getMessagesForModel(),
@@ -405,10 +368,6 @@ export class ChatSession
       index = this.transcript.navigationIndex.value
     return index?.all === toRaw(all) ? index.helpers.map((position) => all[position]) : all
   }
-  public readonly isStreaming = ref(false)
-  public readonly reconnecting = ref<'waiting' | 'connecting' | null>(null)
-  public readonly streamingContent = ref('')
-  public readonly streamingThinking = ref('')
   /**
    * Messages typed while the model was already working.
    *
@@ -467,7 +426,7 @@ export class ChatSession
     return (
       this.preparingClone.value ||
       this.replyEdits.replyChanging ||
-      this.startingTurns.value > 0 ||
+      this.turn.startingTurns.value > 0 ||
       this.isStreaming.value ||
       this.isCompacting.value ||
       this.isExecutingTool.value ||
@@ -477,17 +436,6 @@ export class ChatSession
       // The interceptor reading the finished answer: the next message waits for what stays.
       this.answerCheck.value !== null
     )
-  }
-
-  /** Holds the chat busy until the returned release is called; calling it again does nothing. */
-  holdTurnStart(): () => void {
-    let held = true
-    this.startingTurns.value++
-    return () => {
-      if (!held) return
-      held = false
-      this.startingTurns.value--
-    }
   }
 
   /** Automatic tab eviction must leave every unfinished turn with its presenter. */
@@ -1177,7 +1125,7 @@ export class ChatSession
     // Pressing it during a countdown means now, not in eight seconds.
     this.cancelAutoRetry()
     if (
-      this.startingTurns.value ||
+      this.turn.startingTurns.value ||
       this.isStreaming.value ||
       this.isExecutingTool.value ||
       this.isCompacting.value
@@ -1236,46 +1184,9 @@ export class ChatSession
   async compact(): Promise<void> {
     await this.ensureModelHistory()
     if (this.isBusy) return
-    this.retryStoppedByMessage = false
+    this.turn.retryStoppedByMessage = false
     this.errorPresentation.value = null
     return this.summarizer.compact()
-  }
-
-  /** Compaction retries stay at their own request boundary, never replaying a chat turn. */
-  async retryCompaction(failure: string, attempt: number, signal: AbortSignal): Promise<boolean> {
-    const generation = this.generation
-    const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
-    const attempts =
-      isTransportFailure(failure) && settings.attempts >= 0
-        ? Math.max(2, settings.attempts)
-        : settings.attempts
-    if (
-      signal.aborted ||
-      this.destroyed ||
-      this.retryStoppedByMessage ||
-      (attempts >= 0 && attempt >= attempts) ||
-      (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns))
-    )
-      return false
-    console.debug('[Abele compact] retrying request', {
-      attempt: attempt + 1,
-      of: attempts,
-      failure,
-    })
-    const cancel = () => this.cancelAutoRetry()
-    signal.addEventListener('abort', cancel, { once: true })
-    try {
-      const carryOn = await this.waitBeforeRetry(
-        settings.increaseWait === false
-          ? settings.firstDelayMs
-          : backoffDelay(attempt + 1, settings.firstDelayMs),
-        attempt + 1,
-        attempts
-      )
-      return carryOn && !signal.aborted && !this.destroyed && generation === this.generation
-    } finally {
-      signal.removeEventListener('abort', cancel)
-    }
   }
 
   getToolPermissionKey(toolName: string, toolCallId?: string): string {
@@ -1307,178 +1218,6 @@ export class ChatSession
     return 'off'
   }
 
-  // ── Event handling ───────────────────────────��──────────────────
-
-  private handleAgentEvent(event: AgentEvent): void {
-    // Once anything arrived, repeating the whole loop could duplicate an answer or a write.
-    if (
-      event.type === 'tool_start' ||
-      (event.type === 'stream_event' && !['error', 'done'].includes(event.event.type)) ||
-      (event.type === 'message_end' &&
-        event.message.role === 'assistant' &&
-        event.message.content.length > 0)
-    )
-      this.retryHasOutput = true
-    switch (event.type) {
-      case 'reconnecting':
-        this.reconnecting.value = event.state
-        break
-      case 'message_start':
-        this.error.value = null
-        this.errorPresentation.value = null
-        this.streamingContent.value = ''
-        this.streamingThinking.value = ''
-        this.streamStartTime = 0
-        break
-      case 'stream_event': {
-        const se = event.event
-        if (se.type === 'text_delta') {
-          if (!this.streamStartTime) this.streamStartTime = Date.now()
-          this.streamingContent.value += se.delta
-        } else if (se.type === 'thinking_delta') {
-          this.streamingThinking.value += se.delta
-        } else if (se.type === 'error') {
-          this.errorPresentation.value = se.error
-            ? providerErrorPresentation(se.error)
-            : uiMessage('streamBError.545311af41')
-          this.error.value = se.error || 'Unknown streaming error'
-          console.error('[Abele AI]', se.error)
-        }
-        break
-      }
-
-      case 'message_end': {
-        const msg = event.message
-        if (msg.role === 'assistant') {
-          const am = msg
-
-          if (am.errorMessage) {
-            this.errorPresentation.value = providerErrorPresentation(am.errorMessage)
-            this.error.value = am.errorMessage
-            console.error('[Abele AI]', am.errorMessage)
-          }
-
-          /*
-           * A failed turn is an error to show, not a message to keep.
-           *
-           * The provider gave no answer, so appending its empty shell put a blank bubble at
-           * the end of the chat — and the loop kept it in the history too, which made "retry"
-           * send the conversation *plus* an empty assistant turn. Providers refuse that.
-           * The loop now leaves it out of the history; this leaves it out of the chat.
-           */
-          if (am.stopReason === 'error') {
-            this.streamingContent.value = ''
-            this.streamingThinking.value = ''
-            this.streamStartTime = 0
-            break
-          }
-
-          const textParts = am.content.filter((c): c is TextContent => c.type === 'text')
-          const thinkingParts = am.content.filter(
-            (c): c is ThinkingContent => c.type === 'thinking'
-          )
-
-          const chatMsg: ChatMessage = {
-            id: nanoid(),
-            role: 'assistant',
-            content: textParts.map((translationItem) => translationItem.text).join(''),
-            thinking: thinkingParts.length
-              ? thinkingParts.map((translationItem) => translationItem.thinking).join('')
-              : undefined,
-            usage: am.usage
-              ? {
-                  input: am.usage.input,
-                  output: am.usage.output,
-                  cacheRead: am.usage.cacheRead,
-                  cacheWrite: am.usage.cacheWrite,
-                  total: am.usage.totalTokens,
-                  speed:
-                    this.streamStartTime && am.usage.output
-                      ? Math.round((am.usage.output / (Date.now() - this.streamStartTime)) * 1000)
-                      : undefined,
-                }
-              : undefined,
-            timestamp: Date.now(),
-          }
-          this.appendChatMessage(chatMsg)
-          this.updateVisibleMessages()
-          this.streamingContent.value = ''
-          this.streamingThinking.value = ''
-          this.streamStartTime = 0
-        } else if (msg.role === 'toolResult') {
-          if (msg.isError && !msg.interruption) {
-            const chatMsg: ChatMessage = {
-              id: nanoid(),
-              role: 'tool-result',
-              content: msg.content.map((c) => c.text).join(''),
-              toolName: msg.toolName,
-              toolStatus: 'rejected',
-              timestamp: Date.now(),
-            }
-            this.appendChatMessage(chatMsg)
-            this.updateVisibleMessages()
-          }
-        }
-        break
-      }
-
-      case 'tool_interrupted': {
-        this.approvals.showInterruptedCall(event.call, event.interruption)
-        break
-      }
-
-      case 'tool_start': {
-        const chatMsg: ChatMessage = {
-          id: nanoid(),
-          role: 'tool-call',
-          content: `Calling ${event.toolName}`,
-          toolCallId: event.toolCallId,
-          toolName: event.toolName,
-          toolParams: event.args,
-          // tool_start follows the permission check; running is not a request for approval.
-          toolStatus: 'approved',
-          timestamp: Date.now(),
-        }
-        this.appendChatMessage(chatMsg)
-        this.updateVisibleMessages()
-        break
-      }
-
-      case 'tool_end': {
-        this.updateChatMessage(
-          (m) => m.role === 'tool-call' && m.toolCallId === event.toolCallId,
-          (m) => {
-            const outputReference =
-              event.toolName === 'manage_background_tasks'
-                ? (event.result.details as { backgroundOutputReference?: unknown } | undefined)
-                    ?.backgroundOutputReference
-                : undefined
-            const resultText = outputReference
-              ? JSON.stringify(outputReference)
-              : event.result.content?.map((c) => c.text).join('') || ''
-            const diff = (event.result.details as ToolWriteDetails)?.diff
-            return {
-              ...m,
-              toolResult: resultText,
-              nodeCommandRun: nodeCommandIdentity(event.toolName, event.result),
-              toolExecution: undefined,
-              toolImagePath: savedImagePath(event.result, event.isError),
-              toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
-              toolMap: (event.result.details as ToolMapDetails)?.map,
-              replyProposal: (event.result.details as { replyProposal?: ReplyProposal })
-                ?.replyProposal,
-              nodeAccessRefusal: event.isError
-                ? nodeAccessRefusalOf(event.result.details)
-                : undefined,
-              toolStatus: event.isError ? 'rejected' : 'approved',
-            }
-          }
-        )
-        break
-      }
-    }
-  }
-
   // ── Tree helpers ─────────────────────────────────────────────────
 
   recordNodeCommandOperation(callId: string, operation: string): void {
@@ -1489,427 +1228,8 @@ export class ChatSession
     this.markDirty()
   }
 
-  private linkInternalMessages(newMsgs: Message[]): void {
+  linkInternalMessages(newMsgs: Message[]): void {
     linkToBubbles(this.messages.value, newMsgs)
-  }
-
-  // ── Agent loop execution ──────────────────────────────────────
-
-  /**
-   * A turn, tried again by itself when the failure was the sort that passes on its own.
-   *
-   * Empty transport failures get two retries by default. Other retries are opt-in.
-   * What it repeats is decided by `isTransient`: a rate limit or a
-   * dropped connection is worth another go, a rejected key is not — that would be the same
-   * refusal five times over with a growing wait between them.
-   */
-  async runAgentLoop(
-    unattended = false,
-    onFirstAssistantTurn?: () => Promise<void>
-  ): Promise<void> {
-    const started = this.holdTurnStart()
-    try {
-      await this.ensureModelHistory()
-    } catch (error) {
-      started()
-      throw error
-    }
-    this.turnStartedAt = Date.now()
-    this.activeAgentTurns.value++
-    const endBackgroundTurn = mobileBackground.beginTurn()
-    const interruptedTools = Object.entries(this.attention.value.tools ?? {})
-      .filter(([, phase]) => phase === 'interrupted')
-      .map(([id]) => id)
-    const generation = this.generation
-    this.turnAborted = false
-    const question = this.attention.value.question
-    if (question?.status === 'interrupted') {
-      // An explicit new turn ends a lost questionnaire; there is no old resolver to answer.
-      this.attention.value = {
-        ...this.attention.value,
-        question: { ...question, status: 'cancelled' },
-        resolved: [...new Set([...(this.attention.value.resolved ?? []), question.id])],
-      }
-    }
-    try {
-      const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
-      this.retryStoppedByMessage = false
-      for (let attempt = 0; ; attempt++) {
-        this.retryHasOutput = false
-        this.requestRetryHandled = false
-        this.autoRetryInProgress = attempt > 0
-        await this.runAgentLoopOnce(unattended, onFirstAssistantTurn, started)
-        this.autoRetryInProgress = false
-
-        const failure = this.error.value
-        if (
-          interruptedTools.length &&
-          !failure &&
-          !this.turnAborted &&
-          !this.destroyed &&
-          generation === this.generation &&
-          !this.pendingToolCalls.value.length &&
-          !this.pendingQuestions.value
-        ) {
-          this.attention.value = {
-            ...this.attention.value,
-            tools: {
-              ...this.attention.value.tools,
-              ...Object.fromEntries(interruptedTools.map((id) => [id, 'done' as const])),
-            },
-            resolved: [...new Set([...(this.attention.value.resolved ?? []), ...interruptedTools])],
-          }
-        }
-        const attempts =
-          failure && isTransportFailure(failure) && settings.attempts >= 0
-            ? Math.max(2, settings.attempts)
-            : settings.attempts
-        if (
-          !failure ||
-          this.retryStoppedByMessage ||
-          (attempts >= 0 && attempt >= attempts) ||
-          (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns))
-        )
-          return
-        // The reader is in charge: a pending tool call or a stopped turn is not retried behind
-        // their back.
-        if (
-          this.pendingToolCalls.value.length ||
-          this.retryHasOutput ||
-          this.requestRetryHandled ||
-          this.turnAborted ||
-          this.destroyed ||
-          generation !== this.generation
-        )
-          return
-
-        console.debug('[Abele AI] retrying request', {
-          attempt: attempt + 1,
-          of: attempts,
-          failure,
-        })
-
-        const carryOn = await this.waitBeforeRetry(
-          settings.increaseWait === false
-            ? settings.firstDelayMs
-            : backoffDelay(attempt + 1, settings.firstDelayMs),
-          attempt + 1,
-          attempts
-        )
-        if (!carryOn || this.turnAborted || this.destroyed || generation !== this.generation) return
-      }
-    } finally {
-      started()
-      this.autoRetryInProgress = false
-      this.activeAgentTurns.value--
-      endBackgroundTurn()
-      if (this.error.value && !this.destroyed && !this.turnAborted)
-        this.recordAttentionError(this.error.value)
-    }
-  }
-
-  /** Counts down out loud, so a chat that looks stuck says what it is waiting for. */
-  private waitBeforeRetry(ms: number, attempt: number, of: number): Promise<boolean> {
-    return new Promise((resolve) => {
-      const deadline = Date.now() + ms
-      if (ms <= 0) {
-        this.retrying.value = { attempt, of, secondsLeft: 0 }
-        this.retryCancel = () => {
-          if (this.retryTimer !== null) window.clearTimeout(this.retryTimer)
-          this.retryTimer = null
-          this.retryCancel = null
-          this.retrying.value = null
-          resolve(false)
-        }
-        this.retryTimer = window.setTimeout(() => {
-          this.retryTimer = null
-          this.retryCancel = null
-          this.retrying.value = null
-          resolve(true)
-        }, 0)
-        return
-      }
-      let left = Math.ceil(ms / 1000)
-      this.retrying.value = { attempt, of, secondsLeft: left }
-
-      const finish = (carryOn: boolean) => {
-        if (this.retryTimer !== null) window.clearTimeout(this.retryTimer)
-        this.retryTimer = null
-        this.retryCancel = null
-        this.retrying.value = null
-        resolve(carryOn)
-      }
-
-      const tick = () => {
-        const remaining = Math.max(0, deadline - Date.now())
-        left = Math.ceil(remaining / 1000)
-        if (remaining <= 0) return finish(true)
-        this.retrying.value = { attempt, of, secondsLeft: left }
-        this.retryTimer = window.setTimeout(tick, Math.min(1000, remaining))
-      }
-
-      this.retryCancel = () => finish(false)
-      this.retryTimer = window.setTimeout(tick, Math.min(1000, ms))
-    })
-  }
-
-  /** Stops a countdown: the reader asked for something else, or gave up on it. */
-  cancelAutoRetry(): void {
-    this.retryCancel?.()
-  }
-
-  private async runAgentLoopOnce(
-    unattended: boolean,
-    onFirstAssistantTurn: (() => Promise<void>) | undefined,
-    started: () => void
-  ): Promise<void> {
-    const controller = new AbortController()
-    this.turnAbortController = controller
-    this.turnAborted = false
-    this.wakes.resumeDelegationWake()
-    const generation = this.generation
-    this.isStreaming.value = true
-    started()
-    this.streamingContent.value = ''
-    this.streamingThinking.value = ''
-    this.errorPresentation.value = null
-    this.error.value = null
-    // Give a new conversation a durable reference during a long first request. Fast turns
-    // still use their ordinary single save; later transitions use the small local index.
-    if (!this.currentChatFile.value && this.allChatMessages.length) this.markDirty()
-
-    try {
-      const model = this.resolveModel()
-      if (!model) {
-        this.errorPresentation.value = this.agent.value
-          ? uiMessage('streamBError.338214ff83', { v0: this.agent.value.name })
-          : uiMessage('streamBError.a07cc0a057')
-        this.error.value = this.agent.value
-          ? `Agent "${this.agent.value.name}" has no usable model configured`
-          : 'No agent is configured'
-        return
-      }
-      const tools = this.getTools()
-      const reasoningEffort = resolveChatEffort(model, this.overrides.value.reasoningEffort)
-
-      // Show model indicator when model changes between messages
-      if (this.lastModelId && this.lastModelId !== model.id) {
-        const sysMsg: ChatMessage = {
-          id: nanoid(),
-          role: 'system',
-          content: model.name || model.id,
-          timestamp: Date.now(),
-        }
-        this.appendChatMessage(sysMsg)
-        this.updateVisibleMessages()
-      }
-      this.lastModelId = model.id
-
-      // Whatever the last turn read is in the history now, or went with a turn that was stopped.
-      this.readGuard.settle()
-      this.results.settle()
-      this.agentLoop = new AgentLoop()
-      this.unsubscribe = this.agentLoop.subscribe((event) => {
-        if (!this.destroyed && generation === this.generation) this.handleAgentEvent(event)
-      })
-
-      const toSend = this.getMessagesForModel()
-      let committed = toSend.length
-      const checkpoint = (messages: Message[]) => {
-        const added = messages.slice(committed)
-        this.linkInternalMessages(added)
-        this.rememberInternal(...added)
-        committed = messages.length
-      }
-      const systemPrompt = await this.chatService.getSystemPrompt(this)
-      this.chatIdentity ??= crypto.randomUUID()
-      const promptCacheKey = chatPromptCacheKey(this.chatIdentity)
-      const result = await this.agentLoop.run({
-        model,
-        systemPrompt,
-        tools,
-        getTools: () => this.getTools(),
-        hiddenTool: (name) => this.hiddenTool(name),
-        callIdUsed: (id) => this.approvals.callIdUsed(id),
-        missingTool: (name) => this.missingToolHint(name),
-        messages: toSend,
-        onFirstAssistantTurn,
-        onHistory: (messages) => {
-          if (this.destroyed || generation !== this.generation) return
-          checkpoint(messages)
-          this.markDirty()
-        },
-        retryRequest: async (failure, attempt) => {
-          // AgentLoop owns the request boundary; never restart the whole turn afterwards.
-          this.requestRetryHandled = true
-          const settings = { ...DEFAULT_RETRY, ...(AbeleConfig.getInstance().ai.autoRetry ?? {}) }
-          const attempts =
-            isTransportFailure(failure) && settings.attempts >= 0
-              ? Math.max(2, settings.attempts)
-              : settings.attempts
-          if (
-            this.retryStoppedByMessage ||
-            (attempts >= 0 && attempt >= attempts) ||
-            (!isTransient(failure) && !matchingRetryPattern(failure, settings.patterns)) ||
-            controller.signal.aborted ||
-            this.turnAborted ||
-            this.destroyed ||
-            generation !== this.generation ||
-            this.pendingToolCalls.value.length
-          )
-            return false
-          console.debug('[Abele AI] retrying request', {
-            attempt: attempt + 1,
-            of: attempts,
-            failure,
-          })
-          const carryOn = await this.waitBeforeRetry(
-            settings.increaseWait === false
-              ? settings.firstDelayMs
-              : backoffDelay(attempt + 1, settings.firstDelayMs),
-            attempt + 1,
-            attempts
-          )
-          if (carryOn) this.autoRetryInProgress = true
-          return (
-            carryOn &&
-            !this.retryStoppedByMessage &&
-            !controller.signal.aborted &&
-            !this.turnAborted &&
-            !this.destroyed &&
-            generation === this.generation
-          )
-        },
-        streamOptions: {
-          promptCacheKey,
-          reasoningEffort,
-          signal: controller.signal,
-        },
-        beforeIteration: () => this.takeQueued(controller.signal),
-        prepareMessages: async (messages) => {
-          if (this.destroyed || generation !== this.generation || controller.signal.aborted)
-            return messages
-          // The loop has completed all calls and their injected messages. Publish them
-          // before summarizing, not only when the entire agent turn eventually ends.
-          checkpoint(messages)
-          await this.summarizer.autoCompactIfNeeded({
-            atIterationBoundary: true,
-            systemPrompt,
-            signal: controller.signal,
-          })
-          const context = this.getMessagesForModel()
-          const previous = context.findLast((m) => m.role === 'system' && m.contextSnapshot)
-          const current = await this.chatService.getTurnContext(this)
-          if (this.destroyed || generation !== this.generation || controller.signal.aborted)
-            return context
-          const content =
-            current ||
-            (previous
-              ? 'Current context snapshot (supersedes earlier context snapshots):\n\nNo current agent memory or anchored context.'
-              : '')
-          if (content && content !== previous?.content) {
-            console.debug('[Abele chat] context snapshot updated', {
-              nodeScopes: this.effectiveNodeScope.length,
-            })
-            const snapshot: Message = {
-              role: 'system',
-              contextSnapshot: true,
-              content,
-              timestamp: Date.now(),
-              chatMessageId: this.messages.value.at(-1)?.id,
-            }
-            // Append and checkpoint, never rewrite a snapshot already sent to the provider.
-            messages.push(snapshot)
-            checkpoint(messages)
-            context.push(snapshot)
-          }
-          return context
-        },
-        beforeToolCall: async (toolName, _id, args, permissionKey, destinationKey) => {
-          // Refused before anyone is asked: approving a write that cannot run wastes a click.
-          const refused = await this.readGuard.check(toolName, args)
-          if (refused) return { block: true, reason: refused }
-          if (unattended && toolName === 'rename_chat') {
-            return { block: true, reason: this.refusalReason(toolName, args) }
-          }
-          if (!this.needsApproval(toolName, args, permissionKey)) return
-
-          // A run has nobody to ask, so a tool that would need approval is refused with a
-          // reason the agent can read and work around, rather than hanging forever.
-          if (this.kind === 'run') {
-            return { block: true, reason: this.refusalReason(toolName, args) }
-          }
-          const switchedOff = listenerRefusal(this, toolName, args)
-          if (switchedOff) return { block: true, reason: switchedOff }
-          const decided = await this.policyFor(_id, toolName, args, permissionKey, destinationKey)
-          // Stopped while the script decided: ask, which a stopped turn never gets to.
-          if (!this.turnPolicy.active) return { pause: true }
-          if (decided.kind === 'deny') return { block: true, reason: decided.reason }
-          if (decided.kind === 'approve') {
-            this.approvals.widenScopeFor(toolName, args)
-            return
-          }
-          return { pause: true }
-        },
-      })
-
-      if (this.destroyed || generation !== this.generation) return
-      // Requests may have used compacted context; the loop result remains the full history.
-      checkpoint(result.messages)
-
-      if (result.pausedAt?.length) {
-        this.pendingToolCalls.value = result.pausedAt.map((tc) => ({
-          ...tc,
-          permissionKey:
-            tc.permissionKey ?? tools.find((tool) => tool.name === tc.name)?.permissionKey,
-          destinationKey:
-            tc.destinationKey ?? tools.find((tool) => tool.name === tc.name)?.destinationKey,
-        }))
-        await this.processAllPendingToolCalls()
-      }
-    } catch (err: unknown) {
-      if (controller.signal.aborted || this.destroyed || generation !== this.generation) return
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      const errObj = err instanceof Error ? err : new Error(String(err))
-      if (errObj.name === 'AbortError') return
-      this.errorPresentation.value = errObj.message
-        ? (providerErrorPresentation(errObj.message) ?? uiErrorMessage(errObj))
-        : uiMessage('streamBError.0f56130f3d')
-      this.error.value = errObj.message || 'An unknown error occurred'
-      console.error('[Abele AI]', err)
-    } finally {
-      if (this.turnAbortController === controller) this.turnAbortController = null
-      this.reconnecting.value = null
-      this.isStreaming.value = false
-      // The caller commits the completed turn. Do not leave a second delayed write behind
-      // or retry a failed write within the same turn merely because this timer was pending.
-      if (this.persistence.persistTimer !== null) {
-        window.clearTimeout(this.persistence.persistTimer)
-        this.persistence.persistTimer = null
-      }
-      this.unsubscribe?.()
-      this.unsubscribe = null
-      this.agentLoop = null
-      if (this.stopMarkPending) {
-        this.stopMarkPending = false
-        // A tab reused for another chat must not show the stop of the one it replaced.
-        if (!this.destroyed && generation === this.generation) this.appendStopMark()
-      }
-      const settlement = this.stoppedLoopSettlement
-      this.stoppedLoopSettlement = null
-      settlement?.resolve()
-    }
-  }
-
-  private appendStopMark() {
-    this.appendChatMessage({
-      id: nanoid(),
-      role: 'system',
-      content: t('streamB.stoppedByYou'),
-      timestamp: Date.now(),
-    })
-    this.updateVisibleMessages()
-    this.markDirty()
   }
 
   // ── Public API ──────────────────────────────────────────────────
@@ -2059,7 +1379,8 @@ export class ChatSession
       // A question on screen means the retry got its answer: what is sent beside it waits for the
       // agent, and stopping the loop here would cancel the question under the person's reply.
       const wasRetrying =
-        !this.pendingQuestions.value && (this.retrying.value !== null || this.autoRetryInProgress)
+        !this.pendingQuestions.value &&
+        (this.retrying.value !== null || this.turn.autoRetryInProgress)
       this.queuedMessages.value = [
         ...this.queuedMessages.value,
         {
@@ -2073,9 +1394,9 @@ export class ChatSession
       accepted?.()
       // The new message owns the next turn. Settle the wait before any further retry fires.
       if (wasRetrying) {
-        this.retryStoppedByMessage = true
+        this.turn.retryStoppedByMessage = true
         this.cancelAutoRetry()
-        if (this.autoRetryInProgress) this.agentLoop?.abort()
+        if (this.turn.autoRetryInProgress) this.turn.agentLoop?.abort()
       }
       await this.save()
       return
@@ -2210,7 +1531,7 @@ export class ChatSession
     if (this.pendingToolCalls.value.length || this.pendingQuestions.value) return
     const answer = this.messages.value.at(-1)
     if (answer?.role !== 'assistant' || answer.draft || !answer.content.trim()) return
-    if (answer.timestamp < this.turnStartedAt || this.answersChecked.has(answer.id)) return
+    if (answer.timestamp < this.turn.turnStartedAt || this.answersChecked.has(answer.id)) return
     const chain = this.interceptor.chain('answer')
     if (!anyReads(chain, answer.content)) return
     this.answersChecked.add(answer.id)
@@ -2504,7 +1825,7 @@ export class ChatSession
    * Preparation is transactional: keep the batch queued until all attachment reads finish.
    * Stop can then return it to the composer without publishing incomplete bubbles.
    */
-  private async takeQueued(externalSignal?: AbortSignal): Promise<Message[]> {
+  async takeQueued(externalSignal?: AbortSignal): Promise<Message[]> {
     const queued = this.currentQueuedMessages()
     // Only the run of messages at the front that the interceptor would not look at: one it
     // would look at waits for its own turn, through `drainQueue` and `sendMessage`, rather
@@ -2668,21 +1989,21 @@ export class ChatSession
         this.isExecutingTool.value ||
         this.pendingToolCalls.value.length > 0)
     if (wasRunning) {
-      if (this.agentLoop) {
-        this.stopMarkPending = true
+      if (this.turn.agentLoop) {
+        this.turn.stopMarkPending = true
         // The loop may have returned already while its final checkpoint is still pending.
         // A paused approval queue has its own admission save and cannot wait on itself.
         if (
-          (this.agentLoop.isRunning || !this.pendingToolCalls.value.length) &&
-          !this.stoppedLoopSettlement
+          (this.turn.agentLoop.isRunning || !this.pendingToolCalls.value.length) &&
+          !this.turn.stoppedLoopSettlement
         ) {
           let resolve!: () => void
           const promise = new Promise<void>((done) => {
             resolve = done
           })
-          this.stoppedLoopSettlement = { promise, resolve }
+          this.turn.stoppedLoopSettlement = { promise, resolve }
         }
-      } else this.appendStopMark()
+      } else this.turn.appendStopMark()
     }
     this.wakes.delegationWakeStopped = true
     ++this.wakes.delegationStopEpoch
@@ -2695,9 +2016,9 @@ export class ChatSession
     this.turnAborted = true
     this.cancelAutoRetry()
     this.abortQuestions()
-    this.turnAbortController?.abort()
+    this.turn.turnAbortController?.abort()
     this.queuePreparation?.abort()
-    this.agentLoop?.abort()
+    this.turn.agentLoop?.abort()
     this.approvals.toolAbortController?.abort()
     // A script deciding about a message stops too; the message is kept back as a draft.
     this.interceptor.abort()
@@ -2800,7 +2121,7 @@ export class ChatSession
     this.commentIdentity = undefined
     this.replyEdits.bindingRecovery = undefined
     this.replyEdits.bindingWriteBlocked = false
-    this.lastModelId = ''
+    this.turn.lastModelId = ''
     this.customSystemPrompt.value = ''
     this.customSystemPromptNotePath.value = ''
     this.interceptor.abort()
@@ -3321,7 +2642,7 @@ export class ChatSession
       this.preparingClone.value ||
       // A summary being written belongs to the branch it was started on. Copying the chat
       // does not move it, so a copy is still allowed.
-      (movesBranch && (this.isCompacting.value || this.startingTurns.value > 0)) ||
+      (movesBranch && (this.isCompacting.value || this.turn.startingTurns.value > 0)) ||
       this.isStreaming.value ||
       this.isExecutingTool.value ||
       this.pendingToolCalls.value.length > 0
@@ -3457,8 +2778,8 @@ export class ChatSession
   get branchSwitchBlocked(): boolean {
     return (
       // A sent message whose files are still being read starts its turn from where the chat is.
-      this.startingTurns.value > 0 ||
-      this.activeAgentTurns.value > 0 ||
+      this.turn.startingTurns.value > 0 ||
+      this.turn.activeAgentTurns.value > 0 ||
       this.isMidTurn ||
       this.isExecutingTool.value ||
       this.retrying.value !== null ||
@@ -3678,7 +2999,7 @@ export class ChatSession
     if (this.displayPages) await this.ensureModelHistory()
     // A script still deciding about it: the person's send waits for, not over, its answer.
     if (
-      this.startingTurns.value ||
+      this.turn.startingTurns.value ||
       this.isStreaming.value ||
       this.isCompacting.value ||
       this.interceptor.working.value
@@ -4144,6 +3465,37 @@ export class ChatSession
     destinationKey?: string
   ): Promise<PolicyDecision> {
     return this.approvals.policyFor(id, name, args, permissionKey, destinationKey)
+  }
+
+  // ── The running turn (ChatTurn) ──
+
+  get turnAborted(): boolean {
+    return this.turn.turnAborted
+  }
+  set turnAborted(value: boolean) {
+    this.turn.turnAborted = value
+  }
+  retryCompaction(failure: string, attempt: number, signal: AbortSignal): Promise<boolean> {
+    return this.turn.retryCompaction(failure, attempt, signal)
+  }
+  handleAgentEvent(event: AgentEvent): void {
+    return this.turn.handleAgentEvent(event)
+  }
+  runAgentLoop(unattended = false, onFirstAssistantTurn?: () => Promise<void>): Promise<void> {
+    return this.turn.runAgentLoop(unattended, onFirstAssistantTurn)
+  }
+  cancelAutoRetry(): void {
+    return this.turn.cancelAutoRetry()
+  }
+  runAgentLoopOnce(
+    unattended: boolean,
+    onFirstAssistantTurn: (() => Promise<void>) | undefined,
+    started: () => void
+  ): Promise<void> {
+    return this.turn.runAgentLoopOnce(unattended, onFirstAssistantTurn, started)
+  }
+  holdTurnStart(): () => void {
+    return this.turn.holdTurnStart()
   }
 
   /** The chat itself, for what is bound to the whole chat: tools, prompts, node scope. */

@@ -11,6 +11,7 @@ import type { DelegationWakeFence, ChatMessage, ChatReplyTo, ToolMode } from '..
 import type { ModelConfig, ToolCallContent, Message } from '../client'
 import type { ScopeResolver } from '../ScopeResolver'
 import type { SessionKind } from '../ChatSession'
+import type { ChatTurn } from './ChatTurn'
 import type { ChatTranscript } from './ChatTranscript'
 
 export const LISTENER_AUTHORITY =
@@ -57,7 +58,6 @@ export interface WakesHost {
   /** Durable identity, once this file is known to own it. */
   readonly delegationParentId: string | undefined
   readonly activeMessageTurns: number
-  readonly activeAgentTurns: Ref<number>
   /** Something is running that a message sent now would land in the middle of. */
   readonly isBusy: boolean
   /** The conversation must not be edited from outside. */
@@ -103,6 +103,7 @@ export interface WakesHost {
   save(): Promise<void>
   readonly kind: SessionKind
   readonly depth: number
+  readonly turn: Pick<ChatTurn, 'activeAgentTurns'>
 }
 
 /**
@@ -169,7 +170,7 @@ export class ChatWakes {
   get fileWakeBlocked(): boolean {
     return (
       this.host.activeMessageTurns > 0 ||
-      this.host.activeAgentTurns.value > 0 ||
+      this.host.turn.activeAgentTurns.value > 0 ||
       this.host.isBusy ||
       this.host.isMidTurn ||
       this.host.moving.value

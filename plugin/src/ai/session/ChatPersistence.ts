@@ -30,6 +30,7 @@ import { deferChat, inspectMainChat } from '../chatCopy'
 import { CommentService } from '../CommentService'
 import type { ChatApprovals } from './ChatApprovals'
 import type { ChatAttentionState } from './ChatAttentionState'
+import type { ChatTurn } from './ChatTurn'
 import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
 
@@ -81,7 +82,6 @@ export interface PersistenceHost {
   /** Set for a delegated run, whose coordinator writes instead. */
   readonly onPersist: (() => void) | null
   flush(): Promise<void>
-  readonly stoppedLoopSettlement: { promise: Promise<void>; resolve: () => void } | null
   writeNow(): Promise<void>
   readonly commentId: string | null
   saveForRelease(): Promise<void>
@@ -128,8 +128,8 @@ export interface PersistenceHost {
   readonly summarizer: ChatSummarizer
   readonly errorPresentation: ShallowRef<UiMessage | null>
   readonly error: Ref<string | null>
-  lastModelId: string
   reconcileForSelectionReturn(isCurrent?: () => boolean): Promise<void>
+  readonly turn: Pick<ChatTurn, 'stoppedLoopSettlement' | 'lastModelId'>
   readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
     ChatReplyEdits,
@@ -231,7 +231,7 @@ export class ChatPersistence {
 
     // Stop publishes the final tool results and stop marker asynchronously. A caller that
     // flushes immediately to close or reopen the chat must save that completed checkpoint.
-    if (this.host.stoppedLoopSettlement) await this.host.stoppedLoopSettlement.promise
+    if (this.host.turn.stoppedLoopSettlement) await this.host.turn.stoppedLoopSettlement.promise
 
     // The owning flush handles failure and keeps the dirty state. Another waiter must
     // not leak that same rejection or start a concurrent write.
@@ -1091,7 +1091,7 @@ export class ChatPersistence {
     this.host.summarizer.forgetRecap()
     this.host.errorPresentation.value = null
     this.host.error.value = null
-    this.host.lastModelId = ''
+    this.host.turn.lastModelId = ''
     const restoring = this.host.attentionState.restoringAttention
     this.host.attentionState.restoringAttention = true
     try {
