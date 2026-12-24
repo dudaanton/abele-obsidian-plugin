@@ -99,3 +99,46 @@ it('keeps the activity of a connection with one record exactly as published', ()
   const id = ui.rows.value[0].id
   expect(ui.connectionActivity(id)).toBe(ui.activity.value[id])
 })
+
+it('leaves out what a record that no longer syncs had listed, and retries through the item', async () => {
+  const { ui, row, a, b } = fixture(false)
+  // Left over from before this device was limited to some folders.
+  ui.publish(row, {
+    notSynced: [missed('First/one.bin'), missed('Elsewhere/old.bin')],
+    refused: [{ path: 'Elsewhere/old.md', reason: 'Sample refusal' }],
+    conflicts: ['Elsewhere/copy.md'],
+    notSyncedError: true,
+    pending: 7,
+    transfer: { stage: 'Uploading', completed: 1, total: 9 } as never,
+    completed: 1,
+    total: 9,
+  })
+  ui.registry.setStatus(row, 'error')
+  ui.publish(a, { lastSync: 9000 })
+  ui.publish(b, { lastSync: 9000 })
+  const shown = ui.connectionActivity(row)
+  expect(shown?.error).toBeUndefined()
+  expect(shown?.notSynced ?? []).toEqual([])
+  expect(shown?.refused ?? []).toEqual([])
+  expect(shown?.conflicts).toEqual([])
+  expect(connectionTone(rowOf(ui, row), shown)).toBe('green')
+  ui.rows.value = [rowOf(ui, row)]
+  expect(tokenStatus(ui)).toMatchObject({ state: 'idle', pending: 0, notSyncedError: false })
+
+  ui.publish(a, { notSynced: [missed('First/one.bin')] })
+  const retry = vi.fn(async () => {})
+  Object.assign(ui.runtimes.get(a)!, { retryNotSynced: retry })
+  ui.runtimes.delete(row)
+  const view = mount(ConnectionWindow, {
+    props: { ui, connectionId: row },
+    global: { stubs: { Modal: { template: '<div><slot /></div>' }, SelectiveSync: true } },
+  })
+  try {
+    await flushPromises()
+    view.getComponent(NotSyncedBlock).vm.$emit('retry', ['First/one.bin'])
+    await flushPromises()
+    expect(retry).toHaveBeenCalledExactlyOnceWith(['First/one.bin'])
+  } finally {
+    view.unmount()
+  }
+})

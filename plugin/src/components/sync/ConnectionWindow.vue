@@ -223,7 +223,7 @@ async function retryNotSynced(paths: string[]) {
   try {
     // Only the record that holds a file back can send it again.
     const left = new Set(paths)
-    const retries = props.ui.connectionRecords(props.connectionId).flatMap((id) => {
+    const retries = props.ui.syncedRecords(props.connectionId).flatMap((id) => {
       const one = props.ui.activity.value[id]
       const own = [...(one?.notSynced ?? []), ...(one?.refused ?? [])]
         .map((item) => item.path)

@@ -317,6 +317,18 @@ export interface ConnectionActivity {
   events?: ConnectionEvents
   eventsRevision?: number
 }
+/** Progress a record that stopped for good can leave behind; nothing will ever finish it. */
+const STOPPED_WORK: ConnectionActivity = {
+  startup: undefined,
+  indexWaiting: undefined,
+  inspection: undefined,
+  comparison: undefined,
+  transfer: undefined,
+  pull: undefined,
+  completed: undefined,
+  total: undefined,
+  notSyncedLoading: undefined,
+}
 export function safetyStopReason(activity?: ConnectionActivity): string | undefined {
   return activity?.safetyStop ?? activity?.sharedSafetyStop
 }
@@ -576,47 +588,62 @@ export class TokenUi {
       if (!item.detached && item.recordId) ids.add(item.recordId)
     return [...ids]
   }
+  /**
+   * The items that sync for a connection. The visible record is not one of them once this device
+   * is limited to some folders: it stops for good, and what it last listed is no longer true.
+   */
+  private syncedItems(id: string): { id: string; paused: boolean }[] {
+    const items = (this.itemSets.store.get(id)?.items ?? []).flatMap((item) =>
+      item.recordId && !item.detached ? [{ id: item.recordId, paused: item.paused }] : []
+    )
+    return items.length ? items : [{ id, paused: false }]
+  }
+  /** The records whose lists the row and the window show, and which can retry what is on them. */
+  syncedRecords(id: string): string[] {
+    return this.syncedItems(id).map((item) => item.id)
+  }
   /** A visible set can fail in a member while its leader's engine is idle. */
   connectionActivities(id: string): ConnectionActivity[] {
-    return this.connectionRecords(id).flatMap((key) =>
+    return this.syncedRecords(id).flatMap((key) =>
       this.activity.value[key] ? [this.activity.value[key]] : []
     )
   }
   /** What the row and the window show: the record's own work and what its items report. */
   connectionActivity(id: string): ConnectionActivity | undefined {
-    const activity = this.failedActivity(id)
-    const items = (this.itemSets.store.get(id)?.items ?? []).flatMap((item) =>
-      item.recordId && !item.detached ? [{ id: item.recordId, paused: item.paused }] : []
-    )
+    const items = this.syncedItems(id)
+    const activity = this.failedActivity(id, items)
     if (items.every((item) => item.id === id)) return activity
-    const work = this.connectionActivities(id)
+    const work = items.map((item) => this.activity.value[item.id])
     // A paused item stands still on purpose; it dates the connection only when all of them do.
     const running = items.filter((item) => !item.paused)
     const stamps = (running.length ? running : items).map(
       (item) => this.activity.value[item.id]?.lastSync
     )
     const synced = stamps.filter((one) => one !== undefined)
-    const conflicts = [...new Set(work.flatMap((one) => one.conflicts ?? []))]
     return {
       ...activity,
+      ...(items.some((item) => item.id === id) ? {} : STOPPED_WORK),
       // The oldest, and none before every item has synced once.
       lastSync: synced.length === stamps.length ? Math.min(...synced) : undefined,
-      conflicts,
-      refused: joinedByPath(work.map((one) => one.refused)),
-      notSynced: joinedByPath(work.map((one) => one.notSynced)),
-      notSyncedError: work.some((one) => one.notSyncedError),
+      conflicts: [...new Set(work.flatMap((one) => one?.conflicts ?? []))],
+      refused: joinedByPath(work.map((one) => one?.refused)),
+      notSynced: joinedByPath(work.map((one) => one?.notSynced)),
+      notSyncedError: work.some((one) => one?.notSyncedError),
     }
   }
-  private failedActivity(id: string): ConnectionActivity | undefined {
+  private failedActivity(
+    id: string,
+    items: { id: string; paused: boolean }[]
+  ): ConnectionActivity | undefined {
     const own = this.activity.value[id]
     if (own?.error) return own
     const records = this.registry.records()
-    let missingReason = records.some((one) => one.id === id && one.status === 'error')
-    for (const item of this.itemSets.store.get(id)?.items ?? []) {
-      if (item.detached || item.paused || !item.recordId || item.recordId === id) continue
-      const member = this.activity.value[item.recordId]
+    let missingReason = false
+    for (const item of items) {
+      if (item.paused && item.id !== id) continue
+      const member = this.activity.value[item.id]
       if (member?.error) return { ...own, error: member.error, failure: member.failure }
-      missingReason ||= records.some((one) => one.id === item.recordId && one.status === 'error')
+      missingReason ||= records.some((one) => one.id === item.id && one.status === 'error')
     }
     return missingReason ? { ...own, error: connectionError({}) } : own
   }

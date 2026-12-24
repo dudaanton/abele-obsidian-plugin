@@ -19,17 +19,24 @@ export function tokenStatus(
   if (!rows.length || !ui) return status
   const activity = ui.activity.value
   const work = rows.flatMap((one) => ui.connectionActivities?.(one.id) ?? [activity[one.id]])
+  // Without what a record that stopped for good left behind; joined once for each row.
+  const shown = new Map(
+    rows.map((one) => [
+      one.id,
+      ui.connectionActivity ? ui.connectionActivity(one.id) : activity[one.id],
+    ])
+  )
   const isBusy = (one: (typeof rows)[number]) =>
-    !safetyStopReason(activity[one.id]) &&
+    !safetyStopReason(shown.get(one.id)) &&
     !one.paused &&
     ['idle', 'syncing', 'joining'].includes(one.status) &&
     (one.status === 'syncing' ||
       one.status === 'joining' ||
-      !!activity[one.id]?.indexWaiting ||
-      !!activity[one.id]?.transfer ||
-      !!activity[one.id]?.startup ||
-      !!activity[one.id]?.notSyncedLoading ||
-      !!activity[one.id]?.inspection)
+      !!shown.get(one.id)?.indexWaiting ||
+      !!shown.get(one.id)?.transfer ||
+      !!shown.get(one.id)?.startup ||
+      !!shown.get(one.id)?.notSyncedLoading ||
+      !!shown.get(one.id)?.inspection)
   status.state = rows.some(isBusy)
     ? 'syncing'
     : rows.some(
@@ -59,14 +66,12 @@ export function tokenStatus(
     rows
       .map(
         (one) =>
-          safetyStopReason(activity[one.id]) ??
-          ui.connectionActivity?.(one.id)?.error ??
-          activity[one.id]?.error
+          safetyStopReason(activity[one.id]) ?? shown.get(one.id)?.error ?? activity[one.id]?.error
       )
       .find(Boolean) ?? null
   const busy = rows.find(isBusy)
   if (busy) {
-    const transfer = activity[busy.id]?.transfer
+    const transfer = shown.get(busy.id)?.transfer
     status.progressText = transfer
       ? transferText({
           ...transfer,
@@ -74,12 +79,10 @@ export function tokenStatus(
           totalBytes: undefined,
           secondsLeft: undefined,
         })
-      : connectionLine(busy, activity[busy.id])
+      : connectionLine(busy, shown.get(busy.id))
   }
   const stamps = rows
-    .map(
-      (one) => (ui.connectionActivity ? ui.connectionActivity(one.id) : activity[one.id])?.lastSync
-    )
+    .map((one) => shown.get(one.id)?.lastSync)
     .filter((one): one is number => typeof one === 'number')
   if (stamps.length === rows.length) status.lastSyncAt = new Date(Math.min(...stamps)).toISOString()
   return status
