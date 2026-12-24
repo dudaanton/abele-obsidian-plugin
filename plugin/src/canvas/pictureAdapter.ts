@@ -71,7 +71,8 @@ export async function canvasAssets(
   inScope: (path: string) => boolean,
   doc: Document,
   signal?: AbortSignal,
-  bounded = false
+  bounded = false,
+  onLink?: (link: string) => void
 ) {
   let decodedPixels = 0,
     encodedBytes = 0
@@ -85,6 +86,7 @@ export async function canvasAssets(
     images = new Map<string, ImageAsset[]>(),
     warnings: { code: string; ids: string[]; message: string }[] = []
   const load = async (node: string, path: string, relative: string): Promise<void> => {
+    onLink?.(path)
     const original = externalLinkPath(app, path, relative)
     if (original && inScope(original)) {
       try {
@@ -280,10 +282,11 @@ export async function canvasRegionAssets(
   doc: Document,
   region: Rect,
   signal?: AbortSignal,
-  bounded = false
+  bounded = false,
+  onLink?: (link: string) => void
 ) {
   const nodes = canvasVisibility(graph, region).visible
-  return canvasAssets(app, { ...graph, nodes }, path, inScope, doc, signal, bounded)
+  return canvasAssets(app, { ...graph, nodes }, path, inScope, doc, signal, bounded, onLink)
 }
 
 export async function canvasPicture(
@@ -296,6 +299,8 @@ export async function canvasPicture(
     step?: number
     maxSide?: number
     boundedAssets?: boolean
+    /** Told every picture link the drawing holds, found or not. */
+    onLink?: (link: string) => void
   },
   inScope: (path: string) => boolean,
   signal?: AbortSignal
@@ -326,7 +331,8 @@ export async function canvasPicture(
     doc,
     region,
     signal,
-    options.boundedAssets
+    options.boundedAssets,
+    options.onLink
   )
   try {
     signal?.throwIfAborted()

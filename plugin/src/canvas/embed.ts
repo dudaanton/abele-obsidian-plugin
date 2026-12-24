@@ -1,6 +1,12 @@
 import { t } from '@/i18n'
 import { type EditorView } from '@codemirror/view'
-import { MarkdownRenderChild, TFile, type App, type MarkdownPostProcessorContext } from 'obsidian'
+import {
+  MarkdownRenderChild,
+  TFile,
+  type App,
+  type TAbstractFile,
+  type MarkdownPostProcessorContext,
+} from 'obsidian'
 import { canvasEmbedOptions } from './embedFormat'
 import { canvasPicture } from './pictureAdapter'
 import { parseCanvas } from './core/model'
@@ -9,6 +15,7 @@ import { openCanvas } from './opening'
 import { bindCanvasPicture } from './tap'
 import { CANVAS_IMAGE_VIEW_TYPE } from './imageOpening'
 import { trackPrintTask } from '@/markdown/printReady'
+import { FileDependencies } from '@/helpers/fileDependencies'
 
 const claimed = new WeakSet<HTMLElement>()
 export function embeddedCanvas(app: App, embed: HTMLElement, sourcePath: string): TFile | null {
@@ -28,6 +35,8 @@ export class CanvasEmbed extends MarkdownRenderChild {
   private abort: AbortController | null = null
   private timer = 0
   private source = ''
+  /** What the shown picture was drawn from: no other file's change repaints it. */
+  private drawnFrom = new FileDependencies()
   constructor(
     private readonly app: App,
     private readonly embed: HTMLElement,
@@ -75,8 +84,20 @@ export class CanvasEmbed extends MarkdownRenderChild {
       attributes: true,
       attributeFilter: ['src'],
     })
-    this.registerEvent(this.app.vault.on('modify', () => this.schedule()))
-    this.registerEvent(this.app.vault.on('rename', () => this.schedule()))
+    const changed = (file: TAbstractFile): void => {
+      if (this.drawnFrom.concerns(file.path)) this.schedule()
+    }
+    this.registerEvent(this.app.vault.on('modify', changed))
+    this.registerEvent(this.app.vault.on('create', changed))
+    this.registerEvent(this.app.vault.on('delete', changed))
+    this.registerEvent(
+      this.app.vault.on('rename', (file, oldPath) => {
+        // The note around the embed counts here too: links are resolved from where it is.
+        const note = this.sourcePath()
+        if (file.path === note || oldPath === note || this.drawnFrom.concerns(file.path, oldPath))
+          this.schedule()
+      })
+    )
     this.registerEvent(this.app.workspace.on('css-change', () => this.schedule()))
     const ready = this.refresh()
     trackPrintTask(this.embed, ready)
@@ -123,9 +144,13 @@ export class CanvasEmbed extends MarkdownRenderChild {
     this.abort?.abort()
     this.abort = new AbortController()
     const signal = this.abort.signal
+    // Filled as the drawing is read, and before each file is: a change that lands meanwhile counts.
+    const drawnFrom = (this.drawnFrom = new FileDependencies())
+    drawnFrom.addLink(this.embed.getAttribute('src') ?? '')
     try {
       const file = embeddedCanvas(this.app, this.embed, this.sourcePath())
       if (!file) throw new Error('Embedded diagram is missing')
+      drawnFrom.addPath(file.path)
       const options = canvasEmbedOptions(this.embed.getAttribute('src') ?? '')
       const graph = parseCanvas(await this.app.vault.read(file))
       let stepError = ''
@@ -136,14 +161,21 @@ export class CanvasEmbed extends MarkdownRenderChild {
       }
       // Bad legacy walkthrough data does not invalidate an otherwise readable diagram.
       // Keep node crops; a requested step falls back to the static diagram with an explicit warning.
-      const pictureOptions = { ...options, maxSide: 1600 }
+      const pictureOptions = {
+        ...options,
+        maxSide: 1600,
+        onLink: (link: string) => drawnFrom.addLink(link),
+      }
       if (stepError) delete pictureOptions.step
       const picture = await canvasPicture(
         this.app,
         graph,
         file.path,
         pictureOptions,
-        () => true,
+        (path) => {
+          drawnFrom.addPath(path)
+          return true
+        },
         signal
       )
       if (this.stopped || token !== this.token) return
