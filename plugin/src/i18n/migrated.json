@@ -172,6 +172,7 @@
     "components/settings/ai/InterceptorSettings.vue",
     "components/settings/ai/McpServerModal.vue",
     "components/settings/ai/McpSettings.vue",
+    "components/settings/ai/PromptsSection.vue",
     "components/settings/ai/ProviderSettings.vue",
     "components/settings/ai/ProvidersSection.vue",
     "components/settings/ai/RetrySection.vue",

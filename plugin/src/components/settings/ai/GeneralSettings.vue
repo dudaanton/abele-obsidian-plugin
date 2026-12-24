@@ -327,101 +327,7 @@
       />
     </template>
 
-    <template v-if="enabled && page === 'prompts'">
-      <!-- What the plugin tells the models, rarely changed: a prompt a row, saying whether it is
-           still the plugin's own, and its words in a window of their own. -->
-      <Section
-        :title="t('settings.ai.GeneralSettings.prompts.5f2e66e6')"
-        :desc="t('settings.ai.GeneralSettings.what_the_plugin_says_to.b62716b4')"
-      >
-        <Setting
-          :name="t('settings.ai.GeneralSettings.tool_descriptions.eb258712')"
-          :desc="t('settings.ai.GeneralSettings.what_each_tool_tells_the.577cc136')"
-        >
-          <StatusDot
-            v-if="toolDescriptionsChanged"
-            tone="accent"
-            :label="
-              t('settings.ai.GeneralSettings.value_changed_from_the_plugin.6bb25106', {
-                value0: String(toolDescriptionsChanged),
-              })
-            "
-          />
-          <Icon
-            icon="pencil"
-            :tooltip="t('settings.ai.GeneralSettings.change_what_the_tools_tell.4a192e39')"
-            @click="editingTools = true"
-          />
-        </Setting>
-        <Setting v-for="row in PROMPT_ROWS" :key="row.key" :name="row.name" :desc="row.desc">
-          <StatusDot
-            v-if="isChanged(row.key)"
-            tone="accent"
-            :label="t('settings.ai.GeneralSettings.changed_from_the_plugin_s.5eaba5ab')"
-          />
-          <Icon
-            icon="pencil"
-            :tooltip="
-              t('settings.ai.GeneralSettings.change_the_value_prompt.e3b3d921', {
-                value0: String(row.name.toLowerCase()),
-              })
-            "
-            @click="editPrompt(row)"
-          />
-        </Setting>
-      </Section>
-
-      <ObsidianModal v-if="editingPrompt" :title="editingPrompt.name" @close="editingPrompt = null">
-        <p class="abele-ai-prompts__about">{{ editingPrompt.desc }}</p>
-        <Input
-          v-model="promptDraft"
-          as-text-area
-          class="abele-ai-prompts__text"
-          :rows="12"
-          :placeholder="defaultPrompts[editingPrompt.key]"
-          :aria-label="editingPrompt.name"
-        />
-        <template #footer>
-          <Button
-            :text="t('settings.ai.GeneralSettings.use_the_default.76f7faf5')"
-            :tooltip="t('settings.ai.GeneralSettings.go_back_to_the_plugin.03eb09fb')"
-            :disabled="!promptDraft"
-            @click="promptDraft = ''"
-          />
-          <Button
-            :text="t('settings.ai.GeneralSettings.cancel.19766ed6')"
-            :tooltip="t('settings.ai.GeneralSettings.close_this_and_change_nothing.80f7e492')"
-            @click="editingPrompt = null"
-          />
-          <Button
-            :text="t('settings.ai.GeneralSettings.save.1509f561')"
-            :tooltip="t('settings.ai.GeneralSettings.use_these_words_from_now.0d2b4a3d')"
-            accent
-            @click="savePrompt"
-          />
-        </template>
-      </ObsidianModal>
-
-      <ObsidianModal
-        v-if="editingTools"
-        :title="t('settings.ai.GeneralSettings.tool_descriptions.eb258712')"
-        size="wide"
-        @close="editingTools = false"
-      >
-        <ToolDescriptions
-          :descriptions="customToolDescriptions"
-          @update="onToolDescriptionUpdate"
-        />
-        <template #footer>
-          <Button
-            :text="t('settings.ai.GeneralSettings.done.11a6767d')"
-            :tooltip="t('settings.ai.GeneralSettings.close_this_window.3f02fc8e')"
-            accent
-            @click="editingTools = false"
-          />
-        </template>
-      </ObsidianModal>
-    </template>
+    <PromptsSection v-if="enabled && page === 'prompts'" :prompt-settings="promptSettings" />
 
     <template v-if="enabled">
       <ConfirmModal
@@ -448,7 +354,6 @@ import {
 } from '@/secrets/destinations'
 import { reviewKeyDestinations } from '@/secrets/destinationReview'
 import { secrets as secretStore } from '@/secrets/SecretStore'
-import { MEMORY_PLACEHOLDER } from '@/ai/agents/memory'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { Notice, Platform, debounce } from 'obsidian'
 import Setting from '../../obsidian/Setting.vue'
@@ -459,12 +364,9 @@ import Dropdown from '../../obsidian/Dropdown.vue'
 import Section from '../../obsidian/Section.vue'
 import EmptyState from '../../obsidian/EmptyState.vue'
 import ConfirmModal from '../../obsidian/ConfirmModal.vue'
-import ToolDescriptions from './ToolDescriptions.vue'
-import ObsidianModal from '../../obsidian/Modal.vue'
-import Icon from '../../obsidian/Icon.vue'
-import StatusDot from '../../obsidian/StatusDot.vue'
 import SecretField from '../SecretField.vue'
 import ImagesSection from './ImagesSection.vue'
+import PromptsSection from './PromptsSection.vue'
 import ProvidersSection from './ProvidersSection.vue'
 import RetrySection from './RetrySection.vue'
 import SecretsSection from './SecretsSection.vue'
@@ -482,17 +384,16 @@ import { CommentService } from '@/ai/CommentService'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { useRetrySettings } from '@/composables/useRetrySettings'
 import { storedSecret, useAiSecrets } from '@/composables/useAiSecrets'
+import { useAiPrompts } from '@/composables/useAiPrompts'
 import { useAiProviderModels } from '@/composables/useAiProviderModels'
 import { useAiImageModels } from '@/composables/useAiImageModels'
-import type { AiProvider, AiPrompts } from '@/ai/types'
+import type { AiProvider } from '@/ai/types'
 import { DEFAULT_AI_SETTINGS } from '@/ai/types'
 import { requestTimeoutSeconds, MAX_REQUEST_TIMEOUT_SECONDS } from '@/ai/requestTimeout'
 
 /** Written out in script: nested moustaches in the template confuse the Vue parser. */
 const NAME_TOKEN = '{{name}}'
 const DATE_TOKEN = '{{date:YYYY-MM-DD}}'
-const MESSAGES_TOKEN = '{{messages}}'
-const MEMORY_TOKEN = MEMORY_PLACEHOLDER
 
 /**
  * The question standing between a trash icon and something being gone. One slot: only one
@@ -581,22 +482,8 @@ const setRequestTimeout = (value: string) => {
   modelRequestTimeout.value = seconds
   save()
 }
-const prompts = ref<Partial<AiPrompts>>(
-  config.ai.prompts ? JSON.parse(JSON.stringify(config.ai.prompts)) : {}
-)
-const defaultPrompts = DEFAULT_AI_SETTINGS.prompts
-const customToolDescriptions = computed(() => prompts.value.toolDescriptions || {})
-
-const onToolDescriptionUpdate = (toolName: string, value: string) => {
-  const descs = { ...(prompts.value.toolDescriptions || {}) }
-  if (value) {
-    descs[toolName] = value
-  } else {
-    delete descs[toolName]
-  }
-  prompts.value = { ...prompts.value, toolDescriptions: descs }
-  save()
-}
+const promptSettings = useAiPrompts({ config, save: () => save() })
+const { prompts } = promptSettings
 
 const providerModels = useAiProviderModels({
   config,
@@ -676,7 +563,7 @@ watch(config.version, () => {
   defaultImageModel.value = config.ai.defaultImageModel || ''
   secretsEditor.acceptIncoming()
   pendingRemoval.value = null
-  prompts.value = JSON.parse(JSON.stringify(config.ai.prompts || {}))
+  promptSettings.acceptIncoming()
   retrySettings.acceptIncoming()
   voice.value = { ...DEFAULT_VOICE_SETTINGS, ...(config.ai.voice ?? {}) }
 })
@@ -846,101 +733,4 @@ const updateField = (field: string, value: string) => {
   }
   save()
 }
-
-const updatePrompt = (field: keyof Omit<AiPrompts, 'toolDescriptions'>, value: string) => {
-  prompts.value = { ...prompts.value, [field]: value }
-  save()
-}
-
-type PromptKey = keyof Omit<AiPrompts, 'toolDescriptions'>
-interface PromptRow {
-  key: PromptKey
-  name: string
-  desc: string
-}
-
-/** The plugin's own prompts, each in the words of the work it does. */
-const PROMPT_ROWS: PromptRow[] = [
-  {
-    key: 'memoryTemplate',
-    name: t('settings.ai.GeneralSettings.agent_memory.f3cd4df6'),
-    desc: t('settings.ai.GeneralSettings.how_what_an_agent_was.45d8f0ab', {
-      value0: String(MEMORY_TOKEN),
-    }),
-  },
-  {
-    key: 'titleGeneration',
-    name: t('settings.ai.GeneralSettings.chat_titles.950a9874'),
-    desc: t('settings.ai.GeneralSettings.names_a_chat_from_its.b2ea780a', {
-      value0: String(MESSAGES_TOKEN),
-    }),
-  },
-  {
-    key: 'titleSystem',
-    name: t('settings.ai.GeneralSettings.chat_titles_system.2f3fd2f9'),
-    desc: t('settings.ai.GeneralSettings.what_the_model_that_names.4a08978e'),
-  },
-  {
-    key: 'recapPrompt',
-    name: t('settings.ai.GeneralSettings.chat_recap.adaaf80a'),
-    desc: t('settings.ai.GeneralSettings.the_sentence_on_a_chat.af42907c', {
-      value0: String(MESSAGES_TOKEN),
-    }),
-  },
-  {
-    key: 'summaryPrompt',
-    name: t('settings.ai.GeneralSettings.chat_summary.b82dab10'),
-    desc: t('settings.ai.GeneralSettings.the_short_line_under_a.c81696a8', {
-      value0: String(MESSAGES_TOKEN),
-    }),
-  },
-  {
-    key: 'compactPrompt',
-    name: t('settings.ai.GeneralSettings.compacting.df77799c'),
-    desc: t('settings.ai.GeneralSettings.how_a_long_conversation_is.fb14c886', {
-      value0: String(MESSAGES_TOKEN),
-    }),
-  },
-]
-
-const editingPrompt = ref<PromptRow | null>(null)
-const promptDraft = ref('')
-const editPrompt = (row: PromptRow) => {
-  promptDraft.value = prompts.value[row.key] || ''
-  editingPrompt.value = row
-}
-/** Saved as typed; left empty, the plugin's own words are used again. */
-const savePrompt = () => {
-  if (editingPrompt.value) updatePrompt(editingPrompt.value.key, promptDraft.value)
-  editingPrompt.value = null
-}
-
-const editingTools = ref(false)
-const toolDescriptionsChanged = computed(
-  () => Object.values(customToolDescriptions.value).filter(Boolean).length
-)
-
-/** Changed means other words than the plugin's own; the same words typed in are not a change. */
-const isChanged = (key: PromptKey) => {
-  const own = prompts.value[key]
-  return !!own && own.trim() !== (defaultPrompts[key] || '').trim()
-}
 </script>
-
-<style lang="scss">
-.abele-ai-prompts__about {
-  margin-top: 0;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-}
-
-.abele-ai-prompts__text {
-  width: 100%;
-}
-
-.abele-ai-prompts__text textarea.abele-obsidian-input__base {
-  width: 100%;
-  font-family: var(--font-monospace);
-  font-size: var(--font-ui-small);
-}
-</style>
