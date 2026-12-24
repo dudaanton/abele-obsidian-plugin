@@ -595,3 +595,48 @@ it('finds a free name for requests whose long names differ only past the limit',
   const copies = [await model.duplicate(made.made[0]!), await model.duplicate(made.made[0]!)]
   expect(new Set([...made.made, ...copies]).size).toBe(5)
 }, 5000)
+
+it('follows the references of an OpenAPI description and lets an operation override its path', () => {
+  const r = importRequests(
+    JSON.stringify({
+      openapi: '3.0.3',
+      info: { title: 'Sample' },
+      paths: {
+        '/items/{itemId}': {
+          parameters: [
+            { $ref: '#/components/parameters/ItemId' },
+            { name: 'page', in: 'query', example: 1 },
+          ],
+          post: {
+            summary: 'Change item',
+            parameters: [
+              { $ref: '#/components/parameters/Trace' },
+              { name: 'page', in: 'query', example: 2 },
+              { $ref: '#/components/parameters/Loop' },
+              { $ref: 'other.yaml#/x' },
+            ],
+            requestBody: { $ref: '#/components/requestBodies/Change' },
+          },
+        },
+      },
+      components: {
+        parameters: {
+          ItemId: { name: 'itemId', in: 'path', schema: { $ref: '#/components/schemas/Id' } },
+          Trace: { name: 'X-Trace', in: 'header', example: 'on' },
+          Loop: { $ref: '#/components/parameters/Loop' },
+        },
+        requestBodies: {
+          Change: {
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/Item' } } },
+          },
+        },
+        schemas: { Id: { example: 'sample-7' }, Item: { example: { qty: 2 } } },
+      },
+    })
+  )
+  expect(r.vars).toEqual([{ key: 'itemId', value: 'sample-7' }])
+  const doc = r.requests[0]!.doc
+  expect(doc.params).toEqual([{ key: 'page', value: '2' }])
+  expect(doc.headers).toContainEqual({ key: 'X-Trace', value: 'on' })
+  expect(JSON.parse(doc.body!.text)).toEqual({ qty: 2 })
+})
