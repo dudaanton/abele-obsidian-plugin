@@ -50,7 +50,16 @@ export const SECRET_FIELD =
 const literal = (v: unknown) =>
   typeof v === 'string' && v !== '' && !/^\{\{[^}]*\}\}$|^\$\{abele_key:[^}]*\}$/.test(v)
 
-/** Every secret written out in a request's query or body becomes a variable kept in memory,
+/** An address without the user and password written out in it; variables and keys by name stay. */
+function withoutLogin(address: string) {
+  const m = /^([a-z][a-z\d+.-]*:\/\/)([^/?#]*)@/i.exec(address)
+  if (!m) return address
+  const login = m[2]!.replace(/\{\{[^}]*\}\}|\$\{abele_key:[^}]*\}/g, '\0')
+  const password = login.includes(':') ? login.slice(login.indexOf(':') + 1) : login
+  return password.replaceAll('\0', '') ? m[1]! + address.slice(m[0].length) : address
+}
+
+/** Every secret written out in a request's address, query or body becomes a variable kept in memory,
  * `{{name}}`, and is named as left out: what a project's files hold never carries one. */
 export function scrubSecrets(imported: Imported): Imported {
   const vars = [...imported.vars]
@@ -61,7 +70,8 @@ export function scrubSecrets(imported: Imported): Imported {
     return `{{${name}}}`
   }
   const requests = imported.requests.map((r) => {
-    const doc = { ...r.doc }
+    const doc = { ...r.doc, url: withoutLogin(r.doc.url) }
+    if (doc.url !== r.doc.url) leave(leftOut, 'the user and password of the address')
     doc.params = doc.params.map((p) =>
       SECRET_FIELD.test(p.key) && literal(p.value) ? { ...p, value: secret(p.key) } : p
     )
@@ -72,7 +82,7 @@ export function scrubSecrets(imported: Imported): Imported {
           .split('&')
           .map((part) => {
             const eq = part.indexOf('=')
-            const key = eq < 0 ? part : decodeURIComponent(part.slice(0, eq))
+            const key = eq < 0 ? part : decode(part.slice(0, eq))
             return eq >= 0 && SECRET_FIELD.test(key) && literal(part.slice(eq + 1))
               ? `${part.slice(0, eq)}=${secret(key)}`
               : part
