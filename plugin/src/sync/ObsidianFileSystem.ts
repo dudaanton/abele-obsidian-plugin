@@ -1,4 +1,4 @@
-import { indexedPathBucket, invalidateIndexedPathCandidates } from './indexedPathCandidates'
+import { invalidateIndexedPathCandidates } from './indexedPathCandidates'
 import { PRIVATE_REMOVAL_FILES, privateRemovalFileSystem } from './privateRemovalFileSystem'
 import { inspectedAbsent, invalidateInspectedAbsence } from './inspectionDirectories'
 import { SyncTaskBudget, waitForSyncRead, yieldSyncTask } from './syncTaskBudget'
@@ -99,6 +99,15 @@ import { folderOf, normalizationPossible, notFound, stamp } from './hostFs/fileF
 import { RetentionIdle } from './hostFs/retentionIdle'
 import { WatchClock } from './hostFs/watchClock'
 import { HostIndex } from './hostFs/hostIndex'
+import { PathCandidates } from './hostFs/pathCandidates'
+import {
+  INVENTORY_READ_ATTEMPTS,
+  InventoryCache,
+  InventoryPass,
+  type DirectoryInfo,
+  type InventoryChild,
+  type InventoryPassHost,
+} from './hostFs/inventoryPass'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -108,7 +117,6 @@ const DEFAULT_POLL_MS = 30000
  * `adapter.list` follows a link without saying it did.
  */
 const CONFIG_WALK_DEPTH = 32
-const INVENTORY_READ_ATTEMPTS = 3
 
 /**
  * The vault's ignore file. It lives at the root rather than under the config folder, and a
@@ -119,9 +127,6 @@ const IGNORE_FILE = '.abele-sync-ignore'
 const stageOperations = new WeakMap<object, Set<string>>()
 const conditionalOperations = new WeakMap<object, Set<string>>()
 const retentionCaches = new WeakMap<object, Map<string, RetentionIndex>>()
-export const RETENTION_IDLE = Symbol.for('abele.sync.retention-idle-v1')
-type DirectoryInfo = { path: string; identity: string; mtime: number }
-type InventoryChild = { path: string; kind: 'file' | 'directory'; identity?: string }
 async function readConditionalRecord(disk: DataAdapter, io: BoundedVaultIo, path: string) {
   const native = nativeChunkPort(disk)
   if (!native.open || !native.fullPath) return io.readAll(path)
@@ -136,104 +141,8 @@ async function readConditionalRecord(disk: DataAdapter, io: BoundedVaultIo, path
     await source.close()
   }
 }
-/** Revisions belong to reads, never to a later consumer of a cached value. */
-class InventoryCache<T> extends Map<string, T> {
-  private readonly revisions = new Map<string, number>()
-  constructor(
-    private readonly revision: (path: string) => number,
-    private readonly check: () => void = () => {}
-  ) {
-    super()
-  }
-  override get(path: string): T | undefined {
-    return this.revisions.get(path) === this.revision(path) ? super.get(path) : undefined
-  }
-  override has(path: string): boolean {
-    return this.get(path) !== undefined
-  }
-  wasRead(path: string): boolean {
-    // Once a directory needed disk discovery, an expired observation must re-read
-    // disk rather than fall back to an index which may not contain adapter writes.
-    return super.has(path)
-  }
-  override set(path: string, value: T): this {
-    this.revisions.set(path, this.revision(path))
-    return super.set(path, value)
-  }
-  observe(path: string, read: () => T): T {
-    const revision = this.revision(path)
-    const value = read()
-    this.revisions.set(path, revision)
-    super.set(path, value)
-    return value
-  }
-  retain(path: string, value: T): void {
-    if (super.get(path) === value) this.revisions.set(path, this.revision(path))
-  }
-  async stable(path: string, read: () => T): Promise<Awaited<T>> {
-    for (let attempt = 0; ; attempt++) {
-      this.check()
-      const value = this.get(path) ?? this.observe(path, read)
-      const revision = this.revisions.get(path)
-      const result = await value
-      this.check()
-      if (revision === this.revision(path)) return result
-      if ((attempt + 1) % INVENTORY_READ_ATTEMPTS === 0) await yieldSyncTask()
-    }
-  }
-  override delete(path: string): boolean {
-    this.revisions.delete(path)
-    return super.delete(path)
-  }
-  override clear(): void {
-    this.revisions.clear()
-    super.clear()
-  }
-}
-class InventoryProofs extends Set<string> {
-  private readonly revisions = new Map<string, number>()
-  constructor(private readonly revision: (path: string) => number) {
-    super()
-  }
-  override has(path: string): boolean {
-    return this.revisions.get(path) === this.revision(path) && super.has(path)
-  }
-  override add(path: string): this {
-    this.revisions.set(path, this.revision(path))
-    return super.add(path)
-  }
-  [Symbol.for('abele.sync.parent-proof-v1')](path: string): () => void {
-    const revision = this.revision(path)
-    return () => {
-      this.revisions.set(path, revision)
-      super.add(path)
-    }
-  }
-}
-interface InventoryPass {
-  fileList?: { stamp: string; files: FileInfo[] }
-  ledgerRows?: { revision: unknown; rows: StateEntry[] }
-  indexedNames?: InventoryCache<Set<string>>
-  parentFolders?: Set<string>
-  publishedParents?: Set<string>
-  directories?: Promise<DirectoryInfo[]>
-  directoryIdentities: InventoryCache<Promise<InventoryChild | null>>
-  listings: InventoryCache<Promise<ListedFiles>>
-  stats: InventoryCache<Promise<Stat | null>>
-  mutations: Set<string>
-  localChanges: Map<string, number>
-  directoryChanges: Map<string, number>
-  localRevision: number
-  pollRevision: number
-  configRevision: number
-  children: InventoryCache<Promise<InventoryChild[]>>
-  indexedChildren: InventoryCache<Promise<InventoryChild[]>>
-  directoryStamp?: string
-  directoryRevision: number
-  /** Distinguishes passes; per-path revisions restart at zero in each one. */
-  id: number
-}
-let inventoryIds = 0
+
+export const RETENTION_IDLE = Symbol.for('abele.sync.retention-idle-v1')
 const INVENTORY_PASS = Symbol.for('abele.sync.inventory-pass-v1')
 const INVENTORY_DIRECTORIES = Symbol.for('abele.sync.inventory-directories-v1')
 const INVENTORY_CHILDREN = Symbol.for('abele.sync.inventory-children-v1')
@@ -336,114 +245,8 @@ export class ObsidianFileSystem implements FileSystem {
   get trustedIndexIdentities(): true | undefined {
     return this.prepareStartupInventory ? true : undefined
   }
-  private candidateDirectories = new WeakMap<
-    object,
-    {
-      path: string
-      revision: number
-      identity: Promise<string>
-    }
-  >()
-  private readonly changedCandidateDirectories = new Map<string, number>()
-  private candidateDirectoryClock = 0
-  private candidateDirectoryRevision(path: string): number {
-    let revision = 0
-    for (let parent = path; parent; parent = folderOf(parent).replace(/\/$/, ''))
-      revision = Math.max(revision, this.changedCandidateDirectories.get(parent) ?? 0)
-    return revision
-  }
   get trustedPathCandidates(): FileSystem['trustedPathCandidates'] {
-    const native = this.native
-    if (
-      !this.prepareStartupInventory ||
-      !native?.pathCandidateStat ||
-      this.discovery?.roots.length === 0 ||
-      (this.discovery !== undefined && !this.scopedRoot())
-    )
-      return undefined
-    // Before a scoped root has an index row, its virtual traversal ancestors may
-    // not exist yet. Keep bootstrap on the existing contained physical fallback.
-    const scope = this.scopedRoot()
-    if (scope && !(this.app.vault.getAbstractFileByPath(scope) instanceof TFolder)) return undefined
-    return {
-      lookup: async (directory, name) => {
-        if (
-          // A pass already waited for startup indexing. Content metadata can become
-          // busy during a pull without making the vault's current children stale.
-          (!this.index.settled && !this.inventory && !this.index.ready()) ||
-          name.startsWith('.') ||
-          directory.split('/').some((part) => part.startsWith('.')) ||
-          (directory !== '' &&
-            !this.withinFileScope(directory) &&
-            !this.scopedRoot()?.startsWith(directory + '/'))
-        )
-          return undefined
-        if (directory) assertPhysicalPath(directory)
-        assertPhysicalPath(name)
-        if (name.includes('/')) return undefined
-        const child = directory ? directory + '/' + name : name
-        const pending = this.parentCreationWait(child)
-        if (pending !== undefined) {
-          await pending
-          // A host index miss predates our acknowledged parent. Re-enumerate it.
-          return undefined
-        }
-        const rows = indexedPathBucket(this.app.vault, directory, name, this.indexWaitSignal?.())
-        if (rows === undefined) return undefined
-        // An installed parent may precede its host index row. Its existing physical
-        // spelling fallback remains authoritative until that row arrives.
-        if (
-          rows.length === 0 &&
-          (this.inventory?.publishedParents?.has(child) ||
-            (this.withinFileScope(child) && this.directories.knownIdentity(child) !== undefined))
-        )
-          return undefined
-        const result = []
-        for (const row of rows) {
-          const ancestor = row.kind === 'directory' && this.scopedRoot()?.startsWith(row.path + '/')
-          if ((!this.withinFileScope(row.path) && !ancestor) || !this.inventoryVisible(row.path))
-            continue
-          if (ancestor) result.push({ path: row.path, kind: row.kind })
-          else if (row.kind === 'file') result.push({ path: row.path, kind: row.kind })
-          else {
-            let saved = this.candidateDirectories.get(row.node)
-            const revision = this.candidateDirectoryRevision(row.path)
-            if (!saved || saved.path !== row.path || saved.revision !== revision) {
-              saved = {
-                path: row.path,
-                revision,
-                identity: Promise.resolve(
-                  (!revision ? this.directories.knownIdentity(row.path) : undefined) ??
-                    this.directories.identity(row.path, true)
-                ),
-              }
-              this.candidateDirectories.set(row.node, saved)
-              const pending = saved
-              void saved.identity.catch(() => {
-                if (this.candidateDirectories.get(row.node) === pending)
-                  this.candidateDirectories.delete(row.node)
-              })
-            }
-            result.push({ path: row.path, kind: row.kind, identity: await saved.identity })
-          }
-        }
-        return result
-      },
-      lstat: async (path) => {
-        assertPhysicalPath(path)
-        if (!this.withinFileScope(path))
-          throw new EngineError('protocol', 'Candidate path is outside the connection')
-        // A lookup may have captured absence before the creator registered its
-        // work. Let that work publish its inventory revision before the live check.
-        const pending = this.parentCreationWait(path)
-        if (pending !== undefined) await pending
-        const stat = await native.pathCandidateStat(path)
-        if (!stat) return null
-        return stat.kind === 'directory' && typeof stat.birth === 'number'
-          ? { kind: stat.kind, identity: this.directories.knownIdentity(path, stat.birth) }
-          : { kind: stat.kind }
-      },
-    }
+    return this.candidates.trusted()
   }
   /** A named host event or pending adapter write invalidates the read-only index shortcut. */
   [Symbol.for('abele.sync.unchanged-index-path-v1')](path: string): boolean {
@@ -459,7 +262,7 @@ export class ObsidianFileSystem implements FileSystem {
     if (!this.index.ready()) return 'index-not-clean'
     if (this.awaitingIndex.has(path) || this.inventory.mutations.has(path)) return 'pending-event'
     const key = this.pathKey(path)
-    if (this.inventoryRevision(path) > this.inventory.pollRevision) return 'pending-event'
+    if (this.inventory.revision(path) > this.inventory.pollRevision) return 'pending-event'
     if (this.watched.named(key)) return 'pending-event'
     return 'hit'
   }
@@ -767,7 +570,7 @@ export class ObsidianFileSystem implements FileSystem {
     if (!(parent instanceof TFolder)) return false
     const inventory = this.inventory
     const cache = (inventory.indexedNames ??= new InventoryCache((path) =>
-      this.inventoryRevision(path, inventory)
+      inventory.revision(path)
     ))
     let names = cache.get(parent.path)
     if (names === undefined) {
@@ -814,8 +617,7 @@ export class ObsidianFileSystem implements FileSystem {
   private async inventoryPass<T>(work: () => Promise<T>): Promise<T> {
     if (this.inventoryDepth === 0) {
       invalidateIndexedPathCandidates(this.app.vault)
-      this.candidateDirectories = new WeakMap()
-      this.changedCandidateDirectories.clear()
+      this.candidates.reset()
       await this.waitForStartupIndex()
       this.index.fallback = false
       this.index.ready()
@@ -823,10 +625,6 @@ export class ObsidianFileSystem implements FileSystem {
     // Shared filesystem instances may have overlapping engines. Never share their snapshots.
     this.inventory = ++this.inventoryDepth === 1 ? this.createInventory() : null
     const inventory = this.inventory
-    const recordChange = (path: string) => {
-      invalidateMetadataInventory(this.app.vault)
-      if (inventory) this.recordInventoryChange(inventory, path)
-    }
     const invalidate = (
       file: { path: string; children?: unknown[] },
       previous?: string,
@@ -838,43 +636,16 @@ export class ObsidianFileSystem implements FileSystem {
         this.directories.invalidateInventory()
         // A host folder object can survive delete/recreate reconciliation. Its
         // prior physical identity must not poison restores in this same pass.
-        const revision = ++this.candidateDirectoryClock
-        this.changedCandidateDirectories.set(file.path, revision)
-        if (previous) this.changedCandidateDirectories.set(previous, revision)
+        this.candidates.changed(file.path, previous)
       }
       this.invalidateRootChain([file.path, ...(previous ? [previous] : [])])
       if (!inventory) return
-      for (const path of [file.path, ...(previous ? [previous] : [])]) {
-        recordChange(path)
-        for (const parent of inventory.parentFolders ?? [])
-          if (parent === path || parent.startsWith(path + '/'))
-            inventory.parentFolders?.delete(parent)
-        if (created && inventory.mutations.has(path)) {
-          if (file.children) inventory.mutations.delete(path)
-          continue
-        }
-        inventory.indexedNames?.delete(folderOf(path).replace(/^\/$/, ''))
-        for (const parent of inventory.indexedNames?.keys() ?? [])
-          if (parent === path || parent.startsWith(path + '/'))
-            inventory.indexedNames?.delete(parent)
-        for (const cache of [inventory.listings, inventory.children, inventory.indexedChildren]) {
-          cache.delete(folderOf(path).replace(/^\/$/, ''))
-          for (const key of cache.keys())
-            if (key === path || (file.children && key.startsWith(path + '/'))) cache.delete(key)
-        }
-        if (file.children) {
-          inventory.directoryRevision++
-          inventory.directories = undefined
-          for (const parent of inventory.publishedParents ?? [])
-            if (parent === path || parent.startsWith(path + '/'))
-              inventory.publishedParents?.delete(parent)
-        }
-      }
+      inventory.invalidate(file, previous, created)
     }
     const refs = [
       this.app.vault.on('create', (file) => invalidate(file, undefined, true)),
       this.app.vault.on('modify', (file) => {
-        if (inventory) this.recordInventoryChange(inventory, file.path, false)
+        inventory?.recordChange(file.path, false)
       }),
       this.app.vault.on('delete', (file) => {
         if ('children' in file) this.directories.deleted(file.path)
@@ -886,16 +657,7 @@ export class ObsidianFileSystem implements FileSystem {
       this.scopedAdapter,
       this.configDir,
       (paths, directory) => {
-        if (!inventory) return
-        for (const path of paths) {
-          recordChange(path)
-          for (const parent of inventory.publishedParents ?? [])
-            if (parent === path || parent.startsWith(path + '/'))
-              inventory.publishedParents?.delete(parent)
-        }
-        inventory.configRevision = this.configRevision()
-        if (directory && paths.some((path) => !isDeviceLocalPluginState(path, this.configDir)))
-          inventory.directoryRevision++
+        inventory?.configChanged(paths, directory)
       }
     )
     try {
@@ -938,27 +700,7 @@ export class ObsidianFileSystem implements FileSystem {
     }
   }
   private createInventory(): InventoryPass {
-    const check = () => (this.runIndexSignal ?? this.indexWaitSignal?.())?.throwIfAborted()
-    const cache = <T>() =>
-      new InventoryCache<T>((path) => this.inventoryRevision(path, inventory), check)
-    const inventory: InventoryPass = {
-      listings: cache(),
-      stats: cache(),
-      mutations: new Set(),
-      localChanges: new Map(),
-      directoryChanges: new Map(),
-      localRevision: 0,
-      pollRevision: 0,
-      directoryRevision: 0,
-      id: ++inventoryIds,
-      configRevision: this.configRevision(),
-      children: cache(),
-      indexedChildren: cache(),
-      // File arrivals change parent membership, not the identity of existing folders.
-      // Directory/ancestor events and polling still invalidate their own proofs.
-      directoryIdentities: new InventoryCache((path) => this.pathRevision(path, inventory), check),
-    }
-    return inventory
+    return new InventoryPass(this.passHost)
   }
   /** The current inventory pass, if any. Its per-path revisions are comparable only within it. */
   [Symbol.for('abele.sync.inventory-id-v1')](): number | undefined {
@@ -966,51 +708,9 @@ export class ObsidianFileSystem implements FileSystem {
   }
   [Symbol.for('abele.sync.local-change-revision-v1')](path?: string): number | undefined {
     if (!this.inventory) return undefined
-    this.syncInventoryConfig(this.inventory)
+    this.inventory.syncConfig()
     if (path === undefined) return this.inventory.localRevision
-    return this.pathRevision(path, this.inventory)
-  }
-  private recordInventoryChange(inventory: InventoryPass, path: string, membership = true): void {
-    invalidateMetadataInventory(this.app.vault)
-    const revision = ++inventory.localRevision
-    inventory.localChanges.set(this.pathKey(path), revision)
-    if (membership)
-      inventory.directoryChanges.set(this.pathKey(folderOf(path).replace(/^\/$/, '')), revision)
-  }
-  private syncInventoryConfig(inventory: InventoryPass): void {
-    // Config adapter writes have no vault event. Fold their free counter into the
-    // same clock so cached observations and per-path revisions remain comparable.
-    const configRevision = this.configRevision()
-    if (inventory.configRevision !== configRevision) {
-      inventory.configRevision = configRevision
-      inventory.localChanges.set(this.pathKey(this.configDir), ++inventory.localRevision)
-      inventory.directoryRevision++
-    }
-  }
-  private pathRevision(path: string, inventory: InventoryPass): number {
-    let revision = inventory.pollRevision
-    // Ancestor renames/deletions also invalidate observations of their children.
-    for (
-      let current = this.pathKey(path);
-      current;
-      current = current.slice(0, current.lastIndexOf('/'))
-    ) {
-      revision = Math.max(revision, inventory.localChanges.get(current) ?? 0)
-      if (!current.includes('/')) break
-    }
-    return revision
-  }
-  private inventoryRevision(path: string, inventory = this.inventory): number {
-    if (!inventory) return 0
-    this.syncInventoryConfig(inventory)
-    return Math.max(
-      this.pathRevision(path, inventory),
-      inventory.directoryChanges.get(this.pathKey(path)) ?? 0
-    )
-  }
-  private parentRevision(path: string, inventory: InventoryPass): number {
-    this.syncInventoryConfig(inventory)
-    return this.pathRevision(path, inventory)
+    return this.inventory.pathRevision(path)
   }
   async [INVENTORY_DIRECTORIES](settle = false): Promise<DirectoryInfo[]> {
     if (settle) await this.settleInventoryParents()
@@ -1022,14 +722,14 @@ export class ObsidianFileSystem implements FileSystem {
     if (!this.inventory) return read()
     const inventory = this.inventory
     for (let attempt = 0; ; attempt++) {
-      this.syncInventoryConfig(inventory)
+      inventory.syncConfig()
       const revision = `${inventory.directoryRevision}`
       if (inventory.directories === undefined || inventory.directoryStamp !== revision) {
         inventory.directoryStamp = revision
         inventory.directories = read()
       }
       const directories = await inventory.directories
-      this.syncInventoryConfig(inventory)
+      inventory.syncConfig()
       if (revision === `${inventory.directoryRevision}`) return directories
       inventory.directories = undefined
       if ((attempt + 1) % INVENTORY_READ_ATTEMPTS === 0) await yieldSyncTask()
@@ -1145,79 +845,7 @@ export class ObsidianFileSystem implements FileSystem {
     known?: 'file' | 'folder' | null,
     membershipOnly = false
   ): void {
-    const inventory = this.inventory
-    if (!inventory) return
-    for (const path of paths) {
-      const parent = folderOf(path) === '/' ? '' : folderOf(path)
-      const changed = () => {
-        if (membershipOnly)
-          inventory.directoryChanges.set(this.pathKey(parent), ++inventory.localRevision)
-        else this.recordInventoryChange(inventory, path)
-      }
-      const retain: (() => void)[] = []
-      const names = known === 'file' ? inventory.indexedNames?.get(parent) : undefined
-      if (names) {
-        names.add(this.pathKey(path))
-        retain.push(() => inventory.indexedNames?.retain(parent, names))
-      } else inventory.indexedNames?.delete(parent)
-      if (
-        !inventory.children.has(parent) &&
-        !inventory.indexedChildren.has(parent) &&
-        !inventory.listings.has(parent)
-      ) {
-        changed()
-        for (const refresh of retain) refresh()
-        continue
-      }
-      const stat =
-        known === undefined
-          ? this.rawStat(path)
-          : Promise.resolve(known === null ? null : { type: known })
-      for (const cache of [inventory.children, inventory.indexedChildren]) {
-        const children = cache.get(parent)
-        if (children !== undefined) {
-          cache.set(
-            parent,
-            Promise.all([children, stat]).then(async ([rows, standing]) => [
-              ...rows.filter((one) => one.path !== path),
-              ...(standing?.type === 'file'
-                ? [{ path, kind: 'file' as const }]
-                : standing?.type === 'folder'
-                  ? [
-                      {
-                        path,
-                        kind: 'directory' as const,
-                        identity: await this.directories.identity(path, true),
-                      },
-                    ]
-                  : []),
-            ])
-          )
-          const patched = cache.get(parent)
-          retain.push(() => cache.retain(parent, patched))
-        }
-      }
-      const prior = inventory.listings.get(parent)
-      if (prior !== undefined) {
-        inventory.listings.set(
-          parent,
-          Promise.all([prior, stat]).then(([listing, stat]) => ({
-            files: [
-              ...listing.files.filter((one) => one !== path),
-              ...(stat?.type === 'file' ? [path] : []),
-            ],
-            folders: [
-              ...listing.folders.filter((one) => one !== path),
-              ...(stat?.type === 'folder' ? [path] : []),
-            ],
-          }))
-        )
-        const patched = inventory.listings.get(parent)
-        retain.push(() => inventory.listings.retain(parent, patched))
-      }
-      changed()
-      for (const refresh of retain) refresh()
-    }
+    this.inventory?.update(paths, known, membershipOnly)
   }
   private async settleInventoryParents(): Promise<void> {
     const inventory = this.inventory
@@ -1261,6 +889,8 @@ export class ObsidianFileSystem implements FileSystem {
     (path) => this.pathKey(path),
     () => this.configDir
   )
+  private readonly candidates: PathCandidates
+  private readonly passHost: InventoryPassHost
   private readonly directories: VaultDirectories
   private readonly preserveEmptyDirectories: boolean
   private readonly pollMs: number
@@ -1570,6 +1200,31 @@ export class ObsidianFileSystem implements FileSystem {
         (path === this.configDir || path.startsWith(this.configDir + '/')) &&
         !isDeviceLocalPluginState(path, this.configDir)
     )
+    this.passHost = {
+      vault: app.vault,
+      configDir: () => this.configDir,
+      configRevision: () => this.configRevision(),
+      check: () => (this.runIndexSignal ?? this.indexWaitSignal?.())?.throwIfAborted(),
+      pathKey: (path) => this.pathKey(path),
+      rawStat: (path) => this.rawStat(path),
+      identity: (path, create) => this.directories.identity(path, create),
+      inventoryVisible: (path) => this.inventoryVisible(path),
+      withinFileScope: (path) => this.withinFileScope(path),
+    }
+    this.candidates = new PathCandidates({
+      vault: app.vault,
+      waitsForIndex: !!this.prepareStartupInventory,
+      discovery: this.discovery,
+      index: this.index,
+      directories: this.directories,
+      native: () => this.native,
+      inventory: () => this.inventory,
+      waitSignal: () => this.indexWaitSignal?.(),
+      scopedRoot: () => this.scopedRoot(),
+      withinFileScope: (path) => this.withinFileScope(path),
+      inventoryVisible: (path) => this.inventoryVisible(path),
+      parentCreationWait: (path) => this.parentCreationWait(path),
+    })
     this.beforeEngineMutation = options.beforeEngineMutation ?? null
     this.ledger = options.ledger ?? null
     this.pollMs = options.pollMs ?? DEFAULT_POLL_MS
@@ -2327,11 +1982,7 @@ export class ObsidianFileSystem implements FileSystem {
 
   private async makeParents(path: string): Promise<void> {
     const inventory = this.inventory
-    const known = inventory
-      ? (inventory.parentFolders ??= new InventoryProofs((path) =>
-          this.parentRevision(path, inventory)
-        ))
-      : undefined
+    const known = inventory?.parentProofs()
     const parts = folderOf(path).replace(/^\/$/, '').split('/').filter(Boolean)
     const parents = parts.map((_, at) => this.pathKey(parts.slice(0, at + 1).join('/')))
     let acknowledge!: () => void
@@ -3146,7 +2797,7 @@ export class ObsidianFileSystem implements FileSystem {
       return undefined
     await this.conditional.waitSettled(signal)
     await folderMutations(this.app.vault).settled(signal)
-    this.syncInventoryConfig(inventory)
+    inventory.syncConfig()
     const clock =
       this.ledger && Reflect.get(this.ledger, Symbol.for('abele.sync.local-scan-state-revision-v1'))
     const state = this.ledger
@@ -4684,43 +4335,7 @@ export class ObsidianFileSystem implements FileSystem {
 
   /** Successful guarded creation proves membership, not a durable birth identity. */
   private rememberAvailableParents(parent: string): void {
-    const inventory = this.inventory
-    if (!inventory) return
-    inventory.publishedParents ??= new Set()
-    const parts = parent.split('/')
-    for (let length = 1; length <= parts.length; length++) {
-      const prefix = parts.slice(0, length).join('/')
-      if (
-        !prefix ||
-        !this.inventoryVisible(prefix) ||
-        !this.withinFileScope(prefix) ||
-        inventory.publishedParents.has(prefix)
-      )
-        continue
-      inventory.publishedParents.add(prefix)
-      const containing = folderOf(prefix).replace(/^\/$/, '')
-      inventory.directoryChanges.set(this.pathKey(containing), ++inventory.localRevision)
-      inventory.indexedChildren.delete(containing)
-      const listing = inventory.listings.get(containing)
-      if (listing !== undefined)
-        inventory.listings.set(
-          containing,
-          listing.then((before) => ({
-            files: before.files,
-            folders: [...new Set([...before.folders, prefix])],
-          }))
-        )
-      const children = inventory.children.get(containing)
-      if (children !== undefined)
-        inventory.children.set(
-          containing,
-          children.then((before) =>
-            before.some((one) => one.path === prefix)
-              ? before
-              : [...before, { path: prefix, kind: 'directory' as const }]
-          )
-        )
-    }
+    this.inventory?.publishParents(parent)
   }
 
   /** Tell the host what the engine changed on disk (`onEngineWrite`). */
@@ -4862,7 +4477,7 @@ export class ObsidianFileSystem implements FileSystem {
       this.app.vault.on('delete', (file) => {
         if ('children' in file) {
           this.directories.deleted(file.path)
-          this.candidateDirectories = new WeakMap()
+          this.candidates.forget()
         }
         changed(file)
         this.invalidateRootChain([file.path])

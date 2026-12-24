@@ -125,11 +125,7 @@ it.each(['file', 'symlink', 'directory'] as const)(
             lstat: async (path: string) => {
               if (path === 'Notes/Folder') {
                 checks++
-                Reflect.get(one.files, 'recordInventoryChange').call(
-                  one.files,
-                  Reflect.get(one.files, 'inventory'),
-                  'Other/sample.md'
-                )
+                Reflect.get(one.files, 'inventory').recordChange('Other/sample.md')
               }
               return candidates.lstat(path)
             },
