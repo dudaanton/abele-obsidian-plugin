@@ -15,6 +15,7 @@ import { hasTestApi, isObsidianRunning, evalRaw, evalJson } from './helpers/obsi
 import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader speech e2e'
@@ -28,15 +29,23 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
-  /** The stand-in for speech: what it said, in order, each sentence ended after 'pace' ms. */
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
+  /** The stand-in for speech: what it said, in order, each sentence ended after 'pace' ms, or by 'finish' when there is no pace. */
   const fake = window.__abeleFakeSpeech ??= (() => {
     const s = { said: [], calls: [], paused: false, pace: 40, current: null }
-    const endLater = (u) => setTimeout(() => {
-      if (s.current !== u) return
+    const end = (u) => {
+      if (!u || s.current !== u) return
       if (s.paused) { s.held = u; return }
       s.current = null
       u.onend?.({})
-    }, s.pace)
+    }
+    const endLater = (u) => { if (s.pace !== null) setTimeout(() => end(u), s.pace) }
+    s.finish = () => end(s.current)
     s.speech = {
       speak(u) { s.said.push(u); s.calls.push('speak'); s.current = u; s.onSpeak?.(u); endLater(u) },
       cancel() { s.calls.push('cancel'); const u = s.current; s.current = null; u?.onerror?.({ error: 'interrupted' }) },
@@ -54,9 +63,13 @@ const PRELUDE = `
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await need(() => view.model?.status === 'ready' && view.reading, 'the book to open')
+    await rest(view, { label: 'The opened book' })
     return { leaf, view }
+  }
+  const chapter = async (view, n) => {
+    await view.engine.goTo(view.model.toc[n].href)
+    await rest(view, { until: () => view.model.currentHref === view.model.toc[n].href, label: 'Chapter ' + (n + 1) })
   }
   const action = (view, label) => view.containerEl.querySelector('.view-action[aria-label="' + label + '"]')
 `
@@ -126,12 +139,11 @@ describe.skipIf(!available)('reading a book aloud', () => {
     }>(`
       reset(40)
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
-      await view.engine.goTo(view.model.toc[0].href)
-      await wait(800)
+      await chapter(view, 0)
       const button = action(view, 'Read aloud')
       const offered = !!button
       button.click()
-      await until(() => fake.said.length >= 3, 5000)
+      await need(() => fake.said.length >= 3, 'three sentences')
       const first = said().slice(0, 3)
       const overlay = view.engine.renderer.getContents()[0].overlayer.element
       const marked = overlay.querySelectorAll('g').length > 0
@@ -140,7 +152,7 @@ describe.skipIf(!available)('reading a book aloud', () => {
       // Faster, to reach the next chapter: its heading is read, and the page turned to it.
       fake.pace = 2
       const reachedTwo = !!(await until(() => said().includes('Chapter 2'), 20000))
-      await until(() => view.model.chapter.startsWith('Chapter 2'), 5000)
+      await until(() => view.model.chapter.startsWith('Chapter 2'))
       const chapter = view.model.chapter
       leaf.detach()
       return { offered, first, marked, bar, state, reachedTwo, chapter }
@@ -166,30 +178,35 @@ describe.skipIf(!available)('reading a book aloud', () => {
       back?: string
       closed?: { state: string; cancelled: boolean; after: number; before: number }
     }>(`
-      reset(300)
-      const { leaf, view } = await open(${JSON.stringify(BOOK)})
-      await view.engine.goTo(view.model.toc[0].href)
-      await wait(600)
-      view.reading.speech.toggle()
-      await until(() => fake.said.length === 1, 3000)
       const bar = () => view.contentEl.querySelectorAll('.abele-book-speech .abele-obsidian-icon')
-      const click = (label) => [...bar()].find((i) => i.getAttribute('aria-label') === label).click()
-      click('Pause')
-      await wait(50)
+      const click = async (label) => (await need(() => [...bar()].find((i) => i.getAttribute('aria-label') === label), 'the button ' + label)).click()
+      // Every sentence ends when the test says so: by a clock, one could end before it is paused.
+      reset(null)
+      const { leaf, view } = await open(${JSON.stringify(BOOK)})
+      await chapter(view, 0)
+      view.reading.speech.toggle()
+      await need(() => fake.said.length === 1, 'the first sentence')
+      await need(() => bar().length, 'the bar for reading aloud')
+      await click('Pause')
+      await until(() => view.model.speech === 'paused')
       const paused = view.model.speech
+      // The sentence runs out while paused: nothing may follow it.
+      fake.finish()
       await wait(600)
       const heldAt = fake.said.length
-      click('Go on reading')
-      const resumed = !!(await until(() => fake.said.length === heldAt + 1, 3000))
+      await click('Go on reading')
+      fake.finish()
+      const resumed = !!(await until(() => fake.said.length === heldAt + 1))
       const before = said().at(-1)
-      click('Skip to the next sentence')
-      await wait(50)
+      await click('Skip to the next sentence')
+      await until(() => fake.said.length === heldAt + 2)
       const skipped = [before, said().at(-1)]
-      click('Read the last sentence again')
-      await wait(50)
+      await click('Read the last sentence again')
+      await until(() => fake.said.length === heldAt + 3)
       const back = said().at(-1)
       const count = fake.said.length
       leaf.detach()
+      fake.finish()
       await wait(700)
       return { paused, heldAt, resumed, skipped, back,
         closed: { state: view.model.speech, cancelled: fake.calls.at(-1) === 'cancel', after: fake.said.length, before: count } }
@@ -219,23 +236,22 @@ describe.skipIf(!available)('reading a book aloud', () => {
       cfg.reader = { ...cfg.reader, ttsRate: 1.5, ttsVoice: wanted ?? '' }
       await cfg.saveSettings()
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
-      await view.engine.goTo(view.model.toc[2].href)
-      await wait(600)
+      await chapter(view, 2)
       const doc = view.engine.renderer.getContents()[0].doc
       const p = doc.querySelector('p')
       const range = doc.createRange(); range.setStart(p.firstChild, 6); range.setEnd(p.firstChild, 10)
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need(() => view.model.selection, 'the selected words')
       // The bar comes once the words have rested: it stays hidden while they are being selected.
-      await until(() => view.contentEl.querySelector('.abele-book-selection'), 3000)
-      const more = await until(() => view.contentEl.querySelector('.abele-book-selection [aria-label="More for these words"]'), 3000)
+      await need(() => view.contentEl.querySelector('.abele-book-selection'), 'the bar for the words')
+      const more = await until(() => view.contentEl.querySelector('.abele-book-selection [aria-label="More for these words"]'))
       if (!more) throw Error('No selection menu')
       more.click()
       const item = await until(() => [...document.querySelectorAll('.menu-item')]
-        .find(i => i.querySelector('.menu-item-title')?.textContent.trim() === 'Read aloud from here'), 3000)
+        .find(i => i.querySelector('.menu-item-title')?.textContent.trim() === 'Read aloud from here'))
       if (!item) throw Error('No Read aloud from here in the selection menu')
       item.click()
-      await until(() => fake.said.length, 3000)
+      await need(() => fake.said.length, 'the first sentence')
       const u = fake.said[0]
       view.reading.speech.stop()
       cfg.reader = { ...cfg.reader, ttsRate: 1, ttsVoice: '' }
@@ -253,25 +269,32 @@ describe.skipIf(!available)('reading a book aloud', () => {
 
   it('reads a PDF page by page, a box over the sentence, turning to the next page', () => {
     const r = run<{ error?: string; first?: string; boxes?: number[]; page?: number }>(`
-      reset(400)
+      // Each sentence ends once its boxes are counted, not on a clock the count would have to keep up with.
+      reset(null)
       const { leaf, view } = await open(${JSON.stringify(PDF)})
       await view.engine.goTo(0)
-      await until(() => view.engine.renderer.getContents().some((c) => c.doc?.querySelector('.textLayer span')), 8000)
-      await wait(500)
+      await rest(view, {
+        until: () => view.engine.renderer.index === 0 && view.engine.renderer.getContents().find((c) => c.index === 0)?.doc?.querySelector('.textLayer span'),
+        label: 'The first page',
+      })
       view.reading.speech.toggle()
-      await until(() => fake.said.length, 3000)
+      await need(() => fake.said.length, 'the first sentence')
       const first = said()[0]
       // Every sentence of the first page gets its box, the page's text drawn anew under it or not.
       const boxes = []
       const page0 = () => view.engine.renderer.getContents().find((c) => c.index === 0)?.doc
       for (let i = 0; i < 3; i++) {
-        await until(() => fake.said.length === i + 1, 3000)
-        boxes.push(page0()?.querySelectorAll('.abele-speaking__box').length ?? 0)
+        await need(() => fake.said.length === i + 1, 'sentence ' + (i + 1))
+        const count = () => page0()?.querySelectorAll('.abele-speaking__box').length ?? 0
+        await until(count)
+        boxes.push(count())
+        if (i < 2) fake.finish()
       }
-      fake.pace = 5
       // The page on screen as the next page's first sentence begins, before it reads on.
       let page = -1
       fake.onSpeak = (u) => { if (u.text.startsWith('Page 2 of the test document')) page = view.engine.renderer.index }
+      fake.pace = 5
+      fake.finish()
       await until(() => page >= 0, 15000)
       fake.onSpeak = null
       view.reading.speech.stop()
@@ -291,7 +314,7 @@ describe.skipIf(!available)('reading a book aloud', () => {
   it('has the platform’s own voices to read with', () => {
     const r = run<{ error?: string; voices?: number; english?: boolean }>(`
       const load = () => window.speechSynthesis?.getVoices() ?? []
-      await until(() => load().length, 5000)
+      await until(() => load().length)
       const voices = load()
       return { voices: voices.length, english: voices.some((v) => v.lang.startsWith('en')) }
     `)
