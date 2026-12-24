@@ -1,4 +1,3 @@
-import { t } from '@/i18n'
 import { Notice } from 'obsidian'
 import { t } from '@/i18n'
 import { beforeHidden } from '@/helpers/beforeHidden'
