@@ -40,15 +40,21 @@ const key = (c: Pick<RequestsContext, 'registrationId' | 'projectId' | 'worktree
 /** The node's requests over its connection, looked up only when a request is made: a node
  * removed since says so then, instead of breaking whatever holds the model. */
 export function rpcFor(registrationId: string) {
-  const connected = async () => {
-    const connection = NodeService.getInstance().connection(registrationId)
-    if (connection.state.value !== 'connected') await connection.connect()
-    return connection
-  }
+  const known = () => NodeService.getInstance().connection(registrationId)
   return {
     rpc: new HttpRpc(
-      async (method, params) => (await connected()).client.request(method, params),
-      async () => nodeHttpRevisions((await connected()).described)
+      // Over a connection already there it leaves at once: the last edit is written while the
+      // plugin unloads, and the connection closes in the same turn.
+      async (method, params) => {
+        const connection = known()
+        if (connection.state.value !== 'connected') await connection.connect()
+        return connection.client.request(method, params)
+      },
+      async () => {
+        const connection = known()
+        if (connection.state.value !== 'connected') await connection.connect()
+        return nodeHttpRevisions(connection.described)
+      }
     ),
   }
 }
