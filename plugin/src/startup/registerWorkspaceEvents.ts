@@ -218,9 +218,11 @@ export function registerWorkspaceEvents(plugin: Plugin) {
               await plugin.app.fileManager.processFrontMatter(file, (fm) => {
                 if (!fm.aliases) fm.aliases = []
                 if (!Array.isArray(fm.aliases)) fm.aliases = [fm.aliases]
+                // The cache may be behind: a link named twice, or an alias that has just synced.
+                if (fm.aliases.includes(alias)) return
                 fm.aliases.push(alias)
+                created++
               })
-              created++
             }
 
             if (created > 0) {
