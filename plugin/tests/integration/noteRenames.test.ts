@@ -248,6 +248,60 @@ describe('the renames still to follow', () => {
     expect(store.save).toHaveBeenLastCalledWith(null)
   })
 
+  it('reads no chat for a chat that got its title, and still tells its comments', async () => {
+    vaultOf(50)
+    const records = vi.fn(async (_moved: readonly PathRename[]) => {})
+    const failed = vi.fn()
+    const renames = new NoteRenames(
+      { records, bindings: followChatBindingRenames },
+      { load: () => null, save: () => {} },
+      failed
+    )
+    app.resetStats()
+    renames.follow(chatPath(0), 'AI/Chats/sample-title.abchat')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(records).toHaveBeenCalledExactlyOnceWith([[chatPath(0), 'AI/Chats/sample-title.abchat']])
+    expect(app.stats.read).toBe(0)
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  it('looks for the cards of notes alone, among whatever else moved with them', async () => {
+    const { renames, passes } = setup()
+    renames.follow('a/chat.abchat', 'b/chat.abchat')
+    renames.follow('a/One.MD', 'b/One.MD')
+    renames.follow('a/two.md', 'b/two.md')
+    renames.follow('a/three.txt', 'b/three.md')
+    await settle()
+    expect(passes).toMatchObject([
+      { step: 'records', renames: { length: 4 } },
+      {
+        step: 'bindings',
+        renames: [
+          ['a/One.MD', 'b/One.MD'],
+          ['a/two.md', 'b/two.md'],
+        ],
+      },
+    ])
+  })
+
+  it('forgets a chat rename it wrote down once its comments have followed', async () => {
+    let done: () => void = () => {}
+    const save = vi.fn()
+    const bindings = vi.fn(async () => {})
+    const renames = new NoteRenames(
+      { records: () => new Promise((resolve) => (done = resolve)), bindings },
+      { load: () => null, save },
+      vi.fn()
+    )
+    renames.follow('a.abchat', 'b.abchat')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(save).toHaveBeenLastCalledWith([['a.abchat', 'b.abchat']])
+    done()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(save).toHaveBeenLastCalledWith(null)
+    expect(bindings).not.toHaveBeenCalled()
+  })
+
   it('writes nothing for a rename followed at once', async () => {
     const { renames, store } = setup()
     renames.follow('a.md', 'b.md')

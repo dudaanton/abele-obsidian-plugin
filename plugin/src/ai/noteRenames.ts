@@ -12,6 +12,11 @@ export function leftPaths(renames: readonly PathRename[]): Set<string> {
   return new Set(renames.map(([from]) => from))
 }
 
+const isNote = (path: string) => /\.md$/i.test(path)
+
+/** A card is always a note: a chat given its title, or any other file, moves none. */
+const movesCard = ([from, to]: PathRename) => isNote(from) && isNote(to)
+
 interface RenameSteps {
   /** The comments and links of the chats: a few files, or none. */
   records(renames: readonly PathRename[]): Promise<void>
@@ -109,9 +114,10 @@ export class NoteRenames {
       this.waiting = []
       await this.steps.records(this.recording).catch(this.failed)
       // One chat that could not follow leaves the cards of the others to be brought over.
-      this.unbound = this.unbound.concat(this.recording)
+      this.unbound = this.unbound.concat(this.recording.filter(movesCard))
       this.recording = []
-      if (!this.bindingsRunning) void this.runBindings()
+      if (!this.unbound.length) this.saveSoon()
+      else if (!this.bindingsRunning) void this.runBindings()
     }
     this.recordsRunning = false
   }
