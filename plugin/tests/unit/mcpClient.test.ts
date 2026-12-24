@@ -149,6 +149,53 @@ describe('a legacy server (initialize and a session)', () => {
     expect(methods(server).filter((m) => m === 'initialize')).toHaveLength(2)
   })
 
+  it('carries a call made while a new session is being started', async () => {
+    server = await startMcpTestServer({ mode: 'legacy' })
+    const renewing = deferred()
+    const answered = deferred()
+    let starts = 0
+    const request: McpRequest = async (sent) => {
+      if (sent.body.includes('"initialize"') && ++starts === 2) {
+        renewing.resolve()
+        await answered.promise
+      }
+      return nodeRequest(sent)
+    }
+    const client = new McpClient({ url: server.url, headers: {}, request })
+    await client.listTools()
+    server.dropSessions()
+
+    const first = client.callTool('echo', { text: 'one' })
+    await renewing.promise
+    const second = client.callTool('echo', { text: 'two' })
+    const settled = Promise.allSettled([first, second])
+    // The second call reaches the server before the new session exists.
+    await vi.waitFor(() =>
+      expect(methods(server!).filter((m) => m === 'tools/call')).toHaveLength(2)
+    )
+    answered.resolve()
+
+    expect((await settled).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
+    expect((await second).content[0]).toEqual({ type: 'text', text: 'echo: two' })
+    expect(methods(server).filter((m) => m === 'initialize')).toHaveLength(2)
+  })
+
+  it('tries for a new session again after one could not be started', async () => {
+    server = await startMcpTestServer({ mode: 'legacy' })
+    let starts = 0
+    const request: McpRequest = async (sent) => {
+      if (sent.body.includes('"initialize"') && ++starts === 2) throw new Error('Sample outage')
+      return nodeRequest(sent)
+    }
+    const client = new McpClient({ url: server.url, headers: {}, request })
+    await client.listTools()
+    server.dropSessions()
+
+    await expect(client.callTool('echo', { text: 'one' })).rejects.toThrow('Sample outage')
+    const result = await client.callTool('echo', { text: 'two' })
+    expect(result.content[0]).toEqual({ type: 'text', text: 'echo: two' })
+  })
+
   it('tells the server a call was stopped', async () => {
     const entered = deferred()
     const response = deferred()

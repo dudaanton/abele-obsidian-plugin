@@ -186,11 +186,14 @@ export class McpClient {
     }
   }
 
-  /** A new session in place of `stale`; calls refused together share the one that is begun. */
+  /**
+   * A new session in place of `stale`; calls refused together share the one that is begun. The
+   * old one is kept until then: a call sent meanwhile, or after a failed start, is refused with
+   * it and comes here too.
+   */
   private renew(stale: string): Promise<void> {
     if (this.renewing !== null) return this.renewing
-    if (this.session !== null && this.session !== stale) return Promise.resolve()
-    this.session = null
+    if (this.session !== stale) return Promise.resolve()
     this.renewing = this.initialize().finally(() => {
       this.renewing = null
     })
