@@ -6159,9 +6159,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
    * A press that changes nothing and says nothing reads as broken; while the agent is
    * answering, running a tool or waiting on an approval, the tree is not to be moved under it.
    */
-  private busyFor(action: string): boolean {
+  private busyFor(action: string, movesBranch = false): boolean {
     const busy =
       this.preparingClone.value ||
+      // A summary being written belongs to the branch it was started on. Copying the chat
+      // does not move it, so a copy is still allowed.
+      (movesBranch && (this.isCompacting.value || this.startingTurns.value > 0)) ||
       this.isStreaming.value ||
       this.isExecutingTool.value ||
       this.pendingToolCalls.value.length > 0
@@ -6245,7 +6248,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       void this.ensureCompleteHistory().then(() => this.repeatMessage(messageId))
       return
     }
-    if (this.busyFor('repeat')) return
+    if (this.busyFor('repeat', true)) return
 
     const msg = this.allChatMessages.find((m) => m.id === messageId)
     if (!msg || msg.role !== 'user') return
@@ -6264,7 +6267,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   async retryFromMessage(messageId: string): Promise<void> {
     if (this.displayPages) await this.ensureCompleteHistory()
-    if (this.busyFor('retry')) return
+    if (this.busyFor('retry', true)) return
 
     const msg = this.allChatMessages.find((m) => m.id === messageId)
     if (!msg) return

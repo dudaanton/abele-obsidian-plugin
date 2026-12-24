@@ -49,6 +49,30 @@ describe('while the agent is answering', () => {
   })
 })
 
+describe('while the chat is being summarised', () => {
+  it.each(['repeat', 'retry'] as const)(
+    'refuses to %s, and stays on its branch',
+    async (action) => {
+      await session.addUserNote('Sample question')
+      const leaf = session.branchLeafId
+      session.isCompacting.value = true
+
+      if (action === 'repeat') session.repeatMessage(leaf!)
+      else await session.retryFromMessage(leaf!)
+
+      expect(Notice.shown.join(' ')).toContain(action)
+      expect(session.branchLeafId).toBe(leaf)
+      expect(session.queuedMessages.value).toEqual([])
+    }
+  )
+
+  it('can still be copied into a new chat', async () => {
+    await session.addUserNote('Sample question')
+    session.isCompacting.value = true
+    expect(session.canCloneFromMessage(session.branchLeafId!)).toBe(true)
+  })
+})
+
 describe('while nothing is running', () => {
   it('says nothing about being busy', () => {
     session.createBranch('m1')
