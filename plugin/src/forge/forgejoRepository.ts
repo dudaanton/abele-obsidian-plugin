@@ -98,6 +98,10 @@ interface RawFile {
   additions?: number
   deletions?: number
 }
+/** No such ref: not found, or text that could not name one, which the services refuse unread. */
+const isNoRef = (error: unknown): boolean =>
+  error instanceof ForgejoError && (error.status === 404 || error.status === 422)
+
 export function forgejoRepository(client: ForgejoClient, repository: string): RepositorySource {
   const urls = forgejoUrls(client.deployment)
   const web = urls.repository(repository)
@@ -156,7 +160,7 @@ export function forgejoRepository(client: ForgejoClient, repository: string): Re
     const { sha } = await client
       .get<{ sha: string }>(`${api}/git/commits/${name}`)
       .catch((error: unknown) => {
-        if (!(error instanceof ForgejoError) || error.status !== 404) throw error
+        if (!isNoRef(error)) throw error
         return client.get<{ sha: string }>(`${api}/commits/${name}`)
       })
     if (!/^[a-f\d]{40}$/i.test(sha)) throw new UiError(uiMessage('streamBError.d4d581aba2'))
@@ -767,7 +771,7 @@ export function forgejoRepository(client: ForgejoClient, repository: string): Re
               path = target.rest.slice(split).join('/')
               break
             } catch (error) {
-              if (!(error instanceof ForgejoError && error.status === 404)) throw error
+              if (!isNoRef(error)) throw error
             }
           }
           if (!ref) throw new UiError(uiMessage('streamBError.43d93bea97'))

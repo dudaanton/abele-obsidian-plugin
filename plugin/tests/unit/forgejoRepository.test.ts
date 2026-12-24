@@ -7,12 +7,20 @@ import type { HttpTransport } from '@/forge/transport'
 const base = deployment('forgejo', 'https://forge.example.test/team')
 const sha = 'a'.repeat(40)
 const NOT_FOUND = Symbol('404')
+/** What the services answer when the text could not be the name of a ref at all. */
+const NOT_A_REF = Symbol('422')
 function fixture(data: Record<string, unknown>) {
   const http = vi.fn<HttpTransport>(async (request) => {
     const path = request.url.slice(base.apiBase.length)
     if (!(path in data)) throw new Error(`Unexpected fake request: ${path}`)
-    if (data[path] === NOT_FOUND)
-      return { status: 404, headers: {}, text: '', json: {}, arrayBuffer: new ArrayBuffer(0) }
+    if (data[path] === NOT_FOUND || data[path] === NOT_A_REF)
+      return {
+        status: data[path] === NOT_FOUND ? 404 : 422,
+        headers: {},
+        text: '',
+        json: {},
+        arrayBuffer: new ArrayBuffer(0),
+      }
     const json = data[path]
     return {
       status: 200,
@@ -269,6 +277,52 @@ describe('Forgejo repository adapter', () => {
     })
     expect(await source.resolve('main')).toBe(sha)
     await expect(source.resolve('missing')).rejects.toMatchObject({ status: 404 })
+  })
+  it.each([
+    ['a dot name', ['.gitignore'], NOT_FOUND],
+    ['a space', ['My note.md'], NOT_FOUND],
+    ['a lock file', ['yarn.lock'], NOT_FOUND],
+    ['a dot folder on the way', ['.sample', 'config.yml'], NOT_FOUND],
+    ['a short address that refuses the name too', ['.gitignore'], NOT_A_REF],
+  ])('opens a file on a branch link with %s', async (_what, parts, short) => {
+    const path = parts.join('/')
+    const refused = Object.fromEntries(
+      parts.flatMap((_part, at) => {
+        const ref = encodeURIComponent(`refs/heads/main/${parts.slice(0, at + 1).join('/')}`)
+        return [
+          [`/repos/sample/project/git/commits/${ref}`, NOT_A_REF],
+          [`/repos/sample/project/commits/${ref}`, short],
+        ]
+      })
+    )
+    const { source } = fixture({
+      ...refused,
+      '/repos/sample/project/git/commits/refs%2Fheads%2Fmain': { sha },
+      [`/repos/sample/project/contents/${parts.map(encodeURIComponent).join('/')}?ref=${sha}`]: {
+        type: 'file',
+        name: parts[parts.length - 1],
+        path,
+        sha: 'c'.repeat(40),
+        size: 7,
+        encoding: 'base64',
+        content: btoa('sample\n'),
+      },
+    })
+    expect(
+      await source.github!.loadTarget(
+        {
+          kind: 'blob',
+          refKind: 'branch',
+          provider: 'forgejo',
+          host: 'forge.example.test',
+          origin: base.webBase,
+          owner: 'sample',
+          repo: 'project',
+          rest: ['main', ...parts],
+        },
+        () => {}
+      )
+    ).toMatchObject({ resolvedCommit: sha, path, text: 'sample\n' })
   })
   it('keeps an immutable SHA distinct from a branch with the same spelling', async () => {
     const { source } = fixture({

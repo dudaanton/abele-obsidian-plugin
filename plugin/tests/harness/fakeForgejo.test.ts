@@ -76,6 +76,16 @@ describe.each(['forgejo', 'gitea'] as const)('local %s API personality', (mode) 
       expect((await globalThis.fetch(`${api}/commits/${ref}`)).status).toBe(404)
     }
   })
+  it('refuses text that cannot be a ref before looking it up', async () => {
+    const api = `${server.origin}/forge/api/v1/repos/${OWNER}/${REPO}`
+    const status = async (address: string, ref: string) =>
+      (await globalThis.fetch(`${api}/${address}/${encodeURIComponent(ref)}`)).status
+    for (const ref of ['main/.gitignore', 'main/My note.md', 'refs/heads/main/yarn.lock']) {
+      expect(await status('git/commits', ref)).toBe(422)
+      expect(await status('commits', ref)).toBe(404)
+    }
+    expect(await status('git/commits', 'main/nope')).toBe(404)
+  })
   it('uses native paths, metadata, credentials, pagination and raw diffs', async () => {
     const api = `${server.origin}/forge/api/v1`
     const user = await globalThis.fetch(`${api}/user`, {

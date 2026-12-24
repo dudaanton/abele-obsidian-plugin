@@ -49,6 +49,10 @@ import { wideGithubReadme } from './wideGithubReadme'
 const port = Number(process.argv[2] ?? 0)
 const mode = process.argv[3] ?? ''
 const legacy = mode === 'legacy' || mode === 'no-raw'
+/** The services check the spelling of a ref before looking for it. */
+const canNameRef = (ref: string) =>
+  !/[\s~^:?*[\\]|\.\.|@\{|\/\/|[/.]$/.test(ref) &&
+  ref.split('/').every((part) => !part.startsWith('.') && !part.endsWith('.lock'))
 const fixtureFilesAt = (ref: string, web: string) => {
   const files = repositoryFilesAt(ref)
   if (files && mode === 'pinned')
@@ -955,6 +959,7 @@ async function forgejo(req: IncomingMessage, res: ServerResponse, url: URL, orig
   // Like the real services: one commit, by SHA or ref, is under `git/`; `/commits/{ref}` alone is not served.
   const commit = /^\/git\/commits\/(.+)$/.exec(path)
   if (commit) {
+    if (!canNameRef(commit[1])) return fail(422)
     const ref = commit[1].replace(/^refs\/(heads|tags)\//, '')
     if (!repositoryFilesAt(ref)) return fail()
     const sha = ref === TAG || ref === BASE_SHA ? BASE_SHA : HEAD_SHA
