@@ -246,7 +246,7 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
     }
   }, 180_000)
 
-  it('a place the book does not have, from another edition of it, opens it at its start', () => {
+  it('a place the book does not have, from another edition of it, opens it as far in as it was left', () => {
     const r = run<{ error?: string; status?: string; message?: string; chapter?: string }>(`
       for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
       const path = window.__abeleTest.AbeleConfig.getInstance().reader?.placesPath || 'abele-book-places.json'
@@ -269,7 +269,8 @@ describe.skipIf(!available)('paragraphs are never drawn over each other', () => 
     `)
     expect(r.error).toBeUndefined()
     expect(r.status, r.message).toBe('ready')
-    expect(r.chapter).toMatch(/^Глава 1/)
+    // Four tenths into this book is its second chapter.
+    expect(r.chapter).toMatch(/^Глава 2/)
   })
 
   it('the probe finds paragraphs drawn over each other when there are some', () => {
