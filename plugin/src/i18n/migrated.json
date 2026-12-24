@@ -640,6 +640,7 @@
     "views/nodeFileTabActions.ts",
     "node/NodeFilesModel.ts",
     "node/nodePathWire.ts",
+    "node/NodePathContentReader.ts",
     "node/NodePathClientPort.ts",
     "node/NodePathHistoryModel.ts",
     "node/NodePathDocuments.ts",
