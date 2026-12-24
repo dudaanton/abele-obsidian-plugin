@@ -598,8 +598,6 @@ import ChatSelectionBar from './ChatSelectionBar.vue'
 import ChatAnchorHistory from './ChatAnchorHistory.vue'
 import type { ChatAnchor, ChatAnchorResolution } from '@/selection/types'
 import AiReplyRevisionDialog from './AiReplyRevisionDialog.vue'
-import type { ReplyProposal } from '@/ai/replyAnnotations'
-import type { HighlightColor } from '@/reader/highlights'
 import ChatFindBar from './ChatFindBar.vue'
 import { useChatFind } from '@/composables/useChatFind'
 import { useFindKey } from '@/composables/useFindKey'
@@ -611,6 +609,7 @@ import { useChatNavigation } from '@/composables/useChatNavigation'
 import { filesOf, useChatComposer } from '@/composables/useChatComposer'
 import { useChatNodeAccess } from '@/composables/useChatNodeAccess'
 import { useChatPrompts } from '@/composables/useChatPrompts'
+import { reportReplyError, useChatReplyActions } from '@/composables/useChatReplyActions'
 import { useChatSending } from '@/composables/useChatSending'
 export type { BranchInfo } from '@/composables/useChatBranchInfo'
 import { useChatKeyboardGap } from '@/composables/useChatKeyboardGap'
@@ -655,12 +654,9 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import type { ChatMessage, ChatReplyTo, MessageComment } from '@/ai/types'
 import { composerText } from '@/ai/replyLinks'
 import { sameConversation, type ConversationOwner } from '@/ai/draftImports'
-import { revealAnchor, captureSelectionLink } from '@/ai/openChat'
-import { ScriptService } from '@/scripting/ScriptService'
+import { revealAnchor } from '@/ai/openChat'
 import ChatBindingState from './ChatBindingState.vue'
-import { selectionMenu } from '@/scripting/selectionMenuScripts'
 import { copyFullChatLog } from '@/ai/chatOwnerExport'
-import { captureChatScriptTarget, chatScriptAction } from '@/scripting/runFromChat'
 import { isChatLog } from '@/ai/chatText'
 import { insertMessageCard } from '@/ai/messageCards'
 import ChatArtifacts from './ChatArtifacts.vue'
@@ -1095,66 +1091,23 @@ const onShowReply = (to: ChatReplyTo) =>
     true
   )
 
-const onAskHere = (messageId: string, quote?: string, start?: number, code?: boolean) => {
-  const s = session.value
-  if (s) void CommentService.getInstance().createOnMessage(s, messageId, quote, start, code)
-}
+const {
+  replyReview,
+  onAskHere,
+  captureLink,
+  captureScript,
+  selectionScripts,
+  onHighlight,
+  onRecolorHighlight,
+  onRemoveHighlight,
+  onUndoRevision,
+  onReviewRevision,
+} = useChatReplyActions(session)
 
-const replyReview = shallowRef<{
-  proposal: ReplyProposal
-  decide: (accept: boolean) => Promise<void>
-} | null>(null)
-const reportReplyError = (error: unknown) => new Notice(presentUiError(error))
-const captureLink = (id: string, quote: string, start: number, text: string) => {
-  const s = session.value
-  if (!s) return undefined
-  const prepare = captureSelectionLink(s, id, quote, start, text)
-  return () => {
-    void prepare()
-      .then((link) => navigator.clipboard.writeText(link))
-      .catch(reportReplyError)
-  }
-}
-// Read at menu capture: changing the scripts folder can replace the service singleton.
-const selectionScripts = () => {
-  const config = AbeleConfig.getInstance()
-  return selectionMenu(
-    ScriptService.getInstance().getAll(),
-    config.ai.chatSelectionScripts ?? [],
-    'chat'
-  )
-}
-const captureScript = (id: string, quote: string, start: number, text: string) => {
-  if (!AbeleConfig.getInstance().ai.scriptsEnabled) return undefined
-  const owner = session.value
-  if (!owner) return undefined
-  const target = captureChatScriptTarget(owner, id, quote, start, text)
-  return target ? chatScriptAction(GlobalStore.getInstance().app, target) : undefined
-}
 const anchorHistory = shallowRef<{ anchor: ChatAnchor; resolution: ChatAnchorResolution } | null>(
   null
 )
 let anchorReturnGeneration = 0
-
-const onHighlight = (id: string, quote: string, start: number, color: HighlightColor) => {
-  void session.value?.highlightReply(id, quote, start, color).catch(reportReplyError)
-}
-const onRecolorHighlight = (id: string, highlight: string, color: HighlightColor) => {
-  void session.value?.recolorReplyHighlight(id, highlight, color).catch(reportReplyError)
-}
-const onRemoveHighlight = (id: string, highlight: string) => {
-  void session.value?.removeReplyHighlight(id, highlight).catch(reportReplyError)
-}
-const onUndoRevision = (id: string) => {
-  void session.value?.undoReplyRevision(id).catch(reportReplyError)
-}
-const onReviewRevision = (id: string) => {
-  const owner = session.value
-  const proposal = owner?.allMessages.value.find((message) => message.id === id)?.replyProposal
-  if (!owner || !proposal || (proposal.status !== 'pending' && proposal.application !== 'pending'))
-    return
-  replyReview.value = { proposal, decide: (accept) => owner.decideReplyProposal(id, accept) }
-}
 
 /** The message being edited: its text is in the field, the chat stands before it. */
 const editingId = ref<string | null>(null)
