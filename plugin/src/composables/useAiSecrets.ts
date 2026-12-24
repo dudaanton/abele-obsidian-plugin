@@ -40,8 +40,11 @@ export function useAiSecrets({ config, save, askRemoval }: AiSecretsOptions) {
     secrets.value.findIndex((secret) => secret.id === editingSecretId.value)
   )
 
-  /** The name the open card started with, so that cancelling puts it back. */
+  /** The name the open card started with, or was given on another device since, so that
+      cancelling puts it back. */
   let secretNameBefore = ''
+  /** The names typed into the open card: each is saved, and comes back with the settings. */
+  const typedNames = new Set<string>()
   /** A secret added but never stored — cancelling it should leave nothing behind. */
   let secretIsNew = false
 
@@ -60,6 +63,7 @@ export function useAiSecrets({ config, save, askRemoval }: AiSecretsOptions) {
     const secret = secrets.value[idx]
     editingSecretId.value = secret.id
     secretNameBefore = secret.name
+    typedNames.clear()
     secretIsNew = false
     secretValueInputs[secret.id] = secret.keyId ? getSecretFullValue(secret.keyId) : ''
   }
@@ -117,6 +121,7 @@ export function useAiSecrets({ config, save, askRemoval }: AiSecretsOptions) {
 
   const updateSecretName = (idx: number, name: string) => {
     secrets.value[idx].name = name
+    if (secrets.value[idx].id === editingSecretId.value) typedNames.add(name)
     save()
   }
 
@@ -154,6 +159,8 @@ export function useAiSecrets({ config, save, askRemoval }: AiSecretsOptions) {
       editingSecretId.value = null
       secretIsNew = false
     }
+    const open = secrets.value[editingSecretIdx.value]
+    if (open && !typedNames.has(open.name)) secretNameBefore = open.name
   }
 
   return {

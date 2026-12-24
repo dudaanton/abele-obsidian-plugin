@@ -298,6 +298,44 @@ describe('an edit made after another device’s settings arrived', () => {
     expect(config.ai.requestTimeoutSeconds).toBe(500)
     expect(config.ai.skillsFolder).toBe('Sample/Skills')
   })
+
+  describe('with a saved key open', () => {
+    const openKey = async () => {
+      config.ai.enabled = true
+      config.ai.secrets = [{ id: 'one', name: 'Sample key', keyId: 'abele-secret-one' }]
+      await config.saveSettings()
+      const screen = open(GeneralSettings)
+      const card = screen.findAll('.abele-card').find((c) => c.text().includes('Sample key'))!
+      await card.trigger('click')
+      return {
+        name: (value: string) => card.find('.abele-ai-secret__editor input').setValue(value),
+        cancel: () =>
+          card.find('.abele-ai-secret__row').findAll('.abele-obsidian-icon')[1].trigger('click'),
+      }
+    }
+
+    it('cancels to the name it was given on the other device', async () => {
+      const key = await openKey()
+      await key.name('Draft key')
+      await advance(600)
+      await arrives((s) => (s.ai!.secrets![0].name = 'Renamed key'))
+      await key.cancel()
+      await advance(600)
+      expect(config.ai.secrets.map((s) => s.name)).toEqual(['Renamed key'])
+    })
+
+    it('cancels to the first name after its own edits were saved', async () => {
+      const key = await openKey()
+      await key.name('Draft')
+      await advance(600)
+      await key.name('Draft key')
+      await advance(600)
+      await arrives((s) => (s.ai!.skillsFolder = 'Sample/Skills'))
+      await key.cancel()
+      await advance(600)
+      expect(config.ai.secrets.map((s) => s.name)).toEqual(['Sample key'])
+    })
+  })
 })
 
 describe('a settings field being typed into', () => {
