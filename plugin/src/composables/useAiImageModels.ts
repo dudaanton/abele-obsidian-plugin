@@ -1,4 +1,5 @@
 import { computed, reactive, ref, type Ref } from 'vue'
+import { t } from '@/i18n'
 import type { AbeleConfig } from '@/services/AbeleConfig'
 import { collectEntries } from '@/transfer/entries'
 import { secrets as secretStore } from '@/secrets/SecretStore'
@@ -70,9 +71,11 @@ export function useAiImageModels(options: ImageModelsOptions) {
   const askRemoveImageProvider = (idx: number) => {
     const provider = imageProviders.value[idx]
     askRemoval(
-      'Remove provider',
-      `Remove ${provider.name || provider.id || 'this provider'} and its ` +
-        `${provider.models.length} model(s)? This cannot be undone.`,
+      t('settings.providers.removeTitle'),
+      t('settings.providers.removeImage', {
+        name: provider.name || provider.id || t('settings.providers.unnamed'),
+        models: String(provider.models.length),
+      }),
       () => removeImageProvider(idx)
     )
   }

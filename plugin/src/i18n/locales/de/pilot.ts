@@ -3106,6 +3106,12 @@ export const de = {
   'settings.sentence.2d2a1f1b3800ab01': 'Erstellt {value0}. Wähle aus, was du behalten möchtest.',
   'settings.secrets.removeNamed':
     '{name} entfernen? Alle fetch-Aufrufe, die diesen Namen verwenden, funktionieren dann nicht mehr, und der gespeicherte Wert wird aus dem Schlüsselbund entfernt.',
+  'settings.providers.removeTitle': 'Anbieter entfernen',
+  'settings.providers.unnamed': 'diesen Anbieter',
+  'settings.providers.removeChat':
+    '{name} entfernen? Modelle des Anbieters: {models}. Agenten, die sie verwenden, haben kein Modell, bis ein anderes ausgewählt wird.',
+  'settings.providers.removeImage':
+    '{name} entfernen? Modelle des Anbieters: {models}. Dies kann nicht rückgängig gemacht werden.',
   'settings.mcp.headersDescription':
     'Ein Eintrag pro Zeile im Format Name: value. Header mit Zugangsdaten werden automatisch im Schlüsselbund gespeichert. Du kannst auch {example} für einen Schlüssel unter KI → Allgemein → Gespeicherte Schlüssel verwenden.',
   'settings.mcp.headerKeyMissing':

@@ -3117,6 +3117,12 @@ export const ru = {
   'settings.sentence.2d2a1f1b3800ab01': 'Создано {value0}. Отметьте, что сохранить.',
   'settings.secrets.removeNamed':
     'Удалить {name}? Все вызовы fetch, использующие это имя, перестанут работать, а сохранённое значение будет удалено из связки ключей.',
+  'settings.providers.removeTitle': 'Удалить провайдера',
+  'settings.providers.unnamed': 'этого провайдера',
+  'settings.providers.removeChat':
+    'Удалить {name}? Моделей у провайдера: {models}. Агенты, которые их используют, останутся без модели, пока не будет выбрана другая.',
+  'settings.providers.removeImage':
+    'Удалить {name}? Моделей у провайдера: {models}. Это действие нельзя отменить.',
   'settings.mcp.headersDescription':
     'По одному заголовку на строку в формате Name: value. Заголовки с ключами автоматически сохраняются в связке ключей. Также можно использовать {example} для ключа из раздела ИИ → Общие → Секреты.',
   'settings.mcp.headerKeyMissing': 'На этом устройстве нет значения ключа для этого заголовка MCP.',

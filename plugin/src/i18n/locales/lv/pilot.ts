@@ -3057,6 +3057,12 @@ export const lv = {
   'settings.sentence.2d2a1f1b3800ab01': 'Izveidots {value0}. Atzīmējiet, ko paturēt.',
   'settings.secrets.removeNamed':
     'Vai noņemt {name}? Visi fetch izsaukumi, kas izmanto šo nosaukumu, pārstās darboties, un saglabātā vērtība tiks dzēsta no atslēgu saišķa.',
+  'settings.providers.removeTitle': 'Noņemt pakalpojumu sniedzēju',
+  'settings.providers.unnamed': 'šo pakalpojumu sniedzēju',
+  'settings.providers.removeChat':
+    'Vai noņemt {name}? Modeļu skaits: {models}. Aģenti, kas tos izmanto, paliks bez modeļa, līdz tiks izvēlēts cits.',
+  'settings.providers.removeImage':
+    'Vai noņemt {name}? Modeļu skaits: {models}. Šo darbību nevar atsaukt.',
   'settings.mcp.headersDescription':
     'Pa vienam katrā rindā formātā Name: value. Galvenes ar piekļuves datiem automātiski tiek saglabātas atslēgu saišķī. Var izmantot arī {example} atslēgai no sadaļas MI → Vispārīgi → Saglabātās atslēgas.',
   'settings.mcp.headerKeyMissing': 'Šajā ierīcē nav šīs MCP galvenes atslēgas vērtības.',

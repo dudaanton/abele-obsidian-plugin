@@ -2986,6 +2986,12 @@ export const en = {
   'settings.sentence.2d2a1f1b3800ab01': 'Made {value0}. Tick what to keep.',
   'settings.secrets.removeNamed':
     'Remove {name}? Any fetch call referring to it by name will stop working, and the stored value is gone from the keychain.',
+  'settings.providers.removeTitle': 'Remove provider',
+  'settings.providers.unnamed': 'this provider',
+  'settings.providers.removeChat':
+    'Remove {name} and its {models} model(s)? Agents pointing at those models will have no model until one is chosen again.',
+  'settings.providers.removeImage':
+    'Remove {name} and its {models} model(s)? This cannot be undone.',
   'settings.mcp.headersDescription':
     'One per line, as Name: value. Credential headers are saved in the keychain automatically. You can also use {example} for a key under AI → General → Stored keys.',
   'settings.mcp.headerKeyMissing': 'This MCP header key has no value on this device.',

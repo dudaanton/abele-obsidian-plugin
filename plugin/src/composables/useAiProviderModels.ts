@@ -1,6 +1,7 @@
 import { findModelEntry, modelEntryKey } from '@/ai/modelEntries'
 import { computed, reactive, ref, type Ref } from 'vue'
 import { nanoid } from 'nanoid'
+import { t } from '@/i18n'
 import type { AbeleConfig } from '@/services/AbeleConfig'
 import { secrets as secretStore } from '@/secrets/SecretStore'
 import { keyFor } from '@/secrets/destinations'
@@ -76,9 +77,11 @@ export function useAiProviderModels(options: ProviderModelsOptions) {
   const askRemoveProvider = (idx: number) => {
     const provider = providers.value[idx]
     askRemoval(
-      'Remove provider',
-      `Remove ${provider.name || 'this provider'} and its ${provider.models.length} model(s)? ` +
-        'Agents pointing at those models will have no model until one is chosen again.',
+      t('settings.providers.removeTitle'),
+      t('settings.providers.removeChat', {
+        name: provider.name || t('settings.providers.unnamed'),
+        models: String(provider.models.length),
+      }),
       () => removeProvider(idx)
     )
   }

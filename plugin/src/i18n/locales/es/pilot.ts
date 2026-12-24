@@ -3127,6 +3127,12 @@ export const es = {
   'settings.sentence.2d2a1f1b3800ab01': 'Creada {value0}. Marca lo que quieras conservar.',
   'settings.secrets.removeNamed':
     '¿Eliminar {name}? Las llamadas fetch que lo usen por su nombre dejarán de funcionar y el valor guardado se eliminará del llavero.',
+  'settings.providers.removeTitle': 'Eliminar proveedor',
+  'settings.providers.unnamed': 'este proveedor',
+  'settings.providers.removeChat':
+    '¿Eliminar {name}? Modelos del proveedor: {models}. Los agentes que los usan se quedarán sin modelo hasta que se elija otro.',
+  'settings.providers.removeImage':
+    '¿Eliminar {name}? Modelos del proveedor: {models}. Esta acción no se puede deshacer.',
   'settings.mcp.headersDescription':
     'Uno por línea, con el formato Name: value. Los encabezados con credenciales se guardan automáticamente en el llavero. También puedes usar {example} para una clave de IA → General → Claves guardadas.',
   'settings.mcp.headerKeyMissing':

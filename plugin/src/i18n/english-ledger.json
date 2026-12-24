@@ -29200,5 +29200,45 @@
       "es",
       "de"
     ]
+  },
+  "settings.providers.removeTitle": {
+    "englishHash": "44e6988adaad5af3584b42daf42dc5ccfbeb2813bb3f668745d64deb5ae6ca75",
+    "context": "Settings control, explanatory text, or display-only metadata",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.providers.unnamed": {
+    "englishHash": "ef31ff7a8145a06bd3034943ec60865b479fea0e2ad06385bb462c8fc632df51",
+    "context": "Settings control, explanatory text, or display-only metadata",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.providers.removeChat": {
+    "englishHash": "4ba7fc2cc4d2b5109533ebd4522bfe7ec728b1628aa2efbf779016a29ac29bab",
+    "context": "Settings control, explanatory text, or display-only metadata",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
+  "settings.providers.removeImage": {
+    "englishHash": "10be91ac2ea8194b582eee3559f53db592b9813744f8fcf813c850fd14be7263",
+    "context": "Settings control, explanatory text, or display-only metadata",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
   }
 }

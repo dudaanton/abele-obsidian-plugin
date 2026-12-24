@@ -1,17 +1,21 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import GeneralSettings from '@/components/settings/ai/GeneralSettings.vue'
+import ProviderSettings from '@/components/settings/ai/ProviderSettings.vue'
 import Icon from '@/components/obsidian/Icon.vue'
 import ConfirmModal from '@/components/obsidian/ConfirmModal.vue'
 import Card from '@/components/obsidian/Card.vue'
 import Button from '@/components/obsidian/Button.vue'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { useVault } from '../helpers/testEnv'
+import { initializeLocale } from '../helpers/i18n'
 
 let screen: ReturnType<typeof mount> | null = null
 afterEach(() => {
   screen?.unmount()
   screen = null
+  initializeLocale('en')
   vi.restoreAllMocks()
 })
 
@@ -124,4 +128,57 @@ it('removes the stored key when an image provider is deleted', async () => {
   await screen.findComponent(ConfirmModal).vm.$emit('confirm')
   expect(config.ai.imageProviders).toEqual([])
   expect(app.secretStorage.getSecret('sample-image-key')).toBe('')
+})
+
+it.each([
+  {
+    locale: 'en',
+    title: 'Remove provider',
+    chat: 'Remove Sample chat and its 1 model(s)? Agents pointing at those models will have no model until one is chosen again.',
+    image: 'Remove sample-image and its 0 model(s)? This cannot be undone.',
+  },
+  {
+    locale: 'de',
+    title: 'Anbieter entfernen',
+    chat: 'Sample chat entfernen? Modelle des Anbieters: 1. Agenten, die sie verwenden, haben kein Modell, bis ein anderes ausgewählt wird.',
+    image:
+      'sample-image entfernen? Modelle des Anbieters: 0. Dies kann nicht rückgängig gemacht werden.',
+  },
+])('asks about removing a provider in the interface language ($locale)', async (expected) => {
+  useVault([])
+  initializeLocale(expected.locale)
+  const config = AbeleConfig.getInstance()
+  config.destroy()
+  config.applySettings(undefined)
+  config.ai.enabled = true
+  config.ai.providers = [
+    {
+      id: 'sample-chat',
+      name: 'Sample chat',
+      baseUrl: 'https://sample.invalid/v1',
+      apiKeyId: '',
+      models: [{ id: 'sample-model' }] as never,
+    },
+  ]
+  config.ai.imageProviders = [
+    { id: 'sample-image', name: '', apiType: 'openai', endpoint: '', apiKeyId: '', models: [] },
+  ]
+  vi.spyOn(config, 'saveSettings').mockResolvedValue(undefined)
+  screen = mount(GeneralSettings, {
+    props: { page: 'models' },
+    global: { stubs: { Input: true, Dropdown: true, Search: true } },
+  })
+  const [chat, image] = screen.findAllComponents(ProviderSettings)
+  for (const [provider, message] of [
+    [chat, expected.chat],
+    [image, expected.image],
+  ] as const) {
+    provider.vm.$emit('remove')
+    await nextTick()
+    const question = screen.findComponent(ConfirmModal)
+    expect(question.props('title')).toBe(expected.title)
+    expect(question.props('message')).toBe(message)
+    question.vm.$emit('close')
+    await nextTick()
+  }
 })
