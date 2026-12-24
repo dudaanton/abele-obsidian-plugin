@@ -51,6 +51,12 @@ export const SYNC_PRELUDE = `
  * phone, whose driver gives one eval 30 s in all.
  */
 const FIRST_ANSWER_MS = onPhone() ? 10_000 : 20_000
+/**
+ * The most an action inside one eval may wait. The CLI ends that call at 45 s, the phone driver at
+ * 30 s; a poll allowed longer never gets to name what it waited for, and its script stays behind
+ * in the page to click later. An action that may honestly take longer goes through `long`.
+ */
+export const INLINE_ACTION_MS = onPhone() ? 25_000 : 40_000
 const ROWS = `svc.rows.value.map(({id,status,paused,address})=>({id,status,paused,address,error:svc.connectionActivity(id)?.error}))`
 /**
  * Waits in the page until the connections (or one) are idle or paused, or one is in error, and
@@ -97,7 +103,7 @@ export class SyncDriver {
     this.phaseMemory('inline sync action', 'before')
     try {
       return this.vault().evalAwait<T>(
-        `(async()=>{window.__abeleSyncActionTimeoutMs=${this.timeoutMs};${SYNC_PRELUDE}\n${body}})()`
+        `(async()=>{window.__abeleSyncActionTimeoutMs=${Math.min(this.timeoutMs, INLINE_ACTION_MS)};${SYNC_PRELUDE}\n${body}})()`
       )
     } catch (error) {
       throw this.failure('live sync action', error)
@@ -358,12 +364,15 @@ export class SyncDriver {
     return rows
   }
   async pause(id: string, paused: boolean): Promise<void> {
-    this.run(
+    await this.long(
+      paused ? 'pause connection' : 'resume connection',
       `const root=await openSyncTab(); icon(connectionRow(root,${JSON.stringify(id)}),${JSON.stringify(paused ? 'pause' : 'play')}); await poll(()=>svc.rows.value.find(one=>one.id===${JSON.stringify(id)})?.paused===${paused}); await closeSettings(); return true`
     )
   }
   async disconnect(id: string): Promise<void> {
-    this.run(
+    // Disconnect drains the exchange first, which can outlast one eval.
+    await this.long(
+      'disconnect connection',
       `const originalDisconnect=svc.disconnect;let disconnectFailure=null;svc.disconnect=async function(...args){try{return await originalDisconnect.apply(this,args)}catch(cause){disconnectFailure={name:cause?.name,message:cause?.message,code:cause?.code,substep:cause?.recoverySubstep,record:cause?.recoveryRecord};throw cause}};try{for(const doc of new Set([document,settingsDoc()]))for(const button of [...(${modalDismiss})(doc, true)].reverse())button.click(); const root=await openSyncTab(); icon(connectionRow(root,${JSON.stringify(id)}),'unlink'); await poll(()=>modal('Disconnect?')); await press(modal('Disconnect?'),'Disconnect'); await poll(()=>{if(disconnectFailure)throw new Error('Disconnect refused: '+JSON.stringify(disconnectFailure));return !svc.rows.value.some(one=>one.id===${JSON.stringify(id)})}); await closeSettings(); return true}finally{svc.disconnect=originalDisconnect}`
     )
   }
@@ -495,7 +504,9 @@ export class SyncDriver {
     )
   }
   async review(path: string, decision: 'Approve' | 'Reject', beforeRuntime = false): Promise<void> {
-    this.run(
+    // Installing an approved version has waits of 30 s of its own.
+    await this.long(
+      'review incoming code',
       `await svc.refreshReviews(); const candidate=svc.candidates.value.find(one=>one.path===${JSON.stringify(path)});const delayed=${beforeRuntime}?svc.runtimes.get(candidate?.source.id):null;const retry=svc.retryConnection;if(${beforeRuntime}&&!delayed)throw new Error('Runtime missing before registration test');if(delayed){svc.runtimes.delete(candidate.source.id);svc.retryConnection=async()=>{}}try{ const root=await openSyncTab(); const row=[...root.querySelectorAll('.setting-item')].find(one=>textOf(one.querySelector('.setting-item-name'))===${JSON.stringify(path)}); if(!row) throw new Error('Incoming candidate unavailable'); icon(row,'eye'); await poll(()=>modal('Review incoming code')); const box=modal('Review incoming code'); if(!box.querySelector('.token-sync-content')&&!textOf(box).includes('deleted')) throw new Error('No reviewed content'); await press(box,${JSON.stringify(decision)});if(delayed){await poll(()=>svc.approvalStatus.value[candidate.id]?.startsWith('Approved'),30000,'approval saved before runtime registration');if(svc.runtimes.has(candidate.source.id))throw new Error('Runtime registered before approval');svc.bind(candidate.source.id,delayed);svc.retryConnection=retry} ${decision === 'Approve' ? "await poll(()=>textOf(box.querySelector('[role=status]'))==='Approved and installed.',30000,'reviewed version installed');await press(box,'Close');" : ''} await poll(()=>!modal('Review incoming code')); await closeSettings(); return true}finally{svc.retryConnection=retry;if(delayed&&!svc.runtimes.has(candidate.source.id))svc.bind(candidate.source.id,delayed)}`
     )
   }

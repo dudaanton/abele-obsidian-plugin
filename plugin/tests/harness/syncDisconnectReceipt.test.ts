@@ -4,9 +4,10 @@ import { expect, it } from 'vitest'
 
 it('reports a refused disconnect and restores the live service', async () => {
   const source = readFileSync('tests/e2e/helpers/syncDriver.ts', 'utf8')
-  const emitted = /async disconnect\(id: string\)[\s\S]*?this\.run\(\s*`([\s\S]*?)`\s*\)/.exec(
-    source
-  )?.[1]
+  const emitted =
+    /async disconnect\(id: string\)[\s\S]*?this\.long\(\s*'disconnect connection',\s*`([\s\S]*?)`\s*\)/.exec(
+      source
+    )?.[1]
   expect(emitted).toBeDefined()
   const script = emitted!
     .replaceAll('${modalDismiss}', modalDismiss.toString())
