@@ -114,7 +114,9 @@ export const operationSchema = z.discriminatedUnion('op', [
     .strict(),
   z.object({ op: z.literal('style'), id, styleAttributes: styleInputSchema }).strict(),
 ])
-export type CanvasOperation = z.input<typeof operationSchema>
+/** The editor's own copy of an element, every field kept; agents author with `add_node`. */
+const copySchema = z.object({ op: z.literal('add_copy'), node: nodeSchema, parent: id.optional() })
+export type CanvasOperation = z.input<typeof operationSchema> | z.input<typeof copySchema>
 export type NodeInput = z.input<typeof inputNodeSchema>
 export class CanvasEditError extends Error {
   constructor(
@@ -192,6 +194,17 @@ export function editCanvas(
   rebuild()
   for (let index = 0; index < ops.length; index++) {
     try {
+      if ((ops[index] as { op?: unknown })?.op === 'add_copy') {
+        const { node, parent } = copySchema.parse(ops[index])
+        uniqueId(node.id)
+        if (parent && known(parent, nodes).type !== 'group')
+          throw new Error('Parent must be a group')
+        graph.nodes.push(node)
+        nodes.set(node.id, node)
+        elements.set(node.id, node)
+        recordParent(node, parent ?? null, graph)
+        continue
+      }
       const raw = ops[index] as {
         styleAttributes?: unknown
         patch?: { styleAttributes?: unknown }

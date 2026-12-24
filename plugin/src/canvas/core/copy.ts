@@ -5,7 +5,7 @@
  */
 import { nanoid } from 'nanoid'
 import type { CanvasOperation } from './edit'
-import { parentsOf, type CanvasGraph, type CanvasNode, type Shape } from './model'
+import { parentsOf, type CanvasGraph } from './model'
 import { moveIds } from './selection'
 import { allInkEntries, inkInWorld, inkTransform } from './ink'
 import { linesOf } from './primitives'
@@ -31,12 +31,18 @@ export function clipOf(graph: CanvasGraph, ids: ReadonlySet<string>): CanvasClip
   }
 }
 
-const kindOf = (n: CanvasNode) =>
-  n.type === 'file'
-    ? ('note' as const)
-    : n.type === 'text' && n.styleAttributes?.shape
-      ? ('shape' as const)
-      : n.type
+type Point = { x: number; y: number }
+/** Connections and lines keep their bends and label in world coordinates, so those move too. */
+const moved = (extra: Record<string, unknown> | undefined, dx: number, dy: number) => {
+  const shift = (p: unknown) =>
+    p && typeof p === 'object' && 'x' in p && 'y' in p
+      ? { ...p, x: (p as Point).x + dx, y: (p as Point).y + dy }
+      : p
+  return {
+    ...(Array.isArray(extra?.waypoints) ? { waypoints: extra.waypoints.map(shift) } : {}),
+    ...(extra?.labelPosition ? { labelPosition: shift(extra.labelPosition) } : {}),
+  }
+}
 
 /**
  * Edits that put a copy of a clip on a canvas, moved by dx, dy, with fresh ids: frames before
@@ -60,24 +66,22 @@ export function copyOps(
   const ops: CanvasOperation[] = nodes.map((n) => {
     const parent = parents.get(n.id)
     if (!parent || !fresh.has(parent)) picked.add(fresh.get(n.id))
+    // Its ink is copied below, under fresh ids.
+    const { ink: _ink, ...abele } = n.abele ?? {}
     return {
-      op: 'add_node',
+      op: 'add_copy',
       node: {
-        id: fresh.get(n.id),
-        kind: kindOf(n),
-        ...(n.type === 'text' ? { label: n.text ?? '' } : {}),
+        ...n,
+        ...(n.type === 'text' ? { text: n.text ?? '' } : {}),
         ...(n.type === 'group' ? { label: n.label ?? '' } : {}),
-        ...(n.file ? { file: n.file } : {}),
-        ...(n.subpath ? { subpath: n.subpath } : {}),
-        ...(n.url ? { url: n.url } : {}),
-        ...(n.styleAttributes?.shape ? { shape: n.styleAttributes.shape as Shape } : {}),
-        ...(n.color ? { color: n.color } : {}),
-        ...(parent && fresh.has(parent) ? { parent: fresh.get(parent) } : {}),
+        id: fresh.get(n.id),
         x: n.x + dx,
         y: n.y + dy,
-        width: n.width,
-        height: n.height,
+        width: n.width ?? 260,
+        height: n.height ?? 160,
+        abele,
       },
+      ...(parent && fresh.has(parent) ? { parent: fresh.get(parent) } : {}),
     }
   })
   for (const e of clip.edges)
@@ -89,6 +93,7 @@ export function copyOps(
           id: nanoid(),
           fromNode: fresh.get(e.fromNode),
           toNode: fresh.get(e.toNode),
+          ...(e.abele ? { abele: { ...e.abele, ...moved(e.abele, dx, dy) } } : {}),
         },
       })
   for (const line of linesOf(graph)) {
@@ -98,6 +103,7 @@ export function copyOps(
       op: 'add_line',
       line: {
         ...line,
+        ...moved(line, dx, dy),
         id,
         from: { x: line.from.x + dx, y: line.from.y + dy },
         to: { x: line.to.x + dx, y: line.to.y + dy },

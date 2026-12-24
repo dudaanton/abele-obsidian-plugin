@@ -503,6 +503,71 @@ describe('copies', () => {
     expect(copied.y).toBe(500)
     expect((copied.abele?.ink as unknown[]).length).toBe(1)
   })
+  it('a copy differs from what it was made of only in its ids and place', () => {
+    const graph: CanvasGraph = {
+      nodes: [
+        {
+          id: 'box',
+          type: 'group',
+          label: 'Box',
+          background: 'sample-image.png',
+          backgroundStyle: 'cover',
+          collapsed: true,
+          x: -20,
+          y: -20,
+          width: 700,
+          height: 200,
+        },
+        {
+          ...cards().nodes[0],
+          color: '3',
+          // Styles of other plugins are kept, known to us or not.
+          styleAttributes: { border: 'dashed', textAlign: 'center', shape: null },
+          abele: { pinned: true, panels: false },
+          future: { kept: true },
+        },
+        cards().nodes[1],
+      ],
+      edges: [
+        {
+          ...cards().edges[0],
+          abele: { waypoints: [{ x: 300, y: 80 }], labelPosition: { x: 300, y: 90 } },
+        },
+      ],
+      abele: {
+        lines: [
+          {
+            version: 1,
+            id: 'free',
+            from: { x: 0, y: 400 },
+            to: { x: 100, y: 400 },
+            label: 'Free',
+            labelPosition: { x: 50, y: 380 },
+          },
+        ],
+      },
+    }
+    const { ops } = copyOps(clipOf(graph, new Set(['box', 'free'])), 10, 500)
+    const after = editCanvas(graph, ops).graph
+    const [box, alpha, beta] = [3, 4, 5].map((i) => after.nodes[i])
+    const bare = ({ id: _id, x: _x, y: _y, abele, ...node }: (typeof graph.nodes)[number]) => {
+      const { parent: _parent, parentGeometry: _geometry, ...own } = abele ?? {}
+      return { ...node, abele: own }
+    }
+    expect([box, alpha, beta].map(bare)).toEqual(graph.nodes.map(bare))
+    expect([box, alpha, beta].map((n) => [n.x, n.y])).toEqual(
+      graph.nodes.map((n) => [n.x + 10, n.y + 500])
+    )
+    expect(parentsOf(after).get(alpha.id)).toBe(box.id)
+    expect(after.edges[1].abele).toEqual({
+      waypoints: [{ x: 310, y: 580 }],
+      labelPosition: { x: 310, y: 590 },
+    })
+    expect((after.abele?.lines as unknown[])[1]).toMatchObject({
+      from: { x: 10, y: 900 },
+      labelPosition: { x: 60, y: 880 },
+    })
+  })
   it('reads back what was copied, and refuses what is not a canvas', () => {
     expect(parseClip(JSON.stringify({ nodes: cards().nodes, edges: [] }))?.nodes).toHaveLength(2)
     expect(parseClip('just words')).toBeNull()
