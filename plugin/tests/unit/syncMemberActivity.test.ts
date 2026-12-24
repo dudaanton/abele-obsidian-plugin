@@ -142,3 +142,27 @@ it('leaves out what a record that no longer syncs had listed, and retries throug
     view.unmount()
   }
 })
+
+it('joins the lists of the items again only when one of them changed', () => {
+  const { ui, row, a, b } = fixture(true)
+  const refused = (path: string) => [{ path, reason: 'Sample refusal' }]
+  ui.publish(a, { notSynced: [missed('First/one.bin')], refused: refused('First/one.md') })
+  ui.publish(b, {
+    notSynced: [missed('Second/two.bin')],
+    refused: refused('Second/two.md'),
+    conflicts: ['Second/copy.md'],
+  })
+  const before = ui.connectionActivity(row)!
+  ui.publish(a, { completed: 1, total: 9 })
+  const read = vi.spyOn(ui.itemSets.store, 'get')
+  const tick = ui.connectionActivity(row)!
+  expect(read).toHaveBeenCalledOnce()
+  expect(tick.completed).toBe(1)
+  expect(tick.notSynced).toBe(before.notSynced)
+  expect(tick.refused).toBe(before.refused)
+  expect(tick.conflicts).toBe(before.conflicts)
+  ui.publish(b, { notSynced: [missed('Second/three.bin')] })
+  const after = ui.connectionActivity(row)!
+  expect(after.notSynced?.map((one) => one.path)).toEqual(['First/one.bin', 'Second/three.bin'])
+  expect(after.refused).toBe(before.refused)
+})

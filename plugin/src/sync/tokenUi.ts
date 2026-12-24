@@ -625,11 +625,40 @@ export class TokenUi {
       ...(items.some((item) => item.id === id) ? {} : STOPPED_WORK),
       // The oldest, and none before every item has synced once.
       lastSync: synced.length === stamps.length ? Math.min(...synced) : undefined,
-      conflicts: [...new Set(work.flatMap((one) => one?.conflicts ?? []))],
-      refused: joinedByPath(work.map((one) => one?.refused)),
-      notSynced: joinedByPath(work.map((one) => one?.notSynced)),
+      conflicts: this.joined(
+        `conflicts:${id}`,
+        work.map((one) => one?.conflicts),
+        (lists) => [...new Set(lists.flatMap((one) => one ?? []))]
+      ),
+      refused: this.joined(
+        `refused:${id}`,
+        work.map((one) => one?.refused),
+        joinedByPath
+      ),
+      notSynced: this.joined(
+        `notSynced:${id}`,
+        work.map((one) => one?.notSynced),
+        joinedByPath
+      ),
       notSyncedError: work.some((one) => one?.notSyncedError),
     }
+  }
+  private readonly joinedLists = new Map<string, { parts: unknown[]; list: unknown }>()
+  /**
+   * The items' lists as one, joined again only when one of them was replaced. Every progress
+   * tick asks for them several times, and they can hold thousands of files.
+   */
+  private joined<T>(
+    key: string,
+    parts: (T[] | undefined)[],
+    join: (lists: (T[] | undefined)[]) => T[] | undefined
+  ): T[] | undefined {
+    const last = this.joinedLists.get(key)
+    if (last?.parts.length === parts.length && last.parts.every((one, at) => one === parts[at]))
+      return last.list as T[] | undefined
+    const list = join(parts)
+    this.joinedLists.set(key, { parts, list })
+    return list
   }
   private failedActivity(
     id: string,
@@ -1743,6 +1772,8 @@ export class TokenUi {
     const activity = { ...this.activity.value }
     delete activity[id]
     this.activity.value = activity
+    for (const list of ['conflicts', 'refused', 'notSynced'])
+      this.joinedLists.delete(`${list}:${id}`)
     await this.connectionForgotten(id)
     this.available.value = this.runtimes.size > 0
     this.refresh()
