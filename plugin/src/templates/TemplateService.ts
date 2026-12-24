@@ -21,6 +21,8 @@ function readsAsEntered(value: string): boolean {
   if (typeof read === 'string') return read === value || /^(["'])[\s\S]*\1$/.test(value)
   if (value.startsWith('[')) return true
   if (read === null || read === undefined) return /^(~|null)?$/i.test(value)
+  // `007` or a long id is read as another number.
+  if (typeof read === 'number') return String(read) === value
   return typeof read !== 'object' || read instanceof Date
 }
 

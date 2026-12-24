@@ -40,18 +40,33 @@ describe('text entered for a property', () => {
     'two\nlines',
     'has: colon',
     ' spaced ',
+    '007',
+    '1.50',
+    '12345678901234567890',
+    '+5',
+    '0x1F',
+    '1e5',
+    '.inf',
   ])('%j', async (value) => {
     expect(await readBack(value)).toBe(value)
   })
 })
 
 describe('what is still written bare', () => {
-  it.each(['Sample text', '12', 'true', '2028-03-01', '[one, two]', '[[Sample note]]', '', 'null'])(
-    '%j',
-    async (value) => {
-      expect(await written(value)).toBe(`topic: ${value}`)
-    }
-  )
+  it.each([
+    'Sample text',
+    '12',
+    '-3',
+    '1.5',
+    'true',
+    '2028-03-01',
+    '[one, two]',
+    '[[Sample note]]',
+    '',
+    'null',
+  ])('%j', async (value) => {
+    expect(await written(value)).toBe(`topic: ${value}`)
+  })
 
   it('a value the template quotes itself', async () => {
     expect(await written('Fix #12', '"{{topic}}"')).toBe('topic: "Fix #12"')
