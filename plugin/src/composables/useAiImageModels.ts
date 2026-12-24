@@ -1,4 +1,6 @@
-import { computed, reactive, ref, type Ref } from 'vue'
+import { computed, reactive, ref, watch, type Ref } from 'vue'
+import { nanoid } from 'nanoid'
+import { followEditedModel, followItem } from '@/ai/followModel'
 import { t } from '@/i18n'
 import type { AbeleConfig } from '@/services/AbeleConfig'
 import { collectEntries } from '@/transfer/entries'
@@ -20,6 +22,11 @@ export function useAiImageModels(options: ImageModelsOptions) {
   const { config, imageProviders, defaultImageModel, voice, save, askRemoval } = options
   /** A key as it is being typed, by provider; empty again once it is stored. */
   const imgSecretInputs = reactive<Record<string, string>>({})
+  /**
+   * What each provider's row is keyed by. Not its id, which is typed in the row's own window and
+   * would close that window at every letter.
+   */
+  const imageRowKeys = ref(imageProviders.value.map(() => nanoid()))
   const imgEndpointDefault = (apiType: string) => {
     const defaults: Record<string, string> = {
       openai: 'https://api.openai.com/v1/images/generations',
@@ -51,12 +58,14 @@ export function useAiImageModels(options: ImageModelsOptions) {
       apiKeyId: '',
       models: [],
     })
+    imageRowKeys.value.push(nanoid())
     save()
   }
 
   const removeImageProvider = (idx: number) => {
     const provider = imageProviders.value[idx]
     imageProviders.value.splice(idx, 1)
+    imageRowKeys.value.splice(idx, 1)
     save()
     // Imported configurations can deliberately share a key across services. Only a key
     // with no remaining setting references belongs exclusively to the removed provider.
@@ -103,6 +112,31 @@ export function useAiImageModels(options: ImageModelsOptions) {
     isNew: boolean
   } | null>(null)
 
+  // Settings from another device replace the list: an open window and the model editor in it
+  // stay with their own provider and model. Sync, so no save can run before they are found.
+  watch(
+    imageProviders,
+    (after, before) => {
+      const keys: string[] = after.map(() => nanoid())
+      const taken = new Set<number>()
+      before.forEach((_, index) => {
+        const at = followItem(before, after, index, (provider) => provider.id)
+        if (at < 0 || taken.has(at)) return
+        taken.add(at)
+        keys[at] = imageRowKeys.value[index]
+      })
+      imageRowKeys.value = keys
+      if (editingImageModel.value)
+        editingImageModel.value = followEditedModel(
+          before,
+          after,
+          editingImageModel.value,
+          (model) => model.id
+        )
+    },
+    { flush: 'sync' }
+  )
+
   const addImageModel = (pIdx: number) => {
     const newModel = { id: '', name: '', size: '1024x1024', outputFormat: 'png', quality: 'medium' }
     editingImageModel.value = {
@@ -144,6 +178,7 @@ export function useAiImageModels(options: ImageModelsOptions) {
   }
 
   return {
+    imageRowKeys,
     imgSecretInputs,
     imgEndpointDefault,
     imageModelOptions,

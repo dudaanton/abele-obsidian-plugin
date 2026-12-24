@@ -1,5 +1,6 @@
 import { findModelEntry, modelEntryKey } from '@/ai/modelEntries'
-import { computed, reactive, ref, type Ref } from 'vue'
+import { followEditedModel } from '@/ai/followModel'
+import { computed, reactive, ref, watch, type Ref } from 'vue'
 import { nanoid } from 'nanoid'
 import { t } from '@/i18n'
 import type { AbeleConfig } from '@/services/AbeleConfig'
@@ -170,6 +171,17 @@ export function useAiProviderModels(options: ProviderModelsOptions) {
     model: AiModelConfig
     isNew: boolean
   } | null>(null)
+
+  // Settings from another device replace the list: the editor stays with its own model. Sync,
+  // so no save can run between the replacement and the new position.
+  watch(
+    providers,
+    (after, before) => {
+      if (editingModel.value)
+        editingModel.value = followEditedModel(before, after, editingModel.value, modelEntryKey)
+    },
+    { flush: 'sync' }
+  )
 
   const addModel = (providerIdx: number) => {
     const model: AiModelConfig = {

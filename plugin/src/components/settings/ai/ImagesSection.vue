@@ -16,7 +16,7 @@
     </Setting>
     <ProviderSettings
       v-for="(ip, ipIdx) in imageProviders"
-      :key="ipIdx"
+      :key="imageRowKeys[ipIdx]"
       :name="ip.name"
       :client-name="ip.clientName"
       :secret-value="storedSecret(ip.apiKeyId)"
@@ -162,6 +162,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:time-limit': [minutes: string] }>()
 const {
+  imageRowKeys,
   imgSecretInputs,
   imgEndpointDefault,
   imageModelOptions,
