@@ -41,7 +41,11 @@ const photo = () => app.vault.getAbstractFileByPath('sample-image.png') as TFile
 
 beforeEach(() => {
   ChatService.getInstance().destroy()
-  app = useVault([{ path: CHAT, content: '' }, { path: 'sample-image.png' }])
+  app = useVault([
+    { path: CHAT, content: '' },
+    { path: 'sample-image.png' },
+    { path: 'sample-note.md' },
+  ])
   AgentRegistry.destroy()
   AbeleConfig.getInstance().ai = { ...DEFAULT_AI_SETTINGS, enabled: true, agents: [] }
   vi.spyOn(ChatSession.prototype, 'load').mockImplementation(async function (file) {
@@ -86,6 +90,20 @@ it('is not written on every key, and goes from the device as soon as it is sent'
   session(service).draft.value.text = ''
   await nextTick()
   expect(drafts()[0].draft).toBeUndefined()
+})
+
+it('still lets the agent read the attached note of a chat that has no file', async () => {
+  const service = ChatService.getInstance()
+  await service.restoreTabs()
+  session(service).draft.value.attachments = [
+    app.vault.getAbstractFileByPath('sample-note.md') as TFile,
+  ]
+  await hide()
+  const again = await killAndReopen()
+  expect(session(again).scopeResolver.entries.value).toContainEqual({
+    type: 'file',
+    path: 'sample-note.md',
+  })
 })
 
 it.each(['Sample words', ''])('does not bring back a file taken off it (%j)', async (text) => {

@@ -3,6 +3,7 @@ import { debounceSave } from '@/helpers/beforeHidden'
 import { GlobalStore } from '@/stores/GlobalStore'
 import type { ChatService } from '../ChatService'
 import type { ChatSession } from '../ChatSession'
+import { isChatLog } from '../chatText'
 import { hasDraft, restoreDraft, savedDrafts, type SavedDraft } from '../savedDrafts'
 
 /** The live tabs whose composers are kept. */
@@ -91,7 +92,12 @@ export class TabDrafts {
   /** Puts a saved draft back in its chat. Answers false where something was typed there meanwhile. */
   putBack(session: ChatSession, draft: SavedDraft): boolean {
     const { app } = GlobalStore.getInstance()
-    return restoreDraft(app, session.draft.value, draft, session.messages.value)
+    if (!restoreDraft(app, session.draft.value, draft, session.messages.value)) return false
+    // Attaching a file let the agent read it. A chat with a file of its own has that saved there.
+    if (!session.currentChatFile.value)
+      for (const { path } of session.draft.value.attachments)
+        if (!isChatLog(path)) session.scopeResolver.addFile(path)
+    return true
   }
 
   /** Saves what is still waiting to be, then stops following the tabs. */
