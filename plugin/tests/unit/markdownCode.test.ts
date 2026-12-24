@@ -32,6 +32,19 @@ describe('a code block', () => {
     ['never closed in a list', '- say\n  ```\n  code\n\nsay', ['  code']],
     ['never closed at all', 'say\n```\ncode\n\ncode', ['code', 'code']],
     ['at the top', 'say\n```\n> code\n- code\n```\nsay', ['> code', '- code']],
+    ['past ticks with text after them', '```md\n```js\ncode\n``` \nsay', ['```md', '```js', 'code']],
+    ['past tildes with text after them', '~~~\n~~~ js\ncode\n~~~\nsay', ['~~~ js', 'code']],
+    [
+      'past ticks with text after them in a quote',
+      '> ```md\n> ```js\n> code\n> ```\n> say',
+      ['> ```md', '> ```js', '> code'],
+    ],
+    [
+      'past ticks with text after them in a list',
+      '- say\n  ```md\n  ```js\n  code\n  ```\n- say',
+      ['  ```md', '  ```js', '  code'],
+    ],
+    ['with lines ending the Windows way', '```\r\ncode\r\n```\r\nsay', ['code\r']],
   ])('%s', (_, text, code) => {
     expect(codeLines(text)).toEqual(code)
   })

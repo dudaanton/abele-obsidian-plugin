@@ -46,8 +46,14 @@ function fencedBlocks(text: string, start: number): { from: number; to: number }
     }
 
     if (fence && depth >= fence.depth) {
-      const closing = (fence.depth ? INNER_FENCE_RE : FENCE_RE).exec(rest)?.[1]
-      if (closing?.[0] === fence.marker[0] && closing.length >= fence.marker.length) {
+      const ticks = (fence.depth ? INNER_FENCE_RE : FENCE_RE).exec(rest)
+      const closing = ticks?.[1]
+      if (
+        closing?.[0] === fence.marker[0] &&
+        closing.length >= fence.marker.length &&
+        // With text after it the line is one more line of the code.
+        rest.slice(ticks[0].length).trim() === ''
+      ) {
         blocks.push({ from: fence.from, to: at + line.length })
         fence = null
       }
