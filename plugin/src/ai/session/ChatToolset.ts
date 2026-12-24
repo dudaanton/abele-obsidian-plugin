@@ -48,6 +48,7 @@ import { createReplyRevisionTool, REPLY_REVISION_TOOL } from '../tools/ReplyRevi
 import { NODE_ACTION_TOOLS } from '../nodeActionPermissions'
 import { pendingMcpToolRefusal } from '../mcp/permissions'
 import type { ChatTranscript } from './ChatTranscript'
+import type { ChatWakes } from './ChatWakes'
 
 /** Shape returned by tools that say what they changed: the diff, and the file it landed in. */
 export interface ToolWriteDetails {
@@ -78,7 +79,6 @@ export interface ToolsetHost {
   readonly permissionMode: WritableComputedRef<PermissionMode>
   /** Moves whenever the conversation is replaced: cleared, reopened. */
   readonly generation: number
-  readonly delegationStopEpoch: number
   /** Set once the chat is torn down; nothing may be published after it. */
   readonly destroyed: boolean
   /** Advances before a conversation is replaced. */
@@ -89,10 +89,10 @@ export interface ToolsetHost {
   readonly root: ChatSession
   readonly id: string
   readonly fileTriggerOwnerId: string
-  readonly fileTriggerChain: string[]
   readonly readGuard: ReadGuard
   readonly nodeScopeIdentity: string | undefined
   ensureDelegationParentId(): Promise<string>
+  readonly wakes: Pick<ChatWakes, 'delegationStopEpoch' | 'fileTriggerChain'>
 }
 
 /**
@@ -338,11 +338,11 @@ export class ChatToolset {
       ): Promise<AgentToolResult> => {
         const generation = this.host.generation
         const turn = this.transcript.currentTurnId()
-        const stopEpoch = this.host.delegationStopEpoch
+        const stopEpoch = this.host.wakes.delegationStopEpoch
         const isCurrent = () =>
           !signal?.aborted &&
           !this.host.destroyed &&
-          stopEpoch === this.host.delegationStopEpoch &&
+          stopEpoch === this.host.wakes.delegationStopEpoch &&
           generation === this.host.generation &&
           turn === this.transcript.currentTurnId()
         const assertCurrent = () => {
@@ -420,7 +420,7 @@ export class ChatToolset {
           ? attributeTriggerWrites(
               recording.app,
               this.host.fileTriggerOwnerId,
-              this.host.fileTriggerChain
+              this.host.wakes.fileTriggerChain
             )
           : recording.app
         try {
