@@ -11,18 +11,9 @@ import {
   saveLocalNodeActionModes,
   nodeActionModes,
 } from './nodeActionPermissions'
-import { fetchKeyParams } from './tools/secretUtils'
-import { ordinaryNeedsApproval, ORDINARY_SCOPED_TOOLS } from './ordinaryToolPolicy'
 import { nodeCommandIdentity } from '@/node/commandIdentity'
-import {
-  presentUiError,
-  uiErrorMessage,
-  type UiMessage,
-  UiError,
-  uiMessage,
-} from '@/i18n/streamBErrors'
+import { uiErrorMessage, type UiMessage, UiError, uiMessage } from '@/i18n/streamBErrors'
 import { t } from '@/i18n'
-import { ScriptService } from '@/scripting/ScriptService'
 import type { ChatLetter, LetterChat } from '@/chats/chatLetters'
 import {
   computed,
@@ -38,15 +29,11 @@ import {
 import { TFile, Notice } from 'obsidian'
 import { settledAttention, type LocalAttention } from '@/agents/attention'
 import type { OpenChatPages } from './chatPages'
-import { callStarted, claimCall } from './startedCalls'
 import { AgentsService } from '@/agents/AgentsService'
-import { needsSecretApproval } from './tools/secretUtils'
-import { interruptedToolResult, type ToolInterruption } from './client/toolInterruption'
 import { nanoid } from 'nanoid'
 import dayjs from 'dayjs'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { GlobalStore } from '@/stores/GlobalStore'
-import type { MapBlock } from '@/helpers/mapConfig'
 import {
   DEFAULT_RETRY,
   backoffDelay,
@@ -55,14 +42,13 @@ import {
   matchingRetryPattern,
   providerErrorPresentation,
 } from './retry'
-import { AgentLoop, failedToolResult } from './client/AgentLoop'
+import { AgentLoop } from './client/AgentLoop'
 import { abortable } from './client/abortable'
 import { nodeAccessRefusalOf } from './tools/node/accessRefusal'
 import { mobileBackground } from './mobileBackground'
 import type {
   AgentEvent,
   AgentTool,
-  AgentToolResult,
   Message,
   ModelConfig,
   ReadMark,
@@ -100,12 +86,7 @@ import type { HighlightColor } from '@/reader/highlights'
 import { CommentService } from './CommentService'
 import { ChatSummarizer, type SummarizerHost } from './ChatSummarizer'
 import { ChatInterceptor, type InterceptorHost } from './ChatInterceptor'
-import {
-  toolPermissionKey,
-  migrateMcpModes,
-  pendingMcpToolRefusal,
-  unresolvedMcpPermissionKey,
-} from './mcp/permissions'
+import { toolPermissionKey, migrateMcpModes, unresolvedMcpPermissionKey } from './mcp/permissions'
 import { notifyMcpPermissionReset } from './mcp/settings'
 import { AgentRegistry } from './agents/AgentRegistry'
 import {
@@ -121,7 +102,6 @@ import {
   ChatMessage,
   ChatMetadata,
   type TouchedNote,
-  WRITE_TOOLS,
   migrateOldPermissions,
   type CommentAnchor,
   type ChatDraft,
@@ -136,7 +116,7 @@ import {
 } from './types'
 import type { CommentState } from '@/editor/CommentPlugin'
 import { isScriptPath } from '@/scripting/scriptPath'
-import { loadSkillContent, skillNeedsApproval, offeredSkills } from './tools/SkillTool'
+import { loadSkillContent, offeredSkills } from './tools/SkillTool'
 import type { ToolContext } from './toolContext'
 import { ScopeResolver } from './ScopeResolver'
 import { resolveAttachmentsForApi } from './attachments'
@@ -146,7 +126,7 @@ import { ReadGuard } from './readGuard'
 import { ChatRewind } from './rewind/ChatRewind'
 import { ResultStore } from './resultStore'
 import { linkedNotesNote } from './linkedNotes'
-import { agentReplyText, composerText } from './replyLinks'
+import { agentReplyText } from './replyLinks'
 import { TurnPolicy } from './interceptor/turnPolicy'
 import type { ToolPolicy } from './interceptor/policy'
 import { buildAnswerInput, buildInterceptInput, type InterceptSource } from './interceptor/context'
@@ -187,32 +167,14 @@ import {
   LISTENER_AUTHORITY,
   deliverBackgroundWake,
 } from './session/ChatWakes'
-
-/** What a map tool hands back beside its text, for the chat to draw. */
-interface ToolMapDetails {
-  map?: MapBlock
-}
-
-function savedImagePath(result: AgentToolResult, isError: boolean): string | undefined {
-  const path = (result.details as { imagePath?: unknown } | undefined)?.imagePath
-  return !isError && typeof path === 'string' ? path : undefined
-}
-
-/** The call at the head of the pending queue that the reader has just let through by hand. */
-interface ApprovedCall {
-  listenerRevision?: string
-  /** Approval belongs to this immutable request, never a later queue head. */
-  id: string
-  args: Record<string, unknown>
-  downloadKeyConsent?: ToolContext['downloadKeyConsent']
-}
-
-const copyToolArgs = (args: Record<string, unknown>): Record<string, unknown> =>
-  JSON.parse(JSON.stringify(args)) as Record<string, unknown>
-const copyPendingCall = (call: ToolCallContent): ToolCallContent => ({
-  ...call,
-  arguments: copyToolArgs(call.arguments),
-})
+import {
+  type ApprovalsHost,
+  ChatApprovals,
+  savedImagePath,
+  type ToolMapDetails,
+  type ApprovedCall,
+} from './session/ChatApprovals'
+import { type PolicyDecision } from './interceptor/policy'
 
 export type SessionKind = 'chat' | 'run' | 'comment'
 
@@ -248,7 +210,8 @@ export class ChatSession
     AttentionStateHost,
     ReplyEditsHost,
     ToolsetHost,
-    WakesHost
+    WakesHost,
+    ApprovalsHost
 {
   readonly createdAt = Date.now()
   readonly delegateHost?: ToolContext['delegate']
@@ -262,9 +225,6 @@ export class ChatSession
    * that is still going on is the one somebody needs a summary of least.
    */
   private static readonly SUMMARY_TRIGGERS = [1, 4, 12]
-
-  private static readonly EDIT_TOOLS = WRITE_TOOLS
-  private static readonly SCOPED_TOOLS = ORDINARY_SCOPED_TOOLS
 
   public readonly id: string
 
@@ -302,6 +262,21 @@ export class ChatSession
   readonly wakes: ChatWakes = new ChatWakes(this, this.transcript)
   readonly backgroundWakeChecks: WeakMap<DelegationWakeFence, () => boolean> =
     this.wakes.backgroundWakeChecks
+
+  /** Tool calls waiting for a decision, and running the ones that got it. */
+  readonly approvals: ChatApprovals = new ChatApprovals(this, this.transcript)
+  readonly turnPolicy: TurnPolicy = this.approvals.turnPolicy
+  readonly listenerReview: ShallowRef<{
+    call: string
+    path: string
+    revision?: string
+    changed: boolean
+  }> = this.approvals.listenerReview
+  readonly pendingToolCalls: Ref<ToolCallContent[]> = this.approvals.pendingToolCalls
+  readonly isExecutingTool: Ref<boolean> = this.approvals.isExecutingTool
+  /** The call at the head of the queue that was allowed or refused and could not go on. */
+  readonly approvalFailure: ShallowRef<{ call: string; reason: string } | null> =
+    this.approvals.approvalFailure
 
   private agentLoop: AgentLoop | null = null
   private turnAbortController: AbortController | null = null
@@ -371,7 +346,6 @@ export class ChatSession
     return this.delegationParentId ?? this.currentChatFile.value?.path
   }
   private backgroundAbort: AbortController | null = null
-  private toolAbortController: AbortController | null = null
   /** Attachment preparation owns no visible bubbles or history until the batch commits. */
   private queuePreparation: AbortController | null = null
   /** A stopped batch stays available until an explicit send or the composer takes it back. */
@@ -385,8 +359,6 @@ export class ChatSession
   get generation(): number {
     return this.conversationVersion.value
   }
-  /** What an interceptor script said about the tool calls of the turn running now. */
-  readonly turnPolicy = new TurnPolicy()
   /**
    * The finished answer the interceptor is reading now, and who reads it. The chat is busy for
    * that long: what is typed waits, and Stop cancels the check and keeps the answer.
@@ -437,13 +409,6 @@ export class ChatSession
   public readonly reconnecting = ref<'waiting' | 'connecting' | null>(null)
   public readonly streamingContent = ref('')
   public readonly streamingThinking = ref('')
-  readonly listenerReview = shallowRef<{
-    call: string
-    path: string
-    revision?: string
-    changed: boolean
-  }>()
-  public readonly pendingToolCalls = ref<ToolCallContent[]>([])
   /**
    * Messages typed while the model was already working.
    *
@@ -455,12 +420,9 @@ export class ChatSession
   public readonly queuedMessages = ref<QueuedMessage[]>([])
   public readonly isGeneratingTitle = ref(false)
   public readonly isCompacting = ref(false)
-  public readonly isExecutingTool = ref(false)
   public readonly currentChatFile = shallowRef<TFile | null>(null)
   public readonly error = ref<string | null>(null)
   public readonly errorPresentation = shallowRef<UiMessage | null>(null)
-  /** The call at the head of the queue that was allowed or refused and could not go on. */
-  public readonly approvalFailure = shallowRef<{ call: string; reason: string } | null>(null)
 
   get attentionBusy(): boolean {
     return this.isBusy
@@ -518,7 +480,7 @@ export class ChatSession
   }
 
   /** Holds the chat busy until the returned release is called; calling it again does nothing. */
-  private holdTurnStart(): () => void {
+  holdTurnStart(): () => void {
     let held = true
     this.startingTurns.value++
     return () => {
@@ -1345,54 +1307,6 @@ export class ChatSession
     return 'off'
   }
 
-  // ── Approval logic ──────────────────────────────────────────────
-
-  /**
-   * Why a run refused a tool, phrased so the agent can act on it.
-   *
-   * The distinction matters: out of scope is about *this* file, while a permission mode is
-   * about the whole run. Told apart, an agent can retry with a different path in the first
-   * case and stop asking in the second.
-   */
-  private refusalReason(toolName: string, args?: Record<string, unknown>): string {
-    const denied = this.outOfScopePath(toolName, args)
-    if (denied) {
-      return `Access denied: ${denied} is not in this run's workspace scope`
-    }
-
-    if (ChatSession.EDIT_TOOLS.includes(toolName)) {
-      return `Write operations are not permitted in this run (permission mode: ${this.permissionMode.value})`
-    }
-
-    return `${toolName} needs approval, which a delegated run cannot ask for`
-  }
-
-  /** The path a call reads or changes, when the session's scope does not cover it. */
-  private outOfScopePath(toolName: string, args?: Record<string, unknown>): string | null {
-    if (!args || !ChatSession.SCOPED_TOOLS.includes(toolName)) return null
-    const path = (args.path || args.from) as string
-    return path && !this.scopeResolver.isInScope(path) ? path : null
-  }
-
-  needsApproval(toolName: string, args?: Record<string, unknown>, permissionKey?: string): boolean {
-    if (toolName === 'send_message_to_chat' && this.letterAuthority(args).length) return true
-    return ordinaryNeedsApproval(
-      {
-        interactive: this.kind !== 'run' && !this.automaticTurn,
-        permissionMode: this.permissionMode.value,
-        toolModes: this.toolModes.value,
-        getToolMode: (name) => this.getToolMode(name),
-        outOfScopePath: (name, params) => this.outOfScopePath(name, params),
-        bookAnchored: this.toolset.bookAnchored(),
-        skillNeedsApproval: (name) =>
-          skillNeedsApproval(name, this.agent.value, this.scopeResolver, this.skillCeiling),
-      },
-      toolName,
-      fetchKeyParams(toolName, args, this),
-      permissionKey
-    )
-  }
-
   // ── Event handling ───────────────────────────��──────────────────
 
   private handleAgentEvent(event: AgentEvent): void {
@@ -1509,7 +1423,7 @@ export class ChatSession
       }
 
       case 'tool_interrupted': {
-        this.showInterruptedCall(event.call, event.interruption)
+        this.approvals.showInterruptedCall(event.call, event.interruption)
         break
       }
 
@@ -1589,7 +1503,7 @@ export class ChatSession
    * dropped connection is worth another go, a rejected key is not — that would be the same
    * refusal five times over with a growing wait between them.
    */
-  private async runAgentLoop(
+  async runAgentLoop(
     unattended = false,
     onFirstAssistantTurn?: () => Promise<void>
   ): Promise<void> {
@@ -1816,7 +1730,7 @@ export class ChatSession
         tools,
         getTools: () => this.getTools(),
         hiddenTool: (name) => this.hiddenTool(name),
-        callIdUsed: (id) => this.callIdUsed(id),
+        callIdUsed: (id) => this.approvals.callIdUsed(id),
         missingTool: (name) => this.missingToolHint(name),
         messages: toSend,
         onFirstAssistantTurn,
@@ -1932,7 +1846,7 @@ export class ChatSession
           if (!this.turnPolicy.active) return { pause: true }
           if (decided.kind === 'deny') return { block: true, reason: decided.reason }
           if (decided.kind === 'approve') {
-            this.widenScopeFor(toolName, args)
+            this.approvals.widenScopeFor(toolName, args)
             return
           }
           return { pause: true }
@@ -1996,431 +1910,6 @@ export class ChatSession
     })
     this.updateVisibleMessages()
     this.markDirty()
-  }
-
-  // ── Pending tool calls processing ──────────────────────────────
-
-  /**
-   * Whether a call by this id was already made here. Its approval, its result and the record
-   * that it has run are all kept by id, so a second call must never answer to the first one's.
-   */
-  private callIdUsed(id: string): boolean {
-    // Calls of an archive not loaded cannot be looked up, and a fresh id costs nothing.
-    if (this.displayPages?.remaining) return true
-    const { tools, resolved } = this.attention.value
-    return (
-      !!tools?.[id] ||
-      !!resolved?.includes(id) ||
-      this.allChatMessages.some((message) => message.toolCallId === id) ||
-      this.allInternalMessages.some((message) =>
-        message.role === 'toolResult'
-          ? message.toolCallId === id
-          : message.role === 'assistant' &&
-            // Older logs hold a reply as plain text.
-            Array.isArray(message.content) &&
-            message.content.some((part) => part.type === 'toolCall' && part.id === id)
-      )
-    )
-  }
-
-  /**
-   * Works down the queue of calls a paused turn left behind, stopping at the first that has
-   * to be asked about.
-   *
-   * The chat stays marked as working for the whole run of them, and every one of them gets a
-   * controller the stop button can reach. Only the call approved by hand used to be marked:
-   * a model asks for several at a time, so under "allow all" everything behind the first one
-   * ran with the composer showing its idle buttons — no spinner, a greyed send arrow where
-   * the stop square belongs, and nothing to press to call off a script taking its time.
-   *
-   * `approved` is the call at the head of the queue that the reader has just allowed, with
-   * the arguments they allowed it with. It runs without being asked about again, whatever
-   * the mode still says; everything behind it is checked as usual.
-   */
-  private async processAllPendingToolCalls(approved?: ApprovedCall): Promise<void> {
-    let head = approved
-
-    try {
-      // Busy from the first look at the queue: an interceptor script may take a moment to
-      // answer for a call, and the chat must not read as idle while it does.
-      this.isExecutingTool.value = true
-      while (this.pendingToolCalls.value.length > 0) {
-        const tc = copyPendingCall(this.pendingToolCalls.value[0])
-        if (head && head.id !== tc.id) {
-          this.ensurePendingToolCallMessage(tc)
-          this.markDirty()
-          return
-        }
-        const args = head?.args ?? copyToolArgs(tc.arguments)
-
-        if (this.chatIdentity && callStarted(this.chatIdentity, tc.id)) {
-          this.settleStartedCall(tc)
-          head = undefined
-          continue
-        }
-
-        const refusal =
-          pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers) ||
-          (!head && listenerRefusal(this, tc.name, tc.arguments))
-        if (refusal) {
-          this.ensurePendingToolCallMessage(tc)
-          this.recordRefusal(tc, refusal)
-          head = undefined
-          continue
-        }
-
-        if (!head && this.needsApproval(tc.name, tc.arguments, tc.permissionKey)) {
-          // The interceptor script may answer for the person: the same question, decided once.
-          const gen = this.generation
-          let decided = await this.policyFor(
-            tc.id,
-            tc.name,
-            tc.arguments,
-            tc.permissionKey,
-            tc.destinationKey
-          )
-          if (!this.samePendingCall(tc)) {
-            this.showRemainingPending()
-            return
-          }
-          // Stopped or cleared while the script decided: its answer no longer holds.
-          if (gen !== this.generation || !this.turnPolicy.active) decided = { kind: 'ask' }
-          if (decided.kind === 'deny') {
-            this.ensurePendingToolCallMessage(tc)
-            this.recordRefusal(tc, decided.reason)
-            continue
-          }
-          if (decided.kind === 'ask') {
-            if (tc.name === 'manage_background_tasks' && tc.arguments.action === 'start_listener') {
-              const path = typeof tc.arguments.script === 'string' ? tc.arguments.script : ''
-              this.listenerReview.value = {
-                call: tc.id,
-                path,
-                revision: ScriptService.getInstance().get(path)?.hash,
-                changed: false,
-              }
-            }
-            this.ensurePendingToolCallMessage(tc)
-            this.markDirty()
-            return // Wait for user approve/reject
-          }
-          this.widenScopeFor(tc.name, tc.arguments)
-          this.updateChatMessage(
-            (m) => m.toolCallId === tc.id && m.toolStatus === 'pending',
-            (m) => ({ ...m, toolStatus: 'approved' as const })
-          )
-        }
-
-        // Reevaluate before publishing the next call: automatic and interceptor-approved
-        // calls must never enter the pending state, even while execution is awaiting I/O.
-        this.ensurePendingToolCallMessage(tc, 'approved')
-
-        const controller = new AbortController()
-        this.toolAbortController = controller
-        this.isExecutingTool.value = true
-        try {
-          if (this.kind !== 'run') this.chatIdentity ??= crypto.randomUUID()
-          // An attempt seen here that was interrupted before it began does not stand in the way.
-          if (this.attention.value.tools?.[tc.id]) this.attentionState.ownStarts.add(tc.id)
-          this.attention.value = {
-            ...this.attention.value,
-            tools: { ...this.attention.value.tools, [tc.id]: 'executing' },
-          }
-          this.markDirty()
-          // Commit the accepted identity before admitting an operation. A crash must not
-          // offer the same already-started tool as a fresh approval after restart.
-          await this.save()
-          if (!this.samePendingCall(tc)) {
-            if (this.attentionState.answeredCalls.has(tc.id))
-              new Notice(t('chat.answeredElsewhere'), 0)
-            this.showRemainingPending()
-            return
-          }
-          if (
-            this.kind !== 'run' &&
-            (this.persistFailed ||
-              (this.currentChatFile.value &&
-                this.committedAttention.tools?.[tc.id] !== 'executing'))
-          ) {
-            const tools = { ...this.attention.value.tools }
-            delete tools[tc.id]
-            this.attention.value = { ...this.attention.value, tools }
-            this.updateChatMessage(
-              (m) => m.toolCallId === tc.id,
-              (m) => ({ ...m, toolStatus: 'pending' })
-            )
-            this.approvalFailure.value = {
-              call: tc.id,
-              reason:
-                this.unsaved.value?.reason ??
-                presentUiError(new UiError(uiMessage('streamBError.dee0fd6565'))),
-            }
-            throw new UiError(uiMessage('streamBError.55409a75b4'))
-          }
-          if (controller.signal.aborted) {
-            this.settleInterruptedCall(tc, 'not-run')
-            this.markDirty()
-            return
-          }
-          await this.executeCurrentPendingTool(
-            tc,
-            args,
-            controller.signal,
-            !!head,
-            head?.downloadKeyConsent,
-            head?.listenerRevision
-          )
-        } finally {
-          this.toolAbortController = null
-        }
-        head = undefined
-
-        if (controller.signal.aborted) {
-          this.markDirty()
-          return
-        }
-      }
-    } finally {
-      // Cleared here rather than around each call: between two of them the flag would drop
-      // for long enough to render, and the composer would blink back to its idle buttons.
-      this.isExecutingTool.value = false
-    }
-
-    // All pending tools resolved — restart loop. `runAgentLoop` holds the chat busy
-    // before it yields, so the chat never reads as idle in between.
-    await this.runAgentLoop()
-  }
-
-  private ensurePendingToolCallMessage(
-    tc: ToolCallContent,
-    status: 'pending' | 'approved' = 'pending'
-  ): void {
-    // Provider IDs may repeat across responses. Only reuse a row from this response's
-    // visible batch; an older completed call must never become the stopped request.
-    const path = this.messages.value
-    const assistantIndex = path.findLastIndex((m) => m.role === 'assistant')
-    const exists = path.slice(assistantIndex + 1).some((m) => m.toolCallId === tc.id)
-    if (exists) {
-      if (status === 'approved')
-        this.updateChatMessage(
-          (m) => m.toolCallId === tc.id && m.toolStatus === 'pending',
-          (m) => ({ ...m, toolStatus: 'approved' as const })
-        )
-      return
-    }
-
-    const chatMsg: ChatMessage = {
-      id: nanoid(),
-      role: 'tool-call',
-      content: `Calling ${tc.name}`,
-      toolCallId: tc.id,
-      toolName: tc.name,
-      toolParams: tc.arguments,
-      toolStatus: status,
-      timestamp: Date.now(),
-    }
-    this.appendChatMessage(chatMsg)
-    this.updateVisibleMessages()
-  }
-
-  private showInterruptedCall(tc: ToolCallContent, interruption: ToolInterruption): void {
-    this.ensurePendingToolCallMessage(tc)
-    this.updateChatMessage(
-      (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
-      (m) => ({ ...m, toolStatus: 'rejected', toolExecution: interruption, toolResult: undefined })
-    )
-  }
-
-  private settleInterruptedCall(tc: ToolCallContent, interruption: ToolInterruption): void {
-    this.showInterruptedCall(tc, interruption)
-    const chatMessageId = this.messages.value.findLast((m) => m.toolCallId === tc.id)?.id
-    this.rememberInternal({ ...interruptedToolResult(tc, interruption), chatMessageId })
-    this.pendingToolCalls.value = this.pendingToolCalls.value.filter((call) => call.id !== tc.id)
-    this.attention.value = {
-      ...this.attention.value,
-      tools: { ...this.attention.value.tools, [tc.id]: 'done' },
-    }
-    this.markDirty()
-  }
-
-  /** Another file of this chat went on with it: what it did there is not done twice. */
-  private settleStartedCall(tc: ToolCallContent): void {
-    new Notice(t('chat.callAlreadyStarted'), 0)
-    this.settleInterruptedCall(tc, 'interrupted')
-  }
-
-  private samePendingCall(call: ToolCallContent): boolean {
-    const queued = this.pendingToolCalls.value.find((tc) => tc.id === call.id)
-    return (
-      !!queued &&
-      queued.name === call.name &&
-      queued.permissionKey === call.permissionKey &&
-      queued.destinationKey === call.destinationKey &&
-      JSON.stringify(queued.arguments) === JSON.stringify(call.arguments)
-    )
-  }
-
-  private showRemainingPending(): void {
-    const next = this.pendingToolCalls.value[0]
-    if (next) this.ensurePendingToolCallMessage(next)
-    this.markDirty()
-  }
-
-  private async executeCurrentPendingTool(
-    tc: ToolCallContent,
-    args: Record<string, unknown>,
-    signal?: AbortSignal,
-    approved = false,
-    downloadKeyConsent?: ToolContext['downloadKeyConsent'],
-    listenerRevision?: string
-  ): Promise<void> {
-    if (!this.samePendingCall(tc)) {
-      this.showRemainingPending()
-      return
-    }
-
-    const tools = this.getTools()
-    // The person approved this very call: a tool its modes allow runs even if its section is
-    // not in the current offer, as a call stopped for approval before the open was saved.
-    const tool =
-      tools.find((translationItem) => translationItem.name === tc.name) ??
-      this.hiddenTool(tc.name) ??
-      this.wrapToolsForSession(
-        (this.toolset.lastOffer?.sections ?? [])
-          .flatMap((s) => s.tools)
-          .filter((translationItem) => translationItem.name === tc.name)
-      )[0]
-    const identityRefusal = pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers)
-    if (
-      identityRefusal ||
-      (tc.permissionKey &&
-        (tool?.permissionKey !== tc.permissionKey || tool?.destinationKey !== tc.destinationKey))
-    ) {
-      this.recordRefusal(
-        tc,
-        identityRefusal || 'The MCP tool changed or no longer exists. Ask for a new tool call.'
-      )
-      return
-    }
-    if (!tool) {
-      const errText = this.missingToolHint(tc.name) ?? `Tool "${tc.name}" not found`
-      const toolChatMsg = this.allChatMessages.find(
-        (m) => m.role === 'tool-call' && m.toolCallId === tc.id
-      )
-      this.updateChatMessage(
-        (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
-        (m) => ({ ...m, toolResult: errText, toolStatus: 'rejected' as const })
-      )
-      this.rememberInternal({
-        role: 'toolResult',
-        toolCallId: tc.id,
-        toolName: tc.name,
-        content: [{ type: 'text', text: errText }],
-        isError: true,
-        timestamp: Date.now(),
-        chatMessageId: toolChatMsg?.id,
-      })
-      this.pendingToolCalls.value = this.pendingToolCalls.value.filter((next) => next.id !== tc.id)
-      return
-    }
-
-    // Execute
-    let toolResult: AgentToolResult
-    let isError = false
-    if (signal?.aborted) {
-      this.settleInterruptedCall(tc, 'not-run')
-      return
-    }
-    // Both files of a chat may get this far with the same call. Nothing yields from here to it.
-    if (this.chatIdentity && !claimCall(this.chatIdentity, tc.id)) {
-      this.settleStartedCall(tc)
-      return
-    }
-    try {
-      toolResult = await abortable(
-        tool.execute(tc.id, args, signal, {
-          scope: this.scopeResolver,
-          session: this,
-          interactive: this.kind !== 'run',
-          approved,
-          listenerRevision,
-          downloadKeyConsent,
-        }),
-        signal
-      )
-    } catch (err: unknown) {
-      if (signal?.aborted) {
-        this.settleInterruptedCall(tc, 'interrupted')
-        return
-      }
-      toolResult = failedToolResult(err)
-      isError = true
-    }
-
-    const outputReference =
-      tc.name === 'manage_background_tasks'
-        ? (toolResult.details as { backgroundOutputReference?: unknown } | undefined)
-            ?.backgroundOutputReference
-        : undefined
-    const modelContent = [...toolResult.content]
-    if (JSON.stringify(args) !== JSON.stringify(tc.arguments)) {
-      // Guidance for the model, never shown to the person, so it stays in English.
-      const editedNote = `The user edited the approved action. Actual arguments executed: ${JSON.stringify(args)}. Describe the actual result, using these values rather than the original proposal.`
-      modelContent.push({ type: 'text', text: editedNote })
-    }
-
-    const toolChatMsg = this.allChatMessages.find(
-      (m) => m.role === 'tool-call' && m.toolCallId === tc.id
-    )
-
-    this.updateChatMessage(
-      (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
-      (m) => {
-        const resultText = outputReference
-          ? JSON.stringify(outputReference)
-          : toolResult.content.map((c) => c.text).join('')
-        const diff = (toolResult.details as ToolWriteDetails)?.diff
-        return {
-          ...m,
-          toolParams: copyToolArgs(args),
-          toolResult: resultText,
-          nodeCommandRun: nodeCommandIdentity(tc.name, toolResult),
-          toolExecution: undefined,
-          toolImagePath: savedImagePath(toolResult, isError),
-          toolDiff: diff ? { old: diff.old, new: diff.new } : undefined,
-          toolMap: (toolResult.details as ToolMapDetails)?.map,
-          replyProposal: (toolResult.details as { replyProposal?: ReplyProposal })?.replyProposal,
-          nodeAccessRefusal: isError ? nodeAccessRefusalOf(toolResult.details) : undefined,
-          toolStatus: isError ? ('rejected' as const) : ('approved' as const),
-        }
-      }
-    )
-
-    this.rememberInternal({
-      role: 'toolResult',
-      toolCallId: tc.id,
-      toolName: tc.name,
-      content: modelContent,
-      isError,
-      timestamp: Date.now(),
-      chatMessageId: toolChatMsg?.id,
-      ...(toolResult.reads?.length ? { reads: toolResult.reads } : {}),
-      ...(outputReference ? { backgroundOutputReference: JSON.stringify(outputReference) } : {}),
-      ...(toolResult.stored ? { stored: toolResult.stored } : {}),
-    })
-
-    if (toolResult.injectMessages?.length) {
-      for (const injected of toolResult.injectMessages) {
-        injected.chatMessageId = toolChatMsg?.id
-      }
-      this.rememberInternal(...toolResult.injectMessages)
-    }
-
-    this.attention.value = {
-      ...this.attention.value,
-      tools: { ...this.attention.value.tools, [tc.id]: 'done' },
-    }
-    this.pendingToolCalls.value = this.pendingToolCalls.value.filter((next) => next.id !== tc.id)
   }
 
   // ── Public API ──────────────────────────────────────────────────
@@ -2689,7 +2178,7 @@ export class ChatSession
     } finally {
       started()
       this.activeMessageTurns--
-      this.endTurnPolicy()
+      this.approvals.endTurnPolicy()
       // Whatever became of the turn — an answer, a bare tool call, an error, a title that
       // failed to generate — what was typed while it ran is what comes next.
       await this.drainQueue()
@@ -2716,7 +2205,7 @@ export class ChatSession
    * A failure, a timeout or Stop keeps the answer and says why under it. Only the final text
    * changes; what the turn's tools did stays done. Delegated runs never check: nobody is there.
    */
-  private async checkAnswer(): Promise<void> {
+  async checkAnswer(): Promise<void> {
     if (this.kind === 'run' || this.destroyed || this.turnAborted || this.error.value) return
     if (this.pendingToolCalls.value.length || this.pendingQuestions.value) return
     const answer = this.messages.value.at(-1)
@@ -3099,216 +2588,9 @@ export class ChatSession
     this.markDirty()
   }
 
-  async approveToolCall(
-    modifiedArgs?: Record<string, unknown>,
-    alwaysAllow = false,
-    expectedCallId?: string,
-    downloadKeyConsent?: ToolContext['downloadKeyConsent']
-  ): Promise<void> {
-    if (this.displayPages) await this.ensureModelHistory()
-    if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
-    const queued = this.pendingToolCalls.value[0]
-    if (!queued || (expectedCallId !== undefined && queued.id !== expectedCallId)) return
-    this.approvalFailure.value = null
-    const tc = copyPendingCall(queued)
-    const args = copyToolArgs(modifiedArgs ?? tc.arguments)
-    let listenerRevision: string | undefined
-    if (tc.name === 'manage_background_tasks' && args.action === 'start_listener') {
-      const review = this.listenerReview.value
-      const path = typeof args.script === 'string' ? args.script : ''
-      const scripts = ScriptService.getInstance()
-      await scripts.refreshForReview()
-      if (
-        this.destroyed ||
-        this.pendingToolCalls.value[0] !== queued ||
-        this.isExecutingTool.value ||
-        this.listenerReview.value !== review ||
-        !this.samePendingCall(tc)
-      )
-        return
-      listenerRevision = scripts.get(path)?.hash
-      if (review?.call !== tc.id || review.path !== path || review.revision !== listenerRevision) {
-        this.listenerReview.value = { call: tc.id, path, revision: listenerRevision, changed: true }
-        return
-      }
-      this.listenerReview.value = undefined
-    }
-
-    const identityRefusal = pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers)
-    if (identityRefusal) {
-      this.ensurePendingToolCallMessage(tc)
-      this.recordRefusal(tc, identityRefusal)
-    } else {
-      if (alwaysAllow) {
-        const key = tc.permissionKey ?? tc.name
-        this.toolModes.value = { ...this.ownToolModes.value, [key]: 'auto' }
-      }
-      this.updateChatMessage(
-        (m) => m.toolCallId === tc.id && m.toolStatus === 'pending',
-        (m) => ({ ...m, toolStatus: 'approved' as const })
-      )
-      this.widenScopeFor(tc.name, args)
-    }
-
-    const listenerMarker = this.pendingListenerMarker()
-    try {
-      await this.processAllPendingToolCalls(
-        identityRefusal ? undefined : { id: tc.id, args, downloadKeyConsent, listenerRevision }
-      )
-      this.markDirty()
-      if (listenerMarker) await this.completeListenerTurn(listenerMarker)
-      await this.checkAnswer()
-    } finally {
-      this.endTurnPolicy()
-      // The agent carries on after the answer and may finish there: whatever was typed
-      // meanwhile is what comes next.
-      await this.drainQueue()
-    }
-  }
-
-  /** Reject the paused turn as a whole, without the continuation used by Reject. */
-  async stopFromApproval(expectedCallId?: string): Promise<void> {
-    if (this.displayPages) await this.ensureModelHistory()
-    const pending = this.pendingToolCalls.value
-    if (!pending.length || (expectedCallId && !pending.some((tc) => tc.id === expectedCallId)))
-      return
-
-    // Match the composer Stop: keep queued human text as a draft, not as a new turn.
-    const queued = this.takeQueuedMessages().filter((q) => !q.delegationWake)
-    if (queued.length) {
-      const draft = this.draft.value
-      const files = queued
-        .flatMap((q) => q.attachments ?? [])
-        .map((path) => GlobalStore.getInstance().app.vault.getAbstractFileByPath(path))
-        .filter((file): file is TFile => file instanceof TFile)
-      this.draft.value = {
-        ...draft,
-        text: [...queued.map((q) => composerText(q.content, q.replyTo)), draft.text]
-          .filter(Boolean)
-          .join('\n'),
-        attachments: [
-          ...draft.attachments,
-          ...files.filter((file) => !draft.attachments.includes(file)),
-        ],
-      }
-    }
-    // Fence loops, scripts, retries and delegated wakes before settling any call.
-    this.abort()
-    this.markDirty()
-  }
-
   abortToolExecution(): void {
     // The tool Stop button stops the parent too, including queued wakes and mailbox waiters.
     this.abort()
-  }
-
-  async rejectToolCall(reason?: string): Promise<void> {
-    // Held before the first await: the message that refuses a call is sent right behind it.
-    const started = this.holdTurnStart()
-    let refused = false
-    try {
-      if (this.displayPages) await this.ensureModelHistory()
-      // An approved call stays at the head of the queue while it runs; it is no longer refusable.
-      if (this.isStreaming.value || this.isExecutingTool.value) return
-      const tc = this.pendingToolCalls.value[0]
-      if (!tc) return
-
-      refused = true
-      this.approvalFailure.value = null
-      this.recordRefusal(
-        tc,
-        reason || 'User rejected this action',
-        'Do not retry this action unchanged or work around the refusal. Ask the user before attempting it again.'
-      )
-
-      const listenerMarker = this.pendingListenerMarker()
-      const turn = this.processAllPendingToolCalls()
-      started()
-      await turn
-      this.markDirty()
-      if (listenerMarker) await this.completeListenerTurn(listenerMarker)
-      await this.checkAnswer()
-    } finally {
-      started()
-      if (refused) this.endTurnPolicy()
-      await this.drainQueue()
-    }
-  }
-
-  /**
-   * The call at the head of the queue, refused: its bubble says why, the model is told the same,
-   * and the queue moves on. Refused by the person or, for them, by an interceptor script.
-   */
-  private recordRefusal(tc: ToolCallContent, reasonText: string, modelGuidance?: string): void {
-    const toolChatMsg = this.allChatMessages.find(
-      (m) => m.toolCallId === tc.id && m.toolStatus === 'pending'
-    )
-    this.updateChatMessage(
-      (m) => m.role === 'tool-call' && m.toolCallId === tc.id,
-      (m) => ({
-        ...m,
-        toolResult: reasonText,
-        toolStatus: 'rejected' as const,
-        toolExecution: 'not-run' as const,
-      })
-    )
-
-    this.rememberInternal({
-      role: 'toolResult',
-      toolCallId: tc.id,
-      toolName: tc.name,
-      content: [
-        { type: 'text', text: modelGuidance ? `${reasonText}. ${modelGuidance}` : reasonText },
-      ],
-      isError: true,
-      timestamp: Date.now(),
-      chatMessageId: toolChatMsg?.id,
-    })
-
-    this.pendingToolCalls.value = this.pendingToolCalls.value.slice(1)
-  }
-
-  /** Existing source-path approval widens access; ZIP's new output is granted only after saving. */
-  private widenScopeFor(toolName: string, args: Record<string, unknown> | undefined): void {
-    if (
-      toolName === 'zip' ||
-      toolName.startsWith('node_') ||
-      toolName === 'list_node_worktrees' ||
-      !args
-    )
-      return
-    const path = (args.path || args.from) as string
-    if (path && !this.scopeResolver.isInScope(path)) this.scopeResolver.addFile(path)
-  }
-
-  /** What the interceptor script said about a call that would ask; `ask` when it said nothing. */
-  private policyFor(
-    id: string,
-    name: string,
-    args: Record<string, unknown> | undefined,
-    permissionKey?: string,
-    destinationKey?: string
-  ) {
-    if (
-      name === 'node_propose_edit' ||
-      (name === 'manage_background_tasks' && args?.action === 'start_listener') ||
-      needsSecretApproval(name, args) ||
-      (name === 'send_message_to_chat' && this.letterAuthority(args).length)
-    )
-      return Promise.resolve({ kind: 'ask' as const })
-    return this.turnPolicy.decide(
-      id,
-      name,
-      args ?? {},
-      !!this.outOfScopePath(name, args),
-      permissionKey,
-      destinationKey
-    )
-  }
-
-  /** The turn is over once nothing is left to answer; the script's say ends with it. */
-  private endTurnPolicy(): void {
-    if (!this.pendingToolCalls.value.length) this.turnPolicy.clear()
   }
 
   // ── Questions tool ──────────────────────────────────────────────
@@ -3416,7 +2698,7 @@ export class ChatSession
     this.turnAbortController?.abort()
     this.queuePreparation?.abort()
     this.agentLoop?.abort()
-    this.toolAbortController?.abort()
+    this.approvals.toolAbortController?.abort()
     // A script deciding about a message stops too; the message is kept back as a draft.
     this.interceptor.abort()
     this.turnPolicy.clear()
@@ -3424,7 +2706,7 @@ export class ChatSession
     // manual call settles when its execution returns, preserving any completed result.
     for (const call of this.destroyed ? [] : [...this.pendingToolCalls.value]) {
       if (this.attention.value.tools?.[call.id] !== 'executing')
-        this.settleInterruptedCall(call, 'not-run')
+        this.approvals.settleInterruptedCall(call, 'not-run')
     }
     if (!this.destroyed && (this.isStreaming.value || this.isExecutingTool.value)) {
       // A non-cancellable call can still be settling. Save completed work and stop outcomes
@@ -3442,7 +2724,7 @@ export class ChatSession
         const shown = path.slice(assistantIndex + 1).findLast((m) => m.toolCallId === call.id)
         const phase =
           shown?.toolExecution ?? (shown?.toolStatus === 'approved' ? 'interrupted' : 'not-run')
-        this.showInterruptedCall(call, phase)
+        this.approvals.showInterruptedCall(call, phase)
       }
       this.markDirty()
     }
@@ -4442,7 +3724,7 @@ export class ChatSession
     } finally {
       started()
       this.activeMessageTurns--
-      this.endTurnPolicy()
+      this.approvals.endTurnPolicy()
       await this.drainQueue()
     }
   }
@@ -4799,6 +4081,69 @@ export class ChatSession
     causalChain?: readonly string[]
   ): Promise<string> {
     return this.wakes.receiveChatLetter(content, from, signal, causalChain)
+  }
+
+  // ── Tool approvals (ChatApprovals) ──
+
+  refusalReason(toolName: string, args?: Record<string, unknown>): string {
+    return this.approvals.refusalReason(toolName, args)
+  }
+  needsApproval(toolName: string, args?: Record<string, unknown>, permissionKey?: string): boolean {
+    return this.approvals.needsApproval(toolName, args, permissionKey)
+  }
+  processAllPendingToolCalls(approved?: ApprovedCall): Promise<void> {
+    return this.approvals.processAllPendingToolCalls(approved)
+  }
+  ensurePendingToolCallMessage(
+    tc: ToolCallContent,
+    status: 'pending' | 'approved' = 'pending'
+  ): void {
+    return this.approvals.ensurePendingToolCallMessage(tc, status)
+  }
+  executeCurrentPendingTool(
+    tc: ToolCallContent,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+    approved = false,
+    downloadKeyConsent?: ToolContext['downloadKeyConsent'],
+    listenerRevision?: string
+  ): Promise<void> {
+    return this.approvals.executeCurrentPendingTool(
+      tc,
+      args,
+      signal,
+      approved,
+      downloadKeyConsent,
+      listenerRevision
+    )
+  }
+  approveToolCall(
+    modifiedArgs?: Record<string, unknown>,
+    alwaysAllow = false,
+    expectedCallId?: string,
+    downloadKeyConsent?: ToolContext['downloadKeyConsent']
+  ): Promise<void> {
+    return this.approvals.approveToolCall(
+      modifiedArgs,
+      alwaysAllow,
+      expectedCallId,
+      downloadKeyConsent
+    )
+  }
+  stopFromApproval(expectedCallId?: string): Promise<void> {
+    return this.approvals.stopFromApproval(expectedCallId)
+  }
+  rejectToolCall(reason?: string): Promise<void> {
+    return this.approvals.rejectToolCall(reason)
+  }
+  policyFor(
+    id: string,
+    name: string,
+    args: Record<string, unknown> | undefined,
+    permissionKey?: string,
+    destinationKey?: string
+  ): Promise<PolicyDecision> {
+    return this.approvals.policyFor(id, name, args, permissionKey, destinationKey)
   }
 
   /** The chat itself, for what is bound to the whole chat: tools, prompts, node scope. */

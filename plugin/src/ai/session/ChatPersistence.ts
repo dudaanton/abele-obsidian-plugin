@@ -28,6 +28,7 @@ import type { ChatSummarizer } from '../ChatSummarizer'
 import { ChatStorage, wasDeletedHere } from '../ChatStorage'
 import { deferChat, inspectMainChat } from '../chatCopy'
 import { CommentService } from '../CommentService'
+import type { ChatApprovals } from './ChatApprovals'
 import type { ChatAttentionState } from './ChatAttentionState'
 import type { ChatReplyEdits } from './ChatReplyEdits'
 import type { ChatTranscript } from './ChatTranscript'
@@ -111,7 +112,6 @@ export interface PersistenceHost {
   commentIdentity?: string
   readonly queuedMessages: Ref<QueuedMessage[]>
   readonly pendingToolCalls: Ref<ToolCallContent[]>
-  readonly approvalFailure: ShallowRef<{ call: string; reason: string } | null>
   readonly attention: ShallowRef<LocalAttention>
   /** Names the conversation for its provider, its delegations and the files it can have. */
   chatIdentity: string | undefined
@@ -130,6 +130,7 @@ export interface PersistenceHost {
   readonly error: Ref<string | null>
   lastModelId: string
   reconcileForSelectionReturn(isCurrent?: () => boolean): Promise<void>
+  readonly approvals: Pick<ChatApprovals, 'approvalFailure'>
   readonly replyEdits: Pick<
     ChatReplyEdits,
     'bindingWriteBlocked' | 'uncertainBinding' | 'bindingRecovery'
@@ -273,7 +274,7 @@ export class ChatPersistence {
 
   /** The line goes, and with it what a card said about it: the call can be allowed again. */
   private nothingUnsaved(): void {
-    if (this.unsaved.value) this.host.approvalFailure.value = null
+    if (this.unsaved.value) this.host.approvals.approvalFailure.value = null
     this.unsaved.value = null
     this.saveRetries = 0
   }
