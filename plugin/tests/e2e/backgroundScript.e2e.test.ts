@@ -64,7 +64,7 @@ it('sends a script multipart upload with exact binary bytes', async () => {
         try {
           if (binary) await app.vault.delete(binary);
           if (script) await app.vault.delete(script);
-          if (directory && !directory.children.length) await app.vault.delete(directory);
+          if (directory && !directory.children.length) await app.vault.delete(directory, true);
         } finally { await restoreScriptFixture(snapshot); }
       }
     })()`,
