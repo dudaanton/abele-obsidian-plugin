@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { zipSync } from 'fflate'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
+import { WAIT_PRELUDE } from './helpers/wait'
 import { buildCbz, buildFb2, buildMobi, OTHER_TEXT } from '../fixtures/books/otherFormats'
 import { buildFixedEpub } from '../fixtures/books/richBook'
 
@@ -18,18 +19,19 @@ const DIR = 'Abele reader formats e2e'
 const IOS_SANDBOX = 'allow-same-origin allow-scripts'
 
 const PRELUDE = `
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  const until = async (fn, ms = 10000) => {
-    const deadline = Date.now() + ms
-    while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
-    return null
+  ${WAIT_PRELUDE}
+  /** What the probe cannot go on without: says which of its waits ran out. */
+  const need = async (label, fn, ms = 10000) => {
+    const v = await until(fn, ms)
+    if (!v) throw new Error('Timed out waiting for ' + label)
+    return v
   }
   const frame = () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))), new Promise((r) => setTimeout(r, 250))])
   // A part is ready once its page has arrived and been checked, its frames have loaded, and
   // their boxes hold still between two readings: then one more paint.
   const settled = async (view, index) => {
     let previous = ''
-    await until(() => {
+    await need('part ' + (index ?? 'any') + ' to be drawn and stay still', () => {
       if (!view.pages.some((p) => index === undefined || p.index === index)) return false
       const contents = view.engine.renderer.getContents()
       if (!contents.length || contents.some((c) => c.doc?.readyState !== 'complete')) return false
@@ -41,14 +43,14 @@ const PRELUDE = `
       const still = boxes === previous
       previous = boxes
       return still
-    }, 5000)
+    })
     await frame()
   }
   const open = async (name) => {
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(app.vault.getAbstractFileByPath(${JSON.stringify(DIR)} + '/' + name))
     const view = leaf.view
-    await until(() => view.model?.status === 'ready' || view.model?.status === 'error', 15000)
+    await need('the book to open or to say why not', () => view.model?.status === 'ready' || view.model?.status === 'error', 15000)
     if (view.model?.status === 'ready') await settled(view)
     return { leaf, view }
   }
@@ -86,10 +88,12 @@ const visit = (name: string, sandbox: string | null) =>
     window.open = (url) => { opened.push(String(url)); return null }
     window.__abelePwned = []
     window.__abeleTest.reader.hooks.sandbox = ${JSON.stringify(sandbox)}
+    let leaf
     try {
-      const { leaf, view } = await open(${JSON.stringify(name)})
+      let view
+      ;({ leaf, view } = await open(${JSON.stringify(name)}))
       const out = { type: view.getViewType(), status: view.model.status, message: view.model.message }
-      if (view.model.status !== 'ready') { leaf.detach(); return out }
+      if (view.model.status !== 'ready') return out
       out.renderer = view.engine.renderer.localName.replace(/-[a-z]{6}$/, '')
       out.sections = view.engine.book.sections.length
       let text = '', images = 0, scripts = 0
@@ -105,15 +109,17 @@ const visit = (name: string, sandbox: string | null) =>
           for (const el of doc.body.querySelectorAll('*'))
             try { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: doc.defaultView })) } catch {}
         }
-        // A click at the page's left edge turns back a page: let it finish before going on.
+        // Time for whatever a click could still start; one at the page's left edge turns back a
+        // page, which has to have landed before the next part is asked for.
         await wait(500)
+        await settled(view)
       }
       await wait(500)
       Object.assign(out, { text, images, scripts, findings: view.pages.flatMap((p) => p.findings),
         sandbox: view.pages[0]?.sandbox ?? null, pwned: [...window.__abelePwned], opened })
-      leaf.detach()
       return out
     } finally {
+      leaf?.detach()
       window.open = origOpen
       window.__abeleTest.reader.hooks.sandbox = null
       delete window.__abelePwned
@@ -149,6 +155,8 @@ describe.skipIf(!available)('books in the other formats', () => {
   afterAll(() => {
     evalRaw(
       `(async () => {
+        // A call that ran out of time never put the sandbox back.
+        window.__abeleTest.reader.hooks.sandbox = null
         for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
         const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
         if (dir) await app.vault.delete(dir, true)
@@ -256,7 +264,7 @@ describe.skipIf(!available)('books in the other formats', () => {
       const text = doc.getElementById('line2').firstChild
       const range = doc.createRange(); range.setStart(text, 0); range.setEnd(text, 10)
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need('the selected words', () => view.model.selection?.text === String(range), 3000)
       await view.reading.highlight('green')
       await until(() => doc.querySelector('.abele-marks__box'), 5000)
       const boxes = doc.querySelectorAll('.abele-marks__box').length
