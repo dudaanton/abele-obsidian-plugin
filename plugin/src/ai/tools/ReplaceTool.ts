@@ -5,7 +5,6 @@ import { appOf } from '../toolContext'
 import { scopeOf } from '../toolContext'
 import { ReplacementAction } from '@/entities/ReplacementAction'
 import { getNoteBody, replaceNoteBody } from '@/helpers/notesUtils'
-import { getEditorForFile } from '@/helpers/vaultUtils'
 import { TFile } from 'obsidian'
 import { contentHash } from '../readGuard'
 import { READ_FIRST_EDIT } from './fileToolDescriptions'
@@ -177,13 +176,8 @@ export function createReplaceTool(opts?: {
         await app.vault.modify(file, updated)
       }
 
-      // Sync editor if open
-      const editor = getEditorForFile(file)
-      if (editor && (fmChanged || contentChanged)) {
-        const val = await app.vault.read(file)
-        signal?.throwIfAborted()
-        editor.setValue(val)
-      }
+      // An open editor is left to Obsidian, which merges the write into what is being typed:
+      // putting the text read from disk into it would erase whatever is not saved yet.
 
       // Move/rename
       if (newPath !== path) {
