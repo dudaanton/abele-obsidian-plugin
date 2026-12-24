@@ -369,6 +369,7 @@ export const streamB = {
   'streamB.nothingWasRecorded.92fdf9': 'Ничего не записалось.',
   'streamB.transcriptNotCopied.0c4a73':
     'Текст готов, но скопировать его не удалось. Нажмите «Copy» ещё раз.',
+  'streamB.replyCutOffByAnError.e5a9d3': 'Ответ оборвался из-за ошибки',
   'streamB.dictateAMessage.1393f9': 'Продиктовать сообщение',
   'streamB.sendWhenTheAgentGetsThere.99298e': 'Отправить, когда агент до этого дойдёт',
   'streamB.copyingTheFilesIntoTheVault.69a783': 'Копирование файлов в хранилище',

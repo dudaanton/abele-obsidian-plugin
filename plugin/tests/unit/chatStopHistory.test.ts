@@ -695,3 +695,33 @@ describe('durable stopped turns', () => {
     expect(execute).not.toHaveBeenCalled()
   })
 })
+
+it.each(['reported', 'thrown'])(
+  'saves a reply cut off by a lost connection as far as it came (%s)',
+  async (how) => {
+    vi.spyOn(OpenAIClient.prototype, 'stream').mockImplementation(async function* () {
+      yield { type: 'text_start' }
+      yield { type: 'text_delta', delta: 'Partial answer' }
+      if (how === 'thrown') throw new Error('Failed to fetch')
+      const message = {
+        ...reply([{ type: 'text', text: 'Partial answer' }]),
+        stopReason: 'error' as const,
+        errorMessage: 'Failed to fetch',
+      }
+      yield { type: 'error', error: 'Failed to fetch', message }
+    })
+    await session.sendMessage('Sample question')
+    expect(session.error.value).toBe('Failed to fetch')
+    expect(OpenAIClient.prototype.stream).toHaveBeenCalledOnce()
+
+    const opened = await reopen()
+    expect(opened.messages.value.map((m) => m.content)).toContain('Partial answer')
+    expect(opened.messages.value.at(-1)?.content).toBe('This reply was cut off by an error')
+    const sent = await continueWithRealClient(opened)
+    expect(sent.filter((m) => m.role !== 'system').map((m) => m.role)).toEqual([
+      'user',
+      'assistant',
+      'user',
+    ])
+  }
+)

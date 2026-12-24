@@ -362,6 +362,7 @@ export const streamB = {
   'streamB.nothingWasRecorded.92fdf9': 'Nothing was recorded.',
   'streamB.transcriptNotCopied.0c4a73':
     'The text is ready but could not be copied. Press Copy again.',
+  'streamB.replyCutOffByAnError.e5a9d3': 'This reply was cut off by an error',
   'streamB.dictateAMessage.1393f9': 'Dictate a message',
   'streamB.sendWhenTheAgentGetsThere.99298e': 'Send when the agent gets there',
   'streamB.copyingTheFilesIntoTheVault.69a783': 'Copying the files into the vault',

@@ -345,6 +345,41 @@ describe('trying again on its own', () => {
     expect(sent).toHaveLength(1)
   })
 
+  it('keeps what had arrived before the connection was lost, marked, with the error', async () => {
+    const partial = failed('Failed to fetch')
+    partial.content = [
+      { type: 'text', text: 'Partial answer' },
+      { type: 'toolCall', id: 'sample-call', name: 'sample_tool', arguments: {} },
+    ]
+    loopThat([partial, answered('Whole answer')])
+    await sendThrough()
+
+    expect(sent).toHaveLength(1)
+    expect(session.error.value).toBe('Failed to fetch')
+    expect(session.messages.value.map((m) => [m.role, m.content]).slice(-2)).toEqual([
+      ['assistant', 'Partial answer'],
+      ['system', 'This reply was cut off by an error'],
+    ])
+
+    // Asked again: the request that failed, not a conversation ending in the assistant's turn.
+    await session.retryRequest()
+    expect(sent[1].map((m) => m.role)).toEqual(sent[0].map((m) => m.role))
+    expect(session.messages.value.at(-1)?.content).toBe('Whole answer')
+    // Nor two of them in a row afterwards.
+    await session.sendMessage('And then?')
+    expect(sent[2].filter((m) => m.role === 'assistant')).toHaveLength(1)
+  })
+
+  it('tells the model what it had said when the person goes on from there', async () => {
+    const partial = failed('Failed to fetch')
+    partial.content = [{ type: 'text', text: 'Partial answer' }]
+    loopThat([partial, answered('The rest')])
+    await sendThrough()
+    await session.sendMessage('Go on')
+    expect(sent[1].map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+    expect(JSON.stringify(sent[1][1])).toContain('Partial answer')
+  })
+
   it.each(['text_delta', 'thinking_delta', 'tool_call_start'])(
     'never repeats after %s',
     async (type) => {

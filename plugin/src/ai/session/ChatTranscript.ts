@@ -366,7 +366,7 @@ export class ChatTranscript {
       path = [...earlier.filter((m) => !ids.has(m.id)), ...path]
     }
     const internal = projectInterruptedTools(
-      this.getBranchInternalMessages(path),
+      withoutUnansweredFailures(this.getBranchInternalMessages(path)),
       new Map(
         path.flatMap((m) =>
           m.toolCallId && m.toolExecution ? [[m.toolCallId, m.toolExecution]] : []
@@ -391,6 +391,20 @@ export class ChatTranscript {
     }
     return null
   }
+}
+
+/**
+ * A reply cut off by an error is history once the person has gone on after it. Asked again
+ * instead, the request is the one that failed: providers refuse a conversation that ends in an
+ * assistant's turn, or holds two of them in a row.
+ */
+export function withoutUnansweredFailures(messages: Message[]): Message[] {
+  return messages.filter(
+    (message, at) =>
+      message.role !== 'assistant' ||
+      message.stopReason !== 'error' ||
+      messages.slice(at + 1).find((next) => next.role !== 'system')?.role === 'user'
+  )
 }
 
 /**

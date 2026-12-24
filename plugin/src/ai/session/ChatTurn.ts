@@ -229,21 +229,26 @@ export class ChatTurn {
           }
 
           /*
-           * A failed turn is an error to show, not a message to keep.
+           * A failed turn that said nothing is an error to show, not a message to keep.
            *
            * The provider gave no answer, so appending its empty shell put a blank bubble at
            * the end of the chat — and the loop kept it in the history too, which made "retry"
            * send the conversation *plus* an empty assistant turn. Providers refuse that.
            * The loop now leaves it out of the history; this leaves it out of the chat.
+           *
+           * One cut off after it had begun stays with what it said, marked as cut off. Its
+           * unfinished tool calls ran nothing and are left out. How the model is told of it:
+           * `withoutUnansweredFailures`.
            */
-          if (am.stopReason === 'error') {
+          const textParts = am.content.filter((c): c is TextContent => c.type === 'text')
+          const cutOff = am.stopReason === 'error'
+          if (cutOff && !textParts.some((part) => part.text.trim())) {
             this.streamingContent.value = ''
             this.streamingThinking.value = ''
             this.streamStartTime = 0
             break
           }
 
-          const textParts = am.content.filter((c): c is TextContent => c.type === 'text')
           const thinkingParts = am.content.filter(
             (c): c is ThinkingContent => c.type === 'thinking'
           )
@@ -271,6 +276,20 @@ export class ChatTurn {
             timestamp: Date.now(),
           }
           this.transcript.appendChatMessage(chatMsg)
+          if (cutOff) {
+            this.transcript.rememberInternal({
+              ...am,
+              content: textParts,
+              chatMessageId: chatMsg.id,
+            })
+            this.transcript.appendChatMessage({
+              id: nanoid(),
+              role: 'system',
+              content: t('streamB.replyCutOffByAnError.e5a9d3'),
+              timestamp: Date.now(),
+            })
+            this.host.markDirty()
+          }
           this.transcript.updateVisibleMessages()
           this.streamingContent.value = ''
           this.streamingThinking.value = ''

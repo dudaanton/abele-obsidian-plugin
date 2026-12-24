@@ -368,6 +368,7 @@ export const streamB = {
   'streamB.nothingWasRecorded.92fdf9': 'Nekas netika ierakstīts.',
   'streamB.transcriptNotCopied.0c4a73':
     'Teksts ir gatavs, bet to neizdevās nokopēt. Nospiediet “Copy” vēlreiz.',
+  'streamB.replyCutOffByAnError.e5a9d3': 'Šo atbildi pārtrauca kļūda',
   'streamB.dictateAMessage.1393f9': 'Diktējiet ziņojumu',
   'streamB.sendWhenTheAgentGetsThere.99298e': 'Sūtīt, kad aģents tur nokļūst',
   'streamB.copyingTheFilesIntoTheVault.69a783': 'Failu kopēšana glabātavā',

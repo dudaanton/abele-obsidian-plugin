@@ -469,6 +469,9 @@ export class AgentLoop {
           if (options.signal?.aborted) return { ...partial, stopReason: 'aborted' }
           return { ...empty(), stopReason: 'error' }
         }
+        // A transport that threw hands over nothing; what it had streamed was still said.
+        if (result.stopReason === 'error' && !result.content.length)
+          result = { ...result, content: partial.content }
         this.emit({
           type: 'stream_event',
           event:
