@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -68,7 +69,7 @@ it('expires the broker prediction on its monotonic clock and names the owner and
     })
   `
   )
-  const ready = new SharedArrayBuffer(8)
+  const ready = new SharedArrayBuffer(12)
   const clock = new SharedArrayBuffer(4)
   const state = new Int32Array(ready)
   const worker = new Worker(
@@ -98,15 +99,24 @@ it('expires the broker prediction on its monotonic clock and names the owner and
   let connection: ReturnType<typeof request> | undefined
   try {
     await expect.poll(() => Atomics.load(state, 0), { timeout: 5000 }).toBe(1)
+    const port = Atomics.load(state, 1)
+    const nonce = randomBytes(24).toString('hex')
+    const proof = createHmac('sha256', 'sample')
+      .update(JSON.stringify(['request', nonce, port, '/acquire', true]))
+      .digest('hex')
     let budget: number | undefined
     const outcome = new Promise<string>((resolve, reject) => {
       connection = request(
         {
           host: '127.0.0.1',
-          port: Atomics.load(state, 1),
+          port,
           path: '/acquire',
           method: 'POST',
-          headers: { 'x-abele-gesture-secret': 'sample', 'x-abele-gesture-stream': '1' },
+          headers: {
+            'x-abele-gesture-nonce': nonce,
+            'x-abele-gesture-proof': proof,
+            'x-abele-gesture-stream': '1',
+          },
         },
         (response) => {
           let body = ''
