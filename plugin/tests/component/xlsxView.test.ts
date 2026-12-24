@@ -1,5 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { TFile } from 'obsidian'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Notice, TFile } from 'obsidian'
 import { openXlsx } from '@/spreadsheet/package'
 import { flushPromises } from '@vue/test-utils'
 import { XlsxView } from '@/spreadsheet/XlsxView'
@@ -210,4 +210,65 @@ it('leaves the focus where it went when a cell is left unchanged', async () => {
   expect(field()).toBeNull()
   expect(document.activeElement).toBe(outside)
   outside.remove()
+})
+
+describe('closing a workbook', () => {
+  it('saves the open cell', async () => {
+    const { view, type, cells, contentEl } = await opened()
+    await type('A1', 'Sample words')
+    await view.onUnloadFile()
+    expect((await cells()).get('A1')?.value).toBe('Sample words')
+    expect(contentEl.childElementCount).toBe(0)
+  })
+
+  it('waits for a cell already being saved, and does not draw it again', async () => {
+    const { app, view, type, field, cells, contentEl } = await opened()
+    const { spy, release } = heldWrite(app)
+    await type('A1', 'Sample words')
+    field()!.dispatchEvent(new FocusEvent('blur'))
+    const closed = view.onUnloadFile()
+    await vi.waitFor(() => expect(spy).toHaveBeenCalled())
+    release()
+    await closed
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect((await cells()).get('A1')?.value).toBe('Sample words')
+    expect(contentEl.childElementCount).toBe(0)
+    expect(view.workbook).toBeNull()
+  })
+
+  it('says so when what was typed could not be saved', async () => {
+    const { app, file, view, type, cells } = await opened()
+    await type('A1', 'Sample words')
+    const other = sampleXlsx('<row r="1"><c r="A1"><v>7</v></c></row>', '')
+    await app.vault.modifyBinary(file, other.buffer as ArrayBuffer)
+    Notice.shown.length = 0
+    await view.onUnloadFile()
+    expect((await cells()).get('A1')?.value).toBe(7)
+    expect(Notice.shown).toEqual([expect.stringMatching(/Not saved: .*changed/)])
+  })
+
+  it('saves what is written in the editor under the bar, and the cell open beside it', async () => {
+    const { view, type, cells, contentEl } = await opened()
+    contentEl.querySelector<HTMLElement>('.abele-workbook-edit')!.click()
+    await flushPromises()
+    const area = contentEl.querySelector('textarea')!
+    area.value = 'Sample title'
+    area.dispatchEvent(new Event('input'))
+    await type('B1', '11')
+    await view.onUnloadFile()
+    expect((await cells()).get('A1')?.value).toBe('Sample title')
+    expect((await cells()).get('B1')?.value).toBe(11)
+  })
+
+  it('writes nothing when nothing was changed', async () => {
+    const { app, view, cell, press, contentEl } = await opened()
+    const write = vi.spyOn(app.vault, 'modifyBinary')
+    contentEl.querySelector<HTMLElement>('.abele-workbook-edit')!.click()
+    press(cell('A1')!, 'Enter')
+    await flushPromises()
+    Notice.shown.length = 0
+    await view.onUnloadFile()
+    expect(write).not.toHaveBeenCalled()
+    expect(Notice.shown).toEqual([])
+  })
 })

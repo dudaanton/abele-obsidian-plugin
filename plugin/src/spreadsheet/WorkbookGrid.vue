@@ -409,6 +409,8 @@ watch(sheetName, () => {
   editing.value = false
   selected.value = returning ? inCell.value.address : 'A1'
 })
+/** The editor under the bar as it opened. */
+let editorWas = { type: '', value: '' }
 function beginEdit() {
   const cell = selectedCell.value
   editAddress.value = selected.value
@@ -427,6 +429,7 @@ function beginEdit() {
   formatItalic.value = cell?.style.italic ?? false
   formatFill.value = cell?.style.fill ?? ''
   numberFormat.value = cell?.style.numberFormat ?? 'General'
+  editorWas = { type: editType.value, value: editValue.value }
   editing.value = true
 }
 async function saveFormat() {
@@ -625,6 +628,8 @@ function rowCells(row: number) {
 }
 /** What is in the field of the cell written in. */
 const inCellValue = ref('')
+/** The file is being let go of: everything typed goes out, whatever else was refused. */
+let leaving = false
 const inCellField = ref<HTMLInputElement[] | HTMLInputElement>()
 
 /** What a cell holds, as it is typed. */
@@ -635,7 +640,7 @@ function cellInput(address: string) {
 
 /** Text that could not be saved is dealt with before anything that would take its place. */
 function backToUnsaved(): boolean {
-  if (!inCell.value) return false
+  if (!inCell.value || leaving) return false
   if (inCell.value.sheet !== sheetName.value) {
     returning = true
     sheetName.value = inCell.value.sheet
@@ -707,6 +712,43 @@ async function commitInCell(move?: { row: number; column: number }) {
   if (inCell.value === null) focusSelected()
   else if (move && mayFocus()) void focusField()
 }
+
+/** The file is being let go of: an edit under way is waited for, and what is typed and not yet
+ *  saved is saved. Returns why something could not be. */
+async function leave(): Promise<string | undefined> {
+  leaving = true
+  let failed = ''
+  const note = () => (failed ||= error.value)
+  if (busy.value) {
+    await new Promise<void>((resolve) => {
+      const stop = watch(busy, (on) => {
+        if (on) return
+        stop()
+        resolve()
+      })
+    })
+    note()
+  }
+  error.value = ''
+  if (inCell.value) {
+    failed = ''
+    await commitInCell()
+    note()
+  }
+  if (editing.value) {
+    const formatted = formatChanged.size > 0
+    if (editType.value !== editorWas.type || editValue.value !== editorWas.value) {
+      await saveCell()
+      note()
+    }
+    if (formatted) {
+      await saveFormat()
+      note()
+    }
+  }
+  return failed || undefined
+}
+defineExpose({ leave })
 
 function cancelInCell() {
   inCell.value = null

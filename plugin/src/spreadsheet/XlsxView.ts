@@ -1,6 +1,7 @@
 import { workspaceTab } from '../helpers/workspaceTab'
 import { t } from '@/i18n'
-import { FileView, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
+import { FileView, Notice, Platform, TFile, type WorkspaceLeaf, type Plugin } from 'obsidian'
+import { h } from 'vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { readOfficeBytes } from '@/ooxml/vaultAdapter'
 import { sameBytes } from '@/ooxml/write'
@@ -22,6 +23,9 @@ export class XlsxView extends FileView {
   private vue: KitMount | null = null
   private token = 0
   private saving = false
+  /** The file is being let go: what was typed is on its way to it, and nothing draws it again. */
+  private closing = false
+  private grid: { leave(): Promise<string | undefined> } | null = null
   constructor(leaf: WorkspaceLeaf) {
     super(leaf)
     this.registerEvent(
@@ -31,7 +35,7 @@ export class XlsxView extends FileView {
     )
   }
   async onWorkbookModified(file: TFile): Promise<void> {
-    if (file.path !== this.file?.path || this.saving) return
+    if (file.path !== this.file?.path || this.saving || this.closing) return
     if (this.editing) {
       this.externalChange = true
       return
@@ -39,7 +43,7 @@ export class XlsxView extends FileView {
     const token = this.token
     try {
       const bytes = await readOfficeBytes(this.app, file)
-      if (token !== this.token || this.file !== file || this.saving) return
+      if (token !== this.token || this.file !== file || this.saving || this.closing) return
       if (this.editing) {
         this.externalChange = true
         return
@@ -75,6 +79,7 @@ export class XlsxView extends FileView {
     }
     this.loadedPath = file.path
     this.editing = false
+    this.closing = false
     this.externalChange = false
     this.vue?.unmount()
     this.vue = null
@@ -94,7 +99,9 @@ export class XlsxView extends FileView {
       this.workbook = book
       book.calculationNote = calculationNote
       status.remove()
-      this.vue = mountKit(this.contentEl, WorkbookGrid, {
+      // The workbook the next edit is made on; while closing one may follow another.
+      let current = book
+      const props = {
         book,
         mobile: Platform.isMobile,
         initialSheet: this.sheetName,
@@ -108,29 +115,43 @@ export class XlsxView extends FileView {
         },
         editorState: (open: boolean) => {
           this.editing = open
-          if (!open && this.externalChange && this.file === file) void this.onLoadFile(file)
+          if (!open && !this.closing && this.externalChange && this.file === file)
+            void this.onLoadFile(file)
         },
         save: async (edit: WorkbookEdit) => {
           if (Platform.isMobile || book.readOnly)
             throw new Error('Hand editing is desktop-only for .xlsx files')
           if (this.file !== file || this.workbook !== book)
             throw new Error('Workbook is no longer open')
-          const calculated = await applyCalculatedEdit(book, edit, undefined, yieldWorkbookTask)
+          const calculated = await applyCalculatedEdit(current, edit, undefined, yieldWorkbookTask)
           const updated = calculated.bytes
           if (this.file !== file || this.workbook !== book)
             throw new Error('Workbook is no longer open')
           this.saving = true
           try {
-            await writeWorkbookChange(this.app, file, book.original, updated)
+            await writeWorkbookChange(this.app, file, current.original, updated)
           } finally {
             this.saving = false
           }
           // Written, but no longer what this tab shows: another file is, or nothing.
           if (this.file !== file || this.workbook !== book) return
+          if (this.closing) {
+            current = await loadWorkbookBytes(updated)
+            return
+          }
           // The grid is drawn anew: whoever was working in it goes on from the chosen cell.
           const working = this.contentEl.contains(this.contentEl.ownerDocument.activeElement)
           await this.onLoadFile(file, calculated.note, working)
         },
+      }
+      this.vue = mountKit(this.contentEl, {
+        render: () =>
+          h(WorkbookGrid, {
+            ...props,
+            ref: (grid: unknown) => {
+              this.grid = grid as { leave(): Promise<string | undefined> } | null
+            },
+          }),
       })
     } catch (e) {
       if (token === this.token)
@@ -138,6 +159,11 @@ export class XlsxView extends FileView {
     }
   }
   async onUnloadFile(): Promise<void> {
+    // The open cell and an edit still being saved reach the file before it is let go of; what
+    // could not be saved is said, as the sheet that would show it is going.
+    this.closing = true
+    const failed = await this.grid?.leave()
+    if (failed) new Notice(t('streamC.7e1efe342c6d71de', { v1: failed }))
     ++this.token
     this.vue?.unmount()
     this.vue = null
