@@ -450,6 +450,9 @@ export class TokenUi {
   fencePublicationJournal: (id: string, paths: string[]) => Promise<void> = async () => {}
   existingLocalCopies: (id: string, paths: string[]) => Promise<string[]> = async (_id, paths) =>
     paths
+  /** Where a connection's own records place these files, which may be a name they had before. */
+  recordedFiles: (id: string, fileIds: ReadonlySet<string>) => Promise<ServerFile[]> =
+    async () => []
   /** Files a connection keeps on the server without an original on this device. */
   offloadedFiles: (id: string) => Promise<OffloadedFile[]> = async () => []
   /** The same for every ledger on this device, one without a connection any more included. */
@@ -1403,7 +1406,10 @@ export class TokenUi {
         )
         assertCurrent(record.id)
         await readLost()
-        const candidates = await inventory(record.id)
+        const candidates = [
+          ...(await inventory(record.id)),
+          ...(await this.recordedFiles(record.id, new Set(lost.keys()))),
+        ]
         // The server manifest includes payloads a partial download never installed.
         // Only copies observed after the writer drain become new kept-copy obligations.
         // Earlier pending obligations remain fenced independently below.

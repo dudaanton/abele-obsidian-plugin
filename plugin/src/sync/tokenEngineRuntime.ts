@@ -97,6 +97,8 @@ export interface TokenEngineOptions {
   /** Persisted server selector; v2 token previews carry scope identities, not target IDs. */
   scope?: V2Connection['scope']
   localOnly?(path: string): boolean
+  /** Whether any path is kept only on this device, so that most vaults look nothing up. */
+  anyLocalOnly?(): boolean
   uploadAllowed?(path: string): boolean
   retainedChanged?(items: ConnectionItem[]): void
   fs: FileSystem
@@ -1364,13 +1366,25 @@ export class TokenEngineRuntime
         // use the SDK's capture cohorts; capturing here would hide that kept copy.
         return rememberDeparture(row.event.file_id)
       }
+    /** A copy kept only here may lie under a name the server file had before. News about that
+     * file, a move or its deletion, would reach the copy by identity, whatever path it names. */
+    const besidesKept = async <T extends { file_id: string }>(items: T[]): Promise<T[]> => {
+      if (!options.localOnly || !options.anyLocalOnly?.()) return items
+      const others: T[] = []
+      for (const item of items) {
+        const entry = await options.state.byFileId(item.file_id)
+        if (!entry || !(options.localOnly(entry.path) || options.localOnly(entry.wirePath)))
+          others.push(item)
+      }
+      return others
+    }
     const manifest = this.client.manifest.bind(this.client)
     this.client.manifest = async (...args) => {
       options.startupMark?.('reconcile:manifest:begin')
       try {
         const page = await manifest(...args)
         this.finishFolderPreparation()
-        return page
+        return { ...page, items: await besidesKept(page.items) }
       } finally {
         options.startupMark?.('reconcile:manifest:end')
       }
@@ -1382,7 +1396,7 @@ export class TokenEngineRuntime
         const page = await changes(...args)
         this.finishFolderPreparation()
         await this.publishRetainedCopies()
-        return page
+        return { ...page, items: await besidesKept(page.items) }
       } finally {
         options.startupMark?.('reconcile:changes:end')
       }

@@ -45,6 +45,9 @@ export class LocalOnlyCopies {
         for (const path of (record.state[slot] ?? []) as string[])
           this.paths.push(this.physical(record, path))
   }
+  get any(): boolean {
+    return this.paths.length > 0
+  }
   has(path: string): boolean {
     return this.paths.some(
       (root) =>

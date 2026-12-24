@@ -65,6 +65,44 @@ describe('a file offloaded through one connection and moved out of its folder si
       }
     }
   )
+  it.each(['item', 'connection'] as const)(
+    'is not deleted with the folder it is in now (%s)',
+    async (kind) => {
+      const s = await offloadConnections(files)
+      try {
+        const vault = await s.add('vault', '/'),
+          media = await s.add('media', 'Media', vault.server),
+          shared = await s.add('shared', 'Shared', vault.server)
+        await s.host.evict(media.id, 'Media/sample.bin')
+        await s.ui.pause(media.id, true)
+        await s.ui.pause(vault.id, true)
+        vault.server.rename('Media/sample.bin', 'Shared/sample.bin')
+        const share = vault.server.issue({ kind: 'folder', id: 'shared', path: 'Shared' }, 'Share')
+        const act = () =>
+          kind === 'item' ? deleteItem(s, vault.id, share) : s.ui.deleteFromServer(shared.id)
+        /** Its bytes are on this device, under whichever name the connection knew. */
+        const here = async () => {
+          for (const path of ['Media/sample.bin', 'Shared/sample.bin'])
+            if (await s.app.vault.adapter.exists(path)) return s.app.vault.adapter.read(path)
+          return null
+        }
+        await act()
+        expect(vault.server.deletions).toEqual(['Shared'])
+        expect(await here()).toBe('sample attachment bytes')
+        await s.ui.pause(vault.id, false)
+        await s.ui.pause(media.id, false)
+        for (let start = 0; start < 2; start++) {
+          await Promise.all([s.running(vault.id), s.running(media.id)])
+          await s.ui.sync(vault.id)
+          await s.ui.sync(media.id)
+          expect(await here()).toBe('sample attachment bytes')
+          await s.restart()
+        }
+      } finally {
+        await s.close()
+      }
+    }
+  )
 })
 
 describe('files a deletion does not take', () => {

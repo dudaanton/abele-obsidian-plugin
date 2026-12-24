@@ -167,6 +167,25 @@ export class TokenEngines {
       }
       return found
     }
+    ui.recordedFiles = async (id, fileIds) => {
+      const record = ui.registry.records().find((one) => one.id === id)
+      if (!record || !this.drained.has(id)) throw new Error('Connection must be drained first')
+      const store = await openTokenLedger(factoryOf(this.deps), ui.registry, record, () => {
+        if (this.closed) throw new Error('Connection host closed; recovery required')
+      })
+      try {
+        const found = [],
+          budget = new SyncTaskBudget()
+        for await (const entry of store.all()) {
+          const pause = budget.metadataRow()
+          if (pause !== undefined) await pause
+          if (fileIds.has(entry.fileId)) found.push({ file_id: entry.fileId, path: entry.path })
+        }
+        return found
+      } finally {
+        store.close()
+      }
+    }
     ui.offloadedFiles = async (id) => {
       const ledgerId = ui.registry.records().find((one) => one.id === id)?.ledgerId
       const documents = await activeExternalDocuments(this.app, factoryOf(this.deps))
@@ -1381,6 +1400,7 @@ export class TokenEngines {
           scope: record.scope,
           retainedChanged: (items) => this.ui.itemSets.retainedChanged(record.id, items),
           localOnly: (path) => this.localOnly.has(externalPlacement?.toLocal(path) ?? path),
+          anyLocalOnly: () => this.localOnly.any,
           uploadAllowed: (path) => {
             const physical = externalPlacement?.toLocal(path) ?? path
             return this.ui.itemSets.mayUpload(record.id, physical, (id, candidate) => {
