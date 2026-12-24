@@ -192,8 +192,9 @@ export const chat = {
   'chat.letterRefusal.cycle': '{title} ждёт этот чат; встречный вопрос замкнёт круг.',
   'chat.letterRefusal.node': 'Пока нельзя задавать вопросы чатам на ноде.',
   'chat.letterAsked': 'Вопрос чату {title}',
-  'chat.letterSent': 'Отправлено в {title}',
-  'chat.letterFrom': 'Из чата {title}',
+  'chat.letterSent': 'Ответ отправлен агенту чата {title}',
+  'chat.letterFrom': 'Спрашивает агент чата {title}',
+  'chat.letterReturned': 'От агента чата {title}',
   'chat.letterOpen': 'Открыть {title}',
   'chat.letterInterrupted':
     'Запрос прерван перезагрузкой. Проверьте работу в целевом чате, прежде чем спрашивать снова.',

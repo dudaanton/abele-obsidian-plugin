@@ -732,10 +732,13 @@
     "englishHash": "41f034a767aa11fb7c7ea2df76fe6e9a13d94b8cafd6fb0d3e6fb7d7cb360896"
   },
   "chat.letterSent": {
-    "englishHash": "88d31592e552375cbaf7e3ea6a09657178fb79b3b21bea07c707410a5f4a5322"
+    "englishHash": "005f7eca465293f6801dfec7e0fd869751a5f282a4885869d56690064c618a0a"
   },
   "chat.letterFrom": {
-    "englishHash": "2a552ee3b1d7921e2c6d54227f9873df6869fb7931df8aab23b38d4492e0820d"
+    "englishHash": "2cee7ab7161155cb0e53a10eed201f1d46d0d4c59abbd99a1f5f176eb5648a35"
+  },
+  "chat.letterReturned": {
+    "englishHash": "a73dd9f84d6d93b04901f1e27e7e3707f29c6d6b4719eb47341eaa68102a9657"
   },
   "chat.letterOpen": {
     "englishHash": "2ff02ed91f54235c413d07d147e480e1835fec40ab3c39d3e3dce7b15693e535"

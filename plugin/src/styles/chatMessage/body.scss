@@ -26,6 +26,23 @@
     }
   }
 
+  // Another agent's message is not the person's: outlined, on the side the agents write on.
+  &_user#{&}_incoming {
+    .abele-chat-msg__body {
+      margin-inline-start: 0;
+      background-color: transparent;
+      border: var(--border-width) solid var(--background-modifier-border);
+    }
+
+    > .abele-chat-msg__bar {
+      justify-content: flex-start;
+
+      > :not(.abele-chat-msg__quick, .abele-chat-msg__time, .abele-chat-msg__replaced) {
+        order: -1;
+      }
+    }
+  }
+
   &_tool-call,
   &_tool-result {
     padding: var(--size-2-1) 0;
@@ -326,25 +343,35 @@ body.is-phone
   transition: color 0.2s ease;
 }
 
-// Who of the node's other sessions wrote this, a quiet line over its words that opens its chat.
+// Which other chat's agent or node session wrote this, or got this answer: a line that opens
+// its chat. It has to be read, so it is in the text's own colour; a long title is cut, and the
+// tooltip has it whole.
 .abele-chat-msg__from {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   gap: var(--size-2-2);
   margin-bottom: var(--size-2-2);
   font-size: var(--font-ui-small);
-  color: var(--text-muted);
+  color: var(--text-normal);
   text-decoration: none;
 
   .abele-obsidian-icon {
+    flex-shrink: 0;
     padding: 0;
   }
 
   &:hover {
     color: var(--text-normal);
+    text-decoration: underline;
   }
 }
-.abele-chat-msg__sent-to,
+.abele-chat-msg__from-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .abele-chat-msg__letter-refusal {
   color: var(--text-muted);
   font-size: var(--font-ui-small);

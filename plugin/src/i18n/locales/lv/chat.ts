@@ -192,8 +192,9 @@ export const chat = {
   'chat.letterRefusal.cycle': '{title} gaida šo sarunu; pretjautājums izveidotu apli.',
   'chat.letterRefusal.node': 'Sarunām mezglā vēl nevar uzdot jautājumus.',
   'chat.letterAsked': 'Jautāts {title}',
-  'chat.letterSent': 'Nosūtīts uz {title}',
-  'chat.letterFrom': 'No {title}',
+  'chat.letterSent': 'Atbilde nosūtīta aģentam sarunā {title}',
+  'chat.letterFrom': 'Jautā aģents no sarunas {title}',
+  'chat.letterReturned': 'No aģenta sarunā {title}',
   'chat.letterOpen': 'Atvērt {title}',
   'chat.letterInterrupted':
     'Pieprasījumu pārtrauca pārlāde. Pirms jautāt vēlreiz, atveriet mērķa sarunu un pārbaudiet paveikto.',

@@ -196,8 +196,9 @@ export const chat = {
     '{title} está esperando a este chat; preguntarle de vuelta crearía un ciclo.',
   'chat.letterRefusal.node': 'Todavía no se puede preguntar a chats en un nodo.',
   'chat.letterAsked': 'Preguntó a {title}',
-  'chat.letterSent': 'Enviado a {title}',
-  'chat.letterFrom': 'De {title}',
+  'chat.letterSent': 'Respuesta enviada al agente del chat {title}',
+  'chat.letterFrom': 'Pregunta del agente del chat {title}',
+  'chat.letterReturned': 'Del agente del chat {title}',
   'chat.letterOpen': 'Abrir {title}',
   'chat.letterInterrupted':
     'La recarga interrumpió la solicitud. Comprueba el trabajo en el chat de destino antes de preguntar de nuevo.',

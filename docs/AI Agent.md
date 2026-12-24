@@ -195,6 +195,14 @@ whole chat panel; the same button closes it again. The text, the cursor and the 
 as they are either way. Sending closes it, and so does a question or a tool approval from the
 agent, so it is not left waiting under the input.
 
+### Messages from other chats
+
+With the **Send message to chat** tool an agent can ask the agent of another open chat. The
+question arrives there as an outlined message on the left, under the line **Asked by the agent in**
+and the title of the asking chat; your own messages stay filled, on the right. The answer to it
+says **Reply sent to the agent in** the same chat, and an answer to work handed over without
+waiting comes back later as **From the agent in**. Each line opens the chat it names.
+
 ### Token Display
 
 The input toolbar shows current token usage: `12.5k/128k` (used / context window).

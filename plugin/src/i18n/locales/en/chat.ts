@@ -191,8 +191,9 @@ export const chat = {
     '{title} is waiting on this chat; asking it back would go in a circle.',
   'chat.letterRefusal.node': "Chats on a node can't be asked yet.",
   'chat.letterAsked': 'Asked {title}',
-  'chat.letterSent': 'Sent to {title}',
-  'chat.letterFrom': 'From {title}',
+  'chat.letterSent': 'Reply sent to the agent in {title}',
+  'chat.letterFrom': 'Asked by the agent in {title}',
+  'chat.letterReturned': 'From the agent in {title}',
   'chat.letterOpen': 'Open {title}',
   'chat.letterInterrupted':
     'The request was interrupted by a reload. Open the target chat to check its work before asking again.',

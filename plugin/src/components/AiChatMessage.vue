@@ -6,6 +6,7 @@
       `abele-chat-msg_${message.role}`,
       {
         'abele-chat-msg--draft': message.draft,
+        'abele-chat-msg_incoming': message.role === 'user' && !!message.fromSession,
         'abele-chat-msg_line': ownLine(message) || !!message.sessionMark || !!message.sessionPlan,
         'abele-chat-msg_checking': !!message.answerCheck,
       },
@@ -65,7 +66,8 @@
         :resource-opener="resourceOpener"
       />
 
-      <!-- Another session on the node wrote this: who, quietly over its words, opening its chat. -->
+      <!-- Another chat's agent, or another session on the node, wrote this: who, over its words,
+           opening its chat. -->
       <a
         v-if="message.fromSession"
         href="#"
@@ -76,16 +78,10 @@
           })
         "
         @click.prevent="openSourceChat(message.fromSession.id)"
-        ><Icon icon="bot" size="xs" :interactive="false" />{{
-          message.fromSession.path
-            ? t('chat.letterFrom', { title: message.fromSession.title })
-            : [
-                message.fromSession.agent,
-                message.fromSession.title || t('streamB.anotherSession.cc0abe'),
-              ]
-                .filter(Boolean)
-                .join(' · ')
-        }}</a
+        ><Icon icon="bot" size="xs" :interactive="false" /><span
+          class="abele-chat-msg__from-text"
+          >{{ senderLine }}</span
+        ></a
       >
 
       <!-- Tool call — compact one-liner + inline diff -->
@@ -301,9 +297,10 @@
         :aria-label="t('chat.letterOpen', { title: message.sentTo.title })"
         @click.prevent="openLocalChat(message.sentTo)"
       >
-        <Icon icon="corner-up-right" size="xs" :interactive="false" />{{
-          t('chat.letterSent', { title: message.sentTo.title })
-        }}
+        <Icon icon="corner-up-right" size="xs" :interactive="false" /><span
+          class="abele-chat-msg__from-text"
+          >{{ t('chat.letterSent', { title: message.sentTo.title }) }}</span
+        >
       </a>
 
       <AiReplyOriginalDialog
@@ -577,6 +574,20 @@ const emit = defineEmits<{
   (e: 'review-revision', messageId: string): void
   (e: 'undo-revision', messageId: string): void
 }>()
+
+/** Who wrote a message that is not the person's: another chat's agent, or a node session. */
+const senderLine = computed(() => {
+  const from = props.message.fromSession
+  if (!from) return ''
+  if (!from.path)
+    return [from.agent, from.title || t('streamB.anotherSession.cc0abe')]
+      .filter(Boolean)
+      .join(' · ')
+  // The late answer to a handoff comes back as a notice: nobody is asking anything there.
+  return props.message.role === 'user'
+    ? t('chat.letterFrom', { title: from.title })
+    : t('chat.letterReturned', { title: from.title })
+})
 
 function openLocalChat(chat: LetterChat) {
   void openLetterChat(chat)

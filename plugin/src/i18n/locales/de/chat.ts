@@ -197,8 +197,9 @@ export const chat = {
     '{title} wartet auf diesen Chat; eine Rückfrage würde einen Kreis bilden.',
   'chat.letterRefusal.node': 'Chats auf einem Knoten können noch nicht gefragt werden.',
   'chat.letterAsked': '{title} gefragt',
-  'chat.letterSent': 'An {title} gesendet',
-  'chat.letterFrom': 'Von {title}',
+  'chat.letterSent': 'Antwort gesendet an den Agenten im Chat {title}',
+  'chat.letterFrom': 'Frage vom Agenten im Chat {title}',
+  'chat.letterReturned': 'Vom Agenten im Chat {title}',
   'chat.letterOpen': '{title} öffnen',
   'chat.letterInterrupted':
     'Die Anfrage wurde durch Neuladen unterbrochen. Öffnen Sie den Zielchat und prüfen Sie seine Arbeit, bevor Sie erneut fragen.',
