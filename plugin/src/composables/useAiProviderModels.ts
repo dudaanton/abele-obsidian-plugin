@@ -100,6 +100,21 @@ export function useAiProviderModels(options: ProviderModelsOptions) {
     save()
   }
 
+  /** A key as it is being typed, by provider; empty again once it is stored. */
+  const secretInputs = reactive<Record<string, string>>({})
+
+  const applyProviderSecret = (pIdx: number) => {
+    const provider = providers.value[pIdx]
+    const value = secretInputs[provider.id]
+    if (!value) return
+    if (!provider.apiKeyId || !provider.apiKeyId.startsWith('abele-')) {
+      provider.apiKeyId = `abele-provider-${provider.id.toLowerCase().replace(/[^a-z0-9-]/g, '')}`
+    }
+    secretStore().set(provider.apiKeyId, value)
+    secretInputs[provider.id] = ''
+    save()
+  }
+
   const fetchModels = async (pIdx: number) => {
     const provider = providers.value[pIdx]
     if (!provider.baseUrl || !provider.apiKeyId) return
@@ -219,6 +234,8 @@ export function useAiProviderModels(options: ProviderModelsOptions) {
     addProvider,
     askRemoveProvider,
     updateProvider,
+    secretInputs,
+    applyProviderSecret,
     fetchModels,
     isModelAdded,
     toggleRemoteModel,

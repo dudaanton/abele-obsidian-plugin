@@ -172,6 +172,7 @@
     "components/settings/ai/McpServerModal.vue",
     "components/settings/ai/McpSettings.vue",
     "components/settings/ai/ProviderSettings.vue",
+    "components/settings/ai/ProvidersSection.vue",
     "components/settings/ai/RetrySection.vue",
     "components/settings/ai/SecretsSection.vue",
     "components/settings/ai/ToolDescriptions.vue",
@@ -806,7 +807,7 @@
       "reason": "Literal script/property syntax, not presentation prose"
     },
     {
-      "path": "components/settings/ai/GeneralSettings.vue",
+      "path": "components/settings/ai/ProvidersSection.vue",
       "text": "https://api.openai.com/v1",
       "reason": "Brand, protocol, currency, identifier, or literal input example"
     },
