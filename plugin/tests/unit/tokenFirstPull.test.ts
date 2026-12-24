@@ -1,9 +1,9 @@
-import { IDBFactory } from 'fake-indexeddb'
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { TokenUi } from '@/sync/tokenUi'
 import { TokenEngines } from '@/sync/tokenEngines'
 import { TokenConnectionRegistry } from '@/sync/tokenConnectionRegistry'
 import { openDeviceReviews } from '@/sync/openDeviceReviews'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryStateStore, SyncEngine, sha256 } from '@abele/sync-sdk/core'
 import { encodeAccessToken } from '@abele/sync-sdk/protocol'
 import type { App } from 'obsidian'
@@ -11,6 +11,7 @@ import { TokenEngineRuntime } from '@/sync/tokenEngineRuntime'
 import { ObsidianFileSystem } from '@/sync/ObsidianFileSystem'
 import { ExecutableReview } from '@/sync/executableReview'
 import { AttachmentConsent } from '@/sync/attachmentConsent'
+import { countTransactions } from '../helpers/nativeRestartVault'
 import { buildFakeVault } from '../helpers/fakeVault'
 import type { TransferSnapshot } from '@/sync/transferProgress'
 import { assertSmallPullBounds } from '../helpers/smallPullBounds'
@@ -20,6 +21,12 @@ import { constants } from 'node:fs'
 
 const snapshotFiles = 1003
 const directoryScanCounts: number[] = []
+
+// A timeout can start the next case before the previous async cleanup finishes.
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 it.each([
   { host: false, reconnect: false, count: snapshotFiles, native: false, diagnostics: true },
@@ -368,6 +375,7 @@ it.each([
     let fixture: Awaited<ReturnType<typeof productionHost>> | undefined
     try {
       if (host) {
+        vi.stubGlobal('IDBKeyRange', IDBKeyRange)
         vi.stubGlobal('window', {
           require: Reflect.get(window, 'require'),
           indexedDB: new IDBFactory(),
@@ -528,8 +536,6 @@ it.each([
       reads.mockRestore()
       await fixture?.close()
       await runtime.disconnect()
-      vi.restoreAllMocks()
-      vi.unstubAllGlobals()
     }
   },
   // IndexedDB schedules real tasks per file; CPU contention is not a scan regression.
@@ -548,6 +554,8 @@ async function productionHost(
   transport: typeof fetch
 ) {
   const factory = new IDBFactory()
+  // Release finished transactions so the fake scheduler only scans live and queued work.
+  countTransactions(factory)
   const reviews = await openDeviceReviews(factory, 'sample-device')
   const keys = new Map<string, string>()
   const secrets = {
