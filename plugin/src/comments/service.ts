@@ -39,6 +39,8 @@ export interface CommentDraft {
 /** Human comments have no model, chat session, vault API or reactive state. */
 export class TextCommentService {
   private renaming: Promise<void> = Promise.resolve()
+  /** Those waiting for the pass before them to end. */
+  private renames: [string, string][] | null = null
   constructor(
     readonly repository: CommentRepository,
     private readonly documents: CommentDocuments,
