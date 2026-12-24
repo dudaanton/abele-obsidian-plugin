@@ -6,7 +6,7 @@
  * Drawing is a mode, turned on and off with a button: while it is on the pages answer the pen and
  * nothing else, and when it goes off everything answers as before.
  */
-import { Platform, Scope, type App, type EventRef, type TAbstractFile, type TFile } from 'obsidian'
+import { Notice, Platform, Scope, type App, type EventRef, type TAbstractFile, type TFile } from 'obsidian'
 import type { View as FoliateView } from '@/vendor/foliate-js/view.js'
 import type { PdfBookExtras, PdfPageDrawn } from '../pdfBook'
 import type { NotesPlace } from '../companion'
@@ -25,6 +25,7 @@ import { readerSettingsFrom } from '../settings'
 import { currentReaderSettings } from '../currentSettings'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { zoomedPast, type PdfZoom } from '../pdfZoom'
+import { t } from '@/i18n'
 
 export interface PdfInkHost {
   app: App
@@ -41,6 +42,36 @@ export interface PdfInkHost {
 
 /** How long after the last stroke a page is written. */
 const WRITE_AFTER = 600
+/** How long after a failed write it is tried again: twice as long each time, up to a minute. */
+const RETRY_AFTER = 2000
+const RETRY_AT_MOST = 60_000
+/** How many times in a row it is tried once the tab has closed. */
+const RETRIES_CLOSED = 5
+
+/** The PDFs with ink that may still have to be written: open ones, and closed ones not done. */
+const live = new Set<PdfInk>()
+
+/** Writes the ink waiting in every PDF, now. */
+export async function flushOpenInk(): Promise<void> {
+  await Promise.all([...live].map((ink) => ink.flush()))
+}
+
+/**
+ * Writes the ink whenever the app is hidden or its page goes away: a phone often stops an app in
+ * the background without it ever hearing that it quits. Returns what stops it.
+ */
+export function flushInkWhenHidden(win: Window): () => void {
+  const onHide = () => {
+    if (win.document.visibilityState === 'hidden') void flushOpenInk()
+  }
+  const onPageHide = (): void => void flushOpenInk()
+  win.document.addEventListener('visibilitychange', onHide)
+  win.addEventListener('pagehide', onPageHide)
+  return () => {
+    win.document.removeEventListener('visibilitychange', onHide)
+    win.removeEventListener('pagehide', onPageHide)
+  }
+}
 
 export class PdfInk {
   private readonly pages = new Map<number, InkPage>()
@@ -53,6 +84,8 @@ export class PdfInk {
   private scope: Scope | null = null
   private dirty = new Set<number>()
   private timer = 0
+  /** Writes that failed since the last one that went through. */
+  private failures = 0
   private writing: Promise<void> = Promise.resolve()
   private disposed = false
   private penDown = false
@@ -68,6 +101,7 @@ export class PdfInk {
 
   constructor(private readonly h: PdfInkHost) {
     this.store = new InkStore(h.app, h.file, () => h.where())
+    live.add(this)
     h.pdf.pageEvents.addEventListener('drawn', this.onDrawn)
     const changed = (file: TAbstractFile): void => void this.fileChanged(file.path)
     this.refs.push(h.app.vault.on('create', changed))
@@ -191,8 +225,27 @@ export class PdfInk {
     const pages = [...this.dirty]
     this.dirty.clear()
     return this.queue(async () => {
-      for (const index of pages) await this.write(index)
+      let failed = false
+      for (const index of pages)
+        try {
+          await this.write(index)
+        } catch (e) {
+          console.error('[Abele] the ink could not be saved', e)
+          this.dirty.add(index)
+          failed = true
+        }
+      if (failed) this.retry()
+      else if (pages.length) this.failures = 0
+      if (this.disposed && !this.timer) live.delete(this)
     }, 'the ink could not be saved')
+  }
+
+  /** What could not be written is said once, and tried again until it is. */
+  private retry(): void {
+    if (!this.failures++) new Notice(t('reader.ink.not-saved'))
+    if (this.timer || (this.disposed && this.failures > RETRIES_CLOSED)) return
+    const wait = Math.min(RETRY_AT_MOST, RETRY_AFTER * 2 ** (this.failures - 1))
+    this.timer = window.setTimeout((): void => void this.flush(), wait)
   }
 
   /** Reading and writing the files, one after another: each knows what the last one left. */

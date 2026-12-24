@@ -1861,4 +1861,5 @@ export const extra = {
   'sync.check.fact.server-only': 'not on this device',
   'sync.check.fact.local-only': 'not on the server',
   'sync.check.fact.unknown': 'reason unavailable',
+  'reader.ink.not-saved': 'The ink on this PDF could not be saved. Abele will keep trying.',
 } as const

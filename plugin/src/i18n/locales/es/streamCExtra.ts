@@ -1944,4 +1944,5 @@ export const extra = {
   'sync.check.fact.server-only': 'no está en este dispositivo',
   'sync.check.fact.local-only': 'no está en el servidor',
   'sync.check.fact.unknown': 'motivo no disponible',
+  'reader.ink.not-saved': 'No se pudo guardar el dibujo en este PDF. Abele lo volverá a intentar.',
 } as const

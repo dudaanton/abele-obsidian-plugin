@@ -3,10 +3,10 @@
  * erased, whenever the other's file arrives (`src/reader/ink/PdfInk.ts`, `inkMerge.ts`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TFile, type App } from 'obsidian'
+import { Notice, TFile, type App } from 'obsidian'
 import { buildFakeVault, type FakeApp } from '../helpers/fakeVault'
 import { deferred } from '../helpers/deferred'
-import { PdfInk } from '@/reader/ink/PdfInk'
+import { PdfInk, flushOpenInk, flushInkWhenHidden } from '@/reader/ink/PdfInk'
 import { mergeInk } from '@/reader/ink/inkMerge'
 import { inkSvg, parseInkSvg } from '@/reader/ink/inkFile'
 import type { InkStroke } from '@/reader/ink/stroke'
@@ -14,6 +14,7 @@ import { emptyBookModel } from '@/reader/model'
 
 const BOOK = 'Papers/Paper.pdf'
 const INK = 'Papers/Paper ink/Paper page 1.svg'
+const INK_2 = 'Papers/Paper ink/Paper page 2.svg'
 
 /** A stroke told apart by where it starts. */
 const stroke = (x: number): InkStroke => ({
@@ -46,7 +47,7 @@ function device(over: FakeApp = app) {
     file: over.vault.getAbstractFileByPath(BOOK),
     model: emptyBookModel(),
     pdf: { pageEvents: new EventTarget() },
-    engine: { renderer: { getContents: () => [{ doc, index: 0 }] } },
+    engine: { renderer: { getContents: () => [0, 1].map((index) => ({ doc, index })) } },
     stage: () => null,
     where: () => ({
       title: 'Paper',
@@ -58,7 +59,7 @@ function device(over: FakeApp = app) {
   const inner = ink as unknown as Inner
   return {
     ink,
-    draw: (x: number) => inner.add(0, stroke(x)),
+    draw: (x: number, page = 0) => inner.add(page, stroke(x)),
     erase: (x: number) => inner.eraseAt(0, x, 20, 1),
     arrived: () => inner.fileChanged(INK),
     shown: () => xs(inner.pages.get(0)?.strokes ?? []),
@@ -71,8 +72,8 @@ const put = async (...at: number[]) => {
   if (file instanceof TFile) await app.vault.modify(file, text)
   else await app.vault.create(INK, text)
 }
-const kept = async () => {
-  const file = app.vault.getAbstractFileByPath(INK)
+const kept = async (path = INK) => {
+  const file = app.vault.getAbstractFileByPath(path)
   return file instanceof TFile ? xs(parseInkSvg(await app.vault.read(file))?.strokes ?? []) : null
 }
 
@@ -251,5 +252,76 @@ describe('two devices writing in turn', () => {
     mac.erase(200)
     await mac.ink.flush()
     expect(await kept()).toBeNull()
+  })
+})
+
+describe('ink that could not be written', () => {
+  /** The first `times` writes of page 1's file fail. */
+  const locked = (times: number) => {
+    const create = app.vault.create.bind(app.vault)
+    let left = times
+    vi.spyOn(app.vault, 'create').mockImplementation(async (path: string, text: string) => {
+      if (path === INK && left-- > 0) throw new Error('Sample file is locked')
+      return create(path, text)
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    Notice.shown.length = 0
+  }
+
+  it('holds up no other page, is said once, and is written when it can be', async () => {
+    vi.useFakeTimers()
+    try {
+      locked(3)
+      const mac = device()
+      mac.draw(1)
+      mac.draw(2, 1)
+      await mac.ink.flush()
+      expect(await kept()).toBeNull()
+      expect(await kept(INK_2)).toEqual([2])
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await kept()).toEqual([1])
+      expect(Notice.shown).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is tried again after its tab has closed, and not for ever', async () => {
+    vi.useFakeTimers()
+    try {
+      locked(2)
+      const mac = device()
+      mac.draw(1)
+      mac.ink.destroy()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await kept()).toEqual([1])
+      await app.fileManager.trashFile(app.vault.getAbstractFileByPath(INK) as TFile)
+      locked(Infinity)
+      const next = device()
+      next.draw(1)
+      next.ink.destroy()
+      await vi.advanceTimersByTimeAsync(3600_000)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('ink just drawn', () => {
+  it('is written at once when the app is hidden, and on asking for every open PDF', async () => {
+    const mac = device()
+    const stop = flushInkWhenHidden(window)
+    mac.draw(1)
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(async () => expect(await kept()).toEqual([1]))
+    state.mockRestore()
+    stop()
+    mac.draw(2)
+    await flushOpenInk()
+    expect(await kept()).toEqual([1, 2])
   })
 })

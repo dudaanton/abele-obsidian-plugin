@@ -1914,4 +1914,6 @@ export const extra = {
   'sync.check.fact.server-only': 'nicht auf diesem Gerät',
   'sync.check.fact.local-only': 'nicht auf dem Server',
   'sync.check.fact.unknown': 'Grund nicht verfügbar',
+  'reader.ink.not-saved':
+    'Die Zeichnung auf dieser PDF konnte nicht gespeichert werden. Abele versucht es erneut.',
 } as const

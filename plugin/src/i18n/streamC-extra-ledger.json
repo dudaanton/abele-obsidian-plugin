@@ -8168,5 +8168,10 @@
     "englishHash": "920db6c4492e2d48817005d0dc2c27954de08eed777ed808affa366b56f087f4",
     "context": "Content check comparison facts and stopped-check reason",
     "reviewedLocales": ["ru", "lv", "es", "de"]
+  },
+  "reader.ink.not-saved": {
+    "englishHash": "077341771b6a1369e9979d56169e270f1dca9de8caa1a582d6a3cada11f829d2",
+    "context": "Book reader notice",
+    "reviewedLocales": ["ru", "lv", "es", "de"]
   }
 }

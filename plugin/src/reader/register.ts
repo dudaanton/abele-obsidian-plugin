@@ -24,6 +24,7 @@ import { registerFormsLinks } from './vocab/formsLinks'
 import { reuseBookTabs } from './bookTabReuse'
 import { forgetBookTexts } from './bookText'
 import { moveInk } from './ink/inkStore'
+import { flushInkWhenHidden, flushOpenInk } from './ink/PdfInk'
 import { EINK_BODY_CLASS, eink, followEink, initEink, setEink } from './eink'
 import { initZen, setZen, zen } from './zen'
 
@@ -72,7 +73,11 @@ export function registerReader(plugin: Plugin): void {
   plugin.register(places.flushWhenHidden(window))
   plugin.registerEvent(app.workspace.on('quit', () => void bookmarks.flush()))
   plugin.register(bookmarks.flushWhenHidden(window))
+  // So are the last strokes drawn on a PDF.
+  plugin.registerEvent(app.workspace.on('quit', (tasks) => tasks.add(flushOpenInk)))
+  plugin.register(flushInkWhenHidden(window))
   plugin.register(() => {
+    void flushOpenInk()
     void places.flush()
     void bookmarks.flush()
     forgetBookTexts()

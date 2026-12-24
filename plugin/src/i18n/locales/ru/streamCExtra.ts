@@ -1949,4 +1949,5 @@ export const extra = {
   'sync.check.fact.server-only': 'нет на этом устройстве',
   'sync.check.fact.local-only': 'нет на сервере',
   'sync.check.fact.unknown': 'причина недоступна',
+  'reader.ink.not-saved': 'Не удалось сохранить рисунок на этом PDF. Abele попробует ещё раз.',
 } as const
