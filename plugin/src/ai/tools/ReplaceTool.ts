@@ -111,9 +111,14 @@ export function createReplaceTool(opts?: {
         throw new Error(`Invalid action: ${invalid.type} (missing required fields)`)
       }
 
+      for (const action of actions) {
+        const problem = action.patternError()
+        if (problem) throw new Error(`Not a regular expression: ${action.oldValue} (${problem})`)
+      }
+
       // Apply actions
       let newPath = path
-      let contentChanged = false
+      let oldContent: string | null = null
       let newContent: string | null = null
 
       // Read current frontmatter
@@ -134,12 +139,14 @@ export function createReplaceTool(opts?: {
         if (action.type === 'replace-in-content') {
           if (newContent === null) {
             const raw = await app.vault.read(file)
-            newContent = getNoteBody(raw)
+            newContent = oldContent = getNoteBody(raw)
           }
           newContent = action.applyContentReplacement(newContent)
-          contentChanged = true
         }
       }
+
+      // A call that matched nothing writes nothing, and says so.
+      const contentChanged = newContent !== oldContent
 
       if (newPath !== path) assertExternalDestinationAvailable(app, newPath)
 

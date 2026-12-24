@@ -34,3 +34,39 @@ describe('replace in a note that is open', () => {
     expect(await app.vault.read(file())).toContain('Example body')
   })
 })
+
+describe('replace that finds nothing', () => {
+  it('writes nothing and says so', async () => {
+    const modify = vi.spyOn(app.vault, 'modify')
+    const result = await replace({
+      type: 'replace-in-content',
+      old_value: 'absent words',
+      value: 'new words',
+    })
+
+    expect(result.content[0].text).toBe('no changes')
+    expect(result.details).toBeUndefined()
+    expect(result.seen).toBeUndefined()
+    expect(modify).not.toHaveBeenCalled()
+  })
+
+  it('refuses a pattern that is not a regular expression before changing anything', async () => {
+    const before = await app.vault.read(file())
+    await expect(
+      replace(
+        { type: 'set-property', property: 'status', value: 'done' },
+        { type: 'replace-in-content', old_value: '/[/', value: 'new' }
+      )
+    ).rejects.toThrow('Not a regular expression: /[/')
+    expect(await app.vault.read(file())).toBe(before)
+  })
+
+  it('still writes the property when only the text is missing', async () => {
+    const result = await replace(
+      { type: 'set-property', property: 'status', value: 'done' },
+      { type: 'replace-in-content', old_value: 'absent words', value: 'new words' }
+    )
+    expect(result.content[0].text).toBe('frontmatter updated')
+    expect(await app.vault.read(file())).toContain('status: done')
+  })
+})
