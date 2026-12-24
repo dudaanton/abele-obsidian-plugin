@@ -6,6 +6,7 @@ import { missingServerTests } from './scripts/server-test-fixtures.mjs'
 import FastSequencer from './scripts/fast-sequencer.mjs'
 import { syncPlacementPlugin } from './scripts/sync-placement.mjs'
 import { hyperFormulaCataloguePlugin } from './scripts/hyperformula-catalogue.mjs'
+import { lazySchemasPlugin } from './scripts/lazy-schemas.mjs'
 import { packedAssetsPlugin } from './scripts/packed-assets.mjs'
 
 const skippedServerTests = missingServerTests()
@@ -41,7 +42,13 @@ const nativeLane = [
  * pre-commit hook run. End-to-end tests live in `vitest.e2e.config.ts` and are opt-in.
  */
 export default defineConfig({
-  plugins: [syncPlacementPlugin(), hyperFormulaCataloguePlugin(), packedAssetsPlugin(), vue()],
+  plugins: [
+    syncPlacementPlugin(),
+    hyperFormulaCataloguePlugin(),
+    packedAssetsPlugin(),
+    lazySchemasPlugin(__dirname),
+    vue(),
+  ],
   resolve: {
     // An array rather than a map because one entry is a regular expression; the order is the
     // order they are tried in, so the specific names come before the one-character `@`.
@@ -86,9 +93,14 @@ export default defineConfig({
     ],
   },
   test: {
-    // Inlined so the build's transforms apply: tests run the same sync core and the same
-    // HyperFormula, without its function catalogue, that the plugin ships.
-    server: { deps: { inline: [/@abele\/sync-sdk/, /hyperformula/] } },
+    // Inlined so the build's transforms apply: tests run the same sync core, the same protocol
+    // schemas, deferred, and the same HyperFormula, without its function catalogue, that the
+    // plugin ships.
+    server: {
+      deps: {
+        inline: [/@abele\/sync-sdk/, /@abele\/(node|channel)-(protocol|client)/, /hyperformula/],
+      },
+    },
     globals: true,
     // Standalone and paired shard pools have different scheduling pressure. The CLI can
     // override these bounded defaults for a different measured runner quota.
