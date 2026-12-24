@@ -11,12 +11,12 @@
 export function asciiSourcePlugin(enabled) {
   return {
     name: 'abele-ascii-source',
-    transform(code) {
-      if (!enabled || !WIDE.test(code) || !/[\w$)\]]\s*`/.test(code)) return null
-      const tagged = wideTaggedTemplate(this.parse(code, { allowReturnOutsideFunction: true }))
+    // Every module as Rollup parsed it, so stylesheets and other sources are JavaScript by now.
+    moduleParsed({ code, ast }) {
+      if (!enabled || !code || !WIDE.test(code) || !/[\w$)\]]\s*`/.test(code)) return
+      const tagged = wideTaggedTemplate(ast)
       if (tagged !== null)
         this.error(`A tagged template holds a character outside ASCII: ${tagged.slice(0, 60)}`)
-      return null
     },
     generateBundle(_options, bundle) {
       if (!enabled) return

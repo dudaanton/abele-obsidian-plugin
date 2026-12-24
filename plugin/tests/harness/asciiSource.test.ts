@@ -64,6 +64,33 @@ it('drops the backslash of an escaped character and keeps an escaped backslash',
   expect(asciiSource('"\\\\—"')).toBe('"\\\\\\u2014"')
 })
 
+it('leaves stylesheets to their own pipeline', async () => {
+  const output = await build({
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [
+      asciiSourcePlugin(true) as Plugin,
+      {
+        name: 'sample',
+        resolveId: (id) => (id.startsWith('/') ? id : `/${id}`),
+        load: (id) =>
+          id.endsWith('.css')
+            ? '/* a — note on (`content`) */ .sample::after { content: "·" }'
+            : 'import "/sample.css"; export const text = "—"',
+      },
+    ],
+    build: {
+      write: false,
+      lib: { entry: 'sample.js', formats: ['cjs'], fileName: () => 'main.js' },
+    },
+  })
+  const bundle = Array.isArray(output) ? output[0] : output
+  if (!('output' in bundle)) throw new Error('Missing output')
+  const css = bundle.output.find((one) => one.fileName.endsWith('.css'))
+  expect(css?.type === 'asset' && String(css.source)).toContain('·')
+  expect(bundle.output[0].code).toContain('\\u2014')
+})
+
 it('stops on a tagged template whose raw text it would change', async () => {
   await expect(
     emit('export const text = String.raw`a — b`', [asciiSourcePlugin(true) as Plugin])
