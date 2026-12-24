@@ -27,13 +27,21 @@ export function renameCanvasReferences(
   next.nodes = next.nodes.map((node) => renames.reduce(renameCanvasNodeReferences, node))
   return next
 }
-export function nodeReferencesPath(node: CanvasNode, path: string, source = ''): boolean {
+/** Given where the file goes, a link the move leaves working as it is written does not count. */
+export function nodeReferencesPath(
+  node: CanvasNode,
+  path: string,
+  source = '',
+  after?: string
+): boolean {
   const value = node.type === 'file' ? node.file : node.type === 'group' ? node.background : null
   if (typeof value === 'string' && (value === path || value.startsWith(`${path}/`))) return true
   // Text-link rewriting belongs to the host. Conservatively invalidate a matching link;
   // never rewrite prose, URLs, code or unknown extensions ourselves.
   if (node.type !== 'text' || typeof node.text !== 'string') return false
-  const basename = path.split('/').pop().replace(/\.md$/, '')
+  const nameOf = (value: string) => value.split('/').pop().replace(/\.md$/, '')
+  const basename = nameOf(path),
+    keepsName = after !== undefined && nameOf(after) === basename
   return [...node.text.matchAll(/\[\[([^\]|#]+)(?:[^\]]*)\]\]|\]\(([^)]+)\)/g)].some((match) => {
     let link = (match[1] ?? match[2]).split('#')[0].replace(/^<|>$/g, '')
     try {
@@ -41,17 +49,16 @@ export function nodeReferencesPath(node: CanvasNode, path: string, source = ''):
     } catch {
       /* Keep malformed legacy links opaque. */
     }
+    if (link === basename) return !keepsName
     const parts = [...source.split('/').slice(0, -1)]
     for (const part of link.split('/')) {
       if (part === '..') parts.pop()
       else if (part && part !== '.') parts.push(part)
     }
     const relative = parts.join('/')
-    return (
-      [link, relative].some(
-        (value) =>
-          value === path || value === path.replace(/\.md$/, '') || value.startsWith(`${path}/`)
-      ) || link === basename
+    return [link, relative].some(
+      (value) =>
+        value === path || value === path.replace(/\.md$/, '') || value.startsWith(`${path}/`)
     )
   })
 }

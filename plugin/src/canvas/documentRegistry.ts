@@ -26,6 +26,8 @@ interface FailedProposal {
 // The namespace also separates module reloads; the counter never reuses a live-module epoch.
 const incarnationNamespace = nanoid()
 let nextIncarnation = 0
+/** How long a rename waits for the host to rewrite the canvas; it may never do so. */
+const REFERENCE_REWRITE_WAIT = 10_000
 
 export interface CanvasDocumentState {
   generation: number
@@ -55,13 +57,23 @@ export class CanvasDocument {
     return this.referenceRenames.length > 0
   }
   renameReference(before: string, after: string): void {
-    if (!this.session.referencesPath(before, false, this.file.path) && !this.referencesPending)
+    if (
+      !this.session.referencesPath(before, false, this.file.path, after) &&
+      !this.referencesPending
+    )
       return
-    this.referenceRewriteSafe &&= !this.session.referencesPath(before, true, this.file.path)
+    this.referenceRewriteSafe &&= !this.session.referencesPath(before, true, this.file.path, after)
     this.referenceRenames.push({ before, after })
     this.session.invalidateReferences()
     // The retained graph is safe to reconcile; an arbitrary captured planner is not.
     this.failedProposal = null
+    this.notify()
+  }
+  /** The host left the links as they are (none needed it, or it was declined): editing goes on. */
+  keepReferences(): void {
+    if (!this.referencesPending) return
+    this.referenceRenames = []
+    this.referenceRewriteSafe = true
     this.notify()
   }
   get draftPath(): string | null {
@@ -294,6 +306,8 @@ export class CanvasDocumentRegistry {
     plugin.register(() => {
       // Unload must detach observers even when pending work prevents ordinary disposal.
       this.closed = true
+      for (const timer of this.rewriteTimers.values()) window.clearTimeout(timer)
+      this.rewriteTimers.clear()
       this.stopListening()
       if (registries.get(this.app) === this) registries.delete(this.app)
     })
@@ -371,17 +385,34 @@ export class CanvasDocumentRegistry {
       this.stopIfIdle()
     }
   }
-  async reload(file: TFile): Promise<void> {
+  async reload(file: TFile, keepReferences?: () => boolean): Promise<void> {
     await this.serial(file, async () => {
       const document = this.documents.get(file)
       if (!document) return
+      const waited = document.referencesPending
       try {
         document.observe(await document.load())
+        if (keepReferences?.()) document.keepReferences()
       } catch (error) {
         document.error = String(error)
         document.notify()
       }
+      // Nothing was written during the wait, and no later change may come to write it.
+      if (waited && !document.referencesPending && !document.session.conflict)
+        void document.writes?.flush()
     })
+  }
+  private readonly rewriteTimers = new Map<TFile, number>()
+  /** A rewrite that has not come by then is not coming; each further rename starts the wait anew. */
+  private awaitRewrite(document: CanvasDocument): void {
+    const file = document.file
+    window.clearTimeout(this.rewriteTimers.get(file))
+    const timer = window.setTimeout(() => {
+      void this.reload(file, () => this.rewriteTimers.get(file) === timer).finally(() => {
+        if (this.rewriteTimers.get(file) === timer) this.rewriteTimers.delete(file)
+      })
+    }, REFERENCE_REWRITE_WAIT)
+    this.rewriteTimers.set(file, timer)
   }
   private listen(): void {
     if (this.closed || this.vaultRefs.length) return
@@ -397,6 +428,7 @@ export class CanvasDocumentRegistry {
         if (file instanceof TFile || file instanceof TFolder) {
           for (const document of this.documents.values()) {
             document.renameReference(oldPath, file.path)
+            if (document.referencesPending) this.awaitRewrite(document)
             void this.reload(document.file)
           }
         }

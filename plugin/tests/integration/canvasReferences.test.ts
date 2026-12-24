@@ -56,6 +56,52 @@ async function setup() {
   return { app, host, store, file, lease, rename, nativeRewrite }
 }
 describe('canvas rename closure', () => {
+  it('goes on editing when a moved note leaves its short link as it is written', async () => {
+    const { app, host, file, lease } = await setup()
+    const linked = parseCanvas(await app.vault.read(file))
+    linked.nodes[2].text = 'See [[Sample note#Part|this]] and [[Sample note]]'
+    await app.vault.modify(file, serializeCanvas(linked))
+    app.emit('vault', 'modify', file)
+    const note = await app.vault.create('sample-a/Sample note.md', 'Sample')
+    await canvasDocuments(host).flush(file)
+    await app.vault.rename(note, 'sample-b/Sample note.md')
+    app.emit('vault', 'rename', note, 'sample-a/Sample note.md')
+    await canvasDocuments(host).flush(file)
+    expect(lease.document.referencesPending).toBe(false)
+    expect(() => lease.document.beginDraft()).not.toThrow()
+    lease.document.cancelDraft()
+    // Under another name the short link is rewritten, so that is waited for.
+    await app.vault.rename(note, 'sample-b/Sample other.md')
+    app.emit('vault', 'rename', note, 'sample-b/Sample note.md')
+    expect(lease.document.referencesPending).toBe(true)
+  })
+  it('stops waiting for a rewrite that never comes, and writes what was drawn before it', async () => {
+    const { host, store, file, lease, rename, app } = await setup()
+    lease.document.beginDraft()
+    lease.document.updateDraft(edit(40))
+    lease.document.finishDraft()
+    const flush = vi.fn(async () => {
+      await store.publishDraft(file)
+      return true
+    })
+    lease.document.writes = { flush }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await rename()
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(lease.document.referencesPending).toBe(true)
+      expect(flush).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(10_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(() => expect(lease.document.referencesPending).toBe(false))
+    await vi.waitFor(() => expect(flush).toHaveBeenCalledTimes(1))
+    await flush.mock.results[0].value
+    await canvasDocuments(host).flush(file)
+    expect(parseCanvas(await app.vault.read(file)).nodes[0]).toMatchObject({ file: old, x: 40 })
+    expect(() => lease.document.beginDraft()).not.toThrow()
+  })
   it('blocks publication between the rename event and the native reference rewrite', async () => {
     const { app, store, file, lease, rename } = await setup()
     lease.document.beginDraft()

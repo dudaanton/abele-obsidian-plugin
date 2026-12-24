@@ -289,9 +289,9 @@ export class CanvasSession {
   }
 
   /** Include deleted cards in history: undo must not bring their old paths back. */
-  referencesPath(path: string, textOnly = false, source = ''): boolean {
+  referencesPath(path: string, textOnly = false, source = '', after?: string): boolean {
     const matches = (node: CanvasNode | undefined) =>
-      node && (!textOnly || node.type === 'text') && nodeReferencesPath(node, path, source)
+      node && (!textOnly || node.type === 'text') && nodeReferencesPath(node, path, source, after)
     return (
       [this.baseline.graph, this.preview?.graph, this.prepared?.after].some((graph) =>
         graph?.nodes.some(matches)
