@@ -37,6 +37,8 @@ export interface CommitData {
   date: string
   url: string
   files: DiffFile[]
+  /** False when the service has more files than these. */
+  complete?: boolean
 }
 
 export interface BlobData {

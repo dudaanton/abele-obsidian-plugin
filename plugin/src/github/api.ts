@@ -396,24 +396,53 @@ export async function loadPullCommits(
   )
 }
 
+/** How many files GitHub sends with a commit, how many it has at all, and a page of the rest. */
+const COMMIT_FILES = 300
+const MAX_COMMIT_FILES = 3000
+const COMMIT_FILES_PAGE = 100
+
 export async function loadCommit(
   client: GithubClient,
   translationItem: Of<'commit'>
 ): Promise<CommitData> {
-  const c = await client.get<any>(
-    `${repoPath(translationItem)}/commits/${encodeURIComponent(translationItem.sha)}`,
-    uiFields(
-      {
-        what: agentText('streamB.theCommit.5479d7'),
-      },
-      { what: uiMessage('streamB.theCommit.5479d7') }
-    )
+  const path = `${repoPath(translationItem)}/commits/${encodeURIComponent(translationItem.sha)}`
+  const what = uiFields(
+    {
+      what: agentText('streamB.theCommit.5479d7'),
+    },
+    { what: uiMessage('streamB.theCommit.5479d7') }
   )
+  const c = await client.get<any>(path, what)
+  const files: any[] = [...(c.files ?? [])]
+  let complete = files.length < COMMIT_FILES
+  const seen = new Set(files.map((file) => file.filename))
+  while (!complete && files.length < MAX_COMMIT_FILES) {
+    const page = Math.floor(files.length / COMMIT_FILES_PAGE) + 1
+    let batch: any[]
+    try {
+      const answer = await client.get<any>(
+        `${path}?per_page=${COMMIT_FILES_PAGE}&page=${page}`,
+        what
+      )
+      batch = answer.files ?? []
+    } catch (e) {
+      // The first files came; the rest refused is a shorter list, not a failed tab.
+      console.debug('[Abele] A page of a commit could not be read', e)
+      break
+    }
+    const more = batch.filter((file) => !seen.has(file.filename))
+    // A server that repeats itself instead of going on: nothing says what is missing.
+    if (more.length < batch.length) break
+    for (const file of more) seen.add(file.filename)
+    files.push(...more)
+    complete = batch.length < COMMIT_FILES_PAGE
+  }
   return {
     ...restCommit(c),
     parentSha: c.parents?.[0]?.sha,
     url: c.html_url,
-    files: await diffFiles(c.files ?? []),
+    files: await diffFiles(files),
+    complete,
   }
 }
 

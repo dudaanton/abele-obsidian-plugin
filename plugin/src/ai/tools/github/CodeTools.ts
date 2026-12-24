@@ -335,6 +335,7 @@ async function oneCommit(repo: RepoRef, sha: string, path: string, offset: numbe
   ]
   if (path) out.push(patchWindow(findFile(c.files, path), offset, limit, `${again} path=…,`))
   else out.push(...filesWithPatches(c.files, again))
+  if (c.complete === false) out.push('GitHub listed only these files; the rest are on GitHub.')
   return out.join('\n')
 }
 

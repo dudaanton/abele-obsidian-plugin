@@ -579,6 +579,48 @@ describe('loaders', () => {
     expect(commit.files[0].path).toBe('a.ts')
   })
 
+  describe('a commit with more files than one answer holds', () => {
+    const files = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        filename: `file-${from + index}.ts`,
+        status: 'added',
+        additions: 1,
+      }))
+    const load = (page: (n: number) => { status?: number; json?: unknown }, first = 300) => {
+      const request = vi.fn(async (req: { url: string }) => {
+        const n = Number(new URL(req.url).searchParams.get('page') ?? 0)
+        const reply = n ? page(n) : { json: { sha: 'abc123', files: files(0, first) } }
+        return { status: 200, headers: {}, text: '', arrayBuffer: new ArrayBuffer(0), ...reply }
+      })
+      const commit = loadCommit(client(request as never), { kind: 'commit', ...repo, sha: 'abc' })
+      return commit.then((value) => ({ commit: value, request }))
+    }
+
+    it('reads the rest', async () => {
+      const { commit, request } = await load((n) => ({
+        json: { files: files((n - 1) * 100, n < 6 ? 100 : 20) },
+      }))
+      expect(commit.files.map((file) => file.path)).toEqual(
+        files(0, 520).map((file) => file.filename)
+      )
+      expect(commit.complete).toBe(true)
+      expect(request).toHaveBeenCalledTimes(4)
+    })
+    it('asks once for a commit that fits', async () => {
+      const { commit, request } = await load(() => ({}), 299)
+      expect(commit).toMatchObject({ complete: true })
+      expect(request).toHaveBeenCalledOnce()
+    })
+    it.each([
+      ['refused', { status: 500, json: {} }],
+      ['the first ones again', { json: { files: files(0, 300) } }],
+    ])('says the list is short when the rest is %s', async (_, reply) => {
+      const { commit } = await load(() => reply)
+      expect(commit.files).toHaveLength(300)
+      expect(commit.complete).toBe(false)
+    })
+  })
+
   it('finds where a slashed branch ends and the path begins', async () => {
     const { request, calls } = fake({
       '/repos/o/r/contents/src/a.ts?ref=feature%2Fx': { text: 'code' },

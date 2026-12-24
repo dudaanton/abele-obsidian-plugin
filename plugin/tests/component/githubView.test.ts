@@ -461,3 +461,46 @@ describe('a tab that follows a link to another item', () => {
     expect(wrapper.find('.abele-github-thread').exists()).toBe(false)
   })
 })
+
+describe('a change longer than what GitHub sends', () => {
+  it('says that not every file of a commit is listed', async () => {
+    const { wrapper } = open('https://github.com/o/r/commit/abc1234', {
+      '/repos/o/r/commits/abc1234': (req) =>
+        /[?&]page=/.test(req.url)
+          ? { status: 500, json: {} }
+          : {
+              json: {
+                sha: 'abc1234',
+                commit: { message: 'Sample', author: { name: 'Sample', date: '' } },
+                files: Array.from({ length: 300 }, (_, index) => ({
+                  filename: `file-${index}.ts`,
+                  status: 'added',
+                })),
+              },
+            },
+    })
+    await vi.waitFor(() =>
+      expect(wrapper.find('.abele-github-files__missing').text()).toContain('first 300 files')
+    )
+    wrapper.unmount()
+  })
+
+  it.each([
+    [2, 0],
+    [251, 1],
+  ])('says so of the commits of a pull request with %i of them', async (count, notices) => {
+    const { wrapper } = open('https://github.com/o/r/pull/7/commits', {
+      '/repos/o/r/pulls/7': { json: { ...PULL, commits: count } },
+      '/repos/o/r/issues/7/comments': { json: [] },
+      '/repos/o/r/pulls/7/reviews': { json: [] },
+      '/repos/o/r/pulls/7/commits': {
+        json: ['a1', 'b2'].map((sha) => ({ sha, commit: { message: sha } })),
+      },
+    })
+    await flushPromises()
+    const said = wrapper.findAll('.abele-github-files__missing')
+    expect(said).toHaveLength(notices)
+    if (notices) expect(said[0].text()).toContain('2 of 251 commits')
+    wrapper.unmount()
+  })
+})

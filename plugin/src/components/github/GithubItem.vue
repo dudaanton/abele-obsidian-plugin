@@ -246,7 +246,23 @@
               v-else-if="!commits.data.value"
               :text="t('streamB.loadingTheCommits.71b89c')"
             />
-            <GithubCommits v-else :commits="commits.data.value" @open="openCommit" />
+            <template v-else>
+              <GithubCommits :commits="commits.data.value" @open="openCommit" />
+              <div
+                v-if="
+                  source?.identity.provider === 'github' &&
+                  (pull.commitsCount ?? 0) > commits.data.value.length
+                "
+                class="abele-github-files__missing"
+              >
+                {{
+                  t('streamBMeta.03e06e2d54', {
+                    p0: String(commits.data.value.length),
+                    p1: String(pull.commitsCount),
+                  })
+                }}
+              </div>
+            </template>
           </template>
         </template>
 
@@ -265,6 +281,7 @@
           />
           <GithubFiles
             :files="commit.files"
+            :complete="commit.complete !== false"
             :anchor="fileAnchor"
             :refs="{ head: commit.sha, base: commit.parentSha }"
             @open="(url: string, pane: PaneType | false) => onOpen?.(url, pane)"
