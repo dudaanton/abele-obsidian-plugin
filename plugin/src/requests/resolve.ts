@@ -6,7 +6,8 @@ import { SECRET_NAME } from './importers/shared'
 import type { HttpCheck, HttpPair } from '@/components/debugger/http/types'
 import type { EnvironmentDoc, Method, Pair, RequestDoc } from './wire'
 
-const VAR = /\{\{\s*([\w.$[\]-]+)\s*\}\}/g
+/** A variable as it is written in a request, `{{name}}`: the one reading of it, shown and sent. */
+export const VAR = /\{\{\s*([\w.$[\]-]+)\s*\}\}/g
 const KEY = /\$\{abele_key:([^}]+)\}/g
 const NOTHING = /(?!)/g
 const PLACEHOLDER = /\$\{abele_key:[^}]+\}|\{\{[^{}]*\}\}/g

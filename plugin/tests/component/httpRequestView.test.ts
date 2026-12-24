@@ -235,6 +235,29 @@ describe('a saved request in its tab', () => {
     expect(view.find('.abele-http-request__to_missing').exists()).toBe(true)
   })
 
+  it('reads a variable of the address as the send does, with spaces, dots and dashes', async () => {
+    const at = (url: string) => ({ ...request(), url })
+    const view = mount(RequestView, {
+      props: { request: at('{{ base }}/samples'), environment: 'local', vars },
+    })
+    expect(view.find('.abele-http-request__to').text()).toBe('http://localhost:4000/samples')
+    for (const name of ['sample-base', 'sample.base']) {
+      await view.setProps({ request: at(`{{${name}}}/samples`), vars })
+      expect(view.find('.abele-http-request__send').attributes('disabled')).toBeDefined()
+      expect(view.find('.abele-http-request__to_missing').exists()).toBe(true)
+      await view.setProps({ vars: [{ key: name, value: 'http://localhost:4100' }] })
+      expect(view.find('.abele-http-request__send').attributes('disabled')).toBeUndefined()
+      expect(view.find('.abele-http-request__to').text()).toBe('http://localhost:4100/samples')
+    }
+    // A value of an earlier answer is not the environment's: it is asked for by its request.
+    const expression = 'one.response.body.id'
+    const capture = { expression, name: 'id', from: { id: 'sample-one', name: 'One' }, value: '7' }
+    await view.setProps({ request: at(`{{base}}/{{${expression}}}`), vars, captures: [capture] })
+    expect(view.find('.abele-http-request__to_missing').exists()).toBe(false)
+    expect(view.find('.abele-http-request__to').text()).toBe('http://localhost:4000/7')
+    view.unmount()
+  })
+
   it('says where the answer would be that a key is not on this device, with the way to the keys', async () => {
     const why = 'The key sample-key is not on this device'
     const view = mount(RequestView, {

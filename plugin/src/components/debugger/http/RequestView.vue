@@ -174,6 +174,7 @@ import Dropdown from '../../obsidian/Dropdown.vue'
 import Icon from '../../obsidian/Icon.vue'
 import PanelResizeHandle from '../../obsidian/PanelResizeHandle.vue'
 import { usePanelResize } from '../../obsidian/usePanelResize'
+import { VAR } from '@/requests/resolve'
 import RequestAnswer from './RequestAnswer.vue'
 import RequestParts from './RequestParts.vue'
 import type {
@@ -274,9 +275,13 @@ const split = computed(() =>
 
 /** A variable of the address this environment has no value for. */
 const unknownVar = computed(() =>
-  [...props.request.url.matchAll(/\{\{(\w+)\}\}/g)]
+  [...props.request.url.matchAll(VAR)]
     .map((m) => m[1])
-    .find((name) => !props.vars.some((v) => v.key === name))
+    .find(
+      (name) =>
+        !props.vars.some((v) => v.key === name) &&
+        !props.captures.some((c) => c.expression === name)
+    )
 )
 /** An earlier answer it takes a value from, when that request was not sent yet. */
 const unsent = computed(() => props.captures.find((c) => c.value === undefined))
@@ -303,7 +308,7 @@ const resolved = computed(() => {
     .map((p) => `${p.key}=${p.value}`)
     .join('&')
   const url = props.request.url.replace(
-    /\{\{([\w.$-]+)\}\}/g,
+    VAR,
     (whole, name: string) =>
       props.vars.find((v) => v.key === name)?.value ??
       props.captures.find((c) => c.expression === name)?.value ??
