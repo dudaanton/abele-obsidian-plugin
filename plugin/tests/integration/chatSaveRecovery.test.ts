@@ -860,6 +860,31 @@ it('does not count an append to a file cut in its first line as saved', async ()
   ])
 })
 
+it('goes on in another file when the separate one was changed beyond joining', async () => {
+  const { session, file } = await open(serializeChat(conversation(2)))
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
+    if (target.path === PATH) throw new Error('Sample read-only file')
+    await append(target, data)
+  })
+  asks = [[{ type: 'toolCall', id: 'call-1', name: 'script_sample', arguments: {} }]]
+  await session.sendMessage('first')
+  await session.save()
+  const moved = session.currentChatFile.value!
+  expect(moved.path).not.toBe(file.path)
+  const row = session.messages.value.find((m) => m.toolCallId === 'call-1')!
+  const theirs = { k: 'msg', ...row, toolStatus: 'rejected', toolResult: 'other device' }
+  await append(moved, JSON.stringify(theirs) + '\n')
+  moved.stat = { ...moved.stat, mtime: moved.stat.mtime + 1 }
+  await session.rejectToolCall()
+  await session.sendMessage('second')
+  await session.save()
+  expect(session.unsaved.value).toBeNull()
+  expect(contents(await afterReload(session))).toContain('second')
+  // What the other device said in it stays there.
+  expect(await app.vault.read(moved)).toContain('other device')
+})
+
 it('saves a highlight whose own write failed, with nothing more said', async () => {
   const { session, file } = await open(serializeChat(conversation(2)))
   const process = app.vault.process.bind(app.vault)

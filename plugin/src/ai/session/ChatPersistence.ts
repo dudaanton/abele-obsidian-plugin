@@ -459,7 +459,10 @@ export class ChatPersistence {
       return
     }
     if (!refused) throw failure
-    await this.saveBeside(this.wholeSnapshot(), file)
+    // A phone cannot join with a long file, whatever was changed in it.
+    const never =
+      this.conflict !== null || (deferChat(file) && this.ownRevision !== revisionOf(file))
+    await this.saveBeside(this.wholeSnapshot(), file, false, never)
     if (this.host.currentChatFile.value === file)
       throw failure ?? new UiError(uiMessage('streamBError.0550ea75bd'))
   }
@@ -674,12 +677,14 @@ export class ChatPersistence {
    * there. A discussion stays with its file, which a marker in a note leads to, and so does a
    * chat too long to be loaded here: their messages are kept in that file until the first takes
    * them again. One such file is enough: where it refuses too, the chat stays unsaved and says
-   * so, unless the person asks for another (`asked`).
+   * so, unless the person asks for another (`asked`), or that one was changed into something this
+   * conversation cannot be joined with here (`contradicted`): it will never take it again.
    */
   private async saveBeside(
     snapshot: ChatSnapshot,
     file: TFile | null,
-    asked = false
+    asked = false,
+    contradicted = false
   ): Promise<string> {
     const storage = ChatStorage.getInstance()
     const version = this.host.conversationVersion.value
@@ -717,7 +722,7 @@ export class ChatPersistence {
         if (!asked) throw error
       }
     }
-    if (!asked && !this.host.destroyed && this.movedTo && stillThere(this.movedTo))
+    if (!asked && !contradicted && !this.host.destroyed && this.movedTo && stillThere(this.movedTo))
       throw new UiError(uiMessage('streamBError.dee0fd6565'))
     const log = new ChatLogWriter()
     const plan = await log.planCooperatively(separate)
