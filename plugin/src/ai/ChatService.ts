@@ -11,23 +11,19 @@ import { ref, computed, shallowRef, toRaw, watch } from 'vue'
 import { nanoid } from 'nanoid'
 import { copyChatData } from './chatClone'
 import { serializeChat } from './ChatLog'
-import { type ChatMessage, DEFAULT_AI_SETTINGS } from './types'
+import { type ChatMessage } from './types'
 import { App, Notice, TFile } from 'obsidian'
-import dayjs from 'dayjs'
 import { GlobalStore } from '@/stores/GlobalStore'
+import { systemPrompt, turnContext } from './service/chatPrompt'
 import { activeModelConfig, auxiliaryModelConfig, modelConfigFor } from './service/chatModels'
 import type { ModelConfig } from './client'
 
-import { AgentRegistry } from './agents/AgentRegistry'
-import { getNoteBody } from '@/helpers/notesUtils'
 import { ChatSession } from './ChatSession'
 import { CommentService } from './CommentService'
 import { ChatStorage } from './ChatStorage'
 import { RunStorage, type RunFile } from './RunStorage'
 import { AI_SIDEBAR_VIEW_TYPE } from '@/constants/views'
 import { revealSidebarView } from '@/views/revealSidebarView'
-import { buildCommentContext } from './commentContext'
-import { buildMessageCommentContext } from './messageComments'
 import {
   LocalChatPresenter,
   type ChatPresentationSession,
@@ -1725,104 +1721,19 @@ export class ChatService {
 
   // ── System prompt ─────────────────────────────────────────────
 
-  async getSystemPrompt(session: ChatSession): Promise<string> {
-    return this.basePrompt(session)
+  /** Rebuilt on every call, so editing the agent reaches a chat already in progress. */
+  getSystemPrompt(session: ChatSession): Promise<string> {
+    return systemPrompt(session, this.readVaultFile)
   }
 
   /** Current facts travel at the growing end of history, preserving the cacheable prefix. */
-  async getTurnContext(session: ChatSession): Promise<string> {
-    const registry = AgentRegistry.getInstance()
-    const agent = session.agent.value ?? registry.defaultAgent()
-    const anchored = (
-      await this.withCommentContext(session, agent ? registry.memoryPrompt(agent) : '')
-    ).trim()
-    const nodes = nodeSectionLive(
-      session.effectiveNodeScope,
-      session.overrides.value.nodeTarget,
-      session.permissionMode.value
-    )
-    const context = [anchored, nodes].filter(Boolean).join('\n\n')
-    return context
-      ? `Current context snapshot (supersedes earlier context snapshots):\n\n${context}`
-      : ''
+  getTurnContext(session: ChatSession): Promise<string> {
+    return turnContext(session, this.readVaultFile)
   }
 
-  /**
-   * A comment is told where it sits, after whatever prompt it runs on.
-   *
-   * Rebuilt on every turn from the note as it is now: a comment that answered about a passage
-   * the person has since rewritten is worse than no comment at all.
-   */
-  private async withCommentContext(session: ChatSession, prompt: string): Promise<string> {
-    if (session.kind !== 'comment') return prompt
-    const anchor = session.anchor.value
-    if (!anchor) return prompt
-
-    if (anchor.message) {
-      // On an answer in a chat: the chat as it is now, filtered to what was said in it.
-      const { app } = GlobalStore.getInstance()
-      const chat = app.vault.getAbstractFileByPath(anchor.note)
-      const content =
-        chat instanceof TFile && !deferChat(chat) ? await app.vault.cachedRead(chat) : null
-      // A comment on a comment is also told the levels above, by their quotes alone.
-      const lineage = await CommentService.getInstance().lineage(anchor)
-      return `${prompt}\n\n${buildMessageCommentContext(anchor, content, lineage)}`
-    }
-
-    if (anchor.cfi) {
-      // In a book: the words and the text around them, read out of the book every turn.
-      const { bookDiscussionContext } = await import('@/reader/bookDiscussions')
-      return `${prompt}\n\n${await bookDiscussionContext(anchor)}`
-    }
-
-    const noteText = await this.readCommentNote(anchor.note)
-    return `${prompt}\n\n${buildCommentContext(anchor, noteText, session.commentId ?? undefined)}`
-  }
-
-  /** The note's body, frontmatter dropped. Empty when it has been deleted under the comment. */
-  private async readCommentNote(path: string): Promise<string> {
-    const { app } = GlobalStore.getInstance()
-    const file = app.vault.getAbstractFileByPath(path)
-    if (!(file instanceof TFile)) return ''
-    return getNoteBody(await app.vault.cachedRead(file))
-  }
-
-  private async basePrompt(session: ChatSession): Promise<string> {
-    const date = dayjs().format('YYYY-MM-DD')
-
-    // The session's own agent — not the default one. Resolved on every call rather than
-    // cached, so editing the agent in settings reaches a chat already in progress.
-    const registry = AgentRegistry.getInstance()
-    const agent = session.agent.value ?? registry.defaultAgent()
-
-    // Per-chat override: note path
-    if (session.customSystemPromptNotePath.value) {
-      const body = await this.readNoteBody(session.customSystemPromptNotePath.value)
-      if (body) return body.replace(/\{\{date\}\}/g, date)
-    }
-
-    // Per-chat override: inline text
-    if (session.customSystemPrompt.value) {
-      return session.customSystemPrompt.value.replace(/\{\{date\}\}/g, date)
-    }
-
-    if (agent) {
-      const composed = await registry.buildSystemPrompt(agent, false)
-      if (composed) return composed
-    }
-
-    // No agent configured at all — migration should have prevented this, but a settings file
-    // edited by hand can still reach here, and a mute assistant is worse than a generic one.
-    return DEFAULT_AI_SETTINGS.prompts.system.replace(/\{\{date\}\}/g, date)
-  }
-
-  private async readNoteBody(path: string): Promise<string | null> {
-    const { app } = GlobalStore.getInstance()
-    const file = app.vault.getAbstractFileByPath(path)
-    if (!(file instanceof TFile)) return null
-    const content = await app.vault.cachedRead(file)
-    return getNoteBody(content).trim() || null
-  }
+  /** The one place a prompt's notes and chats are read from the vault. */
+  private readonly readVaultFile = (file: TFile): Promise<string> =>
+    GlobalStore.getInstance().app.vault.cachedRead(file)
 
   // ── Model switching ───────────────────────────────────────────
 

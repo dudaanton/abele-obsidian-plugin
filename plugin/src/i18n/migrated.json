@@ -400,6 +400,7 @@
     "agents/nodeAttention.ts",
     "ai/ChatService.ts",
     "ai/service/chatModels.ts",
+    "ai/service/chatPrompt.ts",
     "ai/ChatSession.ts",
     "ai/session/ChatApprovals.ts",
     "ai/session/ChatAttentionState.ts",
