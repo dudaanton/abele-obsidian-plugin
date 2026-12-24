@@ -1,3 +1,4 @@
+import { nodeFormOwner, waitingForms } from '@/scripting/WaitingForms'
 import { responseSchema } from '@abele/channel-protocol'
 import { Platform } from 'obsidian'
 import { z } from 'zod'
@@ -143,6 +144,10 @@ export class NodeObsidianTools {
         if (['turn.completed', 'session.ended'].includes(event.type))
           this.sessionLiveness.set(session, false)
         if (event.type === 'session.updated') this.sessionLiveness.delete(session)
+        // Stop may be pressed on any device; this one holds the script. Events are replayed when
+        // a chat is opened, so an old stop leaves a question asked after it alone.
+        if (event.type === 'turn.interrupt_requested')
+          waitingForms.abandon(nodeFormOwner(session), 'chat-stopped', Date.parse(event.at))
       }) ?? (() => {})
     )
     const localId = (key: string) => {

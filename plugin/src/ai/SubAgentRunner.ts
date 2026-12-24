@@ -1,4 +1,5 @@
 import { ANSWER_FORM_TOOL, answerFormMode } from './scriptAnswers'
+import { newFormOwner, waitingForms } from '@/scripting/WaitingForms'
 import { AgentLoop } from './client/AgentLoop'
 import { needsSecretApproval } from './tools/secretUtils'
 import type { AgentTool, ModelConfig, Message, TextContent } from './client'
@@ -121,9 +122,11 @@ export async function runSubAgent(
   const host = GlobalStore.getInstance().app
   const app = task.app ?? host
   const agentId = agent.id
+  const owner = newFormOwner()
   const ctx: ToolContext = {
     scope,
     agentId,
+    formOwner: owner,
     interactive: false,
     app,
     validateWrite: () => {
@@ -193,7 +196,10 @@ export async function runSubAgent(
         if (reason) return { block: true, reason }
       },
     })
-    .finally(unsubscribe)
+    .finally(() => {
+      unsubscribe()
+      waitingForms.abandon(owner, task.signal?.aborted ? 'chat-stopped' : 'chat-closed')
+    })
   const last = [...result.messages].reverse().find((message) => message.role === 'assistant')
   if (imageFailure)
     throw new Error(

@@ -1,3 +1,4 @@
+import { nodeFormOwner, waitingForms } from '@/scripting/WaitingForms'
 import { rememberNodeAgentEffort } from './nodeAgentTools'
 import { responseSchema } from '@abele/channel-protocol'
 import { UiError, uiMessage, uiErrorMessage, presentUiError, uiField } from '@/i18n/streamBErrors'
@@ -238,6 +239,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
       report: (error) => this.report(error),
       open: (sessionId) => this.openSession?.(sessionId),
       beforeStop: async () => {
+        waitingForms.abandon(nodeFormOwner(this.reference.sessionId), 'chat-stopped')
         await connection.client.store.transaction((s) =>
           setOwnerStopped((s as NodeClientState).delegation, reference.sessionId, true)
         )
@@ -1416,6 +1418,7 @@ export class NodeChatPresenter implements ChatPresentationSession {
   async interrupt(runId: string): Promise<void> {
     if (this.interruptingRuns.has(runId)) return
     this.interruptingRuns.add(runId)
+    waitingForms.abandon(nodeFormOwner(this.reference.sessionId), 'chat-stopped')
     // Stop ends this chat's local keep-alive even if the remote acknowledgement is lost.
     this.backgroundStoppedRuns.add(runId)
     this.updateBackgroundTurn()

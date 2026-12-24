@@ -26,7 +26,8 @@ import { scriptForExecution, assertScriptContext } from './trust/scriptExecution
 import { showScriptApproval } from './trust/scriptApprovalPrompt'
 
 import { compile, safeJson, readOnly } from './scriptCompiler'
-import { FormChannel, type PendingForm } from './FormChannel'
+import { FormChannel } from './FormChannel'
+import { formOwner, waitingForms, type AskingRun } from './WaitingForms'
 import type { ExecuteOptions, ScriptOutcome } from './scriptExecutionTypes'
 
 export interface ScriptAdmission {
@@ -45,17 +46,6 @@ export interface ScriptAdmission {
 
 /** Executes an already indexed script; discovery and name lookup stay in ScriptService. */
 export class ScriptExecutor {
-  /**
-   * Runs that stopped to ask something and are still holding the question open.
-   *
-   * Kept until the run answers or fails. A run nobody answers stays here and stays in the list
-   * of runs, where it can be stopped like any other — which is the same thing that happens to
-   * a form dialog left open on the screen.
-   */
-  private readonly suspended = new Map<
-    string,
-    { run: Promise<string>; channel: FormChannel; current: PendingForm | null }
-  >()
   private statusBarEl: HTMLElement | null = null
   /** What is still running here, to be stopped when the service goes; see `dispose`. */
   private readonly active = new Set<AbortController>()
@@ -176,68 +166,90 @@ export class ScriptExecutor {
     signal?: AbortSignal,
     toolContext?: import('@/ai/toolContext').ToolContext
   ): Promise<ScriptOutcome> {
+    signal?.throwIfAborted()
     const channel = new FormChannel()
+    const controller = new AbortController()
+    let over = false
 
     const run = this.admission.execute(path, params, {
-      signal,
+      signal: controller.signal,
       source: 'agent',
       toolContext,
-      formHandler: (fields, runId) =>
-        new Promise((answer) => channel.ask({ runId, fields, answer })),
+      formHandler: (fields, runId, runSignal) => {
+        // A view the script opened outlives it, and a person pressed something in it.
+        if (over) return showFormModal(fields, undefined, runSignal)
+        if (asking.abandoned) return waitingForms.unheard(asking)
+        return new Promise((answer) => channel.ask({ runId, fields, answer }))
+      },
     })
+    const asking: AskingRun = {
+      owner: formOwner(toolContext),
+      run,
+      channel,
+      controller,
+      unheard: 0,
+    }
+    // Also what keeps a script that fails while nobody waits from being an unhandled rejection.
+    const ended = (how: 'stopped' | 'finished') => () => {
+      over = true
+      waitingForms.over(asking, how)
+    }
+    run.then(ended('finished'), ended('stopped'))
 
-    return this.settle(run, channel)
+    return this.settle(asking, signal)
   }
 
   /**
-   * Answers the question a run is holding open, and waits for whatever happens next.
+   * Answers the question a run is holding open, and waits for whatever happens next. Nothing when
+   * the run is not waiting, or not for this conversation (`owner`, see `formOwner`).
    *
    * `null` is a dismissal, which is what `ctx.form` answers a cancelled dialog with — a script
    * that handles being said no to gets the same treatment from an agent as from a person.
    */
   async answerForm(
     runId: string,
-    values: Record<string, string> | null
+    values: Record<string, string> | null,
+    owner?: string,
+    signal?: AbortSignal
   ): Promise<ScriptOutcome | null> {
-    const held = this.suspended.get(runId)
-    if (!held?.current) return null
+    signal?.throwIfAborted()
+    const taken = waitingForms.take(runId, owner)
+    if (!taken) return null
 
-    const { answer } = held.current
-    held.current = null
-    answer(values)
+    taken.form.answer(values)
 
-    return this.settle(held.run, held.channel)
+    return this.settle(taken.asking, signal)
   }
 
   /** The fields a run is waiting on, for a caller that wants to say what it is waiting for. */
-  pendingForm(runId: string): FormField[] | null {
-    return this.suspended.get(runId)?.current?.fields ?? null
+  pendingForm(runId: string, owner?: string): FormField[] | null {
+    return waitingForms.question(runId, owner)?.fields ?? null
   }
 
   /**
    * Whichever comes first: the script finishing, or it stopping to ask something.
    *
-   * A run that stopped is kept here with its promise, because that promise is the only handle
-   * on what it eventually answers — and it is deliberately given a listener that swallows the
-   * failure, so a script that throws while nobody is waiting does not raise an unhandled
-   * rejection. The same promise is awaited again, with its error, when the form is answered.
+   * The call's signal stops the script only while the call waits for it. A question is held past
+   * the call and its turn, and ends by being answered or abandoned (`WaitingForms`).
    */
-  private async settle(run: Promise<string>, channel: FormChannel): Promise<ScriptOutcome> {
-    const outcome = await Promise.race([
-      run.then((output) => ({ kind: 'done', output }) as const),
-      channel.next().then((form) => ({ kind: 'form', form }) as const),
-    ])
+  private async settle(asking: AskingRun, signal?: AbortSignal): Promise<ScriptOutcome> {
+    const { run, channel, controller } = asking
+    const abort = () => controller.abort(signal?.reason)
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      const outcome = await Promise.race([
+        run.then((output) => ({ kind: 'done', output }) as const),
+        channel.next().then((form) => ({ kind: 'form', form }) as const),
+      ])
+      if (outcome.kind === 'done') return outcome
+      // Stopped as it asked: the run is ending, and says so itself.
+      if (controller.signal.aborted) return { kind: 'done', output: await run }
 
-    if (outcome.kind === 'done') {
-      for (const [id, held] of this.suspended) {
-        if (held.run === run) this.suspended.delete(id)
-      }
-      return outcome
+      waitingForms.hold(asking, outcome.form)
+      return { kind: 'form', runId: outcome.form.runId, fields: outcome.form.fields }
+    } finally {
+      signal?.removeEventListener('abort', abort)
     }
-
-    run.catch(() => {})
-    this.suspended.set(outcome.form.runId, { run, channel, current: outcome.form })
-    return { kind: 'form', runId: outcome.form.runId, fields: outcome.form.fields }
   }
 
   async execute(

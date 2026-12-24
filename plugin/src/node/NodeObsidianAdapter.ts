@@ -22,6 +22,7 @@ import { GlobalStore } from '@/stores/GlobalStore'
 import { toolPermissionKey } from '@/ai/mcp/permissions'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { ANSWER_FORM_TOOL } from '@/ai/scriptAnswers'
+import { nodeFormOwner } from '@/scripting/WaitingForms'
 import {
   ObsidianNotExecuted,
   type ObsidianInvocation,
@@ -309,6 +310,7 @@ export class NodeObsidianAdapter implements ObsidianToolAdapter {
       const result = await tool.execute(i.invocation_id, i.arguments, signal, {
         scope,
         agentId: this.agentId,
+        formOwner: nodeFormOwner(i.session_id),
         interactive: true,
         approved: true,
         downloadKeyConsent: recipient && { ...recipient, requireRemembered: true },

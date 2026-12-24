@@ -5,6 +5,7 @@ import { identifyFileTriggerChat } from '@/automations/VaultFileTriggers'
 import { chatPromptCacheKey } from './client/promptCache'
 import type { ReasoningEffort } from './chatEffort'
 import { ANSWER_FORM_TOOL, answerFormMode } from './scriptAnswers'
+import { chatFormOwner, waitingForms, type FormAbandoned } from '@/scripting/WaitingForms'
 import {
   NODE_ACTION_TOOLS,
   localNodeActionModes,
@@ -1376,7 +1377,13 @@ export class ChatSession
   }
 
   abort(): void {
+    this.abandonForms('chat-stopped')
     this.stopTurn(false)
+  }
+
+  /** Scripts this chat left waiting for an answer are told that nobody is answering. */
+  abandonForms(how: FormAbandoned): void {
+    waitingForms.abandon(chatFormOwner(this.id), how)
   }
 
   private stopTurn(closing: boolean): void {
@@ -1494,6 +1501,7 @@ export class ChatSession
     this.dirty = false
     this.readGuard.settle()
     this.results.settle()
+    this.abandonForms('chat-closed')
     this.abort()
     this.abortBackground()
     if (this.root === this) this.delegatedRuns = 0
@@ -2430,6 +2438,7 @@ export class ChatSession
       this.persistence.persistTimer = null
     }
     this.persistence.clearSaveRetry()
+    this.abandonForms('chat-closed')
     this.abort()
     this.abortBackground()
     this.transcript.displayPages = null

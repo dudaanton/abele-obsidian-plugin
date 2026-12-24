@@ -629,12 +629,17 @@ export class ScriptService {
     return this.execution.executeForAgent(path, params, signal, toolContext)
   }
 
-  answerForm(runId: string, values: Record<string, string> | null): Promise<ScriptOutcome | null> {
-    return this.execution.answerForm(runId, values)
+  answerForm(
+    runId: string,
+    values: Record<string, string> | null,
+    owner?: string,
+    signal?: AbortSignal
+  ): Promise<ScriptOutcome | null> {
+    return this.execution.answerForm(runId, values, owner, signal)
   }
 
-  pendingForm(runId: string): FormField[] | null {
-    return this.execution.pendingForm(runId)
+  pendingForm(runId: string, owner?: string): FormField[] | null {
+    return this.execution.pendingForm(runId, owner)
   }
 
   execute(

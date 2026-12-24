@@ -8,6 +8,8 @@ export interface ToolContext {
   scope: ScopeResolver
   session?: ChatSession
   agentId?: string
+  /** The conversation without a chat session here that may answer the forms of scripts it runs. */
+  formOwner?: string
   skillCeiling?: ReadonlySet<string>
   interactive: boolean
   /** A person approved this particular call. */

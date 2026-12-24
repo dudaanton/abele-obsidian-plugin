@@ -14,6 +14,8 @@ import {
   vaultBackgroundCommands,
 } from '@/automations/VaultBackgroundCommands'
 import { backgroundPolicy } from './backgroundPolicy'
+import { formOwner, waitingForms } from '@/scripting/WaitingForms'
+import { ANSWER_FORM_TOOL } from '../scriptAnswers'
 
 export function createScriptTools(): AgentTool[] {
   const service = ScriptService.getInstance()
@@ -165,7 +167,7 @@ export function createAnswerFormTool(): AgentTool {
   const service = ScriptService.getInstance()
 
   return {
-    name: 'answer_form',
+    name: ANSWER_FORM_TOOL,
     label: 'Answer form',
     description:
       'Send parameters into a script that stopped to ask for them. `run_id` is the one the ' +
@@ -187,7 +189,8 @@ export function createAnswerFormTool(): AgentTool {
       },
       required: ['run_id'],
     },
-    execute: async (_id, params) => {
+    execute: async (_id, params, signal, ctx) => {
+      const owner = formOwner(ctx)
       const runId = typeof params.run_id === 'string' ? params.run_id : ''
       const cancel = params.cancel === true
       const values = cancel ? null : readValues(params.values)
@@ -204,7 +207,7 @@ export function createAnswerFormTool(): AgentTool {
       }
 
       // A picker's answer is checked here, where the agent can still put it right.
-      const fields = values ? service.pendingForm(runId) : null
+      const fields = values ? service.pendingForm(runId, owner) : null
       const refused =
         fields && values && checkPickerAnswers(GlobalStore.getInstance().app, fields, values)
       if (refused) {
@@ -215,16 +218,9 @@ export function createAnswerFormTool(): AgentTool {
         }
       }
 
-      const outcome = await service.answerForm(runId, values)
+      const outcome = await service.answerForm(runId, values, owner, signal)
       if (!outcome) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: `No run "${runId}" is waiting for input. It has finished, been stopped, or was never asked.`,
-            },
-          ],
-        }
+        return { content: [{ type: 'text', text: waitingForms.explain(runId, owner) }] }
       }
 
       return { content: [{ type: 'text', text: describe(outcome) }] }

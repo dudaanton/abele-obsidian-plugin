@@ -1,3 +1,4 @@
+import { nodeFormOwner, waitingForms } from '@/scripting/WaitingForms'
 import { pageOpenChat } from './chatReadPolicy'
 import { hasRunningListener } from '@/automations/VaultBackgroundCommands'
 import { deferRecovery, deferChat } from './chatCopy'
@@ -886,6 +887,9 @@ export class ChatService {
           at: node.messages.value.at(-1)?.timestamp ?? 0,
         },
       ]
+      // A turn still running on the node goes on without the tab, and may answer for itself.
+      if (!node.projection.value.activeRuns.length)
+        waitingForms.abandon(nodeFormOwner(node.reference.sessionId), 'chat-closed')
       node.destroy()
       this.dropTab(tabId)
       return
@@ -911,7 +915,8 @@ export class ChatService {
     this.presentations.apply(intent, () => {
       if (this.sessions.get(tabId) !== session || session.isDestroyed) return
       const keep = hasRunningListener(session.delegationParentId)
-      if (!keep) session.destroy()
+      if (keep) session.abandonForms('chat-closed')
+      else session.destroy()
       this.dropTabNow(tabId)
       if (keep) {
         this.sessions.set(session.id, session)
