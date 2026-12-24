@@ -55,8 +55,10 @@ export async function desktopUpload(request: UploadRequest): Promise<UploadRespo
   if (!load) throw new UploadError('UPLOAD_UNSUPPORTED')
   const url = new URL(request.url)
   let http: typeof import('node:http')
+  let scheduleImmediate: typeof import('node:timers').setImmediate
   try {
     http = load(url.protocol === 'https:' ? 'https' : 'http') as typeof import('node:http')
+    scheduleImmediate = (load('timers') as typeof import('node:timers')).setImmediate
   } catch {
     throw new UploadError('UPLOAD_UNSUPPORTED')
   }
@@ -73,18 +75,29 @@ export async function desktopUpload(request: UploadRequest): Promise<UploadRespo
   let responseComplete = false
   let written = 0
   let rejectWrite: ((error: Error) => void) | undefined
+  let failureTimer: number | undefined
+  let stopSending: (error: Error) => void
+  let abort: (() => void) | undefined
   const stopped = new Error('Upload stopped')
   const response = new Promise<UploadResponse>((resolve, reject) => {
-    req.on('error', (error) => {
-      if (!receivedHeaders) reject(error)
-      rejectWrite?.(error)
-    })
-    req.once('close', () => {
-      if (!receivedHeaders) reject(new UploadError('UPLOAD_FAILED'))
+    stopSending = (error) => {
       rejectWrite?.(stopped)
-    })
+      // The write can fail before Node dispatches an already pending response.
+      if (!receivedHeaders && failureTimer === undefined && !request.signal.aborted)
+        failureTimer = window.setTimeout(() => reject(error), 50)
+    }
+    abort = () => {
+      const reason: unknown = request.signal.reason
+      reject(reason instanceof Error ? reason : new Error('Upload aborted', { cause: reason }))
+      rejectWrite?.(stopped)
+    }
+    request.signal.addEventListener('abort', abort, { once: true })
+    if (request.signal.aborted) abort()
+    req.on('error', stopSending)
+    req.once('close', () => stopSending(new UploadError('UPLOAD_FAILED')))
     req.once('response', (incoming) => {
       receivedHeaders = true
+      window.clearTimeout(failureTimer)
       const headers: Record<string, string> = {}
       for (const [name, value] of Object.entries(incoming.headers))
         if (value !== undefined) headers[name] = Array.isArray(value) ? value.join(', ') : value
@@ -118,12 +131,18 @@ export async function desktopUpload(request: UploadRequest): Promise<UploadRespo
   // ended response can interrupt the producer and still supply a final status.
   const sending = request
     .produce(async (bytes) => {
-      if (responseComplete || req.destroyed) throw stopped
+      // A write callback can run in the same poll phase as the socket's reads.
+      // Two immediates guarantee another poll before the next write.
+      await new Promise<void>((resolve) => {
+        scheduleImmediate(() => scheduleImmediate(resolve))
+      })
+      if (responseComplete || req.destroyed || failureTimer !== undefined || request.signal.aborted)
+        throw stopped
       try {
         await new Promise<void>((resolve, reject) => {
           rejectWrite = reject
           req.write(bytes, (error) => {
-            if (error) return reject(error)
+            if (error) return stopSending(error)
             written += bytes.length
             resolve()
           })
@@ -136,12 +155,14 @@ export async function desktopUpload(request: UploadRequest): Promise<UploadRespo
       req.end()
     })
     .catch((error) => {
-      if (!receivedHeaders || error instanceof UploadError) throw error
+      if (error !== stopped && (!receivedHeaders || error instanceof UploadError)) throw error
     })
   try {
     const [result] = await Promise.all([response, sending])
     return result
   } finally {
+    window.clearTimeout(failureTimer)
+    if (abort) request.signal.removeEventListener('abort', abort)
     req.destroy()
     await sending.catch(() => {})
   }

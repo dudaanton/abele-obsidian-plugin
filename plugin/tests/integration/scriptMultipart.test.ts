@@ -3,6 +3,9 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { desktopUpload } from '@/scripting/uploadTransport'
 import { Platform, type Vault } from 'obsidian'
 import { buildScriptContext } from '@/scripting/ScriptContext'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -306,6 +309,44 @@ it('rejects oversized mobile requests before reading', async () => {
   const read = vi.spyOn(vault.adapter, 'readBinary')
   await expect(script().fetch(url, sample)).rejects.toMatchObject({ code: 'UPLOAD_TOO_LARGE' })
   expect(read).not.toHaveBeenCalled()
+})
+
+it('returns a refusal parsed after the upload write fails', async () => {
+  const incoming = Object.assign(new PassThrough(), { statusCode: 413, headers: {} })
+  const error = Object.assign(new Error('Broken pipe'), { code: 'EPIPE' })
+  const req = Object.assign(new EventEmitter(), {
+    destroyed: false,
+    destroy: vi.fn(),
+    end: vi.fn(),
+    write: vi.fn((_bytes: Uint8Array, callback: (error: Error) => void) => {
+      callback(error)
+      req.emit('error', error)
+      setImmediate(() => {
+        req.emit('response', incoming)
+        incoming.end('too large')
+      })
+    }),
+  })
+  const load = createRequire(import.meta.url)
+  vi.stubGlobal('require', (name: string) =>
+    name === 'http' ? { request: () => req } : load(name)
+  )
+  await expect(
+    desktopUpload({
+      url,
+      method: 'POST',
+      length: 2,
+      maxBytes: 32,
+      signal: controller().signal,
+      produce: async (write) => {
+        await write(Uint8Array.of(1))
+        await write(Uint8Array.of(2))
+      },
+      beforeSend: () => ({ url, headers: {} }),
+    })
+  ).resolves.toMatchObject({ status: 413, text: 'too large' })
+  expect(req.write).toHaveBeenCalledOnce()
+  expect(req.end).not.toHaveBeenCalled()
 })
 
 it('returns an early refusal without reading the rest of a large file', async () => {
