@@ -214,21 +214,33 @@ const search = async () => {
 //   return content.slice(0, start) + content.slice(end)
 // }
 
-const replaceTextAtPosition = (
-  content: string,
-  replacement: string,
-  position: Position
-): string => {
-  const start = position.start.offset
-  let end = position.end.offset
+const LIST_MARK = /^[\s>]*(?:[-*+]|\d+[.)])\s+\[.\]\s*/
+const oneLine = (text: string) => text.replace(/[\s>]+/g, ' ').trim()
 
-  // if (content.startsWith('\r\n', end)) {
-  //   end += 2
-  // } else if (content.startsWith('\n', end)) {
-  //   end += 1
-  // }
+/**
+ * Where the task stands in the note as it is now: where Dataview saw it or, when the note was
+ * written to since, the one other place that has it. Null when that cannot be told for certain.
+ */
+const findTask = (content: string, task: DVTask): { start: number; end: number } | null => {
+  const { start, end } = task.position
+  const words = task.text.trim().split('\n')
+  const startsAt = (at: number) => {
+    const mark = LIST_MARK.exec(content.slice(at))?.[0]
+    return mark !== undefined && content.startsWith(words[0].trimEnd(), at + mark.length)
+  }
+  if (startsAt(start.offset)) return { start: start.offset, end: end.offset }
 
-  return content.slice(0, start) + replacement + content.slice(end)
+  const length = end.offset - start.offset
+  const places: number[] = []
+  for (const line of content.matchAll(/^([\s>]*?)(?=(?:[-*+]|\d+[.)])\s+\[.\])/gm)) {
+    const at = line.index + line[0].length
+    if (
+      startsAt(at) &&
+      oneLine(content.slice(at, at + length)).endsWith(oneLine(words[words.length - 1]))
+    )
+      places.push(at)
+  }
+  return places.length === 1 ? { start: places[0], end: places[0] + length } : null
 }
 
 const parseTask = (line: string): ParsedTask => {
@@ -368,28 +380,43 @@ const createTasksNotes = async () => {
       }
     }
 
-    const createdTask = await createTask(
-      {
-        title: getRecurrentTaskTitle(parsedTask.text),
-        createdAt,
-        completedAt,
-        date: scheduled,
-        due,
-        recurrence: parsedTask.recurrence,
-        content: parsedTask.text,
-        oldProps: {
-          tags: parsedTask.tags,
+    let replaced = false
+    try {
+      if (!findTask(await app.vault.read(note), task))
+        throw new Error(`The task is no longer in ${task.path}`)
+      const createdTask = await createTask(
+        {
+          title: getRecurrentTaskTitle(parsedTask.text),
+          createdAt,
+          completedAt,
+          date: scheduled,
+          due,
+          recurrence: parsedTask.recurrence,
+          content: parsedTask.text,
+          oldProps: {
+            tags: parsedTask.tags,
+          },
         },
-      },
-      false
-    )
-
-    const taskEmbedded = createTaskEmbedded(createdTask.wikilink)
-
-    const fileContent = await app.vault.adapter.read(task.path)
-    const newContent = replaceTextAtPosition(fileContent, taskEmbedded, task.position)
-
-    await app.vault.adapter.write(task.path, newContent)
+        false,
+        // The words leave the note only for a task that is really there.
+        { rethrowWriteError: true }
+      )
+      if (createdTask) {
+        const taskEmbedded = createTaskEmbedded(createdTask.wikilink)
+        await app.vault.process(note, (current) => {
+          const place = findTask(current, task)
+          if (!place) return current
+          replaced = true
+          return current.slice(0, place.start) + taskEmbedded + current.slice(place.end)
+        })
+      }
+    } catch (error) {
+      console.error('Could not make a task note from a Dataview task', error)
+    }
+    if (!replaced) {
+      processedTasksFailed.value += 1
+      continue
+    }
 
     processedTasksSuccessfully.value += 1
   }

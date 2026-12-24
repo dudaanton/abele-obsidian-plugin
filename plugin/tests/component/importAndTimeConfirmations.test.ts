@@ -104,7 +104,7 @@ it.each([false, true])(
     const state = (view.vm as unknown as { $: { setupState: Record<string, () => Promise<void>> } })
       .$.setupState
     await state.search()
-    const write = vi.spyOn(app.vault.adapter, 'write')
+    const write = vi.spyOn(app.vault, 'process')
     const proceeding = state.promptProceeding()
     expect(write).not.toHaveBeenCalled()
     expect(createTask).not.toHaveBeenCalled()
@@ -118,9 +118,8 @@ it.each([false, true])(
     expect(createTask).toHaveBeenCalledTimes(accepted ? 1 : 0)
     expect(write).toHaveBeenCalledTimes(accepted ? 1 : 0)
     if (accepted)
-      expect(write).toHaveBeenCalledWith(
-        'sample-source.md',
-        expect.stringContaining('[[sample-task]]')
+      expect(await app.vault.read(app.vault.getFileByPath('sample-source.md')!)).toBe(
+        '- [ ] [[sample-task]]'
       )
   }
 )
