@@ -4319,7 +4319,20 @@ connection settles each interrupted file from what is on disk: a missing origina
 server, a complete staged download is installed, an original equal to the server version is kept
 as downloaded, and an interrupted offload with its original present is undone. A file that cannot
 be proven stays held, is listed in `external-held-v1` ledger metadata and shown as not synced,
-while other files and connections go on. A remote metadata event creates a revision-checked
+while other files and connections go on. A ledger that was still `preparing` its first record when
+the app stopped holds no files, stops nobody and is completed by its own connection.
+
+A file left only on the server by a connection that is gone from this device is taken over by
+another connection to the same server space, once the server lists that file id for it with the
+content it was offloaded with, or with a later version. The new owner's ledger alone changes, in one
+commit: the file record, a completed `detach` operation with the id
+`taken-over:<departed ledger id>:<uuid>`, and the file id in `token-offload-returning` metadata.
+From then on the departed ledger's record of that file counts for nothing; it is not edited. The
+download follows and is repeated after later exchanges until the file is here, then its id leaves the
+list. A connection that is paused, starting or being deleted keeps its files. A file nobody can
+take over blocks no other connection and is never uploaded from its record.
+
+A remote metadata event creates a revision-checked
 projection job and advances the ordinary head in the same IndexedDB phase commit, before
 cursor progression. Scoped heads remain in scoped state; its checkpoint advances only after
 the job and head have persisted. A restart can hold or resume the recorded job without

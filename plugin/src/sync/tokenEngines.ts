@@ -59,6 +59,7 @@ import {
 import { tokenOffloadsOf } from './tokenOffloadCoordinator'
 import { tokenOffloadConnection } from './tokenOffloadConnection'
 import { absentOriginals } from './external/absentOriginals'
+import { withoutTakenOver, type LeftBehind } from './external/takeOver'
 import { OnlyOnServer, offloadedFiles } from './external/onlyOnServer'
 import { SERVER_DELETE, type ServerDeletion } from './serverDeletion'
 import { FENCES_RELEASED } from './deletionFences'
@@ -188,7 +189,7 @@ export class TokenEngines {
     }
     const externalDocument = async (id: string) => {
       const ledgerId = ui.registry.records().find((one) => one.id === id)?.ledgerId
-      const documents = await activeExternalDocuments(this.app, factoryOf(this.deps))
+      const documents = await this.externalDocuments()
       return documents.find((one) => one.ledgerId === ledgerId)
     }
     /** Only a connection that has started can bring files back or prove that they all are. */
@@ -203,7 +204,7 @@ export class TokenEngines {
     ui.offloadLedgers = async () => {
       const records = ui.registry.records()
       const ledgers = []
-      for (const document of await activeExternalDocuments(this.app, factoryOf(this.deps))) {
+      for (const document of await this.externalDocuments()) {
         const id = records.find((one) => one.ledgerId === document.ledgerId)?.id
         const files = []
         // Nobody follows the records of a connection that left; an original may be here again.
@@ -436,6 +437,8 @@ export class TokenEngines {
       // Not with the runtime: a record that stays is watched through this very port.
       TokenSettingsPort.forget(ui, id)
       if (ui.registry.records().length === 0) releaseVaultPathGuard(this.app.vault)
+      // What it could not bring back may be within reach of another connection.
+      else if (this.leftBehind().any()) void this.flushUploads()
     }
     ui.retryConnection = async (id, assertCurrent) => {
       assertCurrent()
@@ -578,6 +581,27 @@ export class TokenEngines {
       if (inspecting) this.startupCancels.get(id)?.()
     }
   }
+  /** What every ledger on this device says about offloaded files, each file under one owner. */
+  private async externalDocuments() {
+    return withoutTakenOver(await activeExternalDocuments(this.app, factoryOf(this.deps)))
+  }
+  /** Its connection is gone from this device. One that is paused, starting, being deleted or
+   * replaced still has its record. */
+  private hasLeft(ledgerId: string): boolean {
+    return !this.ui.registry.hasRecord((one) => one.ledgerId === ledgerId)
+  }
+  private leftBehind(): LeftBehind {
+    const manager = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
+    const left = () => manager.unattended().filter((id) => this.hasLeft(id))
+    return {
+      any: () => left().length > 0,
+      has: (id) => this.hasLeft(id),
+      documents: async () => {
+        const ids = new Set(left())
+        return (await this.externalDocuments()).filter((one) => ids.has(one.ledgerId))
+      },
+    }
+  }
   private offloadedElsewhere(path: string): boolean {
     return tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault)).isOffloaded(path)
   }
@@ -658,7 +682,7 @@ export class TokenEngines {
   start(): void {
     if (this.closed) return
     const teardown = pendingTeardown(this.app)
-    const documents = teardown.then(() => activeExternalDocuments(this.app, factoryOf(this.deps)))
+    const documents = teardown.then(() => this.externalDocuments())
     const beforeOpening = documents.then(async (found) => {
       const manager = tokenOffloadsOf(this.app.vault, pathCoordinatorOf(this.app.vault))
       const records = this.ui.registry.records()
@@ -1402,6 +1426,7 @@ export class TokenEngines {
               editCopiesOf(this.app.vault).capture(ordinary, paths, fingerprint),
             rememberIdentity: (path) => this.localFiles.remember(path),
             hydratedIdentity: (path) => this.localFiles.hydrated(path),
+            leftBehind: this.leftBehind(),
           })
         )
         this.offloadPorts.set(record.id, offloads)
@@ -1510,7 +1535,10 @@ export class TokenEngines {
           state,
           engineState: offloads.state,
           engineClient: offloads.client,
-          preparePlacement: (paths) => manager.prepareIncoming(record.ledgerId, paths, ordinary),
+          preparePlacement: (paths) =>
+            manager.prepareIncoming(record.ledgerId, paths, ordinary, (id) => this.hasLeft(id)),
+          takeOver: offloads.takeOver,
+          exchanged: offloads.bringTaken,
           recoverPlacement: () => ordinary.recover(),
           retirePlacement: (generation, archive) => ordinary.retireGeneration(generation, archive),
           fencePlacement: (head) => ordinary.fenceRecovery(state, head),
@@ -1624,6 +1652,8 @@ export class TokenEngines {
             if (report) {
               ordinary.completeInitialExchange()
               own.settle()
+              if (!this.ui.registry.hasRecord((one) => one.id === record.id && one.paused))
+                void offloads.bringTaken()
             }
             this.progressChanged(record.id, status, report)
           },

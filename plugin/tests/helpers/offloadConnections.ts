@@ -260,9 +260,12 @@ export class SampleServer {
     if (route === '/v2/changes') {
       const since = Number(url.searchParams.get('since') ?? 0)
       return Response.json({
-        items: this.events.filter(
-          (one) => (one.cursor as number) > since && inside(one.path as string)
-        ),
+        // Where a file was before is not told to a key that could not see it there.
+        items: this.events
+          .filter((one) => (one.cursor as number) > since && inside(one.path as string))
+          .map((one) =>
+            one.prev_path && !inside(one.prev_path as string) ? { ...one, prev_path: null } : one
+          ),
         cursor: this.cursor,
         next: null,
       })

@@ -88,6 +88,7 @@ import { boundedNativeRead } from './nativeReadDeadline'
 import type { ConnectionItem } from './shareSets'
 import { UploadQuietPeriod } from './uploadQuietPeriod'
 import type { SyncStartupPhase } from './startupTimeline'
+import type { ListedFile } from './external/takeOver'
 
 export interface TokenEngineOptions {
   mobile?: boolean
@@ -113,6 +114,13 @@ export interface TokenEngineOptions {
   ownSettingsPath?: string
   applied?(change: import('@abele/sync-sdk/core').AppliedChange): void
   preparePlacement?(paths: readonly string[]): Promise<void>
+  /** Files an earlier connection left only on the server, where the server's answer names them. */
+  takeOver?(
+    listed: ReadonlyMap<string, ListedFile | null>,
+    excluded: (path: string, size: number) => boolean
+  ): Promise<void>
+  /** An exchange is complete and the engine's queue is free. */
+  exchanged?(): Promise<void>
   recoverPlacement?(): Promise<void>
   retirePlacement?(generation: string, archive: (value: unknown) => Promise<void>): Promise<void>
   fencePlacement?(head: number): Promise<void>
@@ -1003,6 +1011,7 @@ export class TokenEngineRuntime
             if (!url.searchParams.get('next')) this.manifestIds.clear()
             for (const item of page.items) this.manifestIds.add(item.file_id)
             this.nameCandidates(page.items.map((item) => item.path))
+            await this.takeOver(page.items.map((item) => [item.file_id, item]))
             const incomingPaths: string[] = []
             for (const item of page.items)
               if ((await options.state.byFileId(item.file_id))?.versionId !== item.version_id)
@@ -1076,6 +1085,11 @@ export class TokenEngineRuntime
                 event.type === 'content'
                   ? [event.item.path, ...(event.prev_path ? [event.prev_path] : [])]
                   : [event.path]
+              )
+            )
+            await this.takeOver(
+              page.items.map((one) =>
+                one.type === 'content' ? [one.item.file_id, one.item] : [one.file_id, null]
               )
             )
             const incomingPaths: string[] = []
@@ -3223,6 +3237,7 @@ export class TokenEngineRuntime
       )
       if (this.runFailure !== undefined && !this.yieldedForReview(this.runFailure))
         throw this.runFailure
+      await this.options.exchanged?.()
       await this.outbox.drain(retryHeld)
     } catch (error) {
       if (this.rootIssue) this.assertHeld()
@@ -3570,6 +3585,25 @@ export class TokenEngineRuntime
     return (
       this.covers(path) &&
       !this.localExcluded(this.placement?.toServer(path, 'TokenEngineRuntime') ?? path, size)
+    )
+  }
+  private async takeOver(items: (readonly [string, V2ManifestItem | null])[]): Promise<void> {
+    await this.options.takeOver?.(
+      new Map(
+        items.map(([id, item]) => [
+          id,
+          item && item.kind !== 'directory'
+            ? {
+                path: item.path,
+                versionId: item.version_id,
+                sha: item.sha,
+                size: item.size,
+                mtime: item.mtime,
+              }
+            : null,
+        ])
+      ),
+      (path, size) => this.localExcluded(path, size)
     )
   }
   private localExcluded(path: string, size: number): boolean {

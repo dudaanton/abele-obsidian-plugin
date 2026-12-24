@@ -17,7 +17,11 @@ import { ExternalFileHost } from './external/ObsidianExternalFileHost'
 import { activateExternalFiles, recoverOrphanPrivateArtifacts } from './external/pluginSafety'
 import { ExternalState } from './external/state'
 import { pluginRepresentation } from './external/pluginRepresentation'
-import type { ConnectionBinding, ExternalRecord } from './external/records'
+import {
+  ConnectionBindingSchema,
+  type ConnectionBinding,
+  type ExternalRecord,
+} from './external/records'
 import type { RuntimeFence } from './external/recovery'
 import type { IndexedDbStateStore } from './IndexedDbStateStore'
 import type { ExternalDescription, TokenOffloadCoordinator } from './tokenOffloadCoordinator'
@@ -30,6 +34,10 @@ import { placedExternalHost } from './placedExternalHost'
 import { absentOriginals } from './external/absentOriginals'
 import { OnlyOnServer, type OffloadedFile } from './external/onlyOnServer'
 import { EXTERNAL_HELD } from './notSyncedState'
+import { takeOverOperation, type LeftBehind, type ListedFile } from './external/takeOver'
+
+/** Taken over, but not back on this device yet. */
+const RETURNING = 'token-offload-returning'
 
 /** Composition of the existing durable external-file state machine with token authority. */
 export async function tokenOffloadConnection(input: {
@@ -57,6 +65,7 @@ export async function tokenOffloadConnection(input: {
   ): Promise<void>
   rememberIdentity(path: string): void | Promise<void>
   hydratedIdentity(path: string): void | Promise<void>
+  leftBehind?: LeftBehind
 }) {
   const { state, ledgerId, fence, manager } = input
   const toLocal = (path: string) => input.placement?.toLocal(path) ?? path
@@ -396,9 +405,199 @@ export async function tokenOffloadConnection(input: {
     if ((await state.getMeta('token-offload-disconnect')) !== null)
       await run(() => state.setMeta('token-offload-disconnect', null))
   }
+  const returning = new Set(JSON.parse((await state.getMeta(RETURNING)) ?? '[]') as string[])
+  /** What this connection could not confirm. News about the file brings another version. */
+  const unconfirmed = new Set<string>()
+  const stubOf = async (file: ExternalRecord) => {
+    if (!file.projectionPath || !file.projectionSha) return null
+    try {
+      const path = toServer(file.projectionPath)
+      if (!(await host.exists(path))) return null
+      return (await sha256(await host.read(path))) === file.projectionSha ? path : null
+    } catch (error) {
+      // It lies outside this connection's folder.
+      console.debug('[abele-sync] the stub of an abandoned file stays', error)
+      return null
+    }
+  }
+  /** The server confirms that this connection still reaches the file as it knows it. */
+  const confirmed = async (head: StateEntry): Promise<boolean> => {
+    const version = JSON.stringify([head.fileId, head.versionId])
+    if (unconfirmed.has(version)) return false
+    try {
+      await input.client().verifyExternalFile(head.fileId, {
+        version_id: head.versionId,
+        path: head.wirePath,
+        sha: head.sha,
+        size: head.size,
+      })
+      return true
+    } catch (error) {
+      fence.assertReady()
+      if ((error as { code?: string }).code !== 'offline') unconfirmed.add(version)
+      console.debug('[abele-sync] an abandoned file is not confirmed', head.fileId, error)
+      return false
+    }
+  }
+  /** Take over files whose own connection has left this device, where this one reaches the same
+   * content under the same identity. `listed` is what the server just said about files, null for
+   * one that is gone. Runs inside the engine's queue, before anything of that page is applied. */
+  const takeOver = async (
+    listed: ReadonlyMap<string, ListedFile | null>,
+    excluded: (path: string, size: number) => boolean
+  ): Promise<void> => {
+    const left = input.leftBehind
+    if (!left?.any()) return
+    await manager.takeOver(async () => {
+      const binding = ConnectionBindingSchema.parse(input.binding)
+      for (const document of await left.documents()) {
+        if (
+          document.binding.endpoint !== binding.endpoint ||
+          document.binding.vaultId !== binding.vaultId
+        )
+          continue
+        let remaining = document.files
+        for (const file of document.files) {
+          const base = file.lastProvenLocalBase
+          if (!base || (file.representation === 'hydrated' && !file.pendingOperationId)) continue
+          const row = listed.get(file.fileId)
+          const known = await state.byFileId(file.fileId)
+          const same = (one?: { sha: string; size: number } | null) =>
+            one?.sha === base.sha && one.size === base.size
+          // Its base, or a later version of the same file where this connection has no other idea.
+          const reached = row && (!known || same(known) || same(row))
+          const head: StateEntry | null = !row
+            ? same(known)
+              ? known
+              : null
+            : !reached || (known?.versionId === row.versionId && known.wirePath === row.path)
+              ? reached
+                ? known
+                : null
+              : { ...row, wirePath: row.path, fileId: file.fileId }
+          if (!head || excluded(head.path, head.size)) continue
+          // Deleted there, and another file is in its place: nothing is left to own.
+          const replaced =
+            row === null &&
+            [...listed].some(
+              ([id, one]) =>
+                id !== file.fileId &&
+                one &&
+                toLocal(one.path).toLowerCase() === head.path.toLowerCase()
+            )
+          const occupant = await state.get(head.path)
+          if (occupant && occupant.fileId !== file.fileId) continue
+          // With an original here it is an ordinary file, and nothing has to come back.
+          if ((await host.exists(head.path)) || (known && (await host.exists(known.path)))) continue
+          if (row === undefined && !(await confirmed(head))) continue
+          await adopt(document.ledgerId, file, head, head !== known, replaced)
+          // It is this ledger's in memory as well by now, so nobody saw it unprotected.
+          remaining = remaining.filter((one) => one !== file)
+          manager.release(document.ledgerId, absentOriginals({ ...document, files: remaining }))
+        }
+      }
+    })
+  }
+  /** One commit in this ledger makes the file its own and ends every earlier claim. */
+  const adopt = async (
+    from: string,
+    file: ExternalRecord,
+    head: StateEntry,
+    news: boolean,
+    gone: boolean
+  ) => {
+    const stub = await stubOf(file)
+    await openStore()
+    const document = await external.snapshot()
+    const own = document.files.find((one) => one.fileId === file.fileId)
+    const claimed = !!own && (own.representation !== 'hydrated' || !!own.pendingOperationId)
+    const { fileId, versionId, sha, size, mtime } = head
+    const expected = { fileId, versionId, path: head.wirePath, sha, size }
+    const next: ExternalRecord = {
+      schema: 1,
+      ledgerId,
+      binding: document.binding,
+      fileId,
+      representation: 'remote-only',
+      preference: own?.preference ?? file.preference,
+      pinned: own?.pinned ?? file.pinned,
+      projectionPath: stub,
+      projectionSha: stub && file.projectionSha,
+      localRevision: own ? own.localRevision + 1 : 0,
+      pendingOperationId: null,
+      availability: 'active',
+      blockingReason: null,
+      // Recovery copies keep the base they were proven with.
+      lastProvenLocalBase: own?.retained.length
+        ? own.lastProvenLocalBase
+        : { ...expected, mtime: Math.trunc(mtime) },
+      retained: own?.retained ?? [],
+    }
+    const back = [...new Set([...returning, fileId])]
+    await external.commit({
+      expectedRevision: document.revision,
+      files: claimed || gone ? [] : [{ expectedRevision: own?.localRevision ?? null, next }],
+      operations: [
+        {
+          expectedRevision: null,
+          next: takeOverOperation(from, claimed ? own : next, expected),
+        },
+      ],
+      ledger: gone
+        ? {}
+        : {
+            ...(news ? { putEntries: [head] } : {}),
+            metadata: [{ key: RETURNING, value: JSON.stringify(back) }],
+          },
+    })
+    if (gone) return
+    returning.add(fileId)
+    await refresh([fileId])
+    console.debug('[abele-sync] took over an offloaded file', fileId)
+  }
+  /** Download what was taken over. One that cannot come now is tried after the next exchange. */
+  const bring = async (): Promise<void> => {
+    let changed = false
+    for (const id of [...returning]) {
+      const api = await store()
+      let file = await api.get(id)
+      try {
+        const entry = await state.byFileId(id)
+        if (entry && file?.availability === 'active' && file.representation !== 'hydrated')
+          await download(toLocal(entry.path), entry, undefined, true)
+        await api.settleInterrupted(id)
+      } catch (error) {
+        fence.assertReady()
+        console.debug('[abele-sync] a file taken over comes back later', id, error)
+      }
+      file = await api.get(id)
+      const over = !file || ['deleted', 'detached'].includes(file.availability)
+      if (!over && (file.representation !== 'hydrated' || file.pendingOperationId)) continue
+      returning.delete(id)
+      changed = true
+    }
+    if (changed)
+      await run(() =>
+        state.setMeta(RETURNING, returning.size ? JSON.stringify([...returning]) : null)
+      )
+  }
+  let bringing: Promise<void> | undefined
+  const bringTaken = async (): Promise<void> => {
+    if (!returning.size) return
+    bringing ??= bring()
+      .catch((error: unknown) =>
+        console.debug('[abele-sync] files taken over come back later', error)
+      )
+      .finally(() => {
+        bringing = undefined
+      })
+    await bringing
+  }
   manager.hydrator(ledgerId, hydrate)
   await refresh()
   return {
+    takeOver,
+    bringTaken,
     /** Diagnostics: how file classification used its cache since the connection started. */
     classification: () => representation.classificationStats(),
     includes: (path: string) => input.includes(path),
@@ -446,7 +645,9 @@ export async function tokenOffloadConnection(input: {
     fs: manager.fileSystem(
       input.placement?.localFileSystem(representation.fileSystem()) ?? representation.fileSystem(),
       (path) => input.includes(path),
-      ledgerId
+      ledgerId,
+      async (id, file) =>
+        !!input.leftBehind?.has(id) && (await state.get(file.path))?.size !== file.size
     ),
     state: representation.stateStore(),
     /** Settle what an earlier run left behind. Called before the first exchange, offline safe. */

@@ -126,6 +126,25 @@ export class TokenOffloadCoordinator {
     return cached ? { ...cached, available: false } : null
   }
   constructor(readonly locks: PathCoordinator) {}
+  /** Two connections may reach the same abandoned file; only one of them may take it over. Entered
+   * from inside a connection's own queue and never the other way round. */
+  private takingOver: Promise<unknown> = Promise.resolve()
+  takeOver<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.takingOver.then(work)
+    this.takingOver = next.catch(() => {})
+    return next
+  }
+  /** Ledgers that hold files on the server while no connection of theirs is running. */
+  unattended(): string[] {
+    return [...this.absent].flatMap(([id, one]) =>
+      one.files.length && !this.providers.has(id) ? [id] : []
+    )
+  }
+  /** Another ledger answers for these files now. */
+  release(id: string, files: FileInfo[]): void {
+    const known = this.absent.get(id)
+    if (known) this.remember(id, files, known.artifacts)
+  }
   /** Pool reset drains providers first. Keep the object held by registered UI handlers. */
   clearDrainedState(): void {
     if (this.providers.size || this.inflight.size)
@@ -290,23 +309,29 @@ export class TokenOffloadCoordinator {
   async prepareIncoming(
     owner: string,
     paths: readonly string[],
-    physical?: Pick<FileSystem, 'stat'>
+    physical?: Pick<FileSystem, 'stat'>,
+    /** Whether a ledger's connection has left for good. What it holds cannot come back through
+     * it, and what this connection could take over is its own by now. */
+    left?: (id: string) => boolean
   ): Promise<void> {
     const absent = this.absent.get(owner)?.files ?? []
     await this.prepare(
       paths.filter((path) => !absent.some((file) => caseKey(file.path) === caseKey(path))),
       undefined,
-      physical
+      physical,
+      left
     )
   }
   /** Returns where the downloaded files are now: a rename elsewhere may have moved them. */
   async prepare(
     paths: readonly string[],
     signal?: AbortSignal,
-    physical?: Pick<FileSystem, 'stat'>
+    physical?: Pick<FileSystem, 'stat'>,
+    left?: (id: string) => boolean
   ): Promise<string[]> {
     const placed: string[] = []
-    for (const [id, snapshot] of this.absent)
+    for (const [id, snapshot] of this.absent) {
+      if (snapshot.files.length && left?.(id)) continue
       for (const file of snapshot.files)
         if (
           paths.some(
@@ -338,14 +363,30 @@ export class TokenOffloadCoordinator {
           const at = await running
           placed.push(typeof at === 'string' ? at : file.path)
         }
+    }
     return placed
   }
-  fileSystem(fs: FileSystem, includes: (path: string) => boolean, owner?: string): FileSystem {
+  fileSystem(
+    fs: FileSystem,
+    includes: (path: string) => boolean,
+    owner?: string,
+    /** Whether a file of another ledger means nothing to this connection: its own connection has
+     * left for good, and this one never had it. */
+    stale?: (id: string, file: FileInfo) => Promise<boolean>
+  ): FileSystem {
     const virtual = () =>
       [...this.absent]
         .filter(([id]) => id !== owner)
         .flatMap(([, one]) => one.files)
         .filter((one) => includes(one.path))
+    const present = async (wanted: (file: FileInfo) => boolean) => {
+      const files: FileInfo[] = []
+      for (const [id, one] of [...this.absent])
+        if (id !== owner)
+          for (const file of one.files)
+            if (includes(file.path) && wanted(file) && !(await stale?.(id, file))) files.push(file)
+      return files
+    }
     const artifact = (path: string) =>
       [...this.absent.values()].some((one) =>
         one.artifacts.some((item) => caseKey(item) === caseKey(path))
@@ -368,7 +409,7 @@ export class TokenOffloadCoordinator {
             )
               return Promise.resolve(undefined)
             return install.call(target, items, (view: FileSystem, flush: () => Promise<void>) =>
-              work(this.fileSystem(view, includes, owner), flush)
+              work(this.fileSystem(view, includes, owner, stale), flush)
             )
           }
         }
@@ -386,11 +427,10 @@ export class TokenOffloadCoordinator {
               }[]
             ).filter((one) => !artifact(one.path))
             const seen = new Set(children.map((one) => caseKey(one.path)))
-            for (const info of virtual())
-              if (
-                info.path.slice(0, Math.max(0, info.path.lastIndexOf('/'))) === parent &&
-                !seen.has(caseKey(info.path))
-              ) {
+            for (const info of await present(
+              (one) => one.path.slice(0, Math.max(0, one.path.lastIndexOf('/'))) === parent
+            ))
+              if (!seen.has(caseKey(info.path))) {
                 seen.add(caseKey(info.path))
                 children.push({ path: info.path, kind: 'file' })
               }
@@ -404,7 +444,7 @@ export class TokenOffloadCoordinator {
                 seen.add(caseKey(info.path))
                 yield info
               }
-            for (const info of virtual())
+            for (const info of await present((one) => !seen.has(caseKey(one.path))))
               if (!seen.has(caseKey(info.path))) {
                 seen.add(caseKey(info.path))
                 yield { ...info }
@@ -415,7 +455,7 @@ export class TokenOffloadCoordinator {
             artifact(path)
               ? null
               : ((await target.stat(path)) ??
-                virtual().find((one) => caseKey(one.path) === caseKey(path)) ??
+                (await present((one) => caseKey(one.path) === caseKey(path)))[0] ??
                 null)
         if (
           method === 'read' ||

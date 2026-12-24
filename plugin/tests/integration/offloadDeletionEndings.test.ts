@@ -142,9 +142,7 @@ describe('a file on the server whose own connection has left', () => {
     }
   })
 
-  // BUG: the records of the connection that left still claim the file, and nobody can download it
-  // for them, so the sync of every other connection stops at it.
-  it.fails('comes back through another connection that reaches it', async () => {
+  it('comes back through another connection that reaches it', async () => {
     const { s, vault } = await leftBehind()
     try {
       await s.ui.pause(vault.id, false)
