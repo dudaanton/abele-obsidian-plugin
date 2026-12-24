@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HELD_FLASH, heldFlash } from '../e2e/helpers/heldFlash'
-import { WAIT_PRELUDE } from '../e2e/helpers/wait'
+import { until, wait, WAIT_PRELUDE } from '../e2e/helpers/wait'
 import { probeSnippet, runProbe } from '../helpers/probeSnippet'
 
 beforeEach(() => vi.useFakeTimers())
@@ -38,6 +38,20 @@ async function noteFlash(view: unknown) {
   return done
 }
 
+async function highlightFlash(view: unknown) {
+  const code = probeSnippet('bookHighlights', 'const look = () => {', 'noteLeaf.detach()')
+  const done = runProbe<{ visible: boolean; flashed: string[] }>(`${code}; return out[m]`, {
+    nv: view,
+    m: 'preview',
+    out: {},
+    until,
+    wait,
+    heldFlash,
+  })
+  await vi.advanceTimersByTimeAsync(20_000)
+  return done
+}
+
 it('sees a note scrolled away from the line after it was first shown', async () => {
   const { line, view } = note('claim')
   setTimeout(() => (line.top = -5000), 1200)
@@ -63,6 +77,19 @@ it('tells what it saw when the line never shows', async () => {
   const { line, view } = note('claim')
   line.flashed = false
   expect(await noteFlash(view)).toMatchObject({ open: true, flashed: 0, holds: false })
+})
+
+it('sees a highlight scrolled away after it was first shown', async () => {
+  const { line, view } = note('claim')
+  setTimeout(() => (line.top = -5000), 1200)
+  setTimeout(() => (line.flashed = false), 2500)
+  expect(await highlightFlash(view)).toMatchObject({ visible: false, flashed: ['blue:claim'] })
+})
+
+it('passes a highlight kept on screen', async () => {
+  const { line, view } = note('claim')
+  setTimeout(() => (line.flashed = false), 2500)
+  expect(await highlightFlash(view)).toMatchObject({ visible: true, flashed: ['blue:claim'] })
 })
 
 it('waits for a note which cannot be looked at yet', async () => {

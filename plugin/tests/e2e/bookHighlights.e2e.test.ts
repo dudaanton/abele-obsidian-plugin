@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { READER_REST } from './helpers/readerRest'
+import { HELD_FLASH } from './helpers/heldFlash'
 import { WAIT_PRELUDE } from './helpers/wait'
 import { buildRichEpub } from '../fixtures/books/richBook'
 import { buildPlainPdf } from '../fixtures/books/pdfFixture'
@@ -24,6 +25,7 @@ const PDF_NOTE = `${DIR}/plain highlights.md`
 const PRELUDE = `
   ${WAIT_PRELUDE}
   ${READER_REST}
+  ${HELD_FLASH}
   /** What the probe cannot go on without: says which of its waits ran out. */
   const need = async (label, fn, ms = 10000) => {
     const v = await until(fn, ms)
@@ -243,8 +245,7 @@ describe.skipIf(!available)('highlights, links and search', () => {
             }
           }
           // Lines are measured as the note is drawn and it is scrolled again; the flash outlasts that.
-          await until(() => { const seen = look(); return seen.flashed.length && seen.visible }, 2000, 50)
-          out[m] = look()
+          out[m] = await heldFlash(look, (s) => s.flashed.length, (s) => s.flashed.length && s.visible)
           noteLeaf.detach()
         }
       } finally {
