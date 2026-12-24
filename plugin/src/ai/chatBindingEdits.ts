@@ -1,6 +1,7 @@
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { prepareBindingEdit } from '@/selection/bindingEdits'
 import type { ReplyTextRenderer } from './replyPassage'
+import { fencedBlocks } from '@/helpers/fencedBlocks'
 import { nanoid } from 'nanoid'
 import type { ChatMessage } from './types'
 import { prepareSelectionRevision } from './chatAnchorStore'
@@ -97,7 +98,6 @@ export function prepareChatBindingEdit(
     const lineStart = content.lastIndexOf('\n', passage.from - 1) + 1
     const lineEnd = content.indexOf('\n', passage.from)
     const line = content.slice(lineStart, lineEnd < 0 ? undefined : lineEnd)
-    const prefix = content.slice(0, lineStart)
     const syntax = [...line.matchAll(/\[\[[^\n]*?\]\]|\[[^\n]*?\]\([^)]*\)|`+[^`]*`+/gu)]
     const overlaps = syntax.some((match) => {
       const from = lineStart + match.index
@@ -105,7 +105,9 @@ export function prepareChatBindingEdit(
     })
     if (
       overlaps ||
-      (prefix.match(/^\s*(?:```|~~~)/gm)?.length ?? 0) % 2 ||
+      fencedBlocks(content).some(
+        (block) => passage.from >= block.from && passage.from < block.to
+      ) ||
       /[[\]`]/u.test(passage.old)
     )
       throw new UiError(uiMessage('streamBError.9d5338e70f'))

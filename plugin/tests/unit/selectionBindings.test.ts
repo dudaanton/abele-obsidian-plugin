@@ -15,20 +15,30 @@ describe('verified selection decoration', () => {
     expect(patch.result).toBe('lamp then **[[Cards/Sample|lamp]]**')
     expect(await render(patch.result)).toBe('lamp then lamp')
   })
-  it.each(['[[Other|lamp]]', '[lamp](sample.md)', '`lamp`', '```\nlamp\n```'])(
-    'does not nest a link in existing syntax: %s',
-    async (source) => {
-      await expect(
-        prepareChatBindingEdit(
-          source,
-          'lamp',
-          (await render(source)).indexOf('lamp'),
-          render,
-          'Cards/Sample.md'
-        )
-      ).rejects.toThrow()
-    }
-  )
+  it.each([
+    '[[Other|lamp]]',
+    '[lamp](sample.md)',
+    '`lamp`',
+    '```\nlamp\n```',
+    '```md\n```js\nlamp\n```',
+    '> ```\n> lamp\n> ```',
+  ])('does not nest a link in existing syntax: %s', async (source) => {
+    await expect(
+      prepareChatBindingEdit(
+        source,
+        'lamp',
+        (await render(source)).indexOf('lamp'),
+        render,
+        'Cards/Sample.md'
+      )
+    ).rejects.toThrow()
+  })
+  it('links a word after a line that begins with words in three ticks', async () => {
+    const source = '```sample``` is a word\nlamp'
+    const at = source.indexOf('lamp')
+    const patch = await prepareChatBindingEdit(source, 'lamp', at, render, 'Cards/Sample.md')
+    expect(patch.result).toBe('```sample``` is a word\n[[Cards/Sample|lamp]]')
+  })
   it('requires the actual replacement to preserve all rendered text', async () => {
     await expect(prepareBindingEdit('lamp', 'lamp', 0, render, () => 'changed')).rejects.toThrow(
       /render/
