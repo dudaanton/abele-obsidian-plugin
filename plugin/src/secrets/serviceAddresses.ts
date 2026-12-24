@@ -173,3 +173,12 @@ export function clearUnconfirmed(
   waiting.delete(pairOf(pair))
   rewriteNotes(settings, (slot) => waiting.has(pairOf(slot)))
 }
+
+/** Puts the wait back after an approval that could not be saved, in the settings as they are now. */
+export function restoreUnconfirmed(
+  settings: AbeleSettings,
+  pair: { keyId: string; origin: string }
+): void {
+  const waiting = new Set([...unconfirmedDestinations(settings), pair].map(pairOf))
+  rewriteNotes(settings, (slot) => waiting.has(pairOf(slot)))
+}

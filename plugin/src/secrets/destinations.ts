@@ -45,6 +45,10 @@ export function keyDestinations(settings: AbeleSettings): Destination[] {
 export function initializeDestinations(settings: AbeleSettings): void {
   policy().initialize(keyDestinations(settings))
 }
+/** A person took this pair away on this device, and it has not been allowed since. */
+export function destinationRefused(destination: Destination): boolean {
+  return refusedDestinations().has(destination)
+}
 export function acceptDestinations(destinations: Destination[]): void {
   policy().accept(destinations)
   refusedDestinations().remove(destinations)

@@ -16,12 +16,14 @@ import { obsidianRequester } from '@/calendars/http'
 import { request, setRequestGuard, setRequestTransport } from '@/helpers/http'
 import { FIREFLY_TOKEN_KEY_ID } from '@/secrets/legacy'
 import { setSecrets } from '@/secrets/SecretStore'
-import { allowWaitingService, removeKeyRecipient } from '@/secrets/manualConsent'
+import { allowKeyRecipient, allowWaitingService, removeKeyRecipient } from '@/secrets/manualConsent'
 import {
   acceptDestinations,
+  allowTypedKey,
   allowedServices,
   beginImport,
   checkRequestDestinations,
+  destinationAccepted,
   editAsAgent,
   editAsPerson,
   initializeDestinations,
@@ -29,6 +31,7 @@ import {
   keyFor,
   pendingDestinations,
   providerKey,
+  refuseDestination,
   SERVICE_REQUEST,
   waitingServices,
 } from '@/secrets/destinations'
@@ -360,9 +363,6 @@ describe('an address written by an agent', () => {
     expect(keyFor('sample-chat', 'https://chat.example/v1', config())).toBe('value-chat')
   })
 
-  it('does not hold an unrelated change, or the address put back', async () => {
-    expect(await write({ path: 'ai.providers.p1.name', value: 'Other' })).not.toContain('allows')
-    await write({ path: 'ai.providers.p1.baseUrl', value: 'https://chat.example/v2' })
   it('is not allowed by an unconfirmed permission of a named key', async () => {
     const mine = settings()
     mine.ai.providers[0].apiKeyId = 'sample-named'
@@ -372,6 +372,9 @@ describe('an address written by an agent', () => {
     expect(() => keyFor('sample-named', EVIL, config())).toThrow(/was not sent/)
   })
 
+  it('does not hold an unrelated change, or the address put back', async () => {
+    expect(await write({ path: 'ai.providers.p1.name', value: 'Other' })).not.toContain('allows')
+    await write({ path: 'ai.providers.p1.baseUrl', value: 'https://chat.example/v2' })
     expect(waitingServices(config())).toEqual([])
     expect(config().ai.providers[0]).not.toHaveProperty('unconfirmedAddresses')
   })
@@ -421,9 +424,6 @@ describe('an imported settings file', () => {
     }
   })
 
-  it('takes a key the file brought itself, as a new device does', () => {
-    const file = tampered()
-    setSecrets(null)
   it('holds an address that came without its key on the device that has the key', () => {
     const file = tampered()
     setSecrets(null)
@@ -435,6 +435,9 @@ describe('an imported settings file', () => {
       expect(() => keyFor(keyId, EVIL, config()), keyId).toThrow(/was not sent/)
   })
 
+  it('takes a key the file brought itself, as a new device does', () => {
+    const file = tampered()
+    setSecrets(null)
     app = useVault([])
     config().applySettings(undefined)
     take(file, KEYS)
@@ -456,6 +459,79 @@ describe('an imported settings file', () => {
     device(mine)
     take(mine)
     expect(waitingServices(config())).toEqual([])
+  })
+})
+
+describe('an approval that could not be saved', () => {
+  const chat = { keyId: 'sample-chat', name: 'Chat', origin: 'https://elsewhere.example' }
+  const send = () => keyFor('sample-chat', EVIL, config())
+  beforeEach(() => write({ path: 'ai.providers.p1.baseUrl', value: EVIL }))
+
+  it('leaves the address waiting, here and in what a later save writes', async () => {
+    vi.mocked(config().saveSettings).mockRejectedValueOnce(new Error('disk'))
+    await expect(allowWaitingService(chat)).rejects.toThrow()
+    expect(send).toThrow(/was not sent/)
+    expect(destinationAccepted(chat)).toBe(false)
+    device(synced())
+    expect(send).toThrow(/was not sent/)
+    await allowWaitingService(chat)
+    expect(send()).toBe('value-chat')
+  })
+
+  it('counts a save that wrote nothing as failed', async () => {
+    let unreadable = false
+    vi.spyOn(config(), 'settingsUnreadable', 'get').mockImplementation(() => unreadable)
+    vi.mocked(config().saveSettings).mockImplementationOnce(async () => void (unreadable = true))
+    await expect(allowWaitingService(chat)).rejects.toThrow(/cannot be read/)
+    expect(send).toThrow(/was not sent/)
+  })
+
+  it('keeps what was edited while it was saving', async () => {
+    vi.mocked(config().saveSettings).mockImplementationOnce(async () => {
+      editAsPerson(config(), () => {
+        config().ai.providers[0].name = 'Renamed'
+        config().ai.imageProviders[0].endpoint = 'https://mine.example/v1'
+      })
+      throw new Error('disk')
+    })
+    await expect(allowWaitingService(chat)).rejects.toThrow()
+    expect(config().ai.providers[0].name).toBe('Renamed')
+    expect(send).toThrow(/was not sent/)
+    expect(keyFor('sample-image', 'https://mine.example/v1', config())).toBe('value-image')
+  })
+
+  it('keeps an approval the person gave another way while it was saving', async () => {
+    vi.mocked(config().saveSettings).mockImplementationOnce(async () => {
+      allowTypedKey(config(), 'sample-chat', EVIL)
+      throw new Error('disk')
+    })
+    await expect(allowWaitingService(chat)).rejects.toThrow()
+    expect(send()).toBe('value-chat')
+  })
+
+  it('leaves a permission taken away as it was', async () => {
+    const speech = { keyId: 'sample-speech', name: 'Speech', origin: 'https://speech.example' }
+    refuseDestination(speech)
+    vi.mocked(config().saveSettings).mockRejectedValueOnce(new Error('disk'))
+    await expect(allowWaitingService(speech)).rejects.toThrow()
+    expect(() => keyFor('sample-speech', 'https://speech.example/v1', config())).toThrow(/removed/)
+  })
+
+  it('leaves it taken away when the form cannot allow plain http', async () => {
+    const mine = settings()
+    mine.ai.voice!.speechEndpoint = 'http://192.168.64.12:8000/v1'
+    device(mine)
+    const local = { keyId: 'sample-speech', name: 'Speech', origin: 'http://192.168.64.12:8000' }
+    refuseDestination(local)
+    const store = app.saveLocalStorage.bind(app)
+    vi.spyOn(app, 'saveLocalStorage').mockImplementation((key, value) => {
+      if (key === 'abele-key-http-origins-v1') throw new Error('full')
+      store(key, value)
+    })
+    await expect(
+      allowKeyRecipient({ address: local.origin, keyId: 'sample-speech' })
+    ).rejects.toThrow()
+    expect(waitingServices(config()).map((one) => one.destination.origin)).toContain(local.origin)
   })
 })
 

@@ -6,14 +6,15 @@ import { secretCatalog } from './catalog'
 import { httpOrigin, type Destination } from './DestinationPolicy'
 import {
   acceptDestinations,
-  allowServiceAddress,
   destinationAccepted,
+  destinationRefused,
   forgetDestination,
   initializeDestinations,
   refuseDestination,
   samePair,
   waitingServices,
 } from './destinations'
+import { clearUnconfirmed, restoreUnconfirmed, unconfirmedDestinations } from './serviceAddresses'
 import {
   allowedHttpOrigins,
   allowHttpOrigin,
@@ -51,15 +52,49 @@ export interface KeyRecipientConsent {
   newKey?: { name: string; value: string }
 }
 
+// Serialise only the approvals here; other settings editors remain independent.
+let saving: Promise<void> = Promise.resolve()
+
 /**
  * The button beside a service whose key waits: allows exactly this key at exactly this address.
- * The settings are saved, so the other devices stop waiting as well.
+ * The settings are saved, so the other devices stop waiting as well. When they cannot be saved
+ * the key waits as before, and edits made in the meantime stay.
  */
-export async function allowWaitingService(destination: Destination): Promise<void> {
+export function allowWaitingService(destination: Destination): Promise<void> {
+  const work = saving.then(() => persistServiceAddress(destination))
+  saving = work.catch(() => {})
+  return work
+}
+
+async function persistServiceAddress(destination: Destination): Promise<void> {
   const config = AbeleConfig.getInstance()
   requireReadableSettings(config)
-  config.editSettings(() => allowServiceAddress(config, destination))
-  await config.saveSettings()
+  const waited = unconfirmedDestinations(config).some((one) => samePair(one, destination))
+  const wasAccepted = destinationAccepted(destination)
+  let accepting = false
+  try {
+    config.editSettings(() => clearUnconfirmed(config, destination))
+    await config.saveSettings()
+    // A save can resolve without writing when the settings file becomes unreadable.
+    requireReadableSettings(config)
+    accepting = true
+    acceptDestinations([destination])
+  } catch (error) {
+    // Typing the key while this was saving is an approval of its own, and stays.
+    const approvedElsewhere = !accepting && !wasAccepted && destinationAccepted(destination)
+    if (accepting && !wasAccepted) {
+      try {
+        forgetDestination(destination)
+      } catch {
+        /* The note put back below keeps the key here. */
+      }
+    }
+    if (waited && !approvedElsewhere) {
+      config.editSettings(() => restoreUnconfirmed(config, destination))
+      await config.saveSettings().catch(() => {})
+    }
+    throw error
+  }
 }
 
 /** Metadata only: values never leave the protected store to populate the picker. */
@@ -85,8 +120,6 @@ export function recipientOrigin(address: string): string {
   return origin
 }
 
-// Serialise only this form's transactions; other settings editors remain independent.
-let saving: Promise<void> = Promise.resolve()
 export function allowKeyRecipient(
   request: KeyRecipientConsent,
   signal?: AbortSignal
@@ -298,6 +331,7 @@ async function persistConsent(request: KeyRecipientConsent, signal?: AbortSignal
   initializeDestinations(config)
   const destination = { keyId, name, origin }
   const wasAccepted = destinationAccepted(destination)
+  const wasRefused = destinationRefused(destination)
   const hadHttp = allowedHttpOrigins().includes(origin)
   const hadOrigin = previous?.allowedOrigins?.includes(origin) ?? false
   const entry: AiSecret = previous
@@ -338,7 +372,7 @@ async function persistConsent(request: KeyRecipientConsent, signal?: AbortSignal
     }
     // The same key may also wait at this address as a service's own: this is the same decision.
     if (waitingServices(config).some((one) => samePair(one.destination, destination)))
-      await allowWaitingService(destination)
+      await persistServiceAddress(destination)
   } catch (error) {
     // Revoke only grants this transaction introduced. No await separates the two local writes.
     // One failing storage rollback must not prevent the other revocation or catalog cleanup.
@@ -348,7 +382,8 @@ async function persistConsent(request: KeyRecipientConsent, signal?: AbortSignal
       /* Continue independent cleanup; the operation still fails visibly. */
     }
     try {
-      if (accepting && !wasAccepted) forgetDestination(destination)
+      if (accepting && wasRefused) refuseDestination(destination)
+      else if (accepting && !wasAccepted) forgetDestination(destination)
     } catch {
       /* Removing configured metadata below also prevents sending this pair. */
     }
