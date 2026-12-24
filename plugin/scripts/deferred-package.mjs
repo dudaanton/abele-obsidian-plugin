@@ -1,6 +1,7 @@
 import { build } from 'esbuild'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+import { BUNDLED_FROM } from './build-report.mjs'
 
 /**
  * Wrap a bundled package's module body so a single-file build can initialize it on demand.
@@ -51,8 +52,10 @@ export function deferredPackagePlugin({
         legalComments: 'eof',
         external,
         plugins,
+        metafile: true,
       })
-      return `
+      const [{ inputs }] = Object.values(bundled.metafile.outputs)
+      const code = `
         let instance;
         function packageModule() {
           if (instance === undefined) {
@@ -64,6 +67,12 @@ export function deferredPackagePlugin({
         }
         ${names.map((name) => `export function ${name}(...args) { return packageModule()[${JSON.stringify(name)}](...args); }`).join('\n')}
       `
+      // Rollup sees one module here; the build report asks what is inside it.
+      const contents = Object.entries(inputs).map(([file, one]) => ({
+        id: resolve(file),
+        bytes: one.bytesInOutput,
+      }))
+      return { code, meta: { [BUNDLED_FROM]: contents } }
     },
   }
 }

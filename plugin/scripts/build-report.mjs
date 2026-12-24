@@ -37,20 +37,40 @@ export function runtimeElements(code) {
   return { script: count('script'), style: count('style') }
 }
 
-export function reportBundle(bundle) {
+/** Where a module that carries a bundle of its own (`deferred-package.mjs`) keeps what went in. */
+export const BUNDLED_FROM = 'abele-bundled-from'
+
+/** What such a module was bundled from, as `reportBundle` asks for it, given a hook's context. */
+export function deferredInputs(context) {
+  return (id) => context.getModuleInfo(id)?.meta[BUNDLED_FROM]
+}
+
+/** `inputsOf` answers what a module was itself bundled from, for one that carries a bundle of its
+ * own: its bytes go to those files, and a package in it that is also
+ * bundled elsewhere counts as another copy, even from the same installed directory. */
+export function reportBundle(bundle, inputsOf = () => undefined) {
   const outputs = Object.values(bundle)
   const js = outputs.find((o) => o.type === 'chunk' && o.fileName === 'main.js')
   const css = outputs.find((o) => o.type === 'asset' && o.fileName === 'main.css')
   if (!js || !css) throw new Error('Missing emitted JavaScript or CSS')
   const rendered = new Map()
   const roots = new Map()
+  const add = (id, bytes, container) => {
+    const name = packageOf(id)
+    rendered.set(name, (rendered.get(name) ?? 0) + bytes)
+    const root = bytes ? packageRootOf(id) : null
+    if (root) roots.set(name, (roots.get(name) ?? new Set()).add(`${container}|${root}`))
+  }
   for (const file of outputs) {
     if (file.type !== 'chunk') continue
     for (const [id, mod] of Object.entries(file.modules)) {
-      const name = packageOf(id)
-      rendered.set(name, (rendered.get(name) ?? 0) + mod.renderedLength)
-      const root = mod.renderedLength ? packageRootOf(id) : null
-      if (root) roots.set(name, (roots.get(name) ?? new Set()).add(root))
+      const inputs = inputsOf(id)
+      const inside = inputs?.reduce((sum, one) => sum + one.bytes, 0)
+      if (!inside) {
+        add(id, mod.renderedLength, '')
+        continue
+      }
+      for (const one of inputs) add(one.id, (mod.renderedLength * one.bytes) / inside, id)
     }
   }
   const mainJsBytes = Buffer.byteLength(js.code)
@@ -67,7 +87,8 @@ export function reportBundle(bundle) {
       }))
       .sort((a, b) => b.bytes - a.bytes),
     runtimeElements: runtimeElements(js.code),
-    // Packages bundled from more than one installed directory: each extra copy ships again.
+    // Packages bundled from more than one installed directory, or into more than one of the
+    // bundles inside: each extra copy ships again.
     packageCopies: Object.fromEntries(
       [...roots.entries()].filter(([, dirs]) => dirs.size > 1).map(([n, dirs]) => [n, dirs.size])
     ),

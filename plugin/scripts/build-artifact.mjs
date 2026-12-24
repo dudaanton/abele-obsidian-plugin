@@ -8,7 +8,7 @@ import {
   inputIdentity,
   atomicJson,
 } from './build-inputs.mjs'
-import { runtimeElements, reportBundle } from './build-report.mjs'
+import { deferredInputs, runtimeElements, reportBundle } from './build-report.mjs'
 import { checkBuild, catalogAssetNames } from './release-checks.mjs'
 import { assertLaunchBundle, assertNoTestingModules } from './production-test-guard.mjs'
 import { gitAt } from './changelog-git.mjs'
@@ -121,7 +121,7 @@ export function buildArtifactPlugin(root, mode) {
         const js = bundle['main.js']
         checkBuild(Object.keys(bundle), js?.code ?? '')
       }
-      const report = reportBundle(bundle)
+      const report = reportBundle(bundle, deferredInputs(this))
       if (
         JSON.stringify(provenance.inputs) !== JSON.stringify(inputIdentity(root)) ||
         JSON.stringify(provenance.git) !== JSON.stringify(historyIdentity(root))
