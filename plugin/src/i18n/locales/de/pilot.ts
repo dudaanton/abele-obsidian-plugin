@@ -29,6 +29,8 @@ export const de = {
   'requests.import.multipart':
     'Das Multipart-Formular wurde nicht importiert: Füge den Body der Anfrage selbst hinzu.',
   'requests.import.scripts': '{name}: Die Skripte wurden nicht importiert.',
+  'requests.import.valuesNotAdded':
+    'Diese Werte wurden der Umgebung nicht hinzugefügt: {names}. {reason}',
   'requests.file.headerProblem': 'Headername und Doppelpunkt erwartet',
 
   'requests.file.sending': 'wird gesendet…',

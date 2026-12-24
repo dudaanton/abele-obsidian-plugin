@@ -29,6 +29,7 @@ export const es = {
   'requests.import.multipart':
     'El formulario multipart no se importó: añade el cuerpo de la solicitud a mano.',
   'requests.import.scripts': '{name}: no se importaron sus scripts.',
+  'requests.import.valuesNotAdded': 'Estos valores no se añadieron al entorno: {names}. {reason}',
   'requests.file.headerProblem': 'Se esperaba un nombre de cabecera y dos puntos',
 
   'requests.file.sending': 'enviando…',

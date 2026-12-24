@@ -446,6 +446,7 @@ describe('bringing imported requests into the project', () => {
       [
         '@base = http://elsewhere.test',
         '@port = 4000',
+        '@port = 5000',
         '### Create sample',
         'POST {{base}}/samples',
         'Cookie: session=abc',
@@ -803,4 +804,37 @@ it('reads a query written over several lines', () => {
     ],
     headers: [{ key: 'Accept', value: 'text/plain' }],
   })
+})
+
+it('leaves out a user and password written in an address', () => {
+  const r = importRequests('curl https://sample-user:sample-pass@example.test/a')
+  expect(r.requests[0]!.doc.url).toBe('https://example.test/a')
+  expect(JSON.stringify(r)).not.toContain('sample-pass')
+  expect(r.leftOut).toEqual(['the user and password of the address'])
+  const named = importRequests('GET https://{{user}}:{{password}}@example.test/a')
+  expect(named.requests[0]!.doc.url).toBe('https://{{user}}:{{password}}@example.test/a')
+})
+
+it('imports a form body with a stray percent sign', () => {
+  const r = importRequests(
+    `curl https://example.test/a -H 'Content-Type: application/x-www-form-urlencoded' -d '100%=x&pass=sample-pass'`
+  )
+  expect(r.requests[0]!.doc.body?.text).toBe('100%=x&pass={{pass}}')
+})
+
+it('reports requests as imported when their values cannot be added to the environment', async () => {
+  const { importInto, importWords } = await import('@/requests/importInto')
+  const { RequestsModel } = await import('@/requests/RequestsModel')
+  const { fakeNode, ports } = await import('../helpers/requestsFakeNode')
+  const node = fakeNode()
+  const model = new RequestsModel(node.rpc, 'project-1', ports())
+  await model.load()
+  vi.spyOn(node.rpc, 'saveEnvironment').mockRejectedValue(new Error('disconnected'))
+  const outcome = await importInto(
+    model,
+    importRequests('@port = 4000\n### Ping\nGET https://example.test/ping')
+  )
+  expect(outcome.made).toEqual(['Imported/Ping.http'])
+  expect(outcome.vars).toEqual([])
+  expect(importWords(outcome, 'local')).toMatch(/Imported 1 request.*port.*disconnected/)
 })

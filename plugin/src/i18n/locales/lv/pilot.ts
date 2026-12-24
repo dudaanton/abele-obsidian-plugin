@@ -29,6 +29,7 @@ export const lv = {
   'requests.import.multipart':
     'Multipart veidlapa nav importēta: pievienojiet pieprasījuma pamattekstu pats.',
   'requests.import.scripts': '{name}: pieprasījuma skripti nav importēti.',
+  'requests.import.valuesNotAdded': 'Šīs vērtības nav pievienotas videi: {names}. {reason}',
   'requests.file.headerProblem': 'Jānorāda galvenes nosaukums un kols',
 
   'requests.file.sending': 'sūta…',

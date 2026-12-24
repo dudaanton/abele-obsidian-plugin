@@ -28679,6 +28679,16 @@
       "de"
     ]
   },
+  "requests.import.valuesNotAdded": {
+    "englishHash": "fcd9703ccaef8a26febc50343b2f8d5e7ebc8ca1b87d77db400b5deef7348782",
+    "context": "What an import of requests could not bring along",
+    "reviewedLocales": [
+      "ru",
+      "lv",
+      "es",
+      "de"
+    ]
+  },
   "requests.import.scripts": {
     "englishHash": "8d218ebe3b3588ad018b45977c01c99b5ab8518f383f772ab14ab4ca8d1c41f2",
     "context": "What an import of requests could not bring along",

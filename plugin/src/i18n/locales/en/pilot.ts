@@ -26,6 +26,8 @@ export const en = {
   'requests.import.multipart':
     'The multipart form was not imported: add a body to the request yourself.',
   'requests.import.scripts': '{name}: its scripts were not imported.',
+  'requests.import.valuesNotAdded':
+    'These values were not added to the environment: {names}. {reason}',
   'requests.file.headerProblem': 'Expected a header name and colon',
 
   'requests.file.sending': 'sending…',

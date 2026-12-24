@@ -1,8 +1,9 @@
 // Brings imported requests into the project: each into its folder under a name not yet taken,
 // and the values the source named into the environment in use, never over one already there.
+import { t } from '@/i18n'
 import type { RequestsModel } from './RequestsModel'
 import type { Imported } from './importers'
-import { freeName, requestIdFor } from './shapes'
+import { freeName, reasonOf, requestIdFor } from './shapes'
 
 export interface ImportOutcome {
   made: string[]
@@ -41,17 +42,26 @@ export async function importInto(
     // A partial import is visible too; do not reread every saved request after each write.
     await model.load()
   }
-  const added: string[] = []
-  if (imported.vars.length) {
-    if (!model.state.env) await model.createEnvironment('local')
-    const env = model.state.env!
-    const vars = [...env.vars]
-    for (const v of imported.vars)
-      if (!vars.some((x) => x.key === v.key)) {
-        vars.push(v)
-        added.push(v.key)
-      }
-    if (added.length) await model.saveEnvironment({ ...env, vars })
+  let added: string[] = []
+  const warnings = [...(imported.warnings ?? [])]
+  // The requests are in by now: values that cannot be added are said, not taken for a failure.
+  try {
+    if (imported.vars.length) {
+      if (!model.state.env) await model.createEnvironment('local')
+      const env = model.state.env!
+      const lacking = imported.vars.filter(
+        (v, i) =>
+          !env.vars.some((x) => x.key === v.key) &&
+          imported.vars.findIndex((x) => x.key === v.key) === i
+      )
+      added = lacking.map((v) => v.key)
+      if (added.length) await model.saveEnvironment({ ...env, vars: [...env.vars, ...lacking] })
+    }
+  } catch (e) {
+    console.debug('[requests] Imported values not added', e)
+    const names = (added.length ? added : imported.vars.map((v) => v.key)).join(', ')
+    warnings.push(t('requests.import.valuesNotAdded', { names, reason: reasonOf(e) }))
+    added = []
   }
   return {
     made,
@@ -59,7 +69,7 @@ export async function importInto(
     skipped: imported.skipped ?? [],
     vars: added,
     leftOut: imported.leftOut,
-    ...(imported.warnings?.length ? { warnings: imported.warnings } : {}),
+    ...(warnings.length ? { warnings } : {}),
   }
 }
 
