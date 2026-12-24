@@ -8,6 +8,7 @@ import {
   assertPairedEndpoint,
   type PairingInvite,
 } from '@abele/channel-protocol'
+import { ReopeningDatabase } from './reopeningDatabase'
 
 type PairingClaim = Awaited<ReturnType<PairedWssConnector['claim']>>
 export interface EnrollingDevice extends PairedDevice {
@@ -62,34 +63,35 @@ export interface DeviceLocks {
  * Unsupported storage/locks fail closed rather than using a window-only mutex.
  */
 export class NodeDeviceKeyStore implements DeviceKeyStore {
-  private database?: Promise<IDBDatabase>
+  private readonly database = new ReopeningDatabase(() => this.connect())
   constructor(
     private readonly namespace = 'device',
     private readonly factory: IDBFactory = indexedDB,
     private readonly locks: DeviceLocks | undefined = navigator.locks
   ) {}
 
-  private open(): Promise<IDBDatabase> {
-    return (this.database ??= new Promise((resolve, reject) => {
+  private connect(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
       const request = this.factory.open(`abele-node-keys-${this.namespace}`, 1)
       request.onupgradeneeded = () => request.result.createObjectStore('keys')
-      request.onsuccess = () => {
-        request.result.onversionchange = () => request.result.close()
-        resolve(request.result)
-      }
+      request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
       request.onblocked = () => reject(new Error('Close other windows using node device keys'))
-    }))
+    })
   }
 
   async load(nodeId: string): Promise<EnrollingDevice | undefined> {
-    const db = await this.open()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('keys', 'readonly')
-      const request = tx.objectStore('keys').get(nodeId)
-      tx.oncomplete = () => resolve(request.result as EnrollingDevice | undefined)
-      tx.onabort = () => reject(tx.error)
-    })
+    return this.database.transaction(
+      'keys',
+      'readonly',
+      undefined,
+      (tx) =>
+        new Promise((resolve, reject) => {
+          const request = tx.objectStore('keys').get(nodeId)
+          tx.oncomplete = () => resolve(request.result as EnrollingDevice | undefined)
+          tx.onabort = () => reject(tx.error)
+        })
+    )
   }
 
   async transaction<T>(
@@ -106,13 +108,17 @@ export class NodeDeviceKeyStore implements DeviceKeyStore {
         device.private_key.algorithm.name !== 'ECDSA'
       )
         throw new UiError(uiMessage('streamBError.6982c7def2'))
-      const db = await this.open()
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction('keys', 'readwrite', { durability: 'strict' })
-        tx.oncomplete = () => resolve()
-        tx.onabort = () => reject(tx.error ?? new Error('Device key commit failed'))
-        tx.objectStore('keys').put(device, nodeId)
-      })
+      await this.database.transaction(
+        'keys',
+        'readwrite',
+        { durability: 'strict' },
+        (tx) =>
+          new Promise<void>((resolve, reject) => {
+            tx.oncomplete = () => resolve()
+            tx.onabort = () => reject(tx.error ?? new Error('Device key commit failed'))
+            tx.objectStore('keys').put(device, nodeId)
+          })
+      )
       return result
     })
   }
@@ -187,14 +193,18 @@ export class NodeDeviceKeyStore implements DeviceKeyStore {
   }
 
   async pending(): Promise<EnrollingDevice[]> {
-    const db = await this.open()
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('keys', 'readonly')
-      const request = tx.objectStore('keys').getAll()
-      tx.oncomplete = () =>
-        resolve((request.result as EnrollingDevice[]).filter((d) => d.enrollment))
-      tx.onabort = () => reject(tx.error)
-    })
+    return this.database.transaction(
+      'keys',
+      'readonly',
+      undefined,
+      (tx) =>
+        new Promise((resolve, reject) => {
+          const request = tx.objectStore('keys').getAll()
+          tx.oncomplete = () =>
+            resolve((request.result as EnrollingDevice[]).filter((d) => d.enrollment))
+          tx.onabort = () => reject(tx.error)
+        })
+    )
   }
 
   async finishEnrollment(nodeId: string, expected: EnrollmentConfirmation): Promise<boolean> {
@@ -224,6 +234,6 @@ export class NodeDeviceKeyStore implements DeviceKeyStore {
   }
 
   close(): void {
-    void this.database?.then((db) => db.close())
+    this.database.close()
   }
 }

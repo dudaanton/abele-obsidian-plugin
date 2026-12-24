@@ -13,6 +13,7 @@ import { ClientArtifacts } from './clientArtifacts'
 import { ClientRecords, RECORD_FIELDS, pruneSettledRecords } from './clientRecords'
 import { NodeLetterSchema, activeNodeLetters, type NodeLetter } from './nodeChatLetters'
 import type { ObsidianExecutionReceipt } from './NodeObsidianExecutor'
+import { ReopeningDatabase } from './reopeningDatabase'
 import { frozen, plain, sameStoredValue, storeDraft } from './storeDraft'
 
 export interface NodeClientState extends ClientState {
@@ -184,7 +185,7 @@ export function readStore<T>(store: ClientStore, look: (state: NodeClientState) 
 
 /** One database per enrolled installation, never a vault file or a transferable setting. */
 export class NodeClientStore implements ClientStore {
-  private database?: Promise<IDBDatabase>
+  private readonly database = new ReopeningDatabase(() => this.connect())
   private metadata?: {
     revision: string | undefined
     state: NodeClientState
@@ -222,8 +223,12 @@ export class NodeClientStore implements ClientStore {
     private readonly factory: IDBFactory = indexedDB
   ) {}
 
-  private open(): Promise<IDBDatabase> {
-    return (this.database ??= new Promise((resolve, reject) => {
+  protected open(): Promise<IDBDatabase> {
+    return this.database.open()
+  }
+
+  private connect(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
       const name = `abele-node-${this.namespace}`
       const request = this.factory.open(name, 3)
       request.onupgradeneeded = (event) => {
@@ -242,34 +247,39 @@ export class NodeClientStore implements ClientStore {
           }
         }
       }
-      request.onsuccess = () => {
-        request.result.onversionchange = () => request.result.close()
-        resolve(request.result)
-      }
+      request.onsuccess = () => resolve(request.result)
       request.onerror = () => {
         if (request.error?.name !== 'VersionError') return reject(request.error)
         // Retain caches already written at a higher version without deleting their data.
         const existing = this.factory.open(name)
-        existing.onsuccess = () => {
-          existing.result.onversionchange = () => existing.result.close()
-          resolve(existing.result)
-        }
+        existing.onsuccess = () => resolve(existing.result)
         existing.onerror = () => reject(existing.error)
         existing.onblocked = () => reject(new Error('Close other windows using this node store'))
       }
       request.onblocked = () => reject(new Error('Close other windows using this node store'))
-    }))
+    })
   }
 
-  async transaction<T>(work: (state: NodeClientState) => T | Promise<T>): Promise<T> {
-    const db = await this.open()
+  transaction<T>(work: (state: NodeClientState) => T | Promise<T>): Promise<T> {
+    // Relaxed first: most transactions only add the events a node streamed, which this device
+    // reads again from the node if a crash loses them. One that changed anything else (what
+    // was sent, receipts, drafts) completes only after a strict flush, below.
+    return this.database.transaction(
+      ['client', 'journal'],
+      'readwrite',
+      { durability: 'relaxed' },
+      (tx, db) => this.write(tx, db, work)
+    )
+  }
+
+  private write<T>(
+    tx: IDBTransaction,
+    db: IDBDatabase,
+    work: (state: NodeClientState) => T | Promise<T>
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       // The readwrite lock isolates even separate plugin windows/handles. A key count
       // prevents automatic commit across an asynchronous callback without cloning history.
-      // Relaxed first: most transactions only add the events a node streamed, which this device
-      // reads again from the node if a crash loses them. One that changed anything else (what
-      // was sent, receipts, drafts) completes only after a strict flush, below.
-      const tx = db.transaction(['client', 'journal'], 'readwrite', { durability: 'relaxed' })
       let intent = false
       let executionIntent = false
       const store = tx.objectStore('client')
@@ -503,10 +513,14 @@ export class NodeClientStore implements ClientStore {
     })
   }
 
-  async read<T>(look: (state: NodeClientState) => T): Promise<T> {
-    const db = await this.open()
+  read<T>(look: (state: NodeClientState) => T): Promise<T> {
+    return this.database.transaction(['client', 'journal'], 'readonly', undefined, (tx) =>
+      this.look(tx, look)
+    )
+  }
+
+  private look<T>(tx: IDBTransaction, look: (state: NodeClientState) => T): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(['client', 'journal'], 'readonly')
       let result: T
       let journal: Awaited<ReturnType<ClientJournal['load']>> | undefined
       let artifacts: Awaited<ReturnType<ClientArtifacts['load']>> | undefined
@@ -541,6 +555,6 @@ export class NodeClientStore implements ClientStore {
   }
 
   close(): void {
-    void this.database?.then((db) => db.close())
+    this.database.close()
   }
 }
