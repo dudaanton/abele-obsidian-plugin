@@ -68,6 +68,9 @@ export class VaultWatcherWrapper {
   private metadataEntries: Map<symbol, string[]> = new Map()
   private eventRefs: EventRef[] = []
   private metadataRef: EventRef | null = null
+  /** Subscribers of the notes indexed in this pass, told together once it is over. */
+  private indexed = new Set<() => void>()
+  private tellingIndexed = false
   private isActive = false
 
   private static instance: VaultWatcherWrapper = null
@@ -109,14 +112,30 @@ export class VaultWatcherWrapper {
     return id
   }
 
+  /** Tells the subscribers of the notes just indexed, once for however many events came together. */
+  private tellIndexed() {
+    if (this.tellingIndexed || !this.indexed.size) return
+    this.tellingIndexed = true
+    queueMicrotask(() => {
+      this.tellingIndexed = false
+      const callbacks = [...this.indexed]
+      this.indexed.clear()
+      for (const callback of callbacks) callback()
+    })
+  }
+
   /** Also tells this subscriber when Obsidian has indexed the note at its path. */
   registerMetadataCallback(id: symbol, callback: () => void, filePath: string) {
     this.metadataRef ??=
       GlobalStore.getInstance().app.metadataCache.on?.('changed', (file: TFile) => {
-        const callbacks: (() => void)[] = []
-        for (const key of pathKeys(file?.path, true))
-          this.metadataIndex.get(key)?.forEach((callback) => callbacks.push(callback))
-        for (const callback of callbacks) callback()
+        // One note that cannot be looked at must not keep the others in the pass from being told.
+        try {
+          for (const key of pathKeys(file?.path, true))
+            this.metadataIndex.get(key)?.forEach((callback) => this.indexed.add(callback))
+        } catch (e) {
+          console.warn('[Abele] an indexed note could not be looked up', e)
+        }
+        this.tellIndexed()
       }) ?? null
     const keys = pathKeys(filePath, false)
     this.metadataEntries.set(id, keys)
@@ -156,7 +175,8 @@ export class VaultWatcherWrapper {
   }
 
   removeCallback(id: symbol) {
-    this.removeMetadataCallback(id)
+    const onMetadata = this.removeMetadataCallback(id)
+    if (onMetadata) this.indexed.delete(onMetadata)
     this.wildcards.delete(id)
 
     const entry = this.entries.get(id)
@@ -269,6 +289,7 @@ export class VaultWatcherWrapper {
     this.eventRefs = []
     if (this.metadataRef) GlobalStore.getInstance().app.metadataCache.offref(this.metadataRef)
     this.metadataRef = null
+    this.indexed.clear()
     this.isActive = false
   }
 }

@@ -1,4 +1,5 @@
 import { onBeforeUnmount, watch } from 'vue'
+import { uiTimers } from '@/helpers/viewDocument'
 import { RunStorage, type RunFile } from '@/ai/RunStorage'
 
 /** How often a run on screen is read again while it works. */
@@ -14,7 +15,7 @@ export function useLiveRun(
 ): void {
   let timer: number | null = null
   const stop = () => {
-    if (timer !== null) window.clearInterval(timer)
+    if (timer !== null) uiTimers.clearInterval(timer)
     timer = null
   }
   watch(
@@ -22,7 +23,7 @@ export function useLiveRun(
     (on) => {
       stop()
       if (!on) return
-      timer = window.setInterval(() => {
+      timer = uiTimers.setInterval(() => {
         const run = RunStorage.getInstance().current(runId())
         if (run) return show(run)
         stop()

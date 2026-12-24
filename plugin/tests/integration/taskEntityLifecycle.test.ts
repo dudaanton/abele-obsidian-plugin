@@ -718,6 +718,8 @@ describe('changing a note that moved on since its card was drawn', () => {
     env.app.setFrontmatter(TASK_PATH, { type: 'task', due: '2028-02-09' })
     expect(task.due.format('YYYY-MM-DD')).toBe('2028-02-01')
     env.app.emit('metadataCache', 'changed', env.file)
+    // Told once the pass is over, however many events it held.
+    await Promise.resolve()
     expect(task.due.format('YYYY-MM-DD')).toBe('2028-02-09')
   })
 
@@ -729,6 +731,7 @@ describe('changing a note that moved on since its card was drawn', () => {
     expect(task.taskNotFound).toBe(true)
     cache.mockRestore()
     env.app.emit('metadataCache', 'changed', env.file)
+    await Promise.resolve()
     expect(task.taskNotFound).toBe(false)
   })
 })

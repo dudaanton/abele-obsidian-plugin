@@ -352,7 +352,11 @@ describe.skipIf(!available)('a wide entry in the sidebar timeline', () => {
     } catch (e) {
       console.warn('[abele e2e] wide task not removed', e)
     }
-    await server?.stop().catch((e) => console.warn('[abele e2e] calendar server not stopped', e))
+    try {
+      await server?.stop()
+    } catch (e) {
+      console.warn('[abele e2e] calendar server not stopped', e)
+    }
     // The window first: leaving emulation reloads the app at whatever size the window is.
     if (size[0]) await setWindowSize(size[0], size[1])
     await reloadApp('app.emulateMobile(false)')
