@@ -551,12 +551,21 @@ export class TokenUi {
       if (one.safetyStop) this.recordEvent(id, one.safetyStop)
     this.refresh()
   }
-  /** A visible set can fail in a member while its leader's engine is idle. */
-  connectionActivities(id: string): ConnectionActivity[] {
+  /**
+   * The records behind one visible connection: its own, then every item still shared. A set's
+   * other items, and all of a device-limited connection's, sync in records that have no row.
+   */
+  connectionRecords(id: string): string[] {
     const ids = new Set([id])
     for (const item of this.itemSets.store.get(id)?.items ?? [])
       if (!item.detached && item.recordId) ids.add(item.recordId)
-    return [...ids].flatMap((key) => (this.activity.value[key] ? [this.activity.value[key]] : []))
+    return [...ids]
+  }
+  /** A visible set can fail in a member while its leader's engine is idle. */
+  connectionActivities(id: string): ConnectionActivity[] {
+    return this.connectionRecords(id).flatMap((key) =>
+      this.activity.value[key] ? [this.activity.value[key]] : []
+    )
   }
   connectionActivity(id: string): ConnectionActivity | undefined {
     const own = this.activity.value[id]

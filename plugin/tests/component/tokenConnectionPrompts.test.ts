@@ -21,7 +21,11 @@ it('renders a held-delete question for its own connection, then a staged-setting
     },
   }
   vi.spyOn(TokenSettingsPort, 'forConnection').mockReturnValue(port as never)
-  tokenUi.value = { rows: shallowRef([{ id: 'sample-connection' }]), questions: ref([]) } as never
+  tokenUi.value = {
+    rows: shallowRef([{ id: 'sample-connection' }]),
+    questions: ref([]),
+    connectionRecords: (id: string) => [id],
+  } as never
   const view = mount(TokenReviewPrompts, {
     global: { stubs: { HeldDeletesModal: true, SettingsArrivedModal: true } },
   })

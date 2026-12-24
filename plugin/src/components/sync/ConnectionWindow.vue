@@ -86,9 +86,16 @@
         ></EntryRow>
       </Section>
 
-      <Section v-if="held.length || changes.length" :title="t('sync.window.waiting')">
-        <HeldDeletesBlock v-if="held.length" :held="held" :port="port" />
-        <StagedSettingsBlock v-if="changes.length" :changes="changes" :names="{}" :port="port" />
+      <Section v-if="waiting.length" :title="t('sync.window.waiting')">
+        <template v-for="one in waiting" :key="one.port.connectionId">
+          <HeldDeletesBlock v-if="one.held.length" :held="one.held" :port="one.port" />
+          <StagedSettingsBlock
+            v-if="one.changes.length"
+            :changes="one.changes"
+            :names="{}"
+            :port="one.port"
+          />
+        </template>
       </Section>
 
       <VaultCheckBlock
@@ -206,8 +213,6 @@ import { connectionLine, connectionProgress, connectionTone } from '@/sync/conne
 import { splitNotSynced } from '@/sync/notSynced'
 import { TokenSettingsPort } from '@/sync/tokenSettingsPort'
 import { historyConnection } from '@/sync/tokenHistory'
-import type { HeldDelete } from '@abele/sync-sdk/core'
-import type { ChangeItem } from '@abele/sync-sdk/protocol'
 import { useI18n } from '@/i18n/useI18n'
 import { settingsSyncText, settingsSyncWhen } from '@/i18n/settingsSync'
 
@@ -384,8 +389,17 @@ const conflicts = computed(() => activity.value?.conflicts ?? [])
 // The same list until an event is added, so the rows below are left alone on progress ticks.
 const events = computed(() => activity.value?.events)
 const port = shallowRef<TokenSettingsPort>()
-const held = shallowRef<HeldDelete[]>([])
-const changes = ref<ChangeItem[]>([])
+/** Each record behind this connection holds its own questions, and answers only those. */
+const ports = shallowRef<TokenSettingsPort[]>([])
+const waiting = computed(() =>
+  ports.value
+    .map((one) => ({
+      port: one,
+      held: one.heldPrompt.held.value,
+      changes: one.settingsPrompt.staged.value,
+    }))
+    .filter((one) => one.held.length || one.changes.length)
+)
 
 // The dialog puts the cursor in its first field, which sits halfway down here, under the list of
 // files that are not synced: the window opens at its top and nothing is focused instead.
@@ -399,9 +413,12 @@ onMounted(async () => {
   historyConnection.value = props.connectionId
   try {
     port.value = TokenSettingsPort.forConnection(props.ui, props.connectionId)
-    await port.value.settingsPrompt.refresh()
-    changes.value = port.value.settingsPrompt.staged.value
-    held.value = (await props.ui.runtimes.get(props.connectionId)?.heldDeletes?.()) ?? []
+    ports.value = props.ui
+      .connectionRecords(props.connectionId)
+      .map((id) => TokenSettingsPort.forConnection(props.ui, id))
+    await Promise.all(
+      ports.value.flatMap((one) => [one.settingsPrompt.refresh(), one.heldPrompt.refresh()])
+    )
   } catch {
     // The window still says what the row knows; what waits is shown again on the next open.
   }

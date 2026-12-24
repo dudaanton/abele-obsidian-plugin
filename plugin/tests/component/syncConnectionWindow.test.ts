@@ -286,15 +286,17 @@ it('gives held deletes and staged settings the opened connection port', async ()
   const ui = tokenUiFixture(),
     id = ui.rows.value[0].id
   const port = {
+    connectionId: id,
+    heldPrompt: {
+      refresh: vi.fn(async () => {}),
+      held: ref([{ fileId: 'sample', path: 'sample.md' }]),
+    },
     settingsPrompt: {
       refresh: vi.fn(async () => {}),
       staged: ref([{ path: '.obsidian/sample.json' }]),
     },
   }
   vi.spyOn(TokenSettingsPort, 'forConnection').mockReturnValue(port as never)
-  ui.runtimes.set(id, {
-    heldDeletes: async () => [{ fileId: 'sample', path: 'sample.md' }],
-  } as never)
   const view = mount(ConnectionWindow, {
     props: { ui, connectionId: id },
     global: {
