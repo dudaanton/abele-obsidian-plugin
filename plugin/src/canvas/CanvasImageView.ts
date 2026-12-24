@@ -4,7 +4,7 @@ import { vaultDisk } from '@/sync/vaultPathLinks'
 import GalleryViewer from '@/components/GalleryViewer.vue'
 import { mountKit, type KitMount } from '@/components/obsidian/mount'
 import { canvasPicture } from './pictureAdapter'
-import { parseCanvas } from './core/model'
+import { parseCanvasFile } from './fileData'
 import { CANVAS_IMAGE_VIEW_TYPE } from './imageOpening'
 import { openCanvas } from './opening'
 
@@ -60,7 +60,7 @@ export class CanvasImageView extends ItemView {
       if (abort.signal.aborted) return
       const picture = await canvasPicture(
         this.app,
-        parseCanvas(source),
+        parseCanvasFile(source),
         file.path,
         { ...state, maxSide: 3200 },
         () => true,

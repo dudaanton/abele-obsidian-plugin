@@ -9,7 +9,7 @@ import {
 } from 'obsidian'
 import { canvasEmbedOptions } from './embedFormat'
 import { canvasPicture } from './pictureAdapter'
-import { parseCanvas } from './core/model'
+import { parseCanvasFile } from './fileData'
 import { stepsOf } from './core/steps'
 import { openCanvas } from './opening'
 import { bindCanvasPicture } from './tap'
@@ -152,7 +152,7 @@ export class CanvasEmbed extends MarkdownRenderChild {
       if (!file) throw new Error('Embedded diagram is missing')
       drawnFrom.addPath(file.path)
       const options = canvasEmbedOptions(this.embed.getAttribute('src') ?? '')
-      const graph = parseCanvas(await this.app.vault.read(file))
+      const graph = parseCanvasFile(await this.app.vault.read(file))
       let stepError = ''
       try {
         stepsOf(graph)
