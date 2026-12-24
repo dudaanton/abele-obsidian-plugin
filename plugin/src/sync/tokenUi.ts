@@ -424,8 +424,8 @@ export interface TokenUiRuntime extends ExecutableApplyPort, ConsentResolvePort 
 }
 export type DeviceReviews = Awaited<ReturnType<typeof openDeviceReviews>>
 const noConnectionHost = async () => {}
-type ServerFile = { file_id: string; path: string }
-const withinServerRoot = (path: string, root: string) =>
+export type ServerFile = { file_id: string; path: string }
+export const withinServerRoot = (path: string, root: string) =>
   root === '/' || path === root || path.startsWith(root + '/')
 export class TokenUi {
   /** Explicit resume is consumed by this session's next start, never by a later restart. */
@@ -449,6 +449,11 @@ export class TokenUi {
     paths
   /** Files a connection keeps on the server without an original on this device. */
   offloadedFiles: (id: string) => Promise<OffloadedFile[]> = async () => []
+  /** The same for every ledger on this device, one without a connection any more included. */
+  offloadLedgers: () => Promise<{ id?: string; files: OffloadedFile[] }[]> = () =>
+    Promise.all(
+      this.registry.records().map(async ({ id }) => ({ id, files: await this.offloadedFiles(id) }))
+    )
   /** Download these files, or fail with `OnlyOnServer` naming one that cannot come back. */
   bringBack: (id: string, files: OffloadedFile[]) => Promise<void> = async () => {}
   connectionsChanged: (assertCurrent?: () => void) => Promise<void> = noConnectionHost
@@ -1277,11 +1282,9 @@ export class TokenUi {
   async protectLocalFilesForItemDeletion(
     id: string,
     excluded: string[] = [],
-    /** The roots the deletion takes; everything when it cannot say. Asked again whenever it
-     * matters, because another device may change what they hold at any time. */
-    affected?: string[] | (() => Promise<string[] | undefined>),
-    /** What a connection's own deletion takes, when `affected` does not say it. */
-    deleting?: () => Promise<ServerFile[]>
+    /** What the server says the deletion takes, or the folders it takes of what this connection
+     * reaches. Asked again whenever it matters: another device may change it at any time. */
+    affected?: string[] | (() => Promise<ServerFile[]>)
   ): Promise<(completed: boolean) => Promise<void>> {
     const issuer = this.registry.records().find((one) => one.id === id)
     if (!issuer) throw new Error('Connection is unavailable')
@@ -1327,43 +1330,47 @@ export class TokenUi {
     const pendingSlot = 'abele-sync-token-state:local-only-pending'
     const inventories = new Map<string, string[]>()
     const previousHolds = new Map<string, string[]>()
-    let roots: string[] | undefined
-    const readRoots = async () => {
-      roots = typeof affected === 'function' ? await affected() : affected
+    let lost = new Map<string, string>(),
+      lostPaths = new Set<string>()
+    /** Files are known by their server identity: another connection may still hold one under a
+     * name, or in a folder, that it has left since. */
+    const readLost = async () => {
+      const files =
+        typeof affected === 'function'
+          ? await affected()
+          : (await this.serverInventory(id)).filter(
+              ({ path }) => !affected || affected.some((root) => withinServerRoot(path, root))
+            )
+      lost = new Map(files.map((one) => [one.file_id, one.path]))
+      lostPaths = new Set(files.map((one) => one.path))
     }
-    await readRoots()
-    const taken = (path: string) => !roots || roots.some((root) => withinServerRoot(path, root))
-    const deleted = deleting ?? (() => this.serverInventory(id))
+    await readLost()
+    const taken = (file: ServerFile) => lost.has(file.file_id) || lostPaths.has(file.path)
     /** A connection whose access has ended cannot list its files, but they may still be there. */
     const inventory = async (recordId: string) => {
       try {
-        return await this.serverInventory(recordId)
+        return (await this.serverInventory(recordId)).filter(taken)
       } catch (error) {
         if (!ACCESS_OVER.includes((error as { code?: string })?.code ?? '')) throw error
         const scope = this.registry.records().find((one) => one.id === recordId)?.scope
-        return (await deleted()).filter(
-          (one) => scope?.kind !== 'folder' || withinServerRoot(one.path, scope.path)
-        )
+        return [...lost]
+          .map(([file_id, path]) => ({ file_id, path }))
+          .filter((one) => scope?.kind !== 'folder' || withinServerRoot(one.path, scope.path))
       }
     }
-    /** Of the files only the server has, those this deletion would take. */
-    const endangered = async (recordId: string) => {
-      const files = await this.offloadedFiles(recordId)
-      if (!files.length) return []
-      const lost = new Set(
-        (deleting
-          ? await deleting()
-          : (await inventory(recordId)).filter((one) => taken(one.path))
-        ).map((one) => one.file_id)
-      )
-      return files.filter((one) => lost.has(one.fileId))
-    }
+    /** Of the files only the server has, those this deletion would take, whoever offloaded them
+     * and whatever that connection reaches now. */
+    const endangered = async () =>
+      (await this.offloadLedgers())
+        .filter((one) => !one.id || !excluded.includes(one.id))
+        .map((one) => ({ ...one, files: one.files.filter((file) => lost.has(file.fileId)) }))
+        .filter((one) => one.files.length)
     // While every connection still runs: a refusal here leaves all of them as they were.
-    for (const record of records) {
-      const files = await endangered(record.id)
-      if (files.length) await this.bringBack(record.id, files)
-      assertCurrent(record.id)
+    for (const { id: owner, files } of await endangered()) {
+      if (!owner) throw new OnlyOnServer(files[0].path)
+      await this.bringBack(owner, files)
     }
+    for (const record of records) assertCurrent(record.id)
     const attempt = crypto.randomUUID()
     this.protecting.add(attempt)
     try {
@@ -1383,9 +1390,9 @@ export class TokenUi {
           'safety'
         )
         assertCurrent(record.id)
-        await readRoots()
+        await readLost()
         const storage = this.registry.storage(record.id)
-        const candidates = (await inventory(record.id)).map((one) => one.path).filter(taken)
+        const candidates = (await inventory(record.id)).map((one) => one.path)
         // The server manifest includes payloads a partial download never installed.
         // Only copies observed after the writer drain become new kept-copy obligations.
         // Earlier pending obligations remain fenced independently below.
@@ -1406,13 +1413,11 @@ export class TokenUi {
       // Nothing on this device can offload any more, but another device may just have moved a
       // file into what is deleted. The server cannot tie a deletion to what was seen here, so
       // this is the last thing asked before the request.
-      if ((await Promise.all(records.map((one) => this.offloadedFiles(one.id)))).flat().length) {
-        await readRoots()
-        for (const record of records) {
-          const [left] = await endangered(record.id)
-          if (left) throw new OnlyOnServer(left.path)
-          assertCurrent(record.id)
-        }
+      if ((await this.offloadLedgers()).some((one) => one.files.length)) {
+        await readLost()
+        const [left] = await endangered()
+        if (left) throw new OnlyOnServer(left.files[0].path)
+        for (const record of records) assertCurrent(record.id)
       }
       // Once every path fence is durable, restart is safe even if the HTTP result is lost.
       for (const record of records) this.registry.storage(record.id).saveLocalStorage(slot, null)
@@ -1469,14 +1474,27 @@ export class TokenUi {
       if (failure) throw failure
     }
   }
+  /** Everything the keys behind a connection reach, each of its items included. */
+  async reachable(id: string): Promise<ServerFile[]> {
+    const sources = this.deviceScopes.sourceRecords(id)
+    if (sources.length < 2) return this.serverInventory(id)
+    const pages: ServerFile[][] = []
+    for (const source of sources)
+      pages.push(await this.serverInventory(source, [], this.deviceScopes.sourceClient(id, source)))
+    return pages.flat()
+  }
   /** Everything a connection reaches on the server now. The given refusals mean nothing is left. */
-  private async serverInventory(id: string, gone: readonly string[] = []): Promise<ServerFile[]> {
+  private async serverInventory(
+    id: string,
+    gone: readonly string[] = [],
+    client = this.client(id)
+  ): Promise<ServerFile[]> {
     const items: ServerFile[] = []
     let next: string | null = null
     do {
       let page: V2Manifest
       try {
-        page = await this.client(id).manifest(next)
+        page = await client.manifest(next)
       } catch (error) {
         if (gone.includes((error as { code?: string })?.code ?? '')) break
         throw error
@@ -1613,7 +1631,6 @@ export class TokenUi {
       const resumeOthers = await this.protectLocalFilesForItemDeletion(
         id,
         [id],
-        undefined,
         // Deleting a scope ends its key in the same step. A key that is over after a request was
         // sent therefore leaves nothing to take, and the receipt is all that is missing.
         async () =>

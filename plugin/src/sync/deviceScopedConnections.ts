@@ -146,7 +146,11 @@ export class DeviceScopedConnections {
     }
     writeDeviceScope(storage, items)
   }
-  private sourceRecords(id: string): string[] {
+  /** The key one of a connection's sources was given, whether or not it syncs less here. */
+  sourceClient(id: string, source: string): V2Client {
+    return this.state(id) ? this.managementClient(source) : this.ui.itemSets.client(source)
+  }
+  sourceRecords(id: string): string[] {
     const saved = (this.ui.registry.storage(id).loadLocalStorage(SOURCE_SET) ??
       (this.state(id) ? null : this.ui.itemSets.store.get(id))) as ConnectionSet | null
     return [

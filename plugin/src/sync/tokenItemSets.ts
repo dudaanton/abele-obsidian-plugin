@@ -15,7 +15,7 @@ import {
   type StoredSetItem,
 } from './connectionSets'
 import { V2Client, decodeAccessToken, type ScopeItem } from './v2/client'
-import { connectionError, type TokenUi } from './tokenUi'
+import { connectionError, withinServerRoot, type ServerFile, type TokenUi } from './tokenUi'
 import type { DeviceTokenSecrets, TokenConnectionRecord } from './tokenConnectionRegistry'
 import {
   shareSetSource,
@@ -1065,23 +1065,30 @@ export class TokenItemSets implements ShareSetSource {
     const items = (await client.ownedItems(shareId)).items
       .filter(visible)
       .filter((one) => itemId === null || one.id === itemId)
-    /** What the items hold now: a group gains and loses members at any time. */
-    const affected = async () => {
+    /** What the items hold now: files come and go at any time. */
+    const affected = async (): Promise<ServerFile[]> => {
       const preview =
         itemId === null
           ? await client.previewToken(shareId)
           : await client.previewTokenItem(shareId, itemId)
       const previews = 'items' in preview ? preview.items.filter(visible) : [preview]
-      const complete = previews.every(
-        (one) => one.scope.kind !== 'group' || one.files.length === one.file_count
+      const named = previews.flatMap((one) => [
+        { file_id: one.scope.id, path: one.scope.path },
+        ...one.files,
+      ])
+      // The server names a limited number of files. The rest of a folder is found by its path;
+      // what else a group holds is unknown here, so everything this key reaches may be in it.
+      const folders = previews.filter((one) => one.scope.kind === 'folder')
+      const unknown = previews.some(
+        (one) => one.scope.kind === 'group' && one.files.length !== one.file_count
       )
-      return complete
-        ? previews.flatMap((one) =>
-            one.scope.kind === 'group'
-              ? [one.scope.path, ...one.files.map((file) => file.path)]
-              : [one.scope.path]
-          )
-        : undefined
+      if (!folders.length && !unknown) return named
+      return [
+        ...named,
+        ...(await this.ui.reachable(issued.connectionId)).filter(
+          ({ path }) => unknown || folders.some((one) => withinServerRoot(path, one.scope.path))
+        ),
+      ]
     }
     const resume = await this.ui.protectLocalFilesForItemDeletion(issued.connectionId, [], affected)
     let completed = false

@@ -60,6 +60,8 @@ export class SampleServer {
   readonly tokens = new Map<string, Token>()
   /** Deletions that were applied, each once. */
   readonly deletions: string[] = []
+  /** Requests to end a key that were made with a key that had itself ended. */
+  readonly futileRevocations: string[] = []
   private readonly receipts = new Map<string, unknown>()
   private cursor = 1
   constructor(
@@ -156,7 +158,15 @@ export class SampleServer {
     const request = key + new Headers(init?.headers).get('idempotency-key')
     if (this.receipts.has(request)) return Response.json(this.receipts.get(request))
     const refused = this.revoked.get(key)
-    if (refused) return Response.json({ error: { code: refused } }, { status: 401 })
+    if (refused) {
+      if (init?.method === 'DELETE') this.futileRevocations.push(route)
+      return Response.json({ error: { code: refused } }, { status: 401 })
+    }
+    // A key reads only files that are inside its scope now, whatever it could read before.
+    const file = /^\/v2\/files\/([^/]+)\//.exec(route)
+    const asked = file && this.items.get(decodeURIComponent(file[1]))
+    if (file && (!asked || !inside(asked.path)))
+      return Response.json({ error: { code: 'not_found' } }, { status: 404 })
     const own = [...this.tokens.values()].find((one) => one.key === key)
     if (route === '/v2/connection/delete') {
       const receipt = this.deleteScope(scope, [])

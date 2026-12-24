@@ -321,7 +321,8 @@ export class TokenOffloadCoordinator {
               })
               .catch(() => {})
           }
-          placed.push((await running) ?? file.path)
+          const at = await running
+          placed.push(typeof at === 'string' ? at : file.path)
         }
     return placed
   }

@@ -172,6 +172,19 @@ export class TokenEngines {
       const document = documents.find((one) => one.ledgerId === ledgerId)
       return document ? offloadedFiles(document) : []
     }
+    ui.offloadLedgers = async () => {
+      const records = ui.registry.records()
+      const ledgers = []
+      for (const document of await activeExternalDocuments(this.app, factoryOf(this.deps))) {
+        const id = records.find((one) => one.ledgerId === document.ledgerId)?.id
+        const files = []
+        // Nobody follows the records of a connection that left; an original may be here again.
+        for (const file of offloadedFiles(document))
+          if (id || !(await vaultDisk(this.app.vault).stat(file.path))) files.push(file)
+        ledgers.push({ id, files })
+      }
+      return ledgers
+    }
     ui.bringBack = async (id, files) => {
       await this.withRecovery(id, async () => {
         const port = this.offloadPorts.get(id)
