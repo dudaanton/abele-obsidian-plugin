@@ -1005,7 +1005,9 @@ its numbered chip above the field. The
 plugin never runs local tools for a node tab. Obsidian's vault-scoped local storage holds
 `abele-node-installation` (local namespace UUID), `abele-node-registry` (installation
 registration id, label, endpoint and pinned node identity; paired registrations also retain public key coordinates, public node fingerprint and installation ID), and the discriminated
-local-chat/node-session layout in `abele-agent-tabs`. None of these travel in settings
+local-chat/node-session layout in `abele-agent-tabs`. An open local chat's unsent composer text
+and the paths of its attached files are kept there too, as `draft: {text, attachments?,
+editingDraftId?}` on its tab, until they are sent or cleared. None of these travel in settings
 transfer or `data.json`. Tokens use device-local keychain slots `abele-node-<registration id>`
 and bypass the synced secret catalog even when it is unlocked.
 

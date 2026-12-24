@@ -1359,6 +1359,7 @@ export class ChatService {
   // ── Cleanup ───────────────────────────────────────────────────
 
   destroy(): void {
+    this.layout.drafts.destroy()
     this.stopTabUse()
     this.chatTree?.destroy()
     if (chatTreeSource.value === this.chatTree) chatTreeSource.value = null

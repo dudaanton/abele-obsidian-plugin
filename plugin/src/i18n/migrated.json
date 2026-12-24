@@ -419,6 +419,7 @@
     "ai/service/ChatFileLoads.ts",
     "ai/service/cloneIntoTab.ts",
     "ai/service/TabLayout.ts",
+    "ai/service/TabDrafts.ts",
     "ai/ChatSession.ts",
     "ai/session/ChatApprovals.ts",
     "ai/session/ChatAttentionState.ts",

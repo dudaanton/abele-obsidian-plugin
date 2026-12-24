@@ -45,7 +45,7 @@ export function debounceSave<A extends unknown[]>(
   save: (...args: A) => unknown,
   delay: number,
   resetTimer = false
-): ((...args: A) => void) & { cancel(): void } {
+): ((...args: A) => void) & { cancel(): void; flush(): void } {
   let forget: (() => void) | null = null
   const settled = () => {
     forget?.()
@@ -68,6 +68,10 @@ export function debounceSave<A extends unknown[]>(
       cancel: () => {
         settled()
         later.cancel()
+      },
+      /** Saves now what is waiting, if anything is. */
+      flush: () => {
+        if (forget) later.run()
       },
     }
   )
