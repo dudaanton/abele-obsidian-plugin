@@ -40,6 +40,7 @@ const probe = (label: string) => String.raw`(async () => {
   const previousKeyboard = keyboardHeight()
   const previousFocus = document.activeElement
   let leaf, tracked, releaseRead, session
+  let failure = ''
   const report = {}
   const pagingDiagnostics = []
   let pagingState = () => null
@@ -369,27 +370,43 @@ const probe = (label: string) => String.raw`(async () => {
     await shoot('chat-reading-place')
     report.pagingDiagnostics = pagingDiagnostics
     return report
+  } catch (error) {
+    failure = String(error?.stack || error)
+    throw error
   } finally {
+    // Each on its own: a chat that will not be deleted must not leave the notes and panes behind.
+    const undone = []
+    const step = async (label, fn) => {
+      try { await fn() } catch (error) { undone.push(label + ': ' + String(error)) }
+    }
     releaseRead?.()
     app.vault.cachedRead = cachedRead
-    tracked?.cleanup()
-    if (session) await chats.deleteChat(session.id)
-    for (const id of [...chats.tabOrder.value]) if (!previousTabs.includes(id) && chats.getSession(id)) await chats.closeTab(id)
-    if (previousTab) chats.switchTab(previousTab)
-    for (const sidebar of app.workspace.getLeavesOfType('abele-ai-sidebar-view')) {
-      if (!sidebarLeaves.has(sidebar)) sidebar.detach()
-    }
-    if (leaf === previousLeaf && previousView) await leaf.setViewState(previousView)
-    else leaf?.detach()
-    if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
-    if (!previousKeyboard && keyboardHeight()) {
-      document.activeElement?.blur()
-      await until(() => !keyboardHeight(), 'original keyboard state')
-    } else if (previousKeyboard && previousFocus?.isConnected) previousFocus.focus({preventScroll:true})
+    await step('tracked', () => tracked?.cleanup())
+    await step('chat', () => session && chats.deleteChat(session.id))
+    await step('chat tabs', async () => {
+      for (const id of [...chats.tabOrder.value]) if (!previousTabs.includes(id) && chats.getSession(id)) await chats.closeTab(id)
+      if (previousTab) chats.switchTab(previousTab)
+    })
+    await step('panes', async () => {
+      for (const sidebar of app.workspace.getLeavesOfType('abele-ai-sidebar-view')) {
+        if (!sidebarLeaves.has(sidebar)) sidebar.detach()
+      }
+      if (leaf === previousLeaf && previousView) await leaf.setViewState(previousView)
+      else leaf?.detach()
+      if (previousLeaf) app.workspace.setActiveLeaf(previousLeaf, { focus: false })
+    })
+    await step('keyboard', async () => {
+      if (!previousKeyboard && keyboardHeight()) {
+        document.activeElement?.blur()
+        await until(() => !keyboardHeight(), 'original keyboard state')
+      } else if (previousKeyboard && previousFocus?.isConnected) previousFocus.focus({preventScroll:true})
+    })
     config.journals = previousJournals
     config.rememberNotePlaces = previousRemember
-    const scratch = app.vault.getAbstractFileByPath(folder)
-    if (scratch) await app.vault.delete(scratch, true)
+    await step('folder', async () => {
+      const scratch = app.vault.getAbstractFileByPath(folder)
+      if (scratch) await app.vault.delete(scratch, true)
+    })
     // Leaf activation can open a phone drawer. Restore drawers after activation and
     // deletion, then observe completion rather than sampling an in-flight transition.
     if (rightCollapsed) app.workspace.rightSplit.collapse()
@@ -401,7 +418,8 @@ const probe = (label: string) => String.raw`(async () => {
       tabsRestored:JSON.stringify([...chats.tabOrder.value])===JSON.stringify(previousTabs),
       drawersRestored:app.workspace.rightSplit.collapsed===rightCollapsed&&app.workspace.leftSplit.collapsed===leftCollapsed,
       keyboardRestored:keyboardHeight()===previousKeyboard,fixtureRemoved:!app.vault.getAbstractFileByPath(folder)})
-    report.cleanup = await (${waitForRelationCleanup.toString()})(cleanupSnapshot)
+    await step('settled', async () => { report.cleanup = await (${waitForRelationCleanup.toString()})(cleanupSnapshot) })
+    if (undone.length) throw Error('relation fixture cleanup: ' + undone.join('; ') + (failure ? '; after ' + failure : ''))
     console.info('relation fixture cleanup '+JSON.stringify(report.cleanup))
   }
 })()`
