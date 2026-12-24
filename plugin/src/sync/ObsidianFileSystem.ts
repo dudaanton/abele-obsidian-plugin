@@ -88,8 +88,6 @@ import {
   storageOf,
   VaultWriter,
   WriteJournal,
-  reserveSourceStage,
-  releaseSourceStage,
   RecoveryHeld,
   waitForAdapterWrite,
   bytesOf,
@@ -110,6 +108,7 @@ import {
 } from './hostFs/inventoryPass'
 import { CONFIG_WALK_DEPTH, VaultWalks } from './hostFs/vaultWalks'
 import { ContentProofs } from './hostFs/contentProofs'
+import { StagedWrites } from './hostFs/stagedWrites'
 
 /** How often the config folder is looked at, since no vault event describes it. */
 const DEFAULT_POLL_MS = 30000
@@ -120,7 +119,6 @@ const DEFAULT_POLL_MS = 30000
  * notice it being edited.
  */
 const IGNORE_FILE = '.abele-sync-ignore'
-const stageOperations = new WeakMap<object, Set<string>>()
 const conditionalOperations = new WeakMap<object, Set<string>>()
 const retentionCaches = new WeakMap<object, Map<string, RetentionIndex>>()
 async function readConditionalRecord(disk: DataAdapter, io: BoundedVaultIo, path: string) {
@@ -754,6 +752,7 @@ export class ObsidianFileSystem implements FileSystem {
   private readonly passHost: InventoryPassHost
   private readonly walks: VaultWalks
   private readonly content: ContentProofs
+  private readonly staged: StagedWrites
   private readonly directories: VaultDirectories
   private readonly preserveEmptyDirectories: boolean
   private readonly pollMs: number
@@ -799,10 +798,8 @@ export class ObsidianFileSystem implements FileSystem {
   private readonly io: BoundedVaultIo
   private readonly conditional: ConditionalFiles
   private readonly conditionalRoot: string
-  private readonly stages = new Map<string, JournalEntry>()
   /** Completed publications only; durable journal reads still authorize retirement. */
   private readonly publications = new Map<string, string>()
-  private readonly stageOperations: Set<string>
   private readonly journal: WriteJournal
   private readonly recoveryOwner?: string
   private readonly beforeEngineMutation: ((paths: string[]) => Promise<void>) | null
@@ -895,8 +892,6 @@ export class ObsidianFileSystem implements FileSystem {
       : undefined
     const removalOwner = options.connectionId ?? options.journalOwner
     this.privateRemovalRoot = removalOwner ? connectionPrivateRoot(removalOwner) : undefined
-    this.stageOperations = stageOperations.get(app.vault) ?? new Set<string>()
-    stageOperations.set(app.vault, this.stageOperations)
     this.configRevision = adapterConfigRevision(this.scopedAdapter, app.vault.configDir)
     this.operationRevision = adapterConfigRevision(this.scopedAdapter, '')
     this.cachedConfigRevision = this.configRevision()
@@ -1427,6 +1422,27 @@ export class ObsidianFileSystem implements FileSystem {
       fingerprintFresh: (path, signal) => this.fingerprintFresh(path, signal),
       fingerprint: (path, signal, fresh, waitForInstallation, acceptance) =>
         this.fingerprint(path, signal, fresh, waitForInstallation, acceptance),
+    })
+    this.staged = new StagedWrites({
+      vault: app.vault,
+      privateRoot: this.privateRoot,
+      externalCoordination: this.externalCoordination,
+      journal: this.journal,
+      writer: this.writer,
+      io: this.io,
+      conditional: this.conditional,
+      observedBases: this.observedBases,
+      configDir: () => this.configDir,
+      disk: () => this.disk,
+      native: () => this.native,
+      runtimeFence: () => this.runtimeFence,
+      pathKey: (path) => this.pathKey(path),
+      rawStat: (path) => this.rawStat(path),
+      fingerprint: (path, signal, fresh, waitForInstallation) =>
+        this.fingerprint(path, signal, fresh, waitForInstallation),
+      beginEngineMutation: (paths) => this.beginEngineMutation(paths),
+      beforeEngineMutation: (paths) => this.beforeEngineMutation?.(paths),
+      conditionalFile: (operation) => this.conditionalFile(operation),
     })
     this.walks = new VaultWalks({
       vault: app.vault,
@@ -2371,7 +2387,7 @@ export class ObsidianFileSystem implements FileSystem {
         entry.retiredGeneration
       )
         continue
-      if (this.stageOperations.has(entry.temp) || adapterWriteInFlight(entry.temp)) continue
+      if (this.staged.stageOperations.has(entry.temp) || adapterWriteInFlight(entry.temp)) continue
       if ((await this.rawStat(entry.temp)) !== null || (await this.rawStat(summary)) === null)
         continue
       // The stage is gone. Validate the current authoritative summary before dropping only
@@ -2417,7 +2433,10 @@ export class ObsidianFileSystem implements FileSystem {
         byPath.get(entry.target) !== entry.replacementSha
       )
         continue
-      if (entry.temp && (this.stageOperations.has(entry.temp) || adapterWriteInFlight(entry.temp)))
+      if (
+        entry.temp &&
+        (this.staged.stageOperations.has(entry.temp) || adapterWriteInFlight(entry.temp))
+      )
         continue
       if (entry.disposableSource && entry.temp) {
         // An interrupted fresh batch can leave an uninstalled server-only cache.
@@ -2458,14 +2477,14 @@ export class ObsidianFileSystem implements FileSystem {
         entry.streaming &&
         !entry.backup &&
         entry.temp &&
-        !this.stageOperations.has(entry.temp) &&
+        !this.staged.stageOperations.has(entry.temp) &&
         withinRoot(entry.target, this.privateRoot + '/placement-inbox') &&
         withinRoot(entry.temp, this.privateRoot)
       ) {
         if ((await this.rawStat(entry.temp)) === null) {
           // Creation and discard each have a durable-intent/missing-file crash window.
           await this.journal.persist(() => this.journal.drop(entry))
-          this.stages.delete(entry.temp)
+          this.staged.stages.delete(entry.temp)
         } else await (await this.reopenStage(entry.temp)).discard()
       }
   }
@@ -3077,294 +3096,32 @@ export class ObsidianFileSystem implements FileSystem {
   [Symbol.for('abele.sync.fingerprint-pull-v1')](path: string) {
     return this.content.fingerprintPull(path)
   }
-  async beginAtomicWrite(
+  beginAtomicWrite(
     path: string,
     mtime: number,
     expectedBase: (ContentIdentity & { mtime?: number; identity?: string }) | null,
     beforeCreate?: (stageId: string) => Promise<void>,
     purpose?: 'push-cache'
   ): Promise<AtomicStage> {
-    this.runtimeFence?.assertReady()
-    this.externalCoordination.assertEnginePaths([path])
-    if (expectedBase && expectedBase.mtime === undefined) {
-      // Some callers supply content authority only. Observe metadata only after
-      // proving that the current bytes still equal that authority.
-      const current = await this.fingerprint(path, undefined, true, false)
-      if (current.sha !== expectedBase.sha || current.size !== expectedBase.size)
-        throw new EngineError('conflict', 'stage target changed before allocation')
-      expectedBase = { ...expectedBase, mtime: current.mtime }
-    }
-    await makeParents(this.disk, path)
-    const temp = await this.writer.freeName(path, 'tmp')
-    // The durable core intent owns this opaque locator before any artifact exists.
-    await beforeCreate?.(temp)
-    const entry: JournalEntry = {
-      target: path,
-      temp,
-      ...(path.startsWith((this.privateRoot ?? '.abele-sync') + '/placement-inbox/')
-        ? { disposableSource: true }
-        : {}),
-      streaming: {
-        ...(purpose === 'push-cache' ? { purpose } : {}),
-        mtime,
-        base: expectedBase ? { ...expectedBase } : null,
-      },
-    }
-    if (entry.disposableSource) reserveSourceStage(temp)
-    this.stageOperations.add(temp)
-    let ready = false
-    try {
-      await this.journal.persist(() => this.journal.add(entry))
-      this.stages.set(temp, entry)
-      await this.io.create(temp, mtime)
-      if (this.native) await this.native.syncPath(temp, true)
-      const stage = await this.reopenStage(temp)
-      ready = true
-      return stage
-    } finally {
-      this.stageOperations.delete(temp)
-      if (!ready) releaseSourceStage(temp)
-    }
+    return this.staged.begin(path, mtime, expectedBase, beforeCreate, purpose)
   }
   /** The SDK consumes this at its serial recovery boundary, before allocating push work. */
-  async *listStages(): AsyncIterable<{ id: string; purpose: 'push-cache' | 'unknown' }> {
-    // Startup journal validation inventories private stages before recovery permits effects.
-    this.runtimeFence?.assertOwned()
-    const folder = stagingDirectory(this.configDir, this.privateRoot)
-    let entries: JournalEntry[] = []
-    try {
-      entries = await this.journal.currentEntries()
-    } catch (error) {
-      console.debug('[abele-sync] stage journal unreadable; retaining private artifacts', error)
-    }
-    const candidates = new Map<string, 'push-cache' | 'unknown'>()
-    for (const entry of entries) {
-      if (!entry.temp || !entry.streaming || !withinRoot(entry.temp, folder)) continue
-      candidates.set(
-        entry.temp,
-        !candidates.has(entry.temp) &&
-          entry.streaming.purpose === 'push-cache' &&
-          !entry.backup &&
-          !entry.retiredGeneration &&
-          !entry.conditionalReceipt &&
-          !entry.installed &&
-          !entry.streaming.retainBase &&
-          !entry.streaming.retainedBackup
-          ? 'push-cache'
-          : 'unknown'
-      )
-    }
-    // Include interrupted allocations and files whose metadata was lost. No vault walk,
-    // content reads, or per-stage stats: only one private directory listing.
-    if ((await this.rawStat(folder)) !== null) {
-      try {
-        const listed = await this.disk.list(folder)
-        for (const id of [...listed.files, ...listed.folders])
-          if (!candidates.has(id)) candidates.set(id, 'unknown')
-      } catch (error) {
-        if (!notFound(error)) throw error
-      }
-    }
-    for (const [id, purpose] of candidates) {
-      this.runtimeFence?.assertOwned()
-      if (purpose === 'unknown')
-        console.debug('[abele-sync] private stage retained for recovery', id)
-      yield { id, purpose }
-    }
+  listStages(): AsyncIterable<{ id: string; purpose: 'push-cache' | 'unknown' }> {
+    return this.staged.list()
   }
   /** Cleanup also works after removal reached disk but journal retirement did not. */
-  async discardStage(id: string): Promise<void> {
-    this.runtimeFence?.assertReady()
-    const entry = await this.journal.currentEntry(id)
-    if (this.stageOperations.has(id) || entry?.backup || entry?.retiredGeneration)
-      throw new EngineError('io', 'stage is busy or awaiting recovery')
-    this.stageOperations.add(id)
-    try {
-      const standing = await this.rawStat(id)
-      if (standing !== null) {
-        if (!entry?.streaming || standing.type !== 'file' || !(await this.journal.isCurrent(entry)))
-          throw new EngineError('io', 'cannot discard an unowned stage')
-        await this.disk.remove(id)
-      }
-      if (this.native) await this.native.syncPath(id, true)
-      if (entry) await this.journal.persist(() => this.journal.drop(entry))
-      this.stages.delete(id)
-      releaseSourceStage(id)
-    } finally {
-      this.stageOperations.delete(id)
-    }
+  discardStage(id: string): Promise<void> {
+    return this.staged.discard(id)
   }
-  async reopenStage(
+  reopenStage(
     id: string
   ): Promise<AtomicStage & { readonly target: string; installed(): Promise<boolean> }> {
-    let entry = await this.journal.currentEntry(id)
-    const stat = await this.rawStat(id)
-    if (!stat) throw Object.assign(new Error('streaming stage is missing'), { code: 'ENOENT' })
-    if (!entry?.streaming || entry.backup || entry.retiredGeneration)
-      throw new EngineError('io', 'streaming stage is unavailable or awaiting recovery')
-    if (stat.type !== 'file') throw new EngineError('io', 'streaming stage is not a file')
-    if (!this.stages.has(id) && this.native) {
-      directEntryDurability(this.disk).resume([id])
-      this.stages.set(id, entry)
-    }
-    let offset = stat.size,
-      busy = false,
-      finished = false
-    const exclusive = async <T>(work: () => Promise<T>): Promise<T> => {
-      if (busy || finished || this.stageOperations.has(id))
-        throw new EngineError('io', 'stage is busy or closed')
-      busy = true
-      this.stageOperations.add(id)
-      try {
-        this.runtimeFence?.assertReady()
-        const current = await this.journal.currentEntry(id)
-        if (
-          !current ||
-          current.backup ||
-          current.retiredGeneration ||
-          JSON.stringify(current) !== JSON.stringify(entry)
-        )
-          throw new EngineError('io', 'stage publication is awaiting recovery')
-        return await work()
-      } finally {
-        busy = false
-        this.stageOperations.delete(id)
-      }
-    }
-    return {
-      id,
-      target: entry.target,
-      installed: async () => {
-        const native = this.native
-        if (!(await this.journal.isCurrent(entry))) return false
-        if (!entry.streaming.sealed || !native?.sameObject) return false
-        try {
-          const installed =
-            (await native.sameObject(id, entry.target)) &&
-            (await this.io.fingerprint(entry.target, undefined, true)).sha ===
-              entry.streaming.sealed.sha &&
-            (await native.sameObject(id, entry.target))
-          if (installed) await native.syncPath(entry.target)
-          return installed
-        } catch (error) {
-          if ((error as { code?: string }).code === 'ENOENT') return false
-          throw error
-        }
-      },
-      get offset() {
-        return offset
-      },
-      append: (at, bytes, signal) =>
-        exclusive(async () => {
-          if (entry.streaming.sealed || at !== offset)
-            throw new EngineError('io', 'invalid staging append')
-          try {
-            await this.io.append(id, offset, bytes, entry.streaming.mtime, signal)
-          } finally {
-            const standing = await this.rawStat(id)
-            if (standing?.type === 'file') offset = standing.size
-          }
-        }),
-      seal: (expected) =>
-        exclusive(async () => {
-          const identity = await this.io.fingerprint(id, undefined, true)
-          if (identity.size !== expected.size || identity.sha !== expected.sha)
-            throw new EngineError('protocol', 'streaming stage integrity mismatch')
-          const sealed = {
-            ...entry,
-            replacementSha: expected.sha,
-            streaming: { ...entry.streaming, sealed: { size: expected.size, sha: expected.sha } },
-          }
-          await this.journal.persist(() => this.journal.replace(entry, sealed))
-          entry = sealed
-          this.stages.set(id, sealed)
-        }),
-      commit: (signal) =>
-        exclusive(async () => {
-          signal?.throwIfAborted()
-          const release = this.beginEngineMutation([entry.target])
-          try {
-            await this.beforeEngineMutation?.([entry.target])
-            signal?.throwIfAborted()
-            if (entry.streaming.retainBase || entry.streaming.retainedBackup) {
-              let backup = entry.streaming.retainedBackup
-              if (!backup && (await this.rawStat(entry.target))) {
-                backup = await this.writer.freeName(entry.target, 'old')
-                const next = { ...entry, streaming: { ...entry.streaming, retainedBackup: backup } }
-                await this.journal.persist(() => this.journal.replace(entry, next))
-                entry = next
-                this.stages.set(id, entry)
-              }
-              if (backup) {
-                if (
-                  !(await this.rawStat(backup)) &&
-                  !(await this.conditional.retainUncertain(entry.target, backup))
-                )
-                  throw new EngineError('conflict', 'Recovery target could not be retained')
-                await this.journal.persist(() => this.journal.preserve({ ...entry, backup }))
-              }
-              const streaming = { ...entry.streaming, retainBase: false }
-              delete streaming.retainedBackup
-              const next = { ...entry, streaming }
-              await this.journal.persist(() => this.journal.replace(entry, next))
-              entry = next
-              this.stages.set(id, entry)
-            }
-            const base = entry.streaming.base
-            if (base && base.mtime === undefined)
-              throw new EngineError('conflict', 'stage base has no modification time')
-            if (
-              !(await this.conditionalFile({
-                path: entry.target,
-                expected: base ? { ...base, mtime: base.mtime } : null,
-                effect: { kind: 'install', stageId: id },
-              }))
-            )
-              throw new EngineError('conflict', 'stage target changed before publication')
-            this.stages.delete(id)
-            await this.io.adoptReceipt(id, entry.target)
-            this.observedBases.delete(this.pathKey(entry.target))
-            finished = true
-            releaseSourceStage(id)
-          } finally {
-            release()
-          }
-        }),
-      discard: () =>
-        finished
-          ? this.discardStage(id)
-          : exclusive(async () => {
-              if ((await this.rawStat(id)) !== null) await this.disk.remove(id)
-              if (this.native) await this.native.syncPath(id, true)
-              await this.journal.persist(() => this.journal.drop(entry))
-              this.stages.delete(id)
-              finished = true
-            }).finally(() => releaseSourceStage(id)),
-    }
+    return this.staged.reopen(id)
   }
 
   /** Only the core's matching immutable pull intent may restart an unreadable private stage. */
   [Symbol.for('abele.sync.reopen-pull-stage-v1')](id: string) {
-    return this.reopenPullStage(id)
-  }
-  private async reopenPullStage(id: string) {
-    const stage = await this.reopenStage(id)
-    if (await this.io.canResumeStage(id)) return stage
-    const entry = await this.journal.currentEntry(id)
-    if (!entry?.streaming || entry.backup || this.stageOperations.has(id))
-      throw new EngineError('io', 'pull stage cannot restart during publication')
-    const restarted: JournalEntry = {
-      ...entry,
-      replacementSha: undefined,
-      streaming: { ...entry.streaming, sealed: undefined },
-    }
-    // Retire the old seal before truncating only this journal-owned private download.
-    // No persisted digest authenticates bytes left by a previous process.
-    await this.journal.persist(() => this.journal.replace(entry, restarted))
-    this.stages.set(id, restarted)
-    await this.io.create(id, entry.streaming.mtime)
-    console.debug('[abele-sync] restarting private pull stage without local range reads')
-    return this.reopenStage(id)
+    return this.staged.reopenPull(id)
   }
 
   [Symbol.for('abele.sync.live-source-stage-v1')]<T>(id: string, work: () => Promise<T>) {
@@ -3372,7 +3129,7 @@ export class ObsidianFileSystem implements FileSystem {
   }
 
   /** A matching pull intent outlived publication. Never infer the installed bytes' identity. */
-  async [Symbol.for('abele.sync.recover-published-pull-v1')](
+  [Symbol.for('abele.sync.recover-published-pull-v1')](
     id: string | null,
     target: string,
     mtime: number,
@@ -3381,121 +3138,15 @@ export class ObsidianFileSystem implements FileSystem {
     expectedBase?: { sha: string; size: number; mtime: number; identity?: string } | null,
     receiptId?: string
   ) {
-    const previous = id ? await this.journal.currentEntry(id) : undefined
-    // A still-private checked stage has not been published. Native stages retain
-    // an alias: only matching object identity proves that alias reached the target.
-    // Keep the original base for known-unpublished work, including allocation cuts.
-    if (expectedBase !== undefined) {
-      let uncertain = !!previous
-      if (id && (await this.disk.exists(id))) {
-        if (!previous?.streaming || previous.backup)
-          throw new EngineError('io', 'pull stage is unavailable or awaiting backup recovery')
-        uncertain = false
-        if (this.native?.sameObject) {
-          try {
-            uncertain = await this.native.sameObject(id, target)
-          } catch (error) {
-            if ((error as { code?: string }).code !== 'ENOENT') throw error
-          }
-        }
-        if (!uncertain) {
-          // The private stage proves non-publication, not continued ownership of
-          // the target. Preserve a save made since the interrupted download.
-          // A still-present distinct source remains the core's recreation decision.
-          const current = await this.rawStat(target)
-          let retain = false
-          if (
-            current &&
-            (from === null ||
-              this.pathKey(from) === this.pathKey(target) ||
-              (await this.rawStat(from)) === null)
-          ) {
-            retain =
-              expectedBase === null ||
-              current.size !== expectedBase.size ||
-              current.mtime !== expectedBase.mtime
-            if (!retain && expectedBase !== null) {
-              try {
-                retain =
-                  (await this.io.fingerprint(target, undefined, true, true)).sha !==
-                  expectedBase.sha
-              } catch (error) {
-                if (!(error instanceof EngineError) || error.code !== 'conflict' || error.cause)
-                  throw error
-                // Inability to verify authorizes preservation, never equality or removal.
-                retain = true
-              }
-            }
-          }
-          // Recovery may detach an independently recreated source and authorize
-          // installation into an absent destination. The old stage's source base
-          // must not require that absent target to exist; conditional install still
-          // checks absence again at publication.
-          const absentBase = !current && expectedBase === null && from === null
-          if (retain || absentBase) {
-            const retained: JournalEntry = {
-              ...previous,
-              streaming: { ...previous.streaming, base: null, retainBase: retain },
-            }
-            await this.journal.persist(() => this.journal.replace(previous, retained))
-            this.stages.set(id, retained)
-            console.debug(
-              '[abele-sync]',
-              retain
-                ? 'preserving a target saved during interrupted download'
-                : 'recovering private stage into absent target'
-            )
-          }
-          return this.reopenPullStage(id)
-        }
-      } else if (!id && receiptId) {
-        const receipt = (await this.journal.currentForTargets([target])).find(
-          (entry) => entry.conditionalReceipt === receiptId
-        )
-        uncertain = !!receipt
-        if (receipt?.temp && (await this.disk.exists(receipt.temp))) {
-          uncertain = false
-          if (this.native?.sameObject) {
-            try {
-              uncertain = await this.native.sameObject(receipt.temp, target)
-            } catch (error) {
-              if ((error as { code?: string }).code !== 'ENOENT') throw error
-            }
-          }
-        }
-      }
-      if (!uncertain) return this.beginAtomicWrite(target, mtime, expectedBase, beforeCreate)
-    }
-    if (id && (await this.disk.exists(id))) {
-      if (!previous?.streaming || previous.backup)
-        throw new EngineError('io', 'pull stage is unavailable or awaiting backup recovery')
-      // An intent authorizes the incoming version, not bytes saved locally since the crash.
-      // Retain either the destination or the source about to move there, on both host shapes.
-      const installed = (await this.rawStat(target)) ?? (from ? await this.rawStat(from) : null)
-      const retained: JournalEntry = {
-        ...previous,
-        streaming: { ...previous.streaming, base: null, retainBase: installed !== null },
-      }
-      await this.journal.persist(() => this.journal.replace(previous, retained))
-      this.stages.set(id, retained)
-      return this.reopenPullStage(id)
-    }
-    if (previous?.backup)
-      throw new EngineError('io', 'pull publication is awaiting backup recovery')
-    const stage = await this.beginAtomicWrite(target, mtime, null, beforeCreate)
-    const entry = await this.journal.currentEntry(stage.id)
-    if (!entry?.streaming) throw new EngineError('io', 'Recovery download stage lost its journal')
-    if ((await this.rawStat(target)) ?? (from ? await this.rawStat(from) : null)) {
-      const retained: JournalEntry = {
-        ...entry,
-        streaming: { ...entry.streaming, retainBase: true },
-      }
-      await this.journal.persist(() => this.journal.replace(entry, retained))
-      this.stages.set(stage.id, retained)
-    }
-    if (previous) await this.journal.persist(() => this.journal.drop(previous))
-    console.debug('[abele-sync] redownloading published pull while retaining uncertain local bytes')
-    return this.reopenStage(stage.id)
+    return this.staged.recoverPublishedPull(
+      id,
+      target,
+      mtime,
+      from,
+      beforeCreate,
+      expectedBase,
+      receiptId
+    )
   }
 
   async writeAtomic(path: string, bytes: Uint8Array, mtime: number): Promise<void> {
@@ -3869,7 +3520,7 @@ export class ObsidianFileSystem implements FileSystem {
         // copy, and the write journal puts it back.
         if (
           isDroppableTemp(path) &&
-          !this.stages.has(path) &&
+          !this.staged.stages.has(path) &&
           !(await this.journal.currentRetainsTemp(path))
         )
           await this.sweep(path)
