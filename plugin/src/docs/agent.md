@@ -20,111 +20,13 @@ Three model choices per agent:
 - **Model** — what it talks with.
 - **Fallback model** — offered as a retry when a request fails, and used automatically in a
   delegated run where nobody is there to press a button.
-- **Background model** — for the plugin's own work on that agent's chats: naming them and
-  compacting them. Unset, the plugin-wide Background Model setting decides; unset there too,
+- **Background model** — for the plugin's own work on that agent's chats: their titles, their
+  descriptions in the history and the recaps shown under notes. It does not compact them. Unset, the plugin-wide Background Model setting decides; unset there too,
   the chat's own model does it.
 
 When a request fails on something transient — 429, a 5xx, a dropped connection — the chat can
 retry on its own with a growing delay, if that is switched on. A rejected key or a malformed
 request is not retried.
-
-## Interceptors
-
-An agent has a list of **interceptors**, run one after another in the list's order; each is set
-up as described below for one. Over the person's message, the first is given the text as typed,
-the second what the first returned, and the agent reads what the last one returned. Over the
-agent's answer the same happens. An interceptor that is switched off, does not check that side or
-whose pattern does not match the text it would be given (judged after the ones before it changed
-it) is skipped. A reply-only one comments beside the message and passes the text on unchanged; it
-never holds it. A reviewing agent holds the message for the person, and **Send** goes on with the
-next interceptor. One that fails or is stopped stops the message there: it waits as a draft with
-the reason, naming the interceptor and its place ("2 of 3"); what the ones before it changed is
-kept; **Retry** runs that one again and the rest after it, **Send as is** sends it as it is without
-the rest. Over an answer, one that fails or is stopped keeps the answer as it stands and the ones
-after it do not read it. While several read an answer, the turning glyph by its time counts which
-one reads now ("2/3"); a held message says which one it waits at. An answer replaced by several
-has one mark among the bar's actions (its own glyph, not the Edit pencil) that opens its versions:
-the original and one tab per interceptor, each showing what that one changed and what it said.
-
-An agent can name another agent as an **interceptor**: a reviewer that reads each message the
-person writes in that agent's chats before it is sent, and answers it in a side conversation.
-The person then sends the draft on, edits it, or talks it over with the reviewer first. Any agent
-can be one, utility agents included, except the agent itself. **Interceptor context** says how
-much of the conversation the reviewer sees: the message only, the last few preceding messages,
-or all preceding messages. During a holding review, Send/Edit are hidden but the chat's Stop
-control cancels the reviewer and restores those actions without discarding the draft.
-
-**Reply only** (`interceptorReplyOnly: true`) runs an agent or script review alongside the main turn:
-the message is sent immediately, with no draft or Send/Edit actions. The reviewer's answer stays
-in that message's side conversation, even if later turns finish first, and is never sent to the
-main agent. It neither delays the main turn nor is cancelled when that turn finishes. False or
-absent means the existing hold-for-review behaviour. The switch is available in the agent's
-Basic settings and the chat's interceptor override, for both agents and scripts.
-
-The interceptor can also be a **script** whose header says `// @interceptor`. It is shown the
-message and the chat around it — the conversation so far, what was attached, the note open in
-the editor, the agent's settings — and what it returns decides: send the message as written,
-send a rewritten one, answer it itself without asking the agent, or hold it back as a draft for
-the person. Beside a send it can answer for the person on the tool calls of the turn that
-message starts — approve or refuse them where the person would have been asked. Such approval
-reaches the actual tool, including a foreign skill and calls behind a manually approved queue
-head; it applies only to that turn's decided calls, not other skills or later turns; with several
-scripts, the last one that answered for tool calls is the one whose answers apply. A script that
-fails, runs out of time, is stopped or waits to be confirmed on this device holds the message with
-the reason shown under it, never losing it: Retry asks it again, Send as is sends it unchanged.
-The script API reference (`script_api_docs`) has the whole contract under `message` and `chat`.
-
-With **Reply only**, the script receives the same read-only inputs, but the message and its
-attachments go to the main agent immediately and unchanged. Returning `{ reply: 'text' }` adds
-only a side reply under that person's message; it does not replace the main agent's answer.
-Returning nothing adds nothing. Rewrites (including a bare string), holds and tool-approval
-answers have no effect and leave an explanatory note under the message. Failures and timeouts
-also leave their reason there without affecting the main turn. Replies and notes are saved
-with the message, even when scripts finish out of order.
-
-**Only messages matching** narrows either kind to messages matching a regular expression, written
-bare (`^/todo`) or as `/pattern/flags`; the rest go straight to the agent. Empty means every
-message. A pattern that does not compile is refused when set and, if one arrives anyway, lets
-every message through to the interceptor.
-
-**Checks** (`interceptorChecks`) says what the interceptor reads: `message` (the person's messages,
-the default and what every interceptor did before), `answer` (the agent's finished answers) or
-`both`. Checking an answer is automatic and asks nobody: when the agent's turn ends with a final
-answer, the interceptor reads it before anything else happens in the chat; the answer is muted
-with a turning glyph meanwhile, and Stop cancels the check. A script returns nothing to keep the
-answer, a text (or `{ text }`) to put in its place, and may add `{ note }`, a line shown under
-the answer. An agent reviewer is given the answer with the configured context, and its whole
-reply takes the answer's place; an empty reply, or the same text, keeps it. A replacement is
-stored as a revision of the reply (`by: "interceptor"`), one per interceptor that replaced it:
-the chat shows it with the replaced-answer mark naming the interceptor, the original stays in the reply window with **Undo last change**,
-and the next turn, a retry, a branch and an edit all read the replacement as what the agent
-said; undone, they read the agent's own text again. Only the final text changes; tool calls and
-file changes made during the turn stay done. A failure, a timeout or Stop keeps the answer and
-says why under it. A message typed during the check waits until it is over. **Reply only** is
-about messages and is hidden when only answers are checked. The pattern is tried on whatever is
-being checked. Delegated runs never check answers. Only the plugin's own agents have an
-interceptor: node sessions (Claude Code, Codex, pi) keep their own history on the node, and
-neither kind of check runs there yet.
-
-A chat follows its agent's list until the person gives it a list of its own (**Own for this
-chat**, which starts as a copy of the agent's) or Off in the chat's settings; that choice is the
-chat's own, and switching the chat to a different agent keeps it. A chat that never chose follows
-whichever agent it is on now. A reviewer's own interceptors are never asked: it answers as one
-plain reply. Delegated
-runs and scripts never use one — nobody is there to read the review. A message typed while the
-agent is working waits for its own turn when a blocking script or a hold-for-review agent
-interceptor would take it, rather than joining the running one past it. Reply-only review lets queued
-messages join the running turn as usual, reviewing each independently.
-
-The list on the agent is `interceptors`, in running order. Each entry has `id`, `agentId` (a
-reviewing agent's id, never the agent's own), `script` (a script's `@name`; set, it wins over the
-agent), `checks` (`message`, `answer` or `both`), `pattern` (the regular expression, or empty),
-`replyOnly` (boolean), `contextDepth` (0 the text alone, -1 everything, N the last N messages; an
-agent reviewer only) and `enabled` (false keeps its place and skips it). An agent saved before
-lists has no `interceptors`; its single fields `interceptorAgentId`, `interceptorContextDepth`,
-`interceptorReplyOnly`, `interceptorChecks`, `interceptorScript` and `interceptorPattern` are then
-its list of one. With a list, those single fields mirror its first switched-on entry for older
-builds, and writing one of them changes that entry.
 
 ## Permissions
 
@@ -166,84 +68,41 @@ Chat files (`.abchat`) are never in a scope, whatever the entries say: a chat fi
 note its own agent read and everything its tools returned. With the whole vault open, `read` on
 one gives only what was said in it, the same as an attached chat.
 
-## Image attachments
-
-An attached picture arrives as both model image input and a text label `[Image: <vault path>]`.
-Use that exact path, relative to the vault root, with image tools; do not invent a temporary
-path or treat the image input as the only copy. The picture is a real vault file and is added
-to this chat's scope. `read_image` shows it again; `edit_image` takes its path in `source` and
-saves a new image. The result appears as a clickable preview under the tool call. To include
-an existing image in your reply, use `![[Attachments/sample-image.png]]` with its actual path.
-Text `read`/`write`/`edit` tools are not binary image editors. Pending imports belong to the
-conversation that started them, not its tab: loading or resetting the conversation cancels
-its pending attachments. Drawing returns and draft edits preserve unrelated imports. Send
-waits until the current draft's imports finish, including after viewing a delegated run,
-receiving new composer text, or closing and reopening the whole chat panel. Draft text,
-attachments and pending imports belong to the conversation session, not either UI component.
-
-HEIC/HEIF imports become PNG only when the platform decodes them natively (iPhone/iPad).
-Then only the PNG is attached and sent to the model; refer to its labeled path. External
-converted imports keep only PNG; an existing vault HEIC stays beside its PNG copy. On a
-platform without native decoding, such as desktop, HEIC stays an ordinary binary file, with
-a `[File attachment: <path> (HEIC/HEIF; not converted)]` label and no model image input.
-Do not claim to see its pixels or use text tools to edit its bytes; conversion is available
-on iPhone/iPad. Its original file is never deleted. Pending pictures open in the plugin's preview; Draw opens a drawing tab, whose
-**Send back to the chat** replaces the pending original with the saved drawing, keeping the
-rest of the draft. Drawing from a sent message attaches a new picture instead.
-
-## Skills
-
-Skills are notes with `type: abele-skill` describing how to do something. Offered skills come
-from `ai.skillsFolder` or this chat's scope, narrowed by the agent's all/none/selected choice.
-Other skill notes do not inject descriptions into the tool list. Loading one not offered asks
-for approval of that call, even under allow-all; unattended runs cannot approve it. Load a
-skill with the `skill` tool when the task matches; do not paste its text into a prompt by hand.
-
-## Delegation
-
-An agent can hand a self-contained piece of work to another agent with the `delegate` tool. The
-sub-run has its own agent and conversation, but never more access than its parent: its scope
-is the intersection (an empty target scope inherits), permissions and tool modes take the
-stricter value captured at the start of the branch, and GitHub connection rights and skill
-selection are bounded too. Changing the executor's settings while a branch runs does not
-raise that branch's captured permission mode. Scope snapshots keep the granted entries fixed,
-but refresh their file inventory: a file the branch creates inside an allowed folder remains
-readable and editable; creating a file outside the parent grants no extra read access. Only its
-result comes back. `maxDelegateDepth` counts from the root; the narrowest chain limit wins,
-and 0 forbids delegation. Hard limits are 3 levels, 20 items per call and 50 branch runs per
-root conversation while it is open, shared across concurrent and nested calls.
-
-Delegate when the work is genuinely separate — a long search, a second opinion, a job needing
-different expertise within the same access. Do not delegate what is one tool call away.
-
 ## Chats
-
-An explicit branch after a completed local call sends only the assistant's prefix through
-that call, with its actual results; later calls, outputs and image injections are not part
-of that branch's model context. Stored-result reads respect that boundary too. Branching
-starts no agent turn, re-executes no earlier call and never changes files. The person writes
-a new message or explicitly asks to continue. Files still reflect their current state, not
-a historical snapshot. Streaming, execution and pending decisions block the cut. Node
-sessions do not offer local branching.
-
-The conversation presents reasoning as a Thinking/Thought disclosure and consecutive tool
-calls as one work line grouped by kind. These are presentation only: every call retains its
-own arguments, result and approval identity. The person opens the work line and a call's
-icon to inspect that evidence. Approval cards use Deny, Allow and Stop; permanent tool/write
-choices and argument editing are in the card's menu, not additional permissions. A question
-card offers options or an answer typed in the composer. Skipping ends the pending questions.
-The access glyph opens the chat's existing scope settings; its count includes node grants
-but does not expand or replace any grant. An empty access set is still visible for editing.
 
 Chats live in the vault as `.abchat` files, so they survive a restart and can be searched. A
 long chat can be compacted: the older turns are replaced by a summary and the conversation
-carries on. Compaction uses the background model.
+carries on. The chat's own model writes that summary, with the chat's own system prompt, not the
+background model.
+
+Writing to a note links this chat to it: the note shows a card for every chat that changed it,
+so what you do here is visible from there afterwards. Reading a note links nothing.
 
 The person can attach another agent chat to a message, the way a note or an image is attached.
 What arrives is the conversation only: what the person and that chat's agent wrote to each
 other, under a line naming the chat. Its tool calls, what they returned and its reasoning are
 left out, so a note the other agent read is not shown to this one. What that agent quoted in
 its own replies is part of what it wrote, and does come through.
+
+The person can **reply** to the agent's answers, as in a messenger: a whole answer, or words
+selected in it. Each place replied to stands in their message as a chip where they put it, their
+own words before and after it, and one message can reply to several places. The agent is not given
+its words again. Over the person's text comes a block of links, then the text with `[reply N]`
+where each place stands:
+
+```
+<reply-links>
+…
+[reply 1] message <id>, characters 120-184, begins: <at most eight opening words>
+[reply 2] message <id>, the whole message, begins: <at most eight opening words>
+</reply-links>
+
+[reply 1] Why so? [reply 2] And this?
+```
+
+`characters` are offsets into the rendered text of that message, as the person saw it. The same
+block reaches every agent: a model behind a chat-completions endpoint and an agent run by a node,
+Claude Code included.
 
 A chat can also be a **comment chat**: one anchored to a passage in a note. It starts on the
 agent named by `commentAgentId` and the person can point it at another from the chat's own
@@ -274,28 +133,170 @@ depth. The new comment runs on the agent of the comment it came from and is told
 messages the same way. The levels above that are named, not carried: the words each one was asked
 about and where — so the chain costs a line per level, however deep it goes.
 
-The person can **reply** to the agent's answers, as in a messenger: a whole answer, or words
-selected in it. Each place replied to stands in their message as a chip where they put it, their
-own words before and after it, and one message can reply to several places. The agent is not given
-its words again. Over the person's text comes a block of links, then the text with `[reply N]`
-where each place stands:
+An explicit branch after a completed local call sends only the assistant's prefix through
+that call, with its actual results; later calls, outputs and image injections are not part
+of that branch's model context. Stored-result reads respect that boundary too. Branching
+starts no agent turn, re-executes no earlier call and never changes files. The person writes
+a new message or explicitly asks to continue. Files still reflect their current state, not
+a historical snapshot. Streaming, execution and pending decisions block the cut. Node
+sessions do not offer local branching.
 
-```
-<reply-links>
-…
-[reply 1] message <id>, characters 120-184, begins: <at most eight opening words>
-[reply 2] message <id>, the whole message, begins: <at most eight opening words>
-</reply-links>
+The conversation presents reasoning as a Thinking/Thought disclosure and consecutive tool
+calls as one work line grouped by kind. These are presentation only: every call retains its
+own arguments, result and approval identity. The person opens the work line and a call's
+icon to inspect that evidence. Approval cards use Deny, Allow and Stop; permanent tool/write
+choices and argument editing are in the card's menu, not additional permissions. A question
+card offers options or an answer typed in the composer. Skipping ends the pending questions.
+The access glyph opens the chat's existing scope settings; its count includes node grants
+but does not expand or replace any grant. An empty access set is still visible for editing.
 
-[reply 1] Why so? [reply 2] And this?
-```
+## Delegation
 
-`characters` are offsets into the rendered text of that message, as the person saw it. The same
-block reaches every agent: a model behind a chat-completions endpoint and an agent run by a node,
-Claude Code included.
+An agent can hand a self-contained piece of work to another agent with the `delegate` tool. The
+sub-run has its own agent and conversation, but never more access than its parent: its scope
+is the intersection (an empty target scope inherits), permissions and tool modes take the
+stricter value captured at the start of the branch, and GitHub connection rights and skill
+selection are bounded too. Changing the executor's settings while a branch runs does not
+raise that branch's captured permission mode. Scope snapshots keep the granted entries fixed,
+but refresh their file inventory: a file the branch creates inside an allowed folder remains
+readable and editable; creating a file outside the parent grants no extra read access. Only its
+result comes back. `maxDelegateDepth` counts from the root; the narrowest chain limit wins,
+and 0 forbids delegation. Hard limits are 3 levels, 20 items per call and 50 branch runs per
+root conversation while it is open, shared across concurrent and nested calls.
 
-Writing to a note links this chat to it: the note shows a card for every chat that changed it,
-so what you do here is visible from there afterwards. Reading a note links nothing.
+Delegate when the work is genuinely separate — a long search, a second opinion, a job needing
+different expertise within the same access. Do not delegate what is one tool call away.
+
+## Skills
+
+Skills are notes with `type: abele-skill` describing how to do something. Offered skills come
+from `ai.skillsFolder` or this chat's scope, narrowed by the agent's all/none/selected choice.
+Other skill notes do not inject descriptions into the tool list. Loading one not offered asks
+for approval of that call, even under allow-all; unattended runs cannot approve it. Load a
+skill with the `skill` tool when the task matches; do not paste its text into a prompt by hand.
+
+## Image attachments
+
+An attached picture arrives as both model image input and a text label `[Image: <vault path>]`.
+Use that exact path, relative to the vault root, with image tools; do not invent a temporary
+path or treat the image input as the only copy. The picture is a real vault file and is added
+to this chat's scope. `read_image` shows it again; `edit_image` takes its path in `source` and
+saves a new image. The result appears as a clickable preview under the tool call. To include
+an existing image in your reply, use `![[Attachments/sample-image.png]]` with its actual path.
+Text `read`/`write`/`edit` tools are not binary image editors. Pending imports belong to the
+conversation that started them, not its tab: loading or resetting the conversation cancels
+its pending attachments. Drawing returns and draft edits preserve unrelated imports. Send
+waits until the current draft's imports finish, including after viewing a delegated run,
+receiving new composer text, or closing and reopening the whole chat panel. Draft text,
+attachments and pending imports belong to the conversation session, not either UI component.
+
+HEIC/HEIF imports become PNG only when the platform decodes them natively (iPhone/iPad).
+Then only the PNG is attached and sent to the model; refer to its labeled path. External
+converted imports keep only PNG; an existing vault HEIC stays beside its PNG copy. On a
+platform without native decoding, such as desktop, HEIC stays an ordinary binary file, with
+a `[File attachment: <path> (HEIC/HEIF; not converted)]` label and no model image input.
+Do not claim to see its pixels or use text tools to edit its bytes; conversion is available
+on iPhone/iPad. Its original file is never deleted. Pending pictures open in the plugin's preview; Draw opens a drawing tab, whose
+**Send back to the chat** replaces the pending original with the saved drawing, keeping the
+rest of the draft. Drawing from a sent message attaches a new picture instead.
+
+## Interceptors
+
+An agent can name another agent as an **interceptor**: a reviewer that reads each message the
+person writes in that agent's chats before it is sent, and answers it in a side conversation.
+The person then sends the draft on, edits it, or talks it over with the reviewer first. Any agent
+can be one, utility agents included, except the agent itself. **Interceptor context** says how
+much of the conversation the reviewer sees: the message only, the last few preceding messages,
+or all preceding messages. During a holding review, Send/Edit are hidden but the chat's Stop
+control cancels the reviewer and restores those actions without discarding the draft.
+
+The interceptor can also be a **script** whose header says `// @interceptor`. It is shown the
+message and the chat around it — the conversation so far, what was attached, the note open in
+the editor, the agent's settings — and what it returns decides: send the message as written,
+send a rewritten one, answer it itself without asking the agent, or hold it back as a draft for
+the person. Beside a send it can answer for the person on the tool calls of the turn that
+message starts — approve or refuse them where the person would have been asked. Such approval
+reaches the actual tool, including a foreign skill and calls behind a manually approved queue
+head; it applies only to that turn's decided calls, not other skills or later turns; with several
+scripts, the last one that answered for tool calls is the one whose answers apply. A script that
+fails, runs out of time, is stopped or waits to be confirmed on this device holds the message with
+the reason shown under it, never losing it: Retry asks it again, Send as is sends it unchanged.
+The script API reference (`script_api_docs`) has the whole contract under `message` and `chat`.
+
+**Only messages matching** narrows either kind to messages matching a regular expression, written
+bare (`^/todo`) or as `/pattern/flags`; the rest go straight to the agent. Empty means every
+message. A pattern that does not compile is refused when set and, if one arrives anyway, lets
+every message through to the interceptor.
+
+**Checks** (`interceptorChecks`) says what the interceptor reads: `message` (the person's messages,
+the default and what every interceptor did before), `answer` (the agent's finished answers) or
+`both`. Checking an answer is automatic and asks nobody: when the agent's turn ends with a final
+answer, the interceptor reads it before anything else happens in the chat; the answer is muted
+with a turning glyph meanwhile, and Stop cancels the check. A script returns nothing to keep the
+answer, a text (or `{ text }`) to put in its place, and may add `{ note }`, a line shown under
+the answer. An agent reviewer is given the answer with the configured context, and its whole
+reply takes the answer's place; an empty reply, or the same text, keeps it. A replacement is
+stored as a revision of the reply (`by: "interceptor"`), one per interceptor that replaced it:
+the chat shows it with the replaced-answer mark naming the interceptor, the original stays in the reply window with **Undo last change**,
+and the next turn, a retry, a branch and an edit all read the replacement as what the agent
+said; undone, they read the agent's own text again. Only the final text changes; tool calls and
+file changes made during the turn stay done. A failure, a timeout or Stop keeps the answer and
+says why under it. A message typed during the check waits until it is over. **Reply only** is
+about messages and is hidden when only answers are checked. The pattern is tried on whatever is
+being checked. Delegated runs never check answers. Only the plugin's own agents have an
+interceptor: node sessions (Claude Code, Codex, pi) keep their own history on the node, and
+neither kind of check runs there yet.
+
+**Reply only** (`interceptorReplyOnly: true`) runs an agent or script review alongside the main turn:
+the message is sent immediately, with no draft or Send/Edit actions. The reviewer's answer stays
+in that message's side conversation, even if later turns finish first, and is never sent to the
+main agent. It neither delays the main turn nor is cancelled when that turn finishes. False or
+absent means the existing hold-for-review behaviour. The switch is available in the agent's
+Basic settings and the chat's interceptor override, for both agents and scripts.
+
+With **Reply only**, the script receives the same read-only inputs, but the message and its
+attachments go to the main agent immediately and unchanged. Returning `{ reply: 'text' }` adds
+only a side reply under that person's message; it does not replace the main agent's answer.
+Returning nothing adds nothing. Rewrites (including a bare string), holds and tool-approval
+answers have no effect and leave an explanatory note under the message. Failures and timeouts
+also leave their reason there without affecting the main turn. Replies and notes are saved
+with the message, even when scripts finish out of order.
+
+A chat follows its agent's list until the person gives it a list of its own (**Own for this
+chat**, which starts as a copy of the agent's) or Off in the chat's settings; that choice is the
+chat's own, and switching the chat to a different agent keeps it. A chat that never chose follows
+whichever agent it is on now. A reviewer's own interceptors are never asked: it answers as one
+plain reply. Delegated
+runs and scripts never use one — nobody is there to read the review. A message typed while the
+agent is working waits for its own turn when a blocking script or a hold-for-review agent
+interceptor would take it, rather than joining the running one past it. Reply-only review lets queued
+messages join the running turn as usual, reviewing each independently.
+
+An agent has a list of **interceptors**, run one after another in the list's order; each is set
+up as described above for one. Over the person's message, the first is given the text as typed,
+the second what the first returned, and the agent reads what the last one returned. Over the
+agent's answer the same happens. An interceptor that is switched off, does not check that side or
+whose pattern does not match the text it would be given (judged after the ones before it changed
+it) is skipped. A reply-only one comments beside the message and passes the text on unchanged; it
+never holds it. A reviewing agent holds the message for the person, and **Send** goes on with the
+next interceptor. One that fails or is stopped stops the message there: it waits as a draft with
+the reason, naming the interceptor and its place ("2 of 3"); what the ones before it changed is
+kept; **Retry** runs that one again and the rest after it, **Send as is** sends it as it is without
+the rest. Over an answer, one that fails or is stopped keeps the answer as it stands and the ones
+after it do not read it. While several read an answer, the turning glyph by its time counts which
+one reads now ("2/3"); a held message says which one it waits at. An answer replaced by several
+has one mark among the bar's actions (its own glyph, not the Edit pencil) that opens its versions:
+the original and one tab per interceptor, each showing what that one changed and what it said.
+
+The list on the agent is `interceptors`, in running order. Each entry has `id`, `agentId` (a
+reviewing agent's id, never the agent's own), `script` (a script's `@name`; set, it wins over the
+agent), `checks` (`message`, `answer` or `both`), `pattern` (the regular expression, or empty),
+`replyOnly` (boolean), `contextDepth` (0 the text alone, -1 everything, N the last N messages; an
+agent reviewer only) and `enabled` (false keeps its place and skips it). An agent saved before
+lists has no `interceptors`; its single fields `interceptorAgentId`, `interceptorContextDepth`,
+`interceptorReplyOnly`, `interceptorChecks`, `interceptorScript` and `interceptorPattern` are then
+its list of one. With a list, those single fields mirror its first switched-on entry for older
+builds, and writing one of them changes that entry.
 
 ## Rewind
 

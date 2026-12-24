@@ -52,6 +52,25 @@ describe('how the reference is put together', () => {
       }
     }
   })
+
+  // A second `# ` heading is not a topic: its text is swallowed by the topic before it, and no
+  // table of contents names it.
+  it('hides no part of a section under a second title', () => {
+    for (const section of DOCS) {
+      const texts = [section.summary, ...section.topics.map((topic) => topic.text)]
+      const prose = texts.join('\n').replace(/^(\s*)(`{3,}|~{3,}).*\n[\s\S]*?^\1\2.*$/gm, '')
+      expect(prose.match(/^# .+$/gm), section.id).toBeNull()
+    }
+  })
+
+  it('puts what every vault has before the rare records of one device', () => {
+    const topics = DOCS.find((section) => section.id === 'vault')!.topics.map((topic) => topic.id)
+    const common = ['tasks', 'any-note-description-and-cover', 'logs', 'journals', 'chats']
+    const rare = ['chat-compaction', 'node-sessions-device-local', 'token-connection-registry']
+    const last = Math.max(...common.map((id) => topics.indexOf(id)))
+    for (const id of [...common, ...rare]) expect(topics, id).toContain(id)
+    for (const id of rare) expect(topics.indexOf(id), id).toBeGreaterThan(last)
+  })
 })
 
 /**

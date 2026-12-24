@@ -37,7 +37,8 @@ export function activeModelConfig(): ModelConfig {
 }
 
 /**
- * The model for the plugin's own background work on a chat — naming it, compacting it.
+ * The model for the plugin's own background work on a chat — its title, description and recap.
+ * Compaction is not here: it runs on the chat's own model.
  *
  * Asked in order: what the agent says, then the plugin-wide setting, then the model the chat
  * is already talking to. That last step is the point: this used to fall through to the

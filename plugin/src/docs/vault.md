@@ -13,1538 +13,6 @@ PDF exports omit Abele's note header and footer by default. The `pdfIncludeHeade
 boolean in plugin settings includes them when enabled and travels in the Other settings
 section. Note-body blocks are exported regardless of this setting.
 
-## Column flight diagnostics
-
-Opt-in column flight diagnostics use device-local `localStorage`: `abele-columns-flight`
-contains the current page's `performance.timeOrigin` as a string, and
-`abele-columns-flight-buffer` retains a JSON envelope with up to 500 records of time,
-code site, document length, viewport bounds and sequence counter. Unknown viewport bounds
-are `-1`. Recording flushes synchronously every 20 pending records or 100 ms, with a
-100 ms heartbeat for pending records. Editor update, redraw, decoration, input and selection
-boundaries additionally flush on entry and exit, including measure requests during an update.
-Those measure-request entries have an optional `detail` containing up to six caller stack
-frames (at most 1200 characters) to locate the requesting code. Note text, note paths and
-DOM content are not stored.
-Redraw entries also retain bounded metadata: selection offsets, up to 64 changed ranges,
-200 collected decoration ranges and 256 old editor tiles, including widget identities,
-block/sides, lengths and parent consistency. Widget lifecycle entry/exit hooks are scoped
-to that redraw and flushed synchronously, including host widgets. No document content or
-DOM contents are included in this metadata.
-The serialized buffer is capped at 65,536 characters, keeping the newest records that fit;
-oversized traces from previous loads are compacted during plugin startup. Site names are
-limited to 128 characters and details to 1,200 characters, including redraw metadata.
-A flag from an earlier page load cannot enable recording, so relaunch preserves the last
-saved trace for inspection. A same-page `storage` event applies a changed flag; removing
-the flag and sending that event stops recording. Neither key is synced or transferred.
-
-## Device-local chat display pages
-
-Chat display pages are cached in the device's IndexedDB database
-`abele-chat-display-pages`, keyed by the transcript's vault resource URL. A revision
-header identifies the source size and modification time and immutable pages of up
-to 500 messages. Unchanged pages are reused; the header is published after changed pages
-are stored. Interrupted cache writes discard their unpublished pages. Ordinary linear chats
-open from the recent page; scrolling and search read archived pages on demand. The `.abchat`
-transcript remains authoritative, including model history and settled attention evidence.
-With this cache, writes and model actions load the complete source before changing it. Missing or stale
-caches fall back to the transcript and rebuild the display pages. Branched chats use the
-complete tree reader. These reconstructible pages are neither synced nor transferred.
-
-On phones, ordinary chats larger than 4 MiB read the transcript in chunks of at most
-256 KiB. With a matching display cache, scrolling and search use the cached public
-pages and the first write or model action checks the source. Otherwise an in-memory
-index of byte offsets supplies up to 80 public records per page, with a 12 MiB limit
-on loaded source pages. The model uses up to 12 MiB of private history from the
-latest compaction. Saving appends log records after checking the file revision,
-length and final bytes. An uncertain append requires reopening before another save.
-Legacy migration, full export and operations requiring a larger history need a computer.
-
-Device-local chat rewrite copies store the original transcript and the intended replacement
-with their byte lengths and hashes. When the replacement extends the original, the copy stores
-only the added text alongside it. Recovery restores the original if the main file contains
-a strict prefix of either version. An unrecognized main revision or an incomplete copy
-leaves the main file in place and retains the copy separately for inspection.
-
-## Device-local worktree creation receipts
-
-The node client's local store retains `nodePathIntents` for accepted `workspace.create`
-requests, including their operation ID, original parameters and typed workspace/job result.
-The workspace/job result is JSON-encoded inside the existing string result field; folder
-creation keeps its path string there. The mutation boundary decodes the typed receipt on reuse.
-Reopening the dialog resumes that receipt instead of allocating a new creation operation.
-The intent is released only after the successful job is reconciled to its exact catalogue
-worktree and that target is selected. Failed or uncertain reconciliation keeps the receipt;
-it does not infer identity from a branch name. This state is device-local, not note frontmatter
-or a synced chat grant.
-
-## Select properties
-
-Plugin settings retain `selectProperties` (default `[]`) in the Other settings transfer
-section. Each entry has `key` (the frontmatter property name), `multiple` (single choice
-when false), and an ordered `options` array. An option has `value` and optional `icon`
-(Lucide icon name), `color` (kit palette name) and `description`. Property and option
-matching ignores case and surrounding whitespace; no icons, colours, descriptions or
-internal option IDs are written into notes.
-
-Frontmatter stores only the option name as text, or a list of names for multiple choice.
-Unknown names remain as written and are displayed with an empty ring; adding one to the
-list changes the settings, not its stored spelling. Removing a configured option does not
-remove note values. Renaming an option in settings does not rewrite notes automatically:
-the separate Rename in notes action replaces matching scalar/list values under that
-property, rechecking current frontmatter before each awaited write. Unrelated values and
-list entries are preserved. A write failure stops the action; already changed notes can
-remain changed and retrying is safe. With property drawing disabled, Obsidian displays the
-ordinary stored values. Tables and group views do not use select presentation.
-
-## Configured model references
-
-Configured AI models store a stable `entryId` separately from their API `id`. Agent model
-references and chat model overrides store the entry key, so two configurations of the same
-API model retain independent names, reasoning effort and other options. Provider transfers
-include these keys. Older settings receive keys automatically; legacy API-id references
-continue resolving to the first matching entry within the selected provider.
-
-## Pending chat turns
-
-Chat metadata records whether a turn with pending tool calls was unattended. Pending turns
-saved before this field existed are treated as unattended when reopened.
-
-## Chat compaction
-
-A compaction divider stores the continuation summary as a visible system message and an internal
-`[Conversation compacted]` marker. The active model history starts at the latest marker, followed
-by unchanged recent messages: at least the last two messages, the latest owner input and all
-turns after it. Tool calls and their results remain together, including an unread tool batch
-before queued owner input. Retained copies are linked to the divider for rewind/branch handling;
-original records remain available on earlier branches. Compaction never rolls back files.
-Only older history is replaced in the active context. Automatic compaction skips a context
-with no older ordinary exchange to replace, rather than repeatedly summarizing the same tail.
-The summary records earlier conversation; recent owner instructions take precedence over it.
-
-## Model reasoning settings
-
-Providers optionally retain `promptCacheKey`, a boolean capability alongside `apiMode`.
-Absent enables `prompt_cache_key` only for `https://api.openai.com/v1`; custom gateways
-must opt in with `true`, and `false` disables it for any provider. Settings transfer carries
-this field with the provider. Requests use a SHA-256 routing key derived from metadata
-`chatId`, allocated before the first request and retained on reload or rename.
-
-Provider model configs in plugin settings retain an optional `reasoningDisabled` boolean.
-The reasoning toggle sets it to true on an explicit off choice and removes it when enabled.
-Absent means no explicit off choice was recorded; older configs are not migrated to off.
-The prior `reasoningEffort` is retained, and provider settings transfers carry both fields.
-
-A chat may hold its own level in metadata `overrides.reasoningEffort` (`low`, `medium` or
-`high`); absent, the chat follows its model's `reasoningEffort`. It is sent only while the
-model in force supports reasoning, survives a switch to a model that does not, and is dropped
-with the other overrides when the chat changes agent.
-Each turn captures its level before preparing the prompt; a choice made while it is running
-applies to the next message.
-
-## Device-local connection trust
-
-Settings section choices, local/shared snapshots and retained recovery versions use the
-vault-scoped host IndexedDB store, as does external-file opening history. Startup migrates
-their legacy localStorage values transactionally before loading settings, then clears the
-legacy copies only after commit. Recovery versions and opening timestamps remain available
-after restart without occupying the WebView localStorage quota.
-If the section store is unavailable, settings loading, reloading and saving remain blocked
-until its policy is available. Failed section and opening-history commits retain the latest
-snapshot for retry before a subsequent flush can succeed. Opening-history bookkeeping
-never blocks file access: if storage is unavailable or rejects the record, that opening
-is skipped and the file still opens.
-Section and opening-history flushes first commit an IndexedDB retry receipt. The main
-transaction retires it atomically with the snapshot write. Startup replays outstanding
-receipts before exposing settings. Receipt replay checks, applies and retires the live
-receipt in one IndexedDB transaction without creating another receipt. An obsolete
-snapshot that conflicts with current settings is retired from replay with its original
-changes and current records retained as local IndexedDB evidence; current settings win.
-After engine shutdown, storage refuses new saves and drains all previously submitted
-batches and pending snapshots before closing. Shutdown can close after a failed commit when the
-receipt is durable; if receipt persistence also fails, the stopped runtime retains its
-queue and a later startup retries the receipt on a fresh database connection. Failed
-engine shutdown remains blocked until the engine itself can stop safely.
-On a cold start without section storage, Abele initializes complete defaults while keeping
-settings loading and saving paused. A persistent notice explains the pause and offers a
-plugin reload to retry normal startup; reopening the vault retries it too. The retry does
-not enable writing defaults to shared settings before the device policy has loaded.
-Retired sync credentials are removed from the host keychain as well as the durable
-credential store. Access metadata for missing sync-owned secrets is pruned at startup and
-removal; unrelated secrets and their metadata are preserved. A retired credential's durable
-row remains until the host confirms that its keychain copy is absent.
-
-Multi-item sync grouping uses the separate device-local `abele-sync-connection-sets-v1`
-key. Each connection records its label and ordered item identities, scope identities, paths,
-pause flags and detached flags. Detached entries are retained so their local copies and
-ledger identities can be kept. Grouping never changes the single-scope registry format and
-does not travel through settings transfer.
-
-Connecting the full access offered by a scoped token keeps that token's ordinary item
-grouping, so later issuer additions and removals remain live. Choosing a smaller device
-subset creates the managed keys described below.
-The device's chosen folders, groups and files are stored in each source record's
-`abele-sync-token-state:device-scope-v1` slot. Restricted choices use device-owned scoped
-access keys, with issuance, enrollment and revocation recovery in
-`abele-sync-token-state:device-scope-lease-v1`. Credentials remain in device-secret storage.
-The lease retains an activation intent until its child pause states have been applied, so
-an interrupted activation can finish after restart without replacing the access key.
-Activation uses the connection item's current requested pause state, preserving user changes
-made after an interrupted attempt; the registry pause is its engine projection.
-The source connection retains management access; its original item grouping, source/owned
-record links and temporary restricted upload records use the `scope-original-set`,
-`scope-source`, `scope-owned-by` and `scope-bootstrap` slots under the same token-state prefix.
-`scope-stopped` prevents an interrupted or cancelled setup from restarting unnoticed.
-`scope-pauses` retains the chosen per-item pause states when owned keys are replaced.
-These records never sync or transfer. Changing scope retires only device-owned keys and
-engine records; local files and server files remain. Group membership is resolved by the
-server's scoped manifests and changes, including members first created on another device.
-
-Per-item engine records use `abele-sync-item-connections-v1` separately from the legacy
-registry, including file selectors. Each has its own device-secret reference and ledger;
-the grouping records their local record IDs. The selected item record uses the separate
-`abele-sync-item-selection-v1` key, preserving the legacy registry's selection for a downgrade.
-A downgrade ignores the new keys and can still read the original registry. Departure
-baselines are retained in the item ledger at the `plugin:retained-share-copies-v1:` metadata
-prefix, after their active entries leave the feed. Explicit copy removal compares current
-bytes with those baselines and preserves edited or otherwise covered files. It never sends
-server deletes.
-
-An explicitly confirmed item deletion retains its retry identity under
-`abele-sync-item-delete:<token-id>:<item-id>` in device-local storage. Retrying the same
-deletion reuses that identity rather than creating another server operation.
-
-Node delegation records retain the owner's permission mode in the exact create request and
-the node's effective tool-permission snapshot with the child and latest status. Missing
-snapshots on older nodes remain unknown. Refusals retain their status reason; they never
-authorize changing the owner's agent settings.
-An exact create retry is refused if its retained bypass is no longer authorized by the
-current owner mode; changing the retained mode requires a new task key. Stricter retained
-requests remain exact retries even if the owner subsequently allows bypass.
-Explicit session choices are stored in vault-scoped device-local IndexedDB under `abele-node-session-owner-mode:` plus
-the JSON pair of node and session IDs. For device-side Obsidian tool execution, this choice
-(or confirm-all when absent or unreadable) is bounded by the stricter node-reported mode;
-node-reported bypass alone never grants device-side bypass.
-Node-agent definitions retain whether the owner explicitly chose their permission default;
-otherwise delegation inherits its parent's effective mode. Delegation captures the stricter
-parent/developer mode at creation, as ordinary delegation does. New node chats receive the
-agent default once; subsequent sends use the node's persisted session choice, including
-choices made from another device, without reapplying the agent default.
-
-The node panel keeps comparison-base refs per worktree in its device-local presentation
-snapshot. These choices survive panel reloads and do not grant chat access or change Git.
-
-Connection trust is an optional, default-off `trusted` flag in the device-local
-`abele-sync-connections-v2` registry. Only the connection window changes it; settings
-tools and transfers do not expose it. Trusted connections automatically approve incoming
-executable reviews and linked private attachment questions. Scope, size limits, server
-refusals and held-delete reviews still apply. Automatic actions appear in the connection log.
-
-Stopped local chat turns retain a visible system message in their transcript. Approved tool
-rows retain the arguments actually executed, including content edited during approval.
-
-Push recovery stores `push-publication:<idempotency-key>` in device-local ledger metadata.
-Its prepared phase is saved atomically with the push journal before uploads. Before submitting,
-sync freshly confirms each deletion's path is absent and saves the exact submitted operations.
-Returned commit receipts stay there until their ledger verdict and journal cleanup commit.
-A restored file cancels an unsent deletion. If an uncertain submitted deletion's path is
-restored, sync atomically retires the immutable request into `reconciliation-journal:<key>`
-and its publication evidence into `reconciliation-publication:<key>`, then reconciles current
-server and disk state. It never resubmits that destructive request to discover its outcome.
-The reconciliation status and connection log explain the retirement; ordinary sync can
-continue. Legacy journals without publication metadata are treated as uncertain. Absence
-confirmation on the host reads the physical disk, bypassing its index and inventory caches.
-These records do not travel in settings.
-
-A provably unsubmitted create deleted locally can be retired from a mixed recovery
-journal only after complete physical inventories, before and after server probes,
-find no surviving copy, including hidden, ignored and private files. The original
-request is preserved as `superseded-create-journal:<key>` in device-local metadata.
-An incomplete inventory or uncertain submission keeps the original journal and stops
-for manual recovery; pruning a create never authorizes the remaining deletions.
-
-Retiring a destructive journal also records `restored-delete-protection:<file-id>` for
-each restored local file, atomically with retirement. This snapshot binds protection to
-the file's tracked version even when restored bytes and timestamps match its old baseline.
-On receiving that version's server tombstone, Keep is automatic: one transaction records the
-tombstone, retires the old tracked identity and clears the protection without removing local
-bytes. Ordinary scanning then uploads the restored file as a new create, even with unchanged
-bytes and timestamps. A crash before upload leaves an untracked local file that the next scan
-uploads normally. Other destructive changes remain held until their authority is resolved;
-the connection log explains them. A later acknowledged version ends the old protection.
-If the local path is physically absent, ordinary deletion settlement can retire the snapshot.
-
-Device-local sync scan fingerprints distinguish verified installations from ordinary scan
-hints. Installation receipts retain the native identity, size, modification/creation times,
-content-change revision and verified hash in the host IndexedDB store. Fresh watcher checks
-and pull adoption may reuse only receipts still matching the live file; mutations invalidate
-them before effects. Receipts are not permission to overwrite or delete files.
-Ordinary native hashes may also retain a content-change revision captured unchanged
-across the physical read. After upload acceptance, that revision, live identity and
-mutation clocks can prove the current hash without another content read. Index hints
-alone cannot certify acceptance, and recovery continues to require fresh physical proofs.
-
-The connection ledger keeps server size refusals under `plugin:size-refusal:` plus the
-encoded path. Each records the server/generation context, current limit, source size,
-modification/creation times and hash. An unchanged over-limit file remains visibly refused
-without repeating upload negotiation, including after a restart. A changed source or server
-policy invalidates that reuse; transient refusals and quota/access errors keep their normal
-retry rules. Neither cache travels through settings transfer.
-
-## Device-local external-file state foundation
-
-Folder connections retain a device-local `rootIssue` in their connection registry when the
-root is deleted or moved locally. Child events share that one stopped state; they do not
-authorize server deletions. Explicit restore requests a fresh snapshot. Explicit follow
-stores `localRoot` in the device-local connection registry. The server selector and ledger
-paths stay unchanged; filesystem access maps those paths into the selected local folder.
-This placement survives reconnects and does not travel with a sharing token. Legacy unresolved
-server-move evidence at `plugin:scope-root-follow` keeps recovery stopped rather than being
-replayed or discarded.
-
-Device-local placement changes refuse overlap with another connection's effective reserved
-root. Explicitly connecting overlapping scopes and restoring them remain supported. A stopped folder continues tracking later
-moves. Follow scans the destination independently of the watcher: it requires exactly the
-known file and folder set, with no extra or missing entries. Known files may contain edits.
-A retained, validated offload sidecar counts as its known file; its recorded identity, version,
-hash and binding must agree. An invalid sidecar is an unknown entry. Refusal keeps sync stopped
-and reports counts of extra or missing entries, including after restart.
-External-file state and server receipts retain canonical paths too; their filesystem effects,
-reservations and local UI paths pass through the same placement mapping.
-
-The sync ledger reserves a schema-1 external-file document at `plugin:external-files` in its
-IndexedDB `meta` store. The SQLite adapter uses `daemon:external-files` in the existing CLI
-ledger. The ledger can now classify existing external records during ordinary personal and scoped
-sync. Native file/folder/selection actions and commands expose confirmed offload, pin toggling and
-download without opening. Per-connection device-local rules store folder, extensions, minimum
-bytes and unopened-day filters under a separate local-storage key; applying always requires a
-fresh file-list preview and confirmation. Last-opened timestamps are device-local too; unknown
-ages are excluded from age rules. No background policy runs.
-Device pin intentions also live in a separate local-storage inventory, survive connection
-pauses/replacement and follow ordinary file/folder renames.
-The device-local `abele-sync-ordinary-retained-v1` inventory records the size and SHA of
-unchanged, completed-operation evidence moved into private retention. Unknown or changed copies
-remain visible in the connection activity log and attention badge; background retention never
-opens a Notice. Retention never deletes these bytes.
-Shared connections include child-item activity in the visible parent log and attention badge.
-The per-connection `abele-sync-token-state:startup-stop` field retains the reason a startup was
-paused because the complete index showed most comparable local files missing. Only index-visible ledger
-paths count: the config directory, hidden paths, private storage and excluded folders are omitted
-from both populations. With at least 100 comparable ledger entries, fewer than 10% as many visible
-files stops exchange before recovery and engine start. Smaller comparable populations are not judged.
-Folder ledger paths and server exclusions are mapped to their local placement before comparison
-with the host index and configuration directory; unrelated server exclusions do not affect local names.
-Exclusions use NFC with trailing slashes removed, matching the SDK's folder selectors; empty
-selectors are ignored. If the safety comparison cannot judge, it logs the failure and continues
-without imposing a safety stop. Explicit Resume approval is consumed before attempting comparison.
-This count uses the host's in-memory file index after layout readiness; it never walks the
-filesystem or reads file contents. Startup waits for readiness instead of inspecting a partial index.
-For group connections, only distinct ledger member paths count, including their offload
-placeholders; unrelated files elsewhere in the vault cannot satisfy this check.
-An explicit Resume clears the stop and authorizes one start in the current session. That
-authorization is not persisted; another restart checks the local files again.
-An owned or shared-item safety stop has its own reason and Resume instruction, shown ahead of
-ordinary pause and stale progress with the action-required indicator, even when every item is paused.
-Reader, gallery, canvas and agent
-content reads can hydrate absent originals; listings show original paths, size and offloaded
-state. Offloaded paths open an information card, and reading/live-preview embeds show a
-local image preview or file row. Only explicit download actions fetch an embed's content;
-rendering and hydration do not rewrite the note.
-The `abele-external-previews-v1` app-local cache holds at most 128 JPEG data URLs, each
-at most 56 KiB encoded and 512 pixels on the long side. The optional projection `preview`
-field references a cache entry by SHA-256; `offloadedAt` records the local offload time.
-Previews are never separate vault files or sync inputs. Missing previews fall back to a row.
-Local attachment consent identities (`abele-token-local-files-v1`) live in the host IndexedDB
-store, migrated from app-local storage. Eviction and hydration commit identity updates before
-reporting completion, so a refused localStorage write does not block attachment offloading.
-After migration commits, the old localStorage identity copy is cleared and is not recreated.
-Retired credential cleanup references also live in host IndexedDB, committed before old access
-metadata or credentials are removed; cleanup resumes there after an interrupted startup.
-
-Records bind to the local ledger, normalized endpoint, vault, personal/scoped mode, principal,
-grant, connection generation and credential association. They separate local representation
-(`hydrated`, `remote-only`, `pending-download`), availability (`active`, `deleted`, `detached`,
-`unavailable`), pin and device preference from existing selective-sync participation. Server
-heads remain in the ordinary personal/scoped ledger. Earlier proven local bases, retained
-artifact references and revision-checked operation phases are device-local recovery data;
-they do not travel in settings, manifests, transfers, server device records or projection JSON.
-
-On storage without bounded local reads, streamed receipt and hydration hash acknowledged
-append chunks and check the resulting size before publication. Their write identities and
-streaming file stamps remain in process memory, never in the ledger or journal. Changed stamps,
-uncertain writes or a process restart invalidate that evidence: existing bytes then require
-ordinary verification. Without bounded reads, unknown local files above 50 MiB refuse
-non-upload whole-file reads while retaining the original and any recovery artifacts. Unknown large staging
-bytes still refuse bounded-only recovery above 50 MiB. This
-read fallback does not cap streamed receipt or hydration; selective-download limits still apply.
-
-On hosts with stable file identity, `paired-file:<path>` ledger metadata binds a verified
-hash to the file object, size and modification time. Matching pairs avoid content reads
-on an ordinary synced restart. Changed objects or metadata require verification; explicit
-content reconciliation still reads bytes. These records are local evidence, not server data.
-Ordinary scanning can also use the host's cached raw-byte SHA-256 when its size and
-modification time match a current disk stat. Missing or stale cache evidence falls back to
-content verification. Startup uses indexed file metadata and a bulk ledger snapshot; an
-unready or inconsistent index falls back to disk membership without treating index absence
-as deletion. Inventory work yields to the host between bounded groups of paths.
-The local IndexedDB ledger keeps a separate indexed spelling inventory alongside its
-entries. Its upgrade preserves existing entries, metadata and recovery ownership;
-unknown name policies retain a complete conservative lookup. Native first pulls install
-at most 64 fresh destinations and 16 MiB per cohort; a larger file has its own cohort.
-Independent host intents own private download files before creation. Each complete
-inode is flushed before exclusive publication;
-public directories are flushed before the cohort's single entry-ledger commit. Private aliases
-retire only after committed cleanup acknowledges them; their directory is flushed once after
-the cohort retires. Cleanup metadata joins the next cohort commit, with one final cleanup
-commit at a page boundary. An interruption retains complete public
-files and private recovery evidence; it never publishes a partial download. Verified complete
-server-only caches can resume without downloading again. Replacements, moves, deletions and
-user-data recovery intents keep their ordinary publication path.
-Without ranged reads or identity, a streamed move installs the server version and retains
-the unverified source through the same owned, ready-marked conditional capture as replacement.
-The ledger advances only after the destination is installed; interruption preserves the intent.
-
-Native unfenced publication retains displaced inodes in a device-local recovery directory
-beside the vault, outside its indexed tree. The preserved-copy journal stores their absolute
-local locators. Exclusive hard links keep late writes through existing handles recoverable;
-publication removes the vault alias. Interrupted archival retries the deterministic locator
-and checks inode identity before unlinking an alias. These locators never travel with settings
-or sync. A recently published path continues to use disk metadata until the asynchronous
-Obsidian index agrees, so a stale row cannot become an apparent local edit or deleted-file echo.
-
-Conditional publication records intent before capture. Verified displaced bases move into
-device-local `trash/<id>/victim` retention without unlinking the captured inode at settlement.
-The `retained/<id>.json` pointer carries the original intent and retention timestamp.
-Idle maintenance keeps these copies for seven days,
-with a 512 MiB target per connection (payload plus 16 KiB charged metadata per record).
-Above the target it retires the oldest unchanged copies first; a new capture remains until
-a later maintenance pass. No quota eviction happens before a minimum age of 24 hours;
-the target is soft and excess usage is logged. Changed victims become visible recovered copies, never quota
-deletions. Legacy records without capture proof and unresolved reviews remain preserved.
-A vault-local IndexedDB index atomically updates ordered retention rows and one summary
-(count, charged bytes, earliest seven-day expiry). Startup reads only that summary, never
-the retained ledger. Idle maintenance processes at most one victim per tick, and only when
-expiry or the byte target requires it. Legacy filesystem pointers are imported lazily,
-eight records per tick after a directory listing; new indexed records need no such walk.
-Imported records start a fresh retention age because old pointers do not prove the time
-capture completed. This may preserve legacy copies longer than seven days.
-Pause, a new exchange, offline state and shutdown cancel scheduled work; shutdown drains
-the current tick. A retained victim first moves to a private `dying` name, then receives
-a fresh content/size/mtime/ctime check. Native retirement uses change time, not the vault
-API's creation time. Changed bytes become a recovered copy; unchanged bytes may unlink.
-Final reclamation after the retention window is a deliberate final delete, like emptying
-a trash. Accepted limitation: descriptor held across retention window. Writes through an
-external descriptor kept open across the 24-hour-or-longer minimum age are outside the
-preservation guarantee, including writes after the final check and before unlink. There
-is no claim of an atomic compare-and-unlink syscall.
-A retained folder's `ready` marker certifies its completed durable handoff, so later maintenance
-does not repeat destination fsyncs for settled copies.
-Mismatches are restored without replacing an occupied name, using a visible conflict
-copy when necessary. Retained reviews survive restart and prevent disconnect until resolved.
-Native buffered-write receipt reviews are settled on startup by restoring the captured
-local inode (or a visible conflict copy if its name is occupied). The complete owned object,
-including incoming bytes, allocation, original intent and restoration plans, moves to
-`conditional/recovered/<archive-id>`. A `retiring/<receipt>.json` record with `reviewArchive`
-durably owns this handoff until the move and pointer cleanup finish; restart resumes it.
-These archives are preserved indefinitely, outside automatic retention eviction. Their
-incoming payload has no durable seal and is never certified as an installed file or blindly
-published. The SDK can retry from server state after recovery. Other unresolved reviews
-and malformed or conflicting ownership evidence still refuse startup and departure.
-Absence-only buffered writes use an owned installation-journal record with `conditionalReceipt`,
-`target`, `temp` and `replacementSha`; native receipt proof retains the installed inode reference
-until ledger completion. The record and private data are discarded only on explicit receipt
-retirement. Legacy buffered writes without an SDK receipt retain their intent until the
-committed ledger acknowledges them, using the existing publication evidence without an
-extra installed marker. Recovery preserves anonymous installation intents even when a
-native temporary hard link still exists. It may durably remove that alias only after
-confirming that it and the public path are the same inode; equal bytes are insufficient.
-The journal survives alias cleanup until a matching committed ledger row acknowledges
-publication. If that row already exists, the same recovery pass rechecks only the targets
-whose aliases it just settled. No additional installed-marker write is required.
-Mobile publication uses a checked tier: fresh content must match the expected
-hash and size, pending host saves drain, and the file's size/mtime must remain unchanged
-across that decision. An adapter path gate serializes in-process saves, directory mutations
-and both paths of a move from the final check through capture, publication or restoration.
-Fresh public content hashing and pending-save drainage happen before taking that gate.
-After capture, the private victim is hashed again against the expected base before any
-publication or retirement; same-size, same-mtime edits are restored and refused.
-A replaced victim above 8 MiB is hashed after the gate instead, once the new file is in place:
-under the gate only its size and mtime are compared, since hashing it there would leave its path empty meanwhile.
-Bytes that then differ from the expected base return as a visible conflict copy beside the new file.
-A host that cannot read files in chunks retains such a victim unverified when its size and mtime match.
-Sync-owned adapter mutations use functions captured beneath the gate, including when
-a later third-party wrapper forwards to the gated public method. There is no ambient bypass flag.
-A checked lease ends when a save has waited behind it for two seconds, or when none of its
-own steps has answered for two seconds. Slow steps that keep answering do not end it while
-nothing waits, and time when the whole app was suspended is not counted. Expiry logs a bug,
-releases queued user saves and refuses the sync operation; its active journal and any captured bytes remain for recovery.
-The host API cannot cancel an already-issued adapter syscall. Late acknowledgements cannot
-resume the revoked operation or authorize journal retirement.
-Displaced files are quarantined before replacement or removal. Incoming bytes are written
-to an owned private staging name, then renamed into the public path without overwriting
-an existing destination. A refused publication keeps the local occupant and surfaces the
-incoming bytes as a journalled recovered copy. Checked intent records carry
-an `incoming` size and SHA-256 for buffered payloads before writing them. Recovery checks
-that identity before exposing incoming bytes; a failed partial payload stays privately
-owned for review and never becomes a visible recovered file. Checked intent records carry
-an independent `data-restored` marker after acknowledged conflict-copy publication;
-settled receipt cleanup removes that marker without touching the visible copy. They carry
-`checked: true`, use no allocation sentinel, and cannot certify installation identity after
-restart. Uncertain writes retain evidence; settled victims use the same retention policy.
-When bounded verification of an existing target is unavailable, replacement may capture
-it by rename and retain it before publishing incoming bytes without overwriting. Its intent
-records `unverifiedVictim: true`: this authorizes retention of the owned capture, never
-content equality, move adoption or immediate deletion. Interrupted private downloads use
-the same preservation path rather than reading the whole existing target.
-Buffered mobile creates use the installation journal's private `temp`; replacements use
-the conditional object's `data` file. Adapter acknowledgements and the gate do not provide
-atomic exclusion against another native process inside the adapter's own move implementation.
-An expired checked operation keeps its active intent owned until any outstanding host call
-settles. It then records `late-effect.json` (host methods, captured fingerprint and whether it
-matches the expected base) in the conditional object before repairing from that intent.
-Repair restores a captured file to a vacant source or keeps it as a conflicted copy when the
-source is occupied. The original active intent also covers a crash before the late-effect
-record; failed repair remains pending for restart. A late acknowledgement never certifies
-success. This recovery requires retained bytes: a raw overwrite or unlink without a retained
-preimage cannot be repaired from a hash alone.
-When repair must restore both victim and incoming data, independent `restored` and
-`data-restored` markers settle their public destinations. The active intent remains in the
-recovery queue until both settle; only then does it move to review. Receipt cleanup removes
-both markers without touching the visible copies.
-The checked mutation port accepts private staging and conditional-object roots explicitly.
-It rejects public raw writes, writable opens/handle mutations, unlink/remove, copy and
-public-to-public rename before invoking adapter wrappers. Public effects use quarantine
-capture or publication from private evidence (exclusive native link or mobile no-overwrite
-rename). Config files outside those exact private roots remain public for this policy.
-Receipt cleanup shares entry ownership with capture, recovery and retention eviction;
-cleanup of an active entry refuses with a retryable conflict. This cannot exclude writes
-through an external descriptor opened before the file was captured into retention.
-Receipt cleanup first persists `retiring/<id>.json` outside the object directory. That marker
-survives deletion of installation metadata and pointers and is removed last; recovery resumes
-each idempotent step before inspecting ordinary captures. Retained-copy restoration has its
-own durable settlement marker, independent of an earlier operation's review pointer.
-
-The reserved projection format is `abele.external`, schema 1, at most 16 KiB UTF-8. Its
-`.abele-ref` sidecar contains only vault/file identity, logical path, observed version, SHA-256,
-size, MIME, mtime and optional media dimensions/duration. Strict parsing, placement and local
-ownership are separate: foreign, recognizable moved, malformed or changed projections are
-held; a known damaged path remains protected. An unrelated `.abele-ref` is an ordinary file.
-Durable commit receipts require actual database completion; unknown outcomes require reopening
-and inspection. No memory-store fallback or arbitrary power-loss guarantee is provided.
-
-The plugin's generic IndexedDB ledger schema is version 3, preserving older rows while
-rejecting older normal opens. Its protected `revision` metadata row also records the last
-durable writer's operation/caller for local conflict diagnosis. A bounded in-memory revision
-history allows disjoint plugin metadata writes to coexist with an engine overlay without
-replaying file effects. Unknown or overlapping revisions restart the transaction from fresh
-reads, at most three attempts; failed attempts never publish commit acknowledgements.
-Push refusal evidence follows nested verdict savepoints and commits with its ledger changes;
-root refusal notifications wait for persistence before later push work opens an overlay.
-Device-local `abele-sync-external-activation-v1` holds
-preparing/active bindings and database-instance identity outside the deletable ledger;
-`abele-sync-external-generation-v1` associates canonical identity/credential fingerprints with
-connection generation. `abele-sync-runtime-owner-v1:<database-name>` is a cooperating runtime
-claim, not a filesystem lock. The projection inspection cache keeps, per physical path, size,
-mtime, ctime, available native file identity and whether the file is a projection. It lives in
-the sync host database (`abele-sync-host-v1`, one row per path under `!inspection-v1:`), because
-a large vault's cache does not fit the host's local-storage quota; an earlier copy under the
-local-storage key `abele-sync-external-inspection-v1` is moved there and removed. Hosts without
-that database keep it under the local-storage key. It retains
-the complete inspected inventory across restarts, and legacy entries missing current identity fields are
-reinspected once. A completed listing retires paths that disappeared from its connection scope.
-It is device-local optimization data, not account adoption or publication
-authority. Changed candidates are reinspected; files above 16 KiB are
-not read. Departure borrows an existing claim rather than replacing it, so refusal retains
-its retryable runtime. `abele-sync-ignore-content-v1` keeps the root ignore text with its
-size, mtime, ctime and available native file identity so an unchanged restart can reuse the scope
-without a content read. Portable hosts use indexed metadata for ordinary files and adapter
-metadata for hidden files; without either native identity or creation time they inspect again.
-On mobile, bounded local reads can use native cache copies under
-`abele-sync-read-v1/<hash-of-private-staging-URI>/read-<random-id>.mp4` in the app's
-native cache directory. The suffix selects the host's ranged file-resource route; the
-copy contains the original bytes and is never opened as media. Each resource request
-is at most 1 MiB. These copies are derived, disposable read buffers: originals remain
-in the vault, and neither upload nor recovery authority comes from a cache file.
-Readers remove them on close or failure. Before reuse, the plugin removes only inactive,
-recognized aliases in its own namespace; another namespace, unknown names and active
-readers are preserved. A crash can leave a cache copy until the next use or OS cache
-eviction. Lost cache files cause a fresh read/retry, not a vault recovery hold.
-Retained `abele-sync-external-connection-switch-v1` evidence is a
-recovery hold until its recorded credential and descriptor writes are reconciled. Explicit
-disconnect preparation materializes active attachments, verifies local originals and retained
-artifacts, then commits a revision-bound external-disconnect-ready-v1 ledger receipt. The
-device-local abele-sync-external-retired-v1 inventory preserves predecessor ledger descriptors
-and artifact ownership after departure or staged replacement. These records do not travel in
-settings or transfers. Tombstones, lost access and uncertain installations remain blockers;
-readiness never permits purging retained recovery bytes.
-
-Verified hydration commits `external-installation-v1:<fileId>` plugin metadata alongside its
-acknowledged installation phase. The proof binds the installed path, version, size and SHA
-to the ledger, generation and hydration operation; it does not replace the historical proven
-base used for retained-artifact provenance. Disconnect checks use this current installation
-proof. Retired ledgers continue to require readiness and intact recovery artifacts, while
-ordinary originals handed to a replacement connection may be edited or renamed.
-
-Startup inspects external, installation and publication journals before constructing the
-personal engine or enabling scoped watchers/replay. Projection-update/move, tombstone and detach
-jobs for activated, bound ledgers are recoverable per file; eviction/hydration and unknown
-inventories remain connection-wide holds. A remote metadata event creates a revision-checked
-projection job and advances the ordinary head in the same IndexedDB phase commit, before
-cursor progression. Scoped heads remain in scoped state; its checkpoint advances only after
-the job and head have persisted. A restart can hold or resume the recorded job without
-receiving that event again. An unexpected original retains its earlier proven local base.
-An occupied/changed projection stays in `cleanup-pending`; it is never treated as a create,
-rename, upload or deletion of the original. Saved representations and operation artifacts
-stay device-local, never in settings, transfer data or projection JSON. Effect guards recheck runtime ownership, durable descriptor and credential/
-generation at state, filesystem/native and HTTP boundaries. Destructive lifecycle operations
-use a shared inventory and existing error handlers; unresolved dependencies cannot authorize
-revoke, token/descriptor replacement or database retirement. Activated connections remain
-conservatively protected until explicit disconnect preparation exists. Old direct Forget/Leave
-can still delete IndexedDB without opening it; the surviving marker makes a new client refuse
-empty bootstrap, not magically undo that unsupported old deletion.
-
-The device-local `abele-script-toolbar-offered` record maps phone toolbar command IDs to
-script paths for `mobileToolbarCommands`. Where the host provides a separate
-`mobileToolbarButtons` strip, `abele-script-toolbar-buttons-offered` tracks its offers
-independently. Reconciliation saves each host list before recording
-an offer, verifies the list still matches, and serializes subsequent updates. A replaced
-list or failed save keeps the previous offered record; a manual removal after a completed
-offer stays removed. Stopping the toolbar prevents a pending save from publishing offers.
-
-## Agent-authored script approvals
-
-Vault-scoped device-local storage `abele-agent-script-writes` holds `{paths, hashes, approved, chats?}`:
-arrays of executable paths touched by agent file tools, SHA-256 hashes of their full contents,
-and exact hashes approved by the owner or an explicitly authorized script-tool run. It is
-independent of `abele-script-trust` and its optional foreign-script switch. Holds are saved
-before filesystem writes; hashes retain holds through renames and copies. Path holds also cover
-mutations whose final bytes are not known beforehand. Records survive plugin reloads and are
-never bootstrapped from an agent-written file, synced, or exported as settings. Owner editor
-saves and explicit review approve exact contents. Pending versions are excluded from the
-pre-sync local-script upgrade snapshot. Missing storage writes and damaged records stop the
-operation; disabling foreign-script checking does not clear these holds.
-
-`ai.reviewScripts: false` in the settings switches the review off on every device the settings
-reach. These records are then not consulted, and a script or template that runs adds no approval
-to them, nor does copying one. Agent writes are still held, and so is what a running script writes
-into the scripts folder, so switching the review on makes every unapproved version wait again.
-Owner saves and a listener approved on its card are recorded as always.
-
-Explicit reviews retain the last approved source in the existing `abele-script-trust` path
-record even when foreign-script checking is off, so later reviews can show the full change
-since that decision. `explicitHashes` in this device-local state records only full-content
-hashes accepted in review or authored through an explicit local editor/script API. It survives
-optional checking being switched off. Automatic arming and source acceptance policies never
-add these receipts, and automatic baselines are not shown as previously reviewed source.
-Unmarked older records remain optional policy baselines; they cannot bootstrap managed
-approval. Existing managed approvals remain valid. Otherwise the exact bytes require one
-explicit review. The pre-sync `abele-script-local-upgrade` entries likewise require
-`explicit: true`; running untracked code under optional local policy does not create one.
-Provenance stores these hints under `script-pre-sync-explicit:`; older unmarked
-`script-pre-sync:` hints cannot approve a newly received file identity.
-An explicit receipt or accepted review supplies consent only for the same full content hash;
-the managed gate still checks disk bytes, identity and connection before persisting approval.
-
-## Selection-script menu settings
-
-Plugin `data.json` stores independent ordered lists at `reader.selectionScripts` (books) and
-`ai.chatSelectionScripts` (chats). Both use `{script, name, icon}` entries: `script` is the
-library header name; empty presentation overrides use the script name/header icon, then
-`scroll-text`. List membership pins the script to that surface. Missing or invalid lists
-normalize to empty; empty names and duplicate script entries are dropped, keeping the first.
-Missing library scripts remain stored but are not offered until available again. Settings
-entries override presentation and order on their own surface; unlisted `@book` or
-`@chat-selection` opt-ins follow alphabetically on that surface only. Removing a settings
-entry does not disable a header opt-in. Book choices travel with the Book reader transfer
-section, chat choices with Script settings. Neither list contains credentials or grants trust.
-Configuring these lists or pinning in the searchable script picker writes no message annotations
-and never executes a script. Launch on saved user/assistant messages and nested discussions
-captures the owning session and source evidence before menus/forms. After admission and form
-completion, validation initializes legacy identities/versions and ensures a durable selection
-anchor before execution receives its backlink. Cancelling the initial form or declining review
-writes no selection metadata. Once execution begins, its anchor may remain even if the script
-later stops or fails. Ordinary execution leaves message Markdown and provider history unchanged;
-note creation is ordinary output, not automatic binding. Explicit `selection.bind(actualCardPath)`
-is the separate opt-in decoration operation described below.
-
-## Device-local GitHub comparison bases
-
-`abele-github-comparison-bases` in Obsidian's vault-scoped local storage is an array of
-`{origin, owner, repo, enteredRef, baseSha}`. Origins retain scheme and port; repository owner
-and name are canonicalized case-insensitively. `baseSha` is the immutable commit resolved and
-confirmed when pinning, not a branch/tag that is followed later. Pins are independent of the
-account used to read their repository. This is device-local reading context, not synced plugin
-settings, settings-transfer data, a vault sidecar, or the separate synced pinned-repository list.
-
-Forgejo bases in this same array additionally retain a `source` identity with provider,
-connection, normalized deployment and repository. Their keys use that identity, including the
-deployment subpath and account, rather than the legacy GitHub origin key. Their `origin` retains
-the full deployment base. Restart validates and whitelists the identity; these rows cannot be
-read as GitHub bases. GitHub bases keep their existing account-independent keys.
-
-Workspace GitHub-tab state may store `originalFile: true`, a per-tab escape that leaves the
-repository base pinned. Resolved targets and displayed comparison/selection provenance are
-runtime-only. Immutable trees, blob text and endpoint indexes/counts are bounded session-memory
-caches scoped to credential generation and repository identity, with separate caller capability
-guards. Credential retirement clears them. No persistent private-source cache is added.
-
-## Node path views (device-local)
-
-The node client keeps replaceable artifact payloads separately from client metadata in its
-device-local database. Idle metadata reads do not clone those payloads or rewrite unchanged
-state. Delegated developers also retain an owner-stop fence there: controller follow-ups
-are refused until the owner submits a new message directly in the child chat.
-
-Operation results, retained requests and manager actions use separate revisioned records;
-changing one receipt does not rewrite the others. Model-supplied manager retry aliases are
-scoped to the executing chat, tool and exact action. Exact retries retain the same identity.
-The local cache retains the latest 1,000 unreferenced settled receipts and 200 delivered
-terminal manager actions. Pending, uncertain, undelivered and recovery-linked evidence is
-never removed by these limits. Command output remains bounded by the requested output tail.
-Evicted detailed manager records leave their terminal outcome, executing chat identity and
-exact request in the bounded receipt cache, preserving exact retries while that receipt is
-retained. Pending editor drafts protect their write receipts and requests. Successful terminal
-cancellations participate in retention without a separate parent notification.
-The node-client database is version 3; older clients cannot reopen it and mistake separated
-receipts for missing outcomes. Version-1 journals and version-2 metadata remain migratable.
-
-Disconnecting a device revokes its own node credential before removing the local registration
-when the node advertises device disconnection. Other devices are unaffected. An older or
-unreachable node offers explicitly disclosed local removal instead; its credential remains on
-the node. A failed revocation request or lost acknowledgement keeps the local registration,
-without automatically enrolling a replacement credential. Reloading or closing a socket does
-not revoke credentials or detach debugger sessions.
-
-Chat tool records retain explicit provider file locations and the resolved node/project/target
-of node file calls. These are presentation references, not access grants. Folded calls keep
-their file paths visible; opening a node path uses its remote place, never vault resolution.
-
-The Node drawer and its main-area file, history, chat and code-editor leaves retain only
-registration/node/project IDs, an opaque workspace or worktree target, relative file paths
-and session IDs in the workspace layout. They never store node credentials or claim chat
-permissions. File navigation is bound to the leaf target, not the current drawer selection.
-File leaves also retain their staged/unstaged origin or a committed origin with its full base
-ref in layout state. A committed file reopens as a merge-base comparison against HEAD, using
-the node's captured patch rather than working-tree bytes. Its base stays with the file when
-the drawer changes its comparison.
-Debug source mappings may also retain the requested line number so a source opened from a
-recorded step or breakpoint list reopens with that line highlighted.
-The Debug leaf retains its selected folder target, selected session and up to 256 known session
-IDs, plus at most 256 source IDs, relative paths and session incarnations in layout state and
-the device-local `abele-debug-selection` preference. Up to 256 watch expressions across those
-sessions are retained too, without their evaluated values. Values are read again at a pause.
-This also restores observation when a
-mobile layout omits the previous desktop leaf. Reopening observes the
-node's retained sessions; it never starts or reattaches a program automatically. Source mappings
-are used only while their session and incarnation still match. Breakpoint locations retained
-in memory can be carried to an explicit attach to the same program and inspector port; source
-admission and normal breakpoint approval still apply.
-The device-local `abele-debug-launch-arguments:` preferences retain argument text per node,
-folder and program for the next explicit launch. They are not sent until the owner runs it.
-Source mappings retain their owning session ID, and at most 256 opaque attachment identity
-hashes retain the association with a process/inspector across reload without storing its command.
-Selected file or comparison text can be quoted into a chat draft with its relative path, line
-range and comparison side. Ask here creates a node chat bound to that file's target; Add to
-chat uses an explicitly chosen Obsidian chat. Neither action sends a provider turn or grants
-Obsidian chat scope. Drafts show a readable source citation and quoted text, not serialized
-routing metadata. Quotes use the existing chat-draft stores, not a new selection cache.
-A bounded `abele-node-path-cache:<registration-id>` local-preference snapshot retains the
-last received drawer metadata, selected target and the loaded pages of its file tree across
-restart (at most 1 MiB). Target metadata can include its registered root, full workspace path,
-and root/managed/external role. If an opaque target ID disappears, only a unique catalogue
-match within the same node, registration and project, with the same root, path and role,
-recovers the panel selection. Older snapshots can recover a repository root from its folder
-metadata; a worktree basename alone is insufficient. Missing or ambiguous matches require
-explicit selection. Recovery reads the current target afresh and never changes session bindings
-or grants. Unexpanded folders are not captured; this is not a complete repository
-index. Pagination cursors, working observations and active read progress are session-local and
-are not restored from that cache. It contains neither credentials, file bytes nor chat authorization and never claims
-that a retained agent is still running. Loaded file text is additionally retained in a bounded
-4 MiB session-memory cache for offline reopening. History and editor drafts keep their existing
-lifetimes; reconnect reloads mutable state without replacing drafts or frozen commit views.
-Registered repositories reported as unavailable remain visible as unavailable folders rather
-than failing the entire catalogue. Their retained file observations are discarded. The panel
-offers the existing confirmed project-unregister action, which removes only the registration,
-never files or leftover local data on disk.
-`abele-node-local-state-dir` and `abele-node-device-name` are device-local discovery/enrollment
-preferences. An edited paired TLS route is stored separately as `transportUrl`; the signed
-canonical endpoint, node pin and non-extractable device key remain unchanged.
-
-`abele-node-path-seen` in local preferences records the last successfully opened observed
-change ID by node, target kind, target ID and relative path (bounded to 4,096 entries).
-It is device-local, not a settings-transfer field. A newer change arriving during loading
-remains unread. Owner folder/worktree operations keep `nodePathIntents` in the existing
-installation-local node client IndexedDB state until a typed receipt is known. Reopening a
-folder picker reuses an unresolved operation's original parent handle, request and ID; it
-never guesses that an operation ID alone means the filesystem effect succeeded.
-A definitive `stale_resource` mkdir refusal retires only that failed logical intent. The
-picker refreshes its parent handle, preserves the requested child name and waits for a new
-Create action, which gets a new operation ID. Disconnects, timeouts and unknown outcomes
-retain the original operation and parameters for reconciliation. A successful mkdir keeps
-its created path in the logical intent until registration succeeds, so retrying registration
-does not create the folder again. Directory handles and cursors are never persisted;
-reconnection discards them along with mutable target observations, pagination and watches.
-Stale target reads refresh the catalogue and retry once only for the same target identity.
-A replaced target or stale session binding requires explicit reselection; recovery never
-rebinds sessions or transfers execution/editing approval.
-
-## Node repository tabs (device-local)
-
-The shared repository leaf (`abele-github`) stores a discriminated `sourceTarget` in Obsidian's
-workspace layout. Existing GitHub URL-only leaves still load. Node targets contain a registration
-ID, installation ID, project ID, opaque worktree ID and an explicit home/file/folder/commit/
-comparison location. A node leaf also retains its project/workspace display title for an offline
-restart. Paths are relative; credentials, node URLs and chat grants never enter tab
-state or repository links. Frozen commits retain their resolved IDs. Live Working tree aliases
-observe afresh after restart; links to captured bytes include their retained content ID and
-working observation. An expired observation/content returns an error, never silently reads the
-current file under the old identity.
-
-Forgejo repository tabs use a version-1 `sourceTarget` with provider, exact deployment web/API
-bases, stable connection ID, full repository path, native web URL and optional observed commit.
-Tokens and keychain slots are never stored in tab state. Removing or rebinding a saved Forgejo
-connection leaves the tab unavailable until a connection is explicitly chosen; it does not
-silently replace that account. Connection records continue to use `github.connections`, and
-their existing provider fields and secret references travel through settings transfer.
-
-Node comparison bases use the existing device-local base store with a source identity; they are
-isolated by installation/project/worktree rather than display labels. Repository tab reads keep
-at most 4 MiB of decoded content in a source-local LRU and bounded revision/link metadata in
-session memory. Node content and per-file patch retention belong to the daemon. External-access
-revocation clears the source and pending publications; reconnect requires mutable refresh.
-Human-opened tabs grant no agent access. Current working files use the shared durable editor
-inside the repository tab. External worktrees start read only; the node retains one explicit
-owner editing approval per opaque worktree identity, revoked by the native tab toggle or project
-external opt-out. Drafts/receipts stay device-local, and external changes report changed-on-disk
-rather than replacing an active draft. Chat edit proposals use separate per-edit owner approval,
-retain only a local draft and still require an explicit human Save.
-
-## Device-local template approvals
-
-`abele-template-trust` in Obsidian's vault-scoped local storage holds template confirmations.
-It extends the script trust-state schema with `templateHashes`, the SHA-256 hashes of every
-explicitly confirmed template version. Identical content may reuse approval at another path;
-confirming a different version never removes an earlier version's approval. The `scripts`
-mapping still keeps the last reviewed hash and text per path for review diffs (text is omitted
-above 100,000 characters). Existing single-version records seed the history when loaded.
-For user note templates, the reviewed text includes the full file, the prepared body and the
-actual output type, callbacks, path fields and target properties used at application time,
-so lagging metadata cannot run unreviewed settings. Prompt templates keep the full file text.
-These are explicit approvals only: existing templates, local writes and agent writes are not
-implicitly trusted. No vault sidecar or setting is added. Records are not synced or included
-in settings transfer, and the optional script-trust switch does not control template approvals.
-`ai.reviewScripts: false` does: templates then run without one, and none is recorded.
-Notice deduplication is session memory only and lasts only while a review notice is connected;
-a dismissed notice can be shown again on the next blocked application.
-
-## Device-local note positions
-
-Vault-scoped local storage `abele-note-places` keeps each note's scroll, cursor and optional
-footer-row anchor by note path. An anchor records its row key and top offset in pixels. A
-partly scrolled-past row also records its positive `height`, so restoration holds its visible
-trailing edge while lazy content replaces a shorter placeholder. Older anchors without height
-continue to align their top. These positions are device-local, not note contents or synced files.
-
-## Incremental chat metadata
-
-Version-2 `.abchat` logs start with a complete `{"v":2,"k":"meta",...}` snapshot.
-Later metadata changes may use `{"v":2,"k":"meta-delta","delta":{"set":{},"remove":[]}}`.
-Apply these records in file order to the preceding snapshot: `set` replaces named fields,
-while `remove` explicitly clears optional fields. An attention update uses the same
-`set`/`remove` structure within `delta.set.attention`; its `resolved` array contains only
-additional identities and is unioned with the previous ledger. Existing monotonic attention
-merging still retains terminal decisions across stale full snapshots. Malformed deltas are
-skipped as damaged records without changing the preceding metadata.
-
-New files and normal compaction still write complete metadata snapshots. Opening an existing
-log does not compact or migrate it. Metadata-only edits append deltas rather than repeating
-unchanged summaries, overrides and attention ledgers. Readers also support old logs containing
-only full snapshots, sharing identical field values within each read rather than parsing every
-repeated value again. Message records and history are unchanged.
-
-**Downgrade limitation:** older builds do not understand `meta-delta` and see stale metadata
-until a later full snapshot. Do not edit delta-bearing chats with an older build: its writes
-could replace newer metadata or attention decisions. Use a compatible build on every synced
-device; retain a backup before downgrading.
-
-## Local agent attention
-
-Chat metadata may contain `attention`: an explicit run identity, timestamp, target message and
-`running`/`interrupted`/`done` status; approval request timestamps keyed by request ID; an explicit
-question identity, text/options, current index, saved answers and waiting/interrupted/answered/cancelled
-state; and failed-run records with unique identities, text, target message and optional `seen` flag.
-These records live in the existing `.abchat` metadata log and survive compaction. A stopped run
-failure is separate from a tool error handled by the agent. Older files without this evidence
-are not inferred to have failed. Loading does not execute tools or model requests; saved local
-work and questions without a process are interrupted, not working. Pending tool calls continue
-to use the existing approval mechanism. Seen flags acknowledge only their specific failure;
-presenting a chat acknowledges its saved failures, while background loads and closing do not.
-The chat uses the ordinary error block with Retry, not an additional failure attention card.
-`resolved` is a monotonic array of retired request/run identities. `tools` records accepted calls as executing/interrupted/done; acceptance
-is saved before a tool starts, and an accepted call found without its process is not re-offered
-as a new approval. The approval path captures the call ID and a deep JSON snapshot of its
-arguments before awaiting persistence; execution never re-reads a different queue head.
-A vanished or changed request cannot transfer that permission to the next call.
-Complete metadata records retain positive resolutions across later stale
-snapshots; ordinary fields remain last-wins. Compaction keeps those resolution identities.
-A Seen action stages its acknowledgement in the write snapshot, leaving reactive state and
-index evidence unchanged until the file confirms the decision. Stale approvals/questions/run
-references may also be explicitly dismissed: the same resolution-ID write commits before the
-ledger entry is removed. No conversation file is deleted and no tool is executed by dismissal.
-A later successfully completed local run retires the accepted-but-interrupted tool identities
-captured at its start; a failed, paused or aborted run does not.
-
-Obsidian vault-scoped local storage `abele-agents-index` holds a small array of conversation
-references and reason/request/run IDs, timestamps, expiry and target message references. It
-contains no conversation text, question text, titles or error text. It is an evidence ledger:
-live arrivals are unioned into it, and only a disk-confirmed resolution or proven file deletion
-may remove an identity. It loads before publication, including node-registry publication.
-The device-local `abele-agents-started-at` timestamp is written once before the first inventory,
-including upgrades from an index without this cutoff. Errors and interrupted work older than
-that baseline count as seen in this list, without changing chat files or deleting ledger evidence.
-Waiting questions, pending approvals and incomplete coverage are not hidden by the cutoff.
-Mark all as seen commits acknowledgements for all listed local failures/interrupted work, not
-only search matches; questions, approvals, working sessions and node coverage remain untouched.
-Startup inventories all `.abchat` files, including unopened discussions, without making sessions.
-The separate device-local `abele-agents-revisions-v1` cache records verified mtime/size pairs,
-terminal IDs, accepted-tool phases and an exact signature of the indexed reasons, including
-quiet files. Unchanged files reuse the ledger; changed or unverified files are read sequentially
-in idle time. Neither cache holds titles, question/error text, tool arguments or transcripts.
-Changed inventories invalidate cached discussion ownership hints; opening still uses the storage
-identity gate. Vault-load create/modify events are ignored before startup, and later events are
-coalesced per file. Large attention projections run in a disposable worker where available;
-the portable fallback yields between log chunks. Discovery does not assemble transcript arrays
-for log-format ordinary chats or normalized discussions. Identity normalization retains the
-existing checked writer, including full legacy-format migration. Explicit refresh still rechecks files.
-Missing fields do not resolve indexed approvals/questions/runs/errors; such rows remain uncertain.
-Read-only discovery checks the existing safety copy for a damaged main file, without
-repairing or removing either copy. Backup-only or still-unreadable states retain their pointers
-as uncertain and do not retire entries. Renames move references before I/O, never delete and rebuild.
-Live projection may show an accepted tool as work, but transient projection cannot retire evidence.
-External file changes update open holders read-only; file writes preserve disk-confirmed decisions.
-Opening a row does not write reconstructed index data back into the conversation.
-The index is device-local and does not travel in settings transfer.
-
-Discussion identity belongs to committed file metadata: `{ commentId, commentLocation }`.
-The location is an exact canonical vault-relative path, not a basename. An anchored `kind: chat`
-is still a discussion. New discussions commit a fresh ID and their location before publishing
-markers. A self-located file retains its ID; a location mismatch means a copy, even when its
-declared original is absent. Preparation commits the copy's own location and deterministic
-`fork-v1-<hex SHA-256>` ID before discovery or opening can expose it. The hash input is UTF-8
-JSON of `["abele.discussion.fork", 1, sourceId, canonicalPath]`. Repeated preparation changes
-nothing. Messages and unrelated metadata are retained; legacy JSON is encoded as a complete log.
-
-`ChatStorage.prepareDiscussion` is the mandatory gate for direct session loads, tab restoration,
-discovery, migrations and writes. Its metadata transform compares exact revisions, rereads a
-concurrently changed file, and publishes nothing from a failed normalization. Storage serializes
-preparation and writes on the same file. The gate returns the exact verified bytes as well as
-the parsed snapshot; a checked discussion append or rewrite compares those bytes, never a
-later unverified read. Background summary backfill and manual note attach/detach use this same
-gated, revision-checked metadata transform, including for anchored `kind: chat` and legacy JSON.
-A changed incoming self-located identity supersedes local observations; obsolete session writes
-are fenced until the whole snapshot is reconciled.
-Concurrent conversation edits are conflicts, not an identity tie-break.
-
-Only disposable, revision-tagged `path → identity` and `ID → set of paths` indexes are retained.
-Old local `abele-discussion-locations` and aliases are ignored. A metadata-only inventory reads
-each changed file revision once and retains self-declarations for duplicate detection. Vault
-create/modify/delete/rename events invalidate affected observations; unchanged files require no
-transcript rereads. Cold inventory/discovery is linear in file count, and a warm discussion save
-reads only its own file. ID opening/deletion checks the inventory and validates the exact
-candidate; file-link openers address the supplied file through the gate, never its basename.
-A rejected legacy normalization caches its conflicting owner-set signature as well as the file
-revision. Removing or re-identifying a competing owner permits a fresh lookup without restart.
-There is no filename fallback and no basename alias.
-Duplicate self-declared owners are conflicts, never first-writer-wins. Legacy discussions can
-retain their stored or historical basename ID only at the old canonical marker path (including
-an old path established by a trusted rename event). A legacy file with a stored ID can be
-normalized as a copy when an actual discussion at that ID's canonical marker path establishes
-the original owner. Other legacy files require explicit identity resolution; neither scan order
-nor local storage establishes ownership. Unresolved legacy/duplicate identity does not hide
-stored attention evidence: it remains visible as incomplete, without a published ID binding.
-
-A trusted rename attaches its old logical path synchronously to the file's pending preparation,
-including when discovery or a save is already reading it. Preparation normalizes at that old
-logical path first, then commits the retained ID at the new location. Each successful intermediate
-normalization advances the pending logical checkpoint, so consecutive trusted moves do not
-re-identify an original or fork an already normalized copy again. Only exact paths select
-sessions. Vault deletion invalidates and closes only the deleted file's owner, without flushing
-it back to disk. **Deleting an original leaves its markers
-broken**; a remaining copy cannot open or be deleted through them. Explicit restoration of the
-same persisted identity can restore those links. File-link replacement of a contextual discussion
-loads and prepares the target before handing the prior contextual tab back. That released slot
-can be reused at the tab limit without closing ordinary chats or stopping the prior discussion.
-Concurrent opens share file I/O, not caller freshness: each waiter has its own request token and
-validity check. Completed contextual tokens are removed rather than restored, so a later
-attention-list open cannot inherit a completed file link's contextual policy. Contextual release
-also uses a per-session presentation generation. Every open/reveal of that session advances
-its generation before deferred I/O; each contextual operation carries the generations it was
-allowed to release through preparation, shared loading and final showing. Releases recheck
-that generation after saving, and every deferred presentation step rechecks the same lease.
-Late shared-load joiners therefore cannot retry a release superseded by a newer open.
-Registration and caller freshness are checked again before removal or selection.
-A superseded release is terminal for the participating contextual opens, including plain file
-links with no selection guard. Its cancellation propagates through tab hand-back and the file
-opener, so it cannot retry with a new token; independent shared-load waiters remain unaffected. These identifiers travel in chat files, not
-settings or secrets.
-
-Boundary: bytes alone cannot distinguish an unobserved move from a copy followed by deletion.
-Without trusted provenance, a location mismatch forks. Identity-preserving synced renames must
-provide final location metadata and the move as one logical revision; reordered intermediate
-states need a sync adapter's pending/conflict protocol, which ordinary vault events do not
-provide. The regression for that missing protocol remains an explicit expected failure.
-Deterministic `(source ID, path)` identifies a fork slot, not successive independent copy births;
-distinguishing those requires a synchronized birth token. Local indexes do not solve either.
-This is not multi-device arbitration for local tool approvals.
-
-## Node sessions (device-local)
-
-Node history is owned by the daemon journal, not vault Markdown or `.abchat` files. A message
-that replies to places is sent and journaled as the links block over the words, and read back
-from it for display; the plain text box of a node chat shows each place as a `[↩N]` marker with
-its numbered chip above the field. The
-plugin never runs local tools for a node tab. Obsidian's vault-scoped local storage holds
-`abele-node-installation` (local namespace UUID), `abele-node-registry` (installation
-registration id, label, endpoint and pinned node identity; paired registrations also retain public key coordinates, public node fingerprint and installation ID), and the discriminated
-local-chat/node-session layout in `abele-agent-tabs`. An open local chat's unsent composer text
-and the paths of its attached files are kept there too, as `draft: {text, attachments?,
-editingDraftId?}` on its tab, until they are sent or cleared. When that chat is gone, they wait
-beside the tabs as `unsent: {text, attachments?}` until the next open chat takes them. None of these travel in settings
-transfer or `data.json`. Tokens use device-local keychain slots `abele-node-<registration id>`
-and bypass the synced secret catalog even when it is unlocked.
-
-Paired private keys live only in origin/device-local IndexedDB `abele-node-keys-device`,
-version 1, object store `keys`, keyed by stable node ID. Each record structured-clones a
-non-extractable ECDSA P-256 CryptoKey, public coordinates, endpoint, node fingerprint and
-optional installation ID. Pending `enrollment` retains the invitation secret and label only
-here for lost-response recovery. Its optional `claim` stores the acknowledged installation,
-device fingerprint and pending/confirmed claim state for that exact invitation. Remembering a
-new invitation resets this receipt; an old registration/installation ID never proves that the
-new claim reached the node. Legacy enrollments without a receipt remain explicitly retryable.
-Confirmed connection clears only the captured invitation ID, endpoint, node fingerprint and
-acknowledged installation/device fingerprint; stale completion cannot clear a newer enrollment.
-Web Locks serialize
-all windows sharing this namespace; cryptography happens outside short atomic IndexedDB
-commits. Devices lacking these facilities refuse pairing. Nothing here is a vault file,
-JSON setting, synced secret or transferable configuration. Removing a registration leaves
-its key/history intact for re-pairing; actual revocation is node-owner controlled. Node pin
-changes require explicit out-of-band owner verification, never automatic recovery. An endpoint
-change with the same pin has its own explicit owner-verified action and transactional comparison
-of the previous endpoint/pin; it preserves the device key and principal.
-
-Local enrollment uses IndexedDB `abele-node-<local namespace>-<registration id>`;
-paired history uses `abele-node-paired-<node id>-<installation id>` so same-principal
-re-pairing retains receipts/cursors without sharing them with a new principal. Both use
-version 1, object store `client`. Its `state` record holds pinned node/installation identity,
-stream cursors, cached journal events, immutable operation outbox entries and durable receipts.
-`operationRequests` retains the exact body of each sent operation for a retry; the requests of an
-Obsidian delegate run are deleted once that run has finished.
-Optional `chatDrafts`, keyed by session ID, retains unsent composer text and a quiet offline
-submission note. Drafts survive closing a tab and reloading; they are not outbox entries and
-are never sent automatically on reconnect. Only an explicit Send admits a turn, and admitted
-text is removed from the draft without overwriting newer edits. Optional `turnDrafts`, keyed
-by operation ID, retains the exact submitted composer bytes while a guarded turn's receipt is
-unknown. These bytes are not another sendable draft. A terminal target refusal restores them
-to `chatDrafts` with a no-send notice only when there is no newer draft, then removes the retained
-submission. A successful receipt removes the retained submission without restoring it. Target
-refusals never enqueue a fresh operation or automatically resend text. Observed node chat targets
-may carry an opaque session-binding `incarnation` in device-local tab layout and presentation
-snapshots; it is neither a path nor a Git revision and grants no authority.
-Optional `delegation` in this same transactional `state` stores delegation task requests
-and stable parent/task identities, the exact create request body, child links and last observed
-status. Legacy stored delegation grants are ignored without a migration prompt. `awaitingResult` arms parent delivery when creation is reserved.
-`notifiedAttention` retains the last delivered prompt/terminal notice so reconnecting does
-not wake the manager twice. Manager operations retain `notified` for command completion;
-Stop disarms both notification paths. Manager operations also retain `stopped` so recovering
-an unknown command receipt cannot rearm a stopped parent. These fields are installation-local, not synced.
-After a follow-up, `followupMailboxSeq` records the previous mailbox head so an old terminal event cannot settle
-the new turn. The card's bounded child transcript uses the existing session window; branch
-and changed-file summaries are replaceable in-memory projections. Parent IDs use the existing durable `chatId` metadata identity (allocated with a
-checked chat save before delegation), never transient tab IDs. Reopening/renaming retains
-it; the ordinary chat-copy flow creates a new identity and does not copy authority. Only that
-public chat identity is in vault metadata; delegation task keys and mailboxes remain
-installation-local/node-side.
-Mailbox journals use independent stream IDs/cursors, not child session cursors. Delegation
-receipts retain their request identity for recovery after a lost response. On startup registered
-node connections resume mailbox delivery without needing an open chat tab. The parent card is
-a replaceable projection of durable mailbox events, so replay/reload cannot append a second
-result. Reports stay device-local (not appended to the parent's `.abchat`); `node_delegation_status`
-returns their bounded summaries to the parent model on request. Complete child history stays on
-the node and opens as a normal node chat. Revocation cancels active tasks but retains files,
-workspaces and transcripts. Grants are node-authorized and device-bound: no new secret,
-transfer entry, synced setting or vault file is introduced. Clearing local storage loses the
-plugin's task links/caches; it does not stop children or erase node history.
-
-Optional `artifactData` caches parsed normalized provider payloads by artifact ID for offline
-projection after reload; it does not replace journal references or advance cursors. It keeps 256
-entries across all chats and drops the oldest first; the node keeps the originals, so a dropped
-output is read again when its chat next opens. Old state
-records without this cache remain valid. Project/workspace/job state, trust, repository Claude
-permission opt-in, workspace leases and native provider resume identities belong to the node,
-not plugin settings or vault files.
-Workspace file bytes and immutable diff snapshots also belong to node storage, identified
-by workspace/content/diff IDs. Open read-only views and unsent review comments are tab-local
-memory, retained while the node chat presenter lives; they are not vault files, settings,
-or a persistent file cache. A submitted `review.submit` batch enters the existing IndexedDB
-operation outbox with its immutable anchors and comments; reconnect retries that operation
-identity. Review receipts, rejection labels and the resulting journal/input are retained by
-the existing stores. No new settings, secret identifiers or transfer entries are introduced.
-Optional `fileDrafts`, keyed by the JSON pair `[workspace_id, relative_path]`, stores a text
-editor's original content identity and text, current unsent text, save status, immutable pending
-operation ID/body, and retained result/error. It stays in the installation's IndexedDB `state`,
-not settings transfer, synced secrets, vault Markdown or agent context. Baselines and saves are
-bounded at 32,768 UTF-16 code units; unsent drafts may grow to the retained-content limit without
-being silently discarded when save admission refuses them. A save identity/body commits locally
-before outbox admission; source recreation resumes exactly that operation. Each shared
-`[workspace_id, relative_path]` draft has a revision UUID, migrated transactionally for old
-records. Repository-target drafts use `['repository', worktree_id, relative_path]` in the same
-`fileDrafts` map, isolated from legacy workspace drafts. Their immutable pending bodies and
-receipts use `worktree_id`; shared draft CAS and uncertain-operation retention are unchanged. Editing, rebase and discard compare that revision; save also verifies the exact visible
-text and base identity before queuing that snapshot. Different models/windows cannot silently
-replace each other's draft or submit text that their editor did not show. Failed-CAS private
-text stays visible for copying; passive dialog reopening does not discard it. Explicit reload
-refreshes shared drafts after network reads and local writes, and programmatic code restoration
-never becomes an editor change. Synchronous validation failures use the same copy-warning and
-save/reload fence as storage failures. A binary/oversized current file cannot hide retained text. File receipts retain
-optional `request` method/params so client ID/body reuse is checked after settlement too. Known
-conflicts can be explicitly rebased against a freshly loaded version; uncertain drafts retain
-their identity/evidence and cannot be blindly edited, discarded or resubmitted. Node pre-write bytes, node-state recovery references and mutation receipts belong to the daemon.
-Recovery references are not workspace-relative files: new copies are read with
-`workspace.recovery.read`, and explicit `workspace.restore` has its own operation identity and
-fresh current-content precondition. Physical copies have a 32-file/16-MiB per-workspace quota,
-including uncertain writes; oldest copies can expire while immutable receipts remain. Existing
-files are written in place, retaining their access metadata; new-file writes require an explicit
-null base and exclusive creation. Save/check completion cannot adopt a newer shared revision
-without its corresponding shown text/base. Historical read snapshots keep their separate
-retention policy. Catalog file-change
-invalidations are refresh hints, not authoritative contents. No new settings, tools or transfer
-entries are introduced.
-
-Prompt-answer receipts additionally retain optional `answer` metadata (session identity, prompt
-identity and the submitted allow/deny choice), including terminal rejections. This is committed
-with outbox removal, so a tab or plugin reload cannot offer another answer while journal
-resolution is still pending. Older records without the metadata remain readable; pending
-outbox entries and older successful prompt receipts also identify prior answers.
-Events and cursors commit together before acknowledgment; the outbox commits before sending
-and is removed only alongside a durable result. Rejected send receipts retain their session
-identity and original text for an explicit local rejection card, including after an offline
-replay and reload; they never become accepted journal messages. Unknown valid journal records remain cached.
-Removing a connection forgets only its local preference and token; it neither deletes daemon
-history nor revokes the daemon credential. Retained caches are installation-local, not encrypted
-at rest, and are not canonical history. Re-enrollment uses a fresh cache namespace.
-
-## ZIP archives
-
-Agent `zip` stores an ordinary binary `.zip` file at the explicitly requested new path, creating
-missing parents through normal vault APIs. There is no archive sidecar, new note type, settings
-schema or source mutation. Entry names describe virtual archive hierarchy, not vault scope.
-Ordinary file bytes are preserved. A chat log entry contains only its readable conversation
-transcript, even when the source or entry has another extension; private fields stay in the
-source chat. Agent `cp` uses the same projection. The owner can copy the complete saved log to
-the clipboard with **Copy full chat log** in the chat header menu; no agent tool enables that
-export, and the `.abchat` storage format is unchanged.
-The successful tool result and rewind record refer to the saved output. ZIP outputs are
-not added to the chat touched-file list, which still includes only Markdown and scripts;
-packing does not fabricate text diffs or mark source contents as read by the model. Rewind
-records only the invocation's own writes, including prepared ZIP creation. Failed/stopped construction saves
-no partial ZIP; parents already created before a later failure may remain. See `tools` topic
-**ZIP archives** for selection, permission, byte preservation and resource contracts.
-
-## Note columns
-
-An ordinary `abele-columns` callout contains two or more direct `abele-column` callouts.
-Metadata `ratio=2:1 mobile=stack` gives one positive weight per child; omitting the ratio makes
-them equal. A parent-quoted blank line separates children. `mobile=stack` preserves written
-order on narrow panes; `mobile=keep` keeps a horizontally scrolling row. The text-and-aside
-insertion template uses `ratio=2:1` and marks its second child `abele-column|role=aside`.
-An aside shows its native callout heading (or “Aside” when no heading was supplied); main
-column titles remain hidden. `mobile=aside-first` stacks asides before the main columns,
-retaining source order within each role. `mobile=aside-collapse` stacks in written order
-and initially folds each aside under its heading on panes up to 500 px wide. Click/tap the
-heading, or use Enter/Space while it is focused, to expand it. Folding is ephemeral view
-state, not a source mutation. Wide panes always show the complete aside.
-The column menu can change a column's role and select any of these narrow-screen policies.
-
-Print/PDF export restores the written order and configured proportions, expands all asides,
-and omits layout/folding controls. Code and table cells wrap for paper instead of leaving
-content outside a horizontal scroller. Screen stacking and collapsing do not hide exported
-content. The ordinary Obsidian PDF export command works with this record.
-
-Each column supports native lists, tables, code, inline/display math, images, attachments,
-note embeds and clickable tasks, plus Abele galleries, Mermaid diagrams, maps and charts.
-Wide tables and code scroll within their own block, not the surrounding prose. Galleries
-inside rendered columns are read-only (their images and viewer still work); edit the source
-to change them. Diagrams, maps and charts size to their column and respond to its resize.
-Their resources belong to the render, including asynchronous results arriving after a
-Live Preview widget has been replaced. Without Abele the same source remains nested quotes
-and ordinary callouts, with all content retained.
-
-Insertion, add/move, proportions and removal commands modify only the Markdown frame.
-Removal retains body content, deeper quotes and explicit titles. There are no new properties,
-sidecars, settings or transfer keys. The renderer never rewrites source. Unknown parent
-metadata, mismatched weights, folding or extra parent content retain native callout rendering.
-Source-mutating commands require a strictly accounted-for frame and revalidate its source
-range before serializing; unassigned parent content, foreign/collapsible sibling callouts and
-code examples are not admitted. Rendered callouts receive source line ranges from the native
-quote-tree grammar before strict admission. Rejected ranges are not removed from identity
-binding, and any DOM/source or range disagreement refuses the operation.
-Code fences close only with a matching delimiter and whitespace-only suffix. Cursor commands, rendered controls and mutation revalidation share one target resolver:
-the innermost quote-tree frame is resolved before strict admission, including rejected nodes.
-Rejection never falls outward. Both source-range endpoints must equal the strict frame's,
-so unsupported lazy continuation is refused. Established DOM bindings cannot be reassigned
-after node reordering, including reordering before the first lookup. Identity is captured in
-the early post-processor from its original section, never established by a menu or prose click.
-Live Preview supplies the full source snapshot and original range before invoking Obsidian's
-Markdown renderer; plain task markers retain their render-time source positions. Missing
-render-time provenance refuses controls. Frame discovery walks the quote-tree nodes with
-normalised callout names read from each node's own first paragraph, not its full container
-line. Frames with any non-quote syntax ancestor are not admitted, including frames separated
-from a list item by wrapper quotes. Between the cursor and the chosen frame, only
-that frame's own direct column quotes are transparent; plain or foreign callouts, extra
-quotes and quotes inside lists refuse the command rather than selecting an outer frame.
-Every mutation independently verifies the original line prefix profile before serialization.
-Leading indentation and retained quote-prefix spacing are copied exactly, not rebuilt from
-quote depth; prefixes that cannot be reproduced consistently refuse the write. The surrounding
-quote is retained on supported nested-frame removal.
-See the writing guide for commands and editing limitations; there are no column agent tools.
-
-## Presentations
-
-`type: presentation` marks an ordinary Markdown note that opens as a deck. Deck frontmatter
-stores `aspect` (`16:9`, `4:3`, `9:16`), optional `theme` (a vault CSS wikilink or `default`) and
-optional `transition` (`none`, `fade`, `slide`). Slide markers can enable `steps` for list reveals
-or override `transition`. Navigation steps and the presenter timer are ephemeral, not stored.
-Standalone `---` lines split slides outside properties and code; `***` is a horizontal rule
-within a slide. A slide may start with `::slide{layout=split bg="[[sample-image.png]]" dim=0.4}::`.
-Region markers are `::left::`, `::right::`, and `::cell::`. Speaker reminders are ordinary
-`> [!notes]` callouts retained in the note but excluded from audience rendering. Links in these
-notes derive source counts and a final Sources slide in memory only; no appendix or source-count
-metadata is written into the note. Fenced `css`
-blocks store deck styling. `slide-script` fences store named-script parameters and refresh policy;
-`slide-html` fences store HTML. Optional `htmlNetwork: true` requests interactive HTML network
-permission, not an approval itself. Vault-scoped device-local IndexedDB keeps a boolean under
-`abele-slide-network:<deck path>`; allow, deny and dismissal are remembered, do not sync or travel
-in settings transfer, and a renamed deck needs a new decision. Pending decisions and activation
-lifetimes are ephemeral. Nothing is written to a side file. Agent deck edits keep this same
-Markdown format; fit reports are transient. A slide `screenshot` stores a PNG in the ordinary
-attachments folder and includes its path in the tool result, as other agent images do. It does
-not change slide source or device-local network consent. See `slides` for the full codec.
-
-## Canvas diagrams
-
-Diagrams stay ordinary JSON Canvas `.canvas` files, with `nodes` and `edges`. There is no sidecar.
-Only standard node `type` values are written: `text`, `file`, `link`, `group`. A semantic shape is
-still a text node. Shapes use Advanced Canvas `styleAttributes.shape`: `rectangle`, `pill`,
-`diamond`, `parallelogram`, `circle`, `predefined-process`, `document`, `database`. Borders use
-`styleAttributes.border`; edge path/arrow styles use `styleAttributes.path` / `styleAttributes.arrow`,
-with `pathfindingMethod` and floating-end fields retained. Groups retain `collapsed`; file nodes
-retain `portal` and `subpath`. Standard `file` paths and text-card links follow Obsidian renames.
-Precise routing stores world-space bend points as edge `abele.waypoints: [{x,y}]` and an optional
-caption centre as `abele.labelPosition: {x,y}` (`null` means automatic). Native side anchors and
-pathfinding fields remain present; native Canvas can ignore these extensions without losing the
-standard connection. Obstacle routing computes and stores bends at edit time; rerun it after moving
-cards. Fit-to-content writes ordinary node dimensions, with no measurement cache or sidecar persisted.
-
-Free-line `labelPosition: {x,y}` stores an optional world-space horizontal caption centre at the text baseline; omitted or null uses the segment midpoint. Moving/scaling the line transforms an explicit label position with it.
-
-Free lines/arrows are root `abele.lines` entries: `{version:1,id,from:{x,y},to:{x,y},fromEnd?,toEnd?,label?,labelPosition?,color?}`.
-Ends are `none` or `arrow` (omitted ends mean none), coordinates are finite world coordinates, and endpoints are distinct.
-Their ids share the node/edge namespace. They use the same edit batches and history, appear in reads, pictures and embeds,
-and contribute to Fit bounds even without nodes. Bound connections remain standard edges. There is no drawing sidecar.
-Unknown entry versions and fields remain opaque and preserved; an incompatible non-array `lines` container is never overwritten.
-Native Canvas may not display the primitives, but retains the extension for returning to Abele.
-
-Freehand ink is stored in root `abele.ink` (free strokes) or node `abele.ink` (attached strokes),
-never in a sidecar: `{version:1,id,tool:pen|marker,color,size,points:[x,y,pressure,...],frame?:{width,height},transform?:{x,y,sx,sy}}`.
-Colour is a native Canvas preset (`1`–`6`), a six-digit hex colour, or empty for the theme default.
-Size is the authoring width; pressure is finite and within 0–1. Attached samples are node-local,
-with the node's authoring dimensions in `frame`; painting transforms the entire pressure outline
-by the current node's translation and independent width/height scale. It never rewrites points
-when the node moves/resizes. The optional positive axis scales and translation in `transform`
-are applied before the node/frame transform (identity when omitted). They preserve the entire
-outline, not just the centreline, when detaching nonuniformly resized annotations or scaling
-ink selections. Free strokes have no frame; their transformed coordinates are world coordinates. IDs share
-one namespace with nodes, edges and lines, including opaque ink entries. Unknown versions and
-malformed legacy ink are preserved unchanged, not migrated or drawn; incompatible non-array
-containers cannot be overwritten by drawing. Attached ink follows its owner's visibility,
-even when its bounds reach outside that owner. It appears with the owner in walkthroughs;
-free ink is revealed by its ID. Fit, node crops, embeds, agent pictures and exports include ink.
-Human pen/marker gestures use the shared `add_ink {stroke,node?}` edit operation, one history
-item on completion. Cancellation discards the whole preview; no predictions are saved.
-New hand-drawn ink and migrated Excalidraw pencil ink also store
-`freedraw:{simulatePressure,streamline}`. Canvas and drawing gestures retain their established
-stored sampling: bounded full-precision stylus points with `linear:true`, and rounded
-mouse/finger points without that flag. Lift-off retains the last contact pressure at the
-endpoint. Reader gestures keep full-precision samples and `linear:true`.
-Pen pointers preserve contact pressure; mouse/finger input records neutral .5
-pressure. Live profiles use `simulatePressure:false` so velocity cannot shrink sensorless nibs
-below the selected diameter. Imported profiles retain their source pressure response.
-Perfect-freehand supplies the pressure easing, round caps and quadratic outline for live paint,
-saved ink and exports. Pen `size` remains the half-pressure diameter; markers retain uniform
-width and opacity and store a filled outline. Older strokes without this profile retain their
-rendering. Picking and selection bounds follow the displayed quadratic outline, including
-short-stroke caps. Partial erasing bakes the streamlined
-centreline and equivalent native nib widths into the resulting fragments, removing the profile
-so they are not streamlined twice.
-An explicit single-drawing migration creates a new canvas beside prior results; bulk migration
-skips drawings already converted. Neither rewrites a prior canvas.
-Whole/partial eraser sweeps and lasso edits use that same history. Partial cuts keep the first
-fragment's ID and give further fragments fresh IDs, interpolating pressure at cut boundaries.
-`update_ink` changes a compatible stroke; `attach_ink` changes its owner while composing the
-outline transform. Mixed `move`/`scale` skip a separately selected stroke whose owner is already
-moving, preventing double transforms. Grouping may attach selected ink to the group; ink owned
-by a selected card remains with it. Ungrouping detaches group-owned ink before removing the
-frame. Ungroup refuses opaque/malformed group ink or an incompatible root container instead
-of guessing attachment geometry or losing unknown data. Deleting a node deletes its owned
-ink, restored with that node by Undo.
-
-Each node/edge has a stable id; agents choose meaningful ids. Native Canvas reorders elements
-and keys on save, so all edits and references are by id. Unknown extension data survives Abele
-parse/edit/serialize; unknown node types are refused because native Canvas drops them on save.
-Abele hierarchy hints are stored as node `abele.parent` (group id, or null at the root), with
-`abele.parentGeometry` anchoring the intent to the node/frame geometry that Abele wrote. Native
-moves/resizes or deleted frames invalidate the hint: current containment is inferred instead,
-without refusing the file. Legacy unanchored hints are trusted only while their frame still
-contains the card. No read rewrites stale metadata; a later successful layout refreshes it.
-Group metadata is not stored in a second membership file. Creation stores its title in `metadata.frontmatter.title`.
-
-Other Abele-only data lives under `abele` at file/node/edge level. `abele.steps` is an ordered
-list of `{id,reveal:ids[],say:string,highlight?:ids[],focus?:id|{x,y,width,height}}`. Step ids are
-stable author-chosen names; referenced ids name diagram nodes/groups/edges. Reveals accumulate,
-a group reveals descendants, and connections appear once both endpoints are visible. Older
-steps without ids receive temporary `step-N` names, persisted on the next step-authoring write.
-Unknown step extension fields are retained. Lint reports invalid steps, missing ids and overly
-dense reveals (including group descendants). Opaque legacy ink and layout hints are retained. Do not invent new `type` values for these features. Agent changes use an atomic vault
-transaction with an expected revision of the file bytes and pending native state. `canvas_read`
-and successful writes return that revision; edit/layout refuse versions changed since the read,
-checking again at publication. The token is not a stored canvas field or sidecar. An open native
-editor receives one undo item per batch. `canvasViewer` is a transferable plugin setting,
-on by default, choosing Abele for newly opened canvas leaves; the per-leaf native action keeps
-that tab native until reopened in Abele. A view switch never writes the diagram. If the native
-editor and stored version differ, adoption waits for native saving/reloading rather than deciding
-which version to overwrite; pending edits remain in their native tab. Camera and selected step live only in the workspace
-leaf state, not the `.canvas` file. `![[sample.canvas#step=N]]`, `#node=id` and `#part=x,y,width,height` embeds store only
-that link in the note; their pictures are transient. Opening an embed as an image keeps the source
-path and crop/step in workspace navigation state and regenerates the picture; it creates no
-image attachment. Edit opens that source canvas in the same leaf. User whole-canvas PNG/SVG/PDF exports go
-into the ordinary attachments folder as new files; current-view and step PNG/SVG exports remain
-available. `canvas_export` creates the exact new output path supplied by the agent. Neither
-changes the canvas source. SVG embeds PNG pixels, not editable vector paths; PDF stores one
-JPEG-backed page, without scripts or selectable text. Output is encoded completely and staged
-in a temporary attachment before final delivery; cancellation/failure cleans up that temporary
-file where possible, never publishes an incomplete final picture. This is not canvas recovery
-or an editable sidecar. Inserting an export appends an ordinary attachment embed to a picked
-note, preserving its existing bytes. `look_at_canvas` creates no export file, cache note or
-diagram attachment: its PNG is an agent-message image. Source notes and local images are read only within scope.
-
-A canvas migrated from an Excalidraw drawing is an ordinary new `.canvas` beside the drawing,
-with `abele.excalidraw.source` naming the drawing's path — the only record that it was migrated,
-read to skip drawings that already have a canvas. Pictures kept inside a plain `.excalidraw` are
-written once beside it as `<drawing> <id>.<ext>`. If migration fails, it removes only pictures
-successfully created by that attempt, leaving pre-existing files and replacements untouched.
-Cleanup failures are included in the failure reason. The drawing itself is never written.
-After the new canvas is saved, resolved backlinks in Markdown notes and file nodes in other
-canvases are redirected to it through atomic file processing. Only link destination tokens are
-changed; Markdown image syntax becomes a native canvas picture embed. Each migration reports
-reference counts per referring file and update failures. Such a failure leaves the published
-canvas and its extracted images intact; it does not roll files back.
-
-Uncertain publication and confirmed-writing/local-acknowledgment-pending work is retained only
-in the running session: proposed draft, original baseline, operation kind, and revoked-attempt
-evidence. The local recovery action reviews freshly read persisted bytes separately from this
-work and native unsaved data. Keep/cancel leaves it intact. Confirmed local discard removes only
-that memory and its unresolved evidence, leaving source bytes and history unchanged. It does
-not undo a write, acknowledge matching bytes, reconstruct missing history, or save a sidecar.
-Any desired change afterward is a new ordinary edit from a fresh read. No reload/crash durability
-or automatic uncertain replay is provided.
-
-Human selection and drag/resize previews are transient and never stored as canvas fields.
-Note panels are off by default. The canvas menu's “Notes show header and footer” choice is
-stored as the boolean `abele.notePanels` in the `.canvas` document. A markdown card's
-“Show header and footer” choice is stored as `nodes[].abele.panels`; an explicit `false`
-overrides a canvas-wide `true`. Both use ordinary document undo and batched publication.
-At an on-screen size of at least 280×320 CSS pixels a card shows the normal header and footer,
-with all lists after the first folded locally. At least 120×96 pixels shows task, linked-note,
-log and time-entry counts instead; below that, panels are hidden. Camera changes do not
-rewrite the canvas. These panels are live card controls, not part of exported canvas pictures.
-A completed gesture, text edit, undo or redo applies at once in memory as its own undo step.
-Writing the file is batched: after a short pause (about 1.5 s) and at most about 5 s after the
-first unwritten change, and at once when the canvas tab closes or switches file, the window
-loses focus or the app goes to the background or quits, before native Canvas takes over, and
-before any agent tool or export reads or writes that canvas. Each batch is one file write; its
-steps keep their own undo entries. Until then the changes exist only in this running session.
-Group movement translates descendants once and refreshes the existing parent geometry anchors
-only after the entire translation. Group/ungroup use the same ordinary group nodes and hierarchy
-hints as agent edits. Resizing changes the standard node geometry, not linked file contents.
-
-## Device-local key destinations
-
-Obsidian's vault-scoped local storage holds `abele-key-destinations-v1`: key identifiers and
-approved HTTP(S) origins, never key values. It is not exported or synced. It decides about named
-saved keys and about requests an agent or a script makes with any key. Deleting or changing
-ordinary notes does not approve a destination. `abele-key-refused-v1` is a list of
-`{ keyId, origin }` pairs a person took the permission away from on this device.
-
-The plugin's own services do not need an entry there: their key goes to the address in the
-settings. A pair that waits for the person is stored with the service, in the plugin's settings:
-`unconfirmedAddresses`, a list of `{ keyId, origin }`, on an entry of `ai.providers`,
-`ai.imageProviders` or `ai.mcpServers`, on `ai.voice` and on a calendar feed, and
-`fireflyUnconfirmedAddresses` at the top level. It is there only while something waits, holds no
-secrets, and travels by sync and in a transfer. An older plugin version ignores it, sends the key,
-and may drop the note when it saves the settings.
-Named keys in `ai.secrets` store `allowedOrigins`, a list of recipient HTTP(S) origins beside
-the keychain identifier, not the secret value. This list travels in the stored-keys transfer
-section; local destination and HTTP approvals do not.
-`abele-key-http-origins-v1` holds explicitly allowed home-network HTTP origins on this device;
-it contains no secrets and does not travel either. Review key destinations can manually bind a
-selected saved key to a canonical scheme/host/port, even with no pending destinations. Explicitly
-saving a new named key there writes its exact value through SecretStore, never ordinary settings
-or local trust storage. Only its name, stable ID, keychain ID and `allowedOrigins` enter
-`ai.secrets`; the existing stored-keys transfer carries that metadata and protected key.
-Home-network HTTP transport exceptions are separate from per-key recipient approval: an exception
-does not approve other credentials. Removing the exception blocks credential-bearing HTTP again.
-Manual approval never queues or replays a script. The dialog lists named key-recipient
-permissions after save/reopen. Removing one persists its removal from `allowedOrigins` and
-revokes its local pair trust, without deleting the protected key or other HTTP allowances.
-Basic authentication compares the decoded password exactly against protected saved values;
-its username and derived Authorization/Base64 material are request-local, never new settings,
-trust-cache identities or duplicate stored keys.
-
-## Excel files
-
-Workbooks remain ordinary binary `.xlsx` or read-only `.xlsm` attachments at their original
-vault paths. Opening/reading creates no Markdown conversion, cache note, sidecar or persistent
-setting. The grid indexes one sheet at a time and displays saved formula caches; it never
-executes macros, external links or embedded active content. Phone views offer no hand editing.
-ZIP limits and strict lexical XML parsing are shared with Word. `.xls` is not supported.
-Value/formula edits patch only affected cell spans (adding rows/cells in coordinate order).
-Shared groups touched by an edit become ordinary formulas with translated relative references.
-Unknown cell metadata survives; unrelated XML and package parts retain their uncompressed bytes.
-A no-op retains the exact ZIP. `calcPr` marks recalculation required, and calc-chain parts,
-relationships and content-type overrides are removed together. Saves refuse conflicting external
-changes and never create a Markdown intermediary. Array/data-table formulas and protected
-workbooks are not edited. Local recalculation patches `v` caches and cell type attributes on
-formula cells, including other sheets' dependents. Formula XML and unknown metadata survive.
-Excel ST_Xstring escapes are decoded once and escaped when writing literal escape-looking
-text or carriage returns. Shared whole-row/whole-column references are translated too;
-unsupported shared references remain viewable but cannot be unshared. Row span hints and used
-range dimensions expand when needed. Trailing row changes never shift existing addresses;
-row deletion refuses formulas/structural references rather than attempting a lossy rewrite.
-The size cap is checked before reading a vault attachment and again before saving, so an edit
-cannot create a file too large to reopen. No calculation engine state is persisted; `calcPr` still requests the spreadsheet app's native
-recalculation. Engine-only cycle errors are stored as Excel-compatible `#REF!`, not nonstandard
-error tokens. Cell formatting appends styles to the existing stylesheet (fonts, fills, custom
-number formats and `cellXfs`); original records are retained verbatim. Cells are patched only
-at `s` attributes. If a workbook has no stylesheet, a new part, workbook relationship and
-content-type override are created together. Formatting does not touch formula caches.
-
-## Word files
-
-Word documents remain ordinary binary `.docx` attachments at their original vault paths.
-Opening and reading creates no Markdown conversion, cache note or persistent document setting.
-The Word view displays a disposable rendering of the package; it does not rewrite the file.
-All parts are inflated through small input chunks with actual per-part/aggregate byte limits.
-The preview receives a rebuilt archive of those validated bytes, never an unchecked original ZIP.
-Large packages use a paged text view. External relationships and active HTML chunks are omitted
-from the rendering only, not removed from the original document. Text edits patch only affected
-`w:t` lexical spans in `word/document.xml`; untouched XML/ZIP parts are retained as their original
-uncompressed bytes. A no-op retains the exact original ZIP. Edited packages are re-compressed,
-so ZIP container bytes may differ; no Markdown intermediary is written. Immediately before the
-binary write, the current bytes are compared with the edit's original bytes; a difference refuses
-the write. A read-back immediately after publication checks the prepared result. A different
-version reports a conflict and asks the person to reopen rather than claiming success.
-The tiny race between the final check and publication remains, as for other vault writes;
-in-place editing remains enabled. With agent rewind enabled, the prepared original is retained
-in that chat's existing rewind history, including Word archives above the generic 20MB blob cap.
-Formatting and structure edits patch only their selected XML nodes. New lists may add
-`word/numbering.xml` plus its relationship and content-type entry; new links append relationships.
-Inline images imported from the vault are embedded under `word/media/abele-image-N.ext`, with
-relationships and content types. The source vault attachment is not moved or removed. Replacing
-or deleting an inline image removes/changes its drawing reference; original media and unused
-relationships remain in the package, since unsupported parts may still reference them.
-There is no new persistent editor setting or sidecar. Phone views do not offer hand editing.
-
-## Imported images
-
-Images imported through Abele's chat, gallery, file importer and media downloads are stored
-as vault attachments. HEIC/HEIF inputs become PNG only where native decoding is available
-(iPhone/iPad), before allocating a collision-free filename. Converted external imports keep
-only PNG; an existing vault HEIC is kept beside its new PNG copy. Without native decoding,
-HEIC is kept with its original bytes: an external file is imported unchanged,
-except that a HEIC/HEIF recognized only by MIME gets `.heic`/`.heif` appended to its filename
-(e.g. `sample.jpg.heic`). That suffix preserves the binary type through storage and chat reloads.
-An existing vault file is reused without making a duplicate. A notice explains that
-conversion is available on iPhone/iPad. Chat attachments store the resulting file's vault
-path, not base64 bytes or a temporary system path.
-
-## Notes about recorded runs
-
-A run the debugger recorded stays on the node, in a folder on its disk (by default `.abele/runs`
-in the project, which ignores itself in git). Nothing of it is synced. A note about a run is
-written only when asked, by the person from the run's tab or by an agent with `trace_note`, into
-the folder `traceNotesFolder` (Settings → Nodes, default `Trace`; it travels with the other
-settings). It is a vault folder, or on a computer any folder given by its full path, outside the
-vault too; vault file tools cannot reach a note written there. A device where that full path does
-not exist, or a phone, refuses to write the note and says so, rather than writing it anywhere
-else. A note already there is never overwritten: the next one gets a number.
-
-The note holds the record points, the timeline, for the first 50 steps each value's shape and
-first lines in a folded callout, the marks and the questions, and an empty last heading for an
-account of the flow. Recorded text is written as text, never as markup. Each step and value
-links to the whole of it on the node as `obsidian://abele-trace?node=…&project=…&run=…&step=…&name=…&path=…`;
-the link opens a tab while the node is reachable and says the node is away when it is not.
-Marks written by hand into the note do not go back into the run.
-
-## Attachment folder rules
-
-`attachmentRules` in the plugin's `data.json` is an ordered list of
-`{ notesFolder, location, attachmentsFolder, subfolder }`. An attachment saved for a note —
-pasted, dropped, recorded, imported, or written by the plugin itself — goes where the rule on
-the deepest `notesFolder` holding the note at any depth says (folders compared without regard
-to case; `/` is the vault root). `location` is Obsidian's own choice: `note` beside the note,
-`folder` into `attachmentsFolder` (`/` is the root), `subfolder` into the folder named
-`subfolder` under the note's folder. The field the current `location` does not use is kept, so
-switching back finds it. A rule missing its notes folder, or the field its `location` needs,
-applies to nothing. Notes under no rule use the vault's Files and links setting, which the
-plugin never changes. Rules from the first shape, `{ notesFolder, attachmentsFolder }` with
-`./` or `./name` meaning beside or under the note, are moved to the matching `location` when the
-settings load or arrive in a transfer. The rules travel in the Other block of a settings
-transfer.
-
-## Naming notes
-
-A note's name cannot carry `* " \ / < > : | ?` — Obsidian refuses those itself — nor `#`, `^`,
-`[` or `]`, which it will write to disk and then never link to: `[[Note#x]]` addresses a
-heading, `[[Note^x]]` a block, and a bracket ends the link.
-
-`create`, `mv` and `cp` take those characters out rather than refusing, and their reply says
-what the note is really called: `Created: Notes/Weekly report.md (renamed from "# Weekly
-report.md": "#" cannot be used in a name)`. **Read the path back from the reply** — linking to
-the name you asked for will point at nothing. A name that cleans to one already taken is still
-refused, because that is a collision rather than a typo.
-
-The usual way this happens is deriving a name from a markdown heading and keeping the `# `.
-Apostrophes, commas, ampersands and percent signs are all fine and are left alone.
-
-## Links to lines
-
-To point the person at particular lines of a note — in a reply or written into a note — link
-the lines, not just the note. The range goes where a heading would:
-
-```
-[[Projects/Budget#L12-L18|the totals for March]]
-[[Projects/Budget#L40]]
-[the totals for March](Projects/Budget.md#L12-L18)
-```
-
-A click opens the note with those lines selected in the editor, or flashed in reading view;
-Mod-click opens it in a new tab. Lines count from 1 over the whole file, **frontmatter
-included**, exactly as `read` numbers them — take them from there rather than counting by
-eye. Give the link a label saying what is there. A range
-past the end of the note stops at its last line. Without the plugin the link still opens the
-note, only at the top.
-
-The person gets the same links from **Copy link to lines** on the editor's menu.
-
 ## Tasks
 
 `type: task`. One note per task, in the tasks folder (`Tasks` by default).
@@ -1598,6 +66,21 @@ repeating tasks that share a title each get their own next occurrence.
 Counted rules skip inactive periods: `every 2 weeks on Monday` advances two weeks, and
 `every 2 months on 15` advances two months after the current month's 15th.
 
+## Dates, priorities, labels and groups
+
+Properties named in `dateProperties` (by default `date`, `due`) are drawn with a day back, a day
+on, how far away the day is and a button to its daily note. A step keeps the shape: `2026-05-01`
+stays a date, `2026-05-01T09:30` keeps its time. An empty one counts as today.
+
+Those in `priorityProperties` (`priority`) take `low`, `medium` or `high`, raised and lowered a
+step at a time; lowering `low` empties it. Those in `labelProperties` (`labels`) are a list,
+`labels: [work, errands]`, added to from the labels the vault already uses. Those in
+`groupProperties` (`groups`) are a list of links, `groups: ["[[Garden]]"]`, edited as any list
+of links, with a button adding one of the notes already used as groups; any note, or one not
+written yet, can be a group, a new one is written as a plain `[[link]]` and the others are kept
+as they were. Write these values in those shapes; a value the
+drawing cannot read is shown as it is and left alone.
+
 ## Inline checklists
 
 An inline checklist is Markdown in a note's body, not a `type: task` note. Do not create a
@@ -1630,6 +113,101 @@ inline state control.
 Reading view and Live Preview draw each state distinctly. A checkbox's context menu (hold
 on mobile) chooses a state, and **Cycle checkbox state** cycles the editor's current list
 line. Normal clicks keep Obsidian's toggle. Neither action edits fenced code examples.
+
+## Any note: description and cover
+
+Two optional properties on any note. The backlinks at the foot of a note are cards, and a
+note that has these shows them on its card; a script's `noteInfo` returns the cover too.
+
+| Property      | Meaning                                                                             |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `description` | One or two sentences on what the note is; a card shows the first two lines          |
+| `cover`       | A picture: `"[[poster.jpg]]"`, a vault path, or a web address. Shown as a thumbnail |
+
+Worth filling on notes that are linked from many places — a person, a place, a film — so the
+list of backlinks says what each one is without opening it.
+
+## Naming notes
+
+A note's name cannot carry `* " \ / < > : | ?` — Obsidian refuses those itself — nor `#`, `^`,
+`[` or `]`, which it will write to disk and then never link to: `[[Note#x]]` addresses a
+heading, `[[Note^x]]` a block, and a bracket ends the link.
+
+`create`, `mv` and `cp` take those characters out rather than refusing, and their reply says
+what the note is really called: `Created: Notes/Weekly report.md (renamed from "# Weekly
+report.md": "#" cannot be used in a name)`. **Read the path back from the reply** — linking to
+the name you asked for will point at nothing. A name that cleans to one already taken is still
+refused, because that is a collision rather than a typo.
+
+The usual way this happens is deriving a name from a markdown heading and keeping the `# `.
+Apostrophes, commas, ampersands and percent signs are all fine and are left alone.
+
+## Links to lines
+
+To point the person at particular lines of a note — in a reply or written into a note — link
+the lines, not just the note. The range goes where a heading would:
+
+```
+[[Projects/Budget#L12-L18|the totals for March]]
+[[Projects/Budget#L40]]
+[the totals for March](Projects/Budget.md#L12-L18)
+```
+
+A click opens the note with those lines selected in the editor, or flashed in reading view;
+Mod-click opens it in a new tab. Lines count from 1 over the whole file, **frontmatter
+included**, exactly as `read` numbers them — take them from there rather than counting by
+eye. Give the link a label saying what is there. A range
+past the end of the note stops at its last line. Without the plugin the link still opens the
+note, only at the top.
+
+The person gets the same links from **Copy link to lines** on the editor's menu.
+
+## Files in properties
+
+A property can hold a file of the vault. Obsidian's **File** type is one file, and the plugin
+adds **Files**, a list of them; the type is chosen per property name, the way Obsidian keeps any
+user choice (`.obsidian/types.json`). When the host supports plugin defaults, these apply only while the plugin is loaded. Older hosts save them with the vault’s property types. While the plugin draws properties, `file` is a File and `files` a
+Files property unless another type was chosen for them, so those two names need no type picked. Write the value as a wikilink with the extension, so Obsidian keeps
+it up to date when the file moves: `file: "[[Books/Dune.epub]]"`, `files: ["[[a.pdf]]",
+"[[b.png]]"]`. A bare vault path is read too. The plugin draws these, and `cover`, as cards with
+the file's picture; the value stays plain frontmatter, and without the plugin a Files property
+shows as a raw list.
+
+## Attachment folder rules
+
+`attachmentRules` in the plugin's `data.json` is an ordered list of
+`{ notesFolder, location, attachmentsFolder, subfolder }`. An attachment saved for a note —
+pasted, dropped, recorded, imported, or written by the plugin itself — goes where the rule on
+the deepest `notesFolder` holding the note at any depth says (folders compared without regard
+to case; `/` is the vault root). `location` is Obsidian's own choice: `note` beside the note,
+`folder` into `attachmentsFolder` (`/` is the root), `subfolder` into the folder named
+`subfolder` under the note's folder. The field the current `location` does not use is kept, so
+switching back finds it. A rule missing its notes folder, or the field its `location` needs,
+applies to nothing. Notes under no rule use the vault's Files and links setting, which the
+plugin never changes. Rules from the first shape, `{ notesFolder, attachmentsFolder }` with
+`./` or `./name` meaning beside or under the note, are moved to the matching `location` when the
+settings load or arrive in a transfer. The rules travel in the Other block of a settings
+transfer.
+
+## Logs
+
+A log is a piece of writing that shows up in the notes it mentions. Two kinds:
+
+- **A paragraph** inside a note whose `type` is in the log types list (`journal`, `log`,
+  `daily` by default). Every wikilink in that paragraph makes it appear in that note's timeline.
+- **A whole note**, when it points at something through `groups` rather than in its body. This
+  is how a meeting report is written.
+
+So a line in a daily note mentioning `[[John]]` and `[[Coffee House]]` appears, dated, on both
+of those notes. That is the plugin's central idea: write once, in the place you are writing,
+and read it from every relevant context.
+
+## Journals
+
+Journals are configured sets of dated notes — a daily note, a monthly one, a health diary —
+each with its own path template such as `Journals/{{date:YYYY}}/{{date}}`. A journal note is
+found by its date and path, not by a property, so creating one by hand in the wrong place
+makes a second note for that day that nothing will find. Use the journal commands.
 
 ## Calendar views in bases
 
@@ -1718,50 +296,6 @@ ordinary Properties editor.
 Totals roll up through `groups`: time tracked against a task also counts towards the project
 that task belongs to, and so on up.
 
-## Journals
-
-Journals are configured sets of dated notes — a daily note, a monthly one, a health diary —
-each with its own path template such as `Journals/{{date:YYYY}}/{{date}}`. A journal note is
-found by its date and path, not by a property, so creating one by hand in the wrong place
-makes a second note for that day that nothing will find. Use the journal commands.
-
-## Logs
-
-A log is a piece of writing that shows up in the notes it mentions. Two kinds:
-
-- **A paragraph** inside a note whose `type` is in the log types list (`journal`, `log`,
-  `daily` by default). Every wikilink in that paragraph makes it appear in that note's timeline.
-- **A whole note**, when it points at something through `groups` rather than in its body. This
-  is how a meeting report is written.
-
-So a line in a daily note mentioning `[[John]]` and `[[Coffee House]]` appears, dated, on both
-of those notes. That is the plugin's central idea: write once, in the place you are writing,
-and read it from every relevant context.
-
-## Any note: description and cover
-
-Two optional properties on any note. The backlinks at the foot of a note are cards, and a
-note that has these shows them on its card; a script's `noteInfo` returns the cover too.
-
-| Property      | Meaning                                                                             |
-| ------------- | ----------------------------------------------------------------------------------- |
-| `description` | One or two sentences on what the note is; a card shows the first two lines          |
-| `cover`       | A picture: `"[[poster.jpg]]"`, a vault path, or a web address. Shown as a thumbnail |
-
-Worth filling on notes that are linked from many places — a person, a place, a film — so the
-list of backlinks says what each one is without opening it.
-
-## Files in properties
-
-A property can hold a file of the vault. Obsidian's **File** type is one file, and the plugin
-adds **Files**, a list of them; the type is chosen per property name, the way Obsidian keeps any
-user choice (`.obsidian/types.json`). When the host supports plugin defaults, these apply only while the plugin is loaded. Older hosts save them with the vault’s property types. While the plugin draws properties, `file` is a File and `files` a
-Files property unless another type was chosen for them, so those two names need no type picked. Write the value as a wikilink with the extension, so Obsidian keeps
-it up to date when the file moves: `file: "[[Books/Dune.epub]]"`, `files: ["[[a.pdf]]",
-"[[b.png]]"]`. A bare vault path is read too. The plugin draws these, and `cover`, as cards with
-the file's picture; the value stays plain frontmatter, and without the plugin a Files property
-shows as a raw list.
-
 ## Counters
 
 A property named in the `counterProperties` setting is a counter: the plugin draws it with − and
@@ -1770,61 +304,81 @@ A property named in the `counterProperties` setting is a counter: the plugin dra
   first + writes 1. Write a number, never text, into one; a value that is not a number is shown as
   it is and the buttons leave it alone.
 
-## Dates, priorities, labels and groups
-
-Properties named in `dateProperties` (by default `date`, `due`) are drawn with a day back, a day
-on, how far away the day is and a button to its daily note. A step keeps the shape: `2026-05-01`
-stays a date, `2026-05-01T09:30` keeps its time. An empty one counts as today.
-
-Those in `priorityProperties` (`priority`) take `low`, `medium` or `high`, raised and lowered a
-step at a time; lowering `low` empties it. Those in `labelProperties` (`labels`) are a list,
-`labels: [work, errands]`, added to from the labels the vault already uses. Those in
-`groupProperties` (`groups`) are a list of links, `groups: ["[[Garden]]"]`, edited as any list
-of links, with a button adding one of the notes already used as groups; any note, or one not
-written yet, can be a group, a new one is written as a plain `[[link]]` and the others are kept
-as they were. Write these values in those shapes; a value the
-drawing cannot read is shown as it is and left alone.
-
-## Skills and prompts
-
-Notes with `type: abele-skill` or `type: abele-prompt`. A skill teaches an agent how to do
-something and is loaded on demand with the `skill` tool; a prompt is a reusable piece of text
-for the person to insert into a chat. Both are ordinary notes and can be edited as such.
-Skills are offered from the configured `ai.skillsFolder` or the calling chat's scope; loading
-another asks first. The folder choice is saved with AI general settings and travels on transfer.
-
 ## Chats
 
-Message `usage` optionally retains `cacheRead` and `cacheWrite` token counts alongside
-`input`, `output`, `total` and `speed`. Older records without cache counts remain readable.
-Input counts exclude cache reads/writes; the total includes them.
+Chats are `.abchat` files under the chat folder, one JSON record per line. While one is being
+rewritten whole, a copy of the new content sits in the plugin's folder under `chat-backups/`, on
+this device only, and goes once the file is written; a file found cut short by a crash is put
+back from it, in the longer of the two versions the copy holds. A copy that no longer matches its
+chat is set aside there as `<name>.abchat.<id>.retained` and never deleted. When a save is refused,
+the file is read again and joined with the open conversation by message ID; if one message was
+changed on both sides, or the file goes on refusing, the whole conversation is written to a chat
+beside it, titled `… (saved separately)`, which the tab then uses, and the first file is left as it
+is. A discussion keeps its own file, and only its messages are copied to such a chat. Besides the
+conversation, a chat's metadata record remembers what it _did_: `touched` lists the notes it
+is linked to — the ones it wrote to (created, edited, replaced, moved or copied into place,
+never merely read), each with the time it was last written, and the ones the person attached it
+to by hand, each with the time it was attached. The two are the same entry and look the same;
+detaching a chat from a note removes its entry either way, and a later write links it again.
+Scripts — `.js` files under the scripts folder — are linked the same way, `create_script`
+included, and list their chats under the code when opened; no other file is linked.
+`recap` is a one-sentence summary of the work, written by the background model after a turn
+that wrote something. Both are copied into the chat index, which is
+what draws the **Chats** list under a note: one card per linked chat, with its title, its recap
+(or, for a chat that never wrote, its summary) and the date of the link. `summary` is a sentence or two on
+what the chat is about, shown under its title in the chat history; the background model writes
+it from the text the person and the agent exchanged — never from what a tool returned — after
+the first turn and again as the chat grows, and for an older chat when its card first comes on
+screen in the history. It is copied into the index the same way. The history's first/last
+message dates are cached from sent user and assistant turns only: system dividers, tool records
+and drafts do not move a chat. Cached dates are versioned and rebuilt once when their derivation
+changes. When no turn has a date, the last-message order uses the chat's stored creation date,
+or leaves its date unknown, never a file time or the current time. The creation-date order can
+use the file's creation time when neither a first turn nor a stored creation date is known. A comment chat carries the
+same fields but is not in the index, so it appears in no footer until it is opened as a full chat.
+Renaming a note or a script rewrites the path in both places. Do not edit these fields by hand.
 
-Internal system messages may carry `contextSnapshot: true`: immutable snapshots of agent
-memory and current comment anchor text appended after stable history. Each belongs to the
-visible message identified by `chatMessageId`, follows branch selection and survives reload.
-Only changed snapshots are appended; a later one explicitly supersedes earlier snapshots,
-including when memory is forgotten. The system prompt retains agent instructions and date.
+A person's message that replies to places of the agent's answers keeps them in `replyTo`, in the
+order they stand: each has `messageId` (the answer replied to), `quote` (the selected words, or
+the answer's opening of up to 280 characters when it was replied to whole), `start` (where the
+selected words begin in that answer's rendered text; absent for a whole answer) and `at` (where
+the place stands in this message's `content`, as an offset; `content` holds only the person's own
+words). A place whose answer is not on the shown branch stays in the record and is drawn faint.
+The model-facing record of the same message carries the links block instead (see the agent's
+Chats reference); a copy made with **New chat from here** points `messageId` at the copied
+answers. The composer's draft holds each place as a private-use token inside its text, so a draft
+restored from the queue, Stop or Edit carries them without a separate field.
+
+Unsent messages waiting behind an active turn are stored in the chat metadata as
+`queuedMessages`: each has an `id`, `content`, optional `replyTo` as above, and optional
+`attachments` containing vault paths, exactly as in a normal user bubble. Imported media stays in the ordinary attachment
+folder, never as binary data in settings. Enqueuing saves immediately; consumption, editing
+and cancellation update the chat's queue. Reopening restores the queue without starting a
+request; the user can return a message to the composer and send it again. Cancelling a queued
+message removes only its reference, not the referenced vault file. Automatic node-result
+notifications also carry `delegationWake: {sessionId, generation, stopEpoch}`. These are
+runtime cancellation markers, not authority: Stop invalidates them, and queued notifications
+from a different session/reopen are discarded on consumption. Both queue-draining and
+iteration injection preserve the fence through asynchronous preparation. Discarding a wake
+does not remove the durable result from the device-local node mailbox.
+
+Stopping an agent keeps completed tool-call/result pairs and already streamed text in the
+chat log. Unfinished tool-call message records carry `toolExecution: "interrupted"`; requested
+calls that never executed carry `toolExecution: "not-run"`. Neither outcome invents a
+`toolResult`. Their model-facing tool-result records carry the same phase as `interruption` and
+explicitly tell the next model request that the call was interrupted by the user. Completed
+messages are checkpointed individually, even while a later call is still settling. In that
+case request projection derives missing pairings from the persisted stop outcomes, without
+waiting for the abandoned runtime. A real late result replaces the stop outcome. These are
+history pairings, not tool-produced output or permission to retry. A tool that finishes despite
+cancellation retains its real completed result. Stop does not restore files or replay calls.
+Node chats retain completed work in the daemon journal; replay marks unfinished calls when a
+run is interrupted without executing tools locally.
 
 The chat tree uses logical folders, independent of directories on disk. The configured
 chat-folder template alone determines where new transcripts live. Tree folder creation,
 renaming, deletion, filing and dragging never move or rename transcripts. Unfiled chats appear
 at the tree root, even when their files live in template directories.
-
-Tree folds are device-local, stored under `abele-chat-tree-folds` in Obsidian's local
-storage. Saved parent chats use their transcript path rather than a temporary tab id.
-Selecting a hidden chat reveals its ancestors once; message and activity updates and
-reopening the tree preserve subsequent manual folds. Fold state is not synced or transferred.
-
-Each logical folder may also carry `nodeScope`, an array of the same node/project/target
-read or edit entries as a chat. Chats receive the union of their own entries and every
-ancestor folder's entries. The chat displays these as inherited; moving it out removes that
-access. Node command, manager and delegation permissions remain separate tool permissions.
-Folder confirmations use stable folder identities in the same device-local node approval
-ledger as chat confirmations. A synced catalog carries configuration only: an exact entry
-and the registered installation must have been explicitly approved on this device before
-file tools can use it. Changing or removing an entry prunes its local confirmation.
-Confirming inherited access from a chat binds that confirmation only to that chat; it never
-copies folder entries into the chat's own overrides or gives access to sibling chats.
 
 `_folders.abelechats` in the configured chat root is a synced JSON catalog (version 1): folder
 records contain a stable `id`, `name`, parent id, `order`, and additive `access` modes. The
@@ -1851,6 +405,29 @@ parent-chat paths and closed helper-run IDs; these do not restart execution. Mes
 inherit their parent's logical folder access. The tree discovers closed discussions, including
 files outside the chat directory, without adding margin-only discussions to the ordinary
 chat-history index. Untitled discussions use their first question as a display name.
+
+Message `usage` optionally retains `cacheRead` and `cacheWrite` token counts alongside
+`input`, `output`, `total` and `speed`. Older records without cache counts remain readable.
+Input counts exclude cache reads/writes; the total includes them.
+
+Internal system messages may carry `contextSnapshot: true`: immutable snapshots of agent
+memory and current comment anchor text appended after stable history. Each belongs to the
+visible message identified by `chatMessageId`, follows branch selection and survives reload.
+Only changed snapshots are appended; a later one explicitly supersedes earlier snapshots,
+including when memory is forgotten. The system prompt retains agent instructions and date.
+
+Tree folds are device-local, stored under `abele-chat-tree-folds` in Obsidian's local
+storage. Saved parent chats use their transcript path rather than a temporary tab id.
+Selecting a hidden chat reveals its ancestors once; message and activity updates and
+reopening the tree preserve subsequent manual folds. Fold state is not synced or transferred.
+
+Each logical folder may also carry `nodeScope`, an array of the same node/project/target
+read or edit entries as a chat. Chats receive the union of their own entries and every
+ancestor folder's entries. The chat displays these as inherited; moving it out removes that
+access. Commands and handing tasks to a node's agents need the Edit and run level. Access needs no
+confirmation on each device, but the node has to be registered here and its identity is checked.
+Inherited entries are never copied into the chat's own overrides and give nothing to chats
+outside the folder.
 
 An explicitly cut local branch carries `pendingBranchCut` in metadata until its first new
 record is appended. That record carries `branchCutAfter`, referencing its parent assistant
@@ -1923,51 +500,6 @@ repeatedly import them as legacy data. A legacy writer’s actual edits still mi
 Pending/unknown mutations survive a disconnect or restart;
 explicit exact-request retry uses the same ID and cannot rebind it to changed arguments.
 
-Chats are `.abchat` files under the chat folder, one JSON record per line. While one is being
-rewritten whole, a copy of the new content sits in the plugin's folder under `chat-backups/`, on
-this device only, and goes once the file is written; a file found cut short by a crash is put
-back from it, in the longer of the two versions the copy holds. A copy that no longer matches its
-chat is set aside there as `<name>.abchat.<id>.retained` and never deleted. When a save is refused,
-the file is read again and joined with the open conversation by message ID; if one message was
-changed on both sides, or the file goes on refusing, the whole conversation is written to a chat
-beside it, titled `… (saved separately)`, which the tab then uses, and the first file is left as it
-is. A discussion keeps its own file, and only its messages are copied to such a chat. Besides the
-conversation, a chat's metadata record remembers what it _did_: `touched` lists the notes it
-is linked to — the ones it wrote to (created, edited, replaced, moved or copied into place,
-never merely read), each with the time it was last written, and the ones the person attached it
-to by hand, each with the time it was attached. The two are the same entry and look the same;
-detaching a chat from a note removes its entry either way, and a later write links it again.
-Scripts — `.js` files under the scripts folder — are linked the same way, `create_script`
-included, and list their chats under the code when opened; no other file is linked.
-`recap` is a one-sentence summary of the work, written by the background model after a turn
-that wrote something. Both are copied into the chat index, which is
-what draws the **Chats** list under a note: one card per linked chat, with its title, its recap
-(or, for a chat that never wrote, its summary) and the date of the link. `summary` is a sentence or two on
-what the chat is about, shown under its title in the chat history; the background model writes
-it from the text the person and the agent exchanged — never from what a tool returned — after
-the first turn and again as the chat grows, and for an older chat when its card first comes on
-screen in the history. It is copied into the index the same way. The history's first/last
-message dates are cached from sent user and assistant turns only: system dividers, tool records
-and drafts do not move a chat. Cached dates are versioned and rebuilt once when their derivation
-changes. When no turn has a date, the last-message order uses the chat's stored creation date,
-or leaves its date unknown, never a file time or the current time. The creation-date order can
-use the file's creation time when neither a first turn nor a stored creation date is known. A comment chat carries the
-same fields but is not in the index, so it appears in no footer until it is opened as a full chat.
-Renaming a note or a script rewrites the path in both places. Do not edit these fields by hand.
-
-Stopping an agent keeps completed tool-call/result pairs and already streamed text in the
-chat log. Unfinished tool-call message records carry `toolExecution: "interrupted"`; requested
-calls that never executed carry `toolExecution: "not-run"`. Neither outcome invents a
-`toolResult`. Their model-facing tool-result records carry the same phase as `interruption` and
-explicitly tell the next model request that the call was interrupted by the user. Completed
-messages are checkpointed individually, even while a later call is still settling. In that
-case request projection derives missing pairings from the persisted stop outcomes, without
-waiting for the abandoned runtime. A real late result replaces the stop outcome. These are
-history pairings, not tool-produced output or permission to retry. A tool that finishes despite
-cancellation retains its real completed result. Stop does not restore files or replay calls.
-Node chats retain completed work in the daemon journal; replay marks unfinished calls when a
-run is interrupted without executing tools locally.
-
 Completed node command and integration tool-call records may carry `nodeCommandRun`
 (`session_id`, `run_id`), retained from the full result so a paged output preview cannot
 detach the command card from its original work line after completion or reload.
@@ -1989,35 +521,12 @@ Uploaded images and other image-tool references retain their existing sources. A
 schemed and parent-traversing artifact paths stay visible as unavailable references rather
 than being normalized into a different vault resource.
 
-A person's message that replies to places of the agent's answers keeps them in `replyTo`, in the
-order they stand: each has `messageId` (the answer replied to), `quote` (the selected words, or
-the answer's opening of up to 280 characters when it was replied to whole), `start` (where the
-selected words begin in that answer's rendered text; absent for a whole answer) and `at` (where
-the place stands in this message's `content`, as an offset; `content` holds only the person's own
-words). A place whose answer is not on the shown branch stays in the record and is drawn faint.
-The model-facing record of the same message carries the links block instead (see the agent's
-Chats reference); a copy made with **New chat from here** points `messageId` at the copied
-answers. The composer's draft holds each place as a private-use token inside its text, so a draft
-restored from the queue, Stop or Edit carries them without a separate field.
-
-Unsent messages waiting behind an active turn are stored in the chat metadata as
-`queuedMessages`: each has an `id`, `content`, optional `replyTo` as above, and optional
-`attachments` containing vault paths, exactly as in a normal user bubble. Imported media stays in the ordinary attachment
-folder, never as binary data in settings. Enqueuing saves immediately; consumption, editing
-and cancellation update the chat's queue. Reopening restores the queue without starting a
-request; the user can return a message to the composer and send it again. Cancelling a queued
-message removes only its reference, not the referenced vault file. Automatic node-result
-notifications also carry `delegationWake: {sessionId, generation, stopEpoch}`. These are
-runtime cancellation markers, not authority: Stop invalidates them, and queued notifications
-from a different session/reopen are discarded on consumption. Both queue-draining and
-iteration injection preserve the fence through asynchronous preparation. Discarding a wake
-does not remove the durable result from the device-local node mailbox.
-
 A `current_location` tool answer contains personal coordinates, accuracy, acquisition time and
 the answering platform. Like other tool answers it is sent to the model and retained in the
-chat file; it is not saved as a note property or a global location setting. Background recap
-and compaction redact this tool-result content before sending their transcript to the helper
-model; the original chat record is retained. The map's **Show my
+chat file; it is not saved as a note property or a global location setting. A background recap
+redacts this tool-result content before sending its transcript to the background model.
+Compaction runs on the chat's own model, which gets the active history as it is. The original
+chat record is retained. The map's **Show my
 location** action keeps its position only in the live map and discards it when the map is closed.
 
 A chat that chose its own interceptors rather than following its agent's keeps the choice in its
@@ -2163,146 +672,17 @@ device-local rewind data are not changed. The reserved clone tab stays read-only
 copying; adoption does not reset its draft. A change to the tab's conversation lifetime cancels
 the copy and removes only its independent files, never the replacement conversation.
 
-## Durable chat selections (storage adapter)
+## Messages between chats
 
-Optional `chatId` in the chat's metadata is a durable identity for selections, independent of
-file path, tab/session id, and the first-message rewind key. It is initialized lazily by a
-checked serialized write, not when an old chat is loaded. Each selected user/assistant `msg`
-may carry `selection`: `revisionId` (current version), `versions` (retained source and rendered
-projection, once per referenced version), and `anchors` (immutable captures and proven
-placements). Each version has a `{chatId, messageId, revisionId}` reference, source `content`,
-and `projection: {version, text}`. Anchors carry `id`, `original`, captured `snapshot`, and
-`placements`; title/path/context are hints, never identity or quote-matching proof. Offsets are
-half-open UTF-16 rendered-text positions, not Markdown positions. The adapter requires an
-injected deterministic projector and validates the exact captured current version before saving.
+A no-wait cross-chat handoff keeps its queue receipt in the ordinary tool result. Its later answer (or delivery failure) is stored as an incoming automatic notice with the target chat as sender, and the outgoing letter retains the reply or refusal. These notices do not start an agent turn. Reload never resends a handoff; delivery queues are in memory and an unfinished reply is not guaranteed to survive a reload.
 
-Revision preparation and anchor creation share the chat writer with normal saves and highlights.
-They leave message Markdown and internal/provider history unchanged, publish only after durable
-success, and retain concurrent turn events. Drafts and unfinished streaming targets are refused;
-previously saved messages remain annotatable during a turn. Failures return no successful anchor
-address. Referenced source versions and anchors survive append, reopen, crash recovery and log
-compaction. Before a checked rewrite of a recognised but torn/damaged chat, the safety copy
-stores a clean v2 snapshot of every still-readable prior record, not the damaged bytes or the
-proposed annotation. A crash immediately after truncation can therefore recover that prior state. Accepted semantic edits allocate fresh version IDs, even for equal text; reply
-`revisions` store optional `beforeRevisionId`/`afterRevisionId`, and undo restores the recorded
-before ID. Without a rendered-edit proof, old anchors remain historical, never guessed onto a
-new occurrence. Undo without version proof allocates a fresh ID instead. New user branches and
-regenerated replies have new message IDs and inherit no selection metadata; shared ancestor
-messages keep their anchors. Navigation and selection-script UI are separate adapters, not
-provided by this storage layer.
+Chat records retain the target reference, reply or refusal on a cross-chat tool call (`chatLetter`), the source reference on an incoming message (`fromSession`), and the destination reference on the answering message (`sentTo`). References include the saved chat path so links can reopen chats after a reload. An unresolved target carries `unknown: true`; its identifier is diagnostic metadata, not its display title. An interrupted request is not automatically replayed.
 
-Explicit card binding stores a real `[[Cards/sample|selected words]]` in only the renderer-verified
-captured occurrence. `decorationOperations` records operation/binding/anchor IDs, actual target
-path, captured/resulting revision references and the verified source patch. `ownership` stores
-its proven inverse placement (`revision`, source `start`, current link `after`) on a retained
-version; source is kept once in `selection.versions`, not per operation. Decoration creates a
-fresh version and copies only proven current anchor placements because rendered text is unchanged.
-Highlights/comments keep their exact rendered offsets. Semantic reply revisions stay separate.
-
-Metadata `bindingRecovery` journals `id`, `anchorId`, captured `snapshot`, actual `targetPath`,
-optional published `operation`, optional `evidence`, and status (`pending`, `applied`,
-`known-not-written`, `uncertain`, `undone`). The actual created/existing card path is durable
-before message publication. If intent journaling fails the API reports the path but does not
-claim recoverability. The writer durably marks intent uncertain _before_ attempting publication;
-message text, operation evidence and applied status publish atomically. Lost acknowledgement is
-settled only from operation identity in a valid log. An unresolved write blocks further local
-writes until reopen/inspection, so a later ordinary save cannot overwrite its evidence.
-Checked semantic/anchor writes keep their existing rollback policy; journaled binding writes
-retain published evidence after a returned I/O failure. A torn publication still recovers the
-prior committed source through the safety copy, with its uncertain journal intact.
-
-Recovery never executes a script, creates another card or blindly retries an uncertain operation.
-Pending/known-not-written retries revalidate the original capture. Equal source bytes alone are
-not acknowledgement. Remove link/Undo applies a proven owned inverse only, preserves unrelated
-edits/other bindings and never deletes the card. Unprovable inverses refuse instead of restoring
-an entire message. Correction Undo likewise proves that each active card link remains owned
-in both the current source and the restored source; otherwise it refuses without changing text,
-operation evidence or recovery status. Remove the owned link first when that proof is unavailable.
-Card rename maintenance follows open and unopened chats through their existing writer/external-change
-guards. A closed-chat rename transforms one recovery-aware read and checks those exact same bytes
-at publication, so a concurrent sync append cannot be replaced by an older parsed snapshot.
-Retained historical source remains immutable. Unresolved
-recovery and referenced versions survive compaction. Original provider records are unchanged;
-semantic corrections project undecorated text and active associations are separate untrusted
-user words-to-note annotations. No card-content read is issued for model projection.
-
-Format version remains 2. Legacy chats without these optional fields load unchanged and migrate
-on their first write. The v2 codec preserves additional fields when records pass through intact;
-an older client rebuilding only fields it knows can drop `chatId`, selections, version proofs or
-recovery evidence during a round trip. Preservation by such older writers is **not guaranteed**.
-Keep compatible clients on all devices; never reconstruct lost identity from matching text.
-Retaining many anchors on one source costs the source/projection once plus per-anchor captures,
-not a full source copy for each anchor. Do not edit these records by hand.
-
-## Selection return links
-
-**Copy link to selection** creates a durable anchor before exposing an ordinary wikilink:
-`[[chat-path.abchat#abele-selection=<encoded-chat-id>/<encoded-anchor-id>|Return to selection]]`.
-Each ID is percent-encoded independently; the path is a navigation hint only. Returning rebuilds
-an identity-to-path index across all `.abchat` files, including unopened/nested discussions,
-validates identity even at an existing path, and asks for an explicit choice between copies.
-The index is transient, not another persisted store. Discovery and path validation are read-only:
-a whole main file wins; a torn file may use a whole safety copy matching its path and recovery
-record-count rules. Neither the file nor the safety copy is repaired or removed by discovery,
-so an active writer cannot lose its crash protection. Recovery belongs to normal serialized opening.
-A recoverable torn file retains its identity and still counts as a duplicate.
-Already-open sessions reconcile changed files before resolving the anchor, preserving their draft
-and containing branch without flushing stale records. A conflict with pending local work is
-reported instead of replacing it or exposing a cached current placement. Reconciliation captures
-a local revision counter before reading; any local publication, setting change or write during
-that read invalidates the return instead of applying the older snapshot. Return generations are
-checked before tab activation as well as before publication. Repeated quotes are never matched
-by proximity.
-
-The chat text projector is `chat-text-v1`: concatenated rendered text nodes, excluding comment
-badges and code-copy controls; positions use half-open UTF-16 offsets. The current message
-source, retained projection and live renderer must agree before its recorded range is marked.
-The active branch is retained if it contains the message; otherwise return chooses the oldest
-valid descendant leaf, breaking equal timestamps by message ID. Historical placements open the
-retained source read-only. Unresolved/conflicting placements keep the captured quote without
-highlighting a guessed occurrence. This changes no message Markdown or provider history and
-implements no card binding or script launch.
-
-## Reply highlights and revisions
-
-Assistant `msg` records may carry `highlights`: entries with `id`, `quote` (rendered text),
-`start` (UTF-16 offset in that rendered text), and `color` (yellow, green, blue, pink, purple,
-or orange). They are owner annotations, not markdown inserted in `content`. They travel in the
-chat file and survive reopen and file sync. Provider history does not include their colours or
-turn them into instructions or emphasis. A highlight whose exact anchor no longer matches is
-not relocated to another occurrence; its removal remains available in the message actions.
-
-A node tool-call `msg` refused for want of access may carry `nodeAccessRefusal`: `kind`
-(`no-access`, `not-approved`, `no-worktree` or `offline`), `node_id` (empty when the chat had no
-node access at all), and where known `project_id`, `target` (`kind` with `worktree_id` or
-`workspace_id`), `access` (`edit` when the call would have changed files where the chat may only
-read), `wanted` and `known` (the worktree asked for and the branches there are). It is what the
-chat shows under the call with its way through; it grants nothing, and the agent reads the call's
-text result only. Giving access afterwards never repeats the call.
-
-A comment tool-call `msg` may carry `replyProposal`: `id`, `parent` (chat path), `message` (parent
-reply id), `before` (expected full source), `from` and `old` (verified source passage), `text`
-(replacement markdown), `request` (owner message), `author`, `at` (epoch milliseconds), and
-`status` (`pending`, `accepted`, or `rejected`). A pending proposal changes nothing in the parent.
-Only the owner's diff acceptance applies it, with a stale-source check. Tool permission modes
-never bypass that decision. Acceptance is written to the comment file first with `application:
-"pending"`; only then is the parent changed. A completed application records `application:
-"done"`. If either later write fails, the accepted proposal can be resumed idempotently via
-**Finish accepted revision**, not rejected; undo belongs to the parent reply. A stale externally
-rejected comment or failed initial decision write never changes the parent.
-
-An accepted parent reply keeps its id and timestamp, replaces `content`, and appends a
-`revisions` entry: `proposal`, `before`, `after`, `author`, `at`, and the previous `highlights`.
-A replacement written by the chat's interceptor is the same entry with `by: "interceptor"` and an
-empty `proposal`; it is projected into the agent's history and undone the same way.
-Rendered annotations are retained with the previous version, not guessed onto changed text.
-Undo restores that version and its highlights, marking the revision with `undoneAt`. The oldest
-`before` remains the original. These fields survive log compaction and file sync. Accepted revisions and undo also update linked assistant `int` text in the same parent-file
-write, retaining tool and reasoning blocks. If compaction omitted that reply, an assistant
-correction is stored after the summary, linked to the reply id. Corrections never elevate reply
-text into a system message. This keeps provider history consistent on older v2 clients too;
-the original remains in `revisions`, not the active provider transcript. Normal turns still
-append internal records. Do not edit these records by hand.
+On nodes advertising `session_letters_v1`, cross-chat sends journal a display-only sender
+snapshot (`id`, `title`) with the accepted input. Every client can replay that provenance
+without installation-local letter metadata. Replies resolve through the admitted input's
+`input.reply` final-message references; failed and interrupted outcomes do not return partial
+answers. Older nodes retain installation-local provenance and turn-based reply matching.
 
 ## Comments
 
@@ -2335,6 +715,8 @@ marker is fine — surviving that is what it is for. For an AI discussion, chang
 passage with `edit_selection` rather than `edit`: it moves the AI discussion's stored quote
 with the text. Human comments use exact quote resolution; changing their passage can leave an
 unresolved point marker, as described below.
+
+Discussion anchors may also store `code: true` when their selected words originated in a code block. This preserves code typography when the discussion reopens; it does not change the selected text or the context sent to the model.
 
 ### Free-form text comments
 
@@ -2403,6 +785,14 @@ its original in `revisions`; if its words no longer read the same, its icon sits
 dimmed at the end of the message. Deleting a comment deletes every comment under it, at every
 depth, and deleting a chat deletes the whole tree hung on it.
 
+## Skills and prompts
+
+Notes with `type: abele-skill` or `type: abele-prompt`. A skill teaches an agent how to do
+something and is loaded on demand with the `skill` tool; a prompt is a reusable piece of text
+for the person to insert into a chat. Both are ordinary notes and can be edited as such.
+Skills are offered from the configured `ai.skillsFolder` or the calling chat's scope; loading
+another asks first. The folder choice is saved with AI general settings and travels on transfer.
+
 ## Message cards
 
 A message from a chat can be kept in a note: "Insert into note" in a message's actions writes a
@@ -2427,615 +817,198 @@ own. The text is a copy: editing it changes what the card shows, not the chat. A
 since is found again by the message id and the `chat` line is corrected when the card is next
 pressed. Do not invent these blocks — a `message` id that is in no chat opens nothing.
 
-## Saved key identity
-
-Named saved keys in `ai.secrets` carry a stable `id` independent of their editable `name` and
-keychain reference `keyId`. Older records acquire identities at settings load, persisted by
-migration without changing keychain references. A legacy keychain reference is sufficient
-when unique; labels distinguish older aliases of the same key, with a suffix for duplicate
-records. Unsaved new records acquire an identity before editing. Settings transfer carries
-each saved-key record separately by this identity, and `ai.autoRetry` travels in AI general
-settings. Incoming settings cannot move an open key editor onto another record.
-
-## Model client identity
-
-Model connections may store `ai.providers[].clientName`, image connections
-`ai.imageProviders[].clientName`, and dictation `ai.voice.clientName`. These optional text
-values select the request's `User-Agent`, not an agent's display name or prompt. Absent,
-empty or whitespace-only leaves the existing transport identity unchanged. Whole providers,
-image providers and the voice block carry these fields in settings transfer. Sharing a
-keychain reference does not inherit another connection's client name. See `settings` for
-transport limitations.
-
-## Mobile background audio
-
-`ai.backgroundWhileAgents` and `ai.backgroundAlways` are booleans, both false by default.
-They travel in AI general settings. Their settings rows and audio playback exist only on
-mobile. The first keeps silent looping audio active during agent turns and releases it two
-seconds after the last turn ends; the second keeps it active even when idle. The plugin uses
-the mixing-friendly ambient audio session where supported, never an exclusive playback
-session. Operating-system suspension, autoplay and battery policies can still prevent
-background execution. No audio file is stored in the vault.
-
-## Returning from mobile suspension
-
-While a local agent turn is in memory, native app-state and mobile visibility/page lifecycle
-events identify an unfinished model request that failed across backgrounding. Hosts that keep
-the document visible also use suspended JavaScript timer gaps to detect return. On return, that request is retried
-without requiring a button press, independently of `ai.autoRetry`. A quiet reconnecting status
-appears in the chat. Completed response messages and tool results remain in history; only the
-failed response is requested again, and its uncommitted partial text/tool arguments are
-replaced rather than appended. No completed tool is replayed. A frozen, idle transport is
-cancelled after a short return grace period; a healthy stream or a running tool is not.
-Stopping, replacing or destroying the conversation cancels its reconnect. Authentication and
-other non-transient provider refusals are not automatically retried. Recovery does not survive
-an app process being killed or a plugin reload; it is not a durable background job.
-
-## Model request timeout
-
-`ai.requestTimeoutSeconds` stores the shared chat-model timeout in seconds, defaulting to 60.
-Values from 1 to 3600 are accepted; absent or invalid values use 60. Each model in
-`ai.providers[].models[]` may store its own optional `requestTimeoutSeconds` in the same
-range. An absent or invalid model override follows the global value, then 60 if that is
-invalid too. Clearing the model field removes the override rather than copying the current
-global value. The override travels with its whole provider in AI providers; the global value
-travels in AI general settings.
-
-The resolved timeout limits connection wait, error-body reading and each idle wait for a
-streamed chunk, not the whole response. It applies to all OpenAI-compatible chat models,
-including background, review, fallback and delegated requests. Other request types keep
-their own limits.
-
-Chat turns automatically retry timeouts and transport failures (including `Failed to fetch`)
-before any model output, with two retries and waits of 2 and 4 seconds by default. The existing
-retry countdown shows progress; exhaustion keeps the error and manual Retry action. Explicit
-`ai.autoRetry` stores the retry count (`attempts`, with `-1` for no limit), first wait in
-milliseconds (`firstDelayMs`, including zero), whether waits double up to 60 seconds
-(`increaseWait`), and newline-separated, case-insensitive regular expressions (`patterns`).
-Valid patterns add error text matches to the built-in transient rules; invalid lines are
-ignored. A zero wait still yields between attempts. Other transient provider failures require
-explicit retries. Receiving text, reasoning or tool-call output, or starting a tool, prevents
-automatic replay of that loop attempt. Stopping, closing the chat, or sending another message
-cancels a pending retry.
-
-## Background model settings
-
-The shared `ai.auxiliaryModelId` setting stores `providerId::modelId` for new background-model
-selections, so providers offering the same model name remain distinct. Older bare model IDs
-are still read by searching providers in their configured order. An agent's own background
-provider/model pair takes precedence, and an empty global selection follows the chat's model.
-
-## GitHub connection settings
-
-Connection records may also carry a `provider` string. Missing means GitHub; existing IDs and
-keychain slots are retained. Other provider records retain their full normalized deployment
-base (scheme, host, port and path) in `server`. Unknown provider names survive normalization
-and transfer but are unavailable to the GitHub adapter. Only GitHub records participate in the
-old single-server credential projection or legacy agent-grant migration. Transfer credential
-bindings include provider and deployment path; replacing a connection cannot retarget an
-existing slot. Forgejo and Gitea adapters share the existing inbox pane; its account selection retains a connection ID, never a credential.
-Codeberg presets persist as `provider: forgejo` with the Codeberg deployment base. Defaults
-are independent per provider and exact deployment; account connections keep separate IDs and
-key references even on one server. Transfer without keys preserves those references, so a
-missing key remains unavailable rather than becoming anonymous access or another account.
-New connections do not inherit legacy GitHub agent grants. Removing or rebinding a connection
-retires its cached/pending authority without changing remote repositories or node files.
-
-New remote adapters have a version-1 workspace target with provider, connection, normalized
-deployment, full repository path and original URL. Restoration validates the API binding and
-repository URL boundary and discards unrecognized fields. Unknown target versions/providers
-remain unavailable. Existing GitHub URL-only leaves, snippets and comparison-pin keys retain
-their format; this adds no persistent source-content cache.
-
-The plugin's `github.connections` list in settings holds stable connection IDs, names, server
-addresses, repository-owner patterns, per-server default marks, the last explicit access-check verdict (ok, partial, refused or error), and optional account metadata
-(discovered login, avatar URL and access-check time). Each `keyId` names a keychain slot, never
-contains the token. A migrated connection keeps the old `github.keyId` slot; the old `keyId` and
-`server` fields are retained as a single-server compatibility projection. An explicitly empty
-list does not reimport an old token. Connection entries can be selected individually in settings
-transfer; keys travel only when the transfer includes keys. The separate notifications credential
-is still part of the GitHub general settings block. Its `boundKeyId` and `boundServer` retain
-its original server when the projected default moves to another host; the old-version
-`notifications.keyId` is blanked if the old plugin would send it to the wrong host. Deleting a
-connection forgets its local keychain slot, not the encrypted shared copy another device may
-still use; unused shared keys can be revoked deliberately in the synced-key catalog.
-
-Repository trees, downloaded search indexes and pending builds use an opaque credential
-generation, not a host/repository-only key. These are session memory, never settings or note
-files. Token replacement, server edits, connection removal and key-store lock changes retire
-the previous generation; a retired request cannot publish a late result. GitHub workspace tab
-state also holds `connectionId` and `connectionIntent` (automatic or manual) beside its URL.
-Account-only navigation adds a history entry. Successful repository routing lives in session
-memory; item refusals expire after roughly ten minutes. Manual owner preferences live only in
-connections' `owners` lists. An agent opening a tab may attach a runtime-only allowed-connection
-restriction; it is not persisted as permission granted by the person. Each stored agent may
-hold `githubConnections`, a map from stable connection IDs to `off`, `ask` or `auto` (shown as
-Off, Ask, On). A missing ID means Off. New agents store an empty map. Saved agents lacking
-the entire map migrate once: only the original `github-legacy` credential receives Auto if any
-GitHub tool is Auto, otherwise Ask if any is Ask; agents with all GitHub tools Off get an empty
-map. An existing map is never broadened. It travels with the agent; unresolved IDs remain visible
-in its Access settings until the connection arrives. One-operation approvals and executing-agent
-restrictions on a tab are runtime-only, never written as persistent grants. Each Ask grant
-also identifies the exact credential generation approved, not only the connection ID; token,
-server, or key-store state changes invalidate it for primary and secondary tab loads.
-
-## GitHub file tree layout
-
-Obsidian's vault-scoped local storage holds `abele-github-tree-panel` (whether a new desktop
-GitHub tab starts with the tree open) and `abele-github-tree-width` (the desktop split width in
-CSS pixels, or null for the default 18em). The width is clamped to fit the current tab without
-rewriting the saved preference. These are device-local UI choices, not plugin settings, synced
-files or settings-transfer entries. A narrow tab keeps its drawer layout regardless of the
-remembered desktop width.
-
-## GitHub links
-
-A GitHub tab writes plain markdown links into a note when the person asks it to — "Insert into
-note" on a comment, on the item itself or on selected lines of code — at the cursor of the note
-last worked in, on a line of its own:
-
-    [acme/widgets#42 · src/app.ts:10–20](https://github.com/acme/widgets/pull/42/files#diff-<sha256 of the path>R10-R20)
-    [acme/widgets#42 · comment by alice](https://github.com/acme/widgets/pull/42#issuecomment-123)
-    [acme/widgets@1a2b3c4 · src/app.ts:10–20](https://github.com/acme/widgets/blob/<full commit sha>/src/app.ts#L10-L20)
-
-The address is GitHub's own and opens the same place on GitHub; with the integration on, a click
-on it opens a GitHub tab scrolled to that line or comment. The label is only text. A link to a
-file is pinned to a commit, not a branch, so it keeps pointing at the lines it was made from.
-Lines of a markdown file — selected in its rendered view or in its code — are linked to the
-source with `?plain=1` before the anchor (`…/README.md?plain=1#L3-L7`), which is how GitHub
-itself shows a markdown file's lines; a snippet of them carries `lang: md`. In a GitHub tab such
-a link opens the file rendered, with the pieces holding those lines marked, unless the GitHub
-setting "Markdown files open as" is Code (`github.markdownView` in the plugin's settings).
-
-## GitHub people
-
-The names and pictures of the people shown in GitHub tabs are kept in `github-users.json` in the
-plugin's own folder, on this device only: under the server and the login, the name from the
-profile (or none), the picture as a `data:` URL, and when each was read. An entry is asked for
-again after a week. Nothing in a note depends on it — links and snippets name people by login —
-so the file can be deleted at any time; **Settings → GitHub → Kept names and pictures → Clear**
-does the same.
-
-## External event completion
-
-An external calendar's checkbox marks **one occurrence**, not the recurring series. It is an
-owner annotation only: Abele never writes it back to ICS or CalDAV. Calendar chips, the event
-menu and timeline rows can mark it done or undone; completed events follow the same completed
-visibility control as tasks. The calendar view's control hides completed notes and events together.
-
-Marks are stored in `calendarCompletion` in the plugin's `data.json`, alongside the calendar
-definitions, like other shared plugin settings. Sync the plugin settings to carry them to other
-devices; **Calendars** in settings transfer also carries them. They are not in the device-local
-calendar cache, so deleting that cache does not clear them. Settings received from another
-device replace these marks like other settings; this is not a concurrent per-occurrence merge.
-Local mark edits made while an older settings read is still in flight are retained, without
-reverting unrelated incoming settings or marks.
-
-Each key is a JSON tuple `[feedId, uid, recurrenceId]`; a one-off has `null` as its last part.
-Recurring occurrences use their original start (or `RECURRENCE-ID` for a detached override),
-never their rescheduled start: `date:YYYY-MM-DD` for all-day events, `floating:` followed by the
-source wall time for floating events, or `instant:` followed by epoch milliseconds for zoned
-times. An unresolved source zone keeps `wall:` with a JSON tuple of its zone name and source
-wall time instead of using a device offset. Moving an occurrence or changing the device timezone does not change the mark. A value
-holds `feedId` and `seenAt`, the last successful observation or tick time in epoch milliseconds.
-No event title, description, link or calendar credential is stored in a mark.
-
-On successful calendar reads, marked occurrences still present renew that observation at most
-once a day. Marks absent from the expanded window for **180 days** are removed, including old
-occurrences that have fallen out of the window and marks of removed calendars. A failing feed
-does not prune its marks, and a disabled feed retains them until read again. Unticking removes
-the mark immediately. Legacy event-only caches are refreshed before ticking, so missing
-occurrence identity can never accidentally mark a whole series. If a detached override's old
-ID changes during that refresh, its feed, UID and displayed start must identify exactly one
-refreshed occurrence. Ambiguous matches or an occurrence moved again since caching require a
-fresh tick on the updated row instead of guessing which occurrence to mark.
-
-## Calendar cache
-
-The events last read from each external calendar (**Settings → Calendars**) are kept in
-`calendars-cache.json` in the plugin's own folder, on this device only: per calendar, when it was
-read, the version tag its server gave, and every occurrence from a month back to half a year
-ahead — title, start and end, place, description, link and the people invited. It is what the
-lists show before the network answers and when it does not. Nothing in a note depends on it, so
-it can be deleted at any time; the next read writes it again. The links and passwords are not in
-it — they are keys, in the keychain. Cache version 2 identifies credentials only by a
-per-key generation number, not a password or secret-link checksum. The generation and its
-change detector stay in the device keychain. Version 1 caches are discarded once and refreshed;
-changing a credential invalidates its cached source, including a response already in flight.
-
-## Exchange-rate cache
-
-Today's exchange rates (**Settings → Finance → Exchange rates**) are kept in
-`exchange-rates.json` in the plugin's own folder, on this device only: one table of how many units
-of each currency a US dollar buys, with the day each rate is for and its source, the moment it was
-fetched, the moment of the last attempt and, when that failed, why. It is fetched at most once a
-day, and after a failure at most once an hour. The request is the whole public table against the
-dollar, from Frankfurter (`api.frankfurter.dev`) and, for currencies it lacks or when it fails,
-currency-api (jsDelivr, then its `currency-api.pages.dev` mirror); it never names the currencies
-the vault holds, and needs no key. Offline, the last table is used; older than four days it is
-marked stale. Nothing in a note depends on it: it can be deleted at any time, and the next fetch
-writes it again. It is not synced and not carried by settings transfer. The two settings that
-govern it, `fetchExchangeRates` (on by default) and `displayCurrency` (`USD` by default), are in
-`data.json` and do travel. Converted figures are only shown and sorted by; no balance or note is
-ever written in another currency.
-
-## Native repository records
-
-Native pinned and recent repository entries retain version 1, provider and complete deployment
-base alongside the repository URL. Legacy GitHub URL-only entries remain readable. Native
-snippets use the `abele-forge` fence with `version: 1`, `provider`, `server` and `repository`
-fields in addition to the existing snippet fields below. They contain copied text and safe
-source identity, never connection IDs, tokens or keychain references. Unsupported versions are
-not interpreted as another provider. They render offline after a connection is removed.
-Native PR submission outcomes and uncertain write fingerprints are bounded session memory,
-not durable recovery records; restarting the plugin does not establish whether a lost write
-succeeded. Fingerprints remain tied to the connection, deployment and operation across credential
-refreshes and conversation remounts. There is no automatic write replay.
-
-## GitHub snippets
-
-"Insert with code" on lines selected in a GitHub tab, and "Insert as quote" on a comment, write a
-fenced block the plugin draws as a card: the label as a link to the place, then the code — or
-the comment — itself.
-
-    ```abele-github
-    url: https://github.com/acme/widgets/blob/<full commit sha>/src/app.ts#L10-L12
-    label: acme/widgets@1a2b3c4 · src/app.ts:10–12
-    lang: ts
-    start: 10
-    ---
-    the lines, as they were
-    ```
-
-`url` and `label` are what a copied link has. `lang` is the file's extension and picks the
-highlighting. Lines of a file carry `start:`, the number of the first line. Lines of a diff
-carry `diff: true` instead, and the text is unified-diff lines (` `, `-`, `+`) under an
-`@@ -old +new @@` line holding the numbers of both sides. A comment carries `comment: true`, and
-its text is a `**author** · date` line, a blank line, then the comment's markdown. The fence is
-longer than three backticks when the text holds a fence of its own.
-
-The text is a copy taken when the block was made: it reads without GitHub and does not follow
-the repository. Editing it changes what the card shows. A block without `url`, `label` or the
-`---` line is shown as plain text, as written. Do not invent these blocks: `url` must be an
-address the GitHub tab can open.
-
-## Plugin version on this device
-
-The changelog is bundled with the plugin, not written into the vault or fetched from a
-server. Obsidian local storage keeps `abele-changelog-version` with schema 1 and the last
-plugin version run in this vault on this device. It is not `data.json`, a note or part of a
-settings transfer. The first run with this feature sets a quiet baseline; no previous version
-can be inferred from older installations. On an upgrade the new baseline is saved before
-showing a dismissible notice. A downgrade records the older version silently; re-upgrading
-can offer its changes again. The changelog's recovered historical boundaries use commit
-dates, not claimed publication dates.
-
-## Where notes were left
-
-With `rememberNotePlaces` on, each device keeps, outside the vault, where every note it opened
-was left: the scroll and the cursor, by path. A note opened plainly comes back there; one opened
-at a heading, a block, a search result, a line or a book's highlight goes to that instead.
-Nothing about it is written into notes or synced, a rename carries the place along and a delete
-drops it. The local footer-view memory also keeps expanded list pages, opened task descriptions,
-whether the timeline's overdue fold is open (`calendarOverdue`), whether the note’s logs
-use the month view (`logsCalendar`), and whether its calendar tasks do (`tasksCalendar`, only
-under a note; the timeline sidebar is always a list). The same record keeps each calendar's month/year choice
-(`logsYear` and `tasksYear`, true for year, absent for month), even while its list is shown.
-The sidebar stores its own choice in local storage as `abele-sidebar-calendar-view`
-(`month` or `year`); these preferences are device-local, not transferable settings.
-Both view choices follow a renamed note and
-are kept locally rather than in note content, independently of `rememberNotePlaces`. An open overdue fold
-is drawn again before restoring a saved overdue-task anchor. Past days with done tasks show only
-while the completed switch shows done tasks, which is not remembered; an older `calendarPast` or
-saved day boundary is still read but no longer opens anything.
-With place restoration off, the timeline starts at today. Search windows are not remembered.
-
-## Places
-
-The separate Abele Bases map view uses `type: abele-map`; the `map` type remains owned by
-Obsidian Maps. It reads the upstream 0.2.2 option keys `coordinates`, `markerIcon`,
-`markerColor`, `center`, `defaultZoom`, `minZoom`, `maxZoom`, `mapHeight`, `mapTiles` and
-`mapTilesDark`. Selectors are native Bases property IDs (`note.*`, `formula.*`); Bases owns
-formula evaluation, filters, search and row order. `groupNearby` defaults to true and can be
-set to false for separate markers. Map viewing, panning, theme changes and filtering do not
-write notes or Base configuration. History camera state is ephemeral. Only explicit menu
-actions save `center` or `defaultZoom`. Native Bases note creation writes a compatible
-`lat, lon` string into an ordinary note property chosen by the user, never a formula output.
-
-Plugin settings store `mapBackgrounds`, an ordered list of `{ id, name, light, dark }` objects;
-`light` and `dark` are URL arrays. Multiple raster templates draw layers. Missing dark URLs
-fall back to the light URLs. The list travels in the Maps settings-transfer section.
-Explicitly copying upstream backgrounds reads its `tileSets` list without writing it.
-Background selection in an open map and device-location watches are not persisted. Location
-watches are released when that map closes. This view does not migrate existing maps.
-Place-card contents are read on demand from current notes; Abele gallery pictures use the
-same local-link resolution and viewer as galleries. Cards do not save note content.
-List visibility, selected place, sorting origin and refreshed centre are temporary per-view
-state, not stored options. Moving the camera does not reorder the list until refresh.
-Distances measure a straight line; they do not request routes. A selected coincident marker
-can move visually apart from its remaining group without changing the stored coordinates.
-
-A place is a note with its coordinates in one property, written `lat, lon` — `coordinates:
-"56.9496, 24.1052"` by default, or whatever `mapCoordinatesProperty` names in this vault. The
-map block accepts both `coordinates` and `location`. Five decimals is about a metre, which is
-as precise as anything here needs. Obsidian's map view reads the property; an `abele-map` block
-written into the note carries its own points and routes. Both are read when shown rather than
-cached anywhere. A block point may also carry `icon`, an Obsidian Lucide icon name (with an
-optional `lucide-` prefix), or `mark`, one or two characters for a numbered or lettered stop.
-These are stored with the point; `color` sets its pin colour. Unknown icons use the plain pin.
-
-## Diagrams
-
-A fenced `mermaid` block (or the `pele` alias) stores Mermaid source, rendered by pele.
-This works in reading view, Live Preview, chat, canvas note cards, slides, columns and script
-views. Zoom, drag, full screen and source/SVG/PNG copies use the same viewer everywhere.
-The **Draw diagrams** setting (`mermaidViewer`) controls drawing; off shows ordinary code.
-No vault trust prompt is needed. Colours and fonts follow Obsidian's theme through CSS
-variables, including dark/light switches. Mermaid theme directives do not select colours.
-HTML labels and JavaScript callbacks are unsupported; external plugins such as ZenUML are
-not available. A node with class `internal-link` links to the note named by its label.
-Call `check_diagram({source})` before writing: errors include message, 1-based line and
-column when available (0 otherwise), and a caret snippet. Do not add sizing directives
-or split a large diagram merely to fit the note.
-
-Supported types: flowchart, sequence, class, state, ER, Gantt, git graph, pie, mindmap,
-kanban, timeline, journey, quadrant, XY, requirement, Sankey, architecture, C4, block,
-radar, treemap, packet, info, agentflow, railroad (including EBNF, ABNF and PEG), tree view,
-Cynefin, Wardley map, event modeling, use case, Venn, Ishikawa and swimlane.
-
-The following examples are complete fence contents:
-
-```mermaid
-graph LR
-  Idea --> Draft --> Done
-```
-
-### Sankey
-
-```mermaid
-sankey-beta
-Source,Process,10
-Process,Output,8
-Process,Waste,2
-```
-
-### XY chart
-
-```mermaid
-xychart-beta
-  x-axis [Jan, Feb, Mar]
-  y-axis "Count" 0 --> 10
-  bar [3, 6, 8]
-  line [2, 5, 9]
-```
-
-### Quadrant
-
-```mermaid
-quadrantChart
-  x-axis Low effort --> High effort
-  y-axis Low impact --> High impact
-  quadrant-1 Plan
-  quadrant-2 Do
-  quadrant-3 Ignore
-  quadrant-4 Review
-  Sample: [0.3, 0.7]
-```
-
-### Timeline
-
-```mermaid
-timeline
-  title Project
-  Draft : Outline
-  Review : Feedback
-  Done : Publish
-```
-
-### Kanban
-
-```mermaid
-kanban
-  todo[To do]
-    task1[Write draft]
-  done[Done]
-    task2[Read brief]
-```
-
-### Architecture
-
-```mermaid
-architecture-beta
-  service api(server)[API]
-  service db(database)[Database]
-  api:R --> L:db
-```
-
-### Radar
-
-```mermaid
-radar-beta
-  axis speed["Speed"], quality["Quality"], cost["Cost"]
-  curve sample["Sample"]{7, 8, 5}
-  max 10
-```
-
-### Treemap
-
-```mermaid
-treemap-beta
-  "Work"
-    "Draft": 6
-    "Review": 4
-```
-
-### Packet
-
-```mermaid
-packet-beta
-  0-7: "Header"
-  8-15: "Payload"
-```
-
-## Transfer files
-
-Files named `Abele transfer <date> <time>.txt` are settings on their way to another device: one
-line beginning `ABL1:`, holding the settings the person ticked on the Transfer tab, compressed
-and — if a key went with them — encrypted. The Transfer tab saves them outside the vault where
-the device lets it (a save dialog, the share sheet), and otherwise into the hidden
-`.abele-transfers/` folder, which Abele Sync never carries; older versions put them in the
-vault root. They are not notes, they are not content, and nothing reads them except the
-Transfer tab on the receiving device. Leave them alone; the person deletes them when the
-transfer has landed.
-
-## Scripts from other devices
-
-With `ai.confirmForeignScripts` on, each device keeps, outside the vault, the SHA-256 of every
-version of a script it wrote or had confirmed, and runs from a button, an automation, startup or
-an agent only a version it has. Nothing about it is stored in the vault: a script file is just
-its text. A script the agent writes or edits with its file tools counts as written on this
-device; on another device the same change waits to be confirmed there.
-
-Choosing Not now in script review keeps the script unconfirmed and suppresses its arrival
-notice for that exact path and content hash across reloads on this device. Up to 256 such
-revisions are kept in the device-local `abele-script-notice-dismissed` preference. A changed
-revision notifies again; an aborted review does not record a dismissal. The review command
-still lists the waiting script, and its execution approval is unchanged.
-
-While `ai.reviewScripts` is off nothing is checked against these records and the setting above
-arms no device: a device it reaches is armed when the review is switched on, with the scripts as
-they are then. A device armed earlier keeps its records.
-
-## Sync path identity
-
-Sync directory metadata (`v2-directories` in the device ledger) uses schema version 2. Server
-paths remain NFC; `localPath` retains each physical spelling alongside its directory identity.
-Existing records migrate without resetting file entries or the feed cursor. Pending directory
-requests retain their original operation and idempotency key. Legacy removals without identity
-evidence remain held. Downgrading this metadata to an older client is unsupported; preserve the
-ledger rather than resetting it. Normalization collision evidence is retained in
-`normalization-collisions` and `normalization-directory-collisions` across restarts. Physical
-paths in write journals, projections and retained artifacts remain unchanged.
-
-## Synced keys
-
-### Device settings sections
-
-The connection window selects which Abele settings sections this device shares. The sections
-use the same field ownership and key references as settings transfer. Connections and their
-tokens are excluded from this selection. The device-local host record
-`abele-sync-settings-sections-v1` holds the selection, local section values, the last shared
-values, incoming snapshots, pending explicit choices and retained replaced versions.
-It is not part of `data.json` or settings transfer. Pending choices survive an interrupted
-settings write; any differing incoming version retains the chosen local value for Restore,
-including a version matching an older incoming ancestor. An unchanged shared section keeps
-the durable local edit, even after restart; the incoming ancestor is not a shared-file revision.
-Unticked settings load from this record; saves retain the last successfully written shared value in
-`data.json` while writing private edits to the local record first. Incoming replacements
-always retain the displaced local section for explicit Restore, whether it matches an
-incoming ancestor, a completed choice, or an unedited prior version. The shared
-file may carry `_abeleSectionDevice`, a display label identifying its latest settings writer.
-
-Section credentials remain keychain references in settings. With synced keys enabled, keys
-used exclusively by unticked sections read and change only the local keychain. Previously
-shared encrypted values remain intact; unticking does not revoke another device's key.
-Credentials entered before their settings entry is saved stay in the local keychain. They
-can enter the encrypted catalog only once a selected section references them; cancelled
-drafts never enter it. Restarting after saving a reference recovers a missing catalog entry
-from the keychain without replacing an existing shared value. Removing the synced store
-from this device preserves keys belonging to unticked sections, including private replacements.
-First tokens entered for an already saved private entry also wait for its section to be
-selected, and are admitted in that session without requiring a restart.
-
-The connection's content check retains only an in-memory result. It reads file contents and
-the server manifest, validates local inventory revisions and the server snapshot/generation,
-and classifies the union of paths. It does not reconcile, acknowledge, upload or delete.
-Closing the connection window does not stop it; stopping or disconnecting cancels it.
-Only an explicit Send action retries an unsent path under its current scope rules.
-
-The plugin's settings file (`data.json` in its folder under the config directory) holds, when
-the person has turned synced keys on, a `secretStore`: every API key and token the plugin
-holds, encrypted with AES-GCM under a key derived from a passphrase (PBKDF2-SHA-256, the salt
-and iteration count stored beside it), with a check value that tells a wrong passphrase from a
-damaged file. It lives in the settings file rather than a file of its own because Obsidian
-Sync carries only `data.json`, `main.js`, `manifest.json` and `styles.css` out of a plugin's
-folder. Without the passphrase it is unreadable. Each device keeps only the derived key, in its
-own keychain. The device sync token is never in it: that one belongs to the device that
-enrolled, and stays in its keychain alone.
-
-Two devices changing keys at once are merged key by key, the later change winning, and the
-store out of a Syncthing conflict copy of the settings file (`data.sync-conflict-….json`) is
-merged the same way; the copy itself is left for the person to delete. Never edit the store
-by hand: a single changed character makes it undecryptable on every device. Once the store is
-turned off, `secretStore` holds only `{"off": true, "id": …}`, the marker that tells the other
-devices so; a settings file with no `secretStore` at all turns nothing off.
-
-## MCP servers
-
-The MCP servers connected in the settings are kept in the same settings file, `ai.mcpServers`:
-each server's address, the headers sent to it, the name of the keychain slot holding its token
-(never the token), and a copy of its tool list from the last time it was fetched — names,
-descriptions and parameter schemas, as the server gave them. Nothing is written into the vault.
-
-Credential headers (Authorization, Cookie, API keys and token/secret/password headers,
-including vendor prefixes and any letter case) are moved into the keychain on save and once
-at startup or reload for old settings. Their complete values are replaced with
-`${abele_mcp_key:abele-mcp-header-…}` references. The server's transfer section declares these
-slots in `secretsOf`, alongside its bearer-token slot, so they participate in the synced key
-store, key catalog and encrypted transfers. Ordinary headers and named-key placeholders keep
-their existing form. A keychain failure keeps the old value available for retry; agent reads
-and transfers protect it independently of migration. A transfer without keys contains only
-references, including when exporting an unmigrated server; a transfer with keys includes the
-values in its encrypted secrets block. Incoming references require the usual local recipient
-confirmation; migrating a literal header preserves its already configured recipient locally.
-
-MCP entries in `ai.toolModes`, each agent's `toolModes`, and saved chat overrides use
-`mcp:` followed by the JSON pair `[server.id, originalToolName]`. Provider-facing names are
-only aliases, not permission keys. Renaming a server keeps these entries unchanged; settings
-transfer carries the identities and mode maps. At upgrade, `ai.mcpLegacyToolMap` freezes each
-legacy `mcp_<server>_<tool>` alias's owners as `{ serverId, toolName, serverName }` records.
-Closed legacy chats use that snapshot when later opened, never the server labels at that time.
-The snapshot travels with AI general settings but never replaces one already established in
-the receiving vault. A legacy mode migrates only for a unique recorded owner still present;
-ambiguous or removed owners become `ask`. Unmatched aliases are retained as dormant `ask`
-entries under `mcp:unresolved:` followed by their JSON-encoded alias. One notice lists the
-choices to set again, and the migrated chat is saved so the notice does not repeat.
-
-Saved pending MCP calls also carry `permissionKey` and `destinationKey`, pinned from the tool
-list offered in the model request. The destination is the JSON pair `["http", fullEndpointUrl]`
-(HTTP is the only supported MCP transport); saved agent modes still use the server/tool identity.
-Approval and execution require the current alias to select the same tool and exact endpoint. Missing tool or destination identities in older pending calls, removed tools, reassigned
-aliases and changed endpoint URLs are refused with a request for a fresh call; they never select a replacement server.
-
-## Sync
-
-Sync access is being rebuilt around one token connection kind. Each token carries an address,
-a bearer key and a stable folder/group selector. Root `/` is an ordinary folder selector.
-Connection state and secrets remain device-only; settings transfer does not connect another
-device. The native token UI and production v2 engine are active for root and folder connections. A self-hosted **abele-sync** server is required; there is no hosted service. Groups fail closed while their access is being prepared.
-See **Token connection registry** below for the local record and discard semantics.
-
-The retained file engine keeps its independent journals, immutable pending bytes, file/version
-identities, history and conflict handling. Its path coordinator protects placement together
-with state updates across independent connections; network downloads do not hold path leases.
-Incoming executable operations require immutable source-aware review in the later review stage.
-Attachment consent is connection-specific and cannot be granted by background processing.
-
-The connection ledger also stores device-only prepared-upload receipts under
-`plugin:prepared-upload:<sha>`, successful scoped availability probes under
-`plugin:observed-upload:<sha>`, and at most two unfinished source hints under
-`plugin:prepared-upload-sources`. A receipt records a successful payload upload, its
-request start time, server address, principal and generation; it expires after 23 hours
-and is retired before sending a namespace commit. Confirmed rejection restores its
-original timestamp only when no operation spent that hash; applied or uncertain outcomes
-keep it retired. It suppresses redundant blob probes
-after a restart, but never authorizes installing or overwriting local bytes. Availability
-probes retain their own request start time and authority context, use the same expiry,
-and are retired alongside payload receipts before a namespace commit. They do not record
-that a payload was sent. Unfinished
-hints contain only relative paths, hashes and sizes: recovery checks scope, upload ownership and the current
-immutable source before resuming them ahead of inventory. These records do not transfer
-to another device.
+## Reply highlights and revisions
+
+Assistant `msg` records may carry `highlights`: entries with `id`, `quote` (rendered text),
+`start` (UTF-16 offset in that rendered text), and `color` (yellow, green, blue, pink, purple,
+or orange). They are owner annotations, not markdown inserted in `content`. They travel in the
+chat file and survive reopen and file sync. Provider history does not include their colours or
+turn them into instructions or emphasis. A highlight whose exact anchor no longer matches is
+not relocated to another occurrence; its removal remains available in the message actions.
+
+A node tool-call `msg` refused for want of access may carry `nodeAccessRefusal`: `kind`
+(`no-access`, `not-approved`, `no-worktree` or `offline`), `node_id` (empty when the chat had no
+node access at all), and where known `project_id`, `target` (`kind` with `worktree_id` or
+`workspace_id`), `access` (`edit` when the call would have changed files where the chat may only
+read), `wanted` and `known` (the worktree asked for and the branches there are). It is what the
+chat shows under the call with its way through; it grants nothing, and the agent reads the call's
+text result only. Giving access afterwards never repeats the call.
+
+A comment tool-call `msg` may carry `replyProposal`: `id`, `parent` (chat path), `message` (parent
+reply id), `before` (expected full source), `from` and `old` (verified source passage), `text`
+(replacement markdown), `request` (owner message), `author`, `at` (epoch milliseconds), and
+`status` (`pending`, `accepted`, or `rejected`). A pending proposal changes nothing in the parent.
+Only the owner's diff acceptance applies it, with a stale-source check. Tool permission modes
+never bypass that decision. Acceptance is written to the comment file first with `application:
+"pending"`; only then is the parent changed. A completed application records `application:
+"done"`. If either later write fails, the accepted proposal can be resumed idempotently via
+**Finish accepted revision**, not rejected; undo belongs to the parent reply. A stale externally
+rejected comment or failed initial decision write never changes the parent.
+
+An accepted parent reply keeps its id and timestamp, replaces `content`, and appends a
+`revisions` entry: `proposal`, `before`, `after`, `author`, `at`, and the previous `highlights`.
+A replacement written by the chat's interceptor is the same entry with `by: "interceptor"` and an
+empty `proposal`; it is projected into the agent's history and undone the same way.
+Rendered annotations are retained with the previous version, not guessed onto changed text.
+Undo restores that version and its highlights, marking the revision with `undoneAt`. The oldest
+`before` remains the original. These fields survive log compaction and file sync. Accepted revisions and undo also update linked assistant `int` text in the same parent-file
+write, retaining tool and reasoning blocks. If compaction omitted that reply, an assistant
+correction is stored after the summary, linked to the reply id. Corrections never elevate reply
+text into a system message. This keeps provider history consistent on older v2 clients too;
+the original remains in `revisions`, not the active provider transcript. Normal turns still
+append internal records. Do not edit these records by hand.
+
+## Selection return links
+
+**Copy link to selection** creates a durable anchor before exposing an ordinary wikilink:
+`[[chat-path.abchat#abele-selection=<encoded-chat-id>/<encoded-anchor-id>|Return to selection]]`.
+Each ID is percent-encoded independently; the path is a navigation hint only. Returning rebuilds
+an identity-to-path index across all `.abchat` files, including unopened/nested discussions,
+validates identity even at an existing path, and asks for an explicit choice between copies.
+The index is transient, not another persisted store. Discovery and path validation are read-only:
+a whole main file wins; a torn file may use a whole safety copy matching its path and recovery
+record-count rules. Neither the file nor the safety copy is repaired or removed by discovery,
+so an active writer cannot lose its crash protection. Recovery belongs to normal serialized opening.
+A recoverable torn file retains its identity and still counts as a duplicate.
+Already-open sessions reconcile changed files before resolving the anchor, preserving their draft
+and containing branch without flushing stale records. A conflict with pending local work is
+reported instead of replacing it or exposing a cached current placement. Reconciliation captures
+a local revision counter before reading; any local publication, setting change or write during
+that read invalidates the return instead of applying the older snapshot. Return generations are
+checked before tab activation as well as before publication. Repeated quotes are never matched
+by proximity.
+
+The chat text projector is `chat-text-v1`: concatenated rendered text nodes, excluding comment
+badges and code-copy controls; positions use half-open UTF-16 offsets. The current message
+source, retained projection and live renderer must agree before its recorded range is marked.
+The active branch is retained if it contains the message; otherwise return chooses the oldest
+valid descendant leaf, breaking equal timestamps by message ID. Historical placements open the
+retained source read-only. Unresolved/conflicting placements keep the captured quote without
+highlighting a guessed occurrence. This changes no message Markdown or provider history and
+implements no card binding or script launch.
+
+## File triggers
+
+File watches are stored in device-local Obsidian storage for the vault. Each entry
+contains the owning chat path, watched vault-relative paths or globs, and its
+creation and most recent wake timestamps. Device-local storage also holds the recent
+wake timestamps used for pausing, the pause state, and pending file changes with their
+watch IDs and causal chat IDs.
+The chat log records the delivered paths and any additional event counts with the wake divider.
+
+Background node command checkpoints, output and queued wakes live in a local
+IndexedDB inbox for the vault. The chat stores wake references. Other installations
+do not inherit the local inbox or its command ownership.
+
+The local output limit is 8 MiB per command and 32 MiB per vault inbox. If collection
+reaches a limit, consumed output can free space. If no space is available, the inbox
+records an output gap and continues collecting the command’s exit.
+
+### Background HTTP tasks
+
+The device-local background inbox holds redacted HTTP records, pending wakes, and the last
+committed replay ID. A replayable GET also keeps its approved request template with key
+references, never expanded credentials. A one-shot request keeps its task metadata and
+committed output and is marked interrupted if the app restarts while the request is open.
+Chat history carries compact wake markers and read references. The device-local inbox
+holds the output itself.
+
+Background scripts use the same local inbox. It keeps records and terminal status without
+saving a runnable continuation. When the plugin starts again, a previously running
+script becomes interrupted and keeps its previously committed records.
+
+### Standing listeners
+
+The device-local background inbox also stores each chat's listener ID, chat and branch
+binding, script path and revision, non-secret parameters, device label, startup choice,
+last poll time and state. A single transaction commits a page's items, pending sequences,
+page boundary and received cursor. The confirmed cursor advances in order after the
+saved turns and any service acknowledgement. Duplicate filtering covers queued IDs
+and the last 1024 confirmed IDs. A full inbox leaves the incoming page uncommitted.
+
+The chat transcript includes the external data delivered to the model, with the
+wake ID, sequences and external, started and completed markers. A saved completion
+can settle a pending batch after interruption. Copies of the transcript carry no
+authority to run a listener. Stop keeps the local backlog and clears the startup flag.
+Starting again with the same script path and parameters on the original branch keeps
+that position and backlog. On a branch without the original setup, the new listener
+drops the old local pending copy and requests replay from the last confirmed cursor.
+Once registration commits, cancelling setup or returning to the original branch
+cannot restore that copy. The service must redeliver all unconfirmed items.
+A different script or parameters replace the stopped subscription and discard its local
+backlog without acknowledging it. Deleting the chat removes the local subscription.
+The device-local inbox does not move with the chat to another device.
+
+## Note columns
+
+An ordinary `abele-columns` callout contains two or more direct `abele-column` callouts.
+Metadata `ratio=2:1 mobile=stack` gives one positive weight per child; omitting the ratio makes
+them equal. A parent-quoted blank line separates children. `mobile=stack` preserves written
+order on narrow panes; `mobile=keep` keeps a horizontally scrolling row. The text-and-aside
+insertion template uses `ratio=2:1` and marks its second child `abele-column|role=aside`.
+An aside shows its native callout heading (or “Aside” when no heading was supplied); main
+column titles remain hidden. `mobile=aside-first` stacks asides before the main columns,
+retaining source order within each role. `mobile=aside-collapse` stacks in written order
+and initially folds each aside under its heading on panes up to 500 px wide. Click/tap the
+heading, or use Enter/Space while it is focused, to expand it. Folding is ephemeral view
+state, not a source mutation. Wide panes always show the complete aside.
+The column menu can change a column's role and select any of these narrow-screen policies.
+
+Print/PDF export restores the written order and configured proportions, expands all asides,
+and omits layout/folding controls. Code and table cells wrap for paper instead of leaving
+content outside a horizontal scroller. Screen stacking and collapsing do not hide exported
+content. The ordinary Obsidian PDF export command works with this record.
+
+Each column supports native lists, tables, code, inline/display math, images, attachments,
+note embeds and clickable tasks, plus Abele galleries, Mermaid diagrams, maps and charts.
+Wide tables and code scroll within their own block, not the surrounding prose. Galleries
+inside rendered columns are read-only (their images and viewer still work); edit the source
+to change them. Diagrams, maps and charts size to their column and respond to its resize.
+Their resources belong to the render, including asynchronous results arriving after a
+Live Preview widget has been replaced. Without Abele the same source remains nested quotes
+and ordinary callouts, with all content retained.
+
+Insertion, add/move, proportions and removal commands modify only the Markdown frame.
+Removal retains body content, deeper quotes and explicit titles. There are no new properties,
+sidecars, settings or transfer keys. The renderer never rewrites source. Unknown parent
+metadata, mismatched weights, folding or extra parent content retain native callout rendering.
+Source-mutating commands require a strictly accounted-for frame and revalidate its source
+range before serializing; unassigned parent content, foreign/collapsible sibling callouts and
+code examples are not admitted. Rendered callouts receive source line ranges from the native
+quote-tree grammar before strict admission. Rejected ranges are not removed from identity
+binding, and any DOM/source or range disagreement refuses the operation.
+Code fences close only with a matching delimiter and whitespace-only suffix. Cursor commands, rendered controls and mutation revalidation share one target resolver:
+the innermost quote-tree frame is resolved before strict admission, including rejected nodes.
+Rejection never falls outward. Both source-range endpoints must equal the strict frame's,
+so unsupported lazy continuation is refused. Established DOM bindings cannot be reassigned
+after node reordering, including reordering before the first lookup. Identity is captured in
+the early post-processor from its original section, never established by a menu or prose click.
+Live Preview supplies the full source snapshot and original range before invoking Obsidian's
+Markdown renderer; plain task markers retain their render-time source positions. Missing
+render-time provenance refuses controls. Frame discovery walks the quote-tree nodes with
+normalised callout names read from each node's own first paragraph, not its full container
+line. Frames with any non-quote syntax ancestor are not admitted, including frames separated
+from a list item by wrapper quotes. Between the cursor and the chosen frame, only
+that frame's own direct column quotes are transparent; plain or foreign callouts, extra
+quotes and quotes inside lists refuse the command rather than selecting an outer frame.
+Every mutation independently verifies the original line prefix profile before serialization.
+Leading indentation and retained quote-prefix spacing are copied exactly, not rebuilt from
+quote depth; prefixes that cannot be reproduced consistently refuse the write. The surrounding
+quote is retained on supported nested-frame removal.
+See the writing guide for commands and editing limitations; there are no column agent tools.
+
+## Imported images
+
+Images imported through Abele's chat, gallery, file importer and media downloads are stored
+as vault attachments. HEIC/HEIF inputs become PNG only where native decoding is available
+(iPhone/iPad), before allocating a collision-free filename. Converted external imports keep
+only PNG; an existing vault HEIC is kept beside its new PNG copy. Without native decoding,
+HEIC is kept with its original bytes: an external file is imported unchanged,
+except that a HEIC/HEIF recognized only by MIME gets `.heic`/`.heif` appended to its filename
+(e.g. `sample.jpg.heic`). That suffix preserves the binary type through storage and chat reloads.
+An existing vault file is reused without making a duplicate. A notice explains that
+conversion is available on iPhone/iPad. Chat attachments store the resulting file's vault
+path, not base64 bytes or a temporary system path.
 
 ## Screenshots
 
@@ -3046,6 +1019,78 @@ call, so the person sees what the agent saw. They are ordinary image files: noth
 back except the chat that made them, and nothing deletes them — one more each time the tool is
 called. A person who does not want them keeping is the one who removes them, like any other
 attachment.
+
+## Drawings
+
+The picture editor saves crop, quarter turns, mirror and ink together as flattened pixels at
+the source resolution, clipped to the crop frame. Copies use a free `drawn` name beside the
+source. PNG, JPEG and WebP retain their format; HEIC/HEIF copies are JPEG and cannot overwrite
+their source. Where the device cannot write WebP, a WebP is not overwritten and its copy is a PNG. Edits remain in the open editor until explicitly saved or discarded.
+
+A drawing is an `.svg` file anywhere in the vault whose root element carries
+`data-abele-drawing="1"`. Standalone editing and creation have been removed; SVGs open in
+Obsidian's picture view and saved legacy drawing tabs are read-only. It is an ordinary picture — white paper sized to what is drawn plus a
+margin, one element per item — so `![[Sketch.svg]]` shows it in a note without the plugin. What
+the plugin reads back is only the JSON in `<metadata id="abele-drawing">`: `{ "v": 1, "items": [...] }`,
+the items oldest (lowest) first, each with an `id` and a `type`:
+
+- `stroke` — `tool` (`pen` or `marker`), `color`, `size`, and `d`, its points packed: the first
+  `x, y, pressure` as they are (pressure in hundredths), every one after it as the step from the
+  one before;
+  hand-drawn stylus strokes keep bounded full-precision triples in `points`, `linear:true`
+  and `freedraw:{simulatePressure,streamline}`; mouse/finger strokes retain rounded triples
+  and omit `linear`. The profile preserves real pen pressure or
+  uses neutral .5 pressure for sensorless mouse/finger nibs and supplies the same outline for
+  painting, picking and export. The SVG outline uses compact relative commands. Legacy packed
+  and linear strokes retain their renderer; no old stroke data is rewritten. Metadata remains version 1 with the
+  original point/tool/size fields, so older plugin versions still open new drawings;
+- `shape` — `kind` (`rect`, `ellipse`, `line`, `arrow`), the two corners or ends `x1 y1 x2 y2`,
+  `color`, `size`;
+- `text` — `x`, `y` (the top left), `text` (lines split by `\n`), `size`, `color`.
+- `note` — a note shown on the drawing: `path` (the note's vault path), its box `x`, `y`, `w`, `h`,
+  and `scale`, the drawing's units per pixel of the note's text. The file's picture shows it as a
+  card with the note's name. Legacy SVG metadata is no longer rewritten on note renames.
+
+Colours are names: `black`, `red`, `blue`, `green`, `yellow`, `pink`. Units are CSS pixels at
+100%.
+
+A note shows a drawing by embedding it, `![[Drawings/Sketch.svg]]`, at the drawing's own size
+within the note's width and a modest height. A size is Obsidian's own for any picture, written in
+the embed: `![[Drawings/Sketch.svg|400]]` for a width, the height following the drawing, or
+`|400x300` for a box; the handle at the embed's corner writes it there. To show a part of it,
+name the part in the link after `#part=`, `x,y,width,height` in the drawing's units; without it
+the whole drawing shows. Nothing goes round the embed:
+
+```markdown
+![[Drawings/Sketch.svg#part=120,40,800,500|600]]
+```
+
+Older notes name the part in a callout of type `drawing` round the embed,
+`> [!drawing|120 40 800 500]` with `> ![[Drawings/Sketch.svg]]` under it; those still show the
+part, and a part changed there is kept in the callout.
+
+One drawing may be embedded several times in a note, each with its own part and size. The
+legacy embed renderer remains available, without an editing action for the drawing itself.
+
+The explicit **Convert legacy drawings to canvases** command scans all SVGs in the vault.
+Each new `.canvas` stores `abele.drawingSource` with the original vault-relative SVG path.
+It also stores `abele.drawingSourceHash`, the SHA-256 of the original SVG bytes. If that path
+no longer exists, matching bytes identify a renamed or moved source, including folder moves.
+Identical SVGs that still coexist at their recorded paths remain separate drawings. Older
+conversions without a hash retain path-based matching.
+Repeating conversion finds that provenance anywhere in the vault and skips that source,
+including when the source or destination was edited. A deleted destination can be converted
+again. Existing filenames without matching provenance get a numbered alternative, never an
+overwrite. Failed or unsupported metadata is reported and the original remains untouched.
+Raw metadata is validated before the tolerant display reader: invalid sizes, colours, pressure
+or freedraw profiles are unsupported, never silently repaired during conversion.
+
+Pen and marker strokes become root `abele.ink`, retaining coordinates, pressure, width,
+linear mode and freedraw profiles; named drawing colours become their literal RGB values.
+For mixed drawings, a file node to the original SVG sits beside the editable ink, preserving
+an exact read-only picture of shapes, text, note cards and their original layering. Those
+legacy objects are not converted to editable canvas objects. No original or note embed is
+rewritten, moved or deleted. The picture editor and reader ink retain their existing formats.
 
 ## Books
 
@@ -3225,88 +1270,1941 @@ and `data-streamline="0.5"`. These preserve the same freehand outline after relo
 tool, size, colour and point attributes remain, so older readers still open the files. New
 marker paths use a filled outline with `fill-opacity="0.4"`; older marker paths remain stroked.
 
-## Drawings
+## Places
 
-The picture editor saves crop, quarter turns, mirror and ink together as flattened pixels at
-the source resolution, clipped to the crop frame. Copies use a free `drawn` name beside the
-source. PNG, JPEG and WebP retain their format; HEIC/HEIF copies are JPEG and cannot overwrite
-their source. Where the device cannot write WebP, a WebP is not overwritten and its copy is a PNG. Edits remain in the open editor until explicitly saved or discarded.
+The separate Abele Bases map view uses `type: abele-map`; the `map` type remains owned by
+Obsidian Maps. It reads the upstream 0.2.2 option keys `coordinates`, `markerIcon`,
+`markerColor`, `center`, `defaultZoom`, `minZoom`, `maxZoom`, `mapHeight`, `mapTiles` and
+`mapTilesDark`. Selectors are native Bases property IDs (`note.*`, `formula.*`); Bases owns
+formula evaluation, filters, search and row order. `groupNearby` defaults to true and can be
+set to false for separate markers. Map viewing, panning, theme changes and filtering do not
+write notes or Base configuration. History camera state is ephemeral. Only explicit menu
+actions save `center` or `defaultZoom`. Native Bases note creation writes a compatible
+`lat, lon` string into an ordinary note property chosen by the user, never a formula output.
 
-A drawing is an `.svg` file anywhere in the vault whose root element carries
-`data-abele-drawing="1"`. Standalone editing and creation have been removed; SVGs open in
-Obsidian's picture view and saved legacy drawing tabs are read-only. It is an ordinary picture — white paper sized to what is drawn plus a
-margin, one element per item — so `![[Sketch.svg]]` shows it in a note without the plugin. What
-the plugin reads back is only the JSON in `<metadata id="abele-drawing">`: `{ "v": 1, "items": [...] }`,
-the items oldest (lowest) first, each with an `id` and a `type`:
+Plugin settings store `mapBackgrounds`, an ordered list of `{ id, name, light, dark }` objects;
+`light` and `dark` are URL arrays. Multiple raster templates draw layers. Missing dark URLs
+fall back to the light URLs. The list travels in the Maps settings-transfer section.
+Explicitly copying upstream backgrounds reads its `tileSets` list without writing it.
+Background selection in an open map and device-location watches are not persisted. Location
+watches are released when that map closes. This view does not migrate existing maps.
+Place-card contents are read on demand from current notes; Abele gallery pictures use the
+same local-link resolution and viewer as galleries. Cards do not save note content.
+List visibility, selected place, sorting origin and refreshed centre are temporary per-view
+state, not stored options. Moving the camera does not reorder the list until refresh.
+Distances measure a straight line; they do not request routes. A selected coincident marker
+can move visually apart from its remaining group without changing the stored coordinates.
 
-- `stroke` — `tool` (`pen` or `marker`), `color`, `size`, and `d`, its points packed: the first
-  `x, y, pressure` as they are (pressure in hundredths), every one after it as the step from the
-  one before;
-  hand-drawn stylus strokes keep bounded full-precision triples in `points`, `linear:true`
-  and `freedraw:{simulatePressure,streamline}`; mouse/finger strokes retain rounded triples
-  and omit `linear`. The profile preserves real pen pressure or
-  uses neutral .5 pressure for sensorless mouse/finger nibs and supplies the same outline for
-  painting, picking and export. The SVG outline uses compact relative commands. Legacy packed
-  and linear strokes retain their renderer; no old stroke data is rewritten. Metadata remains version 1 with the
-  original point/tool/size fields, so older plugin versions still open new drawings;
-- `shape` — `kind` (`rect`, `ellipse`, `line`, `arrow`), the two corners or ends `x1 y1 x2 y2`,
-  `color`, `size`;
-- `text` — `x`, `y` (the top left), `text` (lines split by `\n`), `size`, `color`.
-- `note` — a note shown on the drawing: `path` (the note's vault path), its box `x`, `y`, `w`, `h`,
-  and `scale`, the drawing's units per pixel of the note's text. The file's picture shows it as a
-  card with the note's name. Legacy SVG metadata is no longer rewritten on note renames.
+A place is a note with its coordinates in one property, written `lat, lon` — `coordinates:
+"56.9496, 24.1052"` by default, or whatever `mapCoordinatesProperty` names in this vault. The
+map block accepts both `coordinates` and `location`. Five decimals is about a metre, which is
+as precise as anything here needs. Obsidian's map view reads the property; an `abele-map` block
+written into the note carries its own points and routes. Both are read when shown rather than
+cached anywhere. A block point may also carry `icon`, an Obsidian Lucide icon name (with an
+optional `lucide-` prefix), or `mark`, one or two characters for a numbered or lettered stop.
+These are stored with the point; `color` sets its pin colour. Unknown icons use the plain pin.
 
-Colours are names: `black`, `red`, `blue`, `green`, `yellow`, `pink`. Units are CSS pixels at
-100%.
+## Excel files
 
-A note shows a drawing by embedding it, `![[Drawings/Sketch.svg]]`, at the drawing's own size
-within the note's width and a modest height. A size is Obsidian's own for any picture, written in
-the embed: `![[Drawings/Sketch.svg|400]]` for a width, the height following the drawing, or
-`|400x300` for a box; the handle at the embed's corner writes it there. To show a part of it,
-name the part in the link after `#part=`, `x,y,width,height` in the drawing's units; without it
-the whole drawing shows. Nothing goes round the embed:
+Workbooks remain ordinary binary `.xlsx` or read-only `.xlsm` attachments at their original
+vault paths. Opening/reading creates no Markdown conversion, cache note, sidecar or persistent
+setting. The grid indexes one sheet at a time and displays saved formula caches; it never
+executes macros, external links or embedded active content. Phone views offer no hand editing.
+ZIP limits and strict lexical XML parsing are shared with Word. `.xls` is not supported.
+Value/formula edits patch only affected cell spans (adding rows/cells in coordinate order).
+Shared groups touched by an edit become ordinary formulas with translated relative references.
+Unknown cell metadata survives; unrelated XML and package parts retain their uncompressed bytes.
+A no-op retains the exact ZIP. `calcPr` marks recalculation required, and calc-chain parts,
+relationships and content-type overrides are removed together. Saves refuse conflicting external
+changes and never create a Markdown intermediary. Array/data-table formulas and protected
+workbooks are not edited. Local recalculation patches `v` caches and cell type attributes on
+formula cells, including other sheets' dependents. Formula XML and unknown metadata survive.
+Excel ST_Xstring escapes are decoded once and escaped when writing literal escape-looking
+text or carriage returns. Shared whole-row/whole-column references are translated too;
+unsupported shared references remain viewable but cannot be unshared. Row span hints and used
+range dimensions expand when needed. Trailing row changes never shift existing addresses;
+row deletion refuses formulas/structural references rather than attempting a lossy rewrite.
+The size cap is checked before reading a vault attachment and again before saving, so an edit
+cannot create a file too large to reopen. No calculation engine state is persisted; `calcPr` still requests the spreadsheet app's native
+recalculation. Engine-only cycle errors are stored as Excel-compatible `#REF!`, not nonstandard
+error tokens. Cell formatting appends styles to the existing stylesheet (fonts, fills, custom
+number formats and `cellXfs`); original records are retained verbatim. Cells are patched only
+at `s` attributes. If a workbook has no stylesheet, a new part, workbook relationship and
+content-type override are created together. Formatting does not touch formula caches.
 
-```markdown
-![[Drawings/Sketch.svg#part=120,40,800,500|600]]
+## Word files
+
+Word documents remain ordinary binary `.docx` attachments at their original vault paths.
+Opening and reading creates no Markdown conversion, cache note or persistent document setting.
+The Word view displays a disposable rendering of the package; it does not rewrite the file.
+All parts are inflated through small input chunks with actual per-part/aggregate byte limits.
+The preview receives a rebuilt archive of those validated bytes, never an unchecked original ZIP.
+Large packages use a paged text view. External relationships and active HTML chunks are omitted
+from the rendering only, not removed from the original document. Text edits patch only affected
+`w:t` lexical spans in `word/document.xml`; untouched XML/ZIP parts are retained as their original
+uncompressed bytes. A no-op retains the exact original ZIP. Edited packages are re-compressed,
+so ZIP container bytes may differ; no Markdown intermediary is written. Immediately before the
+binary write, the current bytes are compared with the edit's original bytes; a difference refuses
+the write. A read-back immediately after publication checks the prepared result. A different
+version reports a conflict and asks the person to reopen rather than claiming success.
+The tiny race between the final check and publication remains, as for other vault writes;
+in-place editing remains enabled. With agent rewind enabled, the prepared original is retained
+in that chat's existing rewind history, including Word archives above the generic 20MB blob cap.
+Formatting and structure edits patch only their selected XML nodes. New lists may add
+`word/numbering.xml` plus its relationship and content-type entry; new links append relationships.
+Inline images imported from the vault are embedded under `word/media/abele-image-N.ext`, with
+relationships and content types. The source vault attachment is not moved or removed. Replacing
+or deleting an inline image removes/changes its drawing reference; original media and unused
+relationships remain in the package, since unsupported parts may still reference them.
+There is no new persistent editor setting or sidecar. Phone views do not offer hand editing.
+
+## Presentations
+
+`type: presentation` marks an ordinary Markdown note that opens as a deck. Deck frontmatter
+stores `aspect` (`16:9`, `4:3`, `9:16`), optional `theme` (a vault CSS wikilink or `default`) and
+optional `transition` (`none`, `fade`, `slide`). Slide markers can enable `steps` for list reveals
+or override `transition`. Navigation steps and the presenter timer are ephemeral, not stored.
+Standalone `---` lines split slides outside properties and code; `***` is a horizontal rule
+within a slide. A slide may start with `::slide{layout=split bg="[[sample-image.png]]" dim=0.4}::`.
+Region markers are `::left::`, `::right::`, and `::cell::`. Speaker reminders are ordinary
+`> [!notes]` callouts retained in the note but excluded from audience rendering. Links in these
+notes derive source counts and a final Sources slide in memory only; no appendix or source-count
+metadata is written into the note. Fenced `css`
+blocks store deck styling. `slide-script` fences store named-script parameters and refresh policy;
+`slide-html` fences store HTML. Optional `htmlNetwork: true` requests interactive HTML network
+permission, not an approval itself. Vault-scoped device-local IndexedDB keeps a boolean under
+`abele-slide-network:<deck path>`; allow, deny and dismissal are remembered, do not sync or travel
+in settings transfer, and a renamed deck needs a new decision. Pending decisions and activation
+lifetimes are ephemeral. Nothing is written to a side file. Agent deck edits keep this same
+Markdown format; fit reports are transient. A slide `screenshot` stores a PNG in the ordinary
+attachments folder and includes its path in the tool result, as other agent images do. It does
+not change slide source or device-local network consent. See `slides` for the full codec.
+
+## Canvas diagrams
+
+Diagrams stay ordinary JSON Canvas `.canvas` files, with `nodes` and `edges`. There is no sidecar.
+Only standard node `type` values are written: `text`, `file`, `link`, `group`. A semantic shape is
+still a text node. Shapes use Advanced Canvas `styleAttributes.shape`: `rectangle`, `pill`,
+`diamond`, `parallelogram`, `circle`, `predefined-process`, `document`, `database`. Borders use
+`styleAttributes.border`; edge path/arrow styles use `styleAttributes.path` / `styleAttributes.arrow`,
+with `pathfindingMethod` and floating-end fields retained. Groups retain `collapsed`; file nodes
+retain `portal` and `subpath`. Standard `file` paths and text-card links follow Obsidian renames.
+Precise routing stores world-space bend points as edge `abele.waypoints: [{x,y}]` and an optional
+caption centre as `abele.labelPosition: {x,y}` (`null` means automatic). Native side anchors and
+pathfinding fields remain present; native Canvas can ignore these extensions without losing the
+standard connection. Obstacle routing computes and stores bends at edit time; rerun it after moving
+cards. Fit-to-content writes ordinary node dimensions, with no measurement cache or sidecar persisted.
+
+Free-line `labelPosition: {x,y}` stores an optional world-space horizontal caption centre at the text baseline; omitted or null uses the segment midpoint. Moving/scaling the line transforms an explicit label position with it.
+
+Free lines/arrows are root `abele.lines` entries: `{version:1,id,from:{x,y},to:{x,y},fromEnd?,toEnd?,label?,labelPosition?,color?}`.
+Ends are `none` or `arrow` (omitted ends mean none), coordinates are finite world coordinates, and endpoints are distinct.
+Their ids share the node/edge namespace. They use the same edit batches and history, appear in reads, pictures and embeds,
+and contribute to Fit bounds even without nodes. Bound connections remain standard edges. There is no drawing sidecar.
+Unknown entry versions and fields remain opaque and preserved; an incompatible non-array `lines` container is never overwritten.
+Native Canvas may not display the primitives, but retains the extension for returning to Abele.
+
+Freehand ink is stored in root `abele.ink` (free strokes) or node `abele.ink` (attached strokes),
+never in a sidecar: `{version:1,id,tool:pen|marker,color,size,points:[x,y,pressure,...],frame?:{width,height},transform?:{x,y,sx,sy}}`.
+Colour is a native Canvas preset (`1`–`6`), a six-digit hex colour, or empty for the theme default.
+Size is the authoring width; pressure is finite and within 0–1. Attached samples are node-local,
+with the node's authoring dimensions in `frame`; painting transforms the entire pressure outline
+by the current node's translation and independent width/height scale. It never rewrites points
+when the node moves/resizes. The optional positive axis scales and translation in `transform`
+are applied before the node/frame transform (identity when omitted). They preserve the entire
+outline, not just the centreline, when detaching nonuniformly resized annotations or scaling
+ink selections. Free strokes have no frame; their transformed coordinates are world coordinates. IDs share
+one namespace with nodes, edges and lines, including opaque ink entries. Unknown versions and
+malformed legacy ink are preserved unchanged, not migrated or drawn; incompatible non-array
+containers cannot be overwritten by drawing. Attached ink follows its owner's visibility,
+even when its bounds reach outside that owner. It appears with the owner in walkthroughs;
+free ink is revealed by its ID. Fit, node crops, embeds, agent pictures and exports include ink.
+Human pen/marker gestures use the shared `add_ink {stroke,node?}` edit operation, one history
+item on completion. Cancellation discards the whole preview; no predictions are saved.
+New hand-drawn ink and migrated Excalidraw pencil ink also store
+`freedraw:{simulatePressure,streamline}`. Canvas and drawing gestures retain their established
+stored sampling: bounded full-precision stylus points with `linear:true`, and rounded
+mouse/finger points without that flag. Lift-off retains the last contact pressure at the
+endpoint. Reader gestures keep full-precision samples and `linear:true`.
+Pen pointers preserve contact pressure; mouse/finger input records neutral .5
+pressure. Live profiles use `simulatePressure:false` so velocity cannot shrink sensorless nibs
+below the selected diameter. Imported profiles retain their source pressure response.
+Perfect-freehand supplies the pressure easing, round caps and quadratic outline for live paint,
+saved ink and exports. Pen `size` remains the half-pressure diameter; markers retain uniform
+width and opacity and store a filled outline. Older strokes without this profile retain their
+rendering. Picking and selection bounds follow the displayed quadratic outline, including
+short-stroke caps. Partial erasing bakes the streamlined
+centreline and equivalent native nib widths into the resulting fragments, removing the profile
+so they are not streamlined twice.
+An explicit single-drawing migration creates a new canvas beside prior results; bulk migration
+skips drawings already converted. Neither rewrites a prior canvas.
+Whole/partial eraser sweeps and lasso edits use that same history. Partial cuts keep the first
+fragment's ID and give further fragments fresh IDs, interpolating pressure at cut boundaries.
+`update_ink` changes a compatible stroke; `attach_ink` changes its owner while composing the
+outline transform. Mixed `move`/`scale` skip a separately selected stroke whose owner is already
+moving, preventing double transforms. Grouping may attach selected ink to the group; ink owned
+by a selected card remains with it. Ungrouping detaches group-owned ink before removing the
+frame. Ungroup refuses opaque/malformed group ink or an incompatible root container instead
+of guessing attachment geometry or losing unknown data. Deleting a node deletes its owned
+ink, restored with that node by Undo.
+
+Each node/edge has a stable id; agents choose meaningful ids. Native Canvas reorders elements
+and keys on save, so all edits and references are by id. Unknown extension data survives Abele
+parse/edit/serialize; unknown node types are refused because native Canvas drops them on save.
+Abele hierarchy hints are stored as node `abele.parent` (group id, or null at the root), with
+`abele.parentGeometry` anchoring the intent to the node/frame geometry that Abele wrote. Native
+moves/resizes or deleted frames invalidate the hint: current containment is inferred instead,
+without refusing the file. Legacy unanchored hints are trusted only while their frame still
+contains the card. No read rewrites stale metadata; a later successful layout refreshes it.
+Group metadata is not stored in a second membership file. Creation stores its title in `metadata.frontmatter.title`.
+
+Other Abele-only data lives under `abele` at file/node/edge level. `abele.steps` is an ordered
+list of `{id,reveal:ids[],say:string,highlight?:ids[],focus?:id|{x,y,width,height}}`. Step ids are
+stable author-chosen names; referenced ids name diagram nodes/groups/edges. Reveals accumulate,
+a group reveals descendants, and connections appear once both endpoints are visible. Older
+steps without ids receive temporary `step-N` names, persisted on the next step-authoring write.
+Unknown step extension fields are retained. Lint reports invalid steps, missing ids and overly
+dense reveals (including group descendants). Opaque legacy ink and layout hints are retained. Do not invent new `type` values for these features. Agent changes use an atomic vault
+transaction with an expected revision of the file bytes and pending native state. `canvas_read`
+and successful writes return that revision; edit/layout refuse versions changed since the read,
+checking again at publication. The token is not a stored canvas field or sidecar. An open native
+editor receives one undo item per batch. `canvasViewer` is a transferable plugin setting,
+on by default, choosing Abele for newly opened canvas leaves; the per-leaf native action keeps
+that tab native until reopened in Abele. A view switch never writes the diagram. If the native
+editor and stored version differ, adoption waits for native saving/reloading rather than deciding
+which version to overwrite; pending edits remain in their native tab. Camera and selected step live only in the workspace
+leaf state, not the `.canvas` file. `![[sample.canvas#step=N]]`, `#node=id` and `#part=x,y,width,height` embeds store only
+that link in the note; their pictures are transient. Opening an embed as an image keeps the source
+path and crop/step in workspace navigation state and regenerates the picture; it creates no
+image attachment. Edit opens that source canvas in the same leaf. User whole-canvas PNG/SVG/PDF exports go
+into the ordinary attachments folder as new files; current-view and step PNG/SVG exports remain
+available. `canvas_export` creates the exact new output path supplied by the agent. Neither
+changes the canvas source. SVG embeds PNG pixels, not editable vector paths; PDF stores one
+JPEG-backed page, without scripts or selectable text. Output is encoded completely and staged
+in a temporary attachment before final delivery; cancellation/failure cleans up that temporary
+file where possible, never publishes an incomplete final picture. This is not canvas recovery
+or an editable sidecar. Inserting an export appends an ordinary attachment embed to a picked
+note, preserving its existing bytes. `look_at_canvas` creates no export file, cache note or
+diagram attachment: its PNG is an agent-message image. Source notes and local images are read only within scope.
+
+A canvas migrated from an Excalidraw drawing is an ordinary new `.canvas` beside the drawing,
+with `abele.excalidraw.source` naming the drawing's path — the only record that it was migrated,
+read to skip drawings that already have a canvas. Pictures kept inside a plain `.excalidraw` are
+written once beside it as `<drawing> <id>.<ext>`. If migration fails, it removes only pictures
+successfully created by that attempt, leaving pre-existing files and replacements untouched.
+Cleanup failures are included in the failure reason. The drawing itself is never written.
+After the new canvas is saved, resolved backlinks in Markdown notes and file nodes in other
+canvases are redirected to it through atomic file processing. Only link destination tokens are
+changed; Markdown image syntax becomes a native canvas picture embed. Each migration reports
+reference counts per referring file and update failures. Such a failure leaves the published
+canvas and its extracted images intact; it does not roll files back.
+
+Uncertain publication and confirmed-writing/local-acknowledgment-pending work is retained only
+in the running session: proposed draft, original baseline, operation kind, and revoked-attempt
+evidence. The local recovery action reviews freshly read persisted bytes separately from this
+work and native unsaved data. Keep/cancel leaves it intact. Confirmed local discard removes only
+that memory and its unresolved evidence, leaving source bytes and history unchanged. It does
+not undo a write, acknowledge matching bytes, reconstruct missing history, or save a sidecar.
+Any desired change afterward is a new ordinary edit from a fresh read. No reload/crash durability
+or automatic uncertain replay is provided.
+
+Human selection and drag/resize previews are transient and never stored as canvas fields.
+Note panels are off by default. The canvas menu's “Notes show header and footer” choice is
+stored as the boolean `abele.notePanels` in the `.canvas` document. A markdown card's
+“Show header and footer” choice is stored as `nodes[].abele.panels`; an explicit `false`
+overrides a canvas-wide `true`. Both use ordinary document undo and batched publication.
+At an on-screen size of at least 280×320 CSS pixels a card shows the normal header and footer,
+with all lists after the first folded locally. At least 120×96 pixels shows task, linked-note,
+log and time-entry counts instead; below that, panels are hidden. Camera changes do not
+rewrite the canvas. These panels are live card controls, not part of exported canvas pictures.
+A completed gesture, text edit, undo or redo applies at once in memory as its own undo step.
+Writing the file is batched: after a short pause (about 1.5 s) and at most about 5 s after the
+first unwritten change, and at once when the canvas tab closes or switches file, the window
+loses focus or the app goes to the background or quits, before native Canvas takes over, and
+before any agent tool or export reads or writes that canvas. Each batch is one file write; its
+steps keep their own undo entries. Until then the changes exist only in this running session.
+Group movement translates descendants once and refreshes the existing parent geometry anchors
+only after the entire translation. Group/ungroup use the same ordinary group nodes and hierarchy
+hints as agent edits. Resizing changes the standard node geometry, not linked file contents.
+
+## Diagrams
+
+A fenced `mermaid` block (or the `pele` alias) stores Mermaid source, rendered by pele.
+This works in reading view, Live Preview, chat, canvas note cards, slides, columns and script
+views. Zoom, drag, full screen and source/SVG/PNG copies use the same viewer everywhere.
+The **Draw diagrams** setting (`mermaidViewer`) controls drawing; off shows ordinary code.
+No vault trust prompt is needed. Colours and fonts follow Obsidian's theme through CSS
+variables, including dark/light switches. Mermaid theme directives do not select colours.
+HTML labels and JavaScript callbacks are unsupported; external plugins such as ZenUML are
+not available. A node with class `internal-link` links to the note named by its label.
+Call `check_diagram({source})` before writing: errors include message, 1-based line and
+column when available (0 otherwise), and a caret snippet. Do not add sizing directives
+or split a large diagram merely to fit the note.
+
+Supported types: flowchart, sequence, class, state, ER, Gantt, git graph, pie, mindmap,
+kanban, timeline, journey, quadrant, XY, requirement, Sankey, architecture, C4, block,
+radar, treemap, packet, info, agentflow, railroad (including EBNF, ABNF and PEG), tree view,
+Cynefin, Wardley map, event modeling, use case, Venn, Ishikawa and swimlane.
+
+The following examples are complete fence contents:
+
+```mermaid
+graph LR
+  Idea --> Draft --> Done
 ```
 
-Older notes name the part in a callout of type `drawing` round the embed,
-`> [!drawing|120 40 800 500]` with `> ![[Drawings/Sketch.svg]]` under it; those still show the
-part, and a part changed there is kept in the callout.
+### Sankey
 
-One drawing may be embedded several times in a note, each with its own part and size. The
-legacy embed renderer remains available, without an editing action for the drawing itself.
+```mermaid
+sankey-beta
+Source,Process,10
+Process,Output,8
+Process,Waste,2
+```
 
-The explicit **Convert legacy drawings to canvases** command scans all SVGs in the vault.
-Each new `.canvas` stores `abele.drawingSource` with the original vault-relative SVG path.
-It also stores `abele.drawingSourceHash`, the SHA-256 of the original SVG bytes. If that path
-no longer exists, matching bytes identify a renamed or moved source, including folder moves.
-Identical SVGs that still coexist at their recorded paths remain separate drawings. Older
-conversions without a hash retain path-based matching.
-Repeating conversion finds that provenance anywhere in the vault and skips that source,
-including when the source or destination was edited. A deleted destination can be converted
-again. Existing filenames without matching provenance get a numbered alternative, never an
-overwrite. Failed or unsupported metadata is reported and the original remains untouched.
-Raw metadata is validated before the tolerant display reader: invalid sizes, colours, pressure
-or freedraw profiles are unsupported, never silently repaired during conversion.
+### XY chart
 
-Pen and marker strokes become root `abele.ink`, retaining coordinates, pressure, width,
-linear mode and freedraw profiles; named drawing colours become their literal RGB values.
-For mixed drawings, a file node to the original SVG sits beside the editable ink, preserving
-an exact read-only picture of shapes, text, note cards and their original layering. Those
-legacy objects are not converted to editable canvas objects. No original or note embed is
-rewritten, moved or deleted. The picture editor and reader ink retain their existing formats.
+```mermaid
+xychart-beta
+  x-axis [Jan, Feb, Mar]
+  y-axis "Count" 0 --> 10
+  bar [3, 6, 8]
+  line [2, 5, 9]
+```
 
-## Temporary execution context hold
+### Quadrant
 
-A durable local `abele-script-execution-context-hold` plus `.abele-script-context-hold`
-sentinel blocks script snapshots and their final compilation checks during isolated maintenance.
-It is written before any managed provenance is temporarily detached and released only after
-original state restoration succeeds. A missing original trust record is never local-code trust.
+```mermaid
+quadrantChart
+  x-axis Low effort --> High effort
+  y-axis Low impact --> High impact
+  quadrant-1 Plan
+  quadrant-2 Do
+  quadrant-3 Ignore
+  quadrant-4 Review
+  Sample: [0.3, 0.7]
+```
 
-The offline/paused pending count is computed from a read-only local scan against the personal
-ledger, using this device's selective and ignore filters. A failed first server request does not
-mean there are no local edits; counting asks the server nothing and acknowledges no changes.
+### Timeline
+
+```mermaid
+timeline
+  title Project
+  Draft : Outline
+  Review : Feedback
+  Done : Publish
+```
+
+### Kanban
+
+```mermaid
+kanban
+  todo[To do]
+    task1[Write draft]
+  done[Done]
+    task2[Read brief]
+```
+
+### Architecture
+
+```mermaid
+architecture-beta
+  service api(server)[API]
+  service db(database)[Database]
+  api:R --> L:db
+```
+
+### Radar
+
+```mermaid
+radar-beta
+  axis speed["Speed"], quality["Quality"], cost["Cost"]
+  curve sample["Sample"]{7, 8, 5}
+  max 10
+```
+
+### Treemap
+
+```mermaid
+treemap-beta
+  "Work"
+    "Draft": 6
+    "Review": 4
+```
+
+### Packet
+
+```mermaid
+packet-beta
+  0-7: "Header"
+  8-15: "Payload"
+```
+
+## Transfer files
+
+Files named `Abele transfer <date> <time>.txt` are settings on their way to another device: one
+line beginning `ABL1:`, holding the settings the person ticked on the Transfer tab, compressed
+and — if a key went with them — encrypted. The Transfer tab saves them outside the vault where
+the device lets it (a save dialog, the share sheet), and otherwise into the hidden
+`.abele-transfers/` folder, which Abele Sync never carries; older versions put them in the
+vault root. They are not notes, they are not content, and nothing reads them except the
+Transfer tab on the receiving device. Leave them alone; the person deletes them when the
+transfer has landed.
+
+## ZIP archives
+
+Agent `zip` stores an ordinary binary `.zip` file at the explicitly requested new path, creating
+missing parents through normal vault APIs. There is no archive sidecar, new note type, settings
+schema or source mutation. Entry names describe virtual archive hierarchy, not vault scope.
+Ordinary file bytes are preserved. A chat log entry contains only its readable conversation
+transcript, even when the source or entry has another extension; private fields stay in the
+source chat. Agent `cp` uses the same projection. The owner can copy the complete saved log to
+the clipboard with **Copy full chat log** in the chat header menu; no agent tool enables that
+export, and the `.abchat` storage format is unchanged.
+The successful tool result and rewind record refer to the saved output. ZIP outputs are
+not added to the chat touched-file list, which still includes only Markdown and scripts;
+packing does not fabricate text diffs or mark source contents as read by the model. Rewind
+records only the invocation's own writes, including prepared ZIP creation. Failed/stopped construction saves
+no partial ZIP; parents already created before a later failure may remain. See `tools` topic
+**ZIP archives** for selection, permission, byte preservation and resource contracts.
+
+## Select properties
+
+Plugin settings retain `selectProperties` (default `[]`) in the Other settings transfer
+section. Each entry has `key` (the frontmatter property name), `multiple` (single choice
+when false), and an ordered `options` array. An option has `value` and optional `icon`
+(Lucide icon name), `color` (kit palette name) and `description`. Property and option
+matching ignores case and surrounding whitespace; no icons, colours, descriptions or
+internal option IDs are written into notes.
+
+Frontmatter stores only the option name as text, or a list of names for multiple choice.
+Unknown names remain as written and are displayed with an empty ring; adding one to the
+list changes the settings, not its stored spelling. Removing a configured option does not
+remove note values. Renaming an option in settings does not rewrite notes automatically:
+the separate Rename in notes action replaces matching scalar/list values under that
+property, rechecking current frontmatter before each awaited write. Unrelated values and
+list entries are preserved. A write failure stops the action; already changed notes can
+remain changed and retrying is safe. With property drawing disabled, Obsidian displays the
+ordinary stored values. Tables and group views do not use select presentation.
+
+## GitHub links
+
+A GitHub tab writes plain markdown links into a note when the person asks it to — "Insert into
+note" on a comment, on the item itself or on selected lines of code — at the cursor of the note
+last worked in, on a line of its own:
+
+    [acme/widgets#42 · src/app.ts:10–20](https://github.com/acme/widgets/pull/42/files#diff-<sha256 of the path>R10-R20)
+    [acme/widgets#42 · comment by alice](https://github.com/acme/widgets/pull/42#issuecomment-123)
+    [acme/widgets@1a2b3c4 · src/app.ts:10–20](https://github.com/acme/widgets/blob/<full commit sha>/src/app.ts#L10-L20)
+
+The address is GitHub's own and opens the same place on GitHub; with the integration on, a click
+on it opens a GitHub tab scrolled to that line or comment. The label is only text. A link to a
+file is pinned to a commit, not a branch, so it keeps pointing at the lines it was made from.
+Lines of a markdown file — selected in its rendered view or in its code — are linked to the
+source with `?plain=1` before the anchor (`…/README.md?plain=1#L3-L7`), which is how GitHub
+itself shows a markdown file's lines; a snippet of them carries `lang: md`. In a GitHub tab such
+a link opens the file rendered, with the pieces holding those lines marked, unless the GitHub
+setting "Markdown files open as" is Code (`github.markdownView` in the plugin's settings).
+
+## GitHub snippets
+
+"Insert with code" on lines selected in a GitHub tab, and "Insert as quote" on a comment, write a
+fenced block the plugin draws as a card: the label as a link to the place, then the code — or
+the comment — itself.
+
+    ```abele-github
+    url: https://github.com/acme/widgets/blob/<full commit sha>/src/app.ts#L10-L12
+    label: acme/widgets@1a2b3c4 · src/app.ts:10–12
+    lang: ts
+    start: 10
+    ---
+    the lines, as they were
+    ```
+
+`url` and `label` are what a copied link has. `lang` is the file's extension and picks the
+highlighting. Lines of a file carry `start:`, the number of the first line. Lines of a diff
+carry `diff: true` instead, and the text is unified-diff lines (` `, `-`, `+`) under an
+`@@ -old +new @@` line holding the numbers of both sides. A comment carries `comment: true`, and
+its text is a `**author** · date` line, a blank line, then the comment's markdown. The fence is
+longer than three backticks when the text holds a fence of its own.
+
+The text is a copy taken when the block was made: it reads without GitHub and does not follow
+the repository. Editing it changes what the card shows. A block without `url`, `label` or the
+`---` line is shown as plain text, as written. Do not invent these blocks: `url` must be an
+address the GitHub tab can open.
+
+## Notes about recorded runs
+
+A run the debugger recorded stays on the node, in a folder on its disk (by default `.abele/runs`
+in the project, which ignores itself in git). Nothing of it is synced. A note about a run is
+written only when asked, by the person from the run's tab or by an agent with `trace_note`, into
+the folder `traceNotesFolder` (Settings → Nodes, default `Trace`; it travels with the other
+settings). It is a vault folder, or on a computer any folder given by its full path, outside the
+vault too; vault file tools cannot reach a note written there. A device where that full path does
+not exist, or a phone, refuses to write the note and says so, rather than writing it anywhere
+else. A note already there is never overwritten: the next one gets a number.
+
+The note holds the record points, the timeline, for the first 50 steps each value's shape and
+first lines in a folded callout, the marks and the questions, and an empty last heading for an
+account of the flow. Recorded text is written as text, never as markup. Each step and value
+links to the whole of it on the node as `obsidian://abele-trace?node=…&project=…&run=…&step=…&name=…&path=…`;
+the link opens a tab while the node is reachable and says the node is away when it is not.
+Marks written by hand into the note do not go back into the run.
+
+## Scripts from other devices
+
+With `ai.confirmForeignScripts` on, each device keeps, outside the vault, the SHA-256 of every
+version of a script it wrote or had confirmed, and runs from a button, an automation, startup or
+an agent only a version it has. Nothing about it is stored in the vault: a script file is just
+its text. A script the agent writes or edits with its file tools counts as written on this
+device; on another device the same change waits to be confirmed there.
+
+Choosing Not now in script review keeps the script unconfirmed and suppresses its arrival
+notice for that exact path and content hash across reloads on this device. Up to 256 such
+revisions are kept in the device-local `abele-script-notice-dismissed` preference. A changed
+revision notifies again; an aborted review does not record a dismissal. The review command
+still lists the waiting script, and its execution approval is unchanged.
+
+While `ai.reviewScripts` is off nothing is checked against these records and the setting above
+arms no device: a device it reaches is armed when the review is switched on, with the scripts as
+they are then. A device armed earlier keeps its records.
+
+## Agent-authored script approvals
+
+Vault-scoped device-local storage `abele-agent-script-writes` holds `{paths, hashes, approved, chats?}`:
+arrays of executable paths touched by agent file tools, SHA-256 hashes of their full contents,
+and exact hashes approved by the owner or an explicitly authorized script-tool run. It is
+independent of `abele-script-trust` and its optional foreign-script switch. Holds are saved
+before filesystem writes; hashes retain holds through renames and copies. Path holds also cover
+mutations whose final bytes are not known beforehand. Records survive plugin reloads and are
+never bootstrapped from an agent-written file, synced, or exported as settings. Owner editor
+saves and explicit review approve exact contents. Pending versions are excluded from the
+pre-sync local-script upgrade snapshot. Missing storage writes and damaged records stop the
+operation; disabling foreign-script checking does not clear these holds.
+
+`ai.reviewScripts: false` in the settings switches the review off on every device the settings
+reach. These records are then not consulted, and a script or template that runs adds no approval
+to them, nor does copying one. Agent writes are still held, and so is what a running script writes
+into the scripts folder, so switching the review on makes every unapproved version wait again.
+Owner saves and a listener approved on its card are recorded as always.
+
+Explicit reviews retain the last approved source in the existing `abele-script-trust` path
+record even when foreign-script checking is off, so later reviews can show the full change
+since that decision. `explicitHashes` in this device-local state records only full-content
+hashes accepted in review or authored through an explicit local editor/script API. It survives
+optional checking being switched off. Automatic arming and source acceptance policies never
+add these receipts, and automatic baselines are not shown as previously reviewed source.
+Unmarked older records remain optional policy baselines; they cannot bootstrap managed
+approval. Existing managed approvals remain valid. Otherwise the exact bytes require one
+explicit review. The pre-sync `abele-script-local-upgrade` entries likewise require
+`explicit: true`; running untracked code under optional local policy does not create one.
+Provenance stores these hints under `script-pre-sync-explicit:`; older unmarked
+`script-pre-sync:` hints cannot approve a newly received file identity.
+An explicit receipt or accepted review supplies consent only for the same full content hash;
+the managed gate still checks disk bytes, identity and connection before persisting approval.
+
+## Selection-script menu settings
+
+Plugin `data.json` stores independent ordered lists at `reader.selectionScripts` (books) and
+`ai.chatSelectionScripts` (chats). Both use `{script, name, icon}` entries: `script` is the
+library header name; empty presentation overrides use the script name/header icon, then
+`scroll-text`. List membership pins the script to that surface. Missing or invalid lists
+normalize to empty; empty names and duplicate script entries are dropped, keeping the first.
+Missing library scripts remain stored but are not offered until available again. Settings
+entries override presentation and order on their own surface; unlisted `@book` or
+`@chat-selection` opt-ins follow alphabetically on that surface only. Removing a settings
+entry does not disable a header opt-in. Book choices travel with the Book reader transfer
+section, chat choices with Script settings. Neither list contains credentials or grants trust.
+Configuring these lists or pinning in the searchable script picker writes no message annotations
+and never executes a script. Launch on saved user/assistant messages and nested discussions
+captures the owning session and source evidence before menus/forms. After admission and form
+completion, validation initializes legacy identities/versions and ensures a durable selection
+anchor before execution receives its backlink. Cancelling the initial form or declining review
+writes no selection metadata. Once execution begins, its anchor may remain even if the script
+later stops or fails. Ordinary execution leaves message Markdown and provider history unchanged;
+note creation is ordinary output, not automatic binding. Explicit `selection.bind(actualCardPath)`
+is the separate opt-in decoration operation described below.
+
+## Saved HTTP request script assignments
+
+Saved requests live on the node under `.abele/requests/`, in `.http` files. Above the method
+line, `# @before Sign sample` and `# @after Read sample token` name plugin scripts by their
+declared `// @name`; removing a comment clears that assignment. The script must opt in with
+`// @request`. The request tab's Scripts picker writes the same fields. Creating a script there
+writes a JavaScript file with `// @name`, `// @description` and `// @request` in the configured
+scripts folder, opens it and assigns its name; it does not execute it. Removing an assignment
+keeps the script file.
+
+Script-returned variables are written as ordinary environment values unless the environment
+explicitly marks the variable secret; declared secrets stay in memory and are redacted from
+answers and history. Request tabs remember their answer timeout per node, project and request
+in device-local storage (`abele-requests:…:timeout:…`), defaulting to 300 seconds. These timeout
+preferences do not change the project's request files.
+
+Project request collections are also read live from node `.http`/`.rest` files and Bruno folders
+with `bruno.json`. They are not copied into `.abele/requests/`. Source coordinates and parsed
+requests are held in memory. Project-file request tabs retain only their last shown send ID in device-local preferences; after reload the answer is read from the node, without sending the request again or storing its body in the layout. The selected file worktree/folder is retained in the device-local
+request context and tab state, so another copy of the same project cannot replace its source. Edits use the node document source's existing conditional writes
+and durable conflict drafts; review happens in the ordinary node file editor. Named response
+captures and their values live only in the collection's current client session. Embedded source
+scripts are displayed, not executed. Adjacent public/private HTTP environment files stay in the
+project; explicitly moving a secret first saves it in the plugin key store/settings and then
+conditionally replaces its source value with `${abele_key:name}`. Secret-bearing request files and environment writes use a separate authenticated connection
+with memory-only drafts, outbox and receipts; their original and replacement text never enter
+IndexedDB. A failed or uncertain secret move keeps the stored key, and retains its operation
+identity only for the current session. An explicit retry checks the retained operation
+before another write; nothing is replayed automatically after a restart. An explicit retry discards
+a settled memory-only conflict and uses the refreshed source baseline. Secret moves reuse the key
+already stored for the same source field and literal value during the current session, including
+after a failed conditional write. Ordinary request conflicts
+release their retained edit baseline after an explicit source-editor save or discard.
+
+Image requests store `ai.imageGenerationTimeLimitMinutes` (0 by default for no fixed limit;
+2, 5, 10 or 30 minutes). AI general settings transfer carries it between devices.
+
+Manager command and integration operations also stay in the installation-local node
+client store. They retain the parent chat identity, exact request and operation ID,
+and bounded current status for reconnect recovery. The session journal carries output
+and owner prompts; delegation cards project the child's pending prompts from that same
+journal. Answers from parent and child cards share one durable prompt identity.
+These records are never vault notes and do not travel with transferred settings.
+
+Delegation follow-ups retain their accepted child sequence locally. Receipt recovery
+re-arms the existing child after a lost response, without sending the input again or
+reviving a later cancellation or an already delivered result.
+
+An unconfirmed cancellation and the parent's Stop remain durable fences during
+follow-up receipt recovery. A fresh input never silently discards an outstanding Stop.
+
+Node action tool overrides for a chat are device-local browser storage, keyed by chat identity
+and agent identity. They are not authority in a chat file or a folder permission floor.
+The agent’s ordinary tool modes remain in plugin settings; unset node action modes are Off.
+
+## MCP servers
+
+The MCP servers connected in the settings are kept in the same settings file, `ai.mcpServers`:
+each server's address, the headers sent to it, the name of the keychain slot holding its token
+(never the token), and a copy of its tool list from the last time it was fetched — names,
+descriptions and parameter schemas, as the server gave them. Nothing is written into the vault.
+
+Credential headers (Authorization, Cookie, API keys and token/secret/password headers,
+including vendor prefixes and any letter case) are moved into the keychain on save and once
+at startup or reload for old settings. Their complete values are replaced with
+`${abele_mcp_key:abele-mcp-header-…}` references. The server's transfer section declares these
+slots in `secretsOf`, alongside its bearer-token slot, so they participate in the synced key
+store, key catalog and encrypted transfers. Ordinary headers and named-key placeholders keep
+their existing form. A keychain failure keeps the old value available for retry; agent reads
+and transfers protect it independently of migration. A transfer without keys contains only
+references, including when exporting an unmigrated server; a transfer with keys includes the
+values in its encrypted secrets block. Incoming references require the usual local recipient
+confirmation; migrating a literal header preserves its already configured recipient locally.
+
+MCP entries in `ai.toolModes`, each agent's `toolModes`, and saved chat overrides use
+`mcp:` followed by the JSON pair `[server.id, originalToolName]`. Provider-facing names are
+only aliases, not permission keys. Renaming a server keeps these entries unchanged; settings
+transfer carries the identities and mode maps. At upgrade, `ai.mcpLegacyToolMap` freezes each
+legacy `mcp_<server>_<tool>` alias's owners as `{ serverId, toolName, serverName }` records.
+Closed legacy chats use that snapshot when later opened, never the server labels at that time.
+The snapshot travels with AI general settings but never replaces one already established in
+the receiving vault. A legacy mode migrates only for a unique recorded owner still present;
+ambiguous or removed owners become `ask`. Unmatched aliases are retained as dormant `ask`
+entries under `mcp:unresolved:` followed by their JSON-encoded alias. One notice lists the
+choices to set again, and the migrated chat is saved so the notice does not repeat.
+
+Saved pending MCP calls also carry `permissionKey` and `destinationKey`, pinned from the tool
+list offered in the model request. The destination is the JSON pair `["http", fullEndpointUrl]`
+(HTTP is the only supported MCP transport); saved agent modes still use the server/tool identity.
+Approval and execution require the current alias to select the same tool and exact endpoint. Missing tool or destination identities in older pending calls, removed tools, reassigned
+aliases and changed endpoint URLs are refused with a request for a fresh call; they never select a replacement server.
+
+## Sync
+
+Sync access is being rebuilt around one token connection kind. Each token carries an address,
+a bearer key and a stable folder/group selector. Root `/` is an ordinary folder selector.
+Connection state and secrets remain device-only; settings transfer does not connect another
+device. The native token UI and production v2 engine are active for root and folder connections. A self-hosted **abele-sync** server is required; there is no hosted service. Groups fail closed while their access is being prepared.
+See **Token connection registry** below for the local record and discard semantics.
+
+The retained file engine keeps its independent journals, immutable pending bytes, file/version
+identities, history and conflict handling. Its path coordinator protects placement together
+with state updates across independent connections; network downloads do not hold path leases.
+Incoming executable operations require immutable source-aware review in the later review stage.
+Attachment consent is connection-specific and cannot be granted by background processing.
+
+The connection ledger also stores device-only prepared-upload receipts under
+`plugin:prepared-upload:<sha>`, successful scoped availability probes under
+`plugin:observed-upload:<sha>`, and at most two unfinished source hints under
+`plugin:prepared-upload-sources`. A receipt records a successful payload upload, its
+request start time, server address, principal and generation; it expires after 23 hours
+and is retired before sending a namespace commit. Confirmed rejection restores its
+original timestamp only when no operation spent that hash; applied or uncertain outcomes
+keep it retired. It suppresses redundant blob probes
+after a restart, but never authorizes installing or overwriting local bytes. Availability
+probes retain their own request start time and authority context, use the same expiry,
+and are retired alongside payload receipts before a namespace commit. They do not record
+that a payload was sent. Unfinished
+hints contain only relative paths, hashes and sizes: recovery checks scope, upload ownership and the current
+immutable source before resuming them ahead of inventory. These records do not transfer
+to another device.
+
+## Synced keys
+
+### Device settings sections
+
+The connection window selects which Abele settings sections this device shares. The sections
+use the same field ownership and key references as settings transfer. Connections and their
+tokens are excluded from this selection. The device-local host record
+`abele-sync-settings-sections-v1` holds the selection, local section values, the last shared
+values, incoming snapshots, pending explicit choices and retained replaced versions.
+It is not part of `data.json` or settings transfer. Pending choices survive an interrupted
+settings write; any differing incoming version retains the chosen local value for Restore,
+including a version matching an older incoming ancestor. An unchanged shared section keeps
+the durable local edit, even after restart; the incoming ancestor is not a shared-file revision.
+Unticked settings load from this record; saves retain the last successfully written shared value in
+`data.json` while writing private edits to the local record first. Incoming replacements
+always retain the displaced local section for explicit Restore, whether it matches an
+incoming ancestor, a completed choice, or an unedited prior version. The shared
+file may carry `_abeleSectionDevice`, a display label identifying its latest settings writer.
+
+Section credentials remain keychain references in settings. With synced keys enabled, keys
+used exclusively by unticked sections read and change only the local keychain. Previously
+shared encrypted values remain intact; unticking does not revoke another device's key.
+Credentials entered before their settings entry is saved stay in the local keychain. They
+can enter the encrypted catalog only once a selected section references them; cancelled
+drafts never enter it. Restarting after saving a reference recovers a missing catalog entry
+from the keychain without replacing an existing shared value. Removing the synced store
+from this device preserves keys belonging to unticked sections, including private replacements.
+First tokens entered for an already saved private entry also wait for its section to be
+selected, and are admitted in that session without requiring a restart.
+
+The connection's content check retains only an in-memory result. It reads file contents and
+the server manifest, validates local inventory revisions and the server snapshot/generation,
+and classifies the union of paths. It does not reconcile, acknowledge, upload or delete.
+Closing the connection window does not stop it; stopping or disconnecting cancels it.
+Only an explicit Send action retries an unsent path under its current scope rules.
+
+The plugin's settings file (`data.json` in its folder under the config directory) holds, when
+the person has turned synced keys on, a `secretStore`: every API key and token the plugin
+holds, encrypted with AES-GCM under a key derived from a passphrase (PBKDF2-SHA-256, the salt
+and iteration count stored beside it), with a check value that tells a wrong passphrase from a
+damaged file. It lives in the settings file rather than a file of its own because Obsidian
+Sync carries only `data.json`, `main.js`, `manifest.json` and `styles.css` out of a plugin's
+folder. Without the passphrase it is unreadable. Each device keeps only the derived key, in its
+own keychain. The device sync token is never in it: that one belongs to the device that
+enrolled, and stays in its keychain alone.
+
+Two devices changing keys at once are merged key by key, the later change winning, and the
+store out of a Syncthing conflict copy of the settings file (`data.sync-conflict-….json`) is
+merged the same way; the copy itself is left for the person to delete. Never edit the store
+by hand: a single changed character makes it undecryptable on every device. Once the store is
+turned off, `secretStore` holds only `{"off": true, "id": …}`, the marker that tells the other
+devices so; a settings file with no `secretStore` at all turns nothing off.
+
+## Device-local key destinations
+
+Obsidian's vault-scoped local storage holds `abele-key-destinations-v1`: key identifiers and
+approved HTTP(S) origins, never key values. It is not exported or synced. It decides about named
+saved keys and about requests an agent or a script makes with any key. Deleting or changing
+ordinary notes does not approve a destination. `abele-key-refused-v1` is a list of
+`{ keyId, origin }` pairs a person took the permission away from on this device.
+
+The plugin's own services do not need an entry there: their key goes to the address in the
+settings. A pair that waits for the person is stored with the service, in the plugin's settings:
+`unconfirmedAddresses`, a list of `{ keyId, origin }`, on an entry of `ai.providers`,
+`ai.imageProviders` or `ai.mcpServers`, on `ai.voice` and on a calendar feed, and
+`fireflyUnconfirmedAddresses` at the top level. It is there only while something waits, holds no
+secrets, and travels by sync and in a transfer. An older plugin version ignores it, sends the key,
+and may drop the note when it saves the settings.
+Named keys in `ai.secrets` store `allowedOrigins`, a list of recipient HTTP(S) origins beside
+the keychain identifier, not the secret value. This list travels in the stored-keys transfer
+section; local destination and HTTP approvals do not.
+`abele-key-http-origins-v1` holds explicitly allowed home-network HTTP origins on this device;
+it contains no secrets and does not travel either. Review key destinations can manually bind a
+selected saved key to a canonical scheme/host/port, even with no pending destinations. Explicitly
+saving a new named key there writes its exact value through SecretStore, never ordinary settings
+or local trust storage. Only its name, stable ID, keychain ID and `allowedOrigins` enter
+`ai.secrets`; the existing stored-keys transfer carries that metadata and protected key.
+Home-network HTTP transport exceptions are separate from per-key recipient approval: an exception
+does not approve other credentials. Removing the exception blocks credential-bearing HTTP again.
+Manual approval never queues or replays a script. The dialog lists named key-recipient
+permissions after save/reopen. Removing one persists its removal from `allowedOrigins` and
+revokes its local pair trust, without deleting the protected key or other HTTP allowances.
+Basic authentication compares the decoded password exactly against protected saved values;
+its username and derived Authorization/Base64 material are request-local, never new settings,
+trust-cache identities or duplicate stored keys.
+
+## Saved key identity
+
+Named saved keys in `ai.secrets` carry a stable `id` independent of their editable `name` and
+keychain reference `keyId`. Older records acquire identities at settings load, persisted by
+migration without changing keychain references. A legacy keychain reference is sufficient
+when unique; labels distinguish older aliases of the same key, with a suffix for duplicate
+records. Unsaved new records acquire an identity before editing. Settings transfer carries
+each saved-key record separately by this identity, and `ai.autoRetry` travels in AI general
+settings. Incoming settings cannot move an open key editor onto another record.
+
+## Voice input
+
+Voice input stores its connection kind in `ai.voice.kind`. Older settings default to Chat
+Completions. The speech server connection stores its address, model, optional language and
+key ID in `speechEndpoint`, `speechModelId`, `speechLanguage` and `speechApiKeyId` within
+`ai.voice`. A key typed for the server is stored under `abele-speech-server`; settings from an
+earlier version may name another saved key, which goes on working. The Voice input transfer
+section carries both connections and can include their referenced secrets. Key values live in the secret store.
+
+## Configured model references
+
+Configured AI models store a stable `entryId` separately from their API `id`. Agent model
+references and chat model overrides store the entry key, so two configurations of the same
+API model retain independent names, reasoning effort and other options. Provider transfers
+include these keys. Older settings receive keys automatically; legacy API-id references
+continue resolving to the first matching entry within the selected provider.
+
+## Background model settings
+
+The shared `ai.auxiliaryModelId` setting stores `providerId::modelId` for new background-model
+selections, so providers offering the same model name remain distinct. Older bare model IDs
+are still read by searching providers in their configured order. An agent's own background
+provider/model pair takes precedence, and an empty global selection follows the chat's model.
+
+## Model reasoning settings
+
+Providers optionally retain `promptCacheKey`, a boolean capability alongside `apiMode`.
+Absent enables `prompt_cache_key` only for `https://api.openai.com/v1`; custom gateways
+must opt in with `true`, and `false` disables it for any provider. Settings transfer carries
+this field with the provider. Requests use a SHA-256 routing key derived from metadata
+`chatId`, allocated before the first request and retained on reload or rename.
+
+Provider model configs in plugin settings retain an optional `reasoningDisabled` boolean.
+The reasoning toggle sets it to true on an explicit off choice and removes it when enabled.
+Absent means no explicit off choice was recorded; older configs are not migrated to off.
+The prior `reasoningEffort` is retained, and provider settings transfers carry both fields.
+
+A chat may hold its own level in metadata `overrides.reasoningEffort` (`low`, `medium` or
+`high`); absent, the chat follows its model's `reasoningEffort`. It is sent only while the
+model in force supports reasoning, survives a switch to a model that does not, and is dropped
+with the other overrides when the chat changes agent.
+Each turn captures its level before preparing the prompt; a choice made while it is running
+applies to the next message.
+
+An explicit reasoning-effort choice is stored as `ai.agents[].node.effort` for that node/provider.
+It travels with the whole agent definition in settings transfer. New chats snapshot this choice
+into their creation settings; existing chats keep their own settings. Without a stored choice,
+effort is omitted so the node/provider chooses its default. The pill displays the node's reported
+session effort, not a plugin fallback; older nodes may report `low` without exposing a distinct
+provider-default value.
+
+## Model client identity
+
+Model connections may store `ai.providers[].clientName`, image connections
+`ai.imageProviders[].clientName`, and dictation `ai.voice.clientName`. These optional text
+values select the request's `User-Agent`, not an agent's display name or prompt. Absent,
+empty or whitespace-only leaves the existing transport identity unchanged. Whole providers,
+image providers and the voice block carry these fields in settings transfer. Sharing a
+keychain reference does not inherit another connection's client name. See `settings` for
+transport limitations.
+
+AI provider settings optionally retain `apiMode` (`chat-completions` or `responses`).
+An absent value keeps Chat Completions. Settings transfer carries this with the whole provider;
+chat history retains the same text, reasoning, function-call and tool-result records for both APIs.
+No provider response IDs are needed to resume a chat.
+
+## Model request timeout
+
+`ai.requestTimeoutSeconds` stores the shared chat-model timeout in seconds, defaulting to 60.
+Values from 1 to 3600 are accepted; absent or invalid values use 60. Each model in
+`ai.providers[].models[]` may store its own optional `requestTimeoutSeconds` in the same
+range. An absent or invalid model override follows the global value, then 60 if that is
+invalid too. Clearing the model field removes the override rather than copying the current
+global value. The override travels with its whole provider in AI providers; the global value
+travels in AI general settings.
+
+The resolved timeout limits connection wait, error-body reading and each idle wait for a
+streamed chunk, not the whole response. It applies to all OpenAI-compatible chat models,
+including background, review, fallback and delegated requests. Other request types keep
+their own limits.
+
+Chat turns automatically retry timeouts and transport failures (including `Failed to fetch`)
+before any model output, with two retries and waits of 2 and 4 seconds by default. The existing
+retry countdown shows progress; exhaustion keeps the error and manual Retry action. Explicit
+`ai.autoRetry` stores the retry count (`attempts`, with `-1` for no limit), first wait in
+milliseconds (`firstDelayMs`, including zero), whether waits double up to 60 seconds
+(`increaseWait`), and newline-separated, case-insensitive regular expressions (`patterns`).
+Valid patterns add error text matches to the built-in transient rules; invalid lines are
+ignored. A zero wait still yields between attempts. Other transient provider failures require
+explicit retries. Receiving text, reasoning or tool-call output, or starting a tool, prevents
+automatic replay of that loop attempt. Stopping, closing the chat, or sending another message
+cancels a pending retry.
+
+## Mobile background audio
+
+`ai.backgroundWhileAgents` and `ai.backgroundAlways` are booleans, both false by default.
+They travel in AI general settings. Their settings rows and audio playback exist only on
+mobile. The first keeps silent looping audio active during agent turns and releases it two
+seconds after the last turn ends; the second keeps it active even when idle. The plugin uses
+the mixing-friendly ambient audio session where supported, never an exclusive playback
+session. Operating-system suspension, autoplay and battery policies can still prevent
+background execution. No audio file is stored in the vault.
+
+## Returning from mobile suspension
+
+While a local agent turn is in memory, native app-state and mobile visibility/page lifecycle
+events identify an unfinished model request that failed across backgrounding. Hosts that keep
+the document visible also use suspended JavaScript timer gaps to detect return. On return, that request is retried
+without requiring a button press, independently of `ai.autoRetry`. A quiet reconnecting status
+appears in the chat. Completed response messages and tool results remain in history; only the
+failed response is requested again, and its uncommitted partial text/tool arguments are
+replaced rather than appended. No completed tool is replayed. A frozen, idle transport is
+cancelled after a short return grace period; a healthy stream or a running tool is not.
+Stopping, replacing or destroying the conversation cancels its reconnect. Authentication and
+other non-transient provider refusals are not automatically retried. Recovery does not survive
+an app process being killed or a plugin reload; it is not a durable background job.
+
+## GitHub connection settings
+
+Connection records may also carry a `provider` string. Missing means GitHub; existing IDs and
+keychain slots are retained. Other provider records retain their full normalized deployment
+base (scheme, host, port and path) in `server`. Unknown provider names survive normalization
+and transfer but are unavailable to the GitHub adapter. Only GitHub records participate in the
+old single-server credential projection or legacy agent-grant migration. Transfer credential
+bindings include provider and deployment path; replacing a connection cannot retarget an
+existing slot. Forgejo and Gitea adapters share the existing inbox pane; its account selection retains a connection ID, never a credential.
+Codeberg presets persist as `provider: forgejo` with the Codeberg deployment base. Defaults
+are independent per provider and exact deployment; account connections keep separate IDs and
+key references even on one server. Transfer without keys preserves those references, so a
+missing key remains unavailable rather than becoming anonymous access or another account.
+New connections do not inherit legacy GitHub agent grants. Removing or rebinding a connection
+retires its cached/pending authority without changing remote repositories or node files.
+
+New remote adapters have a version-1 workspace target with provider, connection, normalized
+deployment, full repository path and original URL. Restoration validates the API binding and
+repository URL boundary and discards unrecognized fields. Unknown target versions/providers
+remain unavailable. Existing GitHub URL-only leaves, snippets and comparison-pin keys retain
+their format; this adds no persistent source-content cache.
+
+The plugin's `github.connections` list in settings holds stable connection IDs, names, server
+addresses, repository-owner patterns, per-server default marks, the last explicit access-check verdict (ok, partial, refused or error), and optional account metadata
+(discovered login, avatar URL and access-check time). Each `keyId` names a keychain slot, never
+contains the token. A migrated connection keeps the old `github.keyId` slot; the old `keyId` and
+`server` fields are retained as a single-server compatibility projection. An explicitly empty
+list does not reimport an old token. Connection entries can be selected individually in settings
+transfer; keys travel only when the transfer includes keys. The separate notifications credential
+is still part of the GitHub general settings block. Its `boundKeyId` and `boundServer` retain
+its original server when the projected default moves to another host; the old-version
+`notifications.keyId` is blanked if the old plugin would send it to the wrong host. Deleting a
+connection forgets its local keychain slot, not the encrypted shared copy another device may
+still use; unused shared keys can be revoked deliberately in the synced-key catalog.
+
+Repository trees, downloaded search indexes and pending builds use an opaque credential
+generation, not a host/repository-only key. These are session memory, never settings or note
+files. Token replacement, server edits, connection removal and key-store lock changes retire
+the previous generation; a retired request cannot publish a late result. GitHub workspace tab
+state also holds `connectionId` and `connectionIntent` (automatic or manual) beside its URL.
+Account-only navigation adds a history entry. Successful repository routing lives in session
+memory; item refusals expire after roughly ten minutes. Manual owner preferences live only in
+connections' `owners` lists. An agent opening a tab may attach a runtime-only allowed-connection
+restriction; it is not persisted as permission granted by the person. Each stored agent may
+hold `githubConnections`, a map from stable connection IDs to `off`, `ask` or `auto` (shown as
+Off, Ask, On). A missing ID means Off. New agents store an empty map. Saved agents lacking
+the entire map migrate once: only the original `github-legacy` credential receives Auto if any
+GitHub tool is Auto, otherwise Ask if any is Ask; agents with all GitHub tools Off get an empty
+map. An existing map is never broadened. It travels with the agent; unresolved IDs remain visible
+in its Access settings until the connection arrives. One-operation approvals and executing-agent
+restrictions on a tab are runtime-only, never written as persistent grants. Each Ask grant
+also identifies the exact credential generation approved, not only the connection ID; token,
+server, or key-store state changes invalidate it for primary and secondary tab loads.
+
+## GitHub file tree layout
+
+Obsidian's vault-scoped local storage holds `abele-github-tree-panel` (whether a new desktop
+GitHub tab starts with the tree open) and `abele-github-tree-width` (the desktop split width in
+CSS pixels, or null for the default 18em). The width is clamped to fit the current tab without
+rewriting the saved preference. These are device-local UI choices, not plugin settings, synced
+files or settings-transfer entries. A narrow tab keeps its drawer layout regardless of the
+remembered desktop width.
+
+## GitHub people
+
+The names and pictures of the people shown in GitHub tabs are kept in `github-users.json` in the
+plugin's own folder, on this device only: under the server and the login, the name from the
+profile (or none), the picture as a `data:` URL, and when each was read. An entry is asked for
+again after a week. Nothing in a note depends on it — links and snippets name people by login —
+so the file can be deleted at any time; **Settings → GitHub → Kept names and pictures → Clear**
+does the same.
+
+## Native repository records
+
+Native pinned and recent repository entries retain version 1, provider and complete deployment
+base alongside the repository URL. Legacy GitHub URL-only entries remain readable. Native
+snippets use the `abele-forge` fence with `version: 1`, `provider`, `server` and `repository`
+fields in addition to the fields in **GitHub snippets**. They contain copied text and safe
+source identity, never connection IDs, tokens or keychain references. Unsupported versions are
+not interpreted as another provider. They render offline after a connection is removed.
+Native PR submission outcomes and uncertain write fingerprints are bounded session memory,
+not durable recovery records; restarting the plugin does not establish whether a lost write
+succeeded. Fingerprints remain tied to the connection, deployment and operation across credential
+refreshes and conversation remounts. There is no automatic write replay.
+
+## Device-local GitHub comparison bases
+
+`abele-github-comparison-bases` in Obsidian's vault-scoped local storage is an array of
+`{origin, owner, repo, enteredRef, baseSha}`. Origins retain scheme and port; repository owner
+and name are canonicalized case-insensitively. `baseSha` is the immutable commit resolved and
+confirmed when pinning, not a branch/tag that is followed later. Pins are independent of the
+account used to read their repository. This is device-local reading context, not synced plugin
+settings, settings-transfer data, a vault sidecar, or the separate synced pinned-repository list.
+
+Forgejo bases in this same array additionally retain a `source` identity with provider,
+connection, normalized deployment and repository. Their keys use that identity, including the
+deployment subpath and account, rather than the legacy GitHub origin key. Their `origin` retains
+the full deployment base. Restart validates and whitelists the identity; these rows cannot be
+read as GitHub bases. GitHub bases keep their existing account-independent keys.
+
+Workspace GitHub-tab state may store `originalFile: true`, a per-tab escape that leaves the
+repository base pinned. Resolved targets and displayed comparison/selection provenance are
+runtime-only. Immutable trees, blob text and endpoint indexes/counts are bounded session-memory
+caches scoped to credential generation and repository identity, with separate caller capability
+guards. Credential retirement clears them. No persistent private-source cache is added.
+
+## External event completion
+
+An external calendar's checkbox marks **one occurrence**, not the recurring series. It is an
+owner annotation only: Abele never writes it back to ICS or CalDAV. Calendar chips, the event
+menu and timeline rows can mark it done or undone; completed events follow the same completed
+visibility control as tasks. The calendar view's control hides completed notes and events together.
+
+Marks are stored in `calendarCompletion` in the plugin's `data.json`, alongside the calendar
+definitions, like other shared plugin settings. Sync the plugin settings to carry them to other
+devices; **Calendars** in settings transfer also carries them. They are not in the device-local
+calendar cache, so deleting that cache does not clear them. Settings received from another
+device replace these marks like other settings; this is not a concurrent per-occurrence merge.
+Local mark edits made while an older settings read is still in flight are retained, without
+reverting unrelated incoming settings or marks.
+
+Each key is a JSON tuple `[feedId, uid, recurrenceId]`; a one-off has `null` as its last part.
+Recurring occurrences use their original start (or `RECURRENCE-ID` for a detached override),
+never their rescheduled start: `date:YYYY-MM-DD` for all-day events, `floating:` followed by the
+source wall time for floating events, or `instant:` followed by epoch milliseconds for zoned
+times. An unresolved source zone keeps `wall:` with a JSON tuple of its zone name and source
+wall time instead of using a device offset. Moving an occurrence or changing the device timezone does not change the mark. A value
+holds `feedId` and `seenAt`, the last successful observation or tick time in epoch milliseconds.
+No event title, description, link or calendar credential is stored in a mark.
+
+On successful calendar reads, marked occurrences still present renew that observation at most
+once a day. Marks absent from the expanded window for **180 days** are removed, including old
+occurrences that have fallen out of the window and marks of removed calendars. A failing feed
+does not prune its marks, and a disabled feed retains them until read again. Unticking removes
+the mark immediately. Legacy event-only caches are refreshed before ticking, so missing
+occurrence identity can never accidentally mark a whole series. If a detached override's old
+ID changes during that refresh, its feed, UID and displayed start must identify exactly one
+refreshed occurrence. Ambiguous matches or an occurrence moved again since caching require a
+fresh tick on the updated row instead of guessing which occurrence to mark.
+
+## Calendar cache
+
+The events last read from each external calendar (**Settings → Calendars**) are kept in
+`calendars-cache.json` in the plugin's own folder, on this device only: per calendar, when it was
+read, the version tag its server gave, and every occurrence from a month back to half a year
+ahead — title, start and end, place, description, link and the people invited. It is what the
+lists show before the network answers and when it does not. Nothing in a note depends on it, so
+it can be deleted at any time; the next read writes it again. The links and passwords are not in
+it — they are keys, in the keychain. Cache version 2 identifies credentials only by a
+per-key generation number, not a password or secret-link checksum. The generation and its
+change detector stay in the device keychain. Version 1 caches are discarded once and refreshed;
+changing a credential invalidates its cached source, including a response already in flight.
+
+## Exchange-rate cache
+
+Today's exchange rates (**Settings → Finance → Exchange rates**) are kept in
+`exchange-rates.json` in the plugin's own folder, on this device only: one table of how many units
+of each currency a US dollar buys, with the day each rate is for and its source, the moment it was
+fetched, the moment of the last attempt and, when that failed, why. It is fetched at most once a
+day, and after a failure at most once an hour. The request is the whole public table against the
+dollar, from Frankfurter (`api.frankfurter.dev`) and, for currencies it lacks or when it fails,
+currency-api (jsDelivr, then its `currency-api.pages.dev` mirror); it never names the currencies
+the vault holds, and needs no key. Offline, the last table is used; older than four days it is
+marked stale. Nothing in a note depends on it: it can be deleted at any time, and the next fetch
+writes it again. It is not synced and not carried by settings transfer. The two settings that
+govern it, `fetchExchangeRates` (on by default) and `displayCurrency` (`USD` by default), are in
+`data.json` and do travel. Converted figures are only shown and sorted by; no balance or note is
+ever written in another currency.
+
+## Where notes were left
+
+With `rememberNotePlaces` on, each device keeps, outside the vault, where every note it opened
+was left: the scroll and the cursor, by path. A note opened plainly comes back there; one opened
+at a heading, a block, a search result, a line or a book's highlight goes to that instead.
+Nothing about it is written into notes or synced, a rename carries the place along and a delete
+drops it. The local footer-view memory also keeps expanded list pages, opened task descriptions,
+whether the timeline's overdue fold is open (`calendarOverdue`), whether the note’s logs
+use the month view (`logsCalendar`), and whether its calendar tasks do (`tasksCalendar`, only
+under a note; the timeline sidebar is always a list). The same record keeps each calendar's month/year choice
+(`logsYear` and `tasksYear`, true for year, absent for month), even while its list is shown.
+The sidebar stores its own choice in local storage as `abele-sidebar-calendar-view`
+(`month` or `year`); these preferences are device-local, not transferable settings.
+Both view choices follow a renamed note and
+are kept locally rather than in note content, independently of `rememberNotePlaces`. An open overdue fold
+is drawn again before restoring a saved overdue-task anchor. Past days with done tasks show only
+while the completed switch shows done tasks, which is not remembered; an older `calendarPast` or
+saved day boundary is still read but no longer opens anything.
+With place restoration off, the timeline starts at today. Search windows are not remembered.
+
+## Device-local note positions
+
+Vault-scoped local storage `abele-note-places` keeps each note's scroll, cursor and optional
+footer-row anchor by note path. An anchor records its row key and top offset in pixels. A
+partly scrolled-past row also records its positive `height`, so restoration holds its visible
+trailing edge while lazy content replaces a shorter placeholder. Older anchors without height
+continue to align their top. These positions are device-local, not note contents or synced files.
+
+## Zen preferences
+
+Plugin settings and the Other transfer section share only `zen.width` (default 700 pixels).
+The main window remembers its Zen tab and original sidebar in vault-local device storage.
+Pop-out sessions end when their windows close. Phones check the layout once and record completion
+locally. A legacy Zen flag or at least two distinct sidebar panel types in the main area
+trigger repair. Zen leaves note and canvas files unchanged.
+
+## Plugin version on this device
+
+The changelog is bundled with the plugin, not written into the vault or fetched from a
+server. Obsidian local storage keeps `abele-changelog-version` with schema 1 and the last
+plugin version run in this vault on this device. It is not `data.json`, a note or part of a
+settings transfer. The first run with this feature sets a quiet baseline; no previous version
+can be inferred from older installations. On an upgrade the new baseline is saved before
+showing a dismissible notice. A downgrade records the older version silently; re-upgrading
+can offer its changes again. The changelog's recovered historical boundaries use commit
+dates, not claimed publication dates.
+
+## Device-local template approvals
+
+`abele-template-trust` in Obsidian's vault-scoped local storage holds template confirmations.
+It extends the script trust-state schema with `templateHashes`, the SHA-256 hashes of every
+explicitly confirmed template version. Identical content may reuse approval at another path;
+confirming a different version never removes an earlier version's approval. The `scripts`
+mapping still keeps the last reviewed hash and text per path for review diffs (text is omitted
+above 100,000 characters). Existing single-version records seed the history when loaded.
+For user note templates, the reviewed text includes the full file, the prepared body and the
+actual output type, callbacks, path fields and target properties used at application time,
+so lagging metadata cannot run unreviewed settings. Prompt templates keep the full file text.
+These are explicit approvals only: existing templates, local writes and agent writes are not
+implicitly trusted. No vault sidecar or setting is added. Records are not synced or included
+in settings transfer, and the optional script-trust switch does not control template approvals.
+`ai.reviewScripts: false` does: templates then run without one, and none is recorded.
+Notice deduplication is session memory only and lasts only while a review notice is connected;
+a dismissed notice can be shown again on the next blocked application.
+
+## Chat compaction
+
+A compaction divider stores the continuation summary as a visible system message and an internal
+`[Conversation compacted]` marker. The active model history starts at the latest marker, followed
+by unchanged recent messages: at least the last two messages, the latest owner input and all
+turns after it. Tool calls and their results remain together, including an unread tool batch
+before queued owner input. Retained copies are linked to the divider for rewind/branch handling;
+original records remain available on earlier branches. Compaction never rolls back files.
+Only older history is replaced in the active context. Automatic compaction skips a context
+with no older ordinary exchange to replace, rather than repeatedly summarizing the same tail.
+The summary records earlier conversation; recent owner instructions take precedence over it.
+
+## Pending chat turns
+
+Chat metadata records whether a turn with pending tool calls was unattended. Pending turns
+saved before this field existed are treated as unattended when reopened.
+
+## Incremental chat metadata
+
+Version-2 `.abchat` logs start with a complete `{"v":2,"k":"meta",...}` snapshot.
+Later metadata changes may use `{"v":2,"k":"meta-delta","delta":{"set":{},"remove":[]}}`.
+Apply these records in file order to the preceding snapshot: `set` replaces named fields,
+while `remove` explicitly clears optional fields. An attention update uses the same
+`set`/`remove` structure within `delta.set.attention`; its `resolved` array contains only
+additional identities and is unioned with the previous ledger. Existing monotonic attention
+merging still retains terminal decisions across stale full snapshots. Malformed deltas are
+skipped as damaged records without changing the preceding metadata.
+
+New files and normal compaction still write complete metadata snapshots. Opening an existing
+log does not compact or migrate it. Metadata-only edits append deltas rather than repeating
+unchanged summaries, overrides and attention ledgers. Readers also support old logs containing
+only full snapshots, sharing identical field values within each read rather than parsing every
+repeated value again. Message records and history are unchanged.
+
+**Downgrade limitation:** older builds do not understand `meta-delta` and see stale metadata
+until a later full snapshot. Do not edit delta-bearing chats with an older build: its writes
+could replace newer metadata or attention decisions. Use a compatible build on every synced
+device; retain a backup before downgrading.
+
+## Durable chat selections (storage adapter)
+
+Optional `chatId` in the chat's metadata is a durable identity for selections, independent of
+file path, tab/session id, and the first-message rewind key. It is initialized lazily by a
+checked serialized write, not when an old chat is loaded. Each selected user/assistant `msg`
+may carry `selection`: `revisionId` (current version), `versions` (retained source and rendered
+projection, once per referenced version), and `anchors` (immutable captures and proven
+placements). Each version has a `{chatId, messageId, revisionId}` reference, source `content`,
+and `projection: {version, text}`. Anchors carry `id`, `original`, captured `snapshot`, and
+`placements`; title/path/context are hints, never identity or quote-matching proof. Offsets are
+half-open UTF-16 rendered-text positions, not Markdown positions. The adapter requires an
+injected deterministic projector and validates the exact captured current version before saving.
+
+Revision preparation and anchor creation share the chat writer with normal saves and highlights.
+They leave message Markdown and internal/provider history unchanged, publish only after durable
+success, and retain concurrent turn events. Drafts and unfinished streaming targets are refused;
+previously saved messages remain annotatable during a turn. Failures return no successful anchor
+address. Referenced source versions and anchors survive append, reopen, crash recovery and log
+compaction. Before a checked rewrite of a recognised but torn/damaged chat, the safety copy
+stores a clean v2 snapshot of every still-readable prior record, not the damaged bytes or the
+proposed annotation. A crash immediately after truncation can therefore recover that prior state. Accepted semantic edits allocate fresh version IDs, even for equal text; reply
+`revisions` store optional `beforeRevisionId`/`afterRevisionId`, and undo restores the recorded
+before ID. Without a rendered-edit proof, old anchors remain historical, never guessed onto a
+new occurrence. Undo without version proof allocates a fresh ID instead. New user branches and
+regenerated replies have new message IDs and inherit no selection metadata; shared ancestor
+messages keep their anchors. Navigation and selection-script UI are separate adapters, not
+provided by this storage layer.
+
+Explicit card binding stores a real `[[Cards/sample|selected words]]` in only the renderer-verified
+captured occurrence. `decorationOperations` records operation/binding/anchor IDs, actual target
+path, captured/resulting revision references and the verified source patch. `ownership` stores
+its proven inverse placement (`revision`, source `start`, current link `after`) on a retained
+version; source is kept once in `selection.versions`, not per operation. Decoration creates a
+fresh version and copies only proven current anchor placements because rendered text is unchanged.
+Highlights/comments keep their exact rendered offsets. Semantic reply revisions stay separate.
+
+Metadata `bindingRecovery` journals `id`, `anchorId`, captured `snapshot`, actual `targetPath`,
+optional published `operation`, optional `evidence`, and status (`pending`, `applied`,
+`known-not-written`, `uncertain`, `undone`). The actual created/existing card path is durable
+before message publication. If intent journaling fails the API reports the path but does not
+claim recoverability. The writer durably marks intent uncertain _before_ attempting publication;
+message text, operation evidence and applied status publish atomically. Lost acknowledgement is
+settled only from operation identity in a valid log. An unresolved write blocks further local
+writes until reopen/inspection, so a later ordinary save cannot overwrite its evidence.
+Checked semantic/anchor writes keep their existing rollback policy; journaled binding writes
+retain published evidence after a returned I/O failure. A torn publication still recovers the
+prior committed source through the safety copy, with its uncertain journal intact.
+
+Recovery never executes a script, creates another card or blindly retries an uncertain operation.
+Pending/known-not-written retries revalidate the original capture. Equal source bytes alone are
+not acknowledgement. Remove link/Undo applies a proven owned inverse only, preserves unrelated
+edits/other bindings and never deletes the card. Unprovable inverses refuse instead of restoring
+an entire message. Correction Undo likewise proves that each active card link remains owned
+in both the current source and the restored source; otherwise it refuses without changing text,
+operation evidence or recovery status. Remove the owned link first when that proof is unavailable.
+Card rename maintenance follows open and unopened chats through their existing writer/external-change
+guards. A closed-chat rename transforms one recovery-aware read and checks those exact same bytes
+at publication, so a concurrent sync append cannot be replaced by an older parsed snapshot.
+Retained historical source remains immutable. Unresolved
+recovery and referenced versions survive compaction. Original provider records are unchanged;
+semantic corrections project undecorated text and active associations are separate untrusted
+user words-to-note annotations. No card-content read is issued for model projection.
+
+Format version remains 2. Legacy chats without these optional fields load unchanged and migrate
+on their first write. The v2 codec preserves additional fields when records pass through intact;
+an older client rebuilding only fields it knows can drop `chatId`, selections, version proofs or
+recovery evidence during a round trip. Preservation by such older writers is **not guaranteed**.
+Keep compatible clients on all devices; never reconstruct lost identity from matching text.
+Retaining many anchors on one source costs the source/projection once plus per-anchor captures,
+not a full source copy for each anchor. Do not edit these records by hand.
+
+## Local agent attention
+
+Chat metadata may contain `attention`: an explicit run identity, timestamp, target message and
+`running`/`interrupted`/`done` status; approval request timestamps keyed by request ID; an explicit
+question identity, text/options, current index, saved answers and waiting/interrupted/answered/cancelled
+state; and failed-run records with unique identities, text, target message and optional `seen` flag.
+These records live in the existing `.abchat` metadata log and survive compaction. A stopped run
+failure is separate from a tool error handled by the agent. Older files without this evidence
+are not inferred to have failed. Loading does not execute tools or model requests; saved local
+work and questions without a process are interrupted, not working. Pending tool calls continue
+to use the existing approval mechanism. Seen flags acknowledge only their specific failure;
+presenting a chat acknowledges its saved failures, while background loads and closing do not.
+The chat uses the ordinary error block with Retry, not an additional failure attention card.
+`resolved` is a monotonic array of retired request/run identities. `tools` records accepted calls as executing/interrupted/done; acceptance
+is saved before a tool starts, and an accepted call found without its process is not re-offered
+as a new approval. The approval path captures the call ID and a deep JSON snapshot of its
+arguments before awaiting persistence; execution never re-reads a different queue head.
+A vanished or changed request cannot transfer that permission to the next call.
+Complete metadata records retain positive resolutions across later stale
+snapshots; ordinary fields remain last-wins. Compaction keeps those resolution identities.
+A Seen action stages its acknowledgement in the write snapshot, leaving reactive state and
+index evidence unchanged until the file confirms the decision. Stale approvals/questions/run
+references may also be explicitly dismissed: the same resolution-ID write commits before the
+ledger entry is removed. No conversation file is deleted and no tool is executed by dismissal.
+A later successfully completed local run retires the accepted-but-interrupted tool identities
+captured at its start; a failed, paused or aborted run does not.
+
+Obsidian vault-scoped local storage `abele-agents-index` holds a small array of conversation
+references and reason/request/run IDs, timestamps, expiry and target message references. It
+contains no conversation text, question text, titles or error text. It is an evidence ledger:
+live arrivals are unioned into it, and only a disk-confirmed resolution or proven file deletion
+may remove an identity. It loads before publication, including node-registry publication.
+The device-local `abele-agents-started-at` timestamp is written once before the first inventory,
+including upgrades from an index without this cutoff. Errors and interrupted work older than
+that baseline count as seen in this list, without changing chat files or deleting ledger evidence.
+Waiting questions, pending approvals and incomplete coverage are not hidden by the cutoff.
+Mark all as seen commits acknowledgements for all listed local failures/interrupted work, not
+only search matches; questions, approvals, working sessions and node coverage remain untouched.
+Startup inventories all `.abchat` files, including unopened discussions, without making sessions.
+The separate device-local `abele-agents-revisions-v1` cache records verified mtime/size pairs,
+terminal IDs, accepted-tool phases and an exact signature of the indexed reasons, including
+quiet files. Unchanged files reuse the ledger; changed or unverified files are read sequentially
+in idle time. Neither cache holds titles, question/error text, tool arguments or transcripts.
+Changed inventories invalidate cached discussion ownership hints; opening still uses the storage
+identity gate. Vault-load create/modify events are ignored before startup, and later events are
+coalesced per file. Large attention projections run in a disposable worker where available;
+the portable fallback yields between log chunks. Discovery does not assemble transcript arrays
+for log-format ordinary chats or normalized discussions. Identity normalization retains the
+existing checked writer, including full legacy-format migration. Explicit refresh still rechecks files.
+Missing fields do not resolve indexed approvals/questions/runs/errors; such rows remain uncertain.
+Read-only discovery checks the existing safety copy for a damaged main file, without
+repairing or removing either copy. Backup-only or still-unreadable states retain their pointers
+as uncertain and do not retire entries. Renames move references before I/O, never delete and rebuild.
+Live projection may show an accepted tool as work, but transient projection cannot retire evidence.
+External file changes update open holders read-only; file writes preserve disk-confirmed decisions.
+Opening a row does not write reconstructed index data back into the conversation.
+The index is device-local and does not travel in settings transfer.
+
+Discussion identity belongs to committed file metadata: `{ commentId, commentLocation }`.
+The location is an exact canonical vault-relative path, not a basename. An anchored `kind: chat`
+is still a discussion. New discussions commit a fresh ID and their location before publishing
+markers. A self-located file retains its ID; a location mismatch means a copy, even when its
+declared original is absent. Preparation commits the copy's own location and deterministic
+`fork-v1-<hex SHA-256>` ID before discovery or opening can expose it. The hash input is UTF-8
+JSON of `["abele.discussion.fork", 1, sourceId, canonicalPath]`. Repeated preparation changes
+nothing. Messages and unrelated metadata are retained; legacy JSON is encoded as a complete log.
+
+`ChatStorage.prepareDiscussion` is the mandatory gate for direct session loads, tab restoration,
+discovery, migrations and writes. Its metadata transform compares exact revisions, rereads a
+concurrently changed file, and publishes nothing from a failed normalization. Storage serializes
+preparation and writes on the same file. The gate returns the exact verified bytes as well as
+the parsed snapshot; a checked discussion append or rewrite compares those bytes, never a
+later unverified read. Background summary backfill and manual note attach/detach use this same
+gated, revision-checked metadata transform, including for anchored `kind: chat` and legacy JSON.
+A changed incoming self-located identity supersedes local observations; obsolete session writes
+are fenced until the whole snapshot is reconciled.
+Concurrent conversation edits are conflicts, not an identity tie-break.
+
+Only disposable, revision-tagged `path → identity` and `ID → set of paths` indexes are retained.
+Old local `abele-discussion-locations` and aliases are ignored. A metadata-only inventory reads
+each changed file revision once and retains self-declarations for duplicate detection. Vault
+create/modify/delete/rename events invalidate affected observations; unchanged files require no
+transcript rereads. Cold inventory/discovery is linear in file count, and a warm discussion save
+reads only its own file. ID opening/deletion checks the inventory and validates the exact
+candidate; file-link openers address the supplied file through the gate, never its basename.
+A rejected legacy normalization caches its conflicting owner-set signature as well as the file
+revision. Removing or re-identifying a competing owner permits a fresh lookup without restart.
+There is no filename fallback and no basename alias.
+Duplicate self-declared owners are conflicts, never first-writer-wins. Legacy discussions can
+retain their stored or historical basename ID only at the old canonical marker path (including
+an old path established by a trusted rename event). A legacy file with a stored ID can be
+normalized as a copy when an actual discussion at that ID's canonical marker path establishes
+the original owner. Other legacy files require explicit identity resolution; neither scan order
+nor local storage establishes ownership. Unresolved legacy/duplicate identity does not hide
+stored attention evidence: it remains visible as incomplete, without a published ID binding.
+
+A trusted rename attaches its old logical path synchronously to the file's pending preparation,
+including when discovery or a save is already reading it. Preparation normalizes at that old
+logical path first, then commits the retained ID at the new location. Each successful intermediate
+normalization advances the pending logical checkpoint, so consecutive trusted moves do not
+re-identify an original or fork an already normalized copy again. Only exact paths select
+sessions. Vault deletion invalidates and closes only the deleted file's owner, without flushing
+it back to disk. **Deleting an original leaves its markers
+broken**; a remaining copy cannot open or be deleted through them. Explicit restoration of the
+same persisted identity can restore those links. File-link replacement of a contextual discussion
+loads and prepares the target before handing the prior contextual tab back. That released slot
+can be reused at the tab limit without closing ordinary chats or stopping the prior discussion.
+Concurrent opens share file I/O, not caller freshness: each waiter has its own request token and
+validity check. Completed contextual tokens are removed rather than restored, so a later
+attention-list open cannot inherit a completed file link's contextual policy. Contextual release
+also uses a per-session presentation generation. Every open/reveal of that session advances
+its generation before deferred I/O; each contextual operation carries the generations it was
+allowed to release through preparation, shared loading and final showing. Releases recheck
+that generation after saving, and every deferred presentation step rechecks the same lease.
+Late shared-load joiners therefore cannot retry a release superseded by a newer open.
+Registration and caller freshness are checked again before removal or selection.
+A superseded release is terminal for the participating contextual opens, including plain file
+links with no selection guard. Its cancellation propagates through tab hand-back and the file
+opener, so it cannot retry with a new token; independent shared-load waiters remain unaffected. These identifiers travel in chat files, not
+settings or secrets.
+
+Boundary: bytes alone cannot distinguish an unobserved move from a copy followed by deletion.
+Without trusted provenance, a location mismatch forks. Identity-preserving synced renames must
+provide final location metadata and the move as one logical revision; reordered intermediate
+states need a sync adapter's pending/conflict protocol, which ordinary vault events do not
+provide. The regression for that missing protocol remains an explicit expected failure.
+Deterministic `(source ID, path)` identifies a fork slot, not successive independent copy births;
+distinguishing those requires a synchronized birth token. Local indexes do not solve either.
+This is not multi-device arbitration for local tool approvals.
+
+## Device-local chat display pages
+
+Chat display pages are cached in the device's IndexedDB database
+`abele-chat-display-pages`, keyed by the transcript's vault resource URL. A revision
+header identifies the source size and modification time and immutable pages of up
+to 500 messages. Unchanged pages are reused; the header is published after changed pages
+are stored. Interrupted cache writes discard their unpublished pages. Ordinary linear chats
+open from the recent page; scrolling and search read archived pages on demand. The `.abchat`
+transcript remains authoritative, including model history and settled attention evidence.
+With this cache, writes and model actions load the complete source before changing it. Missing or stale
+caches fall back to the transcript and rebuild the display pages. Branched chats use the
+complete tree reader. These reconstructible pages are neither synced nor transferred.
+
+On phones, ordinary chats larger than 4 MiB read the transcript in chunks of at most
+256 KiB. With a matching display cache, scrolling and search use the cached public
+pages and the first write or model action checks the source. Otherwise an in-memory
+index of byte offsets supplies up to 80 public records per page, with a 12 MiB limit
+on loaded source pages. The model uses up to 12 MiB of private history from the
+latest compaction. Saving appends log records after checking the file revision,
+length and final bytes. An uncertain append requires reopening before another save.
+Legacy migration, full export and operations requiring a larger history need a computer.
+
+Device-local chat rewrite copies store the original transcript and the intended replacement
+with their byte lengths and hashes. When the replacement extends the original, the copy stores
+only the added text alongside it. Recovery restores the original if the main file contains
+a strict prefix of either version. An unrecognized main revision or an incomplete copy
+leaves the main file in place and retains the copy separately for inspection.
+
+## Node sessions (device-local)
+
+Node history is owned by the daemon journal, not vault Markdown or `.abchat` files. A message
+that replies to places is sent and journaled as the links block over the words, and read back
+from it for display; the plain text box of a node chat shows each place as a `[↩N]` marker with
+its numbered chip above the field. The
+plugin never runs local tools for a node tab. Obsidian's vault-scoped local storage holds
+`abele-node-installation` (local namespace UUID), `abele-node-registry` (installation
+registration id, label, endpoint and pinned node identity; paired registrations also retain public key coordinates, public node fingerprint and installation ID), and the discriminated
+local-chat/node-session layout in `abele-agent-tabs`. An open local chat's unsent composer text
+and the paths of its attached files are kept there too, as `draft: {text, attachments?,
+editingDraftId?}` on its tab, until they are sent or cleared. When that chat is gone, they wait
+beside the tabs as `unsent: {text, attachments?}` until the next open chat takes them. None of these travel in settings
+transfer or `data.json`. Tokens use device-local keychain slots `abele-node-<registration id>`
+and bypass the synced secret catalog even when it is unlocked.
+
+Paired private keys live only in origin/device-local IndexedDB `abele-node-keys-device`,
+version 1, object store `keys`, keyed by stable node ID. Each record structured-clones a
+non-extractable ECDSA P-256 CryptoKey, public coordinates, endpoint, node fingerprint and
+optional installation ID. Pending `enrollment` retains the invitation secret and label only
+here for lost-response recovery. Its optional `claim` stores the acknowledged installation,
+device fingerprint and pending/confirmed claim state for that exact invitation. Remembering a
+new invitation resets this receipt; an old registration/installation ID never proves that the
+new claim reached the node. Legacy enrollments without a receipt remain explicitly retryable.
+Confirmed connection clears only the captured invitation ID, endpoint, node fingerprint and
+acknowledged installation/device fingerprint; stale completion cannot clear a newer enrollment.
+Web Locks serialize
+all windows sharing this namespace; cryptography happens outside short atomic IndexedDB
+commits. Devices lacking these facilities refuse pairing. Nothing here is a vault file,
+JSON setting, synced secret or transferable configuration. Removing a registration leaves
+its key/history intact for re-pairing; actual revocation is node-owner controlled. Node pin
+changes require explicit out-of-band owner verification, never automatic recovery. An endpoint
+change with the same pin has its own explicit owner-verified action and transactional comparison
+of the previous endpoint/pin; it preserves the device key and principal.
+
+Local enrollment uses IndexedDB `abele-node-<local namespace>-<registration id>`;
+paired history uses `abele-node-paired-<node id>-<installation id>` so same-principal
+re-pairing retains receipts/cursors without sharing them with a new principal. Both use
+version 1, object store `client`. Its `state` record holds pinned node/installation identity,
+stream cursors, cached journal events, immutable operation outbox entries and durable receipts.
+`operationRequests` retains the exact body of each sent operation for a retry; the requests of an
+Obsidian delegate run are deleted once that run has finished.
+Optional `chatDrafts`, keyed by session ID, retains unsent composer text and a quiet offline
+submission note. Drafts survive closing a tab and reloading; they are not outbox entries and
+are never sent automatically on reconnect. Only an explicit Send admits a turn, and admitted
+text is removed from the draft without overwriting newer edits. Optional `turnDrafts`, keyed
+by operation ID, retains the exact submitted composer bytes while a guarded turn's receipt is
+unknown. These bytes are not another sendable draft. A terminal target refusal restores them
+to `chatDrafts` with a no-send notice only when there is no newer draft, then removes the retained
+submission. A successful receipt removes the retained submission without restoring it. Target
+refusals never enqueue a fresh operation or automatically resend text. Observed node chat targets
+may carry an opaque session-binding `incarnation` in device-local tab layout and presentation
+snapshots; it is neither a path nor a Git revision and grants no authority.
+Optional `delegation` in this same transactional `state` stores delegation task requests
+and stable parent/task identities, the exact create request body, child links and last observed
+status. Legacy stored delegation grants are ignored without a migration prompt. `awaitingResult` arms parent delivery when creation is reserved.
+`notifiedAttention` retains the last delivered prompt/terminal notice so reconnecting does
+not wake the manager twice. Manager operations retain `notified` for command completion;
+Stop disarms both notification paths. Manager operations also retain `stopped` so recovering
+an unknown command receipt cannot rearm a stopped parent. These fields are installation-local, not synced.
+After a follow-up, `followupMailboxSeq` records the previous mailbox head so an old terminal event cannot settle
+the new turn. The card's bounded child transcript uses the existing session window; branch
+and changed-file summaries are replaceable in-memory projections. Parent IDs use the existing durable `chatId` metadata identity (allocated with a
+checked chat save before delegation), never transient tab IDs. Reopening/renaming retains
+it; the ordinary chat-copy flow creates a new identity and does not copy authority. Only that
+public chat identity is in vault metadata; delegation task keys and mailboxes remain
+installation-local/node-side.
+Mailbox journals use independent stream IDs/cursors, not child session cursors. Delegation
+receipts retain their request identity for recovery after a lost response. On startup registered
+node connections resume mailbox delivery without needing an open chat tab. The parent card is
+a replaceable projection of durable mailbox events, so replay/reload cannot append a second
+result. Reports stay device-local (not appended to the parent's `.abchat`); `node_delegation_status`
+returns their bounded summaries to the parent model on request. Complete child history stays on
+the node and opens as a normal node chat. Revocation cancels active tasks but retains files,
+workspaces and transcripts. Grants are node-authorized and device-bound: no new secret,
+transfer entry, synced setting or vault file is introduced. Clearing local storage loses the
+plugin's task links/caches; it does not stop children or erase node history.
+
+Optional `artifactData` caches parsed normalized provider payloads by artifact ID for offline
+projection after reload; it does not replace journal references or advance cursors. It keeps 256
+entries across all chats and drops the oldest first; the node keeps the originals, so a dropped
+output is read again when its chat next opens. Old state
+records without this cache remain valid. Project/workspace/job state, trust, repository Claude
+permission opt-in, workspace leases and native provider resume identities belong to the node,
+not plugin settings or vault files.
+Workspace file bytes and immutable diff snapshots also belong to node storage, identified
+by workspace/content/diff IDs. Open read-only views and unsent review comments are tab-local
+memory, retained while the node chat presenter lives; they are not vault files, settings,
+or a persistent file cache. A submitted `review.submit` batch enters the existing IndexedDB
+operation outbox with its immutable anchors and comments; reconnect retries that operation
+identity. Review receipts, rejection labels and the resulting journal/input are retained by
+the existing stores. No new settings, secret identifiers or transfer entries are introduced.
+Optional `fileDrafts`, keyed by the JSON pair `[workspace_id, relative_path]`, stores a text
+editor's original content identity and text, current unsent text, save status, immutable pending
+operation ID/body, and retained result/error. It stays in the installation's IndexedDB `state`,
+not settings transfer, synced secrets, vault Markdown or agent context. Baselines and saves are
+bounded at 32,768 UTF-16 code units; unsent drafts may grow to the retained-content limit without
+being silently discarded when save admission refuses them. A save identity/body commits locally
+before outbox admission; source recreation resumes exactly that operation. Each shared
+`[workspace_id, relative_path]` draft has a revision UUID, migrated transactionally for old
+records. Repository-target drafts use `['repository', worktree_id, relative_path]` in the same
+`fileDrafts` map, isolated from legacy workspace drafts. Their immutable pending bodies and
+receipts use `worktree_id`; shared draft CAS and uncertain-operation retention are unchanged. Editing, rebase and discard compare that revision; save also verifies the exact visible
+text and base identity before queuing that snapshot. Different models/windows cannot silently
+replace each other's draft or submit text that their editor did not show. Failed-CAS private
+text stays visible for copying; passive dialog reopening does not discard it. Explicit reload
+refreshes shared drafts after network reads and local writes, and programmatic code restoration
+never becomes an editor change. Synchronous validation failures use the same copy-warning and
+save/reload fence as storage failures. A binary/oversized current file cannot hide retained text. File receipts retain
+optional `request` method/params so client ID/body reuse is checked after settlement too. Known
+conflicts can be explicitly rebased against a freshly loaded version; uncertain drafts retain
+their identity/evidence and cannot be blindly edited, discarded or resubmitted. Node pre-write bytes, node-state recovery references and mutation receipts belong to the daemon.
+Recovery references are not workspace-relative files: new copies are read with
+`workspace.recovery.read`, and explicit `workspace.restore` has its own operation identity and
+fresh current-content precondition. Physical copies have a 32-file/16-MiB per-workspace quota,
+including uncertain writes; oldest copies can expire while immutable receipts remain. Existing
+files are written in place, retaining their access metadata; new-file writes require an explicit
+null base and exclusive creation. Save/check completion cannot adopt a newer shared revision
+without its corresponding shown text/base. Historical read snapshots keep their separate
+retention policy. Catalog file-change
+invalidations are refresh hints, not authoritative contents. No new settings, tools or transfer
+entries are introduced.
+
+Prompt-answer receipts additionally retain optional `answer` metadata (session identity, prompt
+identity and the submitted allow/deny choice), including terminal rejections. This is committed
+with outbox removal, so a tab or plugin reload cannot offer another answer while journal
+resolution is still pending. Older records without the metadata remain readable; pending
+outbox entries and older successful prompt receipts also identify prior answers.
+Events and cursors commit together before acknowledgment; the outbox commits before sending
+and is removed only alongside a durable result. Rejected send receipts retain their session
+identity and original text for an explicit local rejection card, including after an offline
+replay and reload; they never become accepted journal messages. Unknown valid journal records remain cached.
+Removing a connection forgets only its local preference and token; it neither deletes daemon
+history nor revokes the daemon credential. Retained caches are installation-local, not encrypted
+at rest, and are not canonical history. Re-enrollment uses a fresh cache namespace.
+
+## Node chat drafts and preferences
+
+The node chat agent picker remembers the last successfully started agent per node in device
+local storage. It also uses the latest session or a configured provider when there is no saved
+choice. Chosen text attachments are quoted into the node chat draft; sending includes their
+content in the ordinary message, without creating a vault attachment or uploading a device path.
+
+Chat-tree folders and node chat folder placement live in the synced `_folders.abelechats`
+catalog, with node placement stored in its `nodes` map. Local chats store `treeFolderId` in
+their `.abchat` metadata. Moving a node chat does not move files or sessions on the node.
+Each folder can carry a `hidden` flag in that catalog. Hiding closes its open chats without
+deleting them or moving files. The archive toggle reveals hidden folders; reopening a chat
+reveals its folder and hidden ancestors again.
+Manually renamed chats persist `manualTitle: true` beside their title, so background title
+generation cannot replace it after reopening or syncing. With a title-based filename template,
+renaming keeps the transcript in its directory and chooses a free name with ` 2`, ` 3`, etc.
+Identity-based comment and discussion filenames remain stable when their display title changes.
+
+Node file tabs keep their target, path, selected lines and optional matched-word column and
+length in the device's workspace layout. These navigation hints do not copy file contents.
+
+Incoming cross-chat letters keep device-local sender references and operation/input/turn IDs
+in the installation's node IndexedDB state. These references decorate the incoming user
+message and the matching answer with chat links on this device. Pending letter submissions
+are removed from the outbox after an interrupted run; reconnect never sends them again.
+Completed provenance stays available after reload. The node journal itself currently stores
+the ordinary user turn without this plugin-side sender reference.
+
+Node chat checkpoints and their file snapshots remain on the node. Rewind, branch, edit and
+retry change conversation context without restoring files. Only the rewind dialog's explicit
+file switch and confirmation send the exact preview identity and ordered file hashes to the
+node. A failed or uncertain restore is never automatically replayed. Restored transcripts
+project immutable journal prefixes, retaining the original events as evidence rather than
+deleting history from device storage. Branches keep the source conversation intact.
+
+## Node agents and their records on this device
+
+Node-hosted agent definitions live in the ordinary `ai.agents` list with a `node` identity
+(node ID, display name and provider). Their ordinary permission mode, scope and tool modes
+travel through the Agents settings-transfer section. They are excluded from vault model
+pickers and cannot become the default vault agent.
+
+Node file tabs retain their Markdown reading/code choice in Obsidian's workspace layout as
+`markdownMode`; absent a saved choice, the Markdown display setting applies.
+
+The node client store also retains configured session-to-agent bindings. Delegation requests
+retain their exact trusted tool snapshot with the ordinary idempotent creation intent; the
+node atomically installs it before the child's first turn. These local recovery bindings
+do not travel with settings. Execution-client IDs are installation-local; same-vault routing
+uses the sync vault identity when available, otherwise a device-local vault identity.
+
+Hosted questionnaires and local delegation branches live on the node. The client retains
+immutable delegate admission and history-append requests in its local operation-request
+store so lost replies can be reconciled with the exact same IDs and bytes. Physical branch
+claims are never queued for replay. The configured conversation snapshot carries serialized
+scope ceilings, permission mode, skills, tool sections, GitHub rights and delegation depth;
+it is a ceiling for private ordinary sub-runs, never an expansion of current target policy.
+
+The installation-local node client store also supports Obsidian tool execution receipts,
+keyed by invocation ID. An `executing` receipt records intent before the handler's first
+effect; a final receipt retains its structured result. A missing or unfinished receipt
+after a node claim means the outcome is unknown, never permission to repeat the handler.
+These receipts are device-local recovery evidence, not vault files or transferable settings.
+
+Command and integration contexts are node-side, provider-independent execution records bound to a parent
+chat and target. The installation-local client cache retains exact context creation,
+preparation and owner-decision operation IDs, request parameters, short display-only
+justifications, readable target labels in request display metadata, and their receipts. A
+known preparation refusal is terminal without a synthetic approval; legacy local pending
+refusals project as failed cards. These are recovery records, not transferable execution
+grants. Integration context receipts include their journal stream identity; their create operation namespace is separate from command creation. Reconnecting reuses exact operations; interrupted commands are never blindly replayed.
+Context creation attempts retain the original parent-and-target operation identity as their
+base. After a definite refusal, a later call adds a numbered `-attempt-` suffix in the existing
+request and receipt collections. Admission chooses the latest retained attempt atomically,
+including pending requests, so reconnects and concurrent calls reuse an uncertain attempt.
+Successful attempts are reused; old cached create refusals need no manual reset. The records
+keep their existing format, and refused-attempt receipts are not overwritten.
+
+The installation-local IndexedDB node cache stores client metadata separately from each
+stream's journal. Legacy single-record caches migrate atomically on opening. Session streams
+retain their latest 400 events (or the explicitly requested window); older history remains
+on the node and the chat reads it in pages. Control streams, pending operations, local drafts,
+approval answers and execution receipts are retained. Unchanged journals are neither read
+again nor rewritten during metadata-only polling in the same client handle.
+The catalog cache retains only the latest language diagnostics for each file and root;
+superseded diagnostic snapshots are compacted on write and when an older cache is opened.
+Live listeners still receive every diagnostic push, and replay cursors are unchanged.
+Metadata is cached by a database revision; read-only consumers receive immutable snapshots,
+and writes copy and validate changed branches. Delegation tasks use separate records, with
+their exact tool snapshots shared by content fingerprint and reconstructed for retries.
+The cache retains the latest 200 delivered terminal tasks, plus all unfinished or uncertain
+work, pending sends and owner stop fences. The version-3 database stores per-row ordering
+metadata and a bounded revision log alongside the existing payload records. Writes retain
+an exact legacy-readable task snapshot for rollback. Reopening after an older client ran
+imports its task changes without discarding
+the retained retry bodies.
+Record rows and their revision log commit with a small `records-stamp` value and a
+monotonic change version. Each new handle imports the index and any legacy revision maps
+on first access. Warm handles read only revisions newer than their cached version.
+The latest 1024 changed transactions retain their deleted-row identities; a handle that falls
+further behind rebuilds from current live rows. New-format deletes remove their row metadata.
+Rows still named by legacy manifests retain a tombstone identifying the retired manifest
+revision and a rollback-readable payload. A later legacy revision is imported on reopening;
+unversioned tombstones cannot suppress recovery evidence. Referenced tool schemas remain
+on disk while current views exclude the retired rows. The next write after recovering a
+legacy revision removes its stale tombstone and publishes a recovery epoch atomically.
+Warm handles check that small epoch alongside the revision version and rebuild once when
+it changes, so an unrelated save cannot conceal recovered evidence behind a newer log.
+Warm replay preserves insertion order
+when a deleted row is recreated, so retention selects the same oldest rows on every handle.
+Cached record collections share immutable paths, so saving one row does not copy
+the collection.
+Delegation tool references are counted only for changed rows. Aborted writes
+publish neither a new stamp nor a new in-memory snapshot. Concurrent handles must run
+the same stamped writer protocol; older-format writers are supported before reopening,
+not concurrently with a cached reader. Existing record layouts remain readable.
+Composer edits and new send identities write only their changed payload and revision rows.
+Legacy manifests remain import sources and are not rewritten by these saves. Settled-history
+retention runs when receipts, manager operations or delegation tasks change, rather than on
+every composer edit; approval and uncertain-outcome evidence remain protected.
+Startup removes orphaned registration caches belonging to this vault installation, while
+preserving current registrations and caches whose ownership cannot be established (including
+other installations and legacy paired caches).
+
+## Node path views (device-local)
+
+The node client keeps replaceable artifact payloads separately from client metadata in its
+device-local database. Idle metadata reads do not clone those payloads or rewrite unchanged
+state. Delegated developers also retain an owner-stop fence there: controller follow-ups
+are refused until the owner submits a new message directly in the child chat.
+
+Operation results, retained requests and manager actions use separate revisioned records;
+changing one receipt does not rewrite the others. Model-supplied manager retry aliases are
+scoped to the executing chat, tool and exact action. Exact retries retain the same identity.
+The local cache retains the latest 1,000 unreferenced settled receipts and 200 delivered
+terminal manager actions. Pending, uncertain, undelivered and recovery-linked evidence is
+never removed by these limits. Command output remains bounded by the requested output tail.
+Evicted detailed manager records leave their terminal outcome, executing chat identity and
+exact request in the bounded receipt cache, preserving exact retries while that receipt is
+retained. Pending editor drafts protect their write receipts and requests. Successful terminal
+cancellations participate in retention without a separate parent notification.
+The node-client database is version 3; older clients cannot reopen it and mistake separated
+receipts for missing outcomes. Version-1 journals and version-2 metadata remain migratable.
+
+Disconnecting a device revokes its own node credential before removing the local registration
+when the node advertises device disconnection. Other devices are unaffected. An older or
+unreachable node offers explicitly disclosed local removal instead; its credential remains on
+the node. A failed revocation request or lost acknowledgement keeps the local registration,
+without automatically enrolling a replacement credential. Reloading or closing a socket does
+not revoke credentials or detach debugger sessions.
+
+Chat tool records retain explicit provider file locations and the resolved node/project/target
+of node file calls. These are presentation references, not access grants. Folded calls keep
+their file paths visible; opening a node path uses its remote place, never vault resolution.
+
+The Node drawer and its main-area file, history, chat and code-editor leaves retain only
+registration/node/project IDs, an opaque workspace or worktree target, relative file paths
+and session IDs in the workspace layout. They never store node credentials or claim chat
+permissions. File navigation is bound to the leaf target, not the current drawer selection.
+File leaves also retain their staged/unstaged origin or a committed origin with its full base
+ref in layout state. A committed file reopens as a merge-base comparison against HEAD, using
+the node's captured patch rather than working-tree bytes. Its base stays with the file when
+the drawer changes its comparison.
+Debug source mappings may also retain the requested line number so a source opened from a
+recorded step or breakpoint list reopens with that line highlighted.
+The Debug leaf retains its selected folder target, selected session and up to 256 known session
+IDs, plus at most 256 source IDs, relative paths and session incarnations in layout state and
+the device-local `abele-debug-selection` preference. Up to 256 watch expressions across those
+sessions are retained too, without their evaluated values. Values are read again at a pause.
+This also restores observation when a
+mobile layout omits the previous desktop leaf. Reopening observes the
+node's retained sessions; it never starts or reattaches a program automatically. Source mappings
+are used only while their session and incarnation still match. Breakpoint locations retained
+in memory can be carried to an explicit attach to the same program and inspector port; source
+admission and normal breakpoint approval still apply.
+The device-local `abele-debug-launch-arguments:` preferences retain argument text per node,
+folder and program for the next explicit launch. They are not sent until the owner runs it.
+Source mappings retain their owning session ID, and at most 256 opaque attachment identity
+hashes retain the association with a process/inspector across reload without storing its command.
+Selected file or comparison text can be quoted into a chat draft with its relative path, line
+range and comparison side. Ask here creates a node chat bound to that file's target; Add to
+chat uses an explicitly chosen Obsidian chat. Neither action sends a provider turn or grants
+Obsidian chat scope. Drafts show a readable source citation and quoted text, not serialized
+routing metadata. Quotes use the existing chat-draft stores, not a new selection cache.
+A bounded `abele-node-path-cache:<registration-id>` local-preference snapshot retains the
+last received drawer metadata, selected target and the loaded pages of its file tree across
+restart (at most 1 MiB). Target metadata can include its registered root, full workspace path,
+and root/managed/external role. If an opaque target ID disappears, only a unique catalogue
+match within the same node, registration and project, with the same root, path and role,
+recovers the panel selection. Older snapshots can recover a repository root from its folder
+metadata; a worktree basename alone is insufficient. Missing or ambiguous matches require
+explicit selection. Recovery reads the current target afresh and never changes session bindings
+or grants. Unexpanded folders are not captured; this is not a complete repository
+index. Pagination cursors, working observations and active read progress are session-local and
+are not restored from that cache. It contains neither credentials, file bytes nor chat authorization and never claims
+that a retained agent is still running. Loaded file text is additionally retained in a bounded
+4 MiB session-memory cache for offline reopening. History and editor drafts keep their existing
+lifetimes; reconnect reloads mutable state without replacing drafts or frozen commit views.
+Registered repositories reported as unavailable remain visible as unavailable folders rather
+than failing the entire catalogue. Their retained file observations are discarded. The panel
+offers the existing confirmed project-unregister action, which removes only the registration,
+never files or leftover local data on disk.
+`abele-node-local-state-dir` and `abele-node-device-name` are device-local discovery/enrollment
+preferences. An edited paired TLS route is stored separately as `transportUrl`; the signed
+canonical endpoint, node pin and non-extractable device key remain unchanged.
+
+`abele-node-path-seen` in local preferences records the last successfully opened observed
+change ID by node, target kind, target ID and relative path (bounded to 4,096 entries).
+It is device-local, not a settings-transfer field. A newer change arriving during loading
+remains unread. Owner folder/worktree operations keep `nodePathIntents` in the existing
+installation-local node client IndexedDB state until a typed receipt is known. Reopening a
+folder picker reuses an unresolved operation's original parent handle, request and ID; it
+never guesses that an operation ID alone means the filesystem effect succeeded.
+A definitive `stale_resource` mkdir refusal retires only that failed logical intent. The
+picker refreshes its parent handle, preserves the requested child name and waits for a new
+Create action, which gets a new operation ID. Disconnects, timeouts and unknown outcomes
+retain the original operation and parameters for reconciliation. A successful mkdir keeps
+its created path in the logical intent until registration succeeds, so retrying registration
+does not create the folder again. Directory handles and cursors are never persisted;
+reconnection discards them along with mutable target observations, pagination and watches.
+Stale target reads refresh the catalogue and retry once only for the same target identity.
+A replaced target or stale session binding requires explicit reselection; recovery never
+rebinds sessions or transfers execution/editing approval.
+
+## Node repository tabs (device-local)
+
+The shared repository leaf (`abele-github`) stores a discriminated `sourceTarget` in Obsidian's
+workspace layout. Existing GitHub URL-only leaves still load. Node targets contain a registration
+ID, installation ID, project ID, opaque worktree ID and an explicit home/file/folder/commit/
+comparison location. A node leaf also retains its project/workspace display title for an offline
+restart. Paths are relative; credentials, node URLs and chat grants never enter tab
+state or repository links. Frozen commits retain their resolved IDs. Live Working tree aliases
+observe afresh after restart; links to captured bytes include their retained content ID and
+working observation. An expired observation/content returns an error, never silently reads the
+current file under the old identity.
+
+Forgejo repository tabs use a version-1 `sourceTarget` with provider, exact deployment web/API
+bases, stable connection ID, full repository path, native web URL and optional observed commit.
+Tokens and keychain slots are never stored in tab state. Removing or rebinding a saved Forgejo
+connection leaves the tab unavailable until a connection is explicitly chosen; it does not
+silently replace that account. Connection records continue to use `github.connections`, and
+their existing provider fields and secret references travel through settings transfer.
+
+Node comparison bases use the existing device-local base store with a source identity; they are
+isolated by installation/project/worktree rather than display labels. Repository tab reads keep
+at most 4 MiB of decoded content in a source-local LRU and bounded revision/link metadata in
+session memory. Node content and per-file patch retention belong to the daemon. External-access
+revocation clears the source and pending publications; reconnect requires mutable refresh.
+Human-opened tabs grant no agent access. Current working files use the shared durable editor
+inside the repository tab. External worktrees start read only; the node retains one explicit
+owner editing approval per opaque worktree identity, revoked by the native tab toggle or project
+external opt-out. Drafts/receipts stay device-local, and external changes report changed-on-disk
+rather than replacing an active draft. Chat edit proposals use separate per-edit owner approval,
+retain only a local draft and still require an explicit human Save.
+
+## Device-local worktree creation receipts
+
+The node client's local store retains `nodePathIntents` for accepted `workspace.create`
+requests, including their operation ID, original parameters and typed workspace/job result.
+The workspace/job result is JSON-encoded inside the existing string result field; folder
+creation keeps its path string there. The mutation boundary decodes the typed receipt on reuse.
+Reopening the dialog resumes that receipt instead of allocating a new creation operation.
+The intent is released only after the successful job is reconciled to its exact catalogue
+worktree and that target is selected. Failed or uncertain reconciliation keeps the receipt;
+it does not infer identity from a branch name. This state is device-local, not note frontmatter
+or a synced chat grant.
+
+## Device-local node metadata caches
+
+Node path snapshots in vault-scoped `abele-node-path-cache:<registration>` keys are
+disposable metadata, never retained file edits. Startup and node removal delete snapshots
+for absent registrations. A snapshot is at most 32,768 characters; the family shares a
+65,536-character budget including keys. Eviction leaves active models intact; missing
+snapshots are rebuilt from the node. Agent choices (`abele.node.last-agent:`) and debugger
+launch arguments (`abele-debug-launch-arguments:`) each share a 32,768-character budget.
+Their older entries are trimmed at startup and after writes, prioritizing the entry just saved.
+Permission decisions and recovery evidence are not subject to these cache budgets.
+
+## Debug launch preferences
+
+The program launch dialog remembers runtime arguments, the working folder and literal
+environment variables per node folder and entry in device-local Obsidian storage.
+These preferences do not travel with vault files. An empty working folder asks the node
+to use the entry's nearest package folder, falling back to the selected folder.
+
+The device-local debugger workspace state retains each session's entry path alongside its
+source mappings and attachment identity. File points are routed by that entry's package,
+independently of the session being viewed. Points awaiting an attached process stay pending
+for their node folder during the plugin session.
+
+The optional `chats` map associates an exact `path\0hash` script version with its writing
+chat’s durable identity (or saved chat path for legacy chats). This device-local presentation
+metadata restores the review line when that chat reopens; it grants no execution authority.
+Native hosts with exclusive capture/publication and durable object evidence use the exclusive
+conditional tier. Adapter-only hosts use the checked tier: they compare current SHA-256 and
+size, retain size/mtime, drain pending host saves and stat again immediately before mutation.
+The interval between that final stat and mutation remains a race; success does not prove
+atomic exclusion or object identity. Checked hosts never certify a recovered installation.
+
+Ledger revision diagnostics retain the operation label, a writer-instance identifier and a
+sequence number. They do not capture a full stack on every successful write. Actual failures
+keep their error stacks; revision comparisons and transaction ownership checks are unchanged.
+
+The sync ledger also retains per-file retry schedules (`file-retry:*`) and exact server
+answers awaiting local settlement (`push-receipt:*`), including their original operation,
+result and ledger base. Settlement retires the owning answer and retry schedule in one
+transaction. Unreadable scheduling records are retained for review rather than discarded.
+These records are device-local metadata; they are not synced or transferred with a connection.
+An explicit put-back records missing file identities, sizes and original local and wire paths
+in connection metadata `held-restore-paths` before retiring their file ledger entries.
+Directory classification waits while those identities lack a local file receipt, including
+after interruption or restart. Each file's restore ownership is retired atomically with its
+own verified file ledger receipt, so a later offline deletion cannot inherit old restore
+authority. A path excluded locally releases its ownership before snapshot selection; it no
+longer blocks unrelated directory operations. A complete manifest/feed can also retire an
+identity no longer in the remote inventory. Restore identities join the manifest's durable
+recheck set, so partial inventory or a restart cannot be mistaken for remote absence.
+The document is removed when
+all have settled. An interrupted snapshot resumes its checkpoint or re-establishes coverage.
+This prevents a restore in progress from being mistaken for deletion or movement of an empty
+remote directory. Directory review during reconciliation can corroborate a tree returned to
+its original location without publishing directory operations or replaying a pending request.
+Pending file-write recovery checks current local exclusions before adopting or installing
+the target. An excluded write retains its exact intent and private stage without publishing
+the file or discarding its bytes. Including the path again allows ordinary verified recovery.
+Projection classifications are checkpointed per completed inspection in the vault's host
+database, so disconnecting or replacing a connection retains that work. Settled indexed
+inventories enumerate names without reading every file; new untracked content is examined
+in bounded background passes. Tracked edits and explicit file events are not deferred.
+An ordinary acknowledged file without a saved projection inspection also reuses its verified
+ledger identity when the settled index still matches; managed paths and pending edits do not
+use that shortcut.
+While candidates remain unexamined, the scanner preserves missing tracked identities and
+postpones rename publication rather than inferring deletion from partial content evidence.
+An incomplete bounded content pass preserves existing deletion holds and queued decisions;
+only a complete pass can settle confirmed deletions. Directory-review evidence alone may unblock
+an explicit put-back early: it checks its chosen missing targets independently and retains
+their restore identities until settlement. Ordinary deferred content discovery keeps the
+restore decision queued, so restarting comparison cannot reset its budget inside one sync.
+Matching durable scan hints count as completed work
+before the cold-file budget is charged, so restart discovery can advance without rereading.
+Cold indexed files use bounded concurrent reads with time-based cooperative yields. A saved
+verified hash matching the current index needs no content read. Index metadata alone cannot
+supply a hash for previously unknown bytes. Private recovery archives are not live vault
+projections: their journal owners and explicit recovery paths retain the independent checks.
+
+Push-verdict cache stages carry a durable `push-cache` purpose in the private write journal
+before allocation. The host inventories that journal and the private staging directory for
+the SDK's serial recovery boundary. Only explicitly marked caches with no live pull-write
+or pull-cleanup owner may be reclaimed. Unknown artifacts, unreadable metadata and stages
+that may contain unpublished bytes remain intact for recovery.
+
+Pull cleanup owners and retained stage aliases commit with the exact ledger update;
+private bytes wait for durable acknowledgement. Cleanup retires owners in a final batch,
+and connection departure drains committed cleanup before dropping its authority.
+Captured removals use a connection-local retained-object summary. Victims remain private
+for at least 24 hours; changed retained bytes restore exclusively or appear as a root
+conflict file if their former parent is unavailable. Unknown recovery artifacts are kept.
+Once a private removal-summary replacement is durable, its captured prior control record
+is retired only after fresh byte verification of both the prior and successor records. Public files and retained payloads keep
+their normal retention; independently changed metadata is preserved too. Disconnect
+and guarded reset settle removal decisions through recovery before dropping the ledger.
+
+Repeated local uploads have a per-file quiet period measured from the last completed
+local upload of that file: 10 seconds through 10 KiB, 20 seconds through 100 KiB, and 30 seconds
+above that. Other files, deletes and renames proceed independently. Waiting edits stay
+pending; explicit sync, background, normal quit and plugin unload attempt to flush them.
+Pause takes precedence over flushing. Competing incoming versions use ordinary conflict
+handling. Quiet deadlines are memory-only: the file and its unchanged durable baseline
+remain the restart obligation, so a new runtime uploads unsent disk edits immediately.
+First uploads and incoming-write notifications pass straight through to the engine's
+ordinary watcher checks; initial and reconnected pulls never enter upload pacing.
+
+Explicit server deletion can retire an unpublished receipt after its writer has drained.
+Its incoming bytes are moved into private recovery storage and reported through the existing
+recovery notice. The owned write-journal entry first keeps the retained locator and a
+`server-deletion` retirement generation. Departure then records the completed retained copy
+with its private destination, size and SHA-256 before dropping the active installation
+receipt. Startup and guarded reset finish that conversion after an interruption. This never
+acknowledges a server version or publishes incoming bytes at a public path. Unresolved local
+backups still require recovery.
+Whole-vault receipts retain their legacy plugin-private recovery locator; scoped receipts
+retain their connection-private locator. A journal owner does not change the storage area,
+and a scoped connection cannot settle evidence outside its private area.
+Preserved legacy backups carry a durable archive plan (private destination, size and SHA-256)
+before they move into recovery storage. Startup and guarded test reset finish that same plan,
+verify the kept bytes and mark its journal record archived. Completed archives remain
+recorded and discoverable through the recovery notice, but do not block new connections.
+Missing bytes or a mismatching archive remain unresolved; this never restores a public file
+or deletes retained data.
+
+On desktop, a pending move may retain its source object's identity: device, inode and exact
+nanosecond birth time. The host checks it again on the captured object before applying a
+conditional effect. Missing birth-time authority never falls back to stat or equal content.
+Adapter-only hosts do not expose this capability; after a restart a pending move holds a
+present source and retains its owned stage until the decision can safely resolve.
+
+## Sync path identity
+
+Sync directory metadata (`v2-directories` in the device ledger) uses schema version 2. Server
+paths remain NFC; `localPath` retains each physical spelling alongside its directory identity.
+Existing records migrate without resetting file entries or the feed cursor. Pending directory
+requests retain their original operation and idempotency key. Legacy removals without identity
+evidence remain held. Downgrading this metadata to an older client is unsupported; preserve the
+ledger rather than resetting it. Normalization collision evidence is retained in
+`normalization-collisions` and `normalization-directory-collisions` across restarts. Physical
+paths in write journals, projections and retained artifacts remain unchanged.
 
 ## Token connection registry
 
@@ -3395,6 +3293,194 @@ finishes. Use the registry's connection-bound storage port; this journal is
 device-local and never enters settings transfer. An uncertain response retains
 the original request, and a failed follow-up download retains its accepted
 receipt. The production runtime uses core V2EngineClient and SyncEngine with per-connection IndexedDB state, shared placement coordination and durable executable staging. Upload byte staging remains the core engine's responsibility.
+
+The device-local token registry records an interrupted split update in
+`abele-sync-registry-write-v1`. Before reading connection records it finishes the exact
+recorded document and item-selection writes, then retires that recovery record. This is
+local recovery metadata and is never part of a transferred connection.
+
+Desktop connection credentials also have a vault-scoped IndexedDB copy in
+`abele-sync-device-credentials-v1`. Values use the host's OS-backed desktop encryption
+when available; a host without that encryption stores them in the same plain form as its
+secret storage. Startup retains only references in the active or pending connection
+registry and upgrades older rows. Disconnect removes the corresponding row. Phone
+credentials remain in the host's secure storage.
+
+## Interrupted sync file writes
+
+Conditional filesystem effects retain disk-backed operation records and displaced files in
+the connection's private `conditional` area, or the plugin's device-local `sync-conditional`
+directory for an unscoped adapter. `active` holds outstanding recovery pointers, `objects`
+holds immutable intents, publication bytes and captured victims, and `completed`/`review`
+hold retired pointers. Recovery restores a captured file into an unoccupied original name
+or a visible conflict copy, preserving recognised extensions and physical parent spelling.
+Each attempted file restoration records its destination under `restore-plans` before
+publication. Empty, partial or invalid-shaped plans left by an interrupted write are ignored;
+runtime validation failures, including reserved destinations, keep recovery pending.
+Before publishing, recovery rechecks all recorded destinations for an existing visible inode.
+Installation starts only after the plan is complete and flushed. After publication, a
+durability failure keeps the operation active: recovery
+retries that destination rather than publishing another visible alias. Native storage retains
+the private victim link even after restoration, so a concurrent replacement of the public
+name cannot destroy the retained bytes. Private-link retention is independent of recovery
+pointer retirement. Completed history is not walked during startup recovery.
+Native publication receipts verify the retained inode and current content. A mobile adapter
+without stable object identity conservatively refuses to certify installation after restart;
+content equality or a sealed stage alone is never publication evidence.
+Portable absent-file write intents also retain whether publication may have begun.
+That flag is flushed after staging and before rename. After an interruption, a verified
+private stage permits retry, but a missing stage after publication began never permits
+recreating a missing public file. Older intents without the flag keep the same conservative
+rule when no private stage remains.
+
+## Device-local connection trust
+
+Settings section choices, local/shared snapshots and retained recovery versions use the
+vault-scoped host IndexedDB store, as does external-file opening history. Startup migrates
+their legacy localStorage values transactionally before loading settings, then clears the
+legacy copies only after commit. Recovery versions and opening timestamps remain available
+after restart without occupying the WebView localStorage quota.
+If the section store is unavailable, settings loading, reloading and saving remain blocked
+until its policy is available. Failed section and opening-history commits retain the latest
+snapshot for retry before a subsequent flush can succeed. Opening-history bookkeeping
+never blocks file access: if storage is unavailable or rejects the record, that opening
+is skipped and the file still opens.
+Section and opening-history flushes first commit an IndexedDB retry receipt. The main
+transaction retires it atomically with the snapshot write. Startup replays outstanding
+receipts before exposing settings. Receipt replay checks, applies and retires the live
+receipt in one IndexedDB transaction without creating another receipt. An obsolete
+snapshot that conflicts with current settings is retired from replay with its original
+changes and current records retained as local IndexedDB evidence; current settings win.
+After engine shutdown, storage refuses new saves and drains all previously submitted
+batches and pending snapshots before closing. Shutdown can close after a failed commit when the
+receipt is durable; if receipt persistence also fails, the stopped runtime retains its
+queue and a later startup retries the receipt on a fresh database connection. Failed
+engine shutdown remains blocked until the engine itself can stop safely.
+On a cold start without section storage, Abele initializes complete defaults while keeping
+settings loading and saving paused. A persistent notice explains the pause and offers a
+plugin reload to retry normal startup; reopening the vault retries it too. The retry does
+not enable writing defaults to shared settings before the device policy has loaded.
+Retired sync credentials are removed from the host keychain as well as the durable
+credential store. Access metadata for missing sync-owned secrets is pruned at startup and
+removal; unrelated secrets and their metadata are preserved. A retired credential's durable
+row remains until the host confirms that its keychain copy is absent.
+
+Multi-item sync grouping uses the separate device-local `abele-sync-connection-sets-v1`
+key. Each connection records its label and ordered item identities, scope identities, paths,
+pause flags and detached flags. Detached entries are retained so their local copies and
+ledger identities can be kept. Grouping never changes the single-scope registry format and
+does not travel through settings transfer.
+
+Connecting the full access offered by a scoped token keeps that token's ordinary item
+grouping, so later issuer additions and removals remain live. Choosing a smaller device
+subset creates the managed keys described below.
+The device's chosen folders, groups and files are stored in each source record's
+`abele-sync-token-state:device-scope-v1` slot. Restricted choices use device-owned scoped
+access keys, with issuance, enrollment and revocation recovery in
+`abele-sync-token-state:device-scope-lease-v1`. Credentials remain in device-secret storage.
+The lease retains an activation intent until its child pause states have been applied, so
+an interrupted activation can finish after restart without replacing the access key.
+Activation uses the connection item's current requested pause state, preserving user changes
+made after an interrupted attempt; the registry pause is its engine projection.
+The source connection retains management access; its original item grouping, source/owned
+record links and temporary restricted upload records use the `scope-original-set`,
+`scope-source`, `scope-owned-by` and `scope-bootstrap` slots under the same token-state prefix.
+`scope-stopped` prevents an interrupted or cancelled setup from restarting unnoticed.
+`scope-pauses` retains the chosen per-item pause states when owned keys are replaced.
+These records never sync or transfer. Changing scope retires only device-owned keys and
+engine records; local files and server files remain. Group membership is resolved by the
+server's scoped manifests and changes, including members first created on another device.
+
+Per-item engine records use `abele-sync-item-connections-v1` separately from the legacy
+registry, including file selectors. Each has its own device-secret reference and ledger;
+the grouping records their local record IDs. The selected item record uses the separate
+`abele-sync-item-selection-v1` key, preserving the legacy registry's selection for a downgrade.
+A downgrade ignores the new keys and can still read the original registry. Departure
+baselines are retained in the item ledger at the `plugin:retained-share-copies-v1:` metadata
+prefix, after their active entries leave the feed. Explicit copy removal compares current
+bytes with those baselines and preserves edited or otherwise covered files. It never sends
+server deletes.
+
+An explicitly confirmed item deletion retains its retry identity under
+`abele-sync-item-delete:<token-id>:<item-id>` in device-local storage. Retrying the same
+deletion reuses that identity rather than creating another server operation.
+
+Node delegation records retain the owner's permission mode in the exact create request and
+the node's effective tool-permission snapshot with the child and latest status. Missing
+snapshots on older nodes remain unknown. Refusals retain their status reason; they never
+authorize changing the owner's agent settings.
+An exact create retry is refused if its retained bypass is no longer authorized by the
+current owner mode; changing the retained mode requires a new task key. Stricter retained
+requests remain exact retries even if the owner subsequently allows bypass.
+Explicit session choices are stored in vault-scoped device-local IndexedDB under `abele-node-session-owner-mode:` plus
+the JSON pair of node and session IDs. For device-side Obsidian tool execution, this choice
+(or confirm-all when absent or unreadable) is bounded by the stricter node-reported mode;
+node-reported bypass alone never grants device-side bypass.
+Node-agent definitions retain whether the owner explicitly chose their permission default;
+otherwise delegation inherits its parent's effective mode. Delegation captures the stricter
+parent/developer mode at creation, as ordinary delegation does. New node chats receive the
+agent default once; subsequent sends use the node's persisted session choice, including
+choices made from another device, without reapplying the agent default.
+
+The node panel keeps comparison-base refs per worktree in its device-local presentation
+snapshot. These choices survive panel reloads and do not grant chat access or change Git.
+
+Connection trust is an optional, default-off `trusted` flag in the device-local
+`abele-sync-connections-v2` registry. Only the connection window changes it; settings
+tools and transfers do not expose it. Trusted connections automatically approve incoming
+executable reviews and linked private attachment questions. Scope, size limits, server
+refusals and held-delete reviews still apply. Automatic actions appear in the connection log.
+
+Stopped local chat turns retain a visible system message in their transcript. Approved tool
+rows retain the arguments actually executed, including content edited during approval.
+
+Push recovery stores `push-publication:<idempotency-key>` in device-local ledger metadata.
+Its prepared phase is saved atomically with the push journal before uploads. Before submitting,
+sync freshly confirms each deletion's path is absent and saves the exact submitted operations.
+Returned commit receipts stay there until their ledger verdict and journal cleanup commit.
+A restored file cancels an unsent deletion. If an uncertain submitted deletion's path is
+restored, sync atomically retires the immutable request into `reconciliation-journal:<key>`
+and its publication evidence into `reconciliation-publication:<key>`, then reconciles current
+server and disk state. It never resubmits that destructive request to discover its outcome.
+The reconciliation status and connection log explain the retirement; ordinary sync can
+continue. Legacy journals without publication metadata are treated as uncertain. Absence
+confirmation on the host reads the physical disk, bypassing its index and inventory caches.
+These records do not travel in settings.
+
+A provably unsubmitted create deleted locally can be retired from a mixed recovery
+journal only after complete physical inventories, before and after server probes,
+find no surviving copy, including hidden, ignored and private files. The original
+request is preserved as `superseded-create-journal:<key>` in device-local metadata.
+An incomplete inventory or uncertain submission keeps the original journal and stops
+for manual recovery; pruning a create never authorizes the remaining deletions.
+
+Retiring a destructive journal also records `restored-delete-protection:<file-id>` for
+each restored local file, atomically with retirement. This snapshot binds protection to
+the file's tracked version even when restored bytes and timestamps match its old baseline.
+On receiving that version's server tombstone, Keep is automatic: one transaction records the
+tombstone, retires the old tracked identity and clears the protection without removing local
+bytes. Ordinary scanning then uploads the restored file as a new create, even with unchanged
+bytes and timestamps. A crash before upload leaves an untracked local file that the next scan
+uploads normally. Other destructive changes remain held until their authority is resolved;
+the connection log explains them. A later acknowledged version ends the old protection.
+If the local path is physically absent, ordinary deletion settlement can retire the snapshot.
+
+Device-local sync scan fingerprints distinguish verified installations from ordinary scan
+hints. Installation receipts retain the native identity, size, modification/creation times,
+content-change revision and verified hash in the host IndexedDB store. Fresh watcher checks
+and pull adoption may reuse only receipts still matching the live file; mutations invalidate
+them before effects. Receipts are not permission to overwrite or delete files.
+Ordinary native hashes may also retain a content-change revision captured unchanged
+across the physical read. After upload acceptance, that revision, live identity and
+mutation clocks can prove the current hash without another content read. Index hints
+alone cannot certify acceptance, and recovery continues to require fresh physical proofs.
+
+The connection ledger keeps server size refusals under `plugin:size-refusal:` plus the
+encoded path. Each records the server/generation context, current limit, source size,
+modification/creation times and hash. An unchanged over-limit file remains visibly refused
+without repeating upload negotiation, including after a restart. A changed source or server
+policy invalidates that reuse; transient refusals and quota/access errors keep their normal
+retry rules. Neither cache travels through settings transfer.
 
 ## Executable review and attachment consent
 
@@ -3884,383 +3970,336 @@ uses the same protection. Deleting a connection itself still disconnects its rev
 protecting and resuming other connections to that server space. Explicit local-copy removal
 keeps a file when another saved connection has unknown coverage, including offline group membership.
 
-## Node chat drafts and preferences
+## Device-local external-file state foundation
 
-The node chat agent picker remembers the last successfully started agent per node in device
-local storage. It also uses the latest session or a configured provider when there is no saved
-choice. Chosen text attachments are quoted into the node chat draft; sending includes their
-content in the ordinary message, without creating a vault attachment or uploading a device path.
+Folder connections retain a device-local `rootIssue` in their connection registry when the
+root is deleted or moved locally. Child events share that one stopped state; they do not
+authorize server deletions. Explicit restore requests a fresh snapshot. Explicit follow
+stores `localRoot` in the device-local connection registry. The server selector and ledger
+paths stay unchanged; filesystem access maps those paths into the selected local folder.
+This placement survives reconnects and does not travel with a sharing token. Legacy unresolved
+server-move evidence at `plugin:scope-root-follow` keeps recovery stopped rather than being
+replayed or discarded.
 
-Chat-tree folders and node chat folder placement live in the synced `_folders.abelechats`
-catalog, with node placement stored in its `nodes` map. Local chats store `treeFolderId` in
-their `.abchat` metadata. Moving a node chat does not move files or sessions on the node.
-Each folder can carry a `hidden` flag in that catalog. Hiding closes its open chats without
-deleting them or moving files. The archive toggle reveals hidden folders; reopening a chat
-reveals its folder and hidden ancestors again.
-Manually renamed chats persist `manualTitle: true` beside their title, so background title
-generation cannot replace it after reopening or syncing. With a title-based filename template,
-renaming keeps the transcript in its directory and chooses a free name with ` 2`, ` 3`, etc.
-Identity-based comment and discussion filenames remain stable when their display title changes.
+Device-local placement changes refuse overlap with another connection's effective reserved
+root. Explicitly connecting overlapping scopes and restoring them remain supported. A stopped folder continues tracking later
+moves. Follow scans the destination independently of the watcher: it requires exactly the
+known file and folder set, with no extra or missing entries. Known files may contain edits.
+A retained, validated offload sidecar counts as its known file; its recorded identity, version,
+hash and binding must agree. An invalid sidecar is an unknown entry. Refusal keeps sync stopped
+and reports counts of extra or missing entries, including after restart.
+External-file state and server receipts retain canonical paths too; their filesystem effects,
+reservations and local UI paths pass through the same placement mapping.
 
-Node file tabs keep their target, path, selected lines and optional matched-word column and
-length in the device's workspace layout. These navigation hints do not copy file contents.
+The sync ledger reserves a schema-1 external-file document at `plugin:external-files` in its
+IndexedDB `meta` store. The SQLite adapter uses `daemon:external-files` in the existing CLI
+ledger. The ledger can now classify existing external records during ordinary personal and scoped
+sync. Native file/folder/selection actions and commands expose confirmed offload, pin toggling and
+download without opening. Per-connection device-local rules store folder, extensions, minimum
+bytes and unopened-day filters under a separate local-storage key; applying always requires a
+fresh file-list preview and confirmation. Last-opened timestamps are device-local too; unknown
+ages are excluded from age rules. No background policy runs.
+Device pin intentions also live in a separate local-storage inventory, survive connection
+pauses/replacement and follow ordinary file/folder renames.
+The device-local `abele-sync-ordinary-retained-v1` inventory records the size and SHA of
+unchanged, completed-operation evidence moved into private retention. Unknown or changed copies
+remain visible in the connection activity log and attention badge; background retention never
+opens a Notice. Retention never deletes these bytes.
+Shared connections include child-item activity in the visible parent log and attention badge.
+The per-connection `abele-sync-token-state:startup-stop` field retains the reason a startup was
+paused because the complete index showed most comparable local files missing. Only index-visible ledger
+paths count: the config directory, hidden paths, private storage and excluded folders are omitted
+from both populations. With at least 100 comparable ledger entries, fewer than 10% as many visible
+files stops exchange before recovery and engine start. Smaller comparable populations are not judged.
+Folder ledger paths and server exclusions are mapped to their local placement before comparison
+with the host index and configuration directory; unrelated server exclusions do not affect local names.
+Exclusions use NFC with trailing slashes removed, matching the SDK's folder selectors; empty
+selectors are ignored. If the safety comparison cannot judge, it logs the failure and continues
+without imposing a safety stop. Explicit Resume approval is consumed before attempting comparison.
+This count uses the host's in-memory file index after layout readiness; it never walks the
+filesystem or reads file contents. Startup waits for readiness instead of inspecting a partial index.
+For group connections, only distinct ledger member paths count, including their offload
+placeholders; unrelated files elsewhere in the vault cannot satisfy this check.
+An explicit Resume clears the stop and authorizes one start in the current session. That
+authorization is not persisted; another restart checks the local files again.
+An owned or shared-item safety stop has its own reason and Resume instruction, shown ahead of
+ordinary pause and stale progress with the action-required indicator, even when every item is paused.
+Reader, gallery, canvas and agent
+content reads can hydrate absent originals; listings show original paths, size and offloaded
+state. Offloaded paths open an information card, and reading/live-preview embeds show a
+local image preview or file row. Only explicit download actions fetch an embed's content;
+rendering and hydration do not rewrite the note.
+The `abele-external-previews-v1` app-local cache holds at most 128 JPEG data URLs, each
+at most 56 KiB encoded and 512 pixels on the long side. The optional projection `preview`
+field references a cache entry by SHA-256; `offloadedAt` records the local offload time.
+Previews are never separate vault files or sync inputs. Missing previews fall back to a row.
+Local attachment consent identities (`abele-token-local-files-v1`) live in the host IndexedDB
+store, migrated from app-local storage. Eviction and hydration commit identity updates before
+reporting completion, so a refused localStorage write does not block attachment offloading.
+After migration commits, the old localStorage identity copy is cleared and is not recreated.
+Retired credential cleanup references also live in host IndexedDB, committed before old access
+metadata or credentials are removed; cleanup resumes there after an interrupted startup.
 
-Incoming cross-chat letters keep device-local sender references and operation/input/turn IDs
-in the installation's node IndexedDB state. These references decorate the incoming user
-message and the matching answer with chat links on this device. Pending letter submissions
-are removed from the outbox after an interrupted run; reconnect never sends them again.
-Completed provenance stays available after reload. The node journal itself currently stores
-the ordinary user turn without this plugin-side sender reference.
+Records bind to the local ledger, normalized endpoint, vault, personal/scoped mode, principal,
+grant, connection generation and credential association. They separate local representation
+(`hydrated`, `remote-only`, `pending-download`), availability (`active`, `deleted`, `detached`,
+`unavailable`), pin and device preference from existing selective-sync participation. Server
+heads remain in the ordinary personal/scoped ledger. Earlier proven local bases, retained
+artifact references and revision-checked operation phases are device-local recovery data;
+they do not travel in settings, manifests, transfers, server device records or projection JSON.
 
-Node chat checkpoints and their file snapshots remain on the node. Rewind, branch, edit and
-retry change conversation context without restoring files. Only the rewind dialog's explicit
-file switch and confirmation send the exact preview identity and ordered file hashes to the
-node. A failed or uncertain restore is never automatically replayed. Restored transcripts
-project immutable journal prefixes, retaining the original events as evidence rather than
-deleting history from device storage. Branches keep the source conversation intact.
+On storage without bounded local reads, streamed receipt and hydration hash acknowledged
+append chunks and check the resulting size before publication. Their write identities and
+streaming file stamps remain in process memory, never in the ledger or journal. Changed stamps,
+uncertain writes or a process restart invalidate that evidence: existing bytes then require
+ordinary verification. Without bounded reads, unknown local files above 50 MiB refuse
+non-upload whole-file reads while retaining the original and any recovery artifacts. Unknown large staging
+bytes still refuse bounded-only recovery above 50 MiB. This
+read fallback does not cap streamed receipt or hydration; selective-download limits still apply.
 
-## Zen preferences
+On hosts with stable file identity, `paired-file:<path>` ledger metadata binds a verified
+hash to the file object, size and modification time. Matching pairs avoid content reads
+on an ordinary synced restart. Changed objects or metadata require verification; explicit
+content reconciliation still reads bytes. These records are local evidence, not server data.
+Ordinary scanning can also use the host's cached raw-byte SHA-256 when its size and
+modification time match a current disk stat. Missing or stale cache evidence falls back to
+content verification. Startup uses indexed file metadata and a bulk ledger snapshot; an
+unready or inconsistent index falls back to disk membership without treating index absence
+as deletion. Inventory work yields to the host between bounded groups of paths.
+The local IndexedDB ledger keeps a separate indexed spelling inventory alongside its
+entries. Its upgrade preserves existing entries, metadata and recovery ownership;
+unknown name policies retain a complete conservative lookup. Native first pulls install
+at most 64 fresh destinations and 16 MiB per cohort; a larger file has its own cohort.
+Independent host intents own private download files before creation. Each complete
+inode is flushed before exclusive publication;
+public directories are flushed before the cohort's single entry-ledger commit. Private aliases
+retire only after committed cleanup acknowledges them; their directory is flushed once after
+the cohort retires. Cleanup metadata joins the next cohort commit, with one final cleanup
+commit at a page boundary. An interruption retains complete public
+files and private recovery evidence; it never publishes a partial download. Verified complete
+server-only caches can resume without downloading again. Replacements, moves, deletions and
+user-data recovery intents keep their ordinary publication path.
+Without ranged reads or identity, a streamed move installs the server version and retains
+the unverified source through the same owned, ready-marked conditional capture as replacement.
+The ledger advances only after the destination is installed; interruption preserves the intent.
 
-Plugin settings and the Other transfer section share only `zen.width` (default 700 pixels).
-The main window remembers its Zen tab and original sidebar in vault-local device storage.
-Pop-out sessions end when their windows close. Phones check the layout once and record completion
-locally. A legacy Zen flag or at least two distinct sidebar panel types in the main area
-trigger repair. Zen leaves note and canvas files unchanged.
+Native unfenced publication retains displaced inodes in a device-local recovery directory
+beside the vault, outside its indexed tree. The preserved-copy journal stores their absolute
+local locators. Exclusive hard links keep late writes through existing handles recoverable;
+publication removes the vault alias. Interrupted archival retries the deterministic locator
+and checks inode identity before unlinking an alias. These locators never travel with settings
+or sync. A recently published path continues to use disk metadata until the asynchronous
+Obsidian index agrees, so a stale row cannot become an apparent local edit or deleted-file echo.
 
-## Saved HTTP request script assignments
+Conditional publication records intent before capture. Verified displaced bases move into
+device-local `trash/<id>/victim` retention without unlinking the captured inode at settlement.
+The `retained/<id>.json` pointer carries the original intent and retention timestamp.
+Idle maintenance keeps these copies for seven days,
+with a 512 MiB target per connection (payload plus 16 KiB charged metadata per record).
+Above the target it retires the oldest unchanged copies first; a new capture remains until
+a later maintenance pass. No quota eviction happens before a minimum age of 24 hours;
+the target is soft and excess usage is logged. Changed victims become visible recovered copies, never quota
+deletions. Legacy records without capture proof and unresolved reviews remain preserved.
+A vault-local IndexedDB index atomically updates ordered retention rows and one summary
+(count, charged bytes, earliest seven-day expiry). Startup reads only that summary, never
+the retained ledger. Idle maintenance processes at most one victim per tick, and only when
+expiry or the byte target requires it. Legacy filesystem pointers are imported lazily,
+eight records per tick after a directory listing; new indexed records need no such walk.
+Imported records start a fresh retention age because old pointers do not prove the time
+capture completed. This may preserve legacy copies longer than seven days.
+Pause, a new exchange, offline state and shutdown cancel scheduled work; shutdown drains
+the current tick. A retained victim first moves to a private `dying` name, then receives
+a fresh content/size/mtime/ctime check. Native retirement uses change time, not the vault
+API's creation time. Changed bytes become a recovered copy; unchanged bytes may unlink.
+Final reclamation after the retention window is a deliberate final delete, like emptying
+a trash. Accepted limitation: descriptor held across retention window. Writes through an
+external descriptor kept open across the 24-hour-or-longer minimum age are outside the
+preservation guarantee, including writes after the final check and before unlink. There
+is no claim of an atomic compare-and-unlink syscall.
+A retained folder's `ready` marker certifies its completed durable handoff, so later maintenance
+does not repeat destination fsyncs for settled copies.
+Mismatches are restored without replacing an occupied name, using a visible conflict
+copy when necessary. Retained reviews survive restart and prevent disconnect until resolved.
+Native buffered-write receipt reviews are settled on startup by restoring the captured
+local inode (or a visible conflict copy if its name is occupied). The complete owned object,
+including incoming bytes, allocation, original intent and restoration plans, moves to
+`conditional/recovered/<archive-id>`. A `retiring/<receipt>.json` record with `reviewArchive`
+durably owns this handoff until the move and pointer cleanup finish; restart resumes it.
+These archives are preserved indefinitely, outside automatic retention eviction. Their
+incoming payload has no durable seal and is never certified as an installed file or blindly
+published. The SDK can retry from server state after recovery. Other unresolved reviews
+and malformed or conflicting ownership evidence still refuse startup and departure.
+Absence-only buffered writes use an owned installation-journal record with `conditionalReceipt`,
+`target`, `temp` and `replacementSha`; native receipt proof retains the installed inode reference
+until ledger completion. The record and private data are discarded only on explicit receipt
+retirement. Legacy buffered writes without an SDK receipt retain their intent until the
+committed ledger acknowledges them, using the existing publication evidence without an
+extra installed marker. Recovery preserves anonymous installation intents even when a
+native temporary hard link still exists. It may durably remove that alias only after
+confirming that it and the public path are the same inode; equal bytes are insufficient.
+The journal survives alias cleanup until a matching committed ledger row acknowledges
+publication. If that row already exists, the same recovery pass rechecks only the targets
+whose aliases it just settled. No additional installed-marker write is required.
+Mobile publication uses a checked tier: fresh content must match the expected
+hash and size, pending host saves drain, and the file's size/mtime must remain unchanged
+across that decision. An adapter path gate serializes in-process saves, directory mutations
+and both paths of a move from the final check through capture, publication or restoration.
+Fresh public content hashing and pending-save drainage happen before taking that gate.
+After capture, the private victim is hashed again against the expected base before any
+publication or retirement; same-size, same-mtime edits are restored and refused.
+A replaced victim above 8 MiB is hashed after the gate instead, once the new file is in place:
+under the gate only its size and mtime are compared, since hashing it there would leave its path empty meanwhile.
+Bytes that then differ from the expected base return as a visible conflict copy beside the new file.
+A host that cannot read files in chunks retains such a victim unverified when its size and mtime match.
+Sync-owned adapter mutations use functions captured beneath the gate, including when
+a later third-party wrapper forwards to the gated public method. There is no ambient bypass flag.
+A checked lease ends when a save has waited behind it for two seconds, or when none of its
+own steps has answered for two seconds. Slow steps that keep answering do not end it while
+nothing waits, and time when the whole app was suspended is not counted. Expiry logs a bug,
+releases queued user saves and refuses the sync operation; its active journal and any captured bytes remain for recovery.
+The host API cannot cancel an already-issued adapter syscall. Late acknowledgements cannot
+resume the revoked operation or authorize journal retirement.
+Displaced files are quarantined before replacement or removal. Incoming bytes are written
+to an owned private staging name, then renamed into the public path without overwriting
+an existing destination. A refused publication keeps the local occupant and surfaces the
+incoming bytes as a journalled recovered copy. Checked intent records carry
+an `incoming` size and SHA-256 for buffered payloads before writing them. Recovery checks
+that identity before exposing incoming bytes; a failed partial payload stays privately
+owned for review and never becomes a visible recovered file. Checked intent records carry
+an independent `data-restored` marker after acknowledged conflict-copy publication;
+settled receipt cleanup removes that marker without touching the visible copy. They carry
+`checked: true`, use no allocation sentinel, and cannot certify installation identity after
+restart. Uncertain writes retain evidence; settled victims use the same retention policy.
+When bounded verification of an existing target is unavailable, replacement may capture
+it by rename and retain it before publishing incoming bytes without overwriting. Its intent
+records `unverifiedVictim: true`: this authorizes retention of the owned capture, never
+content equality, move adoption or immediate deletion. Interrupted private downloads use
+the same preservation path rather than reading the whole existing target.
+Buffered mobile creates use the installation journal's private `temp`; replacements use
+the conditional object's `data` file. Adapter acknowledgements and the gate do not provide
+atomic exclusion against another native process inside the adapter's own move implementation.
+An expired checked operation keeps its active intent owned until any outstanding host call
+settles. It then records `late-effect.json` (host methods, captured fingerprint and whether it
+matches the expected base) in the conditional object before repairing from that intent.
+Repair restores a captured file to a vacant source or keeps it as a conflicted copy when the
+source is occupied. The original active intent also covers a crash before the late-effect
+record; failed repair remains pending for restart. A late acknowledgement never certifies
+success. This recovery requires retained bytes: a raw overwrite or unlink without a retained
+preimage cannot be repaired from a hash alone.
+When repair must restore both victim and incoming data, independent `restored` and
+`data-restored` markers settle their public destinations. The active intent remains in the
+recovery queue until both settle; only then does it move to review. Receipt cleanup removes
+both markers without touching the visible copies.
+The checked mutation port accepts private staging and conditional-object roots explicitly.
+It rejects public raw writes, writable opens/handle mutations, unlink/remove, copy and
+public-to-public rename before invoking adapter wrappers. Public effects use quarantine
+capture or publication from private evidence (exclusive native link or mobile no-overwrite
+rename). Config files outside those exact private roots remain public for this policy.
+Receipt cleanup shares entry ownership with capture, recovery and retention eviction;
+cleanup of an active entry refuses with a retryable conflict. This cannot exclude writes
+through an external descriptor opened before the file was captured into retention.
+Receipt cleanup first persists `retiring/<id>.json` outside the object directory. That marker
+survives deletion of installation metadata and pointers and is removed last; recovery resumes
+each idempotent step before inspecting ordinary captures. Retained-copy restoration has its
+own durable settlement marker, independent of an earlier operation's review pointer.
 
-Saved requests live on the node under `.abele/requests/`, in `.http` files. Above the method
-line, `# @before Sign sample` and `# @after Read sample token` name plugin scripts by their
-declared `// @name`; removing a comment clears that assignment. The script must opt in with
-`// @request`. The request tab's Scripts picker writes the same fields. Creating a script there
-writes a JavaScript file with `// @name`, `// @description` and `// @request` in the configured
-scripts folder, opens it and assigns its name; it does not execute it. Removing an assignment
-keeps the script file.
+The reserved projection format is `abele.external`, schema 1, at most 16 KiB UTF-8. Its
+`.abele-ref` sidecar contains only vault/file identity, logical path, observed version, SHA-256,
+size, MIME, mtime and optional media dimensions/duration. Strict parsing, placement and local
+ownership are separate: foreign, recognizable moved, malformed or changed projections are
+held; a known damaged path remains protected. An unrelated `.abele-ref` is an ordinary file.
+Durable commit receipts require actual database completion; unknown outcomes require reopening
+and inspection. No memory-store fallback or arbitrary power-loss guarantee is provided.
 
-Script-returned variables are written as ordinary environment values unless the environment
-explicitly marks the variable secret; declared secrets stay in memory and are redacted from
-answers and history. Request tabs remember their answer timeout per node, project and request
-in device-local storage (`abele-requests:…:timeout:…`), defaulting to 300 seconds. These timeout
-preferences do not change the project's request files.
+The plugin's generic IndexedDB ledger schema is version 3, preserving older rows while
+rejecting older normal opens. Its protected `revision` metadata row also records the last
+durable writer's operation/caller for local conflict diagnosis. A bounded in-memory revision
+history allows disjoint plugin metadata writes to coexist with an engine overlay without
+replaying file effects. Unknown or overlapping revisions restart the transaction from fresh
+reads, at most three attempts; failed attempts never publish commit acknowledgements.
+Push refusal evidence follows nested verdict savepoints and commits with its ledger changes;
+root refusal notifications wait for persistence before later push work opens an overlay.
+Device-local `abele-sync-external-activation-v1` holds
+preparing/active bindings and database-instance identity outside the deletable ledger;
+`abele-sync-external-generation-v1` associates canonical identity/credential fingerprints with
+connection generation. `abele-sync-runtime-owner-v1:<database-name>` is a cooperating runtime
+claim, not a filesystem lock. The projection inspection cache keeps, per physical path, size,
+mtime, ctime, available native file identity and whether the file is a projection. It lives in
+the sync host database (`abele-sync-host-v1`, one row per path under `!inspection-v1:`), because
+a large vault's cache does not fit the host's local-storage quota; an earlier copy under the
+local-storage key `abele-sync-external-inspection-v1` is moved there and removed. Hosts without
+that database keep it under the local-storage key. It retains
+the complete inspected inventory across restarts, and legacy entries missing current identity fields are
+reinspected once. A completed listing retires paths that disappeared from its connection scope.
+It is device-local optimization data, not account adoption or publication
+authority. Changed candidates are reinspected; files above 16 KiB are
+not read. Departure borrows an existing claim rather than replacing it, so refusal retains
+its retryable runtime. `abele-sync-ignore-content-v1` keeps the root ignore text with its
+size, mtime, ctime and available native file identity so an unchanged restart can reuse the scope
+without a content read. Portable hosts use indexed metadata for ordinary files and adapter
+metadata for hidden files; without either native identity or creation time they inspect again.
+On mobile, bounded local reads can use native cache copies under
+`abele-sync-read-v1/<hash-of-private-staging-URI>/read-<random-id>.mp4` in the app's
+native cache directory. The suffix selects the host's ranged file-resource route; the
+copy contains the original bytes and is never opened as media. Each resource request
+is at most 1 MiB. These copies are derived, disposable read buffers: originals remain
+in the vault, and neither upload nor recovery authority comes from a cache file.
+Readers remove them on close or failure. Before reuse, the plugin removes only inactive,
+recognized aliases in its own namespace; another namespace, unknown names and active
+readers are preserved. A crash can leave a cache copy until the next use or OS cache
+eviction. Lost cache files cause a fresh read/retry, not a vault recovery hold.
+Retained `abele-sync-external-connection-switch-v1` evidence is a
+recovery hold until its recorded credential and descriptor writes are reconciled. Explicit
+disconnect preparation materializes active attachments, verifies local originals and retained
+artifacts, then commits a revision-bound external-disconnect-ready-v1 ledger receipt. The
+device-local abele-sync-external-retired-v1 inventory preserves predecessor ledger descriptors
+and artifact ownership after departure or staged replacement. These records do not travel in
+settings or transfers. Tombstones, lost access and uncertain installations remain blockers;
+readiness never permits purging retained recovery bytes.
 
-Project request collections are also read live from node `.http`/`.rest` files and Bruno folders
-with `bruno.json`. They are not copied into `.abele/requests/`. Source coordinates and parsed
-requests are held in memory. Project-file request tabs retain only their last shown send ID in device-local preferences; after reload the answer is read from the node, without sending the request again or storing its body in the layout. The selected file worktree/folder is retained in the device-local
-request context and tab state, so another copy of the same project cannot replace its source. Edits use the node document source's existing conditional writes
-and durable conflict drafts; review happens in the ordinary node file editor. Named response
-captures and their values live only in the collection's current client session. Embedded source
-scripts are displayed, not executed. Adjacent public/private HTTP environment files stay in the
-project; explicitly moving a secret first saves it in the plugin key store/settings and then
-conditionally replaces its source value with `${abele_key:name}`. Secret-bearing request files and environment writes use a separate authenticated connection
-with memory-only drafts, outbox and receipts; their original and replacement text never enter
-IndexedDB. A failed or uncertain secret move keeps the stored key, and retains its operation
-identity only for the current session. An explicit retry checks the retained operation
-before another write; nothing is replayed automatically after a restart. An explicit retry discards
-a settled memory-only conflict and uses the refreshed source baseline. Secret moves reuse the key
-already stored for the same source field and literal value during the current session, including
-after a failed conditional write. Ordinary request conflicts
-release their retained edit baseline after an explicit source-editor save or discard.
+Verified hydration commits `external-installation-v1:<fileId>` plugin metadata alongside its
+acknowledged installation phase. The proof binds the installed path, version, size and SHA
+to the ledger, generation and hydration operation; it does not replace the historical proven
+base used for retained-artifact provenance. Disconnect checks use this current installation
+proof. Retired ledgers continue to require readiness and intact recovery artifacts, while
+ordinary originals handed to a replacement connection may be edited or renamed.
 
-Image requests store `ai.imageGenerationTimeLimitMinutes` (0 by default for no fixed limit;
-2, 5, 10 or 30 minutes). AI general settings transfer carries it between devices.
+Startup inspects external, installation and publication journals before constructing the
+personal engine or enabling scoped watchers/replay. Projection-update/move, tombstone and detach
+jobs for activated, bound ledgers are recoverable per file; eviction/hydration and unknown
+inventories remain connection-wide holds. A remote metadata event creates a revision-checked
+projection job and advances the ordinary head in the same IndexedDB phase commit, before
+cursor progression. Scoped heads remain in scoped state; its checkpoint advances only after
+the job and head have persisted. A restart can hold or resume the recorded job without
+receiving that event again. An unexpected original retains its earlier proven local base.
+An occupied/changed projection stays in `cleanup-pending`; it is never treated as a create,
+rename, upload or deletion of the original. Saved representations and operation artifacts
+stay device-local, never in settings, transfer data or projection JSON. Effect guards recheck runtime ownership, durable descriptor and credential/
+generation at state, filesystem/native and HTTP boundaries. Destructive lifecycle operations
+use a shared inventory and existing error handlers; unresolved dependencies cannot authorize
+revoke, token/descriptor replacement or database retirement. Activated connections remain
+conservatively protected until explicit disconnect preparation exists. Old direct Forget/Leave
+can still delete IndexedDB without opening it; the surviving marker makes a new client refuse
+empty bootstrap, not magically undo that unsupported old deletion.
 
-Manager command and integration operations also stay in the installation-local node
-client store. They retain the parent chat identity, exact request and operation ID,
-and bounded current status for reconnect recovery. The session journal carries output
-and owner prompts; delegation cards project the child's pending prompts from that same
-journal. Answers from parent and child cards share one durable prompt identity.
-These records are never vault notes and do not travel with transferred settings.
+The device-local `abele-script-toolbar-offered` record maps phone toolbar command IDs to
+script paths for `mobileToolbarCommands`. Where the host provides a separate
+`mobileToolbarButtons` strip, `abele-script-toolbar-buttons-offered` tracks its offers
+independently. Reconciliation saves each host list before recording
+an offer, verifies the list still matches, and serializes subsequent updates. A replaced
+list or failed save keeps the previous offered record; a manual removal after a completed
+offer stays removed. Stopping the toolbar prevents a pending save from publishing offers.
 
-Delegation follow-ups retain their accepted child sequence locally. Receipt recovery
-re-arms the existing child after a lost response, without sending the input again or
-reviving a later cancellation or an already delivered result.
+## Temporary execution context hold
 
-An unconfirmed cancellation and the parent's Stop remain durable fences during
-follow-up receipt recovery. A fresh input never silently discards an outstanding Stop.
+A durable local `abele-script-execution-context-hold` plus `.abele-script-context-hold`
+sentinel blocks script snapshots and their final compilation checks during isolated maintenance.
+It is written before any managed provenance is temporarily detached and released only after
+original state restoration succeeds. A missing original trust record is never local-code trust.
 
-Node action tool overrides for a chat are device-local browser storage, keyed by chat identity
-and agent identity. They are not authority in a chat file or a folder permission floor.
-The agent’s ordinary tool modes remain in plugin settings; unset node action modes are Off.
-
-# Messages between chats
-
-A no-wait cross-chat handoff keeps its queue receipt in the ordinary tool result. Its later answer (or delivery failure) is stored as an incoming automatic notice with the target chat as sender, and the outgoing letter retains the reply or refusal. These notices do not start an agent turn. Reload never resends a handoff; delivery queues are in memory and an unfinished reply is not guaranteed to survive a reload.
-
-Chat records retain the target reference, reply or refusal on a cross-chat tool call (`chatLetter`), the source reference on an incoming message (`fromSession`), and the destination reference on the answering message (`sentTo`). References include the saved chat path so links can reopen chats after a reload. An unresolved target carries `unknown: true`; its identifier is diagnostic metadata, not its display title. An interrupted request is not automatically replayed.
-
-On nodes advertising `session_letters_v1`, cross-chat sends journal a display-only sender
-snapshot (`id`, `title`) with the accepted input. Every client can replay that provenance
-without installation-local letter metadata. Replies resolve through the admitted input's
-`input.reply` final-message references; failed and interrupted outcomes do not return partial
-answers. Older nodes retain installation-local provenance and turn-based reply matching.
-
-The installation-local node client store also supports Obsidian tool execution receipts,
-keyed by invocation ID. An `executing` receipt records intent before the handler's first
-effect; a final receipt retains its structured result. A missing or unfinished receipt
-after a node claim means the outcome is unknown, never permission to repeat the handler.
-These receipts are device-local recovery evidence, not vault files or transferable settings.
-
-Command and integration contexts are node-side, provider-independent execution records bound to a parent
-chat and target. The installation-local client cache retains exact context creation,
-preparation and owner-decision operation IDs, request parameters, short display-only
-justifications, readable target labels in request display metadata, and their receipts. A
-known preparation refusal is terminal without a synthetic approval; legacy local pending
-refusals project as failed cards. These are recovery records, not transferable execution
-grants. Integration context receipts include their journal stream identity; their create operation namespace is separate from command creation. Reconnecting reuses exact operations; interrupted commands are never blindly replayed.
-Context creation attempts retain the original parent-and-target operation identity as their
-base. After a definite refusal, a later call adds a numbered `-attempt-` suffix in the existing
-request and receipt collections. Admission chooses the latest retained attempt atomically,
-including pending requests, so reconnects and concurrent calls reuse an uncertain attempt.
-Successful attempts are reused; old cached create refusals need no manual reset. The records
-keep their existing format, and refused-attempt receipts are not overwritten.
-
-The installation-local IndexedDB node cache stores client metadata separately from each
-stream's journal. Legacy single-record caches migrate atomically on opening. Session streams
-retain their latest 400 events (or the explicitly requested window); older history remains
-on the node and the chat reads it in pages. Control streams, pending operations, local drafts,
-approval answers and execution receipts are retained. Unchanged journals are neither read
-again nor rewritten during metadata-only polling in the same client handle.
-The catalog cache retains only the latest language diagnostics for each file and root;
-superseded diagnostic snapshots are compacted on write and when an older cache is opened.
-Live listeners still receive every diagnostic push, and replay cursors are unchanged.
-Metadata is cached by a database revision; read-only consumers receive immutable snapshots,
-and writes copy and validate changed branches. Delegation tasks use separate records, with
-their exact tool snapshots shared by content fingerprint and reconstructed for retries.
-The cache retains the latest 200 delivered terminal tasks, plus all unfinished or uncertain
-work, pending sends and owner stop fences. The version-3 database stores per-row ordering
-metadata and a bounded revision log alongside the existing payload records. Writes retain
-an exact legacy-readable task snapshot for rollback. Reopening after an older client ran
-imports its task changes without discarding
-the retained retry bodies.
-Record rows and their revision log commit with a small `records-stamp` value and a
-monotonic change version. Each new handle imports the index and any legacy revision maps
-on first access. Warm handles read only revisions newer than their cached version.
-The latest 1024 changed transactions retain their deleted-row identities; a handle that falls
-further behind rebuilds from current live rows. New-format deletes remove their row metadata.
-Rows still named by legacy manifests retain a tombstone identifying the retired manifest
-revision and a rollback-readable payload. A later legacy revision is imported on reopening;
-unversioned tombstones cannot suppress recovery evidence. Referenced tool schemas remain
-on disk while current views exclude the retired rows. The next write after recovering a
-legacy revision removes its stale tombstone and publishes a recovery epoch atomically.
-Warm handles check that small epoch alongside the revision version and rebuild once when
-it changes, so an unrelated save cannot conceal recovered evidence behind a newer log.
-Warm replay preserves insertion order
-when a deleted row is recreated, so retention selects the same oldest rows on every handle.
-Cached record collections share immutable paths, so saving one row does not copy
-the collection.
-Delegation tool references are counted only for changed rows. Aborted writes
-publish neither a new stamp nor a new in-memory snapshot. Concurrent handles must run
-the same stamped writer protocol; older-format writers are supported before reopening,
-not concurrently with a cached reader. Existing record layouts remain readable.
-Composer edits and new send identities write only their changed payload and revision rows.
-Legacy manifests remain import sources and are not rewritten by these saves. Settled-history
-retention runs when receipts, manager operations or delegation tasks change, rather than on
-every composer edit; approval and uncertain-outcome evidence remain protected.
-Startup removes orphaned registration caches belonging to this vault installation, while
-preserving current registrations and caches whose ownership cannot be established (including
-other installations and legacy paired caches).
-
-An explicit reasoning-effort choice is stored as `ai.agents[].node.effort` for that node/provider.
-It travels with the whole agent definition in settings transfer. New chats snapshot this choice
-into their creation settings; existing chats keep their own settings. Without a stored choice,
-effort is omitted so the node/provider chooses its default. The pill displays the node's reported
-session effort, not a plugin fallback; older nodes may report `low` without exposing a distinct
-provider-default value.
-
-Node-hosted agent definitions live in the ordinary `ai.agents` list with a `node` identity
-(node ID, display name and provider). Their ordinary permission mode, scope and tool modes
-travel through the Agents settings-transfer section. They are excluded from vault model
-pickers and cannot become the default vault agent.
-
-Node file tabs retain their Markdown reading/code choice in Obsidian's workspace layout as
-`markdownMode`; absent a saved choice, the Markdown display setting applies.
-
-The node client store also retains configured session-to-agent bindings. Delegation requests
-retain their exact trusted tool snapshot with the ordinary idempotent creation intent; the
-node atomically installs it before the child's first turn. These local recovery bindings
-do not travel with settings. Execution-client IDs are installation-local; same-vault routing
-uses the sync vault identity when available, otherwise a device-local vault identity.
-
-Hosted questionnaires and local delegation branches live on the node. The client retains
-immutable delegate admission and history-append requests in its local operation-request
-store so lost replies can be reconciled with the exact same IDs and bytes. Physical branch
-claims are never queued for replay. The configured conversation snapshot carries serialized
-scope ceilings, permission mode, skills, tool sections, GitHub rights and delegation depth;
-it is a ceiling for private ordinary sub-runs, never an expansion of current target policy.
-
-The device-local token registry records an interrupted split update in
-`abele-sync-registry-write-v1`. Before reading connection records it finishes the exact
-recorded document and item-selection writes, then retires that recovery record. This is
-local recovery metadata and is never part of a transferred connection.
-
-Desktop connection credentials also have a vault-scoped IndexedDB copy in
-`abele-sync-device-credentials-v1`. Values use the host's OS-backed desktop encryption
-when available; a host without that encryption stores them in the same plain form as its
-secret storage. Startup retains only references in the active or pending connection
-registry and upgrades older rows. Disconnect removes the corresponding row. Phone
-credentials remain in the host's secure storage.
-
-Conditional filesystem effects retain disk-backed operation records and displaced files in
-the connection's private `conditional` area, or the plugin's device-local `sync-conditional`
-directory for an unscoped adapter. `active` holds outstanding recovery pointers, `objects`
-holds immutable intents, publication bytes and captured victims, and `completed`/`review`
-hold retired pointers. Recovery restores a captured file into an unoccupied original name
-or a visible conflict copy, preserving recognised extensions and physical parent spelling.
-Each attempted file restoration records its destination under `restore-plans` before
-publication. Empty, partial or invalid-shaped plans left by an interrupted write are ignored;
-runtime validation failures, including reserved destinations, keep recovery pending.
-Before publishing, recovery rechecks all recorded destinations for an existing visible inode.
-Installation starts only after the plan is complete and flushed. After publication, a
-durability failure keeps the operation active: recovery
-retries that destination rather than publishing another visible alias. Native storage retains
-the private victim link even after restoration, so a concurrent replacement of the public
-name cannot destroy the retained bytes. Private-link retention is independent of recovery
-pointer retirement. Completed history is not walked during startup recovery.
-Native publication receipts verify the retained inode and current content. A mobile adapter
-without stable object identity conservatively refuses to certify installation after restart;
-content equality or a sealed stage alone is never publication evidence.
-Portable absent-file write intents also retain whether publication may have begun.
-That flag is flushed after staging and before rename. After an interruption, a verified
-private stage permits retry, but a missing stage after publication began never permits
-recreating a missing public file. Older intents without the flag keep the same conservative
-rule when no private stage remains.
-
-AI provider settings optionally retain `apiMode` (`chat-completions` or `responses`).
-An absent value keeps Chat Completions. Settings transfer carries this with the whole provider;
-chat history retains the same text, reasoning, function-call and tool-result records for both APIs.
-No provider response IDs are needed to resume a chat.
-
-Discussion anchors may also store `code: true` when their selected words originated in a code block. This preserves code typography when the discussion reopens; it does not change the selected text or the context sent to the model.
-
-## Debug launch preferences
-
-The program launch dialog remembers runtime arguments, the working folder and literal
-environment variables per node folder and entry in device-local Obsidian storage.
-These preferences do not travel with vault files. An empty working folder asks the node
-to use the entry's nearest package folder, falling back to the selected folder.
-
-The device-local debugger workspace state retains each session's entry path alongside its
-source mappings and attachment identity. File points are routed by that entry's package,
-independently of the session being viewed. Points awaiting an attached process stay pending
-for their node folder during the plugin session.
-
-The optional `chats` map associates an exact `path\0hash` script version with its writing
-chat’s durable identity (or saved chat path for legacy chats). This device-local presentation
-metadata restores the review line when that chat reopens; it grants no execution authority.
-Native hosts with exclusive capture/publication and durable object evidence use the exclusive
-conditional tier. Adapter-only hosts use the checked tier: they compare current SHA-256 and
-size, retain size/mtime, drain pending host saves and stat again immediately before mutation.
-The interval between that final stat and mutation remains a race; success does not prove
-atomic exclusion or object identity. Checked hosts never certify a recovered installation.
-
-Ledger revision diagnostics retain the operation label, a writer-instance identifier and a
-sequence number. They do not capture a full stack on every successful write. Actual failures
-keep their error stacks; revision comparisons and transaction ownership checks are unchanged.
-
-The sync ledger also retains per-file retry schedules (`file-retry:*`) and exact server
-answers awaiting local settlement (`push-receipt:*`), including their original operation,
-result and ledger base. Settlement retires the owning answer and retry schedule in one
-transaction. Unreadable scheduling records are retained for review rather than discarded.
-These records are device-local metadata; they are not synced or transferred with a connection.
-An explicit put-back records missing file identities, sizes and original local and wire paths
-in connection metadata `held-restore-paths` before retiring their file ledger entries.
-Directory classification waits while those identities lack a local file receipt, including
-after interruption or restart. Each file's restore ownership is retired atomically with its
-own verified file ledger receipt, so a later offline deletion cannot inherit old restore
-authority. A path excluded locally releases its ownership before snapshot selection; it no
-longer blocks unrelated directory operations. A complete manifest/feed can also retire an
-identity no longer in the remote inventory. Restore identities join the manifest's durable
-recheck set, so partial inventory or a restart cannot be mistaken for remote absence.
-The document is removed when
-all have settled. An interrupted snapshot resumes its checkpoint or re-establishes coverage.
-This prevents a restore in progress from being mistaken for deletion or movement of an empty
-remote directory. Directory review during reconciliation can corroborate a tree returned to
-its original location without publishing directory operations or replaying a pending request.
-Pending file-write recovery checks current local exclusions before adopting or installing
-the target. An excluded write retains its exact intent and private stage without publishing
-the file or discarding its bytes. Including the path again allows ordinary verified recovery.
-Projection classifications are checkpointed per completed inspection in the vault's host
-database, so disconnecting or replacing a connection retains that work. Settled indexed
-inventories enumerate names without reading every file; new untracked content is examined
-in bounded background passes. Tracked edits and explicit file events are not deferred.
-An ordinary acknowledged file without a saved projection inspection also reuses its verified
-ledger identity when the settled index still matches; managed paths and pending edits do not
-use that shortcut.
-While candidates remain unexamined, the scanner preserves missing tracked identities and
-postpones rename publication rather than inferring deletion from partial content evidence.
-An incomplete bounded content pass preserves existing deletion holds and queued decisions;
-only a complete pass can settle confirmed deletions. Directory-review evidence alone may unblock
-an explicit put-back early: it checks its chosen missing targets independently and retains
-their restore identities until settlement. Ordinary deferred content discovery keeps the
-restore decision queued, so restarting comparison cannot reset its budget inside one sync.
-Matching durable scan hints count as completed work
-before the cold-file budget is charged, so restart discovery can advance without rereading.
-Cold indexed files use bounded concurrent reads with time-based cooperative yields. A saved
-verified hash matching the current index needs no content read. Index metadata alone cannot
-supply a hash for previously unknown bytes. Private recovery archives are not live vault
-projections: their journal owners and explicit recovery paths retain the independent checks.
-
-Push-verdict cache stages carry a durable `push-cache` purpose in the private write journal
-before allocation. The host inventories that journal and the private staging directory for
-the SDK's serial recovery boundary. Only explicitly marked caches with no live pull-write
-or pull-cleanup owner may be reclaimed. Unknown artifacts, unreadable metadata and stages
-that may contain unpublished bytes remain intact for recovery.
-
-Pull cleanup owners and retained stage aliases commit with the exact ledger update;
-private bytes wait for durable acknowledgement. Cleanup retires owners in a final batch,
-and connection departure drains committed cleanup before dropping its authority.
-Captured removals use a connection-local retained-object summary. Victims remain private
-for at least 24 hours; changed retained bytes restore exclusively or appear as a root
-conflict file if their former parent is unavailable. Unknown recovery artifacts are kept.
-Once a private removal-summary replacement is durable, its captured prior control record
-is retired only after fresh byte verification of both the prior and successor records. Public files and retained payloads keep
-their normal retention; independently changed metadata is preserved too. Disconnect
-and guarded reset settle removal decisions through recovery before dropping the ledger.
-
-Repeated local uploads have a per-file quiet period measured from the last completed
-local upload of that file: 10 seconds through 10 KiB, 20 seconds through 100 KiB, and 30 seconds
-above that. Other files, deletes and renames proceed independently. Waiting edits stay
-pending; explicit sync, background, normal quit and plugin unload attempt to flush them.
-Pause takes precedence over flushing. Competing incoming versions use ordinary conflict
-handling. Quiet deadlines are memory-only: the file and its unchanged durable baseline
-remain the restart obligation, so a new runtime uploads unsent disk edits immediately.
-First uploads and incoming-write notifications pass straight through to the engine's
-ordinary watcher checks; initial and reconnected pulls never enter upload pacing.
-
-Explicit server deletion can retire an unpublished receipt after its writer has drained.
-Its incoming bytes are moved into private recovery storage and reported through the existing
-recovery notice. The owned write-journal entry first keeps the retained locator and a
-`server-deletion` retirement generation. Departure then records the completed retained copy
-with its private destination, size and SHA-256 before dropping the active installation
-receipt. Startup and guarded reset finish that conversion after an interruption. This never
-acknowledges a server version or publishes incoming bytes at a public path. Unresolved local
-backups still require recovery.
-Whole-vault receipts retain their legacy plugin-private recovery locator; scoped receipts
-retain their connection-private locator. A journal owner does not change the storage area,
-and a scoped connection cannot settle evidence outside its private area.
-Preserved legacy backups carry a durable archive plan (private destination, size and SHA-256)
-before they move into recovery storage. Startup and guarded test reset finish that same plan,
-verify the kept bytes and mark its journal record archived. Completed archives remain
-recorded and discoverable through the recovery notice, but do not block new connections.
-Missing bytes or a mismatching archive remain unresolved; this never restores a public file
-or deletes retained data.
-
-On desktop, a pending move may retain its source object's identity: device, inode and exact
-nanosecond birth time. The host checks it again on the captured object before applying a
-conditional effect. Missing birth-time authority never falls back to stat or equal content.
-Adapter-only hosts do not expose this capability; after a restart a pending move holds a
-present source and retains its owned stage until the decision can safely resolve.
-
-## Device-local node metadata caches
-
-Node path snapshots in vault-scoped `abele-node-path-cache:<registration>` keys are
-disposable metadata, never retained file edits. Startup and node removal delete snapshots
-for absent registrations. A snapshot is at most 32,768 characters; the family shares a
-65,536-character budget including keys. Eviction leaves active models intact; missing
-snapshots are rebuilt from the node. Agent choices (`abele.node.last-agent:`) and debugger
-launch arguments (`abele-debug-launch-arguments:`) each share a 32,768-character budget.
-Their older entries are trimmed at startup and after writes, prioritizing the entry just saved.
-Permission decisions and recovery evidence are not subject to these cache budgets.
+The offline/paused pending count is computed from a read-only local scan against the personal
+ledger, using this device's selective and ignore filters. A failed first server request does not
+mean there are no local edits; counting asks the server nothing and acknowledges no changes.
 
 ## Durable device intent and recovery evidence
 
@@ -4295,61 +4334,26 @@ and are archived before returning the fallback, surviving subsequent replacement
 malformed-choice notice is shown once per app until a successful write; ordinary reads
 and evidence inspection do not reset it.
 
-## File triggers
+## Column flight diagnostics
 
-File watches are stored in device-local Obsidian storage for the vault. Each entry
-contains the owning chat path, watched vault-relative paths or globs, and its
-creation and most recent wake timestamps. Device-local storage also holds the recent
-wake timestamps used for pausing, the pause state, and pending file changes with their
-watch IDs and causal chat IDs.
-The chat log records the delivered paths and any additional event counts with the wake divider.
-
-Background node command checkpoints, output and queued wakes live in a local
-IndexedDB inbox for the vault. The chat stores wake references. Other installations
-do not inherit the local inbox or its command ownership.
-
-The local output limit is 8 MiB per command and 32 MiB per vault inbox. If collection
-reaches a limit, consumed output can free space. If no space is available, the inbox
-records an output gap and continues collecting the command’s exit.
-
-### Background HTTP tasks
-
-The device-local background inbox holds redacted HTTP records, pending wakes, and the last
-committed replay ID. A replayable GET also keeps its approved request template with key
-references, never expanded credentials. A one-shot request keeps its task metadata and
-committed output and is marked interrupted if the app restarts while the request is open.
-Chat history carries compact wake markers and read references. The device-local inbox
-holds the output itself.
-
-Background scripts use the same local inbox. It keeps records and terminal status without
-saving a runnable continuation. When the plugin starts again, a previously running
-script becomes interrupted and keeps its previously committed records.
-
-### Standing listeners
-
-The device-local background inbox also stores each chat's listener ID, chat and branch
-binding, script path and revision, non-secret parameters, device label, startup choice,
-last poll time and state. A single transaction commits a page's items, pending sequences,
-page boundary and received cursor. The confirmed cursor advances in order after the
-saved turns and any service acknowledgement. Duplicate filtering covers queued IDs
-and the last 1024 confirmed IDs. A full inbox leaves the incoming page uncommitted.
-
-The chat transcript includes the external data delivered to the model, with the
-wake ID, sequences and external, started and completed markers. A saved completion
-can settle a pending batch after interruption. Copies of the transcript carry no
-authority to run a listener. Stop keeps the local backlog and clears the startup flag.
-Starting again with the same script path and parameters on the original branch keeps
-that position and backlog. On a branch without the original setup, the new listener
-drops the old local pending copy and requests replay from the last confirmed cursor.
-Once registration commits, cancelling setup or returning to the original branch
-cannot restore that copy. The service must redeliver all unconfirmed items.
-A different script or parameters replace the stopped subscription and discard its local
-backlog without acknowledging it. Deleting the chat removes the local subscription.
-The device-local inbox does not move with the chat to another device.
-
-Voice input stores its connection kind in `ai.voice.kind`. Older settings default to Chat
-Completions. The speech server connection stores its address, model, optional language and
-key ID in `speechEndpoint`, `speechModelId`, `speechLanguage` and `speechApiKeyId` within
-`ai.voice`. A key typed for the server is stored under `abele-speech-server`; settings from an
-earlier version may name another saved key, which goes on working. The Voice input transfer
-section carries both connections and can include their referenced secrets. Key values live in the secret store.
+Opt-in column flight diagnostics use device-local `localStorage`: `abele-columns-flight`
+contains the current page's `performance.timeOrigin` as a string, and
+`abele-columns-flight-buffer` retains a JSON envelope with up to 500 records of time,
+code site, document length, viewport bounds and sequence counter. Unknown viewport bounds
+are `-1`. Recording flushes synchronously every 20 pending records or 100 ms, with a
+100 ms heartbeat for pending records. Editor update, redraw, decoration, input and selection
+boundaries additionally flush on entry and exit, including measure requests during an update.
+Those measure-request entries have an optional `detail` containing up to six caller stack
+frames (at most 1200 characters) to locate the requesting code. Note text, note paths and
+DOM content are not stored.
+Redraw entries also retain bounded metadata: selection offsets, up to 64 changed ranges,
+200 collected decoration ranges and 256 old editor tiles, including widget identities,
+block/sides, lengths and parent consistency. Widget lifecycle entry/exit hooks are scoped
+to that redraw and flushed synchronously, including host widgets. No document content or
+DOM contents are included in this metadata.
+The serialized buffer is capped at 65,536 characters, keeping the newest records that fit;
+oversized traces from previous loads are compacted during plugin startup. Site names are
+limited to 128 characters and details to 1,200 characters, including redraw metadata.
+A flag from an earlier page load cannot enable recording, so relaunch preserves the last
+saved trace for inspection. A same-page `storage` event applies a changed flag; removing
+the flag and sending that event stops recording. Neither key is synced or transferred.
