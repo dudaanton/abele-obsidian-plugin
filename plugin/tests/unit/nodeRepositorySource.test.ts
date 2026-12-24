@@ -37,6 +37,38 @@ const commitDetails = (commit: string) => ({
   message: 'Sample change',
 })
 describe('node repository source through the validated client contract', () => {
+  const matchPage = (from: number, count: number, cursor: string | null) => ({
+    entries: Array.from({ length: count }, (_, index) => ({
+      path: 'app.ts',
+      line: from + index,
+      text: 'sample',
+      content_id: null as string | null,
+    })),
+    cursor,
+    incomplete: false,
+    omissions: [] as string[],
+  })
+  it('shows the first thousand matches of a common word and says there are more', async () => {
+    const { client, source } = fixture()
+    const search = vi
+      .spyOn(client.repository, 'search')
+      .mockResolvedValueOnce(matchPage(1, 600, 'next') as never)
+      .mockResolvedValueOnce(matchPage(601, 600, 'more') as never)
+    const request = {
+      ref: WORKING_TREE,
+      scope: 'repo' as const,
+      query: { text: 'sample' },
+      glob: '',
+      limitBytes: 0,
+    }
+    const found = await source.search(request)
+    expect(found).toMatchObject({ total: 1000, capped: true })
+    expect(found.files[0].lines).toHaveLength(1000)
+    expect(search).toHaveBeenCalledTimes(2)
+    search.mockResolvedValue(matchPage(1, 1, 'same') as never)
+    await expect(source.search(request)).rejects.toThrow()
+    source.dispose()
+  })
   it('re-observes a stale folder read after a watch-driven reread so its file opens at the newest revision', async () => {
     let stale = true
     const f = nodeRepositoryFixture({

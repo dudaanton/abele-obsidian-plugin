@@ -304,12 +304,14 @@ export class NodeRepositorySource implements RepositorySource {
       entries.push(...page.entries)
       incomplete ||= page.incomplete
       for (const note of page.omissions) omissions.add(note)
-      if (
-        entries.length > max ||
-        bytes > 4 * 1024 * 1024 ||
-        (page.cursor && cursors.has(page.cursor))
-      )
-        throw new UiError(uiMessage('streamBError.b930e16c73'))
+      const repeated = !!page.cursor && cursors.has(page.cursor)
+      if (repeated || entries.length > max || bytes > 4 * 1024 * 1024) {
+        if (repeated || !allowIncomplete) throw new UiError(uiMessage('streamBError.b930e16c73'))
+        // The caller shows what there is and says that it is not all.
+        entries.length = Math.min(entries.length, max)
+        incomplete = true
+        break
+      }
       cursor = page.cursor ?? undefined
       if (cursor) cursors.add(cursor)
     } while (cursor)
