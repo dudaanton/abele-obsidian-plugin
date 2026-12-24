@@ -17,6 +17,7 @@ import { TFile } from 'obsidian'
 import * as triggerHost from '@/automations/VaultFileTriggers'
 import { FileTriggers } from '@/automations/FileTriggers'
 import { ChatService } from '@/ai/ChatService'
+import type { ChatSending } from '@/ai/session/ChatSending'
 import { AgentLoop } from '@/ai/client/AgentLoop'
 import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -89,6 +90,24 @@ afterEach(() => session.destroy())
 /** What the person sees in the conversation. */
 const bubbles = () =>
   session.allMessages.value.filter((m) => m.role === 'user').map((m) => m.content)
+
+it('is unsaved from the moment it is in the conversation', async () => {
+  fakeLoop(() => false)
+  let read = () => {}
+  const model = vi
+    .spyOn((session as unknown as { sending: ChatSending }).sending, 'modelMessage')
+    .mockImplementationOnce(async (bubble) => {
+      await new Promise<void>((resolve) => (read = resolve))
+      return { role: 'user', content: bubble.content, timestamp: 1 }
+    })
+  session.persistence.dirty = false
+  const sent = session.sendMessage('with a slow attachment')
+  await vi.waitFor(() => expect(model).toHaveBeenCalled())
+  expect(bubbles()).toEqual(['with a slow attachment'])
+  expect(session.persistence.dirty).toBe(true)
+  read()
+  await sent
+})
 
 describe('sending while the agent is working', () => {
   it('waits instead of being thrown away', async () => {

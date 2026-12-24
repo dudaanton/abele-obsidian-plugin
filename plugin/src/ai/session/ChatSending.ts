@@ -600,6 +600,8 @@ export class ChatSending {
       : null
     this.transcript.appendChatMessage(userMsg)
     this.transcript.updateVisibleMessages()
+    // It is only in memory from here on, however long what the model reads of it takes to build.
+    this.host.markDirty()
     for (const entry of readers) {
       const route = this.host.interceptor.routeOf(entry)
       // A separate request, never awaited by the main turn (including queued injections).

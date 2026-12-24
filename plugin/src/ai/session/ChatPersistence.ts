@@ -821,8 +821,12 @@ export class ChatPersistence {
     if (this.dirty && this.persistFailed && this.host.currentChatFile.value && !this.host.commentId)
       await this.host.save()
     // Automatic flush is deliberately best-effort: it logs write errors and keeps dirty=true.
-    // Releasing/closing must not mistake that fulfilled Promise for a durable save.
-    if (this.dirty || this.writing !== null) throw new UiError(uiMessage('streamBError.dee0fd6565'))
+    // Releasing/closing must not mistake that fulfilled Promise for a durable save, nor one that
+    // began meanwhile, or a look at the file, for a refusal.
+    while (this.writing) await this.writing.catch(() => {})
+    // Something was said while that was being written.
+    if (this.dirty && !this.persistFailed) await this.host.flush()
+    if (this.dirty) throw new UiError(uiMessage('streamBError.dee0fd6565'))
   }
 
   /** Inspect current source after an expansion's write/confirmation failed, without replaying it. */

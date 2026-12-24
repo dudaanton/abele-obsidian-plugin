@@ -4,7 +4,7 @@
  * They used to do nothing and say nothing, which reads as broken. The tree is still not moved
  * under a turn in progress, but the person is told why.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { Notice } from 'obsidian'
 import { ChatSession } from '@/ai/ChatSession'
 import { ChatService } from '@/ai/ChatService'
@@ -22,6 +22,8 @@ beforeEach(() => {
   vi.spyOn(session, 'save').mockResolvedValue(undefined)
   Notice.shown.length = 0
 })
+
+afterEach(() => session.destroy())
 
 describe('while the agent is answering', () => {
   it('refuses to branch, and says so', () => {
