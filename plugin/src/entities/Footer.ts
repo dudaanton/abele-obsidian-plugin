@@ -60,7 +60,9 @@ export class Footer {
           this.load(true)
         },
         AbeleConfig.getInstance().refreshDelay
-      )
+      ),
+      // The note may be indexed after the reload above has run on its old properties.
+      () => void this.load(true)
     )
 
     this.watcherInitialized = true

@@ -45,6 +45,13 @@ function getNewTimeEntryPath(params?: {
   return rendered
 }
 
+/** Ends a timer unless its note already has an end: one stopped on another device keeps its own. */
+export const stopTimeEntryFile = async (file: TFile, at = dayjs()): Promise<void> => {
+  await GlobalStore.getInstance().app.fileManager.processFrontMatter(file, (frontmatter) => {
+    if (!frontmatter.end) frontmatter.end = at.format(DATETIME_FORMAT)
+  })
+}
+
 export const stopActiveTimeEntry = async (): Promise<boolean> => {
   const store = GlobalStore.getInstance()
   const rawList = toRaw(store.timeEntryList.value) as unknown as TimeEntryList | null
@@ -57,9 +64,7 @@ export const stopActiveTimeEntry = async (): Promise<boolean> => {
   for (const active of actives) {
     const file = store.app.vault.getAbstractFileByPath(active.entryPath)
     if (file instanceof TFile) {
-      await store.app.fileManager.processFrontMatter(file, (frontmatter) => {
-        frontmatter.end = now.format(DATETIME_FORMAT)
-      })
+      await stopTimeEntryFile(file, now)
     }
   }
 

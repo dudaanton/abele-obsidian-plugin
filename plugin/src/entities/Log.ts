@@ -204,7 +204,9 @@ export class Log {
           console.debug('log file changed')
         },
         AbeleConfig.getInstance().refreshDelay
-      )
+      ),
+      // The note may be indexed after the reload above has run on its old properties.
+      () => void this.load(true)
     )
     if (this.targetFilePath) {
       this.targetFileWatcher = new FileWatcher(

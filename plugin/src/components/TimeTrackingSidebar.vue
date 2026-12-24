@@ -113,8 +113,8 @@ import { useIntersectionObserver } from '@vueuse/core'
 import { inViewNow } from '@/helpers/intersection'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { TimeEntryList } from '@/entities/TimeEntryList'
-import { TimeEntry, DATETIME_FORMAT } from '@/entities/TimeEntry'
-import { createTimeEntry } from '@/commands/createTimeEntry'
+import { TimeEntry } from '@/entities/TimeEntry'
+import { createTimeEntry, stopTimeEntryFile } from '@/commands/createTimeEntry'
 import { TFile } from 'obsidian'
 import { DATE_FORMAT } from '@/constants/dates'
 import Chart from './obsidian/Chart.vue'
@@ -175,9 +175,7 @@ const dayDuration = (date: string): string =>
 const stopSingle = async (entry: TimeEntry) => {
   const file = store.app.vault.getAbstractFileByPath(entry.entryPath)
   if (file instanceof TFile) {
-    await store.app.fileManager.processFrontMatter(file, (fm) => {
-      fm.end = dayjs().format(DATETIME_FORMAT)
-    })
+    await stopTimeEntryFile(file)
   }
 }
 

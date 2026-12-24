@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import dayjs from 'dayjs'
+import { TFile } from 'obsidian'
+import { flushPromises } from '@vue/test-utils'
 import { TimeEntryList } from '@/entities/TimeEntryList'
+import { toggleTimerFor } from '@/composables/useTimerButton'
 import { createTimeEntry, stopActiveTimeEntry } from '@/commands/createTimeEntry'
 import { getNoteData } from '@/helpers/notesUtils'
 import { AbeleConfig } from '@/services/AbeleConfig'
@@ -121,5 +124,40 @@ describe('time entry creation and stopping', () => {
     expect(await getNoteData('Timers/Old.md')).toMatchObject({ end: '2024-03-01T00:01:00' })
     expect(await getNoteData('2024-03-01.md')).toMatchObject({ end: null })
     expect(openLinkText).toHaveBeenCalledWith('2024-03-01.md', '', false)
+  })
+})
+
+describe('a timer stopped elsewhere before its note is indexed here', () => {
+  const PATH = 'Timers/Sample.md'
+  const running = { type: 'time-entry', start: '2024-02-29T12:00:00' }
+  const stopped = { ...running, end: '2024-02-29T13:00:00' }
+  /** The note arrives with an end while the metadata cache still holds the old properties. */
+  const arriveStopped = async () => {
+    app = useVault([{ path: PATH, frontmatter: running }])
+    installList()
+    const file = app.vault.getAbstractFileByPath(PATH) as TFile
+    await app.fileManager.processFrontMatter(file, (fm) => {
+      fm.end = stopped.end
+    })
+    app.setFrontmatter(PATH, running)
+    app.emit('vault', 'modify', file)
+    await vi.advanceTimersByTimeAsync(1000)
+    return file
+  }
+
+  it('keeps the end already in the note', async () => {
+    const file = await arriveStopped()
+    expect(list!.activeEntries.value).toHaveLength(1)
+    await stopActiveTimeEntry()
+    expect(await app.vault.read(file)).toContain('2024-02-29T13:00:00')
+    expect(await app.vault.read(file)).not.toContain('2024-03-01')
+  })
+
+  it('stops showing it as running once the note is indexed', async () => {
+    const file = await arriveStopped()
+    app.setFrontmatter(PATH, stopped)
+    app.emit('metadataCache', 'changed', file)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(list!.activeEntries.value).toHaveLength(0)
   })
 })
