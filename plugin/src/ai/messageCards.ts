@@ -219,8 +219,10 @@ export function removeMessageBlock(text: string, messageId: string, near?: numbe
   for (let i = 0; i < lines.length; i++) {
     const open = opening.exec(lines[i].trim())
     if (!open) continue
+    // More ticks than it was opened with close it too, as in any code block.
+    const closing = new RegExp(`^\`{${open[1].length},}$`)
     let end = i + 1
-    while (end < lines.length && lines[end].trim() !== open[1]) end++
+    while (end < lines.length && !closing.test(lines[end].trim())) end++
     if (end >= lines.length) break
     if (parseMessageBlock(lines.slice(i + 1, end).join('\n'))?.message === messageId) {
       found.push({ start: i, end })

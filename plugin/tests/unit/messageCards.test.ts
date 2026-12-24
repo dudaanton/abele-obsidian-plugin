@@ -365,6 +365,12 @@ describe('removing a card from its note', () => {
     expect(removeMessageBlock(note, 'm1', second)).toBe(card('m1', 'first'))
   })
 
+  it('ends the card at a longer line of ticks, keeping what comes after', () => {
+    const longer = card('m1') + '`'
+    const note = [longer, '', 'Between', '', '```js', 'x()', '```'].join('\n')
+    expect(removeMessageBlock(note, 'm1')).toBe('Between\n\n```js\nx()\n```')
+  })
+
   it('leaves a note with no such card as it was', () => {
     expect(removeMessageBlock('Just text', 'm1')).toBe('Just text')
   })
