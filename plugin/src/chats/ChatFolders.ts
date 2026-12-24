@@ -37,6 +37,12 @@ interface Catalog {
   nodes: Record<string, string | null>
 }
 const CATALOG_FILE = '_folders.abelechats'
+const catalogFrom = (text: string): Catalog => {
+  const data = JSON.parse(text) as Catalog
+  if (data.version !== 1 || !Array.isArray(data.folders) || !data.nodes)
+    throw new Error('Invalid chat folder catalog')
+  return data
+}
 
 /** Synced logical folders; storage directories never determine placement. */
 export class ChatFolders {
@@ -106,6 +112,20 @@ export class ChatFolders {
   private record(path: string): FolderRecord | undefined {
     return this.catalog.folders.find((folder) => this.folderPath(folder.id) === path)
   }
+  /** The folder at a path, by the id it keeps when another device renames or moves it. */
+  private idAt(path: string): string {
+    const record = this.record(path)
+    if (!record) throw new Error(t('chatTree.folderMissing'))
+    return record.id
+  }
+  private byId(id: string): FolderRecord {
+    const record = this.catalog.folders.find((folder) => folder.id === id)
+    if (!record) throw new Error(t('chatTree.folderMissing'))
+    return record
+  }
+  private nameTaken(parent: string | null, name: string): boolean {
+    return this.catalog.folders.some((other) => other.parent === parent && other.name === name)
+  }
   membershipOf(key: string): string | null | undefined {
     void this.revision.value
     if (this.membership.has(key)) return this.membership.get(key)
@@ -136,17 +156,19 @@ export class ChatFolders {
   setHidden(path: string, hidden: boolean): Promise<void> {
     return this.mutate(async () => {
       await this.load()
-      const record = this.record(path)
-      if (!record) throw new Error(t('chatTree.folderMissing'))
-      record.hidden = hidden
-      if (!hidden) {
-        for (const folder of this.catalog.folders) {
-          const parent = this.folderPath(folder.id)
-          if (path.startsWith(`${parent}/`)) folder.hidden = false
-        }
-      }
-      await this.persist()
+      const id = this.idAt(path)
+      await this.commit(() => {
+        this.byId(id).hidden = hidden
+        if (!hidden) this.reveals(this.folderPath(id))
+      })
     })
+  }
+  /** Shows the folder at a path and every folder it is in. */
+  private reveals(path: string): void {
+    for (const folder of this.catalog.folders) {
+      const parent = this.folderPath(folder.id)
+      if (path === parent || path.startsWith(`${parent}/`)) folder.hidden = false
+    }
   }
   async reveal(key: string): Promise<void> {
     const path = this.folderOf(key)
@@ -157,12 +179,25 @@ export class ChatFolders {
     if (!this.root.value) throw new Error(t('chatTree.configureFolder'))
     return this.root.value
   }
-  private async persist(): Promise<void> {
-    await ChatStorage.getInstance().ensureFolder(this.path(''))
-    await ChatStorage.getInstance().writeFolderAccess(
-      `${this.root.value}/${CATALOG_FILE}`,
-      JSON.stringify(this.catalog)
-    )
+  /**
+   * Makes one change to the catalog as the file holds it at the moment of writing. Reading the
+   * chats before it can take a while, and folders another device made meanwhile are in the file by
+   * then: written from what was read first, they would be lost on every device. `edit` changes
+   * `this.catalog`, and answers false when there is nothing to write.
+   */
+  private async commit(edit: () => boolean | void): Promise<void> {
+    const before = this.catalog
+    const storage = ChatStorage.getInstance()
+    try {
+      await storage.ensureFolder(this.path(''))
+      await storage.writeFolderAccess(`${this.root.value}/${CATALOG_FILE}`, (text) => {
+        this.catalog = catalogFrom(text ?? JSON.stringify(before))
+        return edit() === false && text !== null ? text : JSON.stringify(this.catalog)
+      })
+    } catch (error) {
+      this.catalog = before
+      throw error
+    }
     this.publish()
   }
   private publish(): void {
@@ -198,10 +233,7 @@ export class ChatFolders {
     }
     const file = this.app.vault.getAbstractFileByPath(`${this.root.value}/${CATALOG_FILE}`)
     if (file instanceof TFile) {
-      const data = JSON.parse(await ChatStorage.getInstance().readNavigationFile(file)) as Catalog
-      if (data.version !== 1 || !Array.isArray(data.folders) || !data.nodes)
-        throw new Error('Invalid chat folder catalog')
-      this.catalog = data
+      this.catalog = catalogFrom(await ChatStorage.getInstance().readNavigationFile(file))
     }
     const membership = new Map(
       [...this.membership].filter(([key]) => !!this.service.getSession(key))
@@ -279,11 +311,11 @@ export class ChatFolders {
     const identity = this.nodeScopeIdentity(folder)
     return this.mutate(async () => {
       await this.load()
-      const record = this.record(folder)
-      if (!record || this.nodeScopeIdentity(folder) !== identity)
-        throw new Error(t('chatTree.folderMissing'))
-      record.nodeScope = parsed
-      await this.persist()
+      const id = this.idAt(folder)
+      if (this.nodeScopeIdentity(folder) !== identity) throw new Error(t('chatTree.folderMissing'))
+      await this.commit(() => {
+        this.byId(id).nodeScope = parsed
+      })
     })
   }
   nodeScopeOwner(folder: string): NodeScopeOwner {
@@ -336,25 +368,27 @@ export class ChatFolders {
     return this.mutate(async () => {
       await this.load()
       if (!validName(name)) throw new Error(t('chatTree.invalidFolder'))
-      if (parent && !this.record(parent)) throw new Error(t('chatTree.folderMissing'))
-      if (this.record(parent ? `${parent}/${name}` : name))
-        throw new Error(t('chatTree.folderExists'))
-      this.catalog.folders.push({
-        id: crypto.randomUUID(),
-        name,
-        parent: this.record(parent)?.id ?? null,
-        order: this.catalog.folders.length,
+      const parentId = parent ? this.idAt(parent) : null
+      await this.commit(() => {
+        if (parentId) this.byId(parentId)
+        if (this.nameTaken(parentId, name)) throw new Error(t('chatTree.folderExists'))
+        this.catalog.folders.push({
+          id: crypto.randomUUID(),
+          name,
+          parent: parentId,
+          order: this.catalog.folders.length,
+        })
       })
-      await this.persist()
     })
   }
   setAccess(folder: string, modes: Record<string, ToolMode>): Promise<void> {
     return this.mutate(async () => {
       await this.load()
-      const record = this.record(folder)
-      if (!record) throw new Error(t('chatTree.folderMissing'))
-      record.access = { ...record.access, ...modes }
-      await this.persist()
+      const id = this.idAt(folder)
+      await this.commit(() => {
+        const record = this.byId(id)
+        record.access = { ...record.access, ...modes }
+      })
     })
   }
   move(id: string, folder: string): Promise<void> {
@@ -367,12 +401,8 @@ export class ChatFolders {
     }))
     return this.mutate(async () => {
       await this.load()
-      const target = this.record(folder)
-      if (folder && !target) throw new Error(t('chatTree.folderMissing'))
-      for (const ancestor of this.catalog.folders) {
-        const path = this.folderPath(ancestor.id)
-        if (folder === path || folder.startsWith(`${path}/`)) ancestor.hidden = false
-      }
+      const id = folder ? this.idAt(folder) : null
+      const nodes: string[] = []
       for (const source of sources) {
         const session = this.service.getSession(source.id)
         if (
@@ -380,7 +410,6 @@ export class ChatFolders {
           (!session || session.conversationVersion.value !== source.version)
         )
           continue
-        const id = target?.id ?? null
         if (session) {
           const file = session.currentChatFile.value
           if (file) await this.assignFile(file, id)
@@ -388,10 +417,13 @@ export class ChatFolders {
         } else {
           const file = this.app.vault.getAbstractFileByPath(source.id)
           if (file instanceof TFile && file.extension === 'abchat') await this.assignFile(file, id)
-          else if (source.id.startsWith('node:')) this.catalog.nodes[source.id] = id
+          else if (source.id.startsWith('node:')) nodes.push(source.id)
         }
       }
-      await this.persist()
+      await this.commit(() => {
+        if (id) this.reveals(this.folderPath(this.byId(id).id))
+        for (const node of nodes) this.catalog.nodes[node] = id
+      })
     })
   }
   /** Drops a deleted node chat's placement from the synced catalog. */
@@ -399,8 +431,7 @@ export class ChatFolders {
     return this.mutate(async () => {
       await this.load()
       if (!(id in this.catalog.nodes)) return
-      delete this.catalog.nodes[id]
-      await this.persist()
+      await this.commit(() => delete this.catalog.nodes[id])
     })
   }
   private async assignFile(file: TFile, id: string | null): Promise<void> {
@@ -435,14 +466,15 @@ export class ChatFolders {
         throw new Error(t('chatTree.invalidFolder'))
       const parentId = target?.id ?? null
       if (record.parent === parentId) return
-      if (
-        this.catalog.folders.some(
-          (other) => other.parent === parentId && other.name === record.name
-        )
-      )
-        throw new Error(t('chatTree.folderExists'))
-      record.parent = parentId
-      await this.persist()
+      await this.commit(() => {
+        const moving = this.byId(record.id)
+        if (moving.parent === parentId) return false
+        // Another device may have moved the target into this folder meanwhile.
+        for (let at = parentId; at; at = this.byId(at).parent)
+          if (at === moving.id) throw new Error(t('chatTree.invalidFolder'))
+        if (this.nameTaken(parentId, moving.name)) throw new Error(t('chatTree.folderExists'))
+        moving.parent = parentId
+      })
     })
   }
   rename(folder: string, name: string): Promise<void> {
@@ -450,14 +482,12 @@ export class ChatFolders {
       await this.load()
       if (!folder) throw new Error(t('chatTree.renameRoot'))
       if (!validName(name)) throw new Error(t('chatTree.invalidFolder'))
-      const record = this.record(folder)
-      if (!record) throw new Error(t('chatTree.folderMissing'))
-      if (
-        this.catalog.folders.some((other) => other.parent === record.parent && other.name === name)
-      )
-        throw new Error(t('chatTree.folderExists'))
-      record.name = name
-      await this.persist()
+      const id = this.idAt(folder)
+      await this.commit(() => {
+        const record = this.byId(id)
+        if (this.nameTaken(record.parent, name)) throw new Error(t('chatTree.folderExists'))
+        record.name = name
+      })
     })
   }
   remove(folder: string): Promise<void> {
@@ -466,29 +496,32 @@ export class ChatFolders {
       if (!folder) throw new Error(t('chatTree.deleteRoot'))
       const record = this.record(folder)
       if (!record) return
-      for (const child of this.catalog.folders) {
-        if (child.parent !== record.id) continue
-        const original = child.name
-        let suffix = 2
-        while (
-          this.catalog.folders.some(
-            (other) =>
-              other !== child && other.parent === record.parent && other.name === child.name
-          )
-        )
-          child.name = `${original} ${suffix++}`
-        child.parent = record.parent
-      }
       for (const [key, id] of this.membership) {
         if (id !== record.id) continue
         const file = this.app.vault.getAbstractFileByPath(key)
         if (file instanceof TFile) await this.assignFile(file, record.parent)
         else this.membership.set(key, record.parent)
       }
-      for (const [key, id] of Object.entries(this.catalog.nodes))
-        if (id === record.id) this.catalog.nodes[key] = record.parent
-      this.catalog.folders = this.catalog.folders.filter((folder) => folder !== record)
-      await this.persist()
+      await this.commit(() => {
+        const gone = this.catalog.folders.find((folder) => folder.id === record.id)
+        if (!gone) return false
+        for (const child of this.catalog.folders) {
+          if (child.parent !== gone.id) continue
+          const original = child.name
+          let suffix = 2
+          while (
+            this.catalog.folders.some(
+              (other) =>
+                other !== child && other.parent === gone.parent && other.name === child.name
+            )
+          )
+            child.name = `${original} ${suffix++}`
+          child.parent = gone.parent
+        }
+        for (const [key, id] of Object.entries(this.catalog.nodes))
+          if (id === gone.id) this.catalog.nodes[key] = gone.parent
+        this.catalog.folders = this.catalog.folders.filter((folder) => folder !== gone)
+      })
     })
   }
   destroy(): void {

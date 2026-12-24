@@ -553,3 +553,90 @@ it('files an open chat with unsaved edits through its own save, so it can still 
   expect(parseChatMetadata(await app.vault.read(file))?.treeFolderId).toBeNull()
   await expect(session.reconcileForSelectionReturn()).resolves.toBeUndefined()
 })
+
+const CATALOG = 'AI/Chats/_folders.abelechats'
+
+/** Another device's catalog arriving while this one is still reading the chats that changed. */
+async function meanwhile(
+  action: () => Promise<unknown>,
+  change: (catalog: { folders: Record<string, unknown>[]; nodes: Record<string, unknown> }) => void
+): Promise<void> {
+  await folders.reload()
+  const storage = ChatStorage.getInstance()
+  const refresh = storage.refreshHistory.bind(storage)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let entered!: () => void
+  const reading = new Promise<void>((resolve) => (entered = resolve))
+  const spy = vi.spyOn(storage, 'refreshHistory').mockImplementation(async () => {
+    entered()
+    await held
+    return refresh()
+  })
+  const done = action()
+  await reading
+  const known = app.vault.getAbstractFileByPath(CATALOG)
+  const catalog =
+    known instanceof TFile
+      ? JSON.parse(await app.vault.read(known))
+      : { version: 1, folders: [], nodes: {} }
+  change(catalog)
+  if (known instanceof TFile) await app.vault.modify(known, JSON.stringify(catalog))
+  else await app.vault.create(CATALOG, JSON.stringify(catalog))
+  release()
+  spy.mockRestore()
+  await done
+  await folders.reload()
+}
+const computer = { id: 'computer', name: 'Computer', parent: null, order: 9 }
+
+it('keeps folders another device made while a first folder is being created here', async () => {
+  await meanwhile(
+    () => folders.create('', 'Phone'),
+    (catalog) => catalog.folders.push(computer)
+  )
+  expect([...folders.paths].sort()).toEqual(['Computer', 'Phone'])
+})
+
+it.each([
+  ['rename', () => folders.rename('Sample', 'Renamed'), ['Computer', 'Other', 'Renamed']],
+  [
+    'moveFolder',
+    () => folders.moveFolder('Sample', 'Other'),
+    ['Computer', 'Other', 'Other/Sample'],
+  ],
+  ['remove', () => folders.remove('Sample'), ['Computer', 'Other']],
+  ['setHidden', () => folders.setHidden('Sample', true), ['Computer', 'Other', 'Sample']],
+  [
+    'setAccess',
+    () => folders.setAccess('Sample', { web_search: 'auto' }),
+    ['Computer', 'Other', 'Sample'],
+  ],
+  ['setNodeScope', () => folders.setNodeScope('Sample', []), ['Computer', 'Other', 'Sample']],
+  ['move', () => folders.move('node:sample', 'Sample'), ['Computer', 'Other', 'Sample']],
+  ['forgetNode', () => folders.forgetNode('node:gone'), ['Computer', 'Other', 'Sample']],
+] as const)('applies only its own %s to a catalog that just arrived', async (_name, act, paths) => {
+  await folders.create('', 'Sample')
+  await folders.create('', 'Other')
+  await folders.move('node:gone', 'Other')
+  await meanwhile(act, (catalog) => {
+    catalog.folders.push(computer)
+    catalog.folders.find((folder) => folder.name === 'Other')!.access = { fetch_url: 'auto' }
+    catalog.nodes['node:computer'] = 'computer'
+  })
+  expect([...folders.paths].sort()).toEqual([...paths])
+  expect(folders.access.value.Other).toEqual({ fetch_url: 'auto' })
+  expect(folders.folderOf('node:computer')).toBe('Computer')
+})
+
+it('renames the folder it was asked to when the other device moved it meanwhile', async () => {
+  await folders.create('', 'Sample')
+  await meanwhile(
+    () => folders.rename('Sample', 'Renamed'),
+    (catalog) => {
+      catalog.folders.push(computer)
+      catalog.folders[0].parent = 'computer'
+    }
+  )
+  expect(folders.paths).toContain('Computer/Renamed')
+})

@@ -487,11 +487,12 @@ export class ChatStorage {
     }
   }
 
-  async writeFolderAccess(path: string, content: string): Promise<void> {
+  /** `change` gets the file as it is at the write, or null for none, and answers what it becomes. */
+  async writeFolderAccess(path: string, change: (text: string | null) => string): Promise<void> {
     const vault = GlobalStore.getInstance().app.vault
     const file = vault.getAbstractFileByPath(path)
-    if (file instanceof TFile) await vault.modify(file, content)
-    else await vault.create(path, content)
+    if (file instanceof TFile) await vault.process(file, change)
+    else await vault.create(path, change(null))
   }
 
   private static instance: ChatStorage | null = null
