@@ -806,11 +806,11 @@ export const screens = {
   'screens.shareDetail.revokeMoreTip': 'Закрыть этот доступ; полученное останется у получателя',
   'screens.shareDetail.removeMenu': 'Закрыть доступ…',
   'screens.shareDetail.deleteMenu': 'Удалить с сервера…',
-  'screens.serverDelete.forbidden': 'Это соединение не разрешает такое действие.',
+  'screens.serverDelete.forbidden': 'Это подключение не разрешает такое действие.',
   'screens.serverDelete.unread':
     'Не удалось прочитать список файлов, которые будут удалены. Попробуйте ещё раз.',
   'screens.serverDelete.oldServer':
-    'Сервер слишком старый. Обновите его, чтобы удалить соединение.',
+    'Сервер слишком старый. Обновите его, чтобы удалить подключение.',
   'screens.serverDelete.readOnly':
     'Этот ключ даёт только чтение. Удалить файлы может лишь тот, кому разрешено их менять.',
   'screens.serverDelete.waitStop': 'Синхронизация ещё останавливается.',
@@ -818,9 +818,9 @@ export const screens = {
   'screens.serverDelete.waitDisconnect': 'Отключение на этом устройстве ещё не завершено.',
   'screens.serverDelete.waitAgain': 'Файлы на устройстве сохранены. Повторите «Удалить с сервера».',
   'screens.serverDelete.installRecovery':
-    'Установка файлов или восстановление сохранённых данных на этом устройстве не завершены. Соединение и данные для восстановления целы.',
+    'Установка файлов или восстановление сохранённых данных на этом устройстве не завершены. Подключение и данные для восстановления целы.',
   'screens.serverDelete.externalRecovery':
-    'Сначала нужно восстановить внешние файлы на этом устройстве или подготовить отключение. Соединение и данные для восстановления целы.',
+    'Сначала нужно восстановить внешние файлы на этом устройстве или подготовить отключение. Подключение и данные для восстановления целы.',
   'screens.serverDelete.stopFailed':
     'Не удалось остановить синхронизацию. Файлы на устройстве сохранены. Попробуйте ещё раз.',
   'screens.serverDelete.safetyFailed':
@@ -921,15 +921,17 @@ export const screens = {
   'screens.forge.write': 'Напишите комментарий',
   'screens.forge.commentTip': 'Отправить этот комментарий на сервис',
   'screens.forge.merge': 'Влить',
-  'screens.forge.mergeTip': 'Проверить и подтвердить слияние именно этого состояния пул-реквеста',
+  'screens.forge.mergeTip':
+    'Проверить запрос на слияние и подтвердить, что влить нужно именно это состояние',
   'screens.forge.noThreads':
     'API этого сервиса не поддерживает ответы в ветках ревью. Для таких обсуждений откройте страницу в браузере.',
-  'screens.forge.mergeTitle': 'Влить пул-реквест',
-  'screens.forge.mergeAsk': 'Влить пул-реквест #{number} в состоянии {head}? Ветка останется.',
+  'screens.forge.mergeTitle': 'Влить запрос на слияние',
+  'screens.forge.mergeAsk':
+    'Влить запрос на слияние #{number} в состоянии {head}? Ветка останется.',
   'screens.forge.mergeConfirmTip': 'Влить именно это состояние, не удаляя ветку',
   'screens.forgeInbox.refresh': 'Обновить уведомления',
   'screens.forgeInbox.readAll':
-    'Отметить показанные уведомления прочитанными; сами задачи и пул-реквесты не изменятся',
+    'Отметить показанные уведомления прочитанными; сами задачи и запросы на слияние не изменятся',
   'screens.forgeInbox.all': 'Все',
   'screens.forgeInbox.unread': 'Непрочитанные',
   'screens.forgeInbox.keeps':
@@ -945,11 +947,11 @@ export const screens = {
   'screens.forgeInbox.markRead': 'Отметить прочитанным (останется в списке)',
   'screens.forgeInbox.more':
     'Уведомлений больше, чем показано. Отметить все разом нельзя, пока список неполный.',
-  'screens.forgeInbox.account': 'Учётная запись уведомлений',
-  'screens.forgeInbox.github': 'Учётная запись уведомлений GitHub',
-  'screens.forgeInbox.unavailableConnection': 'Недоступное соединение',
-  'screens.forgeInbox.notChecked': 'учётная запись не проверена',
-  'screens.forgeInbox.gone': 'Это соединение недоступно. Выберите другую учётную запись.',
+  'screens.forgeInbox.account': 'Аккаунт уведомлений',
+  'screens.forgeInbox.github': 'Аккаунт уведомлений GitHub',
+  'screens.forgeInbox.unavailableConnection': 'Недоступное подключение',
+  'screens.forgeInbox.notChecked': 'аккаунт не проверен',
+  'screens.forgeInbox.gone': 'Это подключение недоступно. Выберите другой аккаунт.',
   'screens.forgeInbox.off':
     'Git-сервисы выключены. Включите их в настройках, чтобы читать уведомления.',
   'screens.propertyFile.open': 'Открыть',
@@ -1005,7 +1007,7 @@ export const screens = {
     other: 'Показать {count} неизменённые строки',
   },
   'screens.forgeInbox.tab': 'Уведомления Git',
-  'screens.forgeInbox.typePull': 'Пул-реквест',
+  'screens.forgeInbox.typePull': 'Запрос на слияние',
   'screens.forgeInbox.typeIssue': 'Задача',
   'screens.forgeInbox.typeCommit': 'Коммит',
   'screens.forgeInbox.typeRepository': 'Репозиторий',
@@ -1021,27 +1023,27 @@ export const screens = {
   'screens.checkbox.scheduled': 'Запланировано',
   'screens.checkbox.question': 'Вопрос',
   'screens.checkbox.important': 'Важно',
-  'screens.columns.proportionsTitle': 'Пропорции колонок',
+  'screens.columns.proportionsTitle': 'Пропорции столбцов',
   'screens.columns.weights': 'Доли',
-  'screens.columns.weightsDesc': 'По одному положительному числу на колонку, через двоеточие.',
-  'screens.columns.weightsWrong': 'Укажите по одному положительному числу на колонку.',
-  'screens.columns.changed': 'Заметка изменилась. Откройте меню колонок ещё раз.',
-  'screens.columns.failed': 'Не удалось изменить колонки.',
-  'screens.columns.add': 'Добавить колонку',
-  'screens.columns.left': 'Сдвинуть колонку влево',
-  'screens.columns.right': 'Сдвинуть колонку вправо',
+  'screens.columns.weightsDesc': 'По одному положительному числу на столбец, через двоеточие.',
+  'screens.columns.weightsWrong': 'Укажите по одному положительному числу на столбец.',
+  'screens.columns.changed': 'Заметка изменилась. Откройте меню столбцов ещё раз.',
+  'screens.columns.failed': 'Не удалось изменить столбцы.',
+  'screens.columns.add': 'Добавить столбец',
+  'screens.columns.left': 'Сдвинуть столбец влево',
+  'screens.columns.right': 'Сдвинуть столбец вправо',
   'screens.columns.proportions': 'Пропорции {ratio}',
   'screens.columns.custom': 'Свои пропорции…',
-  'screens.columns.aside': 'Сделать колонку боковой',
-  'screens.columns.main': 'Сделать колонку основной',
+  'screens.columns.aside': 'Сделать столбец боковым',
+  'screens.columns.main': 'Сделать столбец основным',
   'screens.columns.stack': 'На узком экране — одна под другой',
   'screens.columns.keep': 'На узком экране — рядом',
   'screens.columns.asideFirst': 'На узком экране — сначала боковые',
   'screens.columns.asideCollapse': 'На узком экране — сворачивать боковые',
-  'screens.columns.remove': 'Убрать колонки',
-  'screens.columns.options': 'Параметры колонок',
+  'screens.columns.remove': 'Убрать столбцы',
+  'screens.columns.options': 'Параметры столбцов',
   'screens.columns.unrendered':
-    'Не удалось показать колонки. Чтобы поправить это место, откройте исходный текст.',
+    'Не удалось показать столбцы. Чтобы поправить это место, откройте исходный текст.',
   'screens.noteActions.attachChatTo': 'Прикрепить чат к {name}…',
   'screens.noteActions.attached': 'Чат «{chat}» прикреплён к {name}',
   'screens.noteActions.theChat': 'чат',
@@ -1096,7 +1098,7 @@ export const screens = {
   'screens.abeleLink.failed': 'Ошибка ссылки Abele: {reason}',
   'screens.mapPlace.locate': 'Показать, где я',
   'screens.mapPlace.noLocation':
-    'Местоположение на этом устройстве недоступно. Проверьте службы геолокации и разрешения Obsidian и попробуйте ещё раз.',
+    'Геопозиция на этом устройстве недоступна. Проверьте службы геолокации и разрешения Obsidian и попробуйте ещё раз.',
   'screens.mapPlace.selected': 'Выбранное место',
   'screens.picker.chat': 'Поиск чата…',
   'screens.picker.chatNone': 'Чата с таким названием нет.',
@@ -1140,9 +1142,9 @@ export const screens = {
   'screens.startup.syncPaused':
     'Синхронизация на паузе. Возобновите её, чтобы синхронизировать это устройство.',
   'screens.startup.syncAttention':
-    'Некоторые соединения требуют внимания. Подробности — в настройках синхронизации.',
+    'Некоторые подключения требуют внимания. Подробности — в настройках синхронизации.',
   'screens.startup.syncPauseFailed':
-    'Некоторые соединения не удалось приостановить или возобновить. Подробности — в настройках синхронизации.',
+    'Некоторые подключения не удалось приостановить или возобновить. Подробности — в настройках синхронизации.',
   'screens.startup.syncConfig':
     'Не удалось обновить настройки синхронизации. Перезапустите Obsidian, чтобы восстановить работу.',
   'screens.startup.privateFile':
@@ -1156,8 +1158,8 @@ export const screens = {
   'screens.stl.detailed': 'Загружаем подробную модель…',
   'screens.stl.fit': 'Показать модель целиком',
   'screens.zen.title': 'Режим дзен',
-  'screens.columns.two': 'Две одинаковые колонки',
-  'screens.columns.three': 'Три одинаковые колонки',
+  'screens.columns.two': 'Два равных столбца',
+  'screens.columns.three': 'Три равных столбца',
   'screens.columns.withAside': 'Текст с боковой колонкой',
   'screens.commentAnchor.moved': 'Заметку переместили или закрыли. Выделите фрагмент ещё раз',
   'screens.zen.exit': 'Выйти из режима дзен',
@@ -1301,12 +1303,12 @@ export const screens = {
   'screens.tabs.changelog': 'Что нового в Abele',
   'screens.tabs.model': '3D-модель',
   'screens.tabs.external': 'Внешний файл',
-  'screens.tabs.offline': 'Недоступно без сети и через текущие соединения: {path}',
+  'screens.tabs.offline': 'Недоступно без сети и через текущие подключения: {path}',
   'screens.tabs.whatChanged': 'Что изменилось',
   'screens.tabs.wholeScript': 'Весь скрипт',
-  'screens.tabs.noPulls': 'Открытых пул-реквестов нет.',
+  'screens.tabs.noPulls': 'Открытых запросов на слияние нет.',
   'screens.tabs.noIssues': 'Открытых задач нет.',
-  'screens.tabs.allPulls': 'Все пул-реквесты с фильтрами, во вкладке',
+  'screens.tabs.allPulls': 'Все запросы на слияние с фильтрами, во вкладке',
   'screens.tabs.allIssues': 'Все задачи с фильтрами, во вкладке',
   'screens.tabs.actionFailed':
     'Не удалось завершить действие. Повторите, когда сервер будет доступен.',
@@ -1433,8 +1435,9 @@ export const screens = {
   'screens.said.unknownFailure': 'Неизвестная ошибка',
   'screens.said.nodeRequestFailed': 'Запрос к ноде не выполнен',
   'screens.said.defaultAccount':
-    'Прежде чем создавать pull request, выберите основной аккаунт этого сервиса.',
-  'screens.said.pullListCut': 'Список pull request неполный. Остальные смотрите на сайте сервиса.',
+    'Прежде чем создавать запрос на слияние, выберите основной аккаунт этого сервиса.',
+  'screens.said.pullListCut':
+    'Список запросов на слияние неполный. Остальные смотрите на сайте сервиса.',
   'screens.said.closeKeyWindows':
     'Закройте другие окна, которые используют ключи устройства для нод',
   'screens.said.closeStoreWindows': 'Закройте другие окна, которые используют данные этой ноды',

@@ -887,15 +887,17 @@ export const screens = {
   'screens.forge.write': 'Escribe un comentario',
   'screens.forge.commentTip': 'Publicar este comentario en el servicio',
   'screens.forge.merge': 'Fusionar',
-  'screens.forge.mergeTip': 'Revisar y confirmar la fusión de este estado exacto de la solicitud',
+  'screens.forge.mergeTip':
+    'Revisar y confirmar la fusión de este estado exacto de la pull request',
   'screens.forge.noThreads':
     'La API de este servicio no admite respuestas en hilos de revisión. Abre esas conversaciones en el navegador.',
-  'screens.forge.mergeTitle': 'Fusionar la solicitud',
-  'screens.forge.mergeAsk': '¿Fusionar la solicitud #{number} en {head}? La rama se conserva.',
+  'screens.forge.mergeTitle': 'Fusionar la pull request',
+  'screens.forge.mergeAsk':
+    '¿Fusionar la pull request #{number} en el estado {head}? La rama se conserva.',
   'screens.forge.mergeConfirmTip': 'Fusionar este estado exacto sin eliminar su rama',
   'screens.forgeInbox.refresh': 'Actualizar notificaciones',
   'screens.forgeInbox.readAll':
-    'Marcar como leídas las notificaciones mostradas; las incidencias y solicitudes no cambian',
+    'Marcar como leídas las notificaciones mostradas; las incidencias y pull requests no cambian',
   'screens.forgeInbox.all': 'Todas',
   'screens.forgeInbox.unread': 'No leídas',
   'screens.forgeInbox.keeps':
@@ -970,7 +972,7 @@ export const screens = {
     other: 'Mostrar {count} líneas sin cambios',
   },
   'screens.forgeInbox.tab': 'Notificaciones de Git',
-  'screens.forgeInbox.typePull': 'Solicitud',
+  'screens.forgeInbox.typePull': 'Pull request',
   'screens.forgeInbox.typeIssue': 'Incidencia',
   'screens.forgeInbox.typeCommit': 'Commit',
   'screens.forgeInbox.typeRepository': 'Repositorio',
@@ -1274,9 +1276,9 @@ export const screens = {
   'screens.tabs.offline': 'No disponible sin conexión ni con las conexiones actuales: {path}',
   'screens.tabs.whatChanged': 'Qué cambió',
   'screens.tabs.wholeScript': 'Script completo',
-  'screens.tabs.noPulls': 'No hay solicitudes abiertas.',
+  'screens.tabs.noPulls': 'No hay pull requests abiertas.',
   'screens.tabs.noIssues': 'No hay incidencias abiertas.',
-  'screens.tabs.allPulls': 'Todas las solicitudes, con filtros, en una pestaña',
+  'screens.tabs.allPulls': 'Todas las pull requests, con filtros, en una pestaña',
   'screens.tabs.allIssues': 'Todas las incidencias, con filtros, en una pestaña',
   'screens.tabs.actionFailed':
     'No se pudo completar la acción. Inténtalo de nuevo cuando el servidor esté disponible.',
@@ -1401,14 +1403,14 @@ export const screens = {
   'screens.said.unknownFailure': 'Error desconocido',
   'screens.said.nodeRequestFailed': 'La solicitud al nodo falló',
   'screens.said.defaultAccount':
-    'Elige una cuenta predeterminada para este servicio antes de crear un pull request.',
+    'Elige una cuenta predeterminada para este servicio antes de crear una pull request.',
   'screens.said.pullListCut':
     'La lista de pull requests está incompleta. Abre el servicio para ver el resto.',
   'screens.said.closeKeyWindows':
     'Cierra las otras ventanas que usan las claves de dispositivo de los nodos',
   'screens.said.closeStoreWindows': 'Cierra las otras ventanas que usan los datos de este nodo',
-  'screens.said.diffNeedsBase': 'Para comparar confirmaciones hace falta una base del repositorio.',
-  'screens.said.noCommits': 'La rama no tiene confirmaciones que comparar.',
+  'screens.said.diffNeedsBase': 'Para comparar commits hace falta una base del repositorio.',
+  'screens.said.noCommits': 'La rama no tiene commits que comparar.',
   'screens.said.nodeClosed': 'Se cerró la conexión con el nodo',
   'screens.said.reconnectNode': 'Vuelve a conectar este nodo en los ajustes de nodos',
   'screens.said.pasteNodeToken': 'Pega un token de instalación del nodo',

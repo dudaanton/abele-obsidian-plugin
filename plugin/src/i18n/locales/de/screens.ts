@@ -860,15 +860,14 @@ export const screens = {
   'screens.forge.commentAction': 'Kommentieren',
   'screens.forge.write': 'Kommentar schreiben',
   'screens.forge.commentTip': 'Diesen Kommentar beim Dienst veröffentlichen',
-  'screens.forge.merge': 'Zusammenführen',
+  'screens.forge.merge': 'Mergen',
   'screens.forge.mergeTip':
-    'Prüfen und bestätigen, dass genau dieser Stand des Pull Requests zusammengeführt wird',
+    'Prüfen und bestätigen, dass genau dieser Stand des Pull Requests gemergt wird',
   'screens.forge.noThreads':
     'Antworten in Review-Threads sind über die API dieses Dienstes nicht möglich. Öffnen Sie solche Unterhaltungen im Browser.',
-  'screens.forge.mergeTitle': 'Pull Request zusammenführen',
-  'screens.forge.mergeAsk':
-    'Pull Request #{number} bei {head} zusammenführen? Der Branch bleibt erhalten.',
-  'screens.forge.mergeConfirmTip': 'Genau diesen Stand zusammenführen, ohne den Branch zu löschen',
+  'screens.forge.mergeTitle': 'Pull Request mergen',
+  'screens.forge.mergeAsk': 'Pull Request #{number} bei {head} mergen? Der Branch bleibt erhalten.',
+  'screens.forge.mergeConfirmTip': 'Genau diesen Stand mergen, ohne den Branch zu löschen',
   'screens.forgeInbox.refresh': 'Benachrichtigungen aktualisieren',
   'screens.forgeInbox.readAll':
     'Die hier gezeigten Benachrichtigungen als gelesen markieren; Issues und Pull Requests bleiben unverändert',
@@ -1090,7 +1089,7 @@ export const screens = {
   'screens.startup.privateFile':
     'Die Frage zur privaten Datei konnte nicht geöffnet werden. Öffnen Sie die Notiz erneut, um es noch einmal zu versuchen.',
   'screens.startup.twoCursors':
-    'Abele merkt sich jetzt, wo Sie jede Notiz verlassen haben, und das Plugin „Remember cursor position“ ebenfalls. Beide scrollen Notizen beim Öffnen: Schalten Sie jenes Plugin aus oder das Merken der Position in den Einstellungen von Abele. Abele lässt Sprünge zu einer Überschrift, einem Suchergebnis oder einer Buchmarkierung an ihrem Ziel.',
+    'Abele merkt sich jetzt, wo Sie jede Notiz verlassen haben, und das Plugin „Remember cursor position“ ebenfalls. Beide scrollen Notizen beim Öffnen: Schalten Sie jenes Plugin aus oder das Merken der Position in den Einstellungen von Abele. Abele lässt Sprünge zu einer Überschrift, einem Suchergebnis oder einer Hervorhebung im Buch an ihrem Ziel.',
   'screens.stl.waiting': 'Warten auf eine freie Ansicht…',
   'screens.stl.failed': 'Das Modell konnte nicht angezeigt werden: {reason}',
   'screens.stl.loading': 'Modell wird geladen…',
@@ -1110,8 +1109,8 @@ export const screens = {
   'screens.book.title': 'Buch',
   'screens.book.repaired': 'Reparierte Links: {done}; übersprungen: {skipped}; Fehler: {failed}.',
   'screens.book.repairFailed':
-    'Die Links der Markierungen konnten nicht repariert werden: {reason}',
-  'screens.book.highlightFailed': 'Die Markierung konnte nicht gespeichert werden: {reason}',
+    'Die Links der Hervorhebungen konnten nicht repariert werden: {reason}',
+  'screens.book.highlightFailed': 'Die Hervorhebung konnte nicht gespeichert werden: {reason}',
   'screens.book.openNote': 'Öffnen Sie eine Notiz für das Zitat',
   'screens.book.quoteAdded': 'Zitat zu {name} hinzugefügt',
   'screens.book.theNote': 'der Notiz',
@@ -1133,11 +1132,11 @@ export const screens = {
   'screens.book.bookmarksStay': 'Die Lesezeichen bleiben in {old}: {next} enthält etwas anderes.',
   'screens.book.placesStay': 'Die Lesepositionen bleiben in {old}: {next} enthält etwas anderes.',
   'screens.book.noTemplate':
-    'Die Vorlage für Markierungen {path} fehlt: Die Markierung wird ohne sie geschrieben.',
+    'Die Vorlage für Hervorhebungen {path} fehlt: Die Hervorhebung wird ohne sie geschrieben.',
   'screens.book.followed':
     'Zur Stelle gesprungen, an der dieses Buch auf einem anderen Gerät verlassen wurde.',
   'screens.book.noSpeech': 'Vorlesen ist auf diesem Gerät nicht verfügbar.',
-  'screens.book.highlight': 'Markierung',
+  'screens.book.highlight': 'Hervorhebung',
   'screens.book.linkingHere': 'Notizen, die hierher verweisen',
   'screens.book.findForms': '{words} im Buch suchen',
   'screens.request.copied': 'Als curl kopiert, Schlüssel nach Namen',
@@ -1150,7 +1149,7 @@ export const screens = {
   'screens.request.copyCurl': 'Als curl kopieren',
   'screens.request.editEnv': 'Umgebung bearbeiten',
   'screens.request.newEnv': 'Neue Umgebung',
-  'screens.request.noNode': 'Kein verbundener Node speichert Anfragen',
+  'screens.request.noNode': 'Kein verbundener Knoten speichert Anfragen',
   'screens.request.newTitle': 'Neue Anfrage',
   'screens.request.newPlaceholder': 'Bestellung anlegen',
   'screens.request.server': 'Serveradresse',
@@ -1163,8 +1162,8 @@ export const screens = {
   'screens.request.noScript': 'Es gibt kein Skript namens {name}',
   'screens.request.chooseFirst': 'Wählen Sie zuerst ein Projekt in der Anfragen-Ansicht',
   'screens.request.chooseProject':
-    'Wählen Sie das Node-Projekt, dessen Anfragen gezeigt werden sollen.',
-  'screens.request.oldNode': 'Dieser Node speichert noch keine Anfragen. Aktualisieren Sie ihn.',
+    'Wählen Sie das Knotenprojekt, dessen Anfragen gezeigt werden sollen.',
+  'screens.request.oldNode': 'Dieser Knoten speichert noch keine Anfragen. Aktualisieren Sie ihn.',
   'screens.bases.chart': 'Diagramm',
   'screens.bases.chartType': 'Diagrammtyp',
   'screens.bases.line': 'Linie',
@@ -1272,7 +1271,7 @@ export const screens = {
   'screens.book.pageOf': 'Seite {number} von {total}',
   'screens.request.reveal': 'In der Sammlung anzeigen',
   'screens.request.nothingImported': 'Nichts importiert',
-  'screens.request.noAnswer': 'Der Node hat nicht geantwortet',
+  'screens.request.noAnswer': 'Der Knoten hat nicht geantwortet',
   'screens.request.notSent': 'Nicht gesendet',
   'screens.savedKey.saved': 'Gespeicherter Schlüssel',
   'screens.bases.none': 'Ohne Wert',
