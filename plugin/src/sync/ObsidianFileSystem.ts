@@ -1633,11 +1633,6 @@ export class ObsidianFileSystem implements FileSystem {
     const folders = (await this.physicalPaths()).folders
     yield* this.directories.list([...folders])
   }
-  /** A folder token's subtree, or undefined when the whole vault is enumerated. */
-  private boundedScope(): string | undefined {
-    const requested = typeof this.fileScope === 'function' ? this.fileScope() : this.fileScope
-    return requested && requested !== '/' ? requested : undefined
-  }
   /** Bounded alias recheck inside an existing placement lease; recovery runs before it. */
   async listChildren(parent: string) {
     this.runtimeFence?.assertReady()
@@ -3108,43 +3103,6 @@ export class ObsidianFileSystem implements FileSystem {
     const standing = await this.rawStat(path)
     if (standing === null || standing.type === 'file') return standing
     throw conflictAt(path, standing)
-  }
-
-  /**
-   * Whether two names are one file, as far as a stat can tell — see `move`.
-   *
-   * Obsidian's own rename refuses an existing destination except for a case-only rename on a
-   * case-insensitive volume, so the worst a stat collision can cost is a spurious error: two
-   * distinct files agreeing on type, size, mtime and ctime would be let through here and
-   * refused by the disk, never renamed one over the other.
-   */
-  private async sameFile(source: string, standing: Stat): Promise<boolean> {
-    const origin = await this.rawStat(source)
-    return (
-      origin !== null &&
-      origin.type === standing.type &&
-      origin.size === standing.size &&
-      origin.mtime === standing.mtime &&
-      origin.ctime === standing.ctime
-    )
-  }
-
-  /**
-   * Whether the folder holds this exact name, which is how a rename is known to have taken.
-   * Null when the listing could not say.
-   *
-   * Both case and Unicode spelling must match the actual listed path. A listing that failed
-   * is *not* a no: read as one, a rename that has already happened would be sent round again
-   * and reported as a conflict the vault would hold for ever.
-   */
-  private async spelledExactly(target: string): Promise<boolean | null> {
-    const wanted = target
-    try {
-      const listed = await this.disk.list(folderOf(target))
-      return listed.files.some((held) => held === wanted)
-    } catch {
-      return null
-    }
   }
 }
 
