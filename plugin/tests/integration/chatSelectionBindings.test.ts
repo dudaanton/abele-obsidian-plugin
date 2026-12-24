@@ -502,3 +502,28 @@ it('never retargets stale source and leaves card path recoverable when mapping f
   expect(result.targetPath).toBe('Cards/Sample.md')
   expect(session.allMessages.value[0].content).not.toContain('[[')
 })
+
+it('brings the other chats over when one cannot be read, and says so', async () => {
+  await app.vault.createFolder('Cards')
+  await app.vault.create('Cards/Sample.md', 'Sample')
+  await bind()
+  session.destroy()
+  const bound = await app.vault.read(file())
+  const others = ['AI/Chats/sample-second.abchat', 'AI/Chats/sample-third.abchat']
+  for (const path of others) await app.vault.create(path, bound)
+  vi.spyOn(renderer, 'replyMarkdownText').mockImplementation(async (source) =>
+    source.replace(/\[\[([^|\]]+)\|([^\]]+)\]\]/g, '$2')
+  )
+  const read = app.vault.read.bind(app.vault)
+  vi.spyOn(app.vault, 'read').mockImplementation((target) =>
+    target.path === PATH ? Promise.reject(new Error('sample read failure')) : read(target)
+  )
+  await expect(followChatBindingRename('Cards/Sample.md', 'Cards/Renamed.md')).rejects.toThrow(
+    'sample read failure'
+  )
+  expect(parseChat(await read(file())).messages[0].content).toContain('[[Cards/Sample|')
+  for (const path of others)
+    expect(
+      parseChat(await read(app.vault.getAbstractFileByPath(path) as TFile)).messages[0].content
+    ).toContain('[[Cards/Renamed|')
+})

@@ -7,6 +7,7 @@ import { renameBoundMessage } from './chatBindingEdits'
 import { replyMarkdownText } from './replyMarkdown'
 import { deferRecovery, readChatSnapshot, rewriteChat } from './chatCopy'
 import { serializeChat } from './ChatLog'
+import type { TFile } from 'obsidian'
 
 let renaming: Promise<void> = Promise.resolve()
 /** Run after existing note/comment rename maintenance. Open sessions keep one writer. */
@@ -18,13 +19,13 @@ export function followChatBindingRename(oldPath: string, newPath: string): Promi
       [...CommentService.getInstance().sessions.values()].find(
         (s) => s.currentChatFile.value?.path === path
       )
-    for (const file of app.vault.getFiles().filter((f) => f.extension === 'abchat')) {
+    const follow = async (file: TFile): Promise<void> => {
       const session = owner(file.path)
       if (session) {
         await new ChatSelectionBindings(session).rename(oldPath, newPath)
-        continue
+        return
       }
-      if (await deferRecovery(app, file)) continue
+      if (await deferRecovery(app, file)) return
       const { content: prior, parsed: loaded } = await readChatSnapshot(app, file)
       if (
         !loaded.metadata ||
@@ -33,7 +34,7 @@ export function followChatBindingRename(oldPath: string, newPath: string): Promi
         ) &&
           !loaded.metadata.bindingRecovery?.some((e) => e.targetPath === oldPath))
       )
-        continue
+        return
       const messages = await Promise.all(
         loaded.messages.map((m) => renameBoundMessage(m, oldPath, newPath, replyMarkdownText))
       )
@@ -63,6 +64,17 @@ export function followChatBindingRename(oldPath: string, newPath: string): Promi
         }
       )
     }
+    // One chat that cannot follow leaves the others to, and is told of once they have.
+    const failures: unknown[] = []
+    for (const file of app.vault.getFiles().filter((f) => f.extension === 'abchat')) {
+      try {
+        await follow(file)
+      } catch (error) {
+        console.error('[Abele] Chat cards did not follow a rename', file.path, error)
+        failures.push(error)
+      }
+    }
+    if (failures.length) throw failures[0]
   })
   renaming = work.catch(() => {})
   return work
