@@ -153,9 +153,9 @@ describe.skipIf(!available)('reading a book aloud', () => {
       fake.pace = 2
       const reachedTwo = !!(await until(() => said().includes('Chapter 2'), 20000))
       await until(() => view.model.chapter.startsWith('Chapter 2'))
-      const chapter = view.model.chapter
+      const shown = view.model.chapter
       leaf.detach()
-      return { offered, first, marked, bar, state, reachedTwo, chapter }
+      return { offered, first, marked, bar, state, reachedTwo, chapter: shown }
     `)
     expect(r.error).toBeUndefined()
     expect(r.offered).toBe(true)
