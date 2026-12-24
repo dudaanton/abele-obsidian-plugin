@@ -537,18 +537,19 @@ const downloadItem = async (item: MediaItem) => {
       downloadedUrls.set(item.url, localPath)
     }
 
-    // Replace URL in all files that reference it
-    const filesToUpdate = new Set<string>()
+    // Replace URL in the chosen files that reference it; one taken out of the choice keeps it
+    const filesToUpdate = new Set([item.filePath])
     for (const i of items.value) {
-      if (i.url === item.url) filesToUpdate.add(i.filePath)
+      if (i.url === item.url && i.status !== 'done' && chosen.has(keyOf(i)))
+        filesToUpdate.add(i.filePath)
     }
     for (const fp of filesToUpdate) {
       await replaceAllInNote(fp, item.url, localPath)
     }
 
-    // Mark all items with the same URL across all files as done
+    // Mark the items with the same URL in those files as done
     items.value = items.value.map((i) =>
-      i.url === item.url && i.status !== 'done'
+      i.url === item.url && i.status !== 'done' && filesToUpdate.has(i.filePath)
         ? { ...i, status: 'done' as const, savedPath: localPath }
         : i
     )

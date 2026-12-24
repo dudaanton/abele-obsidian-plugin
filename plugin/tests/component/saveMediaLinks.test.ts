@@ -113,3 +113,35 @@ it('leaves alone a property named only after the scan', async () => {
   const { saved, text } = await save(`---\nphoto: ${URL_A}\n---\n![](${URL_A})`, 'photo')
   expect(text).toBe(`---\nphoto: ${URL_A}\n---\n![[${saved}]]`)
 })
+
+it('leaves a note alone where the picture is not chosen, though another note has it too', async () => {
+  const app = useVault([
+    { path: 'chosen-note.md', content: `![](${URL_A})` },
+    { path: 'other-note.md', content: `![](${URL_A})` },
+  ])
+  const wrapper = mount(SaveMediaModal, {
+    shallow: true,
+    global: { stubs: { ObsidianModal: { template: '<div><slot /></div>' } } },
+  })
+  const read = (path: string) => app.vault.read(app.vault.getFileByPath(path)!)
+  try {
+    const state = (wrapper.vm as any).$.setupState
+    await state.scan()
+    const other = state.items.find((i: { filePath: string }) => i.filePath === 'other-note.md')
+    state.toggle(other)
+    await state.downloadAll()
+    await flushPromises()
+
+    expect(await read('chosen-note.md')).toMatch(/^!\[\[/)
+    expect(await read('other-note.md')).toBe(`![](${URL_A})`)
+
+    // It is still there to be chosen, and takes the file saved already.
+    const left = state.items.find((i: { filePath: string }) => i.filePath === 'other-note.md')
+    expect(left.status).toBe('pending')
+    state.toggle(left)
+    await state.downloadAll()
+    expect(await read('other-note.md')).toBe(await read('chosen-note.md'))
+  } finally {
+    wrapper.unmount()
+  }
+})
