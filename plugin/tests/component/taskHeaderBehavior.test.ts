@@ -229,6 +229,18 @@ describe('task header controls', () => {
     })
   })
 
+  it('tells its days anew when midnight passes over the open note', async () => {
+    await task.load()
+    await task.setEventDate(dayjs('2028-02-01'))
+    await task.setDueDate(dayjs('2028-01-31'))
+    await render()
+    expect(button('date').props('textRight')).toBe('Tomorrow')
+    expect(button('due').props()).toMatchObject({ textRight: 'Today', color: undefined })
+    await vi.advanceTimersByTimeAsync(31 * 60_000)
+    expect(button('date').props('textRight')).toBe('Today')
+    expect(button('due').props()).toMatchObject({ textRight: 'Yesterday', color: 'red' })
+  })
+
   it('confirms, cancels and clears recurrence through its modal', async () => {
     await render()
     expect(button('recurrence').props('label')).toBe('Set repeat')

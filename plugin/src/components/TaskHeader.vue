@@ -127,7 +127,7 @@ import { t } from '@/i18n'
 import { ref, computed, onMounted } from 'vue'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { addSubtask, subtasksOfPath } from '@/commands/subtasks'
-import dayjs from 'dayjs'
+import type dayjs from 'dayjs'
 import { TaskHeader } from '@/entities/TaskHeader'
 import { DISPLAY_DATE_FORMAT } from '@/constants/dates'
 import { areaCompactDate as compactDate } from '@/helpers/areaDateFormat'
@@ -136,6 +136,7 @@ import NavigationPager from './NavigationPager.vue'
 import { openFile } from '@/helpers/vaultUtils'
 import DateTimePickerModal from './DateTimePickerModal.vue'
 import RecurrencePickerModal from './RecurrencePickerModal.vue'
+import { useDate } from '@/composables/useDate'
 import { useTimerButton } from '@/composables/useTimerButton'
 import { useScriptButtons } from '@/composables/useScriptButtons'
 
@@ -170,11 +171,14 @@ const formatTime = (time: dayjs.Dayjs | null): string | null => {
   return time.format('HH:mm')
 }
 
+// A note left open past midnight tells its days anew, as the task cards do.
+const { now: today } = useDate()
+
 // The date as a code beside its glyph: the near days by name, the rest as a short date.
 const dayCode = (date: dayjs.Dayjs | null, time: dayjs.Dayjs | null) => {
   if (!date) return undefined
-  const diff = date.startOf('day').diff(dayjs().startOf('day'), 'day')
-  const day = Math.abs(diff) <= 1 ? relativeDay(diff) : compactDate(date)
+  const diff = date.startOf('day').diff(today.value.startOf('day'), 'day')
+  const day = Math.abs(diff) <= 1 ? relativeDay(diff) : compactDate(date, today.value)
   return time ? `${day} ${time.format('HH:mm')}` : day
 }
 
@@ -187,7 +191,7 @@ const isOverdue = computed(
   () =>
     !!props.task.due &&
     !props.task.completedAt &&
-    props.task.due.startOf('day').isBefore(dayjs().startOf('day'))
+    props.task.due.startOf('day').isBefore(today.value.startOf('day'))
 )
 const hasAnything = computed(
   () => !!(props.task.date || props.task.due || props.task.recurrence || props.task.completedAt)
