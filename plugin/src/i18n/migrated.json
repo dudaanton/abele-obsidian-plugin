@@ -1323,7 +1323,7 @@
     },
     {
       "path": "repository/node.ts",
-      "text": "\\b",
+      "text": "(?![\\w$])",
       "reason": "Search regular-expression syntax"
     },
     {
