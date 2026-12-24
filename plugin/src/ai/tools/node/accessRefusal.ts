@@ -3,14 +3,13 @@ import type { NodeChatTarget } from '@/ai/nodeScope'
 /**
  * Why a node tool was refused, in a form the chat can act on: what was missing and where the
  * agent wanted to go. The tool's line in the chat offers the one thing that would let it through —
- * giving this chat access there, approving on this device, or opening the Node panel — instead of
- * only saying no.
+ * giving this chat access there, or opening the Node panel — instead of only saying no.
  */
 export interface NodeAccessRefusal {
   /**
-   * `no-access`: the chat may not reach that place; `not-approved`: it may, but this device has
-   * not confirmed it; `no-worktree`: the place it named does not exist; `offline`: the node is not
-   * connected.
+   * `no-access`: the chat may not reach that place; `no-worktree`: the place it named does not
+   * exist; `offline`: the node is not connected. `not-approved` is only read: chats kept it when
+   * each device had to approve access for itself. It is answered as `no-access` now.
    */
   kind: 'no-access' | 'not-approved' | 'no-worktree' | 'offline'
   /** Empty when the chat has no node access at all and the call named no node. */
@@ -23,6 +22,10 @@ export interface NodeAccessRefusal {
   /** `edit` when the call would have changed files where the chat may only read. */
   access?: 'edit' | 'run'
 }
+
+/** Access was there when the call began. For the agent, which passes the way back on. */
+export const NODE_ACCESS_REMOVED =
+  "This chat's access to this node was revoked while the call was running. The person gives it again with Give this chat access under this call, or in this chat: the access button at the bottom left of the message box, then Node access."
 
 /**
  * A node tool's refusal for want of access: the message is what the agent reads, the refusal is
@@ -68,7 +71,8 @@ export function accessCovers(entries: readonly Covering[], want: NodeAccessWant)
     if (e.node_id !== want.node_id) return false
     if (want.access === 'edit' && e.access !== 'edit' && e.access !== 'run') return false
     if (want.access === 'run' && e.access !== 'run') return false
-    if (e.kind === 'node') return true
+    // A call that named only the node, as listing its folders does, needs any place there.
+    if (e.kind === 'node' || !want.project_id) return true
     if (e.project_id !== want.project_id) return false
     if (e.kind === 'project') return true
     return (

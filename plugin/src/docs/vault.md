@@ -827,12 +827,12 @@ turn them into instructions or emphasis. A highlight whose exact anchor no longe
 not relocated to another occurrence; its removal remains available in the message actions.
 
 A node tool-call `msg` refused for want of access may carry `nodeAccessRefusal`: `kind`
-(`no-access`, `not-approved`, `no-worktree` or `offline`), `node_id` (empty when the chat had no
-node access at all), and where known `project_id`, `target` (`kind` with `worktree_id` or
-`workspace_id`), `access` (`edit` when the call would have changed files where the chat may only
-read), `wanted` and `known` (the worktree asked for and the branches there are). It is what the
-chat shows under the call with its way through; it grants nothing, and the agent reads the call's
-text result only. Giving access afterwards never repeats the call.
+(`no-access`, `no-worktree`, `offline`, or in older chats `not-approved`, shown as `no-access`),
+`node_id` (empty when the chat had no node access at all), and where known `project_id`, `target`
+(`kind` with `worktree_id` or `workspace_id`), `access` (`edit` when the call would have changed
+files where the chat may only read), `wanted` and `known` (the worktree asked for and the branches
+there are). It is what the chat shows under the call with its way through; it grants nothing, and
+the agent reads the call's text result only. Giving access afterwards never repeats the call.
 
 A comment tool-call `msg` may carry `replyProposal`: `id`, `parent` (chat path), `message` (parent
 reply id), `before` (expected full source), `from` and `old` (verified source passage), `text`

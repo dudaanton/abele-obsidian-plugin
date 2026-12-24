@@ -90,6 +90,24 @@ describe('a node call refused for want of access', () => {
     expect(result.content[0].text).toContain('old')
   })
 
+  it('says access was revoked, and where to give it, when that happens during the call', async () => {
+    const { call, client, session } = setup()
+    client.readFile.mockImplementationOnce(async () => {
+      session.overrides.value = { nodeScope: [] }
+      return { content_id: 'sample', content: '' } as never
+    })
+    const failure = (await call('node_read', { path: 'sample.txt' }).catch(
+      (error: unknown) => error
+    )) as NodeAccessRefusalError
+    expect(await refusal(Promise.reject(failure))).toMatchObject({
+      kind: 'no-access',
+      node_id: 'sample-node',
+    })
+    expect(failure.message).toContain('revoked while the call was running')
+    expect(failure.message).toContain('Give this chat access')
+    expect(failure.message).not.toMatch(/approv/i)
+  })
+
   it('says the node is not connected when it is offline', async () => {
     const { call, client } = setup()
     client.connected = false

@@ -167,8 +167,7 @@
           v-if="message.nodeAccessRefusal"
           :refusal="message.nodeAccessRefusal"
           :given="nodeAccessGiven"
-          :approves="nodeAccessApproves"
-          @act="(r: Refusal, named?: NodeScopeEntry[]) => emit('node-access', r, named)"
+          @act="(r: Refusal) => emit('node-access', r)"
         />
         <AiChatMessageDetails
           v-if="expanded"
@@ -458,7 +457,6 @@ import StatusDot from './obsidian/StatusDot.vue'
 import AiReplyOriginalDialog from './AiReplyOriginalDialog.vue'
 import NodeAccessRefusal from './chat/NodeAccessRefusal.vue'
 import type { NodeAccessRefusal as Refusal } from '@/ai/tools/node/accessRefusal'
-import type { NodeScopeEntry } from '@/ai/nodeScope'
 import ChatToolImage from './chat/ChatToolImage.vue'
 import ChatToolFiles from './chat/ChatToolFiles.vue'
 import AiChatMessageDetails from './AiChatMessageDetails.vue'
@@ -524,8 +522,6 @@ const props = defineProps<{
   replyGone?: string[]
   /** The chat has since been given the access a refused node call wanted. */
   nodeAccessGiven?: boolean
-  /** What approving a refused node call here would confirm, by entry. */
-  nodeAccessApproves?: NodeScopeEntry[]
   /** Whether "Rewind" is offered on a user message: a chat that keeps a rewind log. */
   canRewind?: boolean
   /** This user message's turn changed files that can still be put back. */
@@ -563,7 +559,7 @@ const emit = defineEmits<{
   /** Go to the words a place in this question replies to. */
   (e: 'show-reply', to: ChatReplyTo): void
   /** A refused node call's way through was pressed. */
-  (e: 'node-access', refusal: Refusal, named?: NodeScopeEntry[]): void
+  (e: 'node-access', refusal: Refusal): void
   /** Take back file changes: everything from this message on, or this turn's alone. */
   (e: 'rewind', messageId: string, mode: 'since' | 'turn'): void
   /** Open another session on the node, one that wrote to this one, in its own chat. */

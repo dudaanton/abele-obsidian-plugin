@@ -471,7 +471,7 @@ export const streamBErrors = {
   'streamBError.427b10788e':
     'Īpašnieka apstiprinājumam jānorāda precīzs konfigurētais piekļuves ieraksts un dalībnieks',
   'streamBError.80385f9f65':
-    'Šīs ierīces īpašnieka apstiprinājuma mezgla piekļuvei šajā sarunā nav, vai arī tas ir mainīts vai atsaukts',
+    'Saruna vai tās piekļuve mezglam mainījās, kamēr izsaukums tika izpildīts',
   'streamBError.f853b4f079':
     'Atlase šķērso Markdown formatējumu. Atlasiet fragmentu vienā teksta posmā.',
   'streamBError.bafdbeb11b':

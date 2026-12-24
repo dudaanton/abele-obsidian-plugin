@@ -10,8 +10,8 @@ import {
   type NodeScopeChat,
   nodeScopeEntries,
 } from '../../nodeScope'
-import { NodeAccessRefusalError, type NodeAccessWant } from './accessRefusal'
-import { GIVE_ACCESS, NO_NODE_ACCESS, NODE_ACCESS_NOT_APPROVED } from './guidance'
+import { NODE_ACCESS_REMOVED, NodeAccessRefusalError, type NodeAccessWant } from './accessRefusal'
+import { GIVE_ACCESS, NO_NODE_ACCESS } from './guidance'
 
 // One call of a node tool: whom it talks to, what still lets it go on, and how its answer is
 // handed out in pages. The tools themselves live beside this file.
@@ -174,10 +174,7 @@ export class NodeToolCall {
       principal = connection.principal(),
       generation = connection.authorizationGeneration
     if (!host.ledger.approvedNode(session, node, principal))
-      throw new NodeAccessRefusalError(NODE_ACCESS_NOT_APPROVED, {
-        kind: 'not-approved',
-        ...place,
-      })
+      throw new NodeAccessRefusalError(NODE_ACCESS_REMOVED, { kind: 'no-access', ...place })
     this.require(host.ledger.guardNode(session, node, principal))
     const identity = session.nodeScopeIdentity,
       conversation = session.conversationVersion.value,

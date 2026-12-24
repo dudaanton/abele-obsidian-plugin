@@ -32,6 +32,15 @@ describe('a refused node call and the access that lets it through', () => {
     expect(accessCovers([{ kind: 'node', node_id: 'n2' }], want)).toBe(false)
   })
 
+  it('is let through by any place on the node when the call named only the node', () => {
+    const entry = { kind: 'project' as const, node_id: 'n1', project_id: 'p1' }
+    expect(accessCovers([entry], { node_id: 'n1' })).toBe(true)
+    expect(accessCovers([entry], { node_id: 'n2' })).toBe(false)
+    expect(accessCovers([{ ...entry, access: 'read' }], { node_id: 'n1', access: 'edit' })).toBe(
+      false
+    )
+  })
+
   it('says a place by its names, never its ids', () => {
     const names = { node: 'sample-node', folder: 'sample-folder', branch: 'sample-branch' }
     expect(nodeScopeTitle(names)).toBe('sample-folder / sample-branch')

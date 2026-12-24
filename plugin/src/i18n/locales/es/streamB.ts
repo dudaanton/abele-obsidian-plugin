@@ -322,7 +322,6 @@ export const streamB = {
   'streamB.run.a1533f': 'Ejecución de {v0}',
   'streamB.newChat.db1838': 'Nuevo chat',
   'streamB.switchesToWhenTheAgentFinishes.9ba25e': 'Cambia a «{v0}» cuando termine el agente',
-  'streamB.couldNotApproveNodeAccess.da714e': 'No se pudo aprobar el acceso al nodo',
   'streamB.noFiles.c219d9': 'Sin archivos',
   'streamB.fullVault.63b651': 'Toda la bóveda',
   'streamB.access.0fce24': 'Acceso: {v0}',
@@ -508,7 +507,6 @@ export const streamB = {
   'streamB.localApproval.1982d9': 'Aprobación local',
   'streamB.confirmThisChatSConfiguredAccessOn.df414a':
     'Confirma en este dispositivo el acceso configurado para este chat. Los ajustes copiados o sincronizados no conceden acceso por sí solos.',
-  'streamB.approveOnThisDevice.e68f82': 'Aprobar en este dispositivo',
   'streamB.chooseANode.8e9aff': 'Elige un nodo',
   'streamB.wholeNode.7eee73': 'Nodo completo',
   'streamB.wholeFolder.b38f07': 'Carpeta completa',
@@ -1014,13 +1012,10 @@ export const streamB = {
   'streamB.accessGivenAskTheAgentToTry.160b85':
     'Acceso concedido. Pide al agente que lo intente de nuevo',
   'streamB.thisChatHasNoNodeAccess.4bde3f': 'Este chat no tiene acceso a nodos',
-  'streamB.notApprovedOnThisDevice.f3612d': 'Sin aprobar en este dispositivo',
   'streamB.worktreesThere.cddd03': 'Árboles de trabajo disponibles: {v0}',
   'streamB.giveThisChatAccess.8eaead': 'Dar acceso a este chat',
   'streamB.openTheNodePanel.489e2d': 'Abrir el panel de nodos',
   'streamB.openThisChatSNodeAccess.6a8fb4': 'Abrir el acceso a nodos de este chat',
-  'streamB.thisChatSNodeAccessCameFrom.935985':
-    'El acceso a nodos de este chat procede de otro dispositivo; confirma aquí estos lugares',
   'streamB.connectOrWakeTheNode.0e8fa4': 'Conectar o reactivar el nodo',
   'streamB.thisChat.60e292': 'Este chat',
   'streamB.leadsBackToADiscussionAbove.2b077a': 'Lleva a una discusión de más arriba',
@@ -1848,7 +1843,6 @@ export const streamB = {
     'Esto detiene la respuesta{v0} y el proceso de la sesión. La conversación se conserva; tu próximo mensaje vuelve a iniciar la sesión.',
   'streamB.nodeUnavailable.8856e0': 'Nodo no disponible · {v0}',
   'streamB.noAccessToOnTheNode.26f7af': 'Sin acceso {v0}a {v1} en el nodo {v2}',
-  'streamB.notApprovedOnThisDevice.fbb3a1': 'No aprobado en este dispositivo: {v0}',
   'streamB.hasNoWorktreeNamed.602aac': '{v0} no tiene un árbol de trabajo llamado {v1}',
   'streamB.theNodeIsNotConnected.16c387': 'El nodo {v0} no está conectado',
   'streamB.openThisChatSNodeAccessWith.91b58c':

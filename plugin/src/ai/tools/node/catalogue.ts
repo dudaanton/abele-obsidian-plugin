@@ -2,9 +2,9 @@ import type { NodeClient } from '@abele/node-client'
 import { agentText } from '@/i18n/streamBText'
 import type { AgentToolResult } from '../../client'
 import { type NodeScopeTarget, coversNodeScope, nodeTargetId } from '../../nodeScope'
-import { NodeAccessRefusalError } from './accessRefusal'
+import { NODE_ACCESS_REMOVED, NodeAccessRefusalError } from './accessRefusal'
 import { answer, type NodeToolCall, text } from './call'
-import { GIVE_ACCESS, NO_NODE_ACCESS, NODE_ACCESS_NOT_APPROVED } from './guidance'
+import { GIVE_ACCESS, NO_NODE_ACCESS } from './guidance'
 import { nodeScopeDisplayNames, nodeScopeTitle } from './scopeNames'
 
 // The places a chat may read: its nodes, their folders and worktrees. Each listing shows only
@@ -71,7 +71,7 @@ export async function listNodes(call: NodeToolCall): Promise<AgentToolResult> {
   const { host, session, scopes, admittedConnection, safe, retain } = call
   if (!scopes.length) return answer(NO_NODE_ACCESS)
   const result: unknown[] = []
-  let unapproved = false
+  let removed = false
   for (const node of host.nodes()) {
     const nodeId = host.nodeId?.(node.id) ?? node.id
     if (!scopes.some((entry) => entry.node_id === nodeId)) continue
@@ -79,7 +79,7 @@ export async function listNodes(call: NodeToolCall): Promise<AgentToolResult> {
       principal = connection.principal(),
       generation = connection.authorizationGeneration
     if (!host.ledger.approvedNode(session, nodeId, principal)) {
-      unapproved = true
+      removed = true
       continue
     }
     call.require(host.ledger.guardNode(session, nodeId, principal))
@@ -97,8 +97,8 @@ export async function listNodes(call: NodeToolCall): Promise<AgentToolResult> {
   }
   if (!result.length)
     return answer(
-      unapproved
-        ? NODE_ACCESS_NOT_APPROVED
+      removed
+        ? NODE_ACCESS_REMOVED
         : 'The nodes this chat may use are not connected on this device. The person connects them from the Node panel.'
     )
   return retain(result)

@@ -522,7 +522,7 @@ export const streamBErrors = {
   'streamBError.427b10788e':
     'Die Eigentümergenehmigung muss den genauen konfigurierten Zugriffseintrag und Berechtigten angeben',
   'streamBError.80385f9f65':
-    'Die lokale Eigentümergenehmigung für den Knotenzugriff dieses Chats fehlt, wurde geändert oder widerrufen',
+    'Der Chat oder sein Knotenzugriff hat sich während des Aufrufs geändert',
   'streamBError.f853b4f079':
     'Die Auswahl überschreitet Markdown-Formatierungen. Wählen Sie eine Passage innerhalb eines Textabschnitts aus.',
   'streamBError.bafdbeb11b':

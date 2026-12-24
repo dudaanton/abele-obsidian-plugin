@@ -319,7 +319,6 @@ export const streamB = {
   'streamB.run.a1533f': '{v0} — izpilde',
   'streamB.newChat.db1838': 'Jauna saruna',
   'streamB.switchesToWhenTheAgentFinishes.9ba25e': 'Pārslēgsies uz “{v0}”, kad aģents pabeigs',
-  'streamB.couldNotApproveNodeAccess.da714e': 'Neizdevās apstiprināt mezgla piekļuvi',
   'streamB.noFiles.c219d9': 'Nav failu',
   'streamB.fullVault.63b651': 'Visa krātuve',
   'streamB.access.0fce24': 'Piekļuve: {v0}',
@@ -503,7 +502,6 @@ export const streamB = {
   'streamB.localApproval.1982d9': 'Apstiprinājums šajā ierīcē',
   'streamB.confirmThisChatSConfiguredAccessOn.df414a':
     'Apstipriniet šajā ierīcē šai sarunai iestatīto piekļuvi. Kopēti vai sinhronizēti iestatījumi paši par sevi piekļuvi nedod.',
-  'streamB.approveOnThisDevice.e68f82': 'Apstiprināt šajā ierīcē',
   'streamB.chooseANode.8e9aff': 'Izvēlēties mezglu',
   'streamB.wholeNode.7eee73': 'Viss mezgls',
   'streamB.wholeFolder.b38f07': 'Visa mape',
@@ -995,13 +993,10 @@ export const streamB = {
   'streamB.accessGivenAskTheAgentToTry.160b85':
     'Piekļuve piešķirta. Lūdziet aģentam mēģināt vēlreiz',
   'streamB.thisChatHasNoNodeAccess.4bde3f': 'Šai sarunai nav piekļuves nevienam mezglam',
-  'streamB.notApprovedOnThisDevice.f3612d': 'Nav apstiprināts šajā ierīcē',
   'streamB.worktreesThere.cddd03': 'Darba koki tur: {v0}',
   'streamB.giveThisChatAccess.8eaead': 'Dot šai sarunai piekļuvi',
   'streamB.openTheNodePanel.489e2d': 'Atvērt mezgla paneli',
   'streamB.openThisChatSNodeAccess.6a8fb4': 'Atvērt šīs sarunas piekļuvi mezgliem',
-  'streamB.thisChatSNodeAccessCameFrom.935985':
-    'Šīs sarunas piekļuve mezgliem iestatīta citā ierīcē; apstipriniet šīs vietas šeit',
   'streamB.connectOrWakeTheNode.0e8fa4': 'Savienot vai pamodināt mezglu',
   'streamB.thisChat.60e292': 'Šī saruna',
   'streamB.leadsBackToADiscussionAbove.2b077a': 'Ved atpakaļ uz diskusiju augstāk',
@@ -1809,7 +1804,6 @@ export const streamB = {
     'Tas apturēs atbildi{v0} un sesijas procesu. Saruna saglabāsies; nākamais ziņojums sesiju sāks no jauna.',
   'streamB.nodeUnavailable.8856e0': 'Mezgls nav pieejams · {v0}',
   'streamB.noAccessToOnTheNode.26f7af': 'Nav {v0}piekļuves: {v1} mezglā {v2}',
-  'streamB.notApprovedOnThisDevice.fbb3a1': 'Nav apstiprināts šajā ierīcē: {v0}',
   'streamB.hasNoWorktreeNamed.602aac': 'Projektā {v0} nav darba koka ar nosaukumu {v1}',
   'streamB.theNodeIsNotConnected.16c387': 'Mezgls {v0} nav savienots',
   'streamB.openThisChatSNodeAccessWith.91b58c':

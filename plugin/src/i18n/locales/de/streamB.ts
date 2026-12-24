@@ -333,7 +333,6 @@ export const streamB = {
   'streamB.run.a1533f': 'Lauf: {v0}',
   'streamB.newChat.db1838': 'Neuer Chat',
   'streamB.switchesToWhenTheAgentFinishes.9ba25e': 'Wechselt zu „{v0}“, wenn der Agent fertig ist',
-  'streamB.couldNotApproveNodeAccess.da714e': 'Der Knotenzugriff konnte nicht genehmigt werden',
   'streamB.noFiles.c219d9': 'Keine Dateien',
   'streamB.fullVault.63b651': 'Ganzer Vault',
   'streamB.access.0fce24': 'Zugriff: {v0}',
@@ -524,7 +523,6 @@ export const streamB = {
   'streamB.localApproval.1982d9': 'Lokale Genehmigung',
   'streamB.confirmThisChatSConfiguredAccessOn.df414a':
     'Bestätigen Sie den konfigurierten Zugriff dieses Chats auf diesem Gerät. Kopierte oder synchronisierte Einstellungen gewähren allein keinen Zugriff.',
-  'streamB.approveOnThisDevice.e68f82': 'Auf diesem Gerät genehmigen',
   'streamB.chooseANode.8e9aff': 'Knoten wählen',
   'streamB.wholeNode.7eee73': 'Gesamter Knoten',
   'streamB.wholeFolder.b38f07': 'Gesamter Ordner',
@@ -1036,13 +1034,10 @@ export const streamB = {
   'streamB.accessGivenAskTheAgentToTry.160b85':
     'Zugriff gewährt. Bitten Sie den Agenten, es erneut zu versuchen',
   'streamB.thisChatHasNoNodeAccess.4bde3f': 'Dieser Chat hat keinen Knotenzugriff',
-  'streamB.notApprovedOnThisDevice.f3612d': 'Auf diesem Gerät nicht genehmigt',
   'streamB.worktreesThere.cddd03': 'Worktrees dort: {v0}',
   'streamB.giveThisChatAccess.8eaead': 'Diesem Chat Zugriff geben',
   'streamB.openTheNodePanel.489e2d': 'Knotenbereich öffnen',
   'streamB.openThisChatSNodeAccess.6a8fb4': 'Knotenzugriff dieses Chats öffnen',
-  'streamB.thisChatSNodeAccessCameFrom.935985':
-    'Der Knotenzugriff dieses Chats stammt von einem anderen Gerät; bestätigen Sie diese Orte hier',
   'streamB.connectOrWakeTheNode.0e8fa4': 'Verbinden Sie den Knoten oder wecken Sie ihn auf',
   'streamB.thisChat.60e292': 'Dieser Chat',
   'streamB.leadsBackToADiscussionAbove.2b077a': 'Führt zurück zu einer Diskussion weiter oben',
@@ -1879,7 +1874,6 @@ export const streamB = {
     'Dies stoppt die Antwort{v0} und den Sitzungsprozess. Das Gespräch bleibt erhalten; die nächste Nachricht startet die Sitzung erneut.',
   'streamB.nodeUnavailable.8856e0': 'Knoten nicht verfügbar · {v0}',
   'streamB.noAccessToOnTheNode.26f7af': 'Kein {v0}Zugriff auf {v1} auf Knoten {v2}',
-  'streamB.notApprovedOnThisDevice.fbb3a1': 'Auf diesem Gerät nicht genehmigt: {v0}',
   'streamB.hasNoWorktreeNamed.602aac': 'In {v0} fehlt der Worktree: {v1}',
   'streamB.theNodeIsNotConnected.16c387': 'Knoten {v0} ist nicht verbunden',
   'streamB.openThisChatSNodeAccessWith.91b58c':

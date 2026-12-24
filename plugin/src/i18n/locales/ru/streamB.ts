@@ -320,7 +320,6 @@ export const streamB = {
   'streamB.run.a1533f': 'Запуск {v0}',
   'streamB.newChat.db1838': 'Новый чат',
   'streamB.switchesToWhenTheAgentFinishes.9ba25e': 'Переключится на «{v0}», когда агент закончит',
-  'streamB.couldNotApproveNodeAccess.da714e': 'Не удалось одобрить доступ к ноде',
   'streamB.noFiles.c219d9': 'Нет файлов',
   'streamB.fullVault.63b651': 'Всё хранилище',
   'streamB.access.0fce24': 'Доступ: {v0}',
@@ -504,7 +503,6 @@ export const streamB = {
   'streamB.localApproval.1982d9': 'Одобрение на этом устройстве',
   'streamB.confirmThisChatSConfiguredAccessOn.df414a':
     'Подтвердите доступ этого чата на этом устройстве. Скопированные или синхронизированные настройки сами по себе доступа не дают.',
-  'streamB.approveOnThisDevice.e68f82': 'Одобрить на этом устройстве',
   'streamB.chooseANode.8e9aff': 'Выберите ноду',
   'streamB.wholeNode.7eee73': 'Вся нода',
   'streamB.wholeFolder.b38f07': 'Вся папка',
@@ -995,13 +993,10 @@ export const streamB = {
   'streamB.accessGivenAskTheAgentToTry.160b85':
     'Доступ предоставлен. Попросите агента повторить попытку',
   'streamB.thisChatHasNoNodeAccess.4bde3f': 'У этого чата нет доступа к ноде',
-  'streamB.notApprovedOnThisDevice.f3612d': 'Не одобрено на этом устройстве',
   'streamB.worktreesThere.cddd03': 'Там есть рабочие деревья: {v0}',
   'streamB.giveThisChatAccess.8eaead': 'Дать этому чату доступ',
   'streamB.openTheNodePanel.489e2d': 'Открыть панель нод',
   'streamB.openThisChatSNodeAccess.6a8fb4': 'Открыть доступ этого чата к нодам',
-  'streamB.thisChatSNodeAccessCameFrom.935985':
-    'Доступ этого чата к нодам пришёл с другого устройства; подтвердите эти места здесь',
   'streamB.connectOrWakeTheNode.0e8fa4': 'Подключить или разбудить ноду',
   'streamB.thisChat.60e292': 'Этот чат',
   'streamB.leadsBackToADiscussionAbove.2b077a': 'Ведёт обратно к обсуждению выше',
@@ -1809,7 +1804,6 @@ export const streamB = {
     'Это остановит ответ{v0} и процесс сессии. Разговор сохранится; следующее сообщение снова запустит сессию.',
   'streamB.nodeUnavailable.8856e0': 'Нода недоступна · {v0}',
   'streamB.noAccessToOnTheNode.26f7af': 'Нет доступа {v0}к {v1} на ноде {v2}',
-  'streamB.notApprovedOnThisDevice.fbb3a1': 'Не одобрено на этом устройстве: {v0}',
   'streamB.hasNoWorktreeNamed.602aac': 'В {v0} нет рабочего дерева с именем {v1}',
   'streamB.theNodeIsNotConnected.16c387': 'Нода {v0} не подключена',
   'streamB.openThisChatSNodeAccessWith.91b58c': 'Открыть доступ чата к нодам, выбрав {v0}',

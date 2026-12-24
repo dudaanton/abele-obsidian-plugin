@@ -213,7 +213,6 @@
             :open="runOpen(block)"
             :forks="runForks(block)"
             :node-access-given="refusalGiven"
-            :node-access-approves="refusalApproves"
             @update:open="(open) => setRunOpen(block, open)"
             @node-access="onNodeAccess"
           >
@@ -644,7 +643,6 @@ import ChatBindingState from './ChatBindingState.vue'
 import { isChatLog } from '@/ai/chatText'
 import { insertMessageCard } from '@/ai/messageCards'
 import ChatArtifacts from './ChatArtifacts.vue'
-import type { NodeScopeEntry } from '@/ai/nodeScope'
 import type { NodeAccessRefusal } from '@/ai/tools/node/accessRefusal'
 import type { ChatSession } from '@/ai/ChatSession'
 
@@ -916,7 +914,6 @@ const messageProps = (msg: ChatMessage) => ({
     ?.filter((to) => !messages.value.some((m) => m.id === to.messageId))
     .map((to) => to.messageId),
   nodeAccessGiven: msg.nodeAccessRefusal ? refusalGiven(msg.nodeAccessRefusal) : undefined,
-  nodeAccessApproves: msg.nodeAccessRefusal ? refusalApproves(msg.nodeAccessRefusal) : undefined,
   captureLink,
   captureScript,
   scriptMenu: selectionScripts,
@@ -950,8 +947,7 @@ const messageHandlers = {
   'ask-here': (...a: Parameters<typeof onAskHere>) => onAskHere(...a),
   reply: (to: ChatReplyTo) => onReply(to),
   'show-reply': (to: ChatReplyTo) => onShowReply(to),
-  'node-access': (refusal: NodeAccessRefusal, named?: NodeScopeEntry[]) =>
-    onNodeAccess(refusal, named),
+  'node-access': (refusal: NodeAccessRefusal) => onNodeAccess(refusal),
   highlight: (...a: Parameters<typeof onHighlight>) => onHighlight(...a),
   'remove-highlight': (...a: Parameters<typeof onRemoveHighlight>) => onRemoveHighlight(...a),
   'recolor-highlight': (...a: Parameters<typeof onRecolorHighlight>) => onRecolorHighlight(...a),
@@ -1257,7 +1253,7 @@ const scopeSummary = computed(() => {
   return s && s !== 'No files' ? s : ''
 })
 
-const { access, onNodeAccess, refusalGiven, refusalApproves } = useChatNodeAccess({
+const { access, onNodeAccess, refusalGiven } = useChatNodeAccess({
   session,
   openSetup: (tab) => openSetup(tab),
 })

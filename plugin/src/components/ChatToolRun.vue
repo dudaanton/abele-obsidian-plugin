@@ -55,8 +55,7 @@
     class="abele-chat-run__refusal"
     :refusal="refused"
     :given="nodeAccessGiven?.(refused)"
-    :approves="nodeAccessApproves?.(refused)"
-    @act="(r: NodeAccessRefusalData, named?: NodeScopeEntry[]) => emit('node-access', r, named)"
+    @act="(r: NodeAccessRefusalData) => emit('node-access', r)"
   />
 </template>
 
@@ -70,7 +69,6 @@ import Icon from './obsidian/Icon.vue'
 import NodeAccessRefusal from './chat/NodeAccessRefusal.vue'
 import type { NodeAccessRefusal as NodeAccessRefusalData } from '@/ai/tools/node/accessRefusal'
 import type { ChatMessage } from '@/ai/types'
-import type { NodeScopeEntry } from '@/ai/nodeScope'
 import { KIND_ICON, runKind, runState, runSummary, type RunState } from '@/ai/toolRuns'
 import { toolFilePaths } from '@/ai/toolFiles'
 
@@ -83,12 +81,10 @@ const props = defineProps<{
   forks?: number
   /** Whether the chat has since been given what a refused node call wanted. */
   nodeAccessGiven?: (refusal: NodeAccessRefusalData) => boolean
-  /** What approving a refused call here would confirm: the chat's entries on that node. */
-  nodeAccessApproves?: (refusal: NodeAccessRefusalData) => NodeScopeEntry[]
 }>()
 const emit = defineEmits<{
   (e: 'update:open', open: boolean): void
-  (e: 'node-access', refusal: NodeAccessRefusalData, named?: NodeScopeEntry[]): void
+  (e: 'node-access', refusal: NodeAccessRefusalData): void
 }>()
 /** The last node call in the run refused for want of access. */
 const refused = computed(

@@ -392,9 +392,6 @@
   "streamB.switchesToWhenTheAgentFinishes.9ba25e": {
     "englishHash": "3a8ba00aa98c99b41f0a143c67279a8df07808c4ac18b2213f2f5ab6f602140d"
   },
-  "streamB.couldNotApproveNodeAccess.da714e": {
-    "englishHash": "07541941eb228f97618c448ec7066c10cc2f4fbb2efe4064439d3d06f3ee6582"
-  },
   "streamB.noFiles.c219d9": {
     "englishHash": "e0a1c8e3f087ea25796094e471a522e00a34b672b49ca46abbe45d1af3824b84"
   },
@@ -844,9 +841,6 @@
   },
   "streamB.confirmThisChatSConfiguredAccessOn.df414a": {
     "englishHash": "c6085144d8e0392e249236ffa4903f91822e16e271183117dac95e4b288929f0"
-  },
-  "streamB.approveOnThisDevice.e68f82": {
-    "englishHash": "3583416ff17731cc82e45cb17157a2e40f395252646d10586a3250b6320a4560"
   },
   "streamB.chooseANode.8e9aff": {
     "englishHash": "42683012c07a4e48881fd3f40638d3b99dd346632dfbbc402fb0714aac971bac"
@@ -2087,9 +2081,6 @@
   "streamB.thisChatHasNoNodeAccess.4bde3f": {
     "englishHash": "6494a46f4d3c4a5be715cc2c966580d5bfc2feb59dbb994b7b0c16a17ef0d8aa"
   },
-  "streamB.notApprovedOnThisDevice.f3612d": {
-    "englishHash": "8f53c9725f5445eefccef35a3ae7777a8a751a0d2b34e3145c4713a148effea1"
-  },
   "streamB.worktreesThere.cddd03": {
     "englishHash": "5b061675089427723f0c4930294b2ab90eabf2d6f50e098fc1fd4d9c8a8517c9"
   },
@@ -2101,9 +2092,6 @@
   },
   "streamB.openThisChatSNodeAccess.6a8fb4": {
     "englishHash": "cd8e356159de17e8c6bffb45ba06edd1570cb356f6a232982f18006242812c4a"
-  },
-  "streamB.thisChatSNodeAccessCameFrom.935985": {
-    "englishHash": "93f8eb19d5a229a14481b53918009ed4c82cfb5d355a708cd4916aed71fe4d26"
   },
   "streamB.connectOrWakeTheNode.0e8fa4": {
     "englishHash": "a8d6d09c0032b50a49d2e8213ba3144a881935c62a1dc5b18abae9d812e42128"
@@ -4210,9 +4198,6 @@
   },
   "streamB.noAccessToOnTheNode.26f7af": {
     "englishHash": "163432fc9f2f26cf74635df2ce05057b5c6a8ab520c8141a89c80855907f84ed"
-  },
-  "streamB.notApprovedOnThisDevice.fbb3a1": {
-    "englishHash": "ac616df6bcad9ab07f421cc933e998d41a36ca981d629949ef7e08b2f03a303c"
   },
   "streamB.hasNoWorktreeNamed.602aac": {
     "englishHash": "0f93ddf6710c1c5e180dbbeef537c8442976178c657d026f0e08a2f94a726fbc"

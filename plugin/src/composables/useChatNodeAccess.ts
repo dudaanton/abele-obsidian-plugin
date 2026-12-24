@@ -1,13 +1,7 @@
 import { computed, provide, ref, watch, type Ref } from 'vue'
-import { Notice } from 'obsidian'
 import type { ChatSession } from '@/ai/ChatSession'
-import {
-  NodeScopeEntriesSchema,
-  combineNodeScopeEntries,
-  type NodeScopeEntry,
-} from '@/ai/nodeScope'
+import { NodeScopeEntriesSchema, combineNodeScopeEntries } from '@/ai/nodeScope'
 import { accessCovers, type NodeAccessRefusal } from '@/ai/tools/node/accessRefusal'
-import { approveObsidianChatNodeAccess } from '@/ai/tools/node/owner'
 import {
   nodeScopeDisplayNames as nodeScopeNames,
   nodeScopeSentence,
@@ -15,7 +9,6 @@ import {
 } from '@/ai/tools/node/scopeNames'
 import { pendingNodeAccess } from '@/components/chat/nodeAccessPending'
 import { t } from '@/i18n'
-import { presentUiError } from '@/i18n/streamBErrors'
 import { chatCodePlaces } from '@/node/chatCodePlaces'
 import { NODE_CODE_LINK_OPENER } from '@/node/codeLinkContext'
 import { NODE_SIDEBAR_VIEW } from '@/node/nodePathNavigation'
@@ -72,18 +65,9 @@ export function useChatNodeAccess({ session, openSetup }: ChatNodeAccessOptions)
       }
     )
   )
-  /** Nodes whose access was approved here from a refused call's line, in this window's life. */
-  const approvedHere = ref<ReadonlySet<string>>(new Set())
-  /** Whether what a refused call lacked has since been given: access there, or approval here. */
+  /** Whether what a refused call lacked has since been given; an old saved refusal the same. */
   const refusalGiven = (r: NodeAccessRefusal): boolean =>
-    r.kind === 'no-access'
-      ? accessCovers(nodeAccess.value, r)
-      : r.kind === 'not-approved'
-        ? approvedHere.value.has(r.node_id)
-        : false
-  /** What a refused call's Approve confirms on this device: the chat's entries on that node. */
-  const refusalApproves = (r: NodeAccessRefusal) =>
-    r.kind === 'not-approved' ? nodeAccess.value.filter((e) => e.node_id === r.node_id) : []
+    (r.kind === 'no-access' || r.kind === 'not-approved') && accessCovers(nodeAccess.value, r)
   /** Each node place said by its names — node, folder, branch — and what may be done there. */
   const nodeSaid = ref<string[]>([])
   const nodeNameRevision = useNodeScopeNameRefresh()
@@ -131,28 +115,10 @@ export function useChatNodeAccess({ session, openSetup }: ChatNodeAccessOptions)
 
   /**
    * A refused node call's way through: access opens this chat's Node access with the place the agent
-   * wanted already chosen; a missing local approval is given here at once; an offline node sends
-   * to the Node panel.
+   * wanted already chosen; an offline node sends to the Node panel.
    */
-  const onNodeAccess = (refusal: NodeAccessRefusal, named?: NodeScopeEntry[]) => {
-    const s = session.value
-    if (!s) return
-    if (refusal.kind === 'not-approved') {
-      // Only the places the line named before the press: this node's entries, nothing else synced.
-      // Access that changed since the line was drawn is looked at again, not approved blind.
-      const chosen = refusalApproves(refusal)
-      if (!chosen.length || JSON.stringify(named) !== JSON.stringify(chosen))
-        return openSetup('scope')
-      void approveObsidianChatNodeAccess(s, chosen)
-        .then(() => (approvedHere.value = new Set([...approvedHere.value, refusal.node_id])))
-        .catch(
-          (e: unknown) =>
-            new Notice(
-              e instanceof Error ? presentUiError(e) : t('streamB.couldNotApproveNodeAccess.da714e')
-            )
-        )
-      return
-    }
+  const onNodeAccess = (refusal: NodeAccessRefusal) => {
+    if (!session.value) return
     if (refusal.kind === 'offline') {
       void revealNodePanel()
       return
@@ -175,5 +141,5 @@ export function useChatNodeAccess({ session, openSetup }: ChatNodeAccessOptions)
     await workspace.revealLeaf(leaf)
   }
 
-  return { access, onNodeAccess, refusalGiven, refusalApproves }
+  return { access, onNodeAccess, refusalGiven }
 }

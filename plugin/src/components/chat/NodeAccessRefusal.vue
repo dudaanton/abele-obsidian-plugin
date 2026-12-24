@@ -3,15 +3,14 @@
     <!-- Under a refused node call: what was missing, by name, and the one thing that lets the
          agent through — given here, so nobody has to find the access dialog and rebuild the
          place from a node, a folder and a branch by hand. -->
-    <Icon :icon="given ? 'check' : ICONS[refusal.kind]" size="xs" :interactive="false" />
+    <Icon :icon="given ? 'check' : ICONS[kind]" size="xs" :interactive="false" />
     <span ref="textEl" class="abele-node-refusal__text">{{ text }}</span>
     <Button
       v-if="!given && action"
       class="abele-node-refusal__action"
       :text="action"
       :tooltip="actionTooltip"
-      :disabled="refusal.kind === 'not-approved' && !namedInTime"
-      @click="emit('act', refusal, refusal.kind === 'not-approved' ? named : undefined)"
+      @click="emit('act', refusal)"
     />
   </div>
 </template>
@@ -23,24 +22,23 @@ import { setTooltip } from 'obsidian'
 import Icon from '../obsidian/Icon.vue'
 import Button from '../obsidian/Button.vue'
 import type { NodeAccessRefusal } from '@/ai/tools/node/accessRefusal'
-import type { NodeScopeEntry } from '@/ai/nodeScope'
 import { nodeScopeNames, nodeScopeTitle, type NodeScopeNames } from '@/ai/tools/node/scopeNames'
 
 const props = defineProps<{
   refusal: NodeAccessRefusal
   /** The chat has since been given what the call wanted. */
   given?: boolean
-  /** For a missing approval: the places its button confirms, named before it is pressed. */
-  approves?: NodeScopeEntry[]
 }>()
 const emit = defineEmits<{
-  /** For a missing approval, with the entries the line named: exactly those are confirmed. */
-  (e: 'act', refusal: NodeAccessRefusal, named?: NodeScopeEntry[]): void
+  (e: 'act', refusal: NodeAccessRefusal): void
 }>()
 
-const ICONS: Record<NodeAccessRefusal['kind'], string> = {
+// A refusal kept from when each device approved access for itself: access is what it lacks.
+const kind = computed(() =>
+  props.refusal.kind === 'not-approved' ? 'no-access' : props.refusal.kind
+)
+const ICONS = {
   'no-access': 'folder-lock',
-  'not-approved': 'shield-alert',
   'no-worktree': 'git-branch',
   offline: 'server-off',
 }
@@ -52,46 +50,16 @@ watch(
   { immediate: true }
 )
 const place = computed(() => nodeScopeTitle(names.value))
-/** What Approve would confirm, each place by name with what it allows. */
-const approving = ref<string[]>([])
-/** The entries those names belong to; the button waits until they are the current ones. */
-const named = ref<NodeScopeEntry[]>([])
-const namedInTime = computed(
-  () => JSON.stringify(named.value) === JSON.stringify(props.approves ?? [])
-)
-let naming = 0
-watch(
-  () => props.approves,
-  async (list) => {
-    const turn = ++naming,
-      entries = [...(list ?? [])]
-    const said = await Promise.all(
-      entries.map(
-        async (e) =>
-          `${nodeScopeTitle(await nodeScopeNames(e))}, ${e.access === 'edit' ? t('streamB.readAndEdit.4067e8') : t('streamBMeta.3316348dba')}`
-      )
-    )
-    if (turn !== naming) return
-    approving.value = said
-    named.value = entries
-  },
-  { immediate: true }
-)
-
 const text = computed(() => {
   const r = props.refusal,
     n = names.value
   if (props.given) return t('streamB.accessGivenAskTheAgentToTry.160b85')
-  if (r.kind === 'no-access' && !r.node_id) return t('streamB.thisChatHasNoNodeAccess.4bde3f')
-  if (r.kind === 'no-access')
+  if (kind.value === 'no-access' && !r.node_id) return t('streamB.thisChatHasNoNodeAccess.4bde3f')
+  if (kind.value === 'no-access')
     return r.access === 'edit'
       ? t('streamBMeta.641c6cacec', { place: place.value, node: n.node })
       : t('streamBMeta.c6598f664c', { place: place.value, node: n.node })
-  if (r.kind === 'not-approved')
-    return approving.value.length
-      ? t('streamB.notApprovedOnThisDevice.fbb3a1', { v0: String(approving.value.join(' · ')) })
-      : t('streamB.notApprovedOnThisDevice.f3612d')
-  if (r.kind === 'no-worktree')
+  if (kind.value === 'no-worktree')
     return t('streamB.hasNoWorktreeNamed.602aac', {
       v0: String(n.folder ?? place.value),
       v1: String(r.wanted ?? t('streamBMeta.8e7fc0236a')),
@@ -101,27 +69,23 @@ const text = computed(() => {
 // A worktree that is not there: the tooltip says which ones are.
 const textEl = ref<HTMLElement | null>(null)
 watchEffect(() => {
-  const known = props.refusal.kind === 'no-worktree' ? (props.refusal.known ?? []) : []
+  const known = kind.value === 'no-worktree' ? (props.refusal.known ?? []) : []
   if (textEl.value && known.length)
     setTooltip(textEl.value, t('streamB.worktreesThere.cddd03', { v0: String(known.join(', ')) }))
 })
 const action = computed(() =>
-  props.refusal.kind === 'no-access'
+  kind.value === 'no-access'
     ? t('streamB.giveThisChatAccess.8eaead')
-    : props.refusal.kind === 'not-approved'
-      ? t('streamB.approveOnThisDevice.e68f82')
-      : props.refusal.kind === 'offline'
-        ? t('streamB.openTheNodePanel.489e2d')
-        : ''
+    : kind.value === 'offline'
+      ? t('streamB.openTheNodePanel.489e2d')
+      : ''
 )
 const actionTooltip = computed(() =>
-  props.refusal.kind === 'no-access'
+  kind.value === 'no-access'
     ? props.refusal.node_id
       ? t('streamB.openThisChatSNodeAccessWith.91b58c', { v0: String(place.value) })
       : t('streamB.openThisChatSNodeAccess.6a8fb4')
-    : props.refusal.kind === 'not-approved'
-      ? t('streamB.thisChatSNodeAccessCameFrom.935985')
-      : t('streamB.connectOrWakeTheNode.0e8fa4')
+    : t('streamB.connectOrWakeTheNode.0e8fa4')
 )
 </script>
 

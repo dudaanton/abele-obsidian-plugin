@@ -29,15 +29,13 @@ describe('a refused node call’s line', () => {
       'This chat has no node access',
       'Give this chat access',
     ],
-    [
-      { kind: 'not-approved', ...place } as Refusal,
-      'Not approved on this device',
-      'Approve on this device',
-    ],
+    // Kept in chats from when each device approved access for itself.
+    [{ kind: 'not-approved', ...place } as Refusal, 'No access to', 'Give this chat access'],
     [{ kind: 'offline', ...place } as Refusal, 'is not connected', 'Open the Node panel'],
   ])('says what was missing and offers the way through: %j', async (refusal, words, button) => {
     const view = await line(refusal)
     expect(view.text()).toContain(words)
+    expect(view.get('button').text()).toBe(button)
     await view.get('button').trigger('click')
     expect(view.emitted('act')?.[0][0]).toEqual(refusal)
   })
@@ -53,19 +51,10 @@ describe('a refused node call’s line', () => {
     expect(view.find('button').exists()).toBe(false)
   })
 
-  it('names the places Approve confirms before it is pressed', async () => {
-    const view = mount(NodeAccessRefusal, {
-      props: {
-        refusal: { kind: 'not-approved', node_id: 'sample-node' },
-        approves: [
-          { kind: 'project', node_id: 'sample-node', project_id: 'sample-project', access: 'edit' },
-        ],
-      },
-    })
-    await flushPromises()
-    expect(view.text()).toContain('Not approved on this device: sample-project, read and edit')
-    await view.get('button').trigger('click')
-    expect(view.emitted('act')?.[0][1]).toEqual(view.props('approves'))
+  it('never offers to approve on a device: access given on one works on all', async () => {
+    const view = await line({ kind: 'not-approved', node_id: 'sample-node' })
+    expect(view.text()).not.toMatch(/approve|device/i)
+    expect(view.findAll('button')).toHaveLength(1)
   })
 
   it('says to ask again once the access is given, with nothing left to press', async () => {

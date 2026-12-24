@@ -447,8 +447,7 @@ export const streamBErrors = {
   'streamBError.fa179ed984': 'Save this chat before approving node scope',
   'streamBError.427b10788e':
     'Owner approval must identify an exact configured scope entry and principal',
-  'streamBError.80385f9f65':
-    'Local owner node scope approval is missing, changed or revoked for this chat',
+  'streamBError.80385f9f65': 'The chat or its node access changed while the call was running',
   'streamBError.f853b4f079':
     'The selection crosses markdown formatting. Select a passage within one text run instead.',
   'streamBError.bafdbeb11b':

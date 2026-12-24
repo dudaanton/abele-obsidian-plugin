@@ -490,8 +490,7 @@ export const streamBErrors = {
   'streamBError.fa179ed984': 'Guarda este chat antes de aprobar su acceso al nodo',
   'streamBError.427b10788e':
     'La aprobación del propietario debe identificar una entrada de acceso configurada y una identidad exactas',
-  'streamBError.80385f9f65':
-    'La aprobación local del propietario para que este chat acceda al nodo falta, cambió o fue revocada',
+  'streamBError.80385f9f65': 'El chat o su acceso al nodo cambió mientras se ejecutaba la llamada',
   'streamBError.f853b4f079':
     'La selección cruza el formato Markdown. Selecciona un fragmento dentro de un solo tramo de texto.',
   'streamBError.bafdbeb11b':

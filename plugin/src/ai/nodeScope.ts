@@ -1,7 +1,7 @@
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
 import { z } from 'zod'
 import type { SessionOverrides } from './agents/types'
-import { NodeAccessRefusalError } from './tools/node/accessRefusal'
+import { NODE_ACCESS_REMOVED, NodeAccessRefusalError } from './tools/node/accessRefusal'
 
 const id = z.string().min(1).max(128)
 // Chat configuration, not an RPC or a daemon authorization grant.
@@ -216,12 +216,9 @@ export class NodeScopeLedger {
       conversation = chat.conversationVersion.value,
       branch = chat.branchSelectionVersion
     const check = () => {
-      // No approval here at all is what the person can fix with one press on this device.
+      // Nothing left on this node at all is what the person can fix by giving access again.
       if (!this.approvedNode(chat, node, principal))
-        throw new NodeAccessRefusalError(
-          'Local owner node scope approval is missing, changed or revoked for this chat',
-          { kind: 'not-approved', node_id: node }
-        )
+        throw new NodeAccessRefusalError(NODE_ACCESS_REMOVED, { kind: 'no-access', node_id: node })
       if (
         (continuationVersions.get(chat) ?? 0) !== continuation ||
         chat.nodeScopeIdentity !== identity ||
