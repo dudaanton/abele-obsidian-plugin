@@ -17,23 +17,47 @@ export function runAfterSync(app: App, callback: () => void): void {
   afterObsidianSync(app, () => afterAbeleSync(callback))
 }
 
-/**
- * Waits for Obsidian Sync to complete. If sync is not enabled or already synced, executes
- * immediately.
- */
-function afterObsidianSync(app: App, callback: () => void): void {
-  const sync = (app as any).internalPlugins?.plugins?.sync?.instance
+interface ObsidianSync {
+  syncStatus?: string
+  syncing?: boolean
+  getStatus?(): string
+  on(name: 'status-change', callback: () => void): unknown
+  off(name: 'status-change', callback: () => void): void
+}
 
-  if (!sync || sync.syncStatus?.toLowerCase() === 'fully synced') {
+/**
+ * Whether Obsidian Sync has nothing in flight. Its instance is there even in a vault that never
+ * used it, and paused, not connected to a vault or failing it will not say "fully synced" at
+ * all. Until it has read its own data it knows none of this, and is waited for.
+ */
+function obsidianSyncSettled(sync: ObsidianSync): boolean {
+  if (sync.syncStatus?.toLowerCase() === 'fully synced') return true
+  if (sync.syncing) return false
+  const status = sync.getStatus?.()
+  return status !== undefined && ['synced', 'paused', 'disconnected', 'error'].includes(status)
+}
+
+/** Waits for Obsidian Sync to have nothing in flight; off or settled, it is not waited for. */
+function afterObsidianSync(app: App, callback: () => void): void {
+  const plugin = (
+    app as unknown as {
+      internalPlugins?: {
+        plugins?: { sync?: { enabled?: boolean; instance?: ObsidianSync } }
+      }
+    }
+  ).internalPlugins?.plugins?.sync
+  const sync = plugin?.instance
+
+  if (!sync || plugin.enabled === false || obsidianSyncSettled(sync)) {
     callback()
     return
   }
 
+  console.debug('[Abele] waiting for Obsidian Sync:', sync.syncStatus)
   const onStatusChange = () => {
-    if (sync.syncStatus?.toLowerCase() === 'fully synced') {
-      sync.off('status-change', onStatusChange)
-      callback()
-    }
+    if (!obsidianSyncSettled(sync)) return
+    sync.off('status-change', onStatusChange)
+    callback()
   }
 
   sync.on('status-change', onStatusChange)

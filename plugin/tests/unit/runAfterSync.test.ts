@@ -94,6 +94,48 @@ describe('runAfterSync — Obsidian Sync', () => {
   })
 })
 
+describe('runAfterSync — Obsidian Sync that will not reach fully synced', () => {
+  const syncWith = (text: string, status: string, syncing = false) =>
+    Object.assign(obsidianSync(text), { state: status, syncing, getStatus: () => sync.state })
+  let sync: ReturnType<typeof obsidianSync> & { state: string; syncing: boolean }
+
+  it('runs straight away when the core plugin is off', () => {
+    const ran = vi.fn()
+    sync = syncWith('', 'uninitialized')
+    const app = {
+      internalPlugins: { plugins: { sync: { enabled: false, instance: sync } } },
+    } as unknown as App
+    runAfterSync(app, ran)
+    expect(ran).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['Uninitialized', 'disconnected'],
+    ['Paused', 'paused'],
+    ['Connecting to server', 'error'],
+  ])('runs straight away at "%s" (%s)', (text, status) => {
+    const ran = vi.fn()
+    sync = syncWith(text, status)
+    runAfterSync(appWith(sync), ran)
+    expect(ran).toHaveBeenCalledOnce()
+  })
+
+  it('waits while its state is not read yet and while it works, failed files or not', () => {
+    const ran = vi.fn()
+    sync = syncWith('Uninitialized', 'uninitialized')
+    runAfterSync(appWith(sync), ran)
+    sync.syncing = true
+    sync.state = 'error'
+    sync.become('Downloading')
+    expect(ran).not.toHaveBeenCalled()
+
+    sync.syncing = false
+    sync.become('Downloading')
+    expect(ran).toHaveBeenCalledOnce()
+    expect(sync.listeners('status-change')).toHaveLength(0)
+  })
+})
+
 describe('runAfterSync — Abele Sync', () => {
   it('waits for a sync in flight and runs when it is through', () => {
     abele.settled = false
