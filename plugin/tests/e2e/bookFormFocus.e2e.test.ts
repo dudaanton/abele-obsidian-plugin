@@ -22,9 +22,11 @@ import {
   setFocusEmulation,
 } from './helpers/obsidianCli'
 import { buildPlainEpub } from '../fixtures/books/maliciousBook'
+import { READER_REST } from './helpers/readerRest'
 import { onPhone, targets } from './helpers/target'
 import { tap } from './helpers/phone'
 import { shotDir } from './helpers/shots'
+import { WAIT_PRELUDE } from './helpers/wait'
 
 targets('desktop', 'phone')
 
@@ -40,12 +42,9 @@ const step = async <T>(body: string, timeout = 60_000): Promise<T> =>
   JSON.parse(
     await evalLong(
       `(async () => {
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-        const until = async (fn, ms = 8000) => {
-          const deadline = Date.now() + ms
-          while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(100) }
-          return null
-        }
+        ${WAIT_PRELUDE}
+        ${READER_REST}
+        const keyboard = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0
         const field = () => [...document.querySelectorAll('.modal .abele-script-form__input')].find((el) => el.tagName === 'INPUT')
         try { return JSON.stringify(await (async () => { ${body} })()) }
         catch (e) { return JSON.stringify({ error: String((e && e.stack) || e) }) }
@@ -87,7 +86,7 @@ describe.skipIf(!available)('a script’s dialog over a book with words selected
       const view = leaf.view
       if (!(await until(() => view.model?.status === 'ready' && view.engine?.lastLocation, 15000))) return { error: 'the book never showed' }
       await view.engine.goTo(view.model.toc[1]?.href ?? view.model.toc[0].href)
-      await wait(1000)
+      await rest(view)
       const doc = view.engine.renderer.getContents()[0].doc
       const p = [...doc.querySelectorAll('p')].find((x) => x.textContent.length > 40)
       const range = doc.createRange()
@@ -109,9 +108,19 @@ describe.skipIf(!available)('a script’s dialog over a book with words selected
       ])
       if (!(await until(field, 5000))) return { error: 'the form did not open' }
       for (const el of document.querySelectorAll('.modal, .modal-container')) el.style.transition = 'none'
+      // The dialog takes the focus as it opens, and a phone's keyboard comes and goes with it.
       await wait(500)
       document.activeElement?.blur()
       await wait(800)
+      // The tap goes where the field is now: the dialog must have stopped moving.
+      let place = '', still = 0
+      if (!(await until(() => {
+        const box = field().getBoundingClientRect()
+        const now = JSON.stringify([box.left, box.top, box.width, box.height, keyboard(), innerHeight])
+        still = now === place ? still + 1 : 0
+        place = now
+        return still >= 4
+      }, 8000, 50))) return { error: 'the form did not stay still: ' + place }
       const r = field().getBoundingClientRect()
       return { selected: doc.getSelection().toString(), at: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] }
     `)
@@ -132,9 +141,9 @@ describe.skipIf(!available)('a script’s dialog over a book with words selected
     }
     await pause(onPhone() ? 500 : 0)
     report = await step<Report>(`
-      const keyboard = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--keyboard-height')) || 0
-      // Long enough for the keyboard to have come up, the book laid out again and the reader
-      // to have drawn its selection after it.
+      // The keyboard up and the book laid out again; then long enough for the reader to have drawn
+      // its selection after it, which is when it could take the focus.
+      await until(() => window.__formFocus.relocated > 0 && (!window.__e2eHost || keyboard() > 0), 10000)
       await wait(3000)
       const active = document.activeElement
       const shot = window.__e2eHost
@@ -158,21 +167,24 @@ describe.skipIf(!available)('a script’s dialog over a book with words selected
 
   afterAll(async () => {
     if (!available) return
-    if (!onPhone() && size[0])
-      evalRaw(
-        `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]}); return 'ok' })()`
-      )
-    await step(`
-      document.activeElement?.blur()
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
-      await until(() => !document.querySelector('.modal'), 3000)
-      for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
-      const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
-      if (dir) await app.vault.delete(dir, true)
-      delete window.__formFocus
-      return 'ok'
-    `)
-    setFocusEmulation(false)
+    try {
+      if (!onPhone() && size[0])
+        evalRaw(
+          `(() => { require('@electron/remote').getCurrentWindow().setContentSize(${size[0]}, ${size[1]}); return 'ok' })()`
+        )
+      await step(`
+        document.activeElement?.blur()
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }))
+        await until(() => !document.querySelector('.modal'), 3000)
+        for (const leaf of app.workspace.getLeavesOfType('abele-book')) leaf.detach()
+        const dir = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+        if (dir) await app.vault.delete(dir, true)
+        delete window.__formFocus
+        return 'ok'
+      `)
+    } finally {
+      setFocusEmulation(false)
+    }
   }, 60_000)
 
   it('opens over the book with the words still selected', () => {
