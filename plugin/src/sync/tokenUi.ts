@@ -1549,6 +1549,16 @@ export class TokenUi {
       window.clearTimeout(timer)
     }
   }
+  /** Stop a connection whose access is over. Its offloaded files are brought back while that is
+   * still possible; one that cannot be never keeps the connection, or another one, running. */
+  async stopForGood(id: string): Promise<void> {
+    try {
+      await this.stopRuntime(id, true)
+    } catch (error) {
+      console.debug('[Abele Sync] Offloaded files stay on the server', id, error)
+      await this.stopRuntime(id)
+    }
+  }
   async scopeDeleted(id: string): Promise<void> {
     const ids = this.itemSets.store
       .get(id)
@@ -1558,7 +1568,7 @@ export class TokenUi {
     }
     await this.registry.flush()
     for (const recordId of ids) {
-      await this.stopRuntime(recordId, true)
+      await this.stopForGood(recordId)
       this.registry.setStatus(recordId, 'scope_unavailable')
       this.publish(recordId, { error: SCOPE_DELETED })
     }

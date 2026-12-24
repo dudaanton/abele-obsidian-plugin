@@ -1163,6 +1163,80 @@ describe('connection item sets', () => {
     expect(keys.size).toBe(0)
     expect(data.get(TOKEN_REGISTRY_KEY)).toEqual(before)
   })
+
+  it.each(['stop', 'count', 'offloaded'] as const)(
+    'binds an added item although losing another one failed at %s',
+    async (failing) => {
+      const { storage, data } = setup()
+      data.delete(TOKEN_REGISTRY_KEY)
+      const keys = new Map<string, string>()
+      const secrets = {
+        get: (id: string) => keys.get(id) ?? null,
+        set: (id: string, key: string) => void keys.set(id, key),
+        remove: (id: string) => void keys.delete(id),
+      }
+      let shared = ['first']
+      const scopeOf = (name: string) => ({ kind: 'folder' as const, id: name, path: name })
+      const ui = new TokenUi(
+        TokenConnectionRegistry.open(storage),
+        secrets,
+        async (input, init) => {
+          if (new URL(String(input)).pathname.endsWith('/items'))
+            return Response.json({
+              items: shared.map((name) => ({
+                id: 'item-' + name,
+                scope_id: 'server-' + name,
+                scope: scopeOf(name),
+                added_at: '2025-01-01T00:00:00Z',
+                removed_at: null,
+              })),
+            })
+          const item = new Headers(init?.headers).get('abele-scope-item') ?? 'item-first'
+          return Response.json({
+            protocol: 2,
+            token_id: 'sample-token',
+            space_id: 'sample-space',
+            scope: scopeOf(item.replace('item-', '')),
+            status: 'active',
+            limits: { max_file_bytes: 1000, quota_bytes: null },
+          })
+        }
+      )
+      await ui.connect(
+        encodeAccessToken({
+          v: 2,
+          address: 'https://sync.example',
+          key: 'a'.repeat(43),
+          items: [{ id: 'item-first', kind: 'folder', scope_id: 'server-first', path: 'first' }],
+        })
+      )
+      const id = ui.rows.value[0].id
+      const stopped: (boolean | undefined)[] = []
+      ui.stopRuntime = async (_id, leaving) => {
+        stopped.push(leaving)
+        if (failing === 'stop' || (failing === 'offloaded' && leaving))
+          throw new Error('An offloaded file cannot be brought back')
+      }
+      if (failing === 'count')
+        ui.itemSets.copyCounts = async () => {
+          throw new Error('Kept copies cannot be read')
+        }
+      shared = ['second', 'third']
+      expect(await ui.itemSets.refresh(id)).toBe(true)
+      expect(
+        ui.itemSets.store
+          .get(id)!
+          .items.map((item) => [item.path, !!item.recordId, !!item.detached])
+      ).toEqual([
+        ['first', true, true],
+        ['second', true, false],
+        ['third', true, false],
+      ])
+      expect(ui.registry.records().find((one) => one.id === id)?.paused).toBe(true)
+      // The connection always stops, even when its files stay on the server.
+      expect(stopped).toEqual(failing === 'count' ? [true] : [true, undefined])
+    }
+  )
   it('keeps file item engine records out of the legacy registry and cleans their key copies', () => {
     const { storage, data } = setup()
     data.delete(TOKEN_REGISTRY_KEY)

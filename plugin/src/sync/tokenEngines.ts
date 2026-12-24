@@ -1976,7 +1976,8 @@ export class TokenEngines {
     if (!binding?.item.detached) throw new Error('Only an item no longer shared may lose its copy')
     const record = this.ui.registry.records().find((one) => one.id === id)
     if (!record?.scope) throw new Error('Connection is unavailable')
-    await this.ui.connectionChangeGuard(id)
+    // Counting changes nothing, so files that are still only on the server do not matter yet.
+    await this.ui.connectionChangeGuard(id, undefined, undefined, undefined, !remove)
     await this.engines.remove(id)
     let active = true
     const fence = new RuntimeFence(

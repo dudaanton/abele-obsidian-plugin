@@ -561,61 +561,84 @@ export class TokenItemSets implements ShareSetSource {
     if (this.store.get(id).items.some((item) => item.recordId === id && item.detached))
       this.ui.publish(id, { error: undefined, startup: undefined })
     let changed = changes.added.length > 0 || changes.detached.length > 0
+    let bound = false,
+      failure: unknown
     for (const item of this.store.get(id).items) {
       if (item.detached) {
         if (item.recordId && (changes.detached.includes(item.id) || !this.counts.has(item.id))) {
-          await this.ui.stopRuntime(item.recordId, true)
+          // Trouble with an item that is gone concerns only that item.
+          try {
+            await this.ui.stopForGood(item.recordId)
+          } catch (error) {
+            console.debug('[Abele Sync items] cannot stop a detached item', item.id, error)
+          }
           this.ui.registry.setPaused(item.recordId, true)
-          this.counts.set(item.id, await this.copyCounts(item.recordId))
+          try {
+            this.counts.set(item.id, await this.copyCounts(item.recordId))
+          } catch (error) {
+            console.debug('[Abele Sync items] cannot count kept copies', item.id, error)
+          }
         }
         continue
       }
-      if (!item.recordId) {
-        const scope = current.find((one) => one.id === item.id).scope
-        await this.ui.connectionChangeGuard(undefined, undefined, scope)
-        const authority = await new V2Client(
-          decodeAccessToken(this.encoded(record)),
-          this.transport,
-          item.id
-        ).connection()
-        if (!currentRecord()) return false
-        const added = this.ui.registry.add(true)
-        try {
-          await this.ui.registry.attachDurably(
-            added,
-            { v: 1, address: record.address, key: this.secrets.get(record.secretReference), scope },
-            authority,
-            this.secrets
+      try {
+        if (!item.recordId) {
+          const scope = current.find((one) => one.id === item.id).scope
+          await this.ui.connectionChangeGuard(undefined, undefined, scope)
+          const authority = await new V2Client(
+            decodeAccessToken(this.encoded(record)),
+            this.transport,
+            item.id
+          ).connection()
+          if (!currentRecord()) return false
+          const added = this.ui.registry.add(true)
+          try {
+            await this.ui.registry.attachDurably(
+              added,
+              {
+                v: 1,
+                address: record.address,
+                key: this.secrets.get(record.secretReference),
+                scope,
+              },
+              authority,
+              this.secrets
+            )
+            this.store.bind(id, item.id, added)
+          } catch (error) {
+            this.ui.registry.beginForget(added)
+            await this.ui.registry.finishForgottenDurably(this.secrets)
+            throw error
+          }
+          this.ui.registry.setPaused(added, item.paused)
+          this.ui.registry.setSelective(added, record.selective)
+          if (record.trusted) this.ui.registry.setTrusted(added, true)
+          changed = true
+          bound = true
+        } else if (changes.added.includes(item.id)) {
+          await this.ui.disconnectRuntime(item.recordId)
+          const authority = await new V2Client(
+            decodeAccessToken(this.encoded(record)),
+            this.transport,
+            item.id
+          ).connection()
+          const prior = this.ui.registry.records().find((one) => one.id === item.recordId)
+          if (
+            !currentRecord() ||
+            prior?.scope?.id !== authority.scope.id ||
+            prior.scope.kind !== authority.scope.kind
           )
-          this.store.bind(id, item.id, added)
-        } catch (error) {
-          this.ui.registry.beginForget(added)
-          await this.ui.registry.finishForgottenDurably(this.secrets)
-          throw error
+            throw new Error('Share item identity changed')
+          this.ui.registry.setPaused(item.recordId, item.paused)
+          this.ui.registry.setStatus(
+            item.recordId,
+            authority.status === 'active' ? (item.paused ? 'paused' : 'idle') : authority.status
+          )
         }
-        this.ui.registry.setPaused(added, item.paused)
-        this.ui.registry.setSelective(added, record.selective)
-        if (record.trusted) this.ui.registry.setTrusted(added, true)
-        changed = true
-      } else if (changes.added.includes(item.id)) {
-        await this.ui.disconnectRuntime(item.recordId)
-        const authority = await new V2Client(
-          decodeAccessToken(this.encoded(record)),
-          this.transport,
-          item.id
-        ).connection()
-        const prior = this.ui.registry.records().find((one) => one.id === item.recordId)
-        if (
-          !currentRecord() ||
-          prior?.scope?.id !== authority.scope.id ||
-          prior.scope.kind !== authority.scope.kind
-        )
-          throw new Error('Share item identity changed')
-        this.ui.registry.setPaused(item.recordId, item.paused)
-        this.ui.registry.setStatus(
-          item.recordId,
-          authority.status === 'active' ? (item.paused ? 'paused' : 'idle') : authority.status
-        )
+      } catch (error) {
+        // The other items still get their connections; this one is tried at the next refresh.
+        console.debug('[Abele Sync items] cannot connect an item', item.id, error)
+        failure ??= error
       }
     }
     for (const item of changes.added)
@@ -631,6 +654,7 @@ export class TokenItemSets implements ShareSetSource {
       )
     await this.ui.registry.flush()
     this.changed()
+    if (failure && !bound) throw failure
     return changed
   }
   async refreshAll(ready: (id: string) => boolean = () => true): Promise<boolean> {
