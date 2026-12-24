@@ -196,6 +196,7 @@ import { Notice } from 'obsidian'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { paragraphTextEdit } from './textEditor'
 import { movedParagraphs } from './movedParagraphs'
+import { draftsLeft } from './draftsLeft'
 import Button from '@/components/obsidian/Button.vue'
 import Dropdown from '@/components/obsidian/Dropdown.vue'
 import Icon from '@/components/obsidian/Icon.vue'
@@ -332,8 +333,6 @@ const coming = computed(() => waiting.value.find((one) => one.wanted))
 const hold = ref<HTMLTextAreaElement>()
 /** The page is being closed: what is not saved by then is told by `unsaved`, not handed over. */
 let closing = false
-/** The drafts `unsaved` gave to the caller, with what their paragraphs held then. */
-let handedBack: { number: number; text: string; was: string }[] = []
 /** Where the caret stands in the letters typed for it; after them when there is no telling. */
 const caretInHold = (one: ComingParagraph): WordRange => {
   const el = hold.value
@@ -873,7 +872,6 @@ const unsaved = (): WordUnsaved[] => {
     return [{ text: whole, edits }]
   })
   if (closing) {
-    handedBack = [...pendingDrafts].map(([number, text]) => ({ number, text, was: held(number) }))
     pendingDrafts.clear()
     waiting.value = []
   }
@@ -920,11 +918,17 @@ const close = () => {
   letGo()
 }
 
-/** The page was not closed after all: what the caller could not save is a draft again. */
-const stay = () => {
+/** The page was not closed after all: what the caller could not save, `left`, is a draft again. The
+ *  first of them opens, as after any failed save, unless the person is writing somewhere else. */
+const stay = (left: WordPageEdit[][] = []) => {
   closing = false
-  for (const { number, text, was } of handedBack.splice(0))
-    if (text !== was && held(number) === was) pendingDrafts.set(number, text)
+  const words = left.flatMap((edits) => draftsLeft(paragraphs.value, edits))
+  for (const { paragraph, text } of words) pendingDrafts.set(paragraph, text)
+  const first = Math.min(...words.map((one) => one.paragraph))
+  const p = paragraphs.value.find((p) => p.number === first)
+  const page = root.value?.ownerDocument
+  const active = page?.activeElement
+  if (p && (!active || active === page.body || root.value.contains(active))) open(p)
 }
 
 defineExpose({ open, leave: close, stay, unsaved, drafts, restore })

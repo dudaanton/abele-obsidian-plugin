@@ -214,6 +214,80 @@ it('keeps words that could not be saved on quitting when the app stays after all
   expect(await texts(app, file)).toEqual(['Sample one, changed', 'Sample two, changed'])
 })
 
+/** Presses Enter at the end of the second paragraph, types a line and quits with the split still on
+ *  its way; `writes` tells which of the writes from then on go through, the rest are refused. */
+async function quitWithLine(...writes: boolean[]) {
+  const env = await opened(paragraph('First') + paragraph('Second') + paragraph('Third'))
+  const { app, view } = env
+  document.body.append(view.contentEl)
+  const real = app.vault.modifyBinary.bind(app.vault)
+  const spy = vi
+    .spyOn(app.vault, 'modifyBinary')
+    .mockImplementation(async (...args) =>
+      writes.shift() ? real(...args) : Promise.reject(new Error('Sample failure'))
+    )
+  view.contentEl.querySelector<HTMLElement>('[data-paragraph="2"] .abele-word-line__text')!.click()
+  await flush()
+  await enter(view, 6)
+  write(' typed line')
+  await quit(view)
+  await flush()
+  const field = view.contentEl.querySelector('textarea')
+  spy.mockImplementation(real)
+  return { ...env, field }
+}
+
+it('gives the line typed after Enter back to the page when the app stays after all', async () => {
+  const { app, file, view, field } = await quitWithLine()
+  expect(field?.value).toBe('Second typed line')
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['First', 'Second typed line', 'Third'])
+})
+
+it('gives the line back to its own paragraph when that one was made on quitting', async () => {
+  const { app, file, view, field } = await quitWithLine(false, true)
+  expect(field?.value).toBe(' typed line')
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['First', 'Second', ' typed line', 'Third'])
+})
+
+it('gives words back to their paragraph when another before it was parted on quitting', async () => {
+  const { app, file, view, state } = await opened(
+    paragraph('First') + paragraph('Second') + paragraph('Third')
+  )
+  document.body.append(view.contentEl)
+  const real = app.vault.modifyBinary.bind(app.vault)
+  let refusing = 9
+  const spy = vi
+    .spyOn(app.vault, 'modifyBinary')
+    .mockImplementation(async (...args) =>
+      refusing-- > 0 ? Promise.reject(new Error('Sample failure')) : real(...args)
+    )
+  const press = async (number: number) => {
+    view.contentEl
+      .querySelector<HTMLElement>(`[data-paragraph="${number}"] .abele-word-line__text`)!
+      .click()
+    await flush()
+  }
+  await press(3)
+  write(' typed')
+  closeField(view)
+  await vi.waitFor(() => expect(state.save.state).toBe('failed'))
+  await flush()
+  closeField(view)
+  await flush()
+  await press(1)
+  await enter(view, 5)
+  write('line')
+  // The split under way, then the third paragraph twice; the first goes through after that.
+  refusing = 3
+  await quit(view)
+  spy.mockImplementation(real)
+  expect(await texts(app, file)).toEqual(['First', 'line', 'Second', 'Third'])
+  await view.onUnloadFile()
+  expect(await texts(app, file)).toEqual(['First', 'line', 'Second', 'Third typed'])
+})
+
 it('writes nothing on closing a page nothing was typed in', async () => {
   const { app, view } = await opened()
   const write = vi.spyOn(app.vault, 'modifyBinary')

@@ -39,7 +39,7 @@ import './word.css'
 export const DOCX_VIEW_TYPE = 'abele-word'
 interface WordPageHandle {
   leave(): void
-  stay(): void
+  stay(left: WordEdit[][]): void
   unsaved(): WordUnsaved[]
   drafts(): WordDraft[]
   restore(words: WordDraft[]): void
@@ -98,11 +98,13 @@ export class DocxView extends FileView {
     if (!this.document || this.closing) return
     tasks.add(async () => {
       const token = this.token
-      await this.saveBeforeClosing()
+      const left = await this.saveBeforeClosing()
+      // The page draws the last save before it is given back what is missing from it.
+      await nextTick()
       if (token !== this.token || this.unloading) return
       this.closing = false
       this.lost = ''
-      this.page?.stay()
+      this.page?.stay(left.map(({ edits, since }) => this.moveEdits(edits, since)))
       if (this.externalChange && this.file) void this.onDocumentModified(this.file)
     })
   }
@@ -205,40 +207,54 @@ export class DocxView extends FileView {
     this.contentEl.empty()
   }
   /** The open paragraph, the changes still queued and the paragraphs an earlier save failed on
-   *  reach the file before it is let go of; a change that could not be saved is said, as the page that would show it is going. */
-  private async saveBeforeClosing(): Promise<void> {
+   *  reach the file before it is let go of; a change that could not be saved is said, as the page that would show it is going.
+   *  Returns the edits not made, those of a paragraph together, and how many were saved before. */
+  private async saveBeforeClosing(): Promise<{ edits: WordEdit[]; since: number }[]> {
     this.closing = true
     this.page?.leave()
     await this.pending
     let reason = this.lost
     const words: string[] = []
+    const left: { edits: WordEdit[]; since: number }[] = []
     // The page hears of the last save before it is asked what is still missing.
     await nextTick()
     // From the end of the document: what is left out of one paragraph moves none of the others.
     for (const { text, edits } of this.page?.unsaved() ?? []) {
       const failed = await this.saveInTurn(edits)
       if (!failed) continue
-      reason = failed
+      reason = failed.reason
       words.unshift(text)
+      left.push({ edits: failed.edits, since: this.moves.length })
     }
-    if (!reason) return
+    if (!reason) return left
     const told = t('streamC.7e1efe342c6d71de', { v1: [reason, ...words].join('\n') })
     // The words are nowhere else now: they stay on the screen until the person has seen them.
     if (words.length) new Notice(told, 0)
     else new Notice(told)
+    return left
+  }
+  /** The same edits for the document as it is now, `since` telling what they were made for. The
+   *  paragraphs they are about stand together, and what was saved after them is all before those. */
+  private moveEdits(edits: WordEdit[], since: number): WordEdit[] {
+    const first = edits[0].paragraph
+    const now = this.place(first, since)
+    if (now === null) return []
+    return edits.map((edit) => ({ ...edit, paragraph: edit.paragraph + now - first }))
   }
   /** Saves edits each of which counts on the one before it, and stops at the first that cannot be:
    *  the paragraph the next one is for was not made then, and another has its number. A failure
-   *  that passes is given one more try. Tells why it stopped, when it did. */
-  private async saveInTurn(edits: WordEdit[]): Promise<string | undefined> {
-    for (const edit of edits)
+   *  that passes is given one more try. Tells why it stopped and at which, when it did. */
+  private async saveInTurn(
+    edits: WordEdit[]
+  ): Promise<{ reason: string; edits: WordEdit[] } | undefined> {
+    for (const [i, edit] of edits.entries())
       try {
         await this.enqueue(edit, undefined, true).catch((error: Error) => {
           console.warn('[Abele] a Word change failed on closing, trying once more', error)
           return this.enqueue(edit, undefined, true)
         })
       } catch (error) {
-        return (error as Error).message
+        return { reason: (error as Error).message, edits: edits.slice(i) }
       }
     return undefined
   }
