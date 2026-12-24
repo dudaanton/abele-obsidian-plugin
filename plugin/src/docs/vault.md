@@ -1020,6 +1020,8 @@ paired history uses `abele-node-paired-<node id>-<installation id>` so same-prin
 re-pairing retains receipts/cursors without sharing them with a new principal. Both use
 version 1, object store `client`. Its `state` record holds pinned node/installation identity,
 stream cursors, cached journal events, immutable operation outbox entries and durable receipts.
+`operationRequests` retains the exact body of each sent operation for a retry; the requests of an
+Obsidian delegate run are deleted once that run has finished.
 Optional `chatDrafts`, keyed by session ID, retains unsent composer text and a quiet offline
 submission note. Drafts survive closing a tab and reloading; they are not outbox entries and
 are never sent automatically on reconnect. Only an explicit Send admits a turn, and admitted
@@ -1057,7 +1059,9 @@ transfer entry, synced setting or vault file is introduced. Clearing local stora
 plugin's task links/caches; it does not stop children or erase node history.
 
 Optional `artifactData` caches parsed normalized provider payloads by artifact ID for offline
-projection after reload; it does not replace journal references or advance cursors. Old state
+projection after reload; it does not replace journal references or advance cursors. It keeps 256
+entries across all chats and drops the oldest first; the node keeps the originals, so a dropped
+output is read again when its chat next opens. Old state
 records without this cache remain valid. Project/workspace/job state, trust, repository Claude
 permission opt-in, workspace leases and native provider resume identities belong to the node,
 not plugin settings or vault files.
@@ -4206,7 +4210,6 @@ launch arguments (`abele-debug-launch-arguments:`) each share a 32,768-character
 Their older entries are trimmed at startup and after writes, prioritizing the entry just saved.
 Permission decisions and recovery evidence are not subject to these cache budgets.
 
-
 ## Durable device intent and recovery evidence
 
 The vault-scoped IndexedDB database `abele-device-intent:<appId>` holds session owner
@@ -4240,7 +4243,6 @@ and are archived before returning the fallback, surviving subsequent replacement
 malformed-choice notice is shown once per app until a successful write; ordinary reads
 and evidence inspection do not reset it.
 
-
 ## File triggers
 
 File watches are stored in device-local Obsidian storage for the vault. Each entry
@@ -4257,6 +4259,7 @@ do not inherit the local inbox or its command ownership.
 The local output limit is 8 MiB per command and 32 MiB per vault inbox. If collection
 reaches a limit, consumed output can free space. If no space is available, the inbox
 records an output gap and continues collecting the command’s exit.
+
 ### Background HTTP tasks
 
 The device-local background inbox holds redacted HTTP records, pending wakes, and the last
