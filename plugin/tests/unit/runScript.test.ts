@@ -83,6 +83,42 @@ describe('deciding what to pass a script', () => {
   })
 })
 
+describe('the type a value arrives as', () => {
+  const typed = script('Typed', [
+    param('dryRun', { type: 'boolean', default: 'false' }),
+    param('limit', { type: 'number', default: '500' }),
+    param('note', { type: 'text' }),
+  ])
+
+  it('is the one the script declares, for its own defaults', () => {
+    expect(scriptParams(typed, {})).toEqual({ dryRun: false, limit: 500 })
+  })
+
+  it('is the same for what a link or a button supplied as text', () => {
+    expect(scriptParams(typed, { dryRun: 'true', limit: '20', note: '7' })).toEqual({
+      dryRun: true,
+      limit: 20,
+      note: '7',
+    })
+    expect(scriptParams(typed, { dryRun: 'False' }).dryRun).toBe(false)
+    expect(scriptParams(typed, { dryRun: 'yes' }).dryRun).toBe(true)
+  })
+
+  it('leaves values already typed, undeclared ones and text that is no number as they are', () => {
+    expect(scriptParams(typed, { dryRun: true, limit: 0, extra: '1' })).toEqual({
+      dryRun: true,
+      limit: 0,
+      extra: '1',
+    })
+    expect(scriptParams(typed, { limit: 'about 20' }).limit).toBe('about 20')
+  })
+
+  it('leaves an empty number out rather than calling it zero', () => {
+    const blank = script('Blank', [param('limit', { type: 'number', default: '' })])
+    expect(scriptParams(blank, {})).toEqual({})
+  })
+})
+
 describe('running one', () => {
   it.each([true, false])(
     'waits for the first index before a link lookup (exists: %s)',

@@ -1,3 +1,4 @@
+import { paramValue } from './paramValue'
 import type { ChatSelectionSnapshot } from '@/selection/types'
 import type { BookScriptContext } from './bookContext'
 import { bookSelection, captureSelection, type SelectionScriptContext } from './selectionContext'
@@ -85,9 +86,7 @@ export function selectionParams(
       if (p.required) missing = true
       continue
     }
-    if (p.type === 'boolean') params[p.name] = value === 'true'
-    else if (p.type === 'number') params[p.name] = Number(value)
-    else params[p.name] = value
+    params[p.name] = paramValue(p, value)
   }
   return { params, missing }
 }

@@ -160,4 +160,23 @@ describe("a script's own parameters", () => {
       'Water the sample plants'
     )
   })
+
+  it('come back as declared, with an optional number left blank left out', async () => {
+    const params = [
+      { name: 'limit', type: 'number' as const, required: false, description: 'Limit' },
+      { name: 'depth', type: 'number' as const, required: false, description: 'Depth' },
+      { name: 'dryRun', type: 'boolean' as const, required: false, description: 'Dry run' },
+    ]
+    showFormModal.mockResolvedValueOnce({ limit: '', depth: '3', dryRun: 'false' } as never)
+    const answers = await new ScriptExecutor({} as never).showParamForm(
+      {
+        path: 'Scripts/sample.js',
+        code: '',
+        commandId: '',
+        meta: { name: 'Sample', description: '', params },
+      },
+      ''
+    )
+    expect(answers).toEqual({ depth: 3, dryRun: false })
+  })
 })

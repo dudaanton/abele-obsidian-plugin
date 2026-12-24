@@ -2,6 +2,7 @@ import { t } from '@/i18n'
 import { Notice } from 'obsidian'
 import { ScriptService } from './ScriptService'
 import { showFormModal } from './formModal'
+import { paramValue } from './paramValue'
 import { ScriptWaitingError } from './ScriptTrust'
 import type { RunSource } from './ScriptRuns'
 import type { ParsedScript } from './types'
@@ -28,7 +29,8 @@ export function findScriptByName(name: string): ParsedScript | undefined {
  *
  * A supplied value that is empty is not an override — it means "nothing was said here", and
  * the script's default is what should apply. Without that, clearing a field in the settings
- * would silently pass an empty string where the script expected its default.
+ * would silently pass an empty string where the script expected its default. Either way the
+ * value arrives as the type the script declares; one it does not declare is passed as it is.
  */
 export function scriptParams(
   script: ParsedScript,
@@ -36,12 +38,18 @@ export function scriptParams(
 ): Record<string, unknown> {
   const params: Record<string, unknown> = {}
 
+  const set = (name: string, value: unknown) => {
+    const declared = script.meta.params.find((param) => param.name === name)
+    const typed = declared ? paramValue(declared, value) : value
+    if (typed !== undefined) params[name] = typed
+  }
+
   for (const param of script.meta.params) {
-    if (param.default !== undefined) params[param.name] = param.default
+    if (param.default !== undefined) set(param.name, param.default)
   }
   for (const [name, value] of Object.entries(supplied)) {
     if (value === '' || value === undefined || value === null) continue
-    params[name] = value
+    set(name, value)
   }
 
   return params

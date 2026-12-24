@@ -83,10 +83,10 @@ try {
     headers: { Authorization: 'Bearer ${abele_key:sample}' },
     multipart: {
       fields: { metadata: JSON.stringify({ sha }) },
-      files: [{ field: 'files', path, filename: 'example.bin', mime: 'application/octet-stream' }]
+      files: [{ field: 'files', path, filename: 'example.bin', mime: 'application/octet-stream' }],
     },
     maxUploadBytes: 64 * 1024 * 1024,
-    timeout: 300000
+    timeout: 300000,
   })
   return { status: result.status, etag: result.headers.etag }
 } catch (error) {
@@ -228,7 +228,9 @@ ignored.
 ```
 
 A script with parameters asks for them in a form when a person runs it, and takes them as
-arguments when an agent or another script calls it.
+arguments when an agent or another script calls it. From a form, a link, a button, an automation
+or its own default a value arrives as the type declared: `number` a number, `boolean` true or
+false. An optional number left blank is not in `params` at all.
 
 ## Writing one
 
@@ -288,34 +290,70 @@ was closed. Results are detached, read-only snapshots, not setters.
 ```js
 // @name Reader shelf
 const v = view({ title: 'Reader shelf' })
-let items = [], busy = false, again = false, query = ''
-const card = (b) => new Card({
-  title: b.title || b.path.split('/').pop(),
-  subtitle: b.author || 'Author unavailable',
-  description: b.progress === null ? 'No saved position' :
-    (b.finished ? 'Finished' : Math.round(b.progress * 100) + '% read') +
-    (b.currentPage ? ` · ${b.pageUnit === 'locations' ? 'Location' : 'Page'} ${b.currentPage} of ${b.pageCount}` : ''),
-  actions: [new Button({ text: b.position && !b.finished ? 'Continue' : 'Read',
-    onClick: () => books.open(b.path) })],
-})
+let items = [],
+  busy = false,
+  again = false,
+  query = ''
+const card = (b) =>
+  new Card({
+    title: b.title || b.path.split('/').pop(),
+    subtitle: b.author || 'Author unavailable',
+    description:
+      b.progress === null
+        ? 'No saved position'
+        : (b.finished ? 'Finished' : Math.round(b.progress * 100) + '% read') +
+          (b.currentPage
+            ? ` · ${b.pageUnit === 'locations' ? 'Location' : 'Page'} ${b.currentPage} of ${b.pageCount}`
+            : ''),
+    actions: [
+      new Button({
+        text: b.position && !b.finished ? 'Continue' : 'Read',
+        onClick: () => books.open(b.path),
+      }),
+    ],
+  })
 function draw() {
-  const reading = items.filter(b => b.progress !== null && !b.finished)
+  const reading = items.filter((b) => b.progress !== null && !b.finished)
   const latest = [...reading].sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0))[0]
-  const visible = items.filter(b => (b.title || b.path).toLowerCase().includes(query) ||
-    (b.author || '').toLowerCase().includes(query))
-  v.body = [new Text(`${items.length} files · ${reading.length} reading · ${items.filter(b => b.finished).length} finished`),
-    new Search({ placeholder: 'Search title, author or path', value: query,
-      onChange: value => { query = String(value).toLowerCase(); draw() } }),
+  const visible = items.filter(
+    (b) =>
+      (b.title || b.path).toLowerCase().includes(query) ||
+      (b.author || '').toLowerCase().includes(query)
+  )
+  v.body = [
+    new Text(
+      `${items.length} files · ${reading.length} reading · ${items.filter((b) => b.finished).length} finished`
+    ),
+    new Search({
+      placeholder: 'Search title, author or path',
+      value: query,
+      onChange: (value) => {
+        query = String(value).toLowerCase()
+        draw()
+      },
+    }),
     ...(latest ? [new Text('Continue reading'), card(latest)] : []),
-    new Grid(visible.map(card)), new Button({ text: 'Refresh', onClick: refresh })]
+    new Grid(visible.map(card)),
+    new Button({ text: 'Refresh', onClick: refresh }),
+  ]
 }
 async function refresh() {
-  if (busy) { again = true; return }
+  if (busy) {
+    again = true
+    return
+  }
   busy = true
-  try { do { again = false; const next = await books.list()
-    if (v.signal.aborted) return
-    items = next; draw()
-  } while (again) } finally { busy = false }
+  try {
+    do {
+      again = false
+      const next = await books.list()
+      if (v.signal.aborted) return
+      items = next
+      draw()
+    } while (again)
+  } finally {
+    busy = false
+  }
 }
 books.onChange(() => v.run(refresh), { signal: v.signal })
 v.on('focus', () => v.run(refresh))
@@ -545,18 +583,21 @@ if (op === 'ack') {
   await listener.fetch(base + '/updates/ack', {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cursor, listener: uuid })
+    body: JSON.stringify({ cursor, listener: uuid }),
   })
   return true
 }
 const query = new URLSearchParams({
-  wait: '50', after: cursor ?? '', listener: uuid, device
+  wait: '50',
+  after: cursor ?? '',
+  listener: uuid,
+  device,
 })
 const { data } = await listener.fetch(base + '/updates?' + query, { headers })
 return {
-  items: data.items.map(item => ({ id: item.id, data: item })),
+  items: data.items.map((item) => ({ id: item.id, data: item })),
   cursor: data.cursor,
-  more: data.more
+  more: data.more,
 }
 ```
 

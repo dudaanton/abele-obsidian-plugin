@@ -12,6 +12,7 @@
  *
  * Everything here is pure; `startupRunner.ts` runs what it picks.
  */
+import { paramValue } from './paramValue'
 import type { ParsedScript, StartupDevices, StartupScript } from './types'
 
 export function startupDevicesFrom(stored: unknown): StartupDevices {
@@ -114,9 +115,8 @@ export function startupParams(script: ParsedScript): Record<string, unknown> | n
       if (p.required) return null
       continue
     }
-    if (p.type === 'number') params[p.name] = Number(p.default)
-    else if (p.type === 'boolean') params[p.name] = p.default === 'true'
-    else params[p.name] = p.default
+    const value = paramValue(p, p.default)
+    if (value !== undefined) params[p.name] = value
   }
   return params
 }
