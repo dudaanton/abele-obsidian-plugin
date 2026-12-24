@@ -20,6 +20,7 @@ export const en = {
   'requests.file.methodProblem': 'Expected an HTTP method and address',
   'requests.valuesNotKept':
     'Sent and answered, but the values from its script were not kept: {reason}',
+  'requests.file.environmentProblem': '{file} is not a valid environment file',
   'requests.file.headerProblem': 'Expected a header name and colon',
 
   'requests.file.sending': 'sending…',

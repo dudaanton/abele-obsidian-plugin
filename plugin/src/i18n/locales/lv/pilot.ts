@@ -23,6 +23,7 @@ export const lv = {
   'requests.file.methodProblem': 'Jānorāda HTTP metode un adrese',
   'requests.valuesNotKept':
     'Nosūtīts, atbilde saņemta, bet skripta vērtības nav saglabātas: {reason}',
+  'requests.file.environmentProblem': '{file} nav derīgs vides fails',
   'requests.file.headerProblem': 'Jānorāda galvenes nosaukums un kols',
 
   'requests.file.sending': 'sūta…',

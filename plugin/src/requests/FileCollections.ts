@@ -3,7 +3,13 @@ import { reactive } from 'vue'
 import type { HttpCapture } from '@/components/debugger/http/types'
 import { SECRET_NAME, literalSecretParts } from './importers/shared'
 import type { EnvironmentDoc, RequestDoc, WireResponse } from './wire'
-import { parseRequestFile, replaceRequestBlock, type FileRequest, type FileProblem } from './files'
+import {
+  parseRequestFile,
+  replaceRequestBlock,
+  type FileRequest,
+  type FileProblem,
+  type ParsedFile,
+} from './files'
 
 export interface RequestFilePort {
   list(): Promise<string[]>
@@ -23,6 +29,12 @@ export interface RequestFilePort {
   ): Promise<void>
   watch(changed: () => void): Promise<() => void>
 }
+/** A file that is there but holds no text to read; anything else a read fails with is passing. */
+export class UnreadableRequestFile extends Error {
+  constructor(path: string) {
+    super(`Cannot read ${path} as text`)
+  }
+}
 export interface FileEnvironment {
   id: string
   name: string
@@ -38,6 +50,18 @@ export interface FileCollection {
 }
 const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 const CAPTURE = /\{\{\s*([\w.-]+\.response\.(?:body|headers)\.[^}]+?)\s*\}\}/g
+
+/** The environments an `http-client.env.json` holds, or nothing when it is no such file. */
+function environmentsOf(text: string): Record<string, unknown> | undefined {
+  try {
+    const data: unknown = JSON.parse(text)
+    return data && typeof data === 'object' && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** Session-only answers and live source snapshots; no copies in saved requests. */
 export class FileCollections {
@@ -145,8 +169,12 @@ export class FileCollections {
         /\.(http|rest)$/i.test(p) ||
         (/\.bru$/i.test(p) && roots.some((root) => !root || p.startsWith(`${root}/`)))
     )) {
-      const source = await this.port.read(path)
-      const parsed = parseRequestFile(path, source.text)
+      const source = await this.port.read(path).catch((e): undefined => {
+        if (!(e instanceof UnreadableRequestFile)) throw e
+      })
+      const parsed: ParsedFile = source
+        ? parseRequestFile(path, source.text)
+        : { requests: [], vars: [], problems: [{ line: 1, text: t('requests.file.problem') }] }
       fileVars.set(
         path,
         Object.fromEntries(
@@ -158,7 +186,7 @@ export class FileCollections {
         if (old && JSON.stringify(old.doc) !== JSON.stringify(request.doc))
           changedAnswers.add(request.id)
       }
-      sources.set(path, source)
+      if (source) sources.set(path, source)
       entries.push(...parsed.requests)
       const root = /\.bru$/i.test(path)
         ? roots.filter((r) => !r || path.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0]
@@ -189,14 +217,18 @@ export class FileCollections {
     const environments: FileEnvironment[] = []
     for (const folder of new Set(entries.map((r) => folderOf(r.origin.file)))) {
       const values = new Map<string, FileEnvironment>()
+      const read = new Map<string, { text: string; contentId: string | null }>()
+      let broken: string | undefined
       for (const filename of ['http-client.env.json', 'http-client.private.env.json']) {
         const path = `${folder ? folder + '/' : ''}${filename}`
         if (!paths.includes(path)) continue
         const source = await this.port.read(path)
-        const data: unknown = JSON.parse(source.text)
-        if (!data || typeof data !== 'object' || Array.isArray(data))
-          throw new Error(`Invalid environment file: ${path}`)
-        sources.set(path, source)
+        const data = environmentsOf(source.text)
+        if (!data) {
+          broken = path
+          break
+        }
+        read.set(path, source)
         for (const [name, vars] of Object.entries(data)) {
           if (!vars || typeof vars !== 'object' || Array.isArray(vars)) continue
           let environment = values.get(name)
@@ -231,6 +263,16 @@ export class FileCollections {
           }
         }
       }
+      if (broken) {
+        // Half of the values would send somewhere else: the last ones read whole stay, if any.
+        environments.push(...this.environments.filter((e) => folderOf(e.file) === folder))
+        const text = t('requests.file.environmentProblem', { file: broken })
+        for (const collection of found)
+          if (collection.requests.some((r) => folderOf(r.origin.file) === folder))
+            collection.file.problem ??= { line: 1, text, file: broken }
+        continue
+      }
+      for (const [path, source] of read) sources.set(path, source)
       environments.push(...values.values())
     }
     // No awaits below: sources, exposure information and request models advance together.

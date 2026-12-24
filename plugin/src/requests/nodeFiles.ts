@@ -6,7 +6,7 @@ import { withRpcContext } from '@/node/rpcContext'
 import { NodePathClientPort, pathPages } from '@/node/NodePathClientPort'
 import { untilAborted } from './lifetime'
 import type { PathTarget } from '@/node/NodePathModel'
-import type { RequestFilePort } from './FileCollections'
+import { UnreadableRequestFile, type RequestFilePort } from './FileCollections'
 import { parseRequestFile } from './files'
 import { credential, SECRET_NAME, scrubSecrets } from './importers/shared'
 
@@ -185,7 +185,7 @@ export class NodeRequestFiles implements RequestFilePort {
   async read(path: string) {
     await this.ready()
     const doc = await this.fresh(() => this.source.read(path))
-    if (doc.text === undefined) throw new Error(`Cannot read ${path} as text`)
+    if (doc.text === undefined) throw new UnreadableRequestFile(path)
     return { text: doc.text, contentId: doc.contentId }
   }
   async write(path: string, base: { text: string; contentId: string | null }, text: string) {

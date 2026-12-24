@@ -23,6 +23,7 @@ export const de = {
   'requests.file.methodProblem': 'HTTP-Methode und Adresse erwartet',
   'requests.valuesNotKept':
     'Gesendet und beantwortet, aber die Werte des Skripts wurden nicht gespeichert: {reason}',
+  'requests.file.environmentProblem': '{file} ist keine gültige Umgebungsdatei',
   'requests.file.headerProblem': 'Headername und Doppelpunkt erwartet',
 
   'requests.file.sending': 'wird gesendet…',

@@ -1,5 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { FileCollections, type RequestFilePort } from '@/requests/FileCollections'
+import {
+  FileCollections,
+  UnreadableRequestFile,
+  type RequestFilePort,
+} from '@/requests/FileCollections'
 import { RequestsModel } from '@/requests/RequestsModel'
 import { doc, fakeNode, ports } from '../helpers/requestsFakeNode'
 
@@ -111,4 +115,84 @@ it('writes edits still waiting when the plugin unloads', async () => {
   model.destroy()
   await vi.waitFor(() => expect(node.files.get(id)!.url).toBe('https://example.test/last'))
   expect(node.calls.filter((c) => c === 'http.v1.request.save')).toHaveLength(1)
+})
+
+/** A project of files by path; what a test changes is read at the next refresh. */
+function project(contents: Record<string, string>) {
+  return new FileCollections({
+    list: async () => Object.keys(contents),
+    read: async (file) => ({ text: contents[file], contentId: contents[file] }),
+    write: async (file, _base, text) => {
+      contents[file] = text
+    },
+    watch: async () => () => {},
+  })
+}
+
+it.each(['{"dev": {', '[]', ''])(
+  'keeps requests refreshing beside an environment file it cannot read: %j',
+  async (broken) => {
+    const contents: Record<string, string> = {
+      'api/sample.http': 'GET {{base}}/first',
+      'api/http-client.env.json': '{"dev":{"base":"https://example.test"}}',
+      'web/other.http': 'GET {{base}}/web',
+      'web/http-client.env.json': '{"dev":{"base":"https://web.example.test"}}',
+    }
+    const files = project(contents)
+    await files.refresh()
+    const known = files.environments[0]
+    contents['api/http-client.env.json'] = broken
+    contents['api/sample.http'] = 'GET {{base}}/second'
+    contents['web/http-client.env.json'] = '{"dev":{"base":"https://web2.example.test"}}'
+    await files.refresh()
+    expect(files.collections[0].requests[0].doc.url).toBe('{{base}}/second')
+    expect(files.collections[0].file.problem).toMatchObject({
+      file: 'api/http-client.env.json',
+      line: 1,
+    })
+    expect(files.collections[1].file.problem).toBeUndefined()
+    // The last values read whole stay until the file is whole again.
+    expect(files.environments[0]).toBe(known)
+    expect(files.environments[1].doc.vars[0].value).toBe('https://web2.example.test')
+    await expect(files.saveEnvironment(known.doc)).rejects.toThrow(/changed/)
+    expect(contents['api/http-client.env.json']).toBe(broken)
+    contents['api/http-client.env.json'] = '{"dev":{"base":"https://fixed.example.test"}}'
+    await files.refresh()
+    expect(files.collections[0].file.problem).toBeUndefined()
+    expect(files.environments[0].doc.vars[0].value).toBe('https://fixed.example.test')
+  }
+)
+
+it('offers no half-read environment when its private file is broken from the start', async () => {
+  const files = project({
+    'sample.http': 'GET {{base}}/first',
+    'http-client.env.json': '{"dev":{"base":"https://public.example.test"}}',
+    'http-client.private.env.json': '{"dev":',
+  })
+  await files.refresh()
+  expect(files.collections[0].requests).toHaveLength(1)
+  expect(files.collections[0].file.problem?.file).toBe('http-client.private.env.json')
+  expect(files.environments).toEqual([])
+})
+
+it('keeps the other files refreshing beside one that is no text', async () => {
+  const contents: Record<string, string> = {
+    'binary.http': '',
+    'sample.http': 'GET https://example.test/first',
+  }
+  const files = new FileCollections({
+    list: async () => Object.keys(contents),
+    read: async (file) => {
+      if (file === 'binary.http') throw new UnreadableRequestFile(file)
+      return { text: contents[file], contentId: contents[file] }
+    },
+    write: async () => {},
+    watch: async () => () => {},
+  })
+  await files.refresh()
+  expect(files.collections.map((c) => [c.file.path, c.requests.length])).toEqual([
+    ['binary.http', 0],
+    ['sample.http', 1],
+  ])
+  expect(files.collections[0].file.problem).toMatchObject({ file: 'binary.http', line: 1 })
 })

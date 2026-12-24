@@ -24,6 +24,7 @@ export const es = {
   'requests.file.methodProblem': 'Se esperaba un método HTTP y una dirección',
   'requests.valuesNotKept':
     'Se envió y hubo respuesta, pero no se guardaron los valores del script: {reason}',
+  'requests.file.environmentProblem': '{file} no es un archivo de entorno válido',
   'requests.file.headerProblem': 'Se esperaba un nombre de cabecera y dos puntos',
 
   'requests.file.sending': 'enviando…',

@@ -23,6 +23,7 @@ export const ru = {
   'requests.file.methodProblem': 'Ожидаются HTTP-метод и адрес',
   'requests.valuesNotKept':
     'Отправлено, ответ получен, но значения из скрипта не сохранены: {reason}',
+  'requests.file.environmentProblem': '{file} — некорректный файл окружения',
   'requests.file.headerProblem': 'Ожидаются имя заголовка и двоеточие',
 
   'requests.file.sending': 'отправляется…',
