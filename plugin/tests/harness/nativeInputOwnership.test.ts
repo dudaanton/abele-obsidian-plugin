@@ -64,7 +64,9 @@ it.each(['non-HTTP', 'forged HTTP'])(
   'rebinds before input when a stale port has a %s peer',
   async (kind) => {
     const lane = await broker()
+    let strangerConnections = 0
     const stranger = createTcpServer((socket) => {
+      strangerConnections++
       socket.resume()
       const body = '{"id":"sample-fake-grant"}\n'
       socket.end(
@@ -86,7 +88,9 @@ it.each(['non-HTTP', 'forged HTTP'])(
       )
       const { id } = JSON.parse(grant)
       expect(readFileSync(lane.log, 'utf8')).toBe('acquire\n')
-      await gestureLeaseRequest(lane.port, 'sample', '/release/' + id, request)
+      await gestureLeaseRequest(lane.port, 'sample', '/watch/' + id, request)
+      await gestureLeaseRequest(port, 'sample', '/release/' + id, request, undefined, lane.backup)
+      expect(strangerConnections).toBe(1)
       expect(readFileSync(lane.log, 'utf8')).toBe('acquire\nrelease\n')
     } finally {
       await new Promise<void>((resolve) => stranger.close(() => resolve()))

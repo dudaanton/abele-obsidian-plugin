@@ -74,6 +74,8 @@ function broker() {
   return endpoint
 }
 
+const reboundPorts = new Map<number, number>()
+
 export function gestureLeaseRequest(
   port: number,
   secret: string,
@@ -82,17 +84,18 @@ export function gestureLeaseRequest(
   signal?: AbortSignal,
   backup?: number
 ): Promise<string> {
-  return gestureLeaseExchange(crypto, port, secret, path, send, signal, backup)
+  return gestureLeaseExchange(crypto, reboundPorts, port, secret, path, send, signal, backup)
 }
 
 const rendererLeaseRequest = () =>
-  `const gestureLeaseRequest = (${gestureLeaseExchange.toString()}).bind(null, require('node:crypto'))`
+  `const gestureLeaseRequest = (${gestureLeaseExchange.toString()}).bind(null, require('node:crypto'), new Map())`
 
 /** An acquisition keeps its HTTP connection until release. Renderer unload destroys it;
  * a process crash closes it in the kernel, even when the test worker remains alive. */
 function gestureLeaseExchange(
   crypto: Pick<typeof import('node:crypto'), 'createHmac' | 'randomBytes'>,
-  port: number,
+  reboundPorts: Map<number, number>,
+  primary: number,
   secret: string,
   path: string,
   send: typeof request,
@@ -154,6 +157,9 @@ function gestureLeaseExchange(
             return
           }
           authenticated = true
+          // Release must use the proved address even if the displaced peer goes silent.
+          if (port === primary) reboundPorts.delete(primary)
+          else reboundPorts.set(primary, port)
           if (streamed) clearTimeout(timer)
           let body = ''
           response.on('data', (part) => {
@@ -222,11 +228,14 @@ function gestureLeaseExchange(
       if (signal?.aborted) abort()
       req.end()
     })
-  return exchange(port).catch((error) => {
-    if (error.code !== 'NATIVE_INPUT_PEER' || signal?.aborted || backup === undefined) throw error
-    console.debug(`Native input broker rebind ${port} -> ${backup}: ${error.message}`)
+  const first = backup !== undefined && reboundPorts.get(primary) === backup ? backup : primary
+  const alternate = first === primary ? backup : primary
+  return exchange(first).catch((error) => {
+    if (error.code !== 'NATIVE_INPUT_PEER' || signal?.aborted || alternate === undefined)
+      throw error
     if (!streamed && performance.now() >= identityDeadline) throw error
-    return exchange(backup)
+    console.debug(`Native input broker rebind ${first} -> ${alternate}: ${error.message}`)
+    return exchange(alternate)
   })
 }
 
