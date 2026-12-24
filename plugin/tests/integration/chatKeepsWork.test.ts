@@ -173,3 +173,22 @@ it('does not put the stop of a replaced conversation into the new one', async ()
   await flushPromises()
   expect(session.messages.value).toEqual([])
 })
+
+it('writes unsaved changes to the same file when the plugin unloads', async () => {
+  heldReply('Sample answer').resolve()
+  const session = service.getSession(service.createTab())!
+  await session.sendMessage('Sample question')
+  await session.flush()
+  const path = session.currentChatFile.value!.path
+  const before = chatFiles().length
+
+  session.chatTitle.value = 'Sample later title'
+  session.markDirty()
+  service.destroy()
+
+  await vi.waitFor(async () =>
+    expect((await read(path)).metadata?.title).toBe('Sample later title')
+  )
+  await flushPromises()
+  expect(chatFiles()).toHaveLength(before)
+})

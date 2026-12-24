@@ -5662,6 +5662,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
   private async writeNow(): Promise<void> {
     const started = performance.now()
+    // Planning yields, and an unload clears the session meanwhile. The write keeps its target,
+    // or the conversation would be saved again as a new file.
+    const target = this.currentChatFile.value || undefined
     this.localRevision++
     // Nothing to write and nowhere to write it: a tab nobody has typed into yet. Once a file
     // exists — a comment's, written before its first turn — a meta change is worth a save.
@@ -5701,10 +5704,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       file = await ChatStorage.getInstance().saveChat(
         snapshot,
         plan,
-        this.currentChatFile.value || undefined,
+        target,
         (parsed) => this.log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite'),
         undefined,
-        this.displayPages?.phone
+        this.destroyed ? phone : this.displayPages?.phone
       )
       if (file) {
         await this.log.commitCooperatively(snapshot, plan)
