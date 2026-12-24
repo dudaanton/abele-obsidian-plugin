@@ -435,6 +435,7 @@
     "components/AiSkillPromptPicker.vue",
     "components/AiSubAgentRun.vue",
     "components/AiToolApproval.vue",
+    "components/toolApproval/commandEvidence.ts",
     "components/ChatAccess.vue",
     "components/ChatArtifacts.vue",
     "components/ChatBindingState.vue",
