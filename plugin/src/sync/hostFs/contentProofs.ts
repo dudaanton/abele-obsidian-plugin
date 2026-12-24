@@ -9,12 +9,12 @@ import {
 import type { BoundedVaultIo } from '../boundedVaultIo'
 import type { RuntimeFence } from '../external/recovery'
 import type { ScanFingerprint, ScanFingerprintSnapshot } from '../hostScanCache'
-import { durableHostOf } from '../hostSyncStorage'
+import type { HostSyncStorage } from '../hostSyncStorage'
 import { vaultInstallationEpoch } from '../installationEpoch'
 import type { InstallItem } from '../nativeInstallBatch'
 import { SyncTaskBudget } from '../syncTaskBudget'
 import { nativeChunkPort } from '../vaultPathLinks'
-import { storageOf, type NativeFs } from '../vaultWrites'
+import type { NativeFs } from '../vaultWrites'
 import type { JournalEntry, WriteJournal } from '../writeJournal'
 import { stamp } from './fileFacts'
 import type { HostIndex } from './hostIndex'
@@ -30,6 +30,8 @@ export interface ContentProofsHost {
   readonly awaitingIndex: ReadonlySet<string>
   /** The bytes the engine last saw at each path; a later replacement is checked against them. */
   readonly observedBases: { set(key: string, base: { sha: string }): void }
+  /** Where hashes and receipts are kept; without it every proof is read afresh. */
+  durableHost(): HostSyncStorage | undefined
   disk(): DataAdapter
   native(): NativeFs | null
   runtimeFence(): RuntimeFence | null
@@ -75,8 +77,7 @@ export class ContentProofs {
 
   /** Holds the watcher's look at `path` until its receipt is recorded. */
   async installationBarrier<T>(path: string, work: () => Promise<T>): Promise<T> {
-    const local = storageOf(this.host.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.host.durableHost()
     if (!host) return work()
     let release!: () => void
     const ready = new Promise<void>((resolve) => {
@@ -101,8 +102,7 @@ export class ContentProofs {
     publishedClocks?: ReadonlyMap<string, string>,
     retire?: () => void
   ): Promise<void> {
-    const local = storageOf(this.host.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.host.durableHost()
     if (!host || !this.fileIdentity) {
       if (retire) await this.host.journal.persist(retire)
       return
@@ -173,8 +173,7 @@ export class ContentProofs {
 
   /** Removing our private hard link changes the inode clock, not its public bytes. */
   async retireInstalledAlias(entry: JournalEntry, remove: () => Promise<void>): Promise<void> {
-    const local = storageOf(this.host.app),
-      host = local ? durableHostOf(local) : undefined
+    const host = this.host.durableHost()
     const key = this.host.pathKey(entry.target)
     const revision = host?.scanFingerprintRevision(key),
       watched = this.host.watched.pathRevision(key)
@@ -224,8 +223,7 @@ export class ContentProofs {
     expected: { sha: string; size: number }
   ): Promise<boolean> {
     this.runtimeFence?.assertReady()
-    const local = storageOf(this.host.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.host.durableHost()
     if (!this.native?.fileContentRevision) {
       if (await this.host.io.verifiedInstallation(path, expected)) return true
       // An exact indexed name needs no alias search after a receipt miss. This
@@ -284,8 +282,7 @@ export class ContentProofs {
   ): Promise<(FileInfo & { sha: string }) | null> {
     signal?.throwIfAborted()
     this.runtimeFence?.assertReady()
-    const local = storageOf(this.host.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.host.durableHost()
     if (!host || !this.native?.fileContentRevision) return null
     const key = this.host.pathKey(path)
     const revision = host.scanFingerprintRevision(key)
@@ -319,8 +316,7 @@ export class ContentProofs {
   }
 
   async scanHashReady(info: FileInfo, pass: object): Promise<boolean | undefined> {
-    const local = storageOf(this.host.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.host.durableHost()
     if (!host || !this.host.index.ready() || !this.host.cacheableScanPath(info.path))
       return undefined
     const indexed = this.host.app.vault.getFileByPath(info.path)
@@ -360,8 +356,7 @@ export class ContentProofs {
     const pause = this.scanHashBudget.metadataRow(signal)
     if (pause !== undefined) await pause
     this.runtimeFence?.assertReady()
-    const local = storageOf(this.host.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.host.durableHost()
     if (!host || !this.host.cacheableScanPath(path)) return this.host.fingerprintFresh(path, signal)
     const key = this.host.pathKey(path)
     // A file can be indexed before its cohort commits and records its verified hash.
@@ -593,8 +588,7 @@ export class ContentProofs {
     // Adoption can run inside the installation cohort itself, so it cannot wait
     // on that cohort's watcher barrier. Without a bound receipt it reads afresh.
     const read = async (target: string) => {
-      const local = storageOf(this.host.app)
-      const host = local ? durableHostOf(local) : undefined
+      const host = this.host.durableHost()
       // Portable installations have their own bounded-reader receipts. Preserve
       // that port's refusal to perform a whole multi-chunk fallback read.
       if (

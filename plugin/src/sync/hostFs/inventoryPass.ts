@@ -214,6 +214,14 @@ export class InventoryPass {
       }
     }
   }
+  /** A folder moved or went with everything under it: list again rather than patch. */
+  forgetFolders(): void {
+    this.directories = undefined
+    this.listings.clear()
+    this.children.clear()
+    this.indexedChildren.clear()
+    this.publishedParents?.clear()
+  }
   configChanged(paths: readonly string[], directory: boolean): void {
     for (const path of paths) {
       this.recordChange(path)

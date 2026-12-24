@@ -17,7 +17,7 @@ import { FINGERPRINT_UPLOAD, UPLOAD_READ, MOBILE_WHOLE_READ_MAX } from './mobile
 import { privatePlacementStages, PRIVATE_PLACEMENT_STAGES } from './privatePlacementStages'
 import { isDeviceLocalPluginState } from './deviceLocalState'
 import { isHidden, isWireConfigDir } from './scope'
-import { durableHostOf } from './hostSyncStorage'
+import { durableHostOf, type HostSyncStorage } from './hostSyncStorage'
 import { SCAN_HASH_READY } from './progressiveLocalScan'
 import { retainedFileStat } from './vaultPathLinks'
 import {
@@ -270,8 +270,7 @@ export class ObsidianFileSystem implements FileSystem {
       release = resolve
     })
     const pending: (() => void)[] = []
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.durableHost()
     // Publication can await host reconciliation after linking the public name. Its
     // watcher can run in that interval, before installed() is called below.
     if (host)
@@ -357,6 +356,11 @@ export class ObsidianFileSystem implements FileSystem {
         release()
       })
   }
+  /** The device's own store of scan hashes and installation receipts, where it has one. */
+  private durableHost(): HostSyncStorage | undefined {
+    const local = storageOf(this.app)
+    return local ? durableHostOf(local) : undefined
+  }
   private rememberInstalled(
     items: readonly InstallItem[],
     publishedClocks?: ReadonlyMap<string, string>,
@@ -381,6 +385,11 @@ export class ObsidianFileSystem implements FileSystem {
 
   [Symbol.for('abele.sync.index-wait-signal-v1')](signal?: AbortSignal): void {
     this.runIndexSignal = signal
+  }
+
+  /** The current run's cancellation, or the connection's own between runs. */
+  private cancellation(): AbortSignal | undefined {
+    return this.runIndexSignal ?? this.indexWaitSignal?.()
   }
 
   /** A dirty host index cannot authorize a startup scan. Let the host finish indexing. */
@@ -933,7 +942,7 @@ export class ObsidianFileSystem implements FileSystem {
       vault: app.vault,
       configDir: () => this.configDir,
       configRevision: () => this.configRevision(),
-      check: () => (this.runIndexSignal ?? this.indexWaitSignal?.())?.throwIfAborted(),
+      check: () => this.cancellation()?.throwIfAborted(),
       pathKey: (path) => this.pathKey(path),
       rawStat: (path) => this.rawStat(path),
       identity: (path, create) => this.directories.identity(path, create),
@@ -1138,6 +1147,7 @@ export class ObsidianFileSystem implements FileSystem {
     this.retention = new RetentionIdle(this.conditional)
     this.content = new ContentProofs({
       app,
+      durableHost: () => this.durableHost(),
       index: this.index,
       watched: this.watched,
       io: this.io,
@@ -1190,7 +1200,7 @@ export class ObsidianFileSystem implements FileSystem {
       disk: () => this.disk,
       native: () => this.native,
       runtimeFence: () => this.runtimeFence,
-      signal: () => this.runIndexSignal ?? this.indexWaitSignal?.(),
+      signal: () => this.cancellation(),
       scopedRoot: () => this.scopedRoot(),
       withinFileScope: (path) => this.withinFileScope(path),
       rawStat: (path) => this.rawStat(path),
@@ -1345,8 +1355,7 @@ export class ObsidianFileSystem implements FileSystem {
   async discardInstallation(receipt: string): Promise<void> {
     const item = this.bufferedInstallations.get(receipt)
     const discard = async () => {
-      const local = storageOf(this.app)
-      const host = local ? durableHostOf(local) : undefined
+      const host = this.durableHost()
       const key = item ? this.pathKey(item.path) : undefined
       const saved = key ? host?.scanInstallation(key) : undefined
       // Cleanup cannot certify bytes edited since publication. Only a still-live
@@ -1484,8 +1493,7 @@ export class ObsidianFileSystem implements FileSystem {
     work: () => Promise<T>,
     exactFiles: readonly string[]
   ): Promise<T> {
-    const local = storageOf(this.app)
-    const host = local ? durableHostOf(local) : undefined
+    const host = this.durableHost()
     const keys = paths
       .filter((path) => this.cacheableScanPath(path))
       // Retire a pre-normalization spelling as well as the current canonical key.
@@ -1540,7 +1548,7 @@ export class ObsidianFileSystem implements FileSystem {
   private parentCreationWait(path: string): Promise<void> | undefined {
     const pending = this.parentCreations.get(this.pathKey(path))
     if (!pending) return undefined
-    const signal = this.runIndexSignal ?? this.indexWaitSignal?.()
+    const signal = this.cancellation()
     return (async () => {
       for (const completed of pending) await waitForSyncRead(completed, signal)
       this.runtimeFence?.assertReady()
@@ -1584,7 +1592,7 @@ export class ObsidianFileSystem implements FileSystem {
     )
   }
   async *listDirectories() {
-    const signal = this.runIndexSignal ?? this.indexWaitSignal?.()
+    const signal = this.cancellation()
     signal?.throwIfAborted()
     if (this.prepareStartupInventory) {
       await this.waitForStartupIndex(signal)
@@ -1739,13 +1747,7 @@ export class ObsidianFileSystem implements FileSystem {
     this.runtimeFence?.assertReady()
     await this.beforeEngineMutation?.([from, to])
     await this.directories.move(from, to)
-    if (this.inventory) {
-      this.inventory.directories = undefined
-      this.inventory.listings.clear()
-      this.inventory.children.clear()
-      this.inventory.indexedChildren.clear()
-      this.inventory.publishedParents?.clear()
-    }
+    this.inventory?.forgetFolders()
   }
   async removeDirectory(path: string, expectedIdentity?: string): Promise<void> {
     const retainedRoot = this.privateRemovalRoot && this.privateRemovalRoot + '/retained-removals'
@@ -1783,13 +1785,7 @@ export class ObsidianFileSystem implements FileSystem {
     this.runtimeFence?.assertReady()
     await this.beforeEngineMutation?.([path])
     await this.directories.remove(path, expectedIdentity)
-    if (this.inventory) {
-      this.inventory.directories = undefined
-      this.inventory.listings.clear()
-      this.inventory.children.clear()
-      this.inventory.indexedChildren.clear()
-      this.inventory.publishedParents?.clear()
-    }
+    this.inventory?.forgetFolders()
   }
   needsRecoveryHandshake(): Promise<boolean> {
     return this.recovery.needsHandshake()
@@ -1886,7 +1882,7 @@ export class ObsidianFileSystem implements FileSystem {
 
   async *list(): AsyncIterable<FileInfo> {
     this.listPhase('start')
-    const signal = this.runIndexSignal ?? this.indexWaitSignal?.()
+    const signal = this.cancellation()
     const own = this.inventory === null && this.inventoryDepth === 0
     let inventory = this.inventory
     let complete = false
@@ -2016,7 +2012,7 @@ export class ObsidianFileSystem implements FileSystem {
     const conditionalRevision = this.conditional.assertSettled()
     const mutations = folderMutations(this.app.vault)
     this.listPhase('folder mutation settlement')
-    await mutations.settled(this.runIndexSignal ?? this.indexWaitSignal?.())
+    await mutations.settled(this.cancellation())
     const revision = mutations.revision
     const indexedExact = new Set<string>()
     let indexedKeys: Set<string> | undefined
@@ -2121,7 +2117,7 @@ export class ObsidianFileSystem implements FileSystem {
 
   /** Indexed files, bounded to a folder token's subtree without touching the whole index. */
   private async indexedFiles(scope?: string): Promise<TFile[]> {
-    const signal = this.runIndexSignal ?? this.indexWaitSignal?.()
+    const signal = this.cancellation()
     signal?.throwIfAborted()
     if (!scope) return this.app.vault.getFiles()
     const root = this.app.vault.getAbstractFileByPath(scope)
@@ -2148,8 +2144,7 @@ export class ObsidianFileSystem implements FileSystem {
     path: string
     stat: { size: number; mtime: number; ctime: number }
   }> {
-    if (this.prepareStartupInventory)
-      await this.waitForStartupIndex(this.runIndexSignal ?? this.indexWaitSignal?.())
+    if (this.prepareStartupInventory) await this.waitForStartupIndex(this.cancellation())
     const indexed = new Map((await this.indexedFiles(scope)).map((file) => [file.path, file]))
     const readiness = this.index.ready()
     if (readiness === false && this.prepareStartupInventory)
@@ -2223,7 +2218,7 @@ export class ObsidianFileSystem implements FileSystem {
    * ceiling and inspected one at a time. This never promotes a prefix to a proven local base. */
   async readPrefix(path: string, maximum: number): Promise<Uint8Array> {
     this.runtimeFence?.assertReady()
-    const signal = this.runIndexSignal ?? this.indexWaitSignal?.()
+    const signal = this.cancellation()
     signal?.throwIfAborted()
     const pending = { path, step: 'select reader', at: Date.now() }
     this.prefixReadWait = pending
