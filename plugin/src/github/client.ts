@@ -182,6 +182,14 @@ export interface GithubRate {
 export const anonymousGithubRate = shallowRef<GithubRate | null>(null)
 let clientGeneration = 0
 
+/** Which of GitHub's allowances a request spends, by its address: known before it is sent. */
+function allowanceOf(url: string, purpose: string): string {
+  if (purpose === 'graphql') return 'graphql'
+  const search = /^[^?#]*\/search\/([a-z]+)(?:[?#]|$)/i.exec(url)
+  if (!search || purpose !== 'rest' || /\/repos\//i.test(url.split(/[?#]/, 1)[0])) return 'core'
+  return search[1].toLowerCase() === 'code' ? 'code_search' : 'search'
+}
+
 export class GithubClient {
   /** Opaque credential generation, never derived from a secret. Content caches bind to it. */
   readonly cacheNamespace = `github-${++clientGeneration}`
@@ -197,7 +205,10 @@ export class GithubClient {
       listeners.delete(listener)
     }
   }
+  /** Set by GitHub for the whole client: `Retry-After` and secondary limits. */
   private retryAt = 0
+  /** Each allowance runs out on its own: search has a small one a minute beside the main one. */
+  private readonly spentUntil = new Map<string, number>()
   get isCurrent(): boolean {
     return this.current
   }
@@ -323,15 +334,17 @@ export class GithubClient {
     anonymousRedirect = false
   ): Promise<RequestUrlResponse> {
     this.assertCurrent()
-    if (Date.now() < this.retryAt) {
+    const allowance = allowanceOf(request.url, purpose)
+    const pausedUntil = Math.max(this.retryAt, this.spentUntil.get(allowance) ?? 0)
+    if (Date.now() < pausedUntil) {
       throw uiFields(
         new GithubError(
           'rate-limit',
-          `GitHub requests are paused until ${new Date(this.retryAt).toLocaleTimeString()}. Retry then.`
+          `GitHub requests are paused until ${new Date(pausedUntil).toLocaleTimeString()}. Retry then.`
         ),
         {
           reason: uiMessage('streamBError.2ea0bf550b', {
-            v0: String(new Date(this.retryAt).toLocaleTimeString()),
+            v0: String(new Date(pausedUntil).toLocaleTimeString()),
           }),
         }
       )
@@ -400,9 +413,12 @@ export class GithubClient {
       }
       if (!this.hasToken && this.endpoints.webHost === 'github.com')
         anonymousGithubRate.value = this.rate.value
+      if (this.rate.value.remaining === 0 && this.rate.value.reset)
+        this.spentUntil.set(
+          allowance,
+          Math.max(this.spentUntil.get(allowance) ?? 0, this.rate.value.reset)
+        )
     }
-    if (this.rate.value?.remaining === 0 && this.rate.value.reset)
-      this.retryAt = Math.max(this.retryAt, this.rate.value.reset)
     const retry = header(response.headers, 'retry-after')
     if ([403, 429].includes(response.status) && retry) {
       const until = /^\d+(?:\.\d+)?$/.test(retry)

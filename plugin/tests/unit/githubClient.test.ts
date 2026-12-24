@@ -78,6 +78,49 @@ const client = (request: ReturnType<typeof fake>['request'], token = 'tkn') =>
   new GithubClient(endpoints(''), token, request)
 
 describe('requests', () => {
+  it('pauses only search once its allowance is spent, and everything on Retry-After', async () => {
+    const spent = (resource: string) => ({
+      'X-RateLimit-Remaining': '0',
+      'X-RateLimit-Limit': '30',
+      'X-RateLimit-Reset': String(Math.ceil(Date.now() / 1000) + 60),
+      'X-RateLimit-Resource': resource,
+    })
+    const { request, calls } = fake({
+      '/search/issues': { json: { items: [] }, headers: spent('search') },
+      '/search/code': { json: { items: [] } },
+      '/repos/octo-org/sample': { json: { name: 'sample' } },
+      '/repos/octo-org/busy': { status: 403, json: {}, headers: { 'Retry-After': '60' } },
+    })
+    const c = client(request)
+    await c.get('/search/issues?q=sample')
+    await expect(c.get('/repos/octo-org/sample')).resolves.toEqual({ name: 'sample' })
+    await expect(c.get('/search/code?q=sample')).resolves.toEqual({ items: [] })
+    await expect(c.get('/search/issues?q=other')).rejects.toMatchObject({ kind: 'rate-limit' })
+    expect(calls).toHaveLength(3)
+    await expect(c.get('/repos/octo-org/busy')).rejects.toBeInstanceOf(GithubError)
+    await expect(c.get('/repos/octo-org/sample')).rejects.toMatchObject({ kind: 'rate-limit' })
+    expect(calls).toHaveLength(4)
+  })
+
+  it('still pauses ordinary requests once the main allowance is spent', async () => {
+    const { request, calls } = fake({
+      '/repos/octo-org/sample': {
+        json: {},
+        headers: {
+          'X-RateLimit-Remaining': '0',
+          'X-RateLimit-Limit': '5000',
+          'X-RateLimit-Reset': String(Math.ceil(Date.now() / 1000) + 60),
+        },
+      },
+      '/search/issues': { json: { items: [] } },
+    })
+    const c = client(request)
+    await c.get('/repos/octo-org/sample')
+    await expect(c.get('/repos/octo-org/sample')).rejects.toMatchObject({ kind: 'rate-limit' })
+    await c.get('/search/issues?q=sample')
+    expect(calls).toHaveLength(2)
+  })
+
   it('keeps rate limits per client and observes even unchanged responses', async () => {
     let n = 0
     const a = client(
