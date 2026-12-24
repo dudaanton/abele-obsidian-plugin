@@ -125,6 +125,8 @@ export class Task {
   private cleanedUp = false
   // a second click waits for the first one to be written
   private toggling: Promise<void> | null = null
+  // a reload asked for meanwhile, which would have taken the click back
+  private reloadAfterToggle = false
 
   constructor(data: TaskCreateDTO & { id?: string; wikilink: string; filePath?: string }) {
     this.id = data.id || genid()
@@ -225,6 +227,12 @@ export class Task {
 
   async load(force = false) {
     if (this.cleanedUp || (this.loaded && !force)) {
+      return
+    }
+    // The cache may be of any moment before the click: applied now, it would undo the completion
+    // that is about to be written.
+    if (this.loaded && this.toggling !== null) {
+      this.reloadAfterToggle = true
       return
     }
     this.loaded = true
@@ -441,13 +449,32 @@ export class Task {
     const before = this.toggling
     const run = (async () => {
       if (before) await before.catch(() => {})
-      await this.toggleInNote()
+      try {
+        await this.toggleInNote()
+      } finally {
+        await this.reloadMissed()
+      }
     })()
     this.toggling = run
     try {
       await run
     } finally {
       if (this.toggling === run) this.toggling = null
+    }
+  }
+
+  /** The reload held back by a toggle, from the note itself: its cache may not have the toggle. */
+  private async reloadMissed() {
+    // Again when one more was asked for during the read.
+    while (this.reloadAfterToggle && !this.cleanedUp) {
+      this.reloadAfterToggle = false
+      try {
+        const note = await this.readNote()
+        if (note) this.completedAt = note.completedAt
+        else this.taskNotFound = true
+      } catch (error) {
+        console.debug('Could not reload a task after its completion', error)
+      }
     }
   }
 

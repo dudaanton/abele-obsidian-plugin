@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Task } from '@/entities/Task'
+import { TaskNoteTemplate } from '@/templates/TaskNoteTemplate'
 import { AbeleConfig } from '@/services/AbeleConfig'
 import { VaultWatcherWrapper } from '@/helpers/VaultWatcherWrapper'
 import { gate, taskHarness, TASK_BODY, TASK_PATH } from '../helpers/taskHarness'
@@ -631,6 +632,57 @@ describe('changing a note that moved on since its card was drawn', () => {
     expect(task.completedAt).toBeNull()
     expect(await env.read()).not.toContain('completed:')
     expect(env.app.vault.getMarkdownFiles()).toHaveLength(2)
+  })
+
+  describe('indexed while a tick is being written', () => {
+    /** Runs `during` while the next occurrence is being made. */
+    const whileMaking = (during: () => void) => {
+      const original = TaskNoteTemplate.prototype.createNoteWithTemplate
+      vi.spyOn(TaskNoteTemplate.prototype, 'createNoteWithTemplate').mockImplementationOnce(
+        async function (...args) {
+          during()
+          await flushPromises()
+          return original.apply(this, args)
+        }
+      )
+    }
+
+    it('keeps the tick', async () => {
+      const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+      const task = make()
+      await task.load()
+      whileMaking(() => env.app.emit('metadataCache', 'changed', env.file))
+      await task.toggle()
+      expect(task.completedAt).not.toBeNull()
+      expect(await env.read()).toContain('completed:')
+      expect(env.app.vault.getMarkdownFiles()).toHaveLength(2)
+    })
+
+    it('shows afterwards what else changed in the note meanwhile', async () => {
+      const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+      const task = make()
+      await task.load()
+      whileMaking(() => {
+        void env.app.fileManager.processFrontMatter(env.file, (fm) => {
+          fm.due = '2028-02-09'
+        })
+        env.app.emit('metadataCache', 'changed', env.file)
+      })
+      await task.toggle()
+      expect(task.due.format('YYYY-MM-DD')).toBe('2028-02-09')
+      expect(task.completedAt).not.toBeNull()
+    })
+
+    it('still shows the note when the tick could not be written', async () => {
+      const env = taskHarness({ due: '2028-02-01', recurrence: 'every day' })
+      const task = make()
+      await task.load()
+      whileMaking(() => env.app.emit('metadataCache', 'changed', env.file))
+      vi.spyOn(env.app.fileManager, 'processFrontMatter').mockRejectedValue(new Error('disk full'))
+      await expect(task.toggle()).rejects.toThrow('disk full')
+      expect(task.completedAt).toBeNull()
+      expect(task.due.format('YYYY-MM-DD')).toBe('2028-02-01')
+    })
   })
 
   it('shows properties indexed after its reload has already run', async () => {
