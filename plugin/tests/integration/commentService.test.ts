@@ -308,7 +308,7 @@ describe('expanding a comment into a chat', () => {
     const agent = session.agentId.value
     let fail!: (reason: Error) => void
     vi.spyOn(
-      session as unknown as { modelMessage(): Promise<never> },
+      session.sending as unknown as { modelMessage(): Promise<never> },
       'modelMessage'
     ).mockReturnValueOnce(new Promise<never>((_, reject) => (fail = reject)))
     const turn = session.sendMessage('Sample question', ['sample-image.png'])

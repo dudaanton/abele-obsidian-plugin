@@ -101,7 +101,7 @@ describe('while a sent message is still being prepared', () => {
   it('takes no note and counts as in a turn until the message has gone', async () => {
     const gate = deferred<never>()
     vi.spyOn(
-      session as unknown as { modelMessage(): Promise<never> },
+      session.sending as unknown as { modelMessage(): Promise<never> },
       'modelMessage'
     ).mockReturnValueOnce(gate.promise)
     const turn = session.sendMessage('Sample question', ['sample-image.png'])
