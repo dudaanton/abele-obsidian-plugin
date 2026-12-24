@@ -67,6 +67,8 @@ const run = (session: ChatSession | undefined, input: Record<string, unknown>) =
     approved: true,
     listenerRevision: 'approved',
   } as unknown as ToolContext)
+const said = (result: Awaited<ReturnType<typeof run>>) =>
+  JSON.parse((result.content[0] as { text: string }).text) as unknown
 
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory())
@@ -115,6 +117,26 @@ afterEach(() => {
   ChatService.getInstance().destroy()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('answers for a chat that never had a task, without showing the tasks of another', async () => {
+  const busy = await openChat('Busy', { create_script: 'ask' })
+  const id = await vaultBackgroundCommands().registerListener(
+    'sample',
+    await busy.ensureDelegationParentId(),
+    { path: 'AI/Chats/Busy.abchat', node: '', nodeIdentity: '', stream: '', scriptTool: TOOL },
+    { script: SCRIPT, revision: 'approved', params: {}, device: 'sample' }
+  )
+  expect(said(await run(busy, { action: 'list' }))).toHaveLength(1)
+
+  const fresh = await openChat('Fresh', { create_script: 'ask' })
+  expect(fresh.delegationParentId).toBeUndefined()
+  expect(said(await run(fresh, { action: 'list' }))).toEqual([])
+  for (const action of ['read', 'watch', 'stop'])
+    await expect(run(fresh, { action, task_id: id })).rejects.toThrow(/no such task in this chat/i)
+  expect((await vaultBackgroundCommands().commands())[0].command?.stopRequested).toBeFalsy()
+  await expect(run(undefined, { action: 'list' })).rejects.toThrow('owning chat')
+  await busy.saveForRelease()
 })
 
 it('starts an approved script that was never switched, resumes it after a reload and stops it when switched off', async () => {

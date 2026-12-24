@@ -144,9 +144,17 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
           ],
         }
       }
-      const chat = session?.delegationParentId
-      if (!session || !chat || signal?.aborted)
+      // A delegated run is not a chat and owns no tasks.
+      if (!session || session.kind === 'run')
         throw new Error('Background tasks require their owning chat')
+      signal?.throwIfAborted()
+      const unknown = 'Unknown background task: there is no such task in this chat'
+      const chat = session.delegationParentId
+      // The first task gives a chat its identity; without one it has none to show.
+      if (!chat) {
+        if (action !== 'list') throw new Error(unknown)
+        return { content: [{ type: 'text', text: '[]' }] }
+      }
       const registry = vaultBackgroundCommands()
       const tasks = await registry.commands(chat)
       if (signal?.aborted || session.delegationParentId !== chat)
@@ -198,8 +206,7 @@ export function createBackgroundTaskTool(owner?: ChatSession): AgentTool {
             unread,
           }))
         )
-      if (!task_id || !allowed.some(({ id }) => id === task_id))
-        throw new Error('Unknown background task')
+      if (!task_id || !allowed.some(({ id }) => id === task_id)) throw new Error(unknown)
       if (action === 'watch' && allowed.some((t) => t.id === task_id && t.listener))
         throw new Error('Listeners wake on each pending batch')
       if (action === 'read') {
