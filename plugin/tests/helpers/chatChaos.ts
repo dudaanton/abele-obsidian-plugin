@@ -1,0 +1,1392 @@
+/**
+ * Random lives of one or two chats: everything a person does in a chat, mixed with everything
+ * that can go wrong with its file, and what must hold whatever the order.
+ *
+ * The session, the log and the storage are the real ones. Stand-ins are the model, the clock and
+ * the disk: an in-memory vault whose every write can fail before, in the middle of or after its
+ * bytes, not settle for a while, or be the last thing the app did before it was killed. A killed
+ * app is one whose every further call to the disk never returns; the next one starts from the
+ * bytes it left, with a vault, a storage and sessions of its own.
+ *
+ * A run is a list of steps, each with a number everything random in it comes from. A step means
+ * the same whatever stands before it, so a failing run is made smaller by leaving steps out.
+ */
+import { IDBFactory } from 'fake-indexeddb'
+import { vi } from 'vitest'
+import { Notice, Platform, type TFile, type App } from 'obsidian'
+import { ChatSession } from '@/ai/ChatSession'
+import { ChatService } from '@/ai/ChatService'
+import { ChatStorage } from '@/ai/ChatStorage'
+import { CommentService } from '@/ai/CommentService'
+import { AgentsService } from '@/agents/AgentsService'
+import { chatCopyPath } from '@/ai/chatCopy'
+import { encodeRewriteCopy } from '@/ai/chatRewriteIdentity'
+import { ChatLogWriter, parseChat, serializeChat, type ChatSnapshot } from '@/ai/ChatLog'
+import { ChatSummarizer } from '@/ai/ChatSummarizer'
+import { AgentRegistry } from '@/ai/agents/AgentRegistry'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
+import type { AgentTool, Message, ToolCallContent } from '@/ai/client'
+import { BoundedVaultIo } from '@/sync/boundedVaultIo'
+import * as dialogs from '@/components/obsidian/dialogs'
+import * as vaultPorts from '@/sync/vaultPathLinks'
+import type { FakeApp } from './fakeVault'
+import { useVault } from './testEnv'
+import { model, phoneLimits, type ModelAnswer } from './chatChaosModel'
+
+export type Step = [StepName, number]
+
+export interface Run {
+  steps: Step[]
+  /** Characters the first message is padded with: a long chat is saved another way. */
+  padding?: number
+  turns?: number
+  phone?: boolean
+  /** Whether the host offers the port a long chat is appended through. */
+  native?: boolean
+}
+
+/** Repeatable numbers: the same seed, the same life. */
+export function random(seed: number) {
+  let state = (Math.imul(seed, 2654435761) >>> 0) + 1
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  return {
+    next,
+    int: (n: number) => Math.floor(next() * n),
+    chance: (p: number) => next() < p,
+    pick: <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)],
+  }
+}
+type Random = ReturnType<typeof random>
+
+const FIRST = 'Samples/Sample.abchat'
+const OTHER = 'Samples/Another.abchat'
+const COPIES = '.obsidian/plugins/abele/chat-backups'
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+const never = () => new Promise<never>(() => {})
+const macrotask = () => new Promise<void>((resolve) => setImmediate(resolve))
+const noop = () => {}
+
+function join(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const whole = new Uint8Array(a.length + b.length)
+  whole.set(a)
+  whole.set(b, a.length)
+  return whole
+}
+
+function startsWith(whole: Uint8Array, start: Uint8Array): boolean {
+  return Buffer.compare(whole.subarray(0, start.length), start) === 0
+}
+
+/** What must not go missing of a message: its text, its result once it has one, its marks. */
+interface Said {
+  text: string
+  result?: string
+  marks: number
+}
+const saidIn = (message: ChatMessage): Said => ({
+  text: message.content,
+  result: message.toolResult,
+  marks: message.highlights?.length ?? 0,
+})
+const covers = (saved: Said, found: Said | undefined) =>
+  !!found &&
+  saved.text === found.text &&
+  (saved.result === undefined || saved.result === found.result) &&
+  (found.marks >= saved.marks || marksMayGo.has(found))
+
+/** A row of the model's history, as it is told from every other one. */
+function rowKey(row: Message): string {
+  const text =
+    typeof row.content === 'string'
+      ? row.content
+      : row.content
+          .map((part) =>
+            part.type === 'text' ? part.text : part.type === 'toolCall' ? `call ${part.id}` : ''
+          )
+          .join('')
+  const call = row.role === 'toolResult' ? row.toolCallId : ''
+  return JSON.stringify([row.chatMessageId ?? null, row.role, call, text])
+}
+/** The note about the surroundings is made for each request, not something anybody said. */
+const told = (row: Message) =>
+  !(typeof row.content === 'string' && row.content.startsWith('Current context snapshot'))
+
+/** Nothing tells a version from before a mark from one where somebody else took it off. */
+const marksMayGo = new WeakSet<Said>()
+
+interface Known {
+  messages: Map<string, Said>
+  rows: Set<string>
+}
+const nothing = (): Known => ({ messages: new Map(), rows: new Set() })
+const knownFrom = (messages: ChatMessage[], rows: Message[]): Known => ({
+  messages: new Map(messages.filter((m) => !m.draft).map((m) => [m.id, saidIn(m)])),
+  rows: new Set(rows.filter(told).map(rowKey)),
+})
+
+/** The ids of every whole message record of a text, both texts of a safety copy included. */
+function idsIn(text: string): Set<string> {
+  const ids = new Set<string>()
+  for (const line of text.split('\n')) {
+    const at = line.indexOf('{"k":"msg"')
+    if (at < 0) continue
+    try {
+      ids.add((JSON.parse(line.slice(at)) as { id: string }).id)
+    } catch {
+      // Cut short: it says nothing.
+    }
+  }
+  return ids
+}
+
+interface Fault {
+  mode: 'before' | 'middle' | 'after' | 'slow'
+  kill?: boolean
+  /** Writes let through first, and how many are hit after them. */
+  skip: number
+  times: number
+  /** How much of the write lands. */
+  cut: number
+}
+
+interface Tab {
+  session: ChatSession
+  tag: string
+  /** What this tab last showed as saved. */
+  saved: Known
+  /** What the file had when it was opened: a phone keeps only a part of a long one in memory. */
+  found: Set<string>
+  running: Set<Promise<void>>
+  /** Where it was when the app was closed. */
+  path?: string
+}
+
+interface Entry {
+  bytes: Uint8Array
+  mtime: number
+}
+
+export class Broken extends Error {}
+
+const SAFE_ACTIONS: ReadonlySet<string> = new Set([
+  'wait',
+  'minute',
+  'wake',
+  'letGo',
+  'crash',
+  'older',
+  'foreign',
+  'truncated',
+  'removed',
+  'back',
+  'leftover',
+  'fail',
+  'refuse',
+  'slow',
+  'killed',
+])
+
+export class ChatChaos {
+  app!: FakeApp
+  tabs: Tab[] = []
+  /** What each step did, for the message of a failure. */
+  readonly story: string[] = []
+  private readonly disk = new Map<string, Entry>()
+  private readonly folders = new Set<string>(['', '.obsidian', '.obsidian/plugins'])
+  private readonly ids = new Map<string, Set<string>>()
+  private readonly local = new Map<string, unknown>()
+  private readonly versions = new Map<string, Uint8Array[]>()
+  private readonly removed = new Map<string, Uint8Array>()
+  private readonly ran = new Map<string, number>()
+  private readonly slow = new Set<() => void>()
+  private readonly files = new Map<string, TFile>()
+  private life = { dead: false }
+  private fault: Fault | null = null
+  private killed = false
+  private clock = 1_000
+  private made = 0
+  /** A file was written, or put back, by somebody else. */
+  private foreign = false
+  private writes = 0
+  private broken: string | null = null
+  private answers: ModelAnswer[] = []
+  private readonly phone: boolean
+
+  constructor(private readonly run: Run) {
+    this.phone = !!run.phone
+  }
+
+  // ── The disk ──
+
+  private text(path: string): string {
+    return decoder.decode(this.disk.get(path)?.bytes ?? new Uint8Array())
+  }
+
+  /** Bytes land. What the plugin itself writes may never take away the only copy of a message. */
+  private put(path: string, bytes: Uint8Array, own: boolean): void {
+    const before = this.ids.get(path)
+    const ids = idsIn(decoder.decode(bytes))
+    this.disk.set(path, { bytes, mtime: ++this.clock })
+    this.ids.set(path, ids)
+    if (own && before) this.checkKept(before, path)
+  }
+
+  private drop(path: string): void {
+    this.disk.delete(path)
+    this.ids.delete(path)
+  }
+
+  private checkGoing(path: string): void {
+    const ids = this.ids.get(path)
+    if (!ids) return
+    this.ids.delete(path)
+    this.checkKept(ids, path)
+    this.ids.set(path, ids)
+  }
+
+  private checkKept(ids: Set<string>, path: string): void {
+    // An attempt that failed leaves nothing behind, and an open chat still has it and says so.
+    const open = new Set(
+      this.tabs.flatMap(({ session }) => session.allChatMessages.map((message) => message.id))
+    )
+    for (const id of ids)
+      if (!open.has(id) && ![...this.ids.values()].some((held) => held.has(id)))
+        this.broken ??= `a write to ${path} took away the only copy of ${id}`
+  }
+
+  private takeFault(): Fault | null {
+    const { fault } = this
+    if (!fault || fault.skip-- > 0) return null
+    if (--fault.times <= 0) this.fault = null
+    return fault
+  }
+
+  /** A new app over the same disk. */
+  private async boot(): Promise<void> {
+    const app = useVault([])
+    const life = { dead: false }
+    this.app = app
+    this.life = life
+    this.files.clear()
+    const { vault } = app
+    const { adapter } = vault
+    const indexed = vault as unknown as {
+      create(path: string, content: string): Promise<TFile>
+      rename(file: TFile, to: string): Promise<void>
+    }
+    const addToIndex = indexed.create.bind(vault)
+    const moveInIndex = indexed.rename.bind(vault)
+    const dropFromIndex = adapter.remove.bind(adapter)
+    const hidden = (path: string) => path.startsWith('.')
+    const statOf = (entry: Entry) => ({
+      ctime: 1,
+      mtime: entry.mtime,
+      size: entry.bytes.length,
+    })
+    /** Every call yields, and one made by a killed app never comes back. */
+    const alive = async () => {
+      await Promise.resolve()
+      if (life.dead) await never()
+    }
+    const has = (path: string) => this.disk.has(path) || this.folders.has(path)
+    const entryAt = (path: string): Entry => {
+      const entry = this.disk.get(path)
+      if (!entry) throw new Error(`Sample missing file: ${path}`)
+      return entry
+    }
+
+    /** The app learns of what is on the disk now; a phone sometimes only later. */
+    const notice = async (path: string, late = false) => {
+      if (hidden(path)) return
+      const entry = this.disk.get(path)
+      const file = this.files.get(path)
+      if (!entry) {
+        if (!file) return
+        await dropFromIndex(path)
+        this.files.delete(path)
+        app.emit('vault', 'delete', file)
+        return
+      }
+      if (file) {
+        const tell = () => {
+          if (life.dead || this.files.get(path) !== file || !this.disk.has(path)) return
+          file.stat = statOf(this.disk.get(path)!)
+          app.emit('vault', 'modify', file)
+        }
+        if (late) setImmediate(tell)
+        else tell()
+        return
+      }
+      const made = await addToIndex(path, '')
+      made.stat = statOf(entry)
+      this.files.set(path, made)
+      app.emit('vault', 'create', made)
+    }
+    this.notice = notice
+
+    const land = async (path: string, bytes: Uint8Array) => {
+      this.put(path, bytes, true)
+      await notice(path, this.phone && this.clock % 3 === 0)
+    }
+    /** One write to the disk, and what may go wrong with it. */
+    const write = async (path: string, make: () => Uint8Array) => {
+      await alive()
+      const parent = path.slice(0, Math.max(path.lastIndexOf('/'), 0))
+      if (!this.folders.has(parent)) throw new Error(`Sample missing folder: ${parent}`)
+      this.writes++
+      const fault = this.takeFault()
+      if (fault?.mode === 'slow') {
+        await new Promise<void>((resolve) => this.slow.add(resolve))
+        await alive()
+      }
+      const before = this.disk.get(path)?.bytes ?? new Uint8Array()
+      const after = make()
+      if (fault && fault.mode !== 'slow') {
+        const from = startsWith(after, before) ? before.length : 0
+        if (fault.mode === 'middle')
+          await land(path, after.slice(0, from + Math.floor((after.length - from) * fault.cut)))
+        if (fault.mode === 'after') await land(path, after)
+        await this.fail(fault, life)
+      }
+      await land(path, after)
+      await alive()
+    }
+    /** Something that happens whole or not at all: a name changes, no bytes are written. */
+    const change = async (act: () => Promise<void> | void) => {
+      await alive()
+      this.writes++
+      const fault = this.takeFault()
+      if (fault?.mode === 'slow') {
+        await new Promise<void>((resolve) => this.slow.add(resolve))
+        await alive()
+      } else if (fault) {
+        if (fault.mode === 'after') await act()
+        await this.fail(fault, life)
+      }
+      await act()
+      await alive()
+    }
+    let last: Promise<unknown> = Promise.resolve()
+    const queue = <T>(work: () => Promise<T>): Promise<T> => {
+      const next = last.catch(noop).then(work)
+      last = next
+      return next
+    }
+    const copyOf = (bytes: Uint8Array) => bytes.slice().buffer as ArrayBuffer
+    const move = async (from: string, to: string) => {
+      const entry = entryAt(from)
+      if (this.disk.has(to)) throw new Error('Destination file already exists!')
+      this.disk.set(to, entry)
+      this.ids.set(to, this.ids.get(from)!)
+      this.disk.delete(from)
+      this.ids.delete(from)
+      const file = this.files.get(from)
+      if (!file) return
+      await moveInIndex(file, to)
+      this.files.delete(from)
+      this.files.set(to, file)
+      app.emit('vault', 'rename', file, from)
+    }
+
+    app.loadLocalStorage = (key: string) => this.local.get(key) ?? null
+    app.saveLocalStorage = (key: string, value: unknown) => {
+      if (!life.dead) this.local.set(key, structuredClone(value))
+    }
+    Object.assign(app.workspace, { iterateAllLeaves: noop, getLeavesOfType: () => [] })
+    const read = async (file: TFile) => {
+      await alive()
+      entryAt(file.path)
+      return this.text(file.path)
+    }
+    Object.assign(vault, {
+      read,
+      cachedRead: read,
+      readBinary: async (file: TFile) => (await alive(), copyOf(entryAt(file.path).bytes)),
+      create: (path: string, content: string) =>
+        queue(async () => {
+          await alive()
+          if (this.disk.has(path)) throw new Error('File already exists.')
+          await write(path, () => encoder.encode(content))
+          return this.files.get(path)!
+        }),
+      modify: (file: TFile, content: string) =>
+        queue(() => write(file.path, () => (entryAt(file.path), encoder.encode(content)))),
+      append: (file: TFile, data: string) =>
+        queue(() => write(file.path, () => join(entryAt(file.path).bytes, encoder.encode(data)))),
+      process: (file: TFile, update: (data: string) => string) =>
+        queue(async () => {
+          let next = ''
+          await write(file.path, () => {
+            entryAt(file.path)
+            next = update(this.text(file.path))
+            return encoder.encode(next)
+          })
+          return next
+        }),
+      rename: (file: TFile, to: string) => queue(() => change(() => move(file.path, to))),
+      createFolder: async (path: string) => {
+        await alive()
+        this.folders.add(path)
+      },
+    })
+    Object.assign(app.fileManager, {
+      renameFile: (file: TFile, to: string) =>
+        (vault as unknown as { rename(file: TFile, to: string): Promise<void> }).rename(file, to),
+    })
+    const appendTo = (path: string, data: Uint8Array) =>
+      write(path, () => join(this.disk.get(path)?.bytes ?? new Uint8Array(), data))
+    Object.assign(adapter, {
+      queue,
+      reconcileInternalFile: alive,
+      exists: async (path: string) => (await alive(), has(path)),
+      stat: async (path: string) => {
+        await alive()
+        const entry = this.disk.get(path)
+        if (entry) return { type: 'file', ...statOf(entry) }
+        return this.folders.has(path) ? { type: 'folder', ctime: 0, mtime: 0, size: 0 } : null
+      },
+      list: async (path: string) => {
+        await alive()
+        const inside = (at: string) => at.slice(0, Math.max(at.lastIndexOf('/'), 0)) === path
+        return {
+          files: [...this.disk.keys()].filter(inside),
+          folders: [...this.folders].filter((at) => at && inside(at)),
+        }
+      },
+      readBinary: async (path: string) => (await alive(), copyOf(entryAt(path).bytes)),
+      read: async (path: string) => (await alive(), entryAt(path), this.text(path)),
+      write: (path: string, data: string) => write(path, () => encoder.encode(data)),
+      writeBinary: (path: string, data: ArrayBuffer) =>
+        write(path, () => new Uint8Array(data.slice(0))),
+      append: (path: string, data: string) => appendTo(path, encoder.encode(data)),
+      appendBinary: (path: string, data: ArrayBuffer) =>
+        appendTo(path, new Uint8Array(data.slice(0))),
+      rename: (path: string, to: string) => change(() => move(path, to)),
+      remove: (path: string) => {
+        // What was there when it was asked for: a slow disk may get to it after other changes.
+        if (!life.dead) this.checkGoing(path)
+        return change(async () => {
+          entryAt(path)
+          this.drop(path)
+          await notice(path)
+        })
+      },
+      mkdir: (path: string) => change(() => void this.folders.add(path)),
+    })
+    this.port = (path: string) => ({
+      read: async (into: Uint8Array, offset: number, length: number, at: number) => {
+        await alive()
+        const part = entryAt(path).bytes.subarray(at, at + length)
+        into.set(part, offset)
+        return { bytesRead: part.length }
+      },
+      stat: async () => {
+        await alive()
+        const entry = entryAt(path)
+        const changed = BigInt(entry.mtime)
+        return {
+          dev: 1n,
+          ino: 1n,
+          mtimeNs: changed,
+          ctimeNs: changed,
+          size: BigInt(entry.bytes.length),
+        }
+      },
+      close: async () => {},
+      write: async (added: Uint8Array) => {
+        // Nothing comes between the check of an open file and this: a slow disk is slow before.
+        if (this.fault?.mode === 'slow') this.fault = null
+        await appendTo(path, added.slice())
+        return { bytesWritten: added.length }
+      },
+    })
+    for (const path of this.disk.keys()) await notice(path)
+  }
+  private notice!: (path: string, late?: boolean) => Promise<void>
+  private port!: (path: string) => unknown
+
+  private async fail(fault: Fault, life: { dead: boolean }): Promise<never> {
+    if (fault.kill) {
+      life.dead = true
+      this.killed = true
+      await never()
+    }
+    throw new Error(`Sample interruption (${fault.mode})`)
+  }
+
+  // ── The app around the chats ──
+
+  async start(): Promise<void> {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      now: Date.UTC(2020, 0, 1),
+    })
+    Object.assign(Platform, { isPhone: this.phone, isMobile: this.phone })
+    Object.assign(phoneLimits, {
+      phone: this.phone,
+      defer: this.phone ? 48 * 1024 : 4 * 1024 * 1024,
+      page: this.phone ? 96 * 1024 : 16 * 1024 * 1024,
+    })
+    for (const name of ['debug', 'warn', 'error', 'log'] as const)
+      if (!process.env.CHAT_CHAOS_LOG) vi.spyOn(console, name).mockImplementation(noop)
+    AgentRegistry.destroy()
+    AbeleConfig.getInstance().ai = {
+      ...DEFAULT_AI_SETTINGS,
+      providers: [
+        {
+          id: 'p1',
+          name: 'Sample',
+          baseUrl: 'https://sample.invalid/v1',
+          apiKeyId: '',
+          models: [
+            {
+              id: 'm1',
+              name: 'M1',
+              contextWindow: 9_999_999,
+              maxTokens: 100,
+              supportsReasoning: false,
+            },
+          ],
+        },
+      ],
+      agents: [],
+      defaultAgentId: '',
+      chatFolder: 'Samples/{{name}}',
+      chatHistory: [],
+    }
+    vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+    AgentRegistry.getInstance().setDefault(
+      AgentRegistry.getInstance().create({ name: 'Sample', providerId: 'p1', modelId: 'm1' }).id
+    )
+    vi.spyOn(ChatService.prototype, 'saveTabs').mockReturnValue(undefined)
+    vi.spyOn(ChatService.prototype, 'getSystemPrompt').mockResolvedValue('')
+    for (const key of [
+      'generateTitle',
+      'generateSummary',
+      'generateRecap',
+      'autoCompactIfNeeded',
+    ] as const)
+      vi.spyOn(ChatSummarizer.prototype, key).mockResolvedValue(undefined)
+    vi.spyOn(dialogs, 'confirmDialog').mockResolvedValue(true)
+    const tools = ['sample_read', 'sample_ask'].map((name) => this.tool(name))
+    vi.spyOn(
+      ChatSession.prototype as unknown as { getTools(): AgentTool[] },
+      'getTools'
+    ).mockReturnValue(tools)
+    vi.spyOn(
+      ChatSession.prototype as unknown as { getToolMode(name: string): string },
+      'getToolMode'
+    ).mockImplementation((name) => (name === 'sample_ask' ? 'ask' : 'auto'))
+    vi.spyOn(vaultPorts, 'nativeChunkPort').mockImplementation(
+      () =>
+        (this.run.native && !this.phone
+          ? {
+              fullPath: (path: string) => path,
+              available: true,
+              open: async (path: string) => this.port(path),
+            }
+          : { available: false }) as never
+    )
+    vi.spyOn(BoundedVaultIo.prototype, 'openRead').mockImplementation(async (path) => {
+      const entry = this.disk.get(path)
+      if (!entry) throw new Error('Sample missing file')
+      const stamp = { size: entry.bytes.length, mtime: entry.mtime, generation: `${entry.mtime}` }
+      return {
+        size: entry.bytes.length,
+        stamp,
+        read: async (offset: number, length: number) => {
+          await Promise.resolve()
+          return entry.bytes.slice(offset, offset + length)
+        },
+        assertUnchanged: async () => {
+          if (this.disk.get(path) !== entry) throw new Error('Sample file changed')
+        },
+        close: async () => {},
+      } as never
+    })
+    model.answer = () => this.answers.shift() ?? { text: ['fallback'] }
+    model.summary = (tag) => `${tag}|summary ${++this.made}`
+    this.folders.add('Samples')
+    this.disk.set(FIRST, { bytes: this.beginning('A', this.run.padding ?? 0), mtime: 1 })
+    this.disk.set(OTHER, { bytes: this.beginning('B', 0), mtime: 2 })
+    for (const path of [FIRST, OTHER]) this.ids.set(path, idsIn(this.text(path)))
+    await this.boot()
+    await this.open(FIRST, 'A')
+  }
+
+  private tool(name: string): AgentTool {
+    return {
+      name,
+      label: 'Sample',
+      description: 'A sample tool.',
+      parameters: {},
+      execute: async (id: string, params: unknown) => {
+        this.ran.set(id, (this.ran.get(id) ?? 0) + 1)
+        const { size, tag } = params as { size: number; tag: string }
+        const text = `${tag}|result ${id} ${'r'.repeat(size)}`
+        return { content: [{ type: 'text' as const, text }] }
+      },
+    } as AgentTool
+  }
+
+  /** A few turns saved before the run began. */
+  private beginning(tag: string, padding: number): Uint8Array {
+    const messages: ChatMessage[] = []
+    for (let n = 1; n <= (this.run.turns ?? 2); n++) {
+      messages.push({
+        id: `${tag}-u${n}`,
+        parentId: n > 1 ? `${tag}-a${n - 1}` : undefined,
+        role: 'user',
+        content: `${tag}|question ${n}` + (n === 1 ? 'x'.repeat(padding) : ''),
+        timestamp: n * 2 - 1,
+      })
+      messages.push({
+        id: `${tag}-a${n}`,
+        parentId: `${tag}-u${n}`,
+        role: 'assistant',
+        content: `${tag}|answer ${n}`,
+        timestamp: n * 2,
+      })
+    }
+    const snapshot: ChatSnapshot = {
+      metadata: {
+        type: 'abele-chat',
+        chatId: `sample-chat-${tag}`,
+        title: tag === 'A' ? 'Sample' : 'Another',
+        activeLeafId: messages.at(-1)!.id,
+      },
+      messages,
+      internalMessages: messages.map((message) => this.row(message)),
+    }
+    return encoder.encode(serializeChat(snapshot))
+  }
+
+  private row(message: ChatMessage): Message {
+    return (
+      message.role === 'user'
+        ? { role: 'user', content: message.content, timestamp: 1, chatMessageId: message.id }
+        : {
+            role: 'assistant',
+            content: [{ type: 'text', text: message.content }],
+            timestamp: 1,
+            chatMessageId: message.id,
+          }
+    ) as Message
+  }
+
+  private async open(path: string, tag: string): Promise<Tab | null> {
+    const file = this.files.get(path)
+    if (!file) return null
+    const session = new ChatSession(ChatService.getInstance())
+    const tab: Tab = {
+      session,
+      tag,
+      saved: nothing(),
+      found: new Set(this.ids.get(path)),
+      running: new Set(),
+    }
+    this.tabs.push(tab)
+    this.act(tab, () => session.load(file))
+    await this.settle()
+    return tab
+  }
+
+  /** Something a person does: it goes on by itself, and a refusal is only a refusal. */
+  private act(tab: Tab, work: () => Promise<unknown> | unknown): void {
+    const { life } = this
+    const done = (async () => work())().then(noop, (error: unknown) => {
+      if (!life.dead) this.story.push(`(${String((error as Error)?.message ?? error)})`)
+    })
+    tab.running.add(done)
+    void done.then(() => tab.running.delete(done))
+  }
+
+  /** Lets everything go on until it is done or waits for something only a later step gives. */
+  private async settle(): Promise<void> {
+    const idle = (this.run.padding ?? 0) > 1_000_000 ? 60 : 12
+    let quiet = 0
+    let seen = this.writes
+    while (quiet < idle && !this.killed) {
+      await macrotask()
+      const working = this.tabs.some(
+        (tab) => tab.running.size > 0 || tab.session.persistence.writing !== null
+      )
+      if (this.writes !== seen) quiet = 0
+      else quiet += working && !this.slow.size && !model.held.size ? 0.02 : 1
+      seen = this.writes
+    }
+    if (this.killed) await this.restart('killed')
+  }
+
+  private async pass(ms: number): Promise<void> {
+    vi.advanceTimersByTime(ms)
+    await this.settle()
+  }
+
+  /** The app goes away with whatever it was doing, and a new one opens the same tabs. */
+  private async restart(how: string): Promise<void> {
+    this.life.dead = true
+    this.killed = false
+    this.fault = null
+    this.slow.clear()
+    model.held.clear()
+    this.answers = []
+    for (let i = 0; i < 20; i++) await macrotask()
+    const tabs = this.tabs
+      .map(({ tag, path, session }) => ({ tag, path: path ?? session.currentChatFile.value?.path }))
+      .filter((tab, at, all) => all.findIndex(({ path }) => path === tab.path) === at)
+    const kept = this.tabs.map(({ saved, path, session }) => ({
+      saved,
+      path: path ?? session.currentChatFile.value?.path,
+    }))
+    this.closeAll()
+    for (let i = 0; i < 20; i++) await macrotask()
+    vi.clearAllTimers()
+    this.tabs = []
+    await this.boot()
+    for (const { tag, path } of tabs) if (path) await this.open(path, tag)
+    if (this.killed) return
+    // A phone leaves a long file cut short, and the copy that has all of it, to a computer.
+    for (const { saved, path } of kept)
+      if (
+        path &&
+        this.disk.has(path) &&
+        !(this.phone && this.disk.has(chatCopyPath(this.app as unknown as App, path)))
+      )
+        this.checkHolds(saved, path, `after the app was ${how}`)
+  }
+
+  private closeAll(): void {
+    for (const { session } of this.tabs) session.destroy()
+    AgentsService.destroyCurrent()
+    CommentService.getInstance().destroy()
+    ChatService.getInstance().destroy()
+    ChatStorage.destroy()
+  }
+
+  async end(): Promise<void> {
+    this.life.dead = true
+    this.closeAll()
+    for (let i = 0; i < 5; i++) await macrotask()
+    vi.clearAllTimers()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    Object.assign(Platform, { isPhone: false, isMobile: false })
+    Object.assign(phoneLimits, { phone: false, defer: 4 * 1024 * 1024, page: 16 * 1024 * 1024 })
+    Notice.shown.length = 0
+  }
+
+  // ── What must hold ──
+
+  private known(path: string): Known {
+    const parsed = parseChat(this.text(path))
+    const known = knownFrom(parsed.messages, parsed.internalMessages)
+    if (this.foreign) for (const said of known.messages.values()) marksMayGo.add(said)
+    return known
+  }
+
+  private held({ session, found }: Tab): Known {
+    const { allChatMessages, allInternalMessages } = session
+    const paged = !!session.displayPages?.phone
+    const ours = (id: string | undefined) => !paged || (!!id && !found.has(id))
+    return knownFrom(
+      allChatMessages.filter(({ id }) => ours(id)),
+      allInternalMessages.filter((row) => ours(row.chatMessageId))
+    )
+  }
+
+  private checkHolds(what: Known, path: string, when: string): void {
+    const there = this.known(path)
+    for (const [id, said] of what.messages)
+      if (!covers(said, there.messages.get(id)))
+        throw new Broken(`${path} does not hold ${id} (${said.text.slice(0, 40)}) ${when}`)
+    for (const row of what.rows)
+      if (!there.rows.has(row)) throw new Broken(`${path} lost a row ${row.slice(0, 90)} ${when}`)
+  }
+
+  /** Everything that must be true whenever nothing is being written. */
+  private check(when: string): void {
+    if (this.broken) throw new Broken(this.broken)
+    for (const [id, times] of this.ran)
+      if (times > 1) throw new Broken(`the call ${id} ran ${times} times ${when}`)
+    for (const path of this.disk.keys()) if (path.startsWith('Samples/')) this.checkFile(path, when)
+    if (this.slow.size) return
+    for (const tab of this.tabs) {
+      const { session } = tab
+      const file = session.currentChatFile.value
+      if (!file || session.persistence.writing || tab.running.size || session.isBusy) continue
+      const { unsaved } = session
+      if (!unsaved.value) {
+        // A file deleted under an open chat is not made again until something is said in it.
+        if (!this.disk.has(file.path)) {
+          tab.saved = nothing()
+          continue
+        }
+        // Another tab has just written it: this one looks at it in a moment.
+        if ((session.persistence as unknown as { fileCheck: number | null }).fileCheck !== null)
+          continue
+        // A phone does not read a long file again to see what it is now: the next save does.
+        if (
+          this.phone &&
+          file.stat.size > phoneLimits.defer &&
+          this.lastWritten(session) !== file.path
+        )
+          continue
+        tab.saved = this.held(tab)
+        this.checkHolds(tab.saved, file.path, `though it shows as saved, ${when}`)
+      } else if (unsaved.value.copy)
+        this.checkHolds(this.held(tab), unsaved.value.copy, `though it is named, ${when}`)
+    }
+  }
+
+  /** The file, when this session was the last to write it. */
+  private lastWritten(session: ChatSession): string | undefined {
+    const { ownRevision } = session.persistence as unknown as { ownRevision: string }
+    const path = session.currentChatFile.value?.path
+    const entry = path && this.disk.get(path)
+    return entry && ownRevision === `${entry.mtime}:${entry.bytes.length}` ? path : undefined
+  }
+
+  /** Nothing twice, nothing before what it answers, nothing of another chat. */
+  private checkFile(path: string, when: string): void {
+    const parsed = parseChat(this.text(path))
+    const at = new Map<string, number>()
+    const tags = new Set<string>()
+    const fail = (what: string): never => {
+      throw new Broken(`${path}: ${what} ${when}`)
+    }
+    for (const [index, message] of parsed.messages.entries()) {
+      if (at.has(message.id)) fail(`${message.id} is there twice`)
+      at.set(message.id, index)
+      const tag = /^([A-Z])\|/.exec(message.content)?.[1]
+      if (tag) tags.add(tag)
+    }
+    if (tags.size > 1) fail('messages of two chats')
+    const parent = new Map(parsed.messages.map((message) => [message.id, message.parentId]))
+    const depth = new Map<string, number>()
+    const depthOf = (id: string): number => {
+      const chain: string[] = []
+      let current: string | undefined = id
+      while (current && !depth.has(current)) {
+        if (chain.includes(current)) fail(`${current} answers itself`)
+        chain.push(current)
+        current = parent.get(current) ?? undefined
+      }
+      let below = current ? depth.get(current)! : 0
+      for (const one of chain.reverse()) depth.set(one, ++below)
+      return depth.get(id)!
+    }
+    const isAbove = (above: string, below: string): boolean => {
+      if (depthOf(above) >= depthOf(below)) return false
+      let current: string | undefined = below
+      while (current && current !== above) current = parent.get(current) ?? undefined
+      return current === above
+    }
+    // Two people's texts never repeat, so a repeated one on a single path is a doubled message.
+    const leaves = new Set(at.keys())
+    for (const above of parent.values()) if (above) leaves.delete(above)
+    for (const leaf of leaves) {
+      const texts = new Set<string>()
+      let current: string | undefined = leaf
+      while (current) {
+        const message: ChatMessage | undefined = parsed.messages[at.get(current) ?? -1]
+        if (!message) break
+        if (/^[A-Z]\|/.test(message.content)) {
+          if (texts.has(message.content)) fail(`"${message.content.slice(0, 40)}" is said twice`)
+          texts.add(message.content)
+        }
+        current = message.parentId
+      }
+    }
+    const rows = parsed.internalMessages.filter(told)
+    const seen = new Set<string>()
+    let before: string | undefined
+    for (const row of rows) {
+      const key = rowKey(row)
+      if (seen.has(key)) fail(`the row ${key.slice(0, 90)} is there twice`)
+      seen.add(key)
+      // A call nobody answered is settled by whatever ends it, however much later.
+      if (row.role === 'toolResult') continue
+      const id = row.chatMessageId
+      if (id && before && at.has(id) && at.has(before) && isAbove(id, before))
+        fail(`the row of ${id} comes after the one of ${before}`)
+      if (id) before = id
+    }
+  }
+
+  /** Everything on the disk, for the eyes of whoever looks into a failure. */
+  dump(): string {
+    return [...this.disk.keys()]
+      .map((path) => {
+        const { messages, internalMessages, metadata } = parseChat(this.text(path))
+        const brief = (text: string) => text.slice(0, 30).replace(/x{5,}|r{5,}/g, '…')
+        return [
+          `${path} ${metadata?.title}, leaf ${metadata?.activeLeafId}, ${this.disk.get(path)!.bytes.length} bytes`,
+          ...messages
+            .slice(-12)
+            .map(
+              (m) =>
+                `   ${m.id} < ${m.parentId} ${m.role} ${brief(m.content)} ${m.toolCallId ?? ''} ${m.toolStatus ?? ''} ${brief(m.toolResult ?? '')}`
+            ),
+          ...internalMessages.slice(-12).map((row) => `   | ${rowKey(row).slice(0, 110)}`),
+        ].join('\n')
+      })
+      .join('\n')
+  }
+
+  // ── The steps ──
+
+  /** Everything the run is made of, and at the end what must come right by itself. */
+  async live(): Promise<void> {
+    await this.start()
+    try {
+      this.check('at the start')
+      for (const [at, [name, seed]] of this.run.steps.entries()) {
+        const rng = random(seed)
+        const tab = this.tabs.length ? rng.pick(this.tabs) : null
+        // Nobody can do anything in a tab that is still being opened.
+        const ready = !!tab && (!!tab.session.currentChatFile.value || !tab.running.size)
+        if (!ready && !SAFE_ACTIONS.has(name) && name !== 'open') continue
+        this.story.push(`${at}:${name}`)
+        for (const [path, { bytes }] of this.disk)
+          if (path.startsWith('Samples/')) {
+            const known = this.versions.get(path) ?? []
+            if (known.at(-1) !== bytes) this.versions.set(path, [...known, bytes].slice(-12))
+          }
+        await STEPS[name].call(this, rng, tab as Tab)
+        await this.settle()
+        // The next thing may happen before this one is written down.
+        if (rng.chance(0.3)) continue
+        await this.pass(400)
+        // A file changed by somebody else is looked at once it has been left alone for a moment.
+        // Giving back what is gone is a change too, for the other tabs of the chat to look at.
+        for (let n = 0; n < 3; n++) await this.pass(2_500)
+        this.check(`after ${at}:${name}`)
+      }
+      await this.recover()
+    } finally {
+      await this.end()
+    }
+  }
+
+  private async recover(): Promise<void> {
+    this.story.push('recover')
+    this.fault = null
+    this.wake()
+    model.letGo()
+    await this.settle()
+    for (const ms of [400, 20_000, 60_000, 600_000, 600_000, 400]) await this.pass(ms)
+    this.check('once the trouble was over')
+    for (const { session } of this.tabs) {
+      // A phone that cannot load the whole file goes on in the one beside it, and says so.
+      const file = session.currentChatFile.value
+      const part =
+        !!session.displayPages?.phone ||
+        (this.phone && !!file && file.stat.size > phoneLimits.defer)
+      if (part && !session.losesUnsaved) continue
+      if (session.unsaved.value) throw new Broken('a chat stays unsaved after the trouble is over')
+    }
+    await this.restart('closed at the end')
+    await this.pass(400)
+    this.check('at the end')
+  }
+
+  private wake(): void {
+    for (const go of [...this.slow]) go()
+    this.slow.clear()
+  }
+
+  /** What somebody else does to a file, the app being told of it as it is of any change. */
+  private async outside(path: string, bytes: Uint8Array | null): Promise<void> {
+    if (bytes) this.put(path, bytes, false)
+    else this.drop(path)
+    // Nobody can be asked for what no file has any more and no open chat remembers.
+    for (const tab of this.tabs)
+      if (tab.session.currentChatFile.value?.path === path) {
+        const left = this.disk.has(path) ? this.known(path) : nothing()
+        tab.saved = {
+          messages: new Map(
+            [...tab.saved.messages].filter(([id, said]) => covers(said, left.messages.get(id)))
+          ),
+          rows: new Set([...tab.saved.rows].filter((row) => left.rows.has(row))),
+        }
+      }
+    await this.notice(path)
+  }
+
+  private anyPath(rng: Random, tab: Tab | null): string | null {
+    const path = tab?.session.currentChatFile.value?.path
+    if (path && this.disk.has(path)) return path
+    const there = [...this.disk.keys()].filter((at) => at.startsWith('Samples/'))
+    return there.length ? rng.pick(there) : null
+  }
+
+  /** The same chat gone on with on another device, from this version of it. */
+  private elsewhere(rng: Random, text: string, rewritten: boolean): string | null {
+    const parsed = parseChat(text)
+    if (!parsed.metadata || parsed.damaged || parsed.torn) return null
+    const tag = /^([A-Z])\|/.exec(parsed.messages[0]?.content ?? '')?.[1]
+    const from = parsed.messages.filter(
+      (message) => message.role === 'assistant' && message.content && !message.toolCallId
+    )
+    if (!tag || !from.length) return null
+    const n = ++this.made
+    const above = rng.chance(0.6) ? from.at(-1)! : rng.pick(from)
+    const added: ChatMessage[] = [
+      {
+        id: `f${n}-u`,
+        parentId: above.id,
+        role: 'user',
+        content: `${tag}|foreign ${n}`,
+        timestamp: n,
+      },
+      {
+        id: `f${n}-a`,
+        parentId: `f${n}-u`,
+        role: 'assistant',
+        content: `${tag}|foreign answer ${n}`,
+        timestamp: n,
+      },
+    ]
+    const next: ChatSnapshot = {
+      metadata: {
+        ...parsed.metadata,
+        ...(rng.chance(0.5) ? { activeLeafId: `f${n}-a` } : {}),
+        ...(rng.chance(0.3) ? { title: `Sample title ${n}` } : {}),
+      },
+      messages: [...parsed.messages, ...added],
+      internalMessages: [...parsed.internalMessages, ...added.map((one) => this.row(one))],
+    }
+    if (rewritten) return serializeChat(next)
+    const log = new ChatLogWriter()
+    log.adopt(parsed)
+    const plan = log.plan(next)
+    return plan.kind === 'append' ? text + plan.data : serializeChat(next)
+  }
+
+  private readonly say = (tag: string, what: string) => `${tag}|${what} ${++this.made}`
+  private call(tag: string, name: string, size: number): ToolCallContent {
+    return {
+      type: 'toolCall',
+      id: `call-${++this.made}`,
+      name,
+      arguments: { size, tag },
+    } as ToolCallContent
+  }
+
+  static readonly steps = {
+    async send(this: ChatChaos, rng: Random, tab: Tab) {
+      // A message waiting in one tab is a waiting message in every tab the chat is opened in.
+      if (tab.session.isBusy && this.tabs.length > 1) return
+      this.answers = [{ text: [this.say(tab.tag, 'reply')] }]
+      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+    },
+    async tool(this: ChatChaos, rng: Random, tab: Tab) {
+      const size = rng.pick([10, 2_000, 30_000, 90_000])
+      const calls = [this.call(tab.tag, 'sample_read', size)]
+      if (rng.chance(0.3)) calls.push(this.call(tab.tag, 'sample_read', 10))
+      this.answers = [
+        { text: [this.say(tab.tag, 'looking')], calls },
+        { text: [this.say(tab.tag, 'found')] },
+      ]
+      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+    },
+    async ask(this: ChatChaos, rng: Random, tab: Tab) {
+      const calls = [this.call(tab.tag, 'sample_ask', rng.pick([10, 40_000]))]
+      if (rng.chance(0.3)) calls.push(this.call(tab.tag, 'sample_ask', 10))
+      this.answers = [{ text: rng.chance(0.5) ? [this.say(tab.tag, 'asking')] : [], calls }]
+      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+    },
+    async decide(this: ChatChaos, rng: Random, tab: Tab) {
+      const { session } = tab
+      if (!session.pendingToolCalls.value.length) return
+      this.answers = [{ text: [this.say(tab.tag, 'decided')] }]
+      const how = rng.pick(['yes', 'yes', 'yes', 'no', 'stop'])
+      this.act(tab, () =>
+        how === 'yes'
+          ? session.approveToolCall()
+          : how === 'no'
+            ? session.rejectToolCall()
+            : session.stopFromApproval()
+      )
+    },
+    async cut(this: ChatChaos, rng: Random, tab: Tab) {
+      const text = [this.say(tab.tag, 'cut'), ' second', ' third', ' last']
+      this.answers = [{ text, holdAfter: rng.int(text.length + 1) }]
+      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+      await this.settle()
+      this.act(tab, () => (rng.chance(0.5) ? tab.session.abort() : tab.session.stopReplyForClose()))
+    },
+    /** An answer still being written while other things happen. */
+    async hold(this: ChatChaos, rng: Random, tab: Tab) {
+      const text = [this.say(tab.tag, 'held'), ' second']
+      this.answers = [{ text, holdAfter: rng.int(3) }]
+      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+    },
+    async letGo(this: ChatChaos) {
+      model.letGo()
+    },
+    async refused(this: ChatChaos, rng: Random, tab: Tab) {
+      this.answers = [{ error: 'Sample 400 refusal' }]
+      this.act(tab, () => tab.session.sendMessage(this.say(tab.tag, 'sent')))
+    },
+    async again(this: ChatChaos, rng: Random, tab: Tab) {
+      if (!tab.session.error.value) return
+      this.answers = [{ text: [this.say(tab.tag, 'reply')] }]
+      this.act(tab, () => tab.session.retryRequest())
+    },
+    async compact(this: ChatChaos, rng: Random, tab: Tab) {
+      this.act(tab, () => tab.session.compact())
+    },
+    async edit(this: ChatChaos, rng: Random, tab: Tab) {
+      const { session } = tab
+      const mine = session.messages.value.filter((m) => m.role === 'user')
+      if (session.isBusy || session.isMidTurn || !mine.length) return
+      this.answers = [{ text: [this.say(tab.tag, 'reply')] }]
+      this.act(tab, async () => {
+        await session.ensureCompleteHistory()
+        session.createBranch(rng.pick(mine).parentId ?? null)
+        await session.sendMessage(this.say(tab.tag, 'edited'))
+      })
+    },
+    async retry(this: ChatChaos, rng: Random, tab: Tab) {
+      const { session } = tab
+      const answers = session.messages.value.filter((m) => m.role !== 'user')
+      if (!answers.length || session.isBusy) return
+      this.answers = [{ text: [this.say(tab.tag, 'reply')] }]
+      this.act(tab, async () => {
+        await session.ensureCompleteHistory()
+        await session.retryFromMessage(rng.pick(answers).id)
+      })
+    },
+    async branch(this: ChatChaos, rng: Random, tab: Tab) {
+      const { session } = tab
+      if (session.allMessages.value.length)
+        this.act(tab, async () => {
+          await session.ensureCompleteHistory()
+          session.switchBranch(rng.pick(session.allMessages.value).id)
+        })
+    },
+    async mark(this: ChatChaos, rng: Random, tab: Tab) {
+      const replies = tab.session.messages.value.filter(
+        (m) => m.role === 'assistant' && /^[A-Z]\|/.test(m.content)
+      )
+      if (!replies.length) return
+      const reply = rng.pick(replies)
+      this.act(tab, () => tab.session.highlightReply(reply.id, reply.content.slice(2, 6), 2))
+    },
+    async rename(this: ChatChaos, rng: Random, tab: Tab) {
+      const title = `Sample name ${++this.made}`
+      this.act(tab, () =>
+        rng.chance(0.5) ? tab.session.renameChat(title) : tab.session.applyAutomaticTitle(title)
+      )
+    },
+    /** A tab closed as the sidebar closes one: it stays open when it cannot be saved. */
+    async close(this: ChatChaos, rng: Random, tab: Tab) {
+      const { session } = tab
+      this.act(tab, async () => {
+        await session.stopReplyForClose()
+        try {
+          await session.saveForRelease()
+        } catch (error) {
+          if (!session.unsaved.value || session.losesUnsaved) throw error
+        }
+        const path = session.currentChatFile.value?.path
+        const held = this.held(tab)
+        const copy = session.unsaved.value?.copy
+        session.destroy()
+        this.tabs = this.tabs.filter((one) => one !== tab)
+        if (copy ?? (path && this.disk.has(path))) this.checkClosed(held, copy ?? path!)
+      })
+    },
+    async open(this: ChatChaos, rng: Random) {
+      if (this.tabs.length > 2) return
+      const there = [...this.disk.keys()].filter((at) => at.startsWith('Samples/'))
+      if (!there.length) return
+      const path = this.disk.has(FIRST) && rng.chance(0.6) ? FIRST : rng.pick(there)
+      const tag = /"content":"([A-Z])\|/.exec(this.text(path))?.[1]
+      if (tag) await this.open(path, tag)
+    },
+    async wait(this: ChatChaos) {
+      await this.pass(5_000)
+    },
+    async minute(this: ChatChaos) {
+      await this.pass(60_000)
+    },
+    async fail(this: ChatChaos, rng: Random) {
+      const mode = rng.pick(['before', 'middle', 'after'] as const)
+      this.fault = { mode, skip: rng.int(5), times: 1, cut: rng.next() }
+      this.story.push(`(${mode}, after ${this.fault.skip})`)
+    },
+    /** Nothing can be written for some time. */
+    async refuse(this: ChatChaos, rng: Random) {
+      const mode = rng.pick(['before', 'middle', 'after'] as const)
+      this.fault = { mode, skip: rng.int(3), times: 2 + rng.int(20), cut: rng.next() }
+      this.story.push(`(${mode}, ${this.fault.times} times)`)
+    },
+    async slow(this: ChatChaos, rng: Random) {
+      this.fault = { mode: 'slow', skip: rng.int(4), times: 1, cut: 0 }
+    },
+    async wake(this: ChatChaos) {
+      this.wake()
+    },
+    async killed(this: ChatChaos, rng: Random) {
+      const mode = rng.pick(['before', 'middle', 'after'] as const)
+      this.fault = { mode, kill: true, skip: rng.int(6), times: 1, cut: rng.next() }
+      this.story.push(`(${mode}, after ${this.fault.skip})`)
+    },
+    async crash(this: ChatChaos) {
+      await this.restart('killed')
+    },
+    /** The plugin turned off and on: what waits for its timer is written on the way out. */
+    async reload(this: ChatChaos, rng: Random) {
+      if (rng.chance(0.5)) for (const tab of this.tabs) this.act(tab, () => tab.session.flush())
+      // The app does not wait for what this starts: it has to be under way already.
+      else
+        for (const tab of this.tabs) {
+          tab.path = tab.session.currentChatFile.value?.path
+          tab.session.destroy()
+        }
+      await this.settle()
+      await this.restart('reloaded')
+    },
+    async older(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const path = this.anyPath(rng, tab)
+      const known = path && this.versions.get(path)
+      this.foreign = true
+      if (path && known) await this.outside(path, rng.pick(known))
+    },
+    async foreign(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const path = this.anyPath(rng, tab)
+      if (!path) return
+      const base = rng.chance(0.7)
+        ? this.text(path)
+        : decoder.decode(rng.pick(this.versions.get(path) ?? [this.disk.get(path)!.bytes]))
+      const next = this.elsewhere(rng, base, rng.chance(0.4))
+      this.foreign = true
+      if (next) await this.outside(path, encoder.encode(next))
+    },
+    async truncated(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const path = this.anyPath(rng, tab)
+      if (!path) return
+      const { bytes } = this.disk.get(path)!
+      // Another tab may give a message back as it knows it: from before a mark.
+      if (this.tabs.length > 1) this.foreign = true
+      await this.outside(path, bytes.slice(0, Math.floor(bytes.length * rng.next())))
+    },
+    async removed(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const path = this.anyPath(rng, tab)
+      if (!path) return
+      this.removed.set(path, this.disk.get(path)!.bytes)
+      await this.outside(path, null)
+    },
+    async back(this: ChatChaos) {
+      for (const [path, bytes] of this.removed)
+        if (!this.disk.has(path)) await this.outside(path, bytes)
+      this.removed.clear()
+    },
+    /** A safety copy an earlier app left behind. */
+    async leftover(this: ChatChaos, rng: Random, tab: Tab | null) {
+      const path = this.anyPath(rng, tab)
+      // One left by an earlier app cannot appear in the middle of a write of this one.
+      if (!path || this.slow.size) return
+      const copy = chatCopyPath(this.app as unknown as App, path)
+      if (this.disk.has(copy)) return
+      const now = this.text(path)
+      const older = decoder.decode(
+        rng.pick(this.versions.get(path) ?? [this.disk.get(path)!.bytes])
+      )
+      const more = this.elsewhere(rng, now, false) ?? now
+      const [original, target] = rng.pick([
+        [older, now],
+        [now, more],
+        [older, more],
+      ])
+      const { raw } = await encodeRewriteCopy(rng.chance(0.8) ? path : OTHER, original, target)
+      this.folders.add('.obsidian/plugins/abele').add(COPIES)
+      this.put(copy, encoder.encode(rng.chance(0.8) ? raw : raw.slice(0, raw.length / 2)), false)
+    },
+  }
+
+  private checkClosed(held: Known, path: string): void {
+    try {
+      this.checkHolds(held, path, 'though it was closed as saved')
+    } catch (error) {
+      this.broken ??= (error as Error).message
+    }
+  }
+}
+
+const STEPS: Record<StepName, (this: ChatChaos, rng: Random, tab: Tab) => Promise<void>> =
+  ChatChaos.steps
+export type StepName = keyof typeof ChatChaos.steps
+
+const PERSON: StepName[] = [
+  ...(['send', 'send', 'send', 'send', 'tool', 'tool', 'ask', 'ask', 'decide', 'decide'] as const),
+  ...(['cut', 'hold', 'letGo', 'refused', 'again', 'compact', 'edit', 'retry', 'branch'] as const),
+  ...(['mark', 'rename', 'close', 'open', 'open', 'wait', 'minute', 'wake'] as const),
+]
+const TROUBLE: StepName[] = [
+  ...(['fail', 'fail', 'refuse', 'slow', 'killed', 'killed', 'crash', 'reload'] as const),
+  ...(['older', 'foreign', 'foreign', 'truncated', 'removed', 'back', 'leftover'] as const),
+]
+
+/** What a seed means. Every kind of chat gets its share of them. */
+export function runOf(seed: number): Run {
+  const rng = random(seed)
+  const steps: Step[] = Array.from({ length: 6 + rng.int(18) }, () => [
+    rng.pick(rng.chance(0.55) ? PERSON : TROUBLE),
+    rng.int(1_000_000),
+  ])
+  const kind = rng.next()
+  if (kind < 0.35) return { steps }
+  if (kind < 0.55) return { steps, padding: 80_000 }
+  if (kind < 0.75) return { steps, padding: 80_000, native: true }
+  if (kind < 0.98) return { steps, phone: true, turns: 40, padding: rng.pick([0, 60_000, 120_000]) }
+  return { steps: steps.slice(0, 8), padding: 4_600_000, native: rng.chance(0.5) }
+}
+
+export async function attempt(run: Run): Promise<string | null> {
+  const chaos = new ChatChaos(run)
+  try {
+    await chaos.live()
+    return null
+  } catch (error) {
+    const what = error instanceof Broken ? error.message : String((error as Error).stack)
+    return `${what}\n  ${chaos.story.join(', ')}${process.env.CHAT_CHAOS_DUMP ? `\n${chaos.dump()}` : ''}`
+  }
+}
+
+/** The fewest steps that still go wrong in the same way. */
+export async function smallest(run: Run): Promise<Run> {
+  const kind = (failure: string | null) =>
+    failure
+      ?.split('\n')[0]
+      .replace(/\S*(\d|\/)\S*/g, '')
+      .replace(/ (after|at|once) .*$/, '')
+      .slice(0, 60)
+  const wanted = kind(await attempt(run))
+  let { steps } = run
+  for (let size = Math.ceil(steps.length / 2); size >= 1; ) {
+    let smaller = false
+    for (let at = 0; at < steps.length; ) {
+      const without = [...steps.slice(0, at), ...steps.slice(at + size)]
+      if (kind(await attempt({ ...run, steps: without })) === wanted) {
+        steps = without
+        smaller = true
+      } else at += size
+    }
+    if (size === 1 && !smaller) break
+    size = Math.max(1, Math.floor(size / 2))
+  }
+  return { ...run, steps }
+}
