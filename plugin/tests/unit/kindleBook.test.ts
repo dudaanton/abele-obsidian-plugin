@@ -121,6 +121,19 @@ describe('a Kindle book', () => {
     fail = false
     expect(await textOf(book, 0)).toBe('steady words '.repeat(40))
   })
+
+  it('shows a part whose picture is missing, without the picture', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const book = await engine({
+      parts: [
+        {
+          skeleton: page(),
+          fragment: '<p>Words beside it.</p><img src="kindle:embed:000A?mime=image/jpeg"/>',
+        },
+      ],
+    })
+    expect(await (await shown(book, 0)).text()).toContain('Words beside it.')
+  })
 })
 
 describe('a part of a Kindle book that is not well-formed', () => {

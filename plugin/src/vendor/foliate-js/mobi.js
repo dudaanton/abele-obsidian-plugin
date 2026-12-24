@@ -1111,7 +1111,14 @@ class KF8 {
     }
     async loadResource(str) {
         if (this.#cache.has(str)) return this.#cache.get(str)
-        const [blob, inline] = await this.loadResourceBlob(str)
+        // ABELE PATCH: a picture or font that is not there leaves the page without it, as in a MOBI6
+        // book, instead of leaving the book without the page.
+        const loaded = await this.loadResourceBlob(str).catch(e => {
+            console.warn(e)
+            console.warn(`Failed to load resource ${str}`)
+        })
+        if (!loaded) return str
+        const [blob, inline] = loaded
         const url = inline ? str : URL.createObjectURL(blob)
         if (inline) this.#inlineMap.set(url, inline)
         this.#cache.set(str, url)
