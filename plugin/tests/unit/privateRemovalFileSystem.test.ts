@@ -10,7 +10,11 @@ import {
   captureRemoval,
   MemoryStateStore,
 } from '@abele/sync-sdk/core'
-import { privateRemovalFileSystem, PRIVATE_REMOVAL_FILES } from '@/sync/privateRemovalFileSystem'
+import {
+  engineRemovalFileSystem,
+  privateRemovalFileSystem,
+  PRIVATE_REMOVAL_FILES,
+} from '@/sync/privateRemovalFileSystem'
 import { LocalFolderPlacement } from '@/sync/localFolderPlacement'
 import { scopedFileSystem } from '@/sync/scopedFileSystem'
 import { WriteJournal } from '@/sync/writeJournal'
@@ -376,3 +380,23 @@ it.each([undefined, 'sample-conditional'])(
     expect(await app.vault.adapter.read(target)).toBe('{unreadable')
   }
 )
+
+it('lets a placed folder prove the bytes of its own retained copy, and of nothing else outside', async () => {
+  const raw = new MemoryFileSystem()
+  const own = '.abele-sync/connections/first'
+  Object.assign(raw, {
+    boundedReadAvailable: async (path: string) => (await raw.stat(path)) !== null,
+    [PRIVATE_REMOVAL_FILES]: (map?: (path: string) => string) =>
+      privateRemovalFileSystem(raw, own, map),
+  })
+  const fs = engineRemovalFileSystem(new LocalFolderPlacement('Shared', 'Moved').fileSystem(raw))
+  const victim = `retained-removals/${crypto.randomUUID()}/victim`
+  const bytes = new Uint8Array([7])
+  await raw.writeAtomic(own + '/' + victim, bytes, 1)
+  await raw.writeAtomic('Moved/sample.md', bytes, 1)
+  expect(await fs.boundedReadAvailable!('.abele-sync/' + victim)).toBe(true)
+  expect(await fs.boundedReadAvailable!('Shared/sample.md')).toBe(true)
+  await expect(async () => fs.boundedReadAvailable!('Outside/sample.md')).rejects.toThrow(
+    'outside this connection'
+  )
+})

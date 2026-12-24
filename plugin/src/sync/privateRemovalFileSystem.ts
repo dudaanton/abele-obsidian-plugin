@@ -10,6 +10,23 @@ export function isPrivateRemovalMetadata(path: string, root = '.abele-sync'): bo
   return path.startsWith(directory) && retentionMetadataNames.has(path.slice(directory.length))
 }
 
+
+/** Operations whose first argument is the path they work on. */
+const pathMethods = new Set([
+  'stat',
+  'read',
+  'readPrefix',
+  'openRead',
+  'fingerprint',
+  'fingerprintAfterAcceptance',
+  'fileIdentity',
+  'writeAtomic',
+  'remove',
+  'mkdir',
+  'removeDirectory',
+  // Asked before the engine proves the bytes of a retained copy to use them again.
+  'boundedReadAvailable',
+])
 /** A narrow local-only namespace, never part of server path admission. */
 export function privateRemovalFileSystem(
   raw: FileSystem,
@@ -27,19 +44,6 @@ export function privateRemovalFileSystem(
       throw new EngineError('protocol', 'Invalid retained removal path')
     return (root ?? '.abele-sync') + '/retained-removals' + tail
   }
-  const pathMethods = new Set([
-    'stat',
-    'read',
-    'readPrefix',
-    'openRead',
-    'fingerprint',
-    'fingerprintAfterAcceptance',
-    'fileIdentity',
-    'writeAtomic',
-    'remove',
-    'mkdir',
-    'removeDirectory',
-  ])
   const view = new Proxy(raw, {
     get(target, key) {
       if (key === PRIVATE_REMOVAL_FILES) return () => view
@@ -74,19 +78,6 @@ export function engineRemovalFileSystem(raw: FileSystem): FileSystem {
   const open = Reflect.get(raw, PRIVATE_REMOVAL_FILES)
   if (typeof open !== 'function') return raw
   const privateFiles = open.call(raw) as FileSystem
-  const pathMethods = new Set([
-    'stat',
-    'read',
-    'readPrefix',
-    'openRead',
-    'fingerprint',
-    'fingerprintAfterAcceptance',
-    'fileIdentity',
-    'writeAtomic',
-    'remove',
-    'mkdir',
-    'removeDirectory',
-  ])
   return new Proxy(raw, {
     get(target, key) {
       const value = Reflect.get(target, key)
