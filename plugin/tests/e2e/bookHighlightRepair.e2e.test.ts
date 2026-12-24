@@ -18,7 +18,9 @@ describe.skipIf(!available)('confirming repairs on a real EPUB', () => {
     const bytes = Buffer.from(buildJustifiedEpub()).toString('base64')
     evalRaw(
       `(async () => {
-      if (app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})) throw new Error('Fixture already exists')
+      // An interrupted run leaves this folder of ours behind.
+      const old = app.vault.getAbstractFileByPath(${JSON.stringify(DIR)})
+      if (old) await app.vault.delete(old, true)
       await app.vault.createFolder(${JSON.stringify(DIR)})
       await app.vault.createBinary(${JSON.stringify(BOOK)}, Uint8Array.from(atob(${JSON.stringify(bytes)}), c => c.charCodeAt(0)).buffer)
       return 'ok'
@@ -128,6 +130,10 @@ describe.skipIf(!available)('confirming repairs on a real EPUB', () => {
         const expectedOne = noteText.replace('#cfi=' + encoded(pairs[0].old) + '|', '#cfi=' + encoded(pairs[0].suggested) + '|')
         if (once !== expectedOne) throw new Error('First repair changed unexpected bytes')
         // A still-unrepaired mark now offers an all-found action for the two remaining links.
+        // As after the cancelled one: asked for while the first repair is still ending, the next
+        // is not taken.
+        stage = 'the first repair ending'
+        await until(() => !dialog.isConnected && !opened.reading.repairing && opened.reading.marks.repairs().length === 2)
         stage = 'the second highlight menu button'
         opened.reading.marks.open(opened.model.highlights.find(h => h.cfi === pairs[1].old))
         const action = await until(() => document.querySelector('.abele-book-selection__more'))
