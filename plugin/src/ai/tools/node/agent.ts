@@ -7,15 +7,12 @@ import { responseSchema } from '@abele/channel-protocol'
 import { z } from 'zod'
 import { sha256 } from '@noble/hashes/sha2'
 import { bytesToHex } from '@noble/hashes/utils'
-const contentHash = (value: string) => bytesToHex(sha256(new TextEncoder().encode(value)))
 import type { AgentTool, AgentToolResult } from '../../client'
-import type { ChatSession } from '../../ChatSession'
 import { readNodeText } from '@/node/NodeFilesModel'
 import { readStore } from '@/node/NodeClientStore'
 import { NodeMutationStore, nodeMutationKey, type NodeMutationRecord } from './mutations'
-import { NodeAccessRefusalError, type NodeAccessWant } from './accessRefusal'
+import { NodeAccessRefusalError } from './accessRefusal'
 import {
-  type NodeScopeLedger,
   type NodeScopeTarget,
   type NodeScopeChat,
   nodeScopeEntries,
@@ -23,7 +20,6 @@ import {
   coversNodeScope,
   NodeScopeTargetSchema,
 } from '../../nodeScope'
-
 import {
   NODE_EDIT_TOOLS,
   NODE_FILE_OPERATIONS,
@@ -35,6 +31,9 @@ import {
   nodeToolDescription,
   resolveNodeTarget,
 } from './guidance'
+import { answer, type NodeAgentHostFactory, NodeReadPages, NodeToolCall, text } from './call'
+export type { NodeAgentConnection, NodeAgentHost, NodeAgentHostFactory } from './call'
+const contentHash = (value: string) => bytesToHex(sha256(new TextEncoder().encode(value)))
 export { NODE_EDIT_TOOLS, NODE_FILE_OPERATIONS, NODE_MUTATION_TOOLS } from './guidance'
 export const NODE_MANAGER_TOOLS = ['node_git_commit', 'node_worktree_remove']
 export const NODE_AGENT_TOOL_NAMES = [
@@ -53,39 +52,6 @@ export const NODE_AGENT_TOOL_NAMES = [
   'node_worktree_switch',
   ...NODE_MANAGER_TOOLS,
 ]
-export interface NodeAgentConnection {
-  client: NodeClient
-  waitUntilConnected?(signal?: AbortSignal): Promise<boolean>
-  childTitle?(parent: string, workspace: string): string | undefined
-  /** Durable registration authority and installation/pin, never a display label. */
-  principal(): string
-  /** Process-local reauthorization fence; never persisted in approvals or mutation records. */
-  readonly authorizationGeneration: number
-}
-export interface NodeAgentHost {
-  ledger: NodeScopeLedger
-  nodes(): { id: string; label: string; node_id?: string }[]
-  /** Registry aliases are device-local; persisted scope uses the stable daemon ID. */
-  nodeId?(id: string): string
-  connection(node: string, chat?: NodeScopeChat): NodeAgentConnection
-  childReadGuard?(
-    chat: ChatSession,
-    target: NodeScopeTarget
-  ): Promise<(() => Promise<void>) | undefined>
-  /** Trusted operation-ID allocator; production uses random IDs. */
-  newOperationId?(tool: string): string
-}
-export type NodeAgentHostFactory = () => NodeAgentHost | Promise<NodeAgentHost>
-const answer = (value: unknown, details?: unknown): AgentToolResult => ({
-  content: [
-    { type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) },
-  ],
-  details,
-})
-const text = (params: Record<string, unknown>, key: string, fallback = '') => {
-  if (params[key] === undefined) return fallback
-  return z.string().parse(params[key])
-}
 const pathSchema = protocol.RelativePathSchema.refine(
   (p) => !p.split('/').some((s) => s.toLowerCase() === '.git')
 )
@@ -207,43 +173,10 @@ export async function validateNodeTarget(
   }
 }
 
-type Pending = {
-  host: NodeAgentHost
-  session: ChatSession
-  tool: string
-  guard(): void
-  readGuard?: () => Promise<void>
-  text: string
-  next?: () => Promise<AgentToolResult>
-  expires: number
-}
 const maxReadBytes = 2 * 1024 * 1024
-const retainedReads = new WeakMap<NodeAgentHostFactory, Map<string, Pending>>()
-
 /** Core tool logic. The Obsidian adapter supplies local approvals and authenticated clients. */
 export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[] {
-  const pending = retainedReads.get(factory) ?? new Map<string, Pending>()
-  retainedReads.set(factory, pending)
-  function page(entry: Pending): AgentToolResult {
-    entry.guard()
-    let bytes = 0,
-      end = 0
-    for (const char of entry.text) {
-      const size = new TextEncoder().encode(JSON.stringify(char)).length - 2
-      if (bytes + size > 24 * 1024) break
-      bytes += size
-      end += char.length
-    }
-    const shown = entry.text.slice(0, end)
-    entry.text = entry.text.slice(end)
-    if (!entry.text && !entry.next) return answer(shown)
-    while (pending.size >= 16) pending.delete(pending.keys().next().value!)
-    const cursor = crypto.randomUUID()
-    pending.set(cursor, entry)
-    return answer(`${shown}\n\nResult continues. Call ${entry.tool} with cursor: ${cursor}`, {
-      cursor,
-    })
-  }
+  const pages = new NodeReadPages(factory)
   return NODE_AGENT_TOOL_NAMES.map((name) => ({
     name,
     label:
@@ -308,20 +241,12 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
       const params = structuredClone(raw)
       if (name === 'node_write') z.string().parse(params.text)
       signal?.throwIfAborted()
-      for (const [key, value] of pending) if (value.expires <= Date.now()) pending.delete(key)
+      pages.dropExpired()
       const cursor = text(params, 'cursor')
       if (cursor) {
         if (NODE_MUTATION_TOOLS.includes(name) || name === 'node_worktree_switch')
           throw new Error('Mutations cannot use a read cursor')
-        const entry = pending.get(cursor)
-        if (!entry || entry.session !== session || entry.tool !== name)
-          throw new Error('Continuation belongs to another chat/tool or expired')
-        if ((await factory()) !== entry.host)
-          throw new Error('Node authority host changed; repeat the read')
-        entry.guard()
-        await entry.readGuard?.()
-        pending.delete(cursor)
-        return entry.text ? page(entry) : entry.next!()
+        return pages.resume(cursor, session, name)
       }
       const host = await factory()
       // Resolve display labels only when unambiguous; permission still uses the stable ID.
@@ -365,109 +290,8 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           params.target_kind = target.kind
         }
       }
-      let childReadGuard: (() => Promise<void>) | undefined
-      const checks: (() => void)[] = []
-      const guard = () => {
-        signal?.throwIfAborted()
-        checks.forEach((check) => check())
-      }
-      const retain = (result: unknown): AgentToolResult => {
-        guard()
-        const value = typeof result === 'string' ? result : JSON.stringify(result, null, 2)
-        if (new TextEncoder().encode(value).length > 4 * 1024 * 1024)
-          throw new Error('Result too large; narrow the read')
-        return page({
-          host,
-          session,
-          tool: name,
-          guard,
-          readGuard: childReadGuard,
-          text: value,
-          expires: Date.now() + 600000,
-        })
-      }
-      const scopes = nodeScopeEntries(session)
-      // Where the call wanted to go, for a refusal the chat can act on.
-      const admittedConnection = async (
-        node: string,
-        want: Omit<NodeAccessWant, 'node_id'> = {}
-      ) => {
-        const place = { node_id: node, ...want }
-        if (!scopes.length)
-          throw new NodeAccessRefusalError(NO_NODE_ACCESS, { kind: 'no-access', ...place })
-        if (!scopes.some((entry) => entry.node_id === node))
-          throw new NodeAccessRefusalError(
-            `Node ${JSON.stringify(node)} is not in this chat's node access. This chat may use ${[
-              ...new Set(scopes.map((entry) => JSON.stringify(entry.node_id))),
-            ].join(', ')}; node_nodes lists them. ${GIVE_ACCESS}`,
-            { kind: 'no-access', ...place }
-          )
-        const connection = host.connection(node, session),
-          principal = connection.principal(),
-          generation = connection.authorizationGeneration
-        if (!host.ledger.approvedNode(session, node, principal))
-          throw new NodeAccessRefusalError(NODE_ACCESS_NOT_APPROVED, {
-            kind: 'not-approved',
-            ...place,
-          })
-        checks.push(host.ledger.guardNode(session, node, principal))
-        const identity = session.nodeScopeIdentity,
-          conversation = session.conversationVersion.value,
-          branch = session.branchSelectionVersion
-        const scope = JSON.stringify(scopes)
-        checks.push(() => {
-          if (
-            principal !== connection.principal() ||
-            generation !== connection.authorizationGeneration ||
-            identity !== session.nodeScopeIdentity ||
-            conversation !== session.conversationVersion.value ||
-            branch !== session.branchSelectionVersion ||
-            scope !== JSON.stringify(nodeScopeEntries(session)) ||
-            !host.ledger.approvedNode(session, node, principal)
-          )
-            throw new Error('Node scope approval changed or was revoked')
-        })
-        guard()
-        const ready = await connection.waitUntilConnected?.(signal)
-        guard()
-        checks.push(() => {
-          if (ready === false || !connection.client.connected)
-            throw new NodeAccessRefusalError(
-              'Node offline after waiting for automatic reconnect. The person can check it from the Node panel.',
-              { kind: 'offline', node_id: node }
-            )
-        })
-        guard()
-        return connection
-      }
-      const safe = async <T>(work: () => Promise<T>): Promise<T> => {
-        guard()
-        if (childReadGuard) {
-          await childReadGuard()
-          guard()
-        }
-        let result: T
-        try {
-          result = await work()
-        } catch (error) {
-          if (
-            error &&
-            typeof error === 'object' &&
-            (('code' in error && error.code === 'unsafe_path') ||
-              ('message' in error && String(error.message).includes('unsafe_path')))
-          )
-            throw Object.assign(
-              new Error(
-                'The node excludes this path from file access, often because it is ignored or generated. Use a tracked source path, or change the node folder policy to include this source.'
-              ),
-              { code: 'unsafe_path' }
-            )
-          throw error
-        }
-        if (childReadGuard) await childReadGuard()
-        guard()
-        return result
-      }
+      const call = new NodeToolCall(name, _id, params, session, host, ctx, signal, pages)
+      const { scopes, admittedConnection, guard, retain, safe } = call
       if (name === 'node_nodes') {
         if (!scopes.length) return answer(NO_NODE_ACCESS)
         const result: unknown[] = []
@@ -482,8 +306,8 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
             unapproved = true
             continue
           }
-          checks.push(host.ledger.guardNode(session, nodeId, principal))
-          checks.push(() => {
+          call.require(host.ledger.guardNode(session, nodeId, principal))
+          call.require(() => {
             if (
               connection.principal() !== principal ||
               connection.authorizationGeneration !== generation
@@ -591,7 +415,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
                 worktrees,
               })
             } catch (error) {
-              if (childReadGuard) await childReadGuard()
+              if (call.childReadGuard) await call.childReadGuard()
               guard()
               const code = (error as { code?: string }).code
               if (code !== 'stale_resource' && code !== 'repository_unavailable') throw error
@@ -783,7 +607,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           )
       }
       if (NODE_MANAGER_TOOLS.includes(name)) {
-        checks.push(host.ledger.guard(session, target, connection.principal(), 'run'))
+        call.require(host.ledger.guard(session, target, connection.principal(), 'run'))
         if (session.permissionMode.value !== 'allow-all' && !(ctx.interactive && ctx.approved))
           throw new Error('Explicit owner approval is required')
         const operation = managerOperation()
@@ -885,10 +709,10 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         .approvedEntries(session, target.node_id, connection.principal())
         .some((entry) => coversNodeScope(entry, target, 'read'))
       if (!writes && !ordinarilyCovered)
-        childReadGuard = await host.childReadGuard?.(session, target)
+        call.childReadGuard = await host.childReadGuard?.(session, target)
       // The node is asked about a folder only once this chat may reach it.
       if (
-        !childReadGuard &&
+        !call.childReadGuard &&
         !host.ledger
           .approvedEntries(session, target.node_id, connection.principal())
           .some((entry) => entry.kind === 'node' || entry.project_id === target.project_id)
@@ -902,8 +726,8 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
       const id = nodeTargetId(target.target),
         git = target.target.kind === 'worktree'
       const access = NODE_MUTATION_TOOLS.includes(name) ? 'edit' : 'read'
-      if (!childReadGuard)
-        checks.push(
+      if (!call.childReadGuard)
+        call.require(
           host.ledger.guard(
             session,
             target,
@@ -913,7 +737,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
         )
       // This chat's current selection is captured, never read from a human tab.
       const selection = JSON.stringify(session.overrides.value.nodeTarget)
-      checks.push(() => {
+      call.require(() => {
         if (JSON.stringify(session.overrides.value.nodeTarget) !== selection)
           throw new Error('Chat node target changed during the operation')
       })
@@ -924,7 +748,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           if (session.permissionMode.value !== 'allow-all' && !(ctx.interactive && ctx.approved))
             throw new Error('Explicit owner approval is required')
         }
-        checks.push(approval)
+        call.require(approval)
         approval()
         if (!git) throw new Error('This action requires a Git worktree')
         const operation = managerOperation()
@@ -1223,15 +1047,11 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
               if (cursor && batch.cursor === cursor) throw new Error('Invalid node cursor')
               guard()
               const nextCursor = batch.cursor
-              return page({
-                host,
-                session,
-                tool: name,
-                guard,
-                text: JSON.stringify({ ...batch, cursor: null }, null, 2),
-                next: nextCursor ? () => historyPage(nextCursor) : undefined,
-                expires: Date.now() + 600000,
-              })
+              return call.page(
+                JSON.stringify({ ...batch, cursor: null }, null, 2),
+                undefined,
+                nextCursor ? () => historyPage(nextCursor) : undefined
+              )
             }
             return historyPage()
           }
@@ -1296,7 +1116,7 @@ export function createNodeAgentTools(factory: NodeAgentHostFactory): AgentTool[]
           if (asks && !(ctx.interactive && ctx.approved))
             throw new Error('Owner file-edit approval is required by this chat permission mode')
         }
-        checks.push(permissionGuard)
+        call.require(permissionGuard)
         permissionGuard()
         if (!mutation) throw new Error('Node mutation context is missing')
         // Preflight retries too: a local capability refusal has not submitted an RPC.
