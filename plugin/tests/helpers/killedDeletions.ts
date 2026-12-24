@@ -181,50 +181,47 @@ async function check(one: Sample, action: (typeof actions)[number]) {
 }
 
 /** Kill the app after every durable step of a deletion that ends this way. Each step is followed
- * by one of the actions in turn; `ABELE_EVERY_ACTION=1` tries all of them after each step. */
+ * by one of the actions in turn; `ABELE_KILL_TURN=1` to `3` shifts them, so that the four turns
+ * together try every action after every step. */
 export function killedDeletions(setup: Setup, ending: keyof typeof endings) {
-  const every = !!process.env.ABELE_EVERY_ACTION
-  it.each(every ? actions.map((_, turn) => turn) : [0])(
-    `can be killed after every durable step (${setup}, ${ending}, turn %s)`,
-    async (turn) => {
-      let steps = 0
-      for (;;) {
-        steps++
-        // Every action meets a file offloaded through either connection.
-        const one = await sample(setup, steps % 8 < 4 ? 'target' : 'beside')
-        const { s, server, target } = one
-        const action = actions[(steps + turn) % actions.length]
+  const turn = Number(process.env.ABELE_KILL_TURN ?? 0)
+  it(`can be killed after every durable step (${setup}, ${ending}, turn ${turn})`, async () => {
+    let steps = 0
+    for (;;) {
+      steps++
+      // Every action meets a file offloaded through either connection.
+      const one = await sample(setup, steps % 8 < 4 ? 'target' : 'beside')
+      const { s, server, target } = one
+      const action = actions[(steps + turn) % actions.length]
+      try {
+        endings[ending](one)
+        s.killAfter(steps)
+        const failure = await s.ui.deleteFromServer(target).then(
+          () => null,
+          (error: unknown) => error
+        )
+        const { killed } = s
+        s.killAfter(Infinity)
         try {
-          endings[ending](one)
-          s.killAfter(steps)
-          const failure = await s.ui.deleteFromServer(target).then(
-            () => null,
-            (error: unknown) => error
-          )
-          const { killed } = s
-          s.killAfter(Infinity)
-          try {
-            if (killed === null) expect(!failure).toBe(ending === 'confirmed')
-            else {
-              await s.restart()
-              s.ui.runtimeStopLimitMs = 3000
-            }
-            server.intercept = null
-            s.loseAnswer('')
-            s.ui.deletionArrivalLimitMs = 0
-            await check(one, action)
-          } catch (error) {
-            throw new Error(`Killed at step ${steps}, after ${killed}, then ${action}`, {
-              cause: error,
-            })
+          if (killed === null) expect(!failure).toBe(ending === 'confirmed')
+          else {
+            await s.restart()
+            s.ui.runtimeStopLimitMs = 3000
           }
-          if (killed === null) break
-        } finally {
-          await s.close()
+          server.intercept = null
+          s.loseAnswer('')
+          s.ui.deletionArrivalLimitMs = 0
+          await check(one, action)
+        } catch (error) {
+          throw new Error(`Killed at step ${steps}, after ${killed}, then ${action}`, {
+            cause: error,
+          })
         }
+        if (killed === null) break
+      } finally {
+        await s.close()
       }
-      expect(steps).toBeGreaterThan(5)
-    },
-    180000
-  )
+    }
+    expect(steps).toBeGreaterThan(5)
+  }, 180000)
 }
