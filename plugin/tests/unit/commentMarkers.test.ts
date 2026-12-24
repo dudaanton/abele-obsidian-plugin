@@ -108,6 +108,23 @@ describe('finding the markers in a note', () => {
     expect(parseMarkers(text).map((marker) => marker.ids[0])).toEqual(['bbbbbb'])
   })
 
+  it.each([
+    ['ticks with a word after them', '```md\n```js\n%%c:abc123%%\n```'],
+    ['a shorter run of ticks', '````\n```\n%%c:abc123%%\n````'],
+    ['tildes inside ticks', '```\n~~~\n%%c:abc123%%\n```'],
+    ['the ticks of a quote', '> ```\n> %%c:abc123%%\n> ```'],
+    ['the ticks of a list item', '- say\n    ```\n    %%c:abc123%%\n    ```'],
+  ])('reads no marker in a code block past %s', (_, block) => {
+    const text = `${block}\nafter%%c:def456%%`
+    expect(parseMarkers(text).map((marker) => marker.ids)).toEqual([['def456']])
+    expect(isCommentablePosition(text, text.indexOf('abc123'))).toBe(false)
+  })
+
+  it('does not take a line that begins with words in three ticks for a code block', () => {
+    const text = '```sample``` is a word%%c:abc123%%\nafter%%c:def456%%'
+    expect(parseMarkers(text).map((marker) => marker.ids)).toEqual([['abc123'], ['def456']])
+  })
+
   it('treats a fence that is never closed as running to the end', () => {
     const text = ['~~~', 'still code %%c:aaaaaa%%'].join('\n')
 

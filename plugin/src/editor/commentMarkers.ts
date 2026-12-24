@@ -10,6 +10,7 @@
  * relies on that in live preview, where it draws an icon over it instead.
  */
 import { customAlphabet } from 'nanoid'
+import { fencedBlocks } from '@/helpers/fencedBlocks'
 
 export const COMMENT_ID_RE = /^[a-z0-9]{6}$/
 export const COMMENT_MARKER_RE = /%%c:([a-z0-9]{6}(?:,[a-z0-9]{6})*)%%/g
@@ -90,7 +91,7 @@ function inlineCodeRegions(line: string, base: number): Region[] {
   return regions
 }
 
-/** Frontmatter, fenced code and inline code — the places a marker is neither read nor written. */
+/** Frontmatter, fenced code (in quotes and lists too) and inline code — the places a marker is neither read nor written. */
 export function excludedRegions(text: string): Region[] {
   const regions: Region[] = []
   const lines = text.split('\n')
@@ -115,34 +116,17 @@ export function excludedRegions(text: string): Region[] {
     }
   }
 
-  let fence: { marker: string; from: number } | null = null
+  // One nobody closed runs to the end of what it stands in, which is how the editor renders it.
+  const fences = fencedBlocks(text, lineFrom[i] ?? text.length)
+  let next = 0
 
   for (; i < lines.length; i++) {
-    const line = lines[i]
-    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line)
-
-    if (fence) {
-      const closes =
-        fenceMatch &&
-        fenceMatch[1][0] === fence.marker[0] &&
-        fenceMatch[1].length >= fence.marker.length
-      if (closes) {
-        regions.push({ from: fence.from, to: lineFrom[i] + line.length, kind: 'fence' })
-        fence = null
-      }
-      continue
-    }
-
-    if (fenceMatch) {
-      fence = { marker: fenceMatch[1], from: lineFrom[i] }
-      continue
-    }
-
-    regions.push(...inlineCodeRegions(line, lineFrom[i]))
+    while (next < fences.length && fences[next].to < lineFrom[i]) next++
+    if (next < fences.length && fences[next].from <= lineFrom[i]) continue
+    regions.push(...inlineCodeRegions(lines[i], lineFrom[i]))
   }
 
-  // A fence nobody closed runs to the end of the document, which is how the editor renders it.
-  if (fence) regions.push({ from: fence.from, to: text.length, kind: 'fence' })
+  for (const fence of fences) regions.push({ ...fence, kind: 'fence' })
 
   return regions
 }
