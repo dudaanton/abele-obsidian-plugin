@@ -112,6 +112,38 @@ async function settled(wrapper: ReturnType<typeof approval>) {
   return wrapper
 }
 
+it.each([
+  ['Allow', 'approveToolCall'],
+  ['Deny', 'rejectToolCall'],
+] as const)('says on the card why %s could not be carried out', async (label, method) => {
+  const approvalFailure = ref<{ call: string; reason: string } | null>(null)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const session = {
+    approvalFailure,
+    getToolMode: () => 'ask',
+    permissionMode: ref('confirm-all'),
+    [method]: vi.fn().mockRejectedValue(new Error('Sample refusal')),
+  }
+  vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({
+    value: session,
+  } as never)
+  const wrapper = approval('eval_js', { code: 'return "sample"' })
+  try {
+    await wrapper.setProps({
+      message: { ...wrapper.props('message'), toolCallId: 'sample-call' },
+    } as never)
+    await buttonSaying(wrapper, label)!.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Sample refusal')
+    approvalFailure.value = { call: 'sample-call', reason: 'Sample disk is full.' }
+    await nextTick()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Sample disk is full.')
+    expect(wrapper.find('[role="alert"]').text()).toContain('Nothing was run')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
 it('offers a keyboard-reachable Stop with Deny weight and stops the request session', async () => {
   const stopFromApproval = vi.fn()
   vi.spyOn(ChatService.getInstance(), 'activeSession', 'get').mockReturnValue({

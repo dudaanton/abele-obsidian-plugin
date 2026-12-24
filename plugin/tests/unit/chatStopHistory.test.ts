@@ -488,8 +488,11 @@ describe('durable stopped turns', () => {
     })
     await session.sendMessage('Complete the first sample')
     await session.sendMessage('Request another sample')
-    const visible = session.messages.value.filter((m) => m.toolCallId === 'one')
+    // The repeated ID is replaced as it arrives, so the two calls are told apart by their tool.
+    const visible = session.messages.value.filter((m) => m.toolName === 'sample_write')
     expect(visible).toHaveLength(2)
+    expect(visible[0].toolCallId).toBe('one')
+    expect(visible[1].toolCallId).not.toBe('one')
     expect(visible[0]).toMatchObject({ toolResult: 'Saved one', toolStatus: 'approved' })
     expect(visible[0].toolExecution).toBeUndefined()
     expect(visible[1]).toMatchObject({ toolExecution: 'not-run', toolResult: undefined })

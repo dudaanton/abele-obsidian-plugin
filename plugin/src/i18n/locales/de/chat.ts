@@ -367,4 +367,23 @@ export const chat = {
   'discussion.editSelection': 'Darf die ausgewählten Worte umschreiben',
   'discussion.askFirst': 'fragt vorher',
   'discussion.withoutAsking': 'ohne Rückfrage',
+  'chat.savedBesideTitle': '(separat gespeichert)',
+  'chat.savedBeside':
+    'Dieser Chat konnte nicht in seiner eigenen Datei gespeichert werden. Er liegt jetzt vollständig in {path} und geht dort weiter. Die frühere Datei ist unverändert.',
+  'chat.copyRetained':
+    '{chat} wurde während des Speicherns an anderer Stelle geändert. Eine Sicherungskopie mit Nachrichten, die dort fehlen, liegt in {copy}.',
+  'chat.unsaved':
+    'Dieser Chat ist nicht gespeichert. Beim Neuladen gehen die letzten Nachrichten verloren.',
+  'chat.unsavedCopy':
+    'Dieser Chat kann nicht in seiner eigenen Datei gespeichert werden. Seine Nachrichten liegen in {path}.',
+  'chat.unsavedReason': 'Grund',
+  'chat.saveCopy': 'Kopie speichern',
+  'chat.approvalNotSaved':
+    'Es wurde nichts ausgeführt: Der Chat konnte nicht gespeichert werden, und ohne das könnte die Aktion zweimal laufen. {reason} Versuche es erneut oder drücke unten „Kopie speichern“ und erlaube sie dann.',
+  'chat.leaveUnsaved':
+    'Ein Chat enthält nicht gespeicherte Nachrichten. Speichere zuerst eine Kopie oder wiederhole die Aktion, um trotzdem zu gehen.',
+  'chat.answeredElsewhere':
+    'Hier wurde nichts ausgeführt: Diese Anfrage wurde bereits an anderer Stelle beantwortet, zum Beispiel auf einem anderen Gerät.',
+  'chat.callAlreadyStarted':
+    'Es wurde nichts erneut ausgeführt: Diese Aktion wurde auf diesem Gerät bereits gestartet.',
 } as const

@@ -110,6 +110,12 @@ export function appendOwner(plan: ChatWritePlan) {
   return appendOwners.get(plan)
 }
 
+// What the file held when an append was planned, as the digest the storage keeps of it too.
+const appendBases = new WeakMap<object, string>()
+export function appendBase(plan: ChatWritePlan) {
+  return appendBases.get(plan)
+}
+
 type ChatAppendPlan = { kind: 'append'; data: string; records: number; unqualified?: true }
 
 export type ChatWritePlan =
@@ -121,6 +127,8 @@ export type ChatWritePlan =
       records: number
       compaction?: { source: string; append: ChatAppendPlan; addedRecords: number }
       migration?: true
+      /** Only over exactly the file the writer adopted. */
+      fenced?: true
     }
 
 /** How a metadata record starts, which is what makes it findable without parsing every line. */
@@ -173,6 +181,25 @@ function* lineEvidence(line: string) {
   if (line.length < 2048) return line
   const hash = yield* extendSource(line)
   return hash ? line.length + ':' + bytesToHex(hash.digest()) : line
+}
+
+/**
+ * What a private record is recognised by, worked out in slices: hashing a long chat takes longer
+ * than one task may. Rows already in `known` are left as they are.
+ */
+export function recordEvidence(rows: Message[], known: Map<Message, string>): Promise<void> {
+  function* read(): Generator<void, void> {
+    for (const row of rows) {
+      if (!known.has(row)) known.set(row, yield* lineEvidence(internalLine(row)))
+      yield
+    }
+  }
+  return finishChatWorkCooperatively(read())
+}
+
+/** The same for the few rows that came since, at once. */
+export function evidenceNow(row: Message, known: Map<Message, string>): string {
+  return known.get(row) ?? finishChatWork(lineEvidence(internalLine(row)))
 }
 
 /** Optional selections, retained versions and decoration evidence stay on the winning msg.
@@ -814,6 +841,82 @@ function committedMessage(message: ChatMessage, line: string): ChatMessage {
   return committed
 }
 
+/**
+ * One sequence out of two that share some of their rows, those rows in the order both have them.
+ * Null when they disagree about it, or `between` cannot place what each has between two of them.
+ */
+function weave<T>(
+  theirs: T[],
+  ours: T[],
+  theirKey: (row: T) => string,
+  ourKey: (row: T) => string,
+  between: (theirs: T[], ours: T[]) => T[] | null,
+  shared: (theirs: T, ours: T) => T = (theirs) => theirs
+): T[] | null {
+  const places = new Map<string, number[]>()
+  theirs.forEach((row, index) => {
+    const key = theirKey(row)
+    const list = places.get(key)
+    if (list) list.push(index)
+    else places.set(key, [index])
+  })
+  for (const list of places.values()) list.reverse()
+  const result: T[] = []
+  let at = 0
+  let own: T[] = []
+  const settle = (end: number): boolean => {
+    const other = theirs.slice(at, end)
+    const both = !own.length ? other : !other.length ? own : between(other, own)
+    if (!both) return false
+    for (const row of both) result.push(row)
+    own = []
+    return true
+  }
+  for (const row of ours) {
+    const index = places.get(ourKey(row))?.pop()
+    if (index === undefined) {
+      own.push(row)
+      continue
+    }
+    if (index < at || !settle(index)) return null
+    result.push(shared(theirs[index], row))
+    at = index + 1
+  }
+  return settle(theirs.length) ? result : null
+}
+
+/** Model records are read along one branch, so only those of one branch need an order. */
+function branchOrder(
+  theirs: Message[],
+  ours: Message[],
+  parents: Map<string, string | undefined>
+): Message[] | null {
+  const idsOf = (rows: Message[]) => {
+    const ids = new Set<string>()
+    for (const row of rows) {
+      if (!row.chatMessageId || !parents.has(row.chatMessageId)) return null
+      ids.add(row.chatMessageId)
+    }
+    return ids
+  }
+  const above = (ids: Set<string>) => {
+    const seen = new Set<string>()
+    for (const id of ids)
+      for (let next = parents.get(id); next && !seen.has(next); next = parents.get(next))
+        seen.add(next)
+    return seen
+  }
+  const their = idsOf(theirs)
+  const our = idsOf(ours)
+  if (!their || !our) return null
+  const aboveOurs = above(our)
+  const aboveTheirs = above(their)
+  const first = [...their].some((id) => aboveOurs.has(id))
+  const last = [...our].some((id) => aboveTheirs.has(id))
+  if ((first && last) || [...their].some((id) => our.has(id))) return null
+  return last ? [...ours, ...theirs] : [...theirs, ...ours]
+}
+
 /** Compare detached committed JSON values without constructing another serialized history. */
 function sameRecord(left: unknown, right: unknown, recordRoot = false): boolean {
   // Match JSON's scalar normalization without serializing historical objects.
@@ -852,11 +955,16 @@ export class ChatLogWriter {
   private internalLines: string[] = []
   private records = 0
   private compactOnNextWrite = false
+  private reorderOnNextWrite = false
   private compactionSource: ReturnType<typeof sha256.create> | undefined = sha256.create()
   private legacySnapshot: string | null = null
   private appendOwner = {}
   /** Whether the file is known to end with a whole line, so an append may start right there. */
   private clean = true
+  /** Messages of writes that failed and may still have landed: ours, not somebody else's. */
+  private attempted = new Set<string>()
+  /** Private records have no id: only reading the file tells whether a failed write left some. */
+  private attemptedPrivate = false
 
   /** Seeds the writer from a file just read, so the next save appends rather than rewrites. */
   adopt(parsed: ParsedChat): void {
@@ -987,8 +1095,144 @@ export class ChatLogWriter {
    * A write failed part way, or may have: the file can end in a torn line now, so the next
    * append starts with a line break of its own.
    */
-  interrupted(): void {
+  interrupted(plan?: ChatWritePlan): void {
     this.clean = false
+    if (!plan || plan.kind === 'noop') return
+    for (const line of logLines(plan.kind === 'append' ? plan.data : plan.content))
+      if (line.startsWith(MSG_START)) this.attempted.add(line)
+      else if (line.startsWith('{"k":"int"')) this.attemptedPrivate = true
+  }
+
+  /** What the file is known to say about the chat itself: its title, its agent and so on. */
+  committedMetadata(): ChatMetadata | null {
+    return this.metaLine ? parseChatMetadata(this.metaLine) : null
+  }
+
+  /** Whether a file lost something this session wrote to it or read from it. */
+  lostFrom(parsed: ParsedChat): boolean {
+    if (this.records === 0 || parsed.version !== 2) return false
+    if (parsed.internalMessages.length < this.internalCount) return true
+    const ids = new Set(parsed.messages.map((message) => message.id))
+    for (const id of this.committedMessages.keys()) if (!ids.has(id)) return true
+    return false
+  }
+
+  /** Whether writing these messages over a file would undo or drop something it says. */
+  wouldLose(parsed: ParsedChat, messages: ChatMessage[], internalCount: number): boolean {
+    if (parsed.version !== 2) return false
+    if (this.records === 0) {
+      // The writer knows nothing of this file, and is about to write it whole.
+      const ids = new Set(messages.map((message) => message.id))
+      return (
+        parsed.internalMessages.length > internalCount ||
+        parsed.messages.some((message) => !ids.has(message.id))
+      )
+    }
+    if (this.lostFrom(parsed)) return true
+    if (this.attemptedPrivate && parsed.internalMessages.length > this.internalCount) return true
+    const edits = new Map(
+      messages
+        .filter((message) => this.pageChanged(message))
+        .map((message) => [message.id, message])
+    )
+    return parsed.messages.some((theirs) => {
+      const ours = edits.get(theirs.id)
+      return !!ours && this.contradicts(theirs, ours)
+    })
+  }
+
+  /** One message changed here and, to something else, in the file by somebody else. */
+  private contradicts(theirs: ChatMessage, ours: ChatMessage): boolean {
+    return (
+      this.pageChanged(theirs) &&
+      !sameRecord(theirs, ours, true) &&
+      !this.attempted.has(messageLine(theirs))
+    )
+  }
+
+  /**
+   * The conversation in memory joined with a file somebody else has written since: every message
+   * of both, by id, in the order both agree on. Null when one message was changed on both sides,
+   * or when nothing says which of two rows came first: neither version may then go.
+   *
+   * `lines` stand for the private records as the file would hold them, one for each of
+   * `internal`, and `next` for the file: a writer that has adopted it. See `recordEvidence`.
+   * `reordered` when something belongs before the end of the file, where an append cannot put it.
+   */
+  joinFile(
+    disk: ParsedChat,
+    messages: ChatMessage[],
+    internal: Message[],
+    lines: string[],
+    next: ChatLogWriter
+  ): { messages: ChatMessage[]; internalMessages: Message[]; reordered: boolean } | null {
+    const onDisk = new Map(disk.messages.map((message) => [message.id, message]))
+    const held = new Map(messages.map((message) => [message.id, message]))
+    // One comparison each: on a long chat a second pass over every message is felt.
+    const mine = new Set<string>()
+    for (const ours of messages) {
+      const theirs = onDisk.get(ours.id)
+      if (!theirs || sameRecord(theirs, ours, true) || !this.pageChanged(ours)) continue
+      if (this.contradicts(theirs, ours)) return null
+      mine.add(ours.id)
+    }
+    // A file of before replies were linked says what follows what by position alone.
+    if (
+      disk.messages.length > 1 &&
+      !disk.messages.some((message) => message.parentId) &&
+      disk.messages.some((message) => !held.has(message.id))
+    )
+      return null
+    const order = weave(
+      disk.messages,
+      messages,
+      (message) => message.id,
+      (message) => message.id,
+      // Each names the message it answers, so two additions here are two branches.
+      (theirs, ours) => [...theirs, ...ours]
+    )
+    if (!order) return null
+    const joined = order.map((message) => (mine.has(message.id) ? held.get(message.id)! : message))
+
+    // A file of the old format has no lines of its own until it is written anew.
+    const theirLines = new Map(
+      disk.internalMessages.map((row, index) => [
+        row,
+        next.internalLines[index] ?? evidenceNow(row, new Map()),
+      ])
+    )
+    const committed = new Set(this.internalLines)
+    const ourLines = new Map(internal.map((row, index) => [row, lines[index]]))
+    const lineOf = (row: Message) => ourLines.get(row) ?? theirLines.get(row)!
+    const parents = new Map(joined.map((message) => [message.id, message.parentId]))
+    const history = weave(
+      disk.internalMessages,
+      internal,
+      lineOf,
+      lineOf,
+      (theirs, ours) => {
+        // What this session had read or written comes before what it has added since.
+        const old = (row: Message) => committed.has(lineOf(row))
+        if (theirs.every(old) && !ours.some(old)) return [...theirs, ...ours]
+        return branchOrder(theirs, ours, parents)
+      },
+      (_theirs, ours) => ours
+    )
+    if (!history) return null
+    const starts = <T>(whole: T[], from: T[], same: (a: T, b: T) => boolean) =>
+      from.every((row, index) => same(whole[index], row))
+    return {
+      messages: joined,
+      internalMessages: history,
+      reordered:
+        !starts(joined, disk.messages, (a, b) => a.id === b.id) ||
+        !starts(history, disk.internalMessages, (a, b) => lineOf(a) === lineOf(b)),
+    }
+  }
+
+  /** The next write puts every record in its place, provided the file is still the one adopted. */
+  rewriteInOrder(): void {
+    this.reorderOnNextWrite = true
   }
 
   /** Forgets the file, so the next save writes the whole conversation. */
@@ -1002,8 +1246,32 @@ export class ChatLogWriter {
     this.internalLines = []
     this.records = 0
     this.compactOnNextWrite = false
+    this.reorderOnNextWrite = false
     this.compactionSource = sha256.create()
     this.clean = true
+    this.attempted = new Set()
+    this.attemptedPrivate = false
+  }
+
+  /** What the file calls each of these rows, which it was read as, whatever is added to them. */
+  nameRows(rows: Message[], names: WeakMap<Message, string>): void {
+    rows.forEach((row, index) => {
+      if (this.internalLines[index]) names.set(row, this.internalLines[index])
+    })
+  }
+
+  /** Whether both writers know the same file. */
+  sameAs(other: ChatLogWriter): boolean {
+    return (
+      this.records > 0 &&
+      this.metaLine === other.metaLine &&
+      this.internalLines.length === other.internalLines.length &&
+      this.internalLines.every((line, index) => line === other.internalLines[index]) &&
+      this.committedMessages.size === other.committedMessages.size &&
+      [...this.committedMessages].every(([id, message]) =>
+        sameRecord(message, other.committedMessages.get(id), true)
+      )
+    )
   }
 
   /** Whether another writer changed the file since this session last read or saved it. */
@@ -1066,7 +1334,12 @@ export class ChatLogWriter {
   }
 
   planCooperatively(snapshot: ChatSnapshot): Promise<ChatWritePlan> {
-    if (this.legacySnapshot === null && !this.compactOnNextWrite && snapshot.messages.length <= 500)
+    if (
+      this.legacySnapshot === null &&
+      !this.compactOnNextWrite &&
+      !this.reorderOnNextWrite &&
+      snapshot.messages.length <= 500
+    )
       return Promise.resolve(this.plan(snapshot))
     return finishChatWorkCooperatively(
       this.planSteps({
@@ -1088,6 +1361,13 @@ export class ChatLogWriter {
         ...(this.legacySnapshot !== null ? { migration: true } : {}),
       }
     }
+    if (this.reorderOnNextWrite)
+      return {
+        kind: 'rewrite',
+        content: yield* serializeChatSteps(snapshot),
+        records: live,
+        fenced: true,
+      }
 
     const lines: string[] = []
 
@@ -1123,6 +1403,8 @@ export class ChatLogWriter {
       records,
     }
     appendOwners.set(append, this.appendOwner)
+    if (this.compactionSource)
+      appendBases.set(append, bytesToHex(this.compactionSource.clone().digest()))
     if (
       this.compactionSource !== undefined &&
       (this.compactOnNextWrite || records > live * COMPACTION_RATIO)
@@ -1176,6 +1458,8 @@ export class ChatLogWriter {
     this.records = delta.records
     this.compactionSource = delta.compactionSource
     this.clean = true
+    this.attempted.clear()
+    this.attemptedPrivate = false
   }
 
   private *commitSteps(plan: ChatWritePlan): Generator<void, void> {
@@ -1211,6 +1495,8 @@ export class ChatLogWriter {
           ? undefined
           : yield* extendSource(written, target.compactionSource)
     target.clean = true
+    target.attempted.clear()
+    target.attemptedPrivate = false
     if (target !== this) Object.assign(this, target)
   }
 }

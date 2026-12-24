@@ -45,6 +45,8 @@ import {
 import { TFile, Notice } from 'obsidian'
 import { mergeAttentionTruth, settledAttention, type LocalAttention } from '@/agents/attention'
 import { displayAttention, type OpenChatPages } from './chatPages'
+import type { PhoneHistory } from './phoneChatPages'
+import { callStarted, noteCallStarted } from './startedCalls'
 import { AgentsService } from '@/agents/AgentsService'
 import { needsSecretApproval } from './tools/secretUtils'
 import {
@@ -90,6 +92,7 @@ import {
   canClaimDelegationIdentity,
   claimDelegationIdentity,
   ownsDelegationIdentity,
+  renameDelegationIdentity,
 } from './delegationIdentity'
 import { NODE_AGENT_TOOL_NAMES, NODE_MUTATION_TOOLS } from './tools/node/agent'
 import { reconcileNodeScopeApproval } from './tools/node/owner'
@@ -115,9 +118,12 @@ import { BindingWriteFailure, type BindingState, type BindingStateChange } from 
 import { projectBindingHistory } from './chatBindingHistory'
 import {
   ChatLogWriter,
+  evidenceNow,
   parseChat,
+  recordEvidence,
   serializeChat,
   type ChatSnapshot,
+  type ChatWritePlan,
   type ParsedChat,
 } from './ChatLog'
 import {
@@ -246,6 +252,36 @@ import type { ChatService } from './ChatService'
  */
 const PERSIST_INTERVAL_MS = 300
 
+/** Settings of a chat that a session supplies for a file saved without them. */
+const FILLED_ON_OPEN: ReadonlySet<string> = new Set([
+  'title',
+  'created',
+  'providerId',
+  'modelId',
+  'agentId',
+  'activeLeafId',
+  'treeFolderId',
+  'overrides',
+])
+
+interface SeparateCopy {
+  file: TFile
+  log: ChatLogWriter
+  revision: number
+  /** It holds rows the session does not, so its records cannot be counted from there. */
+  joined?: boolean
+}
+
+const revisionOf = (file: TFile): string => `${file.stat.mtime}:${file.stat.size}`
+
+/** Whether a file this session wrote is still the one at its path. */
+const stillThere = (file: TFile): boolean =>
+  toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === toRaw(file)
+
+/** How long after a failed save the chat tries again by itself. */
+const SAVE_RETRY_MS = 15_000
+const MAX_SAVE_RETRY_MS = 10 * 60_000
+
 /** What a map tool hands back beside its text, for the chat to draw. */
 interface ToolMapDetails {
   map?: MapBlock
@@ -362,6 +398,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   // A result reconstructed from a public letter can sit in the middle of
   // private history. It is a projection, never a new row at the append cursor.
   private recoveredResults?: WeakSet<Message>
+  /** Rows given a link to their message on opening, by what the file still has for them. */
+  private rowNames = new WeakMap<Message, string>()
   private savedPrivateCount = 0
 
   private restorePageLetters(messages: ChatMessage[], history: Message[]) {
@@ -586,11 +624,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             ...complete.internalMessages,
             ...this.recordedHistory().slice(this.savedPrivateCount),
           ])
-        : restoreChatLetters(
-            merged,
-            [...complete.internalMessages, ...this.allInternalMessages],
-            t('chat.letterInterrupted')
-          )
+        : this.restorePageLetters(merged, [
+            ...complete.internalMessages,
+            ...this.allInternalMessages,
+          ])
       this.allChatMessages = letters.messages
       this.allInternalMessages = letters.history
       this.committedAttention = complete.metadata?.attention ?? {}
@@ -654,6 +691,8 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     this.bindingRecoveries.value = value ?? []
   }
   private bindingWriteBlocked = false
+  /** A link write that may have landed. What of it the file shows is not to be written over. */
+  private uncertainBinding: ChatMessage | null = null
   private backgroundAbort: AbortController | null = null
   private toolAbortController: AbortController | null = null
   /** Attachment preparation owns no visible bubbles or history until the batch commits. */
@@ -761,6 +800,31 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   private readonly attentionAcks = new Set<string>()
   private committedAttention: LocalAttention = {}
   private persistFailed = false
+  /** Why the conversation is not saved, for as long as it is not, and where its copy went. */
+  public readonly unsaved = shallowRef<{ reason: string; copy?: string } | null>(null)
+  /** The call at the head of the queue that was allowed or refused and could not go on. */
+  public readonly approvalFailure = shallowRef<{ call: string; reason: string } | null>(null)
+  /** Calls whose start, as the file has it, was recorded by this session and nobody else. */
+  private readonly ownStarts = new Set<string>()
+  /** Calls that were waiting here and turned out to be answered, or started, somewhere else. */
+  private readonly answeredCalls = new Set<string>()
+  private saveRetry: number | null = null
+  /** What the last write tried to put down: a session closed meanwhile holds nothing itself. */
+  private attemptedSnapshot: ChatSnapshot | null = null
+  /** Everything held when the session was closed with something still to write. */
+  private closing: {
+    snapshot: ChatSnapshot
+    whole: ChatSnapshot
+    file: TFile | null
+    phone?: PhoneHistory
+  } | null = null
+  /** The file beside a discussion, or beside a chat too long to load, that takes its messages. */
+  private separateCopy: SeparateCopy | null = null
+  /** The separate file this conversation has already moved to: a second one would not help. */
+  private movedTo: TFile | null = null
+  private saveRetries = 0
+  /** The file as it was when it was found to contradict this chat: reading it again is no use. */
+  private conflict: { file: TFile; revision: string } | null = null
 
   get attentionBusy(): boolean {
     return this.isBusy
@@ -803,7 +867,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       this.attention.value = this.displayPages ? displayAttention(merged) : merged
       if (!reconcileRequests) return
       const settled = settledRequests ?? settledAttention(this.attention.value)
-      const pending = this.pendingToolCalls.value.filter((tc) => !settled.has(tc.id))
+      const pending = this.pendingToolCalls.value.filter(
+        (tc) => !settled.has(tc.id) && !this.startedElsewhere(diskAttention, tc.id)
+      )
       // Scans can land during a selection return. An equal filtered list is not a local
       // change: replacing it would trip the synchronous revision watcher on every scan.
       if (pending.length !== this.pendingToolCalls.value.length)
@@ -824,6 +890,54 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     } finally {
       this.restoringAttention = previous
     }
+  }
+
+  private startedElsewhere(disk: LocalAttention, id: string): boolean {
+    const mark = disk.tools?.[id]
+    return (mark === 'executing' || mark === 'interrupted') && !this.ownStarts.has(id)
+  }
+
+  /**
+   * The calls waiting here that a file says were answered or started by somebody else, with the
+   * file's own row for each. `starting` are the ones this session is only now recording.
+   */
+  private answeredIn(disk: ParsedChat, starting: string[] = []): Map<string, ChatMessage | null> {
+    const answered = new Map<string, ChatMessage | null>()
+    if (!this.pendingToolCalls.value.length) return answered
+    const attention = disk.metadata?.attention ?? {}
+    const settled = settledAttention(attention)
+    for (const { id } of this.pendingToolCalls.value) {
+      // By the row of this very call: a provider may have used its id before.
+      const row = this.allChatMessages.findLast((message) => message.toolCallId === id)
+      const theirs = row && disk.messages.find((message) => message.id === row.id)
+      const mark = starting.includes(id) && !!attention.tools?.[id]
+      if (
+        mark ||
+        settled.has(id) ||
+        this.startedElsewhere(attention, id) ||
+        (theirs && (theirs.toolResult !== undefined || theirs.toolStatus === 'rejected'))
+      )
+        answered.set(id, theirs ?? null)
+    }
+    return answered
+  }
+
+  /** What another file decided about a call stands, whatever becomes of the rest of the chat. */
+  private withdrawAnswered(disk: ParsedChat): Map<string, ChatMessage | null> {
+    // A start this session tried to record and the file does not have was never recorded.
+    for (const { id } of this.pendingToolCalls.value)
+      if (!disk.metadata?.attention?.tools?.[id]) this.ownStarts.delete(id)
+    const answered = this.answeredIn(disk)
+    if (!answered.size) return answered
+    console.debug('[Abele] A tool call was answered elsewhere', [...answered.keys()])
+    for (const id of answered.keys()) this.answeredCalls.add(id)
+    this.pendingToolCalls.value = this.pendingToolCalls.value.filter((tc) => !answered.has(tc.id))
+    const tools = Object.entries(this.attention.value.tools ?? {})
+    this.attention.value = {
+      ...this.attention.value,
+      tools: Object.fromEntries(tools.filter(([id]) => !answered.has(id))),
+    }
+    return answered
   }
 
   recordAttentionError(text: string): void {
@@ -2747,6 +2861,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         tools,
         getTools: () => this.getTools(),
         hiddenTool: (name) => this.hiddenTool(name),
+        callIdUsed: (id) => this.callIdUsed(id),
         missingTool: (name) => this.missingToolHint(name),
         messages: toSend,
         onFirstAssistantTurn,
@@ -2929,6 +3044,29 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   // ── Pending tool calls processing ──────────────────────────────
 
   /**
+   * Whether a call by this id was already made here. Its approval, its result and the record
+   * that it has run are all kept by id, so a second call must never answer to the first one's.
+   */
+  private callIdUsed(id: string): boolean {
+    // Calls of an archive not loaded cannot be looked up, and a fresh id costs nothing.
+    if (this.displayPages?.remaining) return true
+    const { tools, resolved } = this.attention.value
+    return (
+      !!tools?.[id] ||
+      !!resolved?.includes(id) ||
+      this.allChatMessages.some((message) => message.toolCallId === id) ||
+      this.allInternalMessages.some((message) =>
+        message.role === 'toolResult'
+          ? message.toolCallId === id
+          : message.role === 'assistant' &&
+            // Older logs hold a reply as plain text.
+            Array.isArray(message.content) &&
+            message.content.some((part) => part.type === 'toolCall' && part.id === id)
+      )
+    )
+  }
+
+  /**
    * Works down the queue of calls a paused turn left behind, stopping at the first that has
    * to be asked about.
    *
@@ -2957,6 +3095,14 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           return
         }
         const args = head?.args ?? copyToolArgs(tc.arguments)
+
+        if (this.chatIdentity && callStarted(this.chatIdentity, tc.id)) {
+          // Another file of this chat went on with it: what it did there is not done twice.
+          new Notice(t('chat.callAlreadyStarted'), 0)
+          this.settleInterruptedCall(tc, 'interrupted')
+          head = undefined
+          continue
+        }
 
         const identityRefusal = pendingMcpToolRefusal(tc, AbeleConfig.getInstance().ai.mcpServers)
         if (identityRefusal) {
@@ -3016,6 +3162,9 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         this.toolAbortController = controller
         this.isExecutingTool.value = true
         try {
+          if (this.kind !== 'run') this.chatIdentity ??= crypto.randomUUID()
+          // An attempt seen here that was interrupted before it began does not stand in the way.
+          if (this.attention.value.tools?.[tc.id]) this.ownStarts.add(tc.id)
           this.attention.value = {
             ...this.attention.value,
             tools: { ...this.attention.value.tools, [tc.id]: 'executing' },
@@ -3025,6 +3174,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
           // offer the same already-started tool as a fresh approval after restart.
           await this.save()
           if (!this.samePendingCall(tc)) {
+            if (this.answeredCalls.has(tc.id)) new Notice(t('chat.answeredElsewhere'), 0)
             this.showRemainingPending()
             return
           }
@@ -3041,6 +3191,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
               (m) => m.toolCallId === tc.id,
               (m) => ({ ...m, toolStatus: 'pending' })
             )
+            this.approvalFailure.value = {
+              call: tc.id,
+              reason:
+                this.unsaved.value?.reason ??
+                presentUiError(new UiError(uiMessage('streamBError.dee0fd6565'))),
+            }
             throw new UiError(uiMessage('streamBError.55409a75b4'))
           }
           if (controller.signal.aborted) {
@@ -3048,6 +3204,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             this.markDirty()
             return
           }
+          if (this.chatIdentity) noteCallStarted(this.chatIdentity, tc.id)
           await this.executeCurrentPendingTool(
             tc,
             args,
@@ -4252,6 +4409,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     if (this.isStreaming.value || this.isExecutingTool.value || this.isCompacting.value) return
     const queued = this.pendingToolCalls.value[0]
     if (!queued || (expectedCallId !== undefined && queued.id !== expectedCallId)) return
+    this.approvalFailure.value = null
     const tc = copyPendingCall(queued)
     const args = copyToolArgs(modifiedArgs ?? tc.arguments)
     let listenerRevision: string | undefined
@@ -4356,6 +4514,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       if (!tc) return
 
       refused = true
+      this.approvalFailure.value = null
       this.recordRefusal(
         tc,
         reason || 'User rejected this action',
@@ -4676,11 +4835,33 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   // ── Reset (new chat within this session / tab) ─────────────────
 
   async reset(): Promise<void> {
+    // What cannot be saved is not thrown away for a new conversation: the old one stays.
+    if (this.kind !== 'run' && !this.destroyed && this.allChatMessages.length) {
+      if (this.dirty || this.unsaved.value) await this.flush()
+      if (this.unsaved.value)
+        await this.saveForRelease().catch(async (error) => {
+          // Its own file refused it: the old chat may go once the separate one holds it all.
+          if (this.losesUnsaved) await this.save()
+          if (this.losesUnsaved) throw error
+        })
+    }
     this.preparingClone.value = false
     this.draft.value.imports?.retire()
     this.draft.value = { text: '', attachments: [] }
     this.conversationVersion.value++
     await this.save()
+    // After the last save of the old chat, whose refusal says nothing about the new one.
+    this.clearSaveRetry()
+    this.saveRetries = 0
+    this.persistFailed = false
+    this.unsaved.value = null
+    this.approvalFailure.value = null
+    this.ownStarts.clear()
+    this.answeredCalls.clear()
+    this.separateCopy = null
+    this.movedTo = null
+    this.conflict = null
+    this.attemptedSnapshot = null
     this.displayPages = null
     this.archivedMessageCount.value = 0
     this.queuedMessages.value = []
@@ -5109,9 +5290,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         throw new UiError(uiMessage('streamBError.eda0e6622d'))
     }
     let attempted = false
+    let proposed: ChatMessage | undefined
     const operation = Promise.resolve().then(async () => {
       check()
       const changed = await change(this.bindingState())
+      proposed = changed.message
       check()
       const snapshot = this.snapshot()
       await this.rewriteReply(
@@ -5150,7 +5333,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     try {
       return await operation
     } catch (error) {
-      if (attempted) this.bindingWriteBlocked = true
+      if (attempted) {
+        this.bindingWriteBlocked = true
+        this.uncertainBinding = proposed ?? null
+      }
       throw new BindingWriteFailure(attempted, error)
     } finally {
       this.writing = null
@@ -5448,27 +5634,478 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // The owning flush handles failure and keeps the dirty state. Another waiter must
     // not leak that same rejection or start a concurrent write.
     while (this.writing) await this.writing.catch(() => {})
-    if (!this.dirty || this.bindingWriteBlocked) return
+    if (!this.dirty) return
 
     this.dirty = false
-    this.writing = this.writeNow()
+    this.clearSaveRetry()
+    this.writing = this.writeOrRecover()
     try {
       await this.writing
       this.persistFailed = false
+      this.unsaved.value = null
+      this.saveRetries = 0
     } catch (err) {
       // Said once until a save goes through again, not on every retry.
       if (!this.persistFailed)
         new Notice(presentUiError(new UiError(uiMessage('streamBError.dee0fd6565'))))
       this.persistFailed = true
+      this.unsaved.value = {
+        reason: presentUiError(err),
+        copy: this.copyIsCurrent ? this.separateCopy?.file.path : undefined,
+      }
+      // Nothing else may happen in the chat for hours: it is tried again without being asked.
+      if (!this.destroyed)
+        this.saveRetry = window.setTimeout(
+          () => {
+            this.saveRetry = null
+            void this.flush()
+          },
+          Math.min(SAVE_RETRY_MS * 2 ** this.saveRetries++, MAX_SAVE_RETRY_MS)
+        )
       // The change is still only in memory, so it stays pending rather than being dropped:
       // the next save retries it, and a flush at close gets one more chance.
       this.dirty = true
-      // A write that failed may have written part of itself; the retry starts on a new line.
-      this.log.interrupted()
       console.error('[Abele] Failed to save chat', err)
     } finally {
       this.writing = null
     }
+  }
+
+  private clearSaveRetry(): void {
+    if (this.saveRetry !== null) window.clearTimeout(this.saveRetry)
+    this.saveRetry = null
+  }
+
+  /**
+   * One save, and what follows when it is refused.
+   *
+   * No failure may outlive its cause: every one of them used to refuse all later saves until the
+   * app was started again, which then showed the chat as it was before the first. So the file is
+   * read afresh and joined with the conversation held here, and written once more. Where the two
+   * contradict each other, or the file goes on refusing, the whole conversation moves to a file
+   * of its own beside it, and the other one is left exactly as it is.
+   */
+  private async writeOrRecover(): Promise<void> {
+    if (this.destroyed) return this.writeClosing()
+    const file = this.currentChatFile.value
+    const version = this.generation
+    let failure: unknown
+    const { vault } = GlobalStore.getInstance().app
+    const present = file && toRaw(vault.getAbstractFileByPath(file.path))
+    const met =
+      present instanceof TFile &&
+      this.conflict?.file === present &&
+      this.conflict.revision === revisionOf(present)
+    if (!met && !this.bindingWriteBlocked) {
+      try {
+        await this.writeNow()
+        this.attemptedSnapshot = null
+        return
+      } catch (error) {
+        failure = error
+        // It may have written part of itself; the next one starts on a new line.
+        this.log.interrupted()
+        console.warn('[Abele] A chat save was refused, reading its file again', error)
+      }
+    }
+    if (!file) throw failure
+    if (this.destroyed) return this.writeClosing()
+    if (version !== this.generation) {
+      if (!this.attemptedSnapshot || !vault.getAbstractFileByPath(file.path)) throw failure
+      await this.saveBeside(this.attemptedSnapshot, file)
+      return
+    }
+    const current = toRaw(vault.getAbstractFileByPath(file.path))
+    let refused = this.persistFailed || met
+    if (met) failure = new UiError(uiMessage('streamBError.0550ea75bd'))
+    else if (current instanceof TFile) {
+      try {
+        const revision = revisionOf(current)
+        const joined = await this.joinWithFile(current)
+        this.conflict = joined === 'conflict' ? { file: current, revision } : null
+        if (joined !== 'conflict') {
+          this.bindingWriteBlocked = false
+          // The file was as this session left it, so it is the write that was refused. The next
+          // one is made with what was read just now, not at once into the same trouble.
+          if (joined === 'same' && failure) throw failure
+          if (joined !== 'theirs') await this.writeNow()
+          this.attemptedSnapshot = null
+          return
+        }
+        refused = true
+      } catch (error) {
+        failure ??= error
+        this.log.interrupted()
+        console.warn('[Abele] Could not save a chat over its present file', error)
+      }
+    } else {
+      // Deleted while open. Only something said since is a reason to have a file again.
+      const said =
+        this.allChatMessages.some((message) => this.log.pageChanged(message)) ||
+        Object.values(this.attention.value.tools ?? {}).includes('executing')
+      if (!said) return
+      refused = true
+    }
+    if (this.destroyed) return this.writeClosing()
+    if (version !== this.generation) {
+      if (!this.attemptedSnapshot || !vault.getAbstractFileByPath(file.path)) throw failure
+      await this.saveBeside(this.attemptedSnapshot, file)
+      return
+    }
+    if (!refused) throw failure
+    await this.saveBeside(this.wholeSnapshot(), file)
+    if (this.currentChatFile.value === file)
+      throw failure ?? new UiError(uiMessage('streamBError.0550ea75bd'))
+  }
+
+  /**
+   * The last write of a session closed meanwhile, made from what it held then: nothing of it is
+   * left in memory, and nobody comes back to try again.
+   */
+  private async writeClosing(): Promise<void> {
+    const { closing } = this
+    this.closing = null
+    if (!closing) return
+    const { snapshot, whole, file, phone } = closing
+    // Deleting a chat closes it first: only one whose file is still there is kept.
+    if (file && !GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) return
+    try {
+      if (this.bindingWriteBlocked) throw new UiError(uiMessage('streamBError.7d35f0db1e'))
+      const plan = await this.log.planCooperatively(snapshot)
+      if (plan.kind !== 'noop') await this.store(snapshot, plan, file ?? undefined, phone)
+    } catch (error) {
+      if (!file) throw error
+      console.warn('[Abele] A closing chat was refused by its file', error)
+      await this.saveBeside(whole, file)
+    }
+  }
+
+  /** Everything held in memory; an ordinary snapshot of a paged chat carries only its changes. */
+  private wholeSnapshot(): ChatSnapshot {
+    const snapshot = this.snapshot()
+    return this.displayPages ? { ...snapshot, messages: this.allChatMessages } : snapshot
+  }
+
+  /**
+   * Takes up the file as it is now, with every message of it and of this session: `same` when
+   * nobody had changed it, `theirs` when this session has nothing to add to it, `conflict` when
+   * the two cannot be joined without losing something of one of them.
+   */
+  private async joinWithFile(file: TFile): Promise<'same' | 'theirs' | 'joined' | 'conflict'> {
+    const version = this.generation
+    if (deferChat(file)) throw new UiError(uiMessage('chat.largeDesktop'))
+    const disk = await ChatStorage.getInstance().loadChat(file)
+    const theirs = disk.metadata
+    const known = new Set(this.allChatMessages.map((message) => message.id))
+    if (
+      !theirs ||
+      theirs.commentId !== this.commentIdentity ||
+      (theirs.chatId && this.chatIdentity && theirs.chatId !== this.chatIdentity)
+    )
+      return 'conflict'
+    // Before anything can send the conversation to a file of its own, which would run them.
+    const answered = this.withdrawAnswered(disk)
+    const conflict = () => {
+      this.keepAnswers(answered)
+      return 'conflict' as const
+    }
+    if (
+      disk.messages.length > 0 &&
+      known.size > 0 &&
+      !this.displayPages &&
+      !disk.messages.some((message) => known.has(message.id))
+    )
+      return conflict()
+    const next = new ChatLogWriter()
+    await next.adoptCooperatively(disk)
+    const lines = new Map<Message, string>()
+    await recordEvidence(this.snapshot().internalMessages, lines)
+    if (this.destroyed || version !== this.generation)
+      throw new UiError(uiMessage('streamBError.c85c1160fb'))
+
+    // From here to the end nothing yields, so nothing said meanwhile falls between the two.
+    const linked = this.uncertainBinding
+    this.uncertainBinding = null
+    const landed =
+      linked &&
+      disk.messages.find(
+        (message) => message.id === linked.id && JSON.stringify(message) === JSON.stringify(linked)
+      )
+    if (landed)
+      this.updateChatMessage(
+        (message) => message.id === landed.id,
+        (message) => ({
+          ...message,
+          content: landed.content,
+          selection: landed.selection,
+          decorationOperations: landed.decorationOperations,
+        })
+      )
+    const paged = this.displayPages !== null
+    const from = paged ? this.savedPrivateCount : 0
+    const internal = this.recordedHistory().slice(from)
+    const wake = this.displayPages?.phone?.updatedWake
+    const joined = this.log.joinFile(
+      disk,
+      wake ? [wake, ...this.allChatMessages] : this.allChatMessages,
+      internal,
+      this.snapshot()
+        .internalMessages.slice(from)
+        .map((row, index) => this.rowNames.get(internal[index]) ?? evidenceNow(row, lines)),
+      next
+    )
+    // Putting a row in its place writes the file anew, which would drop its unreadable lines.
+    if (!joined || (joined.reordered && (disk.damaged || disk.torn))) return conflict()
+    if (joined.reordered) next.rewriteInOrder()
+    const before = this.log.committedMetadata()
+    const older = this.log.lostFrom(disk)
+    const same = this.log.sameAs(next) || (disk.version === 1 && this.log.matches(disk))
+    const adds =
+      this.setupChanged(before) ||
+      joined.internalMessages.length > disk.internalMessages.length ||
+      joined.messages.length > disk.messages.length ||
+      disk.messages.some((message, index) => joined.messages[index] !== message)
+    this.log = next
+    const letters = this.restorePageLetters(joined.messages, joined.internalMessages)
+    this.allChatMessages = letters.messages
+    this.allInternalMessages = letters.history
+    this.displayPages = null
+    this.archivedMessageCount.value = 0
+    this.savedPrivateCount = disk.internalMessages.length
+    this.currentChatFile.value = file
+    // A title given elsewhere stands unless this session has given another one since, or the file
+    // is an older version of itself and its title an older title.
+    if (!older && before && theirs.title && this.chatTitle.value === (before.title ?? '')) {
+      this.chatTitle.value = theirs.title
+      this.manualTitle.value = theirs.manualTitle === true
+    }
+    if (JSON.stringify(before?.bindingRecovery) === JSON.stringify(this.bindingRecovery))
+      this.bindingRecovery = theirs.bindingRecovery
+    this.committedAttention = theirs.attention ?? {}
+    // Takes up a request waiting there too, which a save without it would withdraw.
+    this.applyAttentionTruth(theirs)
+    this.updateVisibleMessages()
+    if (paged)
+      this.userMessageCount = this.allChatMessages.filter(
+        (message) => message.role === 'user'
+      ).length
+    console.debug('[Abele] Joined a chat with its changed file', {
+      onDisk: disk.messages.length,
+      joined: this.allChatMessages.length,
+    })
+    return same ? 'same' : adds ? 'joined' : 'theirs'
+  }
+
+  /** The separate file says of a call answered in the first one what that one says. */
+  private keepAnswers(answered: Map<string, ChatMessage | null>): void {
+    if (!answered.size || this.destroyed) return
+    for (const [id, theirs] of answered)
+      if (theirs)
+        this.updateChatMessage(
+          (message) => message.id === theirs.id && message.toolResult === undefined,
+          () => theirs
+        )
+      else
+        this.updateChatMessage(
+          (message) => message.toolCallId === id && message.toolStatus === 'approved',
+          (message) => ({ ...message, toolExecution: 'interrupted' as const })
+        )
+    this.attention.value = {
+      ...this.attention.value,
+      tools: {
+        ...this.attention.value.tools,
+        ...Object.fromEntries([...answered.keys()].map((id) => [id, 'done' as const])),
+      },
+    }
+  }
+
+  /** Whether this session changed anything about the chat that its file did not yet say. */
+  private setupChanged(before: ChatMetadata | null): boolean {
+    // Where a discussion lives is taken from its file, never given to it here.
+    const { attention, commentId, commentLocation, ...now } = this.snapshot().metadata
+    void [commentId, commentLocation]
+    if (
+      this.attentionAcks.size ||
+      Object.values(attention?.tools ?? {}).includes('executing') ||
+      (attention?.errors?.length ?? 0) > (before?.attention?.errors?.length ?? 0)
+    )
+      return true
+    if (!before) return false
+    return Object.keys(now).some((key) => {
+      const field = key as keyof typeof now
+      // What opening a chat fills in by itself is nobody's change.
+      if (!before[field] && FILLED_ON_OPEN.has(field)) return false
+      return JSON.stringify(now[field]) !== JSON.stringify(before[field])
+    })
+  }
+
+  /**
+   * Writes the conversation to a file of its own beside the one that refuses it, and goes on
+   * there. A discussion stays with its file, which a marker in a note leads to, and so does a
+   * chat too long to be loaded here: their messages are kept in that file until the first takes
+   * them again. One such file is enough: where it refuses too, the chat stays unsaved and says
+   * so, unless the person asks for another (`asked`).
+   */
+  private async saveBeside(
+    snapshot: ChatSnapshot,
+    file: TFile | null,
+    asked = false
+  ): Promise<string> {
+    const storage = ChatStorage.getInstance()
+    const version = this.generation
+    const moves =
+      !this.destroyed &&
+      !this.displayPages &&
+      !snapshot.metadata.commentId &&
+      !snapshot.metadata.anchor
+    const title = snapshot.metadata.title || file?.basename || ''
+    const suffix = t('chat.savedBesideTitle')
+    const separate: ChatSnapshot = {
+      metadata: {
+        ...snapshot.metadata,
+        chatId: snapshot.metadata.chatId ?? (this.chatIdentity ??= crypto.randomUUID()),
+        title: title.endsWith(suffix) ? title : `${title} ${suffix}`.trim(),
+        commentId: undefined,
+        commentLocation: undefined,
+        kind: undefined,
+        anchor: undefined,
+      },
+      messages: snapshot.messages.slice(),
+      internalMessages: snapshot.internalMessages.slice(),
+    }
+    const revision = this.localRevision
+    const kept = moves ? null : this.separateCopy
+    if (kept && stillThere(kept.file)) {
+      try {
+        this.separateCopy = { ...(await this.saveKept(separate, kept)), revision }
+        return kept.file.path
+      } catch (error) {
+        if (!asked) throw error
+      }
+    }
+    if (!asked && !this.destroyed && this.movedTo && stillThere(this.movedTo))
+      throw new UiError(uiMessage('streamBError.dee0fd6565'))
+    const log = new ChatLogWriter()
+    const plan = await log.planCooperatively(separate)
+    const saved = await storage.saveChat(separate, plan, undefined, undefined, file?.parent?.path)
+    if (!saved) throw new UiError(uiMessage('streamBError.dee0fd6565'))
+    await log.commitCooperatively(separate, plan)
+    console.warn(`[Abele] ${file?.path ?? title}: kept in ${saved.path}`)
+    new Notice(t('chat.savedBeside', { path: saved.path }), 0)
+    if (!moves) {
+      if (!this.destroyed) this.separateCopy = { file: saved, log, revision }
+      return saved.path
+    }
+    if (this.destroyed || version !== this.generation) return saved.path
+    // Results still to come from a node, and file triggers, belong to the chat that goes on.
+    if (file) renameDelegationIdentity(file.path, saved.path)
+    this.log = log
+    this.movedTo = saved
+    this.savedPrivateCount = separate.internalMessages.length
+    this.separateCopy = null
+    this.bindingWriteBlocked = false
+    this.currentChatFile.value = saved
+    this.chatTitle.value = separate.metadata.title ?? ''
+    this.committedAttention = {}
+    this.applyAttentionTruth(separate.metadata, false)
+    this.chatService.folders.noteFile(saved, separate.metadata.treeFolderId)
+    this.mirrorNoteLinks()
+    this.chatService.saveTabs()
+    return saved.path
+  }
+
+  /**
+   * Brings the separate file up to date. Somebody may have gone on in it, or a write may have
+   * reached it in part: then it is read again and takes only what it does not have.
+   */
+  private async saveKept(separate: ChatSnapshot, kept: SeparateCopy) {
+    const storage = ChatStorage.getInstance()
+    const { file } = kept
+    const write = async (log: ChatLogWriter, snapshot: ChatSnapshot) => {
+      const plan = await log.planCooperatively(snapshot)
+      if (plan.kind === 'noop') {
+        // Nothing to add is only true of the file as it was left.
+        if (!log.matchesDiscussionRevision(await storage.loadChat(file), true))
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        return
+      }
+      try {
+        await storage.saveChat(
+          snapshot,
+          plan,
+          file,
+          (disk) => log.matchesDiscussionRevision(disk, true),
+          undefined,
+          undefined,
+          (disk) => !log.matchesDiscussionRevision(disk, true)
+        )
+      } catch (error) {
+        log.interrupted(plan)
+        throw error
+      }
+      await log.commitCooperatively(snapshot, plan)
+    }
+    let failure: unknown
+    if (!kept.joined) {
+      try {
+        await write(kept.log, separate)
+        return { file, log: kept.log }
+      } catch (error) {
+        failure = error
+      }
+    }
+    const disk = await storage.loadChat(file)
+    const log = new ChatLogWriter()
+    await log.adoptCooperatively(disk)
+    const lines = new Map<Message, string>()
+    await recordEvidence(separate.internalMessages, lines)
+    const joined =
+      disk.metadata?.chatId === separate.metadata.chatId
+        ? kept.log.joinFile(
+            disk,
+            separate.messages,
+            separate.internalMessages,
+            separate.internalMessages.map((row) => evidenceNow(row, lines)),
+            log
+          )
+        : null
+    if (!joined || (joined.reordered && (disk.damaged || disk.torn)))
+      throw failure ?? new UiError(uiMessage('streamBError.0550ea75bd'))
+    if (joined.reordered) log.rewriteInOrder()
+    await write(log, { ...separate, ...joined })
+    return { file, log, joined: true }
+  }
+
+  /** The person's own way out while the chat is unsaved: all of it, in a file they can open. */
+  async saveCopy(): Promise<string> {
+    while (this.writing) await this.writing.catch(() => {})
+    const file = this.currentChatFile.value
+    const operation = this.saveBeside(this.wholeSnapshot(), file, true)
+    this.writing = operation.then(
+      (): void => {},
+      (): void => {}
+    )
+    try {
+      const path = await operation
+      if (this.currentChatFile.value !== file) {
+        this.persistFailed = false
+        this.unsaved.value = null
+        this.clearSaveRetry()
+      } else if (this.unsaved.value) this.unsaved.value = { ...this.unsaved.value, copy: path }
+      return path
+    } finally {
+      this.writing = null
+    }
+  }
+
+  private get copyIsCurrent(): boolean {
+    const copy = this.separateCopy
+    return !!copy && copy.revision === this.localRevision && stillThere(copy.file)
+  }
+
+  /** Whether closing now would lose something no file holds. */
+  get losesUnsaved(): boolean {
+    return !!this.unsaved.value && !this.copyIsCurrent
   }
 
   get canRenameChat(): boolean {
@@ -5525,6 +6162,10 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
   /** A presentation release may proceed only when the last flush left no local work behind. */
   async saveForRelease(): Promise<void> {
     await this.save()
+    // A second refusal is what sends the conversation to a file of its own. A discussion never
+    // moves, and what is being done to it now must not succeed behind its own reported failure.
+    if (this.dirty && this.persistFailed && this.currentChatFile.value && !this.commentId)
+      await this.save()
     // Automatic flush is deliberately best-effort: it logs write errors and keeps dirty=true.
     // Releasing/closing must not mistake that fulfilled Promise for a durable save.
     if (this.dirty || this.writing !== null) throw new UiError(uiMessage('streamBError.dee0fd6565'))
@@ -5740,22 +6381,18 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       if (plan.kind === 'noop') return
     }
 
+    this.attemptedSnapshot = snapshot
     this.lastWriteRevision = this.localRevision
     let file: TFile | null
     const planned = performance.now()
     try {
-      file = await ChatStorage.getInstance().saveChat(
+      file = await this.store(
         snapshot,
         plan,
         target,
-        (parsed) => this.log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite'),
-        undefined,
         this.destroyed ? phone : this.displayPages?.phone
       )
-      if (file) {
-        await this.log.commitCooperatively(snapshot, plan)
-        this.savedPrivateCount = snapshot.internalMessages.length
-      }
+      if (file) this.savedPrivateCount = snapshot.internalMessages.length
     } finally {
       console.debug('[Abele] Chat save', {
         plan: plan.kind,
@@ -5775,6 +6412,46 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
 
     // Update tab state so new chats get persisted
     this.chatService.saveTabs()
+  }
+
+  /** One planned write to the chat's own file, and the writer told how it went. */
+  private async store(
+    snapshot: ChatSnapshot,
+    plan: Exclude<ChatWritePlan, { kind: 'noop' }>,
+    target: TFile | undefined,
+    phone: PhoneHistory | undefined
+  ): Promise<TFile | null> {
+    const { log } = this
+    const starting = this.pendingToolCalls.value
+      .map(({ id }) => id)
+      .filter((id) => snapshot.metadata.attention?.tools?.[id] === 'executing')
+      .filter((id) => !this.ownStarts.has(id))
+    // Before the write, whose arrival is noticed before it returns.
+    for (const id of starting) this.ownStarts.add(id)
+    let answered = false
+    try {
+      const file = await ChatStorage.getInstance().saveChat(
+        snapshot,
+        plan,
+        target,
+        (parsed) => log.matchesDiscussionRevision(parsed, plan.kind === 'rewrite'),
+        undefined,
+        phone,
+        (parsed) => {
+          answered = this.answeredIn(parsed, starting).size > 0
+          return (
+            answered || log.wouldLose(parsed, snapshot.messages, snapshot.internalMessages.length)
+          )
+        }
+      )
+      if (file) await log.commitCooperatively(snapshot, plan)
+      return file
+    } catch (error) {
+      // Refused before anything was written: the start found there is somebody else's.
+      if (answered) for (const id of starting) this.ownStarts.delete(id)
+      log.interrupted(plan)
+      throw error
+    }
   }
 
   /** This chat's rewind log: the vault changes its turns made, and the way back. */
@@ -6001,18 +6678,16 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     options: { keepLeaf?: string | null; readOnly?: boolean; pages?: OpenChatPages | null } = {}
   ): Promise<void> {
     if (this.destroyed) return
+    this.conflict = null
     this.displayPages = options.pages ?? null
     this.displayRevision = options.pages?.revision ?? ''
     this.archivedMessageCount.value = options.pages?.remaining ?? 0
     this.savedPrivateCount = result.internalMessages?.length ?? 0
     const earlier = options.pages?.phone?.earlier ?? []
-    const letters = options.pages?.phone
-      ? this.restorePageLetters([...earlier, ...result.messages], result.internalMessages || [])
-      : restoreChatLetters(
-          result.messages,
-          result.internalMessages || [],
-          t('chat.letterInterrupted')
-        )
+    const letters = this.restorePageLetters(
+      [...earlier, ...result.messages],
+      result.internalMessages || []
+    )
     this.allChatMessages = letters.messages
       .slice(earlier.length)
       .map((m) => (m.id ? m : { ...m, id: nanoid() }))
@@ -6081,6 +6756,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       !this.allChatMessages.some((m) => m.parentId)
     if (needsMigration) {
       backfillParentIds(this.allChatMessages)
+      this.log.nameRows(this.recordedHistory(), this.rowNames)
       backfillChatMessageIds(this.allChatMessages, this.allInternalMessages)
     }
 
@@ -6707,6 +7383,17 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     // abort signal raised over listeners that have gone.
     if (this.destroyed) return
     if (this.kind !== 'run') AgentsService.getInstance().untrack(this)
+    if (
+      this.kind !== 'run' &&
+      (this.dirty || this.writing || this.unsaved.value) &&
+      this.allChatMessages.length
+    )
+      this.closing = {
+        snapshot: this.snapshot(),
+        whole: this.wholeSnapshot(),
+        file: this.currentChatFile.value,
+        phone: this.displayPages?.phone,
+      }
     this.destroyed = true
     this.draft.value.imports?.retire()
     this.draft.value = { text: '', attachments: [] }
@@ -6715,6 +7402,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       window.clearTimeout(this.persistTimer)
       this.persistTimer = null
     }
+    this.clearSaveRetry()
     this.abort()
     this.abortBackground()
     this.displayPages = null

@@ -190,8 +190,9 @@ describe('a rewrite the app was killed in the middle of', () => {
 
     const session = await reopen(file)
 
-    expect(shown(session)).toEqual(before.messages.map((m) => m.id))
-    expect(await app.vault.read(file)).toBe(serializeChat(before))
+    // The copy holds both sides of the write, and the later one has turns the earlier has not.
+    expect(shown(session)).toEqual(after.messages.map((m) => m.id))
+    expect(await app.vault.read(file)).toBe(serializeChat(after))
     expect(await app.vault.adapter.exists(backupOf())).toBe(false)
   })
 

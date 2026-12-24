@@ -473,6 +473,9 @@
     <div v-if="parseError && !isEditing" class="abele-tool-approval__parse-error">
       {{ parseError }}
     </div>
+    <div v-if="answerFailure" class="abele-tool-approval__parse-error" role="alert">
+      {{ answerFailure }}
+    </div>
     <Disclosure
       v-if="obsidianCall && nodePrompt"
       v-model="originalOpen"
@@ -1131,13 +1134,16 @@ const allowKeyAddress = async () => {
       JSON.stringify(effectiveParams.value) === JSON.stringify(args) &&
       !s.needsApproval(name, args)
     )
-      await s.approveToolCall(
-        isEditing.value ? args : undefined,
-        false,
-        tc.id,
-        downloadKeyRequest.value
-          ? { origin: info.origin, bindings: info.bindings, requireRemembered: true }
-          : undefined
+      // The address was remembered; only the call itself can fail from here on.
+      await answer(
+        s.approveToolCall(
+          isEditing.value ? args : undefined,
+          false,
+          tc.id,
+          downloadKeyRequest.value
+            ? { origin: info.origin, bindings: info.bindings, requireRemembered: true }
+            : undefined
+        )
       )
   } catch {
     keyRevision.value++
@@ -1355,6 +1361,26 @@ const settingsWrite = computed(() => {
 
 const parseError = ref('')
 
+/** What went wrong with the answer given here. The call is still waiting, so it is said on it. */
+const failedAnswer = ref('')
+const answerFailure = computed(() => {
+  const failure = session.value?.approvalFailure?.value
+  if (!props.nodePrompt && failure && failure.call === props.message.toolCallId)
+    return t('chat.approvalNotSaved', { reason: failure.reason })
+  return failedAnswer.value
+})
+
+/** Every answer goes through here: one that could not be carried out never fails quietly. */
+async function answer(given: Promise<void> | undefined): Promise<void> {
+  failedAnswer.value = ''
+  try {
+    await given
+  } catch (error) {
+    console.error('[Abele] Could not carry out the answer to a tool call', error)
+    if (!unmounted) failedAnswer.value = presentUiError(error)
+  }
+}
+
 const approve = () => {
   if (commitBlocked.value || nodeKeyBlocked.value) return
   if (props.nodePrompt) {
@@ -1380,30 +1406,26 @@ const approve = () => {
           requireRemembered: info.missing.length ? undefined : (true as const),
         }
       : undefined
+  let modified: Record<string, unknown> | undefined
   if (isEditing.value) {
     try {
-      const modified = editedParams()
+      modified = editedParams()
       parseError.value = ''
-      session.value?.approveToolCall(
-        modified,
-        false,
-        props.message.toolCallId,
-        ...(keyApproval ? [keyApproval] : [])
-      )
     } catch (err: unknown) {
       parseError.value = t('streamB.invalidJson.2a60dd', {
         v0: String(presentUiError(err)),
       })
       return
     }
-  } else {
+  }
+  void answer(
     session.value?.approveToolCall(
-      undefined,
+      modified,
       false,
       props.message.toolCallId,
       ...(keyApproval ? [keyApproval] : [])
     )
-  }
+  )
 }
 
 /**
@@ -1425,7 +1447,7 @@ const approveAllWrites = () => {
   const s = session.value
   if (!s) return
   s.permissionMode.value = 'allow-edit'
-  s.approveToolCall()
+  void answer(s.approveToolCall())
 }
 
 /**
@@ -1459,11 +1481,11 @@ const allowAll = () => {
       parseError.value = t('streamB.thisMcpCallHasNoRecordedIdentity.da54ff')
       return
     }
-    void s.approveToolCall(undefined, true, props.message.toolCallId)
+    void answer(s.approveToolCall(undefined, true, props.message.toolCallId))
     return
   }
   s.toolModes.value = { ...s.toolModes.value, [name]: 'auto' }
-  s.approveToolCall()
+  void answer(s.approveToolCall())
 }
 
 const reject = () => {
@@ -1472,7 +1494,7 @@ const reject = () => {
     return
   }
   keyApprovalController?.abort()
-  session.value?.rejectToolCall('User rejected this action')
+  void answer(session.value?.rejectToolCall('User rejected this action'))
 }
 
 const stop = () => {
@@ -1481,7 +1503,7 @@ const stop = () => {
     return
   }
   keyApprovalController?.abort()
-  session.value?.stopFromApproval(props.message.toolCallId)
+  void answer(session.value?.stopFromApproval(props.message.toolCallId))
 }
 
 const toggleEdit = () => {

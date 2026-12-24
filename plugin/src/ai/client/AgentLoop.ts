@@ -33,6 +33,8 @@ export interface AgentLoopOptions {
   missingTool?: (name: string) => string | undefined
   /** A tool answered by name although it is not offered: an old name an agent may still call. */
   hiddenTool?: (name: string) => AgentTool | undefined
+  /** Whether the chat already has a call under this id. */
+  callIdUsed?: (id: string) => boolean
   messages: Message[]
   /** Retry only this empty failed request; completed tools are outside this boundary. */
   retryRequest?: (failure: string, attempt: number) => Promise<boolean>
@@ -103,6 +105,29 @@ export class AgentLoop {
 
   abort() {
     this.abortController?.abort()
+  }
+
+  /**
+   * Some providers number their calls anew in every response. An id names one call for the life
+   * of the chat — its approval, its result, whether it has already run — so a repeated one is
+   * replaced before anything is recorded under it.
+   */
+  private separateCallIds(message: AssistantMessage, used?: (id: string) => boolean): void {
+    const seen = new Set<string>()
+    message.content = message.content.map((block) => {
+      if (block.type !== 'toolCall') return block
+      let { id } = block
+      if (!id || seen.has(id) || used?.(id)) {
+        // Letters and digits only, nine where nine came: some providers accept no other id.
+        id = crypto
+          .randomUUID()
+          .replace(/-/g, '')
+          .slice(0, id?.length === 9 ? 9 : 32)
+        console.debug('[Abele AI] repeated tool call id replaced', { before: block.id, id })
+      }
+      seen.add(id)
+      return id === block.id ? block : { ...block, id }
+    })
   }
 
   private publishHistory(opts: AgentLoopOptions, messages: Message[]): void {
@@ -180,6 +205,7 @@ export class AgentLoop {
          * Aborting is different. The reader stopped it, and whatever had been said by then
          * is real, so it stays.
          */
+        this.separateCallIds(assistantMsg, opts.callIdUsed)
         if (assistantMsg.stopReason !== 'error') messages.push(assistantMsg)
         this.emit({ type: 'message_end', message: assistantMsg })
         this.publishHistory(opts, messages)

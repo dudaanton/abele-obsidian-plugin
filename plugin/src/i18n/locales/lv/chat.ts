@@ -364,4 +364,21 @@ export const chat = {
   'discussion.editSelection': 'Var pārrakstīt atlasītos vārdus',
   'discussion.askFirst': 'vispirms pajautājot',
   'discussion.withoutAsking': 'bez jautāšanas',
+  'chat.savedBesideTitle': '(saglabāts atsevišķi)',
+  'chat.savedBeside':
+    'Šo sarunu neizdevās saglabāt tās failā. Tagad visa saruna ir {path} un turpinās tur. Iepriekšējais fails nav mainīts.',
+  'chat.copyRetained':
+    '{chat} saglabāšanas laikā tika mainīts citur. Drošības kopija ar ziņām, kuru tajā nav, glabājas {copy}.',
+  'chat.unsaved': 'Šī saruna nav saglabāta. Pēc pārlādes pēdējās ziņas pazudīs.',
+  'chat.unsavedCopy': 'Šo sarunu nevar saglabāt tās failā. Tās ziņas glabājas {path}.',
+  'chat.unsavedReason': 'Iemesls',
+  'chat.saveCopy': 'Saglabāt kopiju',
+  'chat.approvalNotSaved':
+    'Nekas netika palaists: sarunu neizdevās saglabāt, un bez tā darbība varētu izpildīties divreiz. {reason} Mēģini vēlreiz vai nospied zemāk “Saglabāt kopiju” un tad atļauj.',
+  'chat.leaveUnsaved':
+    'Sarunā ir nesaglabātas ziņas. Vispirms saglabā kopiju vai atkārto darbību, lai tomēr izietu.',
+  'chat.answeredElsewhere':
+    'Šeit nekas netika palaists: uz šo pieprasījumu jau atbildēja citur, piemēram, citā ierīcē.',
+  'chat.callAlreadyStarted':
+    'Nekas netika palaists atkārtoti: šī darbība šajā ierīcē jau tika sākta.',
 } as const

@@ -431,7 +431,10 @@ describe('discussion identity at actual I/O boundaries', () => {
     session.chatTitle.value = 'Local compaction'
     await session.save()
     expect(save.mock.calls[0][1].kind).toBe('rewrite')
-    expect(await app.vault.read(file)).toBe(incoming)
+    // The arrival stays byte for byte; the local title is added after it, not written over it.
+    const written = await app.vault.read(file)
+    expect(written.startsWith(incoming)).toBe(true)
+    expect(parseChat(written).metadata?.title).toBe('Local compaction')
     expect(
       parseChat(await app.vault.read(file)).messages.some(
         (message) => message.id === 'sample-synced'

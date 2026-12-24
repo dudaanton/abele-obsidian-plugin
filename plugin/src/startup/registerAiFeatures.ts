@@ -101,6 +101,17 @@ export function registerAiFeatures(
   // The editor's comment field reads plugin synchronously to draw each marker's icon.
   setCommentInfoSource(CommentService.getInstance())
 
+  const holdWindow = (event: BeforeUnloadEvent) => {
+    if (ChatService.getInstance().holdsWindow()) event.preventDefault()
+  }
+  window.addEventListener('beforeunload', holdWindow)
+  plugin.register(() => window.removeEventListener('beforeunload', holdWindow))
+  plugin.registerEvent(
+    plugin.app.workspace.on('quit', (tasks) => {
+      for (const session of ChatService.getInstance().unsavedChats) tasks.add(() => session.flush())
+    })
+  )
+
   // The passage a comment is about is painted open only while the comment is on screen.
   // A sidebar collapsing is a resize and a tab coming forward is a leaf change; neither is
   // anything the editor would hear about on its own.

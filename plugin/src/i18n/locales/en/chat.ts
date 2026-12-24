@@ -361,4 +361,21 @@ export const chat = {
   'discussion.editSelection': 'May rewrite the selected words',
   'discussion.askFirst': 'asking first',
   'discussion.withoutAsking': 'without asking',
+  'chat.savedBesideTitle': '(saved separately)',
+  'chat.savedBeside':
+    'This chat could not be saved to its own file. All of it is now in {path}, and it goes on there. The earlier file is untouched.',
+  'chat.copyRetained':
+    '{chat} was changed elsewhere while it was being saved. A safety copy with messages it does not have is kept in {copy}.',
+  'chat.unsaved': 'This chat is not saved. Reloading would lose the latest messages.',
+  'chat.unsavedCopy': 'This chat cannot be saved to its own file. Its messages are kept in {path}.',
+  'chat.unsavedReason': 'Reason',
+  'chat.saveCopy': 'Save a copy',
+  'chat.approvalNotSaved':
+    'Nothing was run: the chat could not be saved, and without that the action could run twice. {reason} Try again, or press “Save a copy” below and then allow it.',
+  'chat.leaveUnsaved':
+    'A chat has messages that are not saved. Save a copy of it first, or repeat this to leave anyway.',
+  'chat.answeredElsewhere':
+    'Nothing was run here: this request was already answered elsewhere, for example on another device.',
+  'chat.callAlreadyStarted':
+    'Nothing was run again: this action was already started on this device.',
 } as const

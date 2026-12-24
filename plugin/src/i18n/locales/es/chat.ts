@@ -368,4 +368,22 @@ export const chat = {
   'discussion.editSelection': 'Puede reescribir las palabras seleccionadas',
   'discussion.askFirst': 'preguntando primero',
   'discussion.withoutAsking': 'sin preguntar',
+  'chat.savedBesideTitle': '(guardado aparte)',
+  'chat.savedBeside':
+    'No se pudo guardar este chat en su propio archivo. Ahora está completo en {path} y continúa allí. El archivo anterior no se ha tocado.',
+  'chat.copyRetained':
+    '{chat} se modificó en otro lugar mientras se guardaba. En {copy} se conserva una copia de seguridad con mensajes que no tiene.',
+  'chat.unsaved': 'Este chat no está guardado. Al recargar se perderían los últimos mensajes.',
+  'chat.unsavedCopy':
+    'Este chat no se puede guardar en su propio archivo. Sus mensajes se conservan en {path}.',
+  'chat.unsavedReason': 'Motivo',
+  'chat.saveCopy': 'Guardar una copia',
+  'chat.approvalNotSaved':
+    'No se ejecutó nada: no se pudo guardar el chat y, sin eso, la acción podría ejecutarse dos veces. {reason} Inténtalo de nuevo, o pulsa «Guardar una copia» abajo y luego permítela.',
+  'chat.leaveUnsaved':
+    'Un chat tiene mensajes sin guardar. Guarda antes una copia o repite la acción para salir de todos modos.',
+  'chat.answeredElsewhere':
+    'Aquí no se ejecutó nada: esta solicitud ya se respondió en otro lugar, por ejemplo en otro dispositivo.',
+  'chat.callAlreadyStarted':
+    'No se volvió a ejecutar nada: esta acción ya se inició en este dispositivo.',
 } as const

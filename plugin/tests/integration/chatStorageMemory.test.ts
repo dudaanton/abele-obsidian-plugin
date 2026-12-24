@@ -107,6 +107,13 @@ it.each([
     expect(await app.vault.adapter.exists(chatCopyPath(app, file.path))).toBe(true)
     await storage.loadChat(file)
     expect(await app.vault.adapter.exists(chatCopyPath(app, file.path))).toBe(false)
+    // The write being made held one more message than the file it was cut short in.
+    expect((await storage.loadChat(file)).messages.map((m) => m.id)).toEqual([
+      'root',
+      'reply',
+      'next',
+    ])
+    return
   }
   expect(await app.vault.read(file)).toBe(expected)
 })

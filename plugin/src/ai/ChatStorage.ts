@@ -62,6 +62,7 @@ import {
   type ChatPageChanges,
 } from './chatPages'
 import {
+  appendBase,
   appendOwner,
   appendedChatMetadata,
   finishChatWorkCooperatively,
@@ -413,6 +414,9 @@ export class ChatStorage {
   // The vault owns TFiles even after their tabs close. Only the most recently
   // used checkpoint needs chunks for the locked append. Other files revalidate.
   private latestPrefix?: WeakRef<AppendCheckpoint>
+
+  /** Files whose creation did not finish, by the path asked for, with what was to be in them. */
+  private leftovers = new Map<string, { path: string; content: string; chatId?: string }>()
 
   private publishCheckpoint(file: TFile, checkpoint: AppendCheckpoint) {
     if (checkpoint.prefix) {
@@ -1403,7 +1407,9 @@ export class ChatStorage {
     existingFile?: TFile,
     matchesRevision?: (snapshot: ParsedChat) => boolean,
     newDirectory?: string,
-    phone?: PhoneHistory
+    phone?: PhoneHistory,
+    /** Whether this write would hide that the file lost something, or undo what it says now. */
+    wouldLose?: (snapshot: ParsedChat) => boolean
   ): Promise<TFile | null> {
     if (!existingFile)
       return this.savePreparedChat(snapshot, plan, undefined, undefined, newDirectory)
@@ -1478,6 +1484,8 @@ export class ChatStorage {
         (checkpoint.revision === baseRevision ||
           (Platform.isPhone && checkpoint.revision === undefined)) &&
         checkpoint.path === file.path &&
+        // Another reader may have verified a version of the file this writer never saw.
+        (!appendBase(plan) || !checkpoint.source || appendBase(plan) === checkpoint.source) &&
         !isDiscussion(snapshot.metadata) &&
         toRaw(GlobalStore.getInstance().app.vault.getAbstractFileByPath(file.path)) === file
       ) {
@@ -1563,6 +1571,7 @@ export class ChatStorage {
           }
         }
         const parsed = await parseChatCooperatively(content)
+        if (wouldLose?.(parsed)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
         const unchanged = known && content.length === base.chars
         if (
           !parsed.metadata ||
@@ -1675,6 +1684,7 @@ export class ChatStorage {
         return saved
       }
       const prepared = await this.prepareDiscussionLocked(file, undefined, plan.kind === 'rewrite')
+      if (wouldLose?.(prepared.snapshot)) throw new UiError(uiMessage('streamBError.0550ea75bd'))
       const digest =
         plan.kind === 'rewrite' && (plan.compaction || checkpoint?.source)
           ? await compactionDigest(prepared.content)
@@ -1707,7 +1717,8 @@ export class ChatStorage {
       if (
         plan.kind === 'rewrite' &&
         ((checkpoint?.source !== undefined && digest !== checkpoint.source) ||
-          ((plan.compaction || plan.migration) && !matchesRevision?.(prepared.snapshot)))
+          ((plan.compaction || plan.migration || plan.fenced) &&
+            !matchesRevision?.(prepared.snapshot)))
       )
         throw new UiError(uiMessage('streamBError.0550ea75bd'))
       if (
@@ -2139,16 +2150,35 @@ export class ChatStorage {
     const folder = desiredPath.substring(0, desiredPath.lastIndexOf('/'))
     if (folder) await this.ensureFolder(folder)
 
-    const path = await getAvailablePath(desiredPath)
+    // A creation that failed may have left its file behind: the same chat goes on with that one.
+    const left = this.leftovers.get(desiredPath)
+    let reused: TFile | null = null
+    if (left && metadata.chatId && left.chatId === metadata.chatId) {
+      const held = app.vault.getAbstractFileByPath(left.path)
+      if (held instanceof TFile) {
+        if (left.content.startsWith(await app.vault.read(held))) reused = held
+      } else if (await app.vault.adapter.exists(left.path))
+        // On disk and not yet known to the app: another name would only make another file.
+        throw new UiError(uiMessage('streamBError.dee0fd6565'))
+    }
+    const path = reused?.path ?? (await getAvailablePath(desiredPath))
     if (isDiscussion(metadata)) {
       // A new discussion's birth is committed together with its location, before notification.
       metadata = snapshot.metadata = { ...metadata, commentId: nanoid(), commentLocation: path }
       content = serializeChat(snapshot)
       if (plan.kind === 'rewrite') plan.content = content
     }
-    const file = await app.vault.create(path, content)
+    this.leftovers.set(desiredPath, { path, content, chatId: metadata.chatId })
+    if (reused)
+      await app.vault.process(reused, (current) => {
+        if (!left?.content.startsWith(current))
+          throw new UiError(uiMessage('streamBError.0550ea75bd'))
+        return content
+      })
+    const file = reused ?? (await app.vault.create(path, content))
     const revision = this.pageRevision(file)
     const prepared = await this.prepareDiscussion(file)
+    this.leftovers.delete(desiredPath)
 
     AgentsService.getInstance().saved(file.path, metadata)
     this.addHistoryEntry({

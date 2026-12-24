@@ -1060,5 +1060,38 @@
   },
   "chat.listenerMove": {
     "englishHash": "18c3c41e5d7aad861eba5933d4834019b216a80da716ff4a562e58b897fb674a"
+  },
+  "chat.savedBesideTitle": {
+    "englishHash": "acc9ed25ebd0dd74a3ec98ef3ea1b27530655502c148bae1a015b461e66d2629"
+  },
+  "chat.savedBeside": {
+    "englishHash": "188bdafd15956b742802f9f142fd5375700a4398b00f562ec444120f815c4be3"
+  },
+  "chat.copyRetained": {
+    "englishHash": "27c64b246d155aa1ffc6da235a806e58f093864d7f856fe5a0c0dd7c46cd2fac"
+  },
+  "chat.unsaved": {
+    "englishHash": "2114349fb1d347f9d877eb0c11f6785c6165b03f893304a336d52e7fa8abbdd5"
+  },
+  "chat.unsavedCopy": {
+    "englishHash": "dafb0f847925b39a57d2e9e1be5ffe6ccf637ac6b7e8c053424ba5944c080096"
+  },
+  "chat.unsavedReason": {
+    "englishHash": "dafc3476fe7d3275214fe992f90848c6042e448049faecd64bf085af9f7a365d"
+  },
+  "chat.saveCopy": {
+    "englishHash": "30e0500034ec5872df4697b745ba9c9fc49a277703793f2d5daf3f09cb41ccbb"
+  },
+  "chat.approvalNotSaved": {
+    "englishHash": "063820b9321ae4be9daff9a026d7032cf001d67085c04b34d4c4beeddc15bd55"
+  },
+  "chat.leaveUnsaved": {
+    "englishHash": "1c0c79c95b0718c89b4dcf81fc001b5b4f60a9d94f88a3a6af95ce2e3f92529c"
+  },
+  "chat.answeredElsewhere": {
+    "englishHash": "4924d361b29b21c8daf785fc8aed3528d3a1a11e63414b3c33d6af8f87857824"
+  },
+  "chat.callAlreadyStarted": {
+    "englishHash": "a420026c6079039089843a14f5a1975a404e699150a8d74e17fd2c48b0034af1"
   }
 }

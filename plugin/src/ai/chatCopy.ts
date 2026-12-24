@@ -1,7 +1,8 @@
 import { deferChat } from './chatReadPolicy'
 export { deferChat } from './chatReadPolicy'
 import { UiError, uiMessage } from '@/i18n/streamBErrors'
-import { Platform, type App, type TFile } from 'obsidian'
+import { t } from '@/i18n'
+import { Notice, Platform, type App, type TFile } from 'obsidian'
 import { nanoid } from 'nanoid'
 import {
   finishChatWorkCooperatively,
@@ -197,7 +198,10 @@ async function publishRewrite(
 ): Promise<string> {
   const { adapter } = app.vault
   const prior = typeof content === 'string' ? (expected ?? (await app.vault.read(file))) : undefined
-  if (await adapter.exists(copy)) throw recoveryError()
+  if (await adapter.exists(copy)) {
+    await clearLeftCopy(app, file, copy)
+    if (await adapter.exists(copy)) throw recoveryError()
+  }
   const journal =
     typeof content === 'string'
       ? await encodeRewriteCopy(path, prior ?? '', content)
@@ -248,10 +252,81 @@ function recoveryError() {
   return new UiError(uiMessage('streamBError.065c492383'))
 }
 
-async function setAside(app: App, copy: string): Promise<void> {
+async function setAside(app: App, copy: string): Promise<string> {
   console.debug('[Abele] Keeping the main chat and setting its recovery copy aside')
+  const retained = `${copy}.${nanoid()}.retained`
   // Failure to move the copy must never make opening the main file fail.
-  await app.vault.adapter.rename(copy, `${copy}.${nanoid()}.retained`).catch(() => {})
+  return app.vault.adapter.rename(copy, retained).then(
+    () => retained,
+    () => copy
+  )
+}
+
+/**
+ * A copy an earlier write could not settle must not refuse every write after it. It goes only
+ * when the chat already holds all it was going to write; otherwise it is kept, set aside.
+ */
+async function clearLeftCopy(app: App, file: TFile, copy: string): Promise<void> {
+  try {
+    const journal = await decodeRewriteCopy(await app.vault.adapter.read(copy), file.path)
+    if (journal && (await app.vault.read(file)).startsWith(journal.targetText)) {
+      await app.vault.adapter.remove(copy)
+      return
+    }
+  } catch (error) {
+    console.debug('[Abele] Could not read a safety copy left by an earlier write', error)
+  }
+  await setAside(app, copy)
+}
+
+/** Whether `text` is a whole chat log holding everything `than` does, and more messages. */
+function holdsMore(text: string, than: string): boolean {
+  if (text === than || !text.startsWith('{"v":')) return false
+  const longer = parseChat(text)
+  if (longer.version !== 2 || longer.torn || longer.damaged || !longer.metadata) return false
+  const shorter = parseChat(than)
+  const ids = new Set(longer.messages.map((message) => message.id))
+  return (
+    longer.messages.length > shorter.messages.length &&
+    longer.internalMessages.length >= shorter.internalMessages.length &&
+    shorter.messages.every((message) => ids.has(message.id))
+  )
+}
+
+/** Opening a chat never drops a turn: what an interrupted write was adding is brought back. */
+async function settleOpenedCopy(
+  app: App,
+  file: TFile,
+  path: string,
+  copy: RewriteCopy,
+  current: string
+): Promise<string> {
+  const { originalText, targetText } = copy
+  const identity = await identifyMain(app, file, copy, current)
+  if (
+    (identity === 'torn' || (identity === 'complete' && current === originalText)) &&
+    holdsMore(targetText, originalText)
+  ) {
+    await app.vault.process(file, (latest) => {
+      if (latest !== current || file.path !== copy.path) throw recoveryError()
+      return targetText
+    })
+    const restored = await app.vault.read(file)
+    if (!(await exactRewriteText(restored, targetText))) throw recoveryError()
+    console.warn(`[Abele] ${file.path}: finished a write that was interrupted`)
+    await app.vault.adapter.remove(path).catch(() => {})
+    return restored
+  }
+  if (identity === 'unknown') {
+    const retained = await setAside(app, path)
+    const known = new Set(parseChat(current).messages.map((message) => message.id))
+    const lost = [originalText, targetText].some((text) =>
+      parseChat(text).messages.some((message) => !known.has(message.id))
+    )
+    if (lost) new Notice(t('chat.copyRetained', { chat: file.path, copy: retained }), 0)
+    return current
+  }
+  return settleRewriteCopy(app, file, path, copy, current)
 }
 
 async function identifyMain(app: App, file: TFile, copy: RewriteCopy, text: string) {
@@ -449,7 +524,7 @@ async function recoverCopy(
     await setAside(app, copyPath)
     return text
   }
-  if (journal) return settleRewriteCopy(app, file, copyPath, journal, text)
+  if (journal) return settleOpenedCopy(app, file, copyPath, journal, text)
   const cut = raw.indexOf('\n')
   const sameFile = cut !== -1 && raw.slice(0, cut) === path
   if (!sameFile) {

@@ -431,6 +431,18 @@
         />
       </div>
       <ChatScriptReview v-if="session" :chat-id="session.scriptReviewChatId" />
+      <!-- Stays for as long as it is true: a notice that passes was missed for days. -->
+      <StateLine
+        v-if="unsaved"
+        class="abele-ai-chat__unsaved"
+        :tone="unsaved.copy ? 'orange' : 'red'"
+        :text="unsaved.copy ? t('chat.unsavedCopy', { path: unsaved.copy }) : t('chat.unsaved')"
+        :action="unsaved.copy ? undefined : t('chat.saveCopy')"
+        :disabled="savingCopy"
+        :details="[{ label: t('chat.unsavedReason'), value: unsaved.reason }]"
+        @action="saveCopy"
+        @copy="copyUnsavedReason"
+      />
       <!-- Input -->
       <AiChatInput
         ref="chatInput"
@@ -584,6 +596,7 @@ import LocalAttentionPanel from './LocalAttentionPanel.vue'
 import Markdown from './obsidian/Markdown.vue'
 import Button from './obsidian/Button.vue'
 import RequestCard from './obsidian/RequestCard.vue'
+import StateLine from './obsidian/StateLine.vue'
 import AiChatMessage from './AiChatMessage.vue'
 import ChatSelectionBar from './ChatSelectionBar.vue'
 import ChatAnchorHistory from './ChatAnchorHistory.vue'
@@ -757,6 +770,20 @@ const abortQuestions = () => {
   session.value?.abortQuestions()
 }
 const pendingToolCalls = computed(() => session.value?.pendingToolCalls.value ?? [])
+
+const unsaved = computed(() => session.value?.unsaved?.value ?? null)
+const savingCopy = ref(false)
+async function saveCopy() {
+  savingCopy.value = true
+  try {
+    await session.value?.saveCopy()
+  } catch (error) {
+    new Notice(presentUiError(error))
+  } finally {
+    savingCopy.value = false
+  }
+}
+const copyUnsavedReason = () => void navigator.clipboard.writeText(unsaved.value?.reason ?? '')
 const error = computed(() => {
   const current = session.value
   return current?.error.value
@@ -2173,7 +2200,10 @@ const onSend = async (content: string, attachments: string[] = [], replyTo?: Cha
   if (awaitingAdmission.has(s)) return
   // Auto-reject pending tool call when user sends a message instead
   if (s.pendingToolCalls.value.length > 0) {
-    s.rejectToolCall('User sent a new message')
+    // Whatever goes wrong with the call behind it is said on that call's own card.
+    void Promise.resolve(s.rejectToolCall('User sent a new message')).catch((error: unknown) => {
+      console.error('[Abele] Could not go on after a refused tool call', error)
+    })
   }
 
   for (const path of fileMentions(content)) s.scopeResolver.addFile(path)
@@ -2854,6 +2884,9 @@ body.is-phone
   }
 }
 
+.abele-ai-chat__unsaved {
+  padding: var(--size-4-1) var(--size-4-2);
+}
 .abele-ai-chat__branch-note {
   display: flex;
   align-items: center;

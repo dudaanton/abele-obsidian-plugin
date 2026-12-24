@@ -1887,7 +1887,12 @@ explicit exact-request retry uses the same ID and cannot rebind it to changed ar
 Chats are `.abchat` files under the chat folder, one JSON record per line. While one is being
 rewritten whole, a copy of the new content sits in the plugin's folder under `chat-backups/`, on
 this device only, and goes once the file is written; a file found cut short by a crash is put
-back from it. Besides the
+back from it, in the longer of the two versions the copy holds. A copy that no longer matches its
+chat is set aside there as `<name>.abchat.<id>.retained` and never deleted. When a save is refused,
+the file is read again and joined with the open conversation by message ID; if one message was
+changed on both sides, or the file goes on refusing, the whole conversation is written to a chat
+beside it, titled `… (saved separately)`, which the tab then uses, and the first file is left as it
+is. A discussion keeps its own file, and only its messages are copied to such a chat. Besides the
 conversation, a chat's metadata record remembers what it _did_: `touched` lists the notes it
 is linked to — the ones it wrote to (created, edited, replaced, moved or copied into place,
 never merely read), each with the time it was last written, and the ones the person attached it

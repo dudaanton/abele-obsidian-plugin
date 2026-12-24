@@ -3,7 +3,7 @@ import { hasRunningListener } from '@/automations/VaultBackgroundCommands'
 import { deferRecovery, deferChat } from './chatCopy'
 import { findModelEntry } from '@/ai/modelEntries'
 import { nodeSectionLive } from './toolSections'
-import { UiError, uiMessage } from '@/i18n/streamBErrors'
+import { presentUiError, UiError, uiMessage } from '@/i18n/streamBErrors'
 
 import { t } from '@/i18n'
 import { providerKey } from '@/secrets/destinations'
@@ -625,8 +625,34 @@ export class ChatService {
       return
     }
 
-    await session.reset()
+    try {
+      await session.reset()
+    } catch (error) {
+      new Notice(presentUiError(error))
+      return
+    }
     this.requestFocus()
+  }
+
+  /** The conversations a reload would take messages from: no file holds them. */
+  get unsavedChats(): ChatSession[] {
+    return [...this.sessions.values()].filter((session) => session.losesUnsaved)
+  }
+
+  private leaveRefusedAt = 0
+
+  /**
+   * Whether the window should stay, once, for a chat that is not saved. The host shows no
+   * question of its own when it is kept from closing, so the reason is said here, and doing the
+   * same again leaves: nobody is held in an app they want to restart.
+   */
+  holdsWindow(now = Date.now()): boolean {
+    const unsaved = this.unsavedChats
+    if (!unsaved.length || now - this.leaveRefusedAt < 60_000) return false
+    this.leaveRefusedAt = now
+    for (const session of unsaved) void session.flush()
+    new Notice(t('chat.leaveUnsaved'), 0)
+    return true
   }
 
   /**
@@ -1018,7 +1044,10 @@ export class ChatService {
   private saveForRelease(session: ChatSession): Promise<void> {
     const pending = this.releaseSaves.get(session)
     if (pending) return pending
-    const saving = session.saveForRelease()
+    const saving = session.saveForRelease().catch((error) => {
+      // Refused by its own file, and every message of it is in the separate one: it may go.
+      if (!session.unsaved?.value || session.losesUnsaved) throw error
+    })
     this.releaseSaves.set(session, saving)
     void saving
       .finally(() => {

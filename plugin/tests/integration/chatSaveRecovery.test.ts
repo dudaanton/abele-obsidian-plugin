@@ -1,0 +1,580 @@
+/**
+ * A chat goes on being saved after one of its saves went wrong.
+ *
+ * One failed or contradicted write used to leave a state that refused every later one until the
+ * app was reloaded, and the reload then showed the file as it was days before. Whatever happens
+ * to one save, every message of the session has to be there after a reload.
+ *
+ * The session and the storage are real, over an in-memory vault; only the model is a stand-in.
+ */
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Notice, TFile, type App } from 'obsidian'
+import { ChatSession } from '@/ai/ChatSession'
+import { ChatService } from '@/ai/ChatService'
+import { ChatStorage } from '@/ai/ChatStorage'
+import { AgentsService } from '@/agents/AgentsService'
+import { chatCopyPath } from '@/ai/chatCopy'
+import { encodeRewriteCopy } from '@/ai/chatRewriteIdentity'
+import { parseChat, serializeChat, type ChatSnapshot } from '@/ai/ChatLog'
+import { ChatSummarizer } from '@/ai/ChatSummarizer'
+import { AgentRegistry } from '@/ai/agents/AgentRegistry'
+import { AbeleConfig } from '@/services/AbeleConfig'
+import { DEFAULT_AI_SETTINGS, type ChatMessage } from '@/ai/types'
+import type { AgentTool, Message, ModelConfig, ToolCallContent } from '@/ai/client'
+import type { FakeApp } from '../helpers/fakeVault'
+import { useVault } from '../helpers/testEnv'
+import { destroyChatsAfterEach } from '../helpers/chatTeardown'
+
+/** Tool calls the model asks for, one response each; with none left it answers in words. */
+let asks: ToolCallContent[][]
+
+vi.mock('@/ai/client/OpenAIClient', () => ({
+  OpenAIClient: class {
+    async *stream(_model: ModelConfig, _system: string, messages: Message[]) {
+      const last = messages.findLast((message) => message.role === 'user')
+      const text = `reply to ${typeof last?.content === 'string' ? last.content : ''}`
+      const calls = asks.shift()
+      yield {
+        type: 'done' as const,
+        message: {
+          role: 'assistant' as const,
+          content: calls ?? [{ type: 'text' as const, text }],
+          model: 'm1',
+          usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2 },
+          stopReason: calls ? ('toolUse' as const) : ('stop' as const),
+          timestamp: Date.now(),
+        },
+      }
+    }
+  },
+}))
+
+const PATH = 'Samples/Sample.abchat'
+let app: FakeApp
+let ran: unknown[]
+
+destroyChatsAfterEach()
+
+beforeEach(() => {
+  // Every test writes the same path, and pages kept from another one would answer for it.
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  app = useVault([])
+  asks = []
+  ran = []
+  AgentRegistry.destroy()
+  ChatStorage.destroy()
+  AbeleConfig.getInstance().ai = {
+    ...DEFAULT_AI_SETTINGS,
+    providers: [
+      {
+        id: 'p1',
+        name: 'Sample',
+        baseUrl: 'https://sample.invalid/v1',
+        apiKeyId: '',
+        models: [
+          { id: 'm1', name: 'M1', contextWindow: 9999, maxTokens: 100, supportsReasoning: false },
+        ],
+      },
+    ],
+    agents: [],
+    defaultAgentId: '',
+    chatFolder: 'Samples/{{name}}',
+    chatHistory: [],
+  }
+  vi.spyOn(AbeleConfig.getInstance(), 'saveSettings').mockResolvedValue(undefined)
+  AgentRegistry.getInstance().setDefault(
+    AgentRegistry.getInstance().create({ name: 'Sample', providerId: 'p1', modelId: 'm1' }).id
+  )
+  vi.spyOn(ChatService.getInstance(), 'saveTabs').mockReturnValue(undefined)
+  vi.spyOn(ChatService.getInstance(), 'getSystemPrompt').mockResolvedValue('')
+  for (const key of [
+    'generateTitle',
+    'generateSummary',
+    'generateRecap',
+    'autoCompactIfNeeded',
+  ] as const)
+    vi.spyOn(ChatSummarizer.prototype, key).mockResolvedValue(undefined)
+  Notice.shown.length = 0
+})
+
+afterEach(() => {
+  AgentsService.destroyCurrent()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const sampleTool = (): AgentTool => ({
+  name: 'script_sample',
+  label: 'Sample script',
+  description: 'A sample script.',
+  parameters: {},
+  execute: async (_id, params) => {
+    ran.push(params)
+    return { content: [{ type: 'text' as const, text: 'sample result' }] }
+  },
+})
+
+function newSession(): ChatSession {
+  const session = new ChatSession(ChatService.getInstance())
+  vi.spyOn(session as unknown as { getTools(): AgentTool[] }, 'getTools').mockReturnValue([
+    sampleTool(),
+  ])
+  return session
+}
+
+const turn = (n: number): ChatMessage[] => [
+  {
+    id: `u${n}`,
+    parentId: n > 1 ? `a${n - 1}` : undefined,
+    role: 'user',
+    content: `question ${n}`,
+    timestamp: n * 2 - 1,
+  },
+  { id: `a${n}`, parentId: `u${n}`, role: 'assistant', content: `answer ${n}`, timestamp: n * 2 },
+]
+
+const conversation = (turns: number, padding = 0): ChatSnapshot => {
+  const messages = Array.from({ length: turns }, (_, i) => turn(i + 1)).flat()
+  if (padding) messages[0].content = 'x'.repeat(padding)
+  return {
+    metadata: {
+      type: 'abele-chat',
+      chatId: 'sample-chat',
+      title: 'Sample',
+      activeLeafId: `a${turns}`,
+    },
+    messages,
+    internalMessages: messages.map((message) =>
+      message.role === 'user'
+        ? { role: 'user', content: message.content, timestamp: 1, chatMessageId: message.id }
+        : ({
+            role: 'assistant',
+            content: [{ type: 'text', text: message.content }],
+            timestamp: 1,
+            chatMessageId: message.id,
+          } as unknown as Message)
+    ),
+  }
+}
+
+async function open(content: string): Promise<{ session: ChatSession; file: TFile }> {
+  const file = await app.vault.create(PATH, content)
+  file.stat.size = Buffer.byteLength(content)
+  const session = newSession()
+  await session.load(file)
+  return { session, file }
+}
+
+/** What an app started afresh shows for the file the tab was on. */
+async function afterReload(session: ChatSession): Promise<ChatSession> {
+  // As the plugin does when it goes away: whatever the coalescing timer still held is written.
+  await session.flush()
+  const file = session.currentChatFile.value!
+  session.destroy()
+  file.stat.size = Buffer.byteLength(await app.vault.read(file))
+  ChatStorage.destroy()
+  const again = newSession()
+  await again.load(file)
+  return again
+}
+
+const contents = (session: ChatSession) => session.messages.value.map((m) => m.content)
+const chatFiles = () => app.vault.getFiles().filter((file) => file.extension === 'abchat')
+const retained = async () => {
+  const folder = chatCopyPath(app as unknown as App, PATH).replace(/\/[^/]*$/, '')
+  if (!(await app.vault.adapter.exists(folder))) return []
+  return (await app.vault.adapter.list(folder)).files.filter((path) => path.endsWith('.retained'))
+}
+
+/** Three more turns, and everything said in them, still there once the app is started again. */
+async function keepsEverything(session: ChatSession, before: string[]) {
+  for (const text of ['later one', 'later two', 'later three']) await session.sendMessage(text)
+  const again = await afterReload(session)
+  expect(contents(again)).toEqual([
+    ...before,
+    'later one',
+    'reply to later one',
+    'later two',
+    'reply to later two',
+    'later three',
+    'reply to later three',
+  ])
+  return again
+}
+
+describe('after one failed save', () => {
+  it('goes on saving a long chat whose safety copy was left behind', async () => {
+    const start = conversation(2, 80_000)
+    const { session } = await open(serializeChat(start))
+    const read = app.vault.read.bind(app.vault)
+    const process = app.vault.process.bind(app.vault)
+    // Something reads the file as changed between the write and its confirmation, once.
+    vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, update) => {
+      const result = await process(file, update)
+      vi.spyOn(app.vault, 'read').mockImplementationOnce(
+        async (target) => (await read(target)) + ' '
+      )
+      return result
+    })
+    await session.sendMessage('first')
+    await keepsEverything(session, [
+      ...start.messages.map((m) => m.content),
+      'first',
+      'reply to first',
+    ])
+  })
+
+  it('goes on saving beside a safety copy nobody settled', async () => {
+    const start = conversation(2, 80_000)
+    const { session } = await open(serializeChat(start))
+    const copy = chatCopyPath(app as unknown as App, PATH)
+    const other = serializeChat(conversation(5))
+    await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+    await app.vault.adapter.write(copy, (await encodeRewriteCopy(PATH, other, other + '\n')).raw)
+    await keepsEverything(
+      session,
+      start.messages.map((m) => m.content)
+    )
+    // Whatever that copy held is set aside, not thrown away.
+    const kept = await Promise.all((await retained()).map((path) => app.vault.adapter.read(path)))
+    expect(kept.some((text) => text.includes('question 5'))).toBe(true)
+  })
+
+  it('goes on saving after a link write whose outcome is unknown', async () => {
+    const start = conversation(2)
+    const { session } = await open(serializeChat(start))
+    const process = app.vault.process.bind(app.vault)
+    vi.spyOn(app.vault, 'process').mockImplementationOnce(async (file, update) => {
+      await process(file, update)
+      throw new Error('Sample interruption')
+    })
+    await expect(
+      session.changeBindings(async (state) => ({
+        message: { ...state.messages[1], content: 'answer 1, linked' },
+        recovery: state.recovery,
+        result: undefined,
+      }))
+    ).rejects.toThrow()
+    await keepsEverything(session, ['question 1', 'answer 1, linked', 'question 2', 'answer 2'])
+  })
+
+  it('goes on saving a torn chat beside a safety copy of something else', async () => {
+    const start = conversation(2, 80_000)
+    const { session, file } = await open(serializeChat(start))
+    await app.vault.modify(file, (await app.vault.read(file)) + '{"k":"msg","id":"cut')
+    app.emit('vault', 'modify', file)
+    const copy = chatCopyPath(app as unknown as App, PATH)
+    await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+    await app.vault.adapter.write(copy, 'Samples/Other.abchat\nsample')
+    await keepsEverything(
+      session,
+      start.messages.map((m) => m.content)
+    )
+    expect(await retained()).toHaveLength(1)
+  })
+
+  it('goes on saving after a write that was cut short', async () => {
+    const start = conversation(2)
+    const { session } = await open(serializeChat(start))
+    const append = app.vault.append.bind(app.vault)
+    vi.spyOn(app.vault, 'append').mockImplementationOnce(async (file, data) => {
+      await append(file, data.slice(0, Math.floor(data.length / 2)))
+      throw new Error('Sample interruption')
+    })
+    await session.sendMessage('first')
+    await keepsEverything(session, [
+      ...start.messages.map((m) => m.content),
+      'first',
+      'reply to first',
+    ])
+  })
+})
+
+describe('when the file was changed elsewhere', () => {
+  it.each([0, 80_000])(
+    'puts back what an older version of it lost (padding %i)',
+    async (padding) => {
+      const start = conversation(3, padding)
+      const { session, file } = await open(serializeChat(start))
+      await session.sendMessage('first')
+      // File sync brings back the version from before the last turns.
+      await app.vault.modify(file, serializeChat(conversation(1, padding)))
+      app.emit('vault', 'modify', file)
+      await keepsEverything(session, [
+        ...start.messages.map((m) => m.content),
+        'first',
+        'reply to first',
+      ])
+    }
+  )
+
+  it('keeps a turn added on another device beside its own', async () => {
+    const start = conversation(2, 80_000)
+    const { session, file } = await open(serializeChat(start))
+    const foreign =
+      turn(3)
+        .map((m) => JSON.stringify({ k: 'msg', ...m }))
+        .join('\n') + '\n'
+    await app.vault.modify(file, (await app.vault.read(file)) + foreign)
+    app.emit('vault', 'modify', file)
+    const again = await keepsEverything(
+      session,
+      start.messages.map((m) => m.content)
+    )
+    expect(again.allMessages.value.map((m) => m.content)).toEqual(
+      expect.arrayContaining(['question 3', 'answer 3'])
+    )
+  })
+
+  it('goes on saving after the file was replaced by another one at the same path', async () => {
+    const start = conversation(2, 80_000)
+    const { session, file } = await open(serializeChat(start))
+    const content = await app.vault.read(file)
+    await app.vault.delete(file)
+    const replaced = await app.vault.create(PATH, content)
+    replaced.stat.size = Buffer.byteLength(content)
+    await keepsEverything(
+      session,
+      start.messages.map((m) => m.content)
+    )
+    expect(chatFiles()).toHaveLength(1)
+  })
+
+  it('keeps both versions when they contradict each other, and says so once', async () => {
+    const start = conversation(2, 80_000)
+    const { session, file } = await open(serializeChat(start))
+    asks = [[{ type: 'toolCall', id: 'call-1', name: 'script_sample', arguments: {} }]]
+    await session.sendMessage('first')
+    const row = session.messages.value.find((m) => m.toolCallId === 'call-1')!
+    const theirs =
+      (await app.vault.read(file)) +
+      JSON.stringify({ k: 'msg', ...row, toolStatus: 'rejected', toolResult: 'other device' }) +
+      '\n'
+    await app.vault.modify(file, theirs)
+    app.emit('vault', 'modify', file)
+
+    await session.approveToolCall()
+    // The other device refused this call, and its answer stands in both files.
+    expect(ran).toEqual([])
+    await session.sendMessage('second')
+
+    expect(await app.vault.read(file)).toBe(theirs)
+    const moved = session.currentChatFile.value!
+    expect(moved.path).not.toBe(PATH)
+    expect(moved.parent?.path ?? moved.path.split('/')[0]).toBe('Samples')
+    expect(Notice.shown.filter((text) => text.includes(moved.path))).toHaveLength(1)
+    const shown = contents(session)
+    expect(shown.at(-1)).toBe('reply to second')
+    expect(contents(await afterReload(session))).toEqual(shown)
+    expect(chatFiles()).toHaveLength(2)
+  })
+})
+
+it('moves to a file beside it when the chat file keeps refusing to be written', async () => {
+  const start = conversation(2)
+  const { session, file } = await open(serializeChat(start))
+  const original = await app.vault.read(file)
+  const append = app.vault.append.bind(app.vault)
+  vi.spyOn(app.vault, 'append').mockImplementation(async (target, data) => {
+    if (target.path === PATH) throw new Error('Sample read-only file')
+    await append(target, data)
+  })
+  await session.sendMessage('first')
+  await session.save()
+  await keepsEverything(session, [
+    ...start.messages.map((m) => m.content),
+    'first',
+    'reply to first',
+  ])
+  expect(await app.vault.read(file)).toBe(original)
+})
+
+it('does not bring back a chat deleted while its tab is open', async () => {
+  const { session, file } = await open(serializeChat(conversation(2)))
+  await app.vault.delete(file)
+  session.chatTitle.value = 'Sample later title'
+  await session.save()
+  await session.save()
+  expect(chatFiles()).toEqual([])
+})
+
+it('shows that a chat is unsaved for as long as it is, and why', async () => {
+  const { session } = await open(serializeChat(conversation(2)))
+  const save = vi
+    .spyOn(ChatStorage.getInstance(), 'saveChat')
+    .mockRejectedValue(new Error('Sample disk is full'))
+  await session.sendMessage('first')
+  await session.save()
+  expect(session.unsaved.value?.reason).toContain('Sample disk is full')
+  save.mockRestore()
+  await session.save()
+  expect(session.unsaved.value).toBeNull()
+})
+
+it('keeps the window open once for messages no file holds', async () => {
+  const service = ChatService.getInstance()
+  const { session } = await open(serializeChat(conversation(2)))
+  ;(service as unknown as { sessions: Map<string, ChatSession> }).sessions.set(session.id, session)
+  expect(service.holdsWindow()).toBe(false)
+  const save = vi
+    .spyOn(ChatStorage.getInstance(), 'saveChat')
+    .mockRejectedValue(new Error('Sample failure'))
+  await session.sendMessage('first')
+  expect(service.holdsWindow()).toBe(true)
+  expect(service.holdsWindow()).toBe(false)
+  save.mockRestore()
+  const path = await session.saveCopy()
+  expect(session.unsaved.value).toBeNull()
+  expect(
+    parseChat(await app.vault.read(app.vault.getFileByPath(path)!)).messages.at(-1)
+  ).toMatchObject({ content: 'reply to first' })
+})
+
+it('refuses to start a new chat over one that could not be saved', async () => {
+  const { session } = await open(serializeChat(conversation(2)))
+  vi.spyOn(ChatStorage.getInstance(), 'saveChat').mockRejectedValue(new Error('Sample failure'))
+  await session.sendMessage('first')
+  await expect(session.reset()).rejects.toThrow()
+  expect(contents(session)).toContain('first')
+})
+
+describe('opening a chat whose safety copy is still there', () => {
+  async function openBeside(main: string, original: string, target: string) {
+    const file = await app.vault.create(PATH, main)
+    const copy = chatCopyPath(app as unknown as App, PATH)
+    await app.vault.adapter.mkdir(copy.slice(0, copy.lastIndexOf('/')))
+    await app.vault.adapter.write(copy, (await encodeRewriteCopy(PATH, original, target)).raw)
+    const session = newSession()
+    await session.load(file)
+    return session
+  }
+  const short = serializeChat(conversation(2))
+  const long = serializeChat(conversation(6))
+
+  it('takes the longer version when the write never started', async () => {
+    expect(contents(await openBeside(short, short, long))).toContain('answer 6')
+  })
+  it('takes the longer version when the write was cut short', async () => {
+    const cut = long.slice(0, Math.floor(long.length / 2))
+    expect(contents(await openBeside(cut, short, long))).toContain('answer 6')
+  })
+  it('keeps the longer original when a shorter version was being written', async () => {
+    const cut = short.slice(0, Math.floor(short.length / 2))
+    expect(contents(await openBeside(cut, long, short))).toContain('answer 6')
+  })
+  it('keeps both and says so when the file has moved on since', async () => {
+    const other = serializeChat({
+      ...conversation(3),
+      metadata: { type: 'abele-chat', title: 'x' },
+    })
+    expect(contents(await openBeside(other, short, long))).toContain('answer 3')
+    const [path] = await retained()
+    expect(await app.vault.adapter.read(path)).toContain('answer 6')
+    expect(Notice.shown.join()).toContain(path)
+  })
+})
+
+describe('Allow', () => {
+  const ask = (id: string, args: Record<string, unknown> = {}): ToolCallContent => ({
+    type: 'toolCall',
+    id,
+    name: 'script_sample',
+    arguments: args,
+  })
+
+  it('asks about and runs a second call that repeats the id of a finished one', async () => {
+    const session = newSession()
+    asks = [[ask('call_0', { n: 1 })], [ask('call_0', { n: 2 })]]
+    await session.sendMessage('go')
+    await session.approveToolCall()
+    expect(ran).toEqual([{ n: 1 }])
+    expect(session.pendingToolCalls.value).toHaveLength(1)
+    await session.approveToolCall()
+    expect(ran).toEqual([{ n: 1 }, { n: 2 }])
+    expect(session.pendingToolCalls.value).toEqual([])
+    const rows = session.messages.value.filter((m) => m.role === 'tool-call')
+    expect(new Set(rows.map((m) => m.toolCallId)).size).toBe(2)
+    expect(rows.map((m) => m.toolParams)).toEqual([{ n: 1 }, { n: 2 }])
+    expect(contents(session).at(-1)).toBe('reply to go')
+  })
+
+  it.each([0, 80_000])(
+    'runs once after an attempt recorded as interrupted (padding %i)',
+    async (padding) => {
+      const { session } = await open(serializeChat(conversation(2, padding)))
+      asks = [[ask('call-1', { url: 'https://sample.invalid', force: true })]]
+      await session.sendMessage('go')
+      const internal = session as unknown as { committedAttention: { tools?: object } }
+      session.attention.value = { ...session.attention.value, tools: { 'call-1': 'interrupted' } }
+      await session.save()
+      expect(internal.committedAttention.tools).toEqual({ 'call-1': 'interrupted' })
+
+      await session.approveToolCall()
+      expect(ran).toHaveLength(1)
+      expect(contents(session).at(-1)).toBe('reply to go')
+    }
+  )
+
+  it('runs once in a chat opened again with the call still waiting', async () => {
+    const first = (await open(serializeChat(conversation(2, 80_000)))).session
+    asks = [[ask('call-1')]]
+    await first.sendMessage('go')
+    const again = await afterReload(first)
+    expect(again.pendingToolCalls.value.map((call) => call.id)).toEqual(['call-1'])
+    await again.approveToolCall()
+    expect(ran).toHaveLength(1)
+    expect(contents(again).at(-1)).toBe('reply to go')
+  })
+
+  it('runs once in a paged chat, after an attempt recorded as interrupted', async () => {
+    const first = (await open(serializeChat(conversation(300, 80_000)))).session
+    asks = [[ask('call-1')]]
+    await first.sendMessage('go')
+    // Read whole once, which is what leaves its pages for the next opening.
+    const read = await afterReload(first)
+    await ChatStorage.getInstance().loadChat(read.currentChatFile.value!)
+    const again = newSession()
+    await again.load(read.currentChatFile.value!)
+    read.destroy()
+    expect(again.historyIsPaged).toBe(true)
+    again.attention.value = { ...again.attention.value, tools: { 'call-1': 'interrupted' } }
+    await again.approveToolCall()
+    expect(ran).toHaveLength(1)
+    expect(contents(again).at(-1)).toBe('reply to go')
+    const shown = contents(again)
+    expect(shown).toHaveLength(604)
+    const last = await afterReload(again)
+    await last.ensureCompleteHistory()
+    expect(contents(last)).toEqual(shown)
+  })
+
+  it('never offers a call that may have started before the app went away', async () => {
+    const { session } = await open(serializeChat(conversation(2)))
+    asks = [[ask('call-1')]]
+    await session.sendMessage('go')
+    session.attention.value = { ...session.attention.value, tools: { 'call-1': 'executing' } }
+    await session.save()
+    const again = await afterReload(session)
+    expect(again.pendingToolCalls.value).toEqual([])
+    expect(ran).toEqual([])
+  })
+
+  it('leaves the call unrun and gives the reason while nothing can be saved', async () => {
+    const { session } = await open(serializeChat(conversation(2)))
+    asks = [[ask('call-1')]]
+    await session.sendMessage('go')
+    const save = vi
+      .spyOn(ChatStorage.getInstance(), 'saveChat')
+      .mockRejectedValue(new Error('Sample disk is full'))
+    await expect(session.approveToolCall()).rejects.toThrow()
+    expect(ran).toEqual([])
+    expect(session.approvalFailure.value).toMatchObject({ call: 'call-1' })
+    expect(session.approvalFailure.value?.reason).toContain('Sample disk is full')
+    save.mockRestore()
+    await session.approveToolCall()
+    expect(ran).toHaveLength(1)
+    expect(session.approvalFailure.value).toBeNull()
+  })
+})
