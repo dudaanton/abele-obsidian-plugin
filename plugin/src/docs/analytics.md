@@ -107,7 +107,8 @@ warning; give the source a `currency` to have one total.
   detrend? }` — the series against another column of the same source (read from the same rows:
   the question's `where` and the group) or of another source, paired by period. The other column
   follows the same rules: a balance is its last value in each period, carried over empty ones, its
-  accounts added up. Answers `r`, `n` (pairs where both have a value), `p` and a `hint` in words. A
+  accounts added up; money in several currencies is refused until its source has a `currency` or
+  its `where` picks one. Answers `r`, `n` (pairs where both have a value), `p` and a `hint` in words. A
   `warning` comes when both series trend over time, which alone makes them look related; ask again
   with `detrend: true` to correlate their period-to-period changes. Spearman is steadier with
   outliers. Report `n` and the hint along with `r`, and never present a correlation as a cause.

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { analyzeTable } from '@/analytics/analyze'
+import type { AnalyzeSpec } from '@/analytics/spec'
 import type { Row, Table } from '@/analytics/table'
 
 const none = async (): Promise<Table> => {
@@ -22,6 +23,20 @@ const balances = (rows: [string, string, number, string?][]): Table => ({
     date,
     account,
     balance: Math.round(balance * 100),
+    currency,
+  })),
+  meta: {},
+})
+
+const amounts = (rows: [string, number, string?][]): Table => ({
+  columns: [
+    { name: 'date', type: 'date' },
+    { name: 'amount', type: 'money', scale: 2 },
+    { name: 'currency', type: 'string' },
+  ],
+  rows: rows.map(([date, amount, currency = 'EUR']) => ({
+    date,
+    amount: Math.round(amount * 100),
     currency,
   })),
   meta: {},
@@ -135,5 +150,36 @@ describe('correlating with a balance', () => {
     ])
     const a = await ask(two, [100, 200, 250])
     expect(a.correlate).toMatchObject({ r: 1, n: 3 })
+  })
+})
+
+describe('correlating with money', () => {
+  const spec = (over: object = {}): AnalyzeSpec => ({
+    period: 'month',
+    analyses: [{ type: 'correlate', with: { source: 'other', value: 'amount', ...over } }],
+  })
+  const mixed = amounts([
+    ['2025-01-02', 10],
+    ['2025-02-02', 20],
+    ['2025-02-03', 3000, 'JPY'],
+    ['2025-03-02', 30],
+  ])
+
+  it('asks for a currency instead of adding yen to euros', async () => {
+    await expect(analyzeTable(steps([1, 2, 3]), spec(), async () => mixed)).rejects.toThrow(
+      /EUR, JPY.*currency/
+    )
+  })
+
+  it('answers for one currency, and where only the transactions are counted', async () => {
+    const one = spec({ where: [{ column: 'currency', value: 'EUR' }] })
+    expect((await analyzeTable(steps([1, 2, 3]), one, async () => mixed)).correlate).toMatchObject({
+      r: 1,
+      n: 3,
+    })
+    const count = spec({ agg: 'count' })
+    expect(
+      (await analyzeTable(steps([1, 2, 1]), count, async () => mixed)).correlate
+    ).toMatchObject({ r: 1, n: 3 })
   })
 })

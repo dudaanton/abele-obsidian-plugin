@@ -299,6 +299,19 @@ export async function analyseGroup(
         // however many times it was written.
         const scale = col.scale ?? 2
         const agg = w.agg ?? (col.level ? 'last' : otherMoney ? 'sum' : 'mean')
+        const currencies =
+          otherMoney && !col.currency && other.columns.some((c) => c.name === 'currency')
+            ? [
+                ...new Set(
+                  rows.filter((r) => r[col.name] !== null).map((r) => String(r.currency || '?'))
+                ),
+              ]
+            : []
+        // Counting them adds nothing together; anything else would make yen into euros.
+        if (currencies.length > 1 && agg !== 'count')
+          throw new Error(
+            `"${w.value}" to correlate with is in ${currencies.length} currencies (${currencies.join(', ')}), which are never added together. Give its source a currency to convert them into one, or pick one with where.`
+          )
         const pts: Point[] = rows.map((row) => {
           const raw = row[col.name]
           const units = otherMoney && typeof raw === 'number' ? raw : null
