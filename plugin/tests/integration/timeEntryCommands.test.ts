@@ -199,6 +199,19 @@ describe('a timer started again before its note is indexed', () => {
     expect(files()).toHaveLength(2)
   })
 
+  it('stops it on the next press when its note could not be written on the first', async () => {
+    installList()
+    toggleTimerFor(NOTE, false)
+    await flushPromises()
+    const failing = vi
+      .spyOn(app.fileManager, 'processFrontMatter')
+      .mockRejectedValue(new Error('locked'))
+    await expect(stopActiveTimeEntry()).rejects.toThrow('locked')
+    failing.mockRestore()
+    expect(await stopActiveTimeEntry()).toBe(true)
+    expect(await ends()).toEqual(['2024-03-01T00:01:00'])
+  })
+
   it('starts again after the unindexed note was deleted', async () => {
     installList()
     toggleTimerFor(NOTE, false)
