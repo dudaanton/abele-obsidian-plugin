@@ -3602,6 +3602,36 @@ it('does not schedule watch exchanges for ignored activity between fallback poll
     await one.runtime.disconnect()
   }
 })
+it.each([
+  { rules: '*\n!Team/**', path: 'Team/note.md', reported: true },
+  { rules: 'Shared/', path: 'Team/note.md', reported: true },
+  { rules: 'Team/Private/', path: 'Team/Private/note.md', reported: false },
+])(
+  'judges a watched edit by local ignore paths in a renamed folder ($rules)',
+  async ({ rules, path, reported }) => {
+    const wire = await server('Shared/sample.md', 'note', undefined, { ...scope, path: 'Shared' })
+    const fs = new MemoryFileSystem()
+    let notify!: (paths: string[]) => void
+    fs.watch = (callback) => {
+      notify = callback
+      return () => {}
+    }
+    const one = runtime(wire, fs, undefined, undefined, rules, { localRoot: 'Team' })
+    try {
+      await one.runtime.start()
+      await one.runtime.sync()
+      vi.useFakeTimers()
+      notify([path])
+      await vi.advanceTimersByTimeAsync(2000)
+      const log = one.runtime.trace.snapshot().log
+      if (reported) expect(log).toContain('sync: watch')
+      else expect(log).not.toContain('sync: watch')
+    } finally {
+      vi.useRealTimers()
+      await one.runtime.disconnect()
+    }
+  }
+)
 it('a shadowed short link cannot send a newly resolved private file using persisted approval', async () => {
   const group = { kind: 'group' as const, id: 'group', path: 'Groups/sample.md' }
   const app = useVault([

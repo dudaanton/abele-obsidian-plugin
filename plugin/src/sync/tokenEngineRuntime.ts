@@ -1795,9 +1795,13 @@ export class TokenEngineRuntime
                   // Polling settings and editor activity also reports ignored files.
                   // They cannot change this connection's inventory; keep the ignore
                   // control file itself observable so scope changes still take effect.
+                  // Reports name server paths, while ignore rules name local ones.
                   const relevant = paths.filter(
                     (path) =>
-                      path === '.abele-sync-ignore' || !this.ignore?.ignores(path.normalize('NFC'))
+                      path === '.abele-sync-ignore' ||
+                      !this.ignore?.ignores(
+                        (this.placement?.toLocal(path) ?? path).normalize('NFC')
+                      )
                   )
                   if (relevant.length) {
                     this.cancelStartupIdle(true)
