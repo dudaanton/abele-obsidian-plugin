@@ -33,7 +33,12 @@ export interface SessionControl {
   path(sourceId: string): string | undefined
   invocation(): Invocation
   matches(invocation: Invocation): boolean
+  precondition(invocation?: Invocation): Record<string, unknown>
+  /** The owner's own move, in its turn and with the agents' waiting requests retired first. */
+  human<T>(work: (invocation: Invocation) => Promise<T>): Promise<T | undefined>
   rpc(method: string, params: unknown): Promise<unknown>
+  ownerCommand(method: string, params: Record<string, unknown>): Promise<DebuggerReceipt>
+  refreshApprovals(): Promise<unknown>
   observe(observation: DebuggerObservationState): void
   disconnected(): void
 }
