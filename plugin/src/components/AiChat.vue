@@ -561,7 +561,6 @@
 </template>
 
 <script setup lang="ts">
-import { uiTimers } from '@/helpers/viewDocument'
 import { CHAT_IMAGE_GALLERY, resolveChatImages } from '@/composables/useChatImageGallery'
 
 import { presentUiError, presentUiMessage } from '@/i18n/streamBErrors'
@@ -596,7 +595,6 @@ import StateLine from './obsidian/StateLine.vue'
 import AiChatMessage from './AiChatMessage.vue'
 import ChatSelectionBar from './ChatSelectionBar.vue'
 import ChatAnchorHistory from './ChatAnchorHistory.vue'
-import type { ChatAnchor, ChatAnchorResolution } from '@/selection/types'
 import AiReplyRevisionDialog from './AiReplyRevisionDialog.vue'
 import ChatFindBar from './ChatFindBar.vue'
 import { useChatFind } from '@/composables/useChatFind'
@@ -610,6 +608,7 @@ import { filesOf, useChatComposer } from '@/composables/useChatComposer'
 import { useChatNodeAccess } from '@/composables/useChatNodeAccess'
 import { useChatPrompts } from '@/composables/useChatPrompts'
 import { reportReplyError, useChatReplyActions } from '@/composables/useChatReplyActions'
+import { useMessageReveal, useRevealRequests } from '@/composables/useChatReveal'
 import { useChatSending } from '@/composables/useChatSending'
 export type { BranchInfo } from '@/composables/useChatBranchInfo'
 import { useChatKeyboardGap } from '@/composables/useChatKeyboardGap'
@@ -1104,11 +1103,6 @@ const {
   onReviewRevision,
 } = useChatReplyActions(session)
 
-const anchorHistory = shallowRef<{ anchor: ChatAnchor; resolution: ChatAnchorResolution } | null>(
-  null
-)
-let anchorReturnGeneration = 0
-
 /** The message being edited: its text is in the field, the chat stands before it. */
 const editingId = ref<string | null>(null)
 let editReturn: { leaf: string; text: string; added: string[] } | null = null
@@ -1468,7 +1462,6 @@ const {
   rememberPlace,
   returnTo,
   places,
-  nextFrame,
 } = scroll
 
 // Something the agent cannot go on without is shown in the conversation; it is not left
@@ -1480,89 +1473,15 @@ watch(
   }
 )
 
-/** How far below the top of the box a message brought into view sits: clear of the edge. */
-const REVEAL_OFFSET_PX = 16
-const REVEAL_CONTEXT = 3
-
-/**
- * Brings one message into view — a card for it in a note was pressed.
- *
- * A message on another branch has its branch switched to first, the way the branch arrows
- * would. It is then held in place while the messages around it render, as a remembered place
- * is, and flashed so the eye finds it.
- */
-let revealing = 0
-const revealMessage = async (
-  messageId: string,
-  passage?: { quote: string; start?: number },
-  exact?: Extract<ChatAnchorResolution, { status: 'current' }>,
-  flashWholeMessage = true,
-  currentBranchOnly = false
-) => {
-  const generation = ++revealing
-  const s = session.value
-  if (!s) return
-  if (s.historyIsPaged && !s.messages.value.some((m) => m.id === messageId))
-    await s.ensureCompleteHistory()
-  if (session.value !== s || generation !== revealing) return
-  if (!s.messages.value.some((m) => m.id === messageId)) {
-    if (currentBranchOnly) {
-      new Notice(t('streamB.thatMessageIsNoLongerInThe.cd245c'))
-      return
-    }
-    if (!s.allMessages.value.some((m) => m.id === messageId)) {
-      new Notice(t('streamB.thatMessageIsNoLongerInThis.b1fd76'))
-      return
-    }
-    s.switchBranch(messageId)
-  }
-  // Once whatever the tab switch did to the scroll has run.
-  await nextTick()
-  const box = messagesContainer.value
-  if (box) await new Promise<void>((resolve) => nextFrame(box.win, resolve))
-
-  if (session.value !== s || generation !== revealing) return
-  const index = messages.value.findIndex((m) => m.id === messageId)
-  if (index < 0) return
-  // A call folded in a run of the agent's work opens with it.
-  showInRun(messageId)
-  // Budget the expanded run before trimming can evict the destination. A few messages
-  // before it keep it clear of the top edge with room to scroll.
-  showMessagesFrom(Math.max(0, index - REVEAL_CONTEXT))
-  await nextTick()
-  const el = messagesContainer.value
-  const target = el?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`)
-  if (!el || !target || session.value !== s || generation !== revealing) return
-  let selected: HTMLElement | null | undefined
-  if (passage || exact) {
-    const until = Date.now() + 3000
-    do {
-      selected = exact
-        ? messageRefs.get(messageId)?.revealSelection(exact.revision, exact.placement.range)
-        : messageRefs.get(messageId)?.revealPassage(passage.quote, passage.start)
-      if (selected !== undefined) break
-      await new Promise<void>((resolve) => el.win.setTimeout(resolve, 30))
-      if (session.value !== s || generation !== revealing || !target.isConnected) return
-    } while (Date.now() < until)
-  }
-  holdInView(selected ?? target, REVEAL_OFFSET_PX)
-  if (!selected && !exact && flashWholeMessage) {
-    target.classList.remove('abele-footnote-flash')
-    void target.offsetWidth
-    target.classList.add('abele-footnote-flash')
-    uiTimers.setTimeout(() => target.classList.remove('abele-footnote-flash'), 2500)
-  }
-  return !!selected
-}
+const { revealMessage, messageRefs, keepMessageRef } = useMessageReveal({
+  session,
+  messages,
+  messagesContainer,
+  scroll,
+  showInRun,
+})
 
 // ── Find in this chat ──
-
-/** The mounted messages, for unfolding the part of one a match is in. */
-const messageRefs = new Map<string, InstanceType<typeof AiChatMessage>>()
-const keepMessageRef = (id: string, component: unknown) => {
-  if (component) messageRefs.set(id, component as InstanceType<typeof AiChatMessage>)
-  else messageRefs.delete(id)
-}
 
 const find = useChatFind({
   historyError: reportReplyError,
@@ -1615,17 +1534,18 @@ const {
   reportReplyError,
 })
 
-// The command that finds in the chat in front, taken by whichever chat is on screen.
-watch(
-  () => [chatService.findRequest.value, messagesContainer.value] as const,
-  ([asked, el]) => {
-    if (!asked || !el) return
-    chatService.findRequest.value = false
-    composing.value = false
-    find.open()
-  },
-  { immediate: true, flush: 'post' }
-)
+const anchorHistory = useRevealRequests({
+  session,
+  chatService,
+  messages,
+  chatContainer,
+  messagesContainer,
+  composing,
+  find,
+  revealMessage,
+  focusComposer: () => focusComposer(),
+  stopFocusing: () => stopFocusing(),
+})
 
 useFindKey(chatContainer, () => {
   // A tab held by a delegated run has no conversation to search.
@@ -1667,112 +1587,6 @@ const stopOnKey = () => {
   return true
 }
 onUnmounted(onStopKey(stopOnKey))
-
-// Another chat loaded into this tab: the words were looked for in the one it replaced.
-watch(
-  () => session.value?.currentChatFile.value?.path,
-  (path, before) => {
-    if (before && path !== before) find.close()
-  }
-)
-
-// A result of the search across chats: the chat it is in is opening in this tab, and the find
-// bar opens on the words once its messages are here, at the message the result was.
-watch(
-  () =>
-    [
-      chatService.pendingFind.value,
-      session.value?.currentChatFile.value?.path,
-      messages.value.length,
-      messagesContainer.value,
-    ] as const,
-  ([pending, path, count, el]) => {
-    if (!pending || !el || !count || pending.path !== path) return
-    chatService.pendingFind.value = null
-    composing.value = false
-    // On a phone the keyboard would cover the message just landed on.
-    void find.openAt(pending.query, pending.messageId, !Platform.isMobile)
-  },
-  { immediate: true, flush: 'post' }
-)
-
-watch(
-  () => [chatService.pendingAnchorReturn.value, session.value, messagesContainer.value] as const,
-  async ([pending, s, el]) => {
-    if (!pending || !s || !el || pending.sessionId !== s.id) return
-    const generation = ++anchorReturnGeneration
-    chatService.pendingAnchorReturn.value = null
-    composing.value = false
-    await nextTick()
-    if (session.value !== s || generation !== anchorReturnGeneration) return
-    stopFocusing()
-    const focused = el.ownerDocument.activeElement
-    if (focused?.instanceOf(HTMLElement) && chatContainer.value?.contains(focused)) focused.blur()
-    const { target } = pending
-    if (target.resolution.status === 'current') {
-      const selected = await revealMessage(target.messageId, undefined, target.resolution)
-      if (session.value === s && generation === anchorReturnGeneration && !selected)
-        anchorHistory.value = {
-          anchor: target.anchor,
-          resolution: { status: 'unresolved', snapshot: target.anchor.snapshot },
-        }
-    } else {
-      await revealMessage(target.messageId, undefined, undefined, false)
-      if (session.value === s && generation === anchorReturnGeneration) anchorHistory.value = target
-    }
-  },
-  { immediate: true, flush: 'post' }
-)
-watch(session, () => {
-  anchorHistory.value = null
-  anchorReturnGeneration++
-})
-
-watch(
-  () =>
-    [chatService.pendingAttentionReveal?.value, session.value, messagesContainer.value] as const,
-  async ([request, s, el]) => {
-    if (!request || !s || !el || request.sessionId !== s.id) return
-    chatService.pendingAttentionReveal.value = null
-    composing.value = false
-    await nextTick()
-    if (session.value !== s || messagesContainer.value !== el) return
-    const target =
-      [...el.querySelectorAll<HTMLElement>('[data-attention-id]')].find(
-        (e) => e.dataset.attentionId === request.id
-      ) ??
-      el.querySelector<HTMLElement>(
-        request.kind === 'approval' ? '.abele-tool-approval' : '.abele-ai-chat__questions'
-      )
-    target?.scrollIntoView({ block: 'center' })
-    // Only an explicit Reply to this exact question takes the keyboard. A stale list
-    // entry must not focus the composer for another question that arrived meanwhile.
-    if (
-      request.focusComposer &&
-      request.kind === 'question' &&
-      target?.dataset.attentionId === request.id
-    ) {
-      await nextTick()
-      if (session.value === s && messagesContainer.value === el) focusComposer()
-    }
-  },
-  { flush: 'post', immediate: true }
-)
-
-watch(
-  () => [chatService.pendingReveal.value, session.value, messagesContainer.value] as const,
-  ([messageId, s, el]) => {
-    if (!messageId || !s || !el) return
-    const passage = chatService.pendingPassage.value
-    if (passage && passage.message === messageId && passage.path !== s.currentChatFile.value?.path)
-      return
-    chatService.pendingReveal.value = null
-    chatService.pendingPassage.value = null
-    composing.value = false
-    void revealMessage(messageId, passage?.message === messageId ? passage : undefined)
-  },
-  { immediate: true, flush: 'post' }
-)
 
 // Switching tabs: the one being left keeps its place, the one being opened goes back to its own
 watch(
