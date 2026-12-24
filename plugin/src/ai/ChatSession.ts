@@ -46,7 +46,7 @@ import { TFile, Notice } from 'obsidian'
 import { mergeAttentionTruth, settledAttention, type LocalAttention } from '@/agents/attention'
 import { displayAttention, type OpenChatPages } from './chatPages'
 import type { PhoneHistory } from './phoneChatPages'
-import { callStarted, noteCallStarted } from './startedCalls'
+import { callStarted, claimCall } from './startedCalls'
 import { AgentsService } from '@/agents/AgentsService'
 import { needsSecretApproval } from './tools/secretUtils'
 import {
@@ -3098,9 +3098,7 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
         const args = head?.args ?? copyToolArgs(tc.arguments)
 
         if (this.chatIdentity && callStarted(this.chatIdentity, tc.id)) {
-          // Another file of this chat went on with it: what it did there is not done twice.
-          new Notice(t('chat.callAlreadyStarted'), 0)
-          this.settleInterruptedCall(tc, 'interrupted')
+          this.settleStartedCall(tc)
           head = undefined
           continue
         }
@@ -3205,7 +3203,6 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
             this.markDirty()
             return
           }
-          if (this.chatIdentity) noteCallStarted(this.chatIdentity, tc.id)
           await this.executeCurrentPendingTool(
             tc,
             args,
@@ -3285,6 +3282,12 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
       tools: { ...this.attention.value.tools, [tc.id]: 'done' },
     }
     this.markDirty()
+  }
+
+  /** Another file of this chat went on with it: what it did there is not done twice. */
+  private settleStartedCall(tc: ToolCallContent): void {
+    new Notice(t('chat.callAlreadyStarted'), 0)
+    this.settleInterruptedCall(tc, 'interrupted')
   }
 
   private samePendingCall(call: ToolCallContent): boolean {
@@ -3367,6 +3370,11 @@ export class ChatSession implements SummarizerHost, InterceptorHost, AnchorStora
     let isError = false
     if (signal?.aborted) {
       this.settleInterruptedCall(tc, 'not-run')
+      return
+    }
+    // Both files of a chat may get this far with the same call. Nothing yields from here to it.
+    if (this.chatIdentity && !claimCall(this.chatIdentity, tc.id)) {
+      this.settleStartedCall(tc)
       return
     }
     try {

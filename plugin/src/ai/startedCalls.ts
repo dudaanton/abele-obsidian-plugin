@@ -20,8 +20,11 @@ export function callStarted(chat: string, call: string): boolean {
   return read().includes(entry(chat, call))
 }
 
-export function noteCallStarted(chat: string, call: string): void {
+/** Takes the call for whoever asks first; false when it was started already. Never yields. */
+export function claimCall(chat: string, call: string): boolean {
   const item = entry(chat, call)
-  const kept = read().filter((other) => other !== item)
-  GlobalStore.getInstance().app.saveLocalStorage(KEY, [...kept, item].slice(-LIMIT))
+  const started = read()
+  if (started.includes(item)) return false
+  GlobalStore.getInstance().app.saveLocalStorage(KEY, [...started, item].slice(-LIMIT))
+  return true
 }

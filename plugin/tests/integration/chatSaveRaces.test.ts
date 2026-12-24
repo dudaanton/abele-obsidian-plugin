@@ -364,6 +364,21 @@ describe('a call allowed in two places', () => {
       expect(session.pendingToolCalls.value).toEqual([])
     }
   )
+
+  it('runs once when both files of a chat are allowed at the same moment', async () => {
+    const { session, file } = await waiting()
+    const beside = await app.vault.create('Samples/Beside.abchat', await app.vault.read(file))
+    const other = newSession()
+    await other.load(beside)
+    expect(other.pendingToolCalls.value.map((call) => call.id)).toEqual(['call-1'])
+    await Promise.all([session.approveToolCall(), other.approveToolCall()])
+    expect(ran).toHaveLength(1)
+    expect(Notice.shown.join()).toContain('already started')
+    for (const one of [session, other]) {
+      expect(one.pendingToolCalls.value).toEqual([])
+      expect(contents(one).at(-1)).toBe('reply to go')
+    }
+  })
 })
 
 /** A reply saved while it was streaming, and saved again once it was whole. */
