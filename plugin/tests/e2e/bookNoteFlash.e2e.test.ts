@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader note flash e2e'
@@ -24,6 +25,12 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
   const filler = Array.from({ length: 120 }, (_, i) => 'Paragraph ' + (i + 1) + ' of my own notes.').join('\\n\\n')
   const notesOf = (path) => app.workspace.getLeavesOfType('markdown').filter((l) => l.view.file?.path === path)
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
@@ -31,8 +38,8 @@ const PRELUDE = `
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await need(() => view.model?.status === 'ready' && view.reading, 'the book to open')
+    await rest(view)
     return { leaf, view }
   }
   /** Where the flashed blocks of the note's only tab are, against what its scroller shows. */
@@ -46,17 +53,34 @@ const PRELUDE = `
     const inView = els.filter((el) => { const b = el.getBoundingClientRect(); return b.bottom > s.top && b.top < s.bottom })
     return { open: true, flashed: els.length, inView: inView.length, holds: inView.some((el) => el.textContent.includes(text)) }
   }
+  /**
+   * The note once it shows the line flashed, or as it stands when it never does. The flash lasts
+   * two seconds and a half: a look at a fixed moment misses it on either side.
+   */
+  const flashedOnScreen = async (path, text) => {
+    let last = { open: false }
+    await until(() => (last = seen(path, text)).holds)
+    return last
+  }
+  const close = async (path) => {
+    for (const l of notesOf(path)) l.detach()
+    await need(() => !notesOf(path).length, 'the note to close')
+  }
+  const scrollerOf = (v) => v.containerEl.querySelector(
+    v.getMode() === 'preview' ? '.markdown-reading-view .markdown-preview-view' : '.cm-scroller')
   /** The note opened before, scrolled to its end, and closed: it will come back there. */
   const readAndClose = async (path) => {
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.openFile(app.vault.getAbstractFileByPath(path), { active: true })
-    await wait(600)
     const v = leaf.view
-    if (v.getMode() === 'preview') v.previewMode.applyScroll(10000)
-    else v.editor.scrollTo(0, 100000)
-    await wait(600)
-    leaf.detach()
-    await wait(300)
+    // Only a note already drawn taller than its tab scrolls; asked again until it has.
+    await need(() => {
+      if (v.getMode() === 'preview') v.previewMode.applyScroll(10000)
+      else v.editor.scrollTo(0, 100000)
+      const s = scrollerOf(v)
+      return s.scrollHeight > s.clientHeight * 2 && s.scrollTop > s.clientHeight
+    }, 'the note to scroll down')
+    await close(path)
   }
 `
 
@@ -117,31 +141,30 @@ describe.skipIf(!available)('a note not open, opened at a line from a book', () 
     const r = run<{ error?: string; out?: Record<string, Seen> }>(`
       const { view } = await openBook()
       await view.engine.goTo(2)
-      await wait(600)
+      await rest(view, { index: 2 })
       const h1 = pageDoc(view).querySelector('h1')
       const range = h1.ownerDocument.createRange()
       range.setStart(h1.firstChild, 0)
       range.setEnd(h1.firstChild, 7)
       h1.ownerDocument.getSelection().removeAllRanges()
       h1.ownerDocument.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need(() => view.model.selection, 'the selected words')
       const h = await view.reading.highlight('yellow')
       if (!h) throw new Error('no highlight made')
-      const path = await until(() => view.reading.notes()[0]?.path, 5000)
+      const path = await need(() => view.reading.notes()[0]?.path, 'the highlights note')
       const note = app.vault.getAbstractFileByPath(path)
       // Far down the note, below the place it was last left at.
       await app.vault.process(note, (md) => md.replace('\\n---\\n', '\\n---\\n\\n' + filler + '\\n\\n'))
-      await wait(500)
+      // The book finds the note by its properties: asked for once the longer note is read again.
+      await need(() => app.metadataCache.getFileCache(note)?.sections?.at(-1)?.position.end.offset > filler.length, 'the longer note to be indexed')
       const out = {}
       for (const m of ['preview', 'source']) {
         app.vault.setConfig('defaultViewMode', m)
         for (const before of ['never', 'read']) {
           if (before === 'read') await readAndClose(path)
           await view.reading.openNote(h)
-          await wait(500)
-          out[m + ':' + before] = seen(path, 'Chapter')
-          for (const l of notesOf(path)) l.detach()
-          await wait(300)
+          out[m + ':' + before] = await flashedOnScreen(path, 'Chapter')
+          await close(path)
         }
       }
       return { out }
@@ -158,18 +181,15 @@ describe.skipIf(!available)('a note not open, opened at a line from a book', () 
     const r = run<{ error?: string; out?: Record<string, Seen> }>(`
       const { view } = await openBook()
       await view.engine.goTo(2)
-      await wait(600)
+      await rest(view, { index: 2 })
       const out = {}
       for (const m of ['preview', 'source']) {
         app.vault.setConfig('defaultViewMode', m)
         for (const before of ['never', 'read']) {
           if (before === 'read') await readAndClose(${JSON.stringify(CARD)})
           view.reading.marks.onLink(decodeURIComponent(${JSON.stringify(PLACE)}).replace(/^/, 'epubcfi(') + ')', { x: 10, y: 10 })
-          await until(() => notesOf(${JSON.stringify(CARD)}).length, 5000)
-          await wait(1500)
-          out[m + ':' + before] = seen(${JSON.stringify(CARD)}, 'The card links')
-          for (const l of notesOf(${JSON.stringify(CARD)})) l.detach()
-          await wait(300)
+          out[m + ':' + before] = await flashedOnScreen(${JSON.stringify(CARD)}, 'The card links')
+          await close(${JSON.stringify(CARD)})
         }
       }
       return { out }

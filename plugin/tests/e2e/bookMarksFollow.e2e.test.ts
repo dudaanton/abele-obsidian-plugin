@@ -15,6 +15,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { evalJson, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildProseEpub } from '../fixtures/books/proseBook'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader marks follow e2e'
@@ -27,6 +28,12 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
   const R = (view) => view.engine.renderer
   const contents = (view) => R(view).getContents()[0]
   /** Each box drawn over the page and each line of the highlight's words, in the window. */
@@ -40,6 +47,15 @@ const PRELUDE = `
     const words = [...range.getClientRects()]
       .map((r) => [Math.round(r.left + frame.left), Math.round(r.top + frame.top)])
     return { drawn, words }
+  }
+  /** The boxes once they lie on the words; the last ones seen if they never do, for the assertions. */
+  const settledBoxes = async (view, cfi) => {
+    await until(() => {
+      const b = boxes(view, cfi)
+      return b.drawn.length > 0 && b.drawn.length === b.words.length &&
+        b.drawn.every((d, i) => d.every((n, axis) => Math.abs(n - b.words[i][axis]) <= 1))
+    })
+    return boxes(view, cfi)
   }
 `
 
@@ -121,11 +137,13 @@ describe.skipIf(!available)('highlights follow their words', () => {
       let leaf
       try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
       await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
-      const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
-      if (view.model.panel) { view.model.panel = false; await wait(400) }
-      await wait(800)
-      await view.engine.goTo(view.model.toc[0].href); await wait(600)
-      await R(view).next(); await wait(900)
+      const view = await need(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view, 'the book to open')
+      view.model.panel = false
+      await rest(view, { until: () => !view.contentEl.querySelector('.abele-book-reader__panel') })
+      await view.engine.goTo(view.model.toc[0].href)
+      await rest(view, { until: () => view.model.currentHref === view.model.toc[0].href })
+      await R(view).next()
+      await rest(view)
       const doc = contents(view).doc
       const frame = doc.defaultView.frameElement.getBoundingClientRect()
       const page = R(view).getBoundingClientRect()
@@ -147,21 +165,22 @@ describe.skipIf(!available)('highlights follow their words', () => {
       const range = doc.createRange()
       range.setStart(text, 0); range.setEnd(text, Math.min(60, text.length))
       doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-      await until(() => view.model.selection, 3000)
+      await need(() => view.model.selection, 'the selected words')
       const cfi = view.model.selection.cfi
       await view.reading.highlight('yellow')
-      await until(() => contents(view).overlayer.element.querySelector('rect'), 5000)
-      await wait(500)
-      const before = boxes(view, cfi)
+      await rest(view, { until: () => contents(view).overlayer.element.querySelector('rect') })
+      const before = await settledBoxes(view, cfi)
       const pagesBefore = R(view).pages
       // The paragraph above grows by about two lines; the chapter keeps its pages.
       above.style.setProperty('padding-top', '48px')
-      await wait(800)
-      const grown = boxes(view, cfi)
+      await rest(view, { until: () => boxes(view, cfi).words[0][1] !== before.words[0][1] })
+      const grown = await settledBoxes(view, cfi)
       const pagesAfter = R(view).pages
-      await R(view).next(); await wait(900)
-      await R(view).prev(); await wait(900)
-      const turned = boxes(view, cfi)
+      await R(view).next()
+      await rest(view)
+      await R(view).prev()
+      await rest(view)
+      const turned = await settledBoxes(view, cfi)
       return {
         columns: R(view).columns, pagesBefore, pagesAfter, before, grown, turned,
         shift: grown.words[0][1] - before.words[0][1],

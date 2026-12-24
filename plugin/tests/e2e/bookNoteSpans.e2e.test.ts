@@ -14,6 +14,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { evalJson, evalRaw, hasTestApi, isObsidianRunning } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildNotesEpub } from '../fixtures/books/notesBook'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader note spans e2e'
@@ -26,15 +27,30 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = await fn(); if (v) return v } catch {} await wait(50) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
   const R = (view) => view.engine.renderer
   const contents = (view) => R(view).getContents()[0]
+  /** Whether anything is drawn on the line these words begin on; which boxes, the test says. */
+  const drawnOver = (view, cfi) => {
+    const c = contents(view)
+    const svg = c.overlayer.element.getBoundingClientRect()
+    const frame = c.doc.defaultView.frameElement.getBoundingClientRect()
+    const word = [...view.engine.resolveNavigation(cfi).anchor(c.doc).getClientRects()].find((w) => w.width > 1)
+    return [...c.overlayer.element.querySelectorAll('rect')]
+      .some((b) => Math.abs(+b.getAttribute('y') + svg.top - word.top - frame.top) <= 1)
+  }
   const open = async () => {
     let leaf
     try { leaf = (${createFixtureTab})(app.workspace) } catch { leaf = app.workspace.createLeafInParent(app.workspace.rootSplit, 0) }
     await leaf.setViewState({ type: 'abele-book', state: { file: ${JSON.stringify(BOOK)} }, active: true })
-    const view = await until(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view)
-    if (view.model.panel) { view.model.panel = false; await wait(400) }
-    await wait(600)
+    const view = await need(() => leaf.view?.model?.status === 'ready' && leaf.view.reading && leaf.view, 'the book to open')
+    view.model.panel = false
+    await rest(view, { until: () => !view.contentEl.querySelector('.abele-book-reader__panel') })
     return view
   }
 `
@@ -109,24 +125,23 @@ describe.skipIf(!available)('notes wrapped in spans', () => {
       checks?: { id: string; boxes: number; words: number; off: string[] }[]
     }>(`
       const view = await open()
-      await view.engine.goTo(1); await wait(800)
+      await view.engine.goTo(1); await rest(view, { index: 1 })
       const out = []
       const cfis = []
       for (const id of ['t9', 't10']) {
-        await view.engine.goTo(view.engine.book.sections[1].id + '#' + id); await wait(700)
+        await view.engine.goTo(view.engine.book.sections[1].id + '#' + id); await rest(view, { index: 1 })
         const doc = contents(view).doc
         const text = doc.getElementById(id).firstChild
         const range = doc.createRange()
         range.setStart(text, 0); range.setEnd(text, Math.min(90, text.length))
         doc.getSelection().removeAllRanges(); doc.getSelection().addRange(range)
-        await until(() => view.model.selection, 3000)
+        await need(() => view.model.selection, 'the words of ' + id + ' to be selected')
         cfis.push(view.model.selection.cfi)
         await view.reading.highlight('yellow')
-        await until(() => view.model.highlights.length === cfis.length, 5000)
+        await need(() => view.model.highlights.length === cfis.length, 'the highlight on ' + id)
       }
-      await wait(800)
       for (const [i, id] of ['t9', 't10'].entries()) {
-        await view.engine.goTo(view.engine.book.sections[1].id + '#' + id); await wait(800)
+        await view.engine.goTo(view.engine.book.sections[1].id + '#' + id); await rest(view, { index: 1, until: () => drawnOver(view, cfis[i]) })
         const c = contents(view), doc = c.doc
         const frame = doc.defaultView.frameElement.getBoundingClientRect()
         const svg = c.overlayer.element.getBoundingClientRect()
@@ -164,7 +179,7 @@ describe.skipIf(!available)('notes wrapped in spans', () => {
   it('lays the columns out again when a picture arrives after the chapter', () => {
     const r = run<{ error?: string; widths?: string[] }>(`
       const view = await open()
-      await view.engine.goTo(0); await wait(800)
+      await view.engine.goTo(0); await rest(view, { index: 0 })
       const doc = contents(view).doc
       const root = doc.documentElement
       const widths = []

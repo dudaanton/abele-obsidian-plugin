@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { hasTestApi, isObsidianRunning, evalRaw } from './helpers/obsidianCli'
 import { evalAsync } from './helpers/githubLive'
 import { buildRichEpub } from '../fixtures/books/richBook'
+import { READER_REST } from './helpers/readerRest'
 
 const available = isObsidianRunning() && hasTestApi()
 const DIR = 'Abele reader notes file e2e'
@@ -35,12 +36,18 @@ const PRELUDE = `
     while (Date.now() < deadline) { try { const v = fn(); if (v) return v } catch {} await wait(100) }
     return null
   }
+  const need = async (fn, label, ms) => {
+    const value = await until(fn, ms)
+    if (!value) throw Error('Timed out waiting for ' + label)
+    return value
+  }
+  ${READER_REST}
   const open = async (path) => {
     const leaf = (${createFixtureTab})(app.workspace)
     await leaf.setViewState({ type: 'abele-book', state: { file: path }, active: true })
     const view = leaf.view
-    await until(() => view.model?.status === 'ready', 15000)
-    await wait(600)
+    await need(() => view.model?.status === 'ready' && view.reading, 'the book to open')
+    await rest(view)
     return { leaf, view }
   }
   const pageDoc = (view) => view.engine.renderer.getContents()[0]?.doc
@@ -52,7 +59,8 @@ const PRELUDE = `
     range.setEnd(node, to)
     doc.getSelection().removeAllRanges()
     doc.getSelection().addRange(range)
-    return until(() => view.model.selection, 3000)
+    // The words before may still be the ones reported.
+    return need(() => view.model.selection?.text === range.toString(), 'the words selected')
   }
   const read = async (path) => {
     const f = app.vault.getAbstractFileByPath(path)
@@ -116,37 +124,38 @@ describe.skipIf(!available)('where highlights go', () => {
     }>(`
       const { leaf, view } = await open(${JSON.stringify(BOOK)})
       await view.engine.goTo(0)
-      await wait(600)
+      await rest(view, { index: 0 })
       await select(view, 2, 7)
       await view.reading.highlight('green')
-      await until(() => view.model.highlights.length === 1, 5000)
+      await need(() => view.model.highlights.length === 1, 'the first highlight')
       const first = await read(${JSON.stringify(SHARED)})
       await select(view, 13, 18)
       await view.reading.highlight('blue')
-      await until(() => view.model.highlights.length === 2, 5000)
+      await need(() => view.model.highlights.length === 2, 'the second highlight')
       const second = await read(${JSON.stringify(SHARED)})
 
       // The book's own choice, made in its Aa dialog as a person makes it.
       view.model.settingsOpen = true
-      await until(() => document.querySelector('.abele-book-notes'), 4000)
-      const box = document.querySelector('.abele-book-notes')
+      const box = await need(() => document.querySelector('.abele-book-notes'), 'the notes settings')
       const rows = [...box.querySelectorAll('.setting-item-name')].map((n) => n.textContent)
       const pick = box.querySelector('select')
       pick.value = 'book'
       pick.dispatchEvent(new Event('change', { bubbles: true }))
-      await wait(600)
-      const choice = window.__abeleTest.AbeleConfig.getInstance().reader.bookNotes
+      const cfg = window.__abeleTest.AbeleConfig.getInstance()
+      await need(() => Object.values(cfg.reader.bookNotes ?? {}).some((c) => c.notesTo === 'book'), 'the choice to be kept')
+      const choice = cfg.reader.bookNotes
       view.model.settingsOpen = false
-      await wait(300)
+      await need(() => !document.querySelector('.abele-book-notes'), 'the settings to close')
+      await rest(view, { index: 0 })
 
       await select(view, 21, 27)
       await view.reading.highlight('pink')
-      await until(() => view.model.highlights.length === 3, 5000)
+      await need(() => view.model.highlights.length === 3, 'the third highlight')
       const own = await read(${JSON.stringify(OWN)})
       const shown = view.model.highlights.map((h) => h.text).sort()
       const blue = view.model.highlights.find((h) => h.color === 'blue')
       await view.reading.remove(blue)
-      await until(() => view.model.highlights.length === 2, 5000)
+      await need(() => view.model.highlights.length === 2, 'the highlight to be removed')
       const afterRemove = await read(${JSON.stringify(SHARED)})
       leaf.detach()
       return { first, second, rows, choice, own, shown, afterRemove }
