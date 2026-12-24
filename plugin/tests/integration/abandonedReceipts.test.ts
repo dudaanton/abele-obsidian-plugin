@@ -117,6 +117,27 @@ it.each([false, true])(
   }
 )
 
+it.each([false, true])(
+  'forgets an operation that was refused before its folder existed (computer=%s)',
+  async (desktop) => {
+    const s = await stuck(desktop)
+    const folders = ['review', 'objects/begun', 'objects/begun/restore-plans']
+    for (const folder of folders) await s.disk.mkdir(`${root}/${folder}`)
+    const intent = { path: 'Nowhere/yet.md', destination: 'Nowhere/yet.md', kind: 'write' }
+    const record = bytes(JSON.stringify({ ...intent, expected: null, data: 'none' })).buffer
+    for (const path of [
+      'objects/begun/intent.json',
+      'review/begun.json',
+      'objects/begun/data-restored',
+    ])
+      await s.disk.writeBinary(`${root}/${path}`, record)
+    await s.start()
+    await s.start()
+    expect(await s.inside('objects')).toEqual(['sample-named'])
+    expect([await s.inside('review'), await s.inside('retiring')]).toEqual([[], []])
+  }
+)
+
 it('touches nothing while the ledger cannot say what it still needs', async () => {
   const s = await stuck(false)
   s.state.metadataKeys = async () => {

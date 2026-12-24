@@ -1526,12 +1526,7 @@ export class ConditionalFiles {
           await this.finishReviewArchive(id, archive)
         } else {
           // It never took anything: only its own notes are there.
-          const intent = folder + '/intent.json'
-          const begun = (await h.stat(h.root + '/review/' + id + '.json')) !== null
-          await this.record(
-            marker,
-            begun ? { intent: JSON.parse(new TextDecoder().decode(await h.read(intent))) } : {}
-          )
+          await this.record(marker, {})
           await this.discardOwned(id)
         }
         console.debug('[abele-sync] settled an abandoned conditional operation', id, kept)
@@ -1713,7 +1708,7 @@ export class ConditionalFiles {
     ]) {
       if (await h.stat(path)) await h.remove(path)
     }
-    if (state.intent?.checked && (await h.stat(folder + '/data-restored')))
+    if ((!state.intent || state.intent.checked) && (await h.stat(folder + '/data-restored')))
       await h.remove(folder + '/data-restored')
     await this.clearPlans(folder)
     if (h.rmdir && (await h.stat(folder))) await h.rmdir(folder)
