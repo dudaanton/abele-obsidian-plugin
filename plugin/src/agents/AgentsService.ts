@@ -6,7 +6,6 @@ import { Notice, TFile } from 'obsidian'
 import { GlobalStore } from '@/stores/GlobalStore'
 import { ChatService } from '@/ai/ChatService'
 import { ChatStorage } from '@/ai/ChatStorage'
-import { displayAttention } from '@/ai/chatPages'
 import { DiscussionIdentityConflict, isDiscussion } from '@/ai/commentIdentity'
 import { CommentService } from '@/ai/CommentService'
 import type { ChatSession } from '@/ai/ChatSession'
@@ -16,22 +15,18 @@ import { NodeAttentionWatch } from './NodeAttentionWatch'
 import { delegationAttentionRows, type NodeAttentionTarget } from './nodeAttention'
 import type { DelegationCard } from '@/node/delegation'
 import { chatCopyPath, deferRecovery } from '@/ai/chatCopy'
-import { AgentRegistry } from '@/ai/agents/AgentRegistry'
 import type { ChatMetadata } from '@/ai/types'
 import {
   attentionBadge,
-  attentionReasons,
   restoreIndexedErrors,
-  reconcileAttentionReasons,
   settledAttention,
-  mergeAttentionTruth,
   sortAttention,
-  type LocalAttention,
   type AttentionRow,
   type AttentionReason,
 } from './attention'
 import { chooseAttentionTab } from './closeTab'
 import { AttentionIndex, indexReasons } from './AttentionIndex'
+import { AttentionLedger } from './AttentionLedger'
 
 export { chooseAttentionTab, type ClosableTab } from './closeTab'
 
@@ -78,12 +73,9 @@ export class AgentsService {
       ),
     })
   )
-  private readonly files = new Map<string, AttentionRow>()
   private readonly removed = new Set<string>()
   private readonly revisions = new Map<string, number>()
-  /** Only disk-confirmed decisions may subtract from the evidence ledger. */
-  private readonly truths = new Map<string, LocalAttention>()
-  private readonly settledTruths = new Map<string, Set<string>>()
+  private readonly ledger = new AttentionLedger()
   private applyingDisk = false
   private readonly index = new AttentionIndex()
   private readonly live = new Map<ChatSession, WatchStopHandle>()
@@ -167,20 +159,18 @@ export class AgentsService {
       !!checked &&
       checked.mtime === file.stat.mtime &&
       checked.size === file.stat.size &&
-      checked.reasons === JSON.stringify(indexReasons(this.files.get(file.path)?.reasons ?? []))
+      checked.reasons ===
+        JSON.stringify(indexReasons(this.ledger.rows.get(file.path)?.reasons ?? []))
     )
   }
   private rememberRevision(file: TFile): void {
-    const row = this.files.get(file.path)
-    if (row?.uncertain) return
-    this.index.checked.set(file.path, {
-      mtime: file.stat.mtime,
-      size: file.stat.size,
-      resolved: [...(this.settledTruths.get(file.path) ?? [])],
-      tools: this.truths.get(file.path)?.tools,
-      reasons: JSON.stringify(indexReasons(row?.reasons ?? [])),
-      discussion: row?.reference.kind === 'local' && !!row.reference.commentId,
-    })
+    const evidence = this.ledger.revision(file.path)
+    if (evidence)
+      this.index.checked.set(file.path, {
+        mtime: file.stat.mtime,
+        size: file.stat.size,
+        ...evidence,
+      })
   }
 
   track(session: ChatSession): void {
@@ -212,56 +202,13 @@ export class AgentsService {
     // Capture before destroy clears its references. Closing is not acknowledgement.
     const row = this.liveRow(session, false)
     if (row)
-      this.files.set(row.key, {
+      this.ledger.put(row.key, {
         ...row,
         reasons: row.reasons.map((r) => (r.kind === 'running' ? { ...r, kind: 'interrupted' } : r)),
       })
     this.live.get(session)?.()
     this.live.delete(session)
     this.publish()
-  }
-  private metadataRow(path: string, metadata: ChatMetadata, live: boolean): AttentionRow {
-    return {
-      key: path,
-      reference: {
-        kind: 'local',
-        path,
-        ...(isDiscussion(metadata) && metadata.commentId ? { commentId: metadata.commentId } : {}),
-      },
-      title: metadata.title || path.split('/').pop() || t('streamB.chat.460b3a'),
-      agent:
-        AgentRegistry.getInstance().get(metadata.agentId ?? '')?.name || t('streamB.agent.11b39c'),
-      source: isDiscussion(metadata)
-        ? t('streamB.discussion.c5d2c7', { v0: String(metadata.anchor?.note ?? '') })
-        : t('streamB.chat.460b3a'),
-      model: metadata.modelId || AgentRegistry.getInstance().get(metadata.agentId ?? '')?.modelId,
-      folder: (metadata.anchor?.note || path).split('/').slice(0, -1).join('/') || '/',
-      quote: metadata.anchor?.quote,
-      reasons: attentionReasons(metadata.attention ?? {}, metadata.pendingToolCalls ?? [], live),
-    }
-  }
-  private fileRow(path: string, metadata: ChatMetadata, live = false): AttentionRow {
-    const row = this.metadataRow(path, metadata, live)
-    row.reasons = reconcileAttentionReasons(
-      this.files.get(path)?.reasons ?? [],
-      row.reasons,
-      this.truths.get(path)
-    ).map((reason) => ({
-      ...reason,
-      ...(reason.kind === 'error' && !reason.text
-        ? { text: agentText('streamB.errorDetailsWereNotSaved.7381e0') }
-        : {}),
-      ...(!live && reason.kind === 'running' ? { kind: 'interrupted' as const } : {}),
-    }))
-    row.uncertain =
-      row.reasons.some((reason) => reason.uncertain) ||
-      row.reasons.some(
-        (reason) =>
-          !attentionReasons(metadata.attention ?? {}, metadata.pendingToolCalls ?? [], live).some(
-            (current) => current.id === reason.id
-          )
-      )
-    return row
   }
   private acceptDisk(
     path: string,
@@ -271,39 +218,16 @@ export class AgentsService {
   ): void {
     const file = GlobalStore.getInstance().app.vault.getAbstractFileByPath(path)
     if (!partial && file instanceof TFile) CommentService.getInstance().rememberFile(file, metadata)
-    // The file owns the complete ledger. The overview only needs decisions for
-    // previously visible requests and requests held by an open session. Keeping every
-    // completed tool here would copy that ledger on each scan and every publish.
     const sessions = [...this.live.keys()].filter(
       (session) => session.currentChatFile.value?.path === path
     )
-    const relevant = new Set([
-      ...(this.files.get(path)?.reasons.map((reason) => reason.id) ?? []),
-      ...(metadata.pendingToolCalls?.map((call) => call.id) ?? []),
-      ...sessions.flatMap((session) => session.pendingToolCalls.value.map((call) => call.id)),
-    ])
-    const fullAttention = metadata.attention ?? {}
-    const settled = this.settledTruths.get(path) ?? new Set<string>()
-    for (const id of settledAttention(fullAttention)) settled.add(id)
-    this.settledTruths.set(path, settled)
-    const compact = displayAttention(fullAttention, settled)
-    compact.resolved = [...relevant].filter((id) => settled.has(id))
-    const visibleMetadata = {
-      ...metadata,
-      attention: compact,
-      pendingToolCalls: metadata.pendingToolCalls?.filter((call) => !settled.has(call.id)),
-    }
-    const truth = mergeAttentionTruth(compact, this.truths.get(path) ?? {})
-    this.truths.set(path, truth)
-    const row = this.fileRow(path, { ...visibleMetadata, attention: truth })
-    const previous = this.files.get(path)
-    if (partial && previous) {
-      if (!partial.title && previous.title !== file?.name) row.title = previous.title
-      if (!partial.agentId && previous.agent !== t('streamB.agent.11b39c'))
-        row.agent = previous.agent
-      if (!partial.modelId && previous.model) row.model = previous.model
-    }
-    this.files.set(path, row)
+    const accepted = this.ledger.accept(
+      path,
+      metadata,
+      sessions.flatMap((session) => session.pendingToolCalls.value.map((call) => call.id)),
+      partial,
+      file?.name
+    )
     if (partial) return
     // The caller publishes the completed disk batch. Applying truth can update several
     // watched refs per holder; none should rebuild/sort/persist the entire list mid-batch.
@@ -311,20 +235,14 @@ export class AgentsService {
     this.applyingDisk = true
     try {
       for (const session of sessions)
-        session.applyAttentionTruth({ ...visibleMetadata, attention: truth }, reconcileRequests)
+        session.applyAttentionTruth({ ...accepted }, reconcileRequests)
     } finally {
       this.applyingDisk = applyingDisk
     }
   }
   private unknown(path: string): void {
     this.index.checked.delete(path)
-    const row = this.files.get(path)
-    if (row)
-      this.files.set(path, {
-        ...row,
-        uncertain: true,
-        reasons: row.reasons.map((r) => ({ ...r, uncertain: true })),
-      })
+    this.ledger.doubt(path)
     this.localIncomplete.value = true
     this.status.value = t('streamB.someConversationsCouldNotBeCheckedOpen.dcc424')
   }
@@ -397,7 +315,7 @@ export class AgentsService {
     const path = session.currentChatFile.value?.path ?? ''
     if ((!live && !path) || this.removed.has(path) || session.isDestroyed || session.kind === 'run')
       return null
-    const row = this.fileRow(
+    const row = this.ledger.fileRow(
       path,
       {
         type: 'abele-chat',
@@ -438,10 +356,10 @@ export class AgentsService {
     for (const session of this.live.keys()) {
       const row = this.liveRow(session)
       if (!row) continue
-      if (row.reference.kind === 'local' && row.reference.path) this.files.set(row.key, row)
+      if (row.reference.kind === 'local' && row.reference.path) this.ledger.put(row.key, row)
       liveRows.set(row.key, row)
     }
-    const rows = new Map(this.files)
+    const rows = new Map(this.ledger.rows)
     for (const row of this.nodeWatch.rows()) rows.set(row.key, row)
     for (const node of this.delegationNodes) {
       const parents = this.nodeDelegations.get(node.expectedNodeId)
@@ -454,8 +372,7 @@ export class AgentsService {
       if (!row?.reasons.length) continue
       // An accepted tool can already be executing while its decision write is pending.
       const localSettled = settledAttention(session.attention.value)
-      const diskSettled =
-        this.settledTruths.get(row.key) ?? settledAttention(this.truths.get(row.key) ?? {})
+      const diskSettled = this.ledger.settled(row.key)
       const reasons = row.reasons.map((reason) =>
         session.attention.value.tools?.[reason.id] === 'executing'
           ? { ...reason, kind: 'running' as const, uncertain: false }
@@ -491,7 +408,7 @@ export class AgentsService {
     )
     if (this.started) {
       try {
-        this.index.save(this.files.values())
+        this.index.save(this.ledger.rows.values())
       } catch {
         this.localIncomplete.value = true
         this.status.value = t('streamB.couldNotSaveTheAgentsList.f7f148')
@@ -511,39 +428,12 @@ export class AgentsService {
     // Load durable evidence before enabling any publication, including node registry changes.
     // The last local copy is explicitly incomplete until the authoritative files are read.
     try {
-      this.index.readRows((reference, reasons) => {
-        const path = reference.path
-        this.files.set(path, {
-          key: path,
-          reference: reference,
-          title: path.split('/').pop()!,
-          agent: t('streamB.agent.11b39c'),
-          source: t('streamB.updating.dfe40e'),
-          reasons: reconcileAttentionReasons(
-            reasons.map((reason: AttentionReason) =>
-              reason.kind === 'running' ? { ...reason, kind: 'interrupted' } : reason
-            ),
-            this.files.get(path)?.reasons ?? []
-          ),
-        })
-      })
+      this.index.readRows((reference, reasons) => this.ledger.restoreRow(reference, reasons))
     } catch {
       this.status.value = t('streamB.couldNotReadTheAgentsList.9dbd89')
     }
     try {
-      this.index.readRevisions((path, revision) => {
-        const tools = revision.tools as LocalAttention['tools'] | undefined
-        const settled = new Set<string>(revision.resolved)
-        for (const [id, phase] of Object.entries(tools ?? {})) if (phase === 'done') settled.add(id)
-        this.settledTruths.set(path, settled)
-        const relevant = new Set(this.files.get(path)?.reasons.map((reason) => reason.id) ?? [])
-        this.truths.set(path, {
-          resolved: [...relevant].filter((id) => settled.has(id)),
-          tools: Object.fromEntries(
-            Object.entries(tools ?? {}).filter(([, phase]) => phase !== 'done')
-          ),
-        })
-      })
+      this.index.readRevisions((path, revision) => this.ledger.restoreRevision(path, revision))
     } catch {
       /* Missing or invalid hints mean a cold inventory, never lost evidence. */
     }
@@ -594,9 +484,9 @@ export class AgentsService {
     for (const file of app.vault.getFiles().filter((f) => f.extension === 'abchat')) {
       if (this.disposed) return
       if (!force && this.isChecked(file)) {
-        const row = this.files.get(file.path)
+        const row = this.ledger.rows.get(file.path)
         if (row)
-          this.files.set(file.path, {
+          this.ledger.put(file.path, {
             ...row,
             source:
               row.reference.kind === 'local' && row.reference.commentId
@@ -639,7 +529,7 @@ export class AgentsService {
               this.rememberRevision(file)
           } else {
             if (metadata.partial) this.acceptDisk(path, metadata.metadata, false, metadata.partial)
-            else this.files.set(path, this.fileRow(path, metadata.metadata))
+            else this.ledger.put(path, this.ledger.fileRow(path, metadata.metadata))
             this.unknown(path)
             failed = true
           }
@@ -662,7 +552,7 @@ export class AgentsService {
         .filter((f) => f.extension === 'abchat')
         .map((f) => f.path)
     )
-    for (const path of new Set([...this.files.keys(), ...this.index.checked.keys()]))
+    for (const path of new Set([...this.ledger.rows.keys(), ...this.index.checked.keys()]))
       if (!paths.has(path)) this.deleted(path)
     failed ||= this.startedAt === undefined
     this.localIncomplete.value = failed
@@ -684,20 +574,7 @@ export class AgentsService {
     if (oldPath) storage.noteDiscussionRename(file, oldPath)
     if (oldPath && oldPath !== file.path) {
       // Move the only durable evidence before I/O; never publish a delete-then-rebuild gap.
-      const previous = this.files.get(oldPath)
-      if (previous)
-        this.files.set(file.path, {
-          ...previous,
-          key: file.path,
-          reference: { ...previous.reference, path: file.path } as AttentionRow['reference'],
-        })
-      const truth = this.truths.get(oldPath)
-      if (truth) this.truths.set(file.path, truth)
-      const settled = this.settledTruths.get(oldPath)
-      if (settled) this.settledTruths.set(file.path, settled)
-      this.files.delete(oldPath)
-      this.truths.delete(oldPath)
-      this.settledTruths.delete(oldPath)
+      this.ledger.move(oldPath, file.path)
       this.revisions.set(oldPath, (this.revisions.get(oldPath) ?? 0) + 1)
       this.removed.add(oldPath)
       this.publish()
@@ -729,7 +606,7 @@ export class AgentsService {
           await attentionIdle()
         } else {
           if (metadata.partial) this.acceptDisk(path, metadata.metadata, false, metadata.partial)
-          else this.files.set(path, this.fileRow(path, metadata.metadata))
+          else this.ledger.put(path, this.ledger.fileRow(path, metadata.metadata))
           this.unknown(path)
         }
       } else this.unknown(path)
@@ -785,16 +662,14 @@ export class AgentsService {
       ChatService.getInstance().dropTab(session.id)
       session.destroy()
     }
-    this.files.delete(path)
-    this.truths.delete(path)
-    this.settledTruths.delete(path)
+    this.ledger.remove(path)
     this.publish()
   }
 
   /** Foreground presentation also acknowledges indexed failures whose file write was lost. */
   async markChatSeen(session: ChatSession): Promise<void> {
     const path = session.currentChatFile.value?.path
-    const reasons = path ? (this.files.get(path)?.reasons ?? []) : []
+    const reasons = path ? (this.ledger.rows.get(path)?.reasons ?? []) : []
     await session.markFailuresSeen(reasons.filter((r) => r.kind === 'error').map((r) => r.id))
   }
 

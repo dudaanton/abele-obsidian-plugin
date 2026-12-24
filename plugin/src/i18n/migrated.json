@@ -408,6 +408,7 @@
     "components/github/GithubBaseBar.vue",
     "agents/AgentsService.ts",
     "agents/AttentionIndex.ts",
+    "agents/AttentionLedger.ts",
     "agents/closeTab.ts",
     "agents/attention.ts",
     "agents/nodeAttention.ts",
