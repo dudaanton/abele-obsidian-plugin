@@ -100,6 +100,8 @@ export class TokenEngines {
   private readonly live = new Map<string, TokenEngineRuntime>()
   private readonly pending = new Set<string>()
   private readonly drained = new Set<string>()
+  /** Connections kept from syncing that run, paused, only to bring their offloaded files back. */
+  private readonly recovering = new Set<string>()
   private readonly retries = new Map<string, (assertCurrent: () => void) => Promise<void>>()
   private readonly startupCancels = new Map<string, () => void>()
   private readonly activityEpoch = new Map<string, number>()
@@ -171,10 +173,12 @@ export class TokenEngines {
       return document ? offloadedFiles(document) : []
     }
     ui.bringBack = async (id, files) => {
-      const port = this.offloadPorts.get(id)
-      // A connection that did not start or was stopped cannot download: the deletion has to wait.
-      if (!port || this.drained.has(id)) throw new OnlyOnServer(files[0].path)
-      await port.bringBack(files)
+      await this.withRecovery(id, async () => {
+        const port = this.offloadPorts.get(id)
+        // A connection that did not start or was stopped cannot download: the deletion waits.
+        if (!port || this.drained.has(id)) throw new OnlyOnServer(files[0].path)
+        await port.bringBack(files)
+      })
     }
     ui.forgetMissingKeptCopy = async (path) => {
       await this.localOnly.forgetMissing(path, (candidate) => this.keptHere(candidate))
@@ -335,8 +339,13 @@ export class TokenEngines {
         ui.itemSets.store.forRecord(id)?.item.detached
       )
         return
-      if ((await ui.offloadedFiles(id)).length)
-        throw new ExternalRecoveryRequired('offloaded files are still only on the server')
+      if (!(await ui.offloadedFiles(id)).length) return
+      await this.withRecovery(id, async () => {
+        await this.engines.started(id)
+        if (!this.offloadPorts.has(id) || this.drained.has(id))
+          throw new ExternalRecoveryRequired('offloaded files are still only on the server')
+        await ui.stopRuntime(id, true)
+      })
     }
     ui.connectionForgotten = async (id) => {
       await this.engines.remove(id)
@@ -602,7 +611,7 @@ export class TokenEngines {
         (one) =>
           one.secretReference &&
           one.scope &&
-          this.ui.deviceScopes.runnable(one.id) &&
+          (this.recovering.has(one.id) || this.ui.deviceScopes.runnable(one.id)) &&
           !this.ui.itemSets.store.forRecord(one.id)?.item.detached &&
           !one.pending &&
           one.status !== 'needs-token' &&
@@ -632,9 +641,29 @@ export class TokenEngines {
       })
       .catch((error) => console.debug('[Abele Sync items]', error))
     this.refreshDestinations()
+    // A scope change is waiting for that connection; it starts everything again when it is done.
+    if (this.recovering.size) return
     void this.ui.deviceScopes
       .resume()
       .catch((error) => console.debug('[Abele Sync device scope]', error))
+  }
+  /** A connection the device scope replaced does not sync any more, but its key still works.
+   * While it has files only on the server, let it run paused for as long as they need it. */
+  private async withRecovery(id: string, work: () => Promise<void>): Promise<void> {
+    if (this.offloadPorts.has(id) || this.recovering.has(id) || this.ui.deviceScopes.runnable(id))
+      return work()
+    await this.engines.remove(id)
+    this.recovering.add(id)
+    try {
+      this.start()
+      await this.engines.started(id)
+      await work()
+    } finally {
+      this.recovering.delete(id)
+      // It proved its departure or failed to; either way it goes back to not running.
+      await this.engines.remove(id)
+      this.drained.add(id)
+    }
   }
   /** Earlier versions saved a deletion before preparing it and never said when it was sent. They
    * sent it only once the connection had proven that all its files were back, so an attempt
@@ -1097,44 +1126,51 @@ export class TokenEngines {
       if ((await ordinary.needsRecoveryHandshake()) || (await state.getExternalState()) !== null)
         await stage('Checking server restore generation', async () => {
           const transport = transportOf(this.deps)
-          const client = new V2EngineClient(this.ui.itemSets.encoded(record), {
-            item: this.ui.itemSets.store.forRecord(record.id)?.item.id,
-            fetch: async (input, init) => {
-              assertActive()
-              const connection =
-                new URL(
-                  typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-                ).pathname === '/v2/connection'
-              const headers = new Headers(init?.headers)
-              const expected = await state.getMeta(GENERATION_KEY)
-              if (!connection && expected) headers.set(RESTORE_HEADER, expected)
-              const response = await transport(input, {
-                ...init,
-                headers,
-                signal: startup.signal,
-              })
-              assertActive()
-              if (!connection) assertResponseGeneration(response, expected)
-              if (response.ok && connection) {
-                const generation = response.headers.get(RESTORE_HEADER)
-                await fenceHostGeneration(
-                  state,
-                  generation,
-                  (archive) => ordinary.retireGeneration(generation, archive),
-                  async (archive) => {
-                    const reviews = this.ui.reviews?.executables
-                    if (!reviews) return
-                    await archive(
-                      (await reviews.state()).filter((one) => one.source.id === record.id)
-                    )
-                    await reviews.forgetSource(record.id)
-                  }
-                )
-                await reconcileGeneration(state, generation ?? undefined)
-              }
-              return response
-            },
-          })
+          const client = new V2EngineClient(
+            this.ui.itemSets.encoded(record, this.ui.deviceScopes.itemOf(record.id)),
+            {
+              item: this.ui.deviceScopes.itemOf(record.id)?.id,
+              fetch: async (input, init) => {
+                assertActive()
+                const connection =
+                  new URL(
+                    typeof input === 'string'
+                      ? input
+                      : input instanceof URL
+                        ? input.href
+                        : input.url
+                  ).pathname === '/v2/connection'
+                const headers = new Headers(init?.headers)
+                const expected = await state.getMeta(GENERATION_KEY)
+                if (!connection && expected) headers.set(RESTORE_HEADER, expected)
+                const response = await transport(input, {
+                  ...init,
+                  headers,
+                  signal: startup.signal,
+                })
+                assertActive()
+                if (!connection) assertResponseGeneration(response, expected)
+                if (response.ok && connection) {
+                  const generation = response.headers.get(RESTORE_HEADER)
+                  await fenceHostGeneration(
+                    state,
+                    generation,
+                    (archive) => ordinary.retireGeneration(generation, archive),
+                    async (archive) => {
+                      const reviews = this.ui.reviews?.executables
+                      if (!reviews) return
+                      await archive(
+                        (await reviews.state()).filter((one) => one.source.id === record.id)
+                      )
+                      await reviews.forgetSource(record.id)
+                    }
+                  )
+                  await reconcileGeneration(state, generation ?? undefined)
+                }
+                return response
+              },
+            }
+          )
           const head = await client.state()
           await fenceRestoredJournal(
             state,
@@ -1201,8 +1237,11 @@ export class TokenEngines {
                 this.deps.startupTimeline?.mark(phase)
               },
               () => {
-                const encoded = this.ui.itemSets.encoded(record)
-                const item = this.ui.itemSets.store.forRecord(record.id)?.item.id
+                const encoded = this.ui.itemSets.encoded(
+                  record,
+                  this.ui.deviceScopes.itemOf(record.id)
+                )
+                const item = this.ui.deviceScopes.itemOf(record.id)?.id
                 let response: Response | undefined
                 const client = new V2EngineClient(encoded, {
                   item,
@@ -1314,8 +1353,8 @@ export class TokenEngines {
             ),
           progress: (transfer) => !this.closed && this.ui.publishTransfer(record.id, transfer),
           event: (text) => this.ui.recordEvent(record.id, text),
-          encoded: this.ui.itemSets.encoded(record),
-          item: this.ui.itemSets.store.forRecord(record.id)?.item.id,
+          encoded: this.ui.itemSets.encoded(record, this.ui.deviceScopes.itemOf(record.id)),
+          item: this.ui.deviceScopes.itemOf(record.id)?.id,
           scope: record.scope,
           retainedChanged: (items) => this.ui.itemSets.retainedChanged(record.id, items),
           localOnly: (path) => this.localOnly.has(externalPlacement?.toLocal(path) ?? path),
@@ -1436,7 +1475,7 @@ export class TokenEngines {
           },
           WebSocket: socketOf(this.deps),
           paths: { scriptsFolder: this.scriptsFolder, configRoots: [this.app.vault.configDir] },
-          paused: current.paused,
+          paused: current.paused || this.recovering.has(record.id),
           settleDurability: async () => {
             await ordinary.settleMutations(true)
             await directEntryDurability(vaultDisk(this.app.vault)).settled()
@@ -1518,7 +1557,8 @@ export class TokenEngines {
             this.ui.startingRuntimes.delete(record.id)
         }
         // Pause can arrive while start awaits, or while dependencies were opening.
-        const paused = this.ui.registry.records().find((one) => one.id === record.id)?.paused
+        const saved = this.ui.registry.records().find((one) => one.id === record.id)?.paused
+        const paused = saved === undefined ? saved : saved || this.recovering.has(record.id)
         // Resume schedules an exchange, so use it only for a runtime constructed paused.
         if (paused !== undefined && (paused || current.paused)) await runtime.pause(paused)
         await stage('Starting file exchange', () => runtime.start())

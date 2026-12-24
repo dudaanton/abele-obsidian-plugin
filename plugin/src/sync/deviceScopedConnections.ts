@@ -51,13 +51,21 @@ export class DeviceScopedConnections {
     if (!record?.scope) throw new Error('Connection is unavailable')
     return record
   }
-  managementClient(id: string) {
+  /** The item a connection's key is used for. A replaced source keeps the one it had. */
+  itemOf(id: string): ConnectionSet['items'][number] | undefined {
+    return this.ui.itemSets.store.forRecord(id)?.item ?? this.sourceItem(id)
+  }
+  private sourceItem(id: string) {
     const record = this.source(id)
     const owner = typeof record.state[SCOPE_SOURCE] === 'string' ? record.state[SCOPE_SOURCE] : id
     const saved = this.ui.registry
       .storage(owner)
       .loadLocalStorage(SOURCE_SET) as ConnectionSet | null
-    const primary = saved?.items.find((item) => item.recordId === id)
+    return saved?.items.find((item) => item.recordId === id)
+  }
+  managementClient(id: string) {
+    const record = this.source(id)
+    const primary = this.sourceItem(id)
     return new V2Client(
       decodeAccessToken(this.ui.itemSets.encoded(record)),
       this.transport,
@@ -114,7 +122,12 @@ export class DeviceScopedConnections {
   private async forget(records: string[]) {
     for (const id of records) {
       if (!this.ui.registry.records().some((one) => one.id === id)) continue
-      await this.ui.prepareDisconnect(id)
+      await this.ui.prepareDisconnect(id).catch((error: unknown) => {
+        // This device revoked the scoped key itself: it can bring nothing back any more.
+        const record = this.source(id)
+        if (!record.state[SCOPE_OWNED_BY] || record.status !== 'needs-token') throw error
+        console.debug('[Abele Sync] offloaded files stay on the server', id, error)
+      })
       await this.ui.disconnectRuntime(id)
       this.ui.registry.beginForget(id)
       await this.ui.registry.finishForgottenDurably(this.secrets, id)
@@ -152,7 +165,7 @@ export class DeviceScopedConnections {
     const cached = this.leases.get(id)
     if (cached) return cached
     const lease = new DeviceScopeLease(this.ui.registry.storage(id), {
-      stop: async () => {
+      stop: async (returning = false) => {
         const records = this.ui.registry
           .records()
           .filter(
@@ -164,7 +177,8 @@ export class DeviceScopedConnections {
           )
         for (const record of records) {
           if (record.state[SCOPE_OWNED_BY]) this.ui.registry.setPaused(record.id, true)
-          await this.ui.prepareDisconnect(record.id)
+          if (!returning || (record.id !== id && record.state[SCOPE_SOURCE] !== id))
+            await this.ui.prepareDisconnect(record.id)
           await this.ui.disconnectRuntime(record.id)
         }
         await this.ui.registry.flush()
@@ -441,6 +455,22 @@ export class DeviceScopedConnections {
     }
     if (!covered) throw new Error('The selected items are outside this access')
   }
+  /** Sources a first choice replaces with narrower keys; the whole vault replaces none. */
+  private leavingSources(id: string, items: ShareItem[]): string[] {
+    return items.some((item) => item.kind === 'vault') ? [] : this.sourceRecords(id)
+  }
+  /** Bring back what these connections keep only on the server while they still run. Nothing of
+   * the change is saved yet: if one file cannot come back, they all go on as before. */
+  private async release(ids: string[]): Promise<void> {
+    try {
+      for (const id of ids)
+        if ((await this.ui.offloadedFiles(id)).length) await this.ui.prepareDisconnect(id)
+    } catch (error) {
+      for (const id of ids) await this.ui.disconnectRuntime(id)
+      await this.ui.connectionsChanged()
+      throw error
+    }
+  }
   async change(id: string, items: ShareItem[], signal?: AbortSignal) {
     items = checkedDeviceScope(items)
     const before = this.state(id)
@@ -476,6 +506,11 @@ export class DeviceScopedConnections {
       await this.lease(id).halt()
       signal.throwIfAborted()
     }
+    await this.lease(id).idle()
+    const replaced = this.state(id)
+    await this.release(
+      replaced ? (replaced.current?.records ?? []) : this.leavingSources(id, items)
+    )
     this.ui.registry.storage(id).saveLocalStorage(SCOPE_STOPPED, null)
     writeDeviceScope(this.ui.registry.storage(id), items)
     if (items.some((item) => item.kind === 'vault')) {

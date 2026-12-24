@@ -27,7 +27,8 @@ export type ScopeLeaseState = z.infer<typeof schema>
 
 /** No file deletion or source-key revocation port exists in this lifecycle. */
 export interface ScopeLeasePorts {
-  stop(): Promise<void>
+  /** `returning`: the source syncs again right after this, so only its scoped keys leave. */
+  stop(returning?: boolean): Promise<void>
   resolve(items: ShareItem[]): Promise<ShareItem[]>
   tokens(): Promise<{ id: string; label: string }[]>
   issue(items: ShareItem[], label: string): Promise<{ id: string; token: string }>
@@ -152,6 +153,10 @@ export class DeviceScopeLease {
       console.debug('[Abele Sync] device scoped key installed', state.current.id)
     })
   }
+  /** Wait for a change that is already under way, however it ends. */
+  async idle(): Promise<void> {
+    await this.queue.catch(() => {})
+  }
   initialize(selection: ShareItem[]): void {
     if (!this.snapshot()) this.save({ selection: checkedDeviceScope(selection), cleanup: [] })
   }
@@ -162,7 +167,7 @@ export class DeviceScopeLease {
     return this.serialize(async () => {
       const state = this.snapshot()
       if (!state) return
-      await this.ports.stop()
+      await this.ports.stop(true)
       if (state.current) {
         state.cleanup.push(state.current)
         delete state.current

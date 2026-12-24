@@ -40,6 +40,10 @@ export class ConnectionEngines {
   async settled(): Promise<void> {
     await Promise.all([...this.runtimes.values()].map((one) => one.starting))
   }
+  /** The same for one connection, which another one's slow start does not hold up. */
+  async started(id: string): Promise<void> {
+    await this.runtimes.get(id)?.starting
+  }
   /** Release one departed connection's factory closures after all its effects drain. */
   async remove(id: string): Promise<void> {
     const owned = this.runtimes.get(id)

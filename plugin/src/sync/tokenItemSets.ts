@@ -134,22 +134,24 @@ export class TokenItemSets implements ShareSetSource {
     if (!selected) throw new Error('Connect to a server first')
     return selected
   }
-  encoded(record: TokenConnectionRecord): string {
+  encoded(
+    record: TokenConnectionRecord,
+    item: StoredSetItem | undefined = this.store.forRecord(record.id)?.item
+  ): string {
     if (!record.scope) throw new Error('Connection needs its token')
     const key = this.secrets.get(record.secretReference)
     if (!key) throw new Error('Connection needs its token')
-    const binding = this.store.forRecord(record.id)
     return encodeAccessToken(
-      binding
+      item
         ? {
             v: 2,
             address: record.address,
             key,
             items: [
               {
-                id: binding.item.id,
+                id: item.id,
                 kind: record.scope.kind,
-                scope_id: binding.item.scopeId,
+                scope_id: item.scopeId,
                 path: record.scope.path,
               },
             ],

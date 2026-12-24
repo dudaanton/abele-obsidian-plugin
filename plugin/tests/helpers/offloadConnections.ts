@@ -353,6 +353,8 @@ export async function offloadConnections(files: { path: string; content: string 
     if (left === Infinity || --left > 0) return
     left = Infinity
     killed = name
+    // Nobody is there to wait for its connections to stop.
+    ui.runtimeStopLimitMs = 50
   }
   const save = app.saveLocalStorage.bind(app),
     load = app.loadLocalStorage.bind(app)
@@ -387,7 +389,8 @@ export async function offloadConnections(files: { path: string; content: string 
   })
   let unanswered: string | null = null
   const transport = vi.fn<typeof fetch>(async (input, init) => {
-    alive()
+    // An answer nobody retries: a killed app would otherwise wait between its attempts.
+    if (killed !== null) return new Response(null, { status: 404 })
     const url = new URL(String(input))
     const response = await servers.get(url.origin)!.respond(url, init)
     if (url.pathname === unanswered) {
