@@ -211,6 +211,23 @@ describe('one tab’s chrome', () => {
     expect(host.model.zenPeek).toBe(false)
   })
 
+  it('puts the chrome away after the mouse leaves the tab straight from its header', async () => {
+    make()
+    setZen(true)
+    await nextTick()
+    const edge = host.el.querySelector('.abele-book-zen-edge')!
+    edge.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    host.el.dispatchEvent(new MouseEvent('mouseleave'))
+    expect(host.model.zenPeek).toBe(true)
+    // Back on the header in time: it stays.
+    edge.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    vi.advanceTimersByTime(PEEK_LEAVE_MS * 3)
+    expect(host.model.zenPeek).toBe(true)
+    host.el.dispatchEvent(new MouseEvent('mouseleave'))
+    vi.advanceTimersByTime(PEEK_LEAVE_MS + 10)
+    expect(host.model.zenPeek).toBe(false)
+  })
+
   it('hides Obsidian’s phone navigation, hides it again when Obsidian brings it back, and gives it back', async () => {
     const c = make({ phone: true, touch: true })
     expect(navbar.hideNavigation).not.toHaveBeenCalled()

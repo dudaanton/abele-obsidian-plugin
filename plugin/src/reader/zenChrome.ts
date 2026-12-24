@@ -189,8 +189,16 @@ export class ZenChrome {
       if (keep(e.target)) this.peek(true, 0)
       else if (this.host.model.zenPeek && !this.timer) this.peek(true, PEEK_LEAVE_MS)
     }
+    // Out of the tab straight from the header, the mouse is over nothing here that would say so.
+    const leave = () => {
+      if (this.host.model.zenPeek && !this.timer) this.peek(true, PEEK_LEAVE_MS)
+    }
     el.addEventListener('mouseover', over)
-    this.stops.push(() => el.removeEventListener('mouseover', over))
+    el.addEventListener('mouseleave', leave)
+    this.stops.push(() => {
+      el.removeEventListener('mouseover', over)
+      el.removeEventListener('mouseleave', leave)
+    })
   }
 
   destroy(): void {
