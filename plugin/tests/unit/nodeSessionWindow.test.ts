@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import { MemoryClientStore, NodeClient } from '@abele/node-client'
+import { MemoryClientStore, NodeClient, type ClientStore } from '@abele/node-client'
 import { ChannelError } from '@abele/channel-protocol'
 import type { JournalEvent } from '@abele/channel-protocol'
 import { giantJournal } from '../fixtures/giantJournal.mjs'
@@ -26,8 +26,8 @@ const HEAD = journal.length
 
 /** A connected client whose node holds `journal`; the store and the node's answers are real
  *  enough to drive the window, and every request is recorded. */
-function fixture(options: { head?: boolean; stored?: JournalEvent[] } = {}) {
-  const store = new MemoryClientStore()
+function fixture(options: { head?: boolean; stored?: JournalEvent[]; store?: ClientStore } = {}) {
+  const store = options.store ?? new MemoryClientStore()
   const client = new NodeClient(
     { url: 'ws://127.0.0.1:7777/channel', profile: 'local-token-v1', token: 'sample-token' },
     store
@@ -48,7 +48,30 @@ function fixture(options: { head?: boolean; stored?: JournalEvent[] } = {}) {
     if (method === 'stream.subscribe') return { head_seq: HEAD }
     if (method === 'session.get') return journal[0].data
     if (method === 'node.describe') return { providers: [] }
-    if (method === 'session.state') return { live: false }
+    if (method === 'session.state')
+      return {
+        session_id: SID,
+        live: false,
+        process: 'none',
+        run_id: null,
+        turn: null,
+        background_tasks: [],
+        context: null,
+        compacting: false,
+        settings: {
+          model: 'default',
+          effort: 'default',
+          account: 'default',
+          permission_mode: 'default',
+          continue_after_compaction: false,
+          continuation_text: '',
+          messaging: false,
+        },
+        process_settings: null,
+        restart_pending: false,
+        watchers: 1,
+        idle_since: null,
+      }
     throw new Error('Unexpected request ' + method)
   })
   return { store, client, requests, stored: options.stored }
@@ -262,9 +285,20 @@ describe('a giant session in its chat', () => {
     )
 
   it('bounds a chat kept open for hundreds of turns and can page evicted turns back', async () => {
-    const f = fixture()
-    await f.store.transaction((s) => {
-      s.node_id = 'sample-node'
+    // Each refresh reads a fresh window of the same immutable journal. Avoid
+    // cloning the previous window on both the fixture write and the presenter read.
+    let cursor = 0
+    const f = fixture({
+      store: {
+        transaction: async (read) =>
+          read({
+            node_id: 'sample-node',
+            events: { [SID]: journal.slice(Math.max(0, cursor - SESSION_WINDOW), cursor) },
+            cursors: { [SID]: cursor },
+            outbox: [],
+            results: {},
+          }),
+      },
     })
     const p = presenter(f)
     try {
@@ -273,10 +307,7 @@ describe('a giant session in its chat', () => {
       const completed = journal.filter((e) => e.type === 'turn.completed').slice(0, 150)
       expect(completed.at(-1)!.seq).toBeGreaterThan(SESSION_WINDOW * 4)
       for (const event of completed) {
-        await f.store.transaction((s) => {
-          s.events[SID] = journal.slice(Math.max(0, event.seq - SESSION_WINDOW), event.seq)
-          s.cursors[SID] = event.seq
-        })
+        cursor = event.seq
         await p.refresh()
       }
       const retained = (p as unknown as { visibleEvents: Map<number, JournalEvent> }).visibleEvents
@@ -303,6 +334,7 @@ describe('a giant session in its chat', () => {
 
   it('starts a newly opened stale device at the tail without backfilling the entire session', async () => {
     const f = fixture()
+    expect(await f.client.sessionState(SID)).toMatchObject({ session_id: SID, live: false })
     await f.store.transaction((s) => {
       s.node_id = 'sample-node'
       s.cursors[SID] = 20
