@@ -27,6 +27,7 @@ export const ru = {
   'requests.import.bodyFile':
     'Тело читается из файла {file} и не импортировано: вставьте его в запрос.',
   'requests.import.multipart': 'Форма multipart не импортирована: добавьте тело запроса вручную.',
+  'requests.import.scripts': '{name}: скрипты запроса не импортированы.',
   'requests.file.headerProblem': 'Ожидаются имя заголовка и двоеточие',
 
   'requests.file.sending': 'отправляется…',

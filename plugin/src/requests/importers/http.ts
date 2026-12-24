@@ -1,5 +1,6 @@
 // A `.http` file of REST Client or the JetBrains client: requests apart by `###`, each the method
 // and address, headers, a blank line and the body; `@name = value` lines are file variables.
+import { t } from '@/i18n'
 import type { EnvVar } from '../wire'
 import {
   SECRET_NAME,
@@ -40,9 +41,18 @@ export function importHttp(text: string, options: { source?: boolean } = {}): Im
   const requests = blocks.flatMap((b, i) => {
     let name = b.title
     let at = 0
+    // Scripts of the other client are neither the address nor a part of the body.
+    const answered = options.source ? -1 : b.lines.findIndex((l) => /^\s*>\s*\{%/.test(l))
+    let scripted = answered >= 0
+    if (scripted) b.lines.splice(answered)
     for (; at < b.lines.length; at++) {
       const l = b.lines[at]!.trim()
       if (!l) continue
+      if (!options.source && /^<\s*\{%/.test(l)) {
+        scripted = true
+        while (at < b.lines.length && !b.lines[at]!.includes('%}')) at++
+        continue
+      }
       const meta = /^(?:#|\/\/)\s*@name\s+(.+)$/.exec(l)
       if (meta) name ||= meta[1]!.trim()
       else if (!/^(#|\/\/)/.test(l)) break
@@ -51,9 +61,12 @@ export function importHttp(text: string, options: { source?: boolean } = {}): Im
     if (!line) return []
     const words = line.split(/\s+/)
     const method = words[0]!.toUpperCase()
-    const address = (isMethod(method) ? line.slice(words[0]!.length) : line)
+    let address = (isMethod(method) ? line.slice(words[0]!.length) : line)
       .trim()
       .replace(/\s+HTTP\/[\d.]+$/i, '')
+    // A long query may go on over the next lines, each starting with its `?` or `&`.
+    while (!options.source && /^\s*[?&]\S/.test(b.lines[at + 1] ?? ''))
+      address += b.lines[++at]!.trim().replace(/\s+HTTP\/[\d.]+$/i, '')
     const { url, params } = splitQuery(address)
     const headers = []
     for (at++; at < b.lines.length; at++) {
@@ -72,10 +85,12 @@ export function importHttp(text: string, options: { source?: boolean } = {}): Im
       .filter((l) => options.source || !/^\s*(#|\/\/)/.test(l))
       .join('\n')
       .trim()
+    name ||= `Request ${i}`
+    if (scripted) warnings.push(t('requests.import.scripts', { name }))
     return [
       {
         doc: request({
-          name: name || `Request ${i}`,
+          name,
           method: isMethod(method) ? method : 'GET',
           url,
           params,

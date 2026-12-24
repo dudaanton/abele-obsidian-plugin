@@ -28,6 +28,7 @@ export const lv = {
     'Pamatteksts tiek lasīts no faila {file} un nav importēts: ielīmējiet to pieprasījumā.',
   'requests.import.multipart':
     'Multipart veidlapa nav importēta: pievienojiet pieprasījuma pamattekstu pats.',
+  'requests.import.scripts': '{name}: pieprasījuma skripti nav importēti.',
   'requests.file.headerProblem': 'Jānorāda galvenes nosaukums un kols',
 
   'requests.file.sending': 'sūta…',

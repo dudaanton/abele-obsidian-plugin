@@ -25,6 +25,7 @@ export const en = {
     'The body is read from {file} and was not imported: paste it into the request.',
   'requests.import.multipart':
     'The multipart form was not imported: add a body to the request yourself.',
+  'requests.import.scripts': '{name}: its scripts were not imported.',
   'requests.file.headerProblem': 'Expected a header name and colon',
 
   'requests.file.sending': 'sending…',

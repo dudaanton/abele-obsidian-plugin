@@ -28,6 +28,7 @@ export const es = {
   'requests.import.bodyFile': 'El cuerpo se lee de {file} y no se importó: pégalo en la solicitud.',
   'requests.import.multipart':
     'El formulario multipart no se importó: añade el cuerpo de la solicitud a mano.',
+  'requests.import.scripts': '{name}: no se importaron sus scripts.',
   'requests.file.headerProblem': 'Se esperaba un nombre de cabecera y dos puntos',
 
   'requests.file.sending': 'enviando…',

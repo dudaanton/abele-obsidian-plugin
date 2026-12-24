@@ -28,6 +28,7 @@ export const de = {
     'Der Body wird aus {file} gelesen und wurde nicht importiert: Füge ihn in die Anfrage ein.',
   'requests.import.multipart':
     'Das Multipart-Formular wurde nicht importiert: Füge den Body der Anfrage selbst hinzu.',
+  'requests.import.scripts': '{name}: Die Skripte wurden nicht importiert.',
   'requests.file.headerProblem': 'Headername und Doppelpunkt erwartet',
 
   'requests.file.sending': 'wird gesendet…',

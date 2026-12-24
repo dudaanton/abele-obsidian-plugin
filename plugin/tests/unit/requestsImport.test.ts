@@ -762,3 +762,45 @@ it('reads the query of a HAR entry off its address and tells apart addresses tha
     'https://example.test.other.test/c',
   ])
 })
+
+it('leaves scripts of a .http file out of the request and says so', () => {
+  const r = importRequests(
+    [
+      '### Create',
+      '< {%',
+      '  request.variables.set("id", "1")',
+      '%}',
+      'POST https://example.test/items',
+      'Content-Type: application/json',
+      '',
+      '{"qty":2}',
+      '',
+      '> {%',
+      '  client.global.set("id", response.body.id)',
+      '%}',
+    ].join('\n')
+  )
+  expect(r.requests).toHaveLength(1)
+  expect(r.requests[0]!.doc).toMatchObject({
+    name: 'Create',
+    method: 'POST',
+    url: 'https://example.test/items',
+    body: { format: 'json', text: '{"qty":2}' },
+  })
+  expect(r.warnings).toHaveLength(1)
+  expect(r.warnings![0]).toContain('Create')
+})
+
+it('reads a query written over several lines', () => {
+  const doc = importRequests(
+    'GET https://example.test/items\n    ?page=2\n    &size=10\nAccept: text/plain\n'
+  ).requests[0]!.doc
+  expect(doc).toMatchObject({
+    url: 'https://example.test/items',
+    params: [
+      { key: 'page', value: '2' },
+      { key: 'size', value: '10' },
+    ],
+    headers: [{ key: 'Accept', value: 'text/plain' }],
+  })
+})
